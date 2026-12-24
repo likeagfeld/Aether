@@ -34,7 +34,8 @@ MUTATIONS = [
 SOURCE_MUTATIONS = [
     ("step_order", "    FRAME_FN();\n}", "}"),
     ("step_order", "            LS_SNAP();\n            S.run++;\n", "            LS_SNAP();\n"),
-    ("step_order", "        S.local = local_pad();\n        ls_next();\n", "        ls_next();\n        S.local = local_pad();\n"),
+    ("step_order", "        S.local = local_pad();\n        ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n        ls_next();\n",
+     "        ls_next();\n        S.local = local_pad();\n        ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);\n"),
     ("drop_disarms", "        if (!S.seats) {\n            disarm();\n", "        if (!S.seats) {\n"),
     ("step_pad", "S.local = local_pad();", "S.local = 0;"),
     ("per_redirect", "    hook_per = (unsigned long)G.rec;\n", ""),

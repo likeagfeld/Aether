@@ -31,6 +31,19 @@ class Committed(unittest.TestCase):
                                   mk.sb_games(os.path.join(REPO, "games.json")),
                                   mk.aether_compat(os.path.join(REPO, "helper", "sbhelper.py"))), [])
 
+    def test_an_older_card_manager_makes_none_of_our_own_boot_chains_discs(self):
+        """Gate item 1: every lockstep disc is on our own boot chain (AETHER/SB.BIN), which a Card Manager before it
+        cannot list. Beta 5/6 offer an entry only at aether_compat 1, so they leave these out with "needs another Card
+        Manager" (their self-update offers the new one); the feed says which Card Manager it needs."""
+        doc = mk.load_feed(os.path.join(REPO, "aether", "games.json"))
+        lock = {d["disc"] for d in mk.sb_games(os.path.join(REPO, "games.json"))["discs"] if d["method"] == "lockstep"}
+        feed = {e["disc"]: e for e in doc["games"]}
+        self.assertTrue(lock and lock <= set(feed))
+        self.assertGreater(mk.FEED_COMPAT, 1)
+        for d in lock:
+            self.assertEqual(feed[d]["aether_compat"], mk.FEED_COMPAT, d)
+        self.assertEqual(doc.get("min_card_manager"), mk.FEED_COMPAT)
+
     def test_only_the_ready_list_is_ready(self):
         feed = mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]
         self.assertEqual({e["disc"] for e in feed if e["aether_ready"] is not False}, set(mk.AETHER_READY))
@@ -48,16 +61,37 @@ class Committed(unittest.TestCase):
                                      "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
 
     def test_no_patch_carries_the_old_boot_files(self):
-        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; the lockstep patches
-        # are reported only, until the remake replaces them
+        # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; since the remake onto
+        # our own boot chain no method is reported only: only the relay patches kept as published are spared
+        self.assertEqual(mk.REPORT_ONLY, frozenset())
         problems, rows = mk.scan(os.path.join(REPO, "aether", "games.json"), os.path.join(REPO, "aether", "patches"),
                                  mk.sb_games(os.path.join(REPO, "games.json")))
         self.assertEqual(problems, [])
         self.assertEqual(len(rows), len(mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]))
         fp = mk.load_fingerprints()
         for disc, method, report_only, hits in rows:
-            if method not in mk.REPORT_ONLY and disc not in mk.KEPT:
+            if method not in mk.REPORT_ONLY and disc not in mk.KEPT and disc not in mk.RELAY_KEPT:
                 self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
+
+    def test_the_five_relay_games_are_spared_by_name_and_no_other(self):
+        self.assertEqual(set(mk.RELAY_KEPT), {"SBVON", "SBPB3", "SBPUYO", "SBTUSK", "SBWWS"})
+        reasons = [r for r in mk.RELAY_KEPT.values() if r.strip() and "\n" not in r]
+        self.assertEqual(len(set(reasons)), 5)                  # one line each, its own
+        with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        hits = {"loader": {"covered": 200, "longest": 200}}
+        real, mk.old_file_hits = mk.old_file_hits, lambda *a: hits     # as if every patch carried old bytes
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                feed = os.path.join(d, "games.json")
+                with open(feed, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+                problems, _ = mk.scan(feed, os.path.join(REPO, "aether", "patches"),
+                                      mk.sb_games(os.path.join(REPO, "games.json")))
+        finally:
+            mk.old_file_hits = real
+        failed = {p.split(":")[0] for p in problems}
+        self.assertEqual({g["disc"] for g in doc["games"]} - failed, set(mk.RELAY_KEPT) | set(mk.KEPT))
 
     def test_a_kept_patch_is_spared_only_as_published(self):
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
@@ -219,10 +253,10 @@ class Make(Discs):
         release = {d for d, g in mkonline.GAMES.items() if g.retail}
         self.assertEqual(set(mk.DISPLAY_NAMES), release | set(mkonline.UTILITY))   # and the discs with no game
 
-    def rebuild(self):
+    def rebuild(self, mark=b"NEW BUILD!"):
         """A new build of the disc: another target md5 for the same game."""
         built = bytearray(self.built1)
-        built[2352 * 4 + 200:2352 * 4 + 210] = b"NEW BUILD!"
+        built[2352 * 4 + 200:2352 * 4 + 210] = mark
         self.built1 = bytes(built)
         with open(self.built.replace(".cue", " (Track 01).bin"), "wb") as f:
             f.write(self.built1)
@@ -401,6 +435,22 @@ class Make(Discs):
                          ["SBGAME: played '2026-12-12', but PLAYED says '12/12/2026'", "SBGAME: played date '12/12/2026' (YYYY-MM-DD)"])
         mk.set_ready(self.feed, {"SBGAME"}, played={})
         self.assertNotIn("played", mk.load_feed(self.feed)["games"][0])
+
+    def test_a_played_game_whose_disc_changes_is_kept_and_says_when_to_take_it_off(self):
+        on, said = {"SBGAME": "2026-12-12"}, []
+        self.make(played=on, note=said.append)
+        self.assertEqual(said, [])                                                     # a new entry: nothing to say
+        self.rebuild()
+        e = self.make(played=on, version="v0.2", changes="Faster start", note=said.append)
+        self.assertEqual(e["played"], "2026-12-12")                                    # kept: the game's, not the build's
+        self.assertEqual(said, ["SBGAME: played on real Saturns 2026-12-12 is kept, and its disc changed. If the change "
+                                "affects play, take it out of PLAYED and run mkaether.py ready until it is played again."])
+        del said[:]
+        self.make(played=on, note=said.append)                                         # the same disc again
+        self.rebuild(b"THIRD ONE!")
+        self.make(played={}, version="v0.3", changes="Faster still", note=said.append)   # not a played game
+        self.assertEqual(said, [])
+        self.assertNotIn("played", mk.load_feed(self.feed)["games"][0])                # off PLAYED: the rebuild drops it
 
     def test_source_fields_come_from_the_entry_s_own_retail_disc(self):
         self.make()

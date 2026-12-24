@@ -30,6 +30,12 @@ int om_sd_size(const char *path, uint32_t *size)
     return 0;
 }
 
+int om_sd_exists(const char *path)
+{
+    uint32_t n;
+    return om_sd_size(path, &n) == 0;
+}
+
 int om_sd_open(const char *path)
 {
     int fd;

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "sbc.h"
 #include "onui.h"
+#include "onstamp.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
 #define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x8435F: a menu client that
@@ -64,6 +65,14 @@ typedef struct {
 void om_idx_cur_init(om_idx_cur *c, om_idx_read_fn rd, uint32_t size);
 const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id);   /* "" and id 0 past the last, or on a read error */
 
+/* A game's disc on the card, for the helper (onstamp.h): its status (OM_DS_*) and, read, its stamp's 64 bytes.
+ * asked: a press of the player's (else the room's game changed under us). onnet.c's, over the card. */
+typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
+/* The helper's side of it is Rudger's, in sbc.h: the capability in its WELCOME (SB_CAP_DISC_REPORT), ROOM_DO's op
+ * "the host changed the game" (SB_RO_DISC; b: the game, then our disc for it), and the call below.
+ * sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six (-1: refused, sbc_error; else
+ * OK's arg): sbc_room_do_disc, which onnet.c gives */
+typedef int (*om_glue_do_disc_fn)(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc);
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
     uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
@@ -84,6 +93,7 @@ typedef struct {
     uint32_t gid[OM_GLUE_PICK];
     uint8_t nnot;                           /* and the room's games we have but not everyone does: their ids, and in */
     uint32_t nid[OM_GLUE_GAMES], nthr;      /* nthr bit k the helper's THEIRS (another member has nid[k]) */
+    char lwho[OM_NAME_MAX + 1];             /* the one other member those flags were read with ("": none, or several) */
     uint8_t touched;
     uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
     uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
@@ -106,6 +116,13 @@ typedef struct {
     uint32_t left_at;
     uint8_t nodrive;                        /* this menu loads no discs itself: the helper does, from its own folder; set
                                              * after om_glue_init */
+    om_glue_disc_fn disc;                   /* the card's stamps, and the call that sends one (om_glue_set_disc): a */
+    om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
+    uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */
+    uint8_t dk_st, dk[OM_STAMP_SIZE];       /* there) is kept, the card is not asked again for that game */
+    uint8_t dk_h, dk_ts;                    /* the room and its game the helper has our disc for on this call (0: */
+    uint32_t dk_told;                       /* none): another game there is told by itself, once (SB_RO_DISC);
+                                             * dk_ts: the status it was told -- a silent card's answer is told too */
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */
 } om_glue;
@@ -113,6 +130,11 @@ typedef struct {
 void om_glue_init(om_glue *g);
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id));
+/* the card's reader for a disc's stamp and the client's call that sends one: with both, to a helper whose WELCOME
+ * has SB_CAP_DISC_REPORT, a join, an accepted invite and a game pick carry the disc's status and stamp after ROOM_DO's
+ * six bytes, and a game the room changes to is told by itself (SB_RO_DISC), one read a change, on a frame with
+ * no reply due. Without either, or to any other helper: every message as it was, and the card never asked */
+void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send);
 /* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */
 void om_glue_my_games_read(om_glue *g, uint8_t n);
 /* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
@@ -137,6 +159,17 @@ int om_glue_exit(om_glue *g);
 uint16_t om_glue_pad(uint32_t frame);
 /* Change game's A on a game not everyone has. */
 const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
+/* ... and the one player who lacks it, when the helper's flags leave no doubt: we host, nobody else has it (no
+ * THEIRS), and the room has one other member (the invited not counted), the same one those flags were read with
+ * (the list is read once, the room moves on under it). NULL: none, or not known who -- the helper names them only
+ * in its news line, so in a room of three or more the menu cannot ask (FOR_RUDGER) */
+const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k);
+/* The helper's WELCOME bit for "ROOMS carries each room's game's seats and how many are taken" -- Rudger's to
+ * name (none in sbc.h yet: 0, so no helper has it). Without it a room's seats byte is the helper's 12 places, not
+ * the game's, and the join question shows no count (ondraw.h om_odroom seats 0) */
+#ifndef OM_GLUE_CAP_SEATS
+#define OM_GLUE_CAP_SEATS 0u
+#endif
 /* sbc's ROOM as onui's room: names, seats (0-based there, 1-based here), watchers and their place in the wait line,
  * the invited, the host; the game's min players / per-Saturn kept from r */
 void om_glue_room_of(const sb_room_t *s, om_room *r);

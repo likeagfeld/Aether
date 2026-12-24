@@ -35,4 +35,19 @@ public class OnlineGamesTests
         Assert.Equal(["E5C67C32 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", "1DC88C5E 6 2 1 AetherOnlineGames/SBGH/\tGUARDIAN HEROES\n",
                       "00001234 2 2 1 AetherOnlineGames/SBNEW/\tNEW GAME\n"], OnlineIndex.Lines(card));
     }
+
+    // A disc rebuilt after this program was made has another match id in the feed than in the program's own list
+    // (all 22 of 0.3 beta 7's had). The window lists the feed's game; the program's own entry for the same disc is
+    // not shown beside it as a second, "Coming soon" row.
+    [Fact]
+    public void A_game_the_feed_has_under_a_new_id_is_not_also_shown_as_coming_soon_under_the_programs_own_one()
+    {
+        var own = SwitchboardManifest.Embedded.Playable().Values.First(d => d.Disc == "SBGH");
+        var same = new OnlineGames { Games = [Sample("GUARDIAN HEROES") with { MatchId = own.MatchId }], Origin = "test" }.WithSwitchboard();
+        Assert.False(Assert.Single(same.Games, g => g.MatchId == own.MatchId).ComingSoon);
+        var rebuilt = new OnlineGames { Games = [Sample("GUARDIAN HEROES") with { MatchId = 0x0BADF00D }], Origin = "test" }.WithSwitchboard();
+        Assert.False(Assert.Single(rebuilt.Games, g => g.MatchId == 0x0BADF00D).ComingSoon);
+        Assert.DoesNotContain(rebuilt.Games, g => g.ComingSoon && g.Folder == "SBGH");
+        Assert.Contains(rebuilt.Games, g => g.ComingSoon);                                        // the other games' entries stay
+    }
 }

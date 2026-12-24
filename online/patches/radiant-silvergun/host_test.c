@@ -9,7 +9,10 @@
  *   read DEV NAME                   hook_bup Read into a buffer of 0xEE: "= ret sum" over LS_SAVE_MAX bytes
  *   write DEV SIZE                  hook_bup Write of SIZE bytes 0x5A: "= ret len block-sum"
  *   verify DEV | setdate            "= ret"
- *   has                             "data 0|1" */
+ *   has                             "data 0|1"
+ *   gate                            rsg_gate.h: both consoles at the start
+ *   say K STILL                     console K's pad bits for its next run: "= bits"
+ *   take K PAD PAD ASKS             its bundle, then a scene of it asks (1) or not: "= open pad pad" (the game's) */
 #include <stdio.h>
 #include <string.h>
 
@@ -27,6 +30,14 @@ static long real(long op, long a)
 #define LS_SAVE_REAL(op, a, b, c, d) real(op, a)
 #define LS_BE32(p)   ((unsigned long)(p)[0] << 24 | (unsigned long)(p)[1] << 16 | (p)[2] << 8 | (p)[3])
 #include "rsg_save.h"
+#include "rsg_gate.h"
+
+static int drive;
+
+static int drive_still(void)
+{
+    return drive;
+}
 
 static void bupdir(unsigned char *d, const char *name, unsigned long size, unsigned long date)
 {
@@ -51,13 +62,31 @@ int main(void)
     static unsigned char buf[0x1000], dir[36];
     struct ls_save *stage = (struct ls_save *)block;
     unsigned char *raw = (unsigned char *)block;
+    static struct gate gate[2];
     char line[256], name[16];
     unsigned len, own, ses, size;
     unsigned long magic, tb[6], keep;
     long dev, r;
     int k, n;
 
+    setvbuf(stdout, NULL, _IOLBF, 0);       /* test_rsg.py waits for each answer */
     while (fgets(line, sizeof line, stdin)) {
+        if (!strncmp(line, "gate", 4)) {
+            memset(gate, 0, sizeof gate);
+            gate[0].still = gate[1].still = 1;
+            continue;
+        }
+        if (sscanf(line, "say %u %d", &len, &drive) == 2) {
+            printf("= %u\n", gate_say(&gate[len], drive_still));
+            continue;
+        }
+        if (sscanf(line, "take %u %x %x %d", &len, &own, &ses, &k) == 4) {
+            gate[len].bits = 0;
+            own = gate_take(&gate[len], own);
+            ses = gate_take(&gate[len], ses);
+            printf("= %d %x %x\n", k ? gate_open(&gate[len]) : 0, own, ses);
+            continue;
+        }
         magic = LS_SAVE_MAGIC;
         if ((n = sscanf(line, "stage %u %u %u %lx", &len, &own, &ses, &magic)) >= 3) {
             memset(block, 0xCC, sizeof block);

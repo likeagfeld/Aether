@@ -180,5 +180,92 @@ int main(void)
         o2[n2] = 0;
         CHECK(strstr(o2, "sort=multi\n") != NULL);
     }
+    {   /* 2026-12-17: img_note= (the one-time note when Aether runs from /aether/Aether.iso): absent = not shown yet;
+         * written only once shown, so a card that never needed it keeps its file byte for byte */
+        om_settings m;
+        static char o3[2048];
+        uint32_t n3;
+        const char *old3 = "img_note=on\nfoo=1\n";
+        om_settings_default(&m);
+        CHECK_INT(m.img_note, 0);
+        CHECK_INT(om_settings_merge(&m, "", 0, o3, sizeof o3, &n3), OM_OK);
+        o3[n3] = 0;
+        CHECK(strstr(o3, "img_note") == NULL);
+        CHECK_INT(om_settings_parse(&m, old3, (uint32_t)strlen(old3)), OM_OK);
+        CHECK_INT(m.img_note, 1);
+        CHECK_STR(m.bad_key, "");
+        CHECK_INT(om_settings_merge(&m, old3, (uint32_t)strlen(old3), o3, sizeof o3, &n3), OM_OK);
+        o3[n3] = 0;
+        CHECK(strstr(o3, "pad_pgdn=R\nimg_note=on\nfoo=1\n") != NULL);   /* once, after the managed keys */
+        {   /* a merge that left the key out fails here, it does not crash */
+            const char *at = strstr(o3, "img_note=on");
+            CHECK(at != NULL && strstr(at + 1, "img_note") == NULL);
+        }
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "img_note=1\n", 11), OM_OK);
+        CHECK_INT(m.img_note, 1);
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "img_note=maybe\n", 15), OM_OK);
+        CHECK_INT(m.img_note, 0); CHECK_STR(m.bad_key, "img_note");
+    }
+    {   /* user decision 2026-12-24: launched from another menu, per-game saves are off until the player turns them on.
+         * That choice is its own key (saves_other=on; absent = off): saves= stays the main-menu choice, so a card
+         * that changes mode finds each one as the player left it, and a main-menu card's file is byte for byte as
+         * before */
+        om_settings m;
+        static char o4[2048], o5[2048];
+        uint32_t n4, n5;
+        const char *main_on = "saves=on\nsaves_first=share\n";
+        om_settings_default(&m);
+        CHECK_INT(m.saves, 1); CHECK_INT(m.saves_other, 0); CHECK_INT(m.other, 0);
+        CHECK_INT(om_settings_merge(&m, "", 0, o4, sizeof o4, &n4), OM_OK);
+        o4[n4] = 0;
+        CHECK(strstr(o4, "saves=on\n") != NULL && strstr(o4, "saves_other") == NULL);   /* the main menu: as before */
+        /* a card that was the main menu (saves=on), now launched from another menu: off, and the file's saves=on stays */
+        CHECK_INT(om_settings_parse(&m, main_on, (uint32_t)strlen(main_on)), OM_OK);
+        CHECK_INT(m.saves, 1);
+        om_settings_other(&m);
+        CHECK_INT(m.saves, 0); CHECK_INT(m.other, 1);
+        CHECK_INT(om_settings_merge(&m, main_on, (uint32_t)strlen(main_on), o4, sizeof o4, &n4), OM_OK);
+        o4[n4] = 0;
+        CHECK(strstr(o4, "saves=on\n") != NULL && strstr(o4, "saves_other") == NULL);
+        om_settings_other(&m);                                           /* a second call changes nothing */
+        CHECK_INT(m.saves, 0);
+        CHECK_INT(om_settings_merge(&m, main_on, (uint32_t)strlen(main_on), o5, sizeof o5, &n5), OM_OK);
+        CHECK(n5 == n4 && !memcmp(o4, o5, n4));
+        /* the player turns them on there (the Settings row flips saves): written as saves_other=on, once */
+        m.saves = 1;
+        CHECK_INT(om_settings_merge(&m, o4, n4, o5, sizeof o5, &n5), OM_OK);
+        o5[n5] = 0;
+        CHECK(strstr(o5, "saves=on\n") != NULL && strstr(o5, "pad_pgdn=R\nsaves_other=on\n") != NULL);
+        /* back as the main menu: saves= rules; turned off there, the other-menu choice is kept, once */
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, o5, n5), OM_OK);
+        CHECK_INT(m.saves, 1); CHECK_INT(m.saves_other, 1); CHECK_STR(m.bad_key, "");
+        m.saves = 0;
+        CHECK_INT(om_settings_merge(&m, o5, n5, o4, sizeof o4, &n4), OM_OK);
+        o4[n4] = 0;
+        CHECK(strstr(o4, "saves=off\n") != NULL && strstr(o4, "saves=on") == NULL);
+        {
+            const char *at = strstr(o4, "saves_other=on\n");
+            CHECK(at != NULL && strstr(at + 1, "saves_other") == NULL);
+        }
+        /* and from the other menu again: on, as the player left it there; the main menu's off is written back */
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, o4, n4), OM_OK);
+        CHECK_INT(m.saves, 0);
+        om_settings_other(&m);
+        CHECK_INT(m.saves, 1);
+        CHECK_INT(om_settings_merge(&m, o4, n4, o5, sizeof o5, &n5), OM_OK);
+        o5[n5] = 0;
+        CHECK(strstr(o5, "saves=off\n") != NULL && strstr(o5, "saves_other=on\n") != NULL);
+        m.saves = 0;                                                     /* turned off there: the key goes */
+        CHECK_INT(om_settings_merge(&m, o5, n5, o4, sizeof o4, &n4), OM_OK);
+        o4[n4] = 0;
+        CHECK(strstr(o4, "saves=off\n") != NULL && strstr(o4, "saves_other") == NULL);
+        om_settings_default(&m);
+        CHECK_INT(om_settings_parse(&m, "saves_other=maybe\n", 18), OM_OK);
+        CHECK_INT(m.saves_other, 0); CHECK_STR(m.bad_key, "saves_other");
+    }
     return th_done("test_settings");
 }

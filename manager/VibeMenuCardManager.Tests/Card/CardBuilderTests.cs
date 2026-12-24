@@ -129,9 +129,9 @@ public class CardBuilderTests
             int want = BuildCheck.Expect().GetProperty("report").GetProperty("jp").GetProperty("rendered").GetInt32();
             Assert.Equal(0, jp["rendered"]!.GetValue<int>());
             Assert.Equal(want, jp["too_tall"]!.AsArray().Count);                 // every title the 16-row build rendered
-            Assert.Contains("even at 10 px", jp["warning"]!.GetValue<string>());
+            Assert.Contains("too tall to draw", jp["warning"]!.GetValue<string>());
             Assert.DoesNotContain(ArtPak.Read(r.ArtPak).Entries, e => (e.Flags & ArtPak.FJp) != 0);
-            Assert.Contains("taller than the 16-row bitmap", CardBuilder.JpWarning(r)!);
+            Assert.Contains("too tall to draw", CardBuilder.JpWarning(r)!);
         }
         var (t2, r2) = BuildCheck.Build();
         using (t2)

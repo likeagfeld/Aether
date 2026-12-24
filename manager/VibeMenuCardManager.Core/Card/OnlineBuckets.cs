@@ -95,15 +95,25 @@ public static class OnlineBuckets
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return OnlineKind.None; }
         var key = (Path.GetFullPath(image), fi.Length, fi.LastWriteTimeUtc);
         if (Cache.TryGetValue(key, out var k)) return k;
+        // our own boot files hold a payload or are no online disc; the older layout without one is a classic disc
         k = HasFrontEndBin(track) ? (image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
                                      ? OnlineKind.AetherOnline : OnlineKind.Classic)
-                               : OnlineKind.None;
+            : HasOwnBoot(track) && image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
+                ? OnlineKind.AetherOnline : OnlineKind.None;
         Cache[key] = k;
         return k;
     }
 
     /// <summary>The ISO9660 root of the track holds a directory XBAND with a file XBAND.BIN.</summary>
-    public static bool HasFrontEndBin(string track)
+    public static bool HasFrontEndBin(string track) => HasImage(track, own: false);
+
+    /// <summary>The folder and file of an online disc's image with our own boot files (online/tools/mkdisc.py).</summary>
+    internal const string OwnDir = "AETHER", OwnFile = "SB.BIN";
+
+    /// <summary>The ISO9660 root of the track holds AETHER/SB.BIN.</summary>
+    static bool HasOwnBoot(string track) => HasImage(track, own: true);
+
+    static bool HasImage(string track, bool own)
     {
         try
         {
@@ -124,6 +134,7 @@ public static class OnlineBuckets
             var pvd = Sector(16);
             if (pvd.Length < 170 || !pvd.AsSpan(1, 5).SequenceEqual("CD001"u8)) return false;
             uint rootLba = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(158)), rootSize = BinaryPrimitives.ReadUInt32LittleEndian(pvd.AsSpan(166));
+            if (own) return Find(Sector, rootLba, rootSize, OwnDir, dir: true) is { } o && Find(Sector, o.Lba, o.Size, OwnFile, dir: false) != null;
             var xb = Find(Sector, rootLba, rootSize, "XBAND", dir: true);
             return xb is { } x && Find(Sector, x.Lba, x.Size, "XBAND.BIN", dir: false) != null;
         }

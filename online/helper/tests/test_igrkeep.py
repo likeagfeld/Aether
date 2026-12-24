@@ -2,7 +2,7 @@
 """Aether's in-game-reset stub kept across a game launch (igrkeep.c): igr_keep copies it only when the guard is installed
 and its seal holds; igr_read_vector hooks the IP's read only then; and igr_restore, the linked SH-2 bytes in
 build/switchboard.bin run on a small SH-2 model as the security code calls it (*(*(0x06002270))), puts the copy back at
-0x06002800 so the guard's seal holds again, puts FLD_KNL back in the cell and jumps to FLD_KNL's read (*(0x00200000))
+0x06002800 so the guard's seal holds again, puts the launcher back in the cell and jumps to its read (*(0x00200000))
 with pr, r4-r15 untouched.  /usr/bin/python3 -m unittest -v test_igrkeep
 """
 
@@ -53,7 +53,7 @@ class Keep(Built):
     def test_the_guard_and_a_sealed_stub_are_kept_and_the_read_hooked(self):
         r = self.run_with(GUARD, "sealed")
         self.assertEqual((r["kept"], r["copy"], r["sum"]), (["1"], ["1"], ["ffffffa5"]))
-        self.assertEqual(r["vector"], ["0600ab00", "06004000"])        # only FLD_KNL's read is hooked
+        self.assertEqual(r["vector"], ["0600ab00", "06004000"])        # only the launcher's read is hooked
 
     def test_a_broken_seal_or_an_empty_home_is_not_kept(self):
         for home in ("broken", "zero"):
@@ -109,7 +109,7 @@ class Diag(Built):
         self.assertEqual(sb.IgrDiag().feed(line), ["IGR diag: launch cell=0600AB00 (igr_restore_ptr; igr_restore_ptr="
                                                    "0600AB00) execdmp=060003C0 (guard) copy sum=FFFFFFA5 (sealed)"])
         line = self.lines(0x00001A40, "sealed")[1]
-        self.assertEqual(sb.IgrDiag().feed(line), ["IGR diag: launch cell=00200000 (FLD_KNL; igr_restore_ptr="
+        self.assertEqual(sb.IgrDiag().feed(line), ["IGR diag: launch cell=00200000 (launcher; igr_restore_ptr="
                                                    "0600AB00) execdmp=00001A40 (NOT the guard) copy sum=FFFFFFA5 "
                                                    "(sealed)"])
 
@@ -140,21 +140,21 @@ class Wiring(unittest.TestCase):
 
     def test_the_switchboard_keeps_the_stub_first_and_every_launch_asks_for_the_read_cell(self):
         main = self.src("main.c")
-        body = main[main.index("int main(void)\n{"):]
+        body = main[main.index("int main(uint32_t said)\n{"):]
         first = [x.strip().split(";")[0] for x in body.split("\n")[2:4]]
         self.assertEqual(first, ["disc_ids()", "(void)igr_keep()"])     # disc_ids only reads, before .data changes
-        launch = self.src("xos_launch.c")
-        self.assertIn("    U32(IP_HOOK) = igr_read_vector(FLD_ADDR);\n    if (p->local_game) igr_diag_launch();", launch)
+        launch = self.src("launch.c")
+        self.assertIn("    U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);\n    if (p->lockstep) igr_diag_launch();", launch)
         hello = main[main.index("static bool helper_hello(void)"):]
         hello = hello[:hello.index("\n}\n")]
         self.assertLess(hello.index("hello_here(name)"), hello.index("igr_diag_keep_line(line, IGR_FRONT)"))
-        self.assertNotIn("U32(IP_HOOK) = FLD_ADDR", launch)
+        self.assertNotIn("U32(IP_HOOK) = LAUNCHER_ADDR", launch)
 
     def test_an_online_launch_marks_a_console_without_the_guard(self):
         main = self.src("main.c")
         body = main[main.index("static void launch("):]
         body = body[:body.index("\n}\n")]
-        self.assertLess(body.index("if (online && lite()) (void)igr_lite_mark();"), body.index("xos_launch(&lp);"))
+        self.assertLess(body.index("if (online && lite()) (void)igr_lite_mark();"), body.index("launch_game(&lp);"))
 
 
 def symbols(path):
@@ -258,7 +258,7 @@ class Restore(unittest.TestCase):
         words.append((SEAL - sum(words)) & 0xFFFFFFFF)
         mem = {sym["_igr_stub_copy"] + 4 * i: w for i, w in enumerate(words)}
         mem.update({STUB + 4 * i: 0x11112222 for i in range(LONGS)})            # the game's IP over the stub
-        mem[FLD] = 0x00200F00                                                   # FLD_KNL's read
+        mem[FLD] = 0x00200F00                                                   # the launcher's read
         cell = struct.unpack(">I", image[sym["_igr_restore_ptr"] - 0x06006000:][:4])[0]
         self.assertEqual(cell, sym["_igr_restore"])
         mem[VECTOR] = sym["_igr_restore_ptr"]

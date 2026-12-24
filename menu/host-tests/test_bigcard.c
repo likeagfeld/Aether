@@ -14,7 +14,7 @@
 #define MAXN 5200u
 static uint8_t *blob, *data;
 static uint32_t nfile, dlen;
-static uint8_t gdb[300000], art[140000], lib[220000], vrt[16384];
+static uint8_t gdb[300000], art[140000], lib[208u * 1024u], vrt[16384];   /* lib: the console's size (main.c OM_LIBBUF) */
 static om_scan_work work;
 static om_tree tree;
 static char names[MAXN][64];
@@ -140,10 +140,11 @@ int main(void)
     CHECK_INT(c.lib.count, 2048);
 
     /* 3. mutation: the same 700-folder card with a stale LIBRARY.IDX. 2026-12-02 (libupd.h): only the root names the
-     * index does not list are scanned, so a stale index of this card is brought up to date; with more new names than
-     * the scan's listing holds (600 here) the console cannot scan them, and it must never produce a silently partial
-     * library: the stale index is kept, named. (The fake card keeps at most 5 KB a written file, so these updates are
-     * not saved: each load reads the card's own LIBRARY.IDX.) */
+     * index does not list are scanned, so a stale index of this card is brought up to date; more new names than the
+     * scan's listing holds (600 here) are taken in a listing's worth at a time (2026-12-22; before, the stale index was
+     * kept). With no room for the new index it must never produce a silently partial library: the stale index is
+     * kept, named. (The fake card keeps at most 5 KB a written file, so these updates are not saved: each load reads
+     * the card's own LIBRARY.IDX.) */
     CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_UPDATED);
     CHECK_INT(c.lib.count, 700);
@@ -155,6 +156,11 @@ int main(void)
     CHECK_INT(c.scan.entries, 3);
     s_unlisted = 600;
     CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
+    CHECK_INT(c.lib_source, OM_LIB_UPDATED);
+    CHECK_INT(c.scan.truncated, 0);
+    CHECK_INT(c.lib.count, 700);
+    ilen = make_card(700, 1, &len, &fp);                      /* a buffer the stale index fills: no room for 600 more */
+    CHECK_INT(load(700, 1, &c, ilen + 1000), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_IDX_KEPT);
     CHECK_INT(c.scan.truncated, 0);
     CHECK_INT(c.lib.count, 100);

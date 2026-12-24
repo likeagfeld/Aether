@@ -131,7 +131,7 @@ public class AetherFeedLoadTests
         File.Delete(Path.Combine(t.Dir, AetherFeed.PatchDir, g.PatchSha256 + ".bps"));
         var other = g with { PatchSha256 = new string('0', 64) };
         var e = await Assert.ThrowsAsync<OnlinePatchException>(() => OnlinePatcher.GetPatchAsync(new HttpClient(Web("{}", Bp)), other, other.Patches[0], src));
-        Assert.Contains("sha256", e.Message, StringComparison.Ordinal);
+        Assert.Contains("the downloaded patch is damaged", e.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(t.Dir, AetherFeed.PatchDir)));
     }
     // Defence in depth (2026-12-11): a disc the vendored switchboard's games.json calls relay is never offered, whatever
@@ -146,5 +146,18 @@ public class AetherFeedLoadTests
         var got = await AetherFeed.LoadAsync(new HttpClient(Web(feed, Bp)), t.Dir);
         Assert.Empty(got.Games);
         Assert.Contains(got.Notes, n => n.StartsWith("SBVON", StringComparison.Ordinal) && n.Contains("relay", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_rebuilt_games_earlier_ids_are_remembered_from_the_feeds_this_app_has_read()
+    {
+        using var t = new TempCard();
+        string feed = Feed(Hex(SHA256.HashData(Bp)));
+        await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000AAAA"), Bp)), t.Dir);
+        File.Delete(Path.Combine(t.Dir, OnlineRetired.SeenName));            // an app from before the file: its kept feed is read
+        await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000BBBB"), Bp)), t.Dir);
+        var g = Assert.Single((await AetherFeed.LoadAsync(new HttpClient(Web(feed.Replace("5AD43FB7", "0000CCCC"), Bp)), t.Dir)).Games);
+        Assert.Equal([0xBBBBu, 0xAAAAu, 0x7CF192AFu, 0x06AAC79Eu, 0x5AD43FB7u], g.RetiredIds!);   // newest first, this build's own games.json, its list
+        Assert.Equal(g.RetiredIds, Assert.Single(AetherFeed.LoadKept(t.Dir).Games).RetiredIds);
     }
 }

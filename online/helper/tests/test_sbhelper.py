@@ -170,7 +170,7 @@ class Logic(unittest.TestCase):
         return ver, caps, name
 
     def test_hello_welcome_without_name(self):
-        self.assertEqual(self.welcome(), (sb.VERSION, sb.CAPS & ~(sb.CAP_PEERS | sb.CAP_PLAY | sb.CAP_ROOM_STATUS), ""))
+        self.assertEqual(self.welcome(), (sb.VERSION, sb.CAPS & ~(sb.CAP_PEERS | sb.CAP_PLAY | sb.CAP_ROOM_STATUS | sb.CAP_DISC_REPORT), ""))
         self.assertEqual((self.h.game, self.h.title), (GAME, "DIE HARD ARCADE"))
 
     def test_seq_echoed(self):

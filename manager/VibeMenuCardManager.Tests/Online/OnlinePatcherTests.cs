@@ -90,7 +90,7 @@ public class OnlinePatcherTests
         var found = Assert.Single(OnlinePatcher.Find(s.Games, s.Images));
         var bad = (byte[])s.Patch.Clone();
         bad[30] ^= 1;
-        Assert.Contains("sha256", (await Assert.ThrowsAsync<OnlinePatchException>(() =>
+        Assert.Contains("patch is damaged", (await Assert.ThrowsAsync<OnlinePatchException>(() =>
             OnlinePatcher.MakeAsync(new HttpClient(Serve(bad)), new CardFs(s.Card), found))).Message);
         Assert.False(Directory.Exists(Path.Combine(s.Card, "AetherOnlineGames")));
     }

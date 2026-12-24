@@ -117,14 +117,30 @@ public class BuildUpdateTests
     }
 
     [Fact]
-    public void Version_json_round_trips_and_the_running_build_has_an_identity()
+    public void Version_json_round_trips_and_the_running_build_has_a_version()
     {
         var b = BuildInfo.FromJson(VersionJson(New, false))!;
         Assert.Equal(("0.1", New, "bbbbbbb", false), (b.Version, b.Stamp, b.Commit, b.Prerelease));
         Assert.Null(BuildInfo.FromJson("not json"));
-        var me = BuildInfo.Running();
-        Assert.Equal(VibeMenuCardManager.Core.About.Credits.Version, me.Version);
-        Assert.NotNull(me.Commit);   // git's short SHA in a checkout (Directory.Build.targets)
+        Assert.Equal(VibeMenuCardManager.Core.About.Credits.Version, BuildInfo.Running().Version);
+    }
+
+    /// <summary>Needs a git checkout: the commit is git's short SHA, read when the Card Manager is built
+    /// (Directory.Build.targets). Built from a copy of the sources without .git there is none to carry.</summary>
+    [SkippableFact]
+    public void A_build_from_a_git_checkout_carries_its_commit()
+    {
+        int exit = -1;
+        try
+        {
+            using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", ["rev-parse", "--short=7", "HEAD"])
+                { WorkingDirectory = Repo.P("manager"), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            git.WaitForExit(30_000);
+            exit = git.ExitCode;
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+        Skip.If(exit != 0, "not a git checkout (or no git here): this build has no commit to carry");
+        Assert.NotNull(BuildInfo.Running().Commit);
     }
 
     [Fact]

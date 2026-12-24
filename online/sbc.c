@@ -21,6 +21,7 @@ static int          s_pad_seq = -1;
 static uint16_t     s_pad;
 static uint32_t     s_pad_until;
 static sb_decoder_t s_dec;
+static int          s_nc;                    /* of "NO CARRIER", between a sbc_nowait request's reads */
 
 static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
 {
@@ -29,16 +30,17 @@ static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
     if (len) saturn_io_write_raw(f, len);
 }
 
-/* Waits up to `frames` for the reply to seq (type want, or any if want is 0); returns its body length, or -1. */
+/* Waits up to `frames` (0: takes what has arrived) for the reply to seq (type want, or any if want is 0); returns its
+ * body length, or -1. */
 static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t frames)
 {
     uint8_t buf[32];
     uint32_t deadline = g_frames + frames, frame = g_frames;
-    int nc = 0;
+    int nc = frames ? 0 : s_nc, got;
 
-    while (before(deadline)) {
+    do {
         tick_quiet();
-        int got = saturn_io_read_raw(buf, sizeof(buf));
+        got = saturn_io_read_raw(buf, sizeof(buf));
         for (int i = 0; i < got; i++) {
             nc = buf[i] == (uint8_t)"NO CARRIER"[nc] ? nc + 1 : buf[i] == 'N';
             if (nc == 10) { sbc_error = SB_E_CALL_ENDED; return -1; }
@@ -59,40 +61,69 @@ static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t fram
             frame = g_frames;
             if (saturn_io_modem_dcd() == 0) { sbc_error = SB_E_CALL_ENDED; return -1; }
         }
-    }
+    } while (frames ? before(deadline) : got > 0);
+    s_nc = nc;
     sbc_error = SB_E_NO_ANSWER;
     return -1;
 }
 
 /* (Aether) sbc_step's request left unanswered: resent with its seq when the same one is made next (sbc.h) */
-bool sbc_step;
+bool sbc_step, sbc_nowait;
+uint32_t sbc_sent;
 #define PEND_MAX 40
 static uint8_t s_pend_type, s_pend_seq, s_pend_left, s_pend_n, s_pend_body[PEND_MAX];
+static bool s_pend_out;                      /* (Aether) sbc_nowait's: sent, its answer not in yet; s_pend_left more tries */
+
+static int pend(uint8_t type, uint8_t seq, int tries, const uint8_t* body, int n)
+{
+    s_pend_type = type;
+    s_pend_seq = seq;
+    s_pend_left = (uint8_t)tries;
+    s_pend_n = (uint8_t)n;
+    if (n) memcpy(s_pend_body, body, (size_t)n);
+    sbc_error = SB_E_PENDING;
+    return -1;
+}
 
 /* One request, resent with the same seq until answered; the helper's answer is idempotent. */
 static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8_t* out, int max, int tries)
 {
     uint8_t seq;
-    if (s_pend_left && s_pend_type == type && s_pend_n == n && (!n || !memcmp(s_pend_body, body, (size_t)n))) {
+    bool out_now = s_pend_out;               /* (Aether) sent by an earlier sbc_nowait call: read on, not sent again */
+    if ((s_pend_left || s_pend_out) && s_pend_type == type && s_pend_n == n &&
+        (!n || !memcmp(s_pend_body, body, (size_t)n))) {
         seq = s_pend_seq;                    /* (Aether) the same request: its seq, the tries it had left */
         tries = s_pend_left;
-    } else
+    } else {
         seq = ++s_seq;
+        out_now = false;
+    }
     s_pend_left = 0;
+    s_pend_out = false;
+    if (sbc_nowait && n <= PEND_MAX) {
+        for (;;) {
+            if (!out_now) {
+                sb_dec_reset(&s_dec);
+                s_nc = 0;
+                send_frame(type, seq, body, n);
+                sbc_sent = g_frames;
+                tries--;
+            }
+            int r = await(seq, want, out, max, 0);
+            if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
+            if (saturn_io_modem_dcd() == 0) { sbc_error = SB_E_CALL_ENDED; return -1; }
+            if (before(sbc_sent + g_fps)) { s_pend_out = true; return pend(type, seq, tries, body, n); }
+            if (!tries) { sbc_error = SB_E_NO_ANSWER; return -1; }
+            out_now = false;
+        }
+    }
     sb_dec_reset(&s_dec);
     while (tries--) {
         send_frame(type, seq, body, n);
         int r = await(seq, want, out, max, g_fps);
         if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
-        if (sbc_step && tries && n <= PEND_MAX) {   /* (Aether) one try a call: the menu draws in between */
-            s_pend_type = type;
-            s_pend_seq = seq;
-            s_pend_left = (uint8_t)tries;
-            s_pend_n = (uint8_t)n;
-            if (n) memcpy(s_pend_body, body, (size_t)n);
-            sbc_error = SB_E_PENDING;
-            return -1;
-        }
+        if (sbc_step && tries && n <= PEND_MAX)     /* (Aether) one try a call: the menu draws in between */
+            return pend(type, seq, tries, body, n);
     }
     return -1;
 }
@@ -601,6 +632,16 @@ int sbc_room_do(uint8_t op, uint8_t a, uint32_t b)
 {
     uint8_t q[6] = { op, a, (uint8_t)(b >> 24), (uint8_t)(b >> 16), (uint8_t)(b >> 8), (uint8_t)b }, r[4];
     int got = request(SB_T_ROOM_DO, q, 6, SB_T_OK, r, sizeof(r), 3);
+    if (got < 0) return -1;
+    return got >= 2 ? r[1] : 0;
+}
+
+int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DISC_REPORT])
+{
+    uint8_t q[6 + SB_DISC_REPORT] = { op, a, (uint8_t)(b >> 24), (uint8_t)(b >> 16), (uint8_t)(b >> 8), (uint8_t)b };
+    uint8_t r[4];
+    memcpy(q + 6, disc, SB_DISC_REPORT);
+    int got = request(SB_T_ROOM_DO, q, sizeof(q), SB_T_OK, r, sizeof(r), 3);
     if (got < 0) return -1;
     return got >= 2 ? r[1] : 0;
 }

@@ -160,7 +160,7 @@ public class DatabaseEntryAndPillsTests
                 return Task.FromResult((s, c));
             });
             Assert.StartsWith($"Update card to {Core.About.Credits.Version}|True|", stale);
-            Assert.Contains("LAUNCHER.BIN", stale);
+            Assert.Contains("Aether files", stale);
             Assert.StartsWith($"Aether {Core.About.Credits.Version} installed|False", current);
         }
         finally { Directory.Delete(release, recursive: true); }

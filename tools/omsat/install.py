@@ -1,8 +1,16 @@
-"""`python -m omsat.install --target SDROOT --iso autoboot.iso --launcher LAUNCHER.BIN --data DIR`
+"""`python -m omsat.install --target SDROOT --iso autoboot.iso --launcher LAUNCHER.BIN --data DIR [--mode main|other-menu]`
+
+The mode (omsat.menuimage; default: the card's, else main): main puts the image at /autoboot.iso (any /autoboot.iso
+backed up as .bak-<stamp>, an /aether/Aether.iso removed); other-menu puts it at /aether/Aether.iso and never names
+another menu's /autoboot.iso (only an Aether one is backed up; --restore-other-menu puts the newest non-Aether
+autoboot.iso.bak-* back when /autoboot.iso is then free). An existing /menu.bin is never touched; an absent one can get
+the official Satiator menu (--official-menu: downloaded, verified, in the same transaction). Core/Install/Installer.cs
+is the Card Manager's port.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -14,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import menuimage, officialmenu
 from .binfmt import FormatError
 from .lnchhdr import parse_header
 
@@ -61,7 +70,9 @@ def _unique(path: Path, claimed: set[str]) -> Path:
     return candidate
 
 
-def _plan_commit(target: Path, stamp: str, sources, staged: list[Path]):
+def _plan_commit(target: Path, stamp: str, sources, staged: list[Path], mode: str = "main", restore_other_menu: bool = False,
+                 never_hold: Path | None = None):
+    """never_hold (/menu.bin): a file there is never moved aside; whether ours is placed is decided at its rename."""
     will_exist: dict[Path, bool] = {}
 
     def exists(p: Path) -> bool:
@@ -76,22 +87,34 @@ def _plan_commit(target: Path, stamp: str, sources, staged: list[Path]):
         will_exist[dst] = True
 
     backup_names: list[str] = []
+    restore_from = menuimage.other_menu_backup(target) if mode == "other-menu" and restore_other_menu else None
     for p in sorted(target.iterdir()):
-        # Only /autoboot.iso itself, the one root file this install replaces (any case, as FAT matches names).
-        if p.is_file() and p.name.lower() == "autoboot.iso":
+        # Only /autoboot.iso itself, the one root file this install replaces (any case, as FAT matches names);
+        # other-menu: only an Aether one (another menu's is never named).
+        if p.is_file() and p.name.lower() == "autoboot.iso" and (mode == "main" or menuimage.is_aether(p)):
             dst = _unique(p.with_name(f"{p.name}.bak-{stamp}"), claimed)
             add(p, dst)
             backup_names.append(dst.name)
 
     held: list[Path] = []
+    alt = target / menuimage.ALT     # main: whatever is there goes (the menu and the launcher would boot it first)
+    if mode == "main" and alt.is_file():
+        old = _unique(alt.with_name(alt.name + HOLD_SUFFIX), claimed)
+        add(alt, old)
+        held.append(old)
     for (_label, final, _source), tmp in zip(sources, staged):
-        if exists(final):
+        if final != never_hold and exists(final):
             old = _unique(final.with_name(final.name + HOLD_SUFFIX), claimed)
             add(final, old)
             held.append(old)
         add(tmp, final)
 
-    return plan, backup_names, held
+    restored = None
+    autoboot = target / "autoboot.iso"
+    if restore_from is not None and not exists(autoboot):
+        add(target / restore_from, autoboot)
+        restored = restore_from
+    return plan, backup_names, held, restored
 
 
 LOADBG_ASSET = Path(__file__).resolve().parents[2] / "menu" / "app" / "assets" / "LOADBG.BIN"   # Task 13c
@@ -104,7 +127,9 @@ THEME_FILES = ("THEME.INI", "BG.BIN")      # spec §7.6: THEME.INI required, BG.
 
 
 def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, themes=None, vrtiles=VRTILES_ASSET,
-            cheats=None, terms=None) -> dict:
+            cheats=None, terms=None, mode=None, restore_other_menu=False, menu_bin=None, menu_bin_sha256=None) -> dict:
+    """mode: 'main' or 'other-menu' (None: the card's, else main). menu_bin: the official menu.bin's file, written as
+    /menu.bin only when the card has none (checked against menu_bin_sha256, default the pinned one)."""
     target, iso, launcher, data = Path(target), Path(iso), Path(launcher), Path(data)
     themes = {n: Path(d) for n, d in (themes or {}).items()}
     for n, d in themes.items():
@@ -112,7 +137,10 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
             raise SystemExit(f"theme {n!r}: needs a plain name (31 chars at most) and {d / 'THEME.INI'}")
     if not target.is_dir():
         raise SystemExit(f"target {target} is not a directory")
-    for p in (iso, launcher, Path(vrtiles)) + ((Path(terms),) if terms is not None else ()) + ((Path(loadbg),) if loadbg is not None else ()) + ((Path(music),) if music is not None else ()):
+    mode = mode or menuimage.mode(target) or "main"
+    if mode not in menuimage.MODES:
+        raise SystemExit(f"mode {mode!r}: one of {', '.join(menuimage.MODES)}")
+    for p in (iso, launcher, Path(vrtiles)) + ((Path(menu_bin),) if menu_bin is not None else ()) + ((Path(terms),) if terms is not None else ()) + ((Path(loadbg),) if loadbg is not None else ()) + ((Path(music),) if music is not None else ()):
         if not p.is_file():
             raise SystemExit(f"missing {p}")
     # A missing data file must fail loudly, by name, before anything changes.
@@ -135,8 +163,15 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
     if gamesdb_version((data / "GAMES.DB").read_bytes()) != GDB_VERSION:   # SPEC §5.3.1: the menu reads v2 only
         raise SystemExit("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild")
 
-    menu = target / "menu.bin"      # never staged, never planned, never renamed -- read-only
+    # an existing /menu.bin is never staged, planned or renamed: read-only. An absent one gets the verified official
+    # menu (menu_bin) staged and renamed into place with everything else, so the undo takes it away again.
+    menu = target / "menu.bin"
     before = _sha(menu)
+    new_menu = None
+    if menu_bin is not None and before is None:
+        new_menu = _sha(Path(menu_bin))
+        if new_menu != (menu_bin_sha256 or officialmenu.BIN_SHA256):
+            raise SystemExit("the downloaded menu.bin is not the official Satiator menu; nothing was written")
     stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
 
     old_om = target / "openmenu"
@@ -152,7 +187,10 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
     vm_existed = vm.is_dir()
     vm.mkdir(exist_ok=True)
 
-    sources = [("autoboot.iso", target / "autoboot.iso", iso)]
+    image = menuimage.ALT if mode == "other-menu" else menuimage.MAIN
+    sources = [(image, target / image, iso)]
+    if new_menu is not None:
+        sources += [("menu.bin", menu, Path(menu_bin))]
     sources += [(f"aether/{n}", vm / n, data / n) for n in DATA_FILES]
     sources += [("aether/LAUNCHER.BIN", vm / "LAUNCHER.BIN", launcher)]
     sources += [("aether/VRTILES.BIN", vm / "VRTILES.BIN", Path(vrtiles))]     # M6 C3
@@ -208,10 +246,14 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         staged.append(tmp)
 
     # 2. Commit: a flat plan of plain renames (backups, then each staged file into place).
-    plan, backup_names, held = _plan_commit(target, stamp, sources, staged)
+    plan, backup_names, held, restored = _plan_commit(target, stamp, sources, staged, mode, restore_other_menu, never_hold=menu)
     done: list[tuple[Path, Path]] = []
+    appeared = None      # a /menu.bin that was not there at the start and is there now: left as it is, ours not placed
     try:
         for src, dst in plan:
+            if dst == menu and menu.exists():
+                appeared, new_menu = _sha(menu), None
+                continue
             _rename(src, dst)
             done.append((src, dst))
     except OSError as commit_err:
@@ -248,12 +290,17 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
         if err:
             leftovers.append(f"{old} ({err})")
 
-    after = _sha(menu)
-    if before != after:
+    if appeared is not None:
+        menu.with_name(menu.name + STAGE_SUFFIX).unlink(missing_ok=True)      # ours, never placed
+    after = _sha(menu)          # unchanged, unless it was absent and this install wrote it (then the verified one)
+    if (new_menu or appeared or before) != after:
         raise SystemExit("menu.bin changed during install -- this must never happen")
     if cheats_tmp is not None:
         cheats_tmp.unlink()
     warnings = []
+    if appeared is not None:
+        warnings.append("a /menu.bin was put on the card during the install: it was left as it is, and the official "
+                        "Satiator menu was not added")
     try:
         (vm / "SAVES").mkdir(exist_ok=True)
     except OSError as e:
@@ -274,10 +321,43 @@ def install(target, iso, launcher, data, stamp=None, loadbg=None, music=None, th
             "copied": list(DATA_FILES) + ["LAUNCHER.BIN", "VRTILES.BIN"] + (["TERMS.TXT"] if terms is not None else []) + (["LOADBG.BIN"] if loadbg is not None else [])
                       + (["MUSIC/BGM.MUS"] if music is not None else [])
                       + [f"THEMES/{n}/{f}" for n, d in sorted(themes.items()) for f in THEME_FILES if (d / f).is_file()]
-                      + (["CHEATS.PAK"] if cheats is not None else []) + ["autoboot.iso"],
-            "menu_bin_present": before is not None, "menu_bin_unchanged": True,
+                      + (["CHEATS.PAK"] if cheats is not None else []) + [Path(image).name]
+                      + (["menu.bin"] if new_menu is not None else []),
+            "image": image, "restored": restored,
+            "menu_bin_present": before is not None or appeared is not None, "menu_bin_unchanged": True, "menu_bin_written": new_menu is not None,
             "old_openmenu_folder_untouched": old_om_notice, "leftovers": leftovers, "cheats": cheats_rep,
             "warnings": warnings}
+
+
+def add_mode_args(ap) -> None:
+    """--mode, --restore-other-menu and --official-menu (install and omsat prepare)."""
+    ap.add_argument("--mode", choices=menuimage.MODES, default=None,
+                    help="main: Aether is the main menu (/autoboot.iso); other-menu: launched from another menu "
+                         "(/aether/Aether.iso, the other menu keeps /autoboot.iso). Default: the card's, else main")
+    ap.add_argument("--restore-other-menu", action="store_true",
+                    help="with --mode other-menu: put the newest non-Aether autoboot.iso.bak-* back as /autoboot.iso")
+    ap.add_argument("--official-menu", action="store_true",
+                    help=f"when the card has no /menu.bin: download the official Satiator menu (v{officialmenu.VERSION}, "
+                         "info.satiator.net, checked) and add it")
+
+
+@contextlib.contextmanager
+def official_menu_for(target, wanted: bool):
+    """The official menu.bin as a temporary file when wanted and the card has none, else None."""
+    if not wanted or (Path(target) / "menu.bin").exists():
+        yield None
+        return
+    try:
+        b = officialmenu.fetch()
+    except officialmenu.OfficialMenuError as e:
+        raise SystemExit(f"the official Satiator menu could not be downloaded ({e}): nothing was written")
+    fd, name = tempfile.mkstemp(suffix=".bin")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(b)
+        yield Path(name)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 def main(argv=None) -> int:
@@ -298,6 +378,7 @@ def main(argv=None) -> int:
                     help="CHEATS.PAK for /aether, merged with the card's copy (M6 Task 26b; e.g. tools/data/cheats/CHEATS.PAK)")
     ap.add_argument("--theme", action="append", default=[], metavar="NAME=DIR",
                     help="a theme directory (THEME.INI, optional BG.BIN) for /aether/THEMES/NAME (Task 16)")
+    add_mode_args(ap)
     a = ap.parse_args(argv)
     themes = {}
     for spec in a.theme:
@@ -306,8 +387,11 @@ def main(argv=None) -> int:
             ap.error(f"--theme {spec!r}: give NAME=DIR")
         themes[n] = d
     try:
-        rep = install(a.target, a.iso, a.launcher, a.data, loadbg=a.loadbg, music=a.music, themes=themes,
-                      vrtiles=a.vrtiles, cheats=a.cheats, terms=a.terms)
+        with official_menu_for(a.target, a.official_menu) as menu_bin:
+            rep = install(a.target, a.iso, a.launcher, a.data, loadbg=a.loadbg, music=a.music, themes=themes,
+                          vrtiles=a.vrtiles, cheats=a.cheats, terms=a.terms, mode=a.mode,
+                          restore_other_menu=a.restore_other_menu, menu_bin=menu_bin,
+                          menu_bin_sha256=officialmenu.BIN_SHA256)
     except OSError as e:
         # never let a bare traceback escape the CLI entry point.
         print(f"install failed: {type(e).__name__}: {e}", file=sys.stderr)

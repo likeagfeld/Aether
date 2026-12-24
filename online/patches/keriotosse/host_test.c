@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "ker4_logic.h"
+#include "cdboot.h"
 
 #define LS_HOST
 #define LS_SEATS K4_NP
@@ -11,6 +12,10 @@
 #define LS_KEEPALIVE
 #define LS_DROP_RESETS
 #define LS_READ2
+#define LS_MOVIE
+#define LS_SENDS_SYNC
+#define LS_PARTS_AT
+#define LS_LSR_GONE 120
 static unsigned char fifo[4096], tx[64];
 static int fifo_head, fifo_tail, ntx;
 
@@ -32,6 +37,7 @@ static void ls_wr(unsigned char v)
 static int resets;
 static void ls_sysres(void);
 
+#define LS_NO_STUCK
 #include "lsnet.h"
 
 static void ls_sysres(void)
@@ -45,7 +51,19 @@ static unsigned long ls_hash(void)
     return 0x2A;
 }
 
+static const unsigned long ls_part_at[3];
 static k4_u8 leave;
+static unsigned movie_acc;
+
+static ls_pad movie_pad(void)
+{
+    unsigned v = movie_acc;
+
+    movie_acc = 0;
+    return (ls_pad)v;
+}
+#define K4_PAD() movie_pad()
+#include "ker4_movie.h"
 
 int main(void)
 {
@@ -62,6 +80,9 @@ int main(void)
             sscanf(line, "%*s %u", &a[0]);
             memset(&S, 0, sizeof S);
             leave = 0;
+            memset(&k4_mv, 0, sizeof k4_mv);
+            memset(&ls_asked, 0, sizeof ls_asked);
+            movie_acc = 0;
             printf("%d\n", ls_take_seed((unsigned long)LS_MAGIC << 16 | a[0] << 8 | LS_PADW));
             ls_arm();
         } else if (!strcmp(cmd, "rx")) {        /* rx <hex>: the helper's bytes, read as the VBL does */
@@ -119,6 +140,20 @@ int main(void)
             printf("%s\n", ntx ? "" : "-");
             if (ls_have())
                 S.run++;
+        } else if (!strcmp(cmd, "movie")) {     /* movie <field> <pad>: a pass of the intro's loop; run, stop, bytes */
+            sscanf(line, "%*s %u %x", &a[0], &a[1]);
+            ntx = 0;
+            movie_acc |= a[1];
+            if (k4_movie_due(a[0])) {
+                for (i = 0, n = 0; i < (unsigned)S.seats; i++)
+                    n |= k4_buttons(S.q[S.run % LS_QN], (1u << S.seats) - 1, i);
+                k4_movie_took(n);
+                S.run++;
+            }
+            printf("%lu %d ", S.run, k4_movie_stop());
+            for (i = 0; i < (unsigned)ntx; i++)
+                printf("%02x", tx[i]);
+            printf("%s\n", ntx ? "" : "-");
         } else if (!strcmp(cmd, "keepalive")) { /* keepalive <fields>: the VBL's, that many fields; the bytes sent */
             sscanf(line, "%*s %u", &a[0]);
             ntx = 0;
@@ -150,6 +185,16 @@ int main(void)
                 if (lo < hi)
                     printf("%s%08X-%08X", n++ ? " " : "", lo, hi);
             printf("%s\n", n ? "" : "-");
+        } else if (!strcmp(cmd, "crc")) {      /* crc <hex>: cdboot.h's CRC-32 of those bytes */
+            static unsigned char buf[2048];
+            const char *h = line + 4;
+            unsigned long len = 0;
+            unsigned v;
+            while (len < sizeof buf && sscanf(h, "%2x", &v) == 1) {
+                buf[len++] = (unsigned char)v;
+                h += 2;
+            }
+            printf("%08lX\n", cdb_crc32(buf, len));
         } else {
             printf("? %s\n", cmd);
         }

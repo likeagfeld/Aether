@@ -13,11 +13,11 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 };
 /* @end */
 
+#define KV_LOGOSKIP ((u32)ker_logo_skip)
 #define KV_SYNCH   ((u32)ker_synch)
 #define KV_PERPTR  ((u32)&ker_per_ptr)
 #define KV_PC1     ((u32)&ker_pc1)
 #define KV_ZERO8   ((u32)&ker_zero8)
-#define KV_LOAD    ((u32)ker_load_wrap)
 #define KV_SLINIT  ((u32)ker_slinit_wrap)
 #define KV_MENUBUP ((u32)ker_menu_bup_wrap)
 #define KV_BUPNOOP ((u32)ker_bup_msg_noop)
@@ -28,14 +28,19 @@ static const struct ker_patch ker_chek_splash_skip[] = {
 #define KV_ATAN2   ((u32)ker_atan2_thunk)
 #define KV_G5RAND  ((u32)ker_g5_rand)
 #define KV_SAVEWRAP ((u32)ker_menu_save_wrap)
+#define KV_STAGERD ((u32)ker_stage_read)
 
-/* H9: K10a's load barrier trampoline on the kernel load routine (not applied in lockstep); ker_load_orig replays the
- * displaced pushes. */
-/* @table ker_boot /0 0x06004000 */
-static const struct ker_patch ker_boot[] = {
-    KP(0x06004BF0, 4, 0x2FE64F22, KV_LOAD),      /* literal: ker_load_wrap */
-    KP(0x06004BEC, 4, 0x2FA62FB6, 0x00090009),   /* nop (jmp delay slot); nop */
-    KP(0x06004BE8, 4, 0x2F862F96, 0xD001402B),   /* mov.l @(0x06004BF0),r0; jmp @r0 */
+#define KV_EARLY    ((u32)ker_early_init)
+#define KV_MAINTOP  ((u32)ker_main_top)
+#define KV_DISPATCH ((u32)ker_dispatch)
+
+/* The kernel's three hook words (K10a's sites), put in RAM by hook_boot before the kernel runs: /0 stays the retail
+ * file on the disc. */
+/* @table ker_kernel_boot /0 0x06004000 */
+static const struct ker_patch ker_kernel_boot[] = {
+    KP(0x060040A4, 4, 0x0600B024, KV_EARLY),     /* the kernel's first call */
+    KP(0x060042E0, 4, 0x06012570, KV_MAINTOP),   /* the main loop's slIntFunction */
+    KP(0x060042FC, 4, 0x0601D000, KV_DISPATCH),  /* the module dispatch */
 };
 /* @end */
 
@@ -61,6 +66,13 @@ static const struct ker_patch ker_cold_vs_restore[] = {
     KP(0x06016D10, 4, 0x06016B70, 0x06016B88),
 };
 
+/* A session's intro movie: its loop's skip test. */
+/* @table ker_logo_online /LOGO.BIN 0x0601D000 */
+static const struct ker_patch ker_logo_online[] = {
+    KP(0x0601D508, 4, 0x0601E84C, KV_LOGOSKIP),
+};
+/* @end */
+
 /* AR 36018BA8 0005 equivalent, always (online and offline): the 5 MENU
  * readers of the unlock byte 0x06018BA8 load 5 instead (mov.b @r1,r1 ->
  * mov #5,r1). Nothing is written to the save record. */
@@ -73,6 +85,7 @@ static const struct ker_patch ker_menu_always[] = {
     KP(0x06021348, 2, 0x6110, 0xE105),
     KP(0x06020B12, 2, 0x7D03, 0x7D04),           /* VS stage count: unlock + 3 -> + 4, so 9 with GAME9 (stage 8 ->
                                                     module 19; MENU 0x06020F74 returns stage + 11) */
+    KP(0x06020CA8, 4, 0x06004BE8, KV_STAGERD),   /* the stage select's disc reads (0x06020AE8) */
 };
 /* @end */
 

@@ -64,6 +64,7 @@ static uint8_t s_resort;                    /* its rows changed under the menu's
 #include "keep.h"
 #include "popup.h"
 #include "ongames.h"
+#include "satfs.h"
 extern om_card g_card;
 #define IDX_PATH "/aether/ONLINE.IDX"
 static uint32_t s_isize;                    /* the file's size at n_init (0: none) */
@@ -118,8 +119,8 @@ static int idx_rd(uint32_t off, void *dst, uint32_t len)
 {
     uint32_t t = s_diag.tmo;
     int r;
-    if (s_itext) { memcpy(dst, s_itext + off, len); return 0; }
     if (idx_silent()) return -1;
+    if (s_itext) { memcpy(dst, s_itext + off, len); return 0; }
     if (s_fd < 0) {
         om_art_invalidate();
         if ((s_fd = om_sd_open(IDX_PATH)) < 0) { idx_asked(t); return -1; }
@@ -137,8 +138,9 @@ static void idx_close(void)
 static void idx_size(void)
 {
     uint32_t t = s_diag.tmo;
-    s_isize = s_itext ? s_itlen : 0;
-    if (s_itext || idx_silent()) return;
+    s_isize = 0;
+    if (idx_silent()) return;
+    if (s_itext) { s_isize = s_itlen; return; }
     om_art_invalidate();
     if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
     idx_asked(t);
@@ -384,6 +386,12 @@ static void fk_cover(void)
 #include <saturn_io/net.h>
 #include "onglue.h"
 #include <saturn_io/uart.h>
+static const char *lib_path(uint16_t e)     /* a library entry's image, as satfs.c takes it */
+{
+    om_lib_entry le;
+    om_libidx_entry(&g_card.lib, e, &le);
+    return le.path;
+}
 #include "onatsync.h"
 /* saturn-io's own session steps (src/saturn_io_internal.h, vendored): the dial, stepped once a frame */
 void saturn_io_session_begin(uint16_t divisor);
@@ -542,6 +550,7 @@ static uint32_t s_rt_id[SB_MAX_ROOMS];      /* the listed rooms' games (and ours
 static uint8_t s_rt_at[SB_MAX_ROOMS];       /* each title's place in s_rt_pool (RT_POOL: none, or not on this card) */
 static char s_rt_pool[RT_POOL + 1u];
 static uint8_t s_nrt, s_rt_miss, s_rt_used;
+static uint32_t s_rt_pick;                  /* and the game of the host's question (missing): its title too */
 static int count_one(const om_idx_line *l, void *ctx)
 {
     (void)l; (void)ctx;
@@ -714,15 +723,28 @@ static void change_list(void)
     if (change_read()) room_list();
     else om_onui_no_card(&s_u);
 }
-static void missing(uint16_t at)
-{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing) */
+static const char *title_of(uint32_t id, int ask);
+static int missing(uint16_t at)
+{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing). One player, and
+     * we host: asked whether to remove them and play it (the user, 2026-12-23; onui.h om_onui_remove_q) */
     char t[OM_TOAST_MSG];
-    om_folders_status(om_glue_missing(&s_g, &s_u, om_onpick_match(s_nlib, s_g.nnot, at), t, sizeof t));
+    int k = om_onpick_match(s_nlib, s_g.nnot, at);
+    const char *who = om_glue_lacker(&s_g, &s_u, k);
+    if (who) {
+        om_onui_remove_q(&s_u, who, s_g.nid[k]);
+        if (s_u.dl == OM_DL_REMOVE) {
+            if (!*title_of(s_g.nid[k], 0)) { s_rt_pick = s_g.nid[k]; s_rt_miss = 1; }   /* its title: one read, on
+                                                            * the next quiet frame ("this game" until then) */
+            return 1;
+        }
+    }
+    om_folders_status(om_glue_missing(&s_g, &s_u, k, t, sizeof t));
+    return 0;
 }
 static uint32_t room_pick(uint16_t at)
 {   /* the list's A on a row it takes: that row's place in s_rlib; on another row, who lacks it */
     int k = om_onpick_find(at);
-    if (s_u.sc == OM_SC_CHANGE_GAME && k < 0) { missing(at); return 0; }
+    if (s_u.sc == OM_SC_CHANGE_GAME && k < 0) return missing(at) ? OM_ON_F_OK : 0;   /* asked: as a pick taken */
     if (k < 0 || s_u.sc != OM_SC_CHANGE_GAME) return OM_ON_F_BACK;
     s_u.sel = (uint8_t)k;
     om_onui_press(&s_u, OM_PK_A);
@@ -759,6 +781,7 @@ static void titles(void)
     s_nrt = s_rt_used = 0;
     for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS; i++) rt_add(s_g.rooms.room[i].game);
     rt_add(s_g.rgame);
+    rt_add(s_rt_pick);                                    /* (kept: one place, after the room's own) */
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
     if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
@@ -794,8 +817,9 @@ static void lobby_of(void)
         r->game = e->game ? title_of(e->game, 1) : "No game yet";   /* a new room: its host is picking */
         r->n = e->members;
         r->handle = e->handle;
-        r->seats = e->seats;
-        r->taken = e->taken;
+        r->seats = sbc_helper_caps & OM_GLUE_CAP_SEATS ? e->seats : 0;   /* the game's, when the helper tells them: else
+                                                            * its own 12 places for every room -- not shown */
+        r->taken = r->seats ? e->taken : 0;
         r->ping = 0xFFFF;                                  /* its host's (host 0: us) */
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
             if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
@@ -817,6 +841,7 @@ static void lobby_of(void)
     }
     s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip (art audit) */
     if (s_l.game && !*s_l.game) s_l.game = 0;
+    s_l.pick = s_u.dl == OM_DL_REMOVE ? title_of(s_u.rm_game, 0) : 0;   /* the host's question (missing asked for it) */
 }
 static uint32_t s_cov_id;
 /* no drive of our own: the library is what the helper can load here. Asked until it has read its folder */
@@ -858,6 +883,37 @@ static uint16_t lib_of(uint32_t id, void *ctx)
     idx_scan(find_one, 0);
     return s_flib;
 }
+/* A game's disc for the helper (onglue.h om_glue_disc_fn): its library entry from the games read at call-in (no card
+ * command), then the stamp from its image (satfs.c). The card's commands keep idx_rd's rule: a press's read is not
+ * asked of a card that has gone silent, a read nobody pressed for (the room's game changed) waits as idx_hold says,
+ * and an unanswered command counts with the others. The games not read: at a press "the card did not answer", never
+ * "not on this card"; by itself "not yet" (OM_DS_LATER: back from a game they are read on the first quiet frame, and
+ * nothing is said of a card nobody has asked). More discs than the table holds: the file itself is asked for that
+ * one. */
+static uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
+{
+    uint32_t t = s_diag.tmo;
+    uint16_t e;
+    int rc;
+    if (asked ? idx_silent() : idx_hold()) return OM_DS_SILENT;
+    if (!s_cok) return asked ? OM_DS_SILENT : OM_DS_LATER;
+    if ((e = lib_cached(id)) == 0xFFFFu && s_cn >= OM_GLUE_PICK) {
+        s_fid = id;
+        s_flib = 0xFFFFu;
+        idx_scan(find_one, 0);
+        if (s_diag.tmo != t) return OM_DS_SILENT;
+        e = s_flib;
+    }
+    if (e == 0xFFFFu) return OM_DS_ABSENT;
+    idx_close();
+    om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
+    rc = om_satfs_stamp(lib_path(e), stamp);
+    idx_asked(t);
+    return om_stamp_status(rc, stamp);
+}
+/* The call that sends a stamp (onglue.h om_glue_do_disc_fn): the shared client's (Rudger's, online/sbc.c). With 0 the
+ * glue asks for no stamp and sends what it always did. */
+#define DISC_SEND sbc_room_do_disc
 static void link_tick(void)
 {
     if (s_u.sc != OM_SC_CHANGE_GAME) s_room_ok = s_checking = s_gq = 0;
@@ -933,6 +989,7 @@ static void link_shutdown(void)
     s_g.nodrive = nodrive;
     om_pad_remote = 0;
     om_glue_set_my_games(&s_g, s_ngames, my_at);
+    if (!s_g.nodrive) om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);   /* else the helper loads its own discs */
     s_g.my_unread = unread;
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
@@ -1092,6 +1149,9 @@ static int n_init(void)
 #endif
     games_load();                           /* the card's online discs (/aether/ONLINE.IDX) */
     idx_ask_end();
+#ifndef OMSAT_FAKECARD
+    if (!s_g.nodrive) om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);   /* else the helper loads its own discs */
+#endif
     exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();
     return 0;

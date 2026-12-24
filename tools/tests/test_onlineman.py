@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -433,6 +435,20 @@ def test_a_writer_at_another_pin_keeps_a_manifest_that_still_describes_the_card(
     assert out.read_bytes() == old
 
 
+def test_a_list_that_knows_no_disc_on_the_card_keeps_a_manifest_that_still_describes_it(tmp_path):
+    """A rebuild's match ids are new: a writer whose games list knows none of the card's discs builds nothing, and
+    it must not remove an ONLINE.MAN that says exactly what is on the card (2026-12-23: Save changes did)."""
+    card, on, built_at, other = two_pins(tmp_path)
+    out = card / "aether" / "ONLINE.MAN"
+    old = onlineman.write(card, NOW, built_at)
+    assert onlineman.write(card, NOW, games(("SBDH", "A18DD9A0", "d" * 32))) is None     # knows neither disc
+    assert out.is_file(), "a writer that knows none of the discs deleted an ONLINE.MAN that still matches every one"
+    assert out.read_bytes() == old
+    make_disc(on / "SBWH4P", "SBWH4P", 0x32EDF8AD, "WINTER HEAT 4P REBUILT")   # a disc changed: it no longer describes the card
+    assert onlineman.write(card, NOW, games(("SBDH", "A18DD9A0", "d" * 32))) is None
+    assert not out.exists()
+
+
 def test_a_refusal_after_a_disc_changed_still_removes_the_stale_manifest(tmp_path):
     """The case the delete exists for (aef4797e: never a manifest of discs no longer there)."""
     card, on, built_at, other = two_pins(tmp_path)
@@ -470,3 +486,119 @@ def test_a_hidden_folders_disc_is_not_in_the_manifest_nor_kept_by_it(tmp_path):
     with pytest.raises(onlineman.ManifestError):
         onlineman.write(card, NOW, other)
     assert out.read_bytes() == old                  # the hidden disc does not make the card look changed
+
+
+# Which disc is at the pin once a room program can be changed in place: OnlineManifest.cs's rule (OnlineManifestPinTests),
+# on the same made-up discs: A, B = A after a room update, N = A without a stamp.
+@pytest.fixture(scope="module")
+def room_discs(tmp_path_factory):
+    out = tmp_path_factory.mktemp("rooms") / "discs"
+    root = FIX.parents[2]
+    r = subprocess.run([sys.executable, "-I", str(root / "manager/VibeMenuCardManager.Tests/Online/roomdisc_vectors.py"),
+                        str(root / "online/tools"), str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return out, json.loads((out / "info.json").read_text())
+
+
+@pytest.fixture
+def made(room_discs, tmp_path, monkeypatch):
+    out, info = room_discs
+
+    class Made:
+        mid = info["A"]["stamp"][16:24].upper()
+
+        def track(self, name):
+            return out / name / info[name]["track"]
+
+        def card(self, name):
+            card = tmp_path / ("card" + name)
+            (card / "aether").mkdir(parents=True)
+            shutil.copytree(out / name, card / "AetherOnlineGames" / "Made")
+            return card
+
+        def row(self, name, state, **kw):
+            s = info[name]["stamp"].upper()
+            r = {"id": s[40:48], "game": "v0.1", "data": s[24:32], "build": s[32:40], "body": info[name]["body_md5"], "state": state}
+            return {k: v for k, v in dict(r, **kw).items() if v is not None}
+
+        def rooms(self, *rows):
+            return {self.mid: list(rows)}
+
+        def games(self, name="A"):
+            return games(("SBMADE", self.mid, md5(self.track(name))))
+
+        def at_pin(self, card, rooms, g=None):
+            try:
+                onlineman.build(card, NOW, g or self.games(), aether="x", rooms=rooms)
+                return True
+            except onlineman.ManifestError as e:
+                assert "no disc's Track 01" in str(e)
+                return False
+    return Made()
+
+
+def test_a_disc_updated_in_place_is_at_the_pin_by_its_body_its_data_and_its_room_program(made):
+    a, b = made.row("A", "fine"), made.row("B", "newest")
+    card = made.card("B")
+    assert not made.at_pin(card, None)
+    assert not made.at_pin(card, made.rooms(made.row("A", "fine", body=None), made.row("B", "newest", body=None)))
+    assert made.at_pin(card, made.rooms(a, b))
+    raw = onlineman.build(card, NOW, made.games(), aether="x", rooms=made.rooms(a, b))
+    assert doc(raw)["discs"][0]["track01_md5"] == md5(made.track("B"))      # the file's own md5
+    for wrong in ({"id": "11111111"}, {"body": "5" * 32}, {"data": "12345678"}):
+        assert not made.at_pin(card, made.rooms(a, made.row("B", "newest", **wrong))), wrong
+
+
+def test_a_disc_whose_room_program_is_retired_or_not_listed_is_not_at_the_pin_whatever_its_track_md5(made):
+    card = made.card("A")                                                   # its Track 01 is the one games.json lists
+    assert made.at_pin(card, None)
+    assert made.at_pin(card, made.rooms(made.row("A", "fine"), made.row("B", "newest")))
+    assert not made.at_pin(card, made.rooms(made.row("A", "retired"), made.row("B", "newest")))
+    assert not made.at_pin(card, made.rooms(made.row("B", "newest")))
+
+
+def test_the_body_is_computed_and_a_disc_without_a_stamp_goes_by_its_track_md5(made):
+    rooms = made.rooms(made.row("A", "fine"), made.row("B", "newest"))
+    card = made.card("B")
+    t = card / "AetherOnlineGames" / "Made" / made.track("B").name
+    raw = bytearray(t.read_bytes())
+    raw[30 * 2352 + 16 + 100] ^= 1                                          # another file's byte; the stamp still names the listed body
+    t.write_bytes(raw)
+    assert not made.at_pin(card, rooms)
+    n = made.card("N")
+    assert not made.at_pin(n, rooms)
+    assert made.at_pin(n, rooms, made.games("N"))
+
+
+def feed_of(tmp_path, made, *rows, **kw):
+    p = tmp_path / "feed.json"
+    p.write_text(json.dumps({"format": 1, "games": [dict({"disc": "SBMADE", "match_id": made.mid, "aether_ready": True,
+                                                            "aether_compat": 2, "rooms": list(rows)}, **kw)]}))
+    return str(p)
+
+
+def test_online_man_and_online_idx_take_the_rows_from_the_feed(made, tmp_path, monkeypatch):
+    kept = tmp_path / "games.json"
+    kept.write_text(json.dumps(made.games()), encoding="utf-8")
+    monkeypatch.setattr(onlineman.sbmanifest, "KEPT", kept)
+    card = made.card("B")
+    man = card / "aether" / "ONLINE.MAN"
+    good = feed_of(tmp_path, made, made.row("A", "fine"), made.row("B", "newest"))
+    assert onlineman.main([str(card), "--dry-run", "--feed", good]) == 0 and not man.exists()
+    assert onlineman.main([str(card), "--feed", good]) == 0 and md5(made.track("B")).encode() in man.read_bytes()
+    man.unlink()
+    assert online_idx.main([str(card), "--feed", good]) == 0 and man.exists()
+    man.unlink()
+    assert onlineman.main([str(card), "--feed", feed_of(tmp_path, made, made.row("A", "newest"))]) == 1 and not man.exists()
+
+
+def test_rows_that_do_not_read_are_no_rows(made, tmp_path):
+    from omsat import aetherfeed
+    a, b = made.row("A", "fine"), made.row("B", "newest")
+    get = lambda *rows, **kw: aetherfeed.rooms(aetherfeed.load(feed_of(tmp_path, made, *rows, **kw)))
+    assert get(a, b) == {made.mid: [a, b]}
+    for bad in ((), (a,), (b, b), (made.row("A", "newest"), b), (made.row("A", "old"), b), (a, dict(b, body="5")),
+                (a, dict(b, id="xyz")), (a, dict(b, data=None))):
+        assert get(*bad) == {}, bad
+    assert get(a, b, aether_ready=False) == {}                              # a game that is not offered
+    assert aetherfeed.rooms(None) == {}

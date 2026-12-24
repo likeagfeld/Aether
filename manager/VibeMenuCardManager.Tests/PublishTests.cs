@@ -44,7 +44,7 @@ public class PublishTests
         var o = new StringWriter();
         var e = new StringWriter();
         Assert.True(Program.Run(["build", card, "--release", release, "--font", Path.Combine(t.Dir, "none.otf"), "--allow-fixed"], o, e, []) == 0, e.ToString());
-        Assert.Contains("warning: JP titles were NOT rendered: font missing at", e.ToString());
+        Assert.Contains("warning: Japanese titles were not drawn: font missing at", e.ToString());
         Assert.Contains("none.otf", e.ToString());
     }
 }

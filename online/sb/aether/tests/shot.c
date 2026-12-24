@@ -49,7 +49,7 @@ static void save(const char* path)
            g_v1.unsupported);
 }
 
-static panel_host_t host = { 0, 0, 0, 0, " None", "SATURN ONLINE", 0, 0, 0, 2, 0, 0, 0, BM };
+static panel_host_t host = { 0, 0, 0, 0, " None", "SATURN ONLINE", 0, 0, 0, 2, 0, 0, 0, BM, 0 };
 static panel_t P;
 
 static sb_member_t* seat(uint8_t idx, uint8_t s, uint8_t flags, const char* name, uint16_t ping)
@@ -130,6 +130,7 @@ int main(int argc, char** argv)
 {
     const char* dir = argc > 1 ? argv[1] : ".";
     screen_init();
+    screen_version("Game 1A2B3C  Lobby 261222", "G1A2B3C L261222");
     uint32_t at = screen_cover_vram();
     printf("cover slot: VDP1 VRAM %05X..%05X, lookup tables from %05X\n", (unsigned)at, (unsigned)(at + COVER_SLOT),
            (unsigned)LUT_BASE);
@@ -170,5 +171,35 @@ int main(int argc, char** argv)
     shot(dir, "lite-lobby-room");
     press(PANEL_A);
     shot(dir, "lite-lobby-join");
+    press(PANEL_B);
+    fake.st.lobby = SB_LB_LOOKING;              /* a longer status: the compact form */
+    (void)panel_poll(&P);
+    shot(dir, "lite-lobby-looking");
+    fake.rooms.room[0].flags |= SB_RF_MINE;     /* the longest, our room's news: no line */
+    fake.room.handle = 1;
+    fake.room.news_seq = 1;
+    memset(fake.room.news, 'W', 40);
+    fake.room.news[40] = '\0';
+    fake_rooms_changed();
+    (void)panel_poll(&P);
+    shot(dir, "lite-lobby-news");
+    panel_init(&P, &host);
+    panel_message(&P, "Online", "Looking for the modem");
+    shot(dir, "card");
+    fake_reset();
+    fake_rooms_on();
+    fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");
+    fake_room(1, SB_RF_MINE, BM, 10, "WWWWWWWWWWWW", 1);   /* the widest host name: the crumb leaves room for the compact form only */
+    fake_member(1, 0, SB_M_HOST, "WWWWWWWWWWWW");
+    panel_init(&P, &host);
+    panel_set_online(&P, 1, 0, "FARKUS");
+    (void)panel_poll(&P);
+    shot(dir, "lite-room-wide-crumb");
+    static const char* const calls[] = { "Join a waiting player", "Wait for a player", "Call 10.0.0.22" };
+    host.offline_rows = calls;                  /* the disc's own page: nothing answered the call */
+    host.n_offline_rows = 3;
+    panel_init(&P, &host);
+    panel_set_online(&P, 0, "Your DreamPi or PC didn't answer", 0);
+    shot(dir, "not-connected");
     return 0;
 }

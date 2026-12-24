@@ -718,7 +718,7 @@ public static class SaveImporter
     static byte[] ReadWhole(Ctx c, string p)
     {
         var b = c.Fs.ReadAll(p);
-        if (b.Length + 4 > Rec) throw new IOException($"{p}: {b.Length} B is over the {Rec - 4} B a record file can hold");
+        if (b.Length + 4 > Rec) throw new IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{p} is too large to import", $"{p}: {b.Length} B is over the {Rec - 4} B a record file can hold"));
         return b;
     }
 }

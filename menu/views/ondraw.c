@@ -933,6 +933,12 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         cat(cat(cat(t, "Rejoin "), om_room_host(&u->room)), "'s room?");
         ti = t; b[0] = "Rejoin"; b[1] = "Leave it";
         break;
+    case OM_DL_REMOVE:                                  /* the host picked a game one player lacks. The name first:
+                                                         * what the wrap and the box cut is the title, never it */
+        catn(cat(cat(t2, u->rm), OM_ONUI_LACKS), l->pick && *l->pick ? l->pick : OM_ONUI_LACKS_IT, TITLE_SHOWN);
+        cat(cat(cat(t, OM_ONUI_REMOVE_1), u->rm), OM_ONUI_REMOVE_2);
+        ti = t2; ln = t; b[0] = "Remove"; b[1] = "Cancel";
+        break;
     case OM_DL_CONNTEST:
         if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
         cat(cat(om_od_num(cat(cat(om_od_num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
@@ -946,6 +952,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         int yy = 72;
         if (!rm) break;
         if (rm->flags & OM_ODR_PLAYING) sub[0] = "A game is on: you watch, then play";
+        else if (!rm->seats) sub[0] = OM_ONUI_PLAY_ANY;   /* the game's seats not known (onnet.c lobby_of) */
         else if (rm->taken < rm->seats) {
             cat(om_od_num(cat(t2, "Takes an open seat" DOT), (uint32_t)(rm->seats - rm->taken)), " free");
             sub[0] = t2;

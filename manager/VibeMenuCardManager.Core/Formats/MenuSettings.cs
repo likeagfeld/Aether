@@ -27,7 +27,7 @@ public sealed record MenuSettings
     public const string Buttons = "ABCXYZLR";
     static readonly string[] Managed = ["theme", "sort", "filter_genre", "filter_region", "music", "music_vol", "sfx", "clock",
                                         "anim", "overscan", "loader", "igr", "saves", "saves_first", "cheats", "reselect", "saver",
-                                        "fw_check", .. PadKeys];
+                                        "fw_check", .. PadKeys, "saves_other"];
 
     public string Theme { get; init; } = "saturn";
     public int Sort { get; init; }
@@ -42,6 +42,9 @@ public sealed record MenuSettings
     public int Loader { get; init; }
     public bool Igr { get; init; } = true;
     public bool Saves { get; init; } = true;
+    /// <summary>Per-game saves while Aether is launched from another menu (saves_other=on; absent = off, the default
+    /// there). Saves stays the main-menu choice: a card that changes mode finds each as it was left.</summary>
+    public bool SavesOther { get; init; }
     public int SavesFirst { get; init; } = 2;             // share
     public bool Cheats { get; init; } = true;
     public bool Reselect { get; init; } = true;
@@ -91,7 +94,7 @@ public sealed record MenuSettings
         void Bad(string k) => note ??= $"{k}: a value the menu does not recognize (it keeps the previous one)";
         var lines = Lines(text);
         const string Ignored = ": the menu ignores the whole file and uses its defaults (its next save rewrites it)";
-        if (lines == null) return s with { Note = "SETTINGS.INI has a line over 255 bytes or a NUL byte" + Ignored };
+        if (lines == null) return s with { Note = "The menu's settings file on the card is damaged" + Ignored };
         var pad = Buttons.ToCharArray();
         bool global = true;
         foreach (var (raw, _) in lines)
@@ -100,12 +103,12 @@ public sealed record MenuSettings
             if (t == "" || t[0] == '#') continue;
             if (t[0] == '[')
             {
-                if (!t.Contains(']')) return new MenuSettings { Note = "SETTINGS.INI has a section line with no ']'" + Ignored };
+                if (!t.Contains(']')) return new MenuSettings { Note = "The menu's settings file on the card is damaged" + Ignored };
                 global = t[1..t.IndexOf(']')].Trim(' ', '\t') == "";          // "[]" is the global section again (ini.c)
                 continue;
             }
             int eq = t.IndexOf('=');
-            if (eq < 0) return new MenuSettings { Note = "SETTINGS.INI has a line with no '='" + Ignored };
+            if (eq < 0) return new MenuSettings { Note = "The menu's settings file on the card is damaged" + Ignored };
             if (!global) continue;
             string k = t[..eq].Trim(' ', '\t'), v = t[(eq + 1)..].Trim(' ', '\t');
             bool OnOff(bool keep, bool named)
@@ -135,6 +138,7 @@ public sealed record MenuSettings
                 case "saves_first": if (Idx(SavesFirstKeys) is int fi and >= 0) s = s with { SavesFirst = fi }; else Bad(k); break;
                 case "igr": s = s with { Igr = OnOff(s.Igr, true) }; break;
                 case "saves": s = s with { Saves = OnOff(s.Saves, true) }; break;
+                case "saves_other": s = s with { SavesOther = OnOff(s.SavesOther, true) }; break;
                 case "cheats": s = s with { Cheats = OnOff(s.Cheats, true) }; break;
                 case "reselect": s = s with { Reselect = OnOff(s.Reselect, true) }; break;
                 case "fw_check": s = s with { FwCheck = OnOff(s.FwCheck, true) }; break;
@@ -151,7 +155,7 @@ public sealed record MenuSettings
         }
         if (s.SavesFirst == 0) s = s with { Saves = true, SavesFirst = 2 };          // never decided: on, Share
         string p = new(pad);
-        if (p.Distinct().Count() != Buttons.Length) { p = Buttons; note ??= "the pad_* keys name one button twice: the menu uses the defaults"; }
+        if (p.Distinct().Count() != Buttons.Length) { p = Buttons; note ??= "two button settings use the same button: the menu uses the default buttons"; }
         return s with { Pad = p, Note = note };
     }
 
@@ -189,6 +193,7 @@ public sealed record MenuSettings
         Put("saver", Array.IndexOf(SaverMinutes, SaverMin) is int i and >= 0 ? SaverKeys[i] : "5");
         Put("fw_check", FwCheck ? "on" : "off");
         for (int a = 0; a < PadKeys.Length; a++) Put(PadKeys[a], Pad[a].ToString());
+        if (SavesOther) Put("saves_other", "on");                 // only when on, as the menu writes it
         bool global = true;
         var lines = Lines(old) ?? throw new FormatException("SETTINGS.INI has a line over 255 bytes or a NUL byte: the menu " +
                                                             "cannot rewrite it either; fix that line by hand first");
@@ -205,7 +210,7 @@ public sealed record MenuSettings
             }
             if (!skip) sb.Append(raw).Append(eol is "\r\n" ? "\r\n" : "\n");
         }
-        if (sb.Length > MaxBytes) throw new FormatException($"SETTINGS.INI would be over {MaxBytes} B, which the menu refuses");
+        if (sb.Length > MaxBytes) throw new FormatException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the settings would not fit the menu's settings file", $"SETTINGS.INI would be over {MaxBytes} B, which the menu refuses"));
         return sb.ToString();
     }
 

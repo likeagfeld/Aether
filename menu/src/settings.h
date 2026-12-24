@@ -25,11 +25,20 @@ typedef struct {
     uint8_t saver_min;     /* 0 (off), 1, 3, 5 (default 1) */
     uint8_t fw_check;      /* 1 = check the Satiator firmware against the tested minimum (default 1) */
     uint8_t pad_bad;       /* 1 = the pad_* keys named one button twice: defaults used */
+    uint8_t img_note;      /* 1 = the "launched from another menu" note was shown (img_note=on; absent = not yet) */
+    /* Per-game saves while Aether is launched from another menu: their own choice (saves_other=on; absent = off, the
+     * default there: the other menu's saves in the console are left alone). saves= stays the main-menu choice, so a
+     * card that changes mode finds each choice as the player left it. om_settings_other makes saves this run's. */
+    uint8_t saves_other;
+    uint8_t other;         /* 1 = om_settings_other was applied: saves is the other-menu choice */
+    uint8_t saves_main;    /* then: the file's saves= value, written back as it was */
     om_remap pad;          /* the button map (remap.h); always a permutation after om_settings_parse */
 } om_settings;
 enum { OM_LDR_AUTO, OM_LDR_CWX, OM_LDR_JHL, OM_LDR_COUNT };
 enum { OM_SVF_NONE, OM_SVF_MOVE, OM_SVF_SHARE };
 void om_settings_default(om_settings *s);
+/* This run was launched from another menu: saves becomes the other-menu choice. Once; a second call changes nothing. */
+void om_settings_other(om_settings *s);
 int om_settings_parse(om_settings *s, const char *text, uint32_t len);
 int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, char *out, uint32_t cap, uint32_t *out_len);
 const char *om_sort_name(uint8_t mode);

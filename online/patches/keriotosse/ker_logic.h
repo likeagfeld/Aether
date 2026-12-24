@@ -73,8 +73,8 @@ static inline kl_u32 ker_online_kind(kl_u32 idx)
     return 0;
 }
 
-/* Online LOGO (index 0, the intro movie, whose skip reads the raw pad) is not run: its two exit writes are made instead,
- * *0x06018C01 = its successor and *0x06018C00 &= 0xE7 (LOGO 0x0601D0B8, 0x0601D00C). */
+/* Online LOGO (index 0, the intro movie) runs with its skip test on the bundles' pads; then its two exit writes are made
+ * again, *0x06018C01 = our successor and *0x06018C00 &= 0xE7 (LOGO 0x0601D0B8, 0x0601D00C). */
 #define KER_IDX_LOGO      0u
 #define KER_LOGO_NATIVE   3u      /* LOGO 0x0601D0BA mov #3 (the title) */
 #define KER_LOGO_FLAGMASK 0xE7u   /* LOGO 0x0601D00C and #0xE7 */
@@ -109,11 +109,12 @@ struct ker_dispatch_ops {
     void   (*apply_online)(kl_u32 idx);   /* halts when kind == 0 */
     void   (*vbl_reinstall)(void);
     void   (*call_module)(void);
-    void   (*logo_exit)(void);            /* LOGO's own exit writes, no movie */
+    void   (*logo_enter)(void);           /* the movie's skip test on the hook */
+    void   (*logo_exit)(void);            /* every console's movie over, then LOGO's own exit writes */
 };
 
 /* Dispatch order: session start (first LOGO or MENU dispatch) -> AR unlock
- * (MENU, always) -> online: LOGO's exit instead of LOGO, else the online
+ * (MENU, always) -> online: LOGO, then our exit writes, else the online
  * table + VBL re-install -> the module. Offline nothing else changes. */
 static inline void ker_dispatch_core(kl_u32 idx, const struct ker_dispatch_ops *o)
 {
@@ -126,6 +127,9 @@ static inline void ker_dispatch_core(kl_u32 idx, const struct ker_dispatch_ops *
         o->apply_menu_always();
     if (o->active()) {
         if (idx == KER_IDX_LOGO) {
+            o->logo_enter();
+            o->vbl_reinstall();
+            o->call_module();
             o->logo_exit();
             return;
         }

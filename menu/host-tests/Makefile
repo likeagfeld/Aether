@@ -32,7 +32,7 @@ CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
 # satiator.c and sd.c, and onnet.c's own ONLINE.IDX reader and cache_read, cut out of it as they stand (onnet.c is
 # ONLINE.BIN's entry: it does not build for the host)
-EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c
 CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
 # the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
 EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
@@ -52,6 +52,8 @@ EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
+# a disc's own ids (2026-12-23): the stamp's reader and trailer, and its read from an image on the card
+EXTRA_test_onstamp := $(SDW) ../app/sd.c ../app/satfs.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c
 CFLAGS_test_ptrip := -Istub -I../views -I../ui
 # one game's CHEATS.PAK record through the real sd.c
@@ -198,7 +200,7 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
 $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	mkdir -p $(GEN)
-	sed -n '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
+	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
 $(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,

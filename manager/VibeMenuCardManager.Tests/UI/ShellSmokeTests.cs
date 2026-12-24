@@ -11,11 +11,95 @@ namespace VibeMenuCardManager.Tests.UI;
 
 public static class HeadlessApp
 {
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    /// <summary>Tests of this fixture: run on the session's thread inside the set-up of the test that set it (it
+    /// travels with that test's own flow, so no other test's set-up meets it), after the session has reset the
+    /// dispatcher and just before the headless platform starts.</summary>
+    public static readonly AsyncLocal<Action?> BeforePlatformForTests = new();
+
+    /// <summary>How many set-ups were done again (see Run).</summary>
+    public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
+    static int s_again;
+    static volatile string? s_owner;
+
+    /// <summary>One line per set-up done again; also appended to the file AETHER_HEADLESS_LOG names, so a run can
+    /// say how often it happened and which thread had taken the dispatcher.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Redone = new();
+    /// <summary>3; AETHER_HEADLESS_TRIES=0 switches the doing-again off (to see HeadlessSetUpTests fail without it).</summary>
+    static readonly int Tries = int.TryParse(Environment.GetEnvironmentVariable("AETHER_HEADLESS_TRIES"), out int n) ? n : 3;
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var b = AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        var start = b.WindowingSubsystemInitializer!;
+        return b.UseWindowingSubsystem(() =>
+        {
+            BeforePlatformForTests.Value?.Invoke();
+            try { start(); }
+            catch (InvalidOperationException)
+            {
+                // who has the dispatcher this thread was refused: said with each set-up done again (Redone)
+                var th = Avalonia.Threading.Dispatcher.UIThread.Thread;
+                s_owner = $"thread {th.ManagedThreadId}{(!th.IsAlive ? " (ended)" : th.IsThreadPoolThread ? " (pool)" : " (not pool)")} '{th.Name}', the session's is {Environment.CurrentManagedThreadId}";
+                throw;
+            }
+        }, b.WindowingSubsystemName ?? "Headless");
+    }
 
     public static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
 
-    public static Task<T> Run<T>(Func<Task<T>> f) => Session.Value.Dispatch(f, CancellationToken.None);
+    /// <summary>Runs a test on the session's thread with a fresh application. A set-up that fails before the test's
+    /// own code has started, because another thread took Avalonia's static UI dispatcher in the moment the session
+    /// had reset it (HeadlessSetUpTests), is done again: the next set-up resets the dispatcher once more. An error
+    /// of the test's own, or any error once its code has started, is never tried again.</summary>
+    public static async Task<T> Run<T>(Func<Task<T>> f)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            bool started = false;
+            try { return await Session.Value.Dispatch(() => { started = true; return f(); }, CancellationToken.None); }
+            catch (InvalidOperationException e) when (!started && attempt < Tries && e.StackTrace?.Contains("EnsureIsolatedApplication") == true) 
+            {
+                Interlocked.Increment(ref s_again);
+                string line = $"set-up done again (attempt {attempt + 1}): the dispatcher was taken by {s_owner ?? "?"}";
+                Redone.Enqueue(line);
+                if (Environment.GetEnvironmentVariable("AETHER_HEADLESS_LOG") is { Length: > 0 } log)
+                    try { File.AppendAllText(log, line + Environment.NewLine); } catch (IOException) { }
+            }
+        }
+    }
+}
+
+// Seen three times on the Windows runner in about fifteen runs (2026-12-23/24), each time another window test, before
+// the test's own code ran: "The calling thread cannot access this object because a different thread owns it", thrown
+// by the headless platform's own start (Compositor -> DefaultRenderLoop.Add -> Dispatcher.VerifyAccess). Every test
+// gets a fresh application on the one session thread, and the session resets Avalonia's static UI dispatcher first
+// (HeadlessUnitTestSession.EnsureIsolatedApplication: Dispatcher.ResetBeforeUnitTests, then AppBuilder.SetupUnsafe);
+// after a reset, Dispatcher.UIThread is made anew for whichever thread reads it first (Avalonia 12.1.6,
+// Dispatcher.ThreadStorage.cs: "s_uiThread ?? CurrentDispatcher"). When that is another thread (a background post of
+// the program left over from the test before, or a test class running beside this one), the set-up's own thread is
+// refused. Here that read is made on purpose at exactly that moment. Tests only: the program never resets it.
+public class HeadlessSetUpTests
+{
+    [Fact]
+    public async Task A_set_up_that_finds_the_dispatcher_taken_by_another_thread_is_done_again_and_the_test_runs()
+    {
+        int touched = 0, ran = 0, before = HeadlessApp.SetUpsDoneAgain, session = 0, other = 0;
+        HeadlessApp.BeforePlatformForTests.Value = () =>
+        {
+            if (Interlocked.Exchange(ref touched, 1) != 0) return;
+            session = Environment.CurrentManagedThreadId;
+            // a thread of its own: the session's thread is a pool thread, and a Task waited for there is mostly run
+            // on that very thread (then nothing is taken: 77961d5 and 83389f2 on the runner)
+            var th = new Thread(() => { other = Environment.CurrentManagedThreadId; _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); });
+            th.Start();
+            th.Join();
+        };
+        await HeadlessApp.Run(async () => { await Task.Yield(); ran++; return 0; });
+        Assert.Equal(1, touched);
+        Assert.True(other != 0 && other != session, $"the touch was not made by another thread ({other}, the session's {session})");
+        Assert.Equal(1, ran);
+        Assert.True(HeadlessApp.SetUpsDoneAgain > before, "the other thread took the dispatcher and no set-up was done again: nothing was tested");
+    }
 }
 
 public class ShellSmokeTests
@@ -63,9 +147,9 @@ public class ShellSmokeTests
         });
         Assert.EndsWith("cancelled, nothing was written", declined);
         Assert.True(unchanged);
-        Assert.True(built.StartsWith("Built and installed: 17 images, 16 matched", StringComparison.Ordinal), built);
+        Assert.True(built.StartsWith("Built and installed: 17 images.", StringComparison.Ordinal), built);
         var text = Assert.Single(asked);
-        Assert.Contains("/menu.bin is never touched", text);
+        Assert.Contains("/menu.bin", text);
         Assert.True(File.Exists(Path.Combine(root, "autoboot.iso")) && File.Exists(Path.Combine(root, "aether", "ART.PAK")));
     }
 
@@ -85,7 +169,7 @@ public class ShellSmokeTests
             return w.Status.Text ?? "";
         });
         Assert.StartsWith("Built and installed:", status);
-        Assert.Contains("WARNING: JP titles were NOT rendered: font missing at", status);
+        Assert.Contains("WARNING: Japanese titles were not drawn: font missing at", status);
     }
 
     [Fact]
@@ -109,7 +193,7 @@ public class ShellSmokeTests
             return (a.Status.Text ?? "", b.Status.Text ?? "");
         });
         Assert.Contains("is on the system drive", sys);
-        Assert.Contains("LAUNCHER.BIN", partial);
+        Assert.Contains("Aether files are incomplete", partial);
         Assert.Empty(asked);
         Assert.Equal(before, card.Manifest());
     }

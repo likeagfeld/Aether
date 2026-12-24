@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Break sfa_logic.h or hook.c one way at a time and check test_sfa.py's named case or source rule fails each time.
+"""Break sfa_logic.h, hook.c or sfa_igr.h one way at a time and check test_sfa.py's named case or source rule, or
+test_sfa_igr.py's case, fails each time.
 
   /usr/bin/python3 prove_fail.py          (PROVE_ONLY="wire,game" reruns the mutations of those cases)"""
 
@@ -32,6 +33,13 @@ MUTATIONS = [
     ("block", L, "w[2] = (sfa_u16)(pad & ~prev);", "w[2] = pad;"),
     ("block", L, "w[3] = (sfa_u16)(prev & ~pad);", "w[3] = (sfa_u16)(pad & ~prev);"),
     ("block", L, "    sfa_u16 prev = w[0];\n\n    w[0] = pad;", "    sfa_u16 prev = w[1];\n\n    w[0] = pad;"),
+    ("arm", L, "    b[0] = 0;\n    b[1] = 2;\n    b[2] = (sfa_u8)seat;\n}", "    b[1] = 2;\n    b[2] = (sfa_u8)seat;\n}"),
+    ("arm", L, "    b[1] = 2;\n    b[2] = (sfa_u8)seat;\n}", "    b[0] = 0;\n    b[2] = (sfa_u8)seat;\n}"),
+    ("arm", L, "    b[2] = (sfa_u8)seat;\n}", "    b[2] = 0;\n}"),
+    ("arm", L, "    b[3] = 0;\n", ""),
+    ("arm", L, "    w[0] = w[1] = w[2] = w[3] = 0;", "    w[1] = w[2] = w[3] = 0;"),
+    ("arm", L, "    w[0] = w[1] = w[2] = w[3] = 0;", "    w[0] = w[2] = w[3] = 0;"),
+    ("arm", L, "    w[0] = w[1] = w[2] = w[3] = 0;", "    w[0] = w[1] = 0;"),
     ("seats", L, "n >= 1 && n <= SFA_SEATS", "n >= 1 && n <= 3"),
     ("seats", L, "(d & 0xFF) == SFA_PADW && ", ""),
     ("seats", L, "(d >> 16) == 0x4C53 && ", ""),
@@ -40,6 +48,9 @@ MUTATIONS = [
     ("check", L, " ^ (pads << 7 | pads >> 25)", ""),
 ]
 
+KEEP = ("        sfa_igr_keep((const volatile unsigned int *)IGR_HOME_RD, (unsigned int *)IGR_COPY);    /* before the game's\n"
+        "                                                                                                  first write there */\n")
+ZERO_LOW = "        zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);\n"
 # (Source test method, old text in hook.c, new text)
 SOURCE_MUTATIONS = [
     ("test_offline_patches_nothing", "    if (S.seats && patch_game())\n        S.seats = 0;",
@@ -53,9 +64,15 @@ SOURCE_MUTATIONS = [
     ("test_step", "        L(FRAMES) = 0;\n", ""),
     ("test_step", "        W(RNG) = (unsigned short)G.seed;\n", ""),
     ("test_step", "    while (B(CDDA_BUSY))", "    while (0)"),
+    ("test_step", "        for (i = 0; i < SFA_SEATS; i++)\n            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);",
+     "        for (i = 0; i < 1; i++)\n            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);"),
+    ("test_step", "            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);    /* before the first check: not this console's own pads */\n        ls_arm();",
+     "            ;\n        ls_arm();"),
+    ("test_step", "        sfa_head((sfa_u8 *)b, i);\n", ""),
     ("test_step", "    S.local = local_pad();\n", ""),
-    ("test_step", "        B(b + 2) = (unsigned char)i;\n", ""),
     ("test_step", "    S.run++;\n}", "}"),
+    ("test_step", "            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);    /* before the first check: not this console's own pads */\n        ls_arm();",
+     "            ;\n        ls_arm();\n        for (i = 0; i < SFA_SEATS; i++)\n            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);"),
     ("test_fresh_save_is_unlocked", "    B(UNLOCK_MODE) = 1;\n", ""),
     ("test_fresh_save_is_unlocked", "B(UNLOCK_CHARS) = B(UNLOCK_CHARS + 1) = B(UNLOCK_CHARS + 2) = 1;",
      "B(UNLOCK_CHARS) = B(UNLOCK_CHARS + 1) = 1;"),
@@ -64,6 +81,44 @@ SOURCE_MUTATIONS = [
     ("test_addresses", "#define SCENE_RUN  8", "#define SCENE_RUN  3"),
     ("test_save", "#define LS_SAVE_MAX  0x7D4", "#define LS_SAVE_MAX  0x700"),
     ("test_lsnet_knobs", "#define LS_DROP_RESETS", "#define LS_KEEPALIVE"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define LS_GUARD_PREP() igr_put()",
+     "#define LS_GUARD_PREP() (void)0"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", KEEP, ""),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", ZERO_LOW + KEEP, KEEP + ZERO_LOW),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "(const volatile unsigned int *)SLAVE_JOB, IGR_SPINS);",
+     "(const volatile unsigned int *)SLAVE_JOB, 0);"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define IGR_SPINS 0x200000UL", "#define IGR_SPINS 0x20UL"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define IGR_COPY  0x002FF400", "#define IGR_COPY  0x002FFC00"),
+    ("test_a_leave_puts_aethers_stub_back_for_the_guard", "#define IGR_HOME_RD (SFA_IGR_STUB | 0x20000000UL)",
+     "#define IGR_HOME_RD SFA_IGR_STUB"),
+    ("test_addresses", "#define IGR_COPY  0x002FF400", "#define IGR_COPY  0x002FF800"),
+    ("test_addresses", "#define SLAVE_JOB 0x2603E2D0", "#define SLAVE_JOB 0x0603E2D0"),
+]
+
+# (test_sfa_igr.Igr case, old text in sfa_igr.h, new text)
+IGR_MUTATIONS = [
+    ("test_a_kept_stub_is_put_back_over_the_games_data", "    for (i = 0; i < SFA_IGR_LONGS; i++)\n        copy[i] = home[i];",
+     "    for (i = 1; i < SFA_IGR_LONGS; i++)\n        copy[i] = home[i];"),
+    ("test_a_kept_stub_is_put_back_over_the_games_data", "        copy[i] = home[i];", "        copy[i] = home[0];"),
+    ("test_a_kept_stub_is_put_back_over_the_games_data", "    for (i = 0; i < SFA_IGR_LONGS; i++)\n        home[i] = copy[i];",
+     "    for (i = 0; i + 1 < SFA_IGR_LONGS; i++)\n        home[i] = copy[i];"),
+    ("test_a_kept_stub_is_put_back_over_the_games_data", "    for (i = 0; i < SFA_IGR_LONGS; i++)\n        s += copy[i];",
+     "    for (i = 0; i + 1 < SFA_IGR_LONGS; i++)\n        s += copy[i];"),
+    ("test_a_kept_stub_is_put_back_over_the_games_data", "#define SFA_IGR_SEAL  0xFFFFFFA5u", "#define SFA_IGR_SEAL  0xFFFFFFA4u"),
+    ("test_a_damaged_copy_is_never_put_back", "    if (s != SFA_IGR_SEAL)\n        return 0;\n", ""),
+    ("test_no_copy_kept_puts_nothing_back", "    if (s != SFA_IGR_SEAL)\n        return 0;\n", ""),
+    ("test_the_put_waits_for_the_second_cpus_job", "return sfa_igr_idle(job, spins) && sfa_igr_put(home, copy);",
+     "return sfa_igr_put(home, copy);"),
+    ("test_the_put_waits_for_the_second_cpus_job", "return sfa_igr_idle(job, spins) && sfa_igr_put(home, copy);",
+     "return sfa_igr_put(home, copy) && sfa_igr_idle(job, spins);"),
+    ("test_the_put_waits_for_the_second_cpus_job", "    while (SFA_IGR_RD(job))", "    if (SFA_IGR_RD(job))"),
+    ("test_a_second_cpu_that_never_ends_puts_nothing_back", "return sfa_igr_idle(job, spins) && sfa_igr_put(home, copy);",
+     "return (sfa_igr_idle(job, spins), sfa_igr_put(home, copy));"),
+    ("test_a_second_cpu_that_never_ends_puts_nothing_back", "        if (!spins--)\n            return 0;\n",
+     "        if (!spins--)\n            return 1;\n"),
+    ("test_a_second_cpu_that_never_ends_puts_nothing_back", "        if (!spins--)", "        if (!--spins)"),
+    ("test_a_second_cpu_that_never_ends_puts_nothing_back", "        if (!spins--)\n            return 0;\n",
+     "        (void)spins;\n"),                                # no end to the wait: the host run times out
 ]
 
 
@@ -75,6 +130,18 @@ def source_fails(method, src):
         return not r.wasSuccessful()
     finally:
         t.HOOK_SRC = None
+
+
+def igr_fails(case, igr):
+    import test_sfa_igr as ti
+    ti.SRC = igr
+    try:
+        with open(os.devnull, "w") as null:
+            r = unittest.TextTestRunner(stream=null).run(unittest.defaultTestLoader.loadTestsFromName(
+                "test_sfa_igr.Igr." + case))
+        return not r.wasSuccessful()
+    finally:
+        ti.SRC = None
 
 
 def main():
@@ -108,6 +175,20 @@ def main():
                                   "caught" if caught else "SURVIVED"))
         if not caught:
             survived.append((method, old))
+    igr = (HERE / "sfa_igr.h").read_text().replace("\r\n", "\n")
+    for case in sorted(set(c for c, _, _ in IGR_MUTATIONS)):
+        if igr_fails(case, igr):
+            raise SystemExit("test_sfa_igr's %s fails on the unchanged sfa_igr.h" % case)
+    for case, old, new in IGR_MUTATIONS:
+        if only and case not in only.split(","):
+            continue
+        assert igr.count(old) == 1, old
+        caught = igr_fails(case, igr.replace(old, new))
+        n += 1
+        print("%-10s %-66s %s" % (case[5:15], ("sfa_igr.h: " + " ".join(old.split()))[:66],
+                                  "caught" if caught else "SURVIVED"))
+        if not caught:
+            survived.append((case, old))
     print("%d mutations, %d survived" % (n, len(survived)))
     sys.exit(1 if survived else 0)
 

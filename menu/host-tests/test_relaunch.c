@@ -11,7 +11,7 @@
 #define SAT_ETIMEDOUT (-20)
 
 static char trace[256];
-static int mode_rc[8], n_mode, emu_rc, chdir_rc, run_rc, sysres_rc, has_iso;
+static int mode_rc[8], n_mode, emu_rc, chdir_rc, run_rc, sysres_rc, has_iso, has_alt;
 static const char *ran_image;
 
 static void add(const char *s) { strncat(trace, s, sizeof trace - strlen(trace) - 1); }
@@ -19,7 +19,11 @@ static void f_cd_stop(void) { add("S"); }
 static int f_mode(void) { add("M"); return mode_rc[n_mode < 8 ? n_mode++ : 7]; }
 static int f_emu(void) { add("E"); return emu_rc; }
 static int f_chdir(void) { add("C"); return chdir_rc; }
-static int f_exists(const char *p) { (void)p; return has_iso; }
+/* has_iso: /autoboot.iso; has_alt: /aether/Aether.iso (Aether launched from another menu, menuimg.h) */
+static int f_exists(const char *p)
+{
+    return (has_iso && !strcmp(p, "/autoboot.iso")) || (has_alt && !strcmp(p, "/aether/Aether.iso"));
+}
 /* the launch's boot hand-off (jhboot.c boot_disc, just before om_boot_handover): run_ret is what om_run_launch passes,
  * (h->flags & OM_LSEQ_RETURN) != 0 -- set by ret_run for the return's launch, 0 for every other launch -- and the mode
  * the return read first (om_ret_resd): the Reset button put back as it was, RESDISA only when it was off */
@@ -84,6 +88,7 @@ static void reset(void)
     run_rc = -1;                                   /* om_run_launch returns only on failure */
     sysres_rc = -99;                               /* SYSRES returns only on failure */
     has_iso = 1;
+    has_alt = 0;
     ran_image = NULL;
 }
 
@@ -150,6 +155,56 @@ int main(void)
     has_iso = 0;
     om_relaunch(&ops);
     CHECK_STR(ran_image, "autoboot.cue");
+
+    /* hardware 2026-12-17 (Kai at /autoboot.iso, Aether at /aether/Aether.iso): exit A and the return went to Kai. Aether's
+     * own image first wherever /autoboot.iso is another menu's; neither: the .cue, then the reset, as before */
+    reset();
+    has_alt = 1;
+    om_relaunch(&ops);
+    CHECK_STR(trace, "SMECLR");
+    CHECK_STR(ran_image, "aether/Aether.iso");
+    reset();
+    has_alt = 1; has_iso = 0;
+    om_relaunch(&ops);
+    CHECK_STR(ran_image, "aether/Aether.iso");
+    reset();
+    has_alt = 0; has_iso = 0;
+    om_relaunch(&ops);
+    CHECK_STR(trace, "SMECLR");
+    CHECK_STR(ran_image, "autoboot.cue");
+    reset();
+    run_ret = 1;
+    has_alt = 1;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "QKTNOSNLR");
+    CHECK_STR(ran_image, "aether/Aether.iso");
+    CHECK_INT(rc, -99);
+    reset();
+    run_ret = 1;
+    has_alt = 1; has_iso = 0;
+    om_return(&rops);
+    CHECK_STR(ran_image, "aether/Aether.iso");
+    reset();
+    run_ret = 1;
+    has_iso = 0;
+    rc = om_return(&rops);
+    CHECK_STR(trace, "QKTNOSNLR");
+    CHECK_STR(ran_image, "autoboot.cue");
+    CHECK_INT(rc, -99);
+
+    {   /* lmain.c rl_run: the image's folder and file for the launch */
+        char d[16];
+        CHECK_STR(om_rl_split("aether/Aether.iso", d, sizeof d), "Aether.iso");
+        CHECK_STR(d, "/aether");
+        CHECK_STR(om_rl_split("autoboot.iso", d, sizeof d), "autoboot.iso");
+        CHECK_STR(d, "/");
+        CHECK_STR(om_rl_split("autoboot.cue", d, sizeof d), "autoboot.cue");
+        CHECK_STR(d, "/");
+        CHECK_STR(om_rl_split("aether/Aether.iso", d, 8), "Aether.iso");             /* "/aether" + NUL: just fits */
+        CHECK_STR(d, "/aether");
+        CHECK_STR(om_rl_split("aether/Aether.iso", d, 7), "aether/Aether.iso");      /* too long: whole, in "/" */
+        CHECK_STR(d, "/");
+    }
 
     /* the return: the clock to 320 mode, the text screen, SNDOFF, the menu disc (iso, else cue), SYSRES only when its
      * launch came back (a failure) */

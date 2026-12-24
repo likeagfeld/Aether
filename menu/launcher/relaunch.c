@@ -1,10 +1,30 @@
 /* menu/launcher/relaunch.c -- see relaunch.h. BSD-3-Clause. */
+#include <string.h>
 #include "relaunch.h"
 #include "igr.h"
+#include "menuimg.h"
 #include "smpcpad.h"
 
 #define SAT_ETIMEDOUT_RC (-20)                /* satiator.h SAT_ETIMEDOUT */
 #define EMU_OFF_OK_RC (-6)
+
+/* Aether's own image (menuimg.h's order), relative to "/"; neither image: the .cue */
+static const char *menu_disc(int (*exists)(const char *path))
+{
+    return exists(OM_IMG_ALT) ? OM_IMG_ALT + 1 : exists(OM_IMG_MAIN) ? OM_IMG_MAIN + 1 : "autoboot.cue";
+}
+
+const char *om_rl_split(const char *path, char *dir, uint32_t cap)
+{
+    const char *sl = strrchr(path, '/');
+    uint32_t n = sl ? (uint32_t)(sl - path) : 0;
+    dir[0] = '/'; dir[1] = 0;
+    if (!sl || n + 2u > cap)
+        return path;
+    memcpy(dir + 1, path, n);
+    dir[1 + n] = 0;
+    return sl + 1;
+}
 
 int om_relaunch(const om_relaunch_ops *o)
 {
@@ -29,7 +49,7 @@ int om_relaunch(const om_relaunch_ops *o)
         o->say("SATIATOR: CARD ROOT NOT REACHED", rc);
         goto reset;
     }
-    rc = o->run(o->exists("/autoboot.iso") ? "autoboot.iso" : "autoboot.cue");
+    rc = o->run(menu_disc(o->exists));
     o->say("AETHER DID NOT START", rc);
 reset:
     o->say("resetting the console...", rc);
@@ -70,7 +90,7 @@ int om_return(const om_return_ops *o)
     o->cd_stop();                             /* HWF-56: play stopped before the API switch (R11 #20 2026-12-11) */
     if ((rc = o->resenab()) != 0)             /* again, just before the launch that ends in the BIOS boot */
         o->say("RESET BUTTON NOT ENABLED", rc);
-    rc = o->run(o->exists("/autoboot.iso") ? "autoboot.iso" : "autoboot.cue");
+    rc = o->run(menu_disc(o->exists));
     o->say("AETHER DID NOT START", rc);
     o->say("resetting the console...", rc);
     return o->sysres();

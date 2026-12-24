@@ -5,6 +5,7 @@ lists.  /usr/bin/python3 -m unittest -v test_peer_bounds"""
 
 import logging
 import os
+import random
 import shutil
 import socket
 import struct
@@ -125,6 +126,7 @@ class Reflection(Pair):
 
     def test_a_game_list_is_sent_to_a_peer_only_so_often(self):
         v, x = self.pair()
+        v.games_source = lambda: (1, [(0x1234, "GAME A")], False)     # without a list there is nothing to answer
         self.advance(sb.GAMES_ASK_S + 2)
         sent, send = [], v._send
 
@@ -233,6 +235,32 @@ class FarBundles(unittest.TestCase):
         self.assertEqual(f.have, sb.LS_KEEP)
         f.add(sb.LS_KEEP + 5, b"\x02")                  # in the window now
         self.assertIn(sb.LS_KEEP + 5, f.bundles)
+
+    def test_the_frames_a_feed_forgets_are_those_ls_keep_under_the_next_to_send(self):
+        """In any order: late, repeated, a go-back, a console whose run is past what came (sent ahead of have)."""
+        dropped = ahead = 0
+        for seed in range(60):
+            rng, f = random.Random(seed), sb.LsFeed(0, 2, 0, lambda: 1.0)
+            f.run = 0
+            for _ in range(1500):
+                fr = f.have + rng.choice((0, 0, 0, 0, 1, 2, rng.randint(-20, 40), rng.randint(0, sb.LS_KEEP + 20)))
+                if rng.random() < 0.3:
+                    x = rng.choice((f.sent - rng.randint(0, 60), f.have, f.have, f.have + rng.randint(0, 2 * sb.LS_KEEP)))
+                    f.sent = max(0, x)
+                    f.run = max(0, f.sent - rng.randint(0, 20))
+                sides = (f.bundles, f.ready_t, f.pframe, f.lead)
+                was, new = [set(x) for x in sides], f.have <= fr < f.have + sb.LS_KEEP
+                f.add(fr, bytes([fr & 0x3F, 0]), fr, 0.01)
+                held = was[0] | ({fr} if new else set())
+                gone = {k for k in held if k < f.sent - sb.LS_KEEP}     # what a look at every one finds
+                self.assertEqual(set(f.bundles), held - gone, seed)
+                for x, w in zip(sides[1:], was[1:]):
+                    self.assertEqual(set(x) - {fr}, w - gone - {fr}, seed)
+                    self.assertFalse(set(x) & gone, seed)
+                dropped += len(gone)
+                ahead += bool(gone and max(gone) >= f.have)
+        self.assertGreater(dropped, 10000)
+        self.assertGreater(ahead, 100)
 
 
 class LongLists(unittest.TestCase):

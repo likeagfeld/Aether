@@ -75,7 +75,8 @@ public class OwnTunnelTests : IDisposable
         var tree = Files();
         served["dial-tone.wav"] = [9, 9, 9];
         var x = await Assert.ThrowsAsync<InvalidDataException>(() => OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(served, tree)), _root));
-        Assert.Contains("dial-tone.wav", x.Message);
+        Assert.Contains("download was damaged", x.Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("dial-tone.wav"));       // which file: in the log
         Assert.True(TunnelEmpty);
     }
 
@@ -85,6 +86,19 @@ public class OwnTunnelTests : IDisposable
         var served = Files();
         served.Remove("modemClass.py");
         await Assert.ThrowsAsync<InvalidDataException>(() => OwnTunnel.InstallFilesAsync(new HttpClient(GitHub(served)), _root));
+        Assert.True(TunnelEmpty);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "rate limit exceeded")]
+    [InlineData(HttpStatusCode.TooManyRequests, "Too Many Requests")]
+    public async Task At_GitHubs_limit_the_player_reads_one_plain_line_and_the_log_keeps_the_answer(HttpStatusCode code, string reason)
+    {
+        // seen on the runners: "Response status code does not indicate success: 403 (rate limit exceeded)."
+        var limited = new FakeHttp(_ => new HttpResponseMessage(code) { ReasonPhrase = reason });
+        var x = await Assert.ThrowsAsync<TunnelSetupException>(() => OwnTunnel.InstallFilesAsync(new HttpClient(limited), _root));
+        Assert.Equal("GitHub is limiting downloads from your network right now. Try again in a few minutes.", x.Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains($"{(int)code} ({reason})") && l.Contains("api.github.com"));
         Assert.True(TunnelEmpty);
     }
 

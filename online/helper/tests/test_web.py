@@ -383,6 +383,76 @@ class Round5(Page):
         self.assertIsNotNone(b.ls.sid)
         self.assertEqual(len(a.ls.relay.dead), 0)
 
+    REPORT = b"IGR4 00000013 06034964 00000001 06034962 EA00FF01 "
+
+    def report(self, run=0x13):
+        head = self.REPORT[:5] + b"%08X" % run + self.REPORT[13:]
+        return head + b"%02X\r\n" % (sum(head[:-1]) & 0xFF)
+
+    def hung(self, line, chunk=16):
+        """A's Saturn hangs after run 19 and sends line every 10 s from 15 s on, `chunk` bytes a read; B's waits."""
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        t0, due = self.clock.t, 15.0
+        with self.assertLogs("sbhelper", "INFO") as logs:
+            while self.clock.t - t0 < sb.LS_SILENT_LOG_S + 2 * sb.LS_SILENT_EVERY_S + 1:
+                b.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+                for i in range(0, len(line) if self.clock.t - t0 >= due else 0, chunk):
+                    a.ls.from_saturn(line[i:i + chunk])
+                due += 10.0 if self.clock.t - t0 >= due else 0
+                self.advance(0.5, dt=0.25)
+        return a, b, [r.getMessage() for r in logs.records if "our Saturn (seat" in r.getMessage()]
+
+    def reported(self, chunk):
+        a, _, logs = self.hung(self.report(), chunk)
+        said = [m for m in logs if "reports its main loop stuck" in m]
+        self.assertIn("run 19, PC 06034964, SR 00000001, PR 06034962, word EA00FF01", said[0])
+        self.assertFalse([m for m in logs if "is back after" in m], logs)
+        still = [m for m in logs if "still silent" in m]
+        self.assertEqual(len(still), 2, logs)
+        self.assertIn("last packet: a step; a freeze report for run 19", still[-1])
+        self.assertIsNotNone(a.ls.sid)
+
+    def test_a_freeze_report_is_logged_and_does_not_end_the_silence(self):
+        self.reported(16)
+
+    def test_a_freeze_report_a_byte_a_read_does_not_end_the_silence(self):
+        self.reported(1)
+
+    def none_said(self, line):
+        logs = self.hung(line)[2]
+        self.assertFalse([m for m in logs if "stuck" in m or "is back after" in m], logs)
+        self.assertIn("no freeze report", [m for m in logs if "still silent" in m][-1])
+
+    def test_no_freeze_report_is_said_as_none(self):
+        self.none_said(b"")
+
+    def test_a_damaged_freeze_report_is_said_as_none(self):
+        self.none_said(self.report()[:-4] + b"00\r\n")
+
+    def test_a_report_cut_off_where_the_console_went_on_costs_no_packet(self):
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        for cut in range(1, 54):
+            f = a.ls.feed
+            f.stuck.buf.clear()
+            got, bad = f.packets, f.parser.bad
+            a.ls.from_saturn(self.report()[:cut])
+            a.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
+            self.assertEqual((f.packets, f.parser.bad, f.last_rx), (got + 1, bad, self.clock.t), cut)
+            a.ls.from_saturn(self.report())                     # and the next whole one is read
+            self.assertEqual(a.ls.stuck[1], 19)
+            a.ls.stuck = None
+
+    def test_pads_that_look_like_a_report_are_pads(self):
+        (a, b), _ = self.playing(("A", "B"))
+        self.runs((a, b), 0, 20)
+        f, pkt = a.ls.feed, sb.ls_up(0x49, 0x47, sb.LS_STALL)
+        got = f.packets
+        for c in pkt:
+            a.ls.from_saturn(bytes([c]))
+        self.assertEqual(f.packets, got + 1)
+
     def test_the_silence_log_gives_up_on_no_host(self):
         self.nobody("A")
 
@@ -422,6 +492,17 @@ class Round5(Page):
         a.set_returning(False)                                  # the return's hold over (a MiSTer then loads the lobby)
         wa.C.H.lobby_loading = True
         self.assertEqual(self.get(wa)["me"]["status"], "Loading the lobby")
+
+    def test_a_console_still_in_a_game_that_is_over_is_not_shown_as_playing(self):
+        (a, b), (wa, wb) = self.playing(("A", "B"))
+        self.runs((a, b), 0, 10)
+        self.assertEqual(self.do(wa, op="end")[0], 200)
+        self.advance(1.0)
+        a.set_returning(False)
+        with mock.patch.object(a, "_where_out", return_value=sb.W_PLAYING):     # its console has not come back
+            self.assertEqual(self.get(wa)["me"]["status"], "Game over: press Reset")    # no lobby disc to load here
+            with mock.patch.object(wa.C.H, "lobby_disc_here", return_value=True):
+                self.assertEqual(self.get(wa)["me"]["status"], "Game over")
 
 
 class Round6(Page):
@@ -787,16 +868,16 @@ class OutOfDate(Page):
         self.make = made
         with self.assertLogs(sb.log, "WARNING") as logs:
             (a, b, c), (wa, wb, wc) = ls, ws = self.pages("A", "B", "C")
-        self.assertEqual(tells, {"A": ["C's helper is out of date"], "B": ["C's helper is out of date"],
-                                 "C": ["Your helper is out of date"]})
-        self.assertIn(b"C's helper is out of date", tails["A"])
-        self.assertIn(b"Your helper is out of date", tails["C"])
+        self.assertEqual(tells, {"A": ["C's DreamPi or PC is out of date"], "B": ["C's DreamPi or PC is out of date"],
+                                 "C": ["Your DreamPi or PC is out of date"]})
+        self.assertIn(b"C's DreamPi or PC is out of date", tails["A"])
+        self.assertIn(b"Your DreamPi or PC is out of date", tails["C"])
         said = [m for m in logs.output if "out of date" in m]
         self.assertEqual(len(said), 3, said)                                    # once per peer, on each helper
         self.assertEqual([self.get(w)["out_of_date"] for w in ws],
-                         [["C's helper is out of date"], ["C's helper is out of date"], ["Your helper is out of date"]])
+                         [["C's DreamPi or PC is out of date"], ["C's DreamPi or PC is out of date"], ["Your DreamPi or PC is out of date"]])
         if NODE:
-            self.assertIn('<div class="news prompt">C&#39;s helper is out of date</div>',
+            self.assertIn('<div class="news prompt">C&#39;s DreamPi or PC is out of date</div>',
                           render_room(self.get(wa), "outOfDate(S)"))
         self.assertEqual(self.do(wa, op="create")[0], 200)                      # and that is all: it plays as any other
         self.assertEqual(self.do(wa, op="game", game="%08x" % BM)[0], 200)
@@ -807,7 +888,20 @@ class OutOfDate(Page):
         self.until(lambda: c.rooms.room().dmode == sb.DM_EDGE, 5, "Per player with the older helper in the room")
         self.advance(sb.NEWS_S + 30)
         self.assertEqual(sorted(t for v in tells.values() for t in v if "out of date" in t),
-                         ["C's helper is out of date"] * 2 + ["Your helper is out of date"])    # never said again
+                         ["C's DreamPi or PC is out of date"] * 2 + ["Your DreamPi or PC is out of date"])    # never said again
+
+    def test_the_longest_name_is_whole_on_the_saturn(self):
+        make = self.make
+
+        def made(n, *a, **k):
+            l = make(n, *a, **k)
+            l.version = sb.VERSION - (n != "A")
+            return l
+        self.make = made
+        (a, _), (wa, _) = self.pages("A", "ABCDEFGHIJKL")
+        said = "ABCDEFGHIJKL's DreamPi or PC is out of date"
+        self.assertEqual((a.rooms.news[1], self.get(wa)["out_of_date"]), (said, [said]))
+        self.assertIn(b"Update ABCDEFGHIJKL's DreamPi or PC", a.rooms.room_tail())
 
     def test_helpers_of_one_version_say_nothing(self):
         (a, b), (wa, wb) = self.pages("A", "B")

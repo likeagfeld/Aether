@@ -13,20 +13,22 @@ install folder; the last update check is in `aether_service_status.json`, and `a
 On Linux the service runs sandboxed (Rudger's drop-in, `aether-sbhelper.service.d/hardening.conf`): it can write only
 its install folder. The installer keeps it only if the running helper shows `NoNewPrivs: 1`, else removes it and says so.
 
-To follow Rudger's switchboard repository (R11/switchboard `main`) instead, run `run --source r11`, or put `r11` in a file `update_source` beside the
-service; `aether` follows the old pin (the `helper` in `online/switchboard.json` on Aether's `main`).
+`aether` in a file `update_source` beside the service (or `run --source aether`) follows the old pin (the `helper` in
+`online/switchboard.json` on Aether's `main`). Rudger's switchboard repository is archived: an install set to `r11`
+follows the channel, and its `update_source` is rewritten to say so.
 
 | Where | Install | Remove |
 |---|---|---|
 | DreamPi | `sudo bash ../dreampi/install.sh` | `sudo bash ../dreampi/uninstall.sh` |
-| Linux PC | `sudo bash install.sh --netlink-dir ~/netlink/tunnel` | `sudo bash uninstall.sh` |
-| Mac | `bash install.sh --netlink-dir ~/netlink/tunnel` | `bash uninstall.sh` |
+| Linux PC, by hand | `sudo bash install.sh --netlink-dir ~/netlink/tunnel` | `sudo bash uninstall.sh` |
+| Mac, by hand | `bash install.sh --netlink-dir ~/netlink/tunnel` | `bash uninstall.sh` |
 | Windows | `powershell -ExecutionPolicy Bypass -File install.ps1 -NetlinkDir C:\netlink\tunnel` | `powershell -ExecutionPolicy Bypass -File uninstall.ps1` |
 
 All of them take `--dry-run` (`-DryRun` on Windows) to show what they would do.
 
-The Card Manager runs these same installers for you: File > Set up Aether Online (a DreamPi over SSH, or this
-computer), with the dry run shown first.
+The Card Manager runs these same installers for you over SSH (File > Set up Aether Online: a DreamPi, or another Mac
+or Linux PC), with the dry run shown first. On the computer it runs on it uses none of them: see "The Card Manager's
+own folder" below.
 
 Needs Python 3.5 or newer. On Windows, install it from python.org (tick "Add python.exe to PATH", or pass
 `-Python C:\path\to\python.exe`); the Store's `python` shortcut is not enough. If Windows asks, allow Python on
@@ -64,7 +66,7 @@ handler = transparent
 To do it by hand: `python3 aether_service.py add-dial-code <folder>/netlink_config.ini` (and `remove-dial-code`).
 Restart the tunnel (`netlink.py`) after installing or removing, so it reads the file again.
 
-The Card Manager's own tunnel on Windows (`%LOCALAPPDATA%\aether-netlink\tunnel`, beside the helper in `helper`) is
+The Card Manager's own tunnel (the `tunnel` folder of its own folder, beside the helper in `helper`) is
 kept current by the service too: every 15 minutes it asks GitHub for eaudunord's Netlink `main` (one request; two when
 it moved), and a new `netlink.py`, `tunnel.py`, `modemClass.py` or `dial-tone.wav` is used only when all four match
 their git blob SHAs at that commit and the scripts compile. They are swapped while the helper is idle (the old ones kept
@@ -75,6 +77,32 @@ tunnel starts again on them, and those files are not tried again (`AETHER_REFUSE
 `netlink_config.ini` is never touched by it: `netlink.py` merges eaudunord's newer settings itself, and the Card Manager
 puts dial code 7926 back before every start. A tunnel or other user setup that is not the Card Manager's own is never
 updated.
+
+## The Card Manager's own folder
+
+"Set up Aether Online > This computer" puts everything in one folder of the player's account and asks for no
+password: `%LOCALAPPDATA%\aether-netlink` on Windows, `~/Library/Application Support/aether-netlink` on a Mac,
+`~/.local/share/aether-netlink` on Linux.
+
+| In it | What |
+|---|---|
+| `python` | CPython 3.12.10, downloaded once and checked by sha256 before it is unpacked: python.org's NuGet package on Windows, a python-build-standalone build on a Mac and on Linux |
+| `venv` | that Python's virtual environment with the tunnel's packages (pyserial, requests, pystun3) |
+| `tunnel` | eaudunord's tunnel, each file checked against its git blob, kept current by the service as described above |
+| `helper` | `sbhelper.py`, `aether_service.py` and, on a Mac and on Linux, `aether_run.py` |
+| `logs` | `aether-netlink.log` |
+
+On Windows the Card Manager itself starts and stops the helper and the tunnel. On a Mac and on Linux a log-in item
+does, so they run without the Card Manager open: a launch agent (`~/Library/LaunchAgents/net.aether.online.plist`), a
+systemd user service (`~/.config/systemd/user/aether-online.service`) or, where no systemd user manager answers, an
+autostart entry (`~/.config/autostart/aether-online.desktop`). Each runs `aether_run.py`: the helper first, then
+`tunnel.py --com <the device in the file port> --noupdate` once the helper answers. It takes `AETHER_PENDING` and
+answers with `AETHER_FAILED` as the Card Manager does on Windows, waits for a modem that is not plugged in, and starts
+a part that stopped again after 5 s (doubling to 60 s). The Card Manager's Stop stops the log-in item until the next
+log-in or Start; Uninstall removes the folder and the one log-in file.
+
+On Linux the account must be in the modem device's group (`dialout` on most systems). The Card Manager says so with
+the one command (`sudo usermod -aG dialout <you>`, then log out and in) and never runs it.
 
 ## A new helper
 

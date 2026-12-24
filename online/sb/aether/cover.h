@@ -24,4 +24,17 @@ int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), 
 int cover_left(void);
 int cover_clean(uint32_t (*now)(void), uint32_t fps);
 
+
+/* How cover_load's reads went, for the helper (cdfail.h, C9). step: read_sectors' failing step (1-7), COVER_STEP_NONE
+ * (the reads worked, no cover file); 0: the slot was read. hirq, cr: the CD block after the reads.
+ * left: the clean-up's failing step (cover_left; 0: the CD block was left clean).
+ * frames: the reads, by the caller's frame clock; COVER_NO_CLOCK: it has none. */
+#define COVER_NO_CLOCK 0xFFFFu
+#define COVER_STEP_NONE 8u
+typedef struct {
+    uint32_t tried, step, reads, drawn, left, frames;
+    uint16_t hirq, cr[4];
+} cover_said_t;
+extern cover_said_t cover_said;
+
 #endif

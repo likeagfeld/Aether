@@ -137,7 +137,7 @@ def test_the_Linux_and_macOS_archives_are_written_with_Unix_modes():
     assert re.search(r'UnixPack @\("tar", \$pkg, \$tgzPath\)', t), "the Linux .tar.gz is not written by unixpack.py"
     assert re.search(r'UnixPack @\("zip", \$appDir, \$zipPath\)', t), "the macOS .app zip is not written by unixpack.py"
     assert "tar -czf" not in t and "Compress-Archive -Path $appDir" not in t
-    assert '"AetherCardManager-$Tag-$rid.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
+    assert '"AetherCardManager-$rid-$Tag.zip"' in t and '-app.zip"' not in t and "& hdiutil" not in t
     assert '$UnixPack = Join-Path $ExportDir "manager/release/unixpack.py"' in t, "unixpack.py is not run from the clean export"
 
 
@@ -209,3 +209,95 @@ def test_an_absolute_OutDir_is_used_as_it_is():
     absolute = "C:\elsewhere\dist" if sys.platform == "win32" else "/tmp/elsewhere/dist"
     assert dist(absolute) == absolute
     assert dist("build/dist").replace("\\", "/").endswith("repo/build/dist")
+
+
+def _unixpack():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("unixpack", PS1.parent / "unixpack.py")
+    up = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(up)
+    return up
+
+
+def test_every_package_lists_its_own_files(tmp_path):
+    # the list the Card Manager's update reads (Core/Update/AppUpdate.cs ManifestName): it replaces and removes only
+    # the files named there, so a player's own files in the same folder are never touched
+    up = _unixpack()
+    top = tmp_path / "win-x64"
+    (top / "release" / "THEMES").mkdir(parents=True)
+    (top / "AetherCardManager.exe").write_bytes(b"MZ")
+    (top / "release" / "BGM.MUS").write_bytes(b"m")
+    (top / "release" / "THEMES" / "a b.txt").write_text("t")
+    assert up.main(["manifest", str(top)]) == 0
+    raw = (top / "aether-files.txt").read_bytes()
+    assert b"\r" not in raw and raw.endswith(b"\n")
+    # sha256sum's format ("<sha256>  <path>"; `sha256sum -c aether-files.txt` checks a folder): by the hash the update
+    # sees that a player changed a shipped file (their own music under BGM.MUS) and keeps their copy. The list is not
+    # in itself.
+    import hashlib
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    assert raw.decode("utf-8").splitlines() == [sha(b"MZ") + "  AetherCardManager.exe", sha(b"m") + "  release/BGM.MUS",
+                                                sha(b"t") + "  release/THEMES/a b.txt"]
+    assert up.main(["manifest", str(top)]) == 0 and (top / "aether-files.txt").read_bytes() == raw     # made again: the same
+    t = _text()
+    assert t.count('UnixPack @("manifest", $pkg)') == 1, "package.ps1 does not write the packages' file list"
+    assert t.index('UnixPack @("manifest", $pkg)') < t.index("if ($tgtWin) {"), "the file list is written after the packages are made"
+
+
+def test_packages_carry_no_debug_files():
+    # the .pdb files (libSkiaSharp.pdb alone is 84 MB) are 26 MiB of the zip and nothing reads them; they go before
+    # the list of files is written, so the list does not name them
+    t = _text()
+    rm = "Get-ChildItem -LiteralPath $pkg -Recurse -File -Filter *.pdb | Remove-Item -Force"
+    assert t.count(rm) == 1 and t.index(rm) < t.index('UnixPack @("manifest", $pkg)')
+    assert t.index(rm) > t.index('Copy-Item "$pubCli/*" $pkg -Recurse -Force')
+
+
+def test_the_windows_zip_has_one_folder_of_its_own(tmp_path):
+    # unpacked next to a player's own files, the Card Manager's stay in their own folder
+    import zipfile
+    up = _unixpack()
+    top = tmp_path / "win-x64"
+    (top / "release").mkdir(parents=True)
+    (top / "AetherCardManager.exe").write_bytes(b"MZ")
+    (top / "release" / "BGM.MUS").write_bytes(b"m")
+    assert up.main(["zip", str(top), str(tmp_path / "w.zip"), "AetherCardManager"]) == 0
+    with zipfile.ZipFile(tmp_path / "w.zip") as z:
+        assert sorted(z.namelist()) == ["AetherCardManager/", "AetherCardManager/AetherCardManager.exe",
+                                        "AetherCardManager/release/", "AetherCardManager/release/BGM.MUS"]
+    t = _text()
+    assert 'UnixPack @("zip", $pkg, $zipPath, "AetherCardManager")' in t and "Compress-Archive -Path" not in t
+
+
+def test_the_menu_music_is_in_no_package_and_its_pin_is_required():
+    t = _text()
+    # built beside the packages, never into the release folder that every package copies
+    assert re.search(r'\$MusicDir = Join-Path \$Root "build/dist_music"', t)
+    assert re.search(r'\$BgmOut = Join-Path \$MusicDir "BGM\.MUS"', t)
+    assert "$BgmOut = Join-Path $ReleaseDir" not in t
+    # both copies of the release folder drop a BGM.MUS that a -ReleaseDirOverride folder may still hold
+    assert t.count("Copy-Item $ReleaseDir ") == 2
+    for dst in ("$RfDir", "$pkg"):
+        i = t.index('Copy-Item $ReleaseDir (Join-Path %s "release")' % dst)
+        nxt = t[t.index("\n", i) + 1:].split("\n", 1)[0]
+        assert nxt.lstrip().startswith('Remove-Item -LiteralPath (Join-Path %s "release/BGM.MUS")' % dst), nxt
+    # every publish is refused with an empty or unpinned manifest (Core/Music/Music.targets) ...
+    assert re.search(r'else \{ \$Identity \+= "-p:AetherMusicPin=required" \}', t)
+    assert len([ln for ln in t.splitlines() if ln.lstrip().startswith("dotnet publish")]) == 2
+    assert t.count("@Identity -o $pub") == 2
+    # ... and the music built here must be the file the manifest in the clean export pins
+    assert '"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir' in t
+    i = t.index('"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json")')
+    assert "$LASTEXITCODE -ne 0) { throw" in t[i:i + 400]
+    # only -AllowNoMusicPin (never a release) packages without the pin, and it says so
+    assert "[switch]$AllowNoMusicPin" in t and 'if ($AllowNoMusicPin) { Warn "-AllowNoMusicPin' in t
+
+
+def test_the_release_files_readme_says_where_the_music_is():
+    t = _text()
+    i = t.index('$rfReadme = @"')
+    block = t[i:t.index('"@', i)]
+    assert "BGM.MUS, THEMES" not in block
+    assert "The menu music is a separate download (945 MB, one time)" in block and "$MusicUrl" in block
+    assert '$MusicUrl = "$($MusicPin.base_url)BGM.MUS"' in t
+

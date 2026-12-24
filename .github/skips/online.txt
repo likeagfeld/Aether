@@ -1,0 +1,422 @@
+# The tests the online job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+online/patches/battle-garegga:test_bgg.Disc.test_bgm_records_point_at_the_same_audio_after_the_move	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_bgg.Disc.test_only_the_patched_bytes_of_00gr_differ	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_bgg.Disc.test_the_audio_tracks_are_the_source_tracks	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_bgg.Disc.test_the_fresh_save_starts_unlocked_and_passes_the_games_checks	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_bgg.Disc.test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_bgg.Disc.test_the_ip_grows_with_the_hook_and_its_jmp_goes_through_hook_entry	needs BGG_CUE and ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_a_fast_line_sends_every_run	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_a_host_with_no_online_save_starts_fresh_unlocked_and_keeps_it	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_a_session_patches_the_stir_the_burner_and_the_reset_check	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_abc_start_does_not_reset_in_a_session	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_every_console_plays_the_hosts_save	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_only_the_host_writes_its_backup_ram	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_the_body_survives_play_in_low_ram	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/battle-garegga:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs BGG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/blast-chamber:test_bc.Retail.test_clock_literal	needs BC_CUE (the retail Redump image)
+online/patches/blast-chamber:test_bc.Retail.test_mkbc_builds_both_layouts	needs BC_CUE (the retail Redump image)
+online/patches/blast-chamber:test_bc.Retail.test_table_literals_are_sgls	needs BC_CUE (the retail Redump image)
+online/patches/blast-chamber:test_bc.Retail.test_text2_fits_the_last_sector	needs BC_CUE (the retail Redump image)
+online/patches/blast-chamber:test_bc.Retail.test_the_boot_checks_read_the_table_by_the_literals	needs BC_CUE (the retail Redump image)
+online/patches/blast-chamber:test_bc.Retail.test_the_release_boot_enters_the_loader	needs BC_CUE (the retail Redump image)
+online/patches/bomberman:test_hook.Hook.test_a_guest_plays_the_hosts_save_and_writes_nothing	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_host_with_no_online_save_plays_the_default_and_keeps_it	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_press_read_in_the_field_the_pad_read_waits_in_goes_up_with_that_run	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_seat_empty_at_the_start_is_an_empty_connector	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_stall_in_the_pad_read_sends_the_sync_pad_and_no_hash	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_wait_into_a_later_picture_leaves_the_ground_where_it_is	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_watcher_out_of_step_fails_the_check	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_a_watcher_released_before_its_stream_is_ready_catches_up	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_no_seat_count_freezes_before_the_title	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_story_mode_is_two_player_co_op_and_reads_no_saves	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_story_on_a_watcher_matches_the_player	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_ten_seats_reach_a_ten_player_battle	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_the_host_writes_its_save_back_and_nothing_else	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_the_hosts_write_does_not_split_a_guest	needs BOMB_CUE and the kit
+online/patches/bomberman:test_hook.Hook.test_the_steps_own_wait_leaves_the_ground_where_it_is	needs BOMB_CUE and the kit
+online/patches/bomberman:test_mkbomb.Disc.test_hook_boot_reads_and_checks_hook_bin	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Disc.test_no_file_id_moves_in_the_root	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Disc.test_no_retail_file_is_written_or_moved	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Disc.test_our_loader_is_the_roots_first_file	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Disc.test_the_description_names_no_library_and_the_payload_loads_none	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Disc.test_the_retail_tree_is_all_there_and_the_old_launcher_kept_by_name	BOMB_CUE, build/hook.bin and sb/build/loader.bin
+online/patches/bomberman:test_mkbomb.Home.test_the_hook_lives_in_ram_the_game_never_writes	build/hook.bin
+online/patches/bomberman:test_mkbomb.Home.test_the_session_never_loads_a_library	build/hook.bin
+online/patches/bomberman:test_mkbomb.Sites.test_every_library_literal_in_the_kernel_names_our_table	BOMB_CUE and build/hook.bin
+online/patches/bomberman:test_mkbomb.Sites.test_every_site_reads_its_retail_value_in_the_kernel	BOMB_CUE and build/hook.bin
+online/patches/bomberman:test_mkbomb.Sites.test_no_word_names_the_old_librarys_table	BOMB_CUE and build/hook.bin
+online/patches/bomberman:test_mkbomb.Source.test_nothing_in_the_hook_calls_the_old_library	build/hook.bin
+online/patches/burning-rangers:test_br.Retail.test_a_hook_build_names_only_the_online_save	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_each_step_site_returns_from_the_frame_wait	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_every_frame_wait_call_in_0bin_is_classified	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_every_overlay_stock_word_matches_retail	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_every_stock_word_matches_retail	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_every_touch_hurt_site_is_patched	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_game_file_is_retail	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_no_pc_relative_load_in_a_delay_slot	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_online_build_boots_loader_and_keeps_the_game	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_plain_build_is_retail_plus_the_hook	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_probe_build_patches_only_bos_words	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_the_hook_fits_its_home	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_the_near_clamp_depths	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_the_retail_save_name_is_there_once	BR_CUE not set
+online/patches/burning-rangers:test_br.Retail.test_the_stream_position_has_one_reader	BR_CUE not set
+online/patches/burning-rangers:test_br.Source.test_the_code_above_the_pool_cap_is_copied_at_boot	needs ./build.sh: where the built hook puts that code is not checked
+online/patches/cho-aniki:test_cho.Disc.test_audio_tracks_untouched	needs CHO_CUE (the Redump image) and CHO_DISC (mkonline.py's SBCHO)
+online/patches/cho-aniki:test_cho.Disc.test_boot_ip_is_the_loaders	needs CHO_CUE (the Redump image) and CHO_DISC (mkonline.py's SBCHO)
+online/patches/cho-aniki:test_cho.Disc.test_choip_is_the_retail_ip_with_the_hook	needs CHO_CUE (the Redump image) and CHO_DISC (mkonline.py's SBCHO)
+online/patches/cho-aniki:test_cho.Disc.test_game_files_are_stock	needs CHO_CUE (the Redump image) and CHO_DISC (mkonline.py's SBCHO)
+online/patches/cho-aniki:test_cho.Disc.test_the_helper_takes_it	needs CHO_CUE (the Redump image) and CHO_DISC (mkonline.py's SBCHO)
+online/patches/cho-aniki:test_cho.Retail.test_decode_callers	needs CHO_CUE (the Redump image)
+online/patches/cho-aniki:test_cho.Retail.test_ip	needs CHO_CUE (the Redump image)
+online/patches/cho-aniki:test_cho.Retail.test_no_save	needs CHO_CUE (the Redump image)
+online/patches/cho-aniki:test_cho.Retail.test_stock_words	needs CHO_CUE (the Redump image)
+online/patches/cho-aniki:test_cho.Source.test_compiled_object_has_no_multiply	no build/hook.lst (./build.sh)
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_cartridge_is_not_there_in_a_session_and_its_file_stays__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_delete_reaches_no_file_of_the_consoles_own__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_guest_keeps_its_own_file_when_the_call_drops__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__cotton_boomerang	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__legend_of_oasis	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__street_fighter_alpha	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__three_dirty_dwarves	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__virtua_fighter_2	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_that_may_not_write_plays_with_no_save_and_keeps_its_file__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_host_with_no_save_gets_its_fresh_one_and_every_later_one__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_a_read_of_another_device_or_name_changes_nothing__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_no_read_that_fails_ends_in_a_write_over_the_hosts_file__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_the_host_writes_its_own_file_when_the_call_drops__winter_heat	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_save_nothing_is_written_where_the_game_loads__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_save_nothing_is_written_where_the_game_loads__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__battle_garegga	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__blast_chamber	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__burning_rangers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__death_tank	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__dodonpachi	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__fighting_vipers	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__guardian_force	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__guardian_heroes	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__megamix	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__radiant_silvergun	no build
+online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__winter_heat	no build
+online/patches/common/tests:test_igr_ranges.Ranges.test_no_hook_build_overlaps_the_stub_or_the_guard	no hook builds
+online/patches/common/tests:test_vcdiff.FireProS.test_kactusken_real_names_unlocked	FPS_T1 (vanilla Fire Prowrestling S (Japan) (2M) Track 1) not set
+online/patches/cotton-boomerang:test_cb.Disc.test_a00_is_the_retail_one_with_the_hook	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_audio_tracks_untouched	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_boot_ip_is_the_loaders	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_cbip_is_the_retail_ip_grown	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_game_files_are_stock	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_sega_wrn_keeps_its_place_in_the_audio_track	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Disc.test_the_helper_takes_it	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
+online/patches/cotton-boomerang:test_cb.Retail.test_each_word_has_one_reader	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Retail.test_ip	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Retail.test_save	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Retail.test_stage_vblank_parity	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Retail.test_stock_words	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Retail.test_the_vblank_handler_calls_its_pad_read_every_field	needs CB_CUE (the Redump image)
+online/patches/cotton-boomerang:test_cb.Source.test_a_reset_returns_through_aethers_guard	no build/hook.lst (./build.sh)
+online/patches/cotton-boomerang:test_hook.Hook.test_a_fast_line_sends_every_run	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_a_guests_backup_ram_is_untouched	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_a_host_with_no_online_save_plays_the_unlocked_fresh_save	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_every_console_plays_the_hosts_save	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_offline_the_disc_reads_its_own_save_only	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_the_hook_is_whole_after_play	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/cotton-boomerang:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs CB_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_a_fast_line_sends_every_run_and_seven_seats_join	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_a_host_with_no_online_save_starts_fresh_and_only_the_host_keeps_it	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_every_console_plays_the_hosts_save	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_only_the_host_writes_a_finished_games_stats	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_the_title_takes_start_at_the_same_run_whatever_the_cd	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/death-tank:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs DT_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/die-hard:test_hook.Hook.test_a_fast_line_sends_every_run_and_both_seats_play	needs DH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/die-hard:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs DH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/die-hard:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs DH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_each_literal_is_the_pool_word_its_call_site_loads	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_every_game_read_of_sgls_records_is_redirected	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_no_stock_literal_points_into_the_hook_homes	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_only_the_patched_bytes_of_the_executables_differ_and_the_vertical_game_is_stock	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_the_audio_tracks_are_the_source_tracks	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_the_ip_grows_with_the_hook_and_its_jsr_goes_through_hook_boot	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_ddp.Disc.test_zbgm_records_point_at_the_same_audio_after_the_move	needs DDP_CUE and ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_a_fast_line_sends_every_run	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_a_guests_backup_ram_is_untouched	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_a_host_with_no_online_save_plays_the_fresh_save_and_reads_no_retail_file	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_abc_start_does_not_reset_in_a_session	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_every_console_plays_the_hosts_save	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_offline_the_disc_reads_its_own_save_only	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/dodonpachi:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_a_fast_line_sends_every_run_and_holds_32	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_a_host_with_no_online_save_plays_every_fighter_unlocked	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_every_console_plays_the_hosts_save	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs FV_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/fighting-vipers:test_mkfv.Disc.test_plain_boots_the_stock_ip_with_the_hook_in_its_tail	needs FV_CUE
+online/patches/fighting-vipers:test_mkfv.Disc.test_the_online_layout_lists_our_boot_files_first_and_the_game_twice	needs FV_CUE
+online/patches/fighting-vipers:test_mkfv.Disc.test_the_source_holds_every_stock_value_the_session_restores	needs FV_CUE
+online/patches/fighting-vipers:test_mkfv.Layout.test_a_reset_returns_through_aethers_guard	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.Layout.test_bss_clears_the_fake_records_and_aethers_stub	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.Layout.test_the_hook_sits_in_the_ip_tail_below_the_mailbox	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_a_sessions_every_backup_ram_call_goes_through_the_hold	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_hook_vbl_touches_no_smpc_or_uart_register	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_hook_vbl_watches_the_real_record_in_a_session_and_always_runs_the_play_time	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_the_quiet_fields_are_longer_than_a_slow_frame_and_shorter_than_a_short_press	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_the_step_counts_as_before_and_starts_the_quiet_fields_again	needs ./build.sh
+online/patches/fighting-vipers:test_mkfv.LeaveInLoads.test_the_vblank_list_gets_hook_vbl_in_the_play_time_callbacks_place	needs ./build.sh
+online/patches/fire-pro-s:test_fps.Built.test_sizes_and_entries	needs build/ (build.sh)
+online/patches/fire-pro-s:test_late.Late.test_no_field_of_a_wait_differs_from_the_ones_beside_it	FPS_CUE, a HARNESS=1 build and the kit
+online/patches/fire-pro-s:test_mkfps.Built.test_deterministic	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_english_track1_is_kactuskens_release	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_layout	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_mkdisc_takes_it	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_other_tracks_untouched	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_plain_is_the_english_track	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/fire-pro-s:test_mkfps.Built.test_vanilla_accepted	FPS_CUE (the vanilla Redump image's cue) not set
+online/patches/guardian-force:test_gf.Disc.test_every_kernel_read_of_the_record_pointer_and_the_bup_table_goes_to_the_hook	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_no_executable_points_into_the_hook_homes	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_only_the_literals_and_the_save_name_of_kernel_differ	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_the_audio_track_is_the_source_track	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_the_game_directory_is_the_stock_tree_and_the_path_table_lists_it	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_the_ip_grows_with_the_hook_and_its_jsr_goes_through_hook_boot	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_the_latch_and_the_pad_read_are_the_code_the_model_came_from	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_gf.Disc.test_the_save_is_the_parts_the_kernel_lists_and_its_checks_are_the_code_the_model_came_from	needs GF_CUE and ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_a_fast_line_sends_every_run	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_a_host_with_no_online_save_starts_from_the_kernels_defaults	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_a_session_reads_the_records_through_the_hook	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_abc_start_does_not_reset_in_a_session	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_every_console_plays_the_hosts_save	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_only_the_host_writes_its_backup_ram	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_the_hook_survives_play_in_the_ip	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-force:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs GF_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_fast_line_sends_every_run_and_holds_32	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_fresh_online_save_has_every_fighter	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_fresh_online_save_has_every_stage_ending_and_the_option_tier	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_guests_backup_ram_is_never_written	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_an_empty_seat_idles_and_resets_no_one	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_every_console_plays_the_hosts_save	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_offline_the_disc_reads_its_own_save	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs GH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_a_disc_with_no_room_after_the_last_file_stops	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_a_text2_that_fits_leaves_the_file_where_it_is	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_no_other_file_changes_and_no_two_extents_overlap	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_the_audio_tracks_keep_their_place	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_the_file_reads_back_whole_through_its_record	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Moved.test_the_moved_sectors_and_their_record_carry_a_right_edc_and_ecc	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Unlocks.test_every_versus_stage_and_the_option_tier_whatever_the_save	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Unlocks.test_the_fresh_save_stores_1_for_every_unlock	needs GH_CUE and ./build.sh
+online/patches/guardian-heroes:test_mkgh.Unlocks.test_the_movie_steps_and_text2_rides_on_bup_chk	needs GH_CUE and ./build.sh
+online/patches/keriotosse:test_k4p.Boot.test_built	needs build/
+online/patches/keriotosse:test_k4p.Customisations.test_every_table_reads_its_orig_on_retail	needs KER4_CUE (the retail cue)
+online/patches/keriotosse:test_k4p.Guard.test_built	needs build/
+online/patches/keriotosse:test_k4p.Layout.test_audio_tracks_untouched	needs KER4_CUE (the retail cue), KER4_DISC (the SBKER4 cue mkonline.py made) and build/
+online/patches/keriotosse:test_k4p.Layout.test_every_retail_file_in_keri_at_its_lba_unchanged	needs KER4_CUE (the retail cue), KER4_DISC (the SBKER4 cue mkonline.py made) and build/
+online/patches/keriotosse:test_k4p.Layout.test_hook_file_and_ip	needs KER4_CUE (the retail cue), KER4_DISC (the SBKER4 cue mkonline.py made) and build/
+online/patches/keriotosse:test_k4p.R1Fix.test_g5_rand_no_call_macl_kept_private_state	needs build/
+online/patches/keriotosse:test_k4p.R1Fix.test_orig_on_the_retail_disc_and_sole_loaders	needs KER4_CUE (the retail cue)
+online/patches/keriotosse:test_k4p.Retail.test_the_built_hook	needs build/
+online/patches/keriotosse:test_k4p.Retail.test_the_retail_cue	needs KER4_CUE (the retail cue)
+online/patches/keriotosse:test_k4p.Shipped.test_no_bench_code	needs build/
+online/patches/keriotosse:test_k4p.Stage.test_retail	needs KER4_CUE (the retail cue)
+online/patches/keriotosse:test_k4p.Stage.test_the_spare_block_is_free	needs KER4_CUE (the retail cue)
+online/patches/legend-of-oasis:test_late.Late.test_a_late_wait_shows_no_picture_that_a_harmless_one_does_not	OASIS_CUE, PIL, a HARNESS=1 build and the kit
+online/patches/legend-of-oasis:test_oasis.Disc.test_audio_track_untouched	needs OASIS_CUE (the Redump image) and OASIS_DISC (mkonline.py's SBOASIS)
+online/patches/legend-of-oasis:test_oasis.Disc.test_cdda1_names_the_audio_track	needs OASIS_CUE (the Redump image) and OASIS_DISC (mkonline.py's SBOASIS)
+online/patches/legend-of-oasis:test_oasis.Disc.test_game_files	needs OASIS_CUE (the Redump image) and OASIS_DISC (mkonline.py's SBOASIS)
+online/patches/legend-of-oasis:test_oasis.Disc.test_oasip_is_the_retail_ip_with_the_hook	needs OASIS_CUE (the Redump image) and OASIS_DISC (mkonline.py's SBOASIS)
+online/patches/legend-of-oasis:test_oasis.Disc.test_the_helper_takes_it	needs OASIS_CUE (the Redump image) and OASIS_DISC (mkonline.py's SBOASIS)
+online/patches/legend-of-oasis:test_oasis.Retail.test_each_trap_is_a_poll_loop	needs OASIS_CUE (the Redump image)
+online/patches/legend-of-oasis:test_oasis.Retail.test_every_call_poll_steps	needs OASIS_CUE (the Redump image)
+online/patches/legend-of-oasis:test_oasis.Retail.test_every_pad_exit_steps	needs OASIS_CUE (the Redump image)
+online/patches/legend-of-oasis:test_oasis.Retail.test_no_pad_exit_in_the_overlays	needs OASIS_CUE (the Redump image)
+online/patches/legend-of-oasis:test_oasis.Retail.test_stock_values	needs OASIS_CUE (the Redump image)
+online/patches/megamix:test_hook.Hook.test_a_fast_line_sends_every_run_and_holds_32	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_a_host_with_no_online_save_plays_every_fighter_unlocked	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_every_console_plays_the_hosts_save	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/megamix:test_hook.Hook.test_the_shared_save_is_what_the_game_reads	needs FM_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_a_guests_backup_ram_is_unchanged	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_a_host_with_no_online_save_starts_unlocked	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_arcade_mode_plays_alike	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_every_console_plays_the_hosts_save_and_options	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_game_over_and_continue_play_alike	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_host_and_guest_play_alike_from_the_hosts_save	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_offline_the_disc_keeps_its_own_save_only	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_hook.Save.test_stage_5_plays_alike	needs RSG_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/radiant-silvergun:test_rsg.Disc.test_every_bup_table_literal_in_the_game_is_routed	needs RSG_CUE (the retail disc)
+online/patches/radiant-silvergun:test_rsg.Disc.test_every_drive_check_is_one_the_hook_answers	needs RSG_CUE (the retail disc)
+online/patches/radiant-silvergun:test_rsg.Disc.test_mkrsg_writes_backchk_with_only_its_patches	needs RSG_CUE (the retail disc)
+online/patches/radiant-silvergun:test_rsg.Disc.test_saturn_modes_level_table_and_the_option_names	needs RSG_CUE (the retail disc)
+online/patches/radiant-silvergun:test_rsg.Disc.test_the_hooks_0bios_targets_hold_the_bios_vectors	needs RSG_CUE (the retail disc)
+online/patches/street-fighter-alpha:test_hook.Hook.test_a_fast_line_sends_every_run	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_a_guests_backup_ram_is_untouched	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_a_host_with_no_online_save_plays_everything_unlocked	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_every_console_plays_the_hosts_save	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_offline_the_disc_reads_its_own_save_only	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_the_hook_is_whole_after_play	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_the_hosts_write_reaches_its_own_backup_ram	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_the_rig_save_is_the_games	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs SFA_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/street-fighter-alpha:test_sfa.Disc.test_1stread_is_the_retail_one_with_the_hook	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_audio_tracks_untouched	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_backup_is_the_retail_one_with_its_words	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_boot_ip_is_the_loaders	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_ending_keeps_its_files	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_game_files_are_stock	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_sfaip_is_the_retail_ip_grown	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Disc.test_the_helper_takes_it	needs SFA_CUE (the Redump image) and SFA_DISC (mkonline.py's SBSFA)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_backup	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_each_word_has_one_reader	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_ip	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_no_program_names_the_stub_copys_ram	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_stock_words	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Retail.test_the_second_cpus_job_word	needs SFA_CUE (the Redump image)
+online/patches/street-fighter-alpha:test_sfa.Source.test_a_reset_returns_through_aethers_guard	no build/hook.lst (./build.sh)
+online/patches/three-dirty-dwarves:test_tdd3.Boot.test_built	needs build/
+online/patches/three-dirty-dwarves:test_tdd3.Customisations.test_every_cd_status_poll_goes_through_one_word	needs TDD3_CUE (the retail cue)
+online/patches/three-dirty-dwarves:test_tdd3.Customisations.test_every_site_reads_its_orig_on_retail	needs TDD3_CUE (the retail cue)
+online/patches/three-dirty-dwarves:test_tdd3.Guard.test_built	needs build/
+online/patches/three-dirty-dwarves:test_tdd3.Guard.test_the_game_names_aethers_cells_only_to_read_sys_execdmp	needs TDD3_CUE (the retail cue)
+online/patches/three-dirty-dwarves:test_tdd3.Layout.test_audio_tracks_untouched	needs TDD3_CUE (the retail cue), TDD3_DISC (the SBTDD3 cue mkonline.py made) and build/
+online/patches/three-dirty-dwarves:test_tdd3.Layout.test_every_retail_file_in_tdd_at_its_lba	needs TDD3_CUE (the retail cue), TDD3_DISC (the SBTDD3 cue mkonline.py made) and build/
+online/patches/three-dirty-dwarves:test_tdd3.Layout.test_files_patched_in_place_and_untouched	needs TDD3_CUE (the retail cue), TDD3_DISC (the SBTDD3 cue mkonline.py made) and build/
+online/patches/three-dirty-dwarves:test_tdd3.Layout.test_ip_boot_ip_and_gameinfo	needs TDD3_CUE (the retail cue), TDD3_DISC (the SBTDD3 cue mkonline.py made) and build/
+online/patches/three-dirty-dwarves:test_tdd3.ReleaseHasNoDebug.test_release	needs build/ (build.sh)
+online/patches/three-dirty-dwarves:test_tdd3.ReleaseHasNoDebug.test_the_check_sees_a_bench_build	needs build/ (build.sh)
+online/patches/three-dirty-dwarves:test_tdd3.Retail.test_the_built_hook	needs build/
+online/patches/three-dirty-dwarves:test_tdd3.Retail.test_the_retail_cue	needs TDD3_CUE (the retail cue)
+online/patches/virtua-fighter-2:test_hook.Hook.test_a_fast_line_sends_every_run_and_holds_32	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_a_host_with_no_online_save_plays_the_fresh_one	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_a_press_held_through_a_backup_ram_write_leaves_after_it	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_a_wait_ends_with_a_packet_for_its_run	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_every_console_plays_the_hosts_save	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs VF2_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/virtua-fighter-2:test_mkvf2.Disc.test_plain_boots_the_stock_ip_with_the_hook_in_its_tail	needs VF2_CUE
+online/patches/virtua-fighter-2:test_mkvf2.Disc.test_the_online_layout_lists_our_boot_files_first_and_the_game_twice	needs VF2_CUE
+online/patches/virtua-fighter-2:test_mkvf2.Disc.test_the_source_holds_every_stock_value_the_session_restores	needs VF2_CUE
+online/patches/virtua-fighter-2:test_mkvf2.Layout.test_a_reset_returns_through_aethers_guard	needs ./build.sh
+online/patches/virtua-fighter-2:test_mkvf2.Layout.test_bss_clears_the_fake_records_and_aethers_stub	needs ./build.sh
+online/patches/virtua-fighter-2:test_mkvf2.Layout.test_the_built_random_routine_reaches_the_slaves_state_past_the_cache	needs ./build.sh
+online/patches/virtua-fighter-2:test_mkvf2.Layout.test_the_hook_sits_in_the_ip_tail_below_the_mailbox	needs ./build.sh
+online/patches/virtua-fighter-2:test_mkvf2.LeaveInLoads.test_hook_vbl_touches_no_smpc_or_uart_register	no build/hook.lst (./build.sh)
+online/patches/warcraft-ii:test_wc2.Boot.test_built	needs build/ (build.sh)
+online/patches/warcraft-ii:test_wc2.Layout.test_audio_track_untouched	needs WC2_CUE (the Redump cue), WC2_DISC (the SBWC2 cue mkonline.py made) and build/
+online/patches/warcraft-ii:test_wc2.Layout.test_every_retail_file_in_wc2_at_its_lba	needs WC2_CUE (the Redump cue), WC2_DISC (the SBWC2 cue mkonline.py made) and build/
+online/patches/warcraft-ii:test_wc2.Layout.test_ip_boot_ip_and_hook	needs WC2_CUE (the Redump cue), WC2_DISC (the SBWC2 cue mkonline.py made) and build/
+online/patches/warcraft-ii:test_wc2.Layout.test_no_retail_file_written	needs WC2_CUE (the Redump cue), WC2_DISC (the SBWC2 cue mkonline.py made) and build/
+online/patches/warcraft-ii:test_wc2.NoMultiply.test_link_never_touches_mach_or_macl	needs build/ (build.sh)
+online/patches/warcraft-ii:test_wc2.Retail.test_the_retail_cue	needs WC2_CUE (the Redump cue)
+online/patches/warcraft-ii:test_wc2.Sites.test_every_new_word_is_a_hook_symbol	needs build/ (build.sh)
+online/patches/warcraft-ii:test_wc2.Sites.test_every_retail_word_is_the_retail_files	needs WC2_CUE (the Redump cue)
+online/patches/winter-heat:test_hook.Hook.test_a_fast_line_sends_every_run_and_four_seats_join	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_a_host_with_no_online_save_starts_fresh_and_keeps_it	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_every_console_plays_the_hosts_save	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_offline_the_disc_keeps_its_own_save_only	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_only_the_host_writes_its_backup_ram	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_the_title_waits_for_start	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/winter-heat:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs WH_CUE, the kit and HARNESS=1 ./build.sh
+online/service:test_service.WindowsInstaller.test_dry_run	Windows PowerShell only
+online/service:test_service.WindowsJob.test_child_dies_with_runner	Windows job object
+online/tools:test_launcher_vblank.EveryDisc.test_every_built_discs_named_ip_takes_vblank_in_back_after_its_logo	AETHER_SOURCES: the retail images
+online/tools:test_no_added_old_bytes.EveryFeedDisc.test_no_feed_disc_gains_old_bytes	AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with
+online/tools:test_no_boot_library.EveryLockstepDiscIsTheFeeds.test_built_with_no_library_matches_the_feed	AETHER_SOURCES: the retail images to build from
+online/tools:test_no_old_file_patched.EveryFeedDisc.test_no_feed_disc_writes_an_old_network_file	AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with

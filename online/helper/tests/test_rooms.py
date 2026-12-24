@@ -2547,6 +2547,212 @@ class StartWindow(Rooms):
             self.back_in_room(h)
 
 
+class SaveWait(Rooms):
+    """A start whose shared save is still moving at START_LOAD_S: no console on its disc or in the game is asked
+    about, and one that is not there is asked about later, by the save's size."""
+    LOAD_S = 14.0                                       # Start to the disc's HELLO
+    EXTRA = 2 * 11468 / 400.0
+    SAVE, PIECE_S, CAPS = StartWindow.SAVE, StartWindow.PIECE_S, StartWindow.CAPS
+    bm_room, on_disc = StartFlow.bm_room, StartFlow.on_disc
+    disc, hello, ask, puts, gets = (getattr(StartWindow, n) for n in ("disc", "hello", "ask", "puts", "gets"))
+    upload_all, go, opened = StartWindow.upload_all, StartWindow.go, StartWindow.opened
+
+    def setUp(self):
+        super().setUp()
+        self.phases, self.said = [], []
+
+    def step(self, dt=0.25, skip=()):
+        super().step(dt, skip)
+        r = self.a.rooms.room() if getattr(self, "a", None) else None
+        if r is not None and (not self.phases or self.phases[-1][1] != r.phase):
+            self.phases.append((self.clock.t - self.t0, r.phase))
+        if r is not None and r.news[0] != self.seq:
+            self.seq = r.news[0]
+            self.said.append((self.clock.t - self.t0, r.news[1]))
+
+    def started(self, *names, before=lambda host: None):
+        ls = self.bm_room(*names)
+        before(ls[0])
+        self.assertEqual(ls[0].rooms._start(ls[0].rooms.room())[0], 0)
+        self.a, self.t0, self.seq = ls[0], self.clock.t, ls[0].rooms.room().news[0]
+        self.advance(self.LOAD_S)
+        return ls
+
+    def at(self, secs, dt=0.25):
+        self.advance(self.t0 + secs - self.clock.t, dt)
+
+    def downloads(self, fast, slow, pace):
+        """Both take the START and read the save; slow at `pace` of the other's speed. Each says GO when it is done."""
+        for h in (fast, slow):
+            self.assertEqual(self.ask(h, sb.T_POLL, b"\0\0")[0], sb.T_START, h.links.name)
+        todo, went, turn = {fast: 0, slow: 0}, {}, 0.0
+        while todo:
+            turn += pace
+            for h in [h for h in (fast, slow) if h in todo and (h is fast or turn >= 1.0)]:
+                turn -= h is slow
+                todo[h] = self.gets(h, todo[h], bytearray(len(self.SAVE)))
+                if todo[h] is None:
+                    self.assertEqual(self.go(h)[0], sb.T_GO_ACK)
+                    went[h] = self.clock.t - self.t0
+                    del todo[h]
+            self.step(self.PIECE_S)
+        self.advance(2.0)
+        return went
+
+    def asked_at(self):
+        return next((t for t, ph in self.phases if ph == sb.PH_WAITING), None)
+
+    def both_play(self, ls, hs, fast, slow):
+        went = self.downloads(fast, slow, 0.7)
+        self.assertLess(went[fast], went[slow] - 5)
+        self.assertGreater(went[slow], sb.START_LOAD_S + 2)
+        self.assertIsNone(self.asked_at())
+        self.assertEqual(ls[0].rooms.room().phase, sb.PH_PLAYING)
+        self.assertEqual(ls[0].rooms.missing(ls[0].rooms.room()), [])
+
+    def test_a_guest_in_the_game_before_the_host_has_read_the_save_is_not_asked_about(self):
+        a, b = self.started("A", "B")
+        ha, hb = self.disc(a), self.disc(b)
+        self.upload_all([(ha, self.SAVE), (hb, b"")])
+        self.opened(a, b)
+        self.both_play([a, b], (ha, hb), hb, ha)
+
+    def test_a_guest_still_reading_the_save_at_60_s_is_not_asked_about(self):
+        a, b = self.started("A", "B")
+        ha, hb = self.disc(a), self.disc(b)
+        self.upload_all([(ha, self.SAVE), (hb, b"")])
+        self.opened(a, b)
+        self.both_play([a, b], (ha, hb), ha, hb)
+
+    def call_dropped(self, host):
+        host.set_present(False)
+        self.advance(sb.RECONNECT_SAY_S + 1.5)
+        self.assertTrue(host.rooms.reconnecting(host.hid))
+
+    def no_games(self, host):
+        host.games_source = lambda: (9, [], False)
+        host._info_all()
+        self.advance(1.0)
+
+    def test_a_rooms_host_out_of_the_start_does_not_ask_about_a_console_in_the_game(self):
+        """A's Saturn was reconnecting at the start: B is the lockstep host, and no save size reaches A."""
+        a, b, c = self.started("A", "B", "C", before=self.call_dropped)
+        self.assertEqual((a.rooms.room().start["lshost"], a.rooms.room().start["plays"]), (b.hid, [None, b.hid, c.hid]))
+        hb, hc = self.disc(b), self.disc(c)
+        self.upload_all([(hb, self.SAVE), (hc, b"")])
+        self.opened(b, c)
+        self.both_play([a], (hb, hc), hc, hb)
+        self.assertEqual(self.said, [])
+
+    def test_a_rooms_host_out_of_the_start_asks_about_a_console_not_loaded_at_60_s(self):
+        """A had no online games at the start and sat out: a save from a disc it puts in later is not the shared one."""
+        a, b, c = self.started("A", "B", "C", before=self.no_games)
+        self.assertEqual(a.rooms.room().start["lshost"], b.hid)
+        self.upload_all([(self.disc(b), self.SAVE), (self.disc(a), self.SAVE)])
+        self.at(sb.START_LOAD_S + 3)
+        self.assertAlmostEqual(self.asked_at(), sb.START_LOAD_S, delta=1.0)
+        self.assertEqual(self.said, [])
+
+    def test_a_console_that_never_comes_is_asked_about_after_the_saves_time(self):
+        a, b, c = self.started("A", "B", "C")
+        self.upload_all([(self.disc(a), self.SAVE), (self.disc(b), b"")])       # C never loads
+        self.at(sb.START_LOAD_S + self.EXTRA - 1)
+        self.assertIsNone(self.asked_at())
+        self.assertLessEqual(a.rooms.countdown(), 2)
+        self.at(sb.START_LOAD_S + self.EXTRA + 2)
+        self.assertAlmostEqual(self.asked_at(), sb.START_LOAD_S + self.EXTRA, delta=1.0)
+        self.assertEqual(self.said, [])                                         # nothing moves: the save is up
+        self.assertEqual(a.rooms.decide(sb.DEC_WAIT), (0, 1))                   # a minute more, not the save's again
+        self.assertEqual(a.rooms.countdown(), sb.START_LOAD_S)
+        self.advance(sb.START_LOAD_S + 1)
+        self.assertEqual(a.rooms.room().phase, sb.PH_WAITING)
+
+    def test_without_a_save_the_question_comes_at_60_s(self):
+        a, b, c = self.started("A", "B", "C")
+        self.upload_all([(self.disc(a), b""), (self.disc(b), self.SAVE)])       # a guest's own save is not shared
+        self.at(sb.START_LOAD_S + 3)
+        self.assertAlmostEqual(self.asked_at(), sb.START_LOAD_S, delta=0.5)
+        self.assertEqual(self.said, [])
+
+    def hung_up(self, at):
+        a, b, c = self.started("A", "B", "C")
+        self.upload_all([(self.disc(a), self.SAVE), (self.disc(b), b"")])
+        self.at(at)
+        c.set_present(False)
+        c.set_local(where=sb.W_AWAY, partner=sb.NO_HID)
+        c._info_all()
+        self.at(max(at, sb.START_LOAD_S) + 3)
+        self.assertAlmostEqual(self.asked_at(), max(at, sb.START_LOAD_S), delta=1.0)
+
+    def test_a_console_whose_saturn_hung_up_is_asked_about_at_60_s(self):
+        self.hung_up(45.0)
+
+    def test_a_console_whose_saturn_hangs_up_later_is_asked_about_at_once(self):
+        self.hung_up(80.0)
+
+    def test_a_console_loading_its_disc_off_the_line_has_the_saves_time(self):
+        a, b, c = self.started("A", "B", "C")
+        self.upload_all([(self.disc(a), self.SAVE), (self.disc(b), b"")])
+        c.loading = True
+        c.set_present(False)
+        c._info_all()
+        self.at(sb.START_LOAD_S + 5)
+        self.assertIsNone(self.asked_at())
+
+    def test_a_helper_that_disappears_is_not_waited_for_longer(self):
+        a, b, c = self.started("A", "B", "C")
+        self.upload_all([(self.disc(a), self.SAVE), (self.disc(b), b"")])
+        self.at(sb.START_LOAD_S - 8)
+        while self.clock.t - self.t0 < sb.START_LOAD_S + self.EXTRA - 5 and a.ls.sid is None and not self.asked_at():
+            self.advance(0.25, skip=(c,))
+        gone = self.asked_at() or self.clock.t - self.t0
+        lost = next(p for p in a.peers.values() if p.hid == c.hid)
+        self.assertNotEqual(lost.state, "linked")
+        self.assertLessEqual(gone - max(sb.START_LOAD_S, lost.since - self.t0), 1.0)
+
+    def test_the_room_hears_whose_save_is_on_its_way_once(self):
+        a, b = self.started("ABCDEFGHIJKL", "B")                                # the longest name
+        ha = self.disc(a)
+        self.disc(b)
+        off = 0
+        while self.clock.t - self.t0 < sb.START_LOAD_S + 40:                    # slower than any modem
+            off = self.puts(ha, self.SAVE, off)
+            self.step(1.0)
+        self.assertEqual([x for _, x in self.said], ["Sending ABCDEFGHIJKL's save"])
+        self.assertAlmostEqual(self.said[0][0], sb.START_LOAD_S, delta=1.5)
+        self.assertLessEqual(len(self.said[0][1]), sb.NEWS_MAX)
+        self.assertEqual(b.rooms.room().news[1], self.said[0][1])
+
+    def test_the_saves_line_waits_for_the_news_before_it(self):
+        a, b = self.started("A", "B")
+        ha = self.disc(a)
+        self.disc(b)
+        off = 0
+        while self.clock.t - self.t0 < sb.START_LOAD_S + 40:
+            off = self.puts(ha, self.SAVE, off)
+            self.step(1.0)
+            if len(self.said) == 0 and self.clock.t - self.t0 > sb.START_LOAD_S - 3:
+                a.rooms._say(a.rooms.room(), "MORE IMPORTANT")
+        self.assertEqual([x for _, x in self.said], ["MORE IMPORTANT", "Sending A's save"])
+        self.assertGreaterEqual(self.said[1][0] - self.said[0][0], sb.NEWS_S - 1)
+
+    def test_a_console_still_in_the_last_game_is_not_loaded(self):
+        a, b = self.bm_room("A", "B")
+        self.on_disc(a, b)
+        self.advance(2.0)
+        b.set_local(game=BM, where=sb.W_PLAYING, partner=a.hid)
+        self.advance(2.0)
+        a.rooms._start(a.rooms.room())
+        self.advance(1.0)
+        self.assertEqual(a.rooms.missing(a.rooms.room()), [b.hid])
+
+    def test_the_session_outlasts_the_rooms_question_for_the_largest_save(self):
+        last = sb.START_LOAD_S + 2 * sb.SAVE_MAX / sb.START_SAVE_BPS
+        self.assertGreater(sb.LS_SAVE_START_S, last)            # counted from the session's open, after the start
+        self.assertGreater(sb.START_EXPIRE_S, last + sb.START_LOAD_S)
+        self.assertLess(sb.START_SAVE_BPS, 11468 / 26.0)        # the slower way, measured
+
+
 class E2E(test_e2e.LobbyE2E):
     """Real helpers on loopback: a public room driven by four scripted Saturns over the control channel."""
 

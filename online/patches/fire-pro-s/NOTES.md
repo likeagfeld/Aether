@@ -15,7 +15,7 @@ The disc is online only.
 python3 -m unittest -v test_fps                   # the hook's logic and source rules (host cc)
 python3 prove_fail.py                             # every mutation fails its case
 python3 ../../mkonline.py SBFPS "Fire Prowrestling S - 6Men Scramble (Japan) (2M).cue" OUT --lib LIB
-FPS_CUE="...(Japan) (2M).cue" SB_XBAND_LIB=LIB python3 -m unittest -v test_mkfps
+FPS_CUE="...(Japan) (2M).cue" python3 -m unittest -v test_mkfps
 cd ../common/tests && FPS_T1=".../(Track 1).bin" python3 -m unittest -v test_vcdiff
 ```
 
@@ -44,7 +44,7 @@ not audited, so the whole word goes: a choice, not a measurement), `LS_TX_MASKED
 so it claims no READ2 capability), `-mhitachi`. `HARNESS=1` builds with the rig's mailbox in the monitor's bss.
 Pure logic in `fps_logic.h`, tested on the host.
 
-- **Home** (R11 agreed, #20 2026-12-13): code and data in FPSIP.BIN's tail 0x06002E40-0x06003FF7 (3,076 of 4,536 bytes;
+- **Home** (R11 agreed, #20 2026-12-13): code and data in FPSIP.BIN's tail 0x06002E40-0x06003FF7 (3,340 of 4,536 bytes;
   the IP's own bytes end at 0x06002E2F, its 0x20 padding there is not data), mailbox 0x06003FF8/0x06003FFC; bss in
   1ST.BIN's unused match monitor 0x06016398-0x06016E7F (560 of 2,792 bytes; 0 references in 1ST/2ND/3RD, canary clean
   in two Mednafen runs, ledger). Aether's guard 0x060003C0 and IGR stub 0x06002800-0x06002D47 are untouched.
@@ -67,6 +67,25 @@ Pure logic in `fps_logic.h`, tested on the host.
   pad the next connected record (0x0600569A), so with all six there from the first frame P1-P6 = seats 1-6 (Mednafen
   showed the same with a real tap, ledger 1g). Seats past the room's and seats absent at run 0 are empty connectors
   (`F0 0F`), so the game plays them as CP. Waits are masked, in the interrupt (Bomberman's way); a lost call resets.
+- **A late vblank-in**: the vblank-in 0x06004628 commits the frame while FRAME_DUE is set, and the vblank-out clears it
+  only after the pad step, so after our wait. A vblank-in the wait held committed the frame again with its sprite lists
+  already emptied: no sprites for a field, or a black band at the beam's line. `hook_getper` clears FRAME_DUE itself,
+  before it unmasks (`test_late.py`, lsharness.py `--hold-wait`).
+- **Display-on** (`hook_disp_on`, patched at arm: 1ST 0x060043C4 `mov.b r11,@r2` -> `nop`, literal 0x06004420): a pad
+  step runs in the vblank-out when a frame waits (0x0605E9C4), and nothing clears that while the display is off, so a
+  frame() then leaves it set. A display-on landing in the vblank then took one step with no frame: a run more than the
+  other console, by each console's CD time. The hook clears it before the display goes on. Two consoles on the rig,
+  up to 90 ms of random extra seek time on one: 2 of 3 seeds split at run 5 before, 0 of 3 since.
+- **Check in parts** (`LS_PARTS_AT`): `state` the rand word, `fpf` the
+  frame counter, `fields` the display-ons that found a frame due, and the hint `cd` how many of those fell in the
+  vblank (it may differ: each console's CD time; each was a run too many before the display-on hook). Rig, one word
+  changed on one console at run 120: the rand word showed as `state` alone, the counter as `fpf` alone.
+- **If `fields` splits first** (check part 2), look at the display-off 0x0600443C: a vblank-in between frame()'s return
+  and its DISP_ON = 0, with a handler that runs past the vblank-out, gives that console one extra step. Only the 2nd
+  display-off of the boot (run 5) is open to it: the frame interval 0x060543CC is 0 there, so frame() returns with
+  FRAME_DUE still set (1 of 14 display-offs, boot to match). Rig: a vblank-in forced there ended at line 228 of a vblank
+  that lasts to line 262, no extra step; about 35 lines more would give one. Forced on one console: `fields` differs
+  from the next check (run 8), `fpf` from run 20, `state` and `cd` stay equal. Not seen by itself, so not fixed.
 - **Leave**: lsnet's leave (St A C B on this console's own pad: LEAD 0x80); the game's restart is off online.
 - **2ND.BIN** (on the disc): the title's countdown to the attract demo never runs out (0x0608A642 `dt r9` -> `clrt`)
   and starts at 0x510 (0x0608A506, 0x0608A6B0) so PRESS START shows steadily. The boot intros stay: they run by

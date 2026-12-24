@@ -184,7 +184,7 @@ public sealed partial class MainWindow
             Settings = _settings,
             Logo = AppLogoBitmap.Value,
             StateChanged = _ => { RefreshViewsList(); RefreshOnlineWelcome(); },
-            Tunnel = os != Core.Online.Setup.LocalOs.Windows ? null : OwnTunnelDeps(OnlineBar?.Controller),
+            Tunnel = os == Core.Online.Setup.LocalOs.Windows ? OwnTunnelDeps(OnlineBar?.Controller) : UnixTunnelDeps(os, OnlineBar?.Controller),
             Ask = askOverride ?? ((title, text) => (Ask ?? CardWriteGuard.Dialog)(w!, title, text)),
         });
     }
@@ -197,7 +197,7 @@ public sealed partial class MainWindow
     OnlineHelperBar MakeOnlineBar()
     {
         var os = OnlineSetupOsForTests ?? Core.Online.Setup.LocalSetup.ThisOs;
-        var ctl = os == Core.Online.Setup.LocalOs.Windows ? new OnlineHelperController(OwnTunnelDeps(null), _settings) : null;
+        var ctl = new OnlineHelperController(os == Core.Online.Setup.LocalOs.Windows ? OwnTunnelDeps(null) : UnixTunnelDeps(os, null), _settings);
         return new OnlineHelperBar(new OnlineHelperBarDeps
         {
             Controller = ctl,
@@ -266,6 +266,43 @@ public sealed partial class MainWindow
                 return new Core.Online.Setup.OwnTunnelSetup(run, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, new Core.Online.Setup.SetupKit(), root,
                     Core.Online.Setup.BundledPython.For(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture), legacy,
                     () => OnlineBar?.Controller?.StopAsync() ?? Task.CompletedTask, probe: ProbeUrl);
+            },
+            Shared = shared,
+        };
+    }
+
+    /// <summary>Aether's own folder on this Mac or Linux PC (the same one folder as on Windows, in the app-data folder
+    /// of this account), run by a log-in item instead of by the Card Manager.</summary>
+    OwnTunnelDeps UnixTunnelDeps(Core.Online.Setup.LocalOs os, OnlineHelperController? shared)
+    {
+        var root = Core.Online.Setup.OwnTunnel.DefaultRoot;
+        var ports = new Core.Online.Setup.UnixPorts(os);
+        var run = new Core.Online.Setup.ProcessRunner();
+        Task<Core.Online.Setup.LoginItem> Item() => Core.Online.Setup.LoginItem.HereAsync(run, os, root);
+        return new OwnTunnelDeps
+        {
+            Root = root,
+            Install = (_, _) => throw new NotSupportedException(),          // the one-folder set-up (NewSetup) is the only one here
+            Ports = ports.Names,
+            CheckPort = ports.Check,
+            ExplainPort = ports.Explain,
+            DetectModem = ports.DetectModem,
+            StartsAtLogin = true,
+            PortChosen = com => Core.Online.Setup.LoginRun.WritePort(root, com),
+            NewSupervisor = com => new Core.Online.Setup.LoginRun(Task.Run(Item).GetAwaiter().GetResult(), root, com),
+            RunningPort = async () =>
+            {
+                var item = await Task.Run(Item);
+                return item.Written && await item.RunningAsync() ? Core.Online.Setup.LoginRun.ChosenPort(root) ?? _settings.OnlineTunnelCom ?? "" : null;
+            },
+            NewSetup = async () =>
+            {
+                var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var roots = new[] { _settings.OnlineSetupRoot, home }.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).Distinct().ToList();
+                return new Core.Online.Setup.UnixOwnSetup(run, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, new Core.Online.Setup.SetupKit(), root, os,
+                    Core.Online.Setup.StandalonePython.For(os, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture), await Task.Run(Item),
+                    Core.Online.Setup.EarlierUnixInstall.Find(os, roots), () => OnlineBar?.Controller?.StopAsync() ?? Task.CompletedTask, probe: ProbeUrl,
+                    modemProblem: () => ports.Problem(Core.Online.Setup.LoginRun.ChosenPort(root)));
             },
             Shared = shared,
         };
@@ -367,7 +404,7 @@ public sealed partial class MainWindow
         if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
         // an update replaces the disc on the card (after it verifies, at Save); a card with no ONLINE.MAN: its disc's Track 01
         // is read once here (OnlineUpdates.Check)
-        var (update, upToDate) = await Task.Run(() => Core.Online.OnlineUpdates.Check(found.Game, load.Root));
+        var (update, upToDate) = await Task.Run(() => Core.Online.OnlineUpdates.Check(found.Game, load.Root, OnlineList.RoomGames));
         if (upToDate) return (false, $"{OnlineName(found.Game)} on the card is already up to date ({found.Game.Version}): nothing was made.");
         if (update == null && Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
             return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
@@ -494,7 +531,7 @@ public sealed partial class MainWindow
         int gen = ++_onlineScanGen;
         var paths = load.Rows.Select(r => r.Path).ToList();
         string root = load.Root;
-        var done = new TaskCompletionSource();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);   // the offers below start first
         OnlineScanTaskForTests = done.Task;
         Task.Run(() => paths.Select(p => (p, OnlineBuckets.Detect(Path.Combine(root, p.Replace('/', Path.DirectorySeparatorChar))))).ToList())
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
@@ -617,7 +654,7 @@ public sealed partial class MainWindow
             LibraryView.AetherBucket => s + " · /" + OnlineBuckets.AetherFolder,
             LibraryView.ClassicBucket => s + " · /" + OnlineBuckets.ClassicFolder + " (Japan, USA)",
             LibraryView.HomebrewBucket => s + " · /" + OnlineBuckets.HomebrewFolder,
-            _ => s + " · found by their disc's online front end",
+            _ => s + " · online discs in other folders",
         };
     }
 
@@ -684,9 +721,9 @@ public sealed partial class MainWindow
         };
         string found = kind switch
         {
-            OnlineKind.AetherOnline => "Found: the online front end with the Aether Online payload",
-            OnlineKind.Classic => "Found: a classic online front end on the disc",
-            _ => "Placed by you (no online front end on the disc)",
+            OnlineKind.AetherOnline => "Found: an Aether Online disc",
+            OnlineKind.Classic => "Found: a classic online disc",
+            _ => "Placed by you (not detected as an online disc)",
         };
         _onlineCardText.Text = found + "\nPath: /" + planned + (planned != row.Path ? "  (moves at Save changes)" : "");
     }
@@ -820,12 +857,25 @@ public sealed partial class MainWindow
     public Task OfferOnlineRenames() =>
         _renameOffer is { IsCompleted: false } running ? running : (_renameOffer = OfferOnlineRenamesNow());
 
+    Task? _renamePlan;
+
+    /// <summary>The reads of the card's discs that opening it started (the scan, then the renames' plan), ended: a folder with
+    /// a file open cannot be renamed on Windows, so a save that moves or replaces one waits for them.</summary>
+    async Task CardReadsDone()
+    {
+        if (OnlineScanTaskForTests is { } scan) await scan;
+        if (_renamePlan is { } plan)
+            try { await plan; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     async Task OfferOnlineRenamesNow()
     {
         if (Load is not { Problem: null } load || LeaveSet().Contains(NoOnlineRenames)) return;
         var feed = OnlineList;
         IReadOnlyList<Core.Online.OnlineRenameItem> plan;
-        try { plan = await Task.Run(() => Core.Online.OnlineRename.Plan(load.Root, feed)); }
+        var reads = Task.Run(() => Core.Online.OnlineRename.Plan(load.Root, feed));
+        _renamePlan = reads;
+        try { plan = await reads; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         if (!ReferenceEquals(Load, load)) return;                                   // another card since
         var renames = plan.Where(i => i.Skip == null && !load.OnlineRenames.Any(s => string.Equals(s.OldFolder, i.OldFolder, StringComparison.OrdinalIgnoreCase))).ToList();

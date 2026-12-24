@@ -58,6 +58,9 @@ MUTATIONS = [
     ("recfix", "tdd3_logic.h", "(t3_u8)((rec[2] & 0x3Fu) | 0x40u)", "(t3_u8)(rec[2] | 0x40u)"),
     ("alloc", "tdd3_logic.h", "    if (kind == 2u) {", "    if (kind == 1u) {"),
     ("alloc", "tdd3_logic.h", "        *detail = size << 8 | kind;", "        *detail = size;"),
+    ("sites", "tdd3_logic.h", "if (cur != t[i].orig && cur != t[i].val)", "if (cur != t[i].orig)"),
+    ("sites", "tdd3_logic.h", "            return t[i].addr;\n    }\n    for", "            return 0;\n    }\n    for"),
+    ("sites", "tdd3_logic.h", "        wr(t[i].addr, t[i].val);", "        wr(t[i].addr, t[i].orig);"),
     ("alloc", "tdd3_logic.h", "    if (r)\n        return 0;\n", ""),
 ]
 
@@ -74,6 +77,9 @@ SOURCE_MUTATIONS = [
     ("lsnet_knobs", "#define LS_DROP_RESETS\n", ""),
     ("lsnet_knobs", "#define LS_KEEPALIVE\n", "#define LS_KEEPALIVE\n#define LS_KEEPALIVE_INFO LS_STALL\n"),
     ("hash_staged", "    t_hash = check_word();\n", ""),
+    ("cdstat_polls", "    if (t_active && !t_in_wait)\n        poll_field();\n    return g_cdstat", "    return g_cdstat"),
+    ("cdstat_polls", "    if (t_active && !t_in_wait)\n        poll_field();\n    return g_cdstat",
+     "    if (t_active)\n        poll_field();\n    return g_cdstat"),
     ("hash_fold", "    v ^= v >> 16;\n", ""),
     ("step_never_ends", "    if (t_cnt_owned)\n        REG32(TDD_VBLCNT) += TDD_VBL_PER_FRAME;\n    t_step_field",
      "    if (S.seats == 9)\n        ls_sysres();\n    if (t_cnt_owned)\n        REG32(TDD_VBLCNT) += TDD_VBL_PER_FRAME;\n"
@@ -93,19 +99,28 @@ CLASS_MUTATIONS = [
      '    onlinesave.rename(out["LOGO/LOGO.OVL"], SAVE_NAME_AT - OVL, RETAIL_SAVE, SAVE_NAME)\n', ""),
     ("Retail", "0BOOT's size not checked", "mk3dd.py",
      '    if len(files["0BOOT.DAT"]) != BOOT_SIZE:\n        raise', '    if 0:\n        raise'),
-    ("Retail", "the image not appended", "mk3dd.py", "    return bytes(b0) + tail + bytes(n - len(tail))",
-     "    return bytes(b0)"),
+    ("Retail", "the image not padded", "mk3dd.py", "    return tail + bytes(n - len(tail))", "    return tail"),
+    ("Retail", "0BOOT.DAT written again", "mk3dd.py", '"0BOOT.DAT", "DUKSEGA.BIN")', '"DUKSEGA.BIN",)'),
+    ("Retail", "DUKSEGA.BIN written again", "mk3dd.py", 'RAM_FILES = ("0BOOT.DAT", "DUKSEGA.BIN")',
+     'RAM_FILES = ("0BOOT.DAT",)'),
+    ("Retail", "a RAM site lost", "tdd_sites.h", "    TS(0x060605F4, 0x0602E9B0, tdd_padreset),\n", ""),
+    ("Retail", "HOOK.BIN's place not in the IP", "mk3dd.py",
+     '    struct.pack_into(">III", k, d, hook_lba, hook_size, hook_crc)\n', ""),
     ("Retail", "the link base not checked", "mk3dd.py", 'if sym["_hook_start"] != HOOK_BASE or', "if"),
     ("Retail", "the AIP jmp left on 0BOOT", "mk3dd.py", '    put32(k, IP_JUMP_LIT, sym["_hook_boot"])\n', ""),
     ("Retail", "the IP tail not checked", "mk3dd.py", "    if any(k[IP_TAIL:]):", "    if 0:"),
     ("Retail", "another 0x06010000 in the IP", "mk3dd.py", "    if lits != [IP_JUMP_LIT]:", "    if 0:"),
-    ("Retail", "the boot IP left area UT", "mk3dd.py", '    s[0x40:0x50] = b"JTUBKAEL".ljust(16)\n', ""),
-    ("Retail", "the boot IP on 0BOOT", "mk3dd.py", "    put32(s, IP_FIRST_READ, LOADER_ADDR)\n", ""),
+    ("Retail", "the boot IP left area UT", "../common/disclayout.py",
+     '    s[0x40:0x50] = b"JTUBKAEL".ljust(16)\n', ""),
+    ("Retail", "the boot IP on 0BOOT", "../common/disclayout.py",
+     "    put32(s, IP_FIRST_READ, LOADER_ADDR)\n", ""),
     ("Retail", "the boot IP's area blocks not checked", "mk3dd.py",
      "    if ip[0xE00:0xE20] != AREAS[0x40:0x60] or", "    if 0 and"),
-    ("Boot", "the image read through the cache", "hook.c", "XB_CT(TDD_IMAGE_SRC)", "(TDD_IMAGE_SRC)"),
-    ("Boot", "the copy after the zero pass", "hook.c",
-     "    while (d < (volatile u32 *)image_end)\n        *d++ = *s++;\n    __asm__", "    __asm__"),
+    ("Boot", "the CRC not checked", "hook.c",
+     "cdb_crc32((const volatile unsigned char *)hook_start, n) != tdd_hookfile[2]", "0"),
+    ("Boot", "0BOOT's sites not put in RAM", "hook.c", "    tdd_boot_sites_apply();\n    g_boot();", "    g_boot();"),
+    ("Boot", "DUKSEGA's sites not put in RAM", "hook.c", "    r = tdd_load_c(a0, a1, a2, 0);\n    tdd_duk_sites_apply();\n",
+     "    r = tdd_load_c(a0, a1, a2, 0);\n"),
     ("Boot", "hook_boot in the image", "Makefile", "TEXT2 = 1\n", ""),
     ("Save", "each console its own save", "hook.c", "#define LS_SAVE_ON() (t_seats &&", "#define LS_SAVE_ON() (0 &&"),
     ("Save", "the switchboard's save elsewhere", "../../tools/mkonline.py", "3DWARVES_ON:060FC000:10",
@@ -115,10 +130,16 @@ CLASS_MUTATIONS = [
     ("Save", "val12's no device online", "hook.c",
      "    return (u32)ls_bup((long)a, (long)b, (long)c, (long)d, LS_B_STAT);",
      "    return t_seats ? 1u : (u32)ls_bup((long)a, (long)b, (long)c, (long)d, LS_B_STAT);"),
-    ("Save", "the carve moved", "mk3dd.py", '("DUKSEGA.BIN", 0x060600C8, 0x06100000, 0x060FC000),',
-     '("DUKSEGA.BIN", 0x060600C8, 0x06100000, 0x060FC100),'),
-    ("Customisations", "the allocation guard dropped", "mk3dd.py",
-     '("DUKSEGA.BIN", 0x06061858, 0x06041F84, "_tdd_duk_malloc"),', '("DUKSEGA.BIN", 0x06061858, 0x06041F84, None),'),
+    ("Retail", "the carve moved", "tdd_sites.h", "TS(0x060600C8, 0x06100000, 0x060FC000)",
+     "TS(0x060600C8, 0x06100000, 0x060FC100)"),
+    ("Retail", "the CD status poll not put in RAM", "tdd_sites.h",
+     "    TS(0x0603B520, 0x0603CCE8, tdd_cdstat),             /* GFS's CD status poll: every masked CD wait */\n", ""),
+    ("Customisations", "the CD status poll left retail", "mk3dd.py",
+     '("0BOOT.DAT", 0x0603B520, 0x0603CCE8, "_tdd_cdstat"),', '("0BOOT.DAT", 0x0603B520, 0x0603CCE8, None),'),
+    ("Customisations", "the CD status poll on another word", "mk3dd.py",
+     '("0BOOT.DAT", 0x0603B520, 0x0603CCE8, "_tdd_cdstat"),', '("0BOOT.DAT", 0x0603B990, 0x0603B484, "_tdd_cdstat"),'),
+    ("Retail", "the allocation guard dropped", "tdd_sites.h",
+     "    TS(0x06061858, 0x06041F84, tdd_duk_malloc),", ""),
     ("Customisations", "calloc's kind from r5", "hook.c", "u32 tdd_duk_calloc_c(u32 size, u32 a1, u32 kind)",
      "u32 tdd_duk_calloc_c(u32 size, u32 kind, u32 a1)"),
     ("Customisations", "the guard's NULL passes", "hook.c",
@@ -130,7 +151,7 @@ CLASS_MUTATIONS = [
      '("0BOOT.DAT", 0x0602953C, 0x0602A4FC, "_tdd_exitreq"),', '("0BOOT.DAT", 0x0602953C, 0x0602A4F8, "_tdd_exitreq"),'),
     ("Guard", "plain SYSRES", "hook.c", "#define LS_READ2\n", "#define LS_READ2\n#define LS_NO_GUARD\n"),
     ("Guard", "test_igr_ranges without this hook", "../common/tests/test_igr_ranges.py",
-     '"virtua-fighter-2", "three-dirty-dwarves")', '"virtua-fighter-2")'),
+     "os.listdir(PATCHES) if ", 'os.listdir(PATCHES) if d != "three-dirty-dwarves" and '),
     ("Online", "the feed from val12", "../../tools/mkonline.py",
      '"14aad12cee42a5d1119cf3c8560e7d3a", ("three-dirty-dwarves',
      '"d90aadb743651196713b5780a5bb7639", ("three-dirty-dwarves'),
@@ -138,8 +159,9 @@ CLASS_MUTATIONS = [
      '"3DWARVES_ON:060FC000:10"], None),', '"3DWARVES_ON:060FC000:10"], None, False),'),
 ]
 
-REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py", "helper", "patches/common",
-              "patches/guardian-heroes/mkgh.py", "patches/bomberman/mkbomb.py")
+REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py",
+              "tools/mkrooms.py", "helper", "patches/common", "patches/guardian-heroes/mkgh.py",
+              "patches/bomberman/mkbomb.py")
 
 
 def class_passes(cls, f=None, old=None, new=None):
@@ -165,12 +187,15 @@ def class_passes(cls, f=None, old=None, new=None):
         env.pop("TDD3_DISC", None)
         r = subprocess.run([sys.executable, "-m", "unittest", "test_tdd3." + cls], cwd=str(d), stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, env=env)
+        if r.returncode and not f:                      # the unchanged copy: say why, the caller stops on it
+            print(r.stdout.decode("utf-8", "replace"))
         return r.returncode == 0
     finally:
         shutil.rmtree(str(tmp), ignore_errors=True)
 
 
 BASELINE = {}
+NEEDS_CUE = {("Customisations", "a retail word wrong")}   # only test_every_site_reads_its_orig_on_retail sees it
 
 
 def class_caught(cls, f, old, new):
@@ -193,7 +218,7 @@ def main():
     if t.source_failures(src):
         raise SystemExit("test_tdd3's source rules fail on the unchanged hook.c")
     only = os.environ.get("PROVE_ONLY")
-    survived, n = [], 0
+    survived, n, not_run = [], 0, 0
     for case, f, old, new in MUTATIONS:
         if only and case not in only.split(","):
             continue
@@ -216,12 +241,17 @@ def main():
     for cls, what, f, old, new in CLASS_MUTATIONS:
         if only and cls not in only.split(","):
             continue
+        if (cls, what) in NEEDS_CUE and not t.CUE:      # its test skips itself: nothing would be proved
+            n += 1
+            not_run += 1
+            print("%-17s %-58s %s" % (cls, (f + ": " + what)[:58], "not run (needs TDD3_CUE)"))
+            continue
         caught = class_caught(cls, f, old, new)
         n += 1
         print("%-17s %-58s %s" % (cls, (f + ": " + what)[:58], "caught" if caught else "SURVIVED"))
         if not caught:
             survived.append((cls, what))
-    print("%d mutations, %d survived" % (n, len(survived)))
+    print("%d mutations, %d survived, %d not run" % (n, len(survived), not_run))
     sys.exit(1 if survived else 0)
 
 

@@ -178,8 +178,8 @@ class Shelf(unittest.TestCase):
         self.assertEqual(shelf.searched(), [os.path.join(self.root, "Online"), os.path.join(usb, "ONLINE")])
         self.assertFalse(shelf.plain())
         self.assertEqual(got, [(DIE_HARD, "DIE HARD H7"), (LAST_BRONX, "LAST BRONX USA"), (OTHER, "MY TEST GAME")])
-        self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), "Online/SBLB/SBLB.cue")
-        self.assertEqual(shelf.mgl_path(shelf.find(DIE_HARD)["cue"]), "ONLINE/SBDH/SBDH.cue")
+        self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), os.path.join(self.root, "Online", "SBLB", "SBLB.cue"))
+        self.assertEqual(shelf.mgl_path(shelf.find(DIE_HARD)["cue"]), os.path.join(usb, "ONLINE", "SBDH", "SBDH.cue"))
         self.assertIsNone(shelf.find(0x0BADF00D))
         self.assertIsNone(shelf.find(0x0BADF00E))
 
@@ -188,7 +188,7 @@ class Shelf(unittest.TestCase):
         make_disc(os.path.join(self.root, "online", "SBDH"), "SBDH", DIE_HARD, "DIE HARD H7")
         shelf = sb.GameShelf(roots=[self.root])
         self.assertEqual(sorted(g["id"] for g in shelf.scan()), sorted([LAST_BRONX, DIE_HARD]))
-        self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), "AetherOnlineGames/Last Bronx (Aether)/LB.cue")
+        self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), os.path.join(self.root, "AetherOnlineGames", "Last Bronx (Aether)", "LB.cue"))
 
     def test_the_lobby_disc_is_found_and_not_listed(self):
         make_disc(os.path.join(self.root, "online", "SBDH"), "SBDH", DIE_HARD)
@@ -198,7 +198,7 @@ class Shelf(unittest.TestCase):
         shelf.scan()
         self.assertEqual(shelf.listing(), [(DIE_HARD, "DIE HARD ARCADE")])
         self.assertEqual(shelf.lobby, cue)
-        self.assertEqual(shelf.mgl_path(shelf.lobby), "online/SBLOBBY/SBLOBBY.cue")
+        self.assertEqual(shelf.mgl_path(shelf.lobby), os.path.join(self.root, "online", "SBLOBBY", "SBLOBBY.cue"))
         shelf.scan()                                    # from the scan cache
         self.assertEqual(shelf.lobby, cue)
 
@@ -225,7 +225,7 @@ class Shelf(unittest.TestCase):
         shelf = sb.GameShelf(roots=[self.root])
         shelf.scan()
         self.assertEqual((shelf.listing(), shelf.find(DIE_HARD)["cue"]), ([(DIE_HARD, "DIE HARD ARCADE")], cue))
-        self.assertEqual(shelf.mgl_path(cue), "online/%s/%s.cue" % (name, name))
+        self.assertEqual(shelf.mgl_path(cue), os.path.join(self.root, "online", name, name + ".cue"))
 
     def test_no_online_folder_is_a_plain_saturn(self):
         make_disc(os.path.join(self.root, "SBLB"), "SBLB", LAST_BRONX)
@@ -233,6 +233,56 @@ class Shelf(unittest.TestCase):
         self.assertEqual(shelf.scan(), [])
         self.assertTrue(shelf.plain())
         self.assertTrue(sb.GameShelf(folders=[]).plain())
+
+    def test_a_disc_in_the_second_saturn_root_gets_its_full_path(self):
+        first, second = os.path.join(self.dir, "Saturn"), os.path.join(self.dir, "games", "Saturn")
+        cue = make_disc(os.path.join(second, "online", "SBLB"), "SBLB", LAST_BRONX)
+        os.makedirs(os.path.join(first, "other"))
+        shelf = sb.GameShelf(roots=[first, second])
+        shelf.scan()
+        self.assertEqual(shelf.mgl_path(shelf.find(LAST_BRONX)["cue"]), cue)
+        self.assertTrue(os.path.isabs(shelf.mgl_path(cue)))
+
+    NASTY = "Saturn Bomberman (Aether) [v2] & Co's \"Best\" <1> Caf\u00e9 \u30b2\u30fc\u30e0"
+
+    def _mgl_path_attr(self, path, env=None):
+        """Write an MGL for path in a child python (env as given) and read its path attribute back with an XML parser."""
+        import json
+        import subprocess
+        import xml.etree.ElementTree as ET
+        mgl = os.path.join(self.dir, "mgl")
+        os.makedirs(mgl, exist_ok=True)
+        code = ("import importlib.util, os, sys\n"
+                "s = importlib.util.spec_from_file_location('sbhelper', sys.argv[1]); m = importlib.util.module_from_spec(s)\n"
+                "s.loader.exec_module(m)\n"
+                "m.Launcher('/x', sys.argv[2]).write_mgl(os.fsdecode(os.fsencode(sys.argv[3])))\n")
+        e = dict(os.environ, **(env or {}))
+        subprocess.check_call([sys.executable, "-c", code, SUT, mgl, path], env=e)
+        with open(os.path.join(mgl, sb.MGL_NAME), "rb") as f:
+            raw = f.read()
+        node = ET.fromstring(raw).find("file")
+        return node.get("path"), raw
+
+    def test_the_mgl_carries_any_file_name_back_identical(self):
+        path = os.path.join(self.dir, "Saturn", "online", self.NASTY, self.NASTY + ".cue")
+        got, _ = self._mgl_path_attr(path)
+        self.assertEqual(got, path)
+
+    def test_the_mgl_carries_any_file_name_in_the_c_locale_and_without_utf8_mode(self):
+        path = os.path.join(self.dir, "Saturn", "online", self.NASTY, self.NASTY + ".cue")
+        got, raw = self._mgl_path_attr(path, {"LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"})
+        self.assertEqual(got, path)
+        self.assertIn(self.NASTY.encode("utf-8"), raw.replace(b"&amp;", b"&").replace(b"&quot;", b'"')
+                      .replace(b"&lt;", b"<").replace(b"&gt;", b">"))
+
+    def test_the_mgl_carries_a_file_name_that_is_not_utf8_as_its_own_bytes(self):
+        import xml.etree.ElementTree as ET
+        launcher = sb.Launcher("/x", self.dir)
+        name = b"/media/fat/games/Saturn/online/Caf\xe9 (Aether)/Caf\xe9.cue"
+        launcher.write_mgl(os.fsdecode(name))
+        with open(launcher.mgl, "rb") as f:
+            raw = f.read()
+        self.assertIn(b'path="' + name + b'"', raw)
 
     def test_configured_folder_and_absolute_path_outside_the_roots(self):
         mine = os.path.join(self.dir, "elsewhere")
@@ -260,7 +310,7 @@ class Shelf(unittest.TestCase):
         os.remove(gone)
         later = sb.GameShelf(roots=[self.root], cache=cache)
         self.assertEqual([g["id"] for g in later.games], [LAST_BRONX])     # before any scan, minus the vanished cue
-        self.assertEqual(later.mgl_path(later.find(LAST_BRONX)["cue"]), "online/SBLB/SBLB.cue")
+        self.assertEqual(later.mgl_path(later.find(LAST_BRONX)["cue"]), os.path.join(self.root, "online", "SBLB", "SBLB.cue"))
 
     def test_pages_fit_a_frame_and_cover_the_list(self):
         for i in range(12):
@@ -355,7 +405,7 @@ class Pick(PickBase):
         with open(os.path.join(self.mgl_dir, sb.MGL_NAME)) as f:
             mgl = f.read()
         self.assertIn("<rbf>_Console/SaturnNetLink</rbf>", mgl)
-        self.assertIn('path="online/SBLB/SBLB.cue"', mgl)
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLB", "SBLB.cue"), mgl)
         self.assertEqual(self.cmd_text(), "")              # not before the Saturn has its answer
         self.run_for(0.3)
         self.assertEqual(self.cmd_text(), "")
@@ -635,7 +685,7 @@ class LobbyReturn(PickBase):
 
     def test_a_game_over_loads_the_lobby_disc_after_its_delay(self):
         self.h._game_over(DIE_HARD, "test")
-        self.assertIn('path="online/SBLOBBY/SBLOBBY.cue"', self.mgl())
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLOBBY", "SBLOBBY.cue"), self.mgl())
         self.run_for(sb.LOBBY_RETURN_S - 0.2)
         self.assertEqual(self.cmd_text(), "")
         self.run_for(0.4)
@@ -666,6 +716,10 @@ class LobbyReturn(PickBase):
         shutil.rmtree(os.path.join(self.root, "online", "SBLOBBY"))
         self.shelf.scan()
         self.h._game_over(DIE_HARD, "no lobby disc")
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())     # the game's own disc is its lobby
+        self.run_for(sb.LOBBY_RETURN_S + 1)
+        self.assertEqual(self.cmd_text().count("load_core"), 1)
+        open(self.cmd, "w").close()
         self.helper(sb.Launcher(os.path.join(self.dir, "absent"), self.mgl_dir, clock=self.clock))
         self.h._game_over(DIE_HARD, "no MiSTer")
         self.run_for(sb.LOBBY_RETURN_S + 1)
@@ -686,14 +740,14 @@ class LobbyReturn(PickBase):
     def test_a_room_start_while_still_in_that_game_reloads_its_disc(self):
         self.fake_links(sb.W_PLAYING)                        # the Saturn is in the last session's game
         self.h._partner_pick(DIE_HARD, "the room's start")
-        self.assertIn('path="online/SBDH/SBDH.cue"', self.mgl())
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())
         self.run_for(1.0)
         self.assertEqual(self.cmd_text().count("load_core"), 1)
 
     def test_a_room_start_between_calls_loads_its_disc(self):
         self.fake_links(sb.W_AWAY)                           # the call ended: the lobby reload is on its way
         self.h._partner_pick(DIE_HARD, "the room's start")
-        self.assertIn('path="online/SBDH/SBDH.cue"', self.mgl())
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())
 
     def test_a_start_that_ends_before_its_load_goes_loads_nothing(self):
         self.fake_links(sb.W_SWITCHBOARD)
@@ -733,7 +787,7 @@ class LobbyReturn(PickBase):
         caps = struct.unpack(">I", self.ask(sb.T_HELLO, self.panel_hello())[2][1:5])[0]
         self.assertTrue(caps & sb.CAP_LOBBY_DISC)
         self.assertEqual(self.ask(sb.T_PICK, struct.pack(">I", sb.LOBBY_PICK))[::2], (sb.T_OK, bytes([0, 1])))
-        self.assertIn('path="online/SBLOBBY/SBLOBBY.cue"', self.mgl())
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLOBBY", "SBLOBBY.cue"), self.mgl())
         self.run_for(1.0)
         self.assertEqual(self.cmd_text(), "load_core %s\n" % os.path.join(self.mgl_dir, sb.MGL_NAME))
         self.assertEqual(self.h.pick, 0)
@@ -750,7 +804,7 @@ class LobbyReturn(PickBase):
     def test_a_pick_replaces_it(self):
         self.h._game_over(DIE_HARD, "test")
         self.assertEqual(self.ask(sb.T_PICK, struct.pack(">I", LAST_BRONX))[::2], (sb.T_OK, b"\x00\x01"))
-        self.assertIn('path="online/SBLB/SBLB.cue"', self.mgl())
+        self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLB", "SBLB.cue"), self.mgl())
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text().count("load_core"), 1)
 

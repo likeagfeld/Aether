@@ -48,7 +48,7 @@ public static class BundledPython
             b = await r.Content.ReadAsByteArrayAsync(ct);
         }
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(b)), pin.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new TunnelSetupException($"Python ({pin.Package} {pin.Version}) from NuGet did not match its sha256: nothing was installed.");
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say($"The Python download was damaged: nothing was installed. Try again.", $"Python ({pin.Package} {pin.Version}) from NuGet did not match its sha256: nothing was installed."));
 
         var dir = Dir(root);
         var tmp = dir + ".tmp";

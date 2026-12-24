@@ -17,7 +17,8 @@ public class PrepareCardTests
     /// way to expect or guard against.</summary>
     static MainWindow Window(string dir, bool answer = true)
     {
-        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer) };
+        var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(answer),
+                                                                    InstallAsk = (_, c) => Task.FromResult<InstallChoice?>(new(c.Default, false, false)) };
         w.AllowFixedVolumeForTests(VibeMenuCardManager.Core.Card.VolumeResolver.Resolve(dir).Id!);
         return w;
     }
@@ -162,7 +163,7 @@ public class PrepareCardTests
         Assert.StartsWith("Built and installed:", status);
         Assert.True(File.Exists(Path.Combine(root, "autoboot.iso")));
         Assert.True(File.Exists(Path.Combine(root, "aether", "GAMES.DB")));
-        Assert.Contains(asked, a => a.Contains("autoboot.iso") && a.Contains("menu.bin is never touched"));
+        Assert.Contains(asked, a => a.Contains("autoboot.iso") && a.Contains("menu.bin"));
 
         // ReleaseFixture's autoboot.iso carries a stand-in build string ("VibeMenu 0.1 test", no real commit hash),
         // so this only re-confirms the button still reacts to whatever landed on the card, not a specific state --
@@ -309,7 +310,7 @@ public class PrepareCardTests
 
         var (enabled, _, tip) = await ButtonAfterOpen(root, release);
         Assert.True(enabled);
-        Assert.Equal("Aether's game list on this card (LIBRARY.IDX) is missing or unreadable: Update card rebuilds it with covers for the 1 game on the card", tip);
+        Assert.Equal("Aether's game list on this card is missing or unreadable: Update card rebuilds it with covers for the 1 game on the card", tip);
     }
 
     [Fact]
@@ -336,15 +337,18 @@ public class PrepareCardTests
         Assert.True(first.StartsWith("Built and installed:"), first);
         Game(root, "Games/Sub/Beta/Beta.iso", "T-00002");
 
+        var asked = new List<InstallContext>();
         var (beforeTip, afterTip, afterText, afterEnabled) = await HeadlessApp.Run(async () =>
         {
             var w = Window(root);
+            w.InstallAsk = (_, c) => { asked.Add(c); return Task.FromResult<InstallChoice?>(new(c.Default, false, false)); };
             w.ReleaseOverrideForTests = release;
             w.OpenCard(root);
             string? before = Avalonia.Controls.ToolTip.GetTip(w.PrepareCardButton) as string;
             await w.PrepareCard();   // Update card: runs the build and reopens the card
             return (before, Avalonia.Controls.ToolTip.GetTip(w.PrepareCardButton) as string, w.PrepareCardButton.Content as string, w.PrepareCardButton.IsEnabled);
         });
+        Assert.False(Assert.Single(asked).AskMode);       // the update keeps the mode: only the missing menu.bin is offered
         Assert.Equal("1 new game on the card: Update card adds it to Aether's list with its cover", beforeTip);
         Assert.DoesNotContain("new game", afterTip ?? "");
         Assert.Null(VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(VibeMenuCardManager.Core.Card.CardEditSession.Load(root, 20261124)));

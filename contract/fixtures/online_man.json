@@ -123,6 +123,75 @@
     ]
    },
    "expect": null
+  },
+  {
+   "name": "Aether launched from another menu: the build is read from /aether/Aether.iso, never the other menu's /autoboot.iso",
+   "files": {
+    "AetherOnlineGames/guardian heroes/GH (Track 01).bin": {
+     "zlib_b64": "eNrt2N1KwmAYB/DXPkjoKPUCJKGjCudpR7OpDWrG5qKL6kK8s+gu8qsDUdKgSOX3O9iebQ/s5XkZ/FkIy4reIG5OD0U8KvOsGQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgolfuk3Y4qO7m2y1CbF7VQnZ6qXw+OFmu3fQAAAAD/bvM/nI0dlatQn5f19R2nr904S8waANjXvPR91tkmL12HxrxsjOcd4+V3nM/y0m03ze4iEwcAWNVPnjsXbG06r0lQPXkv317CWQiDMs6TNM6aD7182CtW5tuKOlFrzdxb7fX3/1oRj8o8u0mHs6vjj0W0fnoEDt/kY0/ZC9LJz/zVPvR/k20CAAAA2Bmfl7X/4A=="
+    },
+    "AetherOnlineGames/guardian heroes/GH.cue": {
+     "text": "FILE \"GH (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+    },
+    "AetherOnlineGames/Link Test/SBLINK (Track 01).bin": {
+     "zlib_b64": "eNrt2F9LwlAYB+Bjf0joKvUDjISuKpy3Xc3UGNoKN6GP6FfrW+ScXUiWBkkqz3OxnZ29cA7vYfBjIazKB09JVF7ypJhOsigAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwVGqP/U4nru3l3q5Doxo0Qr281T9fnCz37vgAAAAA/t3mfzgbK2o3oVkNm+srzt96SdbXawDgUPPSz1lnm7x0G1rVsDWrKmara1wu8tJ9L80eYh0HAPhq2H/tXrG1sl/zoHo2zkZFuAhhnGajqBjkxTf9bcfduL1uvrN+ftfypJhOsrv0ZfF0+r6M1s9j4PjNP/aUgyCd/M6uzmH4lxwTAAAAwN74ACtx/Vg="
+    },
+    "AetherOnlineGames/Link Test/SBLINK.cue": {
+     "text": "FILE \"SBLINK (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+    },
+    "AetherOnlineGames/Not At The Pin/XX (Track 01).bin": {
+     "zlib_b64": "eNrt2N1KwmAYB/DXPkjoKPUCRkJHFU4662jmR4OaojO6lC7JW+suUmcHoqRBksrvd7A92x7Yy/My+LMQlo06vSSaHUZJPh5mUQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOColJ7ajUZc2su1XYdKUVRCeXYqfz84Wazd9gEAAAD8u83/cDZ2lG5CtSir6zvO31tJ1jZrAOBQ89LPWWebvHQbakVZmxQdk+V3XM7z0n0rzR5jEwcAWNVtD5pXbG02r2lQPas8vH2EixCyfh4leZQ/d6JBmq3Otx434/qaudcb6+/v2ijJx8PsLu3Pr04/F9H69QU4ftOPPeUgSCe/s6t96P4l2wQAAACwN74AeK/+Uw=="
+    },
+    "AetherOnlineGames/Not At The Pin/XX.cue": {
+     "text": "FILE \"XX (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+    },
+    "AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin": {
+     "zlib_b64": "eNrt2N1KwmAYB/DXPkjoKPUCJKmjCudpR1tqCDljU/Ck++lSvLXuInV2YEkaJH7w+x1s77YX9vA8DP4shGV55zmuzw55PBxlaT0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwVEpP7WYzKu1lbdehUiwqoTw7lb8enCxqNz4AAACAnVv/D2ftjtJtqBbL6uod5+MkTtt6DQAcal76PetskpfuQq1Y1ibFjsnyOy7neekh6aWPkY4DAPzUbb+2rtjYrF/ToHr2/nYzDhch5PFwlKX1ZNBPOlk/Tr/3txG1osaKvjeaq+9vW1HvfW8wvzr9WETr/gtw/KYfe4+DIJ38zbbm0P1PxgQAAACwNz4BKLb/gw=="
+    },
+    "AetherOnlineGames/Saturn Bomberman/SBBOMB.cue": {
+     "text": "FILE \"SBBOMB (Track 01).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"
+    },
+    "autoboot.iso": {
+     "zlib_b64": "eNoLdnV3VAgGEsGOIaFBfgrowNvRU4ESEBDsGurirwA1nVLTCAOGUTAKSAAAr0MfdQ=="
+    },
+    "aether/Aether.iso": {
+     "zlib_b64": "eNoLdnV3VAgGEsGOIaFBfgrowN8XKKHr6+oXqkAWcHQN8XANUqAbYKAzcEwtyUgtUjDQM1ZITEo2NDI2UTAyMDLTNTTSNTCm2HQAN+8mIQ=="
+    }
+   },
+   "games_json": {
+    "schema": 2,
+    "switchboard": {
+     "version": "261204",
+     "commit": "6218c4e"
+    },
+    "discs": [
+     {
+      "disc": "SBLINK",
+      "match_id": "4C4E4B54",
+      "method": "none",
+      "track01_md5": "eb317c3672ae1b97ba2e7b5f5ca4e48e"
+     },
+     {
+      "disc": "SBBOMB",
+      "match_id": "885D2558",
+      "method": "lockstep",
+      "track01_md5": "fd99bbc2e382e1b09f861470da01f8ec"
+     },
+     {
+      "disc": "SBGH",
+      "match_id": "E7558C56",
+      "method": "lockstep",
+      "track01_md5": "22222222222222222222222222222222"
+     },
+     {
+      "disc": "SBLOBBY",
+      "match_id": null,
+      "method": "none",
+      "track01_md5": "33333333333333333333333333333333"
+     }
+    ]
+   },
+   "expect": "{\"format\":2,\"aether_build\":\"0.3-abc1234\",\"switchboard_commit\":\"6218c4e\",\"games_json_schema\":2,\"written\":\"2026-12-04T17:23:32Z\",\"discs\":3}                                                                                                                      \n{\"disc\":\"SBBOMB\",\"match_id\":\"885D2558\",\"track01\":\"/AetherOnlineGames/Saturn Bomberman/SBBOMB (Track 01).bin\",\"track01_md5\":\"fd99bbc2e382e1b09f861470da01f8ec\"}                                                                                                                                                                                                                                 \n{\"disc\":\"SBGH\",\"match_id\":\"E7558C56\",\"track01\":\"/AetherOnlineGames/guardian heroes/GH (Track 01).bin\",\"track01_md5\":\"9f54d598c6eb41950cb959601fd87c28\"}                                                                                                                                                                                                                                        \n{\"disc\":\"SBLINK\",\"match_id\":\"4C4E4B54\",\"track01\":\"/AetherOnlineGames/Link Test/SBLINK (Track 01).bin\",\"track01_md5\":\"eb317c3672ae1b97ba2e7b5f5ca4e48e\"}                                                                                                                                                                                                                                        \n"
   }
  ],
  "md5_cache": {

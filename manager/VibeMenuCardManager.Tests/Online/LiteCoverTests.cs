@@ -20,7 +20,7 @@ public class LiteCoverTests
 
     /// <summary>A GAMES.DB that knows Saturn Bomberman ("MK-81070" is its "81070") and a pack with a tall cover for it, or
     /// none.</summary>
-    static (LiteCovers Covers, CoverPackData Pack) Covers(bool hasCover = true)
+    internal static (LiteCovers Covers, CoverPackData Pack) Covers(bool hasCover = true)
     {
         var db = GamesDb.Read(GamesDb.Write([new GameRecord { Key = "81070", TitleEn = "Saturn Bomberman", DiscCount = 1, Year = 1996 }],
                                             [], new Dictionary<string, string>(), 20261215));
@@ -136,5 +136,29 @@ public class LiteCoverTests
         Assert.Equal(raw[..(int)(lba * Mode1Sector.Size)], whole[..(int)(lba * Mode1Sector.Size)]);
         Assert.Equal(Mode1Sector.Build((int)lba, new byte[Mode1Sector.User]), whole[(int)(lba * Mode1Sector.Size)..(int)((lba + 1) * Mode1Sector.Size)]);
         Assert.False(LiteCover.Overlaps(0, (int)(lba * Mode1Sector.Size), lba));
+    }
+
+    [Fact]
+    public async Task A_written_disc_read_back_with_a_wrong_byte_is_refused_in_the_cover_and_outside_it()
+    {
+        using var t = new TempCard();
+        var s = LiteImage.Make(Path.Combine(t.Dir, "images"), cover: true);
+        var (covers, pack) = Covers();
+        using (pack)
+        {
+            var made = await OnlinePatcher.MakeToFolderAsync(new HttpClient(s.Serve()), Found(s), Path.Combine(t.Dir, "out"), covers: covers);
+            string bin = Path.Combine(made.Folder, T(1));
+            var good = File.ReadAllBytes(bin);
+            var v = OnlinePatcher.ReadBack(made, covers.For(s.Game));
+            Assert.Equal((LiteImage.Md5(good), s.Game.TargetMd5, true), (v.Written, v.AsListed, v.Cover));
+            uint lba = SlotOf(bin).Lba;
+            foreach (long at in new[] { good.Length - 100L, lba * (long)Mode1Sector.Size + 16 + 500 })
+            {
+                var b = (byte[])good.Clone();
+                b[at] ^= 1;
+                File.WriteAllBytes(bin, b);
+                Assert.Contains("did not come out right", Assert.Throws<OnlinePatchException>(() => OnlinePatcher.ReadBack(made, covers.For(s.Game))).Message);
+            }
+        }
     }
 }

@@ -68,7 +68,16 @@ public sealed class OwnTunnelDeps
     public required Func<string, PortState> CheckPort { get; init; }
     /// <summary>(COM port) -> the supervisor that runs the helper (when not up already) and the tunnel, both with the
     /// tunnel's venv python.</summary>
-    public required Func<string, TunnelSupervisor> NewSupervisor { get; init; }
+    public required Func<string, IHelperRun> NewSupervisor { get; init; }
+    /// <summary>A Mac or Linux: why a port cannot be used, in that system's words (UnixPorts.Explain); null: ComPorts'.</summary>
+    public Func<string, PortState, string>? ExplainPort { get; init; }
+    /// <summary>A Mac or Linux: the modem port the log-in item runs on right now ("" when none is chosen yet), or null
+    /// when it does not run. Null on Windows, where nothing runs without the Card Manager.</summary>
+    public Func<Task<string?>>? RunningPort { get; init; }
+    /// <summary>A Mac or Linux: the port was chosen (written where the log-in item's runner reads it).</summary>
+    public Action<string>? PortChosen { get; init; }
+    /// <summary>A Mac or Linux: it starts when the player logs in and keeps running when the Card Manager closes.</summary>
+    public bool StartsAtLogin { get; init; }
     /// <summary>The one controller the main window's top bar also drives; null: this window makes (and stops) its own.</summary>
     public OnlineHelperController? Shared { get; init; }
     /// <summary>"This computer" on Windows: everything in one folder with the Card Manager's own Python (OwnTunnelSetup);
@@ -198,7 +207,7 @@ public sealed class OnlineSetupWindow : Window
     Control _netlinkField = null!;
     /// <summary>The old "your own netlink folder" choice: gone on Windows (Aether's own tunnel instead), kept elsewhere.</summary>
     public bool NetlinkFieldVisible => _netlinkField.IsVisible;
-    bool OwnTunnelHere => _d.Tunnel != null && _d.ThisOs == LocalOs.Windows;
+    bool OwnTunnelHere => _d.Tunnel != null;
     /// <summary>Windows with the own tunnel's one-folder setup: no Python, folder or netlink fields at all.</summary>
     bool OwnSetupHere => OwnTunnelHere && _d.Tunnel!.NewSetup != null;
     bool _ownTarget;
@@ -256,6 +265,7 @@ public sealed class OnlineSetupWindow : Window
         TunnelSaveButton.Click += async (_, _) => await SaveTunnelLog();
         TunnelLog.AddHandler(PointerWheelChangedEvent, (_, e) => { if (e.Delta.Y > 0) TunnelFollow.IsChecked = false; }, Avalonia.Interactivity.RoutingStrategies.Tunnel | Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         TunnelFollow.IsCheckedChanged += (_, _) => { if (TunnelFollow.IsChecked == true) ScrollTunnelLogToEnd(); };
+        bool tunStartsAtLogin = deps.Tunnel is { StartsAtLogin: true };
         if (deps.Tunnel is { } tun)
         {
             _ownCtl = tun.Shared == null;
@@ -268,7 +278,7 @@ public sealed class OnlineSetupWindow : Window
             if (_ctl == null) return;
             _ctl.Changed -= OnTunnelEvent;
             _ctl.Line -= OnTunnelLine;
-            if (_ownCtl) _ = _ctl.StopAsync();                                       // a shared one keeps running
+            if (_ownCtl && !tunStartsAtLogin) _ = _ctl.StopAsync();                  // a shared one keeps running, and so does a log-in item
         };
         TestButton.Click += async (_, _) => await Test();
         PageLink.Click += (_, _) => { if (_target?.PageUrl is { } u) Open(u); };
@@ -321,17 +331,17 @@ public sealed class OnlineSetupWindow : Window
     /// <summary>What the helper's service does about updates (aether_service.py: CHECK_S 900, swaps only while idle).</summary>
     public static string UpdateText(string source) => source switch
     {
-        "r11" => "This helper follows Rudger's switchboard repository instead (an update_source file says \"r11\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
-        "aether" => "This helper follows Aether's old pin instead (an update_source file says \"aether\"): it checks every 15 minutes and swaps only between games. Remove that file to follow Aether.",
-        _ => "The helper follows Aether by itself (the branch online/channel.json names): it checks every 15 minutes and swaps in a new helper only between games, never during a call or a game.",
+        "r11" => "This helper takes its updates from another source, not from Aether. It checks every 15 minutes and updates only between games.",
+        "aether" => "This helper takes its updates from an earlier Aether release, not the current one. It checks every 15 minutes and updates only between games.",
+        _ => "The helper updates itself: it checks every 15 minutes and switches to a new version only between games, never during a call or a game.",
     };
 
     /// <summary>Where the running service takes its updates from, as the Manage page says it.</summary>
     public static string SourceText(string source) => source switch
     {
-        "r11" => "Rudger's switchboard repository",
-        "aether" => "Aether's old pin",
-        _ => "Aether (Rudger's switchboard helper, through the channel)",
+        "r11" => "Another source (set by hand)",
+        "aether" => "An earlier Aether release (set by hand)",
+        _ => "Aether",
     };
 
     static TextBlock Muted(string t, double size = 12.5) => new() { Text = t, TextWrapping = TextWrapping.Wrap, FontSize = size, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
@@ -647,7 +657,7 @@ public sealed class OnlineSetupWindow : Window
             } },
         } });
         UpdateNote.Text = UpdateText(SetupStatus.DefaultSource);
-        ToolTip.SetTip(UpdateToggle, "The helper's service does this by itself: no Aether release is needed for a helper fix");
+        ToolTip.SetTip(UpdateToggle, "The helper keeps itself up to date");
         var actions = new WrapPanel { Children = { ManageTestButton, RefreshButton, UpdateButton, LogButton, UninstallButton } };
         foreach (Control c in actions.Children) c.Margin = new Thickness(0, 0, 10, 8);
         TunnelStartButton.Padding = TunnelStopButton.Padding = new Thickness(18, 9);
@@ -711,8 +721,8 @@ public sealed class OnlineSetupWindow : Window
         _whereButtons.IsVisible = !windowsElsewhere;
         _rootField.IsVisible = here && LocalOptions.RootChoosable(_d.ThisOs) && !OwnSetupHere;
         _pythonField.IsVisible = !OwnSetupHere;
-        _macRoot.IsVisible = here && _d.ThisOs == LocalOs.Mac;
-        _sudoField.IsVisible = here && _d.ThisOs == LocalOs.Linux;
+        _macRoot.IsVisible = here && _d.ThisOs == LocalOs.Mac && !OwnSetupHere;
+        _sudoField.IsVisible = here && _d.ThisOs == LocalOs.Linux && !OwnSetupHere;
         _netlinkField.IsVisible = !OwnTunnelHere;
         (DetailTitle.Text, DetailText.Text) = p switch
         {
@@ -721,6 +731,7 @@ public sealed class OnlineSetupWindow : Window
                             p switch
                             {
                                 Platform.Windows => OwnSetupHere && here ? "Everything in one folder: the Card Manager's own Python, eaudunord's NetLink tunnel and the Aether Online helper. No logon task, and nothing of yours changes; start and stop it from the Online helper pill at the top of the Card Manager." : OwnTunnelHere && here ? "The helper as a task that starts when you log on, and Aether's own copy of the NetLink tunnel (eaudunord's netlink.py) in its own folder. A tunnel of your own is never touched." : "The helper as a task that starts when you log on, beside netlink.py (the NetLink tunnel).",
+                                _ when OwnSetupHere => "Everything in one folder: the Card Manager's own Python, eaudunord's NetLink tunnel and the Aether Online helper. It starts when you log in, nothing of yours changes and your password is never asked for; stop and start it from the Online helper pill at the top of the Card Manager.",
                                 Platform.Mac => "The helper as a launch agent that starts when you log in, beside netlink.py (the NetLink tunnel).",
                                 _ => "The helper as a systemd service, beside netlink.py (the NetLink tunnel). The installer runs with sudo.",
                             }),
@@ -955,8 +966,8 @@ public sealed class OnlineSetupWindow : Window
         if (_target == null) return;
         bool remote = _target is DreamPiSetup;
         PreviewTitle.Text = "Here is what will happen on " + _target.Name;
-        PreviewNote.Text = remote ? "Nothing has been changed yet: the installer was copied to ~/aether-kit there and run in its look-only mode (--dry-run)."
-                                  : "Nothing has been changed yet: the installer ran in its look-only mode (--dry-run).";
+        PreviewNote.Text = remote ? "Nothing has been changed yet: the installer was copied to ~/aether-kit there and only looked."
+                                  : "Nothing has been changed yet: the installer only looked.";
         TrustCard.IsVisible = false; ProblemCard.IsVisible = false;
         InstallButton.IsEnabled = InstallButton.IsVisible = false;
         PlanList.Children.Clear();
@@ -1118,10 +1129,10 @@ public sealed class OnlineSetupWindow : Window
         try { st = await _target.StatusAsync(); }
         catch (Exception e) when (e is not OutOfMemoryException) { st = new SetupStatus { Error = "The connection failed: " + e.Message }; failed = true; }
         finally { SetBusy(null); }
-        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (Rudger's switchboard helper)" : "Running") : "Stopped";
+        HelperValue.Text = !st.Installed ? "Not installed" : st.Running ? (st.Shared ? "Running (the helper already on this DreamPi)" : "Running") : "Stopped";
         HelperDot.Fill(st.Running ? "Green" : "Warn");
         VersionValue.Text = st.HelperVersion is int v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—";
-        RoomValue.Text = st.Room is { } r ? (r == "-1" ? "-1 (the lobby everyone meets in)" : r) : "—";
+        RoomValue.Text = st.Room is { } r ? (r == "-1" ? "The lobby everyone meets in" : r) : "—";
         RoutesValue.Text = st.Installed ? st.RoutesText : "—";
         UpdateValue.Text = st.UpdateChecked is { } t ? SetupStatus.Local(t) + (st.UpdateResult is { } res ? $" ({Plain(res)})" : "") : "Not yet";
         SourceValue.Text = SourceText(st.Source);
@@ -1158,7 +1169,8 @@ public sealed class OnlineSetupWindow : Window
             PortStepCombo.SelectedItem = ports.FirstOrDefault(p => string.Equals(p, _d.Settings?.OnlineTunnelCom, StringComparison.OrdinalIgnoreCase)) ?? ports.FirstOrDefault();
             PortStepNote.Text = ports.Count == 0
                 ? "No serial port was found. Plug in the modem, then click Look again."
-                : "No modem answered. Choose its port (Device Manager lists it under Ports), or plug it in and click Look again.";
+                : _d.ThisOs == LocalOs.Windows ? "No modem answered. Choose its port (Device Manager lists it under Ports), or plug it in and click Look again."
+                                               : "Choose the modem's port, or plug it in and click Look again.";
         }
     }
 
@@ -1167,6 +1179,8 @@ public sealed class OnlineSetupWindow : Window
     {
         if (PortStepCombo.SelectedItem is not string com) { PortStepNote.Text = "Choose the modem's port first."; return; }
         if (_d.Settings is { } s) { s.OnlineTunnelCom = com; SaveSettings(s); }
+        _d.Tunnel?.PortChosen?.Invoke(com);
+        _ = _ctl?.AdoptAsync();
         var ports = _d.Tunnel?.Ports() ?? [];
         TunnelPorts.ItemsSource = ports;
         TunnelPorts.SelectedItem = com;
@@ -1179,7 +1193,7 @@ public sealed class OnlineSetupWindow : Window
 
     void ShowTunnelCard()
     {
-        TunnelCard.IsVisible = _d.Tunnel != null && _d.ThisOs == LocalOs.Windows && (_target is LocalSetup || _ownTarget);
+        TunnelCard.IsVisible = _d.Tunnel != null && (_target is LocalSetup || _ownTarget);
         if (!TunnelCard.IsVisible) return;
         var keep = (_ctl is { Running: true } ? _ctl.Com : null) ?? TunnelPorts.SelectedItem as string ?? _d.Settings?.OnlineTunnelCom;
         var ports = _d.Tunnel!.Ports();
@@ -1205,7 +1219,7 @@ public sealed class OnlineSetupWindow : Window
         try
         {
             var got = await t.Install(py, CancellationToken.None);
-            TunnelNote.Text = "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").";
+            TunnelNote.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The NetLink tunnel is installed.", "The NetLink tunnel is installed (eaudunord/Netlink at " + got.Commit[..7] + ").");
             _ctl?.Refresh();
             return true;
         }
@@ -1298,7 +1312,7 @@ public sealed class OnlineSetupWindow : Window
         else if (_ctl?.State == HelperState.Starting) SetTunnelState("Starting: the helper, then the tunnel…", "Placeholder");
         else if (_ctl?.State == HelperState.Busy) SetTunnelState($"Waiting: {_ctl.Com} is in use by another program", "Warn");
         else if (_ctl?.Supervisor?.Failure is { } f) SetTunnelState("Stopped: " + f, "Warn");
-        else if (_ctl?.State == HelperState.Failed && _ctl.Reason != null) SetTunnelState("Stopped: " + _ctl.Com + " is not on this PC", "Warn");
+        else if (_ctl?.State == HelperState.Failed && _ctl.Reason != null) SetTunnelState(_d.Tunnel?.ExplainPort != null ? "Stopped: " + _ctl.Reason.Split('\n')[0] : "Stopped: " + _ctl.Com + " is not on this PC", "Warn");
         else SetTunnelState("Stopped", "Placeholder");
     }
 

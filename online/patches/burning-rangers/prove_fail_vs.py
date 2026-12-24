@@ -26,14 +26,19 @@ MUTANTS = [
     ("return v < lo ? lo : v > hi ? hi : v;", "return v < lo ? lo : v;"),
 ]
 survived = []
-for old, new in MUTANTS:
+for old, new in [("", "")] + MUTANTS:
     d = Path(tempfile.mkdtemp())
     for f in ("host_vs.c", "test_br_vs.py"):
         shutil.copy(HERE / f, d / f)
     src = (HERE / "br_vs.h").read_text()
-    assert src.count(old) == 1, old
-    (d / "br_vs.h").write_text(src.replace(old, new))
-    if subprocess.run([sys.executable, "-m", "unittest", "test_br_vs"], cwd=d, capture_output=True).returncode == 0:
+    assert not old or src.count(old) == 1, old
+    (d / "br_vs.h").write_text(src.replace(old, new) if old else src)
+    r = subprocess.run([sys.executable, "-m", "unittest", "test_br_vs"], cwd=d, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True)
+    if not old:                                 # tests that fail by themselves would catch every mutation
+        if r.returncode:
+            sys.exit("test_br_vs fails on the unchanged copy:\n" + r.stdout)
+    elif r.returncode == 0:
         survived.append(old)
 print("%d mutations, %d survived %s" % (len(MUTANTS), len(survived), survived))
 sys.exit(1 if survived else 0)

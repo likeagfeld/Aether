@@ -346,6 +346,55 @@ public class OnlineBucketsUiTests
         Assert.Contains("Played on real Saturns", texts.chips);                                     // the feed's played date
         Assert.Contains(Core.Online.AetherFeed.LoadKept(data.Dir).Games, g => g.Title == "NEW GAME 2P"); // kept for the next start
     }
+
+    [Fact]
+    public async Task A_game_the_feed_says_is_not_ready_is_not_offered_and_once_ready_it_is_offered_as_not_yet_played()
+    {
+        using var card = new TempCard();
+        using var data = new TempCard();
+        MakeCard(card.Dir);
+        byte[] src = new byte[2352 * 2], tgt = new byte[2352 * 2]; tgt[100] = 7;
+        byte[] bps = VibeMenuCardManager.Tests.Online.BpsWriter.Simple(src, tgt);
+        string md5(byte[] x) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(x));
+        // the feed's entry of a new port: no played date, hardware untested; only aether_ready changes between the two checks
+        bool ready = false;
+        string Feed() => $$"""
+            {"format":1,"games":[{"disc":"SBNEW","title":"NEW GAME 2P","match_id":"0BADF00D","seats":2,"min_players":2,"players_per_saturn":1,
+             "aether_ready":{{(ready ? "true" : "false")}},"aether_compat":1,"source":{"release":"New Game (USA)","tracks":[{"track":1,"md5":"{{md5(src)}}","size":{{src.Length}}}]},
+             "target":{"track01_md5":"{{md5(tgt)}}","bps":"patches/SBNEW.bps","bps_sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bps))}}"},
+             "hardware":"untested","version":"v0.1","changes":"Initial Release"}]}
+            """;
+        var http = new VibeMenuCardManager.Tests.Update.FakeHttp(r =>
+            r.RequestUri!.ToString() == Core.Online.AetherFeed.Url ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(Feed()) }
+            : r.RequestUri!.ToString() == Core.Online.AetherFeed.Base + "patches/SBNEW.bps" ? new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(bps) }
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        var (before, saidBefore, after, saidAfter, chips, canChoose) = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(card.Dir);
+            w.Show();
+            w.OpenCard(card.Dir);
+            w.OnlineDataDirForTests = data.Dir;
+            w.UpdateHttpForTests = http;
+            var m = w.NewMakeOnlineWindow();
+            await m.CheckForNewGames();
+            var t1 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();
+            string s1 = m.CheckNewText.Text ?? "";
+            ready = true;
+            await m.CheckForNewGames();
+            var t2 = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).Select(g => g.Title).ToList();
+            string s2 = m.CheckNewText.Text ?? "";
+            m.SelectGame("NEW GAME 2P");
+            return (t1, s1, t2, s2, m.ChipTexts.ToList(), m.ChooseButton.IsVisible);
+        });
+        Assert.DoesNotContain("NEW GAME 2P", before);                                               // not ready: not in the list at all
+        Assert.DoesNotContain("SBNEW", saidBefore);                                                 // and no disc code on the screen about it
+        Assert.Equal("You have the latest games.", saidBefore);
+        Assert.Contains("NEW GAME 2P", after);                                                      // ready: offered at once
+        Assert.Equal("1 new game(s) added.", saidAfter);
+        Assert.True(canChoose, "no image can be chosen for it");                                    // (a coming-soon game has no such button)
+        Assert.Contains("Not yet played on real Saturns", chips);                                   // and marked untested
+        Assert.DoesNotContain("Played on real Saturns", chips);
+    }
 }
 
 [Collection("CardBackup (static RootOverrideForTests)")]

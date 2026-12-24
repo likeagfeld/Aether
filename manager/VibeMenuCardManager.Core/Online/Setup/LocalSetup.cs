@@ -237,7 +237,7 @@ public sealed class LocalSetup : ISetupTarget
         if (NetlinkDir != null)
         {
             bool ok = RouteInPlace();
-            progress.Report(new SetupStep("routes", T("routes"), ok ? StepState.Done : StepState.Failed, ok ? "" : "netlink_config.ini has no [server:7926]"));
+            progress.Report(new SetupStep("routes", T("routes"), ok ? StepState.Done : StepState.Failed, ok ? "" : "Dial code 7926 is not in netlink_config.ini"));
             if (!ok) return false;
         }
         return true;
@@ -301,7 +301,7 @@ public sealed class LocalSetup : ISetupTarget
     {
         var st = await StatusAsync(ct);
         var list = new List<SetupCheck> { SetupChecks.Helper(st.Running, null, null) };
-        list.Add(NetlinkDir != null ? SetupChecks.Route(RouteInPlace(), RouteInPlace() ? "netlink_config.ini sends 7926 to the helper" : "netlink_config.ini has no [server:7926]", false)
+        list.Add(NetlinkDir != null ? SetupChecks.Route(RouteInPlace(), RouteInPlace() ? "netlink_config.ini sends 7926 to the helper" : "Dial code 7926 is not in netlink_config.ini", false)
                                     : SetupChecks.Listener(_listening(SetupChecks.HelperPort)));
         list.Add(await SetupChecks.Page(PageUrl, _probe, ct));
         string mm = _kit.MatchmakerUrl();

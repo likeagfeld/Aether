@@ -73,8 +73,11 @@ def _data_track(image: Path) -> Path | None:
     return p if p.is_file() else None
 
 
-def has_front_end_bin(track: Path) -> bool:
-    """Track 01's ISO9660 root holds a directory XBAND with a file XBAND.BIN."""
+IMAGES = (("AETHER", "SB.BIN", AETHER_ONLINE), ("XBAND", "XBAND.BIN", CLASSIC))   # a switchboard disc's (mkdisc.py), the old
+
+
+def front_image(track: Path) -> str | None:
+    """AETHER_ONLINE when Track 01's ISO9660 root holds AETHER/SB.BIN, CLASSIC when it holds the old front end's image, else None."""
     try:
         with open(track, "rb") as f:
             head = f.read(16)
@@ -92,12 +95,15 @@ def has_front_end_bin(track: Path) -> bool:
 
             pvd = sector(16)
             if len(pvd) < 170 or pvd[1:6] != b"CD001":
-                return False
+                return None
             root_lba, root_size = struct.unpack_from("<I", pvd, 158)[0], struct.unpack_from("<I", pvd, 166)[0]
-            xb = _find(sector, root_lba, root_size, "XBAND", True)
-            return xb is not None and _find(sector, xb[0], xb[1], "XBAND.BIN", False) is not None
+            for folder, name, kind in IMAGES:
+                d = _find(sector, root_lba, root_size, folder, True)
+                if d is not None and _find(sector, d[0], d[1], name, False) is not None:
+                    return kind
     except (OSError, struct.error, IndexError):
-        return False
+        pass
+    return None
 
 
 def _find(sector, lba: int, size: int, name: str, is_dir: bool):
@@ -123,7 +129,8 @@ def _find(sector, lba: int, size: int, name: str, is_dir: bool):
 def detect(image: Path) -> str:
     """aether_online / classic / none for an image (.cue or .iso). Never raises."""
     track = _data_track(Path(image))
-    if track is None or not has_front_end_bin(track):
+    kind = front_image(track) if track is not None else None
+    if kind is None:
         return NONE
     if str(image).lower().endswith(".cue"):
         from .online_idx import _reader
@@ -132,7 +139,7 @@ def detect(image: Path) -> str:
                 return AETHER_ONLINE
         except (OSError, ValueError, struct.error):
             pass
-    return CLASSIC
+    return CLASSIC if kind == CLASSIC else NONE
 
 
 # ---------------- classification ----------------

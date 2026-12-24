@@ -16,8 +16,12 @@ public static partial class Program
         "usage: vmcm header <image.cue|.iso>     print the disc's System ID and its game id\n" +
         "       vmcm notice                      print NOTICE.txt (third-party attributions for a packaged release)\n" +
         "       vmcm scan <card-root> --gamesdb <GAMES.DB> --out <dir> [--allow-fixed]   write <dir>/LIBRARY.IDX (SPEC 5.4)\n" +
-        "       vmcm install <card-root> --iso F --launcher F --data DIR --vrtiles F [--loadbg F] [--music F] [--theme NAME=DIR]... [--allow-fixed]\n" +
-        "                                         write /autoboot.iso and /aether/ (menu.bin is never touched; the old autoboot.iso backed up)\n" +
+        "       vmcm install <card-root> --iso F --launcher F --data DIR --vrtiles F [--loadbg F] [--music F] [--theme NAME=DIR]...\n" +
+        "                  [--mode main|other-menu] [--restore-other-menu] [--official-menu] [--allow-fixed]\n" +
+        "                                         write Aether's image and /aether/: main, /autoboot.iso (the old one backed up);\n" +
+        "                                         other-menu, /aether/Aether.iso (another menu keeps /autoboot.iso; --restore-other-menu\n" +
+        "                                         puts its backup back); default the card's mode, else main. An existing menu.bin is\n" +
+        "                                         never touched; --official-menu adds the official Satiator menu when there is none\n" +
         "       vmcm build <card-root> --release DIR [--covers-zip ZIP] [--art-cache DIR] [--download] [--folder-art PATH=IMAGE]...\n" +
         "                  [--art-prefer KEY=SOURCE]... [--no-compat] [--date YYYYMMDD] [--font OTF] [--allow-fixed]\n" +
         "                                         build LIBRARY.IDX, GAMES.DB and ART.PAK from the card's games and install Aether\n" +
@@ -32,6 +36,8 @@ public static partial class Program
         "                                         kept copy offline; only the games that play from a plain disc; your image is only read\n" +
         "       vmcm lite-updates <folder> [--apply --image <image|folder>]   list the Aether Online Lite discs in <folder> with their\n" +
         "                                         updates; --apply remakes each from your vanilla image and replaces it, checked\n" +
+        ListsUsage +
+        MusicUsage +
         "every verb that writes to a card refuses the system drive and a target it cannot resolve; a fixed (non-removable) disk needs\n" +
         "--allow-fixed; the card is re-checked before every file. The CLI asks no question: it is for scripts.\n";
 
@@ -53,7 +59,9 @@ public static partial class Program
         if (args.Length >= 1 && args[0] == "make-online") return MakeOnlineVerb(args, o, err, null, null);
         if (args.Length >= 1 && args[0] == "lite-updates") return LiteUpdatesVerb(args, o, err, null, null);
         if (args.Length >= 2 && args[0] == "build") return BuildVerb(args, o, err, systemVolumes);
+        if (args.Length >= 2 && args[0] == "lists") return ListsVerb(args, o, err, systemVolumes);
         if (args.Length >= 1 && args[0] == "assemble-release") return AssembleVerb(args, o, err);
+        if (args.Length >= 1 && args[0] == "music") return MusicVerb(args, o, err, systemVolumes);
         if (args.Length == 2 && args[0] == "header") return Header(args[1], o, err);
         if (args.Length == 1 && args[0] == "notice") { o.Write(Core.About.NoticeFile.Text()); return 0; }   // packaging: NOTICE.txt
         if (args.Length >= 2 && args[0] == "install") return InstallVerb(args, o, err, systemVolumes);
@@ -180,14 +188,19 @@ public static partial class Program
         { err.WriteLine($"build failed: {e.Message}"); return 1; }
     }
 
+    /// <summary>Tests: the official menu's pin and the HTTP handler its download uses (never the network in a test).</summary>
+    internal static (OfficialMenu Pin, HttpMessageHandler Http)? OfficialMenuForTests;
+
     static int InstallVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
         var opt = new Dictionary<string, string>();
         var themes = new Dictionary<string, string>();
-        bool allowFixed = false;
+        bool allowFixed = false, restoreOther = false, officialMenu = false;
         for (int i = 2; i < a.Length; i++)
         {
             if (a[i] == "--allow-fixed") { allowFixed = true; continue; }
+            if (a[i] == "--restore-other-menu") { restoreOther = true; continue; }
+            if (a[i] == "--official-menu") { officialMenu = true; continue; }
             if (i + 1 >= a.Length || !a[i].StartsWith("--", StringComparison.Ordinal)) { err.Write(Usage); return 2; }
             if (a[i] == "--theme")
             {
@@ -200,6 +213,13 @@ public static partial class Program
         }
         foreach (var k in new[] { "iso", "launcher", "data", "vrtiles" })
             if (!opt.ContainsKey(k)) { err.WriteLine($"install: --{k} is required"); return 2; }
+        MenuMode? mode = null;
+        if (opt.TryGetValue("mode", out var ms))
+        {
+            if (ms == "main") mode = MenuMode.Main;
+            else if (ms == "other-menu") mode = MenuMode.OtherMenu;
+            else { err.WriteLine($"install: --mode {ms}: give main or other-menu"); return 2; }
+        }
         if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
         // omsat.install's rule: only a GAMES.DB the card build filled (Compat.Filled) -- a raw build/db one makes every
         // disc "CWX (auto)" on the console. This command copies --data as given; Update card always builds its own.
@@ -215,20 +235,44 @@ public static partial class Program
             if (GamesDb.FileVersion(File.ReadAllBytes(gdbPath)) != GamesDb.Version)   // SPEC §5.3.1: the menu reads v2 only
             { err.WriteLine("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild"); return 1; }
         }
+        // the official Satiator menu, only when asked and the card has none: downloaded and checked before anything is written
+        var pin = OfficialMenuForTests?.Pin ?? OfficialMenu.Pinned;
+        string? menuBin = null;
+        if (officialMenu && pin.Kind(t.Root) == MenuBinKind.Missing)
+        {
+            try
+            {
+                using var http = OfficialMenuForTests is { } f ? new HttpClient(f.Http, disposeHandler: false) : new HttpClient();
+                byte[] bin = pin.FetchAsync(http).GetAwaiter().GetResult();
+                menuBin = Path.Combine(Path.GetTempPath(), "aether-menu-" + Guid.NewGuid().ToString("N") + ".bin");
+                File.WriteAllBytes(menuBin, bin);
+            }
+            catch (Exception e) when (e is OfficialMenuException or IOException or UnauthorizedAccessException)
+            { err.WriteLine($"the official Satiator menu could not be downloaded ({e.Message}): nothing was written"); return 1; }
+        }
         try
         {
             var r = Installer.Install(a[1], new InstallSources(opt["iso"], opt["launcher"], opt["data"], opt["vrtiles"],
-                opt.GetValueOrDefault("loadbg"), opt.GetValueOrDefault("music"), themes), null, t.Volume.Identity);
+                opt.GetValueOrDefault("loadbg"), opt.GetValueOrDefault("music"), themes,
+                Mode: mode ?? MenuImage.Mode(t.Root) ?? MenuMode.Main, RestoreOtherMenu: restoreOther,
+                MenuBin: menuBin, MenuBinSha256: pin.BinSha256), null, t.Volume.Identity);
             if (r.OldOpenMenuFolder)
                 o.WriteLine("note: an old /openmenu/ folder exists on this card -- it is no longer used (Aether now reads /aether/) and was left untouched.");
             foreach (var b in r.Backups) o.WriteLine("backed up: " + b);
             foreach (var w in r.Warnings) err.WriteLine("warning: " + w);
             o.WriteLine("installed: " + string.Join(", ", r.Copied));
-            o.WriteLine(r.MenuBinPresent ? "menu.bin: present, unchanged" : "menu.bin: not on this card");
+            o.WriteLine(r.Image == MenuImage.Alt ? $"image: /{MenuImage.Alt} (Aether starts from your other menu)" : $"image: /{MenuImage.Main} (Aether is your main menu)");
+            if (r.Restored != null) o.WriteLine($"restored: your other menu is back at power-on (from {r.Restored})");
+            o.WriteLine(r.MenuBinWritten ? "menu.bin: added the official Satiator menu"
+                        : r.MenuBinPresent ? "menu.bin: present, unchanged" : "menu.bin: not on this card (--official-menu adds the official one)");
             return 0;
         }
         catch (InstallException e) { err.WriteLine(e.Message); return 1; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
+        finally
+        {
+            if (menuBin != null) try { File.Delete(menuBin); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     static int Header(string image, TextWriter o, TextWriter err)

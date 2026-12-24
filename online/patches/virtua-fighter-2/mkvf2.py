@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a copy of Virtua Fighter 2 (USA) laid out the way the boot files boot a game, with the network pad hook.
 
-  mkvf2.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBVF2] [--lib DIR] [--plain]
+  mkvf2.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBVF2] [--plain]
 
 mkfv.py's layout: root `0` = LOADER.BIN, XBMAP.BIN, FLD_KNL.BIN, VF2IP.BIN (the game's IP, its first 0x2000 bytes,
 with the hook in its tail and its jmp to AAAVF2.BIN through hook_boot), VFINFO/{GAMEINFO.BIN, XBLIBNET.BIN},
@@ -24,8 +24,9 @@ sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 sys.path.insert(0, str(HERE.parent / "common"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
 from mkbomb import rewrite_file, symbols  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+import front  # noqa: E402
 
 IP_BASE = 0x06002000
 IP_SIZE = 0x2000                  # the IP's code ends at 0xE2B; the header says 0x8000, all zero past it
@@ -47,6 +48,8 @@ LITS = (                          # (literal, stock value, hook symbol), in AAAV
     (0x0600410C, 0x0603385C, "_hook_pad"),          # the main loop's pad update
     (0x0605D370, 0x0602EEF0, "_hook_title_init"),   # the state table: the title's init
     (0x06036F44, 0x06000358, "_hook_bup_init_ptr"),  # BUP_Init, at boot
+    (0x0600457C, 0x06037830, "_hook_vbl"),          # the vblank list entries: the play-time callback
+    (0x06029C34, 0x06037830, "_hook_vbl"),
 ) + tuple((a, 0x06000354, "_hook_bup_tbl") for a in (   # the BIOS backup RAM table, in the save module
     0x06037024, 0x06037184, 0x0603764C, 0x060376BC, 0x06037720, 0x0603777C, 0x060377D8, 0x0603782C, 0x06037A38,
     0x0603F1B0))
@@ -59,6 +62,9 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
     (0x0603DF48, 0x060FFC23),) + tuple((a, 0x060F9C5C) for a in (
         0x0602FC6C, 0x06031C4C, 0x060338A8, 0x06033910, 0x06037514, 0x06038654, 0x0603B8D0, 0x0603C2CC, 0x0603C450,
         0x0603D494, 0x0603F10C, 0x0603F8F4)) + ((0x0603F7E0, 0x060F9C62), (0x0603F7E4, 0x060F9C63))
+# What hook.c's rand_split() changes at a session's boot (slRandom's entry -> the hook's vf2_rand), never restored.
+BOOT_WORDS = ((0x0604D3A2, 0xC6CD),)
+BOOT_LITS = ((0x0604D560, 0x41C64E6D),)
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0x2CA8          # mkdisc.py --save VFIGHTER_ON:002FC000:2CA8; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"VFIGHTER_ON", b"VFIGHTER2_X"
 SAVE_NAME_AT = 0x0609F898                          # the save module's name string (BUP dir name of the one save)
@@ -66,10 +72,10 @@ SAVE_BUF = 0x0023C000                              # the game's save image; BACK
 
 
 def stock_words(game):
-    """Each SESSION_WORDS / SESSION_LITS address not holding its stock value (an empty list: the disc is right)."""
+    """Each SESSION_ / BOOT_ WORDS / LITS address not holding its stock value (an empty list: the disc is right)."""
     bad = []
-    for at, v in SESSION_WORDS + SESSION_LITS:
-        n = 2 if (at, v) in SESSION_WORDS else 4
+    for at, v in SESSION_WORDS + SESSION_LITS + BOOT_WORDS + BOOT_LITS:
+        n = 2 if (at, v) in SESSION_WORDS + BOOT_WORDS else 4
         if int.from_bytes(game[at - GAME_BASE:at - GAME_BASE + n], "big") != v:
             bad.append(at)
     return bad
@@ -81,8 +87,8 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="SBVF2")
-    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
-    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no online layout")
+    front.args(ap)
+    ap.add_argument("--plain", action="store_true", help="stock boot with the hook, no H2H layout")
     a = ap.parse_args()
 
     src_cue = Path(a.cue).resolve()
@@ -143,13 +149,7 @@ def main():
                                                                                     sym["_hook_boot"]))
         return
 
-    lib = Path(a.lib)
-    blobs = {}
-    for f in ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-              "XBMAP.BIN"):
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise SystemExit("%s is not the boot file %s this was tested with" % (lib / f, f))
+    blobs = front.blobs(a)
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -256,6 +256,7 @@ def main():
     t1.write_user(16, bytes(pvd))
 
     write_out(t1, src_cue, files, out, t1_name, a.name)
+    front.finish(a, out / t1_name)
     check = Track(out / t1_name)
     p = check.user(16)
     croot = struct.unpack("<I", p[158:162])[0], struct.unpack("<I", p[166:170])[0]

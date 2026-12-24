@@ -27,10 +27,13 @@
     <EmbeddedResource Include="Online\Art\homebrew_folder.png" LogicalName="homebrew_folder.png" />
     <!-- the switchboard's games manifest (online/games.json; Online/SwitchboardManifest.cs): seats and coming-soon discs -->
     <EmbeddedResource Include="..\..\online\games.json" LogicalName="switchboard_games.json" Link="switchboard_games.json" />
+    <!-- the disc builder itself, for its RETIRED_IDS list (Online/OnlineRetired.cs): a disc's older match ids -->
+    <EmbeddedResource Include="..\..\online\tools\mkonline.py" LogicalName="mkonline.py" Link="mkonline.py" />
     <!-- the Aether Online setup's kit (Online/Setup/SetupKit.cs): the repository's own installers and helper, run as they are -->
     <EmbeddedResource Include="..\..\online\dreampi\install.sh" LogicalName="kit/dreampi/install.sh" Link="kit\dreampi\install.sh" />
     <EmbeddedResource Include="..\..\online\dreampi\uninstall.sh" LogicalName="kit/dreampi/uninstall.sh" Link="kit\dreampi\uninstall.sh" />
     <EmbeddedResource Include="..\..\online\service\aether_service.py" LogicalName="kit/service/aether_service.py" Link="kit\service\aether_service.py" />
+    <EmbeddedResource Include="..\..\online\service\aether_run.py" LogicalName="kit/service/aether_run.py" Link="kit\service\aether_run.py" />
     <EmbeddedResource Include="..\..\online\service\install.ps1" LogicalName="kit/service/install.ps1" Link="kit\service\install.ps1" />
     <EmbeddedResource Include="..\..\online\service\uninstall.ps1" LogicalName="kit/service/uninstall.ps1" Link="kit\service\uninstall.ps1" />
     <EmbeddedResource Include="..\..\online\service\install.sh" LogicalName="kit/service/install.sh" Link="kit\service\install.sh" />
@@ -48,5 +51,8 @@
     <EmbeddedResource Include="..\..\online\sb\build\SBLINK\SBLINK.bin" LogicalName="diag/SBLINK.bin" Link="diag\SBLINK.bin"
                        Condition="Exists('..\..\online\sb\build\SBLINK\SBLINK.bin')" />
   </ItemGroup>
+
+  <!-- the menu music's pin (Music/music-manifest.json, embedded) and its check in a packaged build -->
+  <Import Project="Music\Music.targets" />
 
 </Project>

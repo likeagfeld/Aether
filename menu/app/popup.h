@@ -22,6 +22,10 @@ int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max,
 /* a file too large for one read: where it is, then n sectors from lba */
 int om_disc_find(uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size);
 int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n);
+/* Which image om_disc_load reads in this run: 1 /aether/Aether.iso, 0 /autoboot.iso, -1 no load has found a file yet.
+ * forget: asked again at the next load (the host tests change the card under a running menu; a console cannot). */
+int om_pop_image_alt(void);
+void om_pop_image_forget(void);
 /* OM_LW_LBG is overwritten: the caller re-requests its art. */
 #define OM_POP_E_ABORT -172
 int om_pop_setup(om_pop_setup_req *q, int (*abort)(void));   /* popabi.h; trip_msg written by the run */

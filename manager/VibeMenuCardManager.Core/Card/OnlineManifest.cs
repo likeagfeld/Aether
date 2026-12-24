@@ -9,18 +9,23 @@
 // JSON object (printable ASCII), padded with spaces, its last byte "\n":
 //     header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
 //     record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
-// aether_build: <version>[-beta<N>]-<commit> from the card's
-// /autoboot.iso build string (a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
+// aether_build: <version>[-beta<N>]-<commit> from the build string of Aether's image (MenuImage.Active, else /autoboot.iso;
+// a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
 // the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
 // with; the bundled games.json's when it names none) and games_json_schema its games.json's; written: UTC
 // yyyy-MM-ddTHH:mm:ssZ; discs: the number of records. Records, sorted by disc (then track01 path): every
 // AetherOnlineGames disc ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the
 // root; track01_md5 is the md5 of the file on the card now, never games.json's.
 //
-// A disc whose Track 01 is not the manifest's (SwitchboardDisc.AtPin) still goes in with its real md5. Refused
+// At the pin (agreed 2026-12-23, for a disc whose room program was changed in place): a disc with a stamp, of a game
+// whose rows in the games list carry a body md5 ("rooms" with "body"), is at the pin when all three match one row that
+// is not retired: the body md5 (computed here from Track 01, BodyMd5s, never the stamp's word), the game data's
+// checksum (the stamp's first CRC) and the room program's id. A disc without a stamp, and any disc while the list has
+// no body md5 for its game, is at the pin as before: its Track 01 md5 is the bundled games.json's.
+// A disc whose Track 01 is not at the pin (SwitchboardDisc.AtPin, Pinned) still goes in with its real md5. Refused
 // (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a header or record
-// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no such discs, removes an
-// older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
+// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no disc the games list
+// knows, removes an older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
 // (Describes: its discs are every switchboard disc on the card, any match id, by Track 01 path and md5): a card whose
 // discs did not change, written at another pin (2026-12-10).
 // An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
@@ -75,10 +80,11 @@ public static partial class OnlineManifest
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The card's Aether build, else this app's (its version and commit).</summary>
+    /// <summary>The card's Aether build (its own image, MenuImage.Active: /aether/Aether.iso when launched from another
+    /// menu, else /autoboot.iso), else this app's (its version and commit).</summary>
     public static string AetherBuildOf(string card)
     {
-        if (BuildOfIso(Path.Combine(card, "autoboot.iso")) is string b) return b;
+        if (BuildOfIso(Path.Combine(card, (MenuImage.Active(card) ?? MenuImage.Main).Replace('/', Path.DirectorySeparatorChar))) is string b) return b;
         var me = Update.BuildInfo.Running();
         return $"{About.Credits.Version}{(me.Beta > 0 ? "-beta" + me.Beta : "")}-{me.Commit ?? "dev"}";
     }
@@ -173,7 +179,17 @@ public static partial class OnlineManifest
         return WrittenRe().Replace(n, m.Value, 1) == o;
     }
 
-    static List<Found> Discs(string full, SwitchboardManifest manifest, List<string>? notes, Md5Cache cache)
+    /// <summary>The rule at the top of this file. rooms: the games list's rows by game; bodies: the body md5s kept.</summary>
+    static bool Pinned(SwitchboardDisc e, string md5, string cue, string track01, IReadOnlyList<RoomGame>? rooms, BodyMd5s? bodies)
+    {
+        var rows = rooms?.FirstOrDefault(g => g.MatchId == e.MatchId)?.Rows.Where(r => r.Body != null).ToList();
+        if (rows is not { Count: > 0 } || DiscStamp.OfCue(cue) is not { } ids) return e.AtPin(md5);
+        var mine = rows.Where(r => r.State != "retired" && r.Id == ids.RoomId && r.Data == ids.DataCrc).ToList();
+        return mine.Count > 0 && (bodies ?? new BodyMd5s()).Of(md5, track01) is string body && mine.Any(r => r.Body == body);
+    }
+
+    static List<Found> Discs(string full, SwitchboardManifest manifest, List<string>? notes, Md5Cache cache,
+                             IReadOnlyList<RoomGame>? rooms = null, BodyMd5s? bodies = null)
     {
         string? online = Directory.Exists(full)
             ? Directory.EnumerateDirectories(full).FirstOrDefault(d => Path.GetFileName(d).Equals(OnlineIndex.Folder, StringComparison.OrdinalIgnoreCase))
@@ -194,7 +210,7 @@ public static partial class OnlineManifest
             if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
             string tp = CardPath(full, t1);         // refused before anything is cached
             string md5 = cache.Md5(tp, t1);
-            o.Add(new Found(e.Disc, mid, tp, md5, e.AtPin(md5), tp.Split('/')));
+            o.Add(new Found(e.Disc, mid, tp, md5, Pinned(e, md5, cue, t1, rooms, bodies), tp.Split('/')));
         }
         // by disc, then Track 01 path (component by component, case-folded), as onlineman.py sorts
         o.Sort((a, b) => string.CompareOrdinal(a.Disc, b.Disc) is int c && c != 0 ? c : OnlineIndex.ComparePaths(a.Parts, b.Parts));
@@ -286,13 +302,15 @@ public static partial class OnlineManifest
 
     /// <summary>The file's bytes; null when the card has no switchboard discs. OnlineManifestException when refused.
     /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: what switchboard_commit says (default: the manifest's BuiltFrom, else the bundled games.json's); cache: the
-    /// md5s of unchanged Track 01s (none: every one is read).</summary>
+    /// md5s of unchanged Track 01s (none: every one is read); rooms and bodies: for the rule of which disc is at the
+    /// pin (the top of this file; without rooms, the Track 01 md5 alone).</summary>
     public static byte[]? Build(string card, DateTime nowUtc, SwitchboardManifest? manifest = null, string? aetherBuild = null,
-                                string? commit = null, List<string>? notes = null, Md5Cache? cache = null)
+                                string? commit = null, List<string>? notes = null, Md5Cache? cache = null,
+                                IReadOnlyList<RoomGame>? rooms = null, BodyMd5s? bodies = null)
     {
         string full = Path.GetFullPath(card);
         manifest ??= SwitchboardManifest.Embedded;
-        var found = Discs(full, manifest, notes, cache ?? new Md5Cache());
+        var found = Discs(full, manifest, notes, cache ?? new Md5Cache(), rooms, bodies);
         if (found.Count == 0) return null;
         CheckPin(found);
         var sb = new StringBuilder();
@@ -324,18 +342,31 @@ public static partial class OnlineManifest
         if (!File.Exists(host) || !File.ReadAllBytes(host).AsSpan().SequenceEqual(data)) fs.WriteReplace(CacheSdPath, data);
     }
 
+    /// <summary>ONLINE.MD5 without the line of one Track 01 (its card path, "/AetherOnlineGames/..."): its md5 is read
+    /// again the next time, whatever the file's size and time say. For a Track 01 about to be changed in place.</summary>
+    public static void Forget(Saves.CardFs fs, string track01)
+    {
+        string host = fs.Host(CacheSdPath);
+        if (!File.Exists(host)) return;
+        var old = Md5Cache.Parse(File.ReadAllBytes(host));
+        if (!old.Remove(track01)) return;
+        var left = new Md5Cache();
+        foreach (var (k, v) in old) left.New[k] = v;
+        SaveCache(fs, left);
+    }
+
     /// <summary>Writes /aether/ONLINE.MAN (write-then-replace), or removes it when the card has no switchboard discs; on the
     /// confirmed volume only, with its ONLINE.MD5. A refusal removes an older file (one that still describes the card is kept), then throws. An ONLINE.MAN that differs
     /// only in its written time is left as it is, unless force; rehash: ONLINE.MD5 is not read. Returns the file's bytes
     /// (null: none).</summary>
     public static byte[]? Write(string card, string? confirmedIdentity = null, DateTime? nowUtc = null, SwitchboardManifest? manifest = null,
-                                bool force = false, bool rehash = false)
+                                bool force = false, bool rehash = false, IReadOnlyList<RoomGame>? rooms = null, BodyMd5s? bodies = null)
     {
         var fs = new Saves.CardFs(card, confirmedIdentity);
         fs.Verify();
         var cache = LoadCache(fs, rehash);
         byte[]? data;
-        try { data = Build(fs.Root, nowUtc ?? DateTime.UtcNow, manifest, cache: cache); }
+        try { data = Build(fs.Root, nowUtc ?? DateTime.UtcNow, manifest, cache: cache, rooms: rooms, bodies: bodies); }
         catch (OnlineManifestException)
         {
             bool keep = !fs.Absent(SdPath) && Describes(fs.Root, fs.ReadAll(SdPath), cache);
@@ -343,12 +374,16 @@ public static partial class OnlineManifest
             if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);
             throw;
         }
-        SaveCache(fs, cache);
         if (data == null)
         {
-            if (!fs.Absent(SdPath)) fs.Delete(SdPath);
+            // no disc this games list knows (a rebuild's ids are new to an older list): one that still describes the card stays
+            bool keep = !fs.Absent(SdPath) && Describes(fs.Root, fs.ReadAll(SdPath), cache);
+            SaveCache(fs, cache);
+            if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);
+            return null;
         }
-        else if (force || !Same(fs.Absent(SdPath) ? null : fs.ReadAll(SdPath), data)) fs.WriteReplace(SdPath, data);
+        SaveCache(fs, cache);
+        if (force || !Same(fs.Absent(SdPath) ? null : fs.ReadAll(SdPath), data)) fs.WriteReplace(SdPath, data);
         return data;
     }
 }

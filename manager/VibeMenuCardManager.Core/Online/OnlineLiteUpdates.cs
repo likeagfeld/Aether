@@ -30,22 +30,9 @@ public static class OnlineLiteUpdates
             string md5;
             try
             {
-                using var h = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.MD5);
-                // a cover in COVER.BIN is the user's own: compared as the feed's zeros
-                uint? slot = img.Track1.Iso || img.Track1.Offset != 0 ? null : LiteCover.Slot(img.Track1.File, img.Track1.Length);
-                long at = 0;
-                img.ReadTrack1(b =>
-                {
-                    if (slot is uint s && LiteCover.Overlaps(at, b.Length, s))
-                    {
-                        var c = b.ToArray();
-                        LiteCover.Mask(c, at, s);
-                        h.AppendData(c);
-                    }
-                    else h.AppendData(b);
-                    at += b.Length;
-                }, token);
-                md5 = Convert.ToHexStringLower(h.GetHashAndReset());
+                var read = LiteCover.Md5s(img, token);          // a cover in COVER.BIN is the user's own: compared as the feed's zeros
+                md5 = read.AsListed;
+                OnlineCoverMemo.Note(read.Written, md5);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             bool single = img.Tracks.Count > 1 && img.Tracks.All(t => string.Equals(t.File, img.Track1.File, StringComparison.OrdinalIgnoreCase));

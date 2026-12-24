@@ -57,6 +57,32 @@ def test_put_twice_is_idempotent_and_leaves_games_alone(tmp_path):
     assert (card / "Games" / "Gex (USA)" / "game.cue").read_bytes() == b"cue"
 
 
+def test_a_card_that_starts_aether_from_another_menu_keeps_that_menus_autoboot(tmp_path):
+    """Aether at /aether/Aether.iso, another menu at /autoboot.iso: the update goes to Aether's image, is read back
+    there, and the other menu's file is not written, renamed or compared."""
+    from omsat.iphdr import make_system_id
+    rel, card = _release(tmp_path), _card(tmp_path)
+    kai = make_system_id(title="PSEUDO SATURN KAI", product="KAI") + bytes(512)
+    (card / "autoboot.iso").write_bytes(kai)
+    (card / "aether").mkdir()
+    (card / "aether" / "Aether.iso").write_bytes(make_system_id(title="AETHER", product="OMSAT-MENU") + bytes(2048))
+    new = make_system_id(title="AETHER", product="OMSAT-MENU") + bytes(2048) + b"the release's image"
+    (rel / "autoboot.iso").write_bytes(new)
+    sha = hashlib.sha256(b"official v71").hexdigest()
+    man = tmp_path / "card_manifest.txt"
+    assert _run(card, rel, man, sha) == 0
+    assert (card / "autoboot.iso").read_bytes() == kai
+    assert (card / "aether" / "Aether.iso").read_bytes() == new
+    assert not [p.name for p in card.iterdir() if ".bak-" in p.name]
+    text = man.read_text(encoding="utf-8")
+    assert "aether/Aether.iso" in text and "MISMATCH" not in text and "  OK  autoboot.iso" not in text
+    before = sorted(p.relative_to(card).as_posix() for p in card.rglob("*"))
+    assert _run(card, rel, man, sha) == 0                      # rerun: every file matches, nothing written
+    assert "install skipped" in man.read_text(encoding="utf-8")
+    assert sorted(p.relative_to(card).as_posix() for p in card.rglob("*")) == before
+    assert (card / "autoboot.iso").read_bytes() == kai
+
+
 def test_changed_terms_are_rewritten_and_a_release_without_them_stops(tmp_path):
     rel, card = _release(tmp_path), _card(tmp_path)
     sha = hashlib.sha256(b"official v71").hexdigest()

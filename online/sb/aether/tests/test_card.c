@@ -69,7 +69,7 @@ static const panel_draw_t with_card = { 0, d_begin, d_window, d_text, d_list, d_
                                         d_llobby };
 static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0, 0 };
 
-static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0 };
+static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static panel_t P;
 static int fails, checks;
 static const char* test_name;
@@ -291,6 +291,20 @@ static void test_lite_room(void)
           "P1 the host");
     CHECK(!r->seat[1].taken && r->seat[2].taken && r->seat[2].dot == PANEL_DOT_READY && r->seat[2].ping == 120,
           "P2 open, P3 ready");
+    fake.room.row[2].where = SB_W_RECONNECTING;             /* its call dropped: out, not ready */
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(r->seat[2].dot == PANEL_DOT_OUT, "P3 reconnecting: dot %d", r->seat[2].dot);
+    fake.room.row[2].where = SB_W_WITH_OTHER;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(r->seat[2].dot == PANEL_DOT_PLAYING, "P3 playing: dot %d", r->seat[2].dot);
+    fake.room.row[2].where = 0;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
     CHECK(r->n_place == 4 && !strcmp(r->place[0].name, "MAYU") && r->place[0].group == PANEL_LG_NEXT &&
           !strcmp(r->place[1].name, "R11") && r->place[1].mine && r->place[1].group == PANEL_LG_NEXT &&
           !strcmp(r->place[2].name, "TOMMY") && r->place[2].group == PANEL_LG_WATCH &&
@@ -298,8 +312,8 @@ static void test_lite_room(void)
     CHECK(!strcmp(r->you, "2nd in line") && !r->news[0], "YOU '%s', news '%s'", r->you, r->news);
     CHECK(r->wait && !strcmp(r->wait, "Leave the wait line"), "the button '%s'", r->wait ? r->wait : "(none)");
     CHECK(r->cur == PANEL_LC_SEAT && r->cur_arg == 0, "the cursor on P1");
-    CHECK(hint_is(r, 0, PANEL_KEY_A, "Player card") && hint_is(r, 1, PANEL_KEY_B, "Leave") && r->n_hint == 2,
-          "the hints (%d)", r->n_hint);
+    CHECK(hint_is(r, 0, PANEL_KEY_A, "Player card") && hint_is(r, 1, PANEL_KEY_C, "Rooms") &&
+          hint_is(r, 2, PANEL_KEY_B, "Leave") && r->n_hint == 3, "the hints (%d)", r->n_hint);
     panel_input(&P, PANEL_RIGHT);
     panel_draw(&P, &with_card);
     CHECK(r->cur == PANEL_LC_SEAT && r->cur_arg == 1 && hint_is(r, 0, PANEL_KEY_A, "Take seat P2"), "'%s'", r->hint[0].label);
@@ -403,7 +417,7 @@ static void test_lite_lobby(void)
     CHECK(l->can_create && l->nr == 1 && !strcmp(l->room[0].host, "MAC") && l->room[0].n == 2 && !l->room[0].priv &&
           l->room[0].ping == 31, "rooms %d: '%s' %d", l->nr, l->room[0].host, l->room[0].n);
     CHECK(l->np == 1 && !strcmp(l->peer[0].name, "KAZ") && l->peer[0].ping == 140, "free %d '%s'", l->np, l->peer[0].name);
-    CHECK(l->online == 4, "online %d", l->online);
+    CHECK(l->online == 4 && !strcmp(l->status, "In the lobby"), "online %d, status '%s'", l->online, l->status);
     CHECK(l->cur == PANEL_LL_NEW, "the cursor on New room (%d)", l->cur);
     CHECK(l->n_hint && l->hint[0].key == PANEL_KEY_A, "A first (%d)", l->n_hint);
     (void)panel_input(&P, PANEL_DOWN);
@@ -417,6 +431,19 @@ static void test_lite_lobby(void)
     (void)panel_input(&P, PANEL_DOWN);
     panel_draw(&P, &with_card);
     CHECK(!shot.ll.dl && shot.ll.cur == PANEL_LL_PLAYERS, "B, Down past the rooms: the players (%d)", shot.ll.cur);
+    fake.st.lobby = SB_LB_LOOKING;
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(!strcmp(shot.ll.status, "Looking for players..."), "looking: '%s'", shot.ll.status);
+    fake.rooms.room[0].flags |= SB_RF_MINE;                 /* our room's news takes the status (40 characters at most) */
+    fake.room.handle = 1;
+    fake.room.news_seq = 1;
+    memset(fake.room.news, 'W', 40);
+    fake.room.news[40] = '\0';
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_llobby == 1 && strlen(shot.ll.status) == 40, "news: '%s'", shot.ll.status);
     host.only_game = 0;
 
     start("card: a lobby off a Lite disc stays the list");
@@ -424,6 +451,65 @@ static void test_lite_lobby(void)
     host.only_game = 0;
     panel_draw(&P, &with_card);
     CHECK(shot.n_llobby == 0 && shot.n_window == 1, "a window (%d %d)", shot.n_llobby, shot.n_window);
+}
+
+/* The rooms seen from inside our room (C) are read-only; a start or a removal reaches us there. */
+static void test_lite_browse(void)
+{
+    start("card: C in a Lite room shows this disc's rooms, ours kept; another room asks to leave first; B goes back");
+    lite_room(0);
+    fake_room(2, 0, BM, 10, "ANNA", 4);
+    fake_peer(4, "ANNA", SB_W_IN_ROOM, 2);
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    fake.log[0] = '\0';
+    (void)panel_input(&P, PANEL_C);
+    panel_draw(&P, &with_card);
+    CHECK(P.screen == PANEL_S_LOBBY && shot.n_llobby >= 1, "the lobby (screen %d)", P.screen);
+    CHECK(!shot.ll.can_create, "no New room while in one");
+    int b = 0;
+    for (int i = 0; i < shot.ll.n_hint; i++) b |= shot.ll.hint[i].key == PANEL_KEY_B && !strcmp(shot.ll.hint[i].label, "My room");
+    CHECK(b, "B My room");
+    for (int k = 0; k < 6 && !(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA")); k++) {
+        (void)panel_input(&P, PANEL_DOWN);
+        panel_draw(&P, &with_card);
+    }
+    CHECK(shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA"), "on ANNA's room");
+    (void)panel_input(&P, PANEL_A);
+    panel_draw(&P, &with_card);
+    int play = 0;
+    for (int i = 0; i < shot.ll.n_opt; i++) play |= !strcmp(shot.ll.opt[i], "Play") || !strcmp(shot.ll.opt[i], "Watch");
+    CHECK(shot.ll.dl && !play, "read-only: no Play or Watch (%d opts)", shot.ll.n_opt);
+    (void)panel_input(&P, PANEL_B);
+    (void)panel_input(&P, PANEL_B);
+    panel_draw(&P, &with_card);
+    CHECK(P.screen == PANEL_S_ROOM && shot.n_lroom >= 1, "B: back in our room (screen %d)", P.screen);
+    CHECK(!strstr(fake.log, "do 2 ") && !strstr(fake.log, "do 3 "), "nothing joined or left: %s", fake.log);
+    for (int join = 0; join < 2; join++) {                /* the start's countdown while the list, or a choice in it, is up */
+        (void)panel_input(&P, PANEL_C);
+        panel_draw(&P, &with_card);
+        for (int k = 0; join && k < 6 && P.screen == PANEL_S_LOBBY; k++) {
+            if (shot.ll.cur == PANEL_LL_ROOM && !strcmp(shot.ll.room[shot.ll.cur_arg].host, "ANNA")) (void)panel_input(&P, PANEL_A);
+            else (void)panel_input(&P, PANEL_DOWN);
+            panel_draw(&P, &with_card);
+        }
+        CHECK(P.screen == (join ? PANEL_S_RJOIN : PANEL_S_LOBBY), "browsing (screen %d)", P.screen);
+        sbc_room_secs = 4;
+        CHECK(panel_poll(&P) == 1, "poll");
+        panel_draw(&P, &with_card);
+        CHECK(P.screen == PANEL_S_ROOM && shot.lr.dl == PANEL_LDL_COUNT, "the count, on our room (screen %d)", P.screen);
+        sbc_room_secs = 0xFF;
+        (void)panel_poll(&P);
+    }
+    fake.room.handle = 0;                                 /* removed while browsing: no room to go back to */
+    (void)panel_input(&P, PANEL_C);
+    fake_rooms_changed();
+    (void)panel_poll(&P);
+    panel_draw(&P, &with_card);
+    b = 0;
+    for (int i = 0; i < shot.ll.n_hint; i++) b |= !strcmp(shot.ll.hint[i].label, "My room");
+    CHECK(P.screen == PANEL_S_LOBBY && !b && shot.ll.can_create, "in the lobby, New room back (screen %d)", P.screen);
+    host.only_game = 0;
 }
 
 static void test_name_screen(void)
@@ -466,15 +552,78 @@ static void test_name_screen(void)
     host.can_rename = 0;
 }
 
+/* The version line on the list screens (main.c's g_pn_footers): the longest whole form that fits beside the hints,
+ * else none; never cut. The window's text row is 34 characters, the hints and 2 spaces come off it. */
+static const char* const k_vers[] = { "Game 1A2B3C  Lobby 261222", "G1A2B3C L261222", "v261222", 0 };
+
+static void test_version_footer(void)
+{
+    host.footers = k_vers;
+    start("card: a list's version line: the whole line beside short hints");
+    panel_draw(&P, &with_card);
+    CHECK(P.screen == PANEL_S_LOBBY && shot.n_text == 3 && !strcmp(shot.text[1], "A: OK") &&
+          !strcmp(shot.text[2], "Game 1A2B3C  Lobby 261222"), "%d texts, '%s' '%s'", shot.n_text, shot.text[1], shot.text[2]);
+    start_only(SB_PH_IDLE, 0);
+    fake.st.want = 0;
+    fake_rooms_changed();
+    panel_start_only(&P, 0);
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[1], "A: OK  B: Back") && !strcmp(shot.text[2], "G1A2B3C L261222"),
+          "the room's hints take 14: '%s' '%s'", shot.text[1], shot.text[2]);
+    static const char* const skip[] = { "AAAAAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBB", "CCCCCCCC", 0 };
+    host.footers = skip;
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[2], "CCCCCCCC"), "a form too long is skipped: '%s'", shot.text[2]);
+    host.footers = k_vers;
+    start("card: the name screen on a plain list has 28 characters of hints, room for none");
+    host.can_rename = 2;
+    panel_rename(&P);
+    panel_draw(&P, &no_card);
+    CHECK(P.screen == PANEL_S_NAME && !strcmp(shot.text[1], "U/D letter  L/R move  A done") && shot.n_text == 2,
+          "no version line, no cut one: %d texts, '%s'", shot.n_text, shot.text[2]);
+    host.can_rename = 0;
+    host.footers = 0;
+    start("card: without footers the old footer stays");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_text == 3 && !strcmp(shot.text[2], "SATURN ONLINE"), "'%s'", shot.text[2]);
+}
+
+/* On the call, the first poll not answered yet: what the disc is joining. */
+static void test_joining(void)
+{
+    static const struct { uint32_t start, only; const char* want; } k[] = {
+        { BM, BM, "Joining the game" }, { 0, BM, "Joining the lobby" }, { 0xFE60B651u, BM, "Joining the lobby" },
+        { BM, 0, "Joining the lobby" }, { 0, 0, "Joining the lobby" } };
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        test_name = "card: joining the game or the lobby";
+        fake_reset();
+        sbc_pending_game = k[i].start;
+        host.only_game = k[i].only;
+        panel_init(&P, &host);
+        panel_set_online(&P, 1, 0, "WWWWWWWWWWWW");
+        panel_draw(&P, &with_card);
+        CHECK(shot.n_rows > 0 && !strcmp(shot.rows[0].text, k[i].want), "%u: '%s'", i, shot.rows[0].text);
+        panel_start_only(&P, 1);
+        panel_draw(&P, &with_card);
+        CHECK(shot.kind == PANEL_CARD_START && !strcmp(shot.status, "Joining the start..."), "%u: '%s'", i, shot.status);
+    }
+    sbc_pending_game = 0;
+    host.only_game = 0;
+}
+
 int main(void)
 {
+    test_joining();
     test_busy_and_message();
     test_start_only();
     test_lists();
     test_room_look();
     test_lite_room();
     test_lite_lobby();
+    test_lite_browse();
     test_name_screen();
+    test_version_footer();
     printf("test_card: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

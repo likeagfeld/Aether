@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import menuimage
 from .cheatpak import merged_for
 from .install import install
 
@@ -48,10 +49,12 @@ def tree(root: Path) -> list[tuple[str, int]]:
     return out
 
 
-def plan(rel: Path) -> list[tuple[str, Path]]:
-    """(card path, release file) for everything omsat.install writes."""
+def plan(rel: Path, card: Path | None = None) -> list[tuple[str, Path]]:
+    """(card path, release file) for everything omsat.install writes. The image goes where the card's Aether image is
+    (omsat.menuimage: /aether/Aether.iso on a card that starts Aether from another menu), else /autoboot.iso."""
     c = rel / "card"
-    return ([("autoboot.iso", rel / "autoboot.iso")]
+    image = (menuimage.active(card) if card is not None else None) or menuimage.MAIN
+    return ([(image, rel / "autoboot.iso")]
             + [(f"aether/{n}", c / n) for n in ("LIBRARY.IDX", "GAMES.DB", "ART.PAK")]
             + [("aether/LAUNCHER.BIN", rel / "LAUNCHER.BIN"), ("aether/LOADBG.BIN", rel / "LOADBG.BIN"),
                ("aether/VRTILES.BIN", rel / "VRTILES.BIN"), ("aether/TERMS.TXT", rel / "TERMS.TXT"),
@@ -132,7 +135,7 @@ def main(argv=None) -> int:
     retire(card, log)                                   # before the install, after the official menu
 
     # 2. Aether, transactionally (omsat.install)
-    items = plan(rel)
+    items = plan(rel, card)
     for _, src in items:
         if not src.is_file():
             raise SystemExit(f"cardput: release file missing: {src}")

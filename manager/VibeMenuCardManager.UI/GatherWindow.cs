@@ -58,8 +58,8 @@ public sealed class GatherWindow : Window
         var intro = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
-            Text = "Each line goes where its disc's header says (a retail product code: Japan or USA by its area codes; none: Online Homebrew; " +
-                   "an Aether Online disc: Aether Online). Change any line, or pick \"Leave it where it is\". Nothing moves until you click " +
+            Text = "Each line shows where the game will go. " +
+                   "Change any line, or pick \"Leave it where it is\". Nothing moves until you click " +
                    "Save changes; files are moved on the card, never copied or deleted, and your saves stay where they are.",
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { cancel, stage } };

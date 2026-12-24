@@ -21,6 +21,21 @@ public class SettingsUiTests
             { ["product"] = "T-1", ["area"] = "U", ["title"] = "ALPHA", ["device"] = "CD-1/1" }), .. new byte[2048]]);
         var status = await HeadlessApp.Run(async () =>
         {
+            // a card that launches Aether from another menu: the Per-game saves switch is that mode's own choice,
+            // off until turned on; the main-menu choice is not touched. A main-menu card: the switch is saves=, as before
+            var so = new SettingsWindow(new MenuSettings(), ["saturn"], [], otherMenu: true);
+            Assert.False(so.SavesSwitch!.IsChecked);
+            so.SavesSwitch.IsChecked = true;
+            so.Done();
+            Assert.True(so.Result!.SavesOther);
+            Assert.True(so.Result.Saves);
+            var sm = new SettingsWindow(new MenuSettings(), ["saturn"], []);
+            Assert.True(sm.SavesSwitch!.IsChecked);
+            sm.SavesSwitch.IsChecked = false;
+            sm.Done();
+            Assert.False(sm.Result!.Saves);
+            Assert.False(sm.Result.SavesOther);
+
             var sw = new SettingsWindow(new MenuSettings(), ["saturn", "vibemenu"], ["Racing"]);
             sw.Done();
             Assert.Null(sw.Result);                                            // nothing changed: nothing staged

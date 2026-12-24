@@ -35,7 +35,7 @@ static void finds_the_slot_by_name(void)
     at += rec(dir + at, "\1", 18, 2048, 1);
     at += rec(dir + at, "0;1", 30, 4000, 0);
     at += rec(dir + at, "COVERX.BIN;1", 40, 53248, 0);
-    at += rec(dir + at, "XBAND", 19, 2048, 1);
+    at += rec(dir + at, "AETHER", 19, 2048, 1);
     CHECK(!cover_find(dir, 2048, &lba, &size));
     rec(dir + 2048, "COVER.BIN;1", 900, 53248, 0);                     /* records never cross a sector: the next one */
     CHECK(cover_find(dir, 4096, &lba, &size));

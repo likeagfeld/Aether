@@ -14,7 +14,8 @@ static const char *const k_vol[10] = { "0", "1", "2", "3", "4", "5", "6", "7", "
 static const char *const k_managed[] = { "theme", "sort", "filter_genre", "filter_region", "music", "music_vol", "sfx",
                                          "clock", "anim", "overscan", "loader", "igr", "saves", "saves_first",
                                          "cheats", "reselect", "saver", "fw_check", "pad_ok", "pad_back",
-                                         "pad_info", "pad_fav", "pad_sort", "pad_filter", "pad_pgup", "pad_pgdn" };
+                                         "pad_info", "pad_fav", "pad_sort", "pad_filter", "pad_pgup", "pad_pgdn",
+                                         "img_note", "saves_other" };
 static const char *const k_ldr_key[OM_LDR_COUNT] = { "auto", "cwx", "jhl" };
 static const char *const k_ldr_label[OM_LDR_COUNT] = { "Auto", "CWX", "JHL" };
 static const char *const k_svf_key[3] = { "", "move", "share" };
@@ -139,6 +140,8 @@ static int on_kv(void *ctx, const char *sec, const char *k, const char *v)
     else if (!strcmp(k, "cheats")) s->cheats = onoff_n(s, k, v, s->cheats);
     else if (!strcmp(k, "reselect")) s->reselect = onoff_n(s, k, v, s->reselect);     /* M6 Task 10 */
     else if (!strcmp(k, "fw_check")) s->fw_check = onoff_n(s, k, v, s->fw_check);
+    else if (!strcmp(k, "img_note")) s->img_note = onoff_n(s, k, v, s->img_note);
+    else if (!strcmp(k, "saves_other")) s->saves_other = onoff_n(s, k, v, s->saves_other);
     else if (!strcmp(k, "saver")) {
         for (i = 0; i < 4 && strcmp(v, k_saver_key[i]); i++) ;
         if (i < 4) s->saver_min = k_saver[i]; else bad(s, k);
@@ -152,6 +155,14 @@ static int on_kv(void *ctx, const char *sec, const char *k, const char *v)
             }
     }
     return 0;
+}
+
+void om_settings_other(om_settings *s)
+{
+    if (s->other) return;
+    s->other = 1;
+    s->saves_main = s->saves;
+    s->saves = s->saves_other;
 }
 
 int om_settings_parse(om_settings *s, const char *text, uint32_t len)
@@ -200,7 +211,7 @@ int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, c
     PUT("overscan="); PUT(om_safe_key(s->overscan)); PUT("\n");
     PUT("loader="); PUT(om_loader_key(s->loader)); PUT("\n");
     PUT("igr="); PUT(s->igr ? "on" : "off"); PUT("\n");
-    PUT("saves="); PUT(s->saves ? "on" : "off"); PUT("\n");
+    PUT("saves="); PUT((s->other ? s->saves_main : s->saves) ? "on" : "off"); PUT("\n");
     PUT("saves_first="); PUT(k_svf_key[s->saves_first < 3 ? s->saves_first : 0]); PUT("\n");
     PUT("cheats="); PUT(s->cheats ? "on" : "off"); PUT("\n");
     PUT("reselect="); PUT(s->reselect ? "on" : "off"); PUT("\n");          /* M6 Task 10 */
@@ -211,6 +222,10 @@ int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, c
         l[0] = om_btn_letter(s->pad.btn[i]); l[1] = 0;
         PUT(om_act_key((uint8_t)i)); PUT("="); PUT(l); PUT("\n");
     }
+    if (s->other ? s->saves : s->saves_other)  /* only when on: a card never launched from another menu keeps its bytes */
+        PUT("saves_other=on\n");
+    if (s->img_note)                           /* only once shown: a card that never needed the note keeps its bytes */
+        PUT("img_note=on\n");
     while ((r = om_text_line(old, old_len, &pos, line)) > 0) {
         const char *p = line;
         /* om_text_line strips the line's own CR, so the original terminator (CRLF vs. LF) has to be

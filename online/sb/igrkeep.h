@@ -1,4 +1,4 @@
-/* igrkeep.h - keep Aether's in-game-reset stub across a game launch (xos_launch), which copies the game's IP over it. */
+/* igrkeep.h - keep Aether's in-game-reset stub across a game launch (launch.c), which copies the game's IP over it. */
 #ifndef IGRKEEP_H
 #define IGRKEEP_H
 #include <stdint.h>
@@ -8,7 +8,7 @@
 #define IGR_STUB_ADDR    0x06002800u   /* the sealed stub, to OM_IGR_STUB_END 0x06002D48 */
 #define IGR_STUB_LONGS   0x152u
 #define IGR_SEAL         0xFFFFFFA5u   /* the guard enters the stub only while its longs sum to this */
-#define IGR_FLD          0x00200000u   /* xos_launch's cell: FLD_KNL, whose first long is its read */
+#define IGR_FLD          0x00200000u   /* launch.c's cell: the launcher, whose first long is its read */
 
 /* At startup, before anything can touch the stub: copies it when the guard is installed and the seal holds; 1 = kept. */
 int igr_keep(void);

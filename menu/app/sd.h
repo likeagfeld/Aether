@@ -17,6 +17,7 @@
 const char *om_sd_path(const char *p);
 int om_sd_err(int fr);   /* libsatiator negative FRESULT -> -100 - FR_xxx (never collides with OM_E_*) */
 int om_sd_size(const char *path, uint32_t *size);
+int om_sd_exists(const char *path);   /* 1 when om_sd_size finds it, else 0 */
 int om_sd_open(const char *path);
 int om_sd_read_at(int fd, uint32_t off, void *dst, uint32_t len);
 /* Only for an fd no other code reads or seeks. */

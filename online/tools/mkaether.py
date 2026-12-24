@@ -6,7 +6,8 @@
     python3 mkaether.py source DISC RETAIL.cue    the entry's source.product and source.region from the retail IP.BIN
     python3 mkaether.py ready                     every entry's aether_ready, lite and played from AETHER_READY / AETHER_LITE / PLAYED
     python3 mkaether.py names                     every entry's display_name from DISPLAY_NAMES (metadata only: no version bump)
-    python3 mkaether.py check                     every entry against its patch, games.json and sbhelper (also a test)
+    python3 mkaether.py check                     every entry against its patch, games.json and sbhelper, and the room
+                                                  programs' list (mkrooms.py check) (also a test)
     python3 mkaether.py scan                      no patch supplies the old boot files (fingerprints.json; also a test)
     python3 mkaether.py fingerprint --library F --loader F --kernel F [--allow LIB ...]   fingerprints.json from local copies
 
@@ -15,14 +16,14 @@ after Track 01 must be the retail one byte for byte (the Card Manager copies the
 none of Sega's library data the retail disc lacks (mkdisc.py --zero-unread zeroed it). Track 01's BPS against the
 Redump Track 01 goes to aether/patches/<DISC>.bps, applied back and compared before it is kept, and the entry to
 aether/games.json (replaced if there): disc, title, display_name (DISPLAY_NAMES: "<plain retail title> (Aether)", no player-count tag), match_id, seats, min_players, players_per_saturn (games.json's),
-aether_ready (AETHER_READY), lite (AETHER_LITE), played (PLAYED: its date, only for a game played on real Saturns), aether_compat (helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
+aether_ready (AETHER_READY), lite (AETHER_LITE), played (PLAYED: its date, only for a game played on real Saturns), aether_compat (FEED_COMPAT for a disc on our own boot chain, else helper/sbhelper.py AETHER_COMPAT), source {release (games.json's source
 image), product and region (the retail IP.BIN's product number and area codes), tracks: [{track, md5, size}]}, target {track01_md5 (the built disc's), bps, bps_sha256}, hardware (proven | untested), notes, version and changes (mandatory: a new entry is v0.1,
 "Initial Release"; a changed disc needs a higher version and what changed).
 Deterministic: the same discs make the same files.
 
 check: for each entry, the patch is there with its sha256 and its BPS header says the listed source Track 01 size;
 the source Track 01 md5 is games.json's for that disc; the target Track 01 md5 is one games.json lists for it
-(track01_md5 or track01_md5_probe); aether_compat is sbhelper's; the match id and seats are
+(track01_md5 or track01_md5_probe); aether_compat is sbhelper's or FEED_COMPAT, and min_card_manager the highest; the match id and seats are
 games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LITE and played is PLAYED's date; source.product and source.region are there; version and changes are there,
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
@@ -43,7 +44,9 @@ import sys
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mkrooms  # noqa: E402
 from mkdisc import unread_sectors  # noqa: E402
+import mkdisc  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ONLINE = os.path.dirname(HERE)          # Aether's online/: aether/ (the feed), games.json, helper/
@@ -51,17 +54,26 @@ FEED = os.path.join(ONLINE, "aether", "games.json")
 PATCHES = os.path.join(ONLINE, "aether", "patches")
 SECTOR, USER = 2352, 2048
 FORMAT = 1
+# An entry's aether_compat is the disc layout a Card Manager must read to list the disc it makes (the Card Manager's
+# AetherFeed.FeedCompat): 1 the old boot chain's (XBAND/ folder; sbhelper's AETHER_COMPAT, which Beta 5/6 require),
+# FEED_COMPAT our own boot chain's (AETHER/SB.BIN). The feed's min_card_manager is the highest one it carries.
+FEED_COMPAT = 2
 AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
 AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
                           "SBBLAST", "SBBR"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
-AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR"})
+# (the user, 2026-12-23: every game that passed the Lite runs on two emulated consoles gets it, untested on real Saturns)
+AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR", "SBTANK", "SBGH", "SBKER4", "SBWC2", "SBWH4", "SBCHO", "SBCOTTON",
+                         "SBDHL", "SBDDP", "SBMEGA", "SBFV", "SBGFORCE", "SBSFA", "SBOASIS", "SBTDD3"})
 # Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
           "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# make says this when a played game's disc changes: the date stays unless the change affects play (the user's rule)
+PLAYED_NOTE = ("%s: played on real Saturns %s is kept, and its disc changed. If the change affects play, take it out of "
+               "PLAYED and run mkaether.py ready until it is played again.")
 # What a person sees: the plain retail title plus " (Aether)", never a player count or tag. Reviewed by the user.
 DISPLAY_NAMES = {
     "SBBLAST": "Blast Chamber (Aether)",
@@ -554,8 +566,23 @@ def load_feed(path=None):
         return json.load(f)
 
 
+def own_boot(track1: bytes) -> bool:
+    """The Track 01 is laid out on our own boot chain: its root holds AETHER/SB.BIN."""
+    t = mkdisc.Track.__new__(mkdisc.Track)
+    t.data = bytearray(track1)
+    try:
+        return mkdisc.front_image(t)[1][1] == "SB.BIN"
+    except (SystemExit, Exception):
+        return False
+
+
 def save_feed(doc, path=None):
     doc["games"].sort(key=lambda e: e["disc"])
+    top = max([e.get("aether_compat", 1) for e in doc["games"]] or [1])
+    if top > 1:
+        doc["min_card_manager"] = top
+    else:
+        doc.pop("min_card_manager", None)
     data = json.dumps(doc, indent=1, sort_keys=False) + "\n"
     with open(path or FEED, "w", encoding="utf-8", newline="\n") as f:
         f.write(data)
@@ -583,10 +610,12 @@ def name_problem(name):
 
 
 def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=None, patches=None, compat=None,
-         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE, played=None):
+         ready_set=AETHER_READY, version=None, changes=None, ask=_tty_ask, display_name=None, lite_set=AETHER_LITE, played=None,
+         note=None):
     """The entry and patch for one disc; returns the entry. ready None: in ready_set. A new entry is FIRST_VERSION /
     FIRST_CHANGES (unless given); an entry whose target md5 changes needs a higher version and its changes: given, or
-    asked (ask(prompt), on a terminal), else PatchError; an unchanged one keeps its own."""
+    asked (ask(prompt), on a terminal), else PatchError; an unchanged one keeps its own. A played game keeps its date
+    through a changed disc; note(text) then says when to take it off."""
     if hardware not in ("proven", "untested"):
         raise PatchError("hardware is proven or untested")
     games = games if games is not None else sb_games()
@@ -620,9 +649,11 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     os.makedirs(pdir, exist_ok=True)
     with open(os.path.join(pdir, disc + ".bps"), "wb") as f:
         f.write(patch)
+    if compat is None:
+        compat = FEED_COMPAT if own_boot(built1) else aether_compat()
     entry = {"disc": disc, "title": pub["disc_title"], "display_name": display_name, "match_id": pub["match_id"], "seats": pub["seats"],
              "min_players": pub["min_players"], "players_per_saturn": pub["players_per_saturn"],
-             "aether_ready": disc in ready_set if ready is None else bool(ready), "lite": disc in lite_set, "aether_compat": compat if compat is not None else aether_compat(),
+             "aether_ready": disc in ready_set if ready is None else bool(ready), "lite": disc in lite_set, "aether_compat": compat,
              "source": {"release": release(pub), "product": product, "region": region, "tracks": tracks},
              "target": {"track01_md5": md5(target), "bps": "patches/%s.bps" % disc, "bps_sha256": sha256(patch)},
              "hardware": hardware}
@@ -650,6 +681,10 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     entry["version"], entry["changes"] = version, changes
     if notes:
         entry["notes"] = notes
+    if note and old is not None and entry.get("played") and old["target"]["track01_md5"] != entry["target"]["track01_md5"]:
+        note(PLAYED_NOTE % (disc, entry["played"]))
+    if old and old.get("rooms") and old["match_id"] == entry["match_id"]:
+        entry["rooms"] = old["rooms"]
     doc["games"] = [e for e in doc["games"] if e["disc"] != disc] + [entry]
     save_feed(doc, feed)
     return entry
@@ -749,7 +784,7 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
         for k in ("match_id", "seats", "min_players", "players_per_saturn"):
             if e.get(k) != pub.get(k):
                 out.append("%s: %s %r is not games.json's %r" % (d, k, e.get(k), pub.get(k)))
-        if e.get("aether_compat") != compat:
+        if e.get("aether_compat") not in (compat, FEED_COMPAT):
             out.append("%s: aether_compat %r is not sbhelper's %d" % (d, e.get("aether_compat"), compat))
         bad = name_problem(e.get("display_name"))
         if bad:
@@ -811,12 +846,10 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
 
 FINGERPRINTS = os.path.join(HERE, "fingerprints.json")
 FP_WINDOW, FP_STRIDE, FP_DISTINCT, FP_LONG = 32, 16, 6, 64
-REPORT_ONLY = frozenset({"lockstep"})       # games.json methods whose discs the remake rebuilds: reported, not failed
-# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one
-KEPT = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
-        "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
-        "SBRALJ": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b",
-        "SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
+REPORT_ONLY = frozenset()       # games.json methods reported, not failed (none since the remake onto our boot chain)
+# relay patches kept as published (user, 2026-12-18): reported, not failed, only while the feed's patch is this one;
+# RELAY_KEPT: the five games exempted by name. The one exception list is oldnet.py's
+from oldnet import KEPT_PATCHES as KEPT, RELAY_KEPT  # noqa: E402
 
 
 def _fpkey(w) -> bytes:
@@ -985,7 +1018,7 @@ def scan(feed=None, patches=None, games=None, fp=None):
     for e in doc["games"]:
         d = e["disc"]
         hits = old_file_hits(read(os.path.join(pdir, os.path.basename(e["target"]["bps"]))), fp, sets)
-        ro = methods.get(d) in REPORT_ONLY or KEPT.get(d) == e["target"].get("bps_sha256")
+        ro = methods.get(d) in REPORT_ONLY or d in RELAY_KEPT or KEPT.get(d) == e["target"].get("bps_sha256")
         problems += scan_problems(d, hits, fp, ro)
         rows.append((d, methods.get(d), ro, hits))
     return problems, rows
@@ -1018,7 +1051,7 @@ def main(argv=None):
     try:
         if a.cmd == "make":
             e = make(a.disc, a.retail, a.built, a.hardware, False if a.not_ready else None, a.notes,
-                     version=a.version, changes=a.changes)
+                     version=a.version, changes=a.changes, note=lambda s: print(s, file=sys.stderr))
             print("%s: %s -> %s, %s" % (e["disc"], e["source"]["tracks"][0]["md5"], e["target"]["track01_md5"],
                                        e["target"]["bps"]))
             return 0
@@ -1033,7 +1066,7 @@ def main(argv=None):
             print("names: %s" % " ".join(set_names()))
             return 0
         if a.cmd == "check":
-            bad = check()
+            bad = check() + mkrooms.problems()
             for b in bad:
                 print(b)
             print("aether feed: %s" % ("OK" if not bad else "%d problems" % len(bad)))

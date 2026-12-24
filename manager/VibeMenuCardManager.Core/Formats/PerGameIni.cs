@@ -154,7 +154,7 @@ public static partial class PerGameIni
         if (inside) Leave();
         if (!found)
         {
-            if (sections >= MaxSections) throw new ArgumentException("more than 512 sections");
+            if (sections >= MaxSections) throw new ArgumentException("more than 512 games have their own settings: the menu cannot hold more");
             if (outp.Length > 0 && outp[^1] != '\n') outp.Append('\n');
             outp.Append('[').Append(g.Id).Append("]\n");
             foreach (var k in Keys)

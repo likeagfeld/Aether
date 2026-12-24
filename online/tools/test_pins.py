@@ -1,0 +1,88 @@
+"""online/tools/test_pins.py -- a hook never changes under an unchanged match id: tools/pins.json has, beside each lockstep game's id, a sum
+of the hook's sources and its disc's game-data CRC. No disc image, no built hook and no compiler needed; rebuild.py compares the built disc."""
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import mkonline  # noqa: E402
+import pins  # noqa: E402
+
+LOCKSTEP = [d for d, g in mkonline.GAMES.items() if "--mailbox" in g.args]
+
+
+class Pins(unittest.TestCase):
+    def test_every_lockstep_game_has_its_id_here(self):
+        self.assertEqual({d: r["id"] for d, r in pins.load().items()}, {d: mkonline.pinned_id(d) for d in LOCKSTEP})
+
+    def test_no_hook_changed_under_its_id(self):
+        self.assertEqual([p for d in LOCKSTEP for p in pins.source_problems(d)], [])
+
+
+class Sources(unittest.TestCase):
+    """What the sum covers, on a copy of patches/."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "patches"
+        shutil.copytree(str(pins.PATCHES), str(self.root), ignore=shutil.ignore_patterns("build*", "__pycache__"))
+
+    def edit(self, name, a, b):
+        p = self.root / name
+        t = p.read_bytes().decode("utf-8")
+        self.assertIn(a, t)
+        p.write_bytes(t.replace(a, b, 1).encode("utf-8"))
+
+    def moved(self, name, a, b):
+        was = {d: pins.source_sum(d, self.root) for d in LOCKSTEP}
+        self.edit(name, a, b)
+        return [d for d in LOCKSTEP if pins.source_sum(d, self.root) != was[d]]
+
+    def test_code_the_hook_is_made_of_moves_it(self):
+        self.assertEqual(self.moved("blast-chamber/bc_logic.h", "BC_SYNC   0xFFFF", "BC_SYNC   0xFFFD"), ["SBBLAST"])
+        self.assertEqual(self.moved("blast-chamber/hook.ld", "SECTIONS", "SECTIONS /**/ X"), ["SBBLAST"])
+        self.assertEqual(self.moved("blast-chamber/mkbc.py", "import", "import os\nimport"), ["SBBLAST"])
+        self.assertEqual(self.moved("blast-chamber/Makefile", "TEXT2 = 1", "TEXT2 = 2"), ["SBBLAST"])
+        self.assertEqual(self.moved("warcraft-ii/glue/lockstep.c", "\n#include", "\nint more;\n#include"), ["SBWC2"])
+        self.assertGreater(len(self.moved("common/lsnet.h", "#endif", "int more;\n#endif")), 20)
+
+    def test_what_is_not_in_the_disc_does_not(self):
+        self.assertEqual(self.moved("blast-chamber/hook.c", "\n#include", "\n/* a \"note\" */   // another\n\n#include"), [])
+        self.assertEqual(self.moved("blast-chamber/mkbc.py", "\nimport", "\n# a note\n\nimport"), [])
+        self.assertEqual(self.moved("blast-chamber/host_test.c", "#include", "int more;\n#include"), [])
+        for p in self.root.rglob("*.h"):
+            p.write_bytes(p.read_bytes().replace(b"\r", b"").replace(b"\n", b"\r\n"))
+        self.assertEqual([d for d in LOCKSTEP if pins.source_sum(d, self.root) != pins.source_sum(d)], [])
+
+    def test_a_comment_mark_in_a_string_is_no_comment(self):
+        self.assertEqual(pins.plain_c('a = "/* x */ // y";  b;\n// z\nc'), 'a = "/* x */ // y"; b;\nc')
+
+
+class Built(unittest.TestCase):
+    ROW = {"id": "00000001", "data": "0000000A", "sources": "s"}
+
+    def test_the_built_discs_data(self):
+        self.assertEqual(pins.disc_problems(self.ROW, "00000001", "0000000A"), [])
+        self.assertIn("under the unchanged id 00000001", pins.disc_problems(self.ROW, "00000001", "0000000B")[0])
+        self.assertEqual(pins.disc_problems(self.ROW, "00000002", "0000000B"), [])
+
+    def test_record_refuses_new_data_under_the_old_id(self):
+        table = {"SBX": dict(self.ROW)}
+        with self.assertRaises(SystemExit):
+            pins.put(table, "SBX", "00000001", "0000000B", "t")
+        self.assertEqual(table["SBX"], self.ROW)
+        pins.put(table, "SBX", "00000001", "0000000A", "t")             # other sources, the same disc
+        self.assertEqual(table["SBX"]["sources"], "t")
+        pins.put(table, "SBX", "00000002", "0000000B", "u")
+        self.assertEqual(table["SBX"], {"id": "00000002", "data": "0000000B", "sources": "u"})
+
+    def test_the_file_is_as_record_writes_it(self):
+        self.assertEqual(pins.FILE.read_bytes().replace(b"\r", b"").decode(), pins.text(json.loads(pins.FILE.read_text(encoding="utf-8"))))
+
+
+if __name__ == "__main__":
+    unittest.main()

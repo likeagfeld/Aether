@@ -86,8 +86,8 @@ public class OwnTunnelSetupTests : IDisposable
         Assert.Contains(plain.Steps, s => s.Contains(Root));
         Assert.DoesNotContain(plain.Steps, s => s.Contains("Aether sbhelper"));
         var upgrade = await Make(Runner(), Net(), legacy: Legacy).PreviewAsync();
-        Assert.StartsWith("Remove the earlier install", upgrade.Steps[0]);
-        Assert.Contains("Aether sbhelper", upgrade.Steps[0]);
+        Assert.StartsWith("Remove the earlier Aether Online install", upgrade.Steps[0]);
+        Assert.DoesNotContain("sbhelper", upgrade.Steps[0]);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class OwnTunnelSetupTests : IDisposable
         File.WriteAllText(ini, mine);
         var kept = new Dictionary<string, string>
         {
-            ["netlink_player.txt"] = "Gary\n", ["sbhelper_state.json"] = "{\"room\": 3}\n",
+            ["netlink_player.txt"] = "Wary\n", ["sbhelper_state.json"] = "{\"room\": 3}\n",
             ["aether_service_status.json"] = "{\"result\": \"current\"}\n", ["sbhelper.refused"] = "ab\n",
         };
         foreach (var (n, t) in kept) File.WriteAllText(Path.Combine(helper, n), t);
@@ -161,7 +161,7 @@ public class OwnTunnelSetupTests : IDisposable
         Assert.False(await Make(run, Net(badPython: true)).InstallAsync(steps));
         var failed = Assert.Single(steps.All, s => s.State == StepState.Failed);
         Assert.Equal("python", failed.Id);
-        Assert.Contains("sha256", failed.Detail);
+        Assert.Contains("download was damaged", failed.Detail);
         Assert.Empty(run.Ran);
         Assert.False(Directory.Exists(Path.Combine(Root, "tunnel")));
     }

@@ -2,8 +2,8 @@
 """hook.c, fvsave.h and mkfv.py against each other and against the disc, on the host.
 
   /usr/bin/python3 -m unittest -v test_mkfv      (from patches/fighting-vipers; needs a host cc)
-  FV_CUE="Fighting Vipers (USA) (6S).cue" [SB_XBAND_LIB=DIR] /usr/bin/python3 -m unittest -v test_mkfv
-FV_CUE adds the disc tests (mkfv.py --plain, and the online-disc layout when the boot files are in SB_XBAND_LIB or lib/);
+  FV_CUE="Fighting Vipers (USA) (6S).cue" /usr/bin/python3 -m unittest -v test_mkfv
+FV_CUE adds the disc tests (mkfv.py --plain, and the online-disc layout);
 the hook layout tests need ./build.sh. Neither writes to FV_CUE's folder."""
 
 import os
@@ -25,7 +25,6 @@ import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
 
 CUE = os.environ.get("FV_CUE")
-LIB = Path(os.environ.get("SB_XBAND_LIB", str(REPO / "lib")))
 SRC = (HERE / "hook.c").read_text()
 SAVE_H = (HERE / "fvsave.h").read_text()
 
@@ -127,7 +126,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at + end, 0x060A4000)                            # its first buffer (the staff roll)
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBFV"], "0C542E8C")
+        self.assertEqual(MATCH_IDS["SBFV"], "F9E61558")
         self.assertIsNone(GAMES["SBFV"].ref)
         self.assertTrue(GAMES["SBFV"].retail)
 
@@ -171,6 +170,58 @@ class FvSave(unittest.TestCase):
     def test_outside_a_session_every_call_is_the_consoles_own(self):
         out = self.run_("session 0", "write FVIPER_RP1 0a", "read FVIPER_MAST", "stat")
         self.assertEqual(out, ["R 4", "= 119", "R 5", "= 119", "R 3", "= 119"])
+
+
+@unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
+class LeaveInLoads(unittest.TestCase):
+    """A+B+C+Start during a load (no main-loop pass, so no step): the game's own vblank list calls hook_vbl in the
+    play-time callback's place, every field, and lsnet's ls_leave_field watches this console's real record once the
+    steps have stopped."""
+
+    def body(self, name):
+        return SRC.split("void %s(void)\n{" % name)[1].split("\n}\n")[0]
+
+    def test_the_vblank_list_gets_hook_vbl_in_the_play_time_callbacks_place(self):
+        self.assertIn((0x06022B90, 0x0603109C, "_hook_vbl"), mkfv.LITS)
+        self.assertIn("#define PLAY_TIME  ((void (*)(void))0x0603109C)", SRC)
+        self.assertIn((0x0603109C, 0xD10B), mkfv.SESSION_WORDS)     # still rts in a session: hook_vbl calls it
+
+    def test_a_sessions_every_backup_ram_call_goes_through_the_hold(self):
+        """The vblank can leave between steps, so never inside a backup RAM write: in a session the game's table is
+        always bup_fake (with no shared save too: ls_bup passes each call on through ls_save_real, which holds the
+        leave off; patches/common/tests/test_lssave.py LeaveHeldOff)."""
+        self.assertIn("    hook_bup_tbl = S.seats || LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;", SRC)
+        self.assertEqual(SRC.count("BIOS_BUP_TBL;"), 1)
+        self.assertIn('_bup_fake: .long _bup_e1,_bup_e1,_bup_e2,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e9,'
+                      '_bup_e10\\n', SRC)
+        self.assertLess(SRC.index('#include "lsnet.h"'), SRC.index('#include "lssave.h"'))
+
+    def test_hook_vbl_watches_the_real_record_in_a_session_and_always_runs_the_play_time(self):
+        v = self.body("hook_vbl")
+        self.assertIn("    if (S.armed)\n        ls_leave_field((local_pad() & LS_LEAVE) == LS_LEAVE);\n", v)
+        self.assertTrue(v.rstrip().endswith("PLAY_TIME();"), v)
+        self.assertNotIn("if", v.split("ls_leave_field")[1])       # the play time is not inside the session test
+        pad = SRC.split("static unsigned short local_pad(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("*r = SGL_PER;", pad)                         # SGL's own record, never the session's fake one
+        self.assertNotIn("FAKE", pad)
+
+    def test_the_step_counts_as_before_and_starts_the_quiet_fields_again(self):
+        p = self.body("hook_pad")
+        self.assertIn("    ls_leave_step((S.local & LS_LEAVE) == LS_LEAVE);\n    ls_next();", p)
+        self.assertEqual(SRC.count("ls_leave_watch("), 0)
+        self.assertEqual(SRC.count("ls_leave_step("), 1)
+        self.assertEqual(SRC.count("ls_leave_field("), 1)
+
+    def test_the_quiet_fields_are_longer_than_a_slow_frame_and_shorter_than_a_short_press(self):
+        q = int(re.search(r"#define LS_LEAVE_QUIET\s+(\d+)", SRC).group(1))
+        self.assertLess(SRC.index("#define LS_LEAVE_QUIET"), SRC.index('#include "lsnet.h"'))
+        self.assertGreaterEqual(q, 16)          # a step every 13 fields was seen in Virtua Fighter 2 (the same loop)
+        self.assertLessEqual(q + 2, 30)         # a half-second press wholly inside a load still has two watched fields
+
+    def test_hook_vbl_touches_no_smpc_or_uart_register(self):
+        lst = (HERE / "build" / "hook.lst").read_text().split("<_hook_vbl>:")[1].split("\n\n")[0]
+        self.assertNotRegex(lst, r"(?i)\b(20100|25895|25825)[0-9a-f]{3}\b")
+        self.assertIn("603109c", lst.lower())
 
 
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
@@ -250,16 +301,15 @@ class Disc(unittest.TestCase):
                          mkfv.symbols(HERE / "build" / "hook.sym")["_hook_boot"])
         self.check_game(t)
 
-    @unittest.skipUnless((LIB / "FLD_KNL.BIN").exists(), "needs the boot files (SB_XBAND_LIB or lib/)")
-    def test_the_online_layout_lists_the_library_files_first_and_the_game_twice(self):
-        t = self.build("--lib", str(LIB))
+    def test_the_online_layout_lists_our_boot_files_first_and_the_game_twice(self):
+        t = self.build()
         pvd = t.user(16)
         root = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
         names = [r[1] for r in mkdisc.records(t, *root) if r[1] not in (".", "..")]
         stock_pvd = self.src.user(16)
         sroot = struct.unpack("<I", stock_pvd[158:162])[0], struct.unpack("<I", stock_pvd[166:170])[0]
         stock = [r[1] for r in mkdisc.records(self.src, *sroot) if r[1] not in (".", "..")]
-        self.assertEqual(names, ["0", "FLD_KNL.BIN", "FV", "FVINFO", "FVIP.BIN", "XBAND", "XBMAP.BIN"] + stock)
+        self.assertEqual(names, ["0", "FV", "FVIP.BIN", "AETHER", "AETHER.DSC"] + stock)   # our boot chain's tree
         self.assertLessEqual(len(names) + 2, 256)                             # the game's GFS_Init table
         fv = mkdisc.find(t, *root, "FV")
         self.assertEqual([r[1] for r in mkdisc.records(t, fv[2], fv[3]) if r[1] not in (".", "..")], stock)

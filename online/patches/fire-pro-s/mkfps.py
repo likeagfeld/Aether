@@ -2,7 +2,7 @@
 """Build Fire Pro Wrestling S (Aether) from the vanilla Fire Prowrestling S - 6Men Scramble (Japan) (2M), laid out as
 an online disc, with kactusken's English translation built in.
 
-  mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--lib DIR] [--plain]
+  mkfps.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBFPS] [--plain]
 
 SRC is the vanilla Redump image (Track 1 md5 737e83c0..., split tracks; mkonline.py cuts a one-.bin image first) and
 nothing else. Track 1 becomes kactusken's v0.1 "(English) (Real Names) (Unlocked)" Track 1 through his xdelta
@@ -38,7 +38,8 @@ sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "bomberman"))
 sys.path.insert(0, str(HERE.parent / "guardian-heroes"))
 from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_cue, records  # noqa: E402
-from mkgh import LIB, LIB_MD5, dir_record, iso_key, path_table  # noqa: E402
+from mkgh import dir_record, iso_key, path_table  # noqa: E402
+import front  # noqa: E402
 import vcdiff  # noqa: E402
 
 VANILLA_SIZE = 488802048
@@ -47,8 +48,6 @@ XDELTA = HERE / "kactusken-v0.1-real-names-unlocked.xdelta"
 XDELTA_SHA256 = "a3093ffc0921a0fe7315b7588cb25ae02d16ad3e502afa4d735edac57bb485bf"
 ENGLISH_CRC32 = 0x99059042                               # kactusken's README for this patch
 ENGLISH_MD5 = "bc7fe293ff37a072a1a4074ac614c472"
-LIB_FILES = ("LOADER.BIN", "FLD_KNL.BIN", "XBLIBUS.BIN", "XBAND.BIN", "DRAMDB.BIN", "XBAND.DAT", "GAMEINFO.BIN",
-             "XBMAP.BIN")
 
 IP_SIZE = 0x2000                  # FPSIP.BIN: the IP's code and header end at 0xFFF (its header says 0x8000, all zero
 GAME_BASE = 0x06004000            # past 0x1000); its tail from 0x06002E40 holds the hook
@@ -70,6 +69,12 @@ SECOND_BASE = 0x06080000          # 2ND.BIN's load address
 HOOK_LITS = (
     (0x06005844, 0x0602DB24, "_hook_getper"),   # SBL per-get, from the pad step 0x060055F8 (vblank-out), jsr 0x06005614
     (0x06024EB8, 0x0601A9B8, "_hook_bup_boot"), # BUP init + device choice, from main 0x06024DE0
+)
+# 1ST.BIN's stock values at the sites the hook patches in RAM (arm() skips a site that differs without a word):
+STOCK_1ST = (
+    (0x06004558, ">H", 0x2228),         # ABCS_TST: the A+B+C+START restart's test
+    (0x060043C4, ">H", 0x22B0),         # DISP_ON_ST: the display-on's store
+    (0x06004420, ">I", 0x06022880),     # BACK_LIT: the call after it
 )
 # 2ND.BIN code words (address, stock, new). The boot intros (0x06089CE0, 0x06089DB0, 0x0608A010, 0x0608A094) stay:
 # they run by frame counts (no stream or CD status call among their 43 resolved calls; 1 unresolved), so they end on
@@ -168,6 +173,16 @@ def game_ip(t1, hook=None, sym=None):
     return sysip, fpsip
 
 
+def check_first(b):
+    """1ST.BIN's bytes hold the stock value at every site the build or the hook's arm() changes, or no disc."""
+    for lit, old, _ in HOOK_LITS:
+        if u32(b, lit - GAME_BASE) != old:
+            raise PatchError("1ST.BIN literal %08X is not %08X" % (lit, old))
+    for at, fmt, old in STOCK_1ST:
+        if struct.unpack_from(fmt, b, at - GAME_BASE)[0] != old:
+            raise PatchError("1ST.BIN %08X is not %X" % (at, old))
+
+
 def patch_game(t1, sym):
     """HOOK_LITS into 1ST.BIN and PATCH_2ND into 2ND.BIN, in place (same sizes); returns both files' new bytes."""
     pvd = t1.user(16)
@@ -177,9 +192,8 @@ def patch_game(t1, sym):
         rec = find(t1, *root, name)
         b = bytearray(t1.extent(*rec[2:4]))
         if name == GAME_FILE:
+            check_first(b)
             for lit, old, s in HOOK_LITS:
-                if u32(b, lit - base) != old:
-                    raise PatchError("1ST.BIN literal %08X is not %08X" % (lit, old))
                 b[lit - base:lit - base + 4] = struct.pack(">I", sym[s])
         else:
             for at, old, new in PATCH_2ND:
@@ -193,8 +207,8 @@ def patch_game(t1, sym):
     return out
 
 
-def layout(t1, lib, sysip, fpsip):
-    """Lays the English Track 1 (a Track, changed in place) out as an online disc; returns what the check needs."""
+def layout(t1, blobs, sysip, fpsip):
+    """Lays the English Track 1 (a Track, changed in place) out as an XBAND disc; returns what the check needs."""
     pvd = bytearray(t1.user(16))
     root_lba, root_size = struct.unpack("<I", pvd[158:162])[0], struct.unpack("<I", pvd[166:170])[0]
     recs = list(records(t1, root_lba, root_size))
@@ -216,14 +230,6 @@ def layout(t1, lib, sysip, fpsip):
     for n in range(IP_SIZE // USER):
         t1.write_user(n, bytes(sysip[n * USER:(n + 1) * USER]))
 
-    lib = Path(lib)
-    blobs = {}
-    for f in LIB_FILES:
-        if not (lib / f).is_file():
-            raise PatchError("missing %s: the boot files go in %s (--lib DIR)" % (lib / f, lib))
-        blobs[f] = (lib / f).read_bytes()
-        if f in LIB_MD5 and hashlib.md5(blobs[f]).hexdigest() != LIB_MD5[f]:
-            raise PatchError("%s is not the boot file %s this was tested with" % (lib / f, f))
     xbmap = bytearray(68)
     for k, s in enumerate((GAME_DIR, INFO_DIR, "GAMEINFO.BIN")):
         xbmap[4 + 16 * k:4 + 16 * k + len(s)] = s.encode()
@@ -332,7 +338,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", help="build/hook.bin (its .sym beside it); without it no hook and no code change")
     ap.add_argument("--name", default="SBFPS")
-    ap.add_argument("--lib", default=str(LIB), help="directory of the boot files (LOADER.BIN, FLD_KNL.BIN, ...)")
+    front.args(ap)
     ap.add_argument("--plain", action="store_true", help="the stock layout and boot (the hook in the system IP)")
     a = ap.parse_args()
     hook = sym = None
@@ -363,8 +369,9 @@ def main():
         print("track01      md5 %s (plain: stock layout and boot%s)" % (hashlib.md5(t1.data).hexdigest(),
                                                                        ", the hook in the system IP" if hook else ""))
         return
-    loader, fpsip, stock = layout(t1, a.lib, sysip, fpsip)
+    loader, fpsip, stock = layout(t1, front.blobs(a, PatchError), sysip, fpsip)
     t1_path = write_out(t1, src_cue, files, out, a.name)
+    front.finish(a, t1_path)
 
     check = Track(t1_path)
     p = check.user(16)

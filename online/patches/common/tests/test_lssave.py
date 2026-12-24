@@ -15,6 +15,7 @@ WRITE, STAT, READ = 4, 3, 5
 
 
 class LsSave(unittest.TestCase):
+    FLAGS = []
     @classmethod
     def setUpClass(cls):
         cc = shutil.which("cc")
@@ -22,7 +23,7 @@ class LsSave(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.mkdtemp()
         cls.exe = os.path.join(cls.tmp, "lssave")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", cls.exe,
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", *cls.FLAGS, "-o", cls.exe,
                                os.path.join(HERE, "lssave_host.c")])
 
     @classmethod
@@ -102,3 +103,23 @@ class LsSave(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeaveHeldOff(LsSave):
+    """A hook with lsnet.h's LS_LEAVE_QUIET: its vblank can leave between steps, so never inside the console's own backup
+    RAM call (a write cut short). Every other case of LsSave holds in this build too."""
+    FLAGS = ["-DHOLD"]
+
+    def reals(self, out):
+        return [tuple(int(x) for x in l.split()[1:3]) for l in out if l.startswith("R ")]
+
+    def held(self, out):
+        return [l.split()[-1] for l in out if l.startswith(("R ", "H "))]
+
+    def test_the_hosts_write_back_holds_a_leave_off_until_it_returns(self):
+        out = self.run_("session 1", "own 1", "none", "held", "write 0 ONLINE_SV 445566", "held")
+        self.assertEqual(self.held(out), ["0", "1", "0"])
+
+    def test_a_call_passed_on_with_no_shared_save_holds_it_off_too(self):
+        out = self.run_("session 0", "held", "write 0 ONLINE_SV 0a0b", "held", "delete 0 ONLINE_SV", "held")
+        self.assertEqual(self.held(out), ["0", "1", "0", "1", "0"])

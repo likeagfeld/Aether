@@ -1612,6 +1612,7 @@ class DelayLoop(unittest.TestCase):
         seat.L, seat.sid, seat.src, seat.width, seat.host_hid, seat.save_buf = L, 7, 1, 1, "H", None
         seat.host_next, seat.host_pnext = 10, 8         # the host has bundled pad frames under 8
         seat.inputs = {fr: 0x10 + fr for fr in range(6, 14)}    # the D_LS_IN with 8-13 was lost
+        seat.late_sent = {6: 2, 7: 2}                           # 6 and 7 went up in time
         seat.feed, seat.alive_t = sb.LsFeed(1, 2, 2, Clock()), 0.0
         seat._send_in()
         t, body = sent[-1]
@@ -2537,11 +2538,15 @@ class Analog(unittest.TestCase):
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0x9CD26307), (2, sb.K_LOCKSTEP, self.W, 6))   # the analog disc
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xD3F6BC28), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and its next
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0x91E8401E), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and v0.5
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0x2269DA27), (2, sb.K_LOCKSTEP, self.W, 6))   # our boot chain's
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0xFAEFA57E), (2, sb.K_LOCKSTEP, self.W, 6))   # ... and v0.6
         self.assertEqual(sb.game_seats("BURNING RANGERS", 0xF1B4D0BA), (2, sb.K_LOCKSTEP, 2, 6))    # today's: as it was
         self.assertEqual(sb.game_seats("BURNING RANGERS"), (2, sb.K_LOCKSTEP, 2, 6))
         self.assertEqual(sb.ROOM_GAME_IDS[0x9CD26307], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.ROOM_GAME_IDS[0xD3F6BC28], sb.ROOM_GAME_IDS[0xF1B4D0BA])
         self.assertEqual(sb.ROOM_GAME_IDS[0x91E8401E], sb.ROOM_GAME_IDS[0xF1B4D0BA])
+        for i in (0x2269DA27, 0xFAEFA57E):               # our own boot chain's discs, v0.6 the published one
+            self.assertEqual(sb.ROOM_GAME_IDS.get(i), "BURNING RANGERS", "%08X" % i)
         self.assertEqual(sb.game_seats("GUARDIAN HEROES"), (6, sb.K_LOCKSTEP, 2, 6))     # every other game keeps its own
         self.assertEqual(sb.game_seats("SATURN BOMBERMAN"), (10, sb.K_LOCKSTEP, 1, 6))
         self.assertEqual((sb.LS_SYNC[4], sb.LS_ABSENT[4], sb.LS_LEAVE_PAD[4]), (0xFFFFFFFF, 0xFFFFFFFE, 0x0F000000))
@@ -3090,8 +3095,13 @@ class EdgeSession(SessionBase):
         for f, x, d in sched:
             es.schedule(f, x - 1, d)
         for r in range(360):
-            want = bytes(sb.ls_pad(pad_of(i)(es.sample(r, i))) if es.sample(r, i) >= 0 else 0 for i in range(4))
-            self.assertEqual(ref[r], want, "frame %d" % r)
+            for i in range(4):
+                q = es.sample(r, i)
+                want = [sb.ls_pad(pad_of(i)(q)) if q >= 0 else 0]
+                for x, was in ((150, 9),) if i == 3 else ((200, 6),) if i == 1 else ():
+                    if x <= r < x + sb.EDGE_CATCH_RUNS:     # its lowering: up to the runs dropped behind
+                        want += [sb.ls_pad(pad_of(i)(k)) for k in range(r - was, q)]
+                self.assertIn(ref[r][i], want, "frame %d seat %d" % (r, i + 1))
         self.assertEqual([es.delay_at(300, i) for i in range(4)], [7, 3, 9, 5])
         self.assertIn("seat 4 at delay 5 from frame 150", out[0][0].log())
 

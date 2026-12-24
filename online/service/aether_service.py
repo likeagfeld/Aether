@@ -30,11 +30,11 @@ rolled back when the tunnel does not come up on them.
 Where updates come from (run --source, else the one word in update_source beside this file, else "channel"):
   channel The default. The channel file (online/channel.json on Aether's main, CHANNEL_URL; kept beside this file as
           channel.json, the built-in DEFAULT_CHANNEL when neither can be read) names a branch of likeagfeld/Aether and
-          the helper's path there; the helper at that branch's head is checked exactly as for r11 (below).
-  aether  the helper at Aether's switchboard pin (above).
-  r11     Rudger's switchboard helper on his repository's main branch (R11_REPO, R11_HELPER_PATH). A new file is used only when its git blob SHA matches the one GitHub's API gives for
-          that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
+          the helper's path there. A new file is used only when its git blob SHA matches the one GitHub's API gives
+          for that commit, it compiles (py_compile), and it passes a self-test: started alone in a temporary folder on
           spare loopback ports, it must say idle within SELFTEST_S seconds.
+  aether  the helper at Aether's switchboard pin (above).
+  r11     was Rudger's switchboard repository, archived: read as channel, and update_source rewritten to say so.
 Python 3.5+, stdlib only.
 """
 import argparse
@@ -553,17 +553,27 @@ def _remove(path):
 
 
 def updater_for(source, folder, manifest_url=MANIFEST_URL, fetch=fetch):
-    if source == "channel":
+    if source in ("channel", "r11"):            # r11: Rudger's repository is archived, its installs follow the channel
         return ChannelUpdater(folder, fetch=fetch)
-    return R11Updater(folder, fetch=fetch) if source == "r11" else Updater(folder, manifest_url, fetch)
+    return Updater(folder, manifest_url, fetch)
 
 
 def configured_source(folder, arg=None):
-    """--source, else update_source beside this file, else DEFAULT_SOURCE. Anything unknown is DEFAULT_SOURCE."""
+    """--source, else update_source beside this file, else DEFAULT_SOURCE. Anything unknown is DEFAULT_SOURCE. r11
+    (Rudger's archived repository) is the channel now: its update_source file is rewritten to say so."""
     s = arg
+    path = os.path.join(folder, SOURCE_FILE)
     if not s:
-        raw = read_file(os.path.join(folder, SOURCE_FILE))
+        raw = read_file(path)
         s = raw.decode("ascii", "replace").strip().lower() if raw else ""
+        if s == "r11":
+            try:
+                with open(path, "w") as f:
+                    f.write("channel\n")
+            except OSError:
+                pass
+    if s == "r11":
+        return "channel"
     return s if s in SOURCES else DEFAULT_SOURCE
 
 

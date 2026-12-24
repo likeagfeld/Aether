@@ -48,10 +48,16 @@ boots every region (JTUBKAEL, as mkker4.py's).
 
 ## The hook
 
-OASIP.BIN tail 0x06003000- (4060 of 4088 bytes), bss 0x060023E8- (216 of 280), the shared save 0x06002100-0x060023E3,
-the mailbox 0x06003FF8. .text2 (the movie's steps and the BUP routing, 528 bytes) runs at 0x06002500, in the IP's dead
+OASIP.BIN tail 0x06002EF0- (4348 of 4360 bytes; its first 272 are the retail IP's zeros past its last literal
+0x06002EE8: watched for 137,898 fields on the retail disc in Beetle, rooms of all seven maps, a save, its load and the
+ending included, nothing touches them after the BIOS's last clear at field 451), bss 0x060023E8- (240 of 248), the shared save 0x06002100-0x060023E3,
+the mailbox 0x06003FF8. .text2 (the movie's steps, the BUP routing and the wait's pad read, 800 of 800 bytes) runs at 0x060024E0, in the IP's dead
 security code: mkoasis.py appends it to 0TH2.BIN (0x82C00 bytes; its last sector has 1 KB spare) and hook_boot copies
-it there, then zeroes the copy's source above 0TH2.BIN. hook.bin md5 1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
+it there, then zeroes the copy's source above 0TH2.BIN. **The hook is full**: 12 bytes are left in the tail
+(0x06003FEC-0x06003FF7), none in .text2, 8 in the bss (0x060024D8-0x060024DF); anything new must first make room. The rig's
+build has no LS_WAIT_LEAVE: beam_gate takes its room. This hook.bin's md5 is f3d207e8c516d5f41e8693e2fbdb15ee; no disc is built
+from it yet, so the pins below are the hook's before it and move with the next disc. That one: md5
+1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
 (pinned by mkonline.py) and, with a switchboard.bin built on main 6008eb4 (a34aa92e65feba659ee35080c252084a), Track 01
 md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboard build.
 
@@ -66,6 +72,17 @@ md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboar
   four), so presses, histories and hold counts are the game's. Two kinds of step:
   - at the vblank-in that commits a finished frame (the frame flag 0x0609653C > 0): every frame loop that uses the
     flag (the field, the title, the TH2.LOW menus) is parked in its wait then. The clone's spawn happens here;
+    A wait there that ends in a picture (any past the vblank's 2.5 ms) commits the frame at once but hides SBL's scroll
+    request (0x06086B1C) from that commit: a write to NBG2/3's vertical scroll restarts the layer at the beam's line, and
+    the room jumped down by that much for a field. While VDP1 still draws the last list, which a commit then garbled, the
+    frame is marked STEPPED and left to the next vblank-in. A vblank-in that a trap's wait held copies no scroll in a
+    picture either (`test_late.py`, lsharness.py `--hold-wait`; Beetle only). A late wait costs no field, in the worst
+    case (it ends while VDP1 draws: lines 0 to about 20 in the elder's house) almost one.
+    A step that does not wait gets the same guard: `ls_send` holds it until the packet before has left the UART (7 bytes,
+    about 66 lines at 14400 baud; the vblank has 39). Seen with that pace put into the rig: on the title, whose frames are
+    light, the step after a wait that ended at lines 194-214 ended at lines 3-23 of the next picture (12 of 14). Else a step
+    takes 2 lines (8 at most, from 224), and the stock handler alone is done by 239. The attract movie is left out: its own
+    work runs in the picture anyway and must not miss a vblank.
   - in the main context, at the poll loops that wait without the flag: TRAPA in place of the loop's load, online only
     (oasis_logic.h `os_low`, `os_krnl`). A spin on a record (14 in TH2.LOW, 10 in 0TH2.BIN) and a vblank-counter wait
     (4 + 4) each step once after the next vblank, then do the load. Among them the Z menu (0x002E33A4): its entry spin
@@ -86,13 +103,19 @@ md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboar
   are never found and their writes are dropped, but the host's own backup RAM takes a config write. Offline: the
   BIOS's own calls, the online names.
 - **The attract movie** (the story's opening; CD-timed, callback 0x002EA0E8 while it plays, no frame flag): each
-  vblank-in while the callback is set takes at most one run, only once its bundle is in (never a wait); a run whose
+  vblank-in while the callback is set takes at most one run, only once its bundle is in (never a wait: ls_ask, which
+  has a lost bundle sent again, by the game's vblank count 0x06096530); a run whose
   bundle has Start on either seat sets the skip flag 0x002FDF24 on every console at that run (the game's own test is
   P1's Start). The next step first steps on with LS_PAD_SYNC until a bundle where every seat is SYNC, so every
   console leaves the movie at one run; movie and wait runs never reach the records.
 - **Leave**: A+B+C+Start held two fields on this console's pad (read in every vblank-out, movie and loads' fields
   included) leaves at once through lsnet's ls_sysres (Aether's guard; none: the console stops on orange); one field
   of it at a step is lsnet's LEAD 0x80 as before. A lost call resets (LS_DROP_RESETS), back to Aether the same way.
+  While the step waits for a partner who has gone, the vblank-out cannot run: ls_wait asks the SMPC for the pads itself
+  from its 60th vblank on (LS_WAIT_LEAVE). Beetle, HARNESS, bundles stopped at run 2000, the combo 120 fields later: the
+  hook before it had not left after 600 fields, this one leaves in 5. With the display off the vblanks do not show
+  (TVSTAT) and the wait cannot leave. Not run on a Saturn.
+- **A dead modem** (every UART read 0xFF): LS_LSR_GONE 120, no read loop hangs and it is a lost call.
 - **Offline** (no START seed): the stock pad step, vblank-in and seed, no RAM patch, no trap vector.
 
 ## Gates (measured before the build, Mednafen 1.32.1 and static; scratch FINDINGS.md / GATES.md)
@@ -111,7 +134,7 @@ Delay: the room's (not measured).
   save routes, the boot's zero ranges, the check word; source rules (offline untouched, seed, frame-flag step, spawn
   only there, the trap's vblank then step, records through the game's step, this console's pad only, lsnet knobs);
   every table word against the retail files (stock value, a poll loop); the built disc.
-- `prove_fail.py`: 57 mutations, 0 survived.
+- `prove_fail.py`: 79 mutations, 0 survived.
 - The call-through census (`Retail.test_every_call_poll_steps`): every loop in 0TH2.BIN and TH2.LOW (a backward
   branch, at most 256 bytes) that reads a pad record and calls out, with no frame flag in it, has a trap in it or is
   one of 5 recorded non-waits (the boot's top loop, the field's frame loop, a timer, a vblank flag, the movie). On the
@@ -140,6 +163,12 @@ Delay: the room's (not measured).
   title at run 1, the attract movie at run 485 after idling; the bot's Start at run 600 ends it at run 607 and the
   title comes back; this console's Start (field 1900) ends it at run 739; A+B+C+Start at the title, in the movie and in
   the opening dialogue after NEW GAME: orange (no Aether in the rig) within 2 fields.
+- Rig, two consoles (rig/twocon.py, Beetle; modelled timing): the movie ended by either seat's Start at one run on both
+  (607), also with a bundle lost on each console in the movie, a 150 ms CD delay and 90 fields of skew; 2,300 runs
+  with 575 checks, 0 desyncs, both players walking and hitting from about run 1,110. The partner gone: A+B+C+Start leaves
+  5 fields after the press in play, 2 in the movie.
+  The hook's bytes 0x06002EF0-0x06003FCB stay as the file has them (7,050 fields of a session, both consoles), and a write
+  watch on 0x06002EF0-0x06002FFF over 7,942 fields (one console, no session) sees only the BIOS before the game starts.
 - Not yet: MiSTer, two Saturns, a real helper; save + CONTINUE; a boss; chapters 2-4.
 
 ## Open risks

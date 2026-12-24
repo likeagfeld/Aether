@@ -448,7 +448,7 @@ int main(void)
     {   /* hardware 2026-12-07: the name field showed garbled for a frame while typing or deleting -- its one texture was
          * rewritten while VDP1 drew the last frame's list. A letter a frame typed, then deleted: no frame writes a
          * texture the last frame's list draws */
-        static const char k[] = "WAMGARY_0912";
+        static const char k[] = "WAMWARY_0912";
         int i, bad = 0, cmds = 0, f0;
         memset(&u, 0, sizeof u);
         u.sc = OM_SC_NAME; u.sess.st = OM_SS_ONLINE; u.key = OM_KEY_DEL;

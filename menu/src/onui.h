@@ -10,9 +10,10 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE };
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE };
 /* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
- * room's start counting down; REJOIN: a redial found us in a room */
+ * room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one player lacks */
+#define OM_DL_LAST OM_DL_REMOVE
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048,
        OM_PK_REP = 4096 };   /* REP: the Up / Down is a held auto-repeat, not a fresh press */
@@ -65,6 +66,8 @@ typedef struct om_onui {
     uint8_t classic;
     const char *news;                      /* the room's news on its head (ondraw.c) while news_n frames are left */
     uint16_t news_n;
+    char rm[OM_NAME_MAX + 1];              /* OM_DL_REMOVE: the player who lacks the game picked, */
+    uint32_t rm_game;                      /* and that game (the link's id of it) */
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */
@@ -119,5 +122,28 @@ void om_onui_returned(om_onui *u, int back, const char *news);
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 /* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
 #define OM_ONUI_NO_CARD "The SD card isn't answering"
+/* a Per player start the helper refused with its code 29 (E_OLD_HELPER: a member's DreamPi or PC software is too old).
+ * The room's news names the player ("Per player: update NAME's helper"); it is behind this box, so it does not count
+ * down while a box is open (onglue.c) and reads after OK. Title: one line of the box in the title face; line: 200 px */
+#define OM_ONUI_E_OLD_HELPER 29
+#define OM_ONUI_OLD_HELPER   "Per player needs an update"
+#define OM_ONUI_OLD_HELPER_2 "OK shows who. Or pick another DELAY."
 void om_onui_no_card(om_onui *u);
+/* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc -- the player's own, another player's
+ * the host tried to seat, or a host whose helper cannot check. Its reason is the room's news line; this is the
+ * dialog beside it. One line for all of them: the helper sends the same number whoever's disc is behind, and the
+ * shared client drops the row bits that would tell (sbc.c: SB_W_UPDATE), so "Update your disc to join" (the user,
+ * 2026-12-24) would be false for a host and for a guest whose host is behind (review, 2026-12-24) */
+#define OM_ONUI_DISC "This room needs matching discs"
+/* Change game's A on a game that one player in the room lacks (the user, 2026-12-23: the HOST is asked; nobody is
+ * moved by the menu itself): "BEN doesn't have <title>" / "Remove BEN and play it?", on Cancel. Remove: the link
+ * takes who out of the room, then sets the game (OM_LA_SETGAME, a 1, b game); Cancel: the room, nothing sent. Only for the
+ * host, on Change game, with no box open; else nothing. game: the link's id for it (never a screen row) */
+#define OM_ONUI_LACKS     " doesn't have "
+#define OM_ONUI_LACKS_IT  "this game"     /* in the title's place while it is not read */
+#define OM_ONUI_REMOVE_1  "Remove "
+#define OM_ONUI_REMOVE_2  " and play it?"
+void om_onui_remove_q(om_onui *u, const char *who, uint32_t game);
+/* the join question's Play line for a room whose game's seats the helper does not tell (onnet.c lobby_of): no count */
+#define OM_ONUI_PLAY_ANY  "Takes a seat if one is open"
 #endif

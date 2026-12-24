@@ -18,8 +18,13 @@ namespace VibeMenuCardManager.Core.Card;
 public sealed record PipelineOptions(string Release, string? CoversZip = null, string? ArtCache = null, bool Download = false,
                                      IReadOnlyDictionary<string, string>? FolderArt = null, IReadOnlyDictionary<string, string>? ArtPrefer = null,
                                      bool Compat = true, string? FontPath = null, string? CoverPack = null,
-                                     Online.OnlineGames? OnlineGames = null, Func<byte[]?>? Diagnostics = null);
+                                     Online.OnlineGames? OnlineGames = null, Func<byte[]?>? Diagnostics = null,
+                                     MenuMode? Mode = null, bool RestoreOtherMenu = false, string? MenuBin = null,
+                                     string? MenuBinSha256 = null);
 
+/// <param name="Mode">where Aether's image goes (MenuImage): null keeps the card's mode (Main on a card without Aether).</param>
+/// <param name="RestoreOtherMenu">with OtherMenu: put the user's other menu back as /autoboot.iso (InstallSources).</param>
+/// <param name="MenuBin">the verified official menu.bin (Install.OfficialMenu), written only when the card has none.</param>
 /// <param name="Migrations">what each CardMigrations step of an in-place upgrade did (empty on a fresh card).</param>
 /// <param name="Folder">the Aether rename's move of a pre-rename /vibemenu to /aether (Moved false: nothing to move).</param>
 /// <param name="Online">the lines written to /aether/ONLINE.IDX (OnlineIndex; empty: no online discs, no file).</param>
@@ -34,7 +39,7 @@ public static class CardPipeline
     public static List<string> CheckRelease(string release, bool compat)
     {
         var o = ReleaseRequired.Where(f => !File.Exists(Path.Combine(release, f))).ToList();
-        if (compat && !File.Exists(Path.Combine(release, "compat", "loader_compat.json"))) o.Add("compat/loader_compat.json (or build without compat)");
+        if (compat && !File.Exists(Path.Combine(release, "compat", "loader_compat.json"))) o.Add("compat/loader_compat.json");
         return o;
     }
 
@@ -54,21 +59,20 @@ public static class CardPipeline
 
     /// <summary>Whether the card's menu and LAUNCHER.BIN are the release's own pair (hand-off block v3+: a menu and a
     /// launcher from different builds refuse each other's block): NotInstalled when the card has no Aether
-    /// autoboot.iso; Current when both files are byte-identical to the release's; else Mismatched, with the reason --
+    /// image (MenuImage.Active: /aether/Aether.iso, else /autoboot.iso); Current when both files are byte-identical to the release's; else Mismatched, with the reason --
     /// Prepare then offers the update, which always installs both together.</summary>
     public static (MenuPairState State, string? Reason) MenuPair(string card, string release)
     {
-        string iso = Path.Combine(card, "autoboot.iso"), lnc = Path.Combine(card, "aether", "LAUNCHER.BIN");
-        if (!File.Exists(iso) || Disc.SystemIdReader.ReadImage(iso) is not { } sid || !CardPaths.IsMenuTitle(sid.Title))
-            return (MenuPairState.NotInstalled, null);
+        if (MenuImage.Active(card) is not string active) return (MenuPairState.NotInstalled, null);
+        string iso = Path.Combine(card, active.Replace('/', Path.DirectorySeparatorChar)), lnc = Path.Combine(card, "aether", "LAUNCHER.BIN");
         static string Sha(string p) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p)));
-        if (!File.Exists(lnc)) return (MenuPairState.Mismatched, "the card has the menu but no /aether/LAUNCHER.BIN");
+        if (!File.Exists(lnc)) return (MenuPairState.Mismatched, "the card's Aether files are incomplete");
         bool isoSame = Sha(iso) == Sha(Path.Combine(release, "autoboot.iso"));
         bool lncSame = Sha(lnc) == Sha(Path.Combine(release, "LAUNCHER.BIN"));
         if (isoSame && lncSame) return DataAge(card, release) is string old ? (MenuPairState.Mismatched, old) : (MenuPairState.Current, null);
-        return (MenuPairState.Mismatched, isoSame ? "the card's LAUNCHER.BIN is not the one built with its menu"
-                                          : lncSame ? "the card's menu is not the one built with its LAUNCHER.BIN"
-                                          : "the card's menu and LAUNCHER.BIN differ from this release");
+        return (MenuPairState.Mismatched, isoSame ? "the card's Aether files do not match each other"
+                                          : lncSame ? "the card's Aether files do not match each other"
+                                          : "the card's Aether files differ from this version's");
     }
 
     /// <summary>Why the card's /aether/GAMES.DB is older than the release's (fewer records, or an older build date) --
@@ -79,16 +83,16 @@ public static class CardPipeline
         {
             var haveBytes = File.ReadAllBytes(Path.Combine(card, "aether", "GAMES.DB"));
             if (GamesDb.FileVersion(haveBytes) != GamesDb.Version)   // SPEC §5.3.1: the menu shows no game info from it
-                return "the card's GAMES.DB is the old format the menu no longer reads (update the card to rewrite it)";
+                return "the card's game database is an old format the menu no longer reads";
             var have = GamesDb.Read(haveBytes);
             var ship = GamesDb.Read(File.ReadAllBytes(Path.Combine(release, "GAMES.DB")));
             if (have.Records.Count < ship.Records.Count || have.BuildDate < ship.BuildDate)
-                return $"the card's GAMES.DB ({have.Records.Count} games, built {have.BuildDate}) is older than this release's ({ship.Records.Count} games, built {ship.BuildDate})";
+                return $"the card's game database ({have.Records.Count} games) is older than this version's ({ship.Records.Count} games)";
             return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Formats.FormatException)
         {
-            return "the card's GAMES.DB is missing or does not read";
+            return "the card's game database is missing or damaged";
         }
     }
 
@@ -103,8 +107,10 @@ public static class CardPipeline
                                      CancellationToken cancel = default, Func<string, long>? freeSpace = null)
     {
         // an in-place upgrade: the version the card had before, for the migration steps run after the install
-        string iso = Path.Combine(card, "autoboot.iso");
-        string? installed = File.Exists(iso) && ReleaseAssembler.BuildOf(iso).Build is string b ? Update.AppVersion.Parse(b) : null;
+        string iso = Path.Combine(card, "autoboot.iso");                 // MoveBack's: a pre-rename card's VibeMenu image
+        string? now = MenuImage.Active(card) is string a ? Path.Combine(card, a.Replace('/', Path.DirectorySeparatorChar)) : null;
+        string? installed = now != null && ReleaseAssembler.BuildOf(now).Build is string b ? Update.AppVersion.Parse(b) : null;
+        var mode = p.Mode ?? MenuImage.Mode(card) ?? MenuMode.Main;      // an update keeps the card's mode
         var missing = CheckRelease(p.Release, p.Compat);
         if (missing.Count > 0) throw new InstallException($"the release folder {p.Release} is missing: {string.Join(", ", missing)}");
         // never an old VibeMenu release on a renamed card: its menu reads /vibemenu, which the move takes away
@@ -135,7 +141,7 @@ public static class CardPipeline
             build = build with { GamesDb = GamesDb.Write(gdb.Records, genres, gdb.Aliases, gdb.BuildDate) };
         }
         if (build.Report["check_errors"] is System.Text.Json.Nodes.JsonObject { Count: > 0 } errs)
-            throw new InstallException($"the built files failed their checks, nothing was installed: {errs.ToJsonString()}");
+            throw new InstallException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new game list failed its checks, nothing was installed", $"the built files failed their checks, nothing was installed: {errs.ToJsonString()}"));
         string stage = Path.Combine(Path.GetTempPath(), "vmcm-build-" + Guid.NewGuid().ToString("N"));
         FolderMigrationReport? folder = null;
         try
@@ -147,9 +153,10 @@ public static class CardPipeline
                 : new Dictionary<string, string>();
             var src = new InstallSources(R("autoboot.iso"), R("LAUNCHER.BIN"), stage, R("VRTILES.BIN"),
                 File.Exists(R("LOADBG.BIN")) ? R("LOADBG.BIN") : null, File.Exists(R("BGM.MUS")) ? R("BGM.MUS") : null, themes,
-                File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null);
+                File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null, mode, p.RestoreOtherMenu, p.MenuBin, p.MenuBinSha256);
             // before anything is written: room for it all, and nothing it replaces open elsewhere (what to do, if not)
             meter?.Step("Checking free space and files", 0, canCancel: true);
+            src = Music.MusicCard.ForInstall(src, card, (freeSpace ?? FreeSpace)(card));   // the menu music from this PC, when the card lacks it
             var problems = Installer.PreCheck(card, src, (freeSpace ?? FreeSpace)(card));
             if (problems.Count > 0) throw new InstallException("Nothing was written. " + string.Join(" ", problems));
             if (cancel.IsCancellationRequested) throw new InstallException("cancelled: nothing was written");
@@ -172,11 +179,11 @@ public static class CardPipeline
             List<string> online = [];
             try { online = OnlineIndex.Write(card, confirmedIdentity, p.OnlineGames); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
-            { inst.Warnings.Add($"/{CardPaths.Folder}/{OnlineIndex.Name} was not written ({e.Message}): the menu's Online rooms list no games until the next build"); }
+            { inst.Warnings.Add($"the Online games list was not written ({e.Message}): the menu's Online rooms list no games until the next update"); }
             // the same discs' manifest for switchboard's lab mode (OnlineManifest); a refusal is a warning too
-            try { OnlineManifest.Write(card, confirmedIdentity); }
+            try { OnlineManifest.Write(card, confirmedIdentity, rooms: p.OnlineGames?.RoomGames, bodies: Online.BodyMd5s.Kept()); }
             catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
-            { inst.Warnings.Add($"{OnlineManifest.SdPath} was not written: {e.Message}"); }
+            { About.AppLog.Write($"Card build: {OnlineManifest.SdPath} was not written: {e.Message}"); }
             string target = ReleaseAssembler.BuildOf(R("autoboot.iso")).Build is string nb ? Update.AppVersion.Parse(nb) ?? About.Credits.Version : About.Credits.Version;
             return new PipelineReport(build, inst, CardMigrations.Run(card, installed, target, migrations), folder, online);
         }
@@ -201,8 +208,8 @@ public static class CardPipeline
         try { CardFolderMigration.VerifyVolume(card, confirmedIdentity); }
         catch (CardChangedException e) { return $"/{CardPaths.Folder} NOT moved back: {e.Message}"; }
         if (!(File.Exists(iso) && Disc.SystemIdReader.ReadImage(iso) is { } t && t.Title.StartsWith("VIBEMENU", StringComparison.Ordinal)))
-            return $"/{CardPaths.Folder} left in place (the card's /autoboot.iso is no longer the VibeMenu menu)";
-        if (CardFolderMigration.Detect(card) != CardFolderState.New) return $"/{CardPaths.Folder} not moved back (state now {CardFolderMigration.Detect(card)})";
+            return $"/{CardPaths.Folder} left in place (the card no longer starts the older menu)";
+        if (CardFolderMigration.Detect(card) != CardFolderState.New) return global::VibeMenuCardManager.Core.About.AppLog.Say($"/{CardPaths.Folder} not moved back", $"/{CardPaths.Folder} not moved back (state now {CardFolderMigration.Detect(card)})");
         try
         {
             Directory.Move(Path.Combine(card, CardPaths.Folder), Path.Combine(card, CardPaths.OldFolder));

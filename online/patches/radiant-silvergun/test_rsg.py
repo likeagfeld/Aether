@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 SWB = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(SWB / "tools"))
+sys.path.insert(0, str(SWB / "helper"))
 import mkrsg  # noqa: E402
 
 CUE = os.environ.get("RSG_CUE")
@@ -70,9 +71,77 @@ class Logic(unittest.TestCase):
             s = (s * 31 + ((k * 7 + 1) & 0xFF if k < n else 0xEE)) & 0xFFFFFFFF
         return "%08x" % s
 
+    def gates(self, asks, still, delay=7, dead=None, absent=False, runs=200):
+        """Two consoles on the helper's own relay (width 2): asks(run, opened) says whether a scene asks at that run,
+        still(seat, run) whether that console's drive stands still; dead: the run seat 1's console leaves at. Returns
+        each console's runs a gate opened at."""
+        import sbhelper
+        relay = sbhelper.LsRelay(2, delay, width=2)
+        relay.consoles = {0, 1}
+        if absent:
+            relay.absent.add(1)
+        cmds, opened = ["gate"], ([], [])
+        p = subprocess.Popen([self.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, universal_newlines=True, bufsize=1)
+        self.addCleanup(p.stdout.close)
+        def ask(line):
+            p.stdin.write(line + "\n")
+            p.stdin.flush()
+            return int(p.stdout.readline().split()[1])
+        p.stdin.write("gate\n")
+        for run in range(runs):
+            live = [k for k in (0, 1) if not (k and (absent or dead is not None and run >= dead))]
+            if dead == run:
+                relay.dead.add(1)
+            for k in live:
+                relay.put(k, run + delay, ask("say %d %d" % (k, still(k, run))))
+            relay.emit()
+            b = relay.bundles[run]
+            for k in live:
+                if ask("take %d %x %x %d" % (k, int.from_bytes(b[:2], "big"), int.from_bytes(b[2:4], "big"),
+                                             asks(run, len(opened[k])))):
+                    opened[k].append(run)
+        p.stdin.close()
+        p.wait(10)
+        return opened
+
+    def test_a_gate_opens_at_one_run_once_both_drives_stand_still(self):
+        one = lambda run, n: run >= 20 and n == 0
+        self.assertEqual(self.gates(one, lambda k, r: 1), ([28], [28]))         # the answer is a delay and a run away
+        a, b = self.gates(one, lambda k, r: k == 0 or r >= 60)
+        self.assertEqual((a, b), ([67], [67]))
+
+    def test_a_gate_opens_for_the_player_still_there(self):
+        """The helper plays a seat that left as an idle pad, 0x0000; one empty from the start reads 0xFFFE."""
+        one = lambda run, n: run >= 40 and n == 0
+        for dead in (10, 38, 41, 45, 50):
+            a, _ = self.gates(one, lambda k, r: k == 0, dead=dead)              # seat 1's drive moved to the end
+            self.assertEqual(len(a), 1, dead)
+        self.assertEqual(self.gates(one, lambda k, r: r >= 90, dead=10)[0], [97])   # ... but its own drive still counts
+        self.assertEqual(self.gates(one, lambda k, r: 1, absent=True)[0], [48])
+
+    def test_the_game_gets_no_pad_bit_that_speaks_of_the_drive(self):
+        """hook_pad's own fold (gate_take): the game's pad is the bundle's without bits 0-2; a seat with no pad reads 0."""
+        self.assertEqual(self.run_("gate", "take 0 8107 0402 0", "take 0 fffe 0f01 0", "take 1 ffff 0000 0"),
+                         ["= 0 8100 400", "= 0 0 f00", "= 0 0 0"])
+
+    def test_a_seat_with_no_pad_says_nothing_of_its_drive(self):
+        """0xFFFE (never there) and 0xFFFF (its movie is over) have every bit set: read as a pad they would say
+        "moving" and hold the gate for good."""
+        self.assertEqual(self.run_("gate", "take 0 0001 fffe 1", "take 1 ffff 0001 1", "take 1 fffe ffff 1"),
+                         ["= 1 0 0", "= 1 0 0", "= 0 0 0"])
+
+    def test_a_gate_right_after_another_waits_for_the_drive_again(self):
+        """The first scene starts a track; the next asks at once and must wait for its end, not take old answers."""
+        for gap in (1, 3, 7, 8):
+            asks = lambda run, n: run >= 20 and n == 0 or run >= 28 + gap and n == 1
+            a, b = self.gates(asks, lambda k, r: r < 28 or r >= 120)
+            self.assertEqual(a, b)
+            self.assertEqual(a[0], 28)
+            self.assertGreaterEqual(a[1], 127)
+
     def test_a_valid_staged_block_keeps_its_header_and_its_data_in_place(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX), ["keep %d data 44" % (44 + MAX)])
-        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data 44" % (44 + MAX)])      # a host with no save
+        self.assertEqual(self.run_("stage 0 1 1"), ["keep %d data -1" % (44 + MAX)])      # a host with no save
 
     def test_a_block_is_taken_once(self):
         self.assertEqual(self.run_("stage %d 0 1" % MAX, "retake 1"), ["keep %d data 44" % (44 + MAX), "keep 0"])
@@ -87,11 +156,9 @@ class Logic(unittest.TestCase):
         out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_ON", "has", "read 0 RADIANT_ON")
         self.assertEqual(out[1:], ["= 0 %s" % self.staged_sum(), "data 0", "= 5 %s" % self.staged_sum(0)])
 
-    def test_a_read_of_another_file_or_device_finds_nothing_and_still_lets_go(self):
-        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "has")
-        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "data 0"])
-        out = self.run_("stage %d 0 1" % MAX, "read 1 RADIANT_ON")
-        self.assertEqual(out[1], "= 1 %s" % self.staged_sum(0))
+    def test_a_read_of_another_file_or_device_finds_nothing_and_lets_nothing_go(self):
+        out = self.run_("stage %d 0 1" % MAX, "read 0 RADIANT_S_G", "read 1 RADIANT_ON", "read 0 RADIANT_ON")
+        self.assertEqual(out[1:], ["= 5 %s" % self.staged_sum(0), "= 1 %s" % self.staged_sum(0), "= 0 %s" % self.staged_sum()])
 
     def test_only_the_hosts_console_writes_back_and_every_console_answers_alike(self):
         for own in (0, 1):
@@ -296,6 +363,46 @@ class Source(unittest.TestCase):
         self.assertLessEqual(36 + MAX, helper)
         self.assertLessEqual(MAX, main)
 
+    def test_the_first_split_says_which_random_state(self):
+        # the check word holds both random states and the pass count; parts 1 and 2 are the random states alone
+        self.assertIn("static const unsigned long ls_part_at[3] = { SL_RANDOM, GAME_RNG, 0 };", src("hook.c"))
+        self.assertLess(src("hook.c").index("#define LS_PARTS_AT"), src("hook.c").index('#include "lsnet.h"'))
+
+    def test_a_uart_that_reads_ff_is_a_lost_call(self):
+        self.assertRegex(src("hook.c")[:src("hook.c").index('#include "lsnet.h"')], r"(?m)^#define LS_LSR_GONE 120 ")
+
+    def test_a_wait_watches_the_pad(self):
+        """A pass held for a bundle reads A+B+C+Start itself, once a field: hook_pad's own watch stands still then."""
+        s = src("hook.c")
+        self.assertRegex(s[:s.index('#include "lsnet.h"')], r"(?m)^#define LS_WAIT_SPIN\(\) wait_watch\(\) ")
+        b = s.split("static void T2 wait_watch(void)\n{\n", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(b, """    unsigned char vb = W(TVSTAT) >> 3 & 1;
+
+    if (vb && !G.vb)
+        ls_leave_watch((digital() & LS_LEAVE) == LS_LEAVE);
+    G.vb = vb;""")
+
+    def test_a_scene_goes_on_once_every_drive_stands_still(self):
+        """One console's drive must not move the game: the gate opens on the bundle's word, at one run on every console."""
+        s = src("hook.c")
+        for d in ("DRIVE_CHK  0x06009184", "DRIVE_STAT ((int (*)(void))0x0600915C)", "MUSIC_RET  0x06009A26"):
+            self.assertIn("#define " + d, s)
+        self.assertIn("divert(DRIVE_CHK, (unsigned long)hook_drive);", s)
+        self.assertIn("""    if (!S.armed || (unsigned long)__builtin_return_address(0) == MUSIC_RET)
+        return drive_still();
+    return gate_open(&G.gate);
+""", s)
+        self.assertIn("    S.local |= gate_say(&G.gate, drive_still);\n", s)
+        self.assertIn("    G.gate.still = 1;\n", s)
+        self.assertIn("""    G.gate.bits = 0;
+    for (all = 1, i = 0; i < PLAYERS; i++) {
+        b = ls_pad_of(i);
+        all &= b >= LS_PAD_ABSENT;
+        G.tab[i ? 15 : 0].data = (unsigned short)~gate_take(&G.gate, b);
+    }
+""", s)
+        self.assertIn("#if GATE_NOBODY != LS_PAD_ABSENT\n#error", s)
+
     def test_the_header_lives_in_the_hooks_bss(self):
         self.assertIn("static unsigned long save_head[11];", src("hook.c"))
         self.assertIn("#define LS_SAVE_AT   ((unsigned long)save_head)", src("hook.c"))
@@ -303,7 +410,7 @@ class Source(unittest.TestCase):
 
     def test_mkrsg_points_backchk_at_the_hooks_table(self):
         self.assertEqual(mkrsg.CHK_BUP_LITS, (0x06043D08, 0x06043E30, 0x06043F90))
-        self.assertIn('struct.pack(">I", sym["_hook_bup_tbl"])', src("mkrsg.py"))
+        self.assertIn('[(lit, 0x06000354, "_hook_bup_tbl") for lit in CHK_BUP_LITS]', src("mkrsg.py"))
 
 
 @unittest.skipUnless(CUE, "needs RSG_CUE (the retail disc)")
@@ -340,6 +447,23 @@ class Disc(unittest.TestCase):
         chk = self.file("SS/BACK_CHK.BIN")
         for a in (0x06043CE8, 0x06043E1A, 0x06043F76):  # Stat's size in states 1 and 6, the fresh save's datasize
             self.assertEqual(struct.unpack(">H", chk[a - 0x06043000:][:2])[0], MAX)
+
+    def test_every_drive_check_is_one_the_hook_answers(self):
+        """0x06009184 (does the drive stand still?): each console's own answer. Its callers on the disc: 0BIOS's music
+        task, and 13 places in the stages that hold a scene on it. The hook takes the function, so all of them."""
+        hits = {}
+        for name, (lba, size) in self.files.items():
+            blob = self.t1.extent(lba, size)
+            n = sum(blob[i:i + 4] == b"\x06\x00\x91\x84" for i in range(0, len(blob) - 3, 4))
+            if n:
+                hits[name.split("/")[-1]] = n
+        self.assertEqual(hits, {"0BIOS.BIN": 1, "STG01.BIN": 2, "STG02.BIN": 5, "STG03.BIN": 2, "STG04.BIN": 2, "STG05.BIN": 2})
+        bios = self.file("0BIOS.BIN")
+        at = lambda a, n: bios[a - 0x06003000:][:n].hex()
+        self.assertEqual(at(0x06009184, 12), "2fe64f22d006400b6ef36103")
+        self.assertEqual(at(0x060091A4, 4), "0600915c")
+        self.assertEqual(at(0x06009A20, 6), "d043400b0009")          # the music task's call: it returns to MUSIC_RET
+        self.assertEqual(self.u32(bios, 0x06003000, 0x06009B30), 0x06009184)
 
     def test_every_bup_table_literal_in_the_game_is_routed(self):
         """Every aligned 0x06000354 / 0x06000358 in the disc's code: 0BIOS's three (hook_boot) and BACK_CHK's three

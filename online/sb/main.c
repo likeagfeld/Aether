@@ -3,6 +3,7 @@
  * machine state the game expects and enters the game. Every screen is the panel's, as Aether's status card (aether/screen.c, VDP1). */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -18,13 +19,16 @@
 #include "panel.h"
 #include "sbc.h"
 #include "smpcpad.h"
-#include "xos_launch.h"
+#include "launch.h"
+#include "cdread.h"
+#include "aether/cover.h"
 #include "bupraw.h"
 #include "satret.h"
 #include "igrkeep.h"
 #include "patches/common/igrdiag.h"
 #include "satlaunch.h"
 #include "look.h"
+#include "verline.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
 #define REG16(a) (*(volatile uint16_t*)(a))
@@ -36,7 +40,7 @@
 typedef struct {
     char     magic[4];          /* "FDP2"; "FDP3": the mailbox address follows fld_size; "FDP4": then the save;
                                    "FDP5": then the save's default (bupraw_share) */
-    uint32_t game_id;           /* GAMEINFO's, for the record */
+    uint32_t game_id;           /* the disc description's, for the relay record */
     uint32_t match_id;          /* this disc's identity in SIOF and HELLO */
     uint16_t dir_fid;
     uint8_t  track;
@@ -49,10 +53,18 @@ typedef struct {
     uint32_t lib_size, ip_size, fld_size;
 } fd_payload_t;
 
+/* mkdisc.py --own-boot: the payload carries no copies (lib_size = ip_size = 0) and its last block, fld_size long, names
+ * the files on this disc instead; a size 0 is no file (no library; our launcher). */
+typedef struct {
+    char     magic[4];          /* "AOF1" */
+    uint32_t ip_lba, ip_size, lib_lba, lib_size, launcher_lba, launcher_size;
+} fd_files_t;
+
 extern const uint8_t __payload[];
+typedef char fd_body_at_168[offsetof(fd_payload_t, direct[3]) == 168 && offsetof(fd_payload_t, n_direct) == 15 ? 1 : -1];
 static const fd_payload_t* P;
-static const uint8_t *g_lib, *g_ip, *g_fld;
-static uint32_t g_mailbox = XOS_LOCAL_SEED;
+static launch_file_t g_lib, g_ip, g_launcher;
+static uint32_t g_mailbox = LOCAL_SEED;
 static uint32_t g_session_seed;
 /* FDP4: a lockstep session shares the host's save of this name (the hook reads it at g_save_addr) */
 static char     g_save_name[12];
@@ -66,8 +78,8 @@ static int      g_save_deflen;
 
 static uint32_t align4(uint32_t v) { return (v + 3u) & ~3u; }
 
-#define SB_IMAGE_BASE 0x06006000u   /* switchboard.ld: where the LOADER puts XBAND.BIN */
-static uint32_t g_disc[2];          /* sbc_hello_disc's ids of XBAND.BIN as loaded; 0: no payload */
+#define SB_IMAGE_BASE 0x06006000u   /* switchboard.ld: where the loader puts the image */
+static uint32_t g_disc[2];          /* sbc_hello_disc's ids of the image as loaded; 0: no payload */
 
 /* Reads only: main() runs it before anything writes .data, so the RAM still equals the file. */
 static void disc_ids(void)
@@ -106,10 +118,19 @@ static bool payload_ok(void)
     } else if (memcmp(P->magic, "FDP2", 4) != 0) {
         return false;
     }
-    g_lib = end;
-    g_ip  = g_lib + align4(P->lib_size);
-    g_fld = g_ip + align4(P->ip_size);
-    return P->lib_size >= XOS_RECORD_SIZE && P->ip_size >= 0x200 && P->fld_size > 0;
+    const uint8_t* ip = end + align4(P->lib_size);
+    const uint8_t* fld = ip + align4(P->ip_size);
+    const fd_files_t* f = (const fd_files_t*)fld;
+    if (!P->lib_size && !P->ip_size && P->fld_size == sizeof(fd_files_t) && memcmp(f->magic, "AOF1", 4) == 0) {
+        g_lib = (launch_file_t){ 0, f->lib_lba, f->lib_size };
+        g_ip = (launch_file_t){ 0, f->ip_lba, f->ip_size };
+        g_launcher = (launch_file_t){ 0, f->launcher_lba, f->launcher_size };
+        return g_ip.size >= 0x200 && (!g_lib.size || g_lib.size >= REC_SIZE);
+    }
+    g_lib = (launch_file_t){ end, 0, P->lib_size };
+    g_ip = (launch_file_t){ ip, 0, P->ip_size };
+    g_launcher = (launch_file_t){ fld, 0, P->fld_size };
+    return P->lib_size >= REC_SIZE && P->ip_size >= 0x200 && P->fld_size > 0;
 }
 
 /* ---- text ---- */
@@ -212,13 +233,15 @@ static const char* my_title(void)
 
 static panel_t      PN;
 static char         g_pn_footer[40];
+static char         g_ver_full[SB_VER_FULL], g_ver_mid[SB_VER_MID];
+static const char* const g_pn_footers[] = { g_ver_full, g_ver_mid, g_pn_footer, 0 };
 static const char*  g_offline[2 + 4];
 static char         g_offline_text[4][PANEL_ROW_W + 1];
 
 static const char* pn_title(void* u, uint32_t id) { (void)u; return id == P->match_id ? my_title() : 0; }
 
 static panel_host_t g_pn_host = { 0, pn_title, 0, 0, " None in the online folder", g_pn_footer, 0, 0, 1, 2,
-                                   "Back to the Satiator menu", g_offline, 0, 0 };
+                                   "Back to the Satiator menu", g_offline, 0, 0, g_pn_footers };
 
 static void pn_show(void) { panel_draw(&PN, &screen_ops); }
 
@@ -228,11 +251,13 @@ static bool lite(void) { return sb_lite_return(igr_why, sbc_helper_caps); }
 /* Aether's screens (look.h): this disc's rooms, its cover and Aether's connect steps, guard or not */
 static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define ELL "\x80"
+#define CALLING "Calling your DreamPi or PC" ELL
 static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
 {
+    if (PN.screen == PANEL_S_BUSY && !PN.dirty && !strcmp(PN.caption, caption)) return;     /* it is up */
     panel_busy(&PN, caption);
     pn_show();
 }
@@ -381,12 +406,12 @@ static bool msg_feed(uint8_t v, peer_msg_t* out)
     return true;
 }
 
-typedef enum { AGREE_OK, AGREE_TIMEOUT, AGREE_XOS_PEER, AGREE_SAME_ROLE, AGREE_OTHER_GAME,
+typedef enum { AGREE_OK, AGREE_TIMEOUT, AGREE_OLD_PEER, AGREE_SAME_ROLE, AGREE_OTHER_GAME,
                AGREE_NO_CALL, AGREE_CALL_ENDED } agree_t;
 
 static const char* agree_name(agree_t a)
 {
-    return a == AGREE_XOS_PEER ? "they run XBAND OS" : a == AGREE_SAME_ROLE ? "same role" :
+    return a == AGREE_OLD_PEER ? "they run the old front end" : a == AGREE_SAME_ROLE ? "same role" :
            a == AGREE_OTHER_GAME ? "another game" : a == AGREE_CALL_ENDED ? "the call ended" : "no answer";
 }
 
@@ -463,7 +488,7 @@ static agree_t agree(bool* master, bool decide, uint32_t* seed, char peer_name[1
             msg_send(&me);
             next_tx = g_frames + g_fps / 2;
         }
-        if (!before(deadline)) return g_saw_ppp ? AGREE_XOS_PEER : AGREE_TIMEOUT;
+        if (!before(deadline)) return g_saw_ppp ? AGREE_OLD_PEER : AGREE_TIMEOUT;
     }
 }
 
@@ -490,10 +515,13 @@ static void set_result(const char* a, const char* b)
     lout(&l, g_result, sizeof(g_result));
 }
 
+static cd_said_t g_loader_said;          /* loader.c's reads, for a lockstep launch's lines */
+
 /* Returns only if the handover failed. */
 static void launch(bool master, const char* number, uint32_t seed, const char* peer_name, bool online,
-                   bool keep_call, bool local_game)
+                   bool keep_call, bool lockstep)
 {
+    cd_unlatch();                           /* two fields before launch.c looks at the drive */
     wait_frames(2);
     if (master) {
         cat3(g_init, SATURN_IO_AT_DIAL_INIT, "", "");
@@ -505,10 +533,8 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
     static char local_name[13], remote_name[13];
     memcpy(local_name, g_me, 12);
     memcpy(remote_name, peer_name, 12);
-    xos_launch_t lp = {
-        .lib = g_lib, .lib_size = P->lib_size,
-        .ip = g_ip, .ip_size = P->ip_size,
-        .fld = g_fld, .fld_size = P->fld_size,
+    launch_t lp = {
+        .lib = g_lib, .ip = g_ip, .launcher = g_launcher,
         .game_id = P->game_id, .seed = seed,
         .dir_fid = P->dir_fid, .track = P->track,
         .master = master,
@@ -516,13 +542,15 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .redial_cmd = master ? g_redial : 0,
         .init_cmd = g_init,
         .keep_call = keep_call,
-        .local_game = local_game,
+        .lockstep = lockstep,
         .mailbox = g_mailbox,
         .session_seed = g_session_seed,
         .save_addr = g_save_addr,
         .save = g_save,
         .save_len = g_save_len,
         .save_own = g_save_own,
+        .loader_said = g_loader_said.magic == CD_SAID ? &g_loader_said : 0,
+        .cover_said = &cover_said,
     };
     (void)cover_clean(cover_clock, g_fps);      /* nothing to do unless the cover's own clean-up failed */
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
@@ -530,7 +558,7 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
     (void)smpc_idle();
     if (g_pad_busy) (void)pad_collect();     /* sends the INTBACK break if one is owed */
     if (online && lite()) (void)igr_lite_mark();
-    xos_launch(&lp);
+    launch_game(&lp);
 }
 
 /* ---- the disc's own calls, without a helper: dial or wait, agree, launch ---- */
@@ -601,6 +629,8 @@ static void link_close(void)
     g_open = false;
 }
 
+static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; return my_title(); }
+
 static uint32_t hello_caps(void)
 {
     return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
@@ -609,6 +639,12 @@ static uint32_t hello_caps(void)
 static bool hello_here(char name[13])
 {
     return sbc_hello_disc(hello_caps(), 4, P->match_id, my_title(), g_disc[0] ? g_disc : 0, name);
+}
+
+/* What we join is known from WELCOME on, never before: a start of this disc (a room's or a partner's), or the lobby. */
+static void say_joining(void)
+{
+    if (aether_look()) say(sbc_pending_game == P->match_id ? "Joining the game" ELL : "Joining the lobby" ELL);
 }
 
 static bool helper_hello(void)
@@ -620,6 +656,7 @@ static bool helper_hello(void)
         char line[IGR_DIAG_MAX];
         saturn_io_write_raw((const uint8_t*)line, igr_diag_keep_line(line, IGR_FRONT));
     }
+    say_joining();
     /* a helper that cannot load discs here (no MiSTer): a Satiator can, so say so in a second HELLO */
     if (!g_sat && !no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH)) {
         g_sat = sat_present() ? 1 : -1;
@@ -628,6 +665,7 @@ static bool helper_hello(void)
     memcpy(g_me, name, sizeof(name));
     g_named = true;
     (void)sbc_my_game(P->match_id, my_title());
+    if (lite() && (sbc_helper_caps & SB_CAP_MENU)) (void)sbc_my_games(1, 1, own_game);  /* Lite: this disc is the library */
     if (g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
         int n = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
         n = bupraw_share(g_save, n, BUPRAW_DIR + g_save_max, g_save_def, g_save_deflen);   /* a broken one: the default */
@@ -662,7 +700,7 @@ static bool helper_dial(void)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
-    say(words("Calling the helper...", "Calling your DreamPi or PC" ELL));
+    say(words("Calling the helper...", CALLING));
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_DIAL;
@@ -694,7 +732,7 @@ static bool helper_boot(void)
 {
     if (!link_open()) return false;
     if (saturn_io_modem_dcd() == 1) {
-        say(words("Rejoining the helper...", "Joining the lobby" ELL));
+        say(words("Rejoining the helper...", CALLING));
         for (int i = 0; i < 2; i++) {
             sbc_reattach_marker();
             if (helper_hello()) return true;
@@ -769,9 +807,12 @@ static void helper_start(const sb_start_t* s)
     const char* why = 0;
     g_save_len = 0;
     g_save_own = false;
-    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE))
-        g_save_len = bupraw_session(g_save, sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own), g_save_name,
-                                    BUPRAW_DIR + g_save_max);
+    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
+        int mine = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
+        int got = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
+        g_save_own = bupraw_own(mine, got, g_save_own);
+        g_save_len = bupraw_session(g_save, got, g_save_name, BUPRAW_DIR + g_save_max);
+    }
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {
@@ -971,7 +1012,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             retry_at = g_frames;
         }
         if (!g_helper && retry_at && !before(retry_at)) {
-            say(words("Connecting...", "Calling your DreamPi or PC" ELL));
+            say(words("Connecting...", CALLING));
             (void)helper_call();
             panel_busy(&PN, 0);
             pn_online();
@@ -1028,15 +1069,24 @@ static void __attribute__((noreturn)) panel_ui(void)
     }
 }
 
-int main(void)
+/* said: loader.c's record in low RAM; another loader passes something else. */
+int main(uint32_t said)
 {
     disc_ids();
     (void)igr_keep();                       /* Aether's stub, before a launch copies the game's IP over it */
+    if (said >= 0x00280000u && said < 0x00290000u && !(said & 3u) && ((const cd_said_t*)said)->magic == CD_SAID)
+        g_loader_said = *(const cd_said_t*)said;
     g_fps = (TVSTAT & 0x0001) ? 50 : 60;
     {
         line_t l = { .n = 0 };
         ls(&l, "v" LOBBY_VERSION);
         lout(&l, g_pn_footer, 37);
+    }
+    {
+        char body[7];
+        (void)sb_body_id(__payload, body);      /* reads the payload, as disc_ids does: before any write to .data */
+        sb_version_lines(body, LOBBY_VERSION, g_ver_full, g_ver_mid);
+        screen_version(g_ver_full, g_ver_mid);
     }
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();

@@ -1,5 +1,5 @@
 {
- "omsat_pin": "9580bdd",
+ "omsat_pin": "1803dd1",
  "reports": [
   {
    "backups": [
@@ -19,10 +19,13 @@
     "THEMES/plain/THEME.INI",
     "autoboot.iso"
    ],
+   "image": "autoboot.iso",
    "leftovers": [],
    "menu_bin_present": true,
    "menu_bin_unchanged": true,
+   "menu_bin_written": false,
    "old_openmenu_folder_untouched": true,
+   "restored": null,
    "warnings": []
   }
  ],

@@ -6,35 +6,66 @@ has a modified XBAND/XBAND.BIN; its 0KRNL.BIN is the same file.
 ## Build
 
 ```sh
-./build.sh                                                  # build/hook.bin (lobby-saturn-build image)
-/usr/bin/python3 -I mkbomb.py "SRC.cue" OUT                 # OUT/BM8.cue: hook, LOADER, untouched audio tracks
-/usr/bin/python3 -I ../../mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 06005FFC \
-    --save BOMBERSO_01:06002EB0:C                                                    # the switchboard in XBAND.BIN
-$RIG/.venv/bin/python run8.py OUT/BM8.cue SHOTS             # Beetle, no modem: stock offline play
+./build.sh                                                  # build/hook.bin (the switchboard-build image)
+/usr/bin/python3 -I mkbomb.py "SRC.cue" OUT                 # OUT/BM8.cue: HOOK.BIN, BOMBIP.BIN, our loader, a new root
+/usr/bin/python3 -I ../../tools/mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 06005FFC \
+    --save BOMBERSO_01:06002EB0:C --own-boot --keep-retail --loader ../../sb/build/loader.bin   # (mkonline.py SBBOMB)
+BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_mkbomb   # rule 1: the layout, the sites, the home (prove_fail.py)
+/usr/bin/python3 -m unittest test_host                      # hook.c on the host: a movie's lost bundle, the run's pad
 HARNESS=1 ./build.sh && BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_hook          # the hook in Beetle, no switchboard
 ```
 
 `harness.py` runs one console's session in Beetle in process: the stock disc, a HARNESS=1 hook (a RAM mailbox, `_mb`
-in hook.sym, in place of the UART, and 8 bundles held, not 32) put in RAM once 0KRNL.BIN is loaded, and the helper's own relay and feed in place of
-the call; the other seats are scripted bots. Its default program plays from the title to a Wide-stage battle.
+in hook.sym, in place of the UART, and 8 bundles held, not 32) put in RAM once 0KRNL.BIN is loaded, with hook_boot's
+words (bomb_sites.h bomb_boot), and the helper's own relay and feed in place of the call; the other seats are scripted
+bots. Its default program plays from the title to a Wide-stage battle.
 
-mkdisc prints the disc's match id (it follows 0KRNL.BIN's bytes, so every hook build has a new one); a session
-file names it.
+mkdisc prints the disc's match id (it follows AETHER.DSC, BOMBIP.BIN, which names HOOK.BIN's CRC, and 0KRNL.BIN, so
+every hook build has a new one).
 
 ## What the patch does
 
-- `0` (the US disc's NetLink launcher: browser / online front end / PlanetWeb icons, never reaching XBAND.BIN on the rig)
-  becomes the boot files' LOADER.BIN (md5 24302e3f..., the same file as Die Hard H7's `0`), and
-  the IP's first-read address and its own `jmp` literal (IP offset 0xE28) go from 0x06010000 to 0x00280000. With a
-  modem the LOADER boots XBAND/XBAND.BIN, the switchboard; without one it shows the front end's "hit any button" screen.
-- Hook code is appended to `XBAND/H2HLIBUS.BIN` (loaded at 0x06002F00, 8850 bytes) at 0x06005194, and the file
-  moves to the extent of `XBAND/THEME00/XBANDSET.BMP` (36 sectors; a screen the switchboard never shows),
-  since its own 5 sectors end at 0x06005700. The switchboard copies the whole file to 0x06002F00; the code runs to
-  the seeds at 0x06005FF8-0x06005FFF. Its state (`S`, `G`) is at 0x06002300-0x060024D8, in the IP's security code:
-  dead once 0KRNL.BIN runs (Beetle: a pattern written there at the title survived Story and Battle; of
-  0x06002100-0x06002EFF the game writes only 0x06002D80-0x06002D83), below Aether's in-game-reset stub (0x06002800).
-  The session's save is in the IP's zero tail, 0x06002EB0-0x06002EE7 (SAMPLEIP.BIN's code ends at 0x06002EAB).
-- Two 0KRNL.BIN literals (loaded at 0x06006000) point at the hook:
+Rule 1 (user + Rudger, 2026-12-21): no hook, pool word or patch in a retail disc's old network program, library or
+kernel, and none of them runs. Since 2026-12-21 (re-port) no retail file is written or moved, and Hudson's network
+library is never loaded:
+
+- The disc: mkbomb.py leaves every retail file byte for byte at its retail LBA (0KRNL.BIN, XBAND/H2HLIBUS.BIN,
+  FLD_KNL.BIN, the retail front end XBAND/XBAND.BIN, `0`, NETLINK/, ...) and adds a new root after the last file (the
+  retail root's sector stays as it was): `0` is our loader (the IP's first read and its `jmp` literal, IP+0xE28, now
+  0x00280000), the retail root's other records follow in their order (no file id moves: BOMSS stays record 3), then
+  AETHER/SB.BIN (an empty slot mkdisc fills with the switchboard), AETHER.DSC (game BOMSS, IP BOMBIP.BIN, no library,
+  our launcher), BOMBIP.BIN, HOOK.BIN and OLDBOOT/0 (the retail launcher's record, its retail extent: unreferenced).
+  XBMAP.BIN and XBAND/GAMEINFO.BIN stay as they were, unread. mkdisc --own-boot --keep-retail names no library, so
+  the switchboard loads none (the AOF1 block's library extent is 0, 0).
+- Boot: the switchboard loads BOMBIP.BIN to 0x06002000 (SAMPLEIP.BIN's 0xF00 bytes, then hook_boot, `.text2`, at
+  0x06002F00-0x06003548: run once, dead after) and our launcher loads 0KRNL.BIN. The
+  IP's last jump (literal IP+0xEA8) is hook_boot's: it reads HOOK.BIN (patches/common/cdboot.h) to its home, checks
+  its size and CRC-32 against BOMBIP.BIN's bomb_hookfile, zeroes its state, puts bomb_sites.h bomb_boot's 29 words in
+  RAM (each checked against its retail value) and enters the kernel at 0x06006000. A failed read, CRC or site goes to
+  *0x0600026C (Aether's guard, else the BIOS), as the launcher's failed read does.
+- The library: 0KRNL.BIN reaches it only through 26 literal words naming its table slots 0x06002F04-0x06002F78
+  (13 slots; a scan of every 4-aligned word of 0KRNL.BIN in 0x06002F00-0x06005800 finds those 26 and nothing else,
+  and PROGRAM.BIN holds none of the slots). hook_boot points them at the hook's own table (bomb_lib), every slot an
+  `rts; mov #0,r0`: what a local game with no modem gets from the library (disassembled): slot 0x04 (init: library
+  RAM, the NetLink power cycle and UART init, nothing of the game's) and 0x5C (each field: a modem status read,
+  library RAM only) return nothing the game uses; 0x24 (the session type) returns the record's type, 0 (local), so
+  0x060C0AA8 stays 0 and every other slot (0x1C 0x38 0x3C 0x40 0x48 0x68 0x6C 0x70 0x74) sits behind a mode 1/2 test,
+  except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
+  library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
+  is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
+- The home (RAM): HOOK.BIN (.text, .data: 0x12E8 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
+  0x06003800-0x06004CD0, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+  06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
+  none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
+  game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
+  kernel's load or first tick or changed between any two fields): LWRAM 0x002F4056-0x002FB000 and parts of work RAM
+  high 0x060F4000-0x060FA8B8 stayed untouched through a Wide battle and stage 1-1 of Normal Game (two runs), but a hook
+  there failed: at a Normal Game over the game's load writes tile tables over 0x002F7000-0x002F8100 (test_hook's
+  default-save case hung at NOW LOADING; 0x002F7000 read 002112CB...), and a home at 0x060F7000 hung the same case.
+  Canary fills could not be used (a fill at the kernel's load or first tick stops the boot). hook_boot (.text2,
+  0x06002F00-0x06003548) runs before the home is read and is dead after. The session's save stays in the IP's zero
+  tail, 0x06002EB0-0x06002EE7 (SAMPLEIP.BIN's code ends at 0x06002EAB).
+- The kernel's words, all in RAM (bomb_sites.h; online/tools/oldnet.py reads its @table markers for gate 3):
   - 0x06007514, SBL's per-get, called from the vblank-out pad read 0x06007454 (installed as vector 0x41 at
     0x06006486). The hook reads the real pad (this console's), drains the UART into its parser, and reports a
     six-player tap on each port, as SBL reads two taps: 12 records, seats 1-10 pads with no buttons, the rest empty
@@ -44,17 +75,71 @@ file names it.
     byte in the high byte).
 - The wait for a missing bundle happens in the vblank-out pad read, before the field is counted, with every
   interrupt masked: the console's game is frozen, interrupt work included, so a stall costs no game time.
+  That field's read is taken into the run's pad before the wait, so the wait's packet (the run's first, the one the
+  helper keeps) carries it. Until 2026-12-21 it went up without it, and a press read in that field reached the wire
+  with the run after: one run (a field) late. Measured in Beetle (#15 plan C; harness.py `wpress:2:left`, a press read
+  in the field whose pad read then waits): before, 0 of 10 waited runs carried it (it went with the next run each
+  time); after, 10 of 10 (and 3 of 3 in the harness test). A press made and released while the console is frozen
+  is never read: nothing reads the pads in a masked wait.
+- A wait that ends in a later picture lets the vblank-in it held run there. That handler copies the game's scroll to
+  VDP2 every field (0x0609B69A, when 0x060BB8FC says so), and a write to NBG2/3's vertical scroll restarts the layer at
+  the beam's line: a Normal stage's ground jumped down by that many lines for a field. `wait_run` hides the request
+  from that vblank-in and the next vblank-out puts it back (harness.py `hold:N:LINE`: test_hook; Beetle only).
+  - The order is safe: the BIOS's dispatcher sets SR to 0xE0 (0x06000910) before it calls the vblank-out's handler, so a
+    vblank-in that waits is taken there, ahead of the pad read. A wait that starts in the vblank holds the vblank-out
+    first: the request is not made yet, so nothing is copied (Beetle, `shold`). No test of IST bit 0: the emulators clear
+    it as the interrupt is raised, and if a Saturn never clears it the request would never come back.
+  - The request is 0 or 1 in every store 0KRNL.BIN makes; SBL's copy also knows 2 (characters too). If the game asked again
+    meanwhile, the bigger one stands.
+  - What else a late vblank-in does (0x060073F8): the stream and sound servers (0x26006164, 0x26006168), three field counts
+    (0x26006034, set again by the pad read) and SBL's flagged priority, colour ratio and colour offset registers
+    (0x0609B7B4). VDP1's only in frame change modes 1-3 (0x060BB91C; 0 in a battle). None moves a layer; a fade's step can
+    show from the beam's line down.
 - Without a seed at 0x06005FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
   the stock per-get through and plays exactly as the stock disc. It clears the seed when it takes it.
 - If the call drops while it waits (the carrier low on two reads in a row; one low read is taken for a glitch), it
   resets the console (SMPC SYSRES, as on the helper's RESET; lsnet.h LS_DROP_RESETS): on a Satiator, back to the
   menu that launched the disc, so the player is not left in a game nobody else plays.
-- H2HLIBUS.BIN's init (dispatch entry 1, 0x0600343C, which the game's boot calls at 0x06028FCC) power-cycles the
-  NetLink (SMPC NETLINKOFF, NETLINKON: 0x060038C4) and re-initialises the UART at 28800 bps (DLL 4: 0x06004880), and
-  entry 9 re-initialises it again. On a real NetLink either one ends the session's call (the switchboard's call runs
-  at 14400, DLL 8). mkbomb.py points the four literals that reach them (0x06004B1C, 0x06004B58, 0x06004634,
-  0x06004C10) at the hook, which does nothing in a session and calls through otherwise. A network launch stubs
-  entries 1-5; a lockstep launch keeps the library as it is.
+
+## Native rate (port gate)
+
+Fields per game frame (input-task runs, 0x06006144's count), Beetle in process, one console, offline, judged over each
+phase (bomb2/rate.py, 2026-12-21; screenshots checked for every phase):
+
+| Phase | Vanilla Redump disc | Our disc offline (HOOK.BIN and hook_boot's words in, no seed) |
+|---|---|---|
+| boot movie (2,208 fields) | 2.16-2.18 | 2.19 |
+| title, idle (600) | 1.0 | 1.0 |
+| menus to a battle, loads included (5,376) | 1.11 | 1.11 |
+| Battle, Wide stage, P1 + 4 COM (1,200) | 1.0 | 1.0 |
+| menus to Normal Game (482) | 1.32-1.34 | 1.32 |
+| Normal Game stage 1-1 load and intro (900) | 1.60 | 1.60 |
+| Normal Game stage 1-1 play, P1 walking (1,200) | 1.0 | 1.0 |
+
+In a session the game steps at the same 1 field per run in play (harness.py, ten seats, a Wide battle: 600 runs in 600
+fields), and the two-console emulator rig ran at 33-44 runs a second (the rig's own pace, not the game's). Not
+measured: later stages, bosses, the ending, Master Game, credits.
+
+## The re-ported disc on two consoles (2026-12-22)
+
+Match id 3C247F6C, Track 01 1ab071f60d4e82ee3aea7316f9a394b4, from the vanilla Redump image (mkonline.py, switchboard
+9e2f4dcd). Two Beetle consoles with the NetLink modem model and a local matchmaker, each booted from the disc (the Lite
+path), helpers from this tree. Run 1 (session 4BBA6393): lobby, BOMB1 makes a room, BOMB2 joins as P2, START; the
+intro movie, the title, GAME MODE, BATTLE GAME, a Normal stage, one round of 1:00 with 3 COM: both consoles showed the
+same screens throughout and the same 1 WIN MATCH result; A+B+C+START on the guest, then on the host: both back in the
+room, P1 and P2 as before. Run 2 (session 1BF7F5F9): START again, the guest's Start skipped the movie on both, the
+title on both; the host left first, then the guest: both back in the same seats. Bundle digests on both helpers: 24
+points in common, all equal; the host's 48 status lines say desyncs 0. hostile_peer.py and the helper know 3C247F6C;
+5BF4342C and the older ids stay listed. The same rig on the previous build (LWRAM home, 079733BF): two runs, the same
+results (49 digest points equal, desyncs 0).
+
+v0.19, Track 01 15aeedeea866d723dc69910bbb389bfe, switchboard 7eef3852: v0.18 went back to the menu at every start on two
+real Saturns (its first CD read failed). The hook's sources are the same but for cdboot.h; HOOK.BIN's home moved 0x400
+up for the longer hook_boot. Why the first read failed is open: v0.20 is the same with cdfail.h's lines (the drive
+before each stage's first command, every failed try), Track 01 caa0808930ec5927b6ba5ab315e36d7f, switchboard
+b5176c47. On v0.19 the same rig with Aether's guard and stub planted: both start and play, bundles 0-599 equal
+(c3812f2105099071, as v0.18); with the game IP's LBA poked past the disc's end both report the failed read and call the
+guard.
 
 ## One game on every console
 
@@ -67,9 +152,8 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
   the next run's bundle is in, so the input task steps only then and never waits (a console that waited inside a movie
   hung in the draw-end loop at 0x0600B5D2); the skip test reads every seat's buttons since the movie began
   (`G.skipw`), so any seat's Start skips it on every console. After it, every console waits in the stream wait's
-  LS_PAD_SYNC barrier until every seat's movie is over. `hook_movie`, `movie_body` and the title's START latch are
-  `.text2`, which mkbomb.py writes over 0KRNL.BIN's network-mode round sync body (0x060295F4-0x060296B3, reached only
-  when 0x060C0AA8 is 2, which H2HLIBUS's local record never makes).
+  LS_PAD_SYNC barrier until every seat's movie is over. (Before the re-port `hook_movie`, `movie_body` and the title's
+  START latch sat in 0KRNL.BIN's network-mode round sync body; they are in HOOK.BIN now.)
 - The title's CD-DA start polls the drive (0x06051FBC, sleep 2 per poll, up to 1800) and sleeps 150 or 30 ticks by
   what the drive said; the poll is replaced by "not playing" (0x06052058).
 - The game's clocks count input steps: the scheduler counts sleeps down by 0x26006038 deltas, and many timers test
@@ -128,6 +212,32 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
   mid-round is only a new byte in the bundle and the game keeps reading it. A port unplugged at the start stays so
   (the hook latches 0xFE at run 0 only; 0xFE later in a plugged port would read as every button but B), so the
   helper never puts 0xFE in mid-game: a player put out leaves an idle pad there (a bomber that stands still).
+
+### The movies: a lost bundle, and what the rig ran (2026-12-22)
+
+One boot movie (about 6,200 fields, vanilla 2.0-2.2 fields a run), then the title at 1.0; the story, the ending and the
+title's attract use the same player. The session starts at the first pad read, about 300 fields before the movie, so the
+helper's no-show counts to there. The attract stays off in a session.
+
+A movie's run whose bundle had not come was held but never asked for, so a lost bundle held it for the rest of the
+movie: nobody could skip it. hook_getper now asks (lsnet.h ls_ask, clock G.field: every vblank, held ones too), at once
+and every half second. The run's pad is taken once (run_pad), with its first packet: a hold lasts many fields, and a
+press made after the STALL goes up with the next run. LS_LSR_GONE 120: a UART that reads 0xFF is a lost call.
+Not covered: a console whose own call drops in a movie sees it to its end (A+B+C+Start leaves), then resets.
+
+Two Beetle consoles (the retail disc, the HARNESS hook put in RAM as harness.py does, the FIFO model, a 110 ms line, the
+delay fixed at 7), emulator only:
+
+| Run | Movie left at run | Runs | Checks, desyncs |
+|---|---|---|---|
+| the first seat's Start at run 150; a bundle lost on each console (60, 90); one console's CD 150 ms slower | 165, both | 703 | 111, 0 |
+| the second seat's Start at run 100 (then the menus and the world map) | 115, both | 6,002 | 948, 0 |
+| nobody presses; a bundle lost on each (900, 500); the other console's CD 150-250 ms slower | 2,485, both | 3,505 | 564, 0 |
+| the second seat's Start at run 100, then a two-player normal game: the story movie, Stage 1-1, both playing, to a game over | 115, both; the story movie 1,950, both | 4,502 | 560, 0 |
+
+The partner gone in the movie, then A+B+C+Start: the console reset within 30 fields. The UART reading 0xFF at the title:
+reset within 20 fields. In the last run the screens, every 100 runs, are equal: 45 of 45.
+Not run: the ending movie, more than two consoles, a Saturn.
 
 ## Game facts (stock disc)
 

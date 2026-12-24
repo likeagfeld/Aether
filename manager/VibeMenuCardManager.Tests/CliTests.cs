@@ -101,6 +101,58 @@ public class CliTests
         }
     }
 
+    /// <summary>The two modes on the command line (omsat.install's --mode, --restore-other-menu, --official-menu): the
+    /// default is the card's mode, else main; a card without /menu.bin gets the official one when asked (a fake HTTP
+    /// client: never the network), and the output says so.</summary>
+    [Fact]
+    public void Install_takes_the_mode_and_adds_a_missing_menu_bin_when_asked()
+    {
+        var (t, src, target) = Install.InstallCheck.Realize("fresh");
+        using (t)
+        {
+            File.Delete(Path.Combine(target, "menu.bin"));
+            File.WriteAllBytes(src.Iso, Card.MenuImages.Aether("Aether 0.3 new"));
+            Card.MenuImages.Put(target, "autoboot.iso", Card.MenuImages.Kai());
+            byte[] bin = [.. "a stand-in for the official menu.bin"u8, .. new byte[64]];
+            byte[] zip = Install.OfficialMenuTests.Zip(("menu.bin", bin));
+            var web = new Update.FakeHttp(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.ByteArrayContent(zip) });
+            Program.OfficialMenuForTests = (Install.OfficialMenuTests.PinFor(zip, bin), web);
+            try
+            {
+                string[] common = ["install", target, "--iso", src.Iso, "--launcher", src.Launcher, "--data", src.DataDir, "--vrtiles", src.VrTiles, "--allow-fixed"];
+                var (rc, o, e) = Run([.. common, "--mode", "other-menu", "--official-menu"]);
+                Assert.True(rc == 0, e);
+                Assert.Contains("image: /aether/Aether.iso (Aether starts from your other menu)", o);
+                Assert.Contains("menu.bin: added the official Satiator menu", o);
+                Assert.Equal(bin, File.ReadAllBytes(Path.Combine(target, "menu.bin")));
+                Assert.Equal(Card.MenuImages.Kai(), File.ReadAllBytes(Path.Combine(target, "autoboot.iso")));
+                Assert.Single(web.Asked);
+                // the default keeps the card's mode; an existing menu.bin is never fetched over
+                (rc, o, e) = Run([.. common, "--official-menu"]);
+                Assert.True(rc == 0, e);
+                Assert.Contains("image: /aether/Aether.iso", o);
+                Assert.Contains("menu.bin: present, unchanged", o);
+                Assert.Single(web.Asked);
+                // the switch back, the other menu kept as a backup
+                (rc, o, e) = Run([.. common, "--mode", "main"]);
+                Assert.True(rc == 0, e);
+                Assert.Contains("image: /autoboot.iso (Aether is your main menu)", o);
+                Assert.Contains("backed up: autoboot.iso.bak-", o);
+                Assert.False(File.Exists(Path.Combine(target, "aether", "Aether.iso")));
+                Assert.Equal(2, Run([.. common, "--mode", "sideways"]).Rc);
+                // a failed download writes nothing
+                File.Delete(Path.Combine(target, "menu.bin"));
+                Program.OfficialMenuForTests = (Install.OfficialMenuTests.PinFor(zip, bin), new Update.FakeHttp(_ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+                var before = Install.InstallCheck.CardTree(t);
+                (rc, _, e) = Run([.. common, "--official-menu"]);
+                Assert.Equal(1, rc);
+                Assert.Contains("the official Satiator menu could not be downloaded", e);
+                Assert.Empty(Install.InstallCheck.Diff(Install.InstallCheck.CardTree(t), before));
+            }
+            finally { Program.OfficialMenuForTests = null; }
+        }
+    }
+
     /// <summary>install.py's rule (2026-11-30): only a GAMES.DB the card build filled (Compat.Filled) is installed -- a
     /// raw build/db one makes every disc "CWX (auto)" on the console. Nothing on the card changes.</summary>
     [Fact]

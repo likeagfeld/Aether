@@ -51,13 +51,13 @@ jobs:
       - name: Platform-independent files from the release's linux-x64 tar.gz
         run: |
           mkdir -p "$RUNNER_TEMP/rel" && cd "$RUNNER_TEMP/rel"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p "AetherCardManager-$VER-linux-x64.tar.gz" -p SHA256SUMS.txt -p version.json
-          grep "  AetherCardManager-$VER-linux-x64.tar.gz\$" SHA256SUMS.txt | shasum -a 256 -c -
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p "AetherCardManager-linux-x64-$VER.tar.gz" -p SHA256SUMS.txt -p version.json
+          grep "  AetherCardManager-linux-x64-$VER.tar.gz\$" SHA256SUMS.txt | shasum -a 256 -c -
           grep "  version.json\$" SHA256SUMS.txt | shasum -a 256 -c -
           # the release's build identity, for the publish below (Directory.Build.props)
           python3 -c 'import json; v = json.load(open("version.json")); print("AETHER_BUILD=" + v["build"]); print("AETHER_COMMIT=" + v["commit"]); print("AETHER_PRE=" + str(v["prerelease"]).lower())' >> "$GITHUB_ENV"
-          tar -xzf "AetherCardManager-$VER-linux-x64.tar.gz" linux-x64/release linux-x64/covers linux-x64/fonts linux-x64/NOTICE.txt linux-x64/LICENSES
-          rm "AetherCardManager-$VER-linux-x64.tar.gz"
+          tar -xzf "AetherCardManager-linux-x64-$VER.tar.gz" linux-x64/release linux-x64/covers linux-x64/fonts linux-x64/NOTICE.txt linux-x64/LICENSES
+          rm "AetherCardManager-linux-x64-$VER.tar.gz"
           find linux-x64 -type f -exec ls -l {} +
           # the built-in GAMES.DB (Core.csproj embeds build/db/GAMES.DB when present), as package.ps1 does
           mkdir -p "$GITHUB_WORKSPACE/build/db"
@@ -138,7 +138,7 @@ jobs:
 
       - name: Zip with ditto, then check the unzipped copy
         run: |
-          out="$RUNNER_TEMP/AetherCardManager-$VER-$RID.zip"
+          out="$RUNNER_TEMP/AetherCardManager-$RID-$VER.zip"
           (cd "$RUNNER_TEMP/app" && ditto -c -k --keepParent AetherCardManager.app "$out")
           ls -l "$out"
           mkdir "$RUNNER_TEMP/check" && ditto -x -k "$out" "$RUNNER_TEMP/check"
@@ -148,7 +148,7 @@ jobs:
           sed -n 1,5p "$RUNNER_TEMP/notice.txt"
 
       - name: Replace the release asset
-        run: gh release upload "$TAG" "$RUNNER_TEMP/AetherCardManager-$VER-$RID.zip" --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" "$RUNNER_TEMP/AetherCardManager-$RID-$VER.zip" --repo "$GITHUB_REPOSITORY" --clobber
 
   sums:
     needs: app
@@ -161,13 +161,13 @@ jobs:
     steps:
       - name: Patch the two macOS lines of SHA256SUMS.txt from the uploaded zips
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -p "AetherCardManager-$VER-osx-*.zip"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS.txt -p "AetherCardManager-osx-*-$VER.zip"
           python3 - <<'EOF'
           import hashlib, os
           ver = os.environ["VER"]
           lines = open("SHA256SUMS.txt", newline="").read().split("\n")
           for rid in ("osx-arm64", "osx-x64"):
-              name = f"AetherCardManager-{ver}-{rid}.zip"
+              name = f"AetherCardManager-{rid}-{ver}.zip"
               h = hashlib.sha256()
               with open(name, "rb") as f:
                   while b := f.read(1 << 20):

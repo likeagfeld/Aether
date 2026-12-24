@@ -11,7 +11,7 @@ namespace VibeMenuCardManager.Tests.Install;
 
 public static class InstallCheck
 {
-    public static readonly string[] Cases = ["fresh", "replace", "twice"];
+    public static readonly string[] Cases = ["fresh", "replace", "twice", "other_menu", "keep_mode", "to_other_menu", "to_main", "menu_bin"];
 
     public static JsonElement Spec(string c) => JsonDocument.Parse(File.ReadAllText(Repo.P($"manager/golden/install_cases/{c}.json"))).RootElement;
     public static JsonElement Expect(string c) => JsonDocument.Parse(File.ReadAllText(Repo.P($"manager/golden/expect/install_{c}.json"))).RootElement;
@@ -22,11 +22,20 @@ public static class InstallCheck
         var themes = new Dictionary<string, string>();
         if (args.TryGetProperty("themes", out var th))
             foreach (var t in th.EnumerateObject()) themes[t.Name] = Path.Combine(s, "themes", t.Value.GetString()!);
+        bool menuBin = args.TryGetProperty("menu_bin", out var mb) && mb.GetBoolean();
         return new InstallSources(Path.Combine(s, "autoboot.iso"), Path.Combine(s, "LAUNCHER.BIN"), Path.Combine(s, "data"),
             Path.Combine(s, "VRTILES.BIN"),
             args.TryGetProperty("loadbg", out var lb) && lb.GetBoolean() ? Path.Combine(s, "LOADBG.BIN") : null,
-            args.TryGetProperty("music", out var mu) && mu.GetBoolean() ? Path.Combine(s, "BGM.MUS") : null, themes);
+            args.TryGetProperty("music", out var mu) && mu.GetBoolean() ? Path.Combine(s, "BGM.MUS") : null, themes,
+            RestoreOtherMenu: args.TryGetProperty("restore_other_menu", out var ro) && ro.GetBoolean(),
+            MenuBin: menuBin ? Path.Combine(s, "menu.bin") : null,
+            MenuBinSha256: menuBin ? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(s, "menu.bin")))) : null);
     }
+
+    /// <summary>The case's mode ("main" / "other-menu"), else the card's, else Main: both command lines' default.</summary>
+    public static Core.Card.MenuMode Mode(JsonElement args, string target) =>
+        args.TryGetProperty("mode", out var m) ? (m.GetString() == "other-menu" ? Core.Card.MenuMode.OtherMenu : Core.Card.MenuMode.Main)
+                                               : Core.Card.MenuImage.Mode(target) ?? Core.Card.MenuMode.Main;
 
     /// <summary>The manifest of card/ only (the case's src/ tree is the installer's input).</summary>
     public static List<TempCard.Row> CardTree(TempCard t) =>
@@ -70,8 +79,9 @@ public class InstallerTests
         using (t)
         {
             var reports = new List<InstallReport>();
+            var args = InstallCheck.Spec(c).GetProperty("args");
             for (int i = 0; i < InstallCheck.Spec(c).GetProperty("runs").GetInt32(); i++)
-                reports.Add(Installer.Install(target, src, x.GetProperty("stamp").GetString()));
+                reports.Add(Installer.Install(target, src with { Mode = InstallCheck.Mode(args, target) }, x.GetProperty("stamp").GetString()));
             var bad = InstallCheck.Diff(InstallCheck.CardTree(t), InstallCheck.Rows(x));
             Assert.True(bad.Count == 0, string.Join("\n", bad));
             var want = x.GetProperty("reports").EnumerateArray().ToList();
@@ -82,6 +92,9 @@ public class InstallerTests
                 Assert.Equal(want[i].GetProperty("copied").EnumerateArray().Select(b => b.GetString()), reports[i].Copied);
                 Assert.Equal(want[i].GetProperty("menu_bin_present").GetBoolean(), reports[i].MenuBinPresent);
                 Assert.Equal(want[i].GetProperty("old_openmenu_folder_untouched").GetBoolean(), reports[i].OldOpenMenuFolder);
+                Assert.Equal(want[i].GetProperty("image").GetString(), reports[i].Image);
+                Assert.Equal(want[i].GetProperty("restored").GetString(), reports[i].Restored);
+                Assert.Equal(want[i].GetProperty("menu_bin_written").GetBoolean(), reports[i].MenuBinWritten);
             }
         }
     }
@@ -210,7 +223,7 @@ public class InstallerTests
             var before = InstallCheck.CardTree(t);
             int n = 0;
             var inst = new Installer { BeforeCopy = _ => { if (++n == 5) throw new IOException("disk full"); } };
-            Assert.StartsWith("install failed while staging", Assert.Throws<InstallException>(() => inst.Run(target, src, "s")).Message);
+            Assert.StartsWith("could not copy Aether to the card", Assert.Throws<InstallException>(() => inst.Run(target, src, "s")).Message);
             Assert.Empty(InstallCheck.Diff(InstallCheck.CardTree(t), before));
         }
     }
@@ -247,7 +260,7 @@ public class InstallerTests
             var lb = File.ReadAllBytes(src.Launcher);
             lb[0x10] ^= 1;                                                       // the body-size field: the header CRC fails
             File.WriteAllBytes(src.Launcher, lb);
-            Assert.Contains("LAUNCHER.BIN rejected", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
+            Assert.Contains("own Aether files are damaged", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
             File.Delete(Path.Combine(src.DataDir, "ART.PAK"));
             Assert.Contains("missing data file(s): ART.PAK", Assert.Throws<InstallException>(() => Installer.Install(target, src)).Message);
             Assert.Contains("theme", Assert.Throws<InstallException>(() => Installer.Install(target,

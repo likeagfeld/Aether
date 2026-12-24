@@ -74,7 +74,7 @@ public static class PreSaveChecks
             }
         if (CardEditSession.ChangedCheatKeys(load).Count > 0 &&
             load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
-            problems.Add("a restore of CHEATS.PAK and cheat edits are both staged: undo one of them (Ctrl+Z), save, then do the other");
+            problems.Add("a restore of the cheats and cheat edits are both waiting: undo one of them (Ctrl+Z), save, then do the other");
         if (load.PendingThemes.Count > 0)
         {
             string tdir = Path.Combine(root, "aether", "THEMES");

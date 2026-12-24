@@ -12,8 +12,7 @@
 
 #define OM_POP_MAGIC    "OMSATPOP"
 #define OM_POP_VERSION  3u
-#define OM_POP_ISO_NAME "POPUP.BIN"         /* in the menu disc's root directory */
-#define OM_POP_ISO_PATH "/autoboot.iso"     /* the menu's disc image on the card (install.py, the Card Manager) */
+#define OM_POP_ISO_NAME "POPUP.BIN"         /* in the menu disc's root directory (menuimg.h: where the disc is) */
 #define OM_DIAG_MAGIC    "OMSATDIA"
 #define OM_DIAG_ISO_NAME "DIAG.BIN"
 

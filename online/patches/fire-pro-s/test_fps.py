@@ -10,6 +10,7 @@ bytes 0-1, active low), ports two bytes each (type, connectors)."""
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -111,12 +112,12 @@ def case_bundle():
 
 
 def case_leave():
-    """R11's leave through lsnet.h's sender, read by the helper's LsUpParser: LEAD 0x80 exactly when this console's
-    pad holds Start, A, C and B (the game's own A+B+C+Start restart is off in a session: hook.c's patch)."""
+    """A pad with Start, A, C and B goes up without its Start and is no leave by itself (LEAD 0x80 is
+    ls_leave_watch's; the game's own A+B+C+Start restart is off in a session: hook.c's patch)."""
     out = [("lsinit 6", "ok"), ("rx " + h(sb.ls_pad_reset(sb.ls_rate(0, 1))), "ok")]
     pads = [0x0F00, 0x0E00, 0x0700, 0x0B00, 0x0D00, 0x0F08, 0x8F00, 0x0800, 0, 0xFFF8, 0x0F00]
     for run, p in enumerate(pads):
-        out += [("step %04x" % p, packet(run, p, p & 0x0F00 == 0x0F00)), ("next", "ok")]
+        out += [("step %04x" % p, packet(run, p - 0x0800 if p & 0x0F00 == 0x0F00 else p, False)), ("next", "ok")]
     return out
 
 
@@ -143,9 +144,21 @@ SOURCE_RULES = {
                             body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
     "fake_out": lambda s: "*recs = G.recs;\n    *ports = G.ports;" in
                           body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
-    "step_waits_masked": lambda s: "sr = ls_mask_irq();\n    ls_next();\n    ls_unmask_irq(sr);" in
-                                   body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
+    "step_waits_masked": lambda s: re.search(r"sr = ls_mask_irq\(\);\n    ls_next\(\);\n.*\n    LS_SNAP\(\);\n    ls_unmask_irq\(sr\);",
+                                             body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)")),
+    # between the wait and the unmask: a vblank-in due there still finds the frame due, and commits it again
+    "late_vblank_in_commits_nothing": lambda s: re.search(
+        r"    ls_next\(\);\n    \*\(volatile unsigned char \*\)FRAME_DUE = 0;.*\n(?:.*\n)*?    ls_unmask_irq\(sr\);",
+        body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)")),
     "restart_off": lambda s: "W16(ABCS_TST) = 0x0018;" in body(s, "static void arm(void)"),
+    "disp_on_clears_first": lambda s: "    *(volatile unsigned char *)FRAME_DUE = 0;\n"
+                                      "    *(volatile unsigned char *)DISP_ON = 1;\n    BACK_COL(at, colour);" in
+                                      body(s, "void hook_disp_on(unsigned long at, unsigned long colour)"),
+    "parts_apart": lambda s: "#define LS_PARTS_AT " in s and
+                             "return ls_fold(L(RAND));" in body(s, "static unsigned long ls_hash(void)") and
+                             "ls_part_at[3] = { FRAMES, (unsigned long)&G.due, (unsigned long)&G.due_vbl };" in s,
+    "disp_on_hooked": lambda s: all(w in body(s, "static void arm(void)") for w in
+                                    ("L(BACK_LIT) = (unsigned long)hook_disp_on;", "W16(DISP_ON_ST) = 0x0009;")),
     "bup_online": lambda s: "if (S.seats) {\n        L(BUP_DEVICE) = BUP_NONE;\n        return;\n    }" in
                             body(s, "void hook_bup_boot(void)"),
     "seeded": lambda s: all(w in body(s, "static void arm(void)") for w in

@@ -408,7 +408,7 @@ public sealed class LiteWindow : Window
 
     Control UpdateRow(LiteDisc d)
     {
-        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = d.Update?.Text ?? $"Up to date ({d.Game.Version})" };
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = d.Update?.Text ?? $"Up to date" };
         text.Bind(TextBlock.ForegroundProperty, d.Update != null ? "Warn" : "Muted");
         var panel = new StackPanel { Spacing = 4, Children =
         {
@@ -440,7 +440,7 @@ public sealed class LiteWindow : Window
         try
         {
             var saved = await _d.Update(d, found);
-            Say($"Updated to {d.Game.Version}: {saved.Folder}", "Green");
+            Say($"Updated: {saved.Folder}", "Green");
             (row?.Child as StackPanel)?.Children.OfType<Button>().ToList().ForEach(b => b.IsVisible = false);
             return true;
         }

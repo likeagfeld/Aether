@@ -9,6 +9,8 @@
 #define LS_SEATS OS_SEATS
 #define LS_PADW  2
 #define LS_DROP_RESETS
+#define LS_LSR_GONE 120
+#define LS_MOVIE
 #define LS_SENDS_SYNC
 static unsigned char fifo[4096], tx[64];
 static int fifo_head, fifo_tail, ntx;
@@ -31,6 +33,7 @@ static void ls_wr(unsigned char v)
 static int resets;
 static void ls_sysres(void);
 
+#define LS_NO_STUCK
 #include "lsnet.h"
 
 static void ls_sysres(void)

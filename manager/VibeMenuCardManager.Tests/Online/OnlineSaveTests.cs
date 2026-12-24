@@ -41,7 +41,7 @@ public class OnlineSaveTests
         OnlineDiscFixture.Make(Path.Combine(t.Dir, "AetherOnlineGames", "SBBOMB"), "SBBOMB", 0xE5C67C32, "SATURN BOMBERMAN");
         var r = Save(t.Dir);
         Assert.Equal("E5C67C32 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));
-        Assert.Contains("ONLINE.IDX", r.Steps);
+        Assert.Contains("online games list", r.Steps);
         var mine = ListFixture.Parse("""{"version":1,"games":[{"match_id":"E5C67C32","title":"SATURN BOMBERMAN","title_keys":["BOMBERMAN"],"seats":4,"min_players":2,"per_saturn":2,"folder":"SBBOMB"}]}""", "test");
         Save(t.Dir, mine);
         Assert.Equal("E5C67C32 4 2 2 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));
@@ -58,12 +58,12 @@ public class OnlineSaveTests
         using var t = new TempCard();
         BuildCard(t.Dir);
         string dir = Path.Combine(t.Dir, "AetherOnlineGames", "SBWH4P");
-        OnlineDiscFixture.Make(dir, "SBWH4P", 0x5AD43FB7, "WINTER HEAT 4P");   // the pin lists the id, not this md5
+        OnlineDiscFixture.Make(dir, "SBWH4P", 0x7CF192AF, "WINTER HEAT 4P");   // the pin lists the id, not this md5
         string md5 = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(Path.Combine(dir, "SBWH4P SWITCHBOARD (Track 01).bin"))));
-        var old = OnlineManifest.Write(t.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBWH4", "5AD43FB7", md5)))!;
+        var old = OnlineManifest.Write(t.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBWH4", "7CF192AF", md5)))!;
         string man = Path.Combine(t.Dir, "aether", OnlineManifest.Name);
         var r = Save(t.Dir);                                     // the app's own pin does not list this disc: refused
-        Assert.True(r.Steps.Any(s => s.StartsWith(OnlineManifest.Name + " not written", StringComparison.Ordinal)), string.Join(" | ", r.Steps));
+        Assert.DoesNotContain(r.Steps, s => s.Contains("ONLINE.", StringComparison.Ordinal));      // why it wrote none is for the log, not for the player
         Assert.True(File.Exists(man), "Save changes deleted an ONLINE.MAN that still describes the card");
         Assert.Equal(old, File.ReadAllBytes(man));
         // a disc changed since: the old file no longer describes the card, and goes

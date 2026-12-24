@@ -5,13 +5,13 @@
    "disc": "SBBLAST",
    "title": "BLAST CHAMBER",
    "display_name": "Blast Chamber (Aether)",
-   "match_id": "3444CE4A",
+   "match_id": "C77094DA",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Blast Chamber (USA)",
     "product": "T-13003H",
@@ -135,26 +135,26 @@
     ]
    },
    "target": {
-    "track01_md5": "a11eb581ac053dde51cd72f054de3f5e",
+    "track01_md5": "585f8da3968ed60e685d844272a1634a",
     "bps": "patches/SBBLAST.bps",
-    "bps_sha256": "2707e5d7676a98110197ea4d6bd7bccc10698b1c7c5d1ee49ff80a5647f07237"
+    "bps_sha256": "8f9711731d1c0a9c328eb9b4ad80f7dc36d868b2dad2831beee933b8a27092ef"
    },
    "hardware": "untested",
-   "version": "v0.1",
-   "changes": "Initial Release"
+   "version": "v0.2",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBBOMB",
    "title": "SATURN BOMBERMAN",
    "display_name": "Saturn Bomberman (Aether)",
-   "match_id": "20EB4DDD",
+   "match_id": "3C247F6C",
    "seats": 10,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Saturn Bomberman (USA) (1S)",
     "product": "MK-81070",
@@ -313,25 +313,25 @@
     ]
    },
    "target": {
-    "track01_md5": "6c908f887a23256257108b1e5a48ddad",
+    "track01_md5": "caa0808930ec5927b6ba5ab315e36d7f",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "9ea68d49768581d3647e76b9d3e194a00e7fe3bd17c7e7e79aaa4706f22b0dda"
+    "bps_sha256": "564ef25145b3448b87c99fa0f254b25369d268eb1b07895f30d760b37af1cf8f"
    },
    "hardware": "untested",
-   "version": "v0.16",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.20",
+   "changes": "Saturn Bomberman now runs entirely on Aether's own code: the disc's old network files are left untouched and never loaded. A button pressed while waiting for the other players now reaches them on time. Each start tells the helper how the CD drive answered."
   },
   {
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "91E8401E",
+   "match_id": "FAEFA57E",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Burning Rangers (USA)",
     "product": "MK-81803",
@@ -350,25 +350,25 @@
     ]
    },
    "target": {
-    "track01_md5": "24f65e94724e54615046c9907096905f",
+    "track01_md5": "1860502d3b2ef8f141d0f928ae9f06aa",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "4a89bee2388be22f76b91009e2c3d79a7012a71cb6484d7de9f15e95001274c7"
+    "bps_sha256": "a19fd9b8fc973e03376a1f844761a075e9da13fe52e04fbafeabb60eaee06588"
    },
    "hardware": "untested",
-   "version": "v0.5",
-   "changes": "P2 can work a console and a door switch alone. A session no longer plays the intro movie before the title. Fixes a desync in Mission 4's last round. Online play keeps its own save: your Burning Rangers save is never read or changed online."
+   "version": "v0.8",
+   "changes": "Rebuilt on Aether's own boot chain, with v0.5's fixes: P2 can work a console and a door switch alone, no intro movie before the title in a session, the desync in Mission 4's last round, and online play keeps its own save. Each start tells the helper how the CD drive answered."
   },
   {
    "disc": "SBCHO",
    "title": "CHO ANIKI",
    "display_name": "Cho Aniki (Aether)",
-   "match_id": "11659EE9",
+   "match_id": "B859CF10",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
     "product": "T-2503G",
@@ -487,25 +487,25 @@
     ]
    },
    "target": {
-    "track01_md5": "c9e0b442a32467b14a5b0270dae1e171",
+    "track01_md5": "105a148a73fcffb87c7746d3fe8ce740",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "5b542842f1c7f692b95f5c7a86a57be855b1a36154507cbdfcb0d8fc587ee4fc"
+    "bps_sha256": "86a35b61264fdbabd1b388055e97046c4952f7d42e84d574a7ac4c8ec7ba8259"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.8",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBCOTTON",
    "title": "COTTON BOOMERANG",
    "display_name": "Cotton Boomerang (Aether)",
-   "match_id": "1CD04323",
+   "match_id": "69DDBB6B",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Magical Night Dreams - Cotton Boomerang (Japan)",
     "product": "T-9906G",
@@ -524,13 +524,13 @@
     ]
    },
    "target": {
-    "track01_md5": "8fb86e5a390899702be5d664d2003715",
+    "track01_md5": "aea5e332d3add7c0a29f2d23f5c4f425",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "02cef40ae9e9866569e5db6fb14e54b9281a27eb461b4700812bcb3e86f5df56"
+    "bps_sha256": "68b1d5c33abf4c84136a3cf7131ff5fb2f83df6e7a000e4da3f7f220205e0291"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.8",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBDAY",
@@ -728,13 +728,13 @@
    "disc": "SBDDP",
    "title": "DODONPACHI",
    "display_name": "DoDonPachi (Aether)",
-   "match_id": "A278D664",
+   "match_id": "C3526ED5",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "DoDonPachi (Japan)",
     "product": "T-14419G",
@@ -808,13 +808,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6035df998c0f5eb64ec07d2dfbd6f534",
+    "track01_md5": "d25c55e615b440bc5597c64fcf19fe49",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "6efd5f216692ec74bc8cae5d47e31821df150f163afa744a012fcfae58738d36"
+    "bps_sha256": "09677241ea76e2258a73b105101f340731e448295dccc9682368886710d9c895"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.9",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBDEC",
@@ -902,13 +902,13 @@
    "disc": "SBDHL",
    "title": "DIE HARD ARCADE",
    "display_name": "Die Hard Arcade (Aether)",
-   "match_id": "FE60B651",
+   "match_id": "A18DD9A0",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Die Hard Arcade (USA)",
     "product": "MK-81057",
@@ -1132,26 +1132,26 @@
     ]
    },
    "target": {
-    "track01_md5": "c0f64ab179c770ca542786eff5a77306",
+    "track01_md5": "a69129763f3370f16549cbc667b16f38",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "158cdb5762a4fd1566ff3e2da8327af0c7b15a2336b13d64ef0cf634cc81e248"
+    "bps_sha256": "d2a8bcedc6a68c433921f6b8aa60b17fe4051e48e1b577fe6a7368426ee1128e"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.12",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBFPS",
    "title": "FIRE PRO WRESTLING S",
    "display_name": "Fire Pro Wrestling S (Aether)",
-   "match_id": "427EBFAF",
+   "match_id": "80D7C191",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
    "played": "2026-12-14",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
     "product": "T-4308G",
@@ -1170,25 +1170,25 @@
     ]
    },
    "target": {
-    "track01_md5": "391a3c08e4a49b6fd77e79529d034fe0",
+    "track01_md5": "26cd508efec20724915185c51a128a64",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "14d5d1d82960552f449692e8f2de99cd7a4d63384e0fd86a73351aa7e75c0c7b"
+    "bps_sha256": "badf5ee57024fafb6b9f61aa4685fe4d03eb635eaf23ea39939d332638f3f4b7"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.9",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBFV",
    "title": "FIGHTING VIPERS",
    "display_name": "Fighting Vipers (Aether)",
-   "match_id": "0C542E8C",
+   "match_id": "F9E61558",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Fighting Vipers (USA) (6S)",
     "product": "MK-81041",
@@ -1282,25 +1282,25 @@
     ]
    },
    "target": {
-    "track01_md5": "6695b3f7ecc6257e9ed6d4dbb4641421",
+    "track01_md5": "8c40e5738aab3334aa9b9f3108818528",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "cdcc3a300dd4062fc57c76e961cbd047d073fea250b1277a9b703cf941943e5e"
+    "bps_sha256": "eb5a6ae1bfccf2d8be9963fa280e017fcd7d25a96ecdff116aad3548d0de1beb"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.10",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBGAREG",
    "title": "BATTLE GAREGGA",
    "display_name": "Battle Garegga (Aether)",
-   "match_id": "3E7A892F",
+   "match_id": "68829BD4",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Battle Garegga (Japan)",
     "product": "T-10627G",
@@ -1474,25 +1474,25 @@
     ]
    },
    "target": {
-    "track01_md5": "8b3d1f11cbe425b5e77b2117629a2c28",
+    "track01_md5": "ceaf91d7cc5261133c08fd4d667244ec",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "8413cb9ffbf52b418f39d39b71dd9949278aa4cebb0946b7ad16b0d5fa26b472"
+    "bps_sha256": "5ff476c9c9057f087dd4b584fead69cddf7a11ffae911b4ecdb80bb337069178"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain. Each start tells the helper how the CD drive answered."
   },
   {
    "disc": "SBGFORCE",
    "title": "GUARDIAN FORCE",
    "display_name": "Guardian Force (Aether)",
-   "match_id": "0630E1E1",
+   "match_id": "58FBEE40",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Guardian Force (Japan)",
     "product": "T-9905G",
@@ -1511,26 +1511,26 @@
     ]
    },
    "target": {
-    "track01_md5": "4a864eef3d7a066b1382bd03aca0f379",
+    "track01_md5": "61f4cc762eea3a5ec5229349431211b5",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "3009e8c216002ee42687a6d967214b52f891d5e29bac703eff8c235fc55ff1d3"
+    "bps_sha256": "bed320ff2254d49719cd401edfeaa6d7fdb67dfe03425aabec96867f22c248d6"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.9",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBGH",
    "title": "GUARDIAN HEROES",
    "display_name": "Guardian Heroes (Aether)",
-   "match_id": "E7558C56",
+   "match_id": "DADF336C",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Guardian Heroes (USA)",
     "product": "MK-81035",
@@ -1659,26 +1659,26 @@
     ]
    },
    "target": {
-    "track01_md5": "e63914ffc595e8a5a2f34507b96b6656",
+    "track01_md5": "0bdc46e0c22f3c00e3a4262cba7d3dfc",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "ef3c769a87e6100c6c11b5a74da4e03b3144e627d59f31af3cb083396f96a6d5"
+    "bps_sha256": "1e3e1cd1c72ad6bb59721d8ecd0626ec8d23f6ffd6ef3dcec30000caf3859b5c"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.12",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBKER4",
    "title": "KERIOTOSSE",
    "display_name": "Keriotosse (Aether)",
-   "match_id": "C1D6678E",
+   "match_id": "E788512B",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-14",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Keriotosse! (Japan)",
     "product": "T-30306G",
@@ -2067,26 +2067,26 @@
     ]
    },
    "target": {
-    "track01_md5": "e74be6efd2de94b6b076580d27327ae1",
+    "track01_md5": "6af072576bcaf1f925108c36fbf445ca",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "8ff3e316cd95a2a58932efdbad0abd78a3ac082d0ed33f17ba34d3f559074f17"
+    "bps_sha256": "3ac98f0514fedc0548a2ae4c233d5c42f2b45cf1ae55a55101eb4410829774a1"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.12",
+   "changes": "Built on the retail game alone: no file of the game is changed, and the online code is a file of its own."
   },
   {
    "disc": "SBMEGA",
    "title": "FIGHTERS MEGAMIX",
    "display_name": "Fighters Megamix (Aether)",
-   "match_id": "99C1ECA1",
+   "match_id": "7F0954BB",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Fighters Megamix (USA) (RE)",
     "product": "MK-81073",
@@ -2305,25 +2305,25 @@
     ]
    },
    "target": {
-    "track01_md5": "1fbecd8def62703c2c4ed6d8f91ee6ae",
+    "track01_md5": "7d0a2282c12c91904681d59f13824f37",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "127ea95e51a700abeb114247d1eb7b9fcd1bbdf0c02c83281fa3b4462c4c4386"
+    "bps_sha256": "4767d4d7e0688eff249ce1f6d32fab867901067d248555104c05af5ce9ff4e1f"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBOASIS",
    "title": "THE LEGEND OF OASIS",
    "display_name": "The Legend of Oasis (Aether)",
-   "match_id": "E4225CD8",
+   "match_id": "6CF78591",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Legend of Oasis, The (USA)",
     "product": "MK-81302",
@@ -2342,13 +2342,13 @@
     ]
    },
    "target": {
-    "track01_md5": "24144489fa702eb4cb2457eae0747195",
+    "track01_md5": "04567f6aec892244cfb58f73128e3138",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "2104337a108a7e4674d91d6fefbda58ea2a83e8f060b76cff563152188603f6d"
+    "bps_sha256": "cd0b5492bf885f8a3f808ff15a7022dd839c75daf61da5df834c1cf967aa40c2"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.10",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBPB3",
@@ -2449,13 +2449,13 @@
     ]
    },
    "target": {
-    "track01_md5": "7c1aad1c5cc70ce4bef8242810e6772f",
+    "track01_md5": "937b504585ef37e77914aa216247327a",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "11fb0047a2293399b9ea0bfb8881b2bfecbae835d76a2c535f48253c97ac0d56"
+    "bps_sha256": "55571a1ea47e5535010e81c5cbc3187d604876d0d0978111636230ca7659b40f"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBPUYO",
@@ -2486,13 +2486,13 @@
     ]
    },
    "target": {
-    "track01_md5": "0b2c7afe39ec75f2f01a7895887bc1fe",
+    "track01_md5": "1b48664981b7173a0f1d5c53e5822dad",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "5faf0ee7667633252899e3d14b8e83652f8be8831dcb1da6f8cce94249f69af4"
+    "bps_sha256": "f9543f2b0e1011be322d392c906fbb630abb72b7bb2611ed429cc2430ff4cdb6"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBRALJ",
@@ -2610,14 +2610,14 @@
    "disc": "SBRSG",
    "title": "RADIANT SILVERGUN",
    "display_name": "Radiant Silvergun (Aether)",
-   "match_id": "D9B290D9",
+   "match_id": "2F485194",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
    "played": "2026-12-14",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Radiant Silvergun (Japan)",
     "product": "T-32902G",
@@ -2721,25 +2721,25 @@
     ]
    },
    "target": {
-    "track01_md5": "6329f65298b71f3b9e47f218723ec94c",
+    "track01_md5": "a5d8f5b9fb237e4ac3155735e0620748",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "ca1c416fe693510a4f38e0ea7a7f7434ea33e233cc44d170fc568c61a59a81e8"
+    "bps_sha256": "b8566b4959a843a8ee87c0d91195c04c6207d21b188a33a179fd8fed0e58f60f"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.13",
+   "changes": "Rebuilt on Aether's own boot chain. Each start tells the helper how the CD drive answered."
   },
   {
    "disc": "SBSFA",
    "title": "STREET FIGHTER ALPHA",
    "display_name": "Street Fighter Alpha (Aether)",
-   "match_id": "E074E35A",
+   "match_id": "771969F1",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Street Fighter Alpha - Warriors' Dreams (USA)",
     "product": "T-1206H",
@@ -2998,26 +2998,26 @@
     ]
    },
    "target": {
-    "track01_md5": "7c1f37437c97c79ac8c65eb0ea5603f5",
+    "track01_md5": "c34eaab3794577b88dd6a61209c7f913",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "9656cfa556264b74f3651a00a0c05435cac0499b9383e0dcf30c7a5c8bdd6dfe"
+    "bps_sha256": "beae4ae3b64ff98842ce3f013d2db6c993c1e2af69144d8b9344c7ef1b80432a"
    },
    "hardware": "untested",
-   "version": "v0.7",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.8",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBTANK",
    "title": "DEATH TANK ZWEI",
    "display_name": "Death Tank Zwei (Aether)",
-   "match_id": "F3088D4F",
+   "match_id": "0D4305F8",
    "seats": 7,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Duke Nukem 3D (USA) (Death Tank Zwei)",
     "product": "MK-81071",
@@ -3141,25 +3141,25 @@
     ]
    },
    "target": {
-    "track01_md5": "a6a42265abdf1c5154853a3df2e1e72d",
+    "track01_md5": "7bcb8c7f72c0acfa30a1547c81f3ac5a",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "c9e9a745521b5f13b99c58b886108e1adadb9f240f01a9d436ce7d29b084964e"
+    "bps_sha256": "998af539ac58d12bf3ac7b630a798cf272c83c3af8ed15e348a409ec9b950c8f"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.12",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "9CC23CB8",
+   "match_id": "F90BDF8B",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "Three Dirty Dwarves (USA)",
     "product": "T-30401H",
@@ -3213,13 +3213,13 @@
     ]
    },
    "target": {
-    "track01_md5": "dbf35d65411553125d3185bb7c83521b",
+    "track01_md5": "6b2b27ceeeedc6c561f2d56f10cc4ca5",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "2d2aa422550f355822e2ac183f9fdb3d3db0b2fd00e69583a06868a9f371ca7f"
+    "bps_sha256": "65f54fa1a22571bc6aad94b4b5f1a0ea69e1e6a486c2ef0ba33d769ee2b47d5f"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Keeps the call up through the waits around a video."
   },
   {
    "disc": "SBTUSK",
@@ -3250,25 +3250,25 @@
     ]
    },
    "target": {
-    "track01_md5": "14ceb38b43fb7e93083b6f2180c3a6ef",
+    "track01_md5": "379e8df06f1e2ddf26a2e85320bf2784",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "8c875fa130eb66c75078749cb9b58c54c3d184b81def1fe1e81b54029a6780dc"
+    "bps_sha256": "28d5c11d035cdbc880efcea5ef5c9ce623786cfcc271ae9827025d7076c0096b"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBVF2",
    "title": "VIRTUA FIGHTER 2",
    "display_name": "Virtua Fighter 2 (Aether)",
-   "match_id": "6D6A0788",
+   "match_id": "5ADBBDFC",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": false,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Virtua Fighter 2 (USA) (RE)",
     "product": "MK-81014",
@@ -3447,13 +3447,13 @@
     ]
    },
    "target": {
-    "track01_md5": "2728314e6a969e93bd00505c3addddb2",
+    "track01_md5": "00abdbb1293090004274d03f4978627e",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "8ef42b27acbc4f8fa8ff4f58fd48f592e83d30c8ff10b41656a2ba39b0c03287"
+    "bps_sha256": "7f6634d0a10614cf46d8aaa61b45387946ca5bc369f0acf9f934349162cdd94e"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.9",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBVFR",
@@ -3731,25 +3731,25 @@
     ]
    },
    "target": {
-    "track01_md5": "a3fb3b75438b7d7bee9129257c3344aa",
+    "track01_md5": "cc04acdd12164262e623cfdae4f14319",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "f476cfbc5c51e4b8777dc5f70b0bd239d4f98cb03eb240c896cffa4ba778f4c8"
+    "bps_sha256": "eccc71be4c00d32e4676e3e54d894f0251efe636aa9e57ef741c7f139cd8db87"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBWC2",
    "title": "WARCRAFT II",
    "display_name": "WarCraft II (Aether)",
-   "match_id": "0B92CDD7",
+   "match_id": "09B28CF7",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
-   "aether_compat": 1,
+   "lite": true,
+   "aether_compat": 2,
    "source": {
     "release": "WarCraft II - The Dark Saga (USA)",
     "product": "T-5023H",
@@ -3768,26 +3768,26 @@
     ]
    },
    "target": {
-    "track01_md5": "2d513fce539dda01df36be745b6f1196",
+    "track01_md5": "4e4c21b3e488e9fb1c4fa38329190347",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "92d658a79a004894851bfc49bf5f8dd9d11fef3099ed30a130d98623991e1fca"
+    "bps_sha256": "9b338392f234d3e0abe1eb2a974dcd18c13b1536f79f50244a221cbf963b8b18"
    },
    "hardware": "untested",
-   "version": "v0.6",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.10",
+   "changes": "Made from the retail disc alone: the game's own network mode on LikeAGFeld's glue, no classic build, no retail file written. Each start tells the helper how the CD drive answered."
   },
   {
    "disc": "SBWH4",
    "title": "WINTER HEAT",
    "display_name": "Winter Heat (Aether)",
-   "match_id": "5AD43FB7",
+   "match_id": "7CF192AF",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
-   "lite": false,
+   "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
     "release": "Winter Heat (USA)",
     "product": "MK-81129",
@@ -3951,13 +3951,13 @@
     ]
    },
    "target": {
-    "track01_md5": "c6fecb91bbd2845735db718aedd471ed",
+    "track01_md5": "6a3fc33cde21c25399c148cc03396ff6",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "9c6eed9473cc71b4ab9398f1e900e5363debe24cbaeb5772b9d7b45365d3b8a8"
+    "bps_sha256": "6ade52ab2dbc43db10d975a8b290d3fe94d658400cec6d44c4826ec65e7ae073"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.12",
+   "changes": "Rebuilt on Aether's own boot chain."
   },
   {
    "disc": "SBWWS",
@@ -4008,13 +4008,14 @@
     ]
    },
    "target": {
-    "track01_md5": "482a171723fa7eb978c57027e1cf532f",
+    "track01_md5": "7437006df955c8f7e9229e89d5a92b68",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "f4dcf55916eb06551471d6061729e1e57cfdb2f4cdbf4f03bc6c63a6eec57b60"
+    "bps_sha256": "407d823866d790ccf0618ca3b3b6f8c183903f9f3dc1e882a5e300abafe66690"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "A Lite disc launched from Aether shows Aether's screens too."
+   "version": "v0.11",
+   "changes": "Rebuilt on Aether's own boot chain."
   }
- ]
+ ],
+ "min_card_manager": 2
 }

@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -168,7 +169,8 @@ def case_seatmap():
 
 
 def case_leave():
-    """lsnet's leave (LEAD 0x80) from a field that held all four, never from presses in different fields."""
+    """All four in one field go up without Start, presses in different fields never as all four; neither is a leave by
+    itself (LEAD 0x80 is ls_leave_watch's)."""
     rows, out = [sb.ls_row([0, 0], W)], [("init 2", "2"), ("rx " + h(sb.ls_rate(0, 1)), "ok")]
 
     def step(acc, pad, sent, leave):
@@ -179,7 +181,7 @@ def case_leave():
 
     step(0, 0x0800, 0x0800, False)
     step(0x0C00, 0x0300, 0, False)
-    step(0, 0x8F08, 0x8F08, True)
+    step(0, 0x8F08, 0x8708, False)
     return out
 
 
@@ -400,13 +402,87 @@ def hook_src():
     return HOOK_SRC if HOOK_SRC is not None else (HERE / "hook.c").read_text().replace("\r\n", "\n")
 
 
+def run_vbi(src, script):
+    """hook.c's hook_vbi and commit_late on the host, the game's side by stand-ins. Commands: o (offline), f (a frame is
+    finished), r (the game asks for its scroll to be copied), t (a trap's step waited), d N (VDP1's list is drawn: 1),
+    m N (the movie runs: 1), v WAIT PICTURE (a vblank-in; its step, if it takes one, waits; the beam is in a picture when it
+    is done)."""
+    knobs = "\n".join(re.findall(r"^#define (?:STEPPED|IN_PICTURE\(\)|VDP1_EDSR|SCROLL_AT) .*$", src, re.M))
+    late = "static void commit_late(void)" + body(src, "T2 static void commit_late(void)") + "\n}\n" \
+        if "T2 static void commit_late(void)" in src else ""
+    prog = """#include <stdio.h>
+static struct { unsigned char seats, waited; } S;
+static signed char FRAME_FLAG;
+static unsigned char due[2];                    /* SBL's word, its high byte first */
+static int wait, picture, drawn = 1, steps, commits, torn, copies, jumps, vblanks;
+static int movie;
+#define VBL_CB movie
+static unsigned short word(unsigned long a) { return a == 0x25F80004 ? (picture ? 0 : 8) : drawn ? 2 : 0; }
+#define W(a) word(a)
+#define B(a) due[(a) - 0x06086B1CUL]
+static int os_movie(int cb) { return cb; }
+static void movie_step(void) { }
+static void step_commit(void) { steps++; S.waited = (unsigned char)wait; }
+static void VBI_STOCK(void)
+{
+    if (FRAME_FLAG > 0) { commits++; torn += !drawn; FRAME_FLAG = -1; }
+    if (!due[0] && due[1]) { copies++; jumps += picture; due[1] = 0; }
+    vblanks++;
+}
+%s
+%s
+void hook_vbi(void)%s
+}
+int main(void)
+{
+    char c;
+    S.seats = 2;
+    while (scanf(" %%c", &c) == 1) {
+        if (c == 'o') S.seats = 0;
+        else if (c == 't') S.waited = 1;
+        else if (c == 'f') FRAME_FLAG = 1;
+        else if (c == 'r') due[1] = 1;
+        else if (c == 'd') scanf("%%d", &drawn);
+        else if (c == 'm') scanf("%%d", &movie);
+        else if (scanf("%%d %%d", &wait, &picture) == 2) {
+            hook_vbi();
+            printf("%%d %%d %%d %%d %%d %%d\\n", steps, commits, copies, torn, jumps, vblanks);
+        }
+    }
+    return 0;
+}
+""" % (knobs, late, body(src, "void hook_vbi(void)"))
+    tmp = tempfile.mkdtemp(prefix="oasis-vbi-")
+    try:
+        c = os.path.join(tmp, "v.c")
+        Path(c).write_text(prog)
+        subprocess.run(["cc", "-w", "-o", c[:-2], c], check=True, stderr=subprocess.DEVNULL)
+        return subprocess.run([c[:-2]], input=script, stdout=subprocess.PIPE, universal_newlines=True, check=True,
+                              timeout=20).stdout.splitlines()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
+
+    def test_the_home_is_filled_from_the_file(self):
+        """0x06002EF0-0x06002FFF (zero on the retail disc) is the start of the hook's own image, loaded with OASIP.BIN: no
+        hole and no variable there, so nothing relies on what those bytes held. The bss is elsewhere and zeroed."""
+        ld = (HERE / "hook.ld").read_text().replace("\r\n", "\n")
+        home = ld[ld.index("    . = 0x06002EF0;\n"):ld.index("    .text2 ")]
+        self.assertEqual(home, "    . = 0x06002EF0;\n    _hook_start = .;\n    .text : { *(.text.*) *(.text) *(.rodata*) }\n"
+                               "    .data : { *(.data*) }\n    _hook_end = .;\n")
+        self.assertIn("    .bss 0x060023E8 (NOLOAD) : {", ld)
+        self.assertIn("HOOK_BASE, MAILBOX = 0x06002EF0, 0x06003FF8\n", (HERE / "mkoasis.py").read_text().replace("\r\n", "\n"))
 
     def test_config_is_the_host_builds(self):
         def knobs(text):
             return sorted(set(re.findall(r"^#define (LS_\w+)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)) -
-                          {("LS_HOST", ""), ("LS_TX_MASKED", ""), ("LS_MB", "0x26002800"), ("LS_PADLOG", "")} -
+                          {("LS_HOST", ""), ("LS_TX_MASKED", ""), ("LS_MB", "0x26002800"), ("LS_PADLOG", ""),
+                           ("LS_NO_GUARD", ""), ("LS_WAIT_DONE_ATTR", ""),     # the rig's build
+                           # the SMPC side of ls_wait: common/tests/test_lsnet.py's WaitLeave
+                           ("LS_WAIT_LEAVE", '__attribute__((section(".text2")))')} -
                           set(re.findall(r"^#define (LS_SAVE\w*)(?:[ \t]+([^/\n]*?))?\s*(?:/\*.*)?$", text, re.M)))
         host = (HERE / "host_test.c").read_text().replace("\r\n", "\n")
         self.assertEqual(knobs(hook_src()), knobs(host))
@@ -419,8 +495,8 @@ class Source(unittest.TestCase):
         pad = body(src, "void hook_pad(void)")
         self.assertRegex(pad, r"if \(!S\.seats\) \{\s*PAD_STEP\(\);\s*return;\s*\}")
         vbi = body(src, "void hook_vbi(void)")
-        self.assertIn("else if (S.seats && FRAME_FLAG > 0)\n        step_commit();", vbi)
-        self.assertIn("if (S.seats && os_movie(VBL_CB))\n        movie_step();", vbi)
+        self.assertRegex(vbi, r"if \(S\.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED\)\s*step_commit\(\);")
+        self.assertRegex(vbi, r"if \(S\.seats && os_movie\(VBL_CB\)\) \{\s*movie_step\(\);")
         self.assertTrue(vbi.rstrip().endswith("VBI_STOCK();"))
         for f in ("static void go_online_krnl(void)", "static void go_online_low(void)"):
             self.assertIn(f, src)
@@ -440,6 +516,24 @@ class Source(unittest.TestCase):
         vbi = body(hook_src(), "void hook_vbi(void)")
         self.assertRegex(vbi, r"FRAME_FLAG > 0")
 
+    def test_a_wait_into_a_picture_copies_no_scroll_there_and_waits_for_vdp1(self):
+        """run_vbi's answers: steps, frames committed, scrolls copied, frames committed under VDP1's nose, scrolls copied in
+        a picture, the game's vblank count."""
+        got = run_vbi(hook_src(), "f r v 0 0  f r v 1 0  f r v 1 1  v 0 0  d 0 f r v 1 1  v 0 1  d 1 v 0 0  f r v 0 0")
+        self.assertEqual(got, ["1 1 1 0 0 1", "2 2 2 0 0 2",        # no wait; a wait that ends in its own vblank
+                               "3 3 2 0 0 3", "3 3 3 0 0 4",        # into a picture: committed there, the scroll later
+                               "4 3 3 0 0 4", "4 3 3 0 0 4",        # VDP1 still draws: stepped, nothing else ...
+                               "4 4 4 0 0 5", "5 5 5 0 0 6"])       # ... until the next vblank; then as ever
+        got = run_vbi(hook_src(), "f r v 0 1  v 0 0  d 0 f r v 0 1  d 1 v 0 0")
+        self.assertEqual(got, ["1 1 0 0 0 1", "1 1 1 0 0 2",        # a step that did not wait, its packet did: the same
+                               "2 1 1 0 0 2", "2 2 2 0 0 3"])
+        got = run_vbi(hook_src(), "m 1 d 0 f v 0 1  v 0 1  m 0 v 0 0")
+        self.assertEqual([x.split()[5] for x in got], ["1", "2", "3"])      # the movie misses no vblank of its own
+        got = run_vbi(hook_src(), "r d 0 t v 0 1  v 0 0")
+        self.assertEqual(got, ["0 0 0 0 0 1", "0 0 1 0 0 2"])       # held by a trap's step, no frame due: no scroll
+        got = run_vbi(hook_src(), "o f r v 0 1  f r v 0 0")
+        self.assertEqual(got, ["0 1 1 0 1 1", "0 2 2 0 1 2"])       # offline: always the stock handler
+
     def test_spawn_only_in_the_commit_step(self):
         src = hook_src()
         self.assertEqual(src.count("SPAWN();"), 1)
@@ -453,13 +547,15 @@ class Source(unittest.TestCase):
         first waits in LS_PAD_SYNC until every seat's movie is over."""
         src = hook_src()
         mv = body(src, "T2 static void movie_step(void)")
-        self.assertIn("if (!ls_have())\n        return;", mv)
+        self.assertNotIn("ls_have", mv)
+        self.assertLess(mv.index("ls_offer();"), mv.index("if (!ls_ask(VBLANKS))\n        return;"))   # this run's pad
+        self.assertIn("#define VBLANKS    L(0x06096530) ", src)         # the vblank-in's own count: it never waits
         self.assertNotIn("ls_next", mv)
         self.assertIn("if (os_movie_skip(ls_pad_of(i)))\n            MOVIE_SKIP = 1;", mv)
         self.assertLess(body(src, "void hook_vbi(void)").index("movie_step();"),
                         body(src, "void hook_vbi(void)").index("step_commit();"))
         self.assertIn("{\n    unsigned char *t, *st;\n\n    if (G.movie)\n        movie_end();", body(src, "static void step(void)"))
-        end = body(src, "T2 static void movie_end(void)")
+        end = body(src, "static void __attribute__((noinline)) movie_end(void)")
         self.assertIn("S.local = LS_PAD_SYNC;", end)
         self.assertIn("more |= ls_pad_of(i) < LS_PAD_ABSENT;", end)
         self.assertEqual(src.count("MOVIE_SKIP = 1;"), 1)
@@ -472,7 +568,8 @@ class Source(unittest.TestCase):
 
     def test_step_writes_the_records_through_the_game(self):
         step = body(hook_src(), "static void step(void)")
-        at = [step.find(x) for x in ("ls_next();", "os_fill(", "PER_TABLE =", "PAD_STEP();", "S.run++;")]
+        at = [step.find(x) for x in ("ls_next();", "os_fill(", "PER_TABLE =", "PAD_STEP();", "run_done();")]
+        self.assertIn("S.run++;", body(hook_src(), "static void run_done(void)"))
         self.assertTrue(all(a >= 0 for a in at) and at == sorted(at), at)
         self.assertNotIn("sysres", step)
 
@@ -482,8 +579,8 @@ class Source(unittest.TestCase):
         self.assertEqual(pad.count("PAD_STEP();"), 1)    # only the offline branch
 
     def test_igr_ranges_covers_this_hook(self):
-        t = (REPO / "patches" / "common" / "tests" / "test_igr_ranges.py").read_text()
-        self.assertIn('"legend-of-oasis"', t)
+        t = REPO / "patches" / "common" / "tests" / "test_igr_ranges.py"
+        self.assertIn("legend-of-oasis", runpy.run_path(str(t))["GAMES"])
 
 
 def oasis_files(cue):
@@ -740,16 +837,17 @@ class Disc(unittest.TestCase):
 
     def test_oasip_is_the_retail_ip_with_the_hook(self):
         ip = self.file("OASIP.BIN")
-        hook = (HERE / "build" / "hook.bin").read_bytes()
-        self.assertEqual(len(ip), 0x2000)
-        self.assertEqual(ip[0x1000:0x1000 + len(hook)], hook)
-        self.assertFalse(any(ip[0x1000 + len(hook):]))          # the mailbox's 8 bytes stay zero
+        at = self.sym["_hook_start"] - 0x06002000
+        hook = (HERE / "build" / "hook.bin").read_bytes()[:self.sym["_hook_end"] - self.sym["_hook_start"]]
+        self.assertEqual((len(ip), at), (0x2000, 0xEF0))
+        self.assertEqual(ip[at:at + len(hook)], hook)
+        self.assertFalse(any(ip[at + len(hook):]))              # the mailbox's 8 bytes stay zero
         self.assertEqual(struct.unpack(">I", ip[0xEE8:0xEEC])[0], self.sym["_hook_boot"])
         from mkdisc import Track, parse_cue
         src = Path(os.environ["OASIS_CUE"]).resolve()
         rt = Track(src.parent / parse_cue(src)[0])
         retail = b"".join(rt.user(n) for n in range(16))
-        self.assertEqual([o for o in range(0x1000) if ip[o] != retail[o]], [o for o in range(0xEE8, 0xEEC)
+        self.assertEqual([o for o in range(at) if ip[o] != retail[o]], [o for o in range(0xEE8, 0xEEC)
                                                                             if ip[o] != retail[o]])
         sysip = b"".join(self.t.user(n) for n in range(16))
         self.assertEqual(sysip[0x40:0x48], b"JTUBKAEL")
@@ -760,7 +858,10 @@ class Disc(unittest.TestCase):
             k, low = self.file("0TH2.BIN", d), self.file("TH2.LOW", d)
             for lit, name in ((0x06004554, "_hook_vbi"), (0x06004CF4, "_hook_pad"), (0x06004374, "_hook_srand")):
                 self.assertEqual(struct.unpack(">I", k[lit - 0x06004000:lit - 0x06003FFC])[0], self.sym[name])
-            diff = [o for o in range(len(k)) if k[o] != self.retail["0TH2.BIN"][o]]
+            was, two = self.retail["0TH2.BIN"], (HERE / "build" / "text2.bin").read_bytes()
+            self.assertEqual(k[-len(two):], two)                    # the hook's second part, after the retail bytes
+            self.assertFalse(any(k[len(was):-len(two)]))
+            diff = [o for o in range(len(was)) if k[o] != was[o]]
             lits = {lit - 0x06004000 + i for lit in (0x06004554, 0x06004CF4, 0x06004374) for i in range(4)}
             self.assertTrue(diff and set(diff) <= lits, diff)       # three literals, nothing else
             self.assertIn(b"OASIS2ONSYS\0", low)

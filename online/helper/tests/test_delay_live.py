@@ -53,9 +53,11 @@ class EdgeV2(unittest.TestCase):
         v1 = sb.EdgeSeats(2, 0.0)
         self.assertEqual(v1.evaluate(0.5, 0, [self.b(9), self.b(9)], [4, 4]), [])     # v1: still a minute
 
-    def test_asks_are_capped_at_20_and_at_the_lower_median_plus_two(self):
+    def test_a_seat_gets_what_its_own_path_asks_up_to_20_whatever_the_others_ask(self):
         e = self.seats()
-        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(45)], [4, 4]), [(0, 8), (1, 10)])
+        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(15)], [4, 4]), [(0, 8), (1, 15)])
+        e = self.seats()
+        self.assertEqual(e.evaluate(0.5, 0, [self.b(8), self.b(45)], [4, 4]), [(0, 8), (1, 20)])
         e = self.seats(3)
         self.assertEqual(e.evaluate(0.5, 0, [self.b(30), self.b(40), self.b(50)], [4, 4, 4]),
                          [(0, 20), (1, 20), (2, 20)])
@@ -101,11 +103,11 @@ class EdgeRate(unittest.TestCase):
     def measure(self, idle_loading, step_ago):
         import collections
         import types
-        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0,
+        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0, rate=17.0,
                                   rtt_samples=collections.deque([(9.9, 4.2)]), lead_samples=collections.deque([(9.9, 4.2)]),
                                   fifo_samples=collections.deque([(9.9, 4.2)]))
         p = types.SimpleNamespace(rtt_samples=collections.deque([(9.9, 4.2)]))
-        e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6)
+        e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False)
         ed = sb.EdgeDelay()
         me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False,
                                    _edge_peers=lambda: [p])
@@ -333,6 +335,45 @@ class DelayAsTime(unittest.TestCase):
         ls.feed.rate = 60.0
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 14)
+
+
+class SaidRate(unittest.TestCase):
+    """The most a hook says its game steps at (LS_TURN) caps the measured rate and never stands for it."""
+
+    def event(self, rate, said, waits):
+        """40 s of a 60 runs/s menu, then 60 s at `rate`, said as `said` (None: no such hook); waits: one in every
+        second. (the session, when the event began)"""
+        s = Session()
+        f = s.feeds[0]
+        f.use_said, f.said = said is not None, 60.0
+        for g in s.feeds if waits else ():
+            g._rate_in = (lambda g, take: lambda: (setattr(g, "rate_slow", True), take()))(g, g._rate_in)
+        s.play(60, 40)
+        f.said, t0 = said, s.t
+        s.play(rate, 60)
+        return s, t0
+
+    def test_a_game_at_or_under_the_rate_said_gets_the_delay_it_gets_unsaid_and_sooner(self):
+        for waits in (False, True):
+            for rate in (13, 17, 20, 30, 45, 60):
+                plain, t0 = self.event(rate, None, waits)
+                for said in (30.0, 60.0):
+                    if rate > said:
+                        continue
+                    with self.subTest(rate=rate, said=said, waits=waits):
+                        s, t1 = self.event(rate, said, waits)
+                        worst = lambda x, t, a, b: max(row[2] for row in x.since(t + max(a, 0.1), t + b))    # noqa: E731
+                        if said == 60.0:
+                            self.assertEqual([x[2] for x in s.log], [x[2] for x in plain.log])
+                            continue
+                        self.assertLessEqual(worst(s, t1, 0, 3), worst(plain, t0, 0, 3))
+                        self.assertLessEqual(worst(s, t1, 0, 60), 6 if rate == 30 else 5)
+                        self.assertEqual(s.feeds[0].rate, min(said, plain.feeds[0].rate))
+                        self.assertLessEqual(abs(s.log[-1][2] - plain.log[-1][2]), rate == 30)      # one run, 33 ms
+
+    def test_a_raise_in_an_events_first_second_counts_at_the_rate_said(self):
+        s, t0 = self.event(30, 30.0, False)                             # (the second before read 60)
+        self.assertLessEqual(max(x[3] for x in s.since(t0, t0 + 3)), 0.2 + 1e-9)
 
 
 class Fed:

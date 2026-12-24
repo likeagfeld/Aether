@@ -160,6 +160,7 @@ typedef struct {
     const char* const* offline_rows;                  /* the program's own calls while not online (PANEL_EV_OFFLINE) */
     uint8_t     n_offline_rows;
     uint32_t    only_game;                            /* a disc with no menu to go back to (Lite): its game alone */
+    const char* const* footers;                       /* Aether's front: the version line, longest first, NULL-ended; one whole or none */
 } panel_host_t;
 
 /* PANEL_S_LOBBY is the first screen: with rooms, the room list; Players, Games and More open from it. */

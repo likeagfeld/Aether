@@ -45,6 +45,13 @@ extern uint8_t cover_t_vram[];
 #define WR(a, v)    cover_t_wr((a), (v))
 #define DATA        cover_t_data()
 #define VRAM(off)   (cover_t_vram + (off))
+#elif defined CDREAD_HOST                          /* helper/tests/test_cover_read.py: fakecd.c */
+#include "cdread_host.h"
+extern uint32_t host_vram[];
+#define RD(a)       ((a) == HIRQ ? HIRQ_R() : CR_R(((a) - 0x25890018u) / 4u))
+#define WR(a, v)    do { if ((a) == HIRQ) HIRQ_W(v); else CR_W(((a) - 0x25890018u) / 4u, v); } while (0)
+#define DATA        DATA_R()
+#define VRAM(off)   ((uint8_t *)host_vram + (off))
 #else
 #define RD(a)       (*(volatile uint16_t *)(a))
 #define WR(a, v)    (*(volatile uint16_t *)(a) = (v))
@@ -61,7 +68,12 @@ extern uint8_t cover_t_vram[];
 #define EFLS 0x0200
 #define ST_WAIT 0x80
 #define ST_MOVING 0x0139u                           /* status codes 0 BUSY, 3 PLAY, 4 SEEK, 5 SCAN, 8 RETRY as bits */
+#ifndef SETTLE_TURN
+#define SETTLE_TURN() ((void)0)                      /* cdread_host.h: a turn takes time there */
+#endif
 #define SETTLE 256u                                 /* loop turns between CMOK and reading the answer */
+
+cover_said_t cover_said;
 
 static uint32_t (*s_now)(void);                     /* the caller's frame clock */
 static uint32_t s_end;                              /* the frame the step under way gives up at */
@@ -96,7 +108,7 @@ static int cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t clear)
         s_owed = 1;
         WR(CR(0), a); WR(CR(1), b); WR(CR(2), c); WR(CR(3), d);
         if (wait_bits(CMOK)) return -1;
-        for (volatile uint32_t k = SETTLE; k; k--) {}
+        for (volatile uint32_t k = SETTLE; k; k--) SETTLE_TURN();
         take_answer();
         s = (uint16_t)(s_ans[0] >> 8);
         if (s == 0xFF) return -2;
@@ -134,6 +146,23 @@ static int read_sectors(uint32_t lba, uint32_t n, volatile uint32_t* dst)
     return end_transfer() ? -7 : 0;
 }
 
+/* The first read that fails is the one told. */
+static int read_told(uint32_t lba, uint32_t n, volatile uint32_t* dst)
+{
+    int r = read_sectors(lba, n, dst);
+    if (!r) cover_said.reads++;
+    else if (!cover_said.step) cover_said.step = (uint32_t)-r;
+    return r;
+}
+
+/* What the CD block says once the reads are over, long after the last command and before the clean-up. */
+static void say(void)
+{
+    for (volatile uint32_t k = SETTLE; k; k--) SETTLE_TURN();
+    cover_said.hirq = RD(HIRQ);
+    for (uint32_t k = 0; k < 4; k++) cover_said.cr[k] = RD(CR(k));
+}
+
 /* The CD block as the game's launch and a fresh GFS expect it: no transfer open, the drive paused, the selectors reset.
  * The order is igrstub.c's. 0, or the first step that failed. */
 static int quiet(uint32_t frames)
@@ -158,7 +187,9 @@ int cover_clean(uint32_t (*now)(void), uint32_t fps)
 {
     if (!s_left) return 0;
     s_now = now;
-    return s_left = quiet(fps / 4u);
+    s_left = quiet(fps / 4u);
+    cover_said.left = (uint32_t)-s_left;
+    return s_left;
 }
 
 int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), uint32_t fps)
@@ -166,24 +197,29 @@ int cover_load(uint32_t vram, uint16_t* w, uint16_t* ht, uint32_t (*now)(void), 
     uint32_t sec[512], lba = 0, size = 0, rl, rs, found = 0;
     uint8_t h[16];
     const uint8_t* b = (const uint8_t*)sec;
+    uint32_t began = now();
     s_now = now;
-    s_end = now() + COVER_FRAMES(fps);
+    s_end = began + COVER_FRAMES(fps);
+    cover_said.tried = 1;
     s_open = s_owed = 0;
     (void)cmd(0x7500, 0, 0, 0, EFLS);                                   /* abort file */
     (void)cmd(0x0600, 0, 0, 0, 0);                                      /* end transfer */
     WR(HIRQ, (uint16_t)~DRDY);
     (void)cmd_wait(0x48FC, 0, 0, 0, ESEL);                              /* reset every selector */
     (void)cmd_wait(0x6000, 0, 0, 0, ESEL);                              /* 2048-byte sectors both ways */
-    if (!read_sectors(16, 1, sec) && b[1] == 'C' && b[2] == 'D' && b[3] == '0' && b[4] == '0' && b[5] == '1') {
+    if (!read_told(16, 1, sec) && b[1] == 'C' && b[2] == 'D' && b[3] == '0' && b[4] == '0' && b[5] == '1') {
         rl = le32(b + 158);
         rs = le32(b + 166);
         for (uint32_t k = 0; !found && k < (rs + 2047u) / 2048u && k < 8u; k++)
-            found = !read_sectors(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
+            found = !read_told(rl + k, 1, sec) && cover_find(b, 2048, &lba, &size);
     }
-    if (found) found = !read_sectors(lba, COVER_SLOT / 2048u, (volatile uint32_t*)VRAM(vram));
+    if (found) found = !read_told(lba, COVER_SLOT / 2048u, (volatile uint32_t*)VRAM(vram));
+    cover_said.frames = now() - began;
+    if (!found && !cover_said.step) cover_said.step = COVER_STEP_NONE;
+    say();
     s_left = 1;                                                         /* every way out: cleaned, and once more if that failed */
     if (cover_clean(now, fps)) (void)cover_clean(now, fps);
     if (!found) return 0;
     for (int k = 0; k < 16; k++) h[k] = VRAM(vram)[k];
-    return cover_ok(h, w, ht);
+    return (int)(cover_said.drawn = (uint32_t)cover_ok(h, w, ht));
 }

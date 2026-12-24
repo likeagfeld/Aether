@@ -609,6 +609,9 @@ class HostModel:
     def _console_links(self):
         return self.sb.Lockstep._console_links(self)
 
+    def _up_rate(self, rate):
+        return self.sb.Lockstep._up_rate(self, rate)
+
     def _stall_share(self, s, frame):
         return self.sb.Lockstep._stall_share(self, s, frame)
 

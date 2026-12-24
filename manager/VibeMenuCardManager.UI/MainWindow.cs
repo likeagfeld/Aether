@@ -151,7 +151,7 @@ public sealed partial class MainWindow : Window
     public readonly TextBlock DetailCode = new(), DetailSaves = new(), DetailPath = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     /// <summary>Metadata overrides: edited in place, staged into
     /// Load.UserEdits[row.Key] (USEREDIT.INI) on LostFocus, re-applied onto GAMES.DB at Save changes.</summary>
-    public readonly TextBox MetaTitleBox = new() { PlaceholderText = "GAMES.DB title" };
+    public readonly TextBox MetaTitleBox = new() { PlaceholderText = "Database title" };
     public readonly TextBox DetailRegion = new() { PlaceholderText = "e.g. U, JU" }, DetailGenre = new(), DetailYear = new(), MetaPlayersBox = new();
     public readonly ComboBox LoaderBox = new() { MinWidth = 110 };
     /// <summary>The Loader row's own plain hint line (punch-list round, the mockup's own text): "Auto uses JHL for
@@ -188,6 +188,17 @@ public sealed partial class MainWindow : Window
     public readonly ComboBox SortBox = new() { MinWidth = 120, ItemsSource = new[] { "Title", "Region", "Genre", "Discs" }, SelectedIndex = 0 };
     /// <summary>The Views pane's own footer (consolidation round, mockup's "Backed up to PC" note).</summary>
     public readonly TextBlock ViewsFooterText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+    /// <summary>The card panel's mode (Core.Card.MenuImage): how Aether starts on the open card, and the switch.</summary>
+    public readonly TextBlock MenuModeText = new() { FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+    public readonly Button SwitchModeButton = new() { FontSize = 11, Padding = new Thickness(6, 2), Margin = new Thickness(0, 4, 0, 6), IsVisible = false };
+    /// <summary>The gentle note for a /menu.bin that is not the official Satiator menu (Aether as the main menu).</summary>
+    public readonly TextBlock MenuBinNote = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), FontSize = 11,
+                                                    TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(0, 0, 0, 6) };
+    /// <summary>Tests answer "How should Aether start?" without a dialog (InstallChoiceWindow).</summary>
+    public Func<Window, InstallContext, Task<InstallChoice?>>? InstallAsk;
+    /// <summary>Tests: a pin for a fake official menu (the download goes through UpdateHttpForTests, never the network).</summary>
+    public Core.Install.OfficialMenu? OfficialMenuForTests;
+    Core.Install.OfficialMenu OfficialMenuPin => OfficialMenuForTests ?? Core.Install.OfficialMenu.Pinned;
 
     public CardLoad? Load { get; private set; }
     /// <summary>Undo/redo of staged edits: Ctrl+Z/Ctrl+Y, Edit menu, 20+ levels.
@@ -298,6 +309,10 @@ public sealed partial class MainWindow : Window
         _settings = UiSettings.Load();
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
+        Closed += (_, _) => { try { _installing?.Cancel(); } catch (ObjectDisposedException) { } };     // an update's download ends with the window
+        Closed += (_, _) => StartUpdater();                 // and a prepared update is installed once it has really closed
+        if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check: its banner carries the reason too
+        if (checkUpdatesOnStart) Opened += (_, _) => OlderOfferTask = OfferOlderSettings();
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
         // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
         OnlineSweep = checkUpdatesOnStart;
@@ -306,7 +321,7 @@ public sealed partial class MainWindow : Window
         if (checkUpdatesOnStart)
         {
             var kept = Core.Online.AetherFeed.LoadKept(AppDataDir.Get());
-            if (kept.Games.Count > 0) OnlineList = kept.WithSwitchboard();
+            if (kept.Any) OnlineList = kept.WithSwitchboard();
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";
@@ -387,6 +402,7 @@ public sealed partial class MainWindow : Window
                                                             MI("Import covers…", async () => await ImportCovers()),
                                                             MI("Saves on the card…", async () => await ShowSaves()),
                                                             MI("Import saves from Kai / Rings…", async () => await ShowImport()),
+                                                            MI(OlderImportMenuItem, async () => await ImportOlderSettings()),
                                                             new Separator(), MI("Exit", Close) } },
                 _editMenu,
                 new MenuItem { Header = "_View", Items = { MI("Expand all", () => SetAllCollapsed(false)),
@@ -492,16 +508,25 @@ public sealed partial class MainWindow : Window
         RefreshDrives.Click += (_, _) => RefreshDriveList();
         SearchBox.TextChanged += (_, _) => RefreshGameList();
         SaveChangesButton.Click += async (_, _) => await SaveChanges();
+        LobbyBox.IsCheckedChanged += (_, _) => LobbyTicked();
         BatchRenameButton.Click += async (_, _) => await BatchRenameSelected();
 
         DockPanel.SetDock(NotSystemDrive, Dock.Top);
+        // the lobby tick box: a row of its own under the top bar, at the right below Save changes. Inside the bar it
+        // pushed the search box under the buttons and the online chip off a window of the default width (seen in the
+        // packaged run)
+        LobbyBox.HorizontalAlignment = HorizontalAlignment.Right;
+        LobbyBox.Margin = new Thickness(8, 0, 16, 4);
+        DockPanel.SetDock(LobbyBox, Dock.Top);
 
         // The left pane is a short, fixed list of views (consolidation round, "the left side becomes a short list of
         // views: what you want to see, not where files live") -- not a folder browser any more. No explicit Width
         // here: the pane's own Grid ColumnDefinition (treeCol, below) sets it, so the splitter's drag has somewhere
         // to apply it.
         var leftContent = new DockPanel();
-        var viewsFooter = new Border { Padding = new Thickness(10), BorderThickness = new Thickness(0, 1, 0, 0), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = ViewsFooterText };
+        SwitchModeButton.Click += async (_, _) => await SwitchMenuMode();
+        var viewsFooter = new Border { Padding = new Thickness(10), BorderThickness = new Thickness(0, 1, 0, 0), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"),
+                                       Child = new StackPanel { Children = { MenuModeText, SwitchModeButton, MenuBinNote, ViewsFooterText } } };
         DockPanel.SetDock(viewsFooter, Dock.Bottom);
         leftContent.Children.Add(viewsFooter);
         var welcome = BuildOnlineWelcome();
@@ -671,6 +696,7 @@ public sealed partial class MainWindow : Window
         root.Children.Add(menu);
         root.Children.Add(statusBar);
         root.Children.Add(topBar);
+        root.Children.Add(LobbyBox);
         DockPanel.SetDock(UpdateBanner, Dock.Top);
         root.Children.Add(UpdateBanner);
         root.Children.Add(NotSystemDrive);
@@ -1372,7 +1398,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(inner);
         panel.Children.Add(_emptyHint);
 
-        ToolTip.SetTip(MetaTitleBox, "Overrides this game's GAMES.DB title (every entry of it), staged in USEREDIT.INI");
+        ToolTip.SetTip(MetaTitleBox, "Overrides this game's database title (every entry of it)");
         ChangeCoverButton.Click += async (_, _) => await ChooseCover();
         RestoreCoverButton.Click += (_, _) => RestoreCover();
         ChangeFolderArtButton.Click += async (_, _) => await ChangeFolderArt();
@@ -1479,8 +1505,9 @@ public sealed partial class MainWindow : Window
         History.Clear();
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
-        else Status.Text = HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
+        else Status.Text = (Load.PendingRoomUpdate != null ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
         NoteOnlineUpdates();
+        RefreshLobbyUpdates();
         RefreshGameList();
         RefreshViewsList();
         ShowDetails(null);
@@ -1645,10 +1672,10 @@ public sealed partial class MainWindow : Window
 
     public void RefreshPrepareCardState()
     {
+        RefreshMenuModePanel();
         if (Load == null) { PrepareCardButton.IsVisible = false; return; }
         PrepareCardButton.IsVisible = true;
-        string autoboot = Path.Combine(Load.Root, "autoboot.iso");
-        string? installed = File.Exists(autoboot) ? InstalledVersion(autoboot) : null;
+        string? installed = InstalledOnCard();
         string bundled = Credits.Version;
         var folderState = CardFolderMigration.Detect(Load.Root);
         if (folderState is CardFolderState.Old or CardFolderState.Both)
@@ -1658,7 +1685,7 @@ public sealed partial class MainWindow : Window
             PrepareCardButton.Content = $"Update card to {bundled}";
             PrepareCardButton.IsEnabled = folderState == CardFolderState.Old;
             ToolTip.SetTip(PrepareCardButton, folderState == CardFolderState.Old
-                ? "This card was set up before the Aether rename: Update card backs up /vibemenu to this PC, checks the copy, and renames it to /aether"
+                ? "This card was set up with an older version: Update card backs it up to this PC, then updates it"
                 : CardFolderMigration.BothMessage(Load.Root));
             SetPrepareButtonReady(folderState == CardFolderState.Old);
         }
@@ -1746,11 +1773,57 @@ public sealed partial class MainWindow : Window
     /// <summary>Installs the bundled Aether release and builds the card's data from its own games, bundled art and
     /// the card's own BOX.TGA covers (RunBuild/CardPipeline.Run, unchanged: backs up the old /autoboot.iso only, never
     /// touches menu.bin, confirms through CardWriteGuard, shows progress).</summary>
-    public async Task PrepareCard()
+    public async Task PrepareCard(MenuMode? preset = null)
     {
         string? release = FindBundledOrAssembledRelease();
-        if (release == null) { Status.Text = "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."; return; }
+        if (release == null) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are missing: download the Card Manager again.", "No bundled Aether release was found (a dev build needs build/db, build/release and menu/ to assemble one)."); return; }
         ReleasePath.Text = release;
+        // how Aether starts: asked on a card without Aether and by the card panel's switch (the other mode first); an
+        // update keeps the card's mode. The official menu.bin is offered whenever the card has none, an update too.
+        string root = CardPath.Text?.Trim() ?? "";
+        InstallChoice? choice = null;
+        string? menuBin = null;
+        if (root != "" && Directory.Exists(root))
+        {
+            var now = MenuImage.Mode(root);
+            var kind = OfficialMenuPin.Kind(root);
+            bool askMode = preset != null || now == null;
+            if (askMode || kind == Core.Install.MenuBinKind.Missing)
+            {
+                choice = await (InstallAsk ?? InstallChoiceWindow.Ask)(this, new InstallContext(now, preset ?? now ?? MenuMode.Main,
+                                                                                                MenuImage.RestorableBackup(root), kind, askMode));
+                if (choice == null) { Status.Text = "Cancelled: nothing was written."; return; }
+                if (!askMode) choice = new InstallChoice(now!.Value, false, choice.GetOfficialMenu);   // only the menu.bin answer
+            }
+            else choice = new InstallChoice(now!.Value, false, false);
+            if (choice.GetOfficialMenu && kind == Core.Install.MenuBinKind.Missing)
+            {
+                Status.Text = "Downloading the official Satiator menu...";
+                try
+                {
+                    using var http = UpdateHttp();
+                    byte[] bin = await OfficialMenuPin.FetchAsync(http);
+                    menuBin = Path.Combine(Path.GetTempPath(), "aether-menu-" + Guid.NewGuid().ToString("N") + ".bin");
+                    await File.WriteAllBytesAsync(menuBin, bin);
+                }
+                catch (Exception e) when (e is Core.Install.OfficialMenuException or IOException or UnauthorizedAccessException)
+                {
+                    Status.Text = $"The official Satiator menu could not be downloaded ({e.Message}): nothing was written. " +
+                                  "Try again, or untick it to install without it.";
+                    return;
+                }
+            }
+        }
+        try { await PrepareCardWith(choice, menuBin); }
+        finally
+        {
+            if (menuBin != null)
+                try { File.Delete(menuBin); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    async Task PrepareCardWith(InstallChoice? choice, string? menuBin)
+    {
         // an in-place upgrade of a card that already has Aether: a PC backup of everything the user made first
         // (Core.Backup.CardBackup), and no write at all when that backup cannot be taken
         // (a card from before the Aether rename: the move's own backup of the whole /vibemenu is taken instead, in RunBuild)
@@ -1778,7 +1851,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
         }
-        await RunBuild();
+        await RunBuild(choice, menuBin);
         RefreshPrepareCardState();
     }
 
@@ -1817,10 +1890,70 @@ public sealed partial class MainWindow : Window
             ? $"A newer build of Aether {r.Version} is available" + (r.Prerelease || r.Build?.Prerelease == true ? " (pre-release)" : "")
             : $"Aether Card Manager {r.Version} is available (you have {running.Version})";
 
+    static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
+    static string UpdateFinishedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FinishedName);
+    string? _updateFailure;
+    /// <summary>Tests: the folder the crash logs are looked for in (else the app-data folder).</summary>
+    public string? CrashDirForTests;
+
+    /// <summary>The last update did not install (the updater's failure file): the banner says why, once. Else an
+    /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
+    public void ShowUpdateFailure()
+    {
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
+        _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
+        // an update the updater finished after it was cut off, or a file of the player's it kept under another name
+        if (Core.Update.AppUpdate.TakeFinished(UpdateFinishedPath()) is string finished) _updateFailure = _updateFailure == null ? finished : _updateFailure + " " + finished;
+        // the app ended on an error last time: where its crash log is, said once (Core/About/CrashLog)
+        if (Core.About.CrashLog.TakeNotice(CrashDirForTests ?? AppDataDir.Get()) is string crashed) _updateFailure = _updateFailure == null ? crashed : _updateFailure + " " + crashed;
+        // still cut off (the one try at the start did not get it done): said at every start until it is
+        if (Core.Update.AppUpdate.CutOff(appDir))
+            _updateFailure = (_updateFailure == null ? "" : _updateFailure + " ") +
+                $"An update was cut off and is not finished. Close every other program that uses {appDir}, " +
+                $"then update again, or start \"{Core.Update.AppUpdate.FinishName(OperatingSystem.IsWindows())}\" in that folder.";
+        if (_updateFailure == null) { OldFolderNoticeTask = ShowOldFolderNotice(); return; }
+        var page = new Button { Content = "Download page" };
+        var close = new Button { Content = "Close" };
+        page.Click += (_, _) => AboutWindow.OpenUrl(Core.Update.AppUpdate.ReleasesPage);
+        close.Click += (_, _) => { _updateFailure = null; UpdateBanner.IsVisible = false; };
+        ShowBanner(new TextBlock { Text = _updateFailure, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, page, close);
+    }
+
+    /// <summary>A &lt;folder&gt;.old an earlier version's update left beside the app's folder (it may hold the player's
+    /// own files): where it is and what is in it, said once for each state of it.</summary>
+    static string? OldFolderNotice(string appDir)
+    {
+        if (!Directory.Exists(appDir + ".old") || Core.Update.AppUpdate.OldFolderNotice(appDir) is not string notice) return null;
+        string told = Path.Combine(AppDataDir.Get(), "old-folder-told.txt");
+        try
+        {
+            if (File.Exists(told) && File.ReadAllText(told) == notice) return null;
+            File.WriteAllText(told, notice);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return notice;
+    }
+
+    /// <summary>Tests: the look at the old folder that ShowUpdateFailure started.</summary>
+    public Task OldFolderNoticeTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The old folder is read off the window's thread (it can hold thousands of files); its notice goes into
+    /// the banner, beside the offer of a newer version when that is already showing.</summary>
+    async Task ShowOldFolderNotice()
+    {
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
+        if (await Task.Run(() => OldFolderNotice(appDir)) is not string notice || _updateFailure != null) return;
+        _updateFailure = notice;
+        if (AvailableUpdate != null && UpdateBanner.IsVisible) { ShowUpdateBanner(AvailableUpdate); return; }
+        var close = new Button { Content = "Close" };
+        close.Click += (_, _) => { _updateFailure = null; UpdateBanner.IsVisible = false; };
+        ShowBanner(new TextBlock { Text = notice, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, close);
+    }
+
     void ShowUpdateBanner(Core.Update.ReleaseInfo r)
     {
-        string notes = r.Notes.Trim();
-        if (notes.Length > 400) notes = notes[..400].TrimEnd() + "…";
+        string notes = _updateFailure ?? r.Notes.Trim();
+        if (_updateFailure == null && notes.Length > 400) notes = notes[..400].TrimEnd() + "…";
         var install = new Button { Content = "Download & install", FontWeight = FontWeight.Bold, Classes = { "primary" } };
         var page = new Button { Content = "Release notes" };
         var later = new Button { Content = "Later" };
@@ -1830,9 +1963,15 @@ public sealed partial class MainWindow : Window
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children =
         {
             new TextBlock { Text = UpdateHeadline(r, RunningBuild), FontWeight = FontWeight.Bold },
-            new TextBlock { Text = notes, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = 54, IsVisible = notes != "" },
+            new TextBlock { Text = notes, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxHeight = _updateFailure == null ? 54 : double.PositiveInfinity, IsVisible = notes != "" },
         } };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { install, page, later } };
+        ShowBanner(text, install, page, later);
+    }
+
+    void ShowBanner(Control text, params Control[] choices)
+    {
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.AddRange(choices);
         DockPanel.SetDock(buttons, Dock.Right);
         UpdateBanner.Classes.Add("pane");
         UpdateBanner.Margin = new Thickness(14, 0, 14, 8);
@@ -1842,14 +1981,26 @@ public sealed partial class MainWindow : Window
         UpdateBanner.IsVisible = true;
     }
 
-    /// <summary>Download & install: this platform's package, verified (size and SHA256SUMS.txt), unpacked beside the
-    /// app, then an updater script swaps it in once this window has closed and starts the new version (the old one
-    /// kept as &lt;folder&gt;.old; a failed swap puts it back). macOS, a non-packaged build, or a release without this
-    /// platform's package: the release page opens instead.</summary>
+    /// <summary>Download & install: this platform's package, downloaded to a file (progress in the status line; a
+    /// stalled or dropped connection goes on from where it stopped), verified (size and SHA256SUMS.txt) and unpacked
+    /// into the updater's own folder inside the app's; then an updater script replaces the Card Manager's own files
+    /// once this window has closed and starts the new version (a failed install puts the old files back, starts the
+    /// old version again and says why: ShowUpdateFailure). Nothing else in the folder is touched. Whatever goes wrong
+    /// is said in the status line and written to the update log, and the app stays open. macOS, a non-packaged build,
+    /// or a release without this platform's package: the release page opens instead.</summary>
     public async Task InstallUpdate(Core.Update.ReleaseInfo r)
     {
+        if (_installing != null) return;                    // a second click: one download writes the file
+        if (_updater != null)
+        {
+            // prepared already, and the window did not close then (unsaved changes, the online helper, a card write):
+            // nothing is downloaded or prepared twice, and the one updater starts when the window does close
+            Status.Text = $"Version {r.Version} is ready: it is installed when the Card Manager closes.";
+            Close();
+            return;
+        }
         string rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
-        string appDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, '/');
+        string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
         bool packaged = Directory.Exists(Path.Combine(appDir, "release")) && File.Exists(Path.Combine(appDir, "NOTICE.txt"));
         if (Core.Update.AppUpdate.AssetFor(r, rid) is not { } asset || !packaged || OperatingSystem.IsMacOS())
         {
@@ -1857,28 +2008,119 @@ public sealed partial class MainWindow : Window
             Status.Text = "The release page is open: download and install the new version from there.";
             return;
         }
+        string log = UpdateLogPath();
+        using var cancel = _installing = new CancellationTokenSource();
         try
         {
-            Status.Text = $"Downloading {asset.Name}...";
-            string tmp = Path.Combine(Path.GetTempPath(), "vmcm-update-" + r.Version);
-            using var http = UpdateHttp();
-            string pkg = await Core.Update.AppUpdate.DownloadVerifiedAsync(http, r, asset, tmp);
-            string staged = await Task.Run(() => Core.Update.AppUpdate.Stage(pkg, appDir));
             bool win = OperatingSystem.IsWindows();
-            string exe = Environment.ProcessPath ?? Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager");
-            string script = Path.Combine(tmp, win ? "update.ps1" : "update.sh");
-            File.WriteAllText(script, Core.Update.AppUpdate.Script(win, Environment.ProcessId, appDir, staged, exe));
-            Process.Start(win ? new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script]) { UseShellExecute = false, CreateNoWindow = true }
-                              : new ProcessStartInfo("/bin/sh", [script]) { UseShellExecute = false });
+            if (Core.Update.AppUpdate.CutOff(appDir))
+            {
+                // an earlier update was cut off: its own updater finishes it (or puts the old version back) first
+                Core.Update.AppUpdate.Log(log, $"an update was cut off in {appDir}: its updater is run again when the window closes");
+                // (the script can be what the power cut damaged: then it is written again; the package it would delete is not known any more)
+                if (!Core.Update.AppUpdate.ScriptWhole(appDir))
+                    Core.Update.AppUpdate.WriteScript(Path.Combine(appDir, Core.Update.AppUpdate.WorkName, Core.Update.AppUpdate.ScriptName(win)),
+                        Core.Update.AppUpdate.Script(win, appDir, Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager"), log, UpdateFailedPath(), UpdateFinishedPath(), ""), win);
+                _updater = Core.Update.AppUpdate.StartInfo(win, appDir, Environment.ProcessId, resume: true);
+                Status.Text = "An earlier update was cut off: it is finished when the Card Manager closes, and the Card Manager starts again.";
+                Close();
+                return;
+            }
+            Core.Update.AppUpdate.Log(log, $"update to {r.Tag}: {asset.Name} ({asset.Size} B) into {appDir}");
+            Core.Update.AppUpdate.Installed(appDir);        // no list of this copy's own files: refused before the download
+            if (Core.Update.AppUpdate.Blocked(appDir) is string busy) throw new Core.Update.UpdateException(busy);     // nor after it
+            // (tests: beside their own app folder, so one test's finished download is not another's)
+            string tmp = Path.Combine(AppDirForTests != null ? AppDirForTests + "-download" : Path.GetTempPath(), "vmcm-update-" + r.Version);
+            long there = new[] { asset.Name, asset.Name + ".part" }.Select(n => new FileInfo(Path.Combine(tmp, n))).Where(f => f.Exists).Select(f => f.Length).FirstOrDefault();
+            Core.Update.AppUpdate.CheckSpace(appDir, tmp, asset.Size, there, UpdateFreeSpaceForTests);
+            Status.Text = $"Downloading {asset.Name}...";
+            using var http = UpdateHttp();
+            http.Timeout = Timeout.InfiniteTimeSpan;        // DownloadVerifiedAsync limits silence, never the whole download
+            var progress = new Progress<(long Done, long Total)>(at => Status.Text = UpdateProgress(asset.Name, at.Done, at.Total));
+            string pkg = await Core.Update.AppUpdate.DownloadVerifiedAsync(http, r, asset, tmp, cancel.Token, progress, UpdateDownloadForTests,
+                                                                           text => Core.Update.AppUpdate.Log(log, text));
+            Status.Text = $"Unpacking {asset.Name}...";
+            // the program the updater starts again; the package stays until the update is in (a failed one uses it again)
+            string exe = AppDirForTests == null && Environment.ProcessPath is string me ? me : Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager");
+            await Task.Run(() =>
+            {
+                string staged = Core.Update.AppUpdate.Stage(pkg, appDir);
+                // the script before the plan: the updater does nothing without the plan's last file
+                Core.Update.AppUpdate.WriteScript(Path.Combine(Path.GetDirectoryName(staged)!, Core.Update.AppUpdate.ScriptName(win)),
+                    Core.Update.AppUpdate.Script(win, appDir, exe, log, UpdateFailedPath(), UpdateFinishedPath(), pkg), win);
+                Core.Update.AppUpdate.Plan(appDir, staged);
+            }, cancel.Token);
+            _updater = Core.Update.AppUpdate.StartInfo(win, appDir, Environment.ProcessId);
+            _planAgain = true;
+            Core.Update.AppUpdate.Log(log, "prepared: the updater starts when the window has closed");
             Status.Text = $"Installing {r.Version}: the Card Manager restarts when this window closes.";
             Close();
         }
-        catch (Exception e) when (e is Core.Update.UpdateException or IOException or UnauthorizedAccessException or InvalidDataException
-                                      or System.ComponentModel.Win32Exception)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            Status.Text = $"The update was not installed: {e.Message}";
+            Core.Update.AppUpdate.Log(log, "stopped: the window closed");
+        }
+        catch (Exception e)
+        {
+            // every failure, of whatever kind: said here and logged. One that escaped would end the app (the button's handler)
+            Core.Update.AppUpdate.Unstage(appDir);
+            Core.Update.AppUpdate.Log(log, "not installed: " + (e is Core.Update.UpdateException ? e.Message : e.ToString()));
+            Status.Text = $"The update was not installed: {e.Message.TrimEnd('.')}. Details: {log}";
+        }
+        finally { _installing = null; }
+    }
+
+    CancellationTokenSource? _installing;
+
+    /// <summary>A prepared update's updater, started by StartUpdater.</summary>
+    System.Diagnostics.ProcessStartInfo? _updater;
+    /// <summary>The updater installs a staged version (not: finishes a cut-off update, whose plan stands).</summary>
+    bool _planAgain;
+    /// <summary>One updater a run of the app, whatever the windows do.</summary>
+    static int s_updaterStarted;
+
+    /// <summary>The window has closed (no Closing handler can cancel any more): the prepared update's updater is
+    /// started, once. It waits for this process to exit. Were it started before, a cancelled close would leave it
+    /// waiting, and a second click a second one beside it. A start that fails is logged and left for the next start
+    /// of the app to say (the failure file).</summary>
+    void StartUpdater()
+    {
+        if (_updater is not { } start) return;
+        _updater = null;
+        string log = UpdateLogPath(), appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
+        try
+        {
+            // The plan is made again now: the window may have stayed open for hours after a cancelled close, and a
+            // file the player changed since (their own music copied over BGM.MUS) must be in it to be kept.
+            if (_planAgain) Core.Update.AppUpdate.Plan(appDir, Path.Combine(appDir, Core.Update.AppUpdate.WorkName, "new"));
+            if (StartUpdaterForTests != null) StartUpdaterForTests(start);
+            else if (Interlocked.Exchange(ref s_updaterStarted, 1) == 0) Process.Start(start)?.Dispose();
+            Core.Update.AppUpdate.Log(log, "the updater is started: " + string.Join(' ', start.ArgumentList));
+        }
+        catch (Exception e)
+        {
+            Core.Update.AppUpdate.Log(log, "the updater could not be started: " + e);
+            Core.Update.AppUpdate.Unstage(appDir);
+            string why = e is Core.Update.UpdateException ? e.Message.TrimEnd('.') : $"the updater could not be started ({e.Message.TrimEnd('.')})";
+            try { File.WriteAllText(UpdateFailedPath(), $"{appDir}\n{why}\n\n{log}\n"); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         }
     }
+    /// <summary>Tests: the folder the update installs into (else the app's own).</summary>
+    public string? AppDirForTests;
+    /// <summary>Tests: takes the updater's start in place of starting it.</summary>
+    public Action<ProcessStartInfo>? StartUpdaterForTests;
+    /// <summary>Tests: a volume's free bytes by its root (else the volume's own).</summary>
+    public Func<string, long?>? UpdateFreeSpaceForTests;
+    /// <summary>Tests: the download's patience (else AppUpdate.DownloadOptions.Default).</summary>
+    public Core.Update.AppUpdate.DownloadOptions? UpdateDownloadForTests;
+
+    /// <summary>The update's log: the download, the unpacking and the updater script's steps.</summary>
+    public static string UpdateLogPath() => Path.Combine(AppDataDir.Get(), "update.log");
+
+    public static string UpdateProgress(string name, long done, long total) =>
+        FormattableString.Invariant(total > 0 ? $"Downloading {name}: {done / 1048576.0:N0} of {total / 1048576.0:N0} MB ({100 * done / total}%)"
+                                              : (FormattableString)$"Downloading {name}: {done / 1048576.0:N0} MB");
 
     /// <summary>Tests: answers the folder dialog (the title in, the chosen path or null out) instead of showing it.</summary>
     public Func<string, Task<string?>>? PickFolderForTests;
@@ -2477,8 +2719,33 @@ public sealed partial class MainWindow : Window
         return AetherBuild.Bundled(iso);
     }
 
+    /// <summary>The Aether version of the open card's own image (MenuImage.Active: /aether/Aether.iso, else /autoboot.iso).</summary>
     string? InstalledOnCard() =>
-        Load is { Root: not "" } l && File.Exists(Path.Combine(l.Root, "autoboot.iso")) ? InstalledVersion(Path.Combine(l.Root, "autoboot.iso")) : null;
+        Load is { Root: not "" } l && MenuImage.Active(l.Root) is string a ? InstalledVersion(Path.Combine(l.Root, a.Replace('/', Path.DirectorySeparatorChar))) : null;
+
+    /// <summary>The card panel: how Aether starts on the open card, the switch to the other mode, and the note for a
+    /// /menu.bin that is not the official one (only when Aether is the main menu: the Satiator's menu starts it).</summary>
+    void RefreshMenuModePanel()
+    {
+        var mode = Load is { Root: not "" } l ? MenuImage.Mode(l.Root) : null;
+        MenuModeText.IsVisible = SwitchModeButton.IsVisible = mode != null;
+        MenuModeText.Text = mode == MenuMode.OtherMenu ? "Aether starts from your other menu" : mode == MenuMode.Main ? "Aether is your main menu" : "";
+        SwitchModeButton.Content = mode == MenuMode.OtherMenu ? "Make Aether the main menu…" : "Launch from another menu instead…";
+        ToolTip.SetTip(SwitchModeButton, mode == MenuMode.OtherMenu
+            ? "Aether starts at power-on; your other menu is kept as a backup"
+            : "Your other menu starts at power-on, and you start Aether from it");
+        SwitchModeButton.IsEnabled = !IsBusy;
+        MenuBinNote.Text = InstallChoiceWindow.UnofficialMenuNote;
+        MenuBinNote.IsVisible = mode == MenuMode.Main && OfficialMenuPin.Kind(Load!.Root) == Core.Install.MenuBinKind.Other;
+    }
+
+    /// <summary>The card panel's switch: Prepare with the other mode selected first (the same question, transaction
+    /// and confirmation as any install).</summary>
+    public async Task SwitchMenuMode()
+    {
+        if (Load is not { Root: not "" } l || MenuImage.Mode(l.Root) is not MenuMode now) return;
+        await PrepareCard(now == MenuMode.Main ? MenuMode.OtherMenu : MenuMode.Main);
+    }
 
     void ShowDetails(GameRow? row)
     {
@@ -2676,7 +2943,7 @@ public sealed partial class MainWindow : Window
         ShowFolderDetails(path);
         RefreshGameList();
         UpdateStatusCounts();
-        Status.Text = $"Staged: folder art for /{path} (written as FOLDER.PNG on Save changes).";
+        Status.Text = $"Staged: folder art for /{path} (written on Save changes).";
     }
 
     void RemoveFolderArt()
@@ -2695,7 +2962,7 @@ public sealed partial class MainWindow : Window
 
     string SavesSummary(GameRow row)
     {
-        if (row.GameIdIni == "" || Load == null) return "none (header unreadable)";
+        if (row.GameIdIni == "" || Load == null) return "none (the disc could not be read)";
         string? dir = Core.Saves.GameId.Dir(row.GameIdIni);
         if (dir == null) return "none";
         string folder = Path.Combine(Load.Root, "aether", "SAVES", dir);
@@ -3016,7 +3283,7 @@ public sealed partial class MainWindow : Window
         var got = await Core.Online.AetherFeed.LoadAsync(http, dir);
         if (got.Origin != "fetched") return false;
         OnlineList = got.WithSwitchboard();
-        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); }      // the sidebar's badge too
+        if (Load is { Problem: null }) { NoteOnlineUpdates(); RefreshViewsList(); RefreshLobbyUpdates(); }      // the sidebar's badge too
         return true;
     }
 
@@ -3066,8 +3333,8 @@ public sealed partial class MainWindow : Window
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
         if (Target(out string root) is not CardTarget target) return;
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
-        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{Core.Online.OnlineNames.For(f.Game)}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append(OnlineIndex.SdPath).Append(OnlineManifest.SdPath).Append(OnlineManifest.CacheSdPath).ToList();
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
+        var writes = found.Select(f => $"/{OnlineIndex.Folder}/{Core.Online.OnlineNames.For(f.Game)}/ ({f.Game.Title}, from your {Path.GetFileName(f.Source)})").Append("the card's list of online games").ToList();
         string? refused = await CardWriteGuard.Check(this, target, "Make Aether Online discs", writes, Ask);
         if (refused != null) { Status.Text = refused; foreach (var f in found) report?.Invoke(f, "Not made (cancelled)", false); return; }
         Busy(true);
@@ -3097,12 +3364,12 @@ public sealed partial class MainWindow : Window
             if (done.Count > 0)
             {
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
-                try { await Task.Run(() => OnlineManifest.Write(root, identity)); }      // the lab's manifest of the discs
+                try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }      // the lab's manifest of the discs
                 catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
-                { failed.Add($"{OnlineManifest.Name}: {e.Message}"); }
+                { global::VibeMenuCardManager.Core.About.AppLog.Write($"Make online discs: {OnlineManifest.Name}: {e.Message}"); }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add($"{OnlineIndex.Name}: {e.Message}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException) { failed.Add(global::VibeMenuCardManager.Core.About.AppLog.Say($"the menu's online games list: {e.Message}", $"{OnlineIndex.Name}: {e.Message}")); }
         finally { Busy(false); }
         if (done.Count > 0) OpenCard(root);
         Status.Text = (done.Count > 0 ? $"Made {string.Join(", ", done)} in /{OnlineIndex.Folder}." : "No disc was made.") +
@@ -3205,7 +3472,7 @@ public sealed partial class MainWindow : Window
         Load.SettingsEdit = result;
         UpdateStatusCounts();
         RefreshUndoRedoMenu();
-        Status.Text = "Staged: the menu's settings (written into SETTINGS.INI on Save changes).";
+        Status.Text = "Staged: the menu's settings (written on Save changes).";
     }
 
     async Task<Core.Formats.MenuSettings?> DefaultSettingsDialog(MainWindow owner, Core.Formats.MenuSettings start)
@@ -3218,7 +3485,7 @@ public sealed partial class MainWindow : Window
                 .Where(n => n.Length is > 0 and <= 31 && n[0] != '.' && !themes.Contains(n, StringComparer.OrdinalIgnoreCase))
                 .Order(StringComparer.OrdinalIgnoreCase));
         themes.AddRange(Load.PendingThemes.Select(t => t.Name).Where(n => !themes.Contains(n, StringComparer.OrdinalIgnoreCase)));   // staged, not saved yet
-        var w = new SettingsWindow(start, themes, Load.Db.Genres);
+        var w = new SettingsWindow(start, themes, Load.Db.Genres, MenuImage.Mode(Load.Root) == MenuMode.OtherMenu);
         await w.ShowDialog(owner);
         return w.Result;
     }
@@ -3249,7 +3516,7 @@ public sealed partial class MainWindow : Window
         if (SelectedGame is not GameRow row || Load == null || row.Key == "") return;
         if (Load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
         {
-            Status.Text = "A restore of CHEATS.PAK is staged: save it (or undo it) before editing cheats.";
+            Status.Text = "A restore of the card's cheats is staged: save it (or undo it) before editing cheats.";
             return;
         }
         var start = CardEditSession.CheatsOf(Load, row.Key);
@@ -3260,13 +3527,13 @@ public sealed partial class MainWindow : Window
         RefreshGameList();
         ShowDetails(SelectedGame);
         RefreshUndoRedoMenu();
-        Status.Text = $"Staged: cheats of {row.DisplayTitle(DbByKey(), Load.UserEdits)} ({result.OnCount} on), written into CHEATS.PAK on Save changes.";
+        Status.Text = $"Staged: cheats of {row.DisplayTitle(DbByKey(), Load.UserEdits)} ({result.OnCount} on), written on Save changes.";
     }
 
     async Task<CheatRecord?> DefaultCheatsDialog(MainWindow owner, GameRow row, CheatRecord start)
     {
         var w = new CheatsWindow(row.DisplayTitle(DbByKey(), Load!.UserEdits), row.Key, start, Load.CheatRecords == null,
-                                 Load.CheatError != null ? $"this card's CHEATS.PAK does not read ({Load.CheatError})" : null);
+                                 Load.CheatError != null ? $"this card's cheats could not be read ({Load.CheatError})" : null);
         await w.ShowDialog(owner);
         return w.Result;
     }
@@ -3296,10 +3563,10 @@ public sealed partial class MainWindow : Window
         if (Target(out string root) is not CardTarget target) return new(null, "IMPORT NOT STARTED", Status.Text);
         if (Load == null || !string.Equals(Path.GetFullPath(root), Path.GetFullPath(Load.Root), StringComparison.OrdinalIgnoreCase))
             return new(null, "IMPORT NOT STARTED", "The card path changed since the saves were scanned: reopen the card first.");
-        if (target.Volume.Identity is not string identity) return new(null, "IMPORT NOT STARTED", $"{root}: its volume could not be resolved, nothing was written.");
+        if (target.Volume.Identity is not string identity) return new(null, "IMPORT NOT STARTED", $"{root}: this drive could not be identified, nothing was written.");
         string? refused = await CardWriteGuard.Check(this, target, "Import saves",
-            [$"copy the saves of {(picked == null ? "every game" : $"{picked.Count} game(s)")} from /SAVES/BRAM and /satiator-saves into /aether/SAVES " +
-             "(add-only: nothing on the card is written over or deleted; the originals are not touched), and /aether/SAVES/IMPORT.TXT",
+            [$"copy the saves of {(picked == null ? "every game" : $"{picked.Count} game(s)")} from the card's Kai and Rings folders into Aether " +
+             "(nothing on the card is written over or deleted; the originals are not touched), and a report of the import",
              "a PC backup of your saves and settings is taken first"], Ask);
         if (refused != null) return new(null, "IMPORT NOT STARTED", refused);
         Busy(true);
@@ -3464,14 +3731,14 @@ public sealed partial class MainWindow : Window
         if (SelectedGame is not GameRow row || Load == null) return;
         string? chosen = await (MatchGameDialogPrompt ?? DefaultMatchGameDialog)(this, row);
         if (chosen == null) return;
-        if (!Load.Db.Records.Any(r => r.Key == chosen)) { Status.Text = $"{chosen} is not in this card's GAMES.DB; nothing was staged."; return; }
+        if (!Load.Db.Records.Any(r => r.Key == chosen)) { Status.Text = $"{chosen} is not in this card's database; nothing was staged."; return; }
         Stage();
         row.MatchOverride = chosen;
         InvalidateCover(row);
         ShowDetails(row);
         RefreshGameList();
         UpdateStatusCounts();
-        Status.Text = $"Staged: match {row.FileName} to {chosen} (used for GAMES.DB/LIBRARY.IDX/ART.PAK on Save changes).";
+        Status.Text = $"Staged: match {row.FileName} to {chosen} (applied on Save changes).";
     }
 
     async Task<string?> DefaultMatchGameDialog(Window owner, GameRow row)
@@ -3539,7 +3806,7 @@ public sealed partial class MainWindow : Window
         if (row.Key == "")
         {
             string key = Core.Card.UserRecords.Add(Load, row, got);
-            Status.Text = $"Staged: \"{got.Title.Trim()}\" added to the database as {key} (written to GAMES.DB at Save changes).";
+            Status.Text = $"Staged: \"{got.Title.Trim()}\" added to the database (written at Save changes).";
         }
         else
         {
@@ -3555,7 +3822,7 @@ public sealed partial class MainWindow : Window
                 New = cur.New,
             };
             if (e.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = e;
-            Status.Text = $"Staged: the database entry for {row.Key} (written to GAMES.DB at Save changes).";
+            Status.Text = $"Staged: the database entry for {row.FileName} (written at Save changes).";
         }
         InvalidateCover(row);
         RefreshGameList();
@@ -3605,8 +3872,8 @@ public sealed partial class MainWindow : Window
             Children =
             {
                 new TextBlock { Text = adding ? "Add this game to the database" : "Edit this game's database entry", FontSize = 17, FontWeight = FontWeight.Bold },
-                new TextBlock { Text = (adding ? $"{row.FileName} ({(row.Code != "" ? row.Code : "no product code")}) is not in GAMES.DB. " : "")
-                                       + "The menu shows this after Save changes; it is kept in USEREDIT.INI, so a newer GAMES.DB or a rescan keeps it.",
+                new TextBlock { Text = (adding ? $"{row.FileName} ({(row.Code != "" ? row.Code : "no product code")}) is not in the database. " : "")
+                                       + "The menu shows this after Save changes; a database update or a rescan keeps it.",
                                 [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), TextWrapping = Avalonia.Media.TextWrapping.Wrap },
                 form, problem,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { cancel, ok } },
@@ -3686,7 +3953,7 @@ public sealed partial class MainWindow : Window
                 }
         }
         else if (row.Key == "")
-            grid.Children.Add(new TextBlock { Text = "Match this game to a GAMES.DB entry first to see its cover pack options.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
+            grid.Children.Add(new TextBlock { Text = "Match this game to a database entry first to see its cover pack options.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
         else
             grid.Children.Add(new TextBlock { Text = "Cover pack not installed.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, Width = 420, Margin = new Thickness(8) });
 
@@ -3843,7 +4110,7 @@ public sealed partial class MainWindow : Window
     }
 
     static readonly (string Label, RenameSource Source)[] RenameSources =
-    [("GAMES.DB title", RenameSource.DbTitle), ("Disc header name", RenameSource.DiscHeader),
+    [("Database title", RenameSource.DbTitle), ("Name on the disc", RenameSource.DiscHeader),
      ("Folder name", RenameSource.FolderName), ("File name", RenameSource.FileName)];
 
     async Task<(RenameSource Source, bool TitleCase)?> DefaultBatchRenameDialog(Window owner, IReadOnlyList<GameRow> rows)
@@ -3944,8 +4211,10 @@ public sealed partial class MainWindow : Window
             if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
             unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
                        + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
-                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0);
+                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
+                       + (Load.PendingRoomUpdate != null ? 1 : 0) + (CardEditSession.LobbyToUpdate(Load) > 0 ? 1 : 0);
         }
+        ShowLobbyBox();
         CountsText.Text = $"{games} games · {covers} covers";
         UnsavedText.Text = unsaved > 0 ? $"{unsaved} unsaved change{(unsaved == 1 ? "" : "s")} · Ctrl+Z to undo" : "No unsaved changes";
         SaveChangesButton.Content = unsaved > 0
@@ -3996,7 +4265,7 @@ public sealed partial class MainWindow : Window
         if (Target(out string root) is not CardTarget target) return;
         if (target.Refusal != null) { Status.Text = target.Refusal; return; }
         if (target.NeedsFixedOverride) { Status.Text = $"{target.Root} is on a fixed (non-removable) disk; tick \"This is not my system drive\" and try again."; return; }
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
 
         // Pre-save checks: free space against the whole change set (a preview
         // rebuild gives the real GAMES.DB/LIBRARY.IDX/ART.PAK sizes), and every target file or folder actually
@@ -4023,6 +4292,8 @@ public sealed partial class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
+        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0) await CardReadsDone();
+
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))
         {
@@ -4047,14 +4318,15 @@ public sealed partial class MainWindow : Window
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList); }, CancellationToken.None);
-            string saved = $"Saved: {string.Join("; ", report.Steps)}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
+            NoteLobbyRun(root, report.Lobby);
+            string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
         }
         catch (OperationCanceledException)
         {
-            Status.Text = "Cancelled: every staged edit was undone, nothing was written to the rebuilt files.";
+            Status.Text = "Cancelled: every staged edit was undone.";
         }
         catch (ApplyStoppedException e)
         {
@@ -4134,7 +4406,7 @@ public sealed partial class MainWindow : Window
         {
             _overrideFor = target.Volume.Id;
             NotSystemDrive.IsChecked = false;
-            NotSystemDrive.Content = $"This is not my system drive: {target.DriveRoot} ({target.Volume.Id})";
+            NotSystemDrive.Content = global::VibeMenuCardManager.Core.About.AppLog.Say($"This is not my system drive: {target.DriveRoot}", $"This is not my system drive: {target.DriveRoot} ({target.Volume.Id})");
             NotSystemDrive.IsVisible = true;
         }
         return target;
@@ -4154,7 +4426,7 @@ public sealed partial class MainWindow : Window
             _ = ConfirmCloseWithUnsavedChanges();
             return;
         }
-        if (OnlineBar.Controller is { Running: true } && !_helperCloseDecided)
+        if (OnlineBar.Controller is { Running: true, Deps.StartsAtLogin: false } && !_helperCloseDecided)
         {
             e.Cancel = true;
             _ = ConfirmCloseWithHelperRunning();
@@ -4254,8 +4526,9 @@ public sealed partial class MainWindow : Window
         IsBusy = busy;
         if (!busy && _closeWhenDone) Dispatcher.UIThread.Post(Close);
         BuildCard.IsEnabled = !busy;
-        if (busy) PrepareCardButton.IsEnabled = false; else RefreshPrepareCardState();
+        if (busy) PrepareCardButton.IsEnabled = SwitchModeButton.IsEnabled = false; else RefreshPrepareCardState();
         SaveChangesButton.IsEnabled = !busy && Load != null && CardEditSession.HasChanges(Load);
+        LobbyBox.IsEnabled = !busy;
     }
 
     static string? Opt(TextBox t) => string.IsNullOrWhiteSpace(t.Text) ? null : t.Text.Trim();
@@ -4274,21 +4547,28 @@ public sealed partial class MainWindow : Window
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
-    public async Task RunBuild()
+    /// <param name="choice">how Aether starts (null: the card's own mode, no menu.bin offer: the legacy Build card).</param>
+    /// <param name="menuBin">the verified official menu.bin, written only when the card has none.</param>
+    public async Task RunBuild(InstallChoice? choice = null, string? menuBin = null)
     {
         if (Target(out string root) is not CardTarget target) return;
+        if (choice != null) target = target with { MenuOnCard = CardTarget.MenuText(root, choice.Mode) };
         if (target.Refusal != null) { Status.Text = target.Refusal; return; }
         string? release = Opt(ReleasePath);
         if (release == null || !Directory.Exists(release)) { Status.Text = "Choose the Aether release folder first."; return; }
         var missing = CardPipeline.CheckRelease(release, compat: true);
-        if (missing.Count > 0) { Status.Text = $"The release folder is missing {string.Join(", ", missing)}: nothing was written."; return; }
+        if (missing.Count > 0) { Status.Text = global::VibeMenuCardManager.Core.About.AppLog.Say("The Card Manager's Aether files are incomplete: nothing was written. Download the Card Manager again.", $"The release folder is missing {string.Join(", ", missing)}: nothing was written."); return; }
         if (CardFolderMigration.Detect(root) == CardFolderState.Both) { Status.Text = CardFolderMigration.BothMessage(root); return; }
-        string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root), Ask);
+        string? refused = await CardWriteGuard.Check(this, target, "Build an Aether card", CardFolderMigration.BuildWrites(root, choice?.Mode, choice?.RestoreOtherMenu ?? false,
+                                                                                                 menuBin != null && !File.Exists(Path.Combine(root, "menu.bin"))), Ask);
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
+        using var music = await MenuMusicStep(root);   // MainWindow.Music.cs: the menu music onto this PC first, when it is wanted
         Status.Text = "Building...";
-        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList);
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; Busy(false); return; }
+        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList,
+                                    Mode: choice?.Mode, RestoreOtherMenu: choice?.RestoreOtherMenu ?? false, MenuBin: menuBin,
+                                    MenuBinSha256: OfficialMenuPin.BinSha256);
+        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; Busy(false); return; }
         // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
         // in place are never stopped part-way (ShowWork disables it there)
         _cts = new CancellationTokenSource();
@@ -4299,10 +4579,12 @@ public sealed partial class MainWindow : Window
         {
             var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, p, BuildDate(DateTime.Now), identity, meter: meter, cancel: token, freeSpace: FreeSpaceFor); });
             var s = r.Build.Report["scan"]!;
-            string built = (r.Folder is { Moved: true } mf ? $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). " : "") +
-                          $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, " +
-                          $"{r.Build.Report["jp"]!["rendered"]} JP titles." +
+            string built = (r.Folder is { Moved: true } mf ? global::VibeMenuCardManager.Core.About.AppLog.Say($"Updated the card's Aether folder (backed up to {mf.BackupDir}). ", $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). ") : "") +
+                          global::VibeMenuCardManager.Core.About.AppLog.Say($"Built and installed: {s["denominator"]}.",
+                              $"Built and installed: {s["denominator"]}, {s["matched"]} matched, {r.Build.Report["art_entries"]} art entries, {r.Build.Report["jp"]!["rendered"]} JP titles.") +
                           (r.Install.Backups.Count > 0 ? " Backed up: " + string.Join(", ", r.Install.Backups) + "." : "") +
+                          (r.Install.Restored is string back ? $" Your other menu is back at power-on (from {back})." : "") +
+                          (r.Install.MenuBinWritten ? " Added the official Satiator menu (menu.bin)." : "") +
                           (r.Install.Warnings.Count > 0 ? " Warnings: " + string.Join("; ", r.Install.Warnings) : "") +
                           (CardBuilder.JpWarning(r.Build) is string jw ? " WARNING: " + jw : "");
             OpenCard(root);

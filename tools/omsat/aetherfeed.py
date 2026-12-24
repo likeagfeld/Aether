@@ -3,7 +3,7 @@
 The Card Manager reads the same feed (manager/.../Online/AetherFeed.cs). Format 1:
     {"format": 1, "games": [{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, lite, played?,
      aether_compat, source {release, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware, notes?}]}
-A game is offered when aether_ready is true, aether_compat is AETHER_COMPAT, and the switchboard's games.json (online/games.json)
+A game is offered when aether_ready is true, aether_compat is AETHER_COMPAT..FEED_COMPAT (and the feed's min_card_manager is not past it), and the switchboard's games.json (online/games.json)
 does not call its disc a relay disc (Aether's rooms play lockstep; the switchboard's flag decides the rest).
 
 Where it is read: in a checkout, the repository's own online/aether/games.json; elsewhere (the release files), the
@@ -29,6 +29,13 @@ BASE = URL.rsplit("/", 1)[0] + "/"
 LOCAL = ROOT / "online" / "aether" / "games.json"
 FORMAT = 1
 AETHER_COMPAT = 1          # sbhelper.py / aether_service.py AETHER_COMPAT (the Card Manager's AetherFeed.AetherCompat)
+FEED_COMPAT = 2            # the newest disc layout read (mkaether.py FEED_COMPAT, the Card Manager's AetherFeed.FeedCompat)
+
+
+def compatible(g: dict) -> bool:
+    """An entry's disc layout is one these tools read: 1 (the old boot chain's) to FEED_COMPAT (our own)."""
+    c = g.get("aether_compat")
+    return isinstance(c, int) and AETHER_COMPAT <= c <= FEED_COMPAT
 GAMES = ROOT / "online" / "games.json"      # the switchboard's games list
 
 _BRANCH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
@@ -103,10 +110,35 @@ def offered(doc: dict | None, method_of: dict[str, str] | None = None) -> list[d
     """The games Aether offers: ready, at our compat, never a relay disc."""
     method_of = methods() if method_of is None else method_of
     out = []
+    need = (doc or {}).get("min_card_manager", AETHER_COMPAT)
+    if not isinstance(need, int) or need > FEED_COMPAT:
+        return out                                          # a feed for a newer Card Manager
     for g in (doc or {}).get("games", []):
-        if not isinstance(g, dict) or g.get("aether_ready") is not True or g.get("aether_compat") != AETHER_COMPAT:
+        if not isinstance(g, dict) or g.get("aether_ready") is not True or not compatible(g):
             continue
         if method_of.get(g.get("disc"), "lockstep") != "lockstep":
             continue
         out.append(g)
     return out
+
+
+_HEX8, _MD5 = re.compile(r"[0-9A-F]{8}"), re.compile(r"[0-9A-Fa-f]{32}")
+
+
+def _rows_read(rows) -> bool:
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        return False
+    for r in rows:
+        if not all(isinstance(r.get(k), str) and _HEX8.fullmatch(r[k]) and int(r[k], 16) for k in ("id", "data", "build")):
+            return False
+        if not isinstance(r.get("game"), str) or not 0 < len(r["game"]) <= 12 or r.get("state") not in ("newest", "fine", "retired"):
+            return False
+        if "body" in r and not (isinstance(r["body"], str) and _MD5.fullmatch(r["body"])):
+            return False
+    return [r["state"] for r in rows].count("newest") == 1 and len({(r["data"], r["build"]) for r in rows}) == len(rows)
+
+
+def rooms(doc: dict | None) -> dict[str, list[dict]]:
+    """match id -> its discs' rows ("rooms", written by online/tools/mkrooms.py), for each offered game that has them.
+    Rows that do not read count as none (the Card Manager's AetherFeed.ReadRooms)."""
+    return {g["match_id"].upper(): g["rooms"] for g in offered(doc) if isinstance(g.get("match_id"), str) and _rows_read(g.get("rooms"))}

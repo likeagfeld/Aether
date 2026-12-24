@@ -485,6 +485,320 @@ class Split(Lobby):
         self.assertEqual(split, [], "\n".join(split))
 
 
+class Alone(Lobby):
+    """Helpers that arrived together took their own entries in the same moment: each alone, they look again after
+    ALONE_S, ALONE_TRIES times, then after MERGE_S as ever. A lobby that is up, and who joins it, see none of it."""
+
+    def heal_after(self, secs):
+        """Every heal look of this test comes this long after its wait: two that waited together collide."""
+        self.addCleanup(setattr, sb, "HEAL_S", sb.HEAL_S)
+        sb.HEAL_S = (secs, secs)
+
+    def waits_to_looks(self, l, since=0.0):
+        """Seconds from each of l's waits to the match that followed it."""
+        out, wait = [], None
+        for q in self.requests(l):
+            if q["action"] == "wait" and q["t"] >= since:
+                wait = q["t"]
+            elif q["action"] == "match" and wait is not None:
+                out.append(q["t"] - wait)
+                wait = None
+        return out
+
+    def assert_gaps(self, gaps, *ranges):
+        self.assertGreaterEqual(len(gaps), len(ranges), gaps)
+        for g, (lo, hi) in zip(gaps, ranges):
+            self.assertTrue(lo <= g <= hi, "%.2f is not in %.1f-%.1f: %s" % (g, lo, hi, gaps))
+
+    HEAL = (sb.HEAL_S[0], sb.HEAL_S[1] + sb.POLL_S + 2 * sb.MM_GAP_S)       # a status on its POLL_S step comes first
+    AGAIN = (sb.ALONE_S[0], sb.ALONE_S[1] + 1.0)                            # none does here
+
+    @staticmethod
+    def merge(k):
+        return sb.MERGE_S[0] * 2 ** k - 2, sb.MERGE_S[1] * 2 ** k + sb.POLL_S + 2 * sb.MM_GAP_S
+
+    def test_two_that_looked_at_once_link_without_the_ladder(self):
+        self.heal_after(8.0)
+        took = []
+        for seed in range(10):
+            self.tearDown()
+            Lobby.setUp(self)
+            random.seed(seed)
+            a, b = self.make("A", stagger=0, hid=1), self.make("B", stagger=0, hid=2)
+            t0 = self.clock.t
+            took.append(self.until(lambda: self.meshed([a, b]), 200, "linked") - t0)
+            self.assert_paced(a)
+            self.assert_paced(b)
+        self.assertGreater(min(took), 20)                           # the first heal looks did collide
+        self.assertGreaterEqual(sum(t < 40 for t in took), 8, took)
+
+    def test_alone_it_looks_again_three_times_then_as_ever(self):
+        a = self.make("A")
+        a.touch_counts = False
+        self.advance(15 * 60)
+        self.assert_gaps(self.waits_to_looks(a), self.HEAL, *[self.AGAIN] * 3, self.merge(0), self.merge(1),
+                         self.merge(2), (sb.REWAIT_S[0], sb.REWAIT_S[1] + sb.POLL_S + 2))
+        self.assert_paced(a)
+        self.assertEqual(self.mm.waiting(), [a.ext[0]])
+
+    def test_the_first_heal_look_reads_its_entry_on_the_status_step(self):
+        a = self.make("A")
+        self.until(lambda: a.heal_at is not None, 20, "its first wait")
+        waited = self.requests(a, "wait")[-1]["t"]
+        a.heal_at = waited + 7.0                                    # between the steps at 6 s and 9 s
+        self.advance(12.0)
+        self.assertGreaterEqual(self.requests(a, "match")[2]["t"] - waited, 3 * sb.POLL_S + sb.MM_GAP_S)
+
+    def test_the_look_again_does_not_wait_for_the_status_step(self):
+        a = self.make("A")
+        self.until(lambda: a.alone_n == 1 and a.entry, 40, "its wait is back")
+        waited = self.requests(a, "wait")[-1]["t"]
+        a.heal_at = waited + 4.5
+        self.advance(6.0)
+        self.assertLessEqual(self.requests(a, "match")[-2]["t"] - waited, 5.0)
+
+    def test_an_entry_another_took_is_read_at_once_and_is_no_look_of_its_own(self):
+        a = self.make("A")
+        self.until(lambda: a.alone_n == 1 and a.entry, 40, "its wait is back")
+        waited = self.requests(a, "wait")[-1]["t"]
+        a.heal_at = waited + 4.5
+        self.advance(4.0)                                           # past the status at 3 s
+        self.assertEqual(self.mm.match("-1", "192.0.2.9", 5000), a.ext)
+        self.advance(3.0)
+        self.assertEqual([c.addr for c in a.cands], [("192.0.2.9", 5000)])
+        self.assertEqual(a.alone_n, 1)
+
+    def test_a_new_lobby_entry_counts_afresh(self):
+        a = self.make("A")
+        self.until(lambda: a.alone_n == sb.ALONE_TRIES, 80, "all used")
+        a.set_online(False)
+        self.advance(3.0)
+        a.set_online(True)
+        t = self.clock.t
+        self.advance(90)
+        self.assert_gaps(self.waits_to_looks(a, t), self.HEAL, *[self.AGAIN] * 3)
+
+    def test_alone_again_after_a_link_counts_afresh(self):
+        a = self.make("A", hid=2)
+        self.until(lambda: a.alone_n == sb.ALONE_TRIES, 80, "all used")
+        b = self.make("B", hid=1)                                   # the door: A's entry goes
+        self.until(lambda: self.meshed([a, b]) and not a.entry, 40, "linked, B waits")
+        self.advance(20)
+        b.set_online(False)
+        t = self.clock.t
+        self.advance(90)
+        self.assert_gaps(self.waits_to_looks(a, t), self.HEAL, *[self.AGAIN] * 3)
+
+    def up(self, n, settle=130):
+        ls = [self.make("P%d" % i, stagger=7.0, hid=i + 1) for i in range(n)]
+        self.advance(settle)
+        self.assertTrue(self.meshed(ls))
+        return ls
+
+    def test_who_joins_a_lobby_that_is_up_asks_as_ever(self):
+        for n in (1, 2, 5):
+            self.tearDown()
+            Lobby.setUp(self)
+            ls = self.up(n, 400 if n == 1 else 130)                 # one alone: past its last MERGE_S look
+            new = self.make("NEW", hid=99, stagger=0)
+            self.until(lambda: self.meshed(ls + [new]), 20, "linked to %d" % n)
+            self.advance(120)
+            self.assertEqual([q["action"] for q in self.requests(new) if q["action"] != "status"],
+                             ["match", "wait", "timeout"], n)       # a door until the lobby's own is known
+            self.assertEqual(new.alone_n, 0)
+
+    def test_a_lobby_that_loses_its_door_looks_as_ever(self):
+        ls = self.up(3)
+        self.heal_after(20.0)
+        door = ls.pop(0)
+        self.assertTrue(door.entry)
+        door.set_online(False)
+        t = self.clock.t
+        self.advance(120)
+        self.assert_gaps(self.waits_to_looks(ls[0], t), (20.0, 25.0), self.merge(ls[0].merge_step - 2))
+        self.assertEqual([l.alone_n for l in ls], [0, 0])
+
+
+class LostEntry(Lobby):
+    """The matchmaker lost our entry without telling us: the next look finds nobody, and we wait again, once."""
+
+    HOME = "203.0.113.5"
+
+    def lone(self, name="A", settle=400, **kw):
+        a = self.make(name, **kw)
+        a.touch_counts = False
+        self.advance(settle)                        # past its last MERGE_S look
+        return a
+
+    def since(self, l, t, action):
+        return [q["t"] for q in self.requests(l, action) if q["t"] > t]
+
+    def test_a_lost_entry_is_waited_for_again_once(self):
+        a = self.lone()
+        self.mm.rows.clear()
+        t = self.clock.t
+        a.next_rewait = t + 5
+        self.until(lambda: self.mm.waiting() == [a.ext[0]], 5 + 2 * sb.POLL_S + 3 * sb.MM_GAP_S, "waiting again")
+        self.advance(200)
+        self.assertEqual((len(self.since(a, t, "match")), len(self.since(a, t, "wait"))), (1, 1))
+        self.assertGreater(a.next_rewait, self.clock.t)
+        self.assert_paced(a)
+        b = self.make("B")
+        self.until(lambda: self.meshed([a, b]), 15, "a newcomer finds it")
+
+    def test_a_heal_look_that_finds_it_lost_waits_again_too(self):
+        a = self.lone(settle=0)
+        self.until(lambda: a.merge_at is not None and a.entry, 90, "the ladder's first look is next")
+        self.mm.rows.clear()
+        self.until(lambda: self.mm.waiting() == [a.ext[0]], sb.MERGE_S[1] + 15, "waiting again")
+        self.assertGreater(a.next_rewait, self.clock.t + 200)
+
+    def test_an_entry_taken_between_the_status_and_the_match_still_links(self):
+        a = self.lone()
+        a.next_rewait = self.clock.t
+        self.until(lambda: a.phase == "look" and not a.mm_plan, 5, "its status was read")
+        n = len(self.requests(a, "match"))
+        got = self.mm.match("-1", "192.0.2.9", 5000)
+        self.assertEqual(got, a.ext)
+        self.until(lambda: len(self.requests(a, "match")) > n, 3, "its look")
+        self.assertEqual([c.addr for c in a.cands], [])
+        self.until(lambda: [c.addr for c in a.cands] == [("192.0.2.9", 5000)], sb.POLL_S + 1, "who took it is called")
+        self.until(lambda: self.mm.waiting() == [a.ext[0]], 3, "waiting again")
+        self.assert_paced(a)
+
+    def lost_look(self, a):
+        """a's look has just found its entry lost; the status that settles it is still to come."""
+        self.mm.rows.clear()
+        a.next_rewait = self.clock.t
+        self.until(lambda: a.entry_lost, 10, "found lost")
+
+    def test_who_should_not_wait_does_not_wait_again(self):
+        for why in ("away", "full", "not the door"):
+            self.tearDown()
+            Lobby.setUp(self)
+            a = self.lone()
+            self.lost_look(a)
+            t = self.clock.t
+            if why == "away":
+                a.set_present(False)
+            elif why == "full":
+                a.full = lambda: True
+            else:
+                a._update_door = lambda now: None
+                a.door = False
+            self.advance(60)
+            self.assertEqual((a.entry, self.since(a, t, "wait"), self.since(a, t, "match")), (False, [], []), why)
+            if why != "away":
+                self.assertEqual(self.since(a, t, "timeout"), [], why)      # it would erase a household member's
+
+    def test_a_status_that_fails_does_not_bring_the_loop_back(self):
+        a = self.lone()
+        self.lost_look(a)
+        t, real = self.clock.t, self.mm.status
+
+        def fail(*args):
+            self.mm.status = real
+            raise OSError("no answer")
+        self.mm.status = fail
+        self.until(lambda: self.mm.waiting() == [a.ext[0]], 10 + 2 * sb.POLL_S + 4, "waiting again")
+        self.advance(120)
+        self.assertEqual(len(self.since(a, t, "wait")), 1)
+        self.assertLessEqual(len(self.since(a, t, "match")), 1)
+
+    def test_a_wait_that_failed_is_looked_for_after_the_retry(self):
+        for landed in (False, True):
+            self.tearDown()
+            Lobby.setUp(self)
+            real = self.mm.wait
+
+            def fail(*args):
+                self.mm.wait = real
+                if landed:
+                    real(*args)
+                raise OSError("no answer")
+            self.mm.wait = fail
+            a = self.make("A")
+            self.advance(30)
+            self.assertEqual(self.mm.waiting(), [a.ext[0]])
+            self.assertLessEqual(len(self.requests(a, "match")), 4)
+            self.assertGreater(a.next_rewait, self.clock.t + 200)
+
+    def test_a_refused_wait_is_tried_again_after_ten_seconds(self):
+        real, tries = self.mm.wait, []
+        self.mm.wait = lambda *args: tries.append(self.clock.t)         # what netlink.py says when it cannot connect
+        a = self.make("A")
+        self.advance(60)
+        self.assertGreaterEqual(min(y - x for x, y in zip(tries, tries[1:])), 10.0)
+        self.mm.wait = real
+        self.advance(12)
+        self.assertEqual(self.mm.waiting(), [a.ext[0]])
+
+    def household(self, linked):
+        a = self.make("A", hid=1, pub=self.HOME, lan="10.0.0.60", stagger=0)
+        b = self.make("B", hid=2, pub=self.HOME, lan="10.0.0.70", port=20012, stagger=0)
+        for l in (a, b):
+            l.touch_counts = False
+            if not linked:                          # one public address, no path between them (carrier NAT, Wi-Fi)
+                l._hello = lambda *args, **kw: None
+        self.advance(400)
+        return a, b
+
+    def test_in_a_household_only_the_holder_waits_again(self):
+        a, b = self.household(True)
+        self.assertEqual((a.entry, b.entry), (True, False))
+        self.mm.timeout("-1", self.HOME)            # another program at this address
+        t = self.clock.t
+        waits = []
+        for l in (a, b):
+            l._mm_issue = (lambda issue, l: lambda op: (op == "wait" and waits.append(l.name), issue(op)))(l._mm_issue, l)
+        a.next_rewait = t
+        self.advance(60)
+        self.assertEqual(waits, ["A"])
+        self.assertEqual(self.mm.rows[sb.ip12(self.HOME)][1], a.ext[1])
+
+    def test_the_next_holder_survives_the_last_ones_late_timeout(self):
+        a, b = self.household(True)
+        self.all.remove(a)
+        real, self.mm.timeout = self.mm.timeout, lambda *args: None
+        a.shutdown()
+        self.mm.timeout = real
+        a.close()
+        self.until(lambda: b.entry, 10, "B waits")
+        self.mm.timeout("-1", self.HOME)
+        t = self.clock.t
+        self.until(lambda: self.mm.waiting() == [self.HOME], sb.HEAL_S[1] + 2 * sb.POLL_S + 4, "B waits again")
+        self.advance(280)
+        self.assertLessEqual(len(self.since(b, t, "match")), 16)        # alone now: its looks for others, no loop
+
+    def test_two_without_a_path_do_not_fight_over_their_one_entry(self):
+        a, b = self.household(False)
+        t, found, n = self.clock.t, 0, 0
+        while self.clock.t < t + 900:
+            self.step()
+            found += self.mm.waiting() == [self.HOME]
+            n += 1
+        self.assertGreater(found, 0.95 * n)
+        self.assertLessEqual(len(self.since(a, t, "match")), 2 * sb.LOOK_TRIES * 900 / sb.REWAIT_S[0])
+        self.assertLessEqual(len(self.since(a, t, "wait")), 2 * sb.LOOK_TRIES * 900 / sb.REWAIT_S[0])
+
+    def test_we_do_not_call_ourselves(self):
+        """Our look took our own entry and the wait after it failed: the status then names our own address."""
+        a = self.lone()
+        real = self.mm.wait
+
+        def fail(*args):
+            self.mm.wait = real
+            raise OSError("no answer")
+        self.mm.wait = fail
+        a.next_rewait = self.clock.t
+        self.until(lambda: self.mm.wait is real, 10, "the wait failed")
+        self.assertEqual(self.mm.status("-1", a.ext[0]), a.ext)
+        for _ in range(100):
+            self.step()
+            self.assertEqual(a.cands, [])
+        self.assertEqual(self.mm.waiting(), [a.ext[0]])
+
+
 class Exit(Lobby):
     def test_a_clean_exit_says_bye_and_times_out(self):
         a, b = self.make("A"), self.make("B")
@@ -605,6 +919,7 @@ class OneNat(Lobby):
         self.advance(10)
         d = self.make("DREAMPI", hid=0x20, pub=self.HOME, lan="10.0.0.70", stagger=0)
         d._send = (lambda send: lambda t, body, q: send(t, body[:-2] if t == sb.D_INFO else body, q))(d._send)
+        d._house_first = lambda now: False          # and, as an older helper, it announces before STUN answers
         with self.assertLogs("sbhelper", "INFO") as got:
             self.advance(sb.VOUCH_S + sb.MESH_RETRY_S + 10)     # an older DreamPi helper: its port never comes
         self.assertEqual(m.peers[d.hid].ext_port, 0)
@@ -1132,6 +1447,8 @@ class MenuClient(Lobby):
         self.assertEqual(self.poll(ha)[0], 0x38)
         self.assertEqual(self.frame(ha, 0x1A, struct.pack(">IB", GAME_B, 1))[0], sb.T_OK)
         self.assertEqual(a.want, 0)
+        # the pick is marked done: the check below alone passes without it whenever B's random id is the lower one
+        self.assertGreaterEqual(a.want_done_t, a.peers[b.hid].want_t)
         self.advance(3.0)
         self.assertEqual((a.want, self.poll(ha)[0]), (0, sb.T_STATE))     # B's standing pick is not taken again
         b.pick_want(GAME_A)                                      # a new pick is

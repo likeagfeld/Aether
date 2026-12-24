@@ -4,6 +4,7 @@
   HARNESS=1 ./build.sh && BOMB_CUE="Saturn Bomberman (USA) (1S).cue" /usr/bin/python3 -m unittest -v test_hook
 (a few minutes; skipped without BOMB_CUE or the kit)"""
 
+import ast
 import json
 import os
 import struct
@@ -20,7 +21,9 @@ sys.path.insert(0, str(HERE.parent.parent / "helper"))
 import sbhelper as sb  # noqa: E402
 
 CUE = os.environ.get("BOMB_CUE")
-PY = kit() / ".venv" / "bin" / "python"
+PROG_BATTLE = next(ast.literal_eval(n.value) for n in ast.parse((HERE / "harness.py").read_text()).body
+                   if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "PROG")   # the title to a battle
+PY = Path(os.environ.get("BOMB_PY") or kit() / ".venv" / "bin" / "python")     # BOMB_PY: any Python with PIL
 SETUP = 0x060C1235          # setup screen, players 9-12 at 2 bits each (1: MAN); harness.py peeks it there
 PAD_TYPES = "00" * 10 + "f0f0"
 # work RAM high offsets: game clocks a round started at another run would move, and the RNG
@@ -32,6 +35,13 @@ BUP_CFG = 0x060C16A0        # BUP_Init's device list as the game keeps it (inter
 STORY = ("skip w:300 p:start w:200 p:a w:200 p:a w:200 p:down w:30 p:a w:900 m:play run:2400 peek:%08X:4 peek:%08X:12"
          % (MODE, BUP_CFG))
 
+
+# The title to a battle on a Normal stage (Wide is the menu's next choice), 60 fields into its play
+NORMAL = PROG_BATTLE.split(" m:play")[0].replace("p:right w:30 ", "") + " w:60 "
+# (fields, beam line) of a hold: three waits that end in the picture they began in, two that end in a vblank's last
+# lines, six that end in a later picture
+OWN, EDGE = ((0, 60), (0, 150), (0, 200)), ((0, 230), (0, 510))
+LATER = ((1, 40), (1, 140), (2, 40), (3, 90), (5, 100), (0, 511))
 
 SLOTS = 0x060C17A4         # Normal Game's save (BOMBERSO_01): three (world, stage) slots, their checks, the last stage
 STAGE = 0x060C179A          # the stage being played: world, stage (0-based)
@@ -139,6 +149,32 @@ class Hook(unittest.TestCase):
         self.assertTrue(st["v3"] and st["every"])           # took LS_RATE: A4, a packet every run, LEAD
         self.assertGreaterEqual(st["packets"], st["run"])
         self.assertIsNotNone(st["spare"])
+
+    def test_a_press_read_in_the_field_the_pad_read_waits_in_goes_up_with_that_run(self):
+        """#15 plan C: the hook waits early, in the vblank-out pad read, after that field's read; the wait's packet must
+        carry that read (it went up with the run after, one run late: 10 of 10 in Beetle, 2026-12-21)."""
+        st, _ = harness(10, PROG_BATTLE + " m:idle w:120 wpress:2:left w:60 wpress:2:left w:60 wpress:2:left")
+        self.assertEqual(st["wpress"], [True, True, True])
+
+    def test_a_wait_into_a_later_picture_leaves_the_ground_where_it_is(self):
+        """The late vblank-in's scroll copy moved the ground down by the beam's line (42, 142, 42, 92, 102, 1 here)."""
+        cases = OWN + EDGE + LATER
+        st, _ = harness(2, NORMAL + " w:20 ".join("hold:%d:%d:x%d" % (n, line, i) for i, (n, line) in enumerate(cases)))
+        self.assertEqual([tuple(h[:2]) for h in st["holds"]], list(cases))
+        self.assertGreaterEqual(st["stalls"], len(cases))       # every hold was a wait
+        for n, line, seen in st["holds"]:
+            self.assertEqual(seen[:n + 3], [0] * (n + 3), "%d fields and line %d" % (n, line))
+
+    def test_the_steps_own_wait_leaves_the_ground_where_it_is(self):
+        """The step waits, not the pad read, from START on: in a vblank (230: the vblank-out is held first, the vblank-in
+        after it) or in a picture. Farkus's review of 40e4f60ba, point 1."""
+        cases = ((0, 40, 230), (1, 40, 230), (2, 140, 230), (1, 140, 100), (0, 40, 100), (1, 100, 20), (3, 90, 230))
+        st, _ = harness(2, NORMAL + " w:20 ".join("shold:%d:%d:x%d:%d" % (n, line, i, start)
+                                                  for i, (n, line, start) in enumerate(cases)))
+        self.assertEqual([tuple(h[:2]) for h in st["holds"]], [c[:2] for c in cases])
+        self.assertGreaterEqual(st["stalls"], len(cases))
+        for (n, line, start), h in zip(cases, st["holds"]):
+            self.assertEqual(h[2][:n + 3], [0] * (n + 3), "%d fields, line %d, from %d" % (n, line, start))
 
     def test_no_seat_count_freezes_before_the_title(self):
         for seats in (1, 9):

@@ -76,7 +76,7 @@ public sealed class ProcessLauncher : IChildLauncher
     }
 }
 
-public sealed class TunnelSupervisor
+public sealed class TunnelSupervisor : IHelperRun
 {
     readonly IChildLauncher _launch;
     readonly IReadOnlyList<ChildSpec> _specs;
@@ -217,7 +217,7 @@ public sealed class TunnelSupervisor
             return;
         }
         Say($"[aether] {s.Name}: the previous files did not come back: stopping");
-        await StopAsync($"{s.Name} did not come up after its update (exit {code}). See the log, then press Start.");
+        await StopAsync($"The {s.Name} did not start after its update. See the log, then press Start.");
     }
 
     async Task Watch(ChildSpec s, IChild c)
@@ -252,7 +252,7 @@ public sealed class TunnelSupervisor
         else
         {
             Say($"[aether] {s.Name} exited again (code {code}): stopping");
-            await StopAsync($"{s.Name} exited twice (code {code}). See the log, then press Start.");
+            await StopAsync($"The {s.Name} stopped twice. See the log, then press Start.");
         }
     }
 

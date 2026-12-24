@@ -29,7 +29,7 @@ class FromTheFile(unittest.TestCase):
 
     def test_the_files_id_starts_at_the_payload_and_the_build_id_covers_all_of_the_front_end_bin(self):
         cue = test_games.make_disc(self.dir, "GH", 0x6EEC79CC, "GUARDIAN HEROES", mailbox=0x060033FC)
-        blob = sb.xband_blob(cue)
+        blob = sb.image_blob(cue)
         at = blob.index(b"FDP3")
         got = sb.read_disc_ids(cue)
         self.assertEqual(got, (0x6EEC79CC, "GUARDIAN HEROES", zlib.crc32(blob[at:]), zlib.crc32(blob)))
@@ -38,7 +38,7 @@ class FromTheFile(unittest.TestCase):
     def test_a_payload_with_a_save_default_is_read_to_its_end(self):
         cue = test_games.make_disc(self.dir, "FM", 0x99C1ECA1, "FIGHTERS MEGAMIX", mailbox=0x06003FFC,
                                    save=b"FIGHTERS_ON", default=b"D" * 41)
-        blob = sb.xband_blob(cue)
+        blob = sb.image_blob(cue)
         at = blob.index(b"FDP5")
         self.assertEqual(sb.read_disc_ids(cue), (0x99C1ECA1, "FIGHTERS MEGAMIX", zlib.crc32(blob[at:]), zlib.crc32(blob)))
 
@@ -104,7 +104,7 @@ class FromTheSaturn(test_lobby.Lobby):
         h, c = self.client(a)
         with self.assertLogs("sbhelper", "INFO") as logs:
             self.assertEqual(c("hello_disc 4F 4 %X %X %X GUARDIAN HEROES" % ((BM,) + IDS))[:4], "ok A")
-        self.assertEqual(c.sent[-1], (sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x4F, BM) + b"\x0fGUARDIAN HEROES" +
+        self.assertEqual(c.sent[-1], (sb.T_HELLO, bytes([6]) + struct.pack(">II", 0x4F, BM) + b"\x0fGUARDIAN HEROES" +
                                       struct.pack(">II", *IDS)))
         self.assertIn("disc 11112222 build 33334444", "\n".join(logs.output))
         self.assertEqual(a.disc, (BM, IDS, (0, 0)))

@@ -21,8 +21,9 @@ def _rec(name, lba, size, is_dir):
     return bytes(r)
 
 
-def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: bytes = b""):
-    """A switchboard disc as mkdisc.py lays it out (the helper tests' make_disc); ip_title goes in the system IP."""
+def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: bytes = b"", image=("XBAND", "XBAND.BIN")):
+    """A switchboard disc as mkdisc.py lays it out (the helper tests' make_disc); ip_title goes in the system IP; image:
+    the switchboard image's folder and file."""
     folder.mkdir(parents=True, exist_ok=True)
     pad4 = lambda b: b + b"\0" * (-len(b) % 4)
     lib, ip, fld = b"L" * 1001, b"I" * 0x200, b"F" * 77
@@ -35,14 +36,14 @@ def make_disc(folder: Path, stem: str, match_id: int, title: str, ip_title: byte
     pvd = bytearray(2048)
     pvd[0], pvd[1:6], pvd[6] = 1, b"CD001", 1
     pvd[156:156 + 34] = _rec("\0", 18, 2048, True)
-    root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND", 19, 2048, True)
-    xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec("XBAND.BIN;1", 20, len(blob), False)
+    root = _rec("\0", 18, 2048, True) + _rec("\1", 18, 2048, True) + _rec(image[0], 19, 2048, True)
+    xdir = _rec("\0", 19, 2048, True) + _rec("\1", 18, 2048, True) + _rec(image[1] + ";1", 20, len(blob), False)
     sectors = {0: bytes(sysip), 16: bytes(pvd), 18: root, 19: xdir}
     for k in range(0, len(blob), 2048):
         sectors[20 + k // 2048] = blob[k:k + 2048]
     with open(folder / (stem + " (Track 01).bin"), "wb") as f:
         for lba in range(max(sectors) + 2):
-            f.write(b"\0" * 16 + sectors.get(lba, b"").ljust(2048, b"\0") + b"\0" * 288)
+            f.write(b"\0" + b"\xff" * 10 + b"\0" * 4 + b"\1" + sectors.get(lba, b"").ljust(2048, b"\0") + b"\0" * 288)
     (folder / (stem + ".cue")).write_text('FILE "%s (Track 01).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n' % stem)
 
 
@@ -119,6 +120,19 @@ def test_the_feeds_seats_come_first_and_bomberman_is_one_a_saturn(tmp_path):
     assert online_idx.entries(card, feed) == ["20EB4DDD 8 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\tSaturn Bomberman\n"]
 
 
+def test_with_no_feed_every_offered_game_keeps_its_seats(tmp_path):
+    """The built-in table against the feed in the tree: a game missing from it would get two seats."""
+    feed = json.loads((online_idx.ROOT / "online" / "aether" / "games.json").read_text(encoding="utf-8"))["games"]
+    ready = [g for g in feed if g.get("aether_ready")]
+    assert len(ready) > 10
+    card = tmp_path / "card"
+    (card / "aether").mkdir(parents=True)
+    for i, g in enumerate(ready):
+        make_disc(card / "AetherOnlineGames" / ("G%02d" % i), "G%02d" % i, 0x100 + i, g["title"])
+    want = ["%08X %d %d %d" % (0x100 + i, g["seats"], g["min_players"], g["players_per_saturn"]) for i, g in enumerate(ready)]
+    assert [" ".join(line.split(" ")[:4]) for line in online_idx.entries(card)] == want
+
+
 def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
     card = card_with(tmp_path)
     before = online_idx.entries(card, games_list(tmp_path, {}))
@@ -126,9 +140,9 @@ def test_a_withdrawn_port_left_on_a_card_gets_no_line(tmp_path):
     for i, t in enumerate(sorted(online_idx.WITHDRAWN)):
         make_disc(on / ("Old %d" % i), "OLD%d" % i, 0x59224F10 + i, t)
     make_disc(on / "Lower", "LOWER", 0x154E45FB, "keriotosse 4p ")
-    make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # the 2-console relay disc is not one of them
+    make_disc(on / "SBKERIO", "SBKERIO", 0x15899F14, "KERIOTOSSE")          # not one of them
     got = online_idx.entries(card, games_list(tmp_path, {}))
-    assert sorted(got) == sorted(before + ["15899F14 2 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
+    assert sorted(got) == sorted(before + ["15899F14 4 2 1 AetherOnlineGames/SBKERIO/\tKERIOTOSSE\n"])
     online_idx.main([str(card), "--no-feed"])                                # writes, and does not fall over
     written = (card / "aether" / "ONLINE.IDX").read_text(encoding="ascii")
     assert "Old " not in written and "Lower" not in written and "SBKERIO" in written
@@ -197,3 +211,16 @@ def test_a_hidden_folder_is_not_listed(tmp_path):
     make_disc(on / "Sub" / ".old" / "Deeper", "SBWH4", 0x32EDF8AD, "WINTER HEAT 4P")
     lines = online_idx.entries(card)
     assert [l.split(" ", 1)[0] for l in lines] == ["20EB4DDD"], lines
+
+
+def test_a_disc_with_our_image_names_is_listed_and_one_with_the_old_names_still_is(tmp_path):
+    from omsat import buckets
+    on = tmp_path / "card" / "AetherOnlineGames"
+    make_disc(on / "NEW", "NEW", 0x21, "NEW NAMES", image=("AETHER", "SB.BIN"))
+    make_disc(on / "OLD", "OLD", 0x22, "OLD NAMES")
+    make_disc(on / "ELSE", "ELSE", 0x23, "ELSEWHERE", image=("XBAND", "SB.BIN"))
+    (tmp_path / "card" / "aether").mkdir()
+    got = online_idx.entries(tmp_path / "card")
+    assert [g.split("\t")[1].strip() for g in got] == ["NEW NAMES", "OLD NAMES"]
+    assert [buckets.detect(on / d / (d + ".cue")) for d in ("NEW", "OLD", "ELSE")] == \
+        [buckets.AETHER_ONLINE, buckets.AETHER_ONLINE, buckets.NONE]
