@@ -60,6 +60,8 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
 EDITS = (                         # AAFV.BIN: (address, its words, ours)
     (0x0602191A, "C612 E130 D20E 1010 1021 700C C212 6C73 B01E 6D83",  # the walls: P1, P2, then r12 and r13 as before
                  "6C73 B025 6D83 B020 0009 2DCA 2CDA 2DCA 0009 0009"),
+    (0x06004C26, "C612 E130 D246 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
+                 "E1A4 4108 E011 8012 BF81 0009 0009"),                    # the cache emptied first: the slave moved P2
     (0x0600C814, "D006 6000 2008 8BFB", "E1A4 4108 E011 8012"),        # P2's step empties the slave's cache first,
 )                                                                          # in place of a wait on a flag always 0 by then
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE

@@ -175,10 +175,11 @@ class FvSave(unittest.TestCase):
 
 
 @unittest.skipUnless(cases.LIB, "no host cc")
-class Fight(cases.Walls, unittest.TestCase):
+class Fight(cases.Walls, cases.Spheres, unittest.TestCase):
     EDITS = mkfv.EDITS
     P1, P2, COLI = 0x060627D4, 0x060646D4, 0x060665D4
     WALLS, WALL_REGS = (0x0602191A, 0x0602192E, 0x0602196A, 0x06021964), {7: P1, 8: P2, 14: COLI}
+    SPHERES = (0x06004C26, 0x06004C34, 0x06004B34)
 
     def p2s_step(self, side):
         """P2's step on the slave, from its wait on the flag 0x060E0017 to its call: the cache's register and value."""
