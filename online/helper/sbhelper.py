@@ -3765,7 +3765,7 @@ class Links:
             if now < self.mm_retry_at:
                 return
             self.mm_retry_at = None
-        if now - self.mm_issued < MM_GAP_S:
+        if now - self.mm_issued < MM_GAP_S and self.mm_plan != ["timeout"]:  # a taker now is lost
             return
         if self.mm_plan:
             if self.mm_plan[0] != "status" or self.next_status is None or now >= self.next_status:
