@@ -170,7 +170,11 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
     public static async Task<MusicManifest> FollowMainAsync(HttpClient http, MusicManifest have, MusicCache cache, string? url = null, Action<string>? log = null,
                                                             CancellationToken token = default)
     {
-        await Task.CompletedTask.ConfigureAwait(false);
-        return have;                                                     // RED state: main is not read yet
+        // a manifest that is not main's own (a test's, a mirror with the whole file) is not followed
+        if (have.Pieces.Count == 0 || (url == null && !MainUrl().IsMatch(have.BaseUrl))) return have;
+        if (await ReadAsync(http, url ?? ManifestUrl, token).ConfigureAwait(false) is not { } main || main.Manifest.MusicVersion <= have.MusicVersion) return have;
+        log?.Invoke($"main has music version {main.Manifest.MusicVersion} (this PC had {have.MusicVersion}): followed from now on");
+        cache.StoreManifest(main.Json);
+        return main.Manifest;
     }
 }

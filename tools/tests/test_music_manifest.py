@@ -74,10 +74,10 @@ def test_the_pieces_in_the_tree_are_the_manifests_or_none_are_there_yet():
 
 
 def test_the_pieces_are_binary_to_git_and_in_no_source_archive():
-    # no line-ending conversion ever touches a piece, and package.ps1's clean export (git archive) does not copy 945 MB
+    # no line-ending conversion ever touches a piece, git does not try to pack one against another, and package.ps1's clean export (git archive) does not copy 945 MB
     lines = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
-    assert "music/** binary export-ignore" in lines
-    assert lines.index("music/** binary export-ignore") > lines.index("* text=auto eol=lf")
+    assert "music/** binary -delta export-ignore" in lines
+    assert lines.index("music/** binary -delta export-ignore") > lines.index("* text=auto eol=lf")
 
 
 def test_the_mac_workflow_publishes_with_the_pin_required():
