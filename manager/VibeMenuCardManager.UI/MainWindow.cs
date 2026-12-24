@@ -1505,7 +1505,7 @@ public sealed partial class MainWindow : Window
         History.Clear();
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
-        else Status.Text = (Load.PendingRoomUpdate != null ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
+        else Status.Text = (Load.PendingRoomUpdate != null && !LobbySkipped ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
         NoteOnlineUpdates();
         RefreshLobbyUpdates();
         RefreshGameList();
@@ -4314,12 +4314,15 @@ public sealed partial class MainWindow : Window
         var token = _cts.Token;
         void OnProgress(string line) { ProgressHook?.Invoke(line); Dispatcher.UIThread.Post(() => Progress.Text = line); }
         Status.Text = "Saving...";
+        string? lobbyStop = null;       // the card stopped responding in a lobby update: the line to ask with, once the work is over
+        bool saveStopped = false;
         try
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
             var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
             NoteLobbyRun(root, report.Lobby);
+            if (report.Lobby is { Stopped: true } lobbyRun) lobbyStop = Core.Online.RoomUpdateText.StoppedLine(lobbyRun.Updated, lobbyRun.Unfinished);
             string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
@@ -4331,6 +4334,8 @@ public sealed partial class MainWindow : Window
         catch (ApplyStoppedException e)
         {
             Status.Text = e.Message;
+            lobbyStop = e.LobbyStop;
+            saveStopped = lobbyStop != null;
         }
         finally
         {
@@ -4339,6 +4344,7 @@ public sealed partial class MainWindow : Window
             _cts.Dispose();
             _cts = null;
         }
+        if (lobbyStop != null) await LobbyStopped(lobbyStop, saveStopped);
     }
 
     // No "Build card" dialog and no release-folder/art-source picker any more ("No Build card setup"):

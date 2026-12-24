@@ -468,7 +468,8 @@ public static class RoomDisc
     /// <summary>`program` in place of the room program of the disc at `track01`, in place and in the safe order (see
     /// the top). False: the disc already has it, nothing written. RoomDiscException: refused, nothing written. An
     /// update that was cut off is taken up first (Resume). `journal`: the file that keeps what is to be written
-    /// while it is; `disc`: the disc's name kept in it (Pending gives it back); `wantBody`: as Plan's.
+    /// while it is; `disc`: the disc's name kept in it (Pending gives it back); `wantBody`: as Plan's. `wrote` is
+    /// also called with -1 once the journal is on the card, before the first sector is written.
     /// RoomDiscBlockedException when the file cannot be written now (read-only, or open elsewhere): nothing written
     /// and no journal made. IOException
     /// when the sectors do not read back as written: the journal stays, and the update is one that was cut off.</summary>
@@ -487,6 +488,7 @@ public static class RoomDisc
             j.Write(Journal(disc, track.Length, writes));
             j.Flush(flushToDisk: true);
         }
+        wrote?.Invoke(-1);          // from here the disc counts as being written: what is to be written is on the card
         Apply(track01, writes, wrote);
         File.Delete(journal);
         return true;

@@ -54,6 +54,9 @@ public static class PreSaveChecks
         // moves free to move (a file open anywhere stops a rename, a folder's included), room for the folders it makes
         // and the set covers it writes. Nothing is moved by a save that fails any of these.
         bool organizing = CardEditSession.Moves(load);
+        // lobby updates skipped while one is unfinished: what is kept to finish it with names the disc's folder
+        if (organizing && load.SkipLobby && (load.PendingRoomUpdate ?? Online.RoomUpdates.Pending(root)) is string unfinishedIn)
+            problems.Add(Online.RoomUpdateText.NoMoves(Online.RoomUpdateText.Name(unfinishedIn)));
         if (organizing && load.PendingRecovery != null)
             problems.Add("an earlier organize was cut off: save once (it puts those files back) before organizing again");
         else if (organizing && DiscSetOrganizer.ReadJournal(root) != null)

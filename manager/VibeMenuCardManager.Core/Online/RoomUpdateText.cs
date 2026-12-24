@@ -74,10 +74,13 @@ public static class RoomUpdateText
     public static string Plan(string game) => string.Format(PlanLine, game);
     public static string Finished(string game) => string.Format(FinishedLine, game);
     public static string Gone(string game) => string.Format(GoneLine, game);
-    public static string StillUnfinished(string game) => string.Format(StillUnfinishedLine, game);
+    public static string StillUnfinished(string? game) => game == null ? StillUnfinishedUnnamedLine : string.Format(StillUnfinishedLine, game);
     /// <summary>The line for a lobby update the card stopped responding in. updated: discs done before it stopped;
     /// unfinished: the game whose disc was being written ("": not known which), null when none was.</summary>
-    public static string StoppedLine(int updated, string? unfinished) => CardStopped;
+    public static string StoppedLine(int updated, string? unfinished) =>
+        unfinished == null ? (updated == 0 ? CardStopped : updated == 1 ? CardStoppedAfterOne : string.Format(CardStoppedAfterMany, updated))
+        : unfinished.Length == 0 ? CardStoppedUnfinishedUnnamed : string.Format(CardStoppedUnfinished, unfinished);
+    public static string NoMoves(string game) => string.Format(NoMovesLine, game);
 
     /// <summary>A card folder ("AetherOnlineGames/Saturn Bomberman (Aether)") as the game's name for a line.</summary>
     public static string Name(string folder)
