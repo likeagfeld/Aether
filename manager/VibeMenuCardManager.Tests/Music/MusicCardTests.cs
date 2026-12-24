@@ -131,7 +131,7 @@ public class MusicCardTests
         Assert.Empty(Under(bare));
         string card = m.Card();
         var e = Assert.Throws<MusicException>(() => MusicCard.Add(card, src, m.File, m.Cache, confirmedIdentity: "another volume"));
-        Assert.Contains("the card changed", e.Message);
+        Assert.Contains("changed while it was being written", e.Message);
         Assert.Equal(["aether"], Under(card));
     }
 
@@ -143,7 +143,7 @@ public class MusicCardTests
         string id = "the card";
         var w = new MusicCard { ConfirmedIdentity = "the card", IdentityNow = () => id, BeforeRename = (_, _) => id = "another card" };
         var e = Assert.Throws<MusicException>(() => w.Run(card, src, m.File, m.Cache));
-        Assert.Contains("the card changed", e.Message);
+        Assert.Contains("changed while it was being written", e.Message);
         Assert.False(File.Exists(MusicCard.FileOn(card)));                                   // nothing was renamed into place
         Assert.False(m.Cache.KnownOnCard(MusicCard.FileOn(card), m.File));
     }
