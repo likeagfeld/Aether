@@ -1,1 +1,19 @@
 # The tests the tools job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+tests.test_biosid::test_every_local_image_is_known	BIOS folder not on this machine
+tests.test_bupfile::test_kai_release_corpus	Kai release not on this machine
+tests.test_bupfile::test_real_kai_file	Kai release not on this machine
+tests.test_cheatpak::test_install_merges_the_card_copy	menu/launcher/out/LAUNCHER.BIN not built
+tests.test_compat::test_every_compat_product_lands_on_a_gamesdb_record	build/db/GAMES.DB not built on this machine
+tests.test_dump_headers::test_real_headers_match_rate	F-real dumps or build/db/GAMES.DB not present
+tests.test_ercheats::test_committed_pak_has_every_public_source	the public lists are not cached here (omsat.archeats / ghcheats / ercheats fetch)
+tests.test_foldercheck::test_the_built_gamesdb_names_every_code	no GAMES.DB built here (build/db/GAMES.DB)
+tests.test_hwf::test_m3_rows_present_and_settled	docs/decisions/ is not tracked; this check needs a local checkout that still has it
+tests.test_install::test_read_only_old_file_is_replaced_and_its_held_copy_removed	Windows read-only attribute semantics
+tests.test_jpfont::test_every_jp_title_loses_no_ink	./build/db/jp_titles.json not built (python -m omsat.coverproject)
+tests.test_kaicheats::test_2024_source_matches_upstream_tables	OMSAT_KAI_SRC_2024 (PSKai's 2024 tables) not set
+tests.test_kaicheats::test_committed_2024_keymap_is_up_to_date	build/db/GAMES.DB not built on this machine
+tests.test_kaicheats::test_committed_keymap_is_up_to_date	build/db/GAMES.DB not built on this machine
+tests.test_kaicheats::test_keymap_covers_every_game	build/db/GAMES.DB not built on this machine
+tests.test_kaicheats::test_source_matches_upstream_tables	OMSAT_KAI_SRC (PSKai's CodeGen tables) not set
+tests.test_limits::test_the_built_gamesdb_fits_the_console_cap	build/db/GAMES.DB is a build artifact, not on this checkout
+tests.test_sound::test_bank_is_reproducible_and_fits	build/sfx/audio not on this PC
