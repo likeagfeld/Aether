@@ -5319,6 +5319,7 @@ class EdgeSession:
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
         self.next_rel = 0
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
+        self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
         self.cut_t = None                           # since when the host no longer resends entries we lack: it dropped us
 
@@ -5529,13 +5530,14 @@ class EdgeSession:
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
         first = max(0, min(first, self.decided + 1))
-        pads = []
+        pads, self.sent_new = [], 0
         if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
             while f <= self.decided and f in self.pads[self.seat] and len(pads) < 255:
                 pads.append(self.pads[self.seat][f])
+                self.sent_new += f > self.sent_upto
                 f += 1
         s0 = 0
         if self.is_host:
@@ -6960,7 +6962,9 @@ class Lockstep:
         body = e.send(now)
         if body is not None:
             for p in self._edge_peers():
-                self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + body + self._checks_tail(p, now), p)
+                data = struct.pack(">I", self.sid) + body + self._checks_tail(p, now)
+                for _ in range(2 if e.sent_new > 1 else 1):     # new pads that share a datagram share its loss
+                    self.L._send(D_LS_EDGE, data, p)
         for f, row in e.release():
             self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
