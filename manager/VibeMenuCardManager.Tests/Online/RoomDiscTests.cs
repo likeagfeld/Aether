@@ -187,7 +187,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         // and a whole journal for a file of another size is not this disc's: nothing written, the journal kept
         File.WriteAllBytes(journal, whole);
         File.WriteAllBytes(track, [.. before, .. new byte[2352]]);
-        Assert.Contains("not this disc's", Assert.Throws<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
+        Assert.Contains("not this disc's", Assert.ThrowsAny<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
         Assert.True(File.Exists(journal));
         Assert.Equal(before.Length + 2352, new FileInfo(track).Length);
     }
@@ -374,7 +374,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(journal)));
         // a ROOM.UPD of another file (another size): nothing written, kept
         File.WriteAllBytes(track, [.. half, .. new byte[2352]]);
-        Assert.Contains("not this disc's", Assert.Throws<RoomDiscException>(() => RoomDisc.PutBack(track, journal)).Message);
+        Assert.Contains("not this disc's", Assert.ThrowsAny<RoomDiscException>(() => RoomDisc.PutBack(track, journal)).Message);
         Assert.True(File.Exists(journal));
         // freed: the old disc, byte for byte
         File.WriteAllBytes(track, half);

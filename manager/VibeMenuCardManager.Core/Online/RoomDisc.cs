@@ -40,6 +40,10 @@ namespace VibeMenuCardManager.Core.Online;
 /// <summary>Refused: the message says why in one line; nothing was written.</summary>
 public class RoomDiscException(string message) : Exception(message);
 
+/// <summary>The file in the disc's place is not the disc ROOM.UPD was written for (another size, or another disc of
+/// the same size): nothing is written to it, ever.</summary>
+public sealed class RoomDiscNotThisDiscException(string message) : RoomDiscException(message);
+
 /// <summary>What is kept of an update (ROOM.UPD) was read and is not what was written: a wrong byte, or a file of
 /// another build. Nothing is written from it and it is never removed by itself; the player may clear it
 /// (RoomUpdates.ClearUnreadable). Why: for the log, not for the player.</summary>
@@ -458,14 +462,14 @@ public static class RoomDisc
     {
         string name = Path.GetFileName(journal);
         if (new FileInfo(track01).Length != trackLength)
-            throw new RoomDiscException($"{name} is not this disc's (another size): nothing written");
+            throw new RoomDiscNotThisDiscException($"{name} is not this disc's (another size): nothing written");
         if (writes.Any(w => w.Lba < 0 || ((long)w.Lba + 1) * Sector > trackLength))
             throw new RoomDiscException($"{name} names a sector outside the track: nothing written");
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
         if (rest == null) return;
         using var f = new FileStream(track01, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         if (!RestHash(f, writes.Select(w => w.Lba)).AsSpan().SequenceEqual(rest))
-            throw new RoomDiscException($"{name} is not this disc's (the file is another disc, or was changed since the update began): nothing written");
+            throw new RoomDiscNotThisDiscException($"{name} is not this disc's (the file is another disc, or was changed since the update began): nothing written");
     }
 
     static RoomRecordException Damaged(string why) => new(why);

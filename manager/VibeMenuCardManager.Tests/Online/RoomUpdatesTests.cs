@@ -279,7 +279,7 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
     }
 
     [SkippableFact]
-    public void A_cut_off_update_that_cannot_be_finished_stops_every_other_one_and_its_journal_never_reaches_another_disc()
+    public void A_cut_off_updates_journal_never_reaches_another_disc_and_another_file_in_its_place_holds_no_other_update_up()
     {
         NeedsDiscs();
         using var t = new TempCard();
@@ -293,16 +293,21 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         // the cut-off disc's file is another one now (another size): its journal is not written to it
         byte[] other = [.. File.ReadAllBytes(Track(card)), .. new byte[2352]];
         File.WriteAllBytes(Track(card), other);
-        Assert.Equal(RoomUpdateText.Refused("Made-up Game"), RoomUpdates.ResumePending(new CardFs(card)));
-        Assert.True(File.Exists(Journal(card)));
-        var e = Assert.Throws<RoomDiscException>(() => RoomUpdates.Update(new CardFs(card), forSecond, Program("b")));
-        Assert.Contains("Nothing written", e.Message);
-        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))), "the second disc was written to");
-        Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
         // and the journal of one disc is never taken for another's, whoever calls
+        var kept = File.ReadAllBytes(Journal(card));
         var direct = Assert.Throws<RoomDiscException>(() => RoomDisc.Update(Path.Combine(dir2, TrackName), Program("b"), Journal(card), null, second));
         Assert.Contains("has to be finished first", direct.Message);
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
+        // finishing: the other file is left alone, the game is named once, and what was kept is set aside whole
+        Assert.Equal(RoomUpdateText.Refused("Made-up Game"), RoomUpdates.ResumePending(new CardFs(card)));
+        Assert.False(File.Exists(Journal(card)));
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(card, "aether", "ROOM.OLD"))));
+        Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.Null(RoomUpdates.ResumePending(new CardFs(card)));
+        // so the second disc's update is no longer held up
+        Assert.True(RoomUpdates.Update(new CardFs(card), forSecond, Program("b")));
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
+        Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
     }
 
     // ---- the feed's entries (online/tools/mkrooms.py's list) ----

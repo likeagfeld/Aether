@@ -55,6 +55,16 @@ public sealed record RoomUpdate(string Folder, string Title, RoomRow Now, RoomRo
 public static class RoomUpdates
 {
     public const string JournalSdPath = "/aether/ROOM.UPD";
+    /// <summary>Where ROOM.UPD is set aside, whole, once the file in its disc's place is found to be another disc: it
+    /// can never be written there, and left in place it would hold up every other lobby update of the card. Nothing
+    /// reads it again; a later one replaces it.</summary>
+    public const string AsideSdPath = "/aether/ROOM.OLD";
+
+    static void SetAside(CardFs fs, string why)
+    {
+        File.Move(fs.Host(JournalSdPath), fs.Host(AsideSdPath), overwrite: true);
+        About.AppLog.Write($"lobby update: {why}; ROOM.UPD set aside as ROOM.OLD");
+    }
 
     /// <summary>The Track 01 file of the disc in a card folder ("AetherOnlineGames/Game"), or null.</summary>
     static string? TrackOf(string root, string folder)
@@ -191,7 +201,9 @@ public static class RoomUpdates
                 return PutBackResult.Failed;
             }
             Forget(fs, track);
-            return RoomDisc.PutBack(track, journal, PutBackHookForTests.Value) && !File.Exists(journal) ? PutBackResult.Done : PutBackResult.Failed;
+            try { return RoomDisc.PutBack(track, journal, PutBackHookForTests.Value) && !File.Exists(journal) ? PutBackResult.Done : PutBackResult.Failed; }
+            // another disc is in its place: nothing to put back there, and nothing waits any more
+            catch (RoomDiscNotThisDiscException e) { SetAside(fs, e.Message); log?.Invoke(e.Message); return PutBackResult.Nothing; }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or RoomDiscException)
         {
@@ -225,6 +237,9 @@ public static class RoomUpdates
         try { RoomDisc.Resume(track, journal, ResumeHookForTests.Value); }
         // its file cannot be written now: the journal waits, and the save this is part of goes on without it
         catch (RoomDiscBlockedException e) { return RoomUpdateText.Unfinished(RoomUpdateText.Name(disc), e.ReadOnly); }
+        // another disc is in its place: left alone, said once, and the journal no longer waits (the card's other
+        // lobby updates go on)
+        catch (RoomDiscNotThisDiscException e) { SetAside(fs, e.Message); return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
         catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
         return RoomUpdateText.Finished(RoomUpdateText.Name(disc));
     }
