@@ -1246,6 +1246,7 @@ class Links:
         self.merge_at, self.merge_step, self.look_out = None, 0, False   # the heal ladder (MERGE_S)
         self.alone_n, self.look_own = 0, False      # looks made again after ALONE_S; this look took our own entry
         self.entry = False              # we believe the matchmaker holds a waiting entry for us
+        self.entry_lost = False         # a look found nobody, not even it: the next status says who took it
         self.door, self.door_seen = False, {}   # we are our lobby's door; hid -> when it became a door candidate
         self.next_status = self.next_rewait = self.heal_at = None
         self.mm_q = queue.Queue()
@@ -1738,20 +1739,20 @@ class Links:
             self.suffixes[p.hid], p.name = sfx, name
 
     def out_of_date(self):
-        """[(helper, line for our player)]: each shown player whose helper announces an older version than ours, and
-        ours when a newer one is there. It is only said: nothing is refused or played differently."""
+        """[(helper, line for our player, the same in NEWS_MAX)]: each shown player whose helper
+        announces an older version than ours, and ours when a newer one is there. It is only said: nothing is refused or played differently."""
         ps = [p for p in self.shown() if p.state == "linked" and p.name]
-        out = [(p.hid, "%s's helper is out of date" % self.shown_name(p)) for p in ps if p.ver < self.version]
+        out = [(p.hid,) + RoomVersions._fit(*_old_lines(self.shown_name(p))) for p in ps if p.ver < self.version]
         if any(p.ver > self.version for p in ps):
-            out.append((self.hid, "Your helper is out of date"))
+            out.append((self.hid,) + ("Your DreamPi or PC is out of date",) * 2)
         return out
 
     def _warn_out_of_date(self):
-        for h, text in self.out_of_date():
+        for h, text, short in self.out_of_date():
             if h not in self.old_told:
                 self.old_told.add(h)
                 log.warning("%s (ours is version %d)", text, self.version)
-                self.rooms._tell(text)
+                self.rooms._tell(text, short)
 
     def shown(self):
         """The peers a player sees: not one that left the lobby and kept only the household link."""
@@ -3590,7 +3591,8 @@ class Links:
             self.mm_error, self.mm_retry_at = True, now + 10.0
             self.mm_plan = []
             if op == "wait":
-                self.entry = True       # it may have landed: the next pass times it out or waits again
+                self.entry, self.entry_lost = True, False       # it may have landed: the next look tells
+                self.next_rewait = now
             return
         self.mm_error = False
         if op == "stun":
@@ -3602,7 +3604,7 @@ class Links:
             self.stun_next = now + REWAIT_S[0]
             self._info_all()
         elif op == "wait":
-            self.entry = bool(r)
+            self.entry, self.entry_lost = bool(r), False
             log.info("matchmaker wait room %s as %s:%d -> %s", self.room, args[0], args[1],
                      "waiting" if r else "refused")
             if r:
@@ -3610,27 +3612,38 @@ class Links:
                 self.next_rewait = now + random.uniform(*REWAIT_S)
                 if self.need_heal:
                     self.need_heal, self.heal_at = None, now + random.uniform(*self.need_heal)
+            else:
+                self.mm_retry_at = now + 10.0       # netlink.py says "refused" when it cannot connect
         elif op == "timeout":
-            self.entry = False
+            self.entry = self.entry_lost = False
             log.info("matchmaker timeout room %s", self.room)
         elif op == "status":
             if r:
                 log.info("matchmaker status room %s -> matched %s:%d", self.room, r[0], r[1])
-                self._lobby_cand(tuple(r))
+                if tuple(r) != tuple(self.ext or ()):   # our look took our own entry, then the wait failed
+                    self._lobby_cand(tuple(r))
+            if self.entry_lost:                 # _want_entry says who waits again: not the plan, no timeout
+                self.entry = self.entry_lost = False
+                self.mm_plan = []
+            elif r:
                 if "wait" not in self.mm_plan and "timeout" not in self.mm_plan:
                     self.mm_plan.append("wait")     # popped from the queue: back to the end of it at once
         elif op == "match":
             log.info("matchmaker match room %s -> %s", self.room, "%s:%d" % tuple(r) if r else "nobody waiting")
             if self.phase != "look":
                 return
+            if r and self.ext and r[0] == self.ext[0]:
+                self.entry = False          # an address has one entry: this was it, ours or a household member's
             if not r:
                 self.look_nobody += 1
                 if self.look_kind == "join" and self.look_nobody < 2:
                     self.look_next = now + LOOK_RETRY_S
                 else:
                     self._end_look(nobody=True)
+                    if self.entry:          # match hands out our own entry too: it is gone, or was just taken
+                        self.entry_lost, self.mm_plan = True, ["status"]
             elif self.ext and tuple(r) == tuple(self.ext):
-                self.entry, self.look_own = False, True     # our own entry, popped: past it is the next waiter
+                self.look_own = True        # our own entry, popped: past it is the next waiter
                 self.look_next = now
             elif self._lobby_cand(tuple(r)):
                 self.look_cand = tuple(r)
@@ -6503,11 +6516,11 @@ class Lockstep:
 
     def _stopped(self):
         """Sources in the session that have not reached the stop frame (those never heard from are not waited on)."""
-        st, r = self.stop, self.relay
+        st, r, e = self.stop, self.relay, self.edge
         heard = {self.recv[h] for h in self.acked if h in self.recv}
         out = []
         for s in range(len(self.srcs)):
-            if s in r.dead or (s != self.src and s not in heard) or \
+            if s in r.dead or (e is not None and e.gone(s)) or (s != self.src and s not in heard) or \
                     (s == self.src and (not self.active or self.feed.leave_gone(self.L.clock()))):
                 continue
             run = self.feed.run if s == self.src else self.runs.get(s, -1)
@@ -8285,6 +8298,10 @@ def read_stamp(field):
     return (ids[0], (ids[1], ids[2])) if all(ids[:3]) else None
 
 
+def _old_lines(name):
+    return "%s's DreamPi or PC is out of date" % name, "Update %s's DreamPi or PC" % name
+
+
 class RoomVersions:
     """Which version of the room's game each member would play: the pair of checksums its disc sends, known before the
     disc loads from its menu's report, its own disc's HELLO or the disc file here. Only for games in ROOM_PROGRAMS."""
@@ -8586,7 +8603,7 @@ class RoomVersions:
             G_NO_GAME: ("You don't have " + t, "You don't have this game"),
             G_CANT: ("Update your card in the Card Manager",),
             G_NO_HOST: ("No answer from " + host,),
-            G_OLD_HOST: ("%s's helper is out of date" % host,)}[G_BEHIND if why == G_NO_STAMP else why])
+            G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
         """About these members ({helper id: why}): to the host (what to do about it), or to everyone in the room."""
@@ -8604,7 +8621,7 @@ class RoomVersions:
                 G_NO_GAME: ("%s doesn't have %s" % (n, t), "%s doesn't have it" % n),
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
-                G_OLD: ("%s's helper is out of date" % n,)}[G_BEHIND if why == G_NO_STAMP else why]))
+                G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
         return self._fit("; ".join(x for x, _ in said), "; ".join(x for _, x in said), "%d players can't play" % len(said))
 
     def status_bits(self, r, hid):
@@ -13380,7 +13397,7 @@ class Companion:
         st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.lobby_state(), "players": players,
               "prompt": prompt,
               "mister": bool(self.H.launcher and self.H.launcher.available()),
-              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t in L.out_of_date()],
+              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t, _ in L.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
               "linktest": self.H.lt.view(), "house": {"mode": L.house_mode(), "forced": L.house_forced},

@@ -815,6 +815,19 @@ MUTATIONS = [
     (PY, "alone: who joins a lobby looks again", "HEAL_S if nobody and self.look_kind == \"join\"",
      "HEAL_S if self.look_kind == \"join\""),
     (PY, "alone: a lost door heals after ALONE_S", "                self.need_heal = HEAL_S     # a lobby", "                self.need_heal = ALONE_S     # a lobby"),
+    (PY, "lost entry: not noticed", "                    if self.entry:          # match", "                    if False:          # match"),
+    (PY, "lost entry: no status first", "self.entry_lost, self.mm_plan = True, [\"status\"]", "self.entry = False"),
+    (PY, "lost entry: who took it is not called", "self.entry_lost, self.mm_plan = True, [\"status\"]",
+     "self.entry_lost, self.mm_plan = False, [\"wait\"]"),
+    (PY, "lost entry: waits whoever we are", "self.entry_lost, self.mm_plan = True, [\"status\"]",
+     "self.mm_plan = [\"status\", \"wait\"]"),
+    (PY, "lost entry: the status settles nothing", "            if self.entry_lost:                 # _want", "            if False:                 # _want"),
+    (PY, "lost entry: a wait does not clear it", "            self.entry, self.entry_lost = bool(r), False\n", "            self.entry = bool(r)\n            self.entry_lost = self.entry\n"),
+    (PY, "lost entry: the address's other entry taken as somebody's", "            if r and self.ext and r[0] == self.ext[0]:\n",
+     "            if r and self.ext and tuple(r) == tuple(self.ext):\n"),
+    (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
+    (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
+    (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
     (PY, "one-nat: one byte even where it collides", "        for n in range(1, 4):", "        for n in range(1, 2):"),
     (PY, "no mesh introductions", "if min((a.members & b.members) | {self.hid}) != self.hid:", "if True:"),
     (PY, "decline not sent", "                self._send(D_DECLINE, b\"\", p)", "                pass"),
@@ -1938,6 +1951,7 @@ MUTATIONS = [
      "bytes([0xFF if nxt is None else nxt, r.dmode % DM_EDGE]))"),
     (PY, "web: out of date: nobody is named", "for p in ps if p.ver < self.version]", "for p in ps if False]"),
     (PY, "web: out of date: said every tick", "                self.old_told.add(h)\n", ""),
+    (PY, "web: out of date: a long name is cut on the Saturn", "self.rooms._tell(text, short)", "self.rooms._tell(text)"),
     (PY, "live delay: fixed N not held", "            return self._hold_live(live[\"n\"])\n", "            pass\n"),
     (PY, "live delay: no method op", "\"restart\", \"delay\", \"method\",", "\"restart\", \"delay\","),
     (PY, "live delay: Per player mid-game moves the running game",
@@ -1987,6 +2001,10 @@ MUTATIONS = [
      "wait = 0.0 if False else"),
     (PY, "watch host: per player, a seat that dropped still plays", "s not in r.dead and\n"
      "                                              not e.gone(s)]", "s not in r.dead]"),
+    (PY, "watch host: per player, the end waits for a seat that dropped",
+     "(e is not None and e.gone(s)) or (s != self.src", "(s != self.src"),
+    (PY, "watch host: per player, a stop waits for nobody", "(e is not None and e.gone(s)) or (s != self.src",
+     "e is not None or (s != self.src"),
     (PY, "watch host: per player, a seat that left still plays", "s is not None and s not in r.dead and\n",
      "s is not None and\n"),
     (PY, "watch host: players whose games never ran are waited for",
@@ -2027,6 +2045,8 @@ MUTATIONS = [
     (PY, "room versions: a wait has no end", "        return w[2]\n", "        return False\n"),
     (PY, "room versions: a console on its way back has no longer", "w[1] = (now if w[1] is None else w[1]) if self._here(hid) else None", "w[1] = now if w[1] is None else w[1]"),
     (PY, "room versions: one away for ever is waited for", "w[2] or now - w[0] >= PICK_MAX_S or", "w[2] or"),
+    (PY, "room versions: an old host's long name is cut", "G_OLD_HOST: _old_lines(host)}", "G_OLD_HOST: _old_lines(host)[:1]}"),
+    (PY, "room versions: an old guest's long name is cut", "G_OLD: _old_lines(n)}", "G_OLD: _old_lines(n)[:1]}"),
     (PY, "room versions: an old host is joined", "        if self.L.versions.host_too_old(r):\n            self._tell(*self.L.versions.own_line(r, G_OLD_HOST))\n            return E_DISC, 0\n", ""),
     (PY, "room versions: an old host's start is loaded", "        if me in self._included(st) and self.L.hid != r.host:", "        if False:"),
     (PY, "room versions: an old host's room is stayed in", "        if V.host_too_old(r):\n            return self._leave_old_host(r)\n", ""),
@@ -2084,7 +2104,9 @@ MUTATIONS = [
     (MKROOMS, "room list: the only one can be retired", "                raise ListError(\"%s: no other room program is left to be newest\" % e[\"disc\"])", "                continue"),
     (MKROOMS, "room list: two newest", "        if len(newest) != 1:", "        if not newest:"),
     (MKROOMS, "room list: a table typed by hand passes", "        if not m or m.group(0) != table(feed):", "        if not m:"),
-    (MKROOMS, "room list: a file that is not its sha256 passes", "        if got != p.get(\"sha256\"):", "        if False:"),
+    (MKROOMS, "room list: a file that is not its sha256 passes", "        if hashlib.sha256(data).hexdigest() != p.get(\"sha256\"):", "        if False:"),
+    (MKROOMS, "room list: a file whose CRC is not its id passes", "        if crc != pid:", "        if False:"),
+    (MKROOMS, "room list: the CRC of the file as it is, not zero-filled", "data + bytes(-len(data) % 4)", "data"),
 ]
 
 LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
@@ -2168,6 +2190,8 @@ def main():
                 mods = ["test_web"]
             elif what.startswith("alone:"):
                 mods = ["test_lobby.Alone"]
+            elif what.startswith("lost entry:"):
+                mods = ["test_lobby.LostEntry"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
             elif what.startswith("room versions:"):

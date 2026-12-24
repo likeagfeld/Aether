@@ -3,9 +3,9 @@
 place first, and a player that sends pads far too fast holds nobody up.
 Simulated internet (test_rooms) and real helpers.  /usr/bin/python3 -m unittest -v test_watch_host"""
 
+import ctypes
 import os
 import re
-import signal
 import socket
 import threading
 import time
@@ -28,7 +28,7 @@ IN_S = getattr(sb, "LS_IN_S", 300.0)
 
 
 class Hung(BaseException):
-    """Not an Exception: the helper's handlers would catch it and hang again."""
+    """The helper never came back. Not an Exception: its handlers would catch it and hang again."""
 
 
 class Room(test_rooms.Rooms):
@@ -37,11 +37,17 @@ class Room(test_rooms.Rooms):
     def setUp(self):
         super().setUp()
 
-        def hung(*_):
-            raise Hung("the helper never came back")
-        self.addCleanup(signal.signal, signal.SIGVTALRM, signal.signal(signal.SIGVTALRM, hung))
-        self.addCleanup(signal.setitimer, signal.ITIMER_VIRTUAL, 0)
-        signal.setitimer(signal.ITIMER_VIRTUAL, self.HANG_S)
+        done, until, me = threading.Event(), time.process_time() + self.HANG_S, threading.get_ident()
+
+        def watch():                    # a thread, not a timer signal: Windows has none
+            while not done.wait(0.25):
+                if time.process_time() > until:
+                    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(me), ctypes.py_object(Hung))
+                    return
+        w = threading.Thread(target=watch, daemon=True)
+        w.start()
+        self.addCleanup(w.join)
+        self.addCleanup(done.set)
 
     def room(self, players, watchers=1, edge=False, ready=None, go=None):
         """A (the host) and watchers - 1 more watch; `players` play. ready: the names whose disc's switchboard comes
@@ -187,6 +193,43 @@ class NobodyPlays(Room):
 
     def test_per_player_both_players_drop(self):
         self.drops(2, edge=True)
+
+    def ends_in(self, edge):
+        """Both players' helpers fall silent: the seconds from the last of them given up on to the end."""
+        self.room(2, edge=edge)
+        self.play(3)
+        a = self.a
+        self.play(sb.LS_LOST_S + 2, skip=self.players, until=lambda: not a.ls._players())
+        self.assertEqual(a.ls._players(), [])
+        t = self.clock.t
+        with self.assertLogs(sb.log, "INFO") as logs:
+            self.play(60, skip=self.players, until=lambda: a.ls.sid is None)
+        self.assertFalse([x for x in logs.output if "did not reach frame" in x])
+        return self.clock.t - t
+
+    def test_the_end_waits_for_no_console_that_dropped(self):
+        self.assertLess(self.ends_in(False), EMPTY_S + 1)
+
+    def test_per_player_the_end_waits_for_no_console_that_dropped(self):
+        self.assertLess(self.ends_in(True), EMPTY_S + 3)        # the stop frame is sb.EDGE_AHEAD runs off
+
+    def stop_waits(self, edge):
+        """A stop with everybody there waits for the console that is behind."""
+        self.room(2, edge=edge)
+        self.play(3)
+        slow = self.cons.pop("C")
+        self.a.ls.stop_all(sb.LOBBY_PICK, None)
+        self.play(4)
+        self.assertIsNotNone(self.a.ls.sid, "C has not reached the stop frame")
+        self.cons["C"] = slow
+        self.play(3, until=lambda: self.a.ls.sid is None)
+        self.assertIsNone(self.a.ls.sid)
+
+    def test_a_stop_waits_for_every_console_there(self):
+        self.stop_waits(False)
+
+    def test_per_player_a_stop_waits_for_every_console_there(self):
+        self.stop_waits(True)
 
     def never_loads(self, players):
         """The host starts without them: nobody is left to play."""
