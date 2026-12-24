@@ -165,6 +165,17 @@ class Hook(unittest.TestCase):
         for n, line, seen in st["holds"]:
             self.assertEqual(seen[:n + 3], [0] * (n + 3), "%d fields and line %d" % (n, line))
 
+    def test_the_steps_own_wait_leaves_the_ground_where_it_is(self):
+        """The step waits, not the pad read, from START on: in a vblank (230: the vblank-out is held first, the vblank-in
+        after it) or in a picture. Farkus's review of 40e4f60ba, point 1."""
+        cases = ((0, 40, 230), (1, 40, 230), (2, 140, 230), (1, 140, 100), (0, 40, 100), (1, 100, 20), (3, 90, 230))
+        st, _ = harness(2, NORMAL + " w:20 ".join("shold:%d:%d:x%d:%d" % (n, line, i, start)
+                                                  for i, (n, line, start) in enumerate(cases)))
+        self.assertEqual([tuple(h[:2]) for h in st["holds"]], [c[:2] for c in cases])
+        self.assertGreaterEqual(st["stalls"], len(cases))
+        for (n, line, start), h in zip(cases, st["holds"]):
+            self.assertEqual(h[2][:n + 3], [0] * (n + 3), "%d fields, line %d, from %d" % (n, line, start))
+
     def test_no_seat_count_freezes_before_the_title(self):
         for seats in (1, 9):
             st, _ = harness(seats, "skip w:3000")

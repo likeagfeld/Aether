@@ -10,6 +10,7 @@
  *   past 0|1       1: a wait runs into the next picture; the vblank-in and vblank-out it held come right after it
  *   step           hook_step alone, with whatever bundles are in, and the vblank-in its wait held
  *   scroll         prints "C late on-time due": copies made in a picture, in the vblank, and the request left
+ *   value          prints "C request": the request the last copy took
  *   lsr HEX        every UART register reads this from now on
  *   f N            N fields, each printing "F field run ticks bytes-sent[ RESET]" */
 #include <stdio.h>
@@ -21,7 +22,7 @@
 static unsigned char down[4096], sent[4096], late[64];
 static int nlate, dh, dt, nsent, gone = -1, resets, reads;
 static unsigned long g_ist;
-static int past, copies[2];
+static int past, copies[2], took;
 
 static unsigned char ls_rd(int r)
 {
@@ -94,6 +95,7 @@ void movie_body(long file, long mask, volatile unsigned short *skip) { (void)fil
 static void vblank_in(int late)
 {
     copies[late] += g_due != 0;
+    took = g_due ? g_due : took;
     g_due = 0;
 }
 
@@ -143,6 +145,8 @@ int main(void)
             g_ist = 0;
         } else if (!strncmp(line, "scroll", 6))
             printf("C %d %d %d\n", copies[1], copies[0], g_due);
+        else if (!strncmp(line, "value", 5))
+            printf("C %d\n", took);
         else if (!strncmp(line, "lsr", 3))
             gone = (int)strtoul(arg, 0, 16);
         else if (!strncmp(line, "down", 4))

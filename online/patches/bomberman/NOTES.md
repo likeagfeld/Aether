@@ -53,8 +53,8 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0x12E0 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
-  0x06003800-0x06004CC8, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+- The home (RAM): HOOK.BIN (.text, .data: 0x12E8 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
+  0x06003800-0x06004CD0, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -85,6 +85,16 @@ library is never loaded:
   VDP2 every field (0x0609B69A, when 0x060BB8FC says so), and a write to NBG2/3's vertical scroll restarts the layer at
   the beam's line: a Normal stage's ground jumped down by that many lines for a field. `wait_run` hides the request
   from that vblank-in and the next vblank-out puts it back (harness.py `hold:N:LINE`: test_hook; Beetle only).
+  - The order is safe: the BIOS's dispatcher sets SR to 0xE0 (0x06000910) before it calls the vblank-out's handler, so a
+    vblank-in that waits is taken there, ahead of the pad read. A wait that starts in the vblank holds the vblank-out
+    first: the request is not made yet, so nothing is copied (Beetle, `shold`). No test of IST bit 0: the emulators clear
+    it as the interrupt is raised, and if a Saturn never clears it the request would never come back.
+  - The request is 0 or 1 in every store 0KRNL.BIN makes; SBL's copy also knows 2 (characters too). If the game asked again
+    meanwhile, the bigger one stands.
+  - What else a late vblank-in does (0x060073F8): the stream and sound servers (0x26006164, 0x26006168), three field counts
+    (0x26006034, set again by the pad read) and SBL's flagged priority, colour ratio and colour offset registers
+    (0x0609B7B4). VDP1's only in frame change modes 1-3 (0x060BB91C; 0 in a battle). None moves a layer; a fade's step can
+    show from the beam's line down.
 - Without a seed at 0x06005FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
   the stock per-get through and plays exactly as the stock disc. It clears the seed when it takes it.
 - If the call drops while it waits (the carrier low on two reads in a row; one low read is taken for a glitch), it

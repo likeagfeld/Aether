@@ -6,7 +6,7 @@ place of the UART. Seat 1 is this console (Beetle pad 1, scripted); the other se
   RIG=<kit> $RIG/.venv/bin/python harness.py STOCK.cue OUT [--seats 10] [--delay 4] [--prog "..."] [--absent 3,4]
 
 --prog: words run in order: p:BTN (seat 1 presses, + for chords), w:N (fields), s:NAME (screenshot), m:MODE (every bot:
-idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word), wpress:J:BTN (nothing sent from now: BTN goes down J fields later and is held 20 fields; the summary's "wpress" says, per word, whether the run whose pad read then waited sent BTN), hold:N:LINE:NAME (the next wait takes N fields more and ends as the beam reaches LINE, 511 a vblank's last; then N + 6 shots and, in the summary's "holds", the lines a Normal stage's ground jumped by in each). The default program
+idle, select, play, start: Start now and then, abcs: holds A+B+C+START), m:MODE@SEAT, run:N (fields until the hook's run reaches N), skip (Start through the movie), until:ADDR:HEX (fields until those bytes read HEX), peek:ADDR:N, add:ADDR:N (to a 16-bit word), wpress:J:BTN (nothing sent from now: BTN goes down J fields later and is held 20 fields; the summary's "wpress" says, per word, whether the run whose pad read then waited sent BTN), hold:N:LINE:NAME (the next wait takes N fields more and ends as the beam reaches LINE, 511 a vblank's last; then N + 6 shots and, in the summary's "holds", the lines a Normal stage's ground jumped by in each), shold:N:LINE:NAME:START (the same, but the step waits, not the pad read, from line START on). The default program
 plays from the title to a Wide-stage battle and prints a JSON summary line last. --record/--replay: write the bundles
 sent, or play recorded ones as a watcher; --stall-wait/--stall-every: freeze the console in the round's stream wait
 while its drive reads on (a faster drive); --snap: dump work RAM high while waiting for those runs' bundles.
@@ -394,12 +394,14 @@ def main():
             ad, n = v.split(":")
             w = int.from_bytes(h.s.peek(int(ad, 16), 2), "big") + int(n)
             h.s.poke(int(ad, 16), (w & 0xFFFF).to_bytes(2, "big"))
-        elif k == "hold":               # hold:N:LINE:NAME
-            n, line, name = v.split(":")
+        elif k in ("hold", "shold"):    # hold:N:LINE:NAME, shold:N:LINE:NAME:START
+            n, line, name, start = (v + ":").split(":")[:4]
             h.withhold = 10 ** 6
             while h.state()["rx_next"] > h.state()["run"]:
                 h.field()                   # until the hook has played every bundle it has: its next pad read waits
             ref, seen = h.walls(h.s.shot(name + "-ref.png")), []
+            if start:
+                h.s.poke(h.MB + 8, bytes([1, 0]) + int(start).to_bytes(2, "big"))
             h.wait(int(n))
             h.withhold, h.gate = 0, int(line)
             for i in range(int(n) + 6):

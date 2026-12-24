@@ -182,6 +182,14 @@ class Scroll(unittest.TestCase):
         got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "due 2", "step", "scroll", bundles(3, 4), "f 1", "scroll")
         self.assertEqual(got, [(0, 0, 0), (0, 1, 0)])
 
+    def test_the_bigger_of_the_held_and_a_newer_request_is_copied_once(self):
+        """2 also sends characters. Neither the game's newer request nor the held one is lost, and none comes back."""
+        for held, asked in ((1, 2), (2, 1), (1, 1), (2, 0)):
+            with self.subTest(held=held, asked=asked):
+                got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "due %d" % held, "step", "due %d" % asked,
+                             bundles(3, 6), "f 1", "value", "f 2", "scroll")
+                self.assertEqual(got, [(2 if 2 in (held, asked) else 1,), (0, 1, 0)])
+
     def test_a_wait_that_ends_in_its_own_field_copies_as_ever(self):
         self.assertEqual(scroll(V2, bundles(0, 2), "f 2", self.LATE, "due 1", "f 1", "scroll"), [(0, 1, 0)])
 

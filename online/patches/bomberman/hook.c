@@ -73,6 +73,21 @@ static __inline__ void beam_gate(void)
     }
 }
 #define LS_WAIT_SPIN() beam_gate()
+/* harness.py's shold: mb[8] set, the pad read leaves the next wait to the step, which begins it at line mb[10..11]. */
+#define STEP_WAITS (((volatile unsigned char *)LS_MB)[8])
+static __inline__ void step_begins(void)
+{
+    volatile unsigned char *m = (volatile unsigned char *)LS_MB;
+
+    while (m[8]) {
+        (void)*(volatile unsigned short *)0x25F80002;
+        if ((*(volatile unsigned short *)0x25F8000A & 0x1FF) == (m[10] << 8 | m[11]))
+            m[8] = 0;
+    }
+}
+#else
+#define STEP_WAITS 0
+#define step_begins()
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
@@ -375,8 +390,9 @@ int hook_getper(per_rec **r, unsigned char **p)
         start();
     if (!S.seats)
         return ret;
-    if (G.due) {                            /* the late vblank-in has run: the next one copies */
-        SCROLL_DUE = G.due;
+    if (G.due) {                            /* the late vblank-in has run (it preempts this handler): the next one copies */
+        if (G.due > SCROLL_DUE)             /* the game may have asked again: 2 does what 1 does and more */
+            SCROLL_DUE = G.due;
         G.due = 0;
     }
     ls_rx();
@@ -396,7 +412,7 @@ int hook_getper(per_rec **r, unsigned char **p)
         TICKS--;                            /* counted when we return */
     }
     VBIN = TICKS + G.vbin_off;
-    if (!ls_have() && !G.movie) {           /* before this field is counted: a stall costs no game time */
+    if (!ls_have() && !G.movie && !STEP_WAITS) {        /* before this field is counted: a stall costs no game time */
         unsigned long sr = ls_mask_irq();
         run_pad();                          /* with this field's read, as its step has it */
         wait_run();                         /* only masked: the game, interrupt work included, is frozen */
@@ -420,6 +436,7 @@ void hook_step(void)
     GAME_STEP();
     if (!S.seats)
         return;
+    step_begins();
     sr = ls_mask_irq();
     run_pad();
     ls_poll();
