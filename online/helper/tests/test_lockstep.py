@@ -298,6 +298,63 @@ class CheckParts(unittest.TestCase):
         self.both(old, 12, 1, 3)
         self.assertEqual((old.desync, old.hints, old.parts_text()), (1, 0, ""))
 
+    def test_a_check_sent_again_changes_nothing_and_old_ones_are_forgotten(self):
+        """Three consoles' checks, each sent four times as D_LS_IN does, out of step, some of them different; beside a
+        relay that hears each once."""
+        rng, a, b = random.Random(3), sb.LsRelay(3, 2, Clock()), sb.LsRelay(3, 2, Clock())
+        a.parts = b.parts = True
+        lag, sent = (0, 24, 200), [[], [], []]
+        for fr in range(0, 3000, 4):
+            a.next = b.next = fr
+            for s in range(3):
+                f = fr - lag[s]
+                if f < 0:
+                    continue
+                sent[s] = (sent[s] + [(f, (f >> 2 & 0x1F) + (rng.random() < 0.02))])[-4:]
+                b.put_hash(s, *sent[s][-1])
+                if rng.random() < 0.02:         # one that came damaged, then right
+                    sent[s][0] = (sent[s][0][0], 0x3F)
+                    b.put_hash(s, *sent[s][0])
+                for x in sent[s]:
+                    a.put_hash(s, *x)
+                    self.assertEqual(a.hashes.get(x[0], {s: x[1]})[s], x[1])
+            self.assertGreaterEqual(min(a.hashes), fr - sb.LS_KEEP)
+            for k in ("hashes", "check_at", "checked", "checked_n", "desync", "first_desync", "part_first", "part_ok", "hints"):
+                self.assertEqual(getattr(a, k), getattr(b, k), (k, fr))
+        self.assertGreater(a.desync, 5)
+        self.assertEqual(len(a.hashes), sb.LS_KEEP // 4 + 1)
+
+    def test_pads_sent_again_change_nothing(self):
+        """put_in beside put() for every pad: repeats, gaps, late ones, START, a seat given up on, each pad width."""
+        rng = random.Random(11)
+        for width in (1, 2, 4, sb.LS_TRANSPORT):
+            for _ in range(12):
+                a, b = (sb.LsRelay(3, 2, Clock(), width) for _ in range(2))
+                pads = [[sb.LS_SYNC[width] if rng.random() < 0.002 else rng.getrandbits(8 * width) & ~(0 if k // 40 % 3 == 2 else
+                         sb.LS_START_BIT << 8 * (width - 1)) for k in range(500)] for _ in range(3)]
+                at, up = [2, 2, 2], 2
+                for k in range(900):
+                    s = rng.randrange(3)
+                    up = min(499, max(up, max(at)))
+                    n = rng.randrange(0, 12)
+                    first = max(0, at[s] - rng.randrange(0, 10) + (3 if rng.random() < 0.02 else 0))
+                    n = min(n, 500 - first)
+                    row = pads[s][first:first + n]
+                    a.put_in(s, first, n, b"".join(p.to_bytes(width, "big") for p in row))
+                    for i, p in enumerate(row):
+                        b.put(s, first + i, p)
+                    if first <= at[s]:
+                        at[s] = max(at[s], first + n)
+                    if rng.random() < 0.5:
+                        self.assertEqual(a.emit(), b.emit())
+                    if k == 700:
+                        a.dead.add(1)
+                        b.dead.add(1)
+                    for x in ("pads", "bundles", "late", "passed", "starts", "latch", "last", "pnext", "late_n", "arrived"):
+                        self.assertEqual(getattr(a, x), getattr(b, x), (x, width, k))
+                self.assertGreater(a.next, 100)
+                self.assertGreater(a.late, 100)
+
     def test_a_check_is_equal_only_once_every_console_has_sent_it(self):
         r = sb.LsRelay(3, 2, Clock())
         r.parts = True
@@ -1167,6 +1224,22 @@ class FeedV3(unittest.TestCase):
         self.assertEqual(f.spare(), (9, 59))            # the 7 at run 40 has left the window
         self.assertEqual(f.link()["held"], 9)
 
+    def test_the_fewest_held_is_the_windows_own_at_any_rate(self):
+        """spare() keeps only what may still be the fewest; held has every one."""
+        rng = random.Random(7)
+        for _ in range(20):
+            f, run = sb.LsFeed(0, 1, 2, Clock()), 0
+            for _ in range(900):
+                run += rng.choice((0, 1, 1, 1, 5, 40 if rng.random() < 0.02 else 1))
+                if rng.random() < 0.01:
+                    f.rate = rng.choice((20.0, 30.0, 45.0, 60.0))
+                f._hold(run, rng.choice((3, 9, 9, 12, rng.randrange(31))))
+                win = sb.ls_runs(sb.LS_LOWER_S, f.rate)
+                want = None if run - f.held_from < win else (
+                    min(h for r, h in f.held if r >= run - win), max(f.held_from, run - win))
+                self.assertEqual(f.spare(), want)
+            self.assertLess(len(f.least), 32)
+
 
 class RelayLower(unittest.TestCase):
     def relay(self):
@@ -1250,6 +1323,29 @@ class AdaptDelay(unittest.TestCase):
         r.lower, r.shift = 0, 4                         # (made)
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 10)             # the same asks, not new: no raise back to 14
+
+    def test_the_floor_is_the_windows_highest_ask_and_little_is_kept_for_it(self):
+        """Beside a reference that keeps every ask: two consoles, one of them faster now and then."""
+        rng = random.Random(5)
+        for faster in (False, True):
+            ls, clock = self.ls(12)
+            r, every, most, floors = ls.relay, [], 0, set()
+            ls._stall_share = lambda s, f, win: 0.05 if s and faster else 0.0
+            ls.paced = [0] if faster else [0, 1]
+            for k in range(3000):
+                r.next = r.pnext = 2000 + k // 2
+                ask = (4, 4 + (rng.randrange(12) if rng.random() < 0.004 else 0))
+                ls.links_of = {s: self.link(ask[s], 1, r.next - 5, 30, 1) for s in (0, 1)}
+                ls.asked, ls.lowered, ls.lower_after = {0: 1, 1: 1}, None, 0.0
+                r.shift, r.repeat, r.lower, r.changed = 14, 0, 0, -100
+                every = [x for x in every if x[0] >= r.next - sb.LS_LOWER_RUNS] + [
+                    (r.next, max(ask))]
+                ls._adapt_delay()
+                self.assertEqual(r.delay_now(), max(x[1] for x in every))
+                most = max(most, *(len(h) for h in ls.need_hist.values()))
+                floors.add(r.delay_now())
+            self.assertLess(most, 9)
+            self.assertGreater(len(floors), 4)
 
     def test_a_wait_after_a_lowering_puts_it_back_and_the_next_waits_longer(self):
         ls, clock = self.ls(10)
@@ -1705,7 +1801,19 @@ class PaceDelay(AdaptDelay):
         r.repeat, r.shift, r.changed = 0, 0, 0
         ls.links_of = {0: self.link(5, held=12, held_from=100), 1: self.link(12, held=0, held_from=100)}
         ls._adapt_delay()                               # B held nothing (it is faster): its LEAD does not hold it
-        self.assertEqual(r.delay_now(), 12 - sb.LS_DELAY_MARGIN)   # ... but its round trip is the floor
+        self.assertEqual(r.delay_now(), 12)             # ... but its whole ask is the floor
+
+    def test_a_faster_consoles_stalls_do_not_swing_the_delay(self):
+        """MiSTer as host, 2026-12-24: 5 -> 2 -> 5 every 10 to 40 s. Its guest lost time in pauses and never waited, so it
+        stalled on 10 to 39% of runs, counted as faster, and its floor was its ask less the margin."""
+        ls, clock = self.ls(5)
+        r = ls.relay
+        self.window(ls, {0: 40, 1: 0})
+        ls.links_of = {0: self.link(5, 1, wait_run=300, held=0, held_from=100), 1: self.link(4, 0, held=5, held_from=100)}
+        ls.asked = {0: 1, 1: 0}
+        r.repeat, r.shift, r.changed = 0, 0, 0
+        ls._adapt_delay()
+        self.assertEqual((ls.paced, r.delay_now()), ([1], 5))
 
     def test_a_console_the_host_waits_on_is_never_faster_than_the_session(self):
         """#20: a 106 ms line stalled on 13% of runs at 7 frames beside a MiSTer that did not; it was counted faster
@@ -1879,11 +1987,7 @@ class LoopSim:
         held = 0
         while n + held in self.sat[c]:
             held += 1
-        if f.held_from is None:
-            f.held_from = n
-        f.held.append((n, min(held, 254)))              # LEAD: the bundles its hook holds at the step
-        while f.held and f.held[0][0] < n - self.mod.LS_LOWER_RUNS:
-            f.held.popleft()
+        f._hold(n, min(held, 254))                      # LEAD: the bundles its hook holds at the step
         self.sat[c].discard(n)
         self.run[c] += 1
         self.left[c] -= 1

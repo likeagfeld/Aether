@@ -172,8 +172,10 @@ class Sim:
 
     def woken(self, s):
         """The rest of the main loop's pass a packet woke: links.tick() follows every handler."""
-        if not self.adaptive and self.ls[s].edge is not None:
+        if self.ls[s].edge is not None:
             self.ls[s]._edge_tick(self.t)
+        elif self.adaptive:
+            self.ls[s]._flush()
 
     def dgram(self, to, frm, dtype, body):
         ls = self.ls[to]
