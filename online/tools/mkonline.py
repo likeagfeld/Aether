@@ -179,12 +179,12 @@ GAMES = {
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
-MATCH_IDS = {"SBBOMB": "3C247F6C", "SBGH": "DADF336C", "SBMEGA": "7F0954BB", "SBDHL": "A18DD9A0",
-             "SBTANK": "0D4305F8", "SBWH4": "7CF192AF", "SBKER4": "E788512B", "SBWC2": "09B28CF7",
-             "SBGAREG": "68829BD4", "SBGFORCE": "58FBEE40", "SBDDP": "C3526ED5", "SBFV": "F9E61558",
-             "SBVF2": "5ADBBDFC", "SBRSG": "2F485194", "SBFPS": "80D7C191", "SBTDD3": "F90BDF8B",
-             "SBOASIS": "6CF78591", "SBCHO": "B859CF10", "SBCOTTON": "69DDBB6B", "SBSFA": "771969F1",
-             "SBBLAST": "C77094DA", "SBBR": "FAEFA57E"}
+MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBDHL": "342BC13B",
+             "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
+             "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
+             "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
+             "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
+             "SBBLAST": "51C94A11", "SBBR": "12799C81"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -258,17 +258,20 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBBOMB first test build": "891AC2A5", "SBSFA first test build": "651F877C",
                "SBOASIS first test build": "53E27A7C", "SBFPS first test build": "515AC1B2",
                "SBBLAST first test build": "36C0EFDC",
-               "SBRSG first test build": "22AE9B9A"}
+               "SBRSG first test build": "22AE9B9A",
+               "SBBLAST v0.2": "C77094DA", "SBBOMB v0.20": "3C247F6C", "SBBR v0.8": "FAEFA57E",
+               "SBCHO v0.8": "B859CF10", "SBCOTTON v0.8": "69DDBB6B", "SBDDP v0.9": "C3526ED5",
+               "SBDHL v0.12": "A18DD9A0", "SBFPS v0.9": "80D7C191", "SBFV v0.10": "F9E61558",
+               "SBGAREG v0.11": "68829BD4", "SBGFORCE v0.9": "58FBEE40", "SBGH v0.12": "DADF336C",
+               "SBKER4 v0.12": "E788512B", "SBMEGA v0.11": "7F0954BB", "SBOASIS v0.10": "6CF78591",
+               "SBRSG v0.13": "2F485194", "SBSFA v0.8": "771969F1", "SBTANK v0.12": "0D4305F8",
+               "SBTDD3 v0.11": "F90BDF8B", "SBVF2 v0.9": "5ADBBDFC", "SBWC2 v0.10": "09B28CF7",
+               "SBWH4 v0.12": "7CF192AF"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBDHL": "342BC13B",
-            "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
-            "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
-            "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
-            "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-            "SBBLAST": "51C94A11", "SBBR": "12799C81"}
+NEXT_IDS = {}
 
 
 def pinned_id(name):
