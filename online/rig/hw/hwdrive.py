@@ -33,6 +33,7 @@ import os
 import re
 import signal
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -59,10 +60,14 @@ FIRST_RUN = 30                  # no press before this run: the driver learns of
                                 # (4 times a second), so an earlier press could not be sent on time
 DEFAULTS = {"play_s": 90.0, "after_guest_s": 20.0, "guest_leaves": True, "starts": 1, "stop_on_fail": False,
             "table": None, "title": None, "mode": None, "look_s": 30.0, "active": None, "members": 2,
-            "peer_watches": False}
+            "peer_watches": False, "fixed_n": None}
 # look_s: a game whose table says play_from is held in play this long past it, for a look at the TVs
 # peer_watches: the host takes our other console out of its seat before this start (the page's "Watch"), so it
 # only watches the game; before the next start without it the host seats it again in seat 2
+# fixed_n: the host asks the page for Fixed N ("method") once the game runs: past the table's play_from, or past run
+# FIXED_RUN without a table. Only with mode "adaptive": the helper takes it only while its host-bundled game plays
+FIXED_RUN = 120
+FIXED_MIN, FIXED_MAX = 2, 30    # the helper's LS_DELAY_MIN and LIVE_FIXED_MAX (a v2 hook's queue of 32, less 2)
 MODES = ("adaptive", "fixed", "breaks", "edge")     # the room's input delay modes, as the page names them; edge is
                                                     # "Per player"
 LIMITS = {"total_s": 4 * 3600.0, "join_s": 300.0, "start_s": 240.0, "return_s": 240.0, "fails_in_row": 3,
@@ -270,6 +275,16 @@ def check_plan(plan, tables):
             raise ValueError("plan: game %s: peer_watches is true or false" % e["title"])
         if e["peer_watches"] and e["members"] != 2:
             raise ValueError("plan: game %s: a watched start is between our two consoles only (members 2)" % e["title"])
+        n = e["fixed_n"]
+        if n is not None:
+            if isinstance(n, bool) or not isinstance(n, int) or not FIXED_MIN <= n <= FIXED_MAX:
+                raise ValueError("plan: game %s: fixed_n is a delay of %d to %d" % (e["title"], FIXED_MIN, FIXED_MAX))
+            if e["mode"] == "edge":
+                raise ValueError("plan: game %s: fixed_n is not for Per player (every helper decides its own seat's "
+                                 "delay there)" % e["title"])
+            if e["mode"] != "adaptive":
+                raise ValueError("plan: game %s: fixed_n goes with mode adaptive (the game starts in it, then the "
+                                 "host asks for Fixed N)" % e["title"])
         if e["active"] not in (None, "on", "off"):
             raise ValueError("plan: game %s: active (the host's turn-taking) is on or off" % e["title"])
         if e["table"] is not None and e["table"] not in tables:
@@ -369,6 +384,7 @@ class Driver:
         self.cur = None                 # the start under way: its record
         self.feed = None
         self.helper_bad = None
+        self.trace = None               # trace(dict): each look at a running game, its run and the time (one clock)
         self.seen_peer_room = False
         self.st = None
         self.note("begin", peer=self.plan["peer"], first_host=self.plan["first_host"],
@@ -729,6 +745,8 @@ class Driver:
                               (self.clock() - c["t_moved"], runs))
             self.note("still", run=runs, secs=round(self.clock() - c["t_moved"], 1))
         self.cur["runs"] = max(self.cur["runs"], runs)
+        if self.trace is not None:
+            self.trace({"k": "run", "t": round(self.wall(), 3), "run": runs, "sid": c["sid"], "d": h.get("delay")})
         if h.get("desyncs"):
             self.cur["desyncs_seen"] = h["desyncs"]
         if self.feed is None:
@@ -796,6 +814,7 @@ class Driver:
             return self.to("host_return")
         if self.phase == "stopped":
             return
+        self.fix(g)
         total = g["play_s"] + (g["after_guest_s"] if g["guest_leaves"] else 0)
         if (self.clock() - c["t_run0"] >= total and not self.looking(g)) or "still" in c:
             self.no_play()
@@ -805,6 +824,28 @@ class Driver:
             c["t_end"] = self.clock()
             self.to("host_return")
 
+    def fix(self, g):
+        """The start's fixed_n, asked of the page once: when play has begun (a table's play_from), or past FIXED_RUN."""
+        c, n = self.cur, g["fixed_n"]
+        if n is None or "fixed" in c:
+            return
+        play = self.feed.table.play_from if self.feed is not None else None
+        if (c["play_run"] is None) if play is not None else c["runs"] < FIXED_RUN:
+            return
+        ok, reply = self.do("method", mode="fixed", n=n)
+        c["fixed"] = dict(n=n, ok=ok, error=None if ok else reply.get("error", "no reason given"), run=c["runs"],
+                          t=round(self.wall(), 3), method=reply.get("method"))
+        if ok:
+            self.mode_set = "fixed"
+        else:
+            c["fixed_refused"] = "Fixed %d was refused: %s" % (n, c["fixed"]["error"])
+
+    def unfix(self, c):
+        """After a start that was given Fixed N the room says Adaptive again."""
+        if (c.get("fixed") or {}).get("ok"):
+            ok, _ = self.do("delay", mode="adaptive")
+            self.mode_set = "adaptive" if ok else "fixed"
+
     def p_host_return(self, st):
         c, room = self.cur, st.get("room") or {}
         seat = self.peer_member(room) if room else None
@@ -813,7 +854,9 @@ class Driver:
         if mine and theirs and room.get("phase") == "idle":
             c["return_s"] = round(self.clock() - c["t_end"], 1)
             why = c.pop("never_armed", None) or c.pop("still", None) or c.pop("early", None) or \
-                c.pop("end_refused", None) or c.pop("mode_bad", None) or c.pop("no_play", None)
+                c.pop("end_refused", None) or c.pop("mode_bad", None) or c.pop("no_play", None) or \
+                c.pop("fixed_refused", None)
+            self.unfix(c)
             return self.after_host_start(self.result(why))
         if self.waited() >= self.lim["return_s"]:
             late = [] if mine else ["our Saturn"]
@@ -821,6 +864,7 @@ class Driver:
             why = c.pop("never_armed", None) or c.pop("still", None) or c.pop("early", None)
             why = (why + "; " if why else "") + "no return in %.0f s: %s" % (
                 self.waited(), ", ".join(late) or "the room is %s" % room.get("phase"))
+            self.unfix(c)
             self.after_host_start(self.result(why))
 
     # -- as the guest --
@@ -898,6 +942,136 @@ class Driver:
         self.to("guest_wait")
 
 
+# -- the machine's load, sampled by the driver itself (nothing installed, no other process) --
+
+def parse_stat(text):
+    """(busy, total) jiffies of the whole machine from /proc/stat's first line; idle and iowait are not busy."""
+    for line in text.splitlines():
+        f = line.split()
+        if f and f[0] == "cpu" and len(f) >= 5:
+            try:
+                v = [int(x) for x in f[1:9]]
+            except ValueError:
+                return None
+            return sum(v) - v[3] - (v[4] if len(v) > 4 else 0), sum(v)
+    return None
+
+
+def busy_pct(a, b):
+    """The machine's busy share between two parse_stat readings, in per cent of all its cores; None with no time."""
+    if not a or not b or b[1] <= a[1]:
+        return None
+    return 100.0 * (b[0] - a[0]) / (b[1] - a[1])
+
+
+def parse_pid_stat(text):
+    """utime + stime (clock ticks) from /proc/PID/stat; the name may hold spaces and brackets."""
+    f = text[text.rfind(")") + 1:].split()
+    try:
+        return int(f[11]) + int(f[12]) if ")" in text else None
+    except (IndexError, ValueError):
+        return None
+
+
+def find_helper(proc, folder):
+    """The pid of the helper: a process whose command line names an sbhelper.py; the one in `folder` first, then one
+    started with --debug-remote (the one a driver can talk to), then the lowest."""
+    found = []
+    try:
+        names = os.listdir(proc)
+    except OSError:
+        return None
+    for name in names:
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, name, "cmdline"), "rb") as f:
+                args = f.read().decode("utf-8", "replace").split("\0")
+        except OSError:
+            continue
+        paths = [a for a in args if a.replace("\\", "/").endswith("/sbhelper.py") or a == "sbhelper.py"]
+        if not paths:
+            continue
+        here = any(os.path.dirname(a).rstrip("/") == str(folder).rstrip("/") for a in paths)
+        found.append((0 if here else 1 if "--debug-remote" in args else 2, int(name)))
+    return min(found)[1] if found else None
+
+
+def read_throttled():
+    """The Pi's under-voltage and throttling word ("0x50000"), or None where there is none. At most once a minute."""
+    now = time.monotonic()
+    if read_throttled.at is not None and now - read_throttled.at < 60.0:
+        return read_throttled.last
+    read_throttled.at, out = now, None
+    try:
+        with open("/sys/devices/platform/soc/soc:firmware/get_throttled") as f:
+            out = "0x" + f.read().strip().lower().replace("0x", "")
+    except OSError:
+        if read_throttled.cmd is not False:
+            try:
+                got = subprocess.run(["vcgencmd", "get_throttled"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     timeout=1.0)
+                out = got.stdout.decode("ascii", "replace").strip().split("=")[-1] or None
+            except (OSError, subprocess.SubprocessError):
+                read_throttled.cmd = False      # not there, or slow: never asked again
+    read_throttled.last = out
+    return out
+
+
+read_throttled.at = read_throttled.last = read_throttled.cmd = None
+
+
+class LoadSampler:
+    """One line every `every` seconds: {"k": "cpu", "t", "busy" (% of the whole machine), "helper" (% of ONE core the
+    helper's process used), "pid", "temp_c", "throttled"}. tick() from the driver's loop; it reads three small files."""
+
+    def __init__(self, record, folder, clock=time.monotonic, wall=time.time, proc="/proc",
+                 thermal="/sys/class/thermal/thermal_zone0/temp", hz=None, throttled=read_throttled, every=5.0):
+        self.record, self.folder, self.clock, self.wall = record, folder, clock, wall
+        self.proc, self.thermal, self.throttled, self.every = proc, thermal, throttled, every
+        try:
+            self.hz = hz or os.sysconf("SC_CLK_TCK")
+        except (AttributeError, ValueError, OSError):
+            self.hz = 100
+        self.last = None                # (time, machine, pid, the helper's ticks)
+
+    def _read(self, *path):
+        try:
+            with open(os.path.join(*path)) as f:
+                return f.read()
+        except OSError:
+            return None
+
+    def tick(self):
+        now = self.clock()
+        if self.last is not None and now - self.last[0] < self.every:
+            return
+        machine = parse_stat(self._read(self.proc, "stat") or "")
+        if machine is None:
+            return
+        pid = self.last[2] if self.last else None
+        ticks = parse_pid_stat(self._read(self.proc, str(pid), "stat") or "") if pid else None
+        if ticks is None:
+            pid = find_helper(self.proc, self.folder)
+            ticks = parse_pid_stat(self._read(self.proc, str(pid), "stat") or "") if pid else None
+        was, self.last = self.last, (now, machine, pid, ticks)
+        if was is None:
+            return
+        dt = now - was[0]
+        helper = None
+        if ticks is not None and was[3] is not None and was[2] == pid and dt > 0 and ticks >= was[3]:
+            helper = round(100.0 * (ticks - was[3]) / self.hz / dt, 1)
+        busy = busy_pct(was[1], machine)
+        temp = self._read(self.thermal) if self.thermal else None
+        try:
+            temp = round(int(temp.strip()) / 1000.0, 1) if temp else None
+        except ValueError:
+            temp = None
+        self.record({"k": "cpu", "t": round(self.wall(), 3), "busy": None if busy is None else round(busy, 1),
+                     "helper": helper, "pid": pid, "temp_c": temp,
+                     "throttled": self.throttled() if self.throttled else None})
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="the hardware session's driver, beside one helper")
     ap.add_argument("--plan", required=True, help="the plan (JSON): peer, first_host, games, limits")
@@ -906,6 +1080,8 @@ def main(argv=None):
     ap.add_argument("--out", required=True, help="what the driver did and saw, JSON lines (appended)")
     ap.add_argument("--tables", help="folder of the games' press tables (NAME.json for a game's \"table\": \"NAME\")")
     ap.add_argument("--tick", type=float, default=0.25)
+    ap.add_argument("--helper-dir", help="the folder of the helper's sbhelper.py, for the load lines (default: the "
+                                         "ctl socket's folder)")
     ap.add_argument("--check", action="store_true", help="check the plan and its tables, then stop")
     a = ap.parse_args(argv)
     with open(a.plan) as f:
@@ -929,6 +1105,11 @@ def main(argv=None):
         out.write(json.dumps(rec, sort_keys=True) + "\n")
 
     d = Driver(RealHelper(a.page, a.sock), plan, record, tables=tables)
+    runs = open(a.out + ".runs.jsonl", "a", buffering=1)       # a line a look while a game runs: OUT.runs.jsonl
+    cpu = open(a.out + ".cpu.jsonl", "a", buffering=1)         # a line every 5 s, the driver's whole life: OUT.cpu.jsonl
+    d.trace = lambda rec: runs.write(json.dumps(rec, separators=(",", ":")) + "\n")
+    load = LoadSampler(lambda rec: cpu.write(json.dumps(rec, separators=(",", ":"), sort_keys=True) + "\n"),
+                       a.helper_dir or os.path.dirname(os.path.abspath(a.sock)))
 
     def term(*_):
         if d.phase not in ("done", "stopped"):
@@ -937,8 +1118,13 @@ def main(argv=None):
     signal.signal(signal.SIGINT, term)
     while d.phase not in ("done", "stopped"):
         d.tick()
+        try:
+            load.tick()
+        except Exception:               # the load lines are an extra: they never stop a session
+            pass
         time.sleep(a.tick)
-    out.close()
+    for f in (out, runs, cpu):
+        f.close()
     return 0 if d.phase == "done" else 1
 
 

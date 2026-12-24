@@ -982,6 +982,178 @@ class Modes(Loop):
         self.assertEqual([x for k, x in self.h["ALFA"].calls if k == "do" and x["op"] == "start"], [])
 
 
+class FixedN(Loop):
+    """A start's "fixed_n": the host asks the page for Fixed N once the game runs (the page's method action takes
+    it only while the host's game plays), once, and the room goes back to Adaptive after the start."""
+
+    def methods(self, name):
+        return [r for k, r in self.h[name].calls if k == "do" and r["op"] == "method"]
+
+    def test_fixed_n_is_asked_once_past_run_120_and_the_room_is_adaptive_again_afterwards(self):
+        self.drivers([{"id": "%08X" % BM, "mode": "adaptive", "fixed_n": 9, "play_s": 12, "guest_leaves": False}],
+                     passes=1)
+        seen = []
+        real = self.h["ALFA"].do
+
+        def do(req):
+            if req["op"] == "end":
+                seen.extend((w["mode"], w["n"]) for w in self.h["ALFA"].l.ls.switches)
+            return real(req)
+        self.h["ALFA"].do = do
+        self.assertTrue(self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+        self.assertEqual(self.methods("ALFA"), [{"op": "method", "mode": "fixed", "n": 9}])
+        self.assertEqual(self.methods("BRAVO"), [])
+        r = self.results("ALFA")[0]
+        self.assertTrue(r["ok"], r)
+        self.assertEqual((r["fixed"]["n"], r["fixed"]["ok"], r["fixed"]["error"]), (9, True, None))
+        self.assertGreaterEqual(r["fixed"]["run"], hd.FIXED_RUN)
+        self.assertLess(r["fixed"]["run"], hd.FIXED_RUN + 30)
+        self.assertEqual(r["fixed"]["method"]["n"], 9)          # the helper's own answer: what it now plays
+        self.assertEqual(seen, [("fixed", 9)])                  # ... and its lockstep host switched once, to it
+        ops = [(x["op"], x.get("mode")) for k, x in self.h["ALFA"].calls if k == "do" and
+               x["op"] in ("delay", "start", "method", "end")]
+        self.assertEqual(ops, [("delay", "adaptive"), ("start", None), ("method", "fixed"), ("end", None),
+                               ("delay", "adaptive")])
+        self.assertNotIn("fixed", self.results("BRAVO")[0])
+
+    def test_with_a_table_fixed_n_waits_for_play_from(self):
+        t = hd.Table.from_dict({"play_from": 200, "seats": {"1": [[40, "A", 20]], "2": [[40, "A", 20]]}})
+        self.drivers([{"id": "%08X" % BM, "mode": "adaptive", "fixed_n": 11, "table": "bm", "play_s": 14,
+                       "look_s": 0, "guest_leaves": False}], tables={"bm": t}, passes=1)
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertGreaterEqual(r["fixed"]["run"], 200)
+        self.assertEqual(len(self.methods("ALFA")), 1)
+
+    def test_a_refused_fixed_n_is_asked_once_and_fails_the_row(self):
+        self.drivers([{"id": "%08X" % BM, "mode": "adaptive", "fixed_n": 10, "play_s": 12}], passes=1)
+        real = self.h["ALFA"].do
+
+        def do(req):
+            if req["op"] == "method":
+                self.h["ALFA"].calls.append(("do", dict(req)))
+                return 409, {"ok": False, "error": "This game keeps its own delay."}
+            return real(req)
+        self.h["ALFA"].do = do
+        self.go(300, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        r = self.results("ALFA")[0]
+        self.assertEqual(len(self.methods("ALFA")), 1)
+        self.assertFalse(r["ok"])
+        self.assertIn("Fixed 10 was refused: This game keeps its own delay.", r["why"])
+        self.assertEqual((r["fixed"]["ok"], r["fixed"]["error"]), (False, "This game keeps its own delay."))
+
+    def test_fixed_n_is_checked_in_the_plan(self):
+        ok = plan([{"id": "0BADF00D", "mode": "adaptive", "fixed_n": 9}], peer="B")
+        hd.check_plan(ok, {})
+        for g, text in (({"mode": "edge", "fixed_n": 9}, "Per player"), ({"fixed_n": 9}, "adaptive"),
+                        ({"mode": "adaptive", "fixed_n": 1}, "fixed_n"), ({"mode": "adaptive", "fixed_n": 31}, "fixed_n"),
+                        ({"mode": "adaptive", "fixed_n": True}, "fixed_n"), ({"mode": "adaptive", "fixed_n": "9"}, "fixed_n")):
+            with self.assertRaises(ValueError) as e:
+                hd.check_plan(plan([dict({"id": "0BADF00D"}, **g)], peer="B"), {})
+            self.assertIn(text, str(e.exception))
+
+
+class RunTrace(Loop):
+    def test_every_look_at_a_running_game_writes_the_run_with_its_time_on_both_consoles(self):
+        tr = {"ALFA": [], "BRAVO": []}
+        self.drivers([{"id": "%08X" % BM, "play_s": 6}], passes=1)
+        self.da.trace, self.db.trace = tr["ALFA"].append, tr["BRAVO"].append
+        self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done")
+        for n in tr:
+            rows = tr[n]
+            self.assertGreater(len(rows), 20, n)
+            self.assertEqual(set(r["k"] for r in rows), {"run"})
+            self.assertEqual(set(r["sid"] for r in rows), {self.results(n)[0]["sid"]})
+            self.assertEqual([r["run"] for r in rows], sorted(r["run"] for r in rows))
+            self.assertEqual([r["t"] for r in rows], sorted(r["t"] for r in rows))
+            self.assertGreater(rows[-1]["run"], rows[0]["run"] + 50)
+            self.assertEqual(set(rows[0]) - {"k", "t", "run", "sid", "d"}, set())
+
+    def test_no_trace_is_no_error(self):
+        self.drivers([{"id": "%08X" % BM, "play_s": 4}], passes=1)
+        self.assertTrue(self.go(200, until=lambda: self.da.phase == "done" and self.db.phase == "done"))
+
+
+STAT_A = "cpu  1000 0 500 8000 100 0 50 0 0 0\ncpu0 250 0 125 2000 25 0 12 0 0 0\nintr 5\n"
+STAT_B = "cpu  1300 0 600 8500 150 0 50 0 0 0\ncpu0 300 0 150 2100 30 0 12 0 0 0\n"
+PID_STAT = "812 (python3 (x) y) S 1 812 812 0 -1 4194560 5000 0 0 0 %d %d 0 0 20 0 3 0 100 1 2 3\n"
+
+
+class Load(unittest.TestCase):
+    def test_the_machines_busy_share_is_the_change_between_two_readings_of_proc_stat(self):
+        a, b = hd.parse_stat(STAT_A), hd.parse_stat(STAT_B)
+        self.assertEqual(a, (1550, 9650))               # busy = all but idle and iowait
+        self.assertEqual(b, (1950, 10600))
+        self.assertAlmostEqual(hd.busy_pct(a, b), 100.0 * 400 / 950, places=3)
+        self.assertIsNone(hd.busy_pct(a, a))
+        self.assertIsNone(hd.parse_stat("nothing here\n"))
+
+    def test_a_process_time_is_read_past_a_name_with_spaces_and_brackets(self):
+        self.assertEqual(hd.parse_pid_stat(PID_STAT % (700, 300)), 1000)
+        self.assertIsNone(hd.parse_pid_stat("garbage"))
+
+    def test_the_helper_is_the_process_whose_command_line_names_sbhelper_py_in_our_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            for pid, cmd in (("7", b"python3\0/home/pi/aether-sbhelper/sbhelper.py\0--port\0001"),
+                             ("12", b"python3\0/home/pi/aether-sbhelper/hwtest/sbhelper.py\0--debug-remote"),
+                             ("13", b"python3\0/home/pi/aether-sbhelper/hwtest/hwdrive.py\0--plan"),
+                             ("self", b"x"), ("14", b"")):
+                os.makedirs(os.path.join(d, pid))
+                with open(os.path.join(d, pid, "cmdline"), "wb") as f:
+                    f.write(cmd)
+            self.assertEqual(hd.find_helper(d, "/home/pi/aether-sbhelper/hwtest"), 12)
+            self.assertEqual(hd.find_helper(d, "/home/pi/aether-sbhelper"), 7)
+            self.assertEqual(hd.find_helper(d, "/nowhere"), 12)         # else the one with the remote pad
+            self.assertIsNone(hd.find_helper(os.path.join(d, "none"), "/x"))
+
+    def test_a_sample_every_five_seconds_with_the_helpers_share_of_one_core_and_the_temperature(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc, therm = os.path.join(d, "proc"), os.path.join(d, "temp")
+            os.makedirs(os.path.join(proc, "12"))
+            with open(os.path.join(proc, "12", "cmdline"), "wb") as f:
+                f.write(b"python3\0/h/hwtest/sbhelper.py")
+
+            def put(stat, ticks):
+                with open(os.path.join(proc, "stat"), "w") as f:
+                    f.write(stat)
+                with open(os.path.join(proc, "12", "stat"), "w") as f:
+                    f.write(PID_STAT % (ticks, 0))
+            with open(therm, "w") as f:
+                f.write("51540\n")
+            now, out = [100.0], []
+            s = hd.LoadSampler(out.append, "/h/hwtest", clock=lambda: now[0], wall=lambda: 1.7e9 + now[0], proc=proc,
+                               thermal=therm, hz=100, throttled=lambda: "0x50000")
+            put(STAT_A, 1000)
+            s.tick()
+            self.assertEqual(out, [])                   # the first reading has nothing to be compared with
+            now[0] += 2.0
+            s.tick()
+            self.assertEqual(out, [])                   # not yet
+            put(STAT_B, 1400)
+            now[0] += 3.0
+            s.tick()
+            self.assertEqual(len(out), 1)
+            r = out[0]
+            self.assertEqual((r["k"], r["pid"], r["temp_c"], r["throttled"]), ("cpu", 12, 51.5, "0x50000"))
+            self.assertAlmostEqual(r["busy"], 42.1, places=1)
+            self.assertAlmostEqual(r["helper"], 80.0, places=1)         # 400 ticks of 100 a second in 5 s
+            self.assertAlmostEqual(r["t"], 1.7e9 + 105.0, places=2)
+            os.remove(os.path.join(proc, "12", "stat"))                 # the helper was restarted: no share, no error
+            now[0] += 5.0
+            s.tick()
+            self.assertIsNone(out[1]["helper"])
+
+    def test_a_machine_without_proc_gives_no_line_and_no_error(self):
+        out = []
+        now = [0.0]
+        s = hd.LoadSampler(out.append, "/x", clock=lambda: now[0], proc=os.path.join(tempfile.gettempdir(), "no-proc-here"),
+                           thermal="/nope", throttled=None)
+        for _ in range(3):
+            s.tick()
+            now[0] += 6.0
+        self.assertEqual(out, [])
+
+
 class ShippedTables(unittest.TestCase):
     def test_every_table_in_the_tables_folder_loads_under_the_rules(self):
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tables")

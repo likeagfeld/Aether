@@ -541,7 +541,8 @@ class Session:
                         with open(os.path.join(out, name), "wb") as f:
                             f.write(t.extractfile(m).read())
             logs.append(os.path.join(out, "helper.journal.txt"))
-            drv += sorted(os.path.join(out, n) for n in os.listdir(out) if n.endswith(".jsonl"))
+            drv += sorted(os.path.join(out, n) for n in os.listdir(out) if n.endswith(".jsonl") and
+                          not n.endswith((".runs.jsonl", ".cpu.jsonl")))     # the driver's run trace and load lines
         words = self.tool("hwread.py") + logs + ["--names"] + [pi["name"] for pi in self.c["pis"]]
         drv = [d for d in drv if os.path.isfile(d)]
         if drv:
