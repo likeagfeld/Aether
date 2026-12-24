@@ -62,10 +62,11 @@ past 200.
   same generator on its own state vf2_slave_rng (bss, reached past the cache from both SH-2s, set to ~seed at the
   title's init). r0 and r1 change and MACL is put back, as in slRandom. About 9 cycles more a call on the master and
   11 on the slave (some 130 and 90 a fight step). The slave's state is not in the state check (the master would read
-  it mid-draw); it feeds only what the slave draws.
-  The slave also runs player 2's half of the pose step (0x06007DFC, fight logic). That step names the hair routine
-  only to store its address for the draw job (the literal at 0x0602DFBC, its one holder); it draws no number itself,
-  so it is not a second caller, whatever a trace of the slave's work suggests.
+  it mid-draw); it feeds only what the slave draws: the hair, and player 2's choice below.
+  The slave also runs player 2's step (0x06008224, 0x06007DFC at a fight's start) beside player 1's. It is a second
+  caller: the move scripts' random branch (op 11, 0x0600DC90, its call at 0x0600DC9C). Of the 1,359 scripts at 0x06068F64
+  three have it, 0x20D and 0x3E6 with no chance to branch, and 0x283, which picks one of seven moves on its first step. So a
+  fight's trace shows only the hair unless player 2 does 0x283. vf2_rand covers it.
 - Not needed (FV had them): VDP1 end status (no reader), a character-select overlay (none).
 - Pause: Start on either pad (0x0600412A, from the pad block's edges), so it pauses both consoles alike.
 - Built with -mhitachi. The entries run from the main loop, the save module and the state table; no hook code runs in
@@ -188,6 +189,14 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   5, and the game shows "The Virtua Fighter 2 game data could not be read correctly. New data will be created." and
   waits for Start (the result word 0x0609F888: 0 at field 1045, 5 at field 1050; never armed). Not fixed here.
 - vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
-  slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
+  slave's state, by the entry patch; the one move whose script draws (0x283) was not run.
+- Other state both SH-2s use, read and not run: none that differs per console was found. 0x06025244 (the move a guard gives,
+  0x060268C8) is written in both fighters' steps, but only by one who guards (states 10, 11, 14) against one who attacks
+  (his +0x638, set from +0x124 bit 0x100, which no guard move has), so never by both in a step; the master's own use, for hits,
+  comes after both. 0x0600DCEA (script op 12) writes the other fighter's flags: no script has op 12. The spheres of both
+  fighters and the walls are the master's; the first half of the hit test is waited for, except with a fighter in state bit
+  0x40000, where the master reads it some 1,400 instructions after its own half.
+- Nothing waits for the end of a CD track: its status (0x06031BDC) is asked only in the options (0x0603855A), for the blinking of
+  the music's name. The movie (state 26) runs inside one step, so a session sends nothing while it plays.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a
   clear is untraced.
