@@ -65,6 +65,15 @@ def players(g: dict) -> str:
     return s + (" (%d on each Saturn)" % per if seats > 4 else "")
 
 
+UNTESTED = "untested"
+
+
+def played_cell(g: dict) -> str:
+    """What the README's "Played on real Saturns" cell reads for an offered game: a tick when the feed has a played
+    date, the word "untested" when it has none. Never empty: a game is offered at once and says it is untested."""
+    return TICK if g.get("played") else UNTESTED
+
+
 def check(readme: str, credits: str, notes: str | None, offered: list[dict], game_seats, k_lockstep: int,
           version: str, images: set[str], cm_text: str, menu_text: str, final: bool = False) -> list[str]:
     out = []
@@ -82,9 +91,8 @@ def check(readme: str, credits: str, notes: str | None, offered: list[dict], gam
         lite = TICK if g.get("lite") is True else ""
         if row[1] != lite:
             out.append("README: %s Lite %r, the feed says %r" % (g["title"], row[1], lite))
-        played = TICK if g.get("played") else ""
-        if row[2] != played:
-            out.append("README: %s played %r, the feed says %r" % (g["title"], row[2], played))
+        if row[2] != played_cell(g):
+            out.append("README: %s played %r, the feed says %r" % (g["title"], row[2], played_cell(g)))
         seats, kind = game_seats(g["title"], int(g.get("match_id") or "0", 16))[:2]   # by id: some are id-only
         if seats != g["seats"] or kind != k_lockstep:
             out.append("%s: the feed's %d seats are not the helper's %d (kind %d)" % (g["title"], g["seats"], seats, kind))

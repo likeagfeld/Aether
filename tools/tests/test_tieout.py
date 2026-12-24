@@ -54,3 +54,50 @@ def test_the_helpers_seats_are_read_by_match_id():
     by_title = lambda t, i=0: HELPER.game_seats(t)
     assert any("DIE HARD ARCADE" in p for p in run(seats=by_title))
     assert not any("seats" in p for p in run())
+
+
+def _row(readme, game, played):
+    """The README with one game's "Played on real Saturns" cell replaced."""
+    out, n = [], 0
+    for line in readme.split("\n"):
+        if line.startswith("| %s |" % game):
+            line, n = line[:line.rstrip("|").rstrip().rfind("|") + 1] + (" %s |" % played if played else "  |"), n + 1
+        out.append(line)
+    assert n == 1, game
+    return "\n".join(out)
+
+
+def _played_cases():
+    """(what is wrong, problems) for every way the played cell can be wrong, and the one way it is right."""
+    bomb = next(i for i, g in enumerate(FEED) if g["disc"] == "SBBOMB")
+    undated = dict(FEED[bomb]); undated.pop("played")
+    return [("untested on a game with a played date", run(readme=_row(README, "Saturn Bomberman", "untested"))),
+            ("an empty cell on a game with a played date", run(readme=_row(README, "Saturn Bomberman", ""))),
+            ("an empty cell on a game without one", run(readme=_row(README, "WarCraft II", ""))),
+            ("a tick on a game without one", run(readme=_row(README, "WarCraft II", tieout.TICK))),
+            ("another word on a game without one", run(readme=_row(README, "WarCraft II", "not yet"))),
+            ("a tick on a game whose date the feed lost", run(feed=FEED[:bomb] + [undated] + FEED[bomb + 1:]))]
+
+
+def test_an_offered_game_without_a_played_date_reads_untested_and_nothing_else():
+    """The one rule: a tick when the feed has a played date, the word "untested" when it has none. No empty cell."""
+    assert tieout.played_cell({"played": "2026-12-12"}) == tieout.TICK
+    assert tieout.played_cell({"played": None}) == tieout.played_cell({}) == tieout.played_cell({"played": ""}) == "untested"
+    assert not any("played" in p for p in run())
+    for what, problems in _played_cases():
+        assert sum("played" in p for p in problems) == 1, what
+
+
+def test_a_weakened_played_rule_is_caught(monkeypatch):
+    """Mutations of the rule: each must make a case above pass that should not, or break the docs as they are."""
+    rule = tieout.played_cell
+    mutants = {"the old rule: an empty cell without a date": lambda g: tieout.TICK if g.get("played") else "",
+               "untested for every game": lambda g: "untested",
+               "a tick for every game": lambda g: tieout.TICK,
+               "the rule turned round": lambda g: "untested" if g.get("played") else tieout.TICK,
+               "a game without the field is taken as played": lambda g: tieout.TICK if g.get("played", "x") else "untested"}
+    for name, mutant in mutants.items():
+        monkeypatch.setattr(tieout, "played_cell", mutant)
+        caught = any("played" in p for p in run()) or any(sum("played" in p for p in ps) != 1 for _, ps in _played_cases())
+        monkeypatch.setattr(tieout, "played_cell", rule)
+        assert caught, name
