@@ -5,8 +5,8 @@
 
 #define ROW   32u
 #define FOLD  8u
-#define NAMES (18u + 1u + 8u + 10u + 25u)                 /* a game's path and title */
-#define LINE  (8u + 7u + 8u + 1u + 24u + 1u)              /* "ID 2 2 1 ID<tab>TITLE\n" */
+#define NAMES (18u + 34u + 5u + 25u)                      /* "AetherOnlineGames/TITLE/ID.cue" and the title */
+#define LINE  (8u + 7u + 33u + 1u + 24u + 1u)             /* "ID 2 2 1 TITLE/ID<tab>TITLE\n" */
 
 static char *put(char *o, const char *s) { while (*s) *o++ = *s++; return o; }
 static char *hex8(char *o, uint32_t v)
@@ -14,6 +14,15 @@ static char *hex8(char *o, uint32_t v)
     int i;
     for (i = 28; i >= 0; i -= 4) *o++ = "0123456789ABCDEF"[(v >> i) & 15u];
     return o;
+}
+
+/* a game's folder and file: the list shows the folder's name. A title's own '/' would end it */
+static char *folder(char *o, const sb_game_t *g)
+{
+    const char *s;
+    for (s = g->title; *s; s++) *o++ = *s == '/' ? ' ' : *s;
+    *o++ = '/';
+    return hex8(o, g->id);
 }
 
 int om_ongames(const sb_games_t *g, uint8_t *buf, uint32_t cap, om_libidx *l, const char **idx, uint32_t *idx_len)
@@ -41,7 +50,7 @@ int om_ongames(const sb_games_t *g, uint8_t *buf, uint32_t cap, om_libidx *l, co
         om_put16(r + 0x1A, OM_LIB_TITLE);
         o = put(o, om_bk_name(OM_BK_AETHER));
         *o++ = '/';
-        o = put(hex8(o, g->game[i].id), "/game.cue");
+        o = put(folder(o, &g->game[i]), ".cue");
         *o++ = 0;
         om_put32(r + 0x1C, (uint32_t)(o - names));
         o = put(o, g->game[i].title);
@@ -59,7 +68,7 @@ int om_ongames(const sb_games_t *g, uint8_t *buf, uint32_t cap, om_libidx *l, co
     for (i = 0; i < (uint32_t)g->n; i++) {
         if (!(g->game[i].flags & SB_GAME_HERE)) continue;
         o = put(hex8(o, g->game[i].id), " 2 2 1 ");        /* the seats: the helper's rules decide in the room */
-        o = hex8(o, g->game[i].id);
+        o = folder(o, &g->game[i]);
         *o++ = '\t';
         o = put(o, g->game[i].title);
         *o++ = '\n';

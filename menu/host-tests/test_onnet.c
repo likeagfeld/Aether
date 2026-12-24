@@ -2848,7 +2848,7 @@ typedef struct { const om_libidx *l; int n, found; } hx_ctx;
 static int hx_one(const om_idx_line *q, void *ctx)
 {
     static const uint32_t id[2] = { 0x1CD04323u, 0xFFFFFFFEu };
-    static const char *const ti[2] = { "COTTON BOOMERANG", "ABCDEFGHIJKLMNOPQRSTUVWX" };
+    static const char *const ti[2] = { "COTTON/BOOMERANG", "ABCDEFGHIJKLMNOPQRSTUVWX" };
     hx_ctx *x = (hx_ctx *)ctx;
     om_lib_entry e;
     uint32_t i;
@@ -2863,7 +2863,8 @@ static int hx_one(const om_idx_line *q, void *ctx)
 }
 static void no_drive_games(void)
 {
-    static uint8_t buf[4096] __attribute__((aligned(4)));
+    static uint8_t buf[8192] __attribute__((aligned(4)));
+    char row[64];
     static om_tree t;
     static om_sortctx s;
     static om_browse b;
@@ -2875,7 +2876,7 @@ static void no_drive_games(void)
     uint32_t cap;
     memset(&gs, 0, sizeof gs);
     gs.n = 3;
-    gs.game[0].id = 0x1CD04323u; gs.game[0].flags = SB_GAME_HERE; strcpy(gs.game[0].title, "COTTON BOOMERANG");
+    gs.game[0].id = 0x1CD04323u; gs.game[0].flags = SB_GAME_HERE; strcpy(gs.game[0].title, "COTTON/BOOMERANG");
     gs.game[1].id = 0x11111111u; gs.game[1].flags = SB_GAME_THEIRS; strcpy(gs.game[1].title, "NOT HERE");
     gs.game[2].id = 0xFFFFFFFEu; gs.game[2].flags = SB_GAME_HERE | SB_GAME_PLAYABLE;
     strcpy(gs.game[2].title, "ABCDEFGHIJKLMNOPQRSTUVWX");  /* the longest one */
@@ -2894,6 +2895,12 @@ static void no_drive_games(void)
     CHECK(om_browse_in_aether(&b, 0) && om_browse_in_aether(&b, 1));
     CHECK_INT(om_browse_open_bucket(&b, OM_BK_AETHER), 1);
     CHECK_INT(b.n, 2);
+    for (i = 0; i < 2; i++) {                              /* the rows: the titles, sorted (folders.c game_title) */
+        uint16_t e = om_browse_selected(&b)->idx;
+        snprintf(row, sizeof row, "%.*s", (int)om_sortkey_len(&s, e), s.key[e].title);
+        CHECK_STR(row, i ? "COTTON BOOMERANG" : "ABCDEFGHIJKLMNOPQRSTUVWX");
+        om_browse_move(&b, 1);
+    }
     /* a full list of the longest titles stays inside the size it asks for, and a smaller buffer is refused */
     gs.n = SB_MAX_GAMES;
     for (i = 0; i < SB_MAX_GAMES; i++) { gs.game[i] = gs.game[2]; gs.game[i].id = 0xFFFFFF00u + (uint32_t)i; }
@@ -2905,7 +2912,7 @@ static void no_drive_games(void)
         CHECK_INT(i, (int)sizeof buf);
         if (n >= 0) { CHECK_INT(n, SB_MAX_GAMES); CHECK((const uint8_t *)s_hx + s_hxn <= buf + cap); }
     }
-    printf("DBG %d games: %u B of 4096\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
+    printf("DBG %d games: %u B of 8192\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
     CHECK_INT(n, SB_MAX_GAMES);
 }
 
