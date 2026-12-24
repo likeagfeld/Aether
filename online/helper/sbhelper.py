@@ -14976,14 +14976,20 @@ class LiveStatus:
         self.sent, self.sent_t = d, now
         self._offer(d or {"v": 1, "state": "gone"})
 
-    def _offer(self, d):
-        if self.thread is None:                     # the first report: a helper that never joins a lobby starts none
+    def warm(self):
+        """main, when the helper starts and before it serves anything: the thread, which loads what a report needs
+        (the imports, the certificate store). The helper joins the lobby by itself the moment its Saturn is there,
+        and a game can begin in that same second, so the first report would be too late for it."""
+        if self.thread is None:
             t = threading.Thread(target=self._run, name="live status", daemon=True)
             try:
                 t.start()
                 self.thread = t                     # only a started one: a stop joins it
             except RuntimeError:                    # no thread to be had: nothing is reported, and it is not asked
                 self.thread, self.ok = False, False     # for again (a later start could fall in a game)
+
+    def _offer(self, d):
+        self.warm()                                 # (a reporter main did not make)
         if not self.thread:
             return
         self.box.append(dict(d, key=self.key))
@@ -15008,7 +15014,7 @@ class LiveStatus:
         """The thread. Of the helper it reads the box and nothing else; it takes none of the helper's locks and
         writes no log line. One short connection a report (no kept-open socket to look after), certificate checked,
         no redirect followed, and of the answer only the status: 13 bytes."""
-        try:                        # once, before the first report (the one on joining the lobby) and never again:
+        try:                        # once, at the helper's start (warm), and never again:
             import http.client      # the imports and the certificate store are the costly part, and no failed
             import ssl              # report, refusal or new connection repeats them in a game. Here, not at the
             import urllib.parse     # top: a helper that reports nothing loads none of it
@@ -15855,6 +15861,7 @@ def main(argv=None):
     srv.status_file = os.path.join(os.path.dirname(os.path.abspath(state)), STATUS_FILE)
     if LIVE_STATUS and not (a.matchmaker or a.lab):   # a rig's players are never shown
         srv.live = LiveStatus(clock=srv.clock)
+        srv.live.warm()
     srv.keep_running = True
     srv.keep_line_s = max(0.0, a.keep_line)
     if srv.keep_line_s:
