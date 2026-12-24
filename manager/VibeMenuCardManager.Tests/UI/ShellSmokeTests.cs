@@ -11,11 +11,46 @@ namespace VibeMenuCardManager.Tests.UI;
 
 public static class HeadlessApp
 {
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+    /// <summary>Tests of this fixture: run once on the session's thread inside a test's set-up, after the session has
+    /// reset the dispatcher and just before the headless platform starts.</summary>
+    public static Action? BeforePlatformForTests;
+
+    /// <summary>How many set-ups were done again (see Run).</summary>
+    public static int SetUpsDoneAgain => s_again;
+    static int s_again;
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var b = AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        var start = b.WindowingSubsystemInitializer!;
+        return b.UseWindowingSubsystem(() => { Interlocked.Exchange(ref BeforePlatformForTests, null)?.Invoke(); start(); }, b.WindowingSubsystemName ?? "Headless");
+    }
 
     public static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
 
     public static Task<T> Run<T>(Func<Task<T>> f) => Session.Value.Dispatch(f, CancellationToken.None);
+}
+
+// Seen three times on the Windows runner in about fifteen runs (2026-12-23/24), each time another window test, before
+// the test's own code ran: "The calling thread cannot access this object because a different thread owns it", thrown
+// by the headless platform's own start (Compositor -> DefaultRenderLoop.Add -> Dispatcher.VerifyAccess). Every test
+// gets a fresh application on the one session thread, and the session resets Avalonia's static UI dispatcher first;
+// the dispatcher is then made anew by whichever thread touches Dispatcher.UIThread next. When that is another thread
+// (a background post of the program left over from the test before, or a test class running beside this one), the
+// set-up's own thread is refused. Here that touch is made on purpose at exactly that moment.
+public class HeadlessSetUpTests
+{
+    [Fact]
+    public async Task A_set_up_that_finds_the_dispatcher_taken_by_another_thread_is_done_again_and_the_test_runs()
+    {
+        int touched = 0, ran = 0, before = HeadlessApp.SetUpsDoneAgain;
+        HeadlessApp.BeforePlatformForTests = () => Task.Run(() => { _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); Interlocked.Increment(ref touched); }).Wait();
+        // the next set-up on the session meets it: this test's own, or that of a test running beside this one
+        for (int i = 0; i < 3 && Volatile.Read(ref touched) == 0; i++) await HeadlessApp.Run(async () => { await Task.Yield(); ran++; return 0; });
+        Assert.Equal(1, Volatile.Read(ref touched));
+        Assert.True(ran >= 1, "this test's own code did not run");
+        Assert.True(HeadlessApp.SetUpsDoneAgain > before, "the other thread took the dispatcher and no set-up was done again: nothing was tested");
+    }
 }
 
 public class ShellSmokeTests
