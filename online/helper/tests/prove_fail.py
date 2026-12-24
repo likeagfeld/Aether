@@ -1911,6 +1911,10 @@ MUTATIONS = [
      "wait = 0.0 if False else"),
     (PY, "watch host: per player, a seat that dropped still plays", "s not in r.dead and\n"
      "                                              not e.gone(s)]", "s not in r.dead]"),
+    (PY, "watch host: per player, the end waits for a seat that dropped",
+     "(e is not None and e.gone(s)) or (s != self.src", "(s != self.src"),
+    (PY, "watch host: per player, a stop waits for nobody", "(e is not None and e.gone(s)) or (s != self.src",
+     "e is not None or (s != self.src"),
     (PY, "watch host: per player, a seat that left still plays", "s is not None and s not in r.dead and\n",
      "s is not None and\n"),
     (PY, "watch host: players whose games never ran are waited for",
