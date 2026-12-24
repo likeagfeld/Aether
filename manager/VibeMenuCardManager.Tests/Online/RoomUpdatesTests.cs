@@ -883,6 +883,84 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.DoesNotContain("Your discs are unchanged", RoomUpdateText.StoppedLine(0, ""));
     }
 
+    // "Put back" is said only of a disc that WAS put back. A card that has just failed may also not list the disc's
+    // folder or give ROOM.UPD back: neither may read as "nothing waits", and ROOM.UPD is never removed for it.
+    [SkippableTheory]
+    [InlineData(false)]     // the disc's .cue is not found when the disc is to be put back
+    [InlineData(true)]      // ROOM.UPD itself is not found then
+    public void A_disc_that_was_being_written_is_never_called_unchanged_because_the_card_did_not_show_its_files(bool journalGone)
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        string cue = Directory.GetFiles(Path.GetDirectoryName(Track(card))!, "*.cue").Single();
+        byte[]? kept = null;
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), null, null, n =>
+        {
+            if (n != 9) return;
+            kept = File.ReadAllBytes(Journal(card));
+            if (journalGone) File.Delete(Journal(card)); else File.Move(cue, cue + ".away");
+            throw new IOException("the card was pulled");
+        });
+        Assert.True(run.Stopped);
+        Assert.False(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));              // the disc is part-way
+        Assert.Equal("Made-up Game", run.Unfinished);
+        Assert.DoesNotContain("Your discs are unchanged", RoomUpdateText.StoppedLine(run.Updated, run.Unfinished));
+        if (journalGone) return;
+        Assert.True(File.Exists(Journal(card)), "ROOM.UPD was removed from a disc that is part-way");
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        // skipped, the same: not put back, and what is kept stays
+        Assert.False(RoomUpdates.PutBackPending(new CardFs(card)));
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        // the card shows the disc again: a save finishes it
+        File.Move(cue + ".away", cue);
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    // The same when an update is to be finished: a folder the card does not list right now is not "the disc is no longer
+    // on the card" (ROOM.UPD was removed for that, and the disc could never be finished).
+    [SkippableFact]
+    public void What_is_kept_to_finish_an_update_with_is_never_removed_because_the_card_did_not_list_the_discs_folder()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] kept = File.ReadAllBytes(Journal(card));
+        RoomUpdates.CuesForTests.Value = _ => throw new IOException("the device is not ready");
+        try
+        {
+            Assert.Throws<IOException>(() => RoomUpdates.ResumePending(new CardFs(card)));
+            Assert.True(File.Exists(Journal(card)), "the file was removed: nothing can finish the disc now");
+            Assert.False(RoomUpdates.PutBackPending(new CardFs(card)));
+            var load = Loaded(card);
+            load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            var e = Assert.Throws<ApplyStoppedException>(() => SaveWith(card, load));
+            Assert.Contains("Made-up Game's update did not finish", e.LobbyStop);
+            Assert.DoesNotContain("Your discs are unchanged", e.LobbyStop);
+            Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        }
+        finally { RoomUpdates.CuesForTests.Value = null; }
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // a disc that is really gone (its folder is not there) is still cleared, as before
+        CutOffAgain();
+        void CutOffAgain()
+        {
+            using var t2 = new TempCard();
+            string card2 = Card(t2);
+            Save(card2);
+            CutOff(card2, 9);
+            Directory.Delete(Path.GetDirectoryName(Track(card2))!, true);
+            Assert.Equal(RoomUpdateText.Gone("Made-up Game"), RoomUpdates.ResumePending(new CardFs(card2)));
+            Assert.False(File.Exists(Journal(card2)));
+        }
+    }
+
     // The way out. A card that keeps failing while an update is finished stopped every save (the only exit was to close
     // the Card Manager). Now the disc is put back and the stop carries the line for "Try again" / "Skip lobby updates";
     // nothing of the save was written by then.

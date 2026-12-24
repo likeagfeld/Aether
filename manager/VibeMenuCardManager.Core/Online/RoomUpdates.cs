@@ -106,6 +106,9 @@ public static class RoomUpdates
     /// <summary>Tests: RoomDisc.Resume's `wrote` (a card that stops taking writes while an update is finished).</summary>
     internal static readonly AsyncLocal<Action<int>?> ResumeHookForTests = new();
 
+    /// <summary>Tests: the .cue files of a disc's folder (a card that does not list the folder right now throws here).</summary>
+    internal static readonly AsyncLocal<Func<string, IEnumerable<string>>?> CuesForTests = new();
+
     /// <summary>Tests: RoomDisc.PutBack's `wrote` (a card that stops taking writes while a disc is put back).</summary>
     internal static readonly AsyncLocal<Action<int>?> PutBackHookForTests = new();
 
