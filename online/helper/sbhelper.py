@@ -1246,6 +1246,7 @@ class Links:
         self.merge_at, self.merge_step, self.look_out = None, 0, False   # the heal ladder (MERGE_S)
         self.alone_n, self.look_own = 0, False      # looks made again after ALONE_S; this look took our own entry
         self.entry = False              # we believe the matchmaker holds a waiting entry for us
+        self.entry_lost = False         # a look found nobody, not even it: the next status says who took it
         self.door, self.door_seen = False, {}   # we are our lobby's door; hid -> when it became a door candidate
         self.next_status = self.next_rewait = self.heal_at = None
         self.mm_q = queue.Queue()
@@ -3590,7 +3591,8 @@ class Links:
             self.mm_error, self.mm_retry_at = True, now + 10.0
             self.mm_plan = []
             if op == "wait":
-                self.entry = True       # it may have landed: the next pass times it out or waits again
+                self.entry, self.entry_lost = True, False       # it may have landed: the next look tells
+                self.next_rewait = now
             return
         self.mm_error = False
         if op == "stun":
@@ -3602,7 +3604,7 @@ class Links:
             self.stun_next = now + REWAIT_S[0]
             self._info_all()
         elif op == "wait":
-            self.entry = bool(r)
+            self.entry, self.entry_lost = bool(r), False
             log.info("matchmaker wait room %s as %s:%d -> %s", self.room, args[0], args[1],
                      "waiting" if r else "refused")
             if r:
@@ -3610,27 +3612,38 @@ class Links:
                 self.next_rewait = now + random.uniform(*REWAIT_S)
                 if self.need_heal:
                     self.need_heal, self.heal_at = None, now + random.uniform(*self.need_heal)
+            else:
+                self.mm_retry_at = now + 10.0       # netlink.py says "refused" when it cannot connect
         elif op == "timeout":
-            self.entry = False
+            self.entry = self.entry_lost = False
             log.info("matchmaker timeout room %s", self.room)
         elif op == "status":
             if r:
                 log.info("matchmaker status room %s -> matched %s:%d", self.room, r[0], r[1])
-                self._lobby_cand(tuple(r))
+                if tuple(r) != tuple(self.ext or ()):   # our look took our own entry, then the wait failed
+                    self._lobby_cand(tuple(r))
+            if self.entry_lost:                 # _want_entry says who waits again: not the plan, no timeout
+                self.entry = self.entry_lost = False
+                self.mm_plan = []
+            elif r:
                 if "wait" not in self.mm_plan and "timeout" not in self.mm_plan:
                     self.mm_plan.append("wait")     # popped from the queue: back to the end of it at once
         elif op == "match":
             log.info("matchmaker match room %s -> %s", self.room, "%s:%d" % tuple(r) if r else "nobody waiting")
             if self.phase != "look":
                 return
+            if r and self.ext and r[0] == self.ext[0]:
+                self.entry = False          # an address has one entry: this was it, ours or a household member's
             if not r:
                 self.look_nobody += 1
                 if self.look_kind == "join" and self.look_nobody < 2:
                     self.look_next = now + LOOK_RETRY_S
                 else:
                     self._end_look(nobody=True)
+                    if self.entry:          # match hands out our own entry too: it is gone, or was just taken
+                        self.entry_lost, self.mm_plan = True, ["status"]
             elif self.ext and tuple(r) == tuple(self.ext):
-                self.entry, self.look_own = False, True     # our own entry, popped: past it is the next waiter
+                self.look_own = True        # our own entry, popped: past it is the next waiter
                 self.look_next = now
             elif self._lobby_cand(tuple(r)):
                 self.look_cand = tuple(r)
