@@ -153,6 +153,7 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
             return r;
         });
         Assert.Contains("Made-up Game could not be updated. Make it again from your game image.", status);
+        Assert.DoesNotContain("..", status);                                     // the line's own full stop is not doubled
         Assert.False(box, "the disc that was refused is offered again");
         Assert.False(save);
         Assert.False(reopened);

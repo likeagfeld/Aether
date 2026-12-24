@@ -4229,7 +4229,7 @@ public sealed partial class MainWindow : Window
             var meter = Meter();
             var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
             NoteLobbyRun(root, report.Lobby);
-            string saved = $"Saved: {string.Join("; ", report.Steps)}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
+            string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");
             OpenCard(root);
             Status.Text = saved;
         }
