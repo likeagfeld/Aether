@@ -392,10 +392,11 @@ class Bounds(unittest.TestCase):
         self.assertEqual(len(e.sched), 200)
 
     def test_relayed_pads_are_kept_only_under_a_seats_drop_frame(self):
-        e = self.session(seat=1, seats=3)
-        e.receive(self.body(e, horizon=200, relay=[(2, 0, [FORGED] * 50)]), 0.0)
-        self.assertEqual(e.pads[2], {})                         # seat 3 plays: only its own helper sends its pads
-        e.receive(self.body(e, horizon=200, nsched=4, s0=3, sched=[(30, 2, sb.EDGE_DROP)],
+        e = self.session(seat=1, seats=4)
+        e.receive(self.body(e, horizon=200), 0.0)
+        e.receive(self.body(e, seat=3, relay=[(2, 0, [FORGED] * 50)]), 0.0)
+        self.assertEqual(e.pads[2], {})                         # seat 3 plays: only its own helper or the host sends them
+        e.receive(self.body(e, horizon=200, nsched=5, s0=4, sched=[(30, 2, sb.EDGE_DROP)],
                             relay=[(2, 0, [5] * 50)]), 0.0)
         self.assertEqual(sorted(e.pads[2]), list(range(30)))    # its last pads before the drop, as the host relays them
 
