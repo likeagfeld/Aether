@@ -2,6 +2,7 @@
 """sbhelper peer links on localhost sockets with a fake clock.  /usr/bin/python3 -m unittest -v test_links"""
 
 import importlib.util
+import itertools
 import json
 import logging
 import os
@@ -1379,6 +1380,187 @@ class FirstContactGuard(Security):
         b.set_local(name="BOB2")
         self.pump(rounds=3)
         self.assertIn("BOB2", rows(a)[1])
+
+
+class Wire2:
+    """Two helpers with no link and a fake wire: way[i] is how long a packet from side i is under way, lose(i, k) drops
+    the k-th packet it sends. Side 0 has the lower helper id."""
+
+    def __init__(self, test, way=(0.0, 0.0), lose=lambda i, k: False):
+        self.clock, self.way, self.lose = test.clock, way, lose
+        self.queue, self.sent, self.crossed = [], [[], []], False
+        self.addrs = [("198.51.100.%d" % (i + 1), 20011) for i in (0, 1)]
+        self.ends = []
+        for i in (0, 1):
+            l = sb.Links(port=20011, clock=self.clock, broadcast_ports=(), stun=None, udp=self.sock(i))
+            l.hid, l.ext = bytes([i + 1]) * 8, self.addrs[i]
+            l.set_local(name="P%d" % i, game=GAME_A, title="T", where=sb.W_SWITCHBOARD)
+            self.ends.append(l)
+            test.all.append(l)
+
+    def sock(self, i):
+        def sendto(data, addr):
+            self.sent[i].append((bytes(data), addr))
+            if addr == self.addrs[1 - i] and not self.lose(i, len(self.sent[i]) - 1):
+                self.queue.append((self.clock.t + self.way[i], 1 - i, bytes(data)))
+
+        def recvfrom(n):
+            raise BlockingIOError()
+        return types.SimpleNamespace(sendto=sendto, recvfrom=recvfrom, close=lambda: None,
+                                     getsockname=lambda: self.addrs[i])
+
+    def introduce(self, i, token, by=b"\x55" * 8, addr=None):
+        """As _on_intro takes it: not once the two are linked."""
+        l = self.ends[i]
+        if not any(p.state == "linked" for p in l.peers.values()):
+            l.vouched.append(sb.Vouch(token, addr or self.addrs[1 - i], "P%d" % (1 - i), by, self.clock()))
+            return l.vouched[-1]
+
+    def step(self, dt=0.25):
+        self.clock.t += dt
+        for x in [x for x in self.queue if x[0] <= self.clock.t]:
+            self.queue.remove(x)
+            self.ends[x[1]]._datagram(x[2], self.addrs[1 - x[1]])
+        for l in self.ends:
+            l.tick()
+        p = self.peers()
+        self.crossed |= None not in p and p[0].token != p[1].token
+
+    def peers(self):
+        return [l.peers.get(o.hid) for l, o in (self.ends, self.ends[::-1])]
+
+    def one_session(self):
+        p = self.peers()
+        return None not in p and p[0].sess == p[1].sess and p[0].token == p[1].token
+
+    def until_linked(self, secs):
+        end = self.clock.t + secs
+        while self.clock.t < end and not self.one_session():
+            self.step()
+        return self.one_session()
+
+
+class TwoIntroductions(Security):
+    """Two members introduce the same two helpers at nearly the same moment, each with its own token."""
+
+    T = (b"\x11" * sb.TOKEN_LEN, b"\x22" * sb.TOKEN_LEN, b"\x33" * sb.TOKEN_LEN)
+    OTHER = ("203.0.113.77", 20011)
+
+    def hello_of(self, w, i, token, n=b"\x07" * 8, echo=sb.NO_NONCE, flags=0):
+        head = struct.pack(">BBHH", sb.VERSION, flags, 0, 0) + n + echo
+        return self.hello(w.ends[i].hid, flags, n, echo, mac=sb._mac(token, b"hello", w.ends[i].hid, head)[:sb.HELLO_MAC])
+
+    def test_every_order_of_arrival_ends_on_one_token_and_one_session(self):
+        for order in itertools.permutations([(i, t) for i in (0, 1) for t in self.T[:2]]):
+            for way in itertools.product((0.0, 0.5, 1.0), repeat=2):
+                w = Wire2(self, way)
+                for i, t in order:
+                    w.introduce(i, t)
+                    w.step()
+                self.assertTrue(w.until_linked(6.0 + sum(way)), (order, way))
+                for _ in range(20):
+                    w.step()
+                self.assertTrue(w.one_session() and not w.crossed, (order, way))
+                self.assertEqual([l.vouched for l in w.ends], [[], []], (order, way))
+
+    def test_three_introductions_too(self):
+        rnd = random.Random(3)
+        for k in range(150):
+            w = Wire2(self, (rnd.uniform(0, 1.5), rnd.uniform(0, 1.5)))
+            todo = [(i, t) for i in (0, 1) for t in self.T]
+            rnd.shuffle(todo)
+            for i, t in todo:
+                w.introduce(i, t)
+                w.step(rnd.choice((0.0, 0.25, 0.75)))
+            self.assertTrue(w.until_linked(10.0) and not w.crossed, k)
+
+    def test_any_two_lost_packets_cost_seconds_not_the_introduction(self):
+        for n in (1, 2):
+            for a, b in itertools.product(range(6), repeat=2):
+                w = Wire2(self, (0.25, 0.25), lambda i, k: k == (a, b)[i])
+                for t in self.T[:n]:
+                    w.introduce(0, t)
+                    w.introduce(1, t)
+                    w.step()
+                self.assertTrue(w.until_linked(8.0), (n, a, b))
+
+    def pending(self, i):
+        """Side i has heard the first token, was told the second too, and nothing else has arrived."""
+        w = Wire2(self)
+        l = w.ends[i]
+        vs = [w.introduce(i, t) for t in self.T[:2]]
+        l._datagram(self.hello_of(w, 1 - i, self.T[0]), w.addrs[1 - i])
+        self.assertIs(l.hs[w.ends[1 - i].hid].vouch, vs[0])
+        return w, l, vs
+
+    def test_the_lower_id_keeps_its_token_and_holds_the_other_against_nobody(self):
+        w, l, vs = self.pending(0)
+        n = len(w.sent[0])
+        for _ in range(sb.STRIKES_MAX + 1):
+            l._datagram(self.hello_of(w, 1, self.T[1]), self.OTHER)
+        self.assertIs(l.hs[w.ends[1].hid].vouch, vs[0])
+        self.assertEqual((len(w.sent[0]), l.stats["refused"], l.stats["struck"]), (n, 0, 0))
+
+    def test_the_other_follows_and_a_peer_that_changes_for_ever_costs_an_answer_each(self):
+        w, l, vs = self.pending(1)
+        n = len(w.sent[1])
+        nonces = [v.n for v in vs]
+        for k in range(200):
+            l._datagram(self.hello_of(w, 0, self.T[(k + 1) % 2]), w.addrs[0])
+            h = l.hs[w.ends[0].hid]
+            self.assertEqual((h.vouch, h.n, h.until), (vs[(k + 1) % 2], nonces[(k + 1) % 2], vs[(k + 1) % 2].until))
+        self.assertEqual((len(w.sent[1]) - n, len(l.hs), len(l.vouched), l.peers), (200, 1, 2, {}))
+
+    def test_a_replay_moves_nothing_for_good(self):
+        w, l, vs = self.pending(1)
+        old = self.hello_of(w, 0, self.T[0])
+        l._datagram(self.hello_of(w, 0, self.T[1]), w.addrs[0])
+        l._datagram(old, self.OTHER)
+        self.assertEqual(l.peers, {})
+        l._datagram(self.hello_of(w, 0, self.T[1], echo=vs[1].n), w.addrs[0])      # who answers the second is taken
+        p = l.peers[w.ends[0].hid]
+        self.assertEqual((p.token, p.addr, l.vouched), (self.T[1], w.addrs[0], []))
+        sess = p.sess
+        for d in (old, self.hello_of(w, 0, self.T[1], echo=vs[1].n), self.hello_of(w, 0, self.T[0], echo=vs[0].n)):
+            l._datagram(d, self.OTHER)
+        self.assertEqual((p.sess, p.token, p.addr), (sess, self.T[1], w.addrs[0]))
+
+    def test_a_token_that_is_not_another_introduction_of_that_helper_is_refused_and_struck(self):
+        for i in (0, 1):
+            for why in ("another helper's", "another address", "nobody's", "run out"):
+                w, l, vs = self.pending(i)
+                token = self.T[1]
+                if why == "another helper's":
+                    vs[1].hid = b"Z" * 8
+                elif why == "another address":
+                    vs[1].addr = ("198.51.100.9", 20011)
+                elif why == "nobody's":
+                    token = self.T[2]
+                else:
+                    vs[1].until = self.clock()
+                n = len(w.sent[i])
+                for _ in range(sb.STRIKES_MAX):
+                    l._datagram(self.hello_of(w, 1 - i, token), self.OTHER)
+                self.assertIs(l.hs[w.ends[1 - i].hid].vouch, vs[0], why)
+                self.assertEqual((len(w.sent[i]), l.stats["refused"]), (n, sb.STRIKES_MAX), why)
+                self.assertTrue(l._blocked(self.OTHER, self.clock()), why)
+
+    def test_one_we_hung_up_on_is_not_followed(self):
+        w, l, vs = self.pending(1)
+        l.hung_up[w.ends[0].hid] = self.clock() + 60
+        l._datagram(self.hello_of(w, 0, self.T[1]), w.addrs[0])
+        self.assertIs(l.hs[w.ends[0].hid].vouch, vs[0])
+        self.assertEqual(l.stats["refused"], 1)
+
+    def test_a_link_drops_the_introductions_left_of_that_helper_only(self):
+        w, l, vs = self.pending(1)
+        other = w.introduce(1, self.T[2], addr=("198.51.100.9", 20011))
+        l._datagram(self.hello_of(w, 0, self.T[0], echo=vs[0].n), w.addrs[0])
+        self.assertEqual([v.token for v in l.vouched], [self.T[2]])
+        sess = l.peers[w.ends[0].hid].sess
+        l._datagram(self.hello_of(w, 0, self.T[1], echo=vs[1].n), w.addrs[0])
+        l._datagram(self.hello_of(w, 0, self.T[2], echo=other.n), w.addrs[0])     # nor does a linked one change over
+        self.assertEqual((l.peers[w.ends[0].hid].sess, l.stats["refused"]), (sess, 2))
 
 
 class Hairpin:

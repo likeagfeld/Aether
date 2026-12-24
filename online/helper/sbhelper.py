@@ -2598,24 +2598,28 @@ class Links:
                 self._refuse("first-contact reply that does not match", addr, ext_port)
                 self._strike(addr, now, "a first-contact reply that does not match", ext_port)   # as above
                 return
-        elif not authed and key is None:
-            v = self._vouch_for(hid, head, mac)
+        elif not authed:
+            was = h.vouch if h is not None and live is None else None
+            v = self._vouch_for(hid, head, mac) if key is None or was is not None else None
+            if was is not None and v is not None and v.addr != was.addr:
+                v = None                    # not another introduction of the same helper
             if v is None:
                 if not self._ignoring(addr, now):
-                    self._refuse("no token we issued or were vouched", addr, ext_port)
-                    self._strike(addr, now, "a HELLO with no token of ours", ext_port)
+                    self._refuse("wrong token for %s" % hid.hex()[:8] if keys else "no token we issued or were vouched",
+                                 addr, ext_port)
+                    self._strike(addr, now, "a HELLO with the wrong token" if keys else "a HELLO with no token of ours",
+                                 ext_port)
                 return
             if self.clock() < self.hung_up.get(hid, 0):
                 self._refuse("introduced, but we hung up on it", addr, ext_port)
                 return
-            authed, key, v.hid = True, v.token, hid
+            if was is not None and self.hid < hid:
+                return      # introduced twice: the lower helper id keeps the first token it hears, the other follows it
+            if v.hid is None:
+                v.hid, v.next_hello = hid, now + RELINK_FAST_S
+            authed, key = True, v.token
             if h is None or h.key != key:
                 h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until)
-        elif not authed:
-            if not self._ignoring(addr, now):
-                self._refuse("wrong token for %s" % hid.hex()[:8], addr, ext_port)
-                self._strike(addr, now, "a HELLO with the wrong token", ext_port)
-            return
         if h is None or h.key != key:
             h = self.hs[hid] = Handshake(key)
         if live is not None and authed and live.sess_nonces == (n, echo):
@@ -2671,8 +2675,6 @@ class Links:
                 p.vouched_by, p.name = h.vouch.by, h.vouch.name
                 self.adopt_name(p, h.vouch.name)
                 self.lan_tries.pop(h.vouch.addr[1], None)
-                if h.vouch in self.vouched:
-                    self.vouched.remove(h.vouch)
                 by = self.peers.get(h.vouch.by)
                 log.info("introduced link to %s (vouched for by %s)", p.label(), by.label() if by else h.vouch.by.hex())
             else:
@@ -2681,6 +2683,7 @@ class Links:
                 self.stats["relinks"] += 1
                 log.info("relinked to recent peer %s (helper ver %d%s)", p.label(), ver,
                          "; played with before" if p.played else "")
+        self.vouched = [v for v in self.vouched if v.hid != hid and v.addr != addr]
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
         p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
         p.room_ctr = None
@@ -3255,11 +3258,11 @@ class Links:
             if now >= v.until:
                 self.vouched.remove(v)
                 log.info("introduction to %s at %s:%d ended: no link in %.0fs", v.name, v.addr[0], v.addr[1], VOUCH_S)
-            elif now >= v.next_hello and v.hid is None:
-                v.next_hello = now + HELLO_S
+            elif now >= v.next_hello:
+                v.next_hello = now + (HELLO_S if v.hid is None else RELINK_FAST_S)      # heard: an answer was lost
                 if not self._path_blocked(v.addr):
                     self._hello(v.addr, v.n, key=v.token)
-                if self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
+                if v.hid is None and self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
                     if not self._house_early(v.until - VOUCH_S, now):
                         self._vouch_lan(v, now)     # one household: our router may not hairpin
         for hid, h in list(self.hs.items()):
@@ -3851,7 +3854,7 @@ class Links:
         now = self.clock()
         due = [p.next_info for p in self.peers.values() if p.state != "gone"]
         due += [c.next_hello for c in self.cands] + [c.deadline for c in self.cands]
-        due += [v.next_hello for v in self.vouched if v.hid is None] + [v.until for v in self.vouched]
+        due += [v.next_hello for v in self.vouched] + [v.until for v in self.vouched]
         if self.peers or self.recent or self.lobby_on:
             due.append(now + 0.25)
         if self.ls and self.ls.next_due() is not None:

@@ -341,8 +341,8 @@ MUTATIONS = [
     (PY, "port rewrite: a loose match struck", " or (ext_port and self._loose_candidate(addr, ext_port)):", ":"),
     (PY, "port rewrite: a bad key on a loose match struck", "\"a bad first-contact key\", ext_port)",
      "\"a bad first-contact key\")"),
-    (PY, "port rewrite: no token on a loose match struck", "\"a HELLO with no token of ours\", ext_port)",
-     "\"a HELLO with no token of ours\")"),
+    (PY, "port rewrite: no token on a loose match struck", "\"a HELLO with the wrong token\" if keys else \"a HELLO with no token of ours\",\n                                 ext_port)",
+     "\"a HELLO with the wrong token\" if keys else \"a HELLO with no token of ours\")"),
     (PY, "port rewrite: a proven loose HELLO leaves the find running",
      "(self._first_candidate(addr, ext_port) or self._loose_candidate(addr, ext_port))",
      "self._first_candidate(addr, ext_port)"),
@@ -814,6 +814,21 @@ MUTATIONS = [
     (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
     (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
     (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
+    (PY, "two introductions: nobody follows", "            if was is not None and self.hid < hid:", "            if was is not None:"),
+    (PY, "two introductions: both follow", "            if was is not None and self.hid < hid:", "            if False:"),
+    (PY, "two introductions: the second token is refused", "            was = h.vouch if h is not None and live is None else None",
+     "            was = None"),
+    (PY, "two introductions: a linked peer is moved", "            was = h.vouch if h is not None and live is None else None\n            v = self._vouch_for(hid, head, mac) if key is None or was is not None else None",
+     "            was = h.vouch if h is not None and live is None else None\n            v = self._vouch_for(hid, head, mac)"),
+    (PY, "two introductions: one for another address will do", "            if was is not None and v is not None and v.addr != was.addr:", "            if False:"),
+    (PY, "two introductions: one bound to another helper will do", "v.hid in (None, hid) and self._verify", "True and self._verify"),
+    (PY, "two introductions: one that ran out will do", "if now < v.until and v.hid in", "if v.hid in"),
+    (PY, "two introductions: one we hung up on is followed", "            if self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced", "            if was is None and self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced"),
+    (PY, "two introductions: no nonce of its own", "Handshake(key, v.n, vouch=v, until=v.until)", "Handshake(key, vouch=v, until=v.until)"),
+    (PY, "two introductions: a lost answer is not made good", "            elif now >= v.next_hello:\n", "            elif now >= v.next_hello and v.hid is None:\n"),
+    (PY, "two introductions: the one left over goes on", "if v.hid != hid and v.addr != addr]", "if v is not h.vouch]"),
+    (PY, "two introductions: a link drops everybody's", "if v.hid != hid and v.addr != addr]", "if False]"),
+    (PY, "two introductions: a wrong token is no strike", "                    self._strike(addr, now, \"a HELLO with the wrong token\" if keys else", "                    keys or self._strike(addr, now, \"a HELLO with the wrong token\" if keys else"),
     (PY, "stand down: the timeout waits its turn", "if now - self.mm_issued < MM_GAP_S and self.mm_plan != [\"timeout\"]:", "if now - self.mm_issued < MM_GAP_S:"),
     (PY, "stand down: every timeout hurries", "if now - self.mm_issued < MM_GAP_S and self.mm_plan != [\"timeout\"]:",
      "if now - self.mm_issued < MM_GAP_S and self.mm_plan[:1] != [\"timeout\"]:"),
@@ -2270,6 +2285,8 @@ def main():
                 mods = ["test_lobby.Alone"]
             elif what.startswith("lost entry:"):
                 mods = ["test_lobby.LostEntry"]
+            elif what.startswith("two introductions:"):
+                mods = ["test_links.TwoIntroductions"]
             elif what.startswith("stand down:"):
                 mods = ["test_lobby.StandDown", "test_rooms.JoinOrder"]
             elif what.startswith("one-nat:"):
