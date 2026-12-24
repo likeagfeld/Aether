@@ -1028,7 +1028,7 @@ static void prefs_save(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
     char t[24] __attribute__((aligned(4))) = "at_start=0\npop_all=0\n";
-    t[9] = (char)('0' + s_u.at_start);
+    t[9] = s_u.at_start == 1 ? '1' : '0';
     t[19] = (char)('0' + s_u.pop_all);
     if (om_drive_now->can & OM_DRV_KEEPS) {
         int rc = om_keep_put(OM_KEEP_ONLINE, t, 21);
@@ -1041,7 +1041,7 @@ static void prefs_save(void)
 static void online_ret_mark(void)
 {
     char t[28] = "at_start=0\npop_all=0\nret=1\n";
-    t[9] = (char)('0' + s_u.at_start);
+    t[9] = s_u.at_start == 1 ? '1' : '0';
     t[19] = (char)('0' + s_u.pop_all);
     om_art_invalidate();
     om_sd_replace("/aether/ONLINE.INI", t, 27);
@@ -1067,12 +1067,13 @@ static void prefs_load(void)
     char t[32] __attribute__((aligned(4)));
     uint32_t n, t0 = s_diag.tmo;
     int r;
+    if (!(om_drive_now->can & OM_DRV_READS)) s_u.at_start = OM_AT_ALWAYS;
     if (idx_silent()) return;                              /* (idx_rd's rule) */
     r = om_drive_now->can & OM_DRV_KEEPS ? om_keep_get(OM_KEEP_ONLINE, t, sizeof t, &n)
                                          : om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n);
     idx_asked(t0);
     if (r || n < 20) return;
-    s_u.at_start = t[9] == '1';
+    if (s_u.at_start != OM_AT_ALWAYS) s_u.at_start = t[9] == '1';
     s_u.pop_all = t[19] == '1';
 }
 
