@@ -6175,11 +6175,11 @@ class Lockstep:
 
     def _stopped(self):
         """Sources in the session that have not reached the stop frame (those never heard from are not waited on)."""
-        st, r = self.stop, self.relay
+        st, r, e = self.stop, self.relay, self.edge
         heard = {self.recv[h] for h in self.acked if h in self.recv}
         out = []
         for s in range(len(self.srcs)):
-            if s in r.dead or (s != self.src and s not in heard) or \
+            if s in r.dead or (e is not None and e.gone(s)) or (s != self.src and s not in heard) or \
                     (s == self.src and (not self.active or self.feed.leave_gone(self.L.clock()))):
                 continue
             run = self.feed.run if s == self.src else self.runs.get(s, -1)
