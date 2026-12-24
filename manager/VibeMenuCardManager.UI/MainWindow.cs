@@ -1506,6 +1506,9 @@ public sealed partial class MainWindow : Window
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
         else Status.Text = (Load.PendingRoomUpdate != null && !LobbySkipped ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
+        // what is kept of an unfinished lobby update cannot be read: asked once the window is drawn (tests set the answer first)
+        if (Load.Problem == null && File.Exists(Path.Combine(root, "aether", "ROOM.UPD")))
+            RecordOffer = OfferClearRecordLater(root);
         NoteOnlineUpdates();
         RefreshLobbyUpdates();
         RefreshGameList();
@@ -4344,7 +4347,7 @@ public sealed partial class MainWindow : Window
             _cts.Dispose();
             _cts = null;
         }
-        if (lobbyStop != null) await LobbyStopped(lobbyStop, saveStopped);
+        if (lobbyStop != null) await LobbyStopped(lobbyStop, saveStopped, root, identity);
     }
 
     // No "Build card" dialog and no release-folder/art-source picker any more ("No Build card setup"):

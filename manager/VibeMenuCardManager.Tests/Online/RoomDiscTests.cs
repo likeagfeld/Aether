@@ -187,7 +187,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         // and a whole journal for a file of another size is not this disc's: nothing written, the journal kept
         File.WriteAllBytes(journal, whole);
         File.WriteAllBytes(track, [.. before, .. new byte[2352]]);
-        Assert.Contains("not this disc's", Assert.Throws<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
+        Assert.Contains("not this disc's", Assert.ThrowsAny<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
         Assert.True(File.Exists(journal));
         Assert.Equal(before.Length + 2352, new FileInfo(track).Length);
     }
@@ -222,6 +222,170 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
             Assert.True(disc.AsSpan().SequenceEqual(File.ReadAllBytes(track)), why + ": the disc was written to");
             Assert.False(File.Exists(journal), why + ": a journal was left");
         }
+    }
+
+    // ---- the other direction: the disc put back to the old one from what ROOM.UPD keeps of it ----
+
+    [SkippableTheory]
+    [InlineData("A", "B")]
+    [InlineData("N", "NB")]
+    public void Cut_at_any_sector_of_the_update_and_of_the_put_back_the_disc_can_still_be_finished_either_way(string from, string to)
+    {
+        NeedsDiscs();
+        Assert.Empty(RoomCutCheck.Violations(Disc(from), Disc(to), Program("b"), RoomCutCheck.Real));
+    }
+
+    /// <summary>The sectors of an update's plan before each of its writes, last write first: worked out here from the
+    /// plan and the old disc alone.</summary>
+    static List<(int Lba, byte[] Sector)> Undo(byte[] before, List<RoomDisc.Write> plan)
+    {
+        var o = new List<(int, byte[])>();
+        for (int i = plan.Count - 1; i >= 0; i--)
+        {
+            int earlier = i - 1;
+            while (earlier >= 0 && plan[earlier].Lba != plan[i].Lba) earlier--;
+            o.Add((plan[i].Lba, earlier >= 0 ? plan[earlier].Sector : before.AsSpan(plan[i].Lba * 2352, 2352).ToArray()));
+        }
+        return o;
+    }
+
+    [SkippableTheory]
+    [InlineData("A")]
+    [InlineData("N")]
+    public void A_put_back_undoes_the_updates_writes_last_first_so_the_old_ids_come_back_last(string from)
+    {
+        NeedsDiscs();
+        byte[] before = Disc(from), b = Program("b");
+        var plan = RoomDisc.Plan(before, b)!;
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, before);
+        Assert.Throws<IOException>(() => RoomDisc.Update(track, b, journal, n => { if (n == 9) throw new IOException("the card was pulled"); }));
+        var back = RoomDisc.PutBackWrites(journal) ?? [];
+        Assert.NotEmpty(back);
+        var want = Undo(before, plan);
+        Assert.Equal(want.Select(w => w.Lba), back.Select(w => w.Lba));
+        for (int i = 0; i < want.Count; i++) Assert.True(want[i].Sector.AsSpan().SequenceEqual(back[i].Sector), $"write {i + 1} of the put-back is not what was there before write {plan.Count - i} of the update");
+        Assert.Equal(back.Select(w => w.Step).OrderDescending(), back.Select(w => w.Step));        // flushed where the step changes (the old size and the old stamp go together, as the update's first two writes do)
+        if (from != "A") return;
+        // a stamped disc: the stamp is cleared first and the old one written last, with every other sector old by then
+        Assert.Equal((DiscStamp.Lba, DiscStamp.Lba), (back[0].Lba, back[^1].Lba));
+        Assert.True(back[0].Sector.AsSpan(16 + DiscStamp.At, DiscStamp.Size).IndexOfAnyExcept((byte)0) < 0, "the put-back does not clear the stamp first");
+        Assert.True(before.AsSpan(DiscStamp.Lba * 2352, 2352).SequenceEqual(back[^1].Sector));
+    }
+
+    static readonly byte[] Magic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), Magic2 = "AETHER ROOM UPDATE 3\n"u8.ToArray();
+
+    /// <summary>ROOM.UPD as the Card Manager wrote it before it kept old bytes: built here by hand from the plan.</summary>
+    static byte[] Journal1(string disc, long trackLength, List<RoomDisc.Write> plan)
+    {
+        using var m = new MemoryStream();
+        var w = new BinaryWriter(m);
+        void Be32(int x) { var s = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(s, x); w.Write(s); }
+        w.Write(Magic1);
+        byte[] name = System.Text.Encoding.UTF8.GetBytes(disc);
+        Be32(name.Length);
+        w.Write(name);
+        Be32((int)(trackLength >> 32));
+        Be32((int)trackLength);
+        Be32(plan.Count);
+        foreach (var p in plan) { w.Write((byte)p.Step); Be32(p.Lba); w.Write(p.Sector); }
+        w.Flush();
+        Be32(unchecked((int)VibeMenuCardManager.Core.Formats.CommonHeader.Crc32(m.ToArray())));
+        w.Flush();
+        return m.ToArray();
+    }
+
+    [SkippableFact]
+    public void ROOM_UPD_now_keeps_the_old_sectors_too_and_one_written_without_them_still_finishes_forward_but_is_never_put_back()
+    {
+        NeedsDiscs();
+        byte[] before = Disc("A"), after = Disc("B"), b = Program("b");
+        var plan = RoomDisc.Plan(before, b)!;
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, before);
+        Assert.Throws<IOException>(() => RoomDisc.Update(track, b, journal, n => { if (n == 9) throw new IOException("the card was pulled"); }, "the disc"));
+        byte[] half = File.ReadAllBytes(track), now = File.ReadAllBytes(journal), old = Journal1("the disc", before.Length, plan);
+        // today's file: another first line, then its own length twice; after the sectors to write one old sector for
+        // each place written to, then 32 bytes that say which disc it is (a hash of all the update does not write)
+        Assert.True(now.AsSpan(0, Magic2.Length).SequenceEqual(Magic2), "ROOM.UPD does not start with today's first line");
+        Assert.Equal(old.Length + 16 + 4 + plan.Select(w => w.Lba).Distinct().Count() * (4 + 2352) + 32, now.Length);
+        Assert.Equal(now.Length, System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(now.AsSpan(Magic2.Length)));
+        Assert.Equal(now.Length, System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(now.AsSpan(Magic2.Length + 8)));
+        // the earlier file, as a build without old bytes left it
+        Assert.True(old.AsSpan(0, Magic1.Length).SequenceEqual(Magic1));
+        File.WriteAllBytes(journal, old);
+        Assert.Equal("the disc", RoomDisc.Pending(journal));
+        Assert.Null(RoomDisc.PutBackWrites(journal));
+        Assert.Contains("cannot be put back", Assert.Throws<RoomDiscException>(() => RoomDisc.PutBack(track, journal)).Message);
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "a disc that cannot be put back was written to");
+        Assert.True(old.AsSpan().SequenceEqual(File.ReadAllBytes(journal)), "the earlier ROOM.UPD was changed or removed");
+        Assert.True(RoomDisc.Resume(track, journal));
+        Assert.True(after.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "the earlier ROOM.UPD did not finish the disc");
+        Assert.False(File.Exists(journal));
+    }
+
+    // A sector number in ROOM.UPD that lies outside the track file (a made-up or damaged file): nothing is written.
+    [SkippableFact]
+    public void A_ROOM_UPD_with_a_sector_outside_the_track_is_refused_and_the_file_keeps_its_size()
+    {
+        NeedsDiscs();
+        byte[] before = Disc("A");
+        var plan = RoomDisc.Plan(before, Program("b"))!;
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, before);
+        foreach (int lba in new[] { before.Length / 2352, before.Length / 2352 + 100, -1 })
+        {
+            List<RoomDisc.Write> made = [.. plan, new RoomDisc.Write(4, lba, new byte[2352])];
+            byte[] j = Journal1("the disc", before.Length, made);
+            File.WriteAllBytes(journal, j);
+            Assert.Contains("outside", Assert.Throws<RoomRecordException>(() => RoomDisc.Resume(track, journal)).Why);
+            Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(track)), $"sector {lba}: the file was written to");
+            Assert.True(j.AsSpan().SequenceEqual(File.ReadAllBytes(journal)));
+        }
+    }
+
+    [SkippableFact]
+    public void A_put_back_removes_ROOM_UPD_only_when_the_old_sectors_read_back_and_writes_nothing_it_cannot()
+    {
+        NeedsDiscs();
+        byte[] before = Disc("A"), b = Program("b");
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, before);
+        Assert.False(RoomDisc.PutBack(track, journal));                                             // nothing waits
+        Assert.Throws<IOException>(() => RoomDisc.Update(track, b, journal, n => { if (n == 9) throw new IOException("the card was pulled"); }));
+        byte[] half = File.ReadAllBytes(track), kept = File.ReadAllBytes(journal);
+        var room = RoomDisc.ReadRoom(before);
+        // every sector written, one of them not on the card as it was written: not put back, ROOM.UPD stays
+        var e = Assert.Throws<IOException>(() => RoomDisc.PutBack(track, journal, n =>
+        {
+            if (n != 0) return;
+            using var f = new FileStream(track, FileMode.Open, FileAccess.Write, FileShare.Read);
+            f.Position = (long)(room.Lba + 2) * 2352 + 100;
+            f.WriteByte(0x5A);
+        }));
+        Assert.Contains("did not read back", e.Message);
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(journal)), "ROOM.UPD went although the disc is not the old one");
+        // a file that cannot be written now: nothing written, ROOM.UPD kept
+        File.WriteAllBytes(track, half);
+        File.SetAttributes(track, File.GetAttributes(track) | FileAttributes.ReadOnly);
+        try { Assert.Throws<RoomDiscBlockedException>(() => RoomDisc.PutBack(track, journal)); }
+        finally { File.SetAttributes(track, FileAttributes.Normal); }
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)));
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(journal)));
+        // a ROOM.UPD of another file (another size): nothing written, kept
+        File.WriteAllBytes(track, [.. half, .. new byte[2352]]);
+        Assert.Contains("not this disc's", Assert.ThrowsAny<RoomDiscException>(() => RoomDisc.PutBack(track, journal)).Message);
+        Assert.True(File.Exists(journal));
+        // freed: the old disc, byte for byte
+        File.WriteAllBytes(track, half);
+        Assert.True(RoomDisc.PutBack(track, journal));
+        Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "not the old disc after the put-back");
+        Assert.False(File.Exists(journal));
+        // one that was cut while it was written: removed, the disc as it was
+        File.WriteAllBytes(journal, kept[..(kept.Length / 2)]);
+        Assert.False(RoomDisc.PutBack(track, journal));
+        Assert.False(File.Exists(journal));
+        Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(track)));
     }
 
     /// <summary>One data byte of a sector changed with its EDC/ECC left as they were.</summary>

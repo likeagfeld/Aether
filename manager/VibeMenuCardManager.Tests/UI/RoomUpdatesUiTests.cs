@@ -209,8 +209,100 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root2))));
     }
 
-    // The card stops responding while an unfinished update is finished: the player is asked, "Try again" saves again,
-    // "Skip lobby updates" lets saves through until the Card Manager is closed, and the box is ticked again at the next start.
+    const string Unchanged = "The card stopped responding. Your discs are unchanged. Check the card and try again.";
+    const string Named = "The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
+                         "Your other discs are unchanged. Check the card and try again.";
+
+    /// <summary>The card's disc with an update of it cut after nine sectors, as an earlier session left it.</summary>
+    void CutOff(string root, OnlineGames list)
+    {
+        byte[] b = File.ReadAllBytes(Path.Combine(v.Dir!, "b.bin"));
+        Assert.Throws<IOException>(() => RoomUpdates.Update(new VibeMenuCardManager.Core.Saves.CardFs(root), Assert.Single(RoomUpdates.Find(list, root)), b,
+                                                            n => { if (n == 9) throw new IOException("the card was pulled"); }));
+    }
+
+    // The card stops while an update is finished: the disc is put back before the player is asked, so the line may say
+    // "Your discs are unchanged"; "Try again" then saves, and the lobby goes in.
+    [SkippableFact]
+    public async Task When_the_card_stops_in_a_lobby_update_the_disc_is_put_back_before_the_player_is_asked_and_Try_again_updates_it()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        CutOff(root, list);
+        var r = await HeadlessApp.Run(async () =>
+        {
+            int stops = 0;
+            RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3 && stops++ == 0) throw new IOException("the device is not ready"); };
+            try
+            {
+                var w = Window(root, list, data.Dir);
+                var lines = new List<string>();
+                var asked = new List<(bool Old, bool Kept, int Count, bool Box)>();
+                w.LobbyStoppedPrompt = (_, line) =>
+                {
+                    lines.Add(line);            // what is true while the question is up
+                    asked.Add((Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))), File.Exists(Path.Combine(root, "aether", "ROOM.UPD")), w.RoomUpdateCount(), w.LobbyBox.IsVisible));
+                    return Task.FromResult<bool?>(true);
+                };
+                await w.SaveChanges();
+                var after = (w.LobbySkipped, w.Status.Text ?? "");
+                w.Close();
+                return (lines, asked, after);
+            }
+            finally { RoomUpdates.ResumeHookForTests.Value = null; }
+        });
+        Assert.Equal([Unchanged], r.lines);
+        Assert.Equal((true, false, 1, true), Assert.Single(r.asked));           // the old disc, nothing kept, offered its update again
+        Assert.False(r.after.Item1);
+        Assert.StartsWith("Saved:", r.after.Item2);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))), "Try again did not update the lobby");
+        Assert.False(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
+    }
+
+    // The card takes no write at all (neither the finish nor the put-back): the line names the game. "Skip lobby
+    // updates" tries the put-back once more, and with the card answering by then the disc is the old one again.
+    [SkippableFact]
+    public async Task Skip_lobby_updates_puts_the_disc_back_when_the_card_takes_writes_again()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        CutOff(root, list);
+        var r = await HeadlessApp.Run(async () =>
+        {
+            int putBacks = 0;
+            RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
+            RoomUpdates.PutBackHookForTests.Value = n => { if (n == 1) putBacks++; if (n == 2 && putBacks == 1) throw new IOException("the device is not ready"); };
+            try
+            {
+                var w = Window(root, list, data.Dir);
+                var lines = new List<string>();
+                w.LobbyStoppedPrompt = (_, line) => { lines.Add(line); return Task.FromResult<bool?>(false); };
+                await w.SaveChanges();
+                var after = (w.LobbySkipped, w.LobbyBox.IsVisible, w.SaveChangesButton.IsEnabled, w.RoomUpdateCount(), w.Status.Text ?? "", putBacks);
+                w.Close();
+                var next = Window(root, list, data.Dir);                        // the next start
+                var again = (next.LobbySkipped, next.LobbyBox.IsVisible, next.LobbyBox.IsChecked, next.RoomUpdateCount());
+                next.Close();
+                return (lines, after, again);
+            }
+            finally { RoomUpdates.ResumeHookForTests.Value = null; RoomUpdates.PutBackHookForTests.Value = null; }
+        });
+        Assert.Equal([Named], r.lines);
+        Assert.Equal((true, false, false, 0, "Lobby updates are skipped until you close the Card Manager.", 2), r.after);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))), "Skip did not put the disc back");
+        Assert.False(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
+        Assert.Equal((false, true, (bool?)true, 1), r.again);                   // offered again at the next start, the box ticked
+    }
+
+    // A card that takes no write at all, still so when Skip is chosen: the player is asked, "Try again" saves again (the
+    // same stop), "Skip lobby updates" lets saves through until the Card Manager is closed with what is kept for the
+    // disc left as it is, and the box is ticked again at the next start.
     [SkippableFact]
     public async Task When_the_card_stops_in_a_lobby_update_the_player_is_asked_to_try_again_or_skip_and_skip_lasts_until_the_app_is_closed()
     {
@@ -219,12 +311,11 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         using var data = new TempCard();
         var (root, list) = Setup(card, data);
         SavedOnce(root);
-        var fs = new VibeMenuCardManager.Core.Saves.CardFs(root);
-        byte[] b = File.ReadAllBytes(Path.Combine(v.Dir!, "b.bin"));
-        Assert.Throws<IOException>(() => RoomUpdates.Update(fs, Assert.Single(RoomUpdates.Find(list, root)), b, n => { if (n == 9) throw new IOException("the card was pulled"); }));
-        byte[] half = File.ReadAllBytes(TrackOf(root));
+        CutOff(root, list);
+        byte[] kept = File.ReadAllBytes(Path.Combine(root, "aether", "ROOM.UPD"));
         var r = await HeadlessApp.Run(async () =>
         {
+            RoomUpdates.PutBackHookForTests.Value = n => { if (n == 2) throw new IOException("the device is not ready"); };
             RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
             try
             {
@@ -240,16 +331,48 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
                 next.Close();
                 return (lines, after, again);
             }
-            finally { RoomUpdates.ResumeHookForTests.Value = null; }
+            finally { RoomUpdates.ResumeHookForTests.Value = null; RoomUpdates.PutBackHookForTests.Value = null; }
         });
         Assert.Equal(2, r.lines.Count);
-        Assert.All(r.lines, l => Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
-                                              "Your other discs are unchanged. Check the card and try again.", l));
+        Assert.All(r.lines, l => Assert.Equal(Named, l));
         Assert.Equal((true, false, false, 0), (r.after.Item1, r.after.Item2, r.after.Item3, r.after.Item4));
         Assert.Equal("Lobby updates are skipped until you close the Card Manager.", r.after.Item5);
         Assert.DoesNotContain("not ready", r.after.Item5);
         Assert.Equal((false, true, true), (r.again.Item1, r.again.Item2 == true, r.again.Item3));    // asked for again at the next start
-        Assert.True(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root, "aether", "ROOM.UPD"))), "what is kept for the disc was changed or removed");
+        Assert.Null(DiscStamp.Read(TrackOf(root)) is { } f ? DiscStamp.Parse(f) : null);            // the disc says no ids meanwhile
+    }
+
+    // ---- what is kept of an unfinished update cannot be read: one line and the offer to clear it, on opening the card ----
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_record_that_cannot_be_read_is_said_on_opening_the_card_and_cleared_only_on_the_players_word(bool clear)
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        CutOff(root, list);
+        string journal = Path.Combine(root, "aether", "ROOM.UPD");
+        byte[] bad = File.ReadAllBytes(journal), half = File.ReadAllBytes(TrackOf(root));
+        bad[bad.Length / 2] ^= 0x01;
+        File.WriteAllBytes(journal, bad);
+        var r = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(root, list, data.Dir);
+            var lines = new List<string>();
+            w.LobbyRecordPrompt = (_, line) => { lines.Add(line); return Task.FromResult(clear); };
+            await w.RecordOffer;
+            var after = (File.Exists(journal), w.Status.Text ?? "");
+            w.Close();
+            return (lines, after);
+        });
+        Assert.Equal([RoomUpdateText.RecordUnreadable], r.lines);
+        Assert.Equal(!clear, r.after.Item1);
+        if (clear) Assert.Equal("Record cleared.", r.after.Item2);
+        else Assert.True(bad.AsSpan().SequenceEqual(File.ReadAllBytes(journal)), "the record was changed although the player said no");
         Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))), "the disc was written to");
     }
 }

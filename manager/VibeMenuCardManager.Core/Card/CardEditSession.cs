@@ -489,8 +489,8 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
-        if (load.PendingRoomUpdate is string cutOff && !load.SkipLobby)
-            o.Add(Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
+        if (load.PendingRoomUpdate is string cutOff)       // with lobby updates skipped the save puts that disc back: it is a write into it, and is named
+            o.Add(load.SkipLobby ? Online.RoomUpdateText.PlanPutBack(Online.RoomUpdateText.Name(cutOff)) : Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
             o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
@@ -599,19 +599,31 @@ public static class CardEditSession
         string? unfinishedGame = (load.PendingRoomUpdate ?? Online.RoomUpdates.Pending(fs.Root)) is string unfinishedIn ? Online.RoomUpdateText.Name(unfinishedIn) : null;
         if (load.SkipLobby)
         {
-            // "Skip lobby updates": an update that did not finish is left exactly as it is, with what is kept for it
-            // (PreSaveChecks refuses a save that would move games meanwhile); a later session finishes it
-            if (File.Exists(fs.Host(Online.RoomUpdates.JournalSdPath))) report.Steps.Add(Online.RoomUpdateText.StillUnfinished(unfinishedGame));
+            // "Skip lobby updates": the disc of an update that did not finish is put back to the old one; on a card that
+            // still does not take the writes it is left as it is, with what is kept for it (PreSaveChecks refuses a
+            // save that would move games meanwhile), for a later save or session
+            if (File.Exists(fs.Host(Online.RoomUpdates.JournalSdPath)))
+            {
+                // "as it was" is said only of a disc that was put back and read back; a file that was cut while it was
+                // written (no disc was touched) is cleared without a line
+                var back = Online.RoomUpdates.TryPutBack(fs, why => About.AppLog.Write("lobby update: " + why));
+                if (back != Online.RoomUpdates.PutBackResult.Failed) load.PendingRoomUpdate = null;
+                if (back == Online.RoomUpdates.PutBackResult.Done) report.Steps.Add(Online.RoomUpdateText.PutBack(unfinishedGame));
+                else if (back == Online.RoomUpdates.PutBackResult.Failed) report.Steps.Add(Online.RoomUpdateText.StillUnfinished(unfinishedGame));
+            }
         }
         else
             try { if (Online.RoomUpdates.ResumePending(fs) is string resumed) report.Steps.Add(resumed); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
             {
-                // the disc could not be finished (the card does not take or give back what is written): nothing else is
-                // written, the journal stays for the next try; the player is asked to try again or to skip lobby updates
-                throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {Online.RoomUpdateText.CutOffFailed}",
-                    $"Save changes stopped: {Online.RoomUpdateText.CutOffFailed} ({e.Message})"), e)
-                { LobbyStop = Online.RoomUpdateText.StoppedLine(0, unfinishedGame ?? "") };
+                // the disc could not be finished (the card does not take or give back what is written): it is put back
+                // to the old one, and nothing else is written; when it cannot be put back either, the journal stays
+                // for the next try. The player is asked to try again or to skip lobby updates
+                bool back = Online.RoomUpdates.PutBackPending(fs, why => About.AppLog.Write("lobby update: " + why), written: true);
+                if (back) load.PendingRoomUpdate = null;
+                string said = back ? Online.RoomUpdateText.CardStopped : Online.RoomUpdateText.CutOffFailed;
+                throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {said}", $"Save changes stopped: {said} ({e.Message})"), e)
+                { LobbyStop = Online.RoomUpdateText.StoppedLine(0, back ? null : unfinishedGame ?? "") };
             }
         var plans = new List<MovePlan>();
         bool journalOurs = false;
