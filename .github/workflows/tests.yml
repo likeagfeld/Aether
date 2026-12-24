@@ -201,6 +201,11 @@ jobs:
       # job is Linux and skips it
       - working-directory: tools
         run: python -m pytest -rs tests/test_install.py::test_read_only_old_file_is_replaced_and_its_held_copy_removed
+      # and the service's one: a child process ends with its runner through a Windows job object
+      - working-directory: online/service
+        env:
+          SKIPS_LABEL: online/service
+        run: python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v test_service.WindowsJob
       # out of scope here: that test denies itself a folder's listing, and for the runner's administrator account a
       # .NET 10 process lists the folder all the same (measured), so its "unreadable folder" never exists
       - run: >
