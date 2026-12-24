@@ -404,6 +404,59 @@ class Refused(Game):
         self.assertLessEqual(len(sb._old_lines("N" * 12)[1]), sb.NEWS_MAX)
 
 
+class NotLinked(Game):
+    """Two guests whose helpers have no link to each other: each sends its pads to the other in Per player."""
+
+    def apart(self, watch=(), mode=None, one_way=False):
+        ls = self.room(("A", "B", "C"), watch, mode)
+        a = ls[0]
+        self.names = dict((p.name, p) for p in a.peers.values())
+        for x, y in (("B", "C"), ("C", "B"))[:1 if one_way else 2]:
+            self.names[x].members = self.names[x].members - {self.names[y].hid}
+        return ls, a
+
+    def test_the_start_is_refused_and_names_the_two(self):
+        for watch in ((), ("C",)):
+            ls, a = self.apart(watch)
+            self.assertEqual(a.rooms.start(), (sb.E_NOT_LINKED, 0))
+            r = a.rooms.room()
+            self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
+            self.assertRegex(a.rooms.news_now()[1], "^(B and C|C and B) are not linked to each other, and Per player "
+                                                    "needs that: wait a few seconds, or pick another delay choice$")
+            self.assertRegex(a.rooms.news_now(short=True)[1], "^(B and C|C and B) not linked$")
+            a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
+            self.assertEqual(a.rooms.start()[0], 0)
+            self.tearDown()
+            self.setUp()
+
+    def test_a_link_only_one_of_them_has_said_yet_is_one(self):
+        ls, a = self.apart(one_way=True)
+        self.assertEqual(a.rooms.start()[0], 0)
+
+    def test_once_they_are_linked_the_start_stands(self):
+        ls, a = self.apart()
+        self.assertEqual(a.rooms.start()[0], sb.E_NOT_LINKED)
+        self.advance(sb.INFO_S + 1)                                     # both say it in their next INFO
+        self.assertEqual(a.rooms.start()[0], 0)
+
+    def test_the_host_and_a_member_who_does_not_play_are_no_matter(self):
+        ls, a = self.apart()
+        for p in (self.names["B"], self.names["C"]):
+            p.members = p.members | {self.names["B"].hid, self.names["C"].hid} - {p.hid}
+            p.members = p.members - {a.hid}
+        self.assertIsNone(a.rooms._apart([l.hid for l in ls]))
+        self.names["B"].members = None                                  # a helper that never says its links
+        self.names["C"].members = set()
+        self.assertIsNone(a.rooms._apart([l.hid for l in ls]))
+
+    def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
+        ls, a = self.apart()
+        a.rooms.name_of = lambda h, r=None: "N" * 12
+        a.rooms.start()
+        self.assertTrue(a.rooms.news_now(short=True)[1].endswith("not linked"))
+        self.assertLessEqual(len(a.rooms.news_now(short=True)[1]), sb.NEWS_MAX)
+
+
 class Dropped(Game):
     def silent(self, secs, up=True, down=True, names=("A", "B")):
         ls = self.game(names)

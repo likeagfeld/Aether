@@ -102,6 +102,7 @@ E_STARTING = 22             # the room's game is starting: cancel the start firs
 E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run this game; no pad in that port
 E_DISC = 28                 # a seat: that player's disc is not the host's version, or not known to be (the news says)
 E_OLD_HELPER = 29           # a Per player start with a helper older than PER_PLAYER_VERSION (the news names it)
+E_NOT_LINKED = 30           # a Per player start with two helpers not linked to each other (the news names them)
 E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
@@ -9072,7 +9073,7 @@ class Rooms:
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
-        self.refusal = ""               # why the last E_OLD_HELPER start was refused
+        self.refusal = ""               # why the last E_OLD_HELPER or E_NOT_LINKED start was refused
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
         self.mate = None                # the other seat of a relay game this room started
         self.cur = None                 # (rid, stamp, game, sid): the start we are in, until it ends here
@@ -10615,6 +10616,15 @@ class Rooms:
                 self._tell(self.refusal, r.news[1])
                 self._changed(r, "the start is refused: " + self.refusal)
                 return E_OLD_HELPER, 0
+            apart = self._apart(players + watchers)
+            if apart:
+                names = tuple(self.name_of(h, r) for h in apart)
+                self.refusal = "%s and %s are not linked to each other, and Per player needs that: wait a few " \
+                    "seconds, or pick another delay choice" % names
+                self._say(r, "%s and %s not linked" % names, me_too=False)
+                self._tell(self.refusal, r.news[1])
+                self._changed(r, "the start is refused: " + self.refusal)
+                return E_NOT_LINKED, 0
         if count or self._unchecked(r):
             r.count_end, r.count_n, r.count_late = self.L.clock() + START_COUNT_S, len(players), False
             self._say(r, "Starting in %.0f s" % START_COUNT_S)     # a disc that shows no idle seconds reads this
@@ -10645,6 +10655,12 @@ class Rooms:
             "; left out: " + ", ".join(self.name_of(h, r) for h in left) if left else ""))
         self._maybe_start(r)
         return 0, len(players)
+
+    def _apart(self, hids):
+        """The first two of them whose helpers are not linked to each other, or None."""
+        ps = [self.L.peers[h] for h in hids if h in self.L.peers and self.L.peers[h].members is not None]
+        return next(((a.hid, b.hid) for a, b in itertools.combinations(ps, 2)
+                     if b.hid not in a.members and a.hid not in b.members), None)
 
     def decide(self, what):
         """Host, while the start waits for consoles that did not load: start without them, wait, or cancel. Arg: how
@@ -13731,7 +13747,7 @@ class Companion:
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:
             lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
-            why = R.news_now()[1] + "." if lacks else R.refusal if err == E_OLD_HELPER else \
+            why = R.news_now()[1] + "." if lacks else R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED) else \
                 WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}
         return 200, {"ok": True, "arg": arg}
