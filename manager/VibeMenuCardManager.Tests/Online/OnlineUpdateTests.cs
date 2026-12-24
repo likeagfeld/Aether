@@ -801,20 +801,76 @@ public class OnlineUpdateTests
         Assert.Equal((null, true), OnlineUpdates.Check(g, s.Card));
     }
 
+    // The release tree's run of 2026-12-24: the builder had retired four ids and the copy of its list kept here lacked
+    // them ("Not found: 2300232357"). Now there is no copy: the list is read from mkonline.py, built into the program.
     [Fact]
-    public void The_discs_older_ids_are_the_ones_mkonline_lists_as_retired()
+    public void The_discs_older_ids_are_mkonline_s_own_list()
     {
-        string py = File.ReadAllText(Repo.P("online/tools/mkonline.py"));
-        string dict = System.Text.RegularExpressions.Regex.Match(py, "(?ms)^RETIRED_IDS = \\{(.*?)\\}").Groups[1].Value;
-        var ids = System.Text.RegularExpressions.Regex.Matches(dict, "\"(\\w+)[^\"]*\": \"([0-9A-F]{8})\"").ToList();
-        Assert.NotEmpty(ids);
-        foreach (var m in ids)
-            Assert.Contains(Convert.ToUInt32(m.Groups[2].Value, 16), OnlineRetired.Table[m.Groups[1].Value]);
-        Assert.Equal(ids.Select(m => m.Groups[1].Value + " " + m.Groups[2].Value).Order(),                 // and no id of ours alone
-                     OnlineRetired.Table.SelectMany(d => d.Value.Select(i => $"{d.Key} {i:X8}")).Order());
+        var py = OnlineRetired.Parse(File.ReadAllText(Repo.P("online/tools/mkonline.py")));
+        static IEnumerable<string> Flat(IReadOnlyDictionary<string, uint[]> t) => t.SelectMany(d => d.Value.Select(i => $"{d.Key} {i:X8}")).Order();
+        Assert.Equal(Flat(py), Flat(OnlineRetired.Table));                      // the program has this tree's file
+        // an id players' cards hold never leaves the list (the list of 2026-12-23)
+        string[] always = [
+            "SBBATS 402C9A54", "SBBLAST 3444CE4A", "SBBOMB 20EB4DDD", "SBBOMB 5BF4342C", "SBBR F1B4D0BA", "SBBR 9CD26307",
+            "SBBR D3F6BC28", "SBBR 91E8401E", "SBBR 2269DA27", "SBCHO 11659EE9", "SBCOTTON 1CD04323", "SBDDP A278D664",
+            "SBDHL FE60B651", "SBFPS 427EBFAF", "SBFV 0C542E8C", "SBGAREG 3E7A892F", "SBGFORCE 0630E1E1", "SBGH E7558C56",
+            "SBKER4 C1D6678E", "SBKER4 CBA4B7E8", "SBMEGA 99C1ECA1", "SBOASIS E4225CD8", "SBRSG D9B290D9", "SBSFA E074E35A",
+            "SBTANK F3088D4F", "SBTDD3 9CC23CB8", "SBTDD3 A9F6DEF5", "SBVF2 6D6A0788", "SBWC2 0B92CDD7", "SBWC2 8548D934",
+            "SBWH4 5AD43FB7", "SBWH4 06AAC79E"];
+        Assert.Empty(always.Except(Flat(OnlineRetired.Table)));
+        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27], OnlineRetired.Table["SBBR"]);       // oldest first
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }
+
+    // The ids real players' cards hold: every id the feed has published, added to here at each feed cut and never taken
+    // out. Each is this build's own id for the disc or one of its older ids: a disc the builder gave a new id without
+    // retiring the published one fails here, before a player's old disc goes unseen as an old copy.
+    static readonly string[] EverPublished = [
+        // the feed of 2026-12-24
+        "SBBLAST 3444CE4A", "SBBOMB 20EB4DDD", "SBBR 91E8401E", "SBCHO 11659EE9", "SBCOTTON 1CD04323", "SBDAY 3E91E365",
+        "SBDDP A278D664", "SBDEC 1A0BE2FF", "SBDHL FE60B651", "SBFPS 427EBFAF", "SBFV 0C542E8C", "SBGAREG 3E7A892F",
+        "SBGFORCE 0630E1E1", "SBGH E7558C56", "SBKER4 C1D6678E", "SBMEGA 99C1ECA1", "SBOASIS E4225CD8", "SBPB3 F32C55BD",
+        "SBPUYO 871472C4", "SBRALJ F78CFE65", "SBRSG D9B290D9", "SBSFA E074E35A", "SBTANK F3088D4F", "SBTDD3 9CC23CB8",
+        "SBTUSK 708F32FA", "SBVF2 6D6A0788", "SBVFR 267FF9B3", "SBVON EFE3800B", "SBWC2 0B92CDD7", "SBWH4 5AD43FB7",
+        "SBWWS A456ABB8"];
+
+    static string[] NotKnown(IEnumerable<string> published) =>
+        [.. published.Where(p => p.Split(' ') is var x && Convert.ToUInt32(x[1], 16) is var id
+                                 && !SwitchboardManifest.Embedded.Discs.Any(d => d.Disc == x[0] && d.MatchId == id)
+                                 && !(OnlineRetired.Table.TryGetValue(x[0], out var t) && t.Contains(id)))];
+
+    [Fact]
+    public void Every_id_the_feed_ever_published_is_this_builds_own_or_an_older_id_of_its_disc()
+    {
+        Assert.Empty(NotKnown(EverPublished));
+        // (the check does find one: an id nobody retired, and a retired id under another disc)
+        Assert.Equal(["SBBOMB 0BADF00D", "SBSFA 20EB4DDD"], NotKnown([.. EverPublished, "SBBOMB 0BADF00D", "SBSFA 20EB4DDD"]));
+    }
+
+    [Fact]
+    public void An_id_the_builder_retires_is_an_older_id_here_with_nothing_else_changed()
+    {
+        // (the four lines the release tree's mkonline.py got on 2026-12-24, as they stand there)
+        var t = OnlineRetired.Parse("X = 1\nRETIRED_IDS = {\"SBBOMB v0.16\": \"20EB4DDD\",\n               \"SBWH4 active player test\": \"06AAC79E\",\n"
+            + "               \"SBBOMB first test build\": \"891AC2A5\", \"SBSFA first test build\": \"651F877C\",\n"
+            + "               \"SBOASIS first test build\": \"53E27A7C\", \"SBFPS first test build\": \"515AC1B2\"}\n\nNEXT_IDS = {\"SBBOMB\": \"3BA70E21\"}\n");
+        Assert.Equal([0x20EB4DDDu, 0x891AC2A5], t["SBBOMB"]);
+        Assert.Equal([0x651F877Cu], t["SBSFA"]);
+        Assert.Equal([0x53E27A7Cu], t["SBOASIS"]);
+        Assert.Equal([0x515AC1B2u], t["SBFPS"]);
+        Assert.Equal(5, t.Count);                                               // and the next ids are not older ones
+    }
+
+    [Theory]
+    [InlineData("RETIRED = {\"SBBOMB\": \"20EB4DDD\"}\n")]                                          // no list
+    [InlineData("RETIRED_IDS = {}\n")]
+    [InlineData("RETIRED_IDS = {\"SBBOMB\": \"20EB4DDD\",  # the first\n \"SBSFA\": \"E074E35A\"}\n")]   // a note between
+    [InlineData("RETIRED_IDS = {\"SBBOMB\": \"20eb4ddd\"}\n")]
+    [InlineData("RETIRED_IDS = {\"SBBOMB\": \"20EB4DDD\", 'SBSFA': 'E074E35A'}\n")]
+    [InlineData("RETIRED_IDS = {\"SBBOMB\": \"20EB4DDD\", \"SBSFA\": 0xE074E35A}\n")]
+    public void A_list_that_does_not_read_whole_is_an_error_never_a_list_read_in_part(string py)
+        => Assert.Throws<InvalidOperationException>(() => OnlineRetired.Parse(py));
 
     // Windows refuses to rename a folder while a file in it is open ("Access to the path ... is denied"): the save tries again.
     [SkippableFact]
