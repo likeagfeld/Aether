@@ -430,7 +430,9 @@ public static class RoomDisc
     }
 
     /// <summary>The first sector (its lba) that is not in the file as the last of `writes` for it left it; null when
-    /// all of them are.</summary>
+    /// all of them are. What it proves: the file, opened again after the flush, gives the sectors back. The system
+    /// may answer that from its own cache, so it is not proof that the card itself holds them (a read past the
+    /// cache needs unbuffered, sector-aligned reads, which are not done here).</summary>
     public static int? ReadsBack(string track01, List<Write> writes)
     {
         var last = new SortedDictionary<int, byte[]>();
