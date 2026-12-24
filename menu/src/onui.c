@@ -785,3 +785,8 @@ int om_onui_launch(om_onui *u, uint8_t kind)
     dialog(u, OM_DL_DISCONNECT_TO_PLAY, "Disconnect to play this?", "");
     return 0;
 }
+
+void om_onui_remove_q(om_onui *u, const char *who, uint32_t game)
+{
+    (void)u; (void)who; (void)game;
+}

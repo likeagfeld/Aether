@@ -156,6 +156,16 @@ int om_glue_exit(om_glue *g);
 uint16_t om_glue_pad(uint32_t frame);
 /* Change game's A on a game not everyone has. */
 const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
+/* ... and the one player who lacks it, when the helper's flags leave no doubt: we host, nobody else has it (no
+ * THEIRS), and the room has one other member (the invited not counted). NULL: none, or not known who -- the helper
+ * names them only in its news line, so in a room of three or more the menu cannot ask (FOR_RUDGER) */
+const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k);
+/* The helper's WELCOME bit for "ROOMS carries each room's game's seats and how many are taken" -- Rudger's to
+ * name (none in sbc.h yet: 0, so no helper has it). Without it a room's seats byte is the helper's 12 places, not
+ * the game's, and the join question shows no count (ondraw.h om_odroom seats 0) */
+#ifndef OM_GLUE_CAP_SEATS
+#define OM_GLUE_CAP_SEATS 0u
+#endif
 /* sbc's ROOM as onui's room: names, seats (0-based there, 1-based here), watchers and their place in the wait line,
  * the invited, the host; the game's min players / per-Saturn kept from r */
 void om_glue_room_of(const sb_room_t *s, om_room *r);

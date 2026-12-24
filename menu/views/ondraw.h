@@ -8,7 +8,7 @@
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2, OM_ODR_MINE = 4 };
 typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken; } om_odroom;
-/* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does) */
+/* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does); seats 0: not known */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING, OM_ODP_LOADING, OM_ODP_RETURNING, OM_ODP_RECONNECTING, OM_ODP_OFFLINE };
 /* where: in the lobby, in a room ("In <host>'s room", else "In <what>"), loading or playing <what>, returning,
  * reconnecting, offline */
@@ -24,6 +24,7 @@ typedef struct {
     uint16_t bps, rtt;                      /* Connection test: the modem's link (bps), the helper's answer (frames) */
     uint8_t room_ok;                        /* Change game's list is in the library (OM_ON_F_ROOM): no room under it */
     uint8_t checking;                       /* and the helper's answer on who has what is still to come */
+    const char *pick;                       /* OM_DL_REMOVE: the title of the game asked about (NULL, "": not read) */
 } om_odlobby;
 
 /* the rows Up / Down move over on the screen showing (0: none) */

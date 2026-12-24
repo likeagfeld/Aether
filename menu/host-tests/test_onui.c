@@ -865,8 +865,59 @@ static void refusal_words(void)
     ev(&u, OM_LE_REFUSED, 6); CHECK_STR(u.dl_title, "That player isn't linked");
 }
 
+/* the user, 2026-12-23: the host picks a game one player lacks -- the HOST is asked ("BEN doesn't have X" / "Remove BEN
+ * and play it?"), and nobody is moved unless the host says so. onnet.c opens the box from Change game's A (who: onglue.c
+ * om_glue_lacker); Remove asks the link for both steps in one request */
+static void remove_prompt(void)
+{
+    static const om_game_rules g2 = { 2, 2, 1 };
+    om_onui u;
+    om_onui_init(&u, "FARKUS");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.is_host = 1;
+    om_room_init(&u.room, "FARKUS", &g2, 0);
+    om_room_join(&u.room, "BEN", 0);
+    u.sc = OM_SC_CHANGE_GAME; u.act_seat = 1; u.n_games = 2;
+    om_onui_remove_q(&u, "BEN", 0xAAAA0002u);
+    CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_INT(u.dl_sel, 1);         /* asked, on Cancel: a stray A removes nobody */
+    CHECK_STR(u.rm, "BEN"); CHECK_INT(u.rm_game, 0xAAAA0002u);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, 1);              /* over the room, on the place Change game came from */
+    act_is(&u, OM_LA_NONE, 0, 0);                                  /* asking sends nothing */
+    om_onui_press(&u, OM_PK_A);                                    /* A on Cancel */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); act_is(&u, OM_LA_NONE, 0, 0);
+    CHECK_INT(u.room.n, 2); CHECK(om_room_find(&u.room, "BEN") >= 0);   /* BEN is where he was */
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, "BEN", 0xAAAA0002u);
+    om_onui_press(&u, OM_PK_B);                                    /* B: Cancel too */
+    CHECK_INT(u.dl, OM_DL_NONE); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.room.n, 2);
+    u.sc = OM_SC_CHANGE_GAME;
+    om_onui_remove_q(&u, "BEN", 0xAAAA0002u);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.dl_sel, 0);         /* Remove */
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.dl_sel, 1);
+    om_onui_press(&u, OM_PK_LEFT);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
+    act_is(&u, OM_LA_SETGAME, 1, 0xAAAA0002u);                     /* one request: BEN out, then that game (onglue.c) */
+    CHECK_INT(u.room.n, 2);                                        /* the helper's ROOM takes him off the screen */
+    u.sc = OM_SC_CHANGE_GAME; u.is_host = 0;                       /* never a guest's question */
+    om_onui_remove_q(&u, "BEN", 5); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);
+    u.is_host = 1; u.sc = OM_SC_ROOM;                              /* nor off Change game */
+    om_onui_remove_q(&u, "BEN", 5); CHECK_INT(u.dl, OM_DL_NONE);
+    u.sc = OM_SC_CHANGE_GAME; u.dl = OM_DL_INVITE;                 /* nor over another box */
+    om_onui_remove_q(&u, "BEN", 5); CHECK_INT(u.dl, OM_DL_INVITE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);
+    u.dl = OM_DL_NONE;
+    om_onui_remove_q(&u, "", 5); CHECK_INT(u.dl, OM_DL_NONE);      /* nor with nobody or no game to name */
+    om_onui_remove_q(&u, "BEN", 0); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(u.rm_game, 0xAAAA0002u);                             /* (none of those kept anything) */
+    om_onui_remove_q(&u, "WWWWWWWWWWWW", 7);                       /* the longest name: whole */
+    CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_STR(u.rm, "WWWWWWWWWWWW"); CHECK_INT(u.rm_game, 7);
+    ev(&u, OM_LE_LEFT, 0);                                         /* the room closed under the question: said instead */
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);
+}
+
 int main(void)
 {
+    remove_prompt();
     refusal_words();
     invite_toast();
     rooms_from_a_room();

@@ -873,3 +873,9 @@ int om_glue_prelaunch(om_glue *g, uint32_t *game)
     g->st = OM_GS_OFF;
     return up;
 }
+
+const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k)
+{
+    (void)g; (void)u; (void)k;
+    return 0;
+}
