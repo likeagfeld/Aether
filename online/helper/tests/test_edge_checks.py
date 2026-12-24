@@ -338,7 +338,8 @@ class NotCompared(Game):
         n = len(h.relay.hashes)
         h._on_checks(p, 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0xFFFFFFFE, 200) + bytes(200))
         self.assertEqual(len(h.relay.hashes), n)
-        h._checks_tail(p, self.clock())
+        self.assertLess(h.relay.check_at[1], h.relay.frame_now() + sb.LS_KEEP)      # nor counts as sent: that console would
+        h._checks_tail(p, self.clock())                                             # never be named as one that stopped
         for tail in (b"", b"\x01", b"\x09" * 20, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0, 9) + b"\0"):
             h._on_checks(p, 1, tail)
         self.assertEqual(h.check_due, set())
