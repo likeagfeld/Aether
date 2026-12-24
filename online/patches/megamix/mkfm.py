@@ -60,6 +60,11 @@ LITS = (                          # (literal, stock value, hook symbol)
     (0x060351CC, 0x060537E0, "_hook_bup_dir"),
     (0x06034AE4, 0x060538CC, "_hook_bup_setdate"),
 )
+# Fight work the game gives both SH-2s with no wait between; here one SH-2 does both fighters in turn.
+EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
+    (0x0601F5DE, "C612 E130 D20B 1010 1021 700C C212 B017 0009",       # the walls: P1, P2, then r12 and r13 as before
+                 "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009"),
+)
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"
 SAVE_NAME_AT = 0x060345E0                          # the save module's name string
@@ -69,6 +74,16 @@ UNLOCKS = (                       # BUP_DATA.DAT, the boot's save image before a
     (0x104, bytes(2), bytes.fromhex("01FF")),                          # courses cleared: E-I listed, as after all nine
     (0x185, bytes(4), bytes.fromhex("01010101")),                      # the four extras the unlock checks set
 )
+
+
+def edit(game, edits):
+    """Every edit's stock words are checked before any is written."""
+    edits = [(at, bytes.fromhex(old), bytes.fromhex(new)) for at, old, new in edits]
+    for at, old, new in edits:
+        if len(old) != len(new) or game[at - GAME_BASE:at - GAME_BASE + len(old)] != old:
+            raise SystemExit("%s at %08X does not hold the words this patch was written for" % (GAME_FILE, at))
+    for at, _, new in edits:
+        game[at - GAME_BASE:at - GAME_BASE + len(new)] = new
 
 
 def main():
@@ -102,6 +117,7 @@ def main():
         put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
     disc.write_ip(sysip)
     patch_lits(game, GAME_BASE, LITS, sym)
+    edit(game, EDITS)
     rewrite_file(disc.t1, grec, game)
 
     if a.plain:
@@ -126,6 +142,7 @@ def main():
     print("FMIP.BIN     hook %d bytes at %08X (bss to %08X), mailbox %08X, jmp %08X -> %08X" % (
         len(hook), HOOK_BASE, sym["_hook_end"], MAILBOX, GAME_BASE, sym["_hook_boot"]))
     print_lits(GAME_FILE, LITS, sym)
+    print("%-12s fight code edited at %s" % (GAME_FILE, ", ".join("%08X" % e[0] for e in EDITS)))
     print("save         %s (retail %s); BUP_DATA.DAT unlocked at %s" % (
         SAVE_NAME.decode(), RETAIL_SAVE.decode(), ", ".join("+%03X" % e[0] for e in UNLOCKS)))
     disc.print_layout()
