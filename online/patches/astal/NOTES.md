@@ -71,6 +71,7 @@ the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and 
 
 - 0x06052A94 says who flies: 0-4 the computer, 5 the player. Any button of pad 2 (0x060CF594, 596, as the game maps them)
   sends the computer's bird back to Astal; when it holds nothing, the player has it (0x06039970).
+- In 1-1 it sits in a cage at the stage's end; from 1-2 on it is there from the start. 1-2's words: 0x4D0 further on.
 - 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
   again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
 - 0x0600A6C8 counts to 180 instead, in one of Astal's own states (0x0600434A by the task's +104): past it player 1's pad
@@ -93,7 +94,8 @@ back right before the guard, if the copy still sums to its seal. In a wait it wo
 By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the peripheral library, GFS and
 stream work and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8,
 0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000), the transfer queue (0x060DE9DC), the frame wait (0x060F59AC, 0x060F5AEC), the
-records of the four tasks that follow the drive, and R11's own count of the bird's time (0x060530BC, a debug picture's).
+records of the four tasks that follow the drive, and R11's own count of the bird's time (0x060530BC, in 1-2 0x0605358C, a debug
+picture's).
 
 ## Open
 

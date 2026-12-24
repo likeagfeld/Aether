@@ -647,7 +647,7 @@ class Home:
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
-AST = dict(h=None, t0=None, play="all", skip=((1, 150), (0, 230)))
+AST = dict(h=None, t0=None, b0=None, still=0, cam=None, play="all", skip=((1, 150), (0, 230)))
 AST_IDLES = (300, 1799, 1800, 300, 1801, 300, 60, 2400, 200, 1802, 120, 1800)   # runs the bird's player rests between two
 #                                                                     turns: at 1800 the computer has it again
 
@@ -655,6 +655,16 @@ AST_IDLES = (300, 1799, 1800, 300, 1801, 300, 60, 2400, 200, 1802, 120, 1800)   
 def ast_stage(h):
     """Astal: the main loop is in a stage's program and that is running (its state, sub-state and step)."""
     return [int.from_bytes(h.s.peek(a, 2), "big") for a in (0x060DBB82, 0x060DBB84, 0x060DBBA0, 0x060DBB86)] == [5, 2, 1, 1]
+
+
+def ast_help(h, stage, life):
+    """Equally on both consoles, at a held step: the game's own stage choice (N of 0x060C2830) as the title's menu leaves it,
+    and Astal's health full."""
+    if stage and h.u32(0x060DBB82) >> 16 == 8:
+        for at, v in ((0x060DBCB4, 1), (0x060DBCB8, 1), (0x060DBCBC, stage)):
+            h.s.poke(at, v.to_bytes(4, "big"))
+    if life and ast_stage(h):
+        h.s.poke(0x060DBD38, b"\x03")
 
 
 def ast_bird(t):
@@ -669,18 +679,23 @@ def ast_bird(t):
     return 0
 
 
-def ast_play(t, seat):
-    """A stage by its run: 300 runs still, then Astal walks right, jumps and hits; seat 2's first button comes at 1500.
-    AST["play"]: "stand", "walk" (nobody takes the bird) or "bird" (from 300 on; Astal only steps to and fro)."""
+def ast_play(t, b, seat):
+    """A stage by its run (t) and the runs with the bird (b, None in 1-1, whose end frees it). 300 runs still, then Astal walks right, jumps (C), hits (B) and sends the computer's bird. AST["play"]: "stand", "walk" (nobody takes the bird),
+    "all" (seat 2 takes it at 300) or "bird" (so too, and Astal only steps to and fro from then on)."""
     mode = AST["play"]
     if mode == "stand" or t < 300:
         return 0
     if seat:
-        return 0 if mode == "walk" or mode == "all" and t < 1500 else ast_bird(t - (300 if mode == "bird" else 1500))
-    if mode == "bird":
-        return (0x8000, 0, 0x4000, 0)[t // 30 % 4]
-    k = t % 240
-    return (0 if 200 <= k < 215 else 0x8000) | (0x0100 if k % 60 < 12 else 0) | (0x0400 if 30 <= k % 80 < 33 else 0)
+        return 0 if mode == "walk" or b is None or b < 300 else ast_bird(b - 300)
+    if mode == "bird" and b is not None:
+        return (0x8000, 0, 0x4000, 0)[b // 30 % 4]
+    k = t % 60
+    jump, hit = 0x0200 if k < 20 else 0, 0x0100 if 40 <= k < 44 else 0
+    if AST["still"] > 300 and t % 240 < 60:        # the camera waits: enemies on the left, too
+        return (0x4000 if t % 240 < 30 else 0) | hit
+    if t % 240 >= 210:                              # he stands and sends the bird: X, Y, Z in turn
+        return (0x0040, 0x0020, 0x0010)[t // 240 % 3] if t % 240 < 214 else 0
+    return 0x8000 | jump | hit
 
 
 def ast_bits(run, seat):
@@ -693,7 +708,11 @@ def ast_bits(run, seat):
     if ast_stage(h):
         if AST["t0"] is None:
             AST["t0"] = run
-        return ast_play(run - AST["t0"], seat)
+        if AST["b0"] is None and h.u32(0x060DBB8A) != 0x00010001:
+            AST["b0"] = run
+        cam = h.s.peek(0x060CF5B0, 2)
+        AST.update(cam=cam, still=AST["still"] + 1 if cam == AST["cam"] else 0)
+        return ast_play(run - AST["t0"], None if AST["b0"] is None else run - AST["b0"], seat)
     return 0x0800 if not seat and run % 90 < 4 and h.u32(0x060DBB82) >> 16 != 5 else 0
 
 
@@ -790,7 +809,7 @@ CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x0
 # Astal: the stage's program, the resident one with its data, low RAM. AST_NOISE is each console's own timing: see its
 # NOTES.md, What the comparison leaves out.
 AST_LOGIC = ((0x06002000, 0x060F5BB0), (0x00200000, 0x00300000))
-AST_NOISE = ((0x060530BC, 0x060530C0), (0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
+AST_NOISE = ((0x060530BC, 0x060530C0), (0x0605358C, 0x06053590), (0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
              (0x060D7A00, 0x060DBB60), (0x060DBBD4, 0x060DBBD8), (0x060DBC80, 0x060DBC88), (0x060DBD70, 0x060DC6B8),
              (0x060DE9DC, 0x060DFB50), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
              (0x00240000, 0x00270000))
@@ -1094,7 +1113,7 @@ class Harness:
         if game == "gh":                # its lockstep starts at the intro movie: seat 2 skips it
             self.bot = lambda f, seat=1: 0x0800 if 100 <= f < 104 else 0x8000 if (f >> 7) & 1 else 0
         if game == "ast":
-            AST.update(h=self, t0=None)
+            AST.update(h=self, t0=None, b0=None, still=0, cam=None)
         self.seeded = False
         self.armed = False
         self.taken = {}             # run -> the pad the hook took (its log)
@@ -1207,7 +1226,7 @@ class Harness:
             self.rebuilt[frame - self.feed.delay] = pad
             me = self.as_seat
             probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
-            voice = 0
+            voice = pad & 7 if self.game == "ast" and pad < absent else 0     # ast_gate.h's answers: kept under a script
             if self.game == "br" and pad < absent and not probe:
                 voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
                 if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)

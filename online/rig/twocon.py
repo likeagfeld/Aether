@@ -58,6 +58,7 @@ class Console(L.Harness):
         self.press = [tuple(int(x, 0) for x in p.split(",")) for p in a.press or []]     # SEAT,RUN,RUNS,PAD
         self.keep = collections.deque(maxlen=48)    # (run, work RAM) of the last held steps
         self.logic_of, self.split = {}, None
+        self.help = a.ast_stage, a.ast_life
         self.silences, self.next_at = [], 32      # lsnet's S.rx_next (2-byte pads, up to 8 seats)
         self.adds = [(int(p[0]), int(p[1], 16), int(p[2], 0)) for p in (p.split(":") for p in a.add or [])
                      if len(p) < 4 or int(p[3]) == seat]
@@ -128,7 +129,7 @@ class Console(L.Harness):
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
-                pad = self.pad_at(frame - self.feed.delay)
+                pad = self.pad_at(frame - self.feed.delay) | (pad & 7 if self.game == "ast" else 0)    # ast_gate.h's answers
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
                 self.sync_at.append(frame)
@@ -214,6 +215,8 @@ class Console(L.Harness):
             if r == run:                    # at the held step, so at the same instruction on both consoles
                 self.s.poke(x, ((self.u32(x) + n) & 0xFFFFFFFF).to_bytes(4, "big"))
         self.adds = [p for p in self.adds if p[0] > run]
+        if self.game == "ast":
+            L.ast_help(self, *self.help)
         if not self.hold:
             if not self.adds:
                 self.s.poke(L.MB + 0x151, b"\x00")
@@ -407,6 +410,8 @@ def main():
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
     ap.add_argument("--script", help="a Python file with bits(run, seat): both seats' pads by run")
     ap.add_argument("--ast-play", choices=("all", "stand", "walk", "bird"), default="all", help="Astal's script in a stage")
+    ap.add_argument("--ast-stage", type=int, default=0, help="GAME START leads to that stage (1: 1-2), by the game's own choice")
+    ap.add_argument("--ast-life", action="store_true", help="Astal's health is full at each held step, equally on both consoles")
     ap.add_argument("--ast-skip", help="SEAT:RUN[,...] or none: who presses START in Astal's opening movie, and when")
     ap.add_argument("--hold", action="store_true", help="hold every step, hash and compare the game's state")
     ap.add_argument("--hold-from", type=int, default=0)
