@@ -510,6 +510,7 @@ LS_ABSENT = {1: 0xFE, 2: 0xFFFE, 4: 0xFFFFFFFE, LS_TRANSPORT: (1 << 96) - 2}
 LS_SESSION_FILE = "sbhelper_session.json"
 STATUS_FILE = "sbhelper_status.json"   # idle / in call / in game, for the service's updater
 START_LOAD_S = 60.0         # a room's host is asked what to do about the consoles not loaded by then
+START_SAVE_BPS = 400.0      # ... and this much later: the shared save's bytes, up and down, a little under a modem's pace
 START_EXPIRE_S = 300.0      # a room's start that never reaches play is cancelled
 START_COUNT_S = 5.0         # a room's Start counts down this long before the load starts, whoever hosts
 LS_PENDING_S = 20.0         # a START our Saturn never took: the session ends (counted from its last save frame, #20)
@@ -1009,6 +1010,7 @@ class Peer:
         self.vouched_by = None
         self.state = "linked"           # linked, lost, gone
         self.name, self.game, self.title, self.where = "", 0, "", W_CONNECTING
+        self.play_t = None              # when it went from its disc's switchboard into the game
         self.pick = 0                   # the disc its player picked and is switching to
         self.ver = 0
         self.last_rx = self.since = now
@@ -1262,6 +1264,7 @@ class Links:
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_save_game = 0
         self.save_due = False           # our Saturn said it sends one (HELLO cap) and has not yet
+        self.save_total = 0             # its size, from the first SAVE_PUT on (0: none, or not known yet)
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
         self.rooms_client = False       # our Saturn's program shows rooms
@@ -2820,6 +2823,8 @@ class Links:
                     W_PLAYING: "playing with us" if partner == self.hid else "playing with someone else"}
             log.info("%s: %s %s %08X %r%s%s", p.label(), name, what.get(where, where), game, title,
                      "; picked %08X" % pick if pick else "", "; ready to start with us" if they else "")
+        if where == W_PLAYING and p.where == W_SWITCHBOARD and game == p.game:
+            p.play_t = self.clock()
         p.name, p.where, p.game, p.title, p.pick = name, where, game, title, pick
         self._note_play(p.hid, where)
         p.ready_for, p.epoch, p.partner = ready, epoch, partner
@@ -8706,7 +8711,7 @@ class Rooms:
             f |= M_OLD if not self.rooms_client(h) else 0
             f |= M_LOST if h != self.L.hid and (p is None or p.state != "linked") else 0
             if r.phase in (PH_LOADING, PH_WAITING) and r.start and h in self._included(r.start):
-                f |= M_LOADED if self._ready(h, r.start) else M_LOADING
+                f |= M_LOADED if self._ready(h, r.start, r.start_t) else M_LOADING
             r.mflags[h] = f
             r.names[h] = self.name_of(h, r)
             r.pads.setdefault(h, 1)
@@ -8715,16 +8720,19 @@ class Rooms:
     def _included(st):
         return [h for h in st["plays"] if h] + list(st["watchers"])
 
-    def _ready(self, h, st):
-        """That console is in the start's game's switchboard (or already in the session)."""
+    def _ready(self, h, st, since=None):
+        """That console is in the start's game's switchboard (or already in the session). since: when the start was."""
         L = self.L
         if h == L.hid:
             if L.ls is not None and L.ls.sid == st["sid"]:
                 return True
             return L.present and L.local["where"] == W_SWITCHBOARD and L.local["game"] == st["game"]
         p = L.peers.get(h)
-        return (p is not None and p.state == "linked" and p.sess is not None and p.where == W_SWITCHBOARD and
-                p.game == st["game"])
+        if p is None or p.state != "linked" or p.sess is None or p.game != st["game"]:
+            return False
+        # playing counts only when it went in after this start: else it is still in the last game
+        return p.where == W_SWITCHBOARD or (p.where == W_PLAYING and None not in (p.play_t, since) and
+                                            p.play_t >= since)
 
     def _still_loading(self, h):
         """That console's helper says it is loading a disc (its Saturn said LOADING and has not said HELLO)."""
@@ -8733,9 +8741,35 @@ class Rooms:
         p = self.L.peers.get(h)
         return p is not None and p.state == "linked" and bool(p.lflags & L_LOADING)
 
+    def _hung_up(self, h):
+        """That console cannot be on its way: its helper is not linked, or its Saturn is off the line and loads no disc."""
+        if self._still_loading(h):
+            return False
+        if h == self.L.hid:
+            return self.L._where_out() == W_AWAY
+        p = self.L.peers.get(h)
+        return p is None or p.state != "linked" or p.where == W_AWAY or self.reconnecting(h)
+
+    def _save_time(self, r, now):
+        """Host: the question waits for the shared save too, once a start, and the room hears why past START_LOAD_S.
+        A room's host that is not the lockstep host is in no session: the size never reaches it."""
+        st, L = r.start, self.L
+        if st["kind"] != K_LOCKSTEP or st["lshost"] != L.hid or L.local["game"] != st["game"]:
+            return
+        if L.save_total and not st["save_s"]:
+            st["save_s"] = 2 * L.save_total / START_SAVE_BPS
+            r.deadline += st["save_s"]
+            self._changed(r, "the shared save is %d bytes: the host is asked %.0f s later" % (L.save_total,
+                                                                                              st["save_s"]))
+        moving = L.save_due or (L.ls is not None and L.ls.sid == st["sid"])
+        if st["ask_t"] <= now < r.deadline and moving and not st["save_said"] and not self.news_now()[0]:
+            st["save_said"] = True
+            self._say(r, "Sending %s's save" % self.name_of(L.hid, r))
+            self._changed(r)
+
     def missing(self, r):
         st = r.start
-        return [h for h in self._included(st) if not self._ready(h, st)] if st else []
+        return [h for h in self._included(st) if not self._ready(h, st, r.start_t)] if st else []
 
     def _live(self, r):
         """The room's game runs: its lockstep host's Saturn is in the session; a relay game: either seat plays it."""
@@ -8851,12 +8885,15 @@ class Rooms:
                 self._cancel(r, "not everyone loaded in %.0f s" % START_EXPIRE_S, send=False)
                 return True
             missing = self.missing(r)
-            if r.phase == PH_LOADING and missing and not st.get("go") and r.deadline is not None and now >= r.deadline:
+            asks = r.phase == PH_LOADING and not st.get("go") and r.deadline is not None
+            if asks:
+                self._save_time(r, now)
+            if asks and missing and (now >= r.deadline or (now >= st["ask_t"] and any(map(self._hung_up, missing)))):
                 slow = [h for h in missing if self._still_loading(h)]
                 if slow:
                     self._say(r, "%s still loading - seat held" % ", ".join(self.name_of(h, r) for h in slow))
                 return self._set_phase(r, PH_WAITING, "not loaded after %.0f s: %s; the host decides" % (
-                    START_LOAD_S, ", ".join(self.name_of(h, r) for h in missing)))
+                    now - r.start_t, ", ".join(self.name_of(h, r) for h in missing)))
         elif r.phase == PH_PLAYING:
             live = self._live(r) if st and st["kind"] == K_LOCKSTEP else (st is not None and self._still_playing(r))
             if live:
@@ -9717,6 +9754,7 @@ class Rooms:
                        delay=delay, pad=pad, lshost=me if me in plays or me in watchers else players[0],
                        plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         now = self.L.clock()
+        r.start.update(ask_t=now + START_LOAD_S, save_s=0.0, save_said=False)   # _save_time's: never sent
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S
@@ -9751,6 +9789,7 @@ class Rooms:
             self._changed(r, "the host starts without %s" % names)
         elif what == DEC_WAIT:
             r.phase, r.deadline = PH_LOADING, self.L.clock() + START_LOAD_S
+            r.start["ask_t"] = r.deadline
             self._changed(r, "the host waits %.0f s more for %s" % (START_LOAD_S, names))
         elif what == DEC_CANCEL:
             self._say_cancelled(r)
@@ -12037,6 +12076,8 @@ class Helper:
             return self._error(seq, E_BAD_BODY)
         if off == 0:
             call["save_in"] = bytearray(total)
+            if self.links:
+                self.links.save_total = total
         buf = call.get("save_in")
         if buf is None or len(buf) != total:
             return self._error(seq, E_BAD_BODY)
@@ -12121,7 +12162,7 @@ class Helper:
                     if L.ls and not L.ls.reattach() and L.ls.active:
                         L.ls.end("our Saturn re-attached")
                     L.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
-                L.my_save, L.save_due = None, bool(caps & CAP_SAVE)
+                L.my_save, L.save_total, L.save_due = None, 0, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
                 L.set_present(True)
             if returning and not self.launch_lobby:
