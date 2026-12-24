@@ -433,6 +433,25 @@ static void host_online(void)
     u.dl = OM_DL_CANT_JOIN;                                        /* a notice up at the read: dropped, not kept */
     om_onui_returned(&u, 0, "");
     CHECK_INT(u.host, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
+    /* 2026-12-22 (the user; #15): the held room's game is already starting -- no "Rejoin?", straight to the room (the
+     * load follows from there); a held New room is dropped; the room's news is no dialog here */
+    online(&u);
+    u.sync = 1;
+    om_onui_host(&u, 1);
+    u.sess.in_room = 1;
+    om_onui_returned(&u, OM_RET_STARTING, "Cancelled by the host");
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sync, 0);   /* RED: OM_DL_REJOIN, the lobby */
+    CHECK_INT(u.host, 0); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sess.in_room, 1);
+    online(&u);                                                    /* no game starting: asked, as before */
+    u.sync = 1;
+    u.sess.in_room = 1;
+    om_onui_returned(&u, 0, "");
+    CHECK_INT(u.dl, OM_DL_REJOIN); CHECK_INT(u.sc, OM_SC_LOBBY);
+    online(&u);                                                    /* back from the room's own game: the room, its news */
+    u.sync = 1;
+    u.sess.in_room = 1;
+    om_onui_returned(&u, OM_RET_BACK, "Cancelled by the host");
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.sc, OM_SC_ROOM);
 }
 
 static void online(om_onui *u)
@@ -570,6 +589,16 @@ static void screens(void)
         u.sel = 3; om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);   /* past the list: nothing */
         u.sc = OM_SC_CHANGE_GAME;
         u.sel = 1; om_onui_press(&u, OM_PK_B); act_is(&u, OM_LA_NONE, 0, 0); CHECK_INT(u.sc, OM_SC_ROOM);
+        /* the card's games unread and the card not answering (onnet.c card_gone): the list never comes. Said, and
+         * back on the room (it stayed on Change game with no list; A or B went back, no word why) */
+        om_onui_no_card(&u);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);    /* not on Change game: nothing */
+        u.sc = OM_SC_CHANGE_GAME; u.sel = 1;
+        om_onui_no_card(&u);
+        CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, 0); CHECK_INT(u.dl, OM_DL_CANT_JOIN);
+        CHECK_STR(u.dl_title, "The SD card isn't answering"); CHECK_STR(u.dl_line, "");
+        om_onui_press(&u, OM_PK_A);                                  /* OK */
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM); act_is(&u, OM_LA_NONE, 0, 0);
         ge.step = 2; om_onui_event(&u, &ge);                         /* on the room: never opens the list */
         CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
         u.sc = OM_SC_CHANGE_GAME; u.sess.in_room = 1;                /* removed while choosing: the Lobby */
@@ -770,9 +799,50 @@ static void list_step(void)
     CHECK_INT(om_onui_step(2, 4, OM_PK_A), 2);
 }
 
+/* Z in a room: the room list with the room kept; B, Z or A on our own row goes back, nothing is sent */
+static void rooms_from_a_room(void)
+{
+    static const om_game_rules g4 = { 4, 2, 1 };
+    om_onui u;
+    om_onui_init(&u, "ANNA");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    om_room_init(&u.room, "RUDGER", &g4, 0);
+    om_room_join(&u.room, "ANNA", 0);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);       /* not the library, not "Leave the room?" */
+    om_onui_press(&u, OM_PK_Z);
+    u.hl.kind = OM_HL_ROOM; u.hl.id = 4; u.hl.flags = 0; strcpy(u.hl.name, "LEO");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Leave your room first"); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_CREATE;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sess.in_room, 1);
+    om_onui_press(&u, OM_PK_A);
+    u.hl.kind = OM_HL_ROOM; u.hl.flags = OM_HLF_MINE; strcpy(u.hl.name, "RUDGER");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_Z);
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_Z);                                     /* the Classic Online row: the library, ours kept */
+    memset(&u.hl, 0, sizeof u.hl); u.hl.kind = OM_HL_CLASSIC;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_LIBRARY); CHECK_INT(u.classic, 1); CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.act.kind, OM_LA_NONE);
+    u.sel = 0;
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);          /* Online again, B */
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sess.in_room, 1);
+    u.is_host = 1; u.mv = 1;                                        /* "Move to a seat" half done: dropped */
+    om_onui_press(&u, OM_PK_Z);
+    CHECK_INT(u.mv, 0);
+}
+
 int main(void)
 {
     invite_toast();
+    rooms_from_a_room();
     host_online();
     no_ready();
     list_step();

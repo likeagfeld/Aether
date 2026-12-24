@@ -35,7 +35,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "APlayer card\0");
         else
             n = bar(out, n, "AOpen\0");
-        return bar(out, n, "XPlayers\0!CDisconnect\0BLibrary\0");
+        return bar(out, n, u->sess.in_room ? "XPlayers\0!CDisconnect\0BMy room\0" : "XPlayers\0!CDisconnect\0BLibrary\0");
     case OM_SC_ROOM: {
         static char t[16];
         uint8_t seat;
@@ -65,9 +65,10 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
             n = bar(out, n, "AWatch\0");
         else if (x)
             n = bar(out, n, !me && x->role == OM_RM_PLAYER ? "AMove\xE2\x80\xA6\0" : "AChoose\0");
-        /* the host's: no room for R Help with "A Take seat P10" (R still works) */
-        return bar(out, n, !u->is_host ? "RHelp\0BLeave\0" : u->nogame ? "YPick game\0XInvite\0BLeave\0"
-                                                                       : "YChange game\0XInvite\0BLeave\0");
+        /* the host's: no room for R Help with "A Take seat P10" (R still works), nor Z Rooms past an A */
+        if (!u->is_host) return bar(out, n, "RHelp\0ZRooms\0BLeave\0");
+        if (n <= 1) n = bar(out, n, "ZRooms\0");
+        return bar(out, n, u->nogame ? "YPick game\0XInvite\0BLeave\0" : "YChange game\0XInvite\0BLeave\0");
     }
     case OM_SC_PLAYERS:
         return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");   /* F3.5 */

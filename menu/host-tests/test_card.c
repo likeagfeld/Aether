@@ -5,11 +5,14 @@
 #include "satiator.h"
 #include "sd.h"
 #include "satfs.h"
+#include "libupd.h"
 
 extern int fake_reads, fake_max_read, fake_force_timeout;
+extern int fake_c_open, fake_c_stat, fake_c_dirent, fake_c_opendir, fake_c_close;
 static uint8_t gdb[300000], art[140000], lib[220000], vrt[16384];
 static om_scan_work work;
 static int lines;
+#define CMDS() (fake_c_open + fake_c_stat + fake_c_dirent + fake_c_opendir + fake_c_close)
 
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; lines++; }
 
@@ -81,6 +84,25 @@ int main(void)
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
     CHECK_INT(om_card_old_folder, 0);
     snprintf(p, sizeof p, "%s/vibemenu", root); unlink(p);
+    /* the boot after a room's game (ONLINE.INI ret=1): a fresh index is used as it is, no folder listed */
+    {
+        int d0 = CMDS(), normal, back;
+        om_lu_last.checked = 0;
+        CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
+        CHECK(om_lu_last.checked > 0);
+        normal = CMDS() - d0;
+        om_card_return = 1;
+        om_lu_last.checked = 0;
+        d0 = CMDS();
+        CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
+        om_card_return = 0;
+        back = CMDS() - d0;
+        CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
+        CHECK_INT(c.lib.count, 4);
+        CHECK_INT(om_lu_last.checked, 0);
+        CHECK(back < normal);
+        printf("test_card: return load %d path commands, start-up %d\n", back, normal);
+    }
     CHECK(fake_max_read <= 2048 && fake_reads > 0);
     printf("test_card: load 1 used %d s_read calls (max %d B each)\n", fake_reads, fake_max_read);
     om_card_summary(&c, sum);
@@ -115,7 +137,9 @@ int main(void)
     /* 2. a new root folder makes the index stale -> brought up to date (libupd.h): the new name scanned (an empty
      * folder: nothing), the fixture's 4 entries kept as they are (their root names are still there), saved */
     snprintf(p, sizeof p, "%s/New", root); mkdir(p, 0755);
+    om_card_return = 1;                                             /* a stale index is updated on a return too */
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
+    om_card_return = 0;
     CHECK_INT(c.lib_source, OM_LIB_UPDATED);
     CHECK_INT(c.scan.entries, 0);
     CHECK_INT(c.lib.count, 4);

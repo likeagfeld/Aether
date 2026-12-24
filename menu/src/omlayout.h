@@ -23,6 +23,9 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_LW_LBG_MAX          0x00016800u            /* stage's top 92,160 B (+0x8800..+0x1F000), checked by a hash */
 #define OM_LW_HANDOFF          0x0027F000u            /* HWF-12 */
 #define OM_LW_SNAPSHOT         0x00280000u            /* HWF-12 */
+/* The launcher's warm return leaves OM_WARM_MAGIC and its complement here; the menu reads it before its VDP1 snapshot. */
+#define OM_WARM_MARK           0x002FFFF8u
+#define OM_WARM_MAGIC          0x4F4D5752u            /* "OMWR" */
 #define OM_LAUNCHER_LOAD       0x00200000u            /* HWF-12 */
 #define OM_LAUNCHER_MAX        0x0007F000u            /* load address .. hand-off block */
 #define OM_LAUNCHER_BODY_CAP   (OM_LW_LBG - OM_LAUNCHER_LOAD)   /* the menu reads no body past LOADBG's LW */

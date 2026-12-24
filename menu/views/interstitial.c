@@ -239,7 +239,9 @@ static void comet(uint32_t head, uint32_t a256, uint16_t col)
     }
 }
 
-static uint32_t min_ui(void) { return om_tv_is_pal() ? MIN_UI_PAL : MIN_UI_NTSC; }
+static uint8_t s_quick;
+void om_istl_quick(void) { s_quick = 1; }
+static uint32_t min_ui(void) { return s_quick ? MIN_SHOW : om_tv_is_pal() ? MIN_UI_PAL : MIN_UI_NTSC; }
 
 static uint32_t ui_frac(uint32_t now)
 {   /* Q12: how far through the loading UI's minimum time we are (0 before it shows) */
@@ -544,7 +546,7 @@ void om_istl_ready(uint8_t anim)
     s_bg_wait = 0;
     bg_up(om_v2_vblanks());                                    /* step 3 has ended by now */
     s_bar_full = 1;                                            /* M1: the bar reads full before the glide */
-    if (anim != OM_ANIM_OFF && !s_show_at) {                   /* final M3 round (user): the loading UI ALWAYS shows, */
+    if (anim != OM_ANIM_OFF && !s_show_at && !s_quick) {       /* final M3 round (user): the loading UI ALWAYS shows, */
         s_show_at = om_v2_vblanks();                           /* even when the library loaded sooner; anim=off keeps */
         om_boot_set_shown();                                   /* the instant cut */
     }

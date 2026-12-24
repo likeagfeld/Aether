@@ -29,6 +29,11 @@ EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # file's top-of-file comment) so exec_cmd's bounded HIRQ wait is tested directly, not reimplemented.
 EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
+# 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
+# satiator.c and sd.c, and onnet.c's own ONLINE.IDX reader and cache_read, cut out of it as they stand (onnet.c is
+# ONLINE.BIN's entry: it does not build for the host)
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c
+CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
 # Aether Online's cover through the menu's art loader (ui/art.c: om_art_want_lib, om_art_hold), the art job faked
@@ -131,7 +136,7 @@ EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
 EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
-CFLAGS_test_onnet := -I../../online -I../../online/helper/tests/stub
+CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
@@ -172,6 +177,21 @@ $(GEN)/pontiles.c $(GEN)/ponheroes.inc: ../../tools/omsat/pontiles.py $(wildcard
 	mkdir -p $(GEN)
 	cd ../../tools && python3 -m omsat.pontiles --c ../build/host-tests/pontiles.c --heroes ../build/host-tests/ponheroes.inc
 $(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
+$(GEN)/onnet_idx.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n -e '/^#define IDX_PATH /,/^static uint16_t lib_dir(/{/^static uint16_t lib_dir(/!p}' \
+	       -e '/^static uint32_t s_cid\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
+	       -e '/^static uint8_t s_ngames;/,/^static om_idx_cur s_mgc;/p' \
+	       -e '/^#define RT_POOL /,/^static uint8_t s_nrt/p' \
+	       -e '/^static int count_one(/,/^\/\* the helper.s LOAD (/{/^\/\* the helper.s LOAD (/!p}' \
+	       -e '/^static void link_shutdown(void)$$/,/^}$$/p' \
+	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
+	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
+$(GEN)/test_hang1: $(GEN)/onnet_idx.inc
+$(GEN)/onnet_lobby.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
+$(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,
 # and each build writes $@.d, gcc's list of every file the sources include (-M, not -MM: the stubs are <sgl.h>)

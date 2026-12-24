@@ -206,13 +206,17 @@ static int rl_mode(void) { return s_mode(s_api); }
 static const char s_empty[4] __attribute__((aligned(4))) = "", s_root[4] __attribute__((aligned(4))) = "/";
 static int rl_emu_off(void) { return s_emulate(s_empty); }    /* 4-aligned, as buffer_xfer wants */
 static int rl_chdir(void) { return s_chdir(s_root); }
+#ifndef OM_RET_WARM
+#define OM_RET_WARM 1
+#endif
 static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
 static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
 static int rl_run(const char *image)
 {
     om_launch_opts o;
     memset(&o, 0, sizeof o);
-    o.loader = OM_LDR_JHL;                                    /* the menu disc: the BIOS boot, as before Task 17 */
+    /* OM_RET_WARM: the return enters the menu disc past its licence screen (lseq.c, which falls back to the BIOS boot) */
+    o.loader = (OM_RET_WARM && (s_rl_flags & OM_LSEQ_RETURN)) ? OM_LDR_CWX : OM_LDR_JHL;
     o.igr = 1;
     om_handoff_fill2(&s_menu, "/", image, s_area, s_rl_flags, &o);
     return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
@@ -221,6 +225,7 @@ static void rl_say(const char *what, int rc)
 {
     char line[41];
     int f;
+    if (!rc && (s_rl_flags & OM_LSEQ_RETURN)) return;         /* the return's screen stays quiet unless something failed */
     om_msg_rc(line, sizeof line, what, "", rc);
     say(rc ? line : what, rc ? 2 : 0);
     if (rc)
@@ -314,8 +319,7 @@ static void ret_screen(void)
     om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
     om_txt_init();
     om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
-    om_txt_puts(0, 0, "Aether LAUNCHER", 0);
-    om_txt_puts(0, 1, "IN GAME RESET: RETURNING", 1);
+    om_txt_puts(10, 11, "Returning to Aether", 0);
 }
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {

@@ -12,6 +12,7 @@
 #define OM_GLUE_TITLE  "AETHER"
 #define OM_GLUE_DIAL_S 30u                  /* the call's time limit, s */
 #define OM_GLUE_POLL   90u                  /* frames between POLLs: under 2 s at 50 and 60 Hz */
+#define OM_GLUE_LIST_TRIES 3u               /* MY_GAMES unanswered: sent this often in all, after a POLL's answer */
 #define OM_GLUE_MISSES 3u                   /* unanswered POLLs in a row: the link is lost */
 #define OM_GLUE_COUNT_S 5u
 #define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
@@ -21,7 +22,12 @@
                                              * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
                                              * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
+#define OM_GLUE_LOAD_ROOM 2u
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
+#define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our own LEAVE has had no answer yet -- the helper may still
+                                             * have us in the room. Until it answers (OK, or its "no room") or a ROOM
+                                             * comes without a room, that room is not shown and never loaded, and the
+                                             * LEAVE is sent again, one try before each POLL */
 
 int om_nh_modem(void);
 int om_nh_dial_begin(void);
@@ -85,6 +91,8 @@ typedef struct {
     const uint32_t *ids;                    /* New room's game rows' ids (om_glue_set_games); NULL: the row */
     uint8_t n_ids;
     uint8_t my_n;                           /* MY_GAMES after HELLO: the card's online games, by number */
+    uint8_t my_unread;                      /* the card did not answer for them: MY_GAMES says that instead */
+    uint8_t my_due;                         /* times MY_GAMES may still be sent on this call (0: the helper has it) */
     const char *(*my_at)(int i, uint32_t *id);
     sb_state_t state;
     sb_rooms_t rooms;
@@ -93,7 +101,8 @@ typedef struct {
     uint8_t ridx[OM_ROOM_SLOTS];
     sb_load_t load;                         /* the last LOAD (the game to mount) */
     uint8_t load_out;                       /* it came outside a room (why 1): launched with no room */
-    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at */
+    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
+                                             * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */
@@ -102,6 +111,8 @@ typedef struct {
 void om_glue_init(om_glue *g);
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id));
+/* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */
+void om_glue_my_games_read(om_glue *g, uint8_t n);
 /* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
  * does would be lost: the UART is polled, its FIFO 16 bytes) */
 int om_glue_quiet(const om_glue *g);
@@ -113,7 +124,7 @@ void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
-typedef struct { const char *name; uint8_t where, idx; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's */
+typedef struct { const char *name, *host; uint8_t where, idx; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);

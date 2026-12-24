@@ -51,6 +51,8 @@ int om_card_reload_lw(om_card *c, const om_card_bufs *b)
     return OM_OK;
 }
 
+int om_card_return;
+
 int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
 {
     uint32_t len;
@@ -73,7 +75,8 @@ int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
         c->idx_rc = om_libidx_open(&c->lib, b->lib, len);
     if (!c->idx_rc && c->lib.fingerprint == c->card_fp) {
         c->lib_source = OM_LIB_FROM_IDX;           /* and its folders checked for games added inside them (libupd.h); */
-        (void)om_libupd(c, b, st, ctx);            /* LIBUPD.BIN not loaded: the index as it is */
+        if (!om_card_return)
+            (void)om_libupd(c, b, st, ctx);        /* LIBUPD.BIN not loaded: the index as it is */
         return OM_OK;
     }
     /* Only a card with no index at all is left without a list. */
