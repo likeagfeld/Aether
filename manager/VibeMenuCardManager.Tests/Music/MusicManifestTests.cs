@@ -101,6 +101,15 @@ public class MusicManifestTests
         Assert.Null(MusicManifest.Current);
     }
 
+    [Fact]
+    public void Mains_manifest_is_asked_for_where_this_repository_keeps_it()
+    {
+        // every build that is out asks main for this path: the file can never be moved or renamed
+        const string Raw = "https://raw.githubusercontent.com/likeagfeld/Aether/main/";
+        Assert.Equal(Raw + "manager/VibeMenuCardManager.Core/Music/music-manifest.json", MusicManifest.OnMain);
+        Assert.True(File.Exists(Repo.P(MusicManifest.OnMain[Raw.Length..])));
+    }
+
     // ---- main's manifest: a build follows a newer music version (main only has the newest pieces) ----
 
     static MusicManifest Have(int music = 1) => MusicManifest.Parse(Json(Entry(), music: music.ToString(), baseUrl: Base.Replace("/1/", $"/{music}/")))!;

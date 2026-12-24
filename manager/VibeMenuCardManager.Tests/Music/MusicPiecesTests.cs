@@ -283,6 +283,41 @@ public class MusicPiecesTests
         Assert.False(File.Exists(m.Cache.PartOf(wrong)));
     }
 
+    /// <summary>Requests for main's raw files go to the local server instead (the last part of the path is the file).</summary>
+    sealed class ToLocal(string local) : DelegatingHandler(new HttpClientHandler())
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.Host == "raw.githubusercontent.com") request.RequestUri = new Uri(local + request.RequestUri.Segments[^1]);
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task The_model_asks_main_before_a_download_and_brings_the_newer_music()
+    {
+        // a build that pins music version 1, when main has moved on to version 2 (and no longer has version 1's pieces)
+        using var old = new Made(seed: 11);
+        using var m = new Made(seed: 12);
+        var (server, v2, _) = OnMain(m);
+        using var stop = server;
+        const string Main = "https://raw.githubusercontent.com/likeagfeld/Aether/main/music/";
+        string json = "{\"version\": 2, \"music_version\": 2, \"base_url\": \"" + Main + "2/\", \"files\": [{ \"name\": \"BGM.MUS\", \"card_path\": \"aether/MUSIC/BGM.MUS\", \"size\": "
+                      + m.File.Size + ", \"sha256\": \"" + m.File.Sha256 + "\" }], \"pieces\": ["
+                      + string.Join(", ", v2.Pieces.Select(p => $"{{ \"piece\": \"{p.Name}\", \"bytes\": {p.Size}, \"piece_sha256\": \"{p.Sha256}\" }}")) + "]}\n";
+        Assert.Empty(MusicManifest.Problems(json));
+        server.Put("music-manifest.json", Encoding.UTF8.GetBytes(json));
+        var v1 = new MusicManifest(Main + "1/", old.File) { Pieces = [new MusicPiece("BGM.MUS.001", old.File.Size, old.File.Sha256)] };
+        var model = new MusicModel(v1, m.Cache, () => new HttpClient(new ToLocal(server.Url)), null, Made.Fast) { MainManifestUrl = server.Url + "music-manifest.json" };
+        string? path = await model.EnsureAsync();
+        Assert.Equal(MusicStep.Ready, model.Step);
+        Assert.Equal(2, model.Manifest.MusicVersion);
+        Assert.Equal(m.Cache.PathOf(m.File), path);
+        Assert.Equal(m.Body, File.ReadAllBytes(path!));
+        Assert.Equal("music-manifest.json", server.Asked[0].Path);       // main is asked first
+        Assert.Equal(2, m.Cache.Manifest()?.MusicVersion);               // and its answer is kept on this PC
+    }
+
     [Fact]
     public void Room_is_asked_for_the_file_and_one_piece_beside_it()
     {
