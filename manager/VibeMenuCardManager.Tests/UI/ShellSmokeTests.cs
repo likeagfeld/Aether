@@ -18,7 +18,7 @@ public static class HeadlessApp
     /// <summary>How many set-ups were done again (see Run).</summary>
     public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
     static int s_again;
-    static readonly int Tries = 0;   // RED RUN: switched off (the next commit: 3)
+    static readonly int Tries = 3;
 
     public static AppBuilder BuildAvaloniaApp()
     {
