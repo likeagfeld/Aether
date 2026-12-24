@@ -1894,11 +1894,11 @@ MUTATIONS = [
      "        self._edge_tick(self.L.clock())\n        self._on_checks(p, body[4], tail or b\"\")"),
     (PY, "edge pass: a step for every read of our Saturn", "            self._own_checks()\n            return   ",
      "            self._own_checks()\n            self._edge_tick(self.L.clock())\n            return   "),
-    (PY, "edge pass: new pads that share a datagram go once", "range(2 if e.sent_new > 1 else 1)", "range(1)"),
+    (PY, "edge pass: new pads that share a datagram go once", "range(2 if body is not None and new > 1 else 1)", "range(1)"),
     (PY, "edge pass: repeated pads count as new", "self.sent_new += f > self.sent_upto", "self.sent_new += 1"),
     (PY, "edge pass: what is read before our Saturn is called quiet waits for the next pass",
      "            if self.edge is not None and not quiet():\n", "            if False:\n"),
-    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now)\n", "+ body\n"),
+    (PY, "edge checks: a seat's are not sent", "+ own + self._checks_tail(p, now)\n", "+ own\n"),
     (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
     (PY, "edge leave: no last words", "                body += self._last_words()\n", "                pass\n"),
     (PY, "edge leave: the host does not act on them", "                    self._seat_leaves(src, body)\n", ""),
@@ -1914,6 +1914,24 @@ MUTATIONS = [
     (PY, "edge leave: a watcher is dropped", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
      "or self.gone(seat):\n            return None\n        held"),
     (PY, "edge leave: a cut notice is read", " or len(tail) != 9 + tail[8] * w:", ":"),
+    (PY, "edge via: nothing is passed on", "            if e.words and now >= v.next_t:\n", "            if False:\n"),
+    (PY, "edge via: a guest does not take it", "rp if s == self.host_seat and tl[-1][1] != EDGE_DROP else rp[:max(0, x - rf)]", "rp[:max(0, x - rf)]"),
+    (PY, "edge via: taken from any helper", "rp if s == self.host_seat and tl[-1]", "rp if tl[-1]"),
+    (PY, "edge via: passes with nothing to pass count", "        if out and alone and not self.rate", "        if alone and not self.rate"),
+    (PY, "edge via: a dropped seat's pads past its drop", "rp if s == self.host_seat and tl[-1][1] != EDGE_DROP else", "rp if s == self.host_seat else"),
+    (PY, "edge via: the delay does not cover the way round", "b + self.edge_via.extra(e, s, now) for", "b for"),
+    (PY, "edge via: the way to a dropped seat counts", "x == s and now < until and e.last_delay(p) != EDGE_DROP]", "x == s and now < until]"),
+    (PY, "edge via: a moment's trouble raises the delay", "                    if secs > first:\n", "                    if True:\n"),
+    (PY, "edge via: the raise ends with the passing on", "self.raised[k] = now + EDGE_VIA_RAISE_S", "self.raised[k] = now"),
+    (PY, "edge via: tried again every second", "min(most, max(least, 2 * secs))", "first"),
+    (PY, "edge via: tried again though they say there is no link", "if now >= until and linked(*k)]", "if now >= until]"),
+    (PY, "edge via: never tried again", "if now >= until and linked(*k)]", "if False]"),
+    (PY, "edge via: every pad at once", "min(e.have[s] + 1, a + EDGE_VIA_PADS)", "e.have[s] + 1"),
+    (PY, "edge via: the same pads on every pass", "if a < b and (b - 1 > upto or now - t >= LS_RESEND_S):", "if a < b:"),
+    (PY, "edge via: no bound on what a helper asks for", "        if out and alone and not self.rate", "        if False and not self.rate"),
+    (PY, "edge via: an older helper is passed pads", "k not in self.via and takes(p):", "k not in self.via:"),
+    (PY, "edge via: not announced", "X_PADW4 | X_VIA ", "X_PADW4 "),
+    (PY, "edge via: a silent helper's pads are kept for ever", "        live = self._live(self.sent_t)\n", "        live = [s for s in self.peer_have if not self.gone(s)]\n"),
     (PY, "edge leave: a console that never ran is waited for", "        if not self.edge_ran:\n", "        if False:\n"),
     (PY, "edge leave: ... its seat is not dropped", "            e.drop(s)\n            self._no_show(s)", "            self._no_show(s)"),
     (PY, "edge leave: ... its helper says no sign of life", "self.stop is not None or self.feed.run < 0) and", "self.stop is not None) and"),
@@ -2195,6 +2213,8 @@ def main():
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
+            elif what.startswith("edge via:"):
+                mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
             elif what.startswith("edge checks:"):

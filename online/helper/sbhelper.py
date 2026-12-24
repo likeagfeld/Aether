@@ -155,6 +155,7 @@ X_RETURNING = 0x01          # INFO's last byte: its Saturn left a game for the r
 X_EDGE = 0x04               # ... it takes --sync edge (#20): a lockstep host may then start an edge session
 X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host seats no other helper in such a game
 X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
+X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
@@ -499,6 +500,10 @@ EDGE_FAR = 600              # ... a pad this many frames past our horizon is not
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
 EDGE_V2_STEP_S = 1.0
+EDGE_CUT_S = 0.15           # Per player: a helper that lacks another seat's pads this long gets them from the host
+EDGE_VIA_S = (1.0, 8.0, 120.0)      # ... for this long at first, then this long, each time twice as long, at most this
+EDGE_VIA_RAISE_S = 60.0     # ... and that seat's delay covers the way round until this long after
+EDGE_VIA_PADS = 64          # ... at most this many of a seat's pads at once: past the horizon nobody plays any
 EDGE_PATH_KEEP_S = 600.0    # ... a seat's last budget starts its next session (as host) within this long
 EDGE_V2 = dict(edge_cap=20, edge_window=20.0, edge_hold=10.0)  # ... ask cap (fields), sample window and lowering hold (s)
 LS_STALL, LS_VALID = 0x80, 0x40     # up-packet info bits; aux in the low 6 bits, by run % 4
@@ -1231,7 +1236,7 @@ class Links:
         self.idle_left = self.gone_left = False
         self.loading = False            # we sent a load_core; the next HELLO ends it
         self.returning = False          # our Saturn left its game for the room: held as loading, shown returning
-        self.xcaps = X_PADW4            # INFO's capability bits we always announce
+        self.xcaps = X_PADW4 | X_VIA    # INFO's capability bits we always announce
         self.version = VERSION          # the helper version our HELLO announces
         self.old_told = set()           # the helpers out_of_date() has named to our player
         self.edge_paths = {}            # Per player, as lockstep host: a seat's helper -> (when, its last budget)
@@ -5632,6 +5637,7 @@ class EdgeSession:
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
         self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
+        self.words = set()                          # helper seats heard since the lockstep host last looked (EdgeVia)
         self.cut_t = None                           # since when the host no longer resends entries we lack: it dropped us
 
     # -- the delay schedule
@@ -5872,6 +5878,16 @@ class EdgeSession:
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
+        m = self._message(live)
+        self.sent_upto, self.sent_t, self.sent_sched = self.decided, now, len(self.sched)
+        return edge_pack(m, self.width)
+
+    def send_via(self, now, passed):
+        """The lockstep host: a body for one helper alone, with the pads of living seats that it does not get itself."""
+        m = self._message(self._live(now))
+        return edge_pack(dict(m, relay=(m["relay"] + passed)[:255]), self.width)
+
+    def _message(self, live):
         first = 0
         if live and self.seat < self.nsrc:
             first = min(self.peer_have[s][self.seat] for s in live) + 1
@@ -5906,16 +5922,16 @@ class EdgeSession:
                     rp.append(self.pads[s][rf + len(rp)])
                 if rp:
                     relay.append((s, rf, rp))
-        self.sent_upto, self.sent_t, self.sent_sched = self.decided, now, len(self.sched)
-        return edge_pack(dict(seat=self.seat, first=first, pads=pads, have=self.have, horizon=self.horizon,
-                              budget=None if self.budget is None else self.budget * 1000, nsched=len(self.sched),
-                              s0=s0, sched=sched, relay=relay), self.width)
+        return dict(seat=self.seat, first=first, pads=pads, have=self.have, horizon=self.horizon,
+                    budget=None if self.budget is None else self.budget * 1000, nsched=len(self.sched),
+                    s0=s0, sched=sched, relay=relay)
 
     def receive(self, data, now):
         """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it. Its tail."""
         m = edge_unpack(data, self.nsrc, self.width)
         s = m["seat"]
         self.heard[s] = now
+        self.words.add(s)
         self.rx_size[s] = len(data)
         old = self.peer_have.get(s, [-1] * self.nsrc)
         self.peer_have[s] = [max(a, b) for a, b in zip(old, m["have"])]
@@ -5931,13 +5947,15 @@ class EdgeSession:
             # the horizon only with every entry the host had: none of them can land under it
             if len(self.sched) >= m["nsched"] and m["horizon"] > self.horizon:
                 self.horizon = m["horizon"]
-        # after the schedule and horizon; of another seat only a dropped one's pads, under its drop frame, are relayed
+        # after the schedule and horizon; of another seat only a dropped one's pads, under its drop frame, are relayed,
+        # and by the lockstep host a living one's
         for i, p in enumerate(m["pads"] if s < self.nsrc and s != self.seat else ()):
             self._put(s, m["first"] + i, p)
         for rs, rf, rp in m["relay"]:
             if rs < self.nsrc and rs != self.seat:
-                x = max([g for g, d in self._timeline(rs) if d == EDGE_DROP] or [0])
-                for i, p in enumerate(rp[:max(0, x - rf)]):
+                tl = self._timeline(rs)
+                x = max([g for g, d in tl if d == EDGE_DROP] or [0])
+                for i, p in enumerate(rp if s == self.host_seat and tl[-1][1] != EDGE_DROP else rp[:max(0, x - rf)]):
                     self._put(rs, rf + i, p)
         self._decide()
         return m.get("tail", b"")
@@ -5978,7 +5996,7 @@ class EdgeSession:
             out.append((f, tuple(row)))
             self.next_rel += 1
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
-        live = [s for s in self.peer_have if not self.gone(s)]
+        live = self._live(self.sent_t)
         low = min([self.next_rel] + [min(self.peer_have[p]) + 1 for p in live]) - LS_KEEP
         while self.low < low:
             for p in self.pads:
@@ -6101,6 +6119,92 @@ class LagProbe:
             d["game"], one(d["own"]), one(d["peer"]), d["unmoved"], d["resolved"], d.get("pauses_per_min", "unknown"))
 
 
+class EdgeVia:
+    """The lockstep host in Per player: helper p does not get seat s's pads (their link broke), so we pass them on. A
+    broken link shows in p's own words: it lacks for EDGE_CUT_S what we hold. The first time may be a second's trouble:
+    passed on for EDGE_VIA_S[0]. Then longer each time, tried again only while both name the other as linked, and s's
+    delay covers the way through us until EDGE_VIA_RAISE_S after. Pure."""
+
+    def __init__(self):
+        self.next_t = 0.0           # the next look
+        self.held = {}              # (p, s) -> (the last frame p said it holds of s, since when)
+        self.via = {}               # (p, s) -> passed on until
+        self.tries = {}             # (p, s) -> [how long the last time, when it ended]
+        self.raised = {}            # (p, s) -> s's delay covers the way until
+        self.sent = {}              # (p, s) -> (the last frame passed on, when)
+        self.far = {}               # helper seat -> EdgeDelay with its round trips to us
+        self.out = {}               # helper seat -> (when, its longest way from us then, s)
+        self.rate = {}              # helper seat -> the datagrams with passed pads alone it may cause (LS_BUNDLE_FPS)
+
+    def look(self, e, now, linked=lambda p, s: True, takes=lambda p: True):
+        """After what the others said: [(p, s)] newly without a link for longer than a moment."""
+        out = []
+        self.next_t = now + EDGE_CUT_S / 5
+        live = [s for s in range(e.nsrc) if s != e.seat and e.last_delay(s) != EDGE_DROP]
+        for k in [k for k in self.via if k[1] not in live]:
+            del self.via[k]
+        for p in e.words:
+            has = e.peer_have[p]
+            for s in live:
+                if s == p:
+                    continue
+                k = p, s
+                was = self.held.get(k)
+                if was is None or was[0] != has[s] or has[s] >= e.have[s]:
+                    self.held[k] = has[s], now
+                elif now - was[1] >= EDGE_CUT_S and k not in self.via and takes(p):
+                    secs, ended = self.tries.get(k, (0.0, -1e9))
+                    first, least, most = EDGE_VIA_S
+                    secs = first if now - ended > 10.0 + secs else min(most, max(least, 2 * secs))
+                    self.tries[k] = [secs, 1e18]
+                    self.via[k] = now + secs
+                    if secs > first:
+                        if self.raised.get(k, 0.0) <= now:
+                            out.append(k)
+                        self.raised[k] = 1e18
+        e.words.clear()
+        for k in [k for k, until in self.via.items() if now >= until and linked(*k)]:
+            del self.via[k]
+            self.tries[k][1] = now
+            self.held[k] = self.held.get(k, (None,))[0], now
+            if k in self.raised:
+                self.raised[k] = now + EDGE_VIA_RAISE_S
+        return out
+
+    def passed(self, e, p, now, alone=False):
+        """The entries (seat, first frame, pads) for helper p: what it lacks of the seats it does not hear. alone: they
+        would be a datagram of their own, of which it gets LS_BUNDLE_FPS a second at most."""
+        out, sent = [], {}
+        for k in [k for k in self.via if k[0] == p] if self.via else ():
+            s, a = k[1], e.peer_have[p][k[1]] + 1
+            upto, t = self.sent.get(k, (-1, -1e9))
+            b = min(e.have[s] + 1, a + EDGE_VIA_PADS)
+            if a < b and (b - 1 > upto or now - t >= LS_RESEND_S):
+                pads = [e.pads[s].get(f) for f in range(a, b)]
+                if None not in pads:
+                    out.append((s, a, pads))
+                    sent[k] = b - 1, now
+        if out and alone and not self.rate.setdefault(p, Bucket(LS_BUNDLE_FPS, LS_BUNDLE_BURST, now)).take(now):
+            return []
+        self.sent.update(sent)
+        return out
+
+    def way(self, t, p, rtt):
+        self.far.setdefault(p, EdgeDelay()).internet(t, rtt)
+
+    def extra(self, e, s, now):
+        """How much longer (s) seat s's pads take to the players they reach through us: from us to the furthest."""
+        return max([self._out(p, now) for (p, x), until in self.raised.items()
+                    if x == s and now < until and e.last_delay(p) != EDGE_DROP] or [0.0])
+
+    def _out(self, p, now):
+        t, x = self.out.get(p, (-1e9, 0.0))
+        if now - t >= 1.0 and p in self.far:
+            x = max([v / 2 for v, _ in self.far[p]._kept("internet", now)] or [x])
+            self.out[p] = now, x
+        return x
+
+
 class Lockstep:
     """A test session from a seat list (sbhelper_session.json): the first seat's helper is the host, which starts it
     when every seat is in the switchboard on the game, gathers the pads and sends each frame's bundle to every seat."""
@@ -6136,6 +6240,7 @@ class Lockstep:
         self.next_edge_report = 0.0     # ... the next edge state line
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
+        self.edge_via = None            # ... the host's pads for helpers with no link to each other (EdgeVia)
         self.edge_budget_t = 0.0
         self.own_delay = None           # ... a seat: its delay as last logged
         self.check_next = {}            # ... host: source -> the next check (run / 4) it lacks of it
@@ -6408,6 +6513,7 @@ class Lockstep:
             if self.host:
                 self.relay.at = 0
                 self.edge_seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
+                self.edge_via = EdgeVia()
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
                              x + 1, d, self.edge.schedule(f, x, d))
@@ -7361,7 +7467,31 @@ class Lockstep:
 
     def _edge_budgets(self):
         e = self.edge
-        return [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.nsrc)]
+        out = [e.budget if s == e.seat else e.budgets.get(s) for s in range(e.nsrc)]
+        if self.edge_via is not None and self.edge_via.raised:
+            now = self.L.clock()
+            out = [None if b is None else b + self.edge_via.extra(e, s, now) for s, b in enumerate(out)]
+        return out
+
+    def _peer_of(self, s):
+        """The helper of source s, or None."""
+        h = self.srcs[s] if s < len(self.srcs) else None
+        return self._peer(h) if isinstance(h, str) else self.L.peers.get(h)
+
+    def _edge_linked(self, p, s):
+        """Host: whether the helpers of sources p and s name each other as linked, by their last INFO."""
+        a, b = self._peer_of(p), self._peer_of(s)
+        return a is None or b is None or a.members is None or b.members is None or \
+            b.hid in a.members and a.hid in b.members
+
+    def _edge_look(self, now):
+        """Host: which helpers do not get another seat's pads."""
+        def takes(p):
+            q = self._peer_of(p)
+            return q is not None and bool(q.xflags & X_VIA)
+        for p, s in self.edge_via.look(self.edge, now, self._edge_linked, takes):
+            log.info("lockstep %08X: Per player: %s's pads do not reach %s: we pass them on (%.0f ms more)", self.sid,
+                     self._edge_name(s), self._edge_name(p), 1000 * self.edge_via.extra(self.edge, s, now))
 
     def _edge_join_delays(self, ports):
         """Host: the delay each watching source in `ports` starts deciding at. Per player: what its own path asks, as a
@@ -7392,10 +7522,13 @@ class Lockstep:
                 continue                # a watcher waits for our pads alone: its samples are kept until it has a seat
             if p.rtt_samples and any(e.gone(s) and self._edge_from(p, s) for s in range(e.nsrc)):
                 p.rtt_samples.clear()   # a dropped seat's helper: nobody waits for our pads there
+            at = self.recv.get(p.hid) if self.edge_via is not None and p.rtt_samples else None
             while p.rtt_samples:
                 x = p.rtt_samples.popleft()
                 if not idle:
                     ed.internet(*x)
+                    if at is not None:
+                        self.edge_via.way(x[0], at, x[1])
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
             e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
@@ -7433,11 +7566,22 @@ class Lockstep:
         e = self.edge
         if self.feed is not None and self.edge_delay is not None:
             self._edge_measure(now)
+        v = self.edge_via
+        if v is not None:
+            if e.words and now >= v.next_t:
+                self._edge_look(now)
+            v = v if v.via else None
         body = e.send(now)
-        if body is not None:
+        if body is not None or v is not None:
+            new = e.sent_new
             for p in self._edge_peers():
-                data = struct.pack(">I", self.sid) + body + self._checks_tail(p, now)
-                for _ in range(2 if e.sent_new > 1 else 1):     # new pads that share a datagram share its loss
+                at = self.recv.get(p.hid) if v is not None else None
+                got = v.passed(e, at, now, body is None) if at in e.peer_have else ()
+                if body is None and not got:
+                    continue
+                own = e.send_via(now, got) if got else body
+                data = struct.pack(">I", self.sid) + own + self._checks_tail(p, now)
+                for _ in range(2 if body is not None and new > 1 else 1):   # new pads that share a datagram share its loss
                     self.L._send(D_LS_EDGE, data, p)
         out = self.feed.run < 0 and e.gone(e.seat)      # given up on: its game never joins in the middle
         for f, row in e.release():
