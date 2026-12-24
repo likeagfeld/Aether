@@ -191,7 +191,11 @@ jobs:
         with: { dotnet-version: "10.0.x" }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
-      - run: python -m pip install -e tools
+      - run: python -m pip install -e "tools[test]"
+      # the one test of tools/tests that only Windows can run (a read-only file in the way of an install): the tools
+      # job is Linux and skips it
+      - working-directory: tools
+        run: python -m pytest -rs tests/test_install.py::test_read_only_old_file_is_replaced_and_its_held_copy_removed
       # out of scope here: that test denies itself a folder's listing, and for the runner's administrator account a
       # .NET 10 process lists the folder all the same (measured), so its "unreadable folder" never exists
       - run: >
