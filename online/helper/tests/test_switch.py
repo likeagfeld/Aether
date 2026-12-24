@@ -4,6 +4,7 @@ one frame, then each leaves (its hook resets a console the helper cannot reload)
 game ends first; a console that loads discs itself is told to load the next one when its switchboard comes back.
 Simulated internet (test_rooms).  /usr/bin/python3 -m unittest -v test_switch"""
 
+import gc
 import json
 import os
 import struct
@@ -60,6 +61,25 @@ class Switch(test_rooms.Rooms):
                 l.ls.from_saturn(sb.ls_up(r, pad_of(i)(r), stall, v2=True, lead=lead))
                 self.runs[l.name] = r + 1
             self.advance(0.05, dt=0.05)
+
+    def test_the_30_s_state_save_waits_for_the_games_end_and_leaves_no_cycle(self):
+        """It ends in an fsync, in the loop that feeds the console; the room's own save (ROOM_KEEP_S) goes on."""
+        ls = a, b, c = self.room3()
+        a.state_file = os.path.join(self.dir, "a.json")
+        for _ in range(3):
+            self.play(ls, 40)
+            self.advance(sb.SAVE_S)
+        self.assertTrue(a.ls.active)
+        self.assertFalse(os.path.exists(a.state_file))
+        a.ls.end("the game is over")
+        self.advance(0.5)
+        with open(a.state_file) as f:
+            self.assertEqual(set(json.load(f)["peers"]), {b.hid.hex(), c.hid.hex()})
+        gc.collect()
+        gc.disable()
+        self.addCleanup(gc.enable)
+        a._save_state()
+        self.assertEqual(gc.collect(), 0)
 
     def bundles(self, name, seats=3):
         return [row for _, row in sb.LsDownParser(seats).feed(bytes(self.out[name]))]

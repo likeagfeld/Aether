@@ -1377,7 +1377,7 @@ class Links:
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
-                json.dump(d, f)
+                f.write(json.dumps(d))          # json.dump's own code leaves a reference cycle a call
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.state_file)
@@ -3218,7 +3218,7 @@ class Links:
             if pt.late != pt.late_logged and now - pt.last_late > 2.0:
                 pt.late_logged = pt.late
                 log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
-        if now >= self.next_save:
+        if now >= self.next_save and not (self.ls and self.ls.active):      # its fsync would hold up a game
             self.next_save = now + SAVE_S
             if any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
