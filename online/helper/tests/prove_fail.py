@@ -40,7 +40,8 @@ MUTATIONS = [
     (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
     (BUPRAW, "bupraw: one too long is no save", "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return -1;",
      "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return 0;"),
-    (PY, "switch: no stop frame", "        self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n", ""),
+    (PY, "switch: no stop frame", "            self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n",
+     "            pass\n"),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
     (PY, "switch: no reset sent", "            for _ in range(3):\n                self.deliver(ls_reset())", "            pass"),
     (PY, "switch: reset to any hook", "        self.can_reset = bool(lead & LS_LEAD_RESET)", "        self.can_reset = True"),
@@ -150,7 +151,7 @@ MUTATIONS = [
     (PY, "active: race: a stretch begins inside the window (host)",
      "self.next >= max(self.loc_cool, self.loc_from) and not self.repeat:", "self.next >= self.loc_cool and not self.repeat:"),
     (PY, "active: race: a console that refused a stretch is offered it again at once",
-     "                self.loc_from = max(self.loc_from, run + LS_RACE_RUNS)\n", ""),
+     "                self.loc_from = max(self.loc_from, run + LS_RACE_RUNS)\n", "                pass\n"),
     (PY, "active: race: a pad from before a stretch is idled after it",
      "self.loc_last[2] <= f - self.delay < self.loc_last[1]", "f - self.delay < self.loc_last[1]"),
     (PY, "active: race: a run's first pad is taken as played alone at once",
@@ -797,7 +798,7 @@ MUTATIONS = [
      "            if info & LS_CAP_PARTS and not info & LS_VALID:\n                pass"),
     (PY, "ls: a check's value taken for parts", "            if info & LS_CAP_PARTS and not info & LS_VALID:",
      "            if info & LS_CAP_PARTS:"),
-    (PY, "ls: the host never checks in parts", "        self.relay.parts = self.relay.parts or f.parts", "            pass"),
+    (PY, "ls: the host never checks in parts", "        self.relay.parts = self.relay.parts or f.parts", "        pass"),
     (PY, "ls: parts by the wrong runs", "        part = LS_PARTS[frame >> 2 & 3] if self.parts else None",
      "        part = LS_PARTS[frame & 3] if self.parts else None"),
     (PY, "ls: a CD hint counted as a desync", "            if part in LS_HINTS:\n                self.hints += 1", "            if False:\n                self.hints += 1"),
@@ -1618,7 +1619,7 @@ MUTATIONS = [
      "        return self.reconnecting and not self.present"),
     (PY, "rooms: reconnecting not told", "(X_RECONNECTING if self.away_said() else 0)", "0"),
     (PY, "rooms: no reconnecting news", "                if self._say_away(r):", "                if False:"),
-    (PY, "rooms: reconnecting shown as off", "            return W_RECONNECTING, 0\n", ""),
+    (PY, "rooms: reconnecting shown as off", "            return W_RECONNECTING, 0\n", "            pass\n"),
     (PY, "rooms: a Saturn sent the page's reconnecting", "            where = W_RETURNING if where == W_RECONNECTING else where\n", ""),
     (PY, "rooms: grace2: a reconnecting member made host", "        return next((h for h in linked if not self.reconnecting(h)), linked[0] if linked else None)",
      "        return linked[0] if linked else None"),
@@ -1708,7 +1709,7 @@ MUTATIONS = [
     (PY, "edge checks: compared one check off", "                r.put_hash(src, 4 * i, tail[6 + i - k])\n",
      "                r.put_hash(src, 4 * i + 4, tail[6 + i - k])\n"),
     (PY, "edge checks: a run with none sent reads as a check", "if tail[6 + i - k] != 0xFF and", "if True and"),
-    (PY, "edge checks: trimmed by the relay's own frame", "            self.relay.at = e.next_rel\n", ""),
+    (PY, "edge checks: trimmed by the relay's own frame", "            self.relay.at = e.next_rel\n", "            pass\n"),
     (PY, "edge checks: a check any way ahead is kept", "4 * i < r.frame_now() + LS_KEEP and", "True and"),
     (PY, "edge checks: a dropped seat's own pads are a split", "(x is None or 4 * i < x)", "True"),
     (PY, "edge checks: the parts flag is not taken", "        self.relay.parts = self.relay.parts or f.parts     # every",
@@ -1814,7 +1815,7 @@ def active_mods():
 
 
 def main():
-    caught, timeouts, total, stale, nobuild = 0, [], 0, 0, 0
+    caught, timeouts, total, stale, nobuild, invalid = 0, [], 0, 0, 0, 0
     tmp = tempfile.mkdtemp()
     shutil.copytree(os.path.join(os.path.dirname(PY), "themes"), os.path.join(tmp, "themes"))    # the helper reads them
     try:
@@ -1829,6 +1830,13 @@ def main():
                 stale += 1
                 print("STALE  %s: pattern found %d times" % (what, src.count(old)), flush=True)
                 continue
+            if path.endswith(".py"):        # a mutant that is no Python fails every test: that is no catch
+                try:
+                    compile(src.replace(old, new), path, "exec")
+                except SyntaxError as e:
+                    invalid += 1
+                    print("INVALID %s: %s, line %s" % (what, e.msg, e.lineno), flush=True)
+                    continue
             dst = os.path.join(tmp, os.path.basename(path))
             with open(dst, "w") as f:
                 f.write(src.replace(old, new))
@@ -1937,9 +1945,9 @@ def main():
                 " ".join(mods), b" ".join(r.stdout.splitlines()[-3:]).decode("utf-8", "replace"))), flush=True)
     finally:
         shutil.rmtree(tmp)
-    print("%d of %d mutations caught, %d missed, %d stale, %d not built, %d timed out (%d s each)"
-          % (caught, total, total - caught - stale - nobuild - len(timeouts), stale, nobuild, len(timeouts),
-             PROVE_TIMEOUT_S))
+    print("%d of %d mutations caught, %d missed, %d stale, %d invalid, %d not built, %d timed out (%d s each)"
+          % (caught, total, total - caught - stale - invalid - nobuild - len(timeouts), stale, invalid, nobuild,
+             len(timeouts), PROVE_TIMEOUT_S))
     return 0 if caught == total else 1
 
 
