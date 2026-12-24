@@ -1,5 +1,6 @@
 # The suites that need no game image, no built disc and no SH-2 toolchain, on GitHub's runners for review branches.
-# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead.
+# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead, and
+# with jobs filled in runs only those suites (gh workflow run tests.yml --ref claude/<name> -f jobs=tools,manager).
 # Tests that need an image, a built hook or build/ output skip themselves and say why (-v / -rs print each reason).
 name: tests
 on:
@@ -23,12 +24,16 @@ on:
         description: "The helper's script: seconds one mutation's tests may take"
         type: string
         default: "900"
+      jobs:
+        description: "Suites to run, comma separated (helper, online, menu, tools, manager, manager-linux); empty = all"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}
+  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}-${{ inputs.jobs }}
   cancel-in-progress: true
 
 defaults:
@@ -41,7 +46,7 @@ env:
 jobs:
   # The helper: Python 3.7 is a DreamPi's python3 and runs helper/tests/py37.sh's own module list; 3.13 runs them all.
   helper:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',helper,')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -67,7 +72,7 @@ jobs:
 
   # The other online suites: the service, the disc tools, the hooks' host tests and the switchboard's C host tests.
   online:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',online,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -101,7 +106,7 @@ jobs:
 
   # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
   menu:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',menu,')) }}
     runs-on: ubuntu-24.04
     container: debian:bookworm-slim
     timeout-minutes: 30
@@ -115,7 +120,7 @@ jobs:
           make -C menu/host-tests -j"$(nproc)" --output-sync=target run
 
   tools:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',tools,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -129,7 +134,7 @@ jobs:
         run: python -m pytest -rs --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
 
   manager:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',manager,')) }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -149,7 +154,7 @@ jobs:
   # The Card Manager's updater for Linux and a Mac is a /bin/sh script: its tests with a real sh (the Windows job
   # skips them: Git's sh there is a stand-in).
   manager-linux:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',manager-linux,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
