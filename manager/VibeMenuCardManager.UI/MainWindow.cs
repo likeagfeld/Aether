@@ -2732,8 +2732,8 @@ public sealed partial class MainWindow : Window
         MenuModeText.Text = mode == MenuMode.OtherMenu ? "Aether starts from your other menu" : mode == MenuMode.Main ? "Aether is your main menu" : "";
         SwitchModeButton.Content = mode == MenuMode.OtherMenu ? "Make Aether the main menu…" : "Launch from another menu instead…";
         ToolTip.SetTip(SwitchModeButton, mode == MenuMode.OtherMenu
-            ? "Aether goes to /autoboot.iso and starts at power-on; your other menu is kept as a backup"
-            : "Aether moves to /aether/Aether.iso, so you start it from Kai, Rings or another menu");
+            ? "Aether starts at power-on; your other menu is kept as a backup"
+            : "Your other menu starts at power-on, and you start Aether from it");
         SwitchModeButton.IsEnabled = !IsBusy;
         MenuBinNote.Text = InstallChoiceWindow.UnofficialMenuNote;
         MenuBinNote.IsVisible = mode == MenuMode.Main && OfficialMenuPin.Kind(Load!.Root) == Core.Install.MenuBinKind.Other;

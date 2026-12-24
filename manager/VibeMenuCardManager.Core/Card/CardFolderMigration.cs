@@ -61,8 +61,8 @@ public static class CardFolderMigration
     /// card, none put back): said before the write, so the player knows where the card starts and what to pick. The file
     /// list is promised only with the official menu.bin (on the card or being added); the card is never left without a way
     /// back: Aether's old image is kept as a backup and "Make Aether the main menu" puts it back.</summary>
-    public const string NoAutobootLine = "Nothing will be at /autoboot.iso: the card will start at the Satiator's own file list. Start /aether/Aether.iso from there";
-    public const string NoAutobootOtherMenuBinLine = "Nothing will be at /autoboot.iso: start /aether/Aether.iso from the menu this card starts with";
+    public const string NoAutobootLine = "Nothing will be at /autoboot.iso: the card will start at the Satiator's own file list. Open the aether folder there and start Aether.iso";
+    public const string NoAutobootOtherMenuBinLine = "Nothing will be at /autoboot.iso: open the aether folder in the menu this card starts with and start Aether.iso";
 
     public static string[] BuildWrites(string root, MenuMode? mode = null, bool restoreOtherMenu = false, bool menuBin = false)
     {
@@ -72,20 +72,20 @@ public static class CardFolderMigration
         if (Detect(root) == CardFolderState.Old)
             w.Add("/vibemenu is renamed to /aether (your saves, favorites and settings move with it; it is backed up to this PC and checked first)");
         if (m == MenuMode.Main)
-            w.Add($"/autoboot.iso (the old one kept as autoboot.iso.bak-<stamp>; no other root file is touched{menu})" +
-                  (File.Exists(System.IO.Path.Combine(root, "aether", "Aether.iso")) ? "; /aether/Aether.iso is removed" : ""));
+            w.Add($"/autoboot.iso, the Aether menu (the old one is kept as a .bak copy; your other files are not touched{menu})" +
+                  (File.Exists(System.IO.Path.Combine(root, "aether", "Aether.iso")) ? "; Aether's copy in /aether is removed" : ""));
         else
         {
-            w.Add($"/aether/Aether.iso (Aether, started from your other menu, which is left as it is{menu})");
+            w.Add($"/aether/Aether.iso, the Aether menu (you start it from your other menu, which is left as it is{menu})");
             string main = System.IO.Path.Combine(root, "autoboot.iso");
             bool aethers = MenuImage.IsAether(main);
-            if (aethers) w.Add("Aether's old /autoboot.iso is kept as autoboot.iso.bak-<stamp>");
+            if (aethers) w.Add("Aether's old /autoboot.iso is kept as a .bak copy");
             if (restoreOtherMenu && MenuImage.RestorableBackup(root) is string bak)
-                w.Add($"/autoboot.iso: your other menu, put back from {bak}");
+                w.Add($"/autoboot.iso: your other menu, put back from its backup ({bak})");
             else if (aethers || !File.Exists(main) && MenuImage.Mode(root) != MenuMode.OtherMenu)    // absent already: not at every update
                 w.Add(menuBin || OfficialMenu.Pinned.Kind(root) == MenuBinKind.Official ? NoAutobootLine : NoAutobootOtherMenuBinLine);
         }
-        if (menuBin) w.Add($"/menu.bin, the official Satiator menu (v{OfficialMenu.Pinned.Version}, downloaded and checked: this card has none)");
+        if (menuBin) w.Add("/menu.bin, the official Satiator menu (this card has none)");
         w.Add("Aether's game list and covers (built from the games on the card) and the menu's other files in /aether");
         return [.. w];
     }

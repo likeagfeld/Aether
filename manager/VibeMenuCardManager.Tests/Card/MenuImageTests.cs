@@ -128,7 +128,7 @@ public class MenuImageTests
             // Aether at both paths (a hand copy): the one at /autoboot.iso is still moved away, and that is said
             MenuImages.Put(t.Dir, "aether/Aether.iso", MenuImages.Aether());
             Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu));
-            Assert.Contains(CardFolderMigration.BuildWrites(t.Dir, MenuMode.OtherMenu), l => l.Contains("is kept as autoboot.iso.bak-", StringComparison.Ordinal));
+            Assert.Contains(CardFolderMigration.BuildWrites(t.Dir, MenuMode.OtherMenu), l => l.Contains("Aether's old /autoboot.iso is kept as a .bak copy", StringComparison.Ordinal));
         }
         using (var t = new TempCard())                                     // already set up this way: an update says nothing new
         {
