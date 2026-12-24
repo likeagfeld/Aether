@@ -3944,6 +3944,7 @@ class LsRelay:
         self.alive = [clock()] * self.nsrc  # when each source's console last showed life, as its helper says
         self.spared = set()             # sources with no first run no_show into the session, still showing life
         self.hashes = {}                # frame -> {source: hash}
+        self.hash_low = 0               # ... none for a frame below this
         self.consoles = set()           # sources a game console plays: they send state hashes
         self.absent = set()             # ports with nobody at the start: their pad is unplugged for the session
         self.at = None                  # an edge session's next frame released: nothing is bundled, `next` stays 0
@@ -4333,6 +4334,8 @@ class LsRelay:
         if frame < now - LS_KEEP:
             return
         row = self.hashes.setdefault(frame, {})
+        if row.get(src) == h:           # sent again: it was compared when it came first, and when each other's did
+            return
         if src not in row:
             others = [k for k in row if k != "bad"]
             if len(others) == 1:        # the frame's first compare: its first check counts with this one
@@ -4355,8 +4358,9 @@ class LsRelay:
                     self.first_desync = (frame, dict((k, v) for k, v in row.items() if k != "bad"))
         elif part is not None and part not in self.part_first and len(vals) >= max(2, len(self.consoles)):
             self.part_ok[part] = max(frame, self.part_ok.get(part, -1))
-        for f in [f for f in self.hashes if f < now - LS_KEEP]:
-            del self.hashes[f]
+        while self.hash_low < now - LS_KEEP:
+            self.hashes.pop(self.hash_low, None)
+            self.hash_low += 1
 
     def frame_now(self):
         return self.next if self.at is None else self.at

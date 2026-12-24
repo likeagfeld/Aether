@@ -298,6 +298,32 @@ class CheckParts(unittest.TestCase):
         self.both(old, 12, 1, 3)
         self.assertEqual((old.desync, old.hints, old.parts_text()), (1, 0, ""))
 
+    def test_a_check_sent_again_changes_nothing_and_old_ones_are_forgotten(self):
+        """Three consoles' checks, each sent four times as D_LS_IN does, out of step, some of them different; beside a
+        relay that hears each once."""
+        rng, a, b = random.Random(3), sb.LsRelay(3, 2, Clock()), sb.LsRelay(3, 2, Clock())
+        a.parts = b.parts = True
+        lag, sent = (0, 24, 200), [[], [], []]
+        for fr in range(0, 3000, 4):
+            a.next = b.next = fr
+            for s in range(3):
+                f = fr - lag[s]
+                if f < 0:
+                    continue
+                sent[s] = (sent[s] + [(f, (f >> 2 & 0x1F) + (rng.random() < 0.02))])[-4:]
+                b.put_hash(s, *sent[s][-1])
+                if rng.random() < 0.02:         # one that came damaged, then right
+                    sent[s][0] = (sent[s][0][0], 0x3F)
+                    b.put_hash(s, *sent[s][0])
+                for x in sent[s]:
+                    a.put_hash(s, *x)
+                    self.assertEqual(a.hashes.get(x[0], {s: x[1]})[s], x[1])
+            self.assertGreaterEqual(min(a.hashes), fr - sb.LS_KEEP)
+            for k in ("hashes", "check_at", "checked", "checked_n", "desync", "first_desync", "part_first", "part_ok", "hints"):
+                self.assertEqual(getattr(a, k), getattr(b, k), (k, fr))
+        self.assertGreater(a.desync, 5)
+        self.assertEqual(len(a.hashes), sb.LS_KEEP // 4 + 1)
+
     def test_a_check_is_equal_only_once_every_console_has_sent_it(self):
         r = sb.LsRelay(3, 2, Clock())
         r.parts = True

@@ -1208,6 +1208,8 @@ MUTATIONS = [
      "                     \" \".join(\"-\" if s is None else str(s) for s in ports))"),
     (PY, "web: live: a sit-out shows as playing", "            status = \"Watching \" + r.title\n        ls = self.L.ls", "            pass\n        ls = self.L.ls"),
     (PY, "ls: less work: the last ask is the window's highest", "                while h and h[-1][1] <= a and h[-1][2] <= b:", "                while h:"),
+    (PY, "ls: less work: a check that changed is not compared", "        if row.get(src) == h: ", "        if src in row: "),
+    (PY, "ls: less work: old checks are kept", "            self.hashes.pop(self.hash_low, None)\n", ""),
     (PY, "ls: less work: every ask is kept", "                while h and h[-1][1] <= a and h[-1][2] <= b:", "                while False:"),
     (PY, "ls: less work: the last LEAD is the window's fewest", "        while self.least and self.least[-1][1] >= n:", "        while self.least:"),
     (PY, "ls: delay mode: a raise does not wait for a break", "            if self.repeat and self.next and self.pnext >= self.delay and at_break:",
