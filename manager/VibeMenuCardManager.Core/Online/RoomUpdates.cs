@@ -141,15 +141,23 @@ public static class RoomUpdates
     /// <summary>Tests: RoomDisc.PutBack's `wrote` (a card that stops taking writes while a disc is put back).</summary>
     internal static readonly AsyncLocal<Action<int>?> PutBackHookForTests = new();
 
+    /// <summary>What TryPutBack did. Nothing: no disc was part-way (no ROOM.UPD, or one cut while it was written, which
+    /// is removed). Done: a disc was put back to the one it was and read back. Failed: a disc is, or may be, still
+    /// part-way, with ROOM.UPD kept as it is.</summary>
+    public enum PutBackResult { Nothing, Done, Failed }
+
     /// <summary>The disc of an update that did not finish put back to the one it was before it (RoomDisc.PutBack), and
-    /// ROOM.UPD removed. True only when nothing is left part-way afterwards: the disc was put back and read back, or
-    /// (not with `written`) nothing waited or what waited was cut while it was written, the disc being as it was.
+    /// ROOM.UPD removed. True only when nothing is left part-way afterwards (TryPutBack's Nothing or Done).</summary>
+    public static bool PutBackPending(CardFs fs, Action<string>? log = null, bool written = false) => TryPutBack(fs, log, written) != PutBackResult.Failed;
+
+    /// <summary>PutBackPending, saying which: "put back" may be said of a disc only for Done.
     /// `written`: the caller knows a disc was being written, so ROOM.UPD must be there and whole; not finding it so
-    /// (a card that has just failed may not show it) is then "not put back", never "nothing waits". False, with
-    /// ROOM.UPD kept as it is, also when the disc is not found (only ResumePending clears an update whose disc is
-    /// gone), the card does not take the writes or give the files back, the disc's file cannot be written now, or
+    /// (a card that has just failed may not show it) is then Failed, never Nothing. Failed, with ROOM.UPD kept as it
+    /// is, also when ROOM.UPD is as long as it says and does not read as it was written, the disc is not found (only
+    /// ResumePending clears an update whose disc's folder is gone), the file there is not the disc the update was
+    /// begun on, the card does not take the writes or give the files back, the disc's file cannot be written now, or
     /// ROOM.UPD keeps no old bytes (an earlier Card Manager's). Never throws; `log`: why it could not be.</summary>
-    public static bool PutBackPending(CardFs fs, Action<string>? log = null, bool written = false)
+    public static PutBackResult TryPutBack(CardFs fs, Action<string>? log = null, bool written = false)
     {
         try
         {
@@ -158,31 +166,31 @@ public static class RoomUpdates
             if (!File.Exists(journal))
             {
                 if (written) log?.Invoke("the disc could not be put back: ROOM.UPD is not found");
-                return !written;
+                return written ? PutBackResult.Failed : PutBackResult.Nothing;
             }
             if (RoomDisc.PendingOrThrow(journal) is not string disc)
             {
-                if (written) { log?.Invoke("the disc could not be put back: ROOM.UPD does not read as a whole one"); return false; }
-                File.Delete(journal);       // cut while it was written: no sector of the disc was
-                return true;
+                if (written) { log?.Invoke("the disc could not be put back: ROOM.UPD does not read as a whole one"); return PutBackResult.Failed; }
+                File.Delete(journal);       // shorter than it says: cut while it was written, no sector of the disc was
+                return PutBackResult.Nothing;
             }
             if (!Confined(disc))
             {
                 log?.Invoke($"the disc could not be put back: ROOM.UPD names /{disc}, which is not a folder of the online games");
-                return false;
+                return PutBackResult.Failed;
             }
             if (TrackOrThrow(fs.Root, disc).Track is not string track)
             {
                 log?.Invoke($"the disc could not be put back: no online disc is found in /{disc}");
-                return false;
+                return PutBackResult.Failed;
             }
             Forget(fs, track);
-            return RoomDisc.PutBack(track, journal, PutBackHookForTests.Value) && !File.Exists(journal);
+            return RoomDisc.PutBack(track, journal, PutBackHookForTests.Value) && !File.Exists(journal) ? PutBackResult.Done : PutBackResult.Failed;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or RoomDiscException)
         {
             log?.Invoke("the disc could not be put back: " + e.Message);
-            return false;
+            return PutBackResult.Failed;
         }
     }
 

@@ -604,9 +604,12 @@ public static class CardEditSession
             // save that would move games meanwhile), for a later save or session
             if (File.Exists(fs.Host(Online.RoomUpdates.JournalSdPath)))
             {
-                bool back = Online.RoomUpdates.PutBackPending(fs, why => About.AppLog.Write("lobby update: " + why));
-                if (back) load.PendingRoomUpdate = null;
-                report.Steps.Add(back ? Online.RoomUpdateText.PutBack(unfinishedGame) : Online.RoomUpdateText.StillUnfinished(unfinishedGame));
+                // "as it was" is said only of a disc that was put back and read back; a file that was cut while it was
+                // written (no disc was touched) is cleared without a line
+                var back = Online.RoomUpdates.TryPutBack(fs, why => About.AppLog.Write("lobby update: " + why));
+                if (back != Online.RoomUpdates.PutBackResult.Failed) load.PendingRoomUpdate = null;
+                if (back == Online.RoomUpdates.PutBackResult.Done) report.Steps.Add(Online.RoomUpdateText.PutBack(unfinishedGame));
+                else if (back == Online.RoomUpdates.PutBackResult.Failed) report.Steps.Add(Online.RoomUpdateText.StillUnfinished(unfinishedGame));
             }
         }
         else
