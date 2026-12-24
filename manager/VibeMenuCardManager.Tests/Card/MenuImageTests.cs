@@ -99,4 +99,48 @@ public class MenuImageTests
         Assert.Null(MenuImage.RestorableBackup(t.Dir));                                          // another menu is there
         Assert.Equal("autoboot.iso.bak-20261201-100000", MenuImage.OtherMenuBackup(t.Dir));
     }
+
+    // the confirmation before a write says when the card will be left with nothing at /autoboot.iso (started from
+    // another menu, but no other menu's image there and none put back), and only then; the Satiator's file list is
+    // promised only with the official menu.bin
+    [Fact]
+    public void The_confirmation_says_when_nothing_will_be_at_autoboot_iso()
+    {
+        const string List = CardFolderMigration.NoAutobootLine, Plain = CardFolderMigration.NoAutobootOtherMenuBinLine;
+        static string? Says(string root, MenuMode m, bool restore = false, bool menuBin = false) =>
+            CardFolderMigration.BuildWrites(root, m, restore, menuBin).FirstOrDefault(l => l.StartsWith("Nothing will be at /autoboot.iso", StringComparison.Ordinal));
+        using (var t = new TempCard())                                     // a new card, no menu image at all
+        {
+            Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu));          // no menu.bin, none being added: no promise
+            Assert.Equal(List, Says(t.Dir, MenuMode.OtherMenu, menuBin: true));
+            Assert.Null(Says(t.Dir, MenuMode.Main));
+        }
+        using (var t = new TempCard())                                     // Aether is the main menu, no other menu kept
+        {
+            MenuImages.Put(t.Dir, "autoboot.iso", MenuImages.Aether());
+            MenuImages.Put(t.Dir, "menu.bin", "somebody's own menu"u8.ToArray());
+            Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu));
+            Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu, restore: true));   // asked for, but there is none to put back
+            Assert.Null(Says(t.Dir, MenuMode.Main));
+            MenuImages.Put(t.Dir, "autoboot.iso.bak-20261201-000000", MenuImages.Kai());
+            Assert.Null(Says(t.Dir, MenuMode.OtherMenu, restore: true));   // the other menu goes back
+            Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu));          // not asked for: still nothing there
+            // Aether at both paths (a hand copy): the one at /autoboot.iso is still moved away, and that is said
+            MenuImages.Put(t.Dir, "aether/Aether.iso", MenuImages.Aether());
+            Assert.Equal(Plain, Says(t.Dir, MenuMode.OtherMenu));
+            Assert.Contains(CardFolderMigration.BuildWrites(t.Dir, MenuMode.OtherMenu), l => l.Contains("is kept as autoboot.iso.bak-", StringComparison.Ordinal));
+        }
+        using (var t = new TempCard())                                     // already set up this way: an update says nothing new
+        {
+            MenuImages.Put(t.Dir, "aether/Aether.iso", MenuImages.Aether());
+            Assert.Null(Says(t.Dir, MenuMode.OtherMenu));
+        }
+        using (var t = new TempCard())                                     // another menu is at /autoboot.iso and stays
+        {
+            MenuImages.Put(t.Dir, "autoboot.iso", MenuImages.Kai());
+            Assert.Null(Says(t.Dir, MenuMode.OtherMenu));
+            MenuImages.Put(t.Dir, "aether/Aether.iso", MenuImages.Aether());
+            Assert.Null(Says(t.Dir, MenuMode.OtherMenu));
+        }
+    }
 }
