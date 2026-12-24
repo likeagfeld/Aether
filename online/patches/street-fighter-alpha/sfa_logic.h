@@ -52,6 +52,25 @@ static inline void sfa_block(sfa_u16 *w, sfa_u16 pad)
     w[3] = (sfa_u16)(prev & ~pad);
 }
 
+/* A player's block header as the cook leaves it for a pad: type 0, size 2, the seat as port. */
+static inline void sfa_head(sfa_u8 *b, int seat)
+{
+    b[0] = 0;
+    b[1] = 2;
+    b[2] = (sfa_u8)seat;
+}
+
+/* A player's block as the step leaves it for an idle pad: arming writes it, so no console's own boot pads reach the
+   first check or the first step's edges. */
+static inline void sfa_idle(sfa_u8 *b, int seat)
+{
+    sfa_u16 *w = (sfa_u16 *)(b + 4);
+
+    sfa_head(b, seat);
+    b[3] = 0;
+    w[0] = w[1] = w[2] = w[3] = 0;
+}
+
 /* START's seed: the room's seats if it is a session of this wire (lsnet.h ls_seed_seats, for the host test). */
 static inline int sfa_seed_seats(sfa_u32 d)
 {
