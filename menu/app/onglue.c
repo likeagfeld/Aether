@@ -699,6 +699,18 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_SETGAME:                                    /* the helper moves the seats (set_game) */
+        if (a.a) {                                         /* the host's yes to "Remove NAME and play it?" (onui.h):
+                                                            * NAME out first, found again by name (the room may
+                                                            * have moved under the question; gone already: the
+                                                            * game alone). Not taken out: said below, and the game
+                                                            * is not asked for. b: the game's id */
+            int m = om_room_find(&u->room, u->rm);
+            if (!a.b) break;
+            if (m >= 0 && m < OM_ROOM_SLOTS && u->room.m[m].role != OM_RM_INVITED && strcmp(u->rm, u->me) &&
+                g->ridx[m] != 0xFFu && sbc_room_do(SB_RO_KICK, g->ridx[m], 0) < 0) break;
+            room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b);
+            break;
+        }
         if (a.b && a.b < g->ngames) room_do_game(g, SB_RO_GAME, 0, g->gid[a.b], g->rhandle, g->gid[a.b]);
         break;
     case OM_LA_WAIT: sbc_room_wait(true); break;
@@ -876,6 +888,13 @@ int om_glue_prelaunch(om_glue *g, uint32_t *game)
 
 const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k)
 {
-    (void)g; (void)u; (void)k;
-    return 0;
+    const char *who = 0;
+    int i;
+    if (!u->is_host || k < 0 || k >= g->nnot || ((g->nthr >> k) & 1u)) return 0;
+    for (i = 0; i < u->room.n; i++) {                      /* as om_glue_missing counts them */
+        if (!strcmp(u->room.m[i].name, u->me) || u->room.m[i].role == OM_RM_INVITED) continue;
+        if (who) return 0;                                 /* two others: one of them, or both */
+        who = u->room.m[i].name;
+    }
+    return who;
 }

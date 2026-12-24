@@ -194,7 +194,7 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
 $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	mkdir -p $(GEN)
-	sed -n '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
+	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
 $(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,

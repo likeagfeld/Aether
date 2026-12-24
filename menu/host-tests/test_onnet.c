@@ -2960,7 +2960,22 @@ static int s_io;
 typedef struct { uint32_t baud_rate; } stats_t;
 static stats_t saturn_io_get_stats(void) { stats_t s = { 14400 }; return s; }
 static const char *title_of(uint32_t id, int ask) { (void)ask; return id == 0x12345678u ? "Sega Rally" : ""; }
+/* ... and its missing (Change game's A on a row the list does not take), with the library's side as stand-ins: rows
+ * 100 and 101 are the helper's first and second not-everyone game, any other row none of them */
+#ifndef OM_TOAST_MSG
+#define OM_TOAST_MSG 64u
+#endif
+static uint16_t s_nlib[2];
+static uint32_t s_rt_pick;
+static uint8_t s_rt_miss;
+static char s_toast[OM_TOAST_MSG];
+static int t_match(const uint16_t *list, uint8_t n, uint16_t at) { (void)list; return at >= 100 && at < 100 + n ? at - 100 : -1; }
+static void t_status(const char *s) { strncpy(s_toast, s, sizeof s_toast - 1); }
+#define om_onpick_match t_match
+#define om_folders_status t_status
 #include "onnet_lobby.inc"
+#undef om_onpick_match
+#undef om_folders_status
 #undef s_g
 #undef s_u
 static void lists_from_the_helper(void)
@@ -2995,6 +3010,35 @@ static void lists_from_the_helper(void)
     lobby_of();
     CHECK_STR(s_l.pick ? s_l.pick : "(null)", "Sega Rally");
     u.dl = OM_DL_NONE;
+}
+
+static void asks_the_host(void)
+{
+    int n0;
+    two_room();
+    n0 = s_dos;
+    s_toast[0] = 0; s_rt_pick = 0; s_rt_miss = 0;
+    CHECK_INT(missing(100), 1);                                    /* Winter Heat: BEN alone lacks it -- asked */
+    CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_STR(u.rm, "BEN"); CHECK_INT(u.rm_game, 0xAAAA0002u);
+    CHECK_STR(s_toast, ""); CHECK_INT(u.sc, OM_SC_ROOM);
+    CHECK_INT(s_rt_pick, 0xAAAA0002u); CHECK_INT(s_rt_miss, 1);    /* its title: read once, on a quiet frame */
+    frames(2);
+    CHECK_INT(s_dos, n0);                                          /* nothing sent by asking */
+    om_onui_press(&u, OM_PK_A);                                    /* Cancel */
+    CHECK_INT(u.dl, OM_DL_NONE);
+    u.sc = OM_SC_CHANGE_GAME; s_rt_pick = 0; s_rt_miss = 0;
+    CHECK_INT(missing(101), 0);                                    /* Death Tank: someone else has it -- the line, as before */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(s_toast, "Not everyone here has this game");
+    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(s_rt_miss, 0);
+    s_toast[0] = 0;
+    CHECK_INT(missing(7), 0); CHECK_STR(s_toast, "Not available online"); CHECK_INT(u.dl, OM_DL_NONE);
+    g.nid[0] = 0x12345678u;                                        /* a game whose title is known: no read asked */
+    CHECK_INT(missing(100), 1); CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_INT(s_rt_miss, 0); CHECK_INT(s_rt_pick, 0);
+    om_onui_press(&u, OM_PK_A);
+    u.sc = OM_SC_CHANGE_GAME; u.is_host = 0; s_toast[0] = 0;       /* not the host: the line */
+    CHECK_INT(missing(100), 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(s_toast, "BEN doesn't have this game");
+    s_in_room = 0; s_room_gen++;
+    frames(60);
 }
 
 /* --- a disc's own ids (2026-12-23): the stamp the menu read from the image, after ROOM_DO's first 6 bytes on JOIN,
@@ -3449,6 +3493,7 @@ int main(void)
     remove_and_play();
     remove_gone_already();
     remove_refused();
+    asks_the_host();
     disc_presses(0);
     disc_presses(1);
     disc_presses(2);
