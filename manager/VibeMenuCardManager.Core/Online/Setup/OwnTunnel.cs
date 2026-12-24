@@ -266,7 +266,7 @@ public static class OwnTunnel
 
     /// <summary>Stops our children, then deletes our folder. Refuses any folder not named aether-netlink, so a
     /// user's own netlink folder can never be removed by mistake.</summary>
-    public static async Task UninstallAsync(TunnelSupervisor? running, string root)
+    public static async Task UninstallAsync(IHelperRun? running, string root)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         if (!string.Equals(Path.GetFileName(full), "aether-netlink", StringComparison.OrdinalIgnoreCase))

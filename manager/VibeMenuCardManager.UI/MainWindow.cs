@@ -4426,7 +4426,7 @@ public sealed partial class MainWindow : Window
             _ = ConfirmCloseWithUnsavedChanges();
             return;
         }
-        if (OnlineBar.Controller is { Running: true } && !_helperCloseDecided)
+        if (OnlineBar.Controller is { Running: true, Deps.StartsAtLogin: false } && !_helperCloseDecided)
         {
             e.Cancel = true;
             _ = ConfirmCloseWithHelperRunning();

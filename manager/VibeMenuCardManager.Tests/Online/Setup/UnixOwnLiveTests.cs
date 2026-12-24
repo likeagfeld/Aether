@@ -54,7 +54,8 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         var config = kind == LoginKind.SystemdUser ? Path.Combine(real, ".config") : Path.Combine(temp, "home", ".config");
         var login = new LoginItem(run, kind, root, Path.Combine(temp, "home"), config);
         Assert.False(File.Exists(login.FilePath), login.FilePath + " is there already");
-        string Log() => File.Exists(OwnTunnel.LogPath(root)) ? File.ReadAllText(OwnTunnel.LogPath(root)) : "";
+        string kept = "";
+        string Log() => File.Exists(OwnTunnel.LogPath(root)) ? kept = File.ReadAllText(OwnTunnel.LogPath(root)) : "";
         try
         {
             using var setup = new UnixOwnSetup(run, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, new SetupKit(), root, os, pin, login, null, () => Task.CompletedTask);
@@ -76,6 +77,12 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             // the log-in item is loaded and the helper answers
             Assert.True(File.Exists(login.FilePath));
             output.WriteLine("log-in item: " + login.FilePath);
+            if (kind == LoginKind.Launchd)
+            {
+                var uid = (await run.RunAsync("id", ["-u"])).Output.Trim();
+                foreach (var d in new[] { "gui", "user" })
+                    output.WriteLine($"launchctl print {d}/{uid}/{LoginItem.Label}: " + ((await run.RunAsync("launchctl", ["print", $"{d}/{uid}/{LoginItem.Label}"])).Ok ? "loaded" : "not there"));
+            }
             Assert.True(await Until(() => LocalSetup.Listening(SetupChecks.HelperPort), 90), "the helper did not answer on 20011\n" + Log());
             Assert.True(await login.RunningAsync());
             Assert.True((await setup.StatusAsync()).Running);
@@ -105,6 +112,7 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             output.WriteLine("stop and start: done");
 
             // Uninstall
+            Log();
             var (gone, text) = await setup.UninstallAsync();
             Assert.True(gone, text);
             Assert.False(Directory.Exists(root));
@@ -117,7 +125,8 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         finally
         {
             output.WriteLine("---- the log's last lines ----");
-            foreach (var l in Log().Split('\n').TakeLast(60)) output.WriteLine(l);
+            Log();
+            foreach (var l in kept.Split('\n').TakeLast(60)) output.WriteLine(l);
             try { await login.UninstallAsync(); } catch (Exception e) when (e is IOException or InvalidOperationException) { }
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
         }

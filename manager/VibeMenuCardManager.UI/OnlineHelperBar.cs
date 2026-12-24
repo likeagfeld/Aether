@@ -68,7 +68,6 @@ public sealed class OnlineHelperBar : StackPanel
     public readonly TextBlock PartsStatus = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
 
     public OnlineHelperController? Controller => _ctl;
-    bool Windows => _d.Os == LocalOs.Windows;
 
     public OnlineHelperBar(OnlineHelperBarDeps deps)
     {
@@ -82,7 +81,7 @@ public sealed class OnlineHelperBar : StackPanel
         Children.Add(Pill);
         Children.Add(Gear);
 
-        PortRow.Children.Add(new TextBlock { Text = "Modem's COM port", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
+        PortRow.Children.Add(new TextBlock { Text = deps.Os == LocalOs.Windows ? "Modem's COM port" : "Modem's port", VerticalAlignment = VerticalAlignment.Center, FontSize = 12 });
         PortRow.Children.Add(PortCombo);
         PortRow.Children.Add(RefreshPortsButton);
         ToolTip.SetTip(RefreshPortsButton, "Look for serial ports again");
@@ -108,7 +107,6 @@ public sealed class OnlineHelperBar : StackPanel
         Gear.Flyout = new Flyout { Content = Popup, Placement = PlacementMode.BottomEdgeAlignedRight };
         Gear.Click += async (_, _) => { FillPorts(); await RefreshAsync(); };
 
-        PortRow.IsVisible = AutoStartCheck.IsVisible = Windows;
         Use(deps.Controller);
     }
 
@@ -118,6 +116,8 @@ public sealed class OnlineHelperBar : StackPanel
         if (_ctl != null) _ctl.Changed -= OnChanged;
         _ctl = ctl;
         if (_ctl != null) _ctl.Changed += OnChanged;
+        PortRow.IsVisible = _ctl != null;
+        AutoStartCheck.IsVisible = _ctl != null && !_ctl.Deps.StartsAtLogin;      // a log-in item starts by itself
         FillPorts();
         Render();
     }
@@ -153,6 +153,7 @@ public sealed class OnlineHelperBar : StackPanel
             {
                 HelperState.NotSetUp => ("Set up Aether Online", "Placeholder", "Install Aether Online on this PC"),
                 HelperState.Starting => ("Online helper: Starting…", "Gold", "Starting the helper, then the tunnel"),
+                HelperState.Running when _ctl.Com is not { Length: > 0 } => ("Online helper: Running · no modem port", "Gold", "Choose the modem's port under ⚙"),
                 HelperState.Running => ("Online helper: Running · " + _ctl.Com, "Green", "Click to stop the helper and the tunnel"),
                 HelperState.Busy => ("Online helper: " + _ctl.Com + " busy", "Warn", _ctl.Reason ?? ""),
                 HelperState.Failed => ("Online helper: Stopped", "Warn", _ctl.Reason ?? "It stopped: see Show log"),
@@ -236,7 +237,8 @@ public sealed class OnlineHelperBar : StackPanel
     public async Task OnOpenedAsync()
     {
         await RefreshAsync();
-        if (_ctl == null || !_d.Settings.OnlineAutoStart || !_ctl.Installed || _ctl.Running) return;
+        if (_ctl != null && await _ctl.AdoptAsync()) { FillPorts(); Render(); return; }
+        if (_ctl == null || _ctl.Deps.StartsAtLogin || !_d.Settings.OnlineAutoStart || !_ctl.Installed || _ctl.Running) return;
         FillPorts();
         var remembered = _ctl.Ports().FirstOrDefault(p => string.Equals(p, _d.Settings.OnlineTunnelCom, StringComparison.OrdinalIgnoreCase));
         if (remembered != null) { _settingPort = true; try { PortCombo.SelectedItem = remembered; } finally { _settingPort = false; } }
@@ -264,7 +266,7 @@ public sealed class OnlineHelperBar : StackPanel
     public async Task RepairAsync()
     {
         if (_d.Repair == null) return;
-        if (!await _d.Ask("Repair Aether Online?", "This installs the helper again" + (Windows ? " and downloads eaudunord's latest NetLink tunnel into Aether's own folder" : "") + ". Your own settings and any tunnel of your own are not touched.")) return;
+        if (!await _d.Ask("Repair Aether Online?", "This installs the helper again" + (_ctl != null ? " and downloads eaudunord's latest NetLink tunnel into Aether's own folder" : "") + ". Your own settings and any tunnel of your own are not touched.")) return;
         await _d.Repair();
         await RefreshAsync();
     }
@@ -272,7 +274,7 @@ public sealed class OnlineHelperBar : StackPanel
     public async Task UninstallAsync()
     {
         if (_d.Uninstall == null) return;
-        if (!await _d.Ask("Uninstall Aether Online?", "This stops and removes the helper" + (Windows ? " and Aether's own NetLink tunnel folder" : "") + ". Anything that is not Aether's is left as it is.")) return;
+        if (!await _d.Ask("Uninstall Aether Online?", "This stops and removes the helper" + (_ctl != null ? " and Aether's own NetLink tunnel folder" : "") + ". Anything that is not Aether's is left as it is.")) return;
         await _d.Uninstall();
         await RefreshAsync();
     }

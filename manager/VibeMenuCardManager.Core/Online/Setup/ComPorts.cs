@@ -6,7 +6,8 @@ using System.IO.Ports;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-public enum PortState { Free, Busy, Missing }
+/// <summary>Denied: there, but this account may not open it (a Mac or Linux: UnixPorts).</summary>
+public enum PortState { Free, Busy, Missing, Denied }
 
 public sealed class ComPorts
 {
@@ -83,6 +84,7 @@ public sealed class ComPorts
     {
         PortState.Busy => $"Your own NetLink tunnel (or another program) is using {port}. Close it, then press Start.",
         PortState.Missing => $"{port} is not on this PC. Plug in the modem, or choose its port.",
+        PortState.Denied => $"This account may not use the modem at {port}.",
         _ => $"{port} is free.",
     };
 }
