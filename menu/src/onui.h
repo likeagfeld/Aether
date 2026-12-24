@@ -129,8 +129,8 @@ void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 void om_onui_no_card(om_onui *u);
 /* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc -- the player's own, another player's
  * the host tried to seat, or a host whose helper cannot check. Its reason is the room's news line; this is the
- * dialog beside it. PROPOSED wording (2026-12-23), awaiting the user's yes */
-#define OM_ONUI_DISC "This room needs matching discs"
+ * dialog beside it. The user's wording (2026-12-24) */
+#define OM_ONUI_DISC "Update your disc to join"
 /* Change game's A on a game that one player in the room lacks (the user, 2026-12-23: the HOST is asked; nobody is
  * moved by the menu itself): "BEN doesn't have <title>" / "Remove BEN and play it?", on Cancel. Remove: the link
  * takes who out of the room, then sets the game (OM_LA_SETGAME, a 1, b game); Cancel: the room, nothing sent. Only for the

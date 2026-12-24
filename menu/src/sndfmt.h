@@ -31,6 +31,7 @@ enum { OM_MUS_RETRY, OM_MUS_QUIET, OM_MUS_SHOW };
 int om_mus_retry(uint8_t *tries, int rc);
 /* the status line of a music failure that is shown. what 0: BGM.MUS's size could not be had -- absent (rc -104,
  * sd.h OM_SD_NOFILE): the plain line for a card without music; else "MUSIC: <what> rc <rc>" (msgfmt.h) */
+#define OM_MUS_NONE_MSG "Music not installed"
 void om_mus_msg(char *out, uint32_t cap, const char *what, int rc);
 int om_mus_recover(uint32_t ok_at_fail, uint32_t ok_now, uint32_t vb_since_fail, uint32_t min_vb);
 #endif
