@@ -3485,7 +3485,7 @@ public sealed partial class MainWindow : Window
                 .Where(n => n.Length is > 0 and <= 31 && n[0] != '.' && !themes.Contains(n, StringComparer.OrdinalIgnoreCase))
                 .Order(StringComparer.OrdinalIgnoreCase));
         themes.AddRange(Load.PendingThemes.Select(t => t.Name).Where(n => !themes.Contains(n, StringComparer.OrdinalIgnoreCase)));   // staged, not saved yet
-        var w = new SettingsWindow(start, themes, Load.Db.Genres);
+        var w = new SettingsWindow(start, themes, Load.Db.Genres, MenuImage.Mode(Load.Root) == MenuMode.OtherMenu);
         await w.ShowDialog(owner);
         return w.Result;
     }

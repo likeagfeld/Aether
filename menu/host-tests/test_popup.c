@@ -12,6 +12,7 @@
 #include "omlayout.h"
 #include "popup.h"
 #include "isodir.h"
+#include "menuimg.h"
 
 void om_audio_tick(void) {}
 extern int fake_paths, fake_c_stat, fake_c_open;
@@ -62,7 +63,10 @@ static void put_rec(uint8_t *r, const char *name, uint32_t lba, uint32_t size, i
 static uint8_t s_pop[6000], s_diag[3000];
 static uint32_t s_pop_crc, s_diag_crc;
 
-/* an image at name (relative to the card's root): PVD, the root directory, POPUP.BIN when pop, DIAG.BIN when diag */
+/* an image at name (relative to the card's root): PVD, the root directory, POPUP.BIN when pop, DIAG.BIN when diag.
+ * s_volid: the PVD's volume identifier (ECMA-119 8.4.6: 32 bytes at 40, space-padded) -- Aether's own (sbuild.py),
+ * or another menu's */
+static const char *s_volid = OM_IMG_VOLID;
 static void put_iso_at(const char *name, int pop, int diag)
 {
     static uint8_t iso[40 * 2048];
@@ -73,6 +77,8 @@ static void put_iso_at(const char *name, int pop, int diag)
     memset(iso, 0, sizeof iso);
     iso[16 * 2048] = 1;
     memcpy(iso + 16 * 2048 + 1, "CD001", 5);
+    memset(iso + 16 * 2048 + 40, ' ', 32);
+    memcpy(iso + 16 * 2048 + 40, s_volid, strlen(s_volid));
     put_rec(iso + 16 * 2048 + 156, "\0", 18, 2048, 1);
     put_rec(d + p, "\0", 18, 2048, 1); p += d[p];
     put_rec(d + p, "\1", 18, 2048, 1); p += d[p];
@@ -204,7 +210,9 @@ int main(void)
     /* hardware 2026-12-17: Aether launched from Kai, Kai at /autoboot.iso (no POPUP.BIN there), Aether at
      * /aether/Aether.iso -- Settings > About said "no POPUP.BIN rc -170". The popups come from Aether's own image */
     CHECK_INT(om_pop_image_alt(), 0);                              /* every load so far: /autoboot.iso */
+    s_volid = "SatiatorMenuKai";                                   /* Kai's own (read from its image, 2026-12-24) */
     put_iso_at("autoboot.iso", 0, 0);                              /* the other menu's image */
+    s_volid = OM_IMG_VOLID;
     om_pop_image_forget();                                         /* another card: a new run */
     om_lw_lbg_seal = 0;
     memset(lw(), 0, 16);
@@ -270,6 +278,34 @@ int main(void)
     om_pop_image_forget();
     CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);     /* DIAG.BIN: not in /autoboot.iso */
     CHECK_INT(om_pop_image_alt(), 1);
+    /* review 2026-12-24: another menu's image that carries a file of the same name is not Aether's image. The run
+     * must not settle on it: the next file (here DIAG.BIN, only in Aether's image) was then looked for in the other
+     * menu's image alone and reported missing. The image is known by its volume identifier, in the sector the load
+     * reads anyway: no card command more */
+    s_volid = "AETHERX";                                           /* a longer name is another name */
+    put_iso_at("autoboot.iso", 1, 0);
+    s_volid = OM_IMG_VOLID;
+    om_pop_image_forget();
+    om_lw_lbg_seal = 0;
+    memset(lw(), 0, 16);
+    i = (uint32_t)fake_paths;
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK_INT(fake_paths - (int)i, 2);                             /* the two opens, as for a name that is not there */
+    CHECK_INT(om_pop_image_alt(), 1);
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);
+    CHECK_STR(why, "");
+    CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
+    {   /* and with no Aether image beside it: no file, as for a name that is not there */
+        char keep[600];
+        snprintf(path, sizeof path, "%s/aether/Aether.iso", root);
+        snprintf(keep, sizeof keep, "%s/aether/keep", root);
+        CHECK_INT(rename(path, keep), 0);
+        om_pop_image_forget();
+        CHECK_INT(om_disc_load(scratch, "POPUP.BIN", OM_LW_LBG, OM_LW_LBG_MAX), OM_POP_E_NONE);
+        CHECK_INT(om_pop_image_alt(), -1);
+        CHECK_INT(rename(keep, path), 0);
+    }
+    put_iso_at("autoboot.iso", 1, 0);
     /* a file too large for its place is an answer, not a miss: the other image is not tried, nothing is settled */
     om_pop_image_forget();
     i = (uint32_t)fake_paths;

@@ -297,7 +297,8 @@ public class MenuModeUiTests
         Assert.Equal(true, r["savesHidden"]);
         Assert.Equal(true, r["getMenu"]);
         Assert.Equal(true, r["restoreHidden"]);
-        Assert.Equal("Saves made by games launched from your other menu stay with that menu; Settings > Manage / Import Saves brings Rings and Kai saves into Aether.",
+        Assert.Equal("Saves made by games launched from your other menu stay with that menu; Settings > Manage / Import Saves brings Rings and Kai saves into Aether. " +
+                     "Aether's per-game saves start off: its Settings turns them on.",
                      r["savesShown"]);
         Assert.Equal(new InstallChoice(MenuMode.OtherMenu, false, true), r["choice"]);
         Assert.Equal(true, r["restore"]);

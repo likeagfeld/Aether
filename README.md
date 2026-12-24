@@ -100,7 +100,7 @@ Either way, Aether's game list, settings, saves and covers are in `/aether`.
 
 The Card Manager asks which one you want the first time it prepares a card. **Update card** keeps your choice after that. To change it, open the card and use the button at the bottom of the left pane: **Launch from another menu instead...** or **Make Aether the main menu...**. When Aether becomes the main menu, your other menu is kept as `autoboot.iso.bak-<date>`, and switching back offers to put it back.
 
-Saves made by games you launch from your other menu stay with that menu. **Settings > Manage / Import Saves > Import from Rings / Kai** copies them into Aether.
+Saves made by games you launch from your other menu stay with that menu. **Settings > Manage / Import Saves > Import from Rings / Kai** copies them into Aether. Launched this way, Aether leaves the saves in the console alone: **Saves Per Game** starts off, and **Settings** turns it on.
 
 Both ways need the Satiator's own `/menu.bin`, which starts `/autoboot.iso`. The Card Manager never changes one that is there. If the card has none, it offers to download the official Satiator menu (version 71) and checks it before writing it.
 

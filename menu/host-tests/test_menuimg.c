@@ -60,6 +60,41 @@ int main(void)
         CHECK(strstr(s_src, "om_img_note_run(&s_ps.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, "
                             "om_img_note, save_settings);") != NULL);
     }
+    /* is this run the one launched from another menu (per-game saves follow it: settings.h)? What the start's read of
+     * the image found; nothing read yet: a start asks the card nothing, a launch or a settings screen asks once, for
+     * /aether/Aether.iso alone */
+    s_alt = 1; s_main = 1; s_asked = s_other = 0;
+    CHECK_INT(om_img_other(1, 0, has_counted), 1); CHECK_INT(om_img_other(1, 1, has_counted), 1);
+    CHECK_INT(om_img_other(0, 0, has_counted), 0); CHECK_INT(om_img_other(0, 1, has_counted), 0);
+    CHECK_INT(om_img_other(-1, 0, has_counted), 0); CHECK_INT(s_asked, 0);
+    CHECK_INT(om_img_other(-1, 1, has_counted), 1); CHECK_INT(s_asked, 1); CHECK_INT(s_other, 0);
+    s_alt = 0;
+    CHECK_INT(om_img_other(-1, 1, has_counted), 0); CHECK_INT(s_asked, 2); CHECK_INT(s_other, 0);
+    {   /* the menu applies it at the start (asking nothing on the quick return to a room), and before each place that
+         * reads the setting: a launch, a game's panel, the Settings screen (the source, as above) */
+        FILE *f = fopen("../views/folders.c", "rb");
+        size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
+        const char *p;
+        int calls = 0;
+        if (f) fclose(f);
+        s_src[n] = 0;
+        CHECK(strstr(s_src, "static void saves_mode(int ask)\n{\n    if (!s_ps.set.other && om_img_other(om_pop_image_alt(), "
+                            "ask, om_sd_exists)) om_settings_other(&s_ps.set);\n}") != NULL);
+        CHECK(strstr(s_src, "        saves_mode(!om_card_return);\n        om_img_note_run(") != NULL);
+        CHECK(strstr(s_src, "    s_slot_ask = 0;\n    saves_mode(1);\n") != NULL);                     /* launch_opts */
+        CHECK(strstr(s_src, "    saves_mode(1);\n    s_ov.defs = (uint8_t)((om_saves_want(s_ps.set.saves,") != NULL);
+        CHECK(strstr(s_src, "                saves_mode(1);\n                om_overlay_open(&s_ov, OM_OV_SETTINGS,") != NULL);
+        for (p = s_src; (p = strstr(p, "s_ps.set.saves,")) != NULL; p++) calls++;
+        CHECK_INT(calls, 2);                                             /* the two readers: a third needs its own call */
+    }
+    {   /* the image is built with the volume identifier the loader knows it by */
+        FILE *f = fopen("../../tools/sbuild.py", "rb");
+        size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
+        if (f) fclose(f);
+        s_src[n] = 0;
+        CHECK(n > 1000 && n < sizeof s_src - 1);
+        CHECK(strstr(s_src, "\"-volid\", \"" OM_IMG_VOLID "\",") != NULL);
+    }
     printf("test_menuimg: %d passed, %d failed\n", th_pass, th_fail);
     return th_fail || !th_pass;
 }

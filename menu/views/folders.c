@@ -1180,6 +1180,14 @@ static PG_COLD const om_sysid *game_gid(const om_card *c, const om_lib_entry *e,
     }
 }
 
+/* Per-game saves are the other-menu choice (off until the player turns them on) when this run was launched from
+ * another menu (settings.h om_settings_other; menuimg.h). The start's own read of the image has said which run this
+ * is; the card is asked only where nothing was read yet and a launch or a settings screen needs the answer. */
+static void saves_mode(int ask)
+{
+    if (!s_ps.set.other && om_img_other(om_pop_image_alt(), ask, om_sd_exists)) om_settings_other(&s_ps.set);
+}
+
 static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_entry *e, om_load_game *g, int room)
 {
     const om_sysid *ip;
@@ -1192,6 +1200,7 @@ static OM_COLD void launch_opts(const om_card *c, uint16_t idx, const om_lib_ent
     om_loader_choice ch;
     memset(&g->opts, 0, sizeof g->opts);
     s_slot_ask = 0;
+    saves_mode(1);
     ip = game_gid(c, e, idx, g->opts.gid);
     g->opts.set_lib = &c->lib;                             /* a multi-disc set's discs go with it (launch.c) */
     g->opts.set_idx = idx;
@@ -1393,6 +1402,7 @@ static PG_COLD void pg_cheat_line(void)
     int rc = s_pg_key[0] ? om_cheats_count(s_pg_key, (uint8_t *)OM_CT(OM_LW_STAGE + PG_NEW_OFF), PG_CAP, &on, &n)
                          : OM_E_FIELD;
     s_pg_chflags = rc == 1 ? om_cp_rec_flags((const uint8_t *)OM_CT(OM_LW_STAGE + PG_NEW_OFF)) : 0u;
+    saves_mode(1);
     s_ov.defs = (uint8_t)((om_saves_want(s_ps.set.saves, OM_PG_DEFAULT, 0) ? OM_OVD_SAVES : 0u) |
                           (s_ps.set.cheats ? OM_OVD_CHEATS : 0u));
     s_ovg.ch_ok = (uint8_t)(rc >= 0 || rc == OM_SD_NOFILE);
@@ -2608,6 +2618,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         /* launched from another menu (menuimg.h): the saves note, once (img_note=on), and not on the quick return to
          * a room (the call is held: no blocking screen there). Which image this is was found by the start's own read
          * of it (popup.c): no card command here */
+        saves_mode(!om_card_return);
         om_img_note_run(&s_ps.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, om_img_note, save_settings);
         if (om_card_old_folder) {                                  /* the Aether rename's banner (satfs.h) */
             if (!s_status[0]) om_folders_status(OM_OLD_FOLDER_MSG);
@@ -2876,6 +2887,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 idle_rearm();              /* the time on that screen was not idle time */
             } else if (p & PER_DGT_ST) {                                 /* spec §7.5: Start = settings */
                 int ti = om_themes_find(s_ps.set.theme);
+                saves_mode(1);
                 om_overlay_open(&s_ov, OM_OV_SETTINGS, ti < 0 ? 0 : (uint16_t)ti, om_themes_count(), -1, 0);
                 om_sfx(OM_SFX_SELECT);
                 s_ov_kind_shown = OM_OV_SETTINGS;

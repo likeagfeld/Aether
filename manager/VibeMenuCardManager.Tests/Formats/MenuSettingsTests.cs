@@ -11,6 +11,33 @@ namespace VibeMenuCardManager.Tests.Formats;
 
 public class MenuSettingsTests
 {
+    // user decision 2026-12-24: launched from another menu, per-game saves are off until turned on. That choice is its
+    // own key, written only when on; saves= stays the main-menu choice (the menu's test_settings.c, the same cases)
+    [Fact]
+    public void Per_game_saves_from_another_menu_are_their_own_key_and_saves_stays_the_main_menus()
+    {
+        var d = new MenuSettings();
+        Assert.True(d.Saves);
+        Assert.False(d.SavesOther);
+        Assert.DoesNotContain("saves_other", d.Merge(""));                                // a main-menu card: bytes as before
+        var on = d with { SavesOther = true };
+        string text = on.Merge("saves_other=off\nfoo=1\n");
+        Assert.Contains("saves=on\n", text);
+        Assert.Contains("pad_pgdn=R\nsaves_other=on\nfoo=1\n", text);                     // once, after the managed keys
+        Assert.Equal(text.IndexOf("saves_other", StringComparison.Ordinal), text.LastIndexOf("saves_other", StringComparison.Ordinal));
+        var back = MenuSettings.Parse(text);
+        Assert.True(back.SavesOther);
+        Assert.True(back.Saves);
+        Assert.Null(back.Note);
+        string off = (back with { Saves = false }).Merge(text);                           // the main menu's choice changes: the other stays
+        Assert.Contains("saves=off\n", off);
+        Assert.Contains("saves_other=on\n", off);
+        Assert.DoesNotContain("saves_other", (back with { SavesOther = false }).Merge(text));   // turned off: the key goes
+        Assert.False(MenuSettings.Parse("saves_other=maybe\n").SavesOther);
+        Assert.Contains("saves_other", MenuSettings.Parse("saves_other=maybe\n").Note!);
+        Assert.False(on.SameAs(d));                                                       // a change the Card Manager saves
+    }
+
     [Fact]
     public void The_merge_matches_the_menus_own_test_and_keeps_every_other_line()
     {

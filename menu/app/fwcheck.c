@@ -82,7 +82,8 @@ void om_img_note(void)
 {
     static const char *const k_lines[] = {      /* the user's wording (2026-12-17), 34 columns a line */
         "Aether was launched from another", "menu. Saves made by games launched", "from that menu stay with it;",
-        "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether.", "", "A: continue" };
+        "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether. Saves Per Game starts off", "here: Settings turns it on.", "",
+        "A: continue" };
     show_lines(k_lines, sizeof k_lines / sizeof k_lines[0]);
     wait_a();
 }
