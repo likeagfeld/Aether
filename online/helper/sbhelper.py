@@ -14978,8 +14978,14 @@ class LiveStatus:
 
     def _offer(self, d):
         if self.thread is None:                     # the first report: a helper that never joins a lobby starts none
-            self.thread = threading.Thread(target=self._run, name="live status", daemon=True)
-            self.thread.start()
+            t = threading.Thread(target=self._run, name="live status", daemon=True)
+            try:
+                t.start()
+                self.thread = t                     # only a started one: a stop joins it
+            except RuntimeError:                    # no thread to be had: nothing is reported, and it is not asked
+                self.thread, self.ok = False, False     # for again (a later start could fall in a game)
+        if not self.thread:
+            return
         self.box.append(dict(d, key=self.key))
         if self.wake.locked():
             self.wake.release()
@@ -14987,7 +14993,7 @@ class LiveStatus:
     def close(self, wait=False):
         """A clean stop: "gone" if the page was told of us. Server.close calls it first (nothing waits), and again
         with wait when all else is closed: at most LIVE_STOP_S for the "gone" to leave."""
-        if self.thread is None:
+        if not self.thread:
             return
         if wait:
             return self.thread.join(LIVE_STOP_S)
@@ -15002,10 +15008,14 @@ class LiveStatus:
         """The thread. Of the helper it reads the box and nothing else; it takes none of the helper's locks and
         writes no log line. One short connection a report (no kept-open socket to look after), certificate checked,
         no redirect followed, and of the answer only the status: 13 bytes."""
-        import http.client          # here, not at the top: a helper that reports nothing loads neither
-        import ssl
-        import urllib.parse
-        u, ctx = urllib.parse.urlsplit(self.url), None
+        try:                        # once, before the first report (the one on joining the lobby) and never again:
+            import http.client      # the imports and the certificate store are the costly part, and no failed
+            import ssl              # report, refusal or new connection repeats them in a game. Here, not at the
+            import urllib.parse     # top: a helper that reports nothing loads none of it
+            u = urllib.parse.urlsplit(self.url)
+            ctx = ssl.create_default_context() if u.scheme == "https" else None
+        except Exception:           # no TLS or no certificate store here: every report is dropped
+            u = None
         while not (self.stopping and not self.box):
             self.wake.acquire()
             try:
@@ -15015,8 +15025,7 @@ class LiveStatus:
             conn = None
             try:
                 body = json.dumps(d, separators=(",", ":")).encode("ascii")
-                if u.scheme == "https":
-                    ctx = ctx or ssl.create_default_context()
+                if u.scheme == "https":             # (u None: dropped here)
                     conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ctx)
                 else:                               # the tests' loopback listener
                     conn = http.client.HTTPConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S)
