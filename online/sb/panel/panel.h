@@ -103,6 +103,7 @@ typedef struct {
 #define PANEL_LL_ROOMS 8
 #define PANEL_LL_PEERS 12
 enum { PANEL_LL_NONE, PANEL_LL_NEW, PANEL_LL_ROOM, PANEL_LL_PLAYERS, PANEL_LL_MORE };   /* the cursor */
+/* n: the players in its game's seats; seats 0, no number: everyone in the room */
 typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine; uint16_t ping; } panel_llroom_t;
 #ifdef SB_LOBBY_DISC
 #include "../lobby/page.h"
@@ -117,6 +118,7 @@ typedef struct {
     char           more[PANEL_ROW_W + 1];          /* the More row's text; "": none */
     uint8_t        dl, dl_sel, n_opt;               /* the join choice */
     char           dl_title[40];
+    const char*    dl_seats;                       /* its seats' line; NULL: no number */
     const char*    opt[4];
     panel_hint_t   hint[PANEL_HINTS];
     uint8_t        n_hint;
@@ -188,7 +190,7 @@ enum { PANEL_S_LOBBY, PANEL_S_PLAYER, PANEL_S_ASK, PANEL_S_MESSAGE, PANEL_S_BUSY
 enum { PANEL_P_ASK, PANEL_P_INVITE, PANEL_P_REQUEST, PANEL_P_STUCK };
 
 /* A program whose panel shows rooms adds this to its HELLO caps (the helper also learns it from ROOMS?). */
-#define PANEL_CAPS SB_CAP_ROOMS
+#define PANEL_CAPS (SB_CAP_ROOMS | SB_CAP_ROOM_SEATS)
 
 /* panel_input's answer: what the program does next. */
 enum { PANEL_EV_NONE = 0,

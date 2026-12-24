@@ -191,9 +191,61 @@ static void test_own_page(void)
     }
 }
 
+/* ---- the rooms and the join question with the helper's own seats ---- */
+
+/* The small face's texts cut (an ellipsis) with their baseline's row in y0..y1 of the page just drawn. */
+static int cut_in(int y0, int y1)
+{
+    uint16_t at = (uint16_t)((s_tex_face[F_SMALL] + 8u * s_goff[F_SMALL][glyph(0x80)]) >> 3);
+    int n = 0;
+    for (uint32_t i = 0; i < s_slot; i++) {
+        const uint16_t* d = &g_v1.vram[i * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
+        n += d[0] == SATURN_VDP1_HW_CMD_SPRITE && d[4] == at && (int16_t)d[7] >= y0 && (int16_t)d[7] <= y1;
+    }
+    return n;
+}
+
+static void lobby_up(uint32_t caps, uint8_t flags, uint8_t taken, uint8_t seats, const char* host_name)
+{
+    fake_reset();
+    fake_rooms_on();
+    sbc_helper_caps |= caps;
+    fake.st.lobby = SB_LB_IN;
+    host.offline_rows = 0;
+    host.n_offline_rows = 0;
+    fake_game(BM, SB_GAME_HERE | SB_GAME_PLAYABLE, "SATURN BOMBERMAN");
+    fake_peer(1, host_name, SB_W_MENU, BM);
+    sb_room_entry_t* e = fake_room(1, flags, BM, seats, host_name, 1);
+    e->taken = e->members = taken;
+    panel_init(&P, &host);
+    panel_set_online(&P, 1, 0, "FARKUS");
+    (void)panel_poll(&P);
+    panel_draw(&P, &screen_ops);
+}
+
+static void test_told_seats(void)
+{
+    static const struct { uint8_t flags, taken, seats; } k[] = { { 0, 9, 10 }, { 0, 10, 10 }, { 0, 3, 4 }, { 0, 4, 4 },
+        { SB_RF_PLAYING, 10, 10 }, { SB_RF_PRIVATE, 10, 10 } };
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        lobby_up(SB_CAP_ROOM_SEATS, k[i].flags, k[i].taken, k[i].seats, WIDE);
+        CHECK(k[i].flags & SB_RF_PLAYING || !cut_in(100, 115), "%d/%d: the room's second line is cut", k[i].taken, k[i].seats);
+        (void)panel_input(&P, PANEL_DOWN);
+        (void)panel_input(&P, PANEL_A);
+        panel_draw(&P, &screen_ops);
+        CHECK(s_ll.dl && s_ll.dl_seats, "%d/%d: the question has its line", k[i].taken, k[i].seats);
+        CHECK(!cut_in(82, 95), "%d/%d: '%s' is cut", k[i].taken, k[i].seats, s_ll.dl_seats);
+    }
+    lobby_up(SB_CAP_ROOM_SEATS, SB_RF_PLAYING, 10, 10, "ANNA");
+    CHECK(!cut_in(100, 115), "10/10 and playing beside an everyday name");
+    lobby_up(0, 0, 10, 12, WIDE);
+    CHECK(cut_in(100, 115) == 1, "the check sees a cut line: an older helper's '10 in room' beside the widest name");
+}
+
 int main(void)
 {
     screen_init();
+    test_told_seats();
     test_badges();
     test_bar_fits();
     test_own_page();

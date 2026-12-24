@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SB = HERE.parent.parent
 ROWS, PAGES, MAIN, PANEL, SCREEN = "lobby/rows.h", "lobby/pages.h", "lobby/main.c", "panel/panel.c", "aether/screen.c"
-PADS = "lobby/pads.h"
+PADS, PANEL_H = "lobby/pads.h", "panel/panel.h"
 
 MUTANTS = [
     ("New room sets a game", PANEL, "static int one_game(const panel_t* p) { return p->host->only_game != 0; }", "static int one_game(const panel_t* p) { (void)p; return 1; }"),
@@ -61,7 +61,13 @@ MUTANTS = [
     ("a long knock", MAIN, "#define KNOCK_FIELDS 30u ", "#define KNOCK_FIELDS 90u "),
     ("a long way back", MAIN, "#define LEAVE_FIELDS 15u ", "#define LEAVE_FIELDS 60u "),
     ("a slow Satiator left out of CD mode", MAIN, "    SATC_HIRQ = (uint16_t)~SATC_MPED;\n", "    if (!here) return false;\n    SATC_HIRQ = (uint16_t)~SATC_MPED;\n"),
-    ("the join question counts the room's 12 seats", PANEL, 'else ps(&s, "  Takes a seat if one is open");', 'else { ps(&s, "  Takes an open seat - "); pnum(&s, (unsigned)(e->seats - e->taken)); }'),
+    ("the join question counts the room's 12 seats", PANEL, '#ifdef SB_LOBBY_DISC\n        else ps(&s, "  Takes a seat if one is open");', '#ifdef SB_LOBBY_DISC\n        else { ps(&s, "  Takes an open seat - "); pnum(&s, (unsigned)(e->seats - e->taken)); }'),
+    ("the rooms' own seats are not asked for", PANEL_H, "#define PANEL_CAPS (SB_CAP_ROOMS | SB_CAP_ROOM_SEATS)", "#define PANEL_CAPS SB_CAP_ROOMS"),
+    ("the seats' line has no room", PAGES, "    if (l->dl_seats) y += 11;\n", ""),
+    ("the seats over who is in the room", PAGES, "l->dl_seats ? 101 : 90", "90"),
+    ("10/10 runs into the bars", SCREEN, 'r->seats > 9 && tw(F_SMALL, t, 0) > 94 ? " " : " \\x7F "', '" \\x7F "'),
+    ("a private room's seats as free ones", PANEL, "    else if (shut) ps(&s, priv);", "    else if (0 && shut) ps(&s, priv);"),
+    ("nobody named who lacks the game", PANEL, "sbc_error == SB_E_NOT_IN_GAME && lack_text(p, lack, sizeof(lack))", "0 && lack_text(p, lack, sizeof(lack))"),
     ("the seats beside the host's name", ROWS, "    pnum(&s, e->members ? e->members : e->n_idx);", "    pnum(&s, e->seats);"),
     ("a way back only a MiSTer has", PANEL, 'return "To come back: A+B+C+Start";     /*', 'return "To come back: OSD > Reset";     /*'),
     ("called again: the players box", PANEL, "(p->want_kind == R_CALL || p->want_kind == R_EXIT)", "p->want_kind == R_EXIT"),

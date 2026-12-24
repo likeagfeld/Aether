@@ -97,6 +97,14 @@ static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8
     return -1;
 }
 
+/* The ERROR is still in s_dec: only a request feeds it. */
+int sbc_error_more(const uint8_t** more)
+{
+    *more = sb_body(&s_dec) + 1;
+    if (sb_type(&s_dec) != SB_T_ERROR || sb_body_len(&s_dec) < 2 || sbc_error != sb_body(&s_dec)[0]) return 0;
+    return sb_body_len(&s_dec) - 1;
+}
+
 static uint32_t get32(const uint8_t* p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];

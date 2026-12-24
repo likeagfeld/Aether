@@ -1561,9 +1561,10 @@ static void end_llobby(void)
         tx(F_BODY, l->disc.game[i - 1], 36, y + 11, on ? C_TXT : C_LIT, bg);
 #endif
         strcpy(t, r->priv ? "Private" : r->host);
-        strcat(t, " \x7F ");
+        strcat(t, r->seats > 9 && tw(F_SMALL, t, 0) > 94 ? " " : " \x7F ");     /* "10/10" clear of the bars */
         num(t, r->n);
-        strcat(t, " in room");
+        if (r->seats) { strcat(t, "/"); num(t, r->seats); }
+        else strcat(t, " in room");
         if (r->playing) strcat(t, " \x7F playing");
         s_clip = 136;
         tx(F_SMALL, t, 36, y + 22, on ? C_LIT : C_DIM, bg);
@@ -1589,14 +1590,15 @@ static void end_llobby(void)
 #endif
     if (l->dl) {
         uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
-        int y = 67;
-        box(90, 57, 230, 57 + 32 + 16 * l->n_opt, f, edge);
-        s_clip = 130;
-        tx(F_TITLE, l->dl_title, 100, y + 13, C_TXT, f);
+        int x = l->dl_seats ? 84 : 90, y = l->dl_seats ? 79 : 67;      /* its longest: "Seats 10/10: Play waits in line" */
+        box(x, 57, 320 - x, y + 22 + 16 * l->n_opt, f, edge);
+        s_clip = 310 - 2 * x;
+        tx(F_TITLE, l->dl_title, x + 10, 80, C_TXT, f);
+        if (l->dl_seats) { s_clip = 310 - 2 * x; tx(F_SMALL, l->dl_seats, x + 10, 92, C_PALE, f); }
         for (int i = 0; i < l->n_opt; i++) {
             int yy = y + 20 + 16 * i;
-            uint32_t bf = i == l->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
-            tx(F_SMALL, l->opt[i], 102, yy + 11, i == l->dl_sel ? C_TXT : C_LIT, bf);
+            uint32_t bf = i == l->dl_sel ? selbar(x + 6, yy, 314 - x, yy + 13) : f;
+            tx(F_SMALL, l->opt[i], x + 12, yy + 11, i == l->dl_sel ? C_TXT : C_LIT, bf);
         }
     }
     list_end();

@@ -22,6 +22,9 @@ int main(void)
     CHECK(!(sb_hello_caps(1, 1, 0) & SB_CAP_LOADS_DISCS) && (sb_hello_caps(0, 1, 0) & SB_CAP_LOADS_DISCS) &&
           !(sb_hello_caps(0, 0, 0) & SB_CAP_LOADS_DISCS));
     CHECK((sb_hello_caps(1, 0, 1) & SB_CAP_SAVE) && (sb_hello_caps(0, 0, 1) & SB_CAP_SAVE) && !(sb_hello_caps(0, 0, 0) & SB_CAP_SAVE));
+    /* the rooms' own seats: every game disc asks; Aether's menu, which uses SB_CAPS too, is not made to */
+    CHECK(SB_CAP_ROOM_SEATS == 0x800000u && !(SB_CAPS & 0x800000u));
+    for (int i = 0; i < 8; i++) CHECK(sb_hello_caps(i & 1, i & 2, i & 4) & 0x800000u);
     printf("test_look: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

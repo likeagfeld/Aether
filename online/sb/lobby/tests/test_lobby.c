@@ -335,6 +335,70 @@ static void lobby_scenes(void)
     CHECK(!strcmp(s_ll.disc.sub[0], "Waits in line for next game"), "'%s'", s_ll.disc.sub[0]);
 }
 
+/* The same lobby on a helper with SB_CAP_ROOM_SEATS: the games' own seats, or 0 for a room without a number. */
+static void told_scenes(void)
+{
+    static const struct { const char *shot, *seats, *sub, *note; uint8_t flags, taken, seats_n; const char* sent; } k[] = {
+        { "70-join-seats-free", "Seats 3/4, 1 free", "Takes an open seat", "", 0, 3, 4, "do 2 1 0;" },
+        { "71-join-seats-full", "Seats 10/10, full", "Waits in line for next game", "", 0, 10, 10, "do 2 1 0;do 17 0 0;" },
+        { "72-join-seats-playing", "Seats 2/4, game on", "Game on: watch, then play", "", SB_RF_PLAYING, 2, 4, "do 2 1 0;do 17 0 0;" },
+        { "73-join-seats-private", "Seats 1/4", 0, "Private: by invite only", SB_RF_PRIVATE, 1, 4, 0 },
+        { "74-join-no-number", 0, "Takes a seat if one is open", "", 0, 0, 0, "do 2 1 0;" },
+    };
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        world(k[i].shot);
+        people();
+        some_rooms();
+        sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+        sb_room_entry_t* e = &fake.rooms.room[0];
+        e->flags = k[i].flags;
+        e->taken = k[i].taken;
+        e->seats = k[i].seats_n;
+        e->members = 5;
+        fake_rooms_changed();
+        online();
+        press(PANEL_DOWN);
+        if (!i) shot("69-lobby-seats");
+        panel_draw(&P, &screen_ops);
+        CHECK(s_ll.room[0].seats == k[i].seats_n && s_ll.room[0].n == (k[i].seats ? k[i].taken : 5), "the row: %d/%d",
+              s_ll.room[0].n, s_ll.room[0].seats);
+        press(PANEL_A);
+        shot(k[i].shot);
+        CHECK(s_ll.dl && (k[i].seats ? s_ll.dl_seats && !strcmp(s_ll.dl_seats, k[i].seats) : !s_ll.dl_seats), "'%s'",
+              s_ll.dl_seats ? s_ll.dl_seats : "(none)");
+        CHECK(!strcmp(s_ll.disc.sub[0], k[i].sub ? k[i].sub : "") && !strcmp(s_ll.disc.note, k[i].note), "'%s' '%s'",
+              s_ll.disc.sub[0], s_ll.disc.note);
+        CHECK(strstr(s_ll.disc.host, "5 in room") != 0, "and who is there: '%s'", s_ll.disc.host);
+        if (k[i].sent) CHECK(press(PANEL_A) == PANEL_EV_POLL && sent(k[i].sent) && sent("do 17") == (strstr(k[i].sent, "do 17") != 0),
+                             "Play: %s", fake.log);
+    }
+
+    world("a pick some lack");
+    people();
+    room(1, 0, 12, 7);
+    sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+    online();
+    static const struct { const char *shot, *says; int n; uint8_t more[8]; } r[] = {
+        { "75-one-lacks-it", "KAZ doesn't have that game.", 3, { 0, 1, 2 } },
+        { "76-many-lack-it", "KAZ, ANNA, MAYU and 2 more don't have that game.", 7, { 0, 5, 2, 1, 5, 4, 6 } },
+        { "77-a-list-on-its-way", "Not everyone here has that game.", 2, { 0, 0 } },
+    };
+    fake.room_ret = -1;
+    fake.room_error = SB_E_NOT_IN_GAME;
+    for (int i = 0; i < 3; i++) {
+        fake.n_more = r[i].n;
+        memcpy(fake.more, r[i].more, 8);
+        press(PANEL_Y);
+        to(T("Die Hard Arcade"));
+        press(PANEL_A);
+        shot(r[i].shot);
+        CHECK(P.screen == PANEL_S_MESSAGE, "said");
+        if (!g_wide || i == 2) CHECK(!strcmp(P.msg, r[i].says), "'%s'", P.msg);
+        CHECK(!cut(F_BODY) && !cut(F_SMALL), "'%s' is cut", P.msg);
+        press(PANEL_A);
+    }
+}
+
 /* The lobby's cursor: which part it is on, and the room. */
 static int at(int cur, const char* host_name)
 {
@@ -813,6 +877,7 @@ static void all_scenes(void)
     for (g_wide = 0; g_wide < 2; g_wide++) {
         offline_scenes();
         lobby_scenes();
+        told_scenes();
         lobby_cursor();
         room_scenes();
         start_scenes();

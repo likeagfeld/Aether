@@ -131,6 +131,7 @@ int main(void)
     CHECK(g_on && !g_host.exit_row, "online, no row back yet");
     CHECK(!strcmp(g_title_said, "AETHER ONLINE"), "title '%s'", g_title_said);
     CHECK((g_caps_said & SB_CAP_PINGS) && (g_caps_said & SB_CAP_ROOMS) && !(g_caps_said & SB_CAP_LOADS_DISCS), "caps %X", (unsigned)g_caps_said);
+    CHECK(g_caps_said & 0x800000u, "the rooms' own seats asked for: caps %X", (unsigned)g_caps_said);
     CHECK(!knock(0, 0) && !strcmp(g_log, ""), "the lobby has no such row: '%s'", g_log);
     CHECK(!knock(PANEL_S_MORE, 1) && !strcmp(g_log, "") && !g_sat_asked, "the page is drawn first");
 

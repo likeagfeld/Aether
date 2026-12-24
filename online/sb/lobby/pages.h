@@ -133,6 +133,7 @@ static void join_dialog(const panel_llobby_t* l)
     const panel_lldisc_t* d = &l->disc;
     uint32_t f = c_ov();
     int y = 85, y1;
+    if (l->dl_seats) y += 11;
     if (d->who[0]) y += 11;
     if (d->note[0]) y += 14;
     y1 = y + 4;
@@ -143,7 +144,9 @@ static void join_dialog(const panel_llobby_t* l)
     s_clip = 176;
     tx(F_SMALL, d->host, 74, 79, C_PALE, f);
     s_clip = 176;
-    tx(F_SMALL, d->who, 74, 90, C_DIM, f);
+    if (l->dl_seats) tx(F_SMALL, l->dl_seats, 74, 90, C_PALE, f);
+    s_clip = 176;
+    tx(F_SMALL, d->who, 74, l->dl_seats ? 101 : 90, C_DIM, f);
     s_clip = 176;
     tx(F_SMALL, d->note, 74, y - 5, C_AMB, f);
     for (int i = 0; i < l->n_opt; i++) {
