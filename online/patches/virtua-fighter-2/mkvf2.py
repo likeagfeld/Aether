@@ -26,6 +26,7 @@ from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_
 from mkbomb import rewrite_file, symbols  # noqa: E402
 from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+from fightcode import edit, over_copies, whole_hits  # noqa: E402
 import front  # noqa: E402
 
 IP_BASE = 0x06002000
@@ -65,6 +66,17 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
 # What hook.c's rand_split() changes at a session's boot (slRandom's entry -> the hook's vf2_rand), never restored.
 BOOT_WORDS = ((0x0604D3A2, 0xC6CD),)
 BOOT_LITS = ((0x0604D560, 0x41C64E6D),)
+# The hit test, on this disc's file too: its first pass waits for the slave SH-2's half, its second makes the hits by column
+# whole (fightcode.whole_hits; no row is left out for its radius: the table of bits, never 0, stands in).
+COPIES_AT, WAIT_AT, WHOLE_AT = 0x060046EE, 0x060046F0, 0x06004718      # copy routines that nothing calls
+EDITS = (                         # (address, its words, ours)
+    (0x060258C8, "06026B0C", "%08X" % WAIT_AT),
+    over_copies(WAIT_AT, "4F22 D007 400B 0009 D106 C612 6212 E310 4310 8BFD 3200 8BF8 4F26 000B 0009 0009"
+                "06026B0C 260FFC44", COPIES_AT),
+    (0x06026BFC, "D00D 2032 D10D", "D00D 400B 0009"),               # in place of a counter that nothing reads
+    (0x06026C34, "06026AF0", "%08X" % WHOLE_AT),
+    whole_hits(0x060E00F8, 0x06098278, 0x060E00A0, 0x06025248, WHOLE_AT, COPIES_AT),
+)
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0x2CA8          # mkdisc.py --save VFIGHTER_ON:002FC000:2CA8; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"VFIGHTER_ON", b"VFIGHTER2_X"
 SAVE_NAME_AT = 0x0609F898                          # the save module's name string (BUP dir name of the one save)
@@ -138,6 +150,7 @@ def main():
         if struct.unpack(">I", game[off:off + 4])[0] != old:
             raise SystemExit("literal at %08X is not %08X" % (lit, old))
         game[off:off + 4] = struct.pack(">I", sym[name])
+    edit(game, GAME_BASE, GAME_FILE, EDITS)
     rewrite_file(t1, grec, bytes(game))
 
     out = Path(a.outdir)

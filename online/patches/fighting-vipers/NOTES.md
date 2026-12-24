@@ -87,8 +87,11 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
   scripts at 0x0606D304 read). It is Honey's standing stance (0x0605DF48, fighter 6). So two Honeys standing still draw on both SH-2s
   in the same step, and a fight without her as player 2 shows no slave read of 0x060FFF3C.
 - Caches: player 2's step empties the slave's first (0x0600C814), in place of a wait on 0x060E0017, which is always 0 by then; the
-  halves of the hit tests do too (0x06008818, 0x060089DC). The master empties its own at 0x06004C2C, before it reads player 2.
-- Open: in throws each step also writes the other fighter's position (0x0600F378) and speed (0x0600F6BA). A list of picture work,
+  halves of the hit tests do too (0x06008818, 0x060089DC), and so does slSynch's own job at the end of each step (0x0605B74E).
+  The master empties its own at 0x06004C2C, before it reads player 2.
+- Open: both fighters' steps are waited for only at their end. In between, in throws, each writes the other's position (0x0600F378)
+  and speed (0x0600F6BA) and reads his position (0x0600F374); 0x0600CF38 and 0x06013458 read his +0xDC and +0x74C. No live
+  read of his frame number was found, unlike in Megamix and VF2. A list of picture work,
   0x06068EE8, is filled by both SH-2s with no lock: an entry can be lost.
 - Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the answers of the loading queue 0x0602AC74
   are ignored.

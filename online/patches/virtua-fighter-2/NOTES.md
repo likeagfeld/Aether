@@ -195,8 +195,18 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   0x060268C8) is written in both fighters' steps, but only by one who guards (states 10, 11, 14) against one who attacks
   (his +0x638, set from +0x124 bit 0x100, which no guard move has), so never by both in a step; the master's own use, for hits,
   comes after both. 0x0600DCEA (script op 12) writes the other fighter's flags: no script has op 12. The spheres of both
-  fighters and the walls are the master's; the first half of the hit test is waited for, except with a fighter in state bit
-  0x40000, where the master reads it some 1,400 instructions after its own half.
+  fighters and the walls are the master's.
+- The hit test (read, tested on the host's SH-2 with the disc's own code, not run on a console). The first pass (0x06026B0C)
+  gives rows 10-0 of 0x060E00F8 to the slave and retail waits for nothing before the master reads them: in the second pass
+  (0x06026BBC) from row 9 on, or, with a fighter in state bit 0x40000, at once in 0x06025660. The work between the two makes
+  a late slave unlikely, not impossible. mkvf2.py's EDITS, on the disc's file and so offline too, make the first pass end when
+  the slave's list is empty (0x060046F0). In the second pass both SH-2s or hits into 0x260E00A0 (read 0x06026E44, written
+  0x06026E4E) with no lock; after the wait at 0x06026BDE the master sets every bit again (0x06004718).
+- Open: player 2's step runs beside player 1's and the two are waited for only at the end (0x060081F2). Each reads the other as he
+  is at that moment: frame number +0x12E at 0x06008D20 (how fast the guard plays), 0x0600933A, 0x0600A682, 0x0600AF6E,
+  0x0600E2EC; flags +0x124 at 0x06008D0A, 0x0600A624, 0x0600A8E6, 0x0600AF22, 0x0600DCD4; position at 0x0600A78E and
+  0x0600A7B2 (throws). The other writes his frame number some 60 instructions into his step (0x060082F6), and the slave starts
+  up to about 300 cycles after the master, so player 1's read may fall on either side (inferred; no split was seen).
 - Nothing waits for the end of a CD track: its status (0x06031BDC) is asked only in the options (0x0603855A), for the blinking of
   the music's name. The movie (state 26) runs inside one step, so a session sends nothing while it plays.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a

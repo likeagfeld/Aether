@@ -18,7 +18,7 @@ EDITS = mkfm.edits({"_G": cases.OWN})
 
 
 @unittest.skipUnless(cases.LIB, "no host cc")
-class Fight(cases.Walls, cases.Spheres, cases.HitTest, cases.Random, unittest.TestCase):
+class Fight(cases.Walls, cases.Spheres, cases.OwnRows, cases.WholeHits, cases.Random, unittest.TestCase):
     EDITS = EDITS
     P1, P2, COLI = 0x060654D8, 0x060672D8, 0x06069118
     WALLS, WALL_REGS = (0x0601F5DE, 0x0601F5F0, 0x0601F61E, 0x0601F618), {12: P1, 13: P2, 14: COLI}
@@ -33,7 +33,7 @@ class Fight(cases.Walls, cases.Spheres, cases.HitTest, cases.Random, unittest.Te
 class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
     EDITS, BASE, SEEDS = EDITS, mkfm.GAME_BASE, 150
     ROWS, COLUMNS, RADII, RESULTS = 0x060E1134, 0x060E10DC, (0x06008A90, 0x06008AE8), (0x06069A74, 0x06069A78, 0x06069AA4)
-    FIRST, SECOND_PASS, WAIT, IN_OR = 0x06007C00, 0x06007D00, 0x06007D20, 0x06007F84
+    FIRST, SECOND_PASS, WAIT, IN_OR = (0x06007C00, cases.sh2cpu.RETURN), 0x06007D00, 0x06007D20, 0x06007F84
     STATE = ((0x060E11E4, 0x060E1604, 0x5000), (0x06069138, 0x06069148, 0), (0x06069A84, 0x06069A8C, 0))
     FLAGS, MODE = (Fight.P1, Fight.P2), Fight.COLI + 12
 

@@ -3,6 +3,7 @@
 
   /usr/bin/python3 -m unittest -v test_mkvf2      (from patches/virtua-fighter-2; needs a host cc)
   VF2_CUE="Virtua Fighter 2 (USA) (RE).cue" /usr/bin/python3 -m unittest -v test_mkvf2
+  VF2_GAME=AAAVF2.BIN (that disc's file alone) adds only the game's own hit test
 VF2_CUE adds the disc tests (mkvf2.py --plain, and the online-disc layout); the hook layout tests need ./build.sh. Neither writes to VF2_CUE's folder."""
 
 import os
@@ -19,6 +20,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(HERE.parent / "common" / "tests"))
+import fightcode_cases as cases  # noqa: E402
 import mkvf2  # noqa: E402
 import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
@@ -585,6 +588,57 @@ class Vf2Save(unittest.TestCase):
         self.assertNotIn("S.seats", SAVE_H)
 
 
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Hits(cases.WholeHits, unittest.TestCase):
+    EDITS = mkvf2.EDITS
+    ROWS, RADII, COLUMNS, RESULT, MERGE = 0x060E00F8, 0x06098278, 0x060E00A0, 0x06025248, (0x06026BFC, 0x06026C02)
+    CALL, LOOP = (0x06025882, 0x06025888), 0x060046FA
+
+    def test_the_slaves_place_is_read_past_the_cache(self):
+        self.assertTrue(mkvf2.EDITS[1][2].endswith("%08X" % (cases.NEXT_JOB - 4 + 0x20000000)))
+
+    def test_the_first_pass_ends_when_the_slave_has_done_every_job(self):
+        c, done = self.cpu(cases.OURS), []
+        c.put(self.CALL[0], bytes.fromhex("D011 400B 0009"))
+
+        def half(c):
+            c.set_word(cases.NEXT_JOB, cases.LIST + 12)
+            done.append(c.s.pr)
+
+        def run(*stops):
+            c.traps = {0x06026B0C: half, **{s: None for s in stops}}
+            c.run()
+            return c.s.pc
+        c.set_word(cases.NEXT_JOB - 4, cases.LIST)
+        c.s.pc = self.CALL[0]
+        for _ in range(3):
+            self.assertEqual((run(self.LOOP, self.CALL[1]), run(self.LOOP + 4, self.CALL[1])), (self.LOOP, self.LOOP + 4))
+        c.set_word(cases.NEXT_JOB - 4, cases.LIST + 12)
+        self.assertEqual((run(self.CALL[1]), len(done), c.s.r[15]), (self.CALL[1], 1, cases.STACK))
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+@unittest.skipUnless(CUE or os.environ.get("VF2_GAME"), "needs VF2_CUE or VF2_GAME")
+class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
+    EDITS, BASE, SEEDS = mkvf2.EDITS, mkvf2.GAME_BASE, 150
+    ROWS, COLUMNS, RADII, RESULTS = Hits.ROWS, Hits.COLUMNS, (0x06027260,), (0x06025248, 0x0602524C, 0x0602526C)
+    SECOND_PASS, WAIT, IN_OR = 0x06026BBC, 0x06026BD8, 0x06026E46
+    STATE = ((0x060E01A8, 0x060E05C8, 0x5000), (0x060E0150, 0x060E01A8, None), (0x060642A8, 0x060642B0, 0),
+             (0x06025258, 0x06025260, 0))
+    FIRST, MODE = Hits.CALL + (Hits.LOOP,), 0x06064294
+
+    @classmethod
+    def setUpClass(cls):
+        if CUE:
+            cls.GAME = disc_file(mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0]), "AAAVF2.BIN")
+        else:
+            cls.GAME = Path(os.environ["VF2_GAME"]).read_bytes()
+
+
+class Checks(cases.Checks, unittest.TestCase):
+    EDITS, BASE = mkvf2.EDITS, mkvf2.GAME_BASE
+
+
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class Layout(unittest.TestCase):
     """The release build's regions against what the game and the switchboard use."""
@@ -671,6 +725,10 @@ class Disc(unittest.TestCase):
         allowed = set(range(name_at, name_at + 11))
         for lit, _, _ in mkvf2.LITS:
             allowed |= set(range(lit - mkvf2.GAME_BASE, lit - mkvf2.GAME_BASE + 4))
+        for at, _, new in mkvf2.EDITS:
+            off, new = at - mkvf2.GAME_BASE, bytes.fromhex(new)
+            self.assertEqual(game[off:off + len(new)], new, hex(at))
+            allowed |= set(range(off, off + len(new)))
         self.assertTrue(set(changed) <= allowed)
         self.assertEqual(disc_file(t, "BACKUP.BIN"), disc_file(self.src, "BACKUP.BIN"))   # nothing to unlock
 

@@ -1,5 +1,5 @@
-"""The tests Fighters Megamix' and Fighting Vipers' edits share (test_mkfm.py, test_mkfv.py), on the host SH-2 (sh2cpu.py):
-the game's words as the mk script checks and writes them, the calls out of them answered by the test."""
+"""The tests that the edits of Sega AM2's fighters share (test_mkfm.py, test_mkfv.py, test_mkvf2.py), on the host SH-2
+(sh2cpu.py): the game's words as the mk script checks and writes them, the calls out of them answered by the test."""
 
 import os
 import random
@@ -86,10 +86,9 @@ class Spheres(Code):
         self.assertEqual(self.spheres(RETAIL), ([], 12, STACK))
 
 
-class HitTest(Code):
-    """The game's: EDITS; ROWS (a long per sphere of P2: its hits by P1's), RADII (P2's), COLUMNS (a long per sphere of P1),
-    RESULT, FIRST_ROWS (the first row each SH-2 writes in the first pass, as a byte offset), SECOND (where each starts the
-    second pass: its row and that row's bit), MERGE (from the wait's end to the merge)."""
+class OwnRows(Code):
+    """The game's: FIRST_ROWS (the row each SH-2 starts the first pass with, as a byte offset), SECOND (where each starts the
+    second pass: its row and that row's bit)."""
 
     def test_each_sh2_reads_the_rows_it_wrote_itself(self):
         def rows(side):
@@ -102,6 +101,11 @@ class HitTest(Code):
             return tuple(out)
         self.assertEqual(rows(OURS), self.FIRST_ROWS)
         self.assertEqual(rows(RETAIL), self.FIRST_ROWS[::-1])
+
+
+class WholeHits(Code):
+    """The game's: ROWS (a long per sphere of player 2: its hits by player 1's), RADII, COLUMNS (a long per sphere of player
+    1), RESULT, MERGE (from the wait's end to the merge)."""
 
     def merge(self, side, rows, radii, columns):
         c = self.cpu(side)
@@ -126,8 +130,11 @@ class HitTest(Code):
 
 class TwoSh2s(Code):
     """The game's own hit test, both passes, on two SH-2s that share the memory. The game's: EDITS, GAME (its program file),
-    BASE; FIRST, SECOND_PASS (the functions), WAIT (in the second, the call of its half done), IN_OR (between the read
-    and the write of a hit's column), STATE (spans to set at random), FLAGS (each fighter's first long), MODE (a byte)."""
+    BASE; FIRST (from, to: the first pass; then a loop in it that waits for the slave), SECOND_PASS (its function), WAIT (in
+    that, the call of its half done), IN_OR (between the read and the write of a hit's column), STATE (spans to set at
+    random: below a size, 0 anything, None rows of hits), FLAGS (each fighter's first long), MODE (a byte)."""
+
+    FLAGS = ()
 
     def fight(self, side, seed, order):
         """order: "in turn"; "late": the slave starts the first pass when the master has done both; "at once": the slave's
@@ -140,7 +147,8 @@ class TwoSh2s(Code):
         c.put(self.BASE, game)
         for lo, hi, top in self.STATE:
             for a in range(lo, hi, 4):
-                c.set_word(a, rng.randrange(-top, top) & 0xFFFFFFFF if top else rng.getrandbits(32))
+                c.set_word(a, rng.randrange(-top, top) & 0xFFFFFFFF if top else rng.getrandbits(32) if top == 0 else
+                           rng.getrandbits(22) & rng.getrandbits(22) & rng.getrandbits(22))
         for at in self.RADII:
             for i in range(22):
                 c.set_word(at + 4 * i, rng.choice((0, 0x3000, 0x6000, 0x9000)))
@@ -149,6 +157,7 @@ class TwoSh2s(Code):
         for a in self.FLAGS:
             c.set_word(a, rng.choice((0, 8, 8)))
         c.put(self.MODE, bytes([rng.choice((0, 2, 5, 6))]))
+        c.set_word(NEXT_JOB - 4, LIST)                  # the slave's place in the list
         jobs = []
 
         def switch(to):                                 # to a processor's registers; the memory stays
@@ -165,6 +174,7 @@ class TwoSh2s(Code):
                 jobs.append(f)
                 c.s.r[15], c.s.pr, c.s.pc, c.traps = STACK - 0x800, sh2cpu.RETURN, f, {}
                 c.run()
+                c.set_word(NEXT_JOB - 4, LIST + 12 * len(jobs))
             switch(mine)
 
         def master(start, *stops):
@@ -172,9 +182,11 @@ class TwoSh2s(Code):
             c.run()
 
         c.s.pr = sh2cpu.RETURN
-        master(self.FIRST)
-        if order != "late":
+        start, end, *wait = self.FIRST
+        master(start, end, *wait)
+        if order != "late" or c.s.pc != end:
             slave()
+            master(c.s.pc, end)
         c.s.pr = sh2cpu.RETURN
         if order == "at once":
             master(self.SECOND_PASS, self.IN_OR, self.WAIT)
