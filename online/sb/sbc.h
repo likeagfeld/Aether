@@ -11,7 +11,9 @@
 #define SB_VERSION     6
 /* The UART divisor (8: 14400) of every disc and of the menu that dials: the NetLink locks its DTE rate at the dial,
  * and a disc re-attaching at another divisor garbles every byte. */
+#ifndef SB_UART_DIVISOR         /* sb/Makefile ROOMS: a modem test's room program */
 #define SB_UART_DIVISOR 8
+#endif
 #define SB_CAP_PEERS   0x00000004u
 #define SB_CAP_PLAY    0x00000008u
 #define SB_CAP_GAMES   0x00000010u    /* GAMES? and PICK */

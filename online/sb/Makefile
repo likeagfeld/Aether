@@ -51,8 +51,13 @@ LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o
        $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
        $(BUILDDIR)/font_8x8.o
 
+# Room programs for a modem test, none by default: ROOMS="4-c0 8-c0" also makes build/switchboard-4-c0.bin and so on.
+# N: every call and re-attach at UART divisor N (never under 8 on an XBAND modem); N-c0: with AT%C0 before the dial.
+ROOMS ?=
+
 .PHONY: all clean
-all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
+all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin \
+     $(ROOMS:%=$(BUILDDIR)/$(NAME)-%.bin)
 
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
@@ -135,6 +140,14 @@ $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 	$(NM) -n $< | grep -E ' (start|___payload|__bss_start|__bss_end)$$'
 
 $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
+	$(OBJCOPY) -O binary $< $@
+
+$(BUILDDIR)/room-%.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DSB_UART_DIVISOR=$(firstword $(subst -, ,$*)) \
+	    $(if $(filter %-c0,$*),-DSB_DIAL_COMP_OFF) -c $< -o $@
+$(BUILDDIR)/$(NAME)-%.elf: $(BUILDDIR)/room-%.o $(OBJS) switchboard.ld
+	$(CC) $(filter-out %.map,$(LDFLAGS)) $(patsubst $(FRONT_MAIN),$<,$(OBJS)) -lc -lgcc -o $@
+$(BUILDDIR)/$(NAME)-%.bin: $(BUILDDIR)/$(NAME)-%.elf
 	$(OBJCOPY) -O binary $< $@
 
 # Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.

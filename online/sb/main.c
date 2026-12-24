@@ -705,6 +705,9 @@ static bool helper_dial(void)
     /* open first: connect() alone would power-cycle the modem through the SMPC */
     if (saturn_io_open() != SATURN_IO_OK) { link_close(); return false; }
     (void)nlc_modem_reset(0);
+#ifdef SB_DIAL_COMP_OFF
+    (void)nlc_cmd("AT%C0", 0, 0);       /* after the ATZ, which brings compression back */
+#endif
     uint32_t t0 = dial_clock(0);
     if (saturn_io_connect() != SATURN_IO_OK) {
         /* the modem's own wait for carrier (S7) ran out: nothing answered. A quick refusal is a "no". */

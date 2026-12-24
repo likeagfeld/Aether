@@ -49,6 +49,25 @@ class Divisor(unittest.TestCase):
         self.assertEqual(m.groups(), ("SB_UART_DIVISOR", "4", "3"))       # 28800 and 38400 stay for the lab
         self.assertRegex(src, r'k_dte\[\] = \{ "14400 \(div 8\)", "28800 \(div 4\)", "38400 \(div 3\)"')
 
+    def test_a_room_program_for_a_modem_test_is_asked_for(self):
+        """sb/Makefile ROOMS: none by default, and main.o alone is compiled again, so its three calls (one name, above)
+        dial and re-attach at one divisor and the default program is what it was."""
+        mk = read("Makefile")
+        self.assertRegex(mk, r"(?m)^ROOMS \?=$")
+        self.assertEqual(re.findall(r"^(\S+): .*\n(?:\t.*\n)*?\t.*-DSB_UART_DIVISOR=", mk, re.M), ["$(BUILDDIR)/room-%.o"])
+        self.assertEqual(mk.count("-DSB_DIAL_COMP_OFF"), 1)
+        self.assertRegex(read("sbc.h"), r"#ifndef SB_UART_DIVISOR.*\n#define SB_UART_DIVISOR 8\n#endif")
+        for path in ("sbc.c", "nlc.c", "satret.c", "satlaunch.c"):      # shared with it: none may depend on the divisor
+            self.assertNotIn("SB_UART_DIVISOR", read(path), path)
+
+    def test_a_room_programs_comp_off_goes_between_the_reset_and_the_dial(self):
+        src = read("main.c")
+        dial = src[src.index("static bool helper_dial(void)"):]
+        at = [dial.index(s) for s in ("nlc_modem_reset(0);", "#ifdef SB_DIAL_COMP_OFF", 'nlc_cmd("AT%C0", 0, 0);',
+                                      "#endif", "saturn_io_connect()")]
+        self.assertEqual(at, sorted(at))
+        self.assertEqual(src.count("%C0"), 1)
+
     def test_no_lockstep_hook_sets_a_divisor(self):
         for path in ["patches/common/lsnet.h"] + ["patches/%s/hook.c" % h for h in HOOKS]:
             src = read(path)

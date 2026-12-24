@@ -44,7 +44,7 @@ class HelperToDisc(unittest.TestCase):
         self.assertEqual(lw.parse_params(lw.P_LINE, lw.line_params(16, 0, 2, 0, 3600, 1)),
                          dict(size=16, rate=0, dir=2, mode=0, fields=3600, stamped=1))
         self.assertEqual(lw.parse_params(lw.P_DIAL, lw.dial_params(3, 1, 1, 0, 0, [(1, "AT\\N0"), (2, "AT&V1")])),
-                         dict(setup=3, ec=1, comp=1, mod=0, rep=0, cmds=[(1, "AT\\N0"), (2, "AT&V1")]))
+                         dict(setup=3, ec=1, comp=1, mod=0, rep=0, cmds=[(1, "AT\\N0"), (2, "AT&V1")], div=0))
         self.assertEqual(lw.parse_params(lw.P_FIFO, lw.fifo_params(2, 1864, 48, 480, 120, 8, 120))["second_at"], 1864)
         self.assertEqual(lw.parse_params(lw.P_SEAT, lw.seat_params(1, 18000, 1, 0xDEAD, period=600))["seat"], 1)
         self.assertEqual(lw.parse_params(lw.P_DECODE, lw.decode_params(10, 2, 5, 100))["repeats"], 100)
