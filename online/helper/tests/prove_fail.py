@@ -24,6 +24,7 @@ IGRKEEP = os.path.join(SB, "igrkeep.c")
 LAUNCH = os.path.join(SB, "launch.c")
 BUPRAW = os.path.join(SB, "bupraw.c")
 SAVES = os.path.join(SB, "saves.c")
+SAVEPACK = os.path.join(SB, "savepack.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
@@ -33,12 +34,13 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
-    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
-    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
-    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
-    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got)", "(mine == got)"),
-    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got)", "(mine > 0 && mine <= got)"),
-    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got));", "    return !mine || (mine > 0 && mine == got);"),
+    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && (mine <= 0 || (mine == got && mine_crc == got_crc));"),
+    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && mine >= 0;"),
+    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && mine > 0 && mine == got && mine_crc == got_crc;"),
+    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got && ", "(mine == got && "),
+    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got && ", "(mine > 0 && mine <= got && "),
+    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return !mine || (mine > 0 && mine == got && mine_crc == got_crc);"),
+    (BUPRAW, "bupraw: another file of that length is written", " && mine_crc == got_crc));", "));"),
     (BUPRAW, "bupraw: an unformatted device has no such save", "            return -1;\n    for (uint32_t b = 2;",
      "            return 0;\n    for (uint32_t b = 2;"),
     (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
@@ -49,13 +51,50 @@ MUTATIONS = [
     (SBC, "saves: the helper's none is a failure", "if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;", ""),
     (SAVES, "saves: a save that failed is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got > 0 && !n) return SAVES_FAILED;"),
     (SAVES, "saves: another disc's save is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got == SB_SAVE_FAILED) return SAVES_FAILED;"),
-    (SAVES, "saves: the host's file is read after the shared save came", "    int mine = bupraw_find(rd, name, save, max);\n    int got = sbc_save_get(save, max, &ours);\n",
-     "    int got = sbc_save_get(save, max, &ours);\n    int mine = bupraw_find(rd, name, save, max);\n"),
+    (SAVES, "saves: the host's file is read after the shared save came", "    if (mine > 0) mine_crc = sbc_disc_id(save, (uint32_t)mine);\n", "    if (mine > 0) mine_crc = 1;\n"),
+    (SAVES, "saves: the host's own file is taken unseen", "h.own && h.total == mine && h.crc == mine_crc", "h.own && h.total == mine"),
+    (SAVES, "saves: a guest's own file is taken as the host's", "h.own && h.total == mine && h.crc == mine_crc", "h.total == mine"),
+    (SAVES, "saves: the host reads its own save back", "    if (mine > 0) {", "    if (0) {"),
+    (SAVES, "saves: a head, then none, is no save", "return mine > 0 ? SB_SAVE_FAILED : got;", "return got;"),
+    (SAVES, "saves: the CRC is not looked at", "    if (got && *crc != h.crc) return SB_SAVE_FAILED;\n", ""),
+    (SAVES, "saves: a save that unpacks short is taken", "    if (got != h.total) return SB_SAVE_FAILED;", "    if (got < 0) return SB_SAVE_FAILED;"),
+    (SAVES, "saves: a packed save the helper refuses is not sent plain", "pack && i < SEND_TRIES - 1 ?", "pack ?"),
+    (SAVES, "saves: sent again though it is there", "    if (have) return have > 0;", "    if (have < 0) return false;"),
+    (SAVES, "saves: a helper without them gets the new messages", "(sbc_helper_caps & SB_CAP_SAVE_PACKED) != 0", "true"),
+    (SBC, "saves: pieces of two saves are one", "        if (off && memcmp(head, r, sizeof(head))) return SB_SAVE_FAILED;", "        if (0) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed piece from another place", "(r[9] << 8 | r[10]) != off) return SB_SAVE_FAILED;", "0) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed piece past the end", "        if (n > h->packed - off || (h->packed && !n)) return SB_SAVE_FAILED;", "        if (h->packed && !n) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed save over the disc's size", "h->total > max || h->packed > h->total", "h->packed > h->total"),
+    (SBC, "saves: a packed save longer than plain", "h->total > max || h->packed > h->total", "h->total > max"),
+    (SAVEPACK, "saves: unpack: plain bytes past the buffer", "if (c > n - i || c > max - at) return -1;", "if (c > n - i) return -1;"),
+    (SAVEPACK, "saves: unpack: plain bytes past the input", "if (c > n - i || c > max - at) return -1;", "if (c > max - at) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy past the buffer", "if (n - i < 2 || c > max - at) return -1;", "if (n - i < 2) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy cut off", "if (n - i < 2 || c > max - at) return -1;", "if (c > max - at) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy from before the start", "if (!back || back > at) return -1;", "if (!back) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy from itself", "if (!back || back > at) return -1;", "if (back > at) return -1;"),
+    (SAVEPACK, "saves: pack: plain bytes past the buffer", "            if (o + 1 + plain > max) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: a copy past the buffer", "            if (o + 3 > max) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: a save over the longest", "    if (n > SAVEPACK_MAX) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: the last save's places are used", "    memset(w->head, 0, sizeof(w->head));\n", ""),
+    (PY, "saves: helper unpack: any length", "    return bytes(out) if len(out) == total else None", "    return bytes(out)"),
+    (PY, "saves: helper unpack: a copy from before the start", "            if not 0 < back <= len(out):", "            if not 0 < back:"),
+    (PY, "saves: helper unpack: a copy cut off", "            if at + 2 > n:\n                return None\n", ""),
+    (PY, "saves: helper unpack: plain bytes cut off", "            if at + c + 1 > n:\n                return None\n", ""),
+    (PY, "saves: helper: a save that is not what it said", "            if save is None or save_crc(save) != crc:", "            if save is None:"),
+    (PY, "saves: helper: an older save passes for the current one", "(len(save) != total or save_crc(save) != crc)", "len(save) != total"),
+    (PY, "saves: helper: a skipped upload holds the start", "        self._save_here(\"SAVE_HAVE\", save, packed)\n", ""),
+    (PY, "saves: helper: SAVE_ZQ of another session answered", "            log.info(\"SAVE_ZQ: refused,", "            pass\n        if False:\n            log.info(\"SAVE_ZQ: refused,"),
+    (PY, "saves: helper: SAVE_ZQ not counted by the start's window", "        off, size = struct.unpack(\">HB\", body[:3])\n        L = self.links\n        L.save_t = L.clock()\n",
+     "        off, size = struct.unpack(\">HB\", body[:3])\n        L = self.links\n"),
+    (PY, "saves: helper: SAVE_ZPUT not counted by it", "        buf[off:off + len(piece)] = piece\n        L.save_t = L.clock()\n", "        buf[off:off + len(piece)] = piece\n"),
+    (PY, "saves: helper: told to a client that does not know them", "            caps_out |= caps & CAP_SAVE_PACKED if self.links else 0\n", "            caps_out |= CAP_SAVE_PACKED\n"),
+    (PY, "saves: helper: every game's save kept", "SAVES_KEPT = 4 ", "SAVES_KEPT = 99 "),
     (SAVES, "saves: a save is sent once", "#define SEND_TRIES 3", "#define SEND_TRIES 1"),
     (PY, "saves: a helper still waiting says there is none", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return call.get(\"ls_offered\", ls.sid) == ls.sid"),
     (PY, "saves: the next session takes the last one's GO", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return not ls.save_wait"),
     (PY, "saves: GO before the save is here", "                if not self._ls_offered(call) or not self.links.ls.go(game):", "                if not self.links.ls.go(game):"),
-    (PY, "saves: SAVE? of another session answered", "        if live and not self._ls_offered(call):", "        if False:"),
+    (PY, "saves: SAVE? of another session answered", "        if live and not self._ls_offered(call):\n            log.info(\"SAVE?:",
+     "        if False:\n            log.info(\"SAVE?:"),
     (PY, "saves: a save too long is none", "                    self.save_buf, self.save_crc = bytearray(), None ", "                    pass "),
     (PY, "switch: no stop frame", "            self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n",
      "            pass\n"),
@@ -2183,6 +2222,7 @@ LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[LAUNCH] = "LAUNCH_UNDER_TEST"
 LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
 LAB_ENV[SAVES] = "SAVES_UNDER_TEST"
+LAB_ENV[SAVEPACK] = "SAVEPACK_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"

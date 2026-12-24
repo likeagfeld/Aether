@@ -17,7 +17,7 @@ static inline int sb_lite_return(uint32_t igr_why, uint32_t helper_caps)
  * discs) only with a guard */
 static inline uint32_t sb_hello_caps(int no_guard, int sat_loads, int has_save)
 {
-    uint32_t c = SB_CAPS | SB_CAP_ROOMS | SB_CAP_PINGS | (has_save ? SB_CAP_SAVE : 0);
+    uint32_t c = SB_CAPS | SB_CAP_ROOMS | SB_CAP_PINGS | (has_save ? SB_CAP_SAVE | SB_CAP_SAVE_PACKED : 0);
     return no_guard ? c : c | SB_CAP_MENU_RETURN | (sat_loads ? SB_CAP_LOADS_DISCS : 0);
 }
 

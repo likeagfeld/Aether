@@ -40,7 +40,7 @@ FRONT_PANEL = $(F)/panel.o
 FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
-       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/saves.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
+       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/saves.o $(BUILDDIR)/savepack.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
        $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
 
@@ -63,7 +63,7 @@ $(BUILDDIR):
 
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h savepack.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
@@ -73,7 +73,7 @@ $(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
 AETHER_HDRS = verline.h aether/screen.h aether/lists.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h saves.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/aether/main.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h saves.h savepack.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)

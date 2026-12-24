@@ -22,6 +22,7 @@ int main(void)
     CHECK(!(sb_hello_caps(1, 1, 0) & SB_CAP_LOADS_DISCS) && (sb_hello_caps(0, 1, 0) & SB_CAP_LOADS_DISCS) &&
           !(sb_hello_caps(0, 0, 0) & SB_CAP_LOADS_DISCS));
     CHECK((sb_hello_caps(1, 0, 1) & SB_CAP_SAVE) && (sb_hello_caps(0, 0, 1) & SB_CAP_SAVE) && !(sb_hello_caps(0, 0, 0) & SB_CAP_SAVE));
+    CHECK((sb_hello_caps(1, 0, 1) & SB_CAP_SAVE_PACKED) && !(sb_hello_caps(0, 1, 0) & SB_CAP_SAVE_PACKED));
     printf("test_look: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

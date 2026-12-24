@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """A session's shared save from one console's backup RAM to every console: saves.c and sbc.c built for the host
 (csaves_main.c) against real Helpers in a room, over a line that loses, repeats, delays and damages answers. What must
-hold: every console starts with the host's save, or does not start.
+hold: every console starts with the host's save, or does not start. Both exchanges, the plain one of the discs already made
+and the packed one, in every mix of old and new; and the packed form itself (savepack.c) against sbhelper.py's twin.
   /usr/bin/python3 -m unittest -v test_saves      (from helper/tests; needs a host cc)"""
 
 import os
+import random
 import select
 import shutil
 import struct
@@ -21,8 +23,9 @@ SB = test_lobby.SB
 sb = test_lobby.sb
 NAME, MAX = "BOMBERSO_01", 36 + 0x3000
 CAPS = StartWindow.CAPS | sb.CAP_DEBUG
-UNDER_TEST = {"saves.c": "SAVES_UNDER_TEST", "sbc.c": "SBC_UNDER_TEST", "bupraw.c": "BUPRAW_UNDER_TEST"}
-SOURCES = ["saves.c", "sbc.c", "sbframe.c", "bupraw.c"]
+PACKED = CAPS | sb.CAP_SAVE_PACKED
+UNDER_TEST = {"saves.c": "SAVES_UNDER_TEST", "savepack.c": "SAVEPACK_UNDER_TEST", "sbc.c": "SBC_UNDER_TEST", "bupraw.c": "BUPRAW_UNDER_TEST"}
+SOURCES = ["saves.c", "savepack.c", "sbc.c", "sbframe.c", "bupraw.c"]
 
 
 def build(cls, out="csaves", main="csaves_main.c", sources=SOURCES):
@@ -100,17 +103,30 @@ def damaged(reply):
 def none(reply):
     """The answer that says the session has no save."""
     t, seq, _ = sb.Decoder().feed(reply)[0]
-    return sb.encode(t, seq, bytes(5))
+    return sb.encode(t, seq, bytes(sb.SAVE_Z_HEAD if t == sb.T_SAVE_Z else 5))
 
 
 def refused(reply):
     return sb.encode(sb.T_ERROR, sb.Decoder().feed(reply)[0][1], bytes([sb.E_BUSY, 0]))
 
 
+class OldHelper(sb.Helper):
+    """A helper before SAVE_HAVE: it does not know the capability, nor ever hears the new messages."""
+
+    def handle(self, call, ftype, seq, body):
+        assert ftype not in (sb.T_SAVE_HAVE, sb.T_SAVE_ZPUT, sb.T_SAVE_ZQ), "%02X to an older helper" % ftype
+        if ftype == sb.T_HELLO:
+            caps = struct.unpack(">I", body[1:5])[0] & ~sb.CAP_SAVE_PACKED
+            body = body[:1] + struct.pack(">I", caps) + body[5:]
+        return super().handle(call, ftype, seq, body)
+
+
 class Base(Rooms):
     HOST = bytes((i * 7 + 3) & 0xFF for i in range(290))
     GUEST = b"another player's file " * 12
-    CAPS = CAPS
+    CAPS = CAPS                                         # what a disc says ...
+    ODD = {}                                            # ... but for these names' ...
+    OLD = ()                                            # ... and the names whose helper is an older one
     bm_room, ask, go, opened = StartWindow.bm_room, StartWindow.ask, StartWindow.go, StartWindow.opened
 
     @classmethod
@@ -128,13 +144,19 @@ class Base(Rooms):
         pf = os.path.join(self.dir, l.name + ".txt")
         with open(pf, "w") as f:
             f.write(l.name + "\n")
-        h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
+        h = (OldHelper if l.name in self.OLD else sb.Helper)(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
         h.call, h.seq = h.new_call(), 0
         c = Console(self.exe, h, self.dir)
         self.addCleanup(c.close)
         c.ram(data)
-        self.assertEqual(c("hello %X %X SATURN BOMBERMAN" % (self.CAPS if caps is None else caps, BM))[:2], "ok")
+        self.assertEqual(c("hello %X %X SATURN BOMBERMAN" % (self.caps_of(l) if caps is None else caps, BM))[:2], "ok")
         return c
+
+    def caps_of(self, l):
+        return self.ODD.get(l.name, self.CAPS)
+
+    def packed(self, l):
+        return bool(self.caps_of(l) & sb.CAP_SAVE_PACKED) and l.name not in self.OLD
 
     def send(self, c, ok=1):
         self.assertEqual(c("send %s %d" % (NAME, MAX)).split()[0], str(ok))
@@ -245,9 +267,16 @@ class Exchange(Base):
         ca.arm(lambda i, t, bd, r: [None] if i < 6 else [r])        # six lost: two whole tries
         self.send(ca)
         self.assertEqual(a.my_save, self.file(self.HOST))
-        self.assertEqual(ca("hello %X %X SATURN BOMBERMAN" % (self.CAPS, BM))[:2], "ok")
+        self.assertEqual(ca("hello %X %X SATURN BOMBERMAN" % (self.caps_of(a), BM))[:2], "ok")
         ca.arm(lambda i, t, bd, r: [None])
         self.send(ca, ok=0)
+
+    def test_a_file_of_the_same_length_changed_since_is_neither_taken_nor_written(self):
+        """The host's file is not the one that went up; a guest's is as long as the host's."""
+        ls, cs = self.room("A", "B", saves=[self.HOST, self.HOST[::-1]])
+        cs[0].ram(self.HOST[:-1] + b"!")
+        self.start(*cs)
+        self.assertEqual([c.take() for c in cs], [(326, 0, self.file(self.HOST))] * 2)
 
     def test_a_save_that_is_not_this_discs_is_no_start(self):
         ls, cs = self.room("A", "B")
@@ -257,6 +286,307 @@ class Exchange(Base):
                 l.ls.shared, l.ls.packed = bad, None
             self.start(*cs)
             self.assertEqual([c.take() for c in cs], [(-1, 0, b"")] * 2, bad[:12])
+
+
+class ExchangePacked(Exchange):
+    """The same, packed."""
+    CAPS = PACKED
+
+    def test_the_host_reads_only_the_head_and_a_guest_the_packed_save(self):
+        ls, cs = self.room("A", "B", saves=[bytes(3000), None])
+        self.start(*cs)
+        for c in cs:
+            c.sent.clear()
+            self.assertEqual(c.take(), (3036, int(c is cs[0]), self.file(bytes(3000))))
+        self.assertEqual(cs[0].sent, [(sb.T_SAVE_ZQ, b"\0\0\0")])
+        self.assertEqual([t for t, _ in cs[1].sent], [sb.T_SAVE_ZQ])             # one piece: 3,036 bytes in under 115
+
+    def test_a_save_the_helper_has_is_not_sent_again_and_a_changed_one_is(self):
+        a, b = self.bm_room("A", "B")
+        c = self.console(a, self.HOST)
+
+        def went(data, game=BM):
+            c.ram(data)
+            c("hello %X %X SATURN BOMBERMAN" % (self.CAPS, game))
+            self.assertTrue(a.save_due)
+            c.sent.clear()
+            self.send(c)
+            self.assertEqual((a.my_save, a.save_due), (b"" if data is None else self.file(data), False))
+            return [t for t, _ in c.sent]
+        first = went(self.HOST)
+        self.assertEqual((first[0], set(first[1:])), (sb.T_SAVE_HAVE, {sb.T_SAVE_ZPUT}))
+        self.assertEqual(went(self.HOST), [sb.T_SAVE_HAVE])
+        self.assertEqual(went(None), [sb.T_SAVE_HAVE])
+        self.assertIn(sb.T_SAVE_ZPUT, went(self.HOST[:-1] + b"!"))      # as long, not the same
+        self.assertEqual(went(self.HOST[:-1] + b"!"), [sb.T_SAVE_HAVE])
+        self.assertIn(sb.T_SAVE_ZPUT, went(self.HOST))                  # the older one is no longer kept
+        for game in (1, 2, 3):
+            self.assertIn(sb.T_SAVE_ZPUT, went(self.HOST, game))        # another game's is asked for
+        self.assertEqual(went(self.HOST), [sb.T_SAVE_HAVE])
+        for game in range(1, 5):
+            went(self.GUEST, game)
+        self.assertEqual(len(c.h.saves), 4)
+        self.assertIn(sb.T_SAVE_ZPUT, went(self.HOST))
+
+    def test_a_save_that_does_not_pack_goes_plain(self):
+        noise = random.Random(5).randbytes(700) if hasattr(random.Random, "randbytes") else os.urandom(700)
+        ls, cs = self.room("A", "B", saves=[noise, None])
+        self.assertEqual(ls[0].ls.packed, ls[0].ls.shared)
+        self.start(*cs)
+        self.assertEqual([c.take() for c in cs], [(736, own, self.file(noise)) for own in (1, 0)])
+
+    def answer(self, c, change):
+        """The guest's take with every SAVE_Z's body rewritten, its frame whole."""
+        def fault(i, t, b, r):
+            _, seq, body = sb.Decoder().feed(r)[0]
+            return [sb.encode(sb.T_SAVE_Z, seq, change(body))]
+        c.arm(fault)
+        got = c.take()
+        c.arm(None)
+        return got
+
+    def test_a_packed_save_damaged_in_a_good_frame_is_no_start(self):
+        ls, cs = self.room("A", "B", saves=[self.HOST, None])
+        self.start(cs[1])
+        g = cs[1]
+        self.assertEqual(self.answer(g, lambda b: b)[0], 326)
+        size = len(ls[1].ls.packed)
+        for at in list(range(0, size, 7)) + [size - 1]:                 # one bit of the packed bytes
+            def flip(b):
+                off, n = struct.unpack(">H", b[9:11])[0], len(b) - 11
+                if off <= at < off + n:
+                    b = b[:11 + at - off] + bytes([b[11 + at - off] ^ 1]) + b[12 + at - off:]
+                return b
+            self.assertEqual(self.answer(g, flip), (-1, 0, b""), at)
+        for at in range(1, 11):                                         # one of each byte of the head past `has`
+            self.assertEqual(self.answer(g, lambda b: b[:at] + bytes([b[at] ^ 1]) + b[at + 1:]), (-1, 0, b""), at)
+        self.assertEqual(self.answer(g, lambda b: b[:-1]), (-1, 0, b""))
+        self.assertEqual(self.answer(g, lambda b: b + b"x" if len(b) < 126 else b), (-1, 0, b""))
+        self.assertEqual(self.answer(g, lambda b: b[:11]), (-1, 0, b""))
+        self.assertEqual(self.answer(g, lambda b: b[:10]), (-1, 0, b""))
+        self.assertEqual(self.answer(g, lambda b: bytes(11) if b[9:11] != b"\0\0" else b), (-1, 0, b""))   # none, half way
+
+    def serve(self, c, total, crc, packed, size=None, more=b""):
+        """The guest's take from a helper that serves these packed bytes under this head; more: past the last one."""
+        def change(b):
+            off = struct.unpack(">H", b[9:11])[0]
+            return struct.pack(">BHIHH", 1, total, crc, len(packed) if size is None else size, off) + (packed[off:off + 115] + (more if off + 115 >= len(packed) else b""))[:115]
+        return self.answer(c, change)
+
+    def test_no_head_a_helper_can_send_writes_past_the_save(self):
+        ls, cs = self.room("A", "B", saves=[self.HOST, None])
+        self.start(cs[1])
+        g, good = cs[1], ls[0].ls.shared
+        crc = sb.save_crc(good)
+        self.assertEqual(self.serve(g, 326, crc, good), (326, 0, good))                 # plain
+        cap, big = "take %s %%d" % NAME, bytes(range(256)) * 48
+
+        def under(total, crc, packed, size=None, room=326, more=b""):                              # a disc whose save is 326 bytes
+            took, g.take = g.take, lambda: g(cap % room).split()[:3]
+            try:
+                return self.serve(g, total, crc, packed, size, more)
+            finally:
+                g.take = took
+        self.assertEqual(under(326, crc, good), ["326", "0", "0"])
+        self.assertEqual(under(326, crc, good, room=325), ["-1", "0", "0"])
+        self.assertEqual(under(326, crc, good, more=b"past the end"), ["-1", "0", "0"])
+        for total, packed in ((len(big), big), (327, big[:327]), (326, big), (326, big[:327]), (20, big[:400]),
+                              (326, b"\0A" + b"\xFF\0\1" * 90), (326, b"\xFF\0\1"), (326, b"\x7F" * 129 * 3),
+                              (65535, big), (326, b"")):
+            for c in (crc, sb.save_crc(packed)):
+                self.assertEqual(under(total, c, packed), ["-1", "0", "0"], (total, len(packed)))
+        short = sb.save_pack(good)
+        self.assertEqual(self.serve(g, 400, crc, short)[0], -1)                         # it stands for fewer than it says
+
+    def test_pieces_of_two_saves_are_never_one(self):
+        """The head changes between pieces, whichever of them is the right one."""
+        ls, cs = self.room("A", "B", saves=[self.HOST, None])
+        self.start(cs[1])
+        other = bytes(ls[1].ls.shared[:-1]) + b"!"
+        for first in (True, False):
+            self.assertEqual(self.answer(cs[1], lambda b: b if (b[9:11] == b"\0\0") == first else
+                                         b[:3] + struct.pack(">I", sb.save_crc(other)) + b[7:]), (-1, 0, b""))
+
+    def test_the_helper_refuses_a_save_that_is_not_what_it_said(self):
+        a, b = self.bm_room("A", "B")
+        c = self.console(a, None)
+        save = self.file(self.HOST)
+        packed, crc = sb.save_pack(save), sb.save_crc(save)
+        self.assertLess(len(packed), len(save))
+
+        def put(total, crc, packed, size=None):
+            out = None
+            for off in range(0, len(packed), 116):
+                out = self.ask(c.h, sb.T_SAVE_ZPUT, struct.pack(">HIHH", total, crc, len(packed) if size is None else size,
+                                                                off) + packed[off:off + 116])
+            return out[0]
+        for bad in ((len(save), crc ^ 1, packed), (len(save) + 1, crc, packed), (len(save), crc, packed[:-1]),
+                    (len(save), crc, b"\x80\0\1" + packed[3:]), (sb.SAVE_MAX + 1, crc, packed),
+                    (len(save), crc, packed + bytes(300)), (0, crc, packed), (len(save), crc, packed, 0)):
+            self.assertEqual(put(*bad), sb.T_ERROR, bad[:2])
+            self.assertTrue(a.save_due and a.my_save is None)
+        self.assertEqual(self.ask(c.h, sb.T_SAVE_ZPUT, struct.pack(">HIHH", len(save), crc, len(packed), 200) + b"x")[0],
+                         sb.T_ERROR)                                    # a piece past one that never came
+        for body in (b"", bytes(5), struct.pack(">HI", sb.SAVE_MAX + 1, crc)):
+            self.assertEqual(self.ask(c.h, sb.T_SAVE_HAVE, body)[0], sb.T_ERROR)
+        self.assertEqual(self.ask(c.h, sb.T_SAVE_ZQ, b"\0\0")[0], sb.T_ERROR)
+        self.assertEqual(put(len(save), crc, packed), sb.T_OK)
+        self.assertEqual((a.my_save, a.save_due), (save, False))
+
+    def test_a_packed_save_the_helper_does_not_take_goes_plain(self):
+        a, b = self.bm_room("A", "B")
+        a.rooms.start()
+        ca, cb = self.console(a, self.HOST), self.console(b, None)
+        self.send(cb)
+        real = ca.h._save_zput
+        ca.h._save_zput = lambda call, seq, body: ca.h._error(seq, sb.E_BAD_BODY)
+        self.send(ca)
+        ca.h._save_zput = real
+        self.assertEqual(a.my_save, self.file(self.HOST))
+        self.assertEqual(ca.sent[-1][0], sb.T_SAVE_PUT)
+
+    def test_an_older_disc_is_told_nothing_new(self):
+        a, b = self.bm_room("A", "B")
+        c = self.console(a, None, caps=CAPS)
+        self.assertFalse(int(c("hello %X %X X" % (CAPS, BM)).split()[1], 16) & sb.CAP_SAVE_PACKED)
+        self.assertTrue(int(c("hello %X %X X" % (PACKED, BM)).split()[1], 16) & sb.CAP_SAVE_PACKED)
+        self.assertEqual((sb.CAP_SAVE_PACKED, c.sent[-1][1][1], c.h.saturn_caps), (1 << 24, 1, PACKED))
+
+    def test_the_start_waits_from_the_last_packed_piece(self):
+        """The window of test_rooms.StartWindow, by the new messages: up, then down."""
+        (a, b), cs = self.room("A", "B", saves=[self.HOST, None])
+        self.start(*cs)
+        self.advance(sb.LS_PENDING_S - 3, dt=0.5)
+        self.ask(cs[0].h, sb.T_SAVE_ZQ, b"\0\0\0")
+        self.ask(cs[1].h, sb.T_SAVE_ZPUT, struct.pack(">HIHH", 900, 1, 300, 0) + b"x")
+        self.advance(sb.LS_PENDING_S - 3, dt=0.5)
+        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.advance(5, dt=0.5)
+        self.assertIsNone(a.ls.sid)
+
+
+class ExchangeOlderHelper(Exchange):
+    """New discs on helpers before SAVE_HAVE: the plain exchange."""
+    CAPS, OLD = PACKED, ("A", "B", "C", "D")
+
+
+class ExchangeMixed(Exchange):
+    """A new disc and helper host; an older disc, a new disc on an older helper and another new one with them."""
+    CAPS, ODD, OLD = PACKED, {"B": CAPS}, ("C",)
+
+
+class ExchangeOlderHost(Exchange):
+    CAPS, ODD = PACKED, {"A": CAPS}
+
+
+class Codec(unittest.TestCase):
+    """savepack.c and sbhelper.py's save_pack / save_unpack: each reads what the other wrote."""
+
+    @classmethod
+    def setUpClass(cls):
+        build(cls, "csavepack", "csavepack_main.c", ["savepack.c"])
+        cls.p = subprocess.Popen([cls.exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.p.stdin.close()
+        cls.p.wait()
+        cls.p.stdout.close()
+        shutil.rmtree(cls.bin)
+
+    def c(self, what, data, room):
+        self.p.stdin.write(("%s %d %s\n" % (what, room, data.hex())).encode())
+        self.p.stdin.flush()
+        r = self.p.stdout.readline().decode().split()
+        self.assertNotEqual(r[0], "READ", "bytes past the input were read, or the last save's places used")
+        self.assertEqual(r[1], "0", "written past the buffer")
+        return bytes.fromhex(r[2]) if len(r) > 2 else b"" if r[0] == "0" else None
+
+    def saves(self):
+        rnd = random.Random(11)
+        some = lambda n, top=255: bytes(rnd.randint(0, top) for _ in range(n))      # noqa: E731
+        for n in (1, 2, 3, 4, 5, 35, 36, 37, 127, 128, 129, 131, 132, 133, 256, 257, 4000, sb.SAVE_MAX - 1, sb.SAVE_MAX):
+            yield bytes(n)
+            yield some(n)
+            yield some(n, 1)
+            yield (b"abcdefg" * n)[:n]
+            yield (some(97) * (n // 97 + 1))[:n]
+        for _ in range(40):                     # as a save is: tables, runs and noise side by side
+            out = bytearray()
+            while len(out) < 3000:
+                k = rnd.randint(1, 300)
+                out += rnd.choice((bytes(k), some(k), some(k, 3), struct.pack(">HH", 7, 500) * (k // 4), b"\xFF" * k))
+            yield bytes(out[:rnd.randint(1, len(out))])
+        packed = sb.save_pack((some(40) + bytes(400)) * 5)
+        yield packed                            # already packed
+
+    def test_each_reads_what_the_other_packed(self):
+        for save in self.saves():
+            n = len(save)
+            mine, its = sb.save_pack(save), self.c("pack", save, n - 1)
+            self.assertLessEqual(len(mine), n)
+            if mine != save:
+                self.assertEqual(self.c("unpack", mine, n), save, n)
+            if its:
+                self.assertLess(len(its), n)
+                self.assertEqual(sb.save_unpack(its, n), save, n)
+                self.assertEqual(self.c("unpack", its, n), save, n)
+                self.assertIsNone(self.c("unpack", its, n - 1))
+                self.assertIsNone(sb.save_unpack(its, n - 1))
+                self.assertIsNone(sb.save_unpack(its, n + 1))
+                self.assertEqual(self.c("pack", save, len(its)), its)       # just enough room, and one byte less
+                self.assertEqual(self.c("pack", save, len(its) - 1), b"")
+
+    def test_the_format_by_hand(self):
+        for packed, save in ((b"\x05ABCDEF\x82\0\3", b"ABCDEFDEFDEF"), (b"\0\0\xFF\0\1", bytes(132)), (b"\2abc", b"abc"),
+                             (b"", b"")):
+            self.assertEqual(self.c("unpack", packed, 200), save)
+            self.assertEqual(sb.save_unpack(packed, len(save)), save)
+        self.assertEqual(self.c("pack", bytes(132), 131), b"\0\0\xFF\0\1")
+        self.assertEqual(sb.save_pack(bytes(132)), b"\0\0\xFF\0\1")
+        self.assertEqual(sb.save_pack(b""), b"")
+        self.assertEqual(self.c("pack", b"", 0), b"")
+
+    def test_one_over_the_longest_is_not_packed(self):
+        self.assertEqual(self.c("pack", bytes(sb.SAVE_MAX + 1), sb.SAVE_MAX), b"")
+
+    def broken(self):
+        rnd = random.Random(12)
+        for x in (b"\x05ABCDE", b"\0", b"\x80", b"\0A\x80\0", b"\0A\x80\0\2", b"\0A\x80\0\0", b"\x80\0\1",
+                  (b"\x7F" + bytes(128)) * 2 + b"\x80\0", b"\0A\xFF\xFF\xFF", b"\x7F" + bytes(127)):
+            yield x
+        good = [sb.save_pack(s) for s in list(self.saves())[:40]]
+        for g in good:
+            if len(g) < 600:
+                for cut in range(0, len(g), 5):
+                    yield g[:cut]
+                for _ in range(20):
+                    x = bytearray(g)
+                    for _ in range(rnd.randint(1, 4)):
+                        x[rnd.randrange(len(x))] = rnd.choice((0, 0x7F, 0x80, 0xFF, rnd.randint(0, 255)))
+                    yield bytes(x)
+        for _ in range(500):
+            yield bytes(rnd.randint(0, 255) for _ in range(rnd.randint(1, 200)))
+
+    def test_broken_bytes_are_refused_alike_and_never_leave_the_buffer(self):
+        refused = taken = 0
+        for x in self.broken():
+            for room in (0, 1, 130, 326, 5000):
+                out = self.c("unpack", x, room)
+                if out is None:
+                    refused += 1
+                    self.assertIsNone(sb.save_unpack(x, room))
+                else:
+                    taken += 1
+                    self.assertEqual(sb.save_unpack(x, len(out)), out)
+        self.assertGreater(refused, 1000)
+        self.assertGreater(taken, 300)
+
+    def test_a_refused_step_in_front_of_the_buffers_end(self):
+        """The last byte that fits, and the first that does not, for both kinds of step."""
+        for x, n in ((b"\x03ABCD", 4), (b"\x03ABCD\x84\0\4", 12)):
+            self.assertEqual(len(self.c("unpack", x, n)), n)
+            self.assertIsNone(self.c("unpack", x, n - 1))
 
 
 class Start(Base):
@@ -328,6 +658,10 @@ class Start(Base):
         self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
 
 
+class StartPacked(Start):
+    CAPS = PACKED
+
+
 class NoneIsNone(Base):
     """"No save" only when every console of the session is told so."""
 
@@ -345,7 +679,8 @@ class NoneIsNone(Base):
         self.until(lambda: b.ls.pending, 10, "B's session opens")
         self.assertTrue(b.ls.save_wait)
         self.assertEqual(cb("poll")[0], "1")                    # no START
-        self.assertEqual(self.ask(cb.h, sb.T_SAVE_Q, b"\0\0\x79"), (sb.T_ERROR, bytes([sb.E_BUSY, 0])))
+        for t in (sb.T_SAVE_Q, sb.T_SAVE_ZQ):
+            self.assertEqual(self.ask(cb.h, t, b"\0\0\x73"), (sb.T_ERROR, bytes([sb.E_BUSY, 0])))
         self.assertEqual(cb.take()[0], -1)
         self.assertEqual(self.go(cb.h), (sb.T_ERROR, bytes([sb.E_NO_MATCH, 0])))
         self.advance(sb.LS_PENDING_S + 1, dt=0.5)
@@ -377,7 +712,7 @@ class NoneIsNone(Base):
         self.start(cs[1])
         sid = a.ls.sid
         cs[0].ram(self.GUEST)
-        self.assertEqual(cs[0]("hello %X %X SATURN BOMBERMAN" % (self.CAPS, BM))[:2], "ok")
+        self.assertEqual(cs[0]("hello %X %X SATURN BOMBERMAN" % (self.caps_of(a), BM))[:2], "ok")
         self.send(cs[0])
         self.assertEqual(a.ls.sid, sid)
         self.start(cs[0])
@@ -397,6 +732,10 @@ class NoneIsNone(Base):
         p = next(p for p in b.peers.values() if p.hid == a.hid)
         b.ls._on_save(p, struct.pack(">IHH", b.ls.sid, 0, 0))   # nor does an empty piece make it whole
         self.assertTrue(b.ls.save_wait)
+
+
+class NoneIsNonePacked(NoneIsNone):
+    CAPS = PACKED
 
 
 if __name__ == "__main__":
