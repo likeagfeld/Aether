@@ -61,6 +61,8 @@ static uint8_t s_resort;                    /* its rows changed under the menu's
 #include "onglue.h"
 #include "onpick.h"
 #include "drive.h"
+#include "keep.h"
+#include "popup.h"
 #include "ongames.h"
 extern om_card g_card;
 #define IDX_PATH "/aether/ONLINE.IDX"
@@ -1025,9 +1027,14 @@ static uint8_t s_prefs;
 static void prefs_save(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    char t[24] = "at_start=0\npop_all=0\n";
+    char t[24] __attribute__((aligned(4))) = "at_start=0\npop_all=0\n";
     t[9] = (char)('0' + s_u.at_start);
     t[19] = (char)('0' + s_u.pop_all);
+    if (om_drive_now->can & OM_DRV_KEEPS) {
+        int rc = om_keep_put(OM_KEEP_ONLINE, t, 21);
+        if (rc) om_folders_status_soft(om_keep_error(rc));
+        return;
+    }
     om_sd_replace("/aether/ONLINE.INI", t, 21);
 }
 #ifndef OMSAT_FAKECARD
@@ -1043,6 +1050,7 @@ static void online_ret_mark(void)
 static void prefs_due(void)
 {
     uint32_t t = s_diag.tmo;
+    if (om_pop_active()) return;                           /* its arena is keep.h's work area */
     if (!s_prefs || !sd_free() || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0)) return;   /* (idx_rd's
                                                             * rule, and the gap: a change not taken is tried again) */
     s_iplayer = 1;                                         /* the player's change: not one of the OM_IDX_TRIES */
@@ -1056,11 +1064,12 @@ static void prefs_due(void)
 static void prefs_load(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    char t[32];
+    char t[32] __attribute__((aligned(4)));
     uint32_t n, t0 = s_diag.tmo;
     int r;
     if (idx_silent()) return;                              /* (idx_rd's rule) */
-    r = om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n);
+    r = om_drive_now->can & OM_DRV_KEEPS ? om_keep_get(OM_KEEP_ONLINE, t, sizeof t, &n)
+                                         : om_sd_read_all("/aether/ONLINE.INI", t, sizeof t, &n);
     idx_asked(t0);
     if (r || n < 20) return;
     s_u.at_start = t[9] == '1';

@@ -376,7 +376,8 @@ def _app_sources(fake: bool) -> list[Path]:
             and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
     srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p.name not in ONLINE_VIEWS],
-            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP],
+            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP
+              and p.name != "keep.c"],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
 
@@ -610,6 +611,18 @@ def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     return img, {off: (struct.pack(">I", LU_CRC_UNSET), struct.pack(">I", crc))}
 
 
+def _keep(out: Path, flags: list) -> Path:
+    """keep.c with its own copy of the save-memory library calls (bram.c, psmpc.c): only om_keep_* stays global, since the
+    overlays link bram.c themselves."""
+    kout = out / "keep"
+    _fresh(kout)
+    parts = _compile([APP / "keep.c", LAUNCHER / "bram.c", POP / "psmpc.c"], kout, flags + ["-Os"])
+    o = out / "keep.o"
+    run([PFX + "ld", "-r", "--unique", "-o", o, *parts])
+    run([PFX + "objcopy", *[f"--keep-global-symbol=_om_keep_{n}" for n in ("get", "put", "error")], o])
+    return o
+
+
 def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False, gamesdb: Path | None = None) -> Path:
     _clean_sgl_headers()
     _fold_sgl_libs()
@@ -631,6 +644,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     # the direct SMPC SSHOFF and its issue window, the menu's fallback when SGL refuses (launchj.c)
     # with -ffunction-sections, so --gc-sections drops smpcwait.c's pad-only functions
     objs += _compile([LAUNCHER / "sshoff.c", LAUNCHER / "smpcwait.c"], out, LCFLAGS + APP_GC_CFLAGS)
+    objs.append(_keep(out, flags))
     check_workarea_symbols(out / "runtime_workarea.o")
     check_uifont_size(out / "src_uifont_data.o")
     objs.append(embed_blob(out, APP / "assets" / "logo.bin", "om_logo"))       # Ruling M3-R12; tools/omsat/gen_logo.py

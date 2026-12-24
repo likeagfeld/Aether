@@ -41,7 +41,7 @@ static int none_games(om_card *c, const om_card_bufs *b, om_status_fn st, void *
     return OM_OK;
 }
 
-const om_drive om_drive_none = { "No drive", 0, none_find, 0, none_games, 0 };
+const om_drive om_drive_none = { "No drive", OM_DRV_KEEPS, none_find, 0, none_games, 0 };
 
 const om_drive *om_drive_now = &om_drive_sat;
 

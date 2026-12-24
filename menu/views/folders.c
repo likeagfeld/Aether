@@ -18,6 +18,7 @@
 #include "saverview.h"
 #include "info.h"
 #include "drive.h"
+#include "keep.h"
 #include "launch.h"
 #include "layout.h"
 #include "logo.h"
@@ -99,7 +100,7 @@ static int32_t s_sel_item = -1;
 static om_ut s_brand1, s_brand_on, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
 static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2], s_globe[2];   /* globe: the Online row */
 static uint32_t s_status_serial;
-#define HAS(what) ((om_drive_now->can & (what)) != 0)       /* OM_DRV_*: with no card nothing is kept, and nothing says so */
+#define HAS(what) ((om_drive_now->can & (what)) != 0)       /* OM_DRV_* */
 static uint8_t s_status_auto;
 static int16_t s_badge_x[OM_NHINTS], s_label_x[OM_NHINTS];
 static om_style Sty;
@@ -2095,14 +2096,14 @@ static OM_COLD void save_settings(void)
     char msg[OM_TOAST_MSG];
     ph_mark pm = ph_now();
     int rc;
-    if (!HAS(OM_DRV_WRITES)) return;
+    if (!HAS(OM_DRV_WRITES | OM_DRV_KEEPS)) return;
     sd_quiet();                                            /* also frees SET_IN/SET_OUT's stage slots (the art job) */
     rc = om_persist_save_settings(&s_ps, SET_IN, SET_OUT);
-    om_audio_save_state();                                 /* a safe moment for MUSICPOS.TXT too */
+    if (HAS(OM_DRV_WRITES)) om_audio_save_state();         /* a safe moment for MUSICPOS.TXT too */
     ph_add(PH_SAVE, pm);
     if (rc) {
         om_msg_rc(msg, sizeof msg, "SETTINGS.INI NOT SAVED: ", om_strerror(rc), rc);
-        om_folders_status(msg);
+        om_folders_status(HAS(OM_DRV_KEEPS) ? om_keep_error(rc) : msg);
     }
 }
 
@@ -2203,7 +2204,8 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     om_logo_rebind();
     om_boot_step_end(OM_BT_BG);
     if (s_ps.set_rc) {
-        om_msg_rc(msg, sizeof msg, "SETTINGS.INI: ", om_strerror(s_ps.set_rc), s_ps.set_rc);
+        om_msg_rc(msg, sizeof msg, HAS(OM_DRV_KEEPS) ? "SAVE MEMORY: SETTINGS NOT READ" : "SETTINGS.INI: ",
+                  HAS(OM_DRV_KEEPS) ? "" : om_strerror(s_ps.set_rc), s_ps.set_rc);
         om_folders_status(msg);
     } else if (ti < 0) {
         om_msg_rc(msg, sizeof msg, "THEME NOT FOUND: ", s_ps.set.theme, OM_E_FIELD);

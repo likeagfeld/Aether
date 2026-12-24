@@ -7,6 +7,7 @@
 #define OM_DRV_READS  1u        /* it has files (sd.h) */
 #define OM_DRV_WRITES 2u
 #define OM_DRV_STARTS 4u        /* it starts a game itself: start is set */
+#define OM_DRV_KEEPS  8u        /* no files, but the settings are kept in the save memory (keep.h) */
 
 typedef struct {
     const char *name;

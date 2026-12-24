@@ -22,7 +22,7 @@ EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd
 # 2026-12-02: a stale LIBRARY.IDX brought up to date by the console (libupd.h), scan_tree.json as a card
 EXTRA_test_libupd := $(EXTRA_test_card)
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
-EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c
+EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 2026-12-02: the loading screen's frame pacing (framepace.h) over the same start-up, frame gaps and total time
 EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that
@@ -46,7 +46,9 @@ CFLAGS_test_artonline := -Istub_art -I../ui -I../views -Wno-int-to-pointer-cast
 EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
 # hardware report on 3c64908: 200 launch-panel open/close cycles, the SD side (art job, IP.BIN read, read-ahead)
 EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c
-EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
+# no card: the settings in the save memory (app/keep.c)
+EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c fake_satiator.c
+EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c

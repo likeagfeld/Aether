@@ -5,6 +5,7 @@
 #include "browse.h"
 #include "card.h"
 #include "drive.h"
+#include "keep.h"
 #include "launch.h"
 #include "omlayout.h"
 #include "libsort.h"
@@ -178,6 +179,9 @@ int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max,
     free(d);
     return 0;
 }
+/* the save memory, never saved to: test_keep.c */
+int om_keep_get(const char *name, void *buf, uint32_t cap, uint32_t *len) { (void)name; (void)buf; (void)cap; *len = 0; return OM_SD_NOFILE; }
+int om_keep_put(const char *name, const void *data, uint32_t len) { (void)name; (void)data; (void)len; return -1; }
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 
 static void lists(void)                           /* folders.c load_lists' order */
@@ -238,7 +242,7 @@ int main(void)
     CHECK_INT(om_drive_find(), OM_DRV_NONE);
     CHECK(om_drive_now == &om_drive_none);
     CHECK_INT(g_ncmd, 2);
-    CHECK_INT(om_drive_now->can, 0);
+    CHECK_INT(om_drive_now->can, OM_DRV_KEEPS);
     CHECK_INT(om_sd_trip_probe(), 0);
     CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
     lists();
