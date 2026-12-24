@@ -887,6 +887,26 @@ class SlowPasses(Session):
         self.assertGreater(starts, 0)
 
 
+class SaidRate(unittest.TestCase):
+    def feed(self, said=30.0):
+        t = [1000.0]
+        f = sb.LsFeed(0, 2, 6, lambda: t[0], 2)
+        f.use_said, f.said = True, said
+        return f
+
+    def seconds(self, f, *fps):
+        for x in fps:
+            f.fps = x
+            f._rate_in()
+
+    def test_a_word_proved_wrong_stays_dropped_after_a_slow_second(self):
+        f = self.feed()
+        self.seconds(f, *[60.0] * sb.LS_SAID_OVER)
+        self.assertIsNone(f.cap)
+        self.seconds(f, 20.0)
+        self.assertIsNone(f.cap)
+
+
 class Heat(Session):
     """A heat nobody plays alone in, from the session's first run: the switch must cost it no delay."""
     word = 3 | sb.LS_TURN_HALF
@@ -918,10 +938,12 @@ class Heat(Session):
 
     def test_a_word_of_30_on_a_screen_that_steps_60_times_a_second_is_dropped_once(self):
         for lat in (0.055, 0.09):
-            (d0, runs0, _), (d1, runs1, _) = self.both(lat, 60, 60)
+            with self.assertLogs("sbhelper", "INFO") as log:
+                (d0, runs0, _), (d1, runs1, _) = self.both(lat, 60, 60)
             self.assertGreater(runs1[0], 0.985 * runs0[0], (lat, runs0, runs1))
             self.assertEqual(d1[-1][1], d0[-1][1], (lat, d0, d1))
-            self.assertLessEqual(len(d1), len(d0) + 1, (lat, d0, d1))   # its word is not taken up again
+            rates = [m.split(": ")[1] for m in log.output if "runs/s ->" in m]
+            self.assertEqual(rates, ["60 runs/s -> 30", "30 runs/s -> 60"], (lat, d1))  # its word is not taken up again
 
 
 class HeatAfterMenus(Heat):

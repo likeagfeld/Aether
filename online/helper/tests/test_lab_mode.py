@@ -5,6 +5,7 @@ console, an SD window that overruns, two helpers (B7, H1, S5's real seats), and 
 the plan, SB_LAB_CTL, the traces, the NTP readers and the bundle.
 python3 -m unittest -v test_lab_mode"""
 
+import gc
 import gzip
 import itertools
 import json
@@ -16,6 +17,7 @@ import struct
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -1882,14 +1884,22 @@ class Peers(LabCase):
         plan = lambda: [ls.Step("S0 IDENT", 0, lw.P_IDENT), seat]          # noqa: E731
         a, b = self.pair(plan(), traces=os.path.join(self.tmp, "traces"))
         longest, wall = {}, {}          # a pass's own CPU time (its work) and its wall time (work, waits, preemption)
+        gcs = [0.0, 0.0]                # Python's collector in this thread: its running one's start, all it took so far
+
+        def collector(phase, info, me=threading.get_ident()):
+            if threading.get_ident() == me:
+                now = time.thread_time()
+                gcs[0], gcs[1] = (now, gcs[1]) if phase == "start" else (now, gcs[1] + now - gcs[0])
+        gc.callbacks.append(collector)
+        self.addCleanup(gc.callbacks.remove, collector)
         for x in (a, b):
             def timed(f=x.srv.step, who=x.name):
                 def g(*k, **kw):
-                    t, c = time.perf_counter(), time.thread_time()
+                    t, c, g0 = time.perf_counter(), time.thread_time(), gcs[1]
                     try:
                         return f(*k, **kw)
                     finally:
-                        longest[who] = max(longest.get(who, 0.0), time.thread_time() - c)
+                        longest[who] = max(longest.get(who, 0.0), time.thread_time() - c - (gcs[1] - g0))
                         wall[who] = max(wall.get(who, 0.0), time.perf_counter() - t)
                 return g
             x.srv.step = timed()
@@ -1900,7 +1910,8 @@ class Peers(LabCase):
             st = x.lab.seats.st
             self.assertIsNotNone(st, x.name)
             self.assertGreater(st["next_run"], 200, x.name)
-        # the work a pass does stays a slice (WARM_SLICE_S); wall time only bounds a blocking read: a busy host's
+        # the work a pass does stays a slice (WARM_SLICE_S), without a collection that fell into it (some 350,000 objects are
+        # loaded here: one full one took 55 ms of a 62 ms pass); wall time only bounds a blocking read: a busy host's
         # scheduler can hold a pass for longer than 0.06 s
         self.assertLess(max(longest.values()), 0.06, (longest, wall))
         self.assertLess(max(wall.values()), 0.5, (longest, wall))

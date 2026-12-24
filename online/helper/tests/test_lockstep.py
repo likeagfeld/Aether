@@ -1392,6 +1392,73 @@ class AdaptDelay(unittest.TestCase):
         ls._adapt_delay()
         self.assertEqual(r.delay_now(), 5)
 
+    def raised(self):
+        """Raised to A's 14 at frame 100: (ls, clock, relay)."""
+        ls, clock = self.ls()
+        r = ls.relay
+        r.next = r.pnext = 100
+        ls.links_of = {0: dict(self.link(14, 1, 90), ask=0.180), 1: dict(self.link(9, 1, 90), ask=0.095)}
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 14)
+        r.repeat, r.shift, r.changed = 0, 8, 107
+        return ls, clock, r
+
+    def waits(self, ls, s, wait_run):
+        ls.links_of[s].update(waits=ls.links_of[s]["waits"] + 1, wait_run=wait_run)
+        ls._adapt_delay()
+        return ls.relay.delay_now()
+
+    def test_a_console_that_waits_at_a_raise_on_trial_gets_a_margin_more_each_time(self):
+        """A line that loses frames waits past its round trip and margin: at a start's first ask it waited 150 times a
+        minute (+60 ms, 2% loss, 60 runs a second)."""
+        ls, clock, r = self.raised()
+        clock.t += sb.LS_LOWER_S - 0.1
+        self.assertEqual(self.waits(ls, 1, 200), 14 + sb.LS_DELAY_MARGIN)
+        r.repeat, r.shift, r.changed = 0, 11, 210
+        clock.t += sb.LS_LOWER_S - 0.1                  # (that raise is on trial in its turn)
+        self.assertEqual(self.waits(ls, 0, 300), 14 + 2 * sb.LS_DELAY_MARGIN)
+        r.repeat, r.shift, r.changed = 0, 14, 310
+        clock.t += sb.LS_LOWER_S                        # it held: a later wait asks for its own need
+        self.assertEqual(self.waits(ls, 0, 700), 14 + 2 * sb.LS_DELAY_MARGIN)
+
+    def test_a_trial_never_passes_the_hooks_queue(self):
+        ls, clock, r = self.raised()
+        r.shift = sb.LS_QUEUE2 - 3 - r.delay
+        self.assertEqual(self.waits(ls, 1, 200), sb.LS_QUEUE2 - 2)
+
+    def test_a_wait_on_a_run_before_the_raise_is_no_trial_of_it(self):
+        ls, clock, r = self.raised()
+        self.assertEqual(self.waits(ls, 1, 106), 14)
+
+    def test_a_wait_before_the_step_rate_is_known_is_no_trial(self):
+        """The first second's asks are counts with no time: a start that held at 8 frames went to 11 on one wait."""
+        ls, clock, r = self.raised()
+        ls.links_of[1]["ask"] = None
+        self.assertEqual(self.waits(ls, 1, 200), 14)
+
+    def test_a_wait_for_another_consoles_pad_is_no_trial_of_this_ones(self):
+        ls, clock, r = self.raised()
+        r.pframes[200], r.leads[186] = 186, [0.0, 0.049]    # B's pad was in 49 ms before A's: about where a
+        # console with a faster clock sits (the delay less its loop), and no delay ends its waits
+        self.assertEqual(self.waits(ls, 1, 200), 14)
+        self.assertEqual(self.waits(ls, 0, 200), 14 + sb.LS_DELAY_MARGIN)
+
+    def test_a_new_step_rates_delay_is_on_trial(self):
+        """A start's raise counts at 60 runs a second until the rate is known; at 17 it became 5 runs and stayed there,
+        two waits a second."""
+        ls, clock = self.ls(16)
+        r = ls.relay
+        ls.feed = types.SimpleNamespace(fps=60.0, rate=60.0)
+        ls.links_of = {0: dict(self.link(5, 1, 50), ask=0.2), 1: dict(self.link(5, 1, 50), ask=0.2)}
+        ls._adapt_delay()
+        ls.feed.fps = ls.feed.rate = 17.0
+        r.next = r.pnext = 100
+        ls.src = None
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 5)              # 267 ms
+        r.lower, r.shift = 0, -11
+        self.assertEqual(self.waits(ls, 1, 120), 6)     # 50 ms is one run here
+
     def test_a_watchers_ask_never_moves_the_players_delay(self):
         ls, clock = self.ls(10)
         r = ls.relay
@@ -1611,6 +1678,59 @@ class DelayLoop(unittest.TestCase):
         self.end_wait(f, clock, 0.055)
         self.assertEqual(f.need, 4 + sb.LS_DELAY_MARGIN)
         self.assertIsNone(f.loop)
+
+    def test_a_raises_repeats_are_no_loop(self):
+        """A bundle repeated to add delay plays the pad the one before it played: timed again, a start's 171 ms wait for
+        the first raise read as the line's loop and took the delay from 8 to 21 (session BF9D02B9)."""
+        f, clock = self.seat()
+        self.run_to_wait(f, clock)
+        clock.t = f.pad_t[4] + 0.100
+        f.add(4, bytes([0, 0x10]), 4, 0.0)
+        f.out()
+        clock.t += 0.110
+        f.add(5, bytes([0, 0x10]), 4, 0.0)
+        f.add(6, bytes([0, 0x10]), 4, 0.0)
+        self.assertEqual([round(x, 6) for x in f.loops], [0.1])
+        f.add(7, bytes([0, 0x10]), 5, 0.0)              # run 1's own bundle is one
+        self.assertEqual(len(f.loops), 2)
+
+    def test_a_seats_rows_of_a_raise_are_no_loop(self):
+        """A datagram names the pad frame of its last row only, so a raise's first rows come stamped with older pads."""
+        ls = sb.Lockstep.__new__(sb.Lockstep)
+        ls.host, ls.host_hid, ls.sid, ls.seats, ls.width = False, "H", 7, 2, 1
+        ls.host_next, ls.host_pnext, ls.solo, ls.pump = 0, None, False, lambda: None
+        clock = Clock()
+        f = ls.feed = sb.LsFeed(1, 2, 4, clock)
+        p = type("P", (), {"hid": "H"})()
+
+        def bundle(first, n, pnext):
+            return struct.pack(">IIBB", 7, first, n, 2) + bytes(2 * n) + struct.pack(">I", pnext) + bytes(2 * n)
+        for r in range(10):                             # 10 runs, each pad's bundle back 50 ms on
+            f._pad_in(4 + r, clock.t)
+            clock.t += 0.050
+            ls._on_bundle(p, bundle(4 + r, 1, 5 + r))
+        ls._on_bundle(p, bundle(14, 8, 14))             # then 8 frames of delay added at once
+        self.assertEqual(f.pframe[14], 6)
+        self.assertEqual([round(x, 6) for x in f.loops], [0.05] * 10)
+
+    def rare_ask(self, fps, rtt):
+        """The ask of a hook that sends every LS_UPK runs, its first wait measured at this runs/s."""
+        clock = Clock()
+        f = sb.LsFeed(0, 2, 6, clock)
+        f.fps, f.v2 = fps, True
+        f.sent_at[10], f.waiting = clock.t, 10
+        clock.t += rtt
+        f._waited(clock.t)
+        return f.ask
+
+    def test_a_hook_about_to_send_every_run_asks_for_no_rare_pads(self):
+        """At 7 runs in the first second, 4 runs of lateness read as 0.6 s and took the delay to the queue's cap."""
+        self.assertAlmostEqual(self.rare_ask(7.0, 0.105), 0.105)
+
+    def test_a_rare_hooks_lateness_is_counted_at_a_step_rate(self):
+        late = sb.LS_UPK - 1
+        self.assertAlmostEqual(self.rare_ask(2.6, 0.350), 0.350 + late / sb.LS_RATE_FPS[0])
+        self.assertAlmostEqual(self.rare_ask(17.0, 0.350), 0.350 + late / 17.0)
 
     def play(self, f, clock, runs, legs, sched, delay=20):
         """Runs `runs` at 60 a second at `delay`: each run's pad in, and the bundle that plays it back legs(r) s later
@@ -1937,12 +2057,12 @@ class LoopSim:
         for b in frames:
             pf = r.pframes.get(b)
             for c in range(len(self.cons)):
-                h = now + self.cons[c]["net"]           # its helper sends it on to its Saturn then (LsFeed.add)
+                h = now + self.cons[c]["net"]           # its helper sends it on to its Saturn then
                 f = self.feeds[c]
-                f.sent_at[b] = h
-                lead, pad = r.lead_of(b, c), f.pad_t.get(pf) if pf is not None else None
-                if pad is not None and lead is not None:
-                    f.loops.append(max(0.0, h - pad - lead))
+                self.clock.t = h
+                f.add(b, r.bundles[b], pf, r.lead_of(b, c))
+                self.clock.t = now
+                f.sent_at[b], f.sent = h, b + 1
                 self.push(h + self.leg(c, b, False), "bundle", (c, b))
 
     def tick_at(self, c, t):

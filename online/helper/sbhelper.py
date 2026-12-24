@@ -1380,7 +1380,7 @@ class Links:
         tmp = self.state_file + ".tmp"
         try:
             with open(tmp, "w") as f:
-                json.dump(d, f)
+                f.write(json.dumps(d))          # json.dump's own code leaves a reference cycle a call
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, self.state_file)
@@ -3221,7 +3221,7 @@ class Links:
             if pt.late != pt.late_logged and now - pt.last_late > 2.0:
                 pt.late_logged = pt.late
                 log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
-        if now >= self.next_save:
+        if now >= self.next_save and not (self.ls and self.ls.active):      # its fsync would hold up a game
             self.next_save = now + SAVE_S
             if any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
@@ -4999,7 +4999,7 @@ class LsFeed:
                 self.ready_t.setdefault(frame, self.clock())
             if pframe is not None and lead is not None and frame not in self.pframe:
                 self.pframe[frame], self.lead[frame] = pframe, lead
-                pad = self.pad_t.get(pframe)
+                pad = self.pad_t.pop(pframe, None)      # once: a raise's repeats play a pad already back
                 if pad is not None and (self.load_t is None or pad > self.load_t):
                     self.loops.append(max(0.0, self.clock() - pad - lead))
         while self.have in self.bundles:
@@ -5154,7 +5154,9 @@ class LsFeed:
             ask = max(self.loop or 0.0, self.rtt)
             self.need = int(math.ceil(ask * max(self.fps, 1.0))) + ls_margin(self.fps) + (LS_UPK - 1) * rare
             # no rate yet: the count above is all it asks (a first wait spans the start)
-            self.ask = ask + (LS_UPK - 1) * rare / self.fps if self.fps > 0 else None
+            # (the first seconds' runs/s has the wait in it, and a hook about to send every run is late once)
+            late = (LS_UPK - 1) * (rare and not self.want_every())
+            self.ask = ask + late / max(self.fps, LS_RATE_FPS[0]) if self.fps > 0 else None
             self.waits += 1
             self.wait_run = self.waiting
             self.slow_n = self.slow_n + 1 if x > LS_SLOW_RTT else 0
@@ -6223,6 +6225,7 @@ class Lockstep:
     ctl = None                          # --debug-remote's held pad (_reset sets it per session)
     emit_due = False                    # a packet of this pass may have completed frames (_emit_later)
     live = None                         # the method set while playing (_reset clears it per session)
+    trial = 0.0                         # (_reset sets it per session)
     edge_v2 = False                     # a Per player session (_reset sets it per session)
     turns = None                        # who competes, per console (_reset sets it per session)
     loc_told = loc_need = turn_sent = ended_sent = pace = None
@@ -6289,6 +6292,7 @@ class Lockstep:
         self.paced = None               # the sources the last lowering judged by (host; logged when it changes)
         self.need_hist = {}             # source -> deque of (frame, its ask) over the last window (host)
         self.delay_time = None          # (step rate, the delay in runs at it, the time it stands for) (host)
+        self.trial = 0.0                # until then a raise or a new step rate's delay is on trial (host)
         self.last_hist = {}             # source -> deque of (frame, frames its pad was the last in) (host)
         self.dmode = DM_ADAPTIVE        # the delay mode acted on (host)
         self.fixed = None               # fixed: the delay it froze at (host)
@@ -7901,6 +7905,7 @@ class Lockstep:
                     r.changed = r.next
             self.need_hist.clear()
             self.lowered = None
+            self.trial = self.L.clock() + LS_LOWER_S
             if self.fixed is not None:
                 self.fixed = want
             if want != int(math.ceil(secs * rate - 1e-9)):
@@ -8017,7 +8022,14 @@ class Lockstep:
             want = max(want, min(have + self.lowered[1], cap))
             self.lower_after, self.backoff = now + self.backoff, min(self.backoff * 2, LS_LOWER_BACKOFF_S[1])
             self.lowered = None
+        # a line that loses frames waits past its round trip and margin: a console that waits on its own line (its pad
+        # was the last in) while the delay is on trial gets a margin more
+        if want <= have and now < self.trial and any(
+                links[s].get("ask") is not None and links[s]["wait_run"] >= r.changed and
+                not r.lead_of(links[s]["wait_run"], s) for s in fresh):
+            want = min(have + ls_margin(rate), cap)
         if want > have:
+            self.trial = now + LS_LOWER_S
             r.add_delay(want - have)
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (asks: %s)", self.sid, have, want, r.next,
                      asks())
