@@ -101,7 +101,8 @@ public class UpdateKeepsOtherFilesTests
     static string Restarted(string root, bool powershell)
     {
         string exe = Path.Combine(root, powershell ? "app.cmd" : "app.sh");
-        File.WriteAllText(exe, powershell ? "@echo ran>> \"%~dp0restarted.txt\"\r\n" : "#!/bin/sh\necho ran >>\"$(dirname \"$0\")/restarted.txt\"\n");
+        // written once: a second update in the same folder finds it, maybe still open from the start the first gave it
+        if (!File.Exists(exe)) File.WriteAllText(exe, powershell ? "@echo ran>> \"%~dp0restarted.txt\"\r\n" : "#!/bin/sh\necho ran >>\"$(dirname \"$0\")/restarted.txt\"\n");
         // the updater starts it as a program: on Linux that takes the executable bit (Rudger: "Permission denied" without)
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
