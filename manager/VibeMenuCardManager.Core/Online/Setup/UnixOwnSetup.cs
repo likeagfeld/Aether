@@ -145,7 +145,7 @@ public sealed class UnixOwnSetup : ISetupTarget
                 return null;
             case "earlier":
                 var r = await RemoveEarlierAsync(ct);
-                return r.Ok ? null : "the earlier helper's uninstall.sh stopped: " + (r.Error + r.Output).Trim();
+                return r.Ok ? null : global::VibeMenuCardManager.Core.About.AppLog.Say("The earlier Aether helper could not be removed. Nothing else was changed.", "the earlier helper's uninstall.sh stopped: " + (r.Error + r.Output).Trim());
             case "tunnel":
                 _upstreamConfig = (await OwnTunnel.InstallFilesAsync(_http, _root, ct)).UpstreamConfig;
                 return null;

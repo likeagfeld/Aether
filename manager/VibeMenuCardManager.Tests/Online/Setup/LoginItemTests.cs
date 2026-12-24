@@ -141,7 +141,8 @@ public class LoginItemTests : IDisposable
     {
         var run = Runner((f, a) => f == "launchctl" && a[0] == "bootstrap" ? new(5, "", "Bootstrap failed: 5: Input/output error") : null);
         var item = new LoginItem(run, LoginKind.Launchd, Root, _home, Config);
-        Assert.Equal("This Mac did not accept the log-in item (Bootstrap failed: 5: Input/output error). Nothing was left behind.", await item.InstallAsync());
+        Assert.Equal("This Mac would not start Aether Online at log-in. Nothing was left behind.", await item.InstallAsync());
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("Bootstrap failed: 5: Input/output error"));       // why: in the log
         Assert.False(File.Exists(LoginItem.PlistPath(_home)));
     }
 
@@ -363,7 +364,7 @@ public class LoginItemTests : IDisposable
         Assert.Null(await item(LoginKind.SystemdUser).InstallAsync());
         pc.Bus = false;                                                            // the Card Manager opened over ssh or su
         Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(pc.Run, LocalOs.Linux, Config));   // by its file
-        Assert.Equal("This computer's user services did not answer (Failed to connect to bus: No medium found). Open the Card Manager from your desktop session and try again.",
+        Assert.Equal("Aether Online could not be reached from here. Open the Card Manager from your own desktop and try again.",
                      await item(LoginKind.SystemdUser).InstallAsync());
         Assert.Empty(pc.Started);
         Assert.True(File.Exists(LoginItem.UnitPath(Config)));                      // still the one item

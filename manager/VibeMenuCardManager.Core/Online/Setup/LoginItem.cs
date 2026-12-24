@@ -167,7 +167,7 @@ public sealed class LoginItem
                 }
                 // its file was here before and systemd does not answer now: the service may well be running, so
                 // nothing is taken away and nothing else is started
-                if (bad != null && before) return $"This computer's user services did not answer ({bad}). Open the Card Manager from your desktop session and try again.";
+                if (bad != null && before) return global::VibeMenuCardManager.Core.About.AppLog.Say("Aether Online could not be reached from here. Open the Card Manager from your own desktop and try again.", "systemctl --user did not answer for " + UnitName + ": " + bad);
                 break;
             default:
                 await StopAsync(ct);
@@ -189,7 +189,7 @@ public sealed class LoginItem
         }
         if (bad == null) return null;
         await UninstallAsync(ct);
-        return $"This {(Kind == LoginKind.Launchd ? "Mac" : "computer")} did not accept the log-in item ({bad}). Nothing was left behind.";
+        return global::VibeMenuCardManager.Core.About.AppLog.Say($"This {(Kind == LoginKind.Launchd ? "Mac" : "computer")} would not start Aether Online at log-in. Nothing was left behind.", $"the log-in item ({Words(Kind)}, {FilePath}) was refused: {bad}");
     }
 
     async Task Bootout(string uid, CancellationToken ct)

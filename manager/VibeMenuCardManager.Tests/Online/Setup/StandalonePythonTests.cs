@@ -114,7 +114,8 @@ public class StandalonePythonTests : IDisposable
         var b = Small();
         var pin = PinFor(b) with { Sha256 = new string('0', 64) };
         var x = await Assert.ThrowsAsync<TunnelSetupException>(() => StandalonePython.InstallAsync(new HttpClient(Serving(b)), Root, pin, link: Link));
-        Assert.Equal("Python 3.12.10 did not arrive whole (its checksum is wrong): nothing was installed. Check the internet connection and try again.", x.Message);
+        Assert.Equal("The download did not arrive whole: nothing was installed. Check the internet connection and try again.", x.Message);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("Python 3.12.10") && l.Contains("sha256"));
         Assert.False(Directory.Exists(Path.Combine(Root, "python")));
         Assert.False(Directory.Exists(Path.Combine(Root, "python.tmp")));
     }

@@ -85,7 +85,8 @@ public class LoginRunTests : IDisposable
         _startFails = "Failed to start aether-online.service: Unit not found.";
         var r = Run();
         Assert.False(await r.StartAsync());
-        Assert.Equal("Aether Online did not start (Failed to start aether-online.service: Unit not found.). Click Repair / Reinstall.", r.Failure);
+        Assert.Equal("Aether Online did not start. Click Repair / Reinstall.", r.Failure);
+        Assert.Contains(VibeMenuCardManager.Core.About.AppLog.Lines(), l => l.Contains("Unit not found"));
     }
 
     [Fact]

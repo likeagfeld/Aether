@@ -156,7 +156,7 @@ public class UnixOwnSetupTests : IDisposable
         var steps = new Steps();
         Assert.False(await Make(Runner(loginFails: "Failed to enable unit: Access denied"), Net()).InstallAsync(steps));
         var failed = Assert.Single(steps.All, s => s.State == StepState.Failed);
-        Assert.Equal(("login", "This computer did not accept the log-in item (Failed to enable unit: Access denied). Nothing was left behind."), (failed.Id, failed.Detail));
+        Assert.Equal(("login", "This computer would not start Aether Online at log-in. Nothing was left behind."), (failed.Id, failed.Detail));
         Assert.False(File.Exists(LoginItem.UnitPath(Config)));
     }
 

@@ -62,7 +62,7 @@ public static class StandalonePython
             b = await r.Content.ReadAsByteArrayAsync(ct);
         }
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(b)), pin.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new TunnelSetupException($"Python {pin.Version} did not arrive whole (its checksum is wrong): nothing was installed. Check the internet connection and try again.");
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("The download did not arrive whole: nothing was installed. Check the internet connection and try again.", $"Python {pin.Version} ({pin.Url}): the sha256 is not {pin.Sha256}"));
 
         var dir = Dir(root);
         var tmp = dir + ".tmp";

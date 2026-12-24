@@ -109,7 +109,7 @@ public sealed class LoginRun : IHelperRun
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Failure = "The modem's port could not be saved: " + e.Message; return false; }
         if (await _item.StartAsync(ct) is { } bad)
         {
-            Failure = $"Aether Online did not start ({bad}). Click Repair / Reinstall.";
+            Failure = global::VibeMenuCardManager.Core.About.AppLog.Say("Aether Online did not start. Click Repair / Reinstall.", "the log-in item did not start: " + bad);
             return false;
         }
         var until = DateTime.UtcNow + _ready;
