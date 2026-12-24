@@ -25,4 +25,4 @@ The shared wait needs bits in the pad that no button uses. A console that left s
 - Burning Rangers: other callers of the stream's status.
 - Street Fighter Alpha: a drive that never answers would hold the step for good.
 
-**Not checked:** music in Winter Heat, Guardian Heroes, Fighters Megamix, Virtua Fighter 2, Fighting Vipers, DoDonPachi and Battle Garegga; everything in WarCraft II; loads in Fire Pro Wrestling S. Cho Aniki was equal with one drive 150 ms slower, but only through stage 1. Astal will need the shared wait in at least three places.
+**Not checked:** music in Guardian Heroes, Fighters Megamix, Virtua Fighter 2, Fighting Vipers, DoDonPachi and Battle Garegga; everything in WarCraft II; loads in Fire Pro Wrestling S. Cho Aniki was equal with one drive 150 ms slower, but only through stage 1. Astal will need the shared wait in at least three places.
