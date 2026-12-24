@@ -617,7 +617,10 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xD919D43A: "VIRTUA FIGHTER 2", 0x22AE9B9A: "RADIANT SILVERGUN", 0x515AC1B2: "FIRE PRO WRESTLING S",
                  0x743F4586: "THREE DIRTY DWARVES", 0x53E27A7C: "THE LEGEND OF OASIS", 0x495F9E49: "CHO ANIKI",
                  0x89005BE5: "COTTON BOOMERANG", 0x651F877C: "STREET FIGHTER ALPHA", 0x36C0EFDC: "BLAST CHAMBER",
-                 0x12799C81: "BURNING RANGERS"}
+                 0x12799C81: "BURNING RANGERS",
+                 # the games whose hook changed after that
+                 0x3BA70E21: "SATURN BOMBERMAN", 0xB6B75AE1: "STREET FIGHTER ALPHA",
+                 0x0CF41175: "THE LEGEND OF OASIS", 0xE80DA35D: "FIRE PRO WRESTLING S"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
