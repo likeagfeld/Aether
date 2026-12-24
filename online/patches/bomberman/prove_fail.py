@@ -68,7 +68,8 @@ def main():
     bad = 0
     if sys.argv[1:] == ["host"]:
         MUTATIONS = MUTATIONS[-len(HOST):]
-    for path, name, old, new, *test in MUTATIONS:
+    plain = [(m[0], "", "", "", *m[4:]) for m in {tuple(m[4:]): m for m in MUTATIONS}.values()]   # one per test file
+    for path, name, old, new, *test in plain + MUTATIONS:
         with tempfile.TemporaryDirectory() as t:
             root = Path(t) / "online"
             shutil.copytree(str(ONLINE / "tools"), str(root / "tools"), ignore=shutil.ignore_patterns("__pycache__"))
@@ -78,15 +79,20 @@ def main():
                 shutil.copytree(str(ONLINE / "sb" / "build"), str(root / "sb" / "build"))
             f = root / path
             src = f.read_text()
-            if src.count(old) != 1:
+            if name and src.count(old) != 1:
                 print("STALE   %s (%s)" % (name, path))
                 bad += 1
                 continue
-            f.write_text(src.replace(old, new))
+            if name:
+                f.write_text(src.replace(old, new))
             r = subprocess.run([sys.executable, "-m"] + (["unittest", "test_host"] if test == ["test_host.py"] else
                                 ["pytest", "-q", "-x", (test or ["test_mkbomb.py"])[0]]),
                                cwd=str(root / "patches" / "bomberman"), stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, universal_newlines=True, env=dict(os.environ))
+            if not name:                        # tests that fail by themselves would catch every mutation
+                if r.returncode:
+                    sys.exit("%s fails on the unchanged copy:\n%s" % ((test or ["test_mkbomb.py"])[0], r.stdout))
+                continue
             print("%-7s %s" % ("caught" if r.returncode else "MISSED", name), flush=True)
             bad += not r.returncode
     print("%d of %d mutations caught" % (len(MUTATIONS) - bad, len(MUTATIONS)))

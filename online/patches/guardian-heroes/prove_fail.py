@@ -30,7 +30,7 @@ def main():
     src = (HERE / "hook.c").read_text().replace("\r\n", "\n")
     survived = 0
     for method, old, new in MUTATIONS:
-        assert not fails(method, src), method
+        assert not fails(method, src), "%s fails on the unchanged hook.c" % method
         assert src.count(old) == 1, old
         caught = fails(method, src.replace(old, new))
         survived += not caught

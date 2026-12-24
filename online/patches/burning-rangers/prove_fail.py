@@ -4,6 +4,7 @@ cc for the pad and team-rule cases).
 
   python3 prove_fail.py"""
 
+import io
 import os
 import shutil
 import subprocess
@@ -453,17 +454,36 @@ SAVE_MUTATIONS = [   # (test_br.Save case, "mkonline": old text in tools/mkonlin
 def logic_survivors():
     """prove_fail_logic.py's mutations of br_logic.h against test_br_logic (in a copy of the folder)."""
     out = []
-    for old, new in LOGIC_MUTANTS:
+    for old, new in ([("", "")] if LOGIC_MUTANTS else []) + LOGIC_MUTANTS:
         d = Path(tempfile.mkdtemp())
         for f in ("host_test.c", "test_br_logic.py"):
             shutil.copy(HERE / f, d / f)
         src = (HERE / "br_logic.h").read_text()
-        assert src.count(old) == 1, old
-        (d / "br_logic.h").write_text(src.replace(old, new))
-        r = subprocess.run([sys.executable, "-m", "unittest", "test_br_logic"], cwd=d, capture_output=True, text=True)
-        if r.returncode == 0:
+        assert not old or src.count(old) == 1, old
+        (d / "br_logic.h").write_text(src.replace(old, new) if old else src)
+        r = subprocess.run([sys.executable, "-m", "unittest", "test_br_logic"], cwd=d, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, text=True)
+        if not old:                             # tests that fail by themselves would catch every mutation
+            if r.returncode:
+                sys.exit("test_br_logic fails on the unchanged copy:\n" + r.stdout)
+        elif r.returncode == 0:
             out.append(("logic", old, new))
     return out
+
+
+def unchanged_first():
+    """Every test a mutation names passes (or skips itself) with nothing changed, or the script stops."""
+    src = lambda n: "test_br." + (n if "." in n else "Source." + n)     # noqa: E731
+    names = (["test_br.Pad." + m[0] for m in PAD_MUTATIONS] + [src(m[0]) for m in SOURCE_MUTATIONS] +
+             ["test_br_vbl.Vbl." + m[0] for m in VBL_MUTATIONS] + ["test_br.Table." + m[0] for m in NO_TILT_MUTATIONS] +
+             ["test_br." + m[0] for m in NEAR_MUTATIONS] +
+             ["test_br.Source." + m[0] for m in LD_MUTATIONS + LSNET_MUTATIONS] +
+             ["test_br_igr.Igr." + m[0] for m in IGR_MUTATIONS] + ["test_br.Save." + m[0] for m in SAVE_MUTATIONS])
+    out = io.StringIO()
+    tests = unittest.TestLoader().loadTestsFromNames(list(dict.fromkeys(names)))
+    r = unittest.TextTestRunner(stream=out, verbosity=0).run(tests)
+    if not r.wasSuccessful():
+        sys.exit("the tests the mutations name fail on the unchanged source:\n" + out.getvalue())
 
 
 def only(muts):
@@ -478,6 +498,7 @@ def main():
         PAD_MUTATIONS, SOURCE_MUTATIONS, NEAR_MUTATIONS = only(PAD_MUTATIONS), only(SOURCE_MUTATIONS), only(NEAR_MUTATIONS)
         NO_TILT_MUTATIONS, LD_MUTATIONS, LOGIC_MUTANTS = only(NO_TILT_MUTATIONS), only(LD_MUTATIONS), []
     survived, not_run = [], []
+    unchanged_first()
 
     def note(r, item):
         """A test that skipped itself (no BR_CUE: the Retail class) proves nothing: not run, not survived."""
