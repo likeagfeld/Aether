@@ -39,7 +39,7 @@ public static class HeadlessApp
             {
                 // who has the dispatcher this thread was refused: said with each set-up done again (Redone)
                 var th = Avalonia.Threading.Dispatcher.UIThread.Thread;
-                s_owner = $"thread {th.ManagedThreadId}{(th.IsThreadPoolThread ? " (pool)" : "")} '{th.Name}', the session's is {Environment.CurrentManagedThreadId}";
+                s_owner = $"thread {th.ManagedThreadId}{(!th.IsAlive ? " (ended)" : th.IsThreadPoolThread ? " (pool)" : " (not pool)")} '{th.Name}', the session's is {Environment.CurrentManagedThreadId}";
                 throw;
             }
         }, b.WindowingSubsystemName ?? "Headless");
