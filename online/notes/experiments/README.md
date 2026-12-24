@@ -82,6 +82,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Guardian Heroes](game-guardian-heroes.md) | Why did it not start in step on real Saturns? | Found: one console never entered the session | 2026-12-13 |
 | [Keriotosse](game-keriotosse.md) | Does it work from the retail disc, and why were its level pictures garbled? | Works; pictures fixed on the emulator, not yet seen on hardware | 2026-12-23 |
 | [WarCraft II](game-warcraft-2.md) | Can it be built from the retail disc, and does it have a local two-player mode? | Built; no local mode | 2026-12-21 |
+| [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
 | [The host's save shared with the room](shared-saves.md) | Does sending the save work, and how long does it take? | Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO) | 2026-12-23 |
