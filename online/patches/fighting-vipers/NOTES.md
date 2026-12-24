@@ -67,6 +67,30 @@ extent (600 sectors of gaps, all zero), so mkdisc.py --zero-unread only clears t
 - Built with -mhitachi: functions that multiply save MACL. The entries run from the main loop, the save module and the
   state table; no hook code runs in an interrupt.
 
+## The slave SH-2 (read from the disc's code; not run)
+
+The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a fight the slave does:
+
+| Posted at | Job | Shares with the step |
+|---|---|---|
+| 0x0600C7DE | 0x0600C80E: player 2's step, beside player 1's | slRandom: its own state now. Waited for |
+| 0x06004C32 | 0x06004B34: player 2's hit spheres | no wait: the master does them now (0x06004C26) |
+| 0x060087EC, 0x060088DE | 0x0600880C, 0x060089D0: half of each hit test | waited for |
+| 0x06021926 | 0x06021964: player 2's walls; a wall K.O. on stages 0-6 draws slRandom | no wait: the master does them now (0x0602191A) |
+| 0x060167DC, 0x06016E74 | 0x06016904: player 2 in a replay | slRandom: its own state now. Waited for |
+| 0x060277BA, 0x060184E6, 0x06017C02, 0x060181B4 | hair, effects, drawing player 2, scenery | nothing the step reads |
+
+- mkfv.py's EDITS change AAFV.BIN itself: no hook bytes. slRandom's part is common/fightcode.py; the slave's state is G.seed, set at
+  boot from START on every console. It is not in the state check.
+- In a fight only one move draws on the slave: 0xDE goes to 0xDF one time in seven (765 of the 767 scripts at 0x0606D304 read).
+  So a fight with no slave read of 0x060FFF3C shows nothing.
+- Caches: player 2's step empties the slave's first (0x0600C814), in place of a wait on 0x060E0017, which is always 0 by then; the
+  halves of the hit tests do too (0x06008818, 0x060089DC). The master empties its own at 0x06004C2C, before it reads player 2.
+- Open: in throws each step also writes the other fighter's position (0x0600F378) and speed (0x0600F6BA). A list of picture work,
+  0x06068EE8, is filled by both SH-2s with no lock: an entry can be lost.
+- Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the answers of the loading queue 0x0602AC74
+  are ignored.
+
 ## The online save (notes/design.md, Online saves)
 
 The game keeps three kinds of file: FVIPER_MAST (comment "FV data", 0xC10 bytes from 0x00200000: options, records,
