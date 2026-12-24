@@ -28,10 +28,10 @@ int main(void)
     uint8_t i;
     int bad = 0;
     load_file();
-    CHECK_INT(s_size, 1125);                                /* the text that was in the code (Seat now names A) */
-    CHECK_INT(om_term_count(), 20);
+    CHECK_INT(s_size, 1203);                                /* the text that was in the code (Seat now names A) */
+    CHECK_INT(om_term_count(), 21);
     CHECK_STR(om_term_at(0)->term, "Lobby");
-    CHECK(om_term_at(20) == 0);
+    CHECK(om_term_at(21) == 0);
     /* nothing read yet: names only, the first line asked for is the window's start */
     CHECK_INT(om_terms_want(), 0);                          /* term 0's, just now */
     om_terms_load(f_rd, s_size, 16);                        /* a window elsewhere: nothing asked */
@@ -43,6 +43,11 @@ int main(void)
     CHECK_INT(om_terms_want(), -1);
     CHECK_STR(om_term_line("Fixed delay"), "Measured in the first minute of a game, then kept.");
     CHECK_STR(om_term_line("Delay at breaks"), "Changes only when play pauses, like between rounds.");
+    CHECK_STR(om_term_line("Per player delay"), "");        /* the last term: a window of its own */
+    CHECK_INT(om_terms_want(), 20);
+    CHECK_INT(om_terms_load(f_rd, s_size, (uint8_t)om_terms_want()), 0);
+    CHECK_STR(om_term_line("Per player delay"), "Each player's delay follows their own link, not the slowest.");
+    CHECK_INT(om_terms_load(f_rd, s_size, 11), 0);          /* (the window the lines below read) */
     CHECK_STR(om_term_line("Relayed"), "");                 /* no relay: never a term */
     CHECK_INT(om_terms_want(), -1);                         /* and not asked for */
     CHECK_STR(om_term_at(0)->line, "");                     /* out of the window: asked for */

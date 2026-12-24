@@ -88,7 +88,7 @@ extern char om_igr_path[];
 #define LINE_POLLS  0x100000u          /* backstop only: 6 lines are about 380 us */
 #define READ_B      2048u              /* satiator.h S_MAXBUF */
 #define OP(x)       ((uint32_t)(int16_t)(x))   /* a command word sign-extended: a 2-byte literal (CR1-CR4 are 16-bit) */
-/* TEMPORARY (igr.h OM_IGR_STAGE_COLOURS, R11 #20 2026-12-12): the back screen names the stage; imm8 colours (mov #) */
+/* igr.h OM_IGR_STAGE_COLOURS (a diagnostic build): the back screen names the stage; imm8 colours (mov #) */
 #if OM_IGR_STAGE_COLOURS
 #define STAGE(c)    W16(BKCOLOR, (uint16_t)(c))
 #else
@@ -283,7 +283,7 @@ IGR_TEXT void om_igr_run(void)
     igr_ctx *c = CTX;
     c->frames = 0;
     c->fcap = CAP_QUIET;
-    c->prev = (uint16_t)(R16(TVSTAT) & 8u);
+    c->prev = OM_IGR_STAGE_COLOURS ? 8u : (uint16_t)(R16(TVSTAT) & 8u);   /* 8: the paints' room; one edge missed at most */
     W16(SCSP_MVOL, (uint16_t)(R16(SCSP_MVOL) & ~0x000Fu));
     screen();
     (void)wait_for(0, CMOK, CAP_IDLE);                            /* a command the game left pending */
@@ -321,6 +321,13 @@ IGR_TEXT void om_igr_run(void)
 }
 
 #ifndef IGR_HOST_TEST
+#if OM_IGR_STAGE_COLOURS                     /* the paints need 16 B: the stub fills its home */
+#define IGR_GO      "    bra     _om_igr_run\n"
+#define IGR_GO_LIT
+#else
+#define IGR_GO      "    mov.l   2f,r0\n    jmp     @r0\n"
+#define IGR_GO_LIT  "2:  .long   _om_igr_run\n"
+#endif
 __asm__(
     "    .section .igrstub,\"ax\",@progbits\n"
     "    .global _om_igr_entry\n"
@@ -343,12 +350,11 @@ __asm__(
     "    or      #0xF0,r0\n"
     "    ldc     r0,sr\n"
     "    mov.l   1f,r15\n"
-    "    mov.l   2f,r0\n"
-    "    jmp     @r0\n"                      /* om_igr_run has no rts: it jumps to the launcher or resets */
+    IGR_GO                                   /* om_igr_run has no rts: it jumps to the launcher or resets */
     "    nop\n"
     "    .align 2\n"
     "1:  .long   0x06002000\n"
-    "2:  .long   _om_igr_run\n"
+    IGR_GO_LIT
     "5:  .long   0x25890008\n"
     "_om_igr_bios_execdmp:\n"
     "4:  .long   0\n"                        /* om_igr_w_arm writes it in the staged image, before the seal */

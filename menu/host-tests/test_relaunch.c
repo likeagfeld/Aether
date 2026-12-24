@@ -87,9 +87,19 @@ static void reset(void)
     ran_image = NULL;
 }
 
+/* the return's boot (om_ret_boot, lseq.c's ops): the warm entry comes back only when it failed */
+static int f_warm(void) { add("W"); return -95; }
+static int f_bios(void) { add("B"); return -7; }
+static const om_ret_boot_ops bops = { f_warm, f_cd_stop, f_bios };
+
 int main(void)
 {
     int rc;
+
+    reset();
+    rc = om_ret_boot(&bops);
+    CHECK_STR(trace, "WSB");                       /* the failed read's play stopped before the BIOS boot */
+    CHECK_INT(rc, -7);                             /* the last boot's failure is the one shown */
 
     /* the user's case: API mode "succeeds" (cached), chdir times out -> a console reset, not the menu launch */
     reset();

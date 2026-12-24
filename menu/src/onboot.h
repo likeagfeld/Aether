@@ -12,6 +12,21 @@ enum { OM_OB_NONE, OM_OB_AUTO, OM_OB_BACK };
 /* The warm return's mark (omlayout.h OM_WARM_MARK): the two longs as read. Power-on RAM never passes. */
 static inline int om_warm_mark(uint32_t a, uint32_t b) { return a == 0x4F4D5752u && b == ~0x4F4D5752u; }
 
+/* The quick boot (no folder check, no 4 s loading screen): only the return to a room after its game. ret=1 alone may be
+ * days old (the console switched off inside the game), so it needs a sign from this same power-on: the warm return's mark
+ * (the BIOS clears that memory at every start) or the NetLink still holding the game's call (nlpower.h). */
+static inline int om_boot_quick(int ob, int warm, int kept) { return ob == OM_OB_BACK && (warm || kept); }
+
+/* The boot's loading screen stays up this long, in V-blanks (interstitial.c): the owner's 4 s, or the quick boot's 0.4 s,
+ * when it shows at all. */
+#define OM_BOOT_UI_NTSC  240u
+#define OM_BOOT_UI_PAL   200u
+#define OM_BOOT_UI_QUICK 24u
+static inline uint32_t om_boot_min_ui(int quick, int tv50)
+{
+    return quick ? OM_BOOT_UI_QUICK : tv50 ? OM_BOOT_UI_PAL : OM_BOOT_UI_NTSC;
+}
+
 static inline int om_onboot(const char *b, uint32_t n, int have, int debug, int *clear_ret)
 {
     int r = OM_OB_NONE;

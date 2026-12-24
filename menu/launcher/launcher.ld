@@ -62,6 +62,6 @@ ASSERT(___igr_erase_start == 0x06009FA0 && ___igr_erase_end <= 0x06009FC0, "igr:
 ASSERT(SIZEOF(.igrhook) <= 0x110 || DEFINED(_om_bram_l1_roundtrip), "igr: hook past 0x110 B (omsat/igrfit.py HOOK, the shipped per-game fit; the L1 harness copy adds its canaries)")
 ASSERT(___igr_stub_longs > 0, "igr: empty stub")
 ASSERT(___cwx_tail_start == 0x002FF000, "cwx: tail must start at OM_CWX_TAIL (cwxplan.h)")
-ASSERT(___cwx_img + (___igr_stub_end - ___igr_stub_start) <= 0x00300000, "cwx: tail + staged IGR stub past LWRAM end")
-ASSERT(___cwx_chimg + 400 <= 0x00300000, "cwx: tail + staged IGR stub + cheat block (OM_CHK_MAX) past LWRAM end")
+ASSERT(___cwx_img + (___igr_stub_end - ___igr_stub_start) <= 0x002FFFF8, "cwx: tail + staged IGR stub into the warm return's mark (omlayout.h OM_WARM_MARK)")
+ASSERT(___cwx_chimg + 400 <= 0x002FFFF8, "cwx: tail + staged IGR stub + cheat block (OM_CHK_MAX) into OM_WARM_MARK")
 ASSERT(LOADADDR(.cwxtail) + SIZEOF(.cwxtail) <= 0x0027B000, "cwx: tail load image overlaps the stack")

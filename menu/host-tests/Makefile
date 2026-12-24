@@ -32,7 +32,7 @@ CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
 # satiator.c and sd.c, and onnet.c's own ONLINE.IDX reader and cache_read, cut out of it as they stand (onnet.c is
 # ONLINE.BIN's entry: it does not build for the host)
-EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c
 CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
@@ -46,6 +46,8 @@ EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/art
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
+# a disc's own ids (2026-12-23): the stamp's reader and trailer, and its read from an image on the card
+EXTRA_test_onstamp := $(SDW) ../app/sd.c ../app/satfs.c fake_satiator.c
 EXTRA_test_ptrip := $(SDW) ../app/sd.c ../app/info.c ../app/satfs.c ../pop/ptrip.c fake_satiator.c
 CFLAGS_test_ptrip := -Istub -I../views -I../ui
 # one game's CHEATS.PAK record through the real sd.c
@@ -113,6 +115,9 @@ CFLAGS_test_l1sweep := -DOM_L1_HARNESS
 # the launcher's cheat editor model and the CHEATS.PAK rewrite
 EXTRA_test_chedit := ../launcher/chedit.c ../launcher/chkai.c
 CFLAGS_test_igr := -DIGR_HOST_TEST
+# the same checks over the return's diagnostic build (sbuild.py --ret-diag)
+EXTRA_test_igrcolours := $(EXTRA_test_igr)
+CFLAGS_test_igrcolours := -DIGR_HOST_TEST -DOM_IGR_STAGE_COLOURS=1
 # Astal (2026-11-23): SYS_EXECDMP's guard enters the stub only while it is intact, otherwise resets the console
 EXTRA_test_igrguard := ../launcher/igrguard.c ../launcher/igrcheck.c
 # IGRDIAG.TXT's line (igrdiag.c's pure part) and the IP's place in descriptors from the real cdparse
@@ -154,7 +159,7 @@ EXTRA_test_ovdraw := ../views/ovdraw.c
 CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := ../views/ondraw.c
-CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare
+CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 # a numbered beta build (tools/sbuild.py passes -DOM_BETA from manager/release/BETA)
@@ -182,8 +187,7 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	sed -n -e '/^#define IDX_PATH /,/^static uint16_t lib_dir(/{/^static uint16_t lib_dir(/!p}' \
 	       -e '/^static uint32_t s_cid\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
 	       -e '/^static uint8_t s_ngames;/,/^static om_idx_cur s_mgc;/p' \
-	       -e '/^#define RT_POOL /,/^static uint8_t s_nrt/p' \
-	       -e '/^static int count_one(/,/^\/\* the helper.s LOAD (/{/^\/\* the helper.s LOAD (/!p}' \
+	       -e '/^#define RT_POOL /,/^\/\* the helper.s LOAD (onglue.c keeps/{/^\/\* the helper.s LOAD (onglue.c keeps/!p}' \
 	       -e '/^static void link_shutdown(void)$$/,/^}$$/p' \
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@

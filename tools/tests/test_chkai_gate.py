@@ -68,7 +68,7 @@ def test_semantics_fail_even_with_matching_pins(monkeypatch):
 def test_cwx_gate_wants_the_cheat_block_after_the_stub():
     syms = {"___cwx_tail_start": 0x2FF000, "___cwx_tail_end": 0x2FF154, "___igr_stub_start": 0x06002800,
             "___igr_stub_end": 0x06002D48, "_om_cwx_go": 0x2FF000, "_om_cwx_hook": 0x2FF060, "___cwx_cell": 0x2FF130,
-            "___cwx_par": 0x2FF134, "___cwx_res": 0x2FF140, "___cwx_chk": 0x2FF150 - 0x10,
+            "___cwx_par": 0x2FF134, "___cwx_ip": 0x2FF07C, "___cwx_res": 0x2FF140, "___cwx_chk": 0x2FF150 - 0x10,
             "___cwx_chimg": 0x2FF154 + 0x548}
     tail = {"lits": [0x06002100, 0xFFFFFE92, 0x06002270], "direct": [], "indirect": 0,
             "order": ["jsr", "purge", "jsr", "jmp"]}

@@ -4,6 +4,7 @@
 #include "om_fmt.h"
 #include "satiator.h"
 #include "satfs.h"
+#include "onstamp.h"
 #include "sd.h"
 #include "carddir.h"
 #include "yield.h"
@@ -65,33 +66,101 @@ static int read_prefix(const char *abs, void *dst, uint32_t want, uint32_t *got)
     return rc;
 }
 
+static int is_cue(const char *path)
+{
+    size_t n = strlen(path);
+    return n > 4 && (path[n - 3] | 32) == 'c' && (path[n - 2] | 32) == 'u' && (path[n - 1] | 32) == 'e';
+}
+
+/* the cue's text is in s_io32 (got bytes of it): its first FILE, in the cue's own folder, as s_track */
+static int cue_track(const char *path, uint32_t got)
+{
+    char file[256];
+    const char *base, *slash;
+    size_t dl;
+    int rc;
+    if ((rc = om_cue_first_file((const char *)s_io32, got, file, sizeof file)) < 0) return rc;
+    base = file;
+    for (slash = file; *slash; slash++)                     /* cue2desc strips FILE path components */
+        if (*slash == '/' || *slash == '\\') base = slash + 1;
+    slash = strrchr(path, '/');
+    dl = slash ? (size_t)(slash - path) : 0;
+    if (dl + 2 + strlen(base) > 255) return OM_E_FIELD;
+    s_track[0] = '/';
+    memcpy(s_track + 1, path, dl);
+    s_track[1 + dl] = 0;
+    if (dl) strcat(s_track, "/");
+    strcat(s_track, base);
+    return OM_OK;
+}
+
 int om_satfs_sysid(const char *path, om_sysid *out)
 {
     uint32_t got;
-    size_t n = strlen(path);
     const char *img = abs_path(path);
     int rc;
-    if (n > 4 && (path[n - 3] | 32) == 'c' && (path[n - 2] | 32) == 'u' && (path[n - 1] | 32) == 'e') {
-        char file[256];
-        const char *base, *slash;
-        size_t dl;
+    if (is_cue(path)) {
         if ((rc = read_prefix(img, s_io32, 4096, &got)) < 0) return rc;
-        if ((rc = om_cue_first_file((const char *)s_io32, got, file, sizeof file)) < 0) return rc;
-        base = file;
-        for (slash = file; *slash; slash++)                 /* cue2desc strips FILE path components */
-            if (*slash == '/' || *slash == '\\') base = slash + 1;
-        slash = strrchr(path, '/');
-        dl = slash ? (size_t)(slash - path) : 0;
-        if (dl + 2 + strlen(base) > 255) return OM_E_FIELD;
-        s_track[0] = '/';
-        memcpy(s_track + 1, path, dl);
-        s_track[1 + dl] = 0;
-        if (dl) strcat(s_track, "/");
-        strcat(s_track, base);
+        if ((rc = cue_track(path, got)) < 0) return rc;
         img = s_track;
     }
     if ((rc = read_prefix(img, s_io32, 2352, &got)) < 0) return rc;
     return om_sysid_parse((const uint8_t *)s_io32, got, out);
+}
+
+/* The stamp's 64 bytes (onstamp.h), wherever the image keeps sector 16: one read at a raw image's sector 16, which
+ * starts with the sync pattern there (the data 16 bytes in, 24 in Mode 2: sysid.c's rule); without it, or when the
+ * file ends first, 2,048-byte sectors. No size is asked for and a cue is read once: its first FILE is in its first
+ * 2,048 bytes. A command the card does not answer ends the read there -- the file's close would be a second timeout
+ * (satiator.h) -- and the file is closed by the next call, which onnet.c makes only once the card has answered. */
+static int s_sfd = -1;
+/* the stamp's file let go; a close the card does not answer is owed too (rc: what the read came to) */
+static int stamp_close(int fd, int rc)
+{
+    if (rc != OM_SD_TIMEOUT && s_close(fd) != SAT_ETIMEDOUT) return rc;
+    s_sfd = fd;
+    return rc;
+}
+/* one seek and one read into s_io32, no size asked first: a file that ends before len bytes is OM_E_SHORT (sd.c's
+ * om_sd_read_seq would read on, into an address that is no longer 4-aligned) */
+static int stamp_rd(int fd, uint32_t off, uint32_t len)
+{
+    int r = s_seek(fd, (int)off, C_SEEK_SET);
+    if (r < 0) return om_sd_err(r);
+    om_yield();
+    r = s_read(fd, s_io32, (int)len);
+    return r < 0 ? om_sd_err(r) : (uint32_t)r < len ? OM_E_SHORT : OM_OK;
+}
+int om_satfs_stamp(const char *path, uint8_t *out)
+{
+    static const uint8_t sync[12] = { 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 0 };
+    const uint8_t *b = (const uint8_t *)s_io32;
+    const char *img = abs_path(path);
+    int fd, rc;
+    if (s_sfd >= 0) {
+        fd = s_sfd;
+        s_sfd = -1;
+        if (s_close(fd) == SAT_ETIMEDOUT) { s_sfd = fd; return OM_SD_TIMEOUT; }
+    }
+    if (is_cue(path)) {
+        if ((fd = om_sd_open(img)) < 0) return fd;
+        om_yield();
+        rc = s_read(fd, s_io32, S_MAXBUF);
+        rc = stamp_close(fd, rc < 0 ? om_sd_err(rc) : rc);
+        if (s_sfd >= 0) return OM_SD_TIMEOUT;              /* the read or the close unanswered: nothing more is sent */
+        if (rc < 0) return rc;
+        if ((rc = cue_track(path, (uint32_t)rc)) < 0) return rc;
+        img = s_track;
+    }
+    if ((fd = om_sd_open(img)) < 0) return fd;
+    rc = stamp_rd(fd, OM_STAMP_LBA * 2352u, 24u + OM_STAMP_AT + OM_STAMP_SIZE);
+    if (rc == OM_OK && !memcmp(b, sync, sizeof sync))
+        memcpy(out, b + (b[15] == 2 ? 24u : 16u) + OM_STAMP_AT, OM_STAMP_SIZE);
+    else if (rc == OM_OK || rc == OM_E_SHORT) {
+        rc = stamp_rd(fd, OM_STAMP_LBA * 2048u + OM_STAMP_AT, OM_STAMP_SIZE);
+        if (rc == OM_OK) memcpy(out, b, OM_STAMP_SIZE);
+    }
+    return stamp_close(fd, rc);
 }
 
 static int sat_sysid(void *ctx, const char *path, om_sysid *out) { (void)ctx; return om_satfs_sysid(path, out); }

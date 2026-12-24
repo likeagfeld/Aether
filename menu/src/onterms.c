@@ -5,8 +5,9 @@
 static const char k_names[] =             /* the terms' names, in TERMS.TXT's order, one after another */
     "Lobby\0Room\0Host\0Seat\0Ready\0Watching\0Private\0Ping\0Bars\0"
     "Input delay\0Adaptive delay\0Fixed delay\0Delay at breaks\0Host's save\0"
-    "Other version\0End for all\0Leave\0Idle\0Online version\0Classic games\0";
-#define N_TERMS 20u
+    "Other version\0End for all\0Leave\0Idle\0Online version\0Classic games\0"
+    "Per player delay\0";                 /* last: a card with an older TERMS.TXT keeps every other line right */
+#define N_TERMS 21u
 static const char *name_at(uint8_t i)
 {
     const char *p = k_names;

@@ -22,6 +22,8 @@ static int32_t s_sct, s_get, s_play_left;
 static volatile uint32_t s_fifo;
 static const uint16_t *s_auth;
 static int s_auth_n, s_auth_i, s_auth_starts, s_selector_resets;
+static long s_late, s_late_left;
+static uint16_t s_late_stale, s_late_cr2;
 
 void fk_reset(long ehst_latency, long arrive_every)
 {
@@ -36,6 +38,7 @@ void fk_reset(long ehst_latency, long arrive_every)
     fk_cmdbusy = 0;
     memset((void *)fk_cr, 0, sizeof fk_cr);
     s_auth = 0; s_auth_n = s_auth_i = s_auth_starts = s_selector_resets = 0;
+    s_late = s_late_left = 0;
 }
 
 void fk_add_sectors(int32_t n) { s_sct += n; }
@@ -43,6 +46,8 @@ int32_t fk_sectors(void) { return s_sct; }
 long fk_ticks(void) { return s_tick; }
 
 void fk_auth_script(const uint16_t *status, int n) { s_auth = status; s_auth_n = n; s_auth_i = 0; }
+void fk_auth_late(long turns, uint16_t stale) { s_late = turns; s_late_stale = stale; s_late_left = 0; }
+void fk_settle_turn(void) { if (s_late_left > 0 && !--s_late_left) fk_cr[1] = s_late_cr2; }
 int fk_auth_starts(void) { return s_auth_starts; }
 int fk_selector_resets(void) { return s_selector_resets; }
 
@@ -56,6 +61,7 @@ static void tick(void)
     } else if (fk_cr[0] == 0xE100u) {                            /* GET_AUTH */
         fk_cr[0] = 0x0100;
         fk_cr[1] = s_auth_n ? s_auth[s_auth_i < s_auth_n ? s_auth_i++ : s_auth_n - 1] : 4u;
+        if (s_late > 0) { s_late_cr2 = fk_cr[1]; fk_cr[1] = s_late_stale; s_late_left = s_late; }
         s_hirq |= CDC_HIRQ_CMOK;
     }
     if (s_ehst_at >= 0 && s_tick >= s_ehst_at) {

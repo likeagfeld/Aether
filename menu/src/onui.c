@@ -140,7 +140,7 @@ static void invite(om_onui *u, const om_onhl *p)
 
 static const char *const k_dm[OM_DM_COUNT][2] = { { "Adaptive", "Adaptive delay" }, { "Fixed", "Fixed delay" },
                                                      { "At breaks", "Delay at breaks" },
-                                                     { "Per player", "Input delay" } };
+                                                     { "Per player", "Per player delay" } };
 const char *om_onui_dmode_name(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][0]; }
 const char *om_onui_dmode_term(uint8_t dmode) { return k_dm[dmode < OM_DM_COUNT ? dmode : 0][1]; }
 
@@ -721,7 +721,8 @@ void om_onui_event(om_onui *u, const om_lev *e)
                                          "Not enough players have the game", "That seat is taken",
                                          "The game is starting", "Not everyone here has the game" };
         uint8_t c = e->step;
-        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 23 && k[c - 6] ? k[c - 6] :
+        if (c == OM_ONUI_E_OLD_HELPER && e->kind == OM_LE_REFUSED) { dialog(u, OM_DL_CANT_JOIN, OM_ONUI_OLD_HELPER, OM_ONUI_OLD_HELPER_2); break; }
+        dialog(u, OM_DL_CANT_JOIN, c >= 6 && c <= 23 && k[c - 6] ? k[c - 6] : c == 28 ? OM_ONUI_DISC :
                                    e->kind == OM_LE_LEFT ? "You're no longer in the room" : "Not possible right now", "");
         break;
     }

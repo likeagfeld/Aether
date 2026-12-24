@@ -360,7 +360,8 @@ static void editor(void)
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
-    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player"); CHECK_STR(om_onui_term(&u), "Input delay");
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player");
+    CHECK_STR(om_onui_term(&u), "Per player delay");               /* R on it: a line of its own (RED: "Input delay") */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
     act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
@@ -839,8 +840,34 @@ static void rooms_from_a_room(void)
     CHECK_INT(u.mv, 0);
 }
 
+/* a refusal's words by its number (the helper's ERROR, or a ROOM's note): 28 is a seat or a join refused over a disc
+ * (sbc.h SB_E_DISC), whose reason the helper gives in the room's news line */
+static void refusal_words(void)
+{
+    om_onui u;
+    om_onui_init(&u, "GARY");
+    u.sess.in_room = 1; u.sc = OM_SC_ROOM;
+    ev(&u, OM_LE_REFUSED, 28);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, OM_ONUI_DISC); CHECK_STR(u.dl_line, "");
+    CHECK_STR(OM_ONUI_DISC, "This room needs matching discs");
+    CHECK_INT(u.sess.in_room, 1); CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    ev(&u, OM_LE_LEFT, 28);                                        /* the host refused our JOIN: out, the same words */
+    CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_STR(u.dl_title, OM_ONUI_DISC);
+    om_onui_press(&u, OM_PK_A);
+    u.sess.in_room = 1;
+    ev(&u, OM_LE_LEFT, 0);                                         /* the others as they were */
+    CHECK_STR(u.dl_title, "You're no longer in the room");
+    ev(&u, OM_LE_REFUSED, 27); CHECK_STR(u.dl_title, "Not possible right now");
+    ev(&u, OM_LE_REFUSED, 30); CHECK_STR(u.dl_title, "Not possible right now");
+    ev(&u, OM_LE_REFUSED, 23); CHECK_STR(u.dl_title, "Not everyone here has the game");
+    ev(&u, OM_LE_REFUSED, 6); CHECK_STR(u.dl_title, "That player isn't linked");
+}
+
 int main(void)
 {
+    refusal_words();
     invite_toast();
     rooms_from_a_room();
     host_online();

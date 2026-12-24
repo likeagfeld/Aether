@@ -173,8 +173,7 @@ typedef struct { uint32_t busy, ok, tmo, max_polls; uint16_t tmo_cmd, max_cmd; }
 extern volatile s_diag_t s_diag;
 /* live test 2026-12-03 (online, the card stalled on a path upload, three ~28 s timeouts): the last S_CMDLOG_N commands
  * issued, newest at [at] -- each CR1 word and, for a buffer upload (c_write_buffer: the path before an open, stat,
- * chdir, opendir or emulate; a write's data), its last 7 bytes (a path's file name), printable ones only, recorded
- * before the command's waits (2026-12-22: an upload never answered showed no path) -- and the
+ * chdir, opendir or emulate; a write's data), its last 7 bytes (a path's file name), printable ones only -- and the
  * files open now and
  * at most since boot (s_open answered, s_close sent). The hang watchdog shows them (menu/app/hang.c). Local change
  * (UPSTREAM.md). */
