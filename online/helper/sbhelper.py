@@ -20,7 +20,6 @@ import argparse
 import collections
 import errno
 import hashlib
-import heapq
 import hmac
 import ipaddress
 import itertools
@@ -145,6 +144,7 @@ D_DISC = 26                 # the disc ids of the game our Saturn is on (DiscChe
 D_LS_LOCAL = 27             # the lockstep host to one seat: the frames its Saturn plays from its own pad (LsRelay.loc)
 D_LS_ACT = 28               # a seat to the host: who its game says competes, and the pads its Saturn played alone
 D_PICK = 29                 # the disc our Saturn would play the room's game from (RoomVersions; 27, 28: other branches')
+LS_STREAM = tuple(bytes([d]) for d in (D_LS_IN, D_LS_BUNDLE, D_LS_EDGE, D_LS_LOCAL, D_LS_ACT))   # a running game's own
 # INFO lobby flags
 L_LOBBY, L_PRESENT, L_IDLE, L_LOADING, L_PLAIN, L_FULL = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
 L_ROOMS = 0x40              # its Saturn's program shows rooms (an invite reaches it; else an invite is an ask)
@@ -194,6 +194,7 @@ DEFAULT_ROOM = "-1"         # the server takes any 2-character number; a Saturn 
 DEFAULT_STUN = ("stun.l.google.com", 19302)
 MATCH_URL = "https://saturn.dreampipe.net/match_service.php"
 INFO_S = 1.0
+CHORES_S = 0.1              # in a running game the lobby and the rooms are looked over this often (Links.tick)
 LOSS_S = 15.0
 HELLO_S = 0.5
 CANDIDATE_S = 10.0
@@ -362,6 +363,8 @@ LS_LOAD_FPS = 20.0          # no wait is loading (no FIFO read): no more than LS
                             # gap is at the game's measured pace, or this one's before it is measured
 LS_LOST_S = 3.0             # a seat's helper silent this long on the session plays on as an idle pad
 LS_QUIET_S = 1.5            # our Saturn, whose hook says it is alive every few fields, silent this long: it was reset
+LOOP_LATE_S = 0.05          # a turn of the helper's loop this much late in a game is counted for the log (LoopWatch)
+LOOP_LATE_LOG_S = 10.0      # ... which says so at most this often
 LS_HELD_UP_S = 1.0          # a tick this long after the last: this process was held up (a loaded machine), and no
                             # silence is counted over that time (our Saturn's, the seats' helpers')
 LS_QUIET_WAIT_S = 6.0       # ... unless its last packet said it waits for a bundle (it repeats that every ~0.5 s)
@@ -1265,6 +1268,7 @@ class Links:
         self.lan_addr = "255.255.255.255"
         self.lan_n, self.lan_since, self.lan_next = NO_NONCE, 0.0, 0.0
         self.suffixes = {}              # hid -> the id bytes (hex) shown after its name, kept for the session
+        self.chores_t = 0.0             # in a game: when the lobby and rooms are looked over next (0: in this pass)
         self.lan_tries = {}             # public port -> introductions' LAN rounds sent to it, until one links
         self.intro_seen = {}            # (hid, hid) -> when we first saw that pair unlinked
         self.hung_up = {}               # hid -> until when we refuse it (INFO lists it so nobody introduces it)
@@ -1693,6 +1697,7 @@ class Links:
         if not changed:
             return
         self.local.update(changed)
+        self.chores_t = 0.0
         self._note_play(self.hid, self.local["where"])
         self._update_ready(quiet=True)
         self._info_all()
@@ -2286,6 +2291,7 @@ class Links:
 
     def on_readable(self, sock):
         if sock is self.wake_r:
+            self.chores_t = 0.0
             self._events()
             return
         addr = None
@@ -2310,6 +2316,8 @@ class Links:
 
     def _datagram(self, data, addr):
         now = self.clock()
+        if data[4:5] not in LS_STREAM:
+            self.chores_t = 0.0
         if data[:4] != DGRAM:
             got = stun_parse(data)
             if got and got[0] in self.stun_wait:
@@ -2351,6 +2359,7 @@ class Links:
             p.addr = addr
         if p.state == "lost" and dtype != D_BYE:
             log.info("%s is back after %.1fs", p.label(), now - p.since)
+            self.chores_t = 0.0
             p.state, p.since = "linked", now
             self._back(p)
         if dtype == D_INFO:
@@ -3239,7 +3248,7 @@ class Links:
             self._refused_window(now)   # the refused-HELLO lines not logged, once their window ends
         for p in list(self.peers.values()):
             if p.state == "linked" and now - p.last_rx > LOSS_S:
-                p.state, p.since = "lost", now
+                p.state, p.since, self.chores_t = "lost", now, 0.0
                 log.info("lost %s: silent for %.1fs", p.label(), now - p.last_rx)
                 self._save_state()
                 if self.patch and self.patch.active and self.patch.hid == p.hid:
@@ -3266,14 +3275,11 @@ class Links:
             log.info("pick %08X expired: both systems did not reach it in %.0f s", self.want, WANT_S)
             self.want, self.want_until, self.want_launch = 0, None, False
             self._update_ready()
-        self._relink(now)
         if self.returning and now >= self.returning_until:
             self.set_returning(False)
-        self._lobby_tick(now)
-        self._mesh(now)
-        self._note_lists(now)
-        self.rooms.tick(now)
-        self._warn_out_of_date()
+        if now >= self.chores_t or not self._game_runs():
+            self.chores_t = now + CHORES_S
+            self._chores(now)
         self._try_match()
         if self.ls:
             self.ls.tick()
@@ -3285,6 +3291,22 @@ class Links:
             self.next_save = now + SAVE_S
             if any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
+
+    def _game_runs(self):
+        """Our Saturn is in a lockstep game that nobody is starting or stopping."""
+        ls, r = self.ls, self.rooms.room()
+        return ls is not None and ls.sid is not None and ls.active and ls.stop is None and \
+            (r is None or r.phase == PH_PLAYING)
+
+    def _chores(self, now):
+        """What looks only at the clock and at lists. In a running game it waits CHORES_S, so whatever else it must
+        answer at once sets chores_t to 0."""
+        self._relink(now)
+        self._lobby_tick(now)
+        self._mesh(now)
+        self._note_lists(now)
+        self.rooms.tick(now)
+        self._warn_out_of_date()
 
     def _vouch_lan(self, v, now):
         if now < v.lan_next or v.lan_rounds >= LAN_HELLO_ROUNDS:
@@ -3378,6 +3400,7 @@ class Links:
         else:
             self.absent_since, self.hold_said = now, False
             self.reconnecting = not (self.saturn_bye or self.loading or self.returning)
+        self.chores_t = 0.0
         log.info("our Saturn is %s", "here" if present else "away")
         self._update_ready(quiet=True)
         self._info_all()
@@ -3822,6 +3845,8 @@ class Links:
             due.append(now + 0.25)
         if self.ls and self.ls.next_due() is not None:
             due.append(now + self.ls.next_due())
+            if self._game_runs():
+                due.append(self.chores_t)
         return max(0.0, min(due) - now) if due else None
 
     def close(self):
@@ -4632,8 +4657,7 @@ class LsFeed:
         self.loading = False            # it went quiet past a run's gap after that packet (LS_LOAD_S)
         self.run = -1                   # the latest run of the game's input step we have its pad for
         self.pad = 0
-        self.bundles = {}
-        self.low = 0                    # no bundle is held for a frame below this
+        self.bundles, self.low = {}, 0  # low: no bundle under this frame is held
         self.have = 0                   # bundles held for every frame below this
         self.sent = 0                   # the next bundle to send the Saturn
         self.credit = 0
@@ -4783,8 +4807,14 @@ class LsFeed:
                 self.sent = max(self.sent, r + 1)
                 if r < self.run:
                     continue
-            if r > self.run >= 0 and self.v3 and lead is not None and not info & LS_STALL:
-                self._lead_sample(r, lead, now)
+            if r > self.run >= 0 and not info & LS_STALL:
+                gap = now - self.step_t if self.step_t is not None else 0.0
+                # before its first LEAD too: a load there made a bundle sent before it a round trip of 2.5 s
+                k = LS_UPK if self.v2 and not self.every else 1
+                if gap > (2.0 * k / max(self.fps, LS_LOAD_FPS) if self.fps else k / 60.0 + LS_LOAD_S):
+                    self.gap_t = now
+                if self.v3 and lead is not None:
+                    self._lead_sample(r, lead, now)
             if r >= self.run:
                 if self.loading:
                     self.load_end = now
@@ -4884,9 +4914,6 @@ class LsFeed:
     def _lead_sample(self, r, lead, now):
         """A4: the hook held bundle r + lo - 1 at run r's step and sent this packet right after, so its arrival less
         that bundle's send bounds the modem round trip from above (lo: LEAD, the fewest held since its last packet)."""
-        gap = now - self.step_t if self.step_t is not None else 0.0
-        if gap > 2.0 * (1 if self.every else LS_UPK) / max(self.fps, LS_LOAD_FPS):
-            self.gap_t = now
         lo = lead & LS_LEAD_NONE
         f = r + lo - 1
         sent = self.sent_at.get(f)
@@ -4914,6 +4941,7 @@ class LsFeed:
         in (None: not known; its first copy says)."""
         if self.have <= frame < self.have + LS_KEEP:    # a frame past this comes again: the host re-sends from `have`
             self.bundles[frame] = bytes(row)
+            self.low = min(self.low, frame)     # our Saturn's run may be past what is still to come
             if self.sent <= frame < self.run + self.queue and self.run >= 0 and not self.loading:
                 self.ready_t.setdefault(frame, self.clock())
             if pframe is not None and lead is not None and frame not in self.pframe:
@@ -4931,9 +4959,11 @@ class LsFeed:
             self.have += 1
             if self.have % LS_DIGEST_EVERY == 0:
                 self.digests.append((self.have, self.digest.hexdigest()[:16]))
-        while self.low < min(self.sent - LS_KEEP, self.have):
-            for d in (self.bundles, self.ready_t, self.pframe, self.lead):
-                d.pop(self.low, None)
+        while self.low < self.sent - LS_KEEP:
+            if self.bundles.pop(self.low, None) is not None:
+                self.ready_t.pop(self.low, None)
+                self.pframe.pop(self.low, None)
+                self.lead.pop(self.low, None)
             self.low += 1
 
     def _lead(self, run, lead, now, current):
@@ -5210,13 +5240,16 @@ class EdgeDelay:
         self.up_s = {1: 6, 4: 9}.get(width, 7) / 1440.0      # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
+        self.bins = {leg: collections.deque() for leg in self.legs}     # each sample's histogram bin, in step with legs
         self.floor, self.full = None, False     # a thin window asks no less than this (s); True: a full window's budget
 
     def _add(self, leg, t, x):
-        d = self.legs[leg]
+        d, bins = self.legs[leg], self.bins[leg]
         d.append((t, x))
+        bins.append(int(round(x * (0.5 if leg == "internet" else 1.0) / EDGE_BIN_S)))
         while d and d[0][0] < t - 2 * self.window:
             d.popleft()
+            bins.popleft()
 
     def modem(self, t, rtt):
         self._add("modem", t, rtt)
@@ -5231,15 +5264,24 @@ class EdgeDelay:
     def fifo(self, t, wait):
         self._add("fifo", t, wait)
 
-    def _hist(self, leg, t0, t1, scale=1.0):
-        xs = [x for t, x in self.legs[leg] if t0 <= t <= t1]
-        if len(xs) > 2:
-            top, second = heapq.nlargest(2, xs)
+    def _kept(self, leg, now):
+        """[(sample, its bin)] of the leg's window, without the one that is left out of the path."""
+        t0 = now - self.window
+        got = [(x, k) for (t, x), k in zip(self.legs[leg], self.bins[leg]) if t0 <= t <= now]
+        if len(got) > 2:
+            xs = [x for x, _ in got]
+            top = max(xs)
+            i = xs.index(top)
+            second = max(xs[:i] + xs[i + 1:])
             if top > 1.5 * second + EDGE_ODD_S:     # one far above all the rest is an accident, two are the line
-                xs.remove(top)
-        h = collections.Counter(int(round(x * scale / EDGE_BIN_S)) for x in xs)
-        n = float(sum(h.values()))
-        return {k: v / n for k, v in h.items()} if n else {0: 1.0}
+                del got[i]
+        return got
+
+    def _hist(self, leg, now):
+        """{bin: its share} of the leg's samples in the window."""
+        bins = [k for _, k in self._kept(leg, now)]
+        n = float(len(bins))
+        return {k: v / n for k, v in collections.Counter(bins).items()} if n else {0: 1.0}
 
     @staticmethod
     def _conv(a, b):
@@ -5257,21 +5299,21 @@ class EdgeDelay:
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
         EDGE_MIN_SAMPLES modem round trips in it. With fewer than EDGE_LOWER_SAMPLES it asks no less than the last full
         window did; before one, than it ever asked, from delay (the seat's at first) at run_s on."""
-        t0 = now - self.window
         nw, nl = self.count(now, "modem"), self.count(now, "lead")
         if nw + nl < EDGE_MIN_SAMPLES:
             return None
         n = max(1, int(round(self.field_s / self.reads / EDGE_BIN_S)))
-        h = collections.defaultdict(float)
-        if nw:
-            for k, p in self._conv(self._hist("modem", t0, now), {k: 1.0 / n for k in range(n)}).items():
-                h[k] += p * nw / (nw + nl)
-        if nl:
-            for k, p in self._hist("lead", t0, now).items():
-                h[k] += p * nl / (nw + nl)
-        h = self._conv(h, self._hist("internet", t0, now, 0.5))
-        h = self._conv(h, self._hist("fifo", t0, now))
-        b = self._quantile(h)
+        waits = self._hist("modem", now) if nw else {}
+        leads = self._hist("lead", now) if nl else {}
+        first = min(itertools.chain(waits, leads))
+        line = [0.0] * (max([k + n for k in waits] + [k + 1 for k in leads]) - first)
+        for k, p in waits.items():              # a wait's round trip, then the read's phase: even over n bins
+            p *= nw / float(nw + nl) / n
+            for i in range(k - first, k - first + n):
+                line[i] += p
+        for k, p in leads.items():
+            line[k - first] += p * nl / (nw + nl)
+        b = self._quantile(line, first, self._conv(self._hist("internet", now), self._hist("fifo", now)))
         if nw + nl >= EDGE_LOWER_SAMPLES:
             self.floor, self.full = b, True
         elif delay is not None and delay != EDGE_DROP:
@@ -5288,10 +5330,10 @@ class EdgeDelay:
 
     def longest(self, now):
         """The path's longest leg for the log: its EDGE_Q quantile in the window, and how many of its samples reach
-        that; "" with none."""
+        that, without the odd one _kept leaves out; "" with none."""
         best = None
         for leg in self.legs:
-            x = sorted(v * (0.5 if leg == "internet" else 1.0) for t, v in self.legs[leg] if now - self.window <= t <= now)
+            x = sorted(v * (0.5 if leg == "internet" else 1.0) for v, _ in self._kept(leg, now))
             if x:
                 q = x[max(0, int(math.ceil(self.q * len(x))) - 1)]
                 if best is None or q > best[0]:
@@ -5299,13 +5341,19 @@ class EdgeDelay:
         return "" if best is None else "longest leg: %s %.0f ms (%d of %d samples)" % (
             self.LEGS[best[1]], best[0] * 1000, best[2], best[3])
 
-    def _quantile(self, h):
-        acc = 0.0
-        for k in sorted(h):
-            acc += h[k]
-            if acc >= self.q - 1e-12:
-                return k * EDGE_BIN_S + self.up_s
-        return max(h) * EDGE_BIN_S + self.up_s
+    def _quantile(self, line, first, rest):
+        """The q quantile (s) of the modem's leg (its shares by bin, from bin `first` on) plus the rest's ({bin: share}),
+        by bisection: the sum's own histogram, the most of the work, is never built."""
+        under = list(itertools.accumulate(line))
+        rest, top = list(rest.items()), len(line) - 1
+        lo, hi = min(rest)[0], top + max(rest)[0]
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if sum([p * under[min(mid - k, top)] for k, p in rest if k <= mid]) >= self.q - 1e-12:
+                hi = mid
+            else:
+                lo = mid + 1
+        return (first + lo) * EDGE_BIN_S + self.up_s
 
     @staticmethod
     def fields(budget, field_s=EDGE_FIELD_S):
@@ -5509,6 +5557,7 @@ class EdgeSession:
         self.base = delay
         self.sched = [(0, s, delay) for s in range(seats)]
         self._tl, self._tl_n = None, -1
+        self._most = None                           # per seat and entry of _tl: the latest run played before it
         self.pads = [{} for _ in range(self.nsrc)]  # source -> frame -> decided pad
         self.have = [-1] * self.nsrc                # the highest frame held of each source with every one before it
         self.peer_have = {}                         # helper seat -> its have list
@@ -5526,7 +5575,9 @@ class EdgeSession:
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
         self.next_rel = 0
+        self.low = 0                                # no pad is held for a frame below this
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
+        self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
         self.cut_t = None                           # since when the host no longer resends entries we lack: it dropped us
 
@@ -5545,6 +5596,13 @@ class EdgeSession:
                     while tl[x] and tl[x][-1][0] >= g:
                         tl[x].pop()
                 tl[x].append((g, d))
+            self._most = []
+            for t in tl:
+                most = [-1 << 40] * len(t)
+                for i in range(1, len(t)):
+                    if t[i - 1][1] != EDGE_DROP:
+                        most[i] = max(most[i - 1], t[i][0] - 1 - t[i - 1][1])
+                self._most.append(most)
             self._tl, self._pm, self._tl_n = tl, pm, len(self.sched)
         return self._tl[s]
 
@@ -5590,14 +5648,9 @@ class EdgeSession:
     def sample(self, f, s=None):
         """The run whose pad seat s plays at frame f: f - delay, never back within its timeline since its last join (a
         raise repeats the run before it, a lowering skips); None while it is dropped."""
-        tl, i = self._at(f, self.seat if s is None else s)
-        if tl[i][1] == EDGE_DROP:
-            return None
-        best = f - tl[i][1]
-        while i > 0 and tl[i - 1][1] != EDGE_DROP:
-            best = max(best, tl[i][0] - 1 - tl[i - 1][1])
-            i -= 1
-        return best
+        s = self.seat if s is None else s
+        tl, i = self._at(f, s)
+        return None if tl[i][1] == EDGE_DROP else max(f - tl[i][1], self._most[s][i])
 
     def schedule(self, frame, seat, delay):
         """The lockstep host: seat's delay from frame on (moved to its horizon if under it). The frame it lands at."""
@@ -5732,18 +5785,25 @@ class EdgeSession:
     def send(self, now):
         """D_LS_EDGE's body for every other helper, or None: our pads from the lowest frame one of them lacks."""
         live = self._live(now)
-        first = min(self.peer_have[s][self.seat] for s in live) + 1 if live and self.seat < self.nsrc else 0
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
+        first = 0
+        if live and self.seat < self.nsrc:
+            first = min(self.peer_have[s][self.seat] for s in live) + 1
+        elif self.seat < self.nsrc:     # nobody heard: from the oldest pad we hold, or none to helpers that wait for none
+            gone = [s for s in self.peer_have if self.gone(s)]
+            first = self.decided + 1 if gone and all(s in gone or s == self.seat or self.watching(s) for s in self.peer_have) \
+                else min(self.pads[self.seat], default=self.decided + 1)
         first = max(0, min(first, self.decided + 1))
-        pads = []
+        pads, self.sent_new = [], 0
         if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
             while f <= self.decided and f in self.pads[self.seat] and len(pads) < 255:
                 pads.append(self.pads[self.seat][f])
+                self.sent_new += f > self.sent_upto
                 f += 1
         s0 = 0
         if self.is_host:
@@ -5836,9 +5896,10 @@ class EdgeSession:
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
         live = [s for s in self.peer_have if not self.gone(s)]
         low = min([self.next_rel] + [min(self.peer_have[p]) + 1 for p in live]) - LS_KEEP
-        for p in self.pads:
-            for f in [f for f in p if f < low] if len(p) > 2 * LS_KEEP else ():
-                del p[f]
+        while self.low < low:
+            for p in self.pads:
+                p.pop(self.low, None)
+            self.low += 1
         return out
 
 
@@ -6668,7 +6729,7 @@ class Lockstep:
             for frame, pad in new:
                 self.edge.own(frame - self.delay, pad)
             self._own_checks()
-            self._edge_tick(self.L.clock())
+            return                      # tick(), later in this pass of the main loop, sends, releases and pumps
         elif self.host:
             for frame, pad in new:
                 self.relay.put(self.src, frame, pad)
@@ -7169,6 +7230,8 @@ class Lockstep:
                 if not idle:
                     add(*x)
         for p in self._edge_peers():
+            if p.rtt_samples and any(e.gone(s) and self._edge_from(p, s) for s in range(e.nsrc)):
+                p.rtt_samples.clear()   # a dropped seat's helper: nobody waits for our pads there
             while p.rtt_samples:
                 x = p.rtt_samples.popleft()
                 if not idle:
@@ -7211,7 +7274,9 @@ class Lockstep:
         body = e.send(now)
         if body is not None:
             for p in self._edge_peers():
-                self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + body + self._checks_tail(p, now), p)
+                data = struct.pack(">I", self.sid) + body + self._checks_tail(p, now)
+                for _ in range(2 if e.sent_new > 1 else 1):     # new pads that share a datagram share its loss
+                    self.L._send(D_LS_EDGE, data, p)
         for f, row in e.release():
             self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
@@ -7367,8 +7432,7 @@ class Lockstep:
         except (struct.error, IndexError, ValueError) as err:
             self._edge_dropped(p, body, err)
             return
-        self._on_checks(p, body[4], tail or b"")
-        self._edge_tick(self.L.clock())
+        self._on_checks(p, body[4], tail or b"")    # no _edge_tick: tick() runs one for all that this pass read
 
     def on_datagram(self, dtype, p, body):
         if dtype in (D_LS_IN, D_LS_ACT, D_LS_EDGE) and self.sid is not None:
@@ -8157,6 +8221,8 @@ class Lockstep:
         quiet = lambda: self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)
         if quiet():
             self.L.drain_saturn()
+            if self.edge is not None and not quiet():
+                self._edge_tick(self.L.clock())     # tick()'s own is behind us: what was just read must not wait
         return quiet()
 
     def next_due(self):
@@ -9549,6 +9615,7 @@ class Rooms:
     def _changed(self, r, why=None):
         if why:
             log.info("room %08X: %s", r.rid, why)
+        self.L.chores_t = 0.0
         self._flags(r)
         r.ver += 1
         self._send_room(r)
@@ -14700,12 +14767,42 @@ def ctl_main(argv):
     return code
 
 
+class LoopWatch:
+    """How late the helper's own loop runs in a game: a wait that ends past its timeout (the computer did not run us),
+    or a turn's own work that takes long. It only reads the clock; one line per LOOP_LATE_LOG_S, none when clean."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.woke, self.since = clock, None, None
+        self.n, self.most = [0, 0], 0.0         # late waits and long turns since the last line; the longest
+
+    def wait(self, select, timeout, sid):
+        """select(timeout)'s answer, timed. sid: the game our Saturn plays, or None (nothing is counted)."""
+        t = self.clock()
+        work = t - self.woke if self.woke is not None else 0.0
+        got = select(timeout)
+        self.woke = self.clock()
+        if sid is not None:
+            over = self.woke - t - max(timeout, 0.0) if timeout is not None else 0.0
+            for i, x in ((0, over), (1, work)):
+                if x > LOOP_LATE_S:
+                    self.n[i] += 1
+                    self.most = max(self.most, x)
+                    self.since = t if self.since is None else self.since
+        if self.since is not None and (sid is None or self.woke - self.since >= LOOP_LATE_LOG_S):
+            log.info("%sthis helper ran late, %d time(s) in %.0f s, at most %.0f ms (late waits: %d, long turns: %d)",
+                     "" if sid is None else "lockstep %08X: " % sid, sum(self.n), max(self.woke - self.since, 1.0),
+                     self.most * 1000, self.n[0], self.n[1])
+            self.n, self.most, self.since = [0, 0], 0.0, None
+        return got
+
+
 class Server:
     """One local call at a time; a new connection is the same Saturn and replaces the old one."""
 
     def __init__(self, helper, host, port, clock=None, web=None):
         self.helper = helper
         self.sel = selectors.DefaultSelector()
+        self.loop = LoopWatch()
         self.lsock = socket.socket()
         self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.lsock.bind((host, port))
@@ -15118,6 +15215,7 @@ class Server:
         c["last_rx"] = now
         if any(t == T_HELLO for t, _, _ in frames):
             log.info("call %d: re-attach (HELLO in the lockstep stream); control mode", c["n"])
+            self.links.chores_t = 0.0
             c.update(mode="control", dec=Decoder())
             self._control_in(c, data)
             return
@@ -15174,7 +15272,8 @@ class Server:
         if self.keep_line_bytes and c and c.get("kb") and c["kb"]["line"]:
             due = max(0.0, c["kb"]["line"][0] + KEEP_BYTES_WIN_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
-        for key, mask in self.sel.select(timeout):
+        ls = self.links.ls if self.links else None
+        for key, mask in self.loop.wait(self.sel.select, timeout, ls.sid if ls is not None and ls.active else None):
             self._tick("handler", self._handle, key, mask)
         self._tick("line upkeep", self._line_chores)
         if self.links:
@@ -15186,6 +15285,9 @@ class Server:
             self.debug.pump()
 
     def _handle(self, key, mask):
+        if self.links and key.fileobj is not self.links.udp and not (
+                self.conn and key.fileobj is self.conn["sock"] and self.conn["mode"] == "lockstep"):
+            self.links.chores_t = 0.0       # the page, ctl, a call or our Saturn's menu: answered in this pass
         if key.data and key.data[0] == "linger":
             self._linger_read(key.fileobj)
         elif key.data and key.data[0] == "web":

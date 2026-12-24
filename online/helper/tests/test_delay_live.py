@@ -107,7 +107,7 @@ class EdgeRate(unittest.TestCase):
                                   rtt_samples=collections.deque([(9.9, 4.2)]), lead_samples=collections.deque([(9.9, 4.2)]),
                                   fifo_samples=collections.deque([(9.9, 4.2)]))
         p = types.SimpleNamespace(rtt_samples=collections.deque([(9.9, 4.2)]))
-        e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6)
+        e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False)
         ed = sb.EdgeDelay()
         me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False,
                                    _edge_peers=lambda: [p])

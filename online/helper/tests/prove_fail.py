@@ -648,7 +648,7 @@ MUTATIONS = [
     (PY, "wait reply not checked", 'return r.get("status") == "waiting for a match"', "return True"),
     (PY, "room ignored", "        room = room or self.room", "        room = \"00\""),
     (PY, "peer cap ignored", "        return len(self.active()) >= MAX_PEERS", "        return False"),
-    (PY, "lost peer never comes back", "        if p.state == \"lost\" and dtype != D_BYE:\n            log.info(\"%s is back after %.1fs\", p.label(), now - p.since)\n            p.state, p.since = \"linked\", now\n            self._back(p)\n        if dtype",
+    (PY, "lost peer never comes back", "        if p.state == \"lost\" and dtype != D_BYE:\n            log.info(\"%s is back after %.1fs\", p.label(), now - p.since)\n            self.chores_t = 0.0\n            p.state, p.since = \"linked\", now\n            self._back(p)\n        if dtype",
      "        if False:\n            pass\n        if dtype"),
     (PY, "INFO not parsed", "        p.name, p.where, p.game, p.title, p.pick = name, where, game, title, pick", "        pass"),
     (PY, "match on one side's ready", "(p.where == W_SWITCHBOARD and self.hid in p.ready_for)", "(p.where == W_SWITCHBOARD)"),
@@ -1814,14 +1814,33 @@ MUTATIONS = [
      "min(EdgeDelay.fields(b, run_s or self.field_s), 2 + min(EdgeDelay.fields(x, run_s or self.field_s)\n"
      "                    for x in budgets if x is not None), self.v2[\"edge_cap\"]) for s, b in"),
     (PY, "per player: one odd sample is the line", "            if top > 1.5 * second + EDGE_ODD_S:", "            if False:"),
-    (PY, "per player: two odd samples are left out", "            top, second = heapq.nlargest(2, xs)\n",
-     "            xs.remove(max(xs))\n            top, second = heapq.nlargest(2, xs)\n"),
+    (PY, "per player: two odd samples are left out", "            top = max(xs)\n            i = xs.index(top)\n",
+     "            i = xs.index(max(xs))\n            del xs[i], got[i]\n            top = max(xs)\n            i = xs.index(top)\n"),
+    (PY, "edge budget: the quantile one bin late", "        return (first + lo) * EDGE_BIN_S + self.up_s\n",
+     "        return (first + lo + 1) * EDGE_BIN_S + self.up_s\n"),
+    (PY, "edge budget: the shares still count the odd sample", "        n = float(len(bins))\n",
+     "        n = float(self.count(now, leg))\n"),
+    (PY, "edge budget: a leg's old bins stay", "            bins.popleft()\n", ""),
+    (PY, "edge budget: the helpers' round trip counts whole", "x * (0.5 if leg == \"internet\" else 1.0) / EDGE_BIN_S", "x / EDGE_BIN_S"),
     (PY, "per player: a load is a wait for the input buffer", "ready > max(self.load_t, self.load_end)):", "ready > self.load_t):"),
     (PY, "per player: a drop at one frame", "e.lower(s, d) if d < e.last_delay(s) else e.schedule(e.horizon, s, d)", "e.schedule(e.horizon, s, d)"),
     (PY, "per player: the steps in a row", "            self.schedule(first + 2 * (i + 1), seat, d)\n", "            self.schedule(first, seat, d)\n"),
     (PY, "per player: a dropped seat is converted", "            if self.held[s] is None:\n                continue\n            d, secs = self.held[s]\n",
      "            d, secs = self.held[s] or (delays[s], 0.2)\n"),
     (PY, "per player: a hold past the caps", "    return min(max(want, LS_DELAY_MIN), max(cap, LS_DELAY_MIN))\n\n\nLS_RTT_STALE_S", "    return want\n\n\nLS_RTT_STALE_S"),
+    (PY, "per player: a pause before the first LEAD is a round trip", "                if gap > (2.0 * k", "                if self.v3 and gap > (2.0 * k"),
+    (PY, "per player: a short pause at an unknown speed is a round trip", " if self.fps else k / 60.0 + LS_LOAD_S):", "):"),
+    (PY, "per player: every run is after a pause", "                if gap > (2.0 * k", "                if gap > 0.0 * (2.0 * k"),
+    (PY, "per player: the log blames a sample that was left out", "for v, _ in self._kept(leg, now))\n            if x:",
+     "for t, v in self.legs[leg] if now - self.window <= t <= now)\n            if x:"),
+    (PY, "per player: pads go to a seat that was dropped, from the oldest held", "            first = self.decided + 1 if gone and all(", "            first = self.decided + 1 if False and all("),
+    (PY, "per player: a silent seat is sent none", "            first = self.decided + 1 if gone and all(", "            first = self.decided + 1 if True or all("),
+    (PY, "per player: the pads are looked for from frame 0", "else min(self.pads[self.seat], default=self.decided + 1)", "else 0"),
+    (PY, "per player: a dropped seat's helper is part of the path", "                p.rtt_samples.clear() ", "                pass "),
+    (PY, "per player: a watcher gone away keeps every pad looked at", "        while self.low < low:\n            for p in self.pads:\n                p.pop(self.low, None)\n            self.low += 1\n",
+     "        for p in self.pads:\n            for f in [f for f in p if f < low] if len(p) > 2 * LS_KEEP else ():\n                del p[f]\n"),
+    (PY, "per player: pads a peer lacks are forgotten", "        while self.low < low:\n", "        while self.low < self.next_rel:\n"),
+    (PY, "per player: a run plays twice after a raise and a drop", "max(most[i - 1], t[i][0] - 1 - t[i - 1][1])", "t[i][0] - 1 - t[i - 1][1]"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
     (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS:", "        if False:"),
@@ -1829,10 +1848,27 @@ MUTATIONS = [
      "        return q + 1 "),
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
-    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
-     "            self._edge_tick(self.L.clock())\n"),
-    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
-    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\")\n", ""),
+    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            return   ", "            return   "),
+    (PY, "chores: in every pass of a game", "        if now >= self.chores_t or not self._game_runs():", "        if True:"),
+    (PY, "chores: rare while a game stops too", "ls.active and ls.stop is None and", "ls.active and"),
+    (PY, "chores: a packet that is not the game's waits", "        if data[4:5] not in LS_STREAM:\n", "        if False:\n"),
+    (PY, "chores: the game's packets are a reason to look", "        if data[4:5] not in LS_STREAM:\n", "        if True:\n"),
+    (PY, "chores: a lost player waits", "p.state, p.since, self.chores_t = \"lost\", now, 0.0", "p.state, p.since = \"lost\", now"),
+    (PY, "chores: a page action waits", "            self.links.chores_t = 0.0       # the page", "            pass       # the page"),
+    (PY, "chores: the wait goes past them", "                due.append(self.chores_t)\n", "                pass\n"),
+    (PY, "chores: the wait spins", "            self.chores_t = now + CHORES_S\n", "            self.chores_t = now\n"),
+    (PY, "feed: a late frame under the forgotten ones stays", "            self.low = min(self.low, frame) ", "            pass "),
+    (PY, "feed: a frame too few is kept", "        while self.low < self.sent - LS_KEEP:", "        while self.low <= self.sent - LS_KEEP:"),
+    (PY, "edge pass: a step for every datagram", "        self._on_checks(p, body[4], tail or b\"\")",
+     "        self._edge_tick(self.L.clock())\n        self._on_checks(p, body[4], tail or b\"\")"),
+    (PY, "edge pass: a step for every read of our Saturn", "            self._own_checks()\n            return   ",
+     "            self._own_checks()\n            self._edge_tick(self.L.clock())\n            return   "),
+    (PY, "edge pass: new pads that share a datagram go once", "range(2 if e.sent_new > 1 else 1)", "range(1)"),
+    (PY, "edge pass: repeated pads count as new", "self.sent_new += f > self.sent_upto", "self.sent_new += 1"),
+    (PY, "edge pass: what is read before our Saturn is called quiet waits for the next pass",
+     "            if self.edge is not None and not quiet():\n", "            if False:\n"),
+    (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now)\n", "+ body\n"),
+    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
     (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
     (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
      "        h = h[-1:]\n        k, vals = h[0][0] >> 2, bytearray()\n"),
@@ -2086,6 +2122,14 @@ def main():
                 mods = ["test_switch"]
             elif what.startswith("per player:"):
                 mods = ["test_per_player", "test_edge"]
+            elif what.startswith("edge budget:"):
+                mods = ["test_edge.SameBudget"]
+            elif what.startswith("chores:"):
+                mods = ["test_chores"]
+            elif what.startswith("feed:"):
+                mods = ["test_peer_bounds"]
+            elif what.startswith("edge pass:"):
+                mods = ["test_edge_pass"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):
