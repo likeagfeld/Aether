@@ -8,4 +8,10 @@ static inline const char *om_menu_image(int (*exists)(const char *path))
 {
     return exists(OM_IMG_ALT) ? OM_IMG_ALT : OM_IMG_MAIN;
 }
+/* The one-time saves note is due: not shown yet, not the quick return to a room (card.h om_card_return), and the image
+ * is the other-menu one. One path check at most, none in the first two cases. */
+static inline int om_img_note_due(int shown, int room_return, int (*exists)(const char *path))
+{
+    return !shown && !room_return && exists(OM_IMG_ALT);
+}
 #endif

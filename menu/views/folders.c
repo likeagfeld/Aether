@@ -2606,8 +2606,9 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         om_fw_decide(s_ps.set.fw_check, fwmsg, sizeof fwmsg);
         if (fwmsg[0]) { if (s_status[0]) strcpy(s_status_next, fwmsg); else om_folders_status(fwmsg); }
         /* launched from another menu (menuimg.h): the saves note, once. The stat runs before the loading screen's
-         * 4.0 s minimum ends, and never again once the note was shown (img_note=on) */
-        if (!s_ps.set.img_note && om_sd_exists(OM_IMG_ALT)) {
+         * 4.0 s minimum ends, never again once the note was shown (img_note=on), and not on the quick return to a
+         * room (the call is held: no blocking screen there) */
+        if (om_img_note_due(s_ps.set.img_note, om_card_return, om_sd_exists)) {
             om_img_note();
             s_ps.set.img_note = 1;
             save_settings();
