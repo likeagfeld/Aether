@@ -19,6 +19,9 @@ int om_pop_active(void);
  * OM_POP_E_NONE (no disc image or no such file) or an rc. scratch as om_pop_open's. */
 int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max);
 int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len);   /* and its size */
+/* a file too large for one read: where it is, then n sectors from lba */
+int om_disc_find(uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size);
+int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n);
 /* OM_LW_LBG is overwritten: the caller re-requests its art. */
 #define OM_POP_E_ABORT -172
 int om_pop_setup(om_pop_setup_req *q, int (*abort)(void));   /* popabi.h; trip_msg written by the run */

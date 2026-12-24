@@ -22,18 +22,37 @@ static int own(const om_card_bufs *b, const char *name, uint32_t dst, uint32_t c
     return rc == OM_POP_E_NONE ? OM_SD_NOFILE : rc;
 }
 
+/* the covers: ART.PAK's table now, a cover when it is wanted (artjob.c) */
+static int own_art(om_card *c, const om_card_bufs *b)
+{
+    uint32_t lba, size, need, n;
+    int rc = om_disc_find((uint8_t *)b->work, "ART.PAK", &lba, &size);
+    if (rc) return rc == OM_POP_E_NONE ? OM_SD_NOFILE : rc;
+    if ((rc = om_disc_at(lba, OM_LW_ARTTAB, 1)) != 0) return rc;
+    need = om_be32(b->arttab + 0x10) + om_be32(b->arttab + 0x14);
+    if (need < OM_HEADER_SIZE || need > OM_LW_ARTTAB_MAX) return OM_E_FULL;
+    n = (need + OM_SECTOR - 1u) / OM_SECTOR;
+    if ((rc = om_disc_at(lba, OM_LW_ARTTAB, n)) != 0) return rc;
+    if ((rc = om_artpak_open(&c->art, b->arttab, need, size)) != 0) return rc;
+    c->art.lba = lba;
+    c->art_size = size;
+    return OM_OK;
+}
+
 static int none_games(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
 {
     static const uint8_t root[8] = { 0, 0, 0, 0, 0xFF, 0xFF, 0, 0 };   /* LIBRARY.IDX's folder row: "", no parent */
     uint32_t len;
     memset(c, 0, sizeof *c);
-    c->art_rc = c->idx_rc = OM_SD_NOFILE;
+    c->idx_rc = OM_SD_NOFILE;
     st(ctx, "Loading GAMES.DB");
     c->db_rc = own(b, "GAMES.DB", OM_LW_GAMESDB, OM_LW_GAMESDB_MAX, &len);
     if (!c->db_rc) c->db_rc = om_gamesdb_open(&c->db, b->gamesdb, len);
     st(ctx, "Loading VRTILES.BIN");
     c->vrt_rc = own(b, "VRTILES.BIN", OM_LW_VRTILES, OM_LW_VRTILES_MAX, &len);
     if (!c->vrt_rc) c->vrt_rc = om_vrtile_open(b->vrt, len, &c->vrt, &c->vrt_len);
+    st(ctx, "Loading ART.PAK key table");
+    c->art_rc = own_art(c, b);
     c->lib.table = c->lib.fold = root;
     c->lib.nfolders = 1;
     c->lib.pool = "";

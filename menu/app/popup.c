@@ -1,6 +1,7 @@
 /* menu/app/popup.c -- see popup.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
+#include "artjob.h"
 #include "audio.h"
 #include "isodir.h"
 #include "omlayout.h"
@@ -68,6 +69,7 @@ static int disc_open(disc *d)
     if (FROM_CD) {
         int r4[4];
         d->fd = -1;
+        om_artjob_release();                  /* a cover's read ends here and starts again after it */
         om_cd_spin_cap(100000u);
         om_cd_reset(r4);
         return 0;
@@ -96,25 +98,51 @@ int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
     return om_disc_read(scratch, name, dst, max, &len);
 }
 
+static int find(disc *d, uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size)
+{
+    uint32_t n;
+    int rc;
+    if ((rc = disc_read(d, OM_ISO_PVD_LBA, scratch, 1)) != 0 || (rc = om_iso_root(scratch, lba, size)) != 0) return rc;
+    if (*size > DIR_MAX) *size = DIR_MAX;
+    n = (*size + OM_SECTOR - 1u) / OM_SECTOR;
+    if ((rc = disc_read(d, *lba, scratch, n)) != 0) return rc;
+    return om_iso_find(scratch, n * OM_SECTOR, name, lba, size);
+}
+
 int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len)
 {
     disc d;
-    uint32_t lba, size, n;
+    uint32_t lba, n;
     int rc;
     if ((rc = disc_open(&d)) != 0) return OM_POP_E_NONE;
-    if ((rc = disc_read(&d, OM_ISO_PVD_LBA, scratch, 1)) == 0 && (rc = om_iso_root(scratch, &lba, &size)) == 0) {
-        if (size > DIR_MAX) size = DIR_MAX;
-        n = (size + OM_SECTOR - 1u) / OM_SECTOR;
-        if ((rc = disc_read(&d, lba, scratch, n)) == 0 && (rc = om_iso_find(scratch, n * OM_SECTOR, name, &lba, &size)) == 0) {
-            n = (size + OM_SECTOR - 1u) / OM_SECTOR;
-            if (n * OM_SECTOR > max) rc = OM_E_RANGE;
-            else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* HWF-12: cache-through */
-            *len = size;
-        }
+    if ((rc = find(&d, scratch, name, &lba, len)) == 0) {
+        n = (*len + OM_SECTOR - 1u) / OM_SECTOR;
+        if (n * OM_SECTOR > max) rc = OM_E_RANGE;
+        else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* HWF-12: cache-through */
     }
     disc_close(&d);
     slCashPurge();                            /* no stale line of the code just written (ST-238-R1) */
     return rc == OM_ISO_E_NONE ? OM_POP_E_NONE : rc;
+}
+
+int om_disc_find(uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size)
+{
+    disc d;
+    int rc;
+    if ((rc = disc_open(&d)) != 0) return OM_POP_E_NONE;
+    rc = find(&d, scratch, name, lba, size);
+    disc_close(&d);
+    return rc == OM_ISO_E_NONE ? OM_POP_E_NONE : rc;
+}
+
+int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n)
+{
+    disc d;
+    int rc;
+    if ((rc = disc_open(&d)) != 0) return OM_POP_E_NONE;
+    rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);
+    disc_close(&d);
+    return rc;
 }
 
 static int load(uint8_t *scratch, int diag)

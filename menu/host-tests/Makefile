@@ -38,14 +38,15 @@ CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--g
 EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
 CFLAGS_test_drive := -DSAT_HOST_TEST -Istub -I../views -I../ui
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
-EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
+EXTRA_test_artdisc := $(SDW) ../app/sd.c ../app/artjob.c fake_cdstream.c fake_satiator.c
+EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # Aether Online's cover through the menu's art loader (ui/art.c: om_art_want_lib, om_art_hold), the art job faked
 EXTRA_test_artonline := ../ui/art.c
 CFLAGS_test_artonline := -Istub_art -I../ui -I../views -Wno-int-to-pointer-cast
 # big-card stutter (2026-11-23): path commands per rest frame / per ART.PAK cover
-EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
+EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # hardware report on 3c64908: 200 launch-panel open/close cycles, the SD side (art job, IP.BIN read, read-ahead)
-EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c
+EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # no card: the settings in the save memory (app/keep.c)
 EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c fake_satiator.c
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c

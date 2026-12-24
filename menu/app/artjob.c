@@ -1,18 +1,22 @@
 /* menu/app/artjob.c -- see artjob.h. BSD-3-Clause. */
 #include <string.h>
 #include "artjob.h"
+#include "cdblk.h"
 #include "satiator.h"
 #include "sd.h"
 
 enum { P_IDLE, P_BOX, P_COVER, P_JP, P_DONE };
 
 static int s_pak = -1;                                              /* ART.PAK, open across jobs */
+enum { CD_CLEAN, CD_PLAYING, CD_STALE };
+static uint8_t s_cd;                                                /* not clean: sectors nobody took may be waiting */
 
 static void fail(om_artjob *j, int rc, const char *msg) { if (!j->err) { j->err = rc; j->errmsg = msg; } }
 
 void om_artjob_release(void)
 {
     if (s_pak >= 0) { s_close(s_pak); s_pak = -1; }
+    s_cd = CD_STALE;                                                /* the other reader may leave sectors too */
     om_lw_lbg_seal = 0;
 }
 
@@ -29,6 +33,7 @@ static int plan_entry(om_artjob *j, const om_art_entry *e)
     const uint32_t sec[3] = { e->thumb_sec, e->hero_sec, e->jp_sec };
     uint32_t k, dst = 0;
     j->nseg = j->si = j->pos = 0;
+    j->play = 0;
     for (k = 0; k < 3; k++)
         if (e->flags & bit[k]) {
             j->seg[j->nseg].off = om_art_blob_pos(j->art, sec[k]);
@@ -37,8 +42,9 @@ static int plan_entry(om_artjob *j, const om_art_entry *e)
             dst += j->seg[j->nseg].len;
             j->nseg++;
         }
-    if (dst + 4 > j->stage_cap)
+    if (dst + (j->art->lba ? OM_SECTOR : 4u) > j->stage_cap)
         return OM_E_FULL;
+    if (j->art->lba) return OM_OK;
     if (s_pak < 0 && (s_pak = om_sd_open(OM_PATH_ARTPAK)) < 0) {
         int rc = s_pak;
         s_pak = -1;
@@ -166,6 +172,47 @@ static int pump(om_artjob *j, uint32_t *budget)
     return j->si == j->nseg;
 }
 
+/* the same from the menu's own disc: one play over the entry's sectors, which its blobs fill in order (SPEC 5.2) */
+static uint32_t sectors(uint32_t len) { return (len + OM_SECTOR - 1u) / OM_SECTOR; }
+static int cd_start(om_artjob *j)
+{
+    uint32_t k, n = 0, off = j->seg[0].off;
+    int r4[4];
+    for (k = 0; k < j->nseg; k++) {
+        if (j->seg[k].off != off + n * OM_SECTOR) return OM_E_RANGE;
+        n += sectors(j->seg[k].len);
+    }
+    if (s_cd != CD_CLEAN) { om_cd_pause(); om_cd_reset(r4); }
+    s_cd = CD_PLAYING;
+    j->si = j->pos = 0;
+    j->wait = 0;
+    j->play = 1;
+    return om_cd_stream_start((int32_t)(j->art->lba + off / OM_SECTOR + 150u), (int32_t)n);
+}
+static int pump_cd(om_artjob *j, uint32_t *budget)
+{
+    int32_t have;
+    uint32_t n = OM_AJ_SECTORS;
+    int r;
+    if (!j->play || s_cd != CD_PLAYING) { *budget = 0; return (r = cd_start(j)) < 0 ? r : 0; }
+    if ((have = om_cd_stream_count()) < 0) return have;
+    if (!have) {
+        *budget = 0;
+        return ++j->wait > OM_AJ_CD_WAIT ? OM_CD_E_SECTORS : 0;
+    }
+    j->wait = 0;
+    om_lw_lbg_seal = 0;                                             /* the stage reaches into OM_LW_LBG (popup.c) */
+    while (n-- && have-- && j->si < j->nseg) {                      /* a last sector's tail is the next blob's place */
+        if ((r = om_cd_take(j->stage + j->seg[j->si].dst + j->pos, 1)) != 0) return r;
+        if ((j->pos += OM_SECTOR) >= j->seg[j->si].len) { j->si++; j->pos = 0; }
+    }
+    *budget = 0;
+    if (j->si < j->nseg) return 0;
+    s_cd = CD_CLEAN;
+    j->play = 0;
+    return 1;
+}
+
 static void copy_hero(om_art_out *out, const uint8_t *src)
 {
     uint32_t i;
@@ -187,7 +234,7 @@ int om_artjob_step(om_artjob *j, om_art_out *out, uint32_t max_reads)
     om_tga_info ti;
     int r;
     while (j->phase != P_DONE && j->phase != P_IDLE) {
-        r = pump(j, &budget);
+        r = j->art && j->art->lba && j->phase != P_BOX ? pump_cd(j, &budget) : pump(j, &budget);
         if (r < 0) {
             fail(j, r, j->phase != P_BOX ? "ART: ART.PAK read" : r == OM_E_FULL ? "ART: BOX.TGA too big" : "ART: BOX.TGA read");
             if (j->phase != P_BOX) { om_artjob_release(); close_fd(j); j->phase = P_DONE; break; }   /* reopened next job */

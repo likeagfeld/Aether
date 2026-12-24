@@ -182,6 +182,26 @@ int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max,
 /* the save memory, never saved to: test_keep.c */
 int om_keep_get(const char *name, void *buf, uint32_t cap, uint32_t *len) { (void)name; (void)buf; (void)cap; *len = 0; return OM_SD_NOFILE; }
 int om_keep_put(const char *name, const void *data, uint32_t len) { (void)name; (void)data; (void)len; return -1; }
+static const char *g_own_art;
+static uint8_t *g_pak;
+static uint32_t g_pak_n;
+int om_disc_find(uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size)
+{
+    CHECK(scratch == (uint8_t *)&work);
+    CHECK_STR(name, "ART.PAK");
+    if (g_own_rc) return g_own_rc;
+    if (!g_own_art) return OM_POP_E_NONE;
+    g_pak = th_load(g_own_art, &g_pak_n);
+    *lba = 700; *size = g_pak_n;
+    return 0;
+}
+int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n)
+{
+    CHECK_INT(lba, 700); CHECK_INT(dst, OM_LW_ARTTAB);
+    CHECK(n * 2048u <= OM_LW_ARTTAB_MAX);
+    memcpy(art, g_pak, n * 2048u < g_pak_n ? n * 2048u : g_pak_n);
+    return 0;
+}
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 
 static void lists(void)                           /* folders.c load_lists' order */
@@ -271,11 +291,15 @@ int main(void)
     /* its full disc: the database and the tiles; a read error or a bad file is named, and the lists still come up */
     g_own[0] = FIX("tiny.games.db");
     g_own[1] = "../app/assets/VRTILES.BIN";
+    g_own_art = FIX("tiny.art.pak");
     CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
     CHECK_INT(c.db_rc, OM_OK);
     CHECK(c.db.count > 0 && c.db.table >= gdb && c.db.table < gdb + sizeof gdb);
     CHECK_INT(c.vrt_rc, OM_OK);
     CHECK(c.vrt >= vrt && c.vrt_len > 0);
+    CHECK_INT(c.art_rc, OM_OK);
+    CHECK_INT(c.art.lba, 700);
+    CHECK(c.art.count > 0 && c.art.table >= art && c.art.table < art + sizeof art);
     lists();
     CHECK_INT(c.lib.count, 0);
     g_own[0] = g_own[1];
@@ -286,6 +310,7 @@ int main(void)
     CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
     CHECK_INT(c.db_rc, -9);
     CHECK_INT(c.vrt_rc, -9);
+    CHECK_INT(c.art_rc, -9);
     CHECK(!c.vrt);
     lists();
     CHECK_INT(g_own_reads, 8);

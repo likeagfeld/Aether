@@ -15,6 +15,8 @@
 #include "drive.h"
 
 void om_audio_tick(void) {}
+static int s_released;
+void om_artjob_release(void) { s_released++; }
 static const om_drive k_card = { "card", OM_DRV_READS, 0, 0, 0, 0 }, k_none = { "none", 0, 0, 0, 0, 0 };
 const om_drive *om_drive_now = &k_card;
 static uint8_t s_iso[40 * 2048];
@@ -192,6 +194,7 @@ int main(void)
 
     /* no card: the same files from the menu's disc in the drive, and nothing read there while there is a card */
     CHECK_INT(s_cd_reads, 0);
+    CHECK_INT(s_released, 0);
     put_iso(1);
     snprintf(path, sizeof path, "%s/autoboot.iso", root);
     CHECK_INT(unlink(path), 0);
@@ -207,6 +210,15 @@ int main(void)
         CHECK_INT(n, sizeof s_pop);                                /* the file's bytes, not its sectors' */
         CHECK_INT(om_disc_read(scratch, "GAMES.DB", OM_LW_LBG, OM_LW_LBG_MAX, &n), OM_POP_E_NONE);
         CHECK(om_disc_read(scratch, "POPUP.BIN", OM_LW_LBG, 2048, &n) < 0);
+        {
+            uint32_t lba = 0;
+            CHECK_INT(om_disc_find(scratch, "DIAG.BIN", &lba, &n), 0);
+            CHECK_INT(lba, 24); CHECK_INT(n, sizeof s_diag);
+            CHECK_INT(om_disc_at(lba, OM_LW_LBG, 1), 0);
+            CHECK(!memcmp(lw(), s_diag, 2048));
+            CHECK_INT(om_disc_find(scratch, "ART.PAK", &lba, &n), OM_POP_E_NONE);
+        }
+        CHECK(s_released > 0);
         om_lw_lbg_seal = 0;
     }
     om_drive_now = &k_card;
