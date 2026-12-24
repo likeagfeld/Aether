@@ -40,6 +40,9 @@ SOURCE_MUTATIONS = [
     ("arms_first", "    if (S.seats && !S.armed)                /* a pad", "    if (0)                /* a pad"),
     ("fake_out", "    *ports = G.ports;\n", ""),
     ("step_waits_masked", "    sr = ls_mask_irq();\n    ls_next();", "    sr = 0;\n    ls_next();"),
+    ("late_vblank_in_commits_nothing", "    ls_next();\n    *(volatile unsigned char *)FRAME_DUE = 0;", "    ls_next();\n    ;"),
+    ("late_vblank_in_commits_nothing", "    ls_next();\n    *(volatile unsigned char *)FRAME_DUE = 0;",
+     "    *(volatile unsigned char *)FRAME_DUE = 0;\n    ls_next();"),
     ("restart_off", "        W16(ABCS_TST) = 0x0018;\n", ""),                                      # restart left on
     ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n", ""),
     ("disp_on_clears_first", "    *(volatile unsigned char *)FRAME_DUE = 0;\n    *(volatile unsigned char *)DISP_ON = 1;\n",

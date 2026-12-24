@@ -10,6 +10,7 @@ bytes 0-1, active low), ports two bytes each (type, connectors)."""
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -143,8 +144,12 @@ SOURCE_RULES = {
                             body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
     "fake_out": lambda s: "*recs = G.recs;\n    *ports = G.ports;" in
                           body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
-    "step_waits_masked": lambda s: "sr = ls_mask_irq();\n    ls_next();\n    LS_SNAP();\n    ls_unmask_irq(sr);" in
-                                   body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)"),
+    "step_waits_masked": lambda s: re.search(r"sr = ls_mask_irq\(\);\n    ls_next\(\);\n.*\n    LS_SNAP\(\);\n    ls_unmask_irq\(sr\);",
+                                             body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)")),
+    # between the wait and the unmask: a vblank-in due there still finds the frame due, and commits it again
+    "late_vblank_in_commits_nothing": lambda s: re.search(
+        r"    ls_next\(\);\n    \*\(volatile unsigned char \*\)FRAME_DUE = 0;.*\n(?:.*\n)*?    ls_unmask_irq\(sr\);",
+        body(s, "int hook_getper(unsigned char **recs, unsigned char **ports)")),
     "restart_off": lambda s: "W16(ABCS_TST) = 0x0018;" in body(s, "static void arm(void)"),
     "disp_on_clears_first": lambda s: "    *(volatile unsigned char *)FRAME_DUE = 0;\n"
                                       "    *(volatile unsigned char *)DISP_ON = 1;\n    BACK_COL(at, colour);" in
