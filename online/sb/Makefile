@@ -21,6 +21,13 @@ CFLAGS = -m2 -O2 -fomit-frame-pointer -ffreestanding -ffunction-sections -fdata-
 	-I$(LIB_ROOT)/include -I$(BASE_ROOT)/include -I$(VDP1_ROOT)/include -I. -I.. -Ipanel \
 	-D__SATURN__ -DSATURN
 
+# P2LINK=1: the modem is an adapter on controller port 2 (p2bus.c, ../patches/common/p2link.h: GPL-3.0-only). The
+# library's A-bus accesses go to p2bus.c; the pad reader leaves port 2 to the link; the boot stages send no report.
+ifneq ($(strip $(P2LINK)),)
+CFLAGS += -DSATURN_UART_BUS_HOOKS -DSB_P2LINK
+P2_OBJS = $(BUILDDIR)/p2bus.o
+endif
+
 LDFLAGS = -m2 -nostartfiles -T switchboard.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/$(NAME).map
 
 # The VDP1 text that draws the shared panel (lobby/screen.c): every screen of the switchboard and the lobby disc.
@@ -42,18 +49,18 @@ FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
        $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
-       $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
+       $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS) $(P2_OBJS)
 
 # The lobby disc's program (lobby/): the helper call and the shared panel, drawn with saturn-vdp1 text.
 LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o screen.o) $(BUILDDIR)/panel.o $(BUILDDIR)/satret.o \
        $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
-       $(VDP1_OBJS)
+       $(VDP1_OBJS) $(P2_OBJS)
 
 # The link test disc's program (linktest/): the helper call as a measured link, on VDP2 text.
 LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o screen.o lab.o labclk.o labwire.o \
        labsd.o labprobe.o labseat.o) $(BUILDDIR)/satret.o \
        $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
-       $(BUILDDIR)/font_8x8.o
+       $(BUILDDIR)/font_8x8.o $(P2_OBJS)
 
 .PHONY: all clean
 all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
@@ -142,7 +149,7 @@ $(BUILDDIR)/$(NAME).bin: $(BUILDDIR)/$(NAME).elf
 	$(OBJCOPY) -O binary $< $@
 
 # Root file `0` (mkdisc.py --loader) and the launcher launch.c puts at 0x00200000: no library, only their own code.
-SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra
+SMALL_CFLAGS = -m2 -Os -ffreestanding -fno-tree-loop-distribute-patterns -fno-common -Wall -Wextra $(if $(strip $(P2LINK)),-DSB_P2LINK)
 $(BUILDDIR)/small/%.o: %.c cdread.h cdwait.h cdsay.h ../patches/common/cdfail.h | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(SMALL_CFLAGS) -c $< -o $@

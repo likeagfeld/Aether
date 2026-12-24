@@ -51,12 +51,18 @@ int igr_diag_keep_line(char* out, uint32_t front)
     return igr_diag_fmt(out, '1', v, 5);
 }
 
+#ifdef SB_P2LINK                    /* the modem is an adapter on controller port 2: the same registers, p2bus.c's */
+uint8_t saturn_uart_bus_read(uint32_t addr);
+void saturn_uart_bus_write(uint32_t addr, uint8_t val);
+#define uart_lsr() saturn_uart_bus_read(UART_LSR)
+#else
 static uint8_t uart_lsr(void)
 {
     uint8_t v = REG8(UART_LSR);
     REG8(UART_QUIRK) = 0;
     return v;
 }
+#endif
 
 /* Interrupts masked, after the handover: each byte waits for THRE, then the line for TEMT (bounded). */
 void igr_diag_launch(void)
@@ -67,8 +73,12 @@ void igr_diag_launch(void)
     uint32_t t;
     for (i = 0; i < n; i++) {
         for (t = 200000; t && !(uart_lsr() & 0x20); t--) ;
+#ifdef SB_P2LINK
+        saturn_uart_bus_write(UART_THR, (uint8_t)line[i]);
+#else
         REG8(UART_THR) = (uint8_t)line[i];
         REG8(UART_QUIRK) = 0;
+#endif
     }
     for (t = 200000; t && !(uart_lsr() & 0x40); t--) ;
 }

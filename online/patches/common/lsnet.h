@@ -295,6 +295,20 @@ LS_FN void ls_wr(unsigned char v)
     LS_MBP[2] = (LS_MBP[2] + 1) & 0x3F;
 }
 #define LS_SNAP() do { if (LS_MBP[0x151]) { LS_MBP[0x150] = 1; while (LS_MBP[0x150]) ; } } while (0)
+#elif defined(LS_P2LINK) && !defined(LS_HOST)
+/* The modem is an adapter on controller port 2 (p2link.h, GPL-3.0-only): the same registers, answered from its link. */
+#include "p2link.h"
+LS_FN unsigned char LS_IO ls_rd(int r)
+{
+    return p2_rd(r >> 2);
+}
+
+LS_FN void LS_IO ls_wr(unsigned char v)
+{
+    p2_wr(0, v);
+}
+#define LS_SNAP()
+#define LS_SPINS 0x40               /* a poll is a visit of the adapter, not one A-bus read (to be measured) */
 #elif !defined(LS_HOST)
 LS_FN unsigned char LS_IO ls_rd(int r)
 {
@@ -309,6 +323,9 @@ LS_FN void LS_IO ls_wr(unsigned char v)
     LS_QUIRK = 0;
 }
 #define LS_SNAP()
+#endif
+#ifndef LS_SPINS
+#define LS_SPINS 0x2000             /* ls_wait's polls between two repeats of its packet */
 #endif
 
 #ifndef LS_HOST
@@ -1160,7 +1177,7 @@ LS_FN void ls_wait(void)
             return;
         }
 #endif
-        if (++spins == 0x2000) {            /* about 30 ms of A-bus polls */
+        if (++spins == LS_SPINS) {          /* about 30 ms of A-bus polls */
             spins = 0;
 #ifdef LS_ACTIVE
             /* at or past a local span's end the helper may lack a pad we played: the last 24 runs' again, in turn */

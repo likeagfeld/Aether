@@ -7,7 +7,7 @@ GAME="$(cd "$1" && pwd)"
 PATCHES="$(dirname "$GAME")"
 docker run --rm --platform linux/amd64 -v "$PATCHES:/workspace" -w "/workspace/$(basename "$GAME")" \
     "${SB_BUILD_IMAGE:-lobby-saturn-build:latest}" make clean all HARNESS="${HARNESS:-}" DIAG="${DIAG:-}" \
-    PROBE="${PROBE:-}" LEAVE="${LEAVE:-}"
-B="$GAME/build${HARNESS:+-harness}${PROBE:+-probe}${LEAVE:+-leave$LEAVE}"
+    PROBE="${PROBE:-}" LEAVE="${LEAVE:-}" P2LINK="${P2LINK:-}"
+B="$GAME/build${HARNESS:+-harness}${PROBE:+-probe}${LEAVE:+-leave$LEAVE}${P2LINK:+-p2}"
 python3 "$PATCHES/common/hooksize.py" "$B/hook.sym"
 ls -l "$B/hook.bin"
