@@ -82,6 +82,10 @@ def copy_tree(tmp):
     (tmp / "tools").mkdir()
     for f in ("mkonline.py", "mkaether.py", "mkrooms.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
+    loader = Path("sb", "build", "loader.bin")          # the online layout's test needs it (sb/build.sh)
+    if (REPO / loader).exists():
+        (tmp / loader).parent.mkdir(parents=True)
+        shutil.copy(REPO / loader, tmp / loader)
     for d in ("common", "bomberman", "guardian-heroes", "fighting-vipers"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
 
