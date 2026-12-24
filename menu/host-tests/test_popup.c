@@ -229,6 +229,7 @@ int main(void)
         uint64_t u0;
         for (k = 0; k < 2; k++) {                                  /* the run's first load, then a later one */
             om_lw_lbg_seal = 0;
+            memset(lw(), 0, 16);                                   /* the copy in memory is gone: a load */
             p0 = fake_paths; s0 = fake_c_stat; u0 = fake_us;
             if (!k) om_pop_image_forget();
             CHECK_INT(om_pop_ready(scratch), 0);
@@ -243,6 +244,7 @@ int main(void)
         put_iso_at("autoboot.iso", 1, 1);                          /* Aether as the main menu, /aether without an image */
         for (k = 0; k < 2; k++) {
             om_lw_lbg_seal = 0;
+            memset(lw(), 0, 16);                                   /* the copy in memory is gone: a load */
             p0 = fake_paths; s0 = fake_c_stat; u0 = fake_us;
             if (!k) om_pop_image_forget();
             CHECK_INT(om_pop_ready(scratch), 0);
@@ -259,6 +261,7 @@ int main(void)
     put_iso_at("aether/Aether.iso", 0, 0);
     om_pop_image_forget();
     om_lw_lbg_seal = 0;
+    memset(lw(), 0, 16);
     CHECK_INT(om_pop_ready(scratch), 0);
     CHECK_INT(om_pop_image_alt(), 0);
     put_iso_at("autoboot.iso", 1, 0);
