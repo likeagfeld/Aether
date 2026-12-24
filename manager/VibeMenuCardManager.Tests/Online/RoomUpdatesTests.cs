@@ -580,6 +580,11 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Empty(report.Stranded);
         Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
         Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // whatever goes wrong in it, not only the card: the save that was made stays made
+        var odd = Loaded(card);
+        bool again = odd.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        Assert.True(SaveWith(card, odd, _ => throw new InvalidOperationException("anything at all")).Lobby!.Stopped);
+        Assert.Equal(again, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
         // the lobby updates come after everything else: a save that is cancelled or fails never reaches them
         var cancelled = Loaded(card);
         cancelled.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;

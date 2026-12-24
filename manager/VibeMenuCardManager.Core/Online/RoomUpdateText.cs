@@ -20,6 +20,14 @@ public static class RoomUpdateText
     public static string DoneMany { get; set; } = "lobby updated on {0} discs";
     /// <summary>{0}: the game.</summary>
     public static string RefusedLine { get; set; } = "{0} could not be updated. Make it again from your game image.";
+    /// <summary>The disc's file cannot be written now: nothing was written, the next save tries again. {0}: the game.</summary>
+    public static string BlockedReadOnlyLine { get; set; } = "{0} was not updated: its disc file is read-only. Clear Read-only in the file's Properties, then save again.";
+    public static string BlockedOpenLine { get; set; } = "{0} was not updated: its disc file is open in another program. Close that program, then save again.";
+    /// <summary>The same for an update that was cut off earlier and still waits.</summary>
+    public static string UnfinishedReadOnlyLine { get; set; } = "{0}'s update is not finished: its disc file is read-only. Clear Read-only in the file's Properties, then save again.";
+    public static string UnfinishedOpenLine { get; set; } = "{0}'s update is not finished: its disc file is open in another program. Close that program, then save again.";
+    /// <summary>No disc was tried because that update still waits.</summary>
+    public static string Waits { get; set; } = "The lobby was not updated: an earlier update has to finish first.";
     public static string Stopped { get; set; } = "The lobby update stopped. Save changes finishes it.";
     /// <summary>On opening a card whose update was cut off.</summary>
     public static string CutOff { get; set; } = "An online game's update did not finish. Save changes finishes it.";
@@ -35,6 +43,8 @@ public static class RoomUpdateText
     public static string Progress(string game, int i, int n) => string.Format(ProgressLine, game, i, n);
     public static string Done(int n) => n == 1 ? DoneOne : string.Format(DoneMany, n);
     public static string Refused(string game) => string.Format(RefusedLine, game);
+    public static string Blocked(string game, bool readOnly) => string.Format(readOnly ? BlockedReadOnlyLine : BlockedOpenLine, game);
+    public static string Unfinished(string game, bool readOnly) => string.Format(readOnly ? UnfinishedReadOnlyLine : UnfinishedOpenLine, game);
     public static string Plan(string game) => string.Format(PlanLine, game);
     public static string Finished(string game) => string.Format(FinishedLine, game);
     public static string Gone(string game) => string.Format(GoneLine, game);

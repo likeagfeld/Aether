@@ -33,6 +33,11 @@ public sealed record RoomRun(int Updated, IReadOnlyList<string> Refused, IReadOn
 {
     public IReadOnlyList<string> RefusedFolders { get; init; } = [];
     public bool Stopped { get; init; }
+    /// <summary>Games whose disc file could not be written now (ReadOnly: its Read-only box; else open in another
+    /// program): nothing written, no journal, tried again at the next save (they are not in RefusedFolders).</summary>
+    public IReadOnlyList<(string Game, bool ReadOnly)> Blocked { get; init; } = [];
+    /// <summary>Nothing was tried: an update cut off earlier still waits to be finished (its file cannot be written).</summary>
+    public bool Waiting { get; init; }
 }
 
 /// <summary>A disc on the card that can take the game's newest room program: its card folder, its name for the
@@ -106,6 +111,8 @@ public static class RoomUpdates
         }
         Forget(fs, track);
         try { RoomDisc.Resume(track, journal); }
+        // its file cannot be written now: the journal waits, and the save this is part of goes on without it
+        catch (RoomDiscBlockedException e) { return RoomUpdateText.Unfinished(RoomUpdateText.Name(disc), e.ReadOnly); }
         catch (RoomDiscException) { return RoomUpdateText.Refused(RoomUpdateText.Name(disc)); }
         return RoomUpdateText.Finished(RoomUpdateText.Name(disc));
     }
@@ -140,16 +147,27 @@ public static class RoomUpdates
     /// <summary>Every update Find offers for the card, one after another, then the card's lists written again (each
     /// updated disc's Track 01 changed, so its md5 in ONLINE.MAN and ONLINE.MD5 did). fileOf: a room program's kept
     /// file, or null; progress: the game, which one, of how many. A game that is refused is named and the rest go on;
-    /// a card that goes away stops it with the exception (the journal finishes that disc later). skip: card folders
-    /// left alone (discs already refused once).</summary>
+    /// one whose file cannot be written now (read-only, open elsewhere) is named as that, with nothing written and no
+    /// journal; a card that stops taking writes ends the run there (Stopped; a journal finishes that disc later) with
+    /// what was done still counted and listed. Nothing is tried while an earlier cut-off update still waits
+    /// (Waiting). skip: card folders left alone (discs already refused once).</summary>
     public static RoomRun Run(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress = null,
                               IReadOnlySet<string>? skip = null)
     {
         var found = Find(list, fs.Root).Where(u => skip == null || !skip.Contains(u.Folder)).ToList();
         var refused = new List<string>();
         var folders = new List<string>();
+        var blocked = new List<(string, bool)>();
         var log = new List<string>();
+        // an update cut off earlier that still cannot be finished: no other disc is touched until it is (and none is
+        // called refused for it)
+        if (found.Count > 0 && File.Exists(fs.Host(JournalSdPath)))
+        {
+            if (ResumePending(fs) is string said) log.Add(said);
+            if (File.Exists(fs.Host(JournalSdPath))) return new RoomRun(0, [], log) { Waiting = true };
+        }
         int done = 0, i = 0;
+        bool stopped = false;
         foreach (var u in found)
         {
             progress?.Invoke(u.Title, ++i, found.Count);
@@ -158,20 +176,36 @@ public static class RoomUpdates
                 if (fileOf(u.Program) is not { } file) throw new RoomDiscException("its file is not on this computer");
                 if (Update(fs, u, file)) done++;
             }
+            catch (RoomDiscBlockedException e)
+            {
+                blocked.Add((u.Title, e.ReadOnly));
+                log.Add($"/{u.Folder}: {e.Message}");
+            }
             catch (RoomDiscException e)
             {
                 refused.Add(u.Title);
                 folders.Add(u.Folder);
                 log.Add($"/{u.Folder}: {e.Message}");
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // the card does not take or give back what is written: the rest is left, what is done stays counted
+                stopped = true;
+                log.Add($"/{u.Folder}: {e.Message}");
+                break;
+            }
         }
         if (done > 0)
         {
-            OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
-            try { OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity, rooms: list.RoomGames, bodies: BodyMd5s.Kept()); }
+            try
+            {
+                OnlineIndex.Write(fs.Root, fs.ConfirmedIdentity, list);
+                OnlineManifest.Write(fs.Root, fs.ConfirmedIdentity, rooms: list.RoomGames, bodies: BodyMd5s.Kept());
+            }
             catch (OnlineManifestException e) { log.Add($"{OnlineManifest.Name}: {e.Message}"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stopped = true; log.Add(e.Message); }
         }
-        return new RoomRun(done, refused, log) { RefusedFolders = folders };
+        return new RoomRun(done, refused, log) { RefusedFolders = folders, Blocked = blocked, Stopped = stopped };
     }
 
     /// <summary>Run, as the last step of Save changes (the tick box "Update the lobby on N discs"): never throws. The
@@ -194,6 +228,8 @@ public static class RoomUpdates
     {
         if (run.Updated > 0) yield return RoomUpdateText.Done(run.Updated);
         foreach (string game in run.Refused) yield return RoomUpdateText.Refused(game);
+        foreach (var (game, readOnly) in run.Blocked) yield return RoomUpdateText.Blocked(game, readOnly);
+        if (run.Waiting) yield return RoomUpdateText.Waits;
         if (run.Stopped) yield return RoomUpdateText.Stopped;
     }
 }
