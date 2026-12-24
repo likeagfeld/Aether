@@ -60,6 +60,44 @@ int main(void)
         CHECK(strstr(s_src, "om_img_note_run(&s_ps.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, "
                             "om_img_note, save_settings);") != NULL);
     }
+    {   /* the note's own lines (the source: fwcheck.c is not built for the host): the user's wording of 2026-12-17,
+         * nothing about Saves Per Game (dropped 2026-12-24: the default is silent), every line within the text
+         * screen's 34 columns, then a blank row and the key line, all inside the 28 rows from row 8 down */
+        static const char *const k_want[] = {
+            "Aether was launched from another", "menu. Saves made by games launched", "from that menu stay with it;",
+            "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether.", "", "A: continue" };
+        FILE *f = fopen("../app/fwcheck.c", "rb");
+        size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
+        char *p, *end;
+        unsigned lines = 0;
+        if (f) fclose(f);
+        s_src[n] = 0;
+        CHECK(n > 1000 && n < sizeof s_src - 1);
+        p = strstr(s_src, "void om_img_note(void)");
+        CHECK(p != NULL);
+        end = p ? strstr(p, "};") : NULL;
+        CHECK(end != NULL);
+        if (end) {
+            *end = 0;
+            CHECK(strstr(p, "Saves Per Game") == NULL);
+            CHECK(strstr(p, "starts off") == NULL);
+            CHECK(strstr(p, "turns it on") == NULL);
+            p = strstr(p, "k_lines[] = {");
+            CHECK(p != NULL);
+            while (p && (p = strchr(p, '"')) != NULL) {
+                char *q = strchr(p + 1, '"');
+                CHECK(q != NULL);
+                if (!q) break;
+                *q = 0;
+                CHECK(strlen(p + 1) <= 34);
+                CHECK(lines < sizeof k_want / sizeof k_want[0] && !strcmp(p + 1, k_want[lines]));
+                lines++;
+                p = q + 1;
+            }
+            CHECK_INT((int)lines, (int)(sizeof k_want / sizeof k_want[0]));
+            CHECK(8 + lines <= 28);
+        }
+    }
     /* is this run the one launched from another menu (per-game saves follow it: settings.h)? What the start's read of
      * the image found; nothing read yet: a start asks the card nothing, a launch or a settings screen asks once, for
      * /aether/Aether.iso alone */

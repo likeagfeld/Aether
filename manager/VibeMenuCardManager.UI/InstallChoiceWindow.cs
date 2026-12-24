@@ -28,7 +28,7 @@ public sealed record InstallChoice(MenuMode Mode, bool RestoreOtherMenu, bool Ge
 public sealed class InstallChoiceWindow : Window
 {
     public const string SavesNoteText =
-        "Saves made by games launched from your other menu stay with that menu; Settings > Manage / Import Saves brings Rings and Kai saves into Aether. Aether's per-game saves start off: its Settings turns them on.";
+        "Saves made by games launched from your other menu stay with that menu; Settings > Manage / Import Saves brings Rings and Kai saves into Aether.";
     public const string UnofficialMenuNote =
         "This card's /menu.bin isn't the official Satiator menu Aether was tested with, so Aether may not start at power-on.";
 

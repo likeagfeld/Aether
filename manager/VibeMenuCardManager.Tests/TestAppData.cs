@@ -11,6 +11,10 @@ static class TestAppData
     [ModuleInitializer]
     internal static void UseATemporaryAppDataFolder()
     {
+        // xunit runs test bodies on the thread pool and many of ours block there (a child process, a flush to disk):
+        // with the default of one thread a CPU, other tests' timers and continuations waited seconds for a thread
+        ThreadPool.GetMinThreads(out int workers, out int io);
+        ThreadPool.SetMinThreads(Math.Max(workers, 64), io);
         string root = Path.Combine(Path.GetTempPath(), "aether-test-appdata-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N")[..6]);
         AppDataDir.UseForTestRun(root);
         Core.Online.DiagnosticsDisc.Source = () => null;   // a test that wants the Diagnostics Tool passes its own disc

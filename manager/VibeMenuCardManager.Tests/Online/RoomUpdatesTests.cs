@@ -729,4 +729,201 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Single(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = new string('5', 32) }), card));
         Assert.Empty(OnlineUpdates.Find(Feed(Row("A", "fine"), Row("B", "newest") with { Body = Body("B") }), card));
     }
+
+    // ---- the card stops responding in a lobby update: what the line may say, and the way out ----
+
+    const string Second = "AetherOnlineGames/Second (Aether)";
+
+    /// <summary>The card with a second copy of disc A beside the first, saved once.</summary>
+    string TwoDiscs(TempCard t)
+    {
+        string card = Card(t), dir2 = Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir2);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        Save(card);
+        return card;
+    }
+
+    // A half-written disc IS possible: from the first sector written to the last, the disc being updated is neither
+    // the old one nor the new one (it says no ids at all, and nothing starts it) until its update is finished. So the
+    // line says "Your discs are unchanged" only when the card stopped before any disc was being written.
+    [SkippableTheory]
+    [InlineData(-2, "old")]         // before anything of the disc is read
+    [InlineData(-1, "old")]         // what is to be written is kept on the card, no sector written yet: the update has begun
+    [InlineData(1, "neither")]      // the stamp cleared
+    [InlineData(2, "neither")]
+    [InlineData(9, "neither")]
+    [InlineData(17, "neither")]     // all but the stamp
+    [InlineData(0, "new")]          // every sector in, not yet read back: not counted as finished
+    public void When_the_card_stops_in_a_lobby_update_the_line_says_unchanged_only_if_no_disc_was_being_written(int step, string state)
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        string[] tracks = [Track(card), Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar), TrackName)];
+        var run = step == -2
+            ? RoomUpdates.Run(new CardFs(card), List(), _ => throw new IOException("the card was pulled"))
+            : RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), null, null, n => { if (n == step) throw new IOException("the card was pulled"); });
+        Assert.True(run.Stopped, "the run did not stop");
+        Assert.Equal(0, run.Updated);
+        // at most one disc was touched, and it is in the state this step leaves; the other is the old one, byte for byte
+        var touched = tracks.Where(f => !Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f))).ToList();
+        Assert.Equal(state == "old" ? 0 : 1, touched.Count);
+        if (state == "new") Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])));
+        if (state == "neither") Assert.False(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])));
+
+        string line = RoomUpdateText.StoppedLine(run.Updated, run.Unfinished);
+        if (step == -2)
+        {
+            Assert.Null(run.Unfinished);
+            Assert.False(File.Exists(Journal(card)));
+            Assert.Equal("The card stopped responding. Your discs are unchanged. Check the card and try again.", line);
+        }
+        else
+        {
+            Assert.Equal("Made-up Game", run.Unfinished);
+            Assert.True(File.Exists(Journal(card)), "nothing is kept to finish the update with");
+            Assert.DoesNotContain("Your discs are unchanged", line);
+            Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
+                         "Your other discs are unchanged. Check the card and try again.", line);
+        }
+        Assert.DoesNotContain("pulled", line + string.Join("\n", RoomUpdates.Lines(run)));        // the raw error: the log only
+        // the card answers again: the next save finishes that disc, whatever the step, and touches no other
+        Save(card);
+        Assert.False(File.Exists(Journal(card)));
+        touched = tracks.Where(f => !Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f))).ToList();
+        Assert.Equal(step == -2 ? 0 : 1, touched.Count);
+        if (step != -2) Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])), "the disc is not the finished one");
+    }
+
+    [SkippableFact]
+    public void Discs_updated_before_the_card_stopped_are_counted_and_the_line_says_so()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        int asked = 0;
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => ++asked == 1 ? Program("b") : throw new IOException("the card was pulled"));
+        Assert.True(run.Stopped);
+        Assert.Equal(1, run.Updated);
+        Assert.Null(run.Unfinished);
+        Assert.Equal("The card stopped responding. The lobby was updated on 1 disc; your other discs are unchanged. Check the card and try again.",
+                     RoomUpdateText.StoppedLine(run.Updated, run.Unfinished));
+        Assert.Equal("The card stopped responding. The lobby was updated on 3 discs; your other discs are unchanged. Check the card and try again.",
+                     RoomUpdateText.StoppedLine(3, null));
+        Assert.Contains("An online game's update did not finish", RoomUpdateText.StoppedLine(0, ""));
+        Assert.DoesNotContain("Your discs are unchanged", RoomUpdateText.StoppedLine(0, ""));
+    }
+
+    // The way out. A card that keeps failing while an update is finished stopped every save (the only exit was to close
+    // the Card Manager): the stop now carries the line for "Try again" / "Skip lobby updates", and with lobby updates
+    // skipped the save goes through and leaves that disc and what is kept for it alone.
+    [SkippableFact]
+    public void A_card_that_keeps_failing_at_an_unfinished_update_stops_the_save_with_a_line_and_Skip_lets_the_save_through()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] half = File.ReadAllBytes(Track(card)), kept = File.ReadAllBytes(Journal(card));
+        RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
+        try
+        {
+            for (int again = 0; again < 2; again++)                             // "Try again" on a card that still fails: the same stop
+            {
+                var load = Loaded(card);
+                load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+                var e = Assert.Throws<ApplyStoppedException>(() => SaveWith(card, load));
+                Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
+                             "Your other discs are unchanged. Check the card and try again.", e.LobbyStop);
+                Assert.DoesNotContain("not ready", e.Message + e.LobbyStop);    // the raw error: the log only
+                Assert.True(File.Exists(Journal(card)));
+            }
+            var skip = Loaded(card);
+            skip.SkipLobby = true;
+            Assert.Equal(0, CardEditSession.LobbyToUpdate(skip));
+            Assert.False(CardEditSession.HasChanges(skip), "with lobby updates skipped the unfinished update still asks for a save");
+            Assert.DoesNotContain(CardEditSession.Describe(skip), l => l.Contains("Made-up Game"));
+            bool favorite = skip.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            var report = SaveWith(card, skip);                                  // it used to stop here, at every save
+            Assert.Null(report.Lobby);
+            Assert.Contains("Made-up Game's update is still not finished", report.Steps);
+            Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "what is kept to finish the update with was changed");
+            Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+        }
+        finally { RoomUpdates.ResumeHookForTests.Value = null; }
+        // the next start (nothing skipped), the card answering: the save finishes it
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    // What is kept to finish an update with names the disc's folder: while it waits and lobby updates are skipped, a
+    // save that moves or renames games is refused before anything is written (moved, that disc could never be finished).
+    [SkippableFact]
+    public void While_an_update_is_unfinished_and_lobby_updates_are_skipped_nothing_is_moved_on_the_card()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        var load = Loaded(card);
+        load.SkipLobby = true;
+        Assert.DoesNotContain(PreSaveChecks.Run(card, load, null, long.MaxValue), p => p.Contains("not finished", StringComparison.Ordinal));
+        load.BucketMoves.Add(new BucketMove(Folder, "Games/Made-up Game (Aether)", Folder: true));
+        Assert.Contains("Made-up Game's update is not finished: games cannot be moved or renamed until it is.", PreSaveChecks.Run(card, load, null, long.MaxValue));
+    }
+
+    [SkippableFact]
+    public void With_lobby_updates_skipped_no_lobby_is_updated_and_the_save_is_otherwise_the_same()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        var load = Loaded(card);
+        Assert.Equal(1, CardEditSession.LobbyToUpdate(load));
+        load.SkipLobby = true;
+        Assert.Equal(0, CardEditSession.LobbyToUpdate(load));
+        Assert.False(CardEditSession.HasChanges(load));
+        bool favorite = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        var report = SaveWith(card, load);
+        Assert.Null(report.Lobby);
+        Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    // What is kept to finish an update with is the only way to finish it: a card that does not give that file back
+    // right now must not have it removed (it was: the file read as "not one", and the disc stayed unfinished for good).
+    [SkippableFact]
+    public void What_is_kept_to_finish_an_update_with_is_never_removed_because_the_card_did_not_give_it_back()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] kept = File.ReadAllBytes(Journal(card));
+        RoomDisc.ReadJournalForTests.Value = _ => throw new IOException("the device is not ready");
+        try
+        {
+            Assert.Throws<IOException>(() => RoomUpdates.ResumePending(new CardFs(card)));
+            Assert.True(File.Exists(Journal(card)), "the file was removed: nothing can finish the disc now");
+            var load = Loaded(card);
+            load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            var e = Assert.Throws<ApplyStoppedException>(() => SaveWith(card, load));
+            Assert.Contains("An online game's update did not finish", e.LobbyStop);
+            Assert.DoesNotContain("Your discs are unchanged", e.LobbyStop);
+            Assert.True(File.Exists(Journal(card)));
+        }
+        finally { RoomDisc.ReadJournalForTests.Value = null; }
+        Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
 }

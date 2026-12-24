@@ -27,7 +27,7 @@ on:
         type: string
         default: "900"
       jobs:
-        description: "Suites to run, comma separated (helper, online, menu, tools, manager, manager-linux); empty = all"
+        description: "Suites to run, comma separated (helper, online, menu, tools, manager, manager-linux, own-helper); empty = all"
         type: string
         default: ""
 
@@ -259,6 +259,7 @@ jobs:
   # loaded (a launch agent on the Macs; on Linux a systemd user service, then the autostart entry), the helper answering,
   # Stop, Start and Uninstall. Then what the run left in the home folder is listed.
   own-helper:
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',own-helper,')) }}
     strategy:
       fail-fast: false
       matrix:

@@ -468,7 +468,8 @@ public static class RoomDisc
     /// <summary>`program` in place of the room program of the disc at `track01`, in place and in the safe order (see
     /// the top). False: the disc already has it, nothing written. RoomDiscException: refused, nothing written. An
     /// update that was cut off is taken up first (Resume). `journal`: the file that keeps what is to be written
-    /// while it is; `disc`: the disc's name kept in it (Pending gives it back); `wantBody`: as Plan's.
+    /// while it is; `disc`: the disc's name kept in it (Pending gives it back); `wantBody`: as Plan's. `wrote` is
+    /// also called with -1 once the journal is on the card, before the first sector is written.
     /// RoomDiscBlockedException when the file cannot be written now (read-only, or open elsewhere): nothing written
     /// and no journal made. IOException
     /// when the sectors do not read back as written: the journal stays, and the update is one that was cut off.</summary>
@@ -487,6 +488,7 @@ public static class RoomDisc
             j.Write(Journal(disc, track.Length, writes));
             j.Flush(flushToDisk: true);
         }
+        wrote?.Invoke(-1);          // from here the disc counts as being written: what is to be written is on the card
         Apply(track01, writes, wrote);
         File.Delete(journal);
         return true;
@@ -496,22 +498,33 @@ public static class RoomDisc
     /// null with no journal, or one that was cut while it was written.</summary>
     public static string? Pending(string journal)
     {
-        try { return File.Exists(journal) && ReadJournal(File.ReadAllBytes(journal)) is { } j ? j.Disc : null; }
+        try { return File.Exists(journal) && ReadJournal(ReadFile(journal)) is { } j ? j.Disc : null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>As Pending, for whoever may then remove the journal: a journal the card does not give back right now is
+    /// an IOException here, never "not one" (removed for that, the disc it belongs to could not be finished any more).</summary>
+    internal static string? PendingOrThrow(string journal) => File.Exists(journal) && ReadJournal(ReadFile(journal)) is { } j ? j.Disc : null;
 
     /// <summary>Finishes an update that was cut off: a whole journal is written to the disc again from its first
     /// sector and removed (true); one cut while it was written is removed, the disc being as it was (false). False
     /// with no journal. RoomDiscException when the journal is for another file (the track's length differs), and
     /// RoomDiscBlockedException when the file cannot be written now: nothing written, the journal kept.</summary>
-    public static bool Resume(string track01, string journal)
+    public static bool Resume(string track01, string journal) => Resume(track01, journal, null);
+
+    /// <summary>Tests: a journal file's bytes (a card that does not give the file back throws here).</summary>
+    internal static readonly AsyncLocal<Func<string, byte[]>?> ReadJournalForTests = new();
+    static byte[] ReadFile(string journal) => ReadJournalForTests.Value is { } read ? read(journal) : File.ReadAllBytes(journal);
+
+    /// <summary>`wrote`: as Update's (tests end the writing part-way there).</summary>
+    internal static bool Resume(string track01, string journal, Action<int>? wrote)
     {
         if (!File.Exists(journal)) return false;
-        if (ReadJournal(File.ReadAllBytes(journal)) is not { } j) { File.Delete(journal); return false; }
+        if (ReadJournal(ReadFile(journal)) is not { } j) { File.Delete(journal); return false; }
         if (new FileInfo(track01).Length != j.TrackLength)
             throw new RoomDiscException($"{Path.GetFileName(journal)} is not this disc's (another size): nothing written");
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
-        Apply(track01, j.Writes, null);
+        Apply(track01, j.Writes, wrote);
         File.Delete(journal);
         return true;
     }
