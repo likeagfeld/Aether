@@ -163,6 +163,18 @@ def plan():
             return "the check is %08x" % vals[0]
         return None
     cases.append(("check", ["check %x %x %x" % c for c in checks], check_check))
+
+    base = bytearray(rng.randrange(256) for _ in range(0x160))      # 0x060C0040: P1's and P2's work, 0xB0 bytes each
+    works = [bytes(base)]
+    for at in range(len(base)):
+        works.append(bytes(base[:at]) + bytes([base[at] ^ 0x41]) + bytes(base[at + 1:]))
+
+    def work_check(lines):
+        got = [0x060C0040 + at for at, ln in enumerate(lines[1:]) if ln == lines[0]]
+        if got != [0x060C005D, 0x060C010D]:
+            return "the check's sum misses %s, not only each player's sound channel" % ["%08X" % x for x in got]
+        return None if len(lines) == len(works) else "%d sums of %d" % (len(lines), len(works))
+    cases.append(("work", ["work " + w.hex() for w in works], work_check))
     return cases
 
 
@@ -256,6 +268,9 @@ def source_failures(src, mk=None, ld=None, online=None):
             sess.get(define(src, "RESET_BR")) != "8b01" or sess.get(define(src, "EXE_SW")) != "ea01":
         bad.append(("session_patch", "patch() and mkddp.py SESSION_CODE do not agree on the reset branch and the exe "
                     "switch"))
+    if "ddp_check(B(RNG), W(FRAMES), ddp_work_sum((const volatile unsigned int *)WORK))" not in \
+            c_func(src, "static unsigned long ls_hash(void)") or define(src, "WORK") != 0x060C0040:
+        bad.append(("check_word", "the check is not the RNG index, the frame count and both players' work"))
     poll = c_func(src, "void hook_poll(void)")
     if not re.search(r"POLL_FN\(\);\s*while \(S\.armed && W\(READ_BUSY\)\) \{\s*ls_rx\(\);\s*POLL_FN\(\);", poll):
         bad.append(("poll_blocks", "hook_poll does not repeat the poll until the read is done in a session"))
@@ -309,6 +324,9 @@ class Logic(unittest.TestCase):
 
     def test_check_tells_rng_frame_and_sum_apart(self):
         self.case("check")
+
+    def test_work_every_byte_of_both_players_but_the_sound_channels_is_in_the_check(self):
+        self.case("work")
 
 
 class Source(unittest.TestCase):
