@@ -335,6 +335,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Equal(RoomId("B"), room.Id);
         Assert.Equal(b, AetherFeed.KeptRoom(t.Dir, room));
         Assert.Equal(RoomId("B"), Assert.Single(AetherFeed.LoadKept(t.Dir).RoomPrograms).Id);    // offline: the kept feed and file
+        Assert.True(AetherFeed.LoadKept(t.Dir).Any, "a kept list with a game's rows and no patch on this computer counts as empty at the start");
+        Assert.False(new OnlineGames { Games = [], Origin = "none" }.Any);
         // the game's own patch could not be fetched here, so it cannot be made: its disc on a card is updated all the same
         Assert.Empty(got.Games);
         Assert.Equal((MatchId, "Made-up Game (Aether)"), (Assert.Single(got.RoomGames).MatchId, got.RoomGames[0].Title));

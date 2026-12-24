@@ -310,7 +310,7 @@ public sealed partial class MainWindow : Window
         if (checkUpdatesOnStart)
         {
             var kept = Core.Online.AetherFeed.LoadKept(AppDataDir.Get());
-            if (kept.Games.Count > 0) OnlineList = kept.WithSwitchboard();
+            if (kept.Any) OnlineList = kept.WithSwitchboard();
             if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
         }
         Title = $"{Credits.Product} {Credits.Version}";

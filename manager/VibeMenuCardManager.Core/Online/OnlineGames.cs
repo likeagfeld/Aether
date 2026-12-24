@@ -62,6 +62,9 @@ public sealed partial class OnlineGames
     /// <summary>The feed's rows of each game's discs (AetherFeed.ReadRooms), for every game the feed offers: also one
     /// whose patch could not be fetched and so is not in Games (a disc on the card needs no patch to be updated).</summary>
     public IReadOnlyList<RoomGame> RoomGames { get; init; } = [];
+    /// <summary>The list holds something to work with: a game to make, or a game's rows (a disc on a card can take
+    /// its lobby update without the game's patch being on this computer).</summary>
+    public bool Any => Games.Count > 0 || RoomGames.Count > 0;
 
     /// <summary>No games: the list before the feed is read (and with no feed at all).</summary>
     public static OnlineGames Empty { get; } = new() { Games = [], Origin = "empty" };
