@@ -50,6 +50,8 @@ public static class RoomUpdateText
     /// <summary>In Save changes' list of what it did, while lobby updates are skipped. {0}: the game.</summary>
     public static string StillUnfinishedLine { get; set; } = "{0}'s update is still not finished";
     public static string StillUnfinishedUnnamedLine { get; set; } = "an online game's update is still not finished";
+    /// <summary>In Save changes' list of what it did: the disc of an update that did not finish is the old one again. {0}: the game.</summary>
+    public static string PutBackLine { get; set; } = "{0} is as it was before its update";
     /// <summary>Save changes is refused: games would be moved while that update waits. {0}: the game.</summary>
     public static string NoMovesLine { get; set; } = "{0}'s update is not finished: games cannot be moved or renamed until it is.";
     /// <summary>On opening a card whose update was cut off.</summary>
@@ -80,6 +82,7 @@ public static class RoomUpdateText
     public static string StoppedLine(int updated, string? unfinished) =>
         unfinished == null ? (updated == 0 ? CardStopped : updated == 1 ? CardStoppedAfterOne : string.Format(CardStoppedAfterMany, updated))
         : unfinished.Length == 0 ? CardStoppedUnfinishedUnnamed : string.Format(CardStoppedUnfinished, unfinished);
+    public static string PutBack(string game) => string.Format(PutBackLine, game);
     public static string NoMoves(string game) => string.Format(NoMovesLine, game);
 
     /// <summary>A card folder ("AetherOnlineGames/Saturn Bomberman (Aether)") as the game's name for a line.</summary>

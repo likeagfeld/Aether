@@ -410,7 +410,7 @@ public static class RoomDisc
     /// read back: IOException, with the journal still there, when a sector is not on the disc as it was written.
     /// `wrote`: called after each sector with how many are in, and with 0 once all are flushed and before they are
     /// read back (tests end the update, or spoil a sector, there).</summary>
-    static void Apply(string track01, List<Write> writes, Action<int>? wrote)
+    internal static void Apply(string track01, List<Write> writes, Action<int>? wrote)
     {
         using (var f = new FileStream(track01, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
         {
@@ -528,4 +528,10 @@ public static class RoomDisc
         File.Delete(journal);
         return true;
     }
+
+    /// <summary>The other direction: the disc put back to the one it was before the update the journal is of.</summary>
+    public static bool PutBack(string track01, string journal, Action<int>? wrote = null) => false;
+
+    /// <summary>The sectors PutBack writes for a journal, in order; null when it cannot be put back from it.</summary>
+    internal static List<Write>? PutBackWrites(string journal) => null;
 }

@@ -102,6 +102,13 @@ public static class RoomUpdates
     /// <summary>Tests: RoomDisc.Resume's `wrote` (a card that stops taking writes while an update is finished).</summary>
     internal static readonly AsyncLocal<Action<int>?> ResumeHookForTests = new();
 
+    /// <summary>Tests: RoomDisc.PutBack's `wrote` (a card that stops taking writes while a disc is put back).</summary>
+    internal static readonly AsyncLocal<Action<int>?> PutBackHookForTests = new();
+
+    /// <summary>The disc of an update that did not finish put back to the one it was. True when nothing is left
+    /// unfinished afterwards. Never throws; `log`: why it could not be.</summary>
+    public static bool PutBackPending(CardFs fs, Action<string>? log = null) => false;
+
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
     /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
     /// no longer on the card is removed too. IOException when the card does not give the journal back or does not take
@@ -244,10 +251,14 @@ public static class RoomUpdates
     /// (Stopped; the next Save changes finishes the disc that was cut off), and a disc that cannot take it is named
     /// while the others go on.</summary>
     public static RoomRun RunWithSave(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress = null,
-                                      IReadOnlySet<string>? skip = null)
+                                      IReadOnlySet<string>? skip = null) => RunWithSave(fs, list, fileOf, progress, skip, null);
+
+    /// <summary>`wrote`: RoomDisc.Update's (tests end an update part-way there).</summary>
+    internal static RoomRun RunWithSave(CardFs fs, OnlineGames list, Func<RoomProgram, byte[]?> fileOf, Action<string, int, int>? progress,
+                                        IReadOnlySet<string>? skip, Action<int>? wrote)
     {
         var writing = new string?[1];
-        try { return Run(fs, list, fileOf, progress, skip, null, writing); }
+        try { return Run(fs, list, fileOf, progress, skip, wrote, writing); }
         catch (Exception e)     // whatever it is: the save above is done and is not to be undone for it
         {
             return new RoomRun(0, [], [e.Message]) { Stopped = true, Unfinished = writing[0] };

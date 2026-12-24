@@ -745,56 +745,123 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         return card;
     }
 
-    // A half-written disc IS possible: from the first sector written to the last, the disc being updated is neither
-    // the old one nor the new one (it says no ids at all, and nothing starts it) until its update is finished. So the
-    // line says "Your discs are unchanged" only when the card stopped before any disc was being written.
+    // A disc being written is, for a while, neither the old one nor the new one. ROOM.UPD keeps its old sectors too, so
+    // when the card stops in an update the disc is put back to the old one before anything is said, and "Your discs
+    // are unchanged" is true.
     [SkippableTheory]
-    [InlineData(-2, "old")]         // before anything of the disc is read
-    [InlineData(-1, "old")]         // what is to be written is kept on the card, no sector written yet: the update has begun
-    [InlineData(1, "neither")]      // the stamp cleared
-    [InlineData(2, "neither")]
-    [InlineData(9, "neither")]
-    [InlineData(17, "neither")]     // all but the stamp
-    [InlineData(0, "new")]          // every sector in, not yet read back: not counted as finished
-    public void When_the_card_stops_in_a_lobby_update_the_line_says_unchanged_only_if_no_disc_was_being_written(int step, string state)
+    [InlineData(-2)]        // before anything of the disc is read
+    [InlineData(-1)]        // what is to be written is kept on the card, no sector written yet
+    [InlineData(1)]         // the stamp cleared
+    [InlineData(2)]
+    [InlineData(9)]
+    [InlineData(17)]        // all but the stamp
+    [InlineData(0)]         // every sector in, not yet read back
+    public void When_the_card_stops_in_a_lobby_update_the_disc_is_put_back_and_the_line_says_unchanged(int step)
     {
         NeedsDiscs();
         using var t = new TempCard();
         string card = TwoDiscs(t);
         string[] tracks = [Track(card), Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar), TrackName)];
+        string listed = File.ReadAllText(Idx(card), Encoding.ASCII);
         var run = step == -2
             ? RoomUpdates.Run(new CardFs(card), List(), _ => throw new IOException("the card was pulled"))
             : RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), null, null, n => { if (n == step) throw new IOException("the card was pulled"); });
         Assert.True(run.Stopped, "the run did not stop");
         Assert.Equal(0, run.Updated);
-        // at most one disc was touched, and it is in the state this step leaves; the other is the old one, byte for byte
-        var touched = tracks.Where(f => !Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f))).ToList();
-        Assert.Equal(state == "old" ? 0 : 1, touched.Count);
-        if (state == "new") Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])));
-        if (state == "neither") Assert.False(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])));
-
+        Assert.All(tracks, f => Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f)), "a disc is not the old one, byte for byte"));
+        Assert.False(File.Exists(Journal(card)), "ROOM.UPD is still there after the disc was put back");
+        Assert.Null(run.Unfinished);
         string line = RoomUpdateText.StoppedLine(run.Updated, run.Unfinished);
-        if (step == -2)
-        {
-            Assert.Null(run.Unfinished);
-            Assert.False(File.Exists(Journal(card)));
-            Assert.Equal("The card stopped responding. Your discs are unchanged. Check the card and try again.", line);
-        }
-        else
-        {
-            Assert.Equal("Made-up Game", run.Unfinished);
-            Assert.True(File.Exists(Journal(card)), "nothing is kept to finish the update with");
-            Assert.DoesNotContain("Your discs are unchanged", line);
-            Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
-                         "Your other discs are unchanged. Check the card and try again.", line);
-        }
+        Assert.Equal("The card stopped responding. Your discs are unchanged. Check the card and try again.", line);
         Assert.DoesNotContain("pulled", line + string.Join("\n", RoomUpdates.Lines(run)));        // the raw error: the log only
-        // the card answers again: the next save finishes that disc, whatever the step, and touches no other
-        Save(card);
+        Assert.Equal(listed, File.ReadAllText(Idx(card), Encoding.ASCII));
+        // both discs are offered the update again, and "Try again" on a card that answers gives both the new lobby
+        var load = Loaded(card);
+        Assert.Null(load.PendingRoomUpdate);
+        Assert.Equal(2, CardEditSession.LobbyToUpdate(load));
+        Assert.Contains("lobby updated on 2 discs", SaveWith(card, load).Steps);
+        Assert.All(tracks, f => Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(f)), "a disc is not the finished one"));
         Assert.False(File.Exists(Journal(card)));
-        touched = tracks.Where(f => !Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f))).ToList();
-        Assert.Equal(step == -2 ? 0 : 1, touched.Count);
-        if (step != -2) Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(touched[0])), "the disc is not the finished one");
+    }
+
+    // Only a card that takes no write at all leaves a disc that is neither: the put-back stops too. Then the line names
+    // the game and never says "unchanged" of it, ROOM.UPD is kept as it is, and whichever save comes next ends with the
+    // disc wholly new (it finishes the update) or, with lobby updates skipped, wholly old (it puts the disc back).
+    [SkippableTheory]
+    [InlineData(-1)]
+    [InlineData(9)]
+    [InlineData(0)]
+    public void When_the_put_back_stops_too_the_line_names_the_game_and_the_next_save_leaves_the_disc_wholly_old_or_wholly_new(int step)
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        int sectors = RoomDisc.Plan(Disc("A"), Program("b"))!.Count;
+        foreach (int back in Enumerable.Range(1, sectors).Append(0))
+            foreach (bool skip in new[] { false, true })
+            {
+                string at = $"update cut {step}, put-back cut {back}, {(skip ? "skipped" : "tried again")}";
+                File.WriteAllBytes(Track(card), Disc("A"));
+                Assert.False(File.Exists(Journal(card)), at);
+                RoomUpdates.PutBackHookForTests.Value = n => { if (n == back) throw new IOException("the device is not ready"); };
+                RoomRun run;
+                try { run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), null, null, n => { if (n == step) throw new IOException("the card was pulled"); }); }
+                finally { RoomUpdates.PutBackHookForTests.Value = null; }
+                Assert.True(run.Stopped, at);
+                Assert.Equal("Made-up Game", run.Unfinished);
+                string line = RoomUpdateText.StoppedLine(run.Updated, run.Unfinished);
+                Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
+                             "Your other discs are unchanged. Check the card and try again.", line);
+                Assert.DoesNotContain("not ready", line + string.Join("\n", RoomUpdates.Lines(run)));
+                Assert.True(File.Exists(Journal(card)), at + ": nothing is kept to finish the update or to put the disc back with");
+                Assert.Equal(Folder, RoomUpdates.Pending(card));
+                var load = Loaded(card);
+                load.SkipLobby = skip;
+                load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+                var report = SaveWith(card, load);
+                Assert.False(File.Exists(Journal(card)), at + ": ROOM.UPD is still there after a save that went through");
+                Assert.True(Disc(skip ? "A" : "B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), at + ": the disc is not wholly " + (skip ? "the old one" : "the new one"));
+                Assert.Contains(skip ? "Made-up Game is as it was before its update" : "Made-up Game updated", report.Steps);
+            }
+    }
+
+    // An update that an earlier session left unfinished, and a card that stops again while it is finished: put back too.
+    [SkippableFact]
+    public void A_card_that_stops_while_an_earlier_update_is_finished_gets_that_disc_put_back()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        string[] tracks = [Track(card), Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar), TrackName)];
+        CutOff(card, 9);
+        RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
+        try
+        {
+            // the lobby step by itself (the other disc is offered, so it is reached)
+            var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+            Assert.True(run.Stopped);
+            Assert.Null(run.Unfinished);
+            Assert.Equal(0, run.Updated);
+            Assert.All(tracks, f => Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f)), "a disc is not the old one"));
+            Assert.False(File.Exists(Journal(card)));
+            // and when the put-back stops as well: the game is named
+            CutOff(card, 9);
+            RoomUpdates.PutBackHookForTests.Value = n => { if (n == 2) throw new IOException("the device is not ready"); };
+            run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+            Assert.True(run.Stopped);
+            Assert.Equal("Made-up Game", run.Unfinished);
+            Assert.True(File.Exists(Journal(card)));
+        }
+        finally { RoomUpdates.ResumeHookForTests.Value = null; RoomUpdates.PutBackHookForTests.Value = null; }
+        // whatever ends the run while a disc is written, not only the card: put back as well, and the save stays made
+        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        File.WriteAllBytes(tracks[0], Disc("A"));
+        var odd = RoomUpdates.RunWithSave(new CardFs(card), List(), _ => Program("b"), null, null, n => { if (n == 9) throw new InvalidOperationException("anything at all"); });
+        Assert.True(odd.Stopped);
+        Assert.Null(odd.Unfinished);
+        Assert.All(tracks, f => Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(f)), "a disc is not the old one"));
+        Assert.False(File.Exists(Journal(card)));
     }
 
     [SkippableFact]
@@ -817,18 +884,54 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
     }
 
     // The way out. A card that keeps failing while an update is finished stopped every save (the only exit was to close
-    // the Card Manager): the stop now carries the line for "Try again" / "Skip lobby updates", and with lobby updates
-    // skipped the save goes through and leaves that disc and what is kept for it alone.
+    // the Card Manager). Now the disc is put back and the stop carries the line for "Try again" / "Skip lobby updates";
+    // nothing of the save was written by then.
     [SkippableFact]
-    public void A_card_that_keeps_failing_at_an_unfinished_update_stops_the_save_with_a_line_and_Skip_lets_the_save_through()
+    public void A_save_that_cannot_finish_an_earlier_update_puts_the_disc_back_and_stops_with_the_line_that_says_unchanged()
     {
         NeedsDiscs();
         using var t = new TempCard();
         string card = Card(t);
         Save(card);
         CutOff(card, 9);
-        byte[] half = File.ReadAllBytes(Track(card)), kept = File.ReadAllBytes(Journal(card));
+        bool was = CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite;
         RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
+        try
+        {
+            var load = Loaded(card);
+            load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            var e = Assert.Throws<ApplyStoppedException>(() => SaveWith(card, load));
+            Assert.Equal("The card stopped responding. Your discs are unchanged. Check the card and try again.", e.LobbyStop);
+            Assert.DoesNotContain("not ready", e.Message + e.LobbyStop);        // the raw error: the log only
+            Assert.DoesNotContain("could not be finished", e.Message);
+            Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc is not the old one, byte for byte");
+            Assert.False(File.Exists(Journal(card)));
+            Assert.Equal(was, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+            // "Try again": nothing waits any more, the disc is offered its update as before, and the save goes through
+            var again = Loaded(card);
+            Assert.Null(again.PendingRoomUpdate);
+            Assert.Equal(1, CardEditSession.LobbyToUpdate(again));
+            Assert.Contains("lobby updated on 1 disc", SaveWith(card, again).Steps);
+        }
+        finally { RoomUpdates.ResumeHookForTests.Value = null; }
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.False(File.Exists(Journal(card)));
+    }
+
+    // The card takes no write at all: neither the finish nor the put-back goes in. The stop names the game; "Skip lobby
+    // updates" lets the save through with what is kept left as it is, and puts the disc back as soon as the card
+    // takes writes again.
+    [SkippableFact]
+    public void A_card_that_takes_no_write_at_all_stops_the_save_naming_the_game_and_Skip_lets_the_save_through()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] kept = File.ReadAllBytes(Journal(card));
+        RoomUpdates.ResumeHookForTests.Value = n => { if (n == 3) throw new IOException("the device is not ready"); };
+        RoomUpdates.PutBackHookForTests.Value = n => { if (n == 2) throw new IOException("the device is not ready"); };
         try
         {
             for (int again = 0; again < 2; again++)                             // "Try again" on a card that still fails: the same stop
@@ -839,7 +942,7 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
                 Assert.Equal("The card stopped responding. Made-up Game's update did not finish, and Made-up Game will not start until it does. " +
                              "Your other discs are unchanged. Check the card and try again.", e.LobbyStop);
                 Assert.DoesNotContain("not ready", e.Message + e.LobbyStop);    // the raw error: the log only
-                Assert.True(File.Exists(Journal(card)));
+                Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "what is kept for the disc was changed");
             }
             var skip = Loaded(card);
             skip.SkipLobby = true;
@@ -851,12 +954,20 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
             Assert.Null(report.Lobby);
             Assert.Contains("Made-up Game's update is still not finished", report.Steps);
             Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
-            Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "what is kept to finish the update with was changed");
-            Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc was written to");
+            Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "what is kept for the disc was changed");
+            Assert.Null(DiscStamp.Read(Track(card)) is { } f ? DiscStamp.Parse(f) : null);          // the disc says no ids meanwhile
+            // the card takes writes again, lobby updates still skipped: the next save puts the disc back
+            RoomUpdates.PutBackHookForTests.Value = null;
+            var back = Loaded(card);
+            back.SkipLobby = true;
+            back.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+            Assert.Contains("Made-up Game is as it was before its update", SaveWith(card, back).Steps);
+            Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the disc is not the old one, byte for byte");
+            Assert.False(File.Exists(Journal(card)));
         }
-        finally { RoomUpdates.ResumeHookForTests.Value = null; }
-        // the next start (nothing skipped), the card answering: the save finishes it
-        Assert.Contains(RoomUpdateText.Finished("Made-up Game"), Save(card).Steps);
+        finally { RoomUpdates.ResumeHookForTests.Value = null; RoomUpdates.PutBackHookForTests.Value = null; }
+        // the next start (nothing skipped): the disc is offered its update as before
+        Assert.Contains("lobby updated on 1 disc", SaveWith(card, Loaded(card)).Steps);
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
         Assert.False(File.Exists(Journal(card)));
     }
