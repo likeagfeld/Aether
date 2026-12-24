@@ -72,6 +72,7 @@ CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a tes
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
 CAP_ROOM_STATUS = 0x200000  # WELCOME only: ROOM rows carry the status byte to a STATUS_SATURN_VERSION client
 CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report (DISC_REPORT bytes) and RO_DISC
+CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -627,6 +628,9 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
+# the relay discs by match id (games.json; test_manifest keeps them equal): two seats each
+RELAY_GAME_IDS = (0xEFE3800B, 0x3E91E365, 0xF32C55BD, 0xA456ABB8, 0x708F32FA, 0xF78CFE65, 0x267FF9B3, 0x1A0BE2FF,
+                  0x871472C4)
 # the room programs of each rebuilt game, oldest first: (its two disc checksums, the room program's id, newest / fine /
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {}
@@ -1302,6 +1306,7 @@ class Links:
         self.card_unread = False        # that menu says its card did not answer
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
+        self.seats_client = False       # our Saturn says CAP_ROOM_SEATS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
@@ -8304,6 +8309,11 @@ def game_seats(title, game=0):
     return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def seats_known(title, game):
+    """game_seats is this game's, not its default: a newer host may play a game we do not know with more seats."""
+    return _room_game(title, game) is not None or game in RELAY_GAME_IDS
+
+
 def no_game_delay():
     """--no-game-delay (the default): every game's delay is the room's delay mode's, Winter Heat's too."""
     ROOM_FIXED_DELAY.clear()
@@ -9117,6 +9127,12 @@ class Rooms:
         sure = [h for h in lack if not self.L.list_due(h)]
         return (len(lack),) + self._who_lacks(r, sure or lack, title)
 
+    def lackers(self, game):
+        """The peer idx of each member of our room known to lack game; none for one whose list or card is not read."""
+        r = self.room()
+        lack = [h for h in self.counted(r) if not self.has_game(h, game) and not self.L.list_due(h)] if r else []
+        return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]
+
     def _start_lacking(self, r, count):
         """lacking() of those a start of the room's game puts on its pads. count: a countdown comes first, whose end
         looks again at a list still on its way."""
@@ -9188,6 +9204,13 @@ class Rooms:
 
     def used(self, r):
         return min(len(r.seats), game_seats(r.title, r.game)[0]) if r.game else len(r.seats)
+
+    def game_places(self, r):
+        """(the seats r's game uses, how many are taken), or (0, 0): no game, or a game of another host's not known here."""
+        if not r.game or (r.host != self.L.hid and not seats_known(r.title, r.game)):
+            return 0, 0
+        used = self.used(r)
+        return used, sum(1 for s in r.seats[:used] if s)
 
     def _fill(self, r):
         """Members waiting for a seat (not watching by choice) take the open ones, in join order: a member with the
@@ -10788,8 +10811,9 @@ class Rooms:
                   (RF_INVITED if self.invited(r) else 0))
             idx = [x for x in (self._idx(h) for h in r.members) if x is not None][:ROOM_MEMBERS]
             host = self._idx(r.host)
-            rows.append(struct.pack(">BBIBBBB", self.handle(r.rid), fl, r.game, len(r.seats), r.taken(),
-                                    len(r.members), 0xFF if host is None else host) +
+            seats, taken = self.game_places(r) if self.L.seats_client else (len(r.seats), r.taken())
+            rows.append(struct.pack(">BBIBBBB", self.handle(r.rid), fl, r.game, seats, taken, len(r.members),
+                                    0xFF if host is None else host) +
                         bytes([len(idx)]) + bytes(idx) + _pack_str(self.name_of(r.host, r), 12))
         return rows
 
@@ -12927,6 +12951,7 @@ class Helper:
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
+                self.links.seats_client = bool(caps & CAP_ROOM_SEATS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
                 self.links.menu_ver = ver if caps & CAP_LOADS_DISCS and not self.game else 0
                 self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
@@ -12982,6 +13007,8 @@ class Helper:
             caps_out = CAPS if self.links else CAPS & ~(CAP_PEERS | CAP_PLAY)
             if ver < STATUS_SATURN_VERSION:
                 caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
+            if self.links and self.links.seats_client:
+                caps_out |= CAP_ROOM_SEATS
             if self.launcher and self.launcher.available():
                 caps_out |= CAP_LAUNCH
             if self.lobby_disc_here():
@@ -13169,7 +13196,7 @@ class Helper:
                 return L.hid
             p = L._peer_by_idx(idx)
             return p.hid if p is not None else None
-        seat = None if a == SEAT_NONE else a
+        seat, more = None if a == SEAT_NONE else a, b""
         if op == RO_CREATE:
             err, arg = R.create(private=bool(a))
         elif op == RO_JOIN:
@@ -13185,6 +13212,9 @@ class Helper:
             err, arg = R.answer(rid, bool(b)) if rid is not None else (E_NO_ROOM, 0)
         elif op == RO_GAME:
             err, arg = R.set_game(b)
+            if err == E_NOT_IN_GAME and L.seats_client:
+                lack = R.lackers(b)
+                more = bytes([len(lack)] + lack)
         elif op == RO_PRIVATE:
             err, arg = R.set_private(bool(a))
         elif op == RO_SEAT:
@@ -13217,7 +13247,7 @@ class Helper:
         else:
             return self._error(seq, E_BAD_BODY)
         log.info("ROOM_DO %d %d %08X -> %s", op, a, b, "error %d" % err if err else "OK %d" % arg)
-        return self._error(seq, err) if err else encode(T_OK, seq, bytes([0, min(arg, 255)]))
+        return encode(T_ERROR, seq, bytes([err, 0]) + more) if err else encode(T_OK, seq, bytes([0, min(arg, 255)]))
 
     def _find(self, seq, body):
         if len(body) < 3 or body[2] > ROLE_DIRECT:
