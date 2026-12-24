@@ -13,6 +13,8 @@ typedef struct {
     sb_rooms_t rooms;         /* ROOMS and ROOM as the helper has them; gens bump with fake_rooms_changed */
     sb_room_t  room;
     int        room_ret, room_error;   /* sbc_room_do's answer: >= 0 the OK arg, -1 refused with room_error */
+    uint8_t    more[20];                /* the refusal's bytes after its code */
+    int        n_more;
     char       log[2048];     /* every call, ';'-separated */
 } fake_t;
 

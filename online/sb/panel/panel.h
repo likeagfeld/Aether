@@ -32,7 +32,11 @@ enum { PANEL_INK = 0, PANEL_GREY = 1, PANEL_CAPTION = 2 };
 #else                                 /* the switchboard image: the window inside a TV's title-safe area (x 16..303, y 12..211) */
 #define PANEL_LIST_X   36
 #define PANEL_LIST_Y   34
+#ifndef SB_LOBBY_DISC
 #define PANEL_LIST_ROWS 18
+#else
+#define PANEL_LIST_ROWS 6             /* the lobby disc's pages (lobby/pages.h) */
+#endif
 #define PANEL_LIST_PITCH 9            /* the 8x8 font and a line between rows */
 #define PANEL_WIN_X    16
 #define PANEL_WIN_Y    14
@@ -99,7 +103,11 @@ typedef struct {
 #define PANEL_LL_ROOMS 8
 #define PANEL_LL_PEERS 12
 enum { PANEL_LL_NONE, PANEL_LL_NEW, PANEL_LL_ROOM, PANEL_LL_PLAYERS, PANEL_LL_MORE };   /* the cursor */
+/* n: the players in its game's seats; seats 0, no number: everyone in the room */
 typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine; uint16_t ping; } panel_llroom_t;
+#ifdef SB_LOBBY_DISC
+#include "../lobby/page.h"
+#endif
 typedef struct { char name[13]; uint16_t ping; } panel_llpeer_t;
 typedef struct {
     const char*    game;
@@ -110,9 +118,13 @@ typedef struct {
     char           more[PANEL_ROW_W + 1];          /* the More row's text; "": none */
     uint8_t        dl, dl_sel, n_opt;               /* the join choice */
     char           dl_title[40];
+    const char*    dl_seats;                       /* its seats' line; NULL: no number */
     const char*    opt[4];
     panel_hint_t   hint[PANEL_HINTS];
     uint8_t        n_hint;
+#ifdef SB_LOBBY_DISC
+    panel_lldisc_t disc;
+#endif
 } panel_llobby_t;
 
 extern const char panel_keys[];        /* the name keyboard: 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7), then < > Delete Done */
@@ -141,6 +153,9 @@ typedef struct {
     void (*lroom)(void* u, const panel_lroom_t* r);            /* a Lite disc's room, the whole screen; NULL: the list */
     void (*lname)(void* u, const panel_lname_t* n);            /* the name keyboard; NULL: the list */
     void (*llobby)(void* u, const panel_llobby_t* l);          /* a Lite disc's lobby, the whole screen; NULL: the list */
+#ifdef SB_LOBBY_DISC
+    void (*lpage)(void* u, const panel_lpage_t* v);            /* every other page, the whole screen; NULL: the list */
+#endif
 #endif
 } panel_draw_t;
 
@@ -161,6 +176,9 @@ typedef struct {
     uint8_t     n_offline_rows;
     uint32_t    only_game;                            /* a disc with no menu to go back to (Lite): its game alone */
     const char* const* footers;                       /* Aether's front: the version line, longest first, NULL-ended; one whole or none */
+#ifdef SB_LOBBY_DISC
+    void        (*nice)(char* title, int size);       /* a game's title as the menu writes it, in place */
+#endif
 } panel_host_t;
 
 /* PANEL_S_LOBBY is the first screen: with rooms, the room list; Players, Games and More open from it. */
@@ -172,7 +190,7 @@ enum { PANEL_S_LOBBY, PANEL_S_PLAYER, PANEL_S_ASK, PANEL_S_MESSAGE, PANEL_S_BUSY
 enum { PANEL_P_ASK, PANEL_P_INVITE, PANEL_P_REQUEST, PANEL_P_STUCK };
 
 /* A program whose panel shows rooms adds this to its HELLO caps (the helper also learns it from ROOMS?). */
-#define PANEL_CAPS SB_CAP_ROOMS
+#define PANEL_CAPS (SB_CAP_ROOMS | SB_CAP_ROOM_SEATS)
 
 /* panel_input's answer: what the program does next. */
 enum { PANEL_EV_NONE = 0,
@@ -229,6 +247,10 @@ typedef struct {
     int         n, sel, top;
     uint8_t     want_kind, peer, ask_peer;
     uint32_t    want_arg, asked, loading, loaded, put_in;
+#ifdef SB_LOBBY_DISC
+    uint8_t     left_kind;    /* the lobby's left column: the row the cursor was on last */
+    uint32_t    left_arg;
+#endif
     char        caption[PANEL_CAPTION_MAX], msg_title[32], msg[100];
     int         dirty;        /* the screen changed since the last panel_draw */
 } panel_t;

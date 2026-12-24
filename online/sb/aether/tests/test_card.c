@@ -446,6 +446,40 @@ static void test_lite_lobby(void)
     CHECK(shot.n_llobby == 1 && strlen(shot.ll.status) == 40, "news: '%s'", shot.ll.status);
     host.only_game = 0;
 
+    start("card: a Lite join choice has no line for the seats of an older helper, nor its rooms a number");
+    lite_lobby();
+    CHECK(!shot.ll.room[0].seats && shot.ll.room[0].n == 2, "2 in room: %d/%d", shot.ll.room[0].n, shot.ll.room[0].seats);
+    (void)panel_input(&P, PANEL_DOWN);
+    (void)panel_input(&P, PANEL_A);
+    panel_draw(&P, &with_card);
+    CHECK(shot.ll.dl && !shot.ll.dl_seats, "'%s'", shot.ll.dl_seats ? shot.ll.dl_seats : "");
+    static const struct { uint8_t taken, seats, members; const char* line; } k[] = {
+        { 3, 4, 5, "Seats 3/4, 1 free" }, { 4, 4, 4, "Seats 4/4: Play waits in line" }, { 0, 0, 2, 0 } };
+    for (int i = 0; i < 3; i++) {
+        start("card: a Lite lobby and join choice with the helper's own seats");
+        lite_lobby();
+        sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+        fake.rooms.room[0].taken = k[i].taken;
+        fake.rooms.room[0].seats = k[i].seats;
+        fake.rooms.room[0].members = k[i].members;
+        fake_rooms_changed();
+        CHECK(panel_poll(&P) == 1, "poll");
+        (void)panel_input(&P, PANEL_DOWN);
+        (void)panel_input(&P, PANEL_A);
+        panel_draw(&P, &with_card);
+        const panel_llobby_t* v = &shot.ll;
+        CHECK(v->room[0].seats == k[i].seats && v->room[0].n == (k[i].seats ? k[i].taken : k[i].members), "the room: %d/%d",
+              v->room[0].n, v->room[0].seats);
+        CHECK(v->dl && (k[i].line ? v->dl_seats && !strcmp(v->dl_seats, k[i].line) : !v->dl_seats), "%d/%d: '%s'", k[i].taken,
+              k[i].seats, v->dl_seats ? v->dl_seats : "(none)");
+        fake.rooms.n = 0;                                       /* the room goes while the question is up */
+        fake_rooms_changed();
+        CHECK(panel_poll(&P) == 1, "poll");
+        panel_draw(&P, &with_card);
+        CHECK(!shot.ll.dl_seats, "a room that is gone: '%s'", shot.ll.dl_seats ? shot.ll.dl_seats : "");
+        host.only_game = 0;
+    }
+
     start("card: a lobby off a Lite disc stays the list");
     lite_lobby();
     host.only_game = 0;

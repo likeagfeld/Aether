@@ -2178,6 +2178,129 @@ static void test_lite_join_choice(void)
     host.only_game = 0;
 }
 
+/* A helper with SB_CAP_ROOM_SEATS: PEER's room as it says it, on a Lite disc or the list lobby, its join choice up. */
+static sb_room_entry_t* told_room(int lite, uint8_t flags, uint8_t taken, uint8_t seats)
+{
+    lite_lobby();
+    if (!lite) host.only_game = 0;
+    sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+    sb_room_entry_t* e = &fake.rooms.room[0];
+    e->flags = flags;
+    e->taken = taken;
+    e->seats = seats;
+    CHECK(panel_poll(&P) == 1, "poll");
+    if (flags & SB_RF_INVITED) press(PANEL_B);              /* the invite's own question */
+    P.screen = PANEL_S_LOBBY;
+    CHECK(panel_poll(&P) == 1, "poll");
+    char tail[24];
+    snprintf(tail, sizeof(tail), flags & SB_RF_PRIVATE ? "%d/%d PRIVATE" : "%d/%d PUBLIC", taken, seats);
+    choose(room_row("PEER", seats ? tail : strchr(tail, ' ') + 1));
+    CHECK(P.screen == PANEL_S_RJOIN, "the join choice (screen %d)", P.screen);
+    return e;
+}
+
+static void test_told_seats(void)
+{
+    static const struct { uint8_t lite, flags, taken, seats; const char *row, *play; int line; } k[] = {
+        { 1, 0, 3, 4, "Seats 3/4, 1 free", "  Takes an open seat", 0 },
+        { 1, 0, 0, 10, "Seats 0/10, 10 free", "  Takes an open seat", 0 },
+        { 1, 0, 4, 4, "Seats 4/4: Play waits in line", "  Waits in line for next game", 1 },
+        { 1, 0, 10, 10, "Seats 10/10: Play waits in line", "  Waits in line for next game", 1 },
+        { 1, SB_RF_PLAYING, 2, 4, "Seats 2/4, game on", "  Game on: watch, then play", 1 },
+        { 1, SB_RF_PLAYING, 4, 4, "Seats 4/4, game on", "  Game on: watch, then play", 1 },
+        { 1, SB_RF_PRIVATE, 1, 4, "Seats 1/4, private", 0, 0 },
+        { 1, SB_RF_PRIVATE | SB_RF_INVITED, 1, 4, "Seats 1/4, 3 free", 0, 0 },
+        { 1, SB_RF_PRIVATE | SB_RF_INVITED, 4, 4, "Seats 4/4, full", 0, 0 },
+        { 0, 0, 3, 4, "Seats 3/4, 1 free", 0, 0 },
+        { 0, 0, 4, 4, "Seats 4/4, full", 0, 0 },
+        { 1, 0, 0, 0, 0, "  Takes a seat if one is open", 0 },
+        { 1, SB_RF_PLAYING, 0, 0, 0, "  Game on: watch, then play", 1 },
+        { 0, 0, 0, 0, 0, 0, 0 },
+    };
+    for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        char name[64];
+        snprintf(name, sizeof(name), "told seats: %d/%d, flags %02X, lite %d", k[i].taken, k[i].seats, k[i].flags, k[i].lite);
+        start(name);
+        told_room(k[i].lite, k[i].flags, k[i].taken, k[i].seats);
+        draw();
+        if (k[i].row) CHECK(row_of(k[i].row) == 1, "no '%s'", k[i].row);
+        else CHECK(!strncmp(shot.rows[1].text, "In it:", 6), "no number: '%s'", shot.rows[1].text);
+        if (k[i].row && row_of(k[i].row) != 1) dump();
+        if (k[i].play) {
+            CHECK(row_of(k[i].play) >= 0, "no '%s'", k[i].play);
+            fake.log[0] = '\0';
+            CHECK(choose("Play") == PANEL_EV_POLL, "Play");
+            CHECK(!strcmp(fake.log, k[i].line ? "do 2 1 0;do 17 0 0;" : "do 2 1 0;"), "Play sends %s", fake.log);
+        }
+        host.only_game = 0;
+    }
+    start("told seats: from our own room there is no Play to wait in line");
+    lite_lobby();
+    sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+    fake.rooms.room[0].taken = fake.rooms.room[0].seats = 4;
+    fake_room(5, SB_RF_MINE | SB_RF_HOST, BM, 4, "R11", 0);
+    fake_member(0, 0, SB_M_HOST, "R11");
+    CHECK(panel_poll(&P) == 1, "poll");
+    press(PANEL_C);
+    choose(room_row("PEER", "4/4 PUBLIC"));
+    CHECK(row_of("Seats 4/4, full") == 1 && row_of("Leave your room first") >= 0, "full, and why no Play");
+    host.only_game = 0;
+}
+
+/* A room of five others we host, and a refused pick of DH whose ERROR has these bytes after its code. */
+static void refused(const char* want, int n, const uint8_t* more)
+{
+    start(want);
+    fake.st.lobby = SB_LB_IN;
+    fake_rooms_on();
+    sbc_helper_caps |= SB_CAP_ROOM_SEATS;
+    fake_game(DH, SB_GAME_HERE | SB_GAME_PLAYABLE, "DIE HARD ARCADE");
+    fake_room(1, SB_RF_MINE | SB_RF_HOST, 0, 12, "R11", 0);
+    fake_member(0, 0, SB_M_HOST, "R11");
+    for (int i = 1; i < 6; i++) {
+        static const char* const who[] = { "ANNA", "WWWWWWWWWWWW", "KAZ", "MMMMMMMMMMMM", "WWWWWWWWWWW2" };
+        fake_peer((uint8_t)i, who[i - 1], SB_W_IN_ROOM, 1);
+        fake_member((uint8_t)i, (uint8_t)i, 0, who[i - 1]);
+    }
+    CHECK(panel_poll(&P) == 1, "poll");
+    choose("Game: none yet");
+    fake.room_ret = -1;
+    fake.room_error = SB_E_NOT_IN_GAME;
+    fake.n_more = n;
+    if (n) memcpy(fake.more, more, (size_t)n);
+    choose("  DIE HARD ARCADE");
+    CHECK(P.screen == PANEL_S_MESSAGE && !strcmp(P.msg, want), "it says '%s'", P.msg);
+    press(PANEL_A);
+    CHECK(P.screen == PANEL_S_ROOM, "back in the room");
+}
+
+static void test_who_lacks(void)
+{
+    static const char* const plain = "Not everyone here has that game.";
+    refused(plain, 0, 0);                                           /* an older helper: the code alone */
+    refused(plain, 1, (const uint8_t[]){ 0 });
+    refused(plain, 2, (const uint8_t[]){ 0, 0 });
+    refused(plain, 3, (const uint8_t[]){ 0, 1, 77 });               /* gone meanwhile */
+    refused(plain, 2, (const uint8_t[]){ 0, 1 });                   /* cut short */
+    refused("KAZ doesn't have that game.", 3, (const uint8_t[]){ 0, 1, 3 });
+    refused("You don't have that game.", 3, (const uint8_t[]){ 0, 1, 0 });
+    refused("ANNA and KAZ don't have that game.", 4, (const uint8_t[]){ 0, 2, 1, 3 });
+    refused("KAZ and 1 more don't have that game.", 4, (const uint8_t[]){ 0, 2, 77, 3 });
+    refused("ANNA, WWWWWWWWWWWW and KAZ don't have that game.", 5, (const uint8_t[]){ 0, 3, 1, 2, 3 });
+    refused("WWWWWWWWWWWW, MMMMMMMMMMMM, WWWWWWWWWWW2 and 13 more don't have that game.", 18,
+            (const uint8_t[]){ 0, 16, 2, 4, 5, 1, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 });
+    start("who lacks the game: only that refusal's bytes are read");
+    fake.st.lobby = SB_LB_IN;
+    fake_rooms_on();
+    fake.room_ret = -1;
+    fake.room_error = SB_E_NO_LINKS;
+    fake.n_more = 3;
+    memcpy(fake.more, "\0\1\0", 3);
+    CHECK(panel_poll(&P) == 1, "poll");
+    choose("Create a room");
+    CHECK(!strcmp(P.msg, "The helper did not take it."), "'%s'", P.msg);
+}
+
 /* A Lite room as Aether's: MAC hosts in P1, we sit in P2 (or host), PEER is ready in P3; 12 seats, two in two columns. */
 static void lite_room_of_three(int hosting)
 {
@@ -2449,6 +2572,8 @@ int main(void)
     test_room_start_countdown();
     test_room_start_without_them();
     test_seats_past_the_game_sit_out();
+    test_told_seats();
+    test_who_lacks();
     test_owners_are_offered_the_seats();
     test_self_into_a_seat_that_sits_out();
     test_the_cursor_keeps_its_row();

@@ -29,6 +29,7 @@
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
+#define SB_CAP_ROOM_SEATS 0x00800000u /* ROOMS: the game's own seats (0: no number); client: it asks, never in SB_CAPS */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER | SB_CAP_DEBUG)
@@ -198,6 +199,9 @@ extern bool sbc_step;
 
 /* Why the last request failed: an SB_E_* (helper ERROR code, no answer, or the call ended). */
 extern int sbc_error;
+/* What the helper's ERROR had after its code (0: nothing), good until the next request. SB_E_NOT_IN_GAME to SB_RO_GAME with
+ * SB_CAP_ROOM_SEATS: 0, a count, then the peer idx of each member who lacks the game (0 = us). */
+int sbc_error_more(const uint8_t** more);
 
 /* The helper's caps from its WELCOME, and the game it was relaying when we re-attached (0: none). */
 extern uint32_t sbc_helper_caps, sbc_patch_was;
