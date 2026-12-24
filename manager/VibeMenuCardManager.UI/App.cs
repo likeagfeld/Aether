@@ -67,7 +67,8 @@ public static class Program
         catch (Exception) { }
         try { LogsCrashes(); }
         catch (Exception) { }
-        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        try { return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
+        catch (Exception e) when (Logged(e)) { throw; }
     }
 
     /// <summary>Before anything else is loaded: an update that was cut off (the updater killed, the PC switched off) is
@@ -80,10 +81,20 @@ public static class Program
         catch (Exception) { return false; }
     }
 
-    /// <summary>From here on an exception nothing catches (the window's thread included: Avalonia lets it out of the
-    /// main loop) leaves a crash log in the app-data folder; the next start says where (MainWindow.ShowUpdateFailure).</summary>
+    /// <summary>From here on an exception nothing catches (any thread; one out of the window's main loop is
+    /// also written by Main's own filter) leaves a crash log in the app-data folder; the next start says where (MainWindow.ShowUpdateFailure).</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void LogsCrashes() => Core.About.CrashLog.Install(Core.Backup.AppDataDir.Get());
+
+    /// <summary>An exception that came out of the window's main loop: its crash log is written here (once: the
+    /// handler above sees the same exception again). Always false, so the exception goes on as if nobody looked.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool Logged(Exception e)
+    {
+        try { Core.About.CrashLog.WriteNow(Core.Backup.AppDataDir.Get(), e, Core.About.CrashLog.Kind.Crash); }
+        catch (Exception) { }
+        return false;
+    }
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 }
