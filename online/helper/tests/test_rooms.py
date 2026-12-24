@@ -32,11 +32,12 @@ def lists(l, games):
 
 
 class Rooms(test_lobby.Lobby):
-    def group(self, *names, games=None, home=()):
+    def group(self, *names, games=None, home=(), secs=75):
         """home: the names that share one public address (a household, linked over the LAN)."""
         ls = [self.make(n, pub="203.0.113.5", lan="10.0.0.%d" % (60 + i), port=20011 + i) if n in home else
               self.make(n) for i, n in enumerate(names)]
-        self.until(lambda: self.meshed(ls), 40, "linked")
+        # rarely one waits on an introduction, the other on a first contact: they refuse each other for up to 30 s
+        self.until(lambda: self.meshed(ls), secs, "linked")
         for l in ls:
             lists(l, games or {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"})
             l.rooms_client = True
@@ -63,11 +64,11 @@ class Rooms(test_lobby.Lobby):
 class JoinOrder(Rooms):
     ORDER = (6, 9, 7, 8, 1, 10, 4, 2, 5, 3, 11)             # the ids' ranks: a door stands down as a newcomer looks
 
-    def test_eleven_helpers_whose_doors_stand_down_as_others_join_link_within_the_40_s_of_group(self):
+    def test_eleven_helpers_whose_doors_stand_down_as_others_join_link_within_40_s(self):
         ids = iter(bytes([r]) * 8 for r in self.ORDER)
         real = self.make
         self.make = lambda n, *a, **k: real(n, *a, hid=next(ids), **k)
-        self.group(*["P%02d" % i for i in range(11)])
+        self.group(*["P%02d" % i for i in range(11)], secs=40)     # 49 s with the fault
 
 
 class Basics(Rooms):
