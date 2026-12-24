@@ -199,8 +199,8 @@ class Helpers(test_edge_checks.Game):
         """The links between every two of `names` carry nothing from now on."""
         for l in ls:
             if l.name in names:
-                l._send = (lambda s, me: lambda t, body, p: None if p.name in names and p.name != me else s(t, body, p))(
-                    l._send, l.name)
+                no = {p.addr for p in l.peers.values() if p.name in names}
+                l._sendto = (lambda s, no: lambda data, addr: None if addr in no else s(data, addr))(l._sendto, no)
 
     def test_it_is_announced_and_the_game_goes_on(self):
         ls = self.game(("A", "B", "C"))
@@ -217,6 +217,89 @@ class Helpers(test_edge_checks.Game):
         self.assertEqual(self.cons[2].frames[:k], self.cons[0].frames[:k])
         self.assertEqual((ls[0].ls.relay.desync, ls[0].ls.relay.unchecked()), (0, {}))
         self.assertEqual(len(self.lines.having("we pass them on")), 2)
+
+    def same(self, *cons):
+        k = min(len(c.frames) for c in cons)
+        self.assertGreater(k, 600)
+        for c in cons:
+            self.assertEqual(c.frames[:k], cons[0].frames[:k])
+        return cons[0].frames[:k]
+
+    def test_guests_who_were_never_linked_start_and_play(self):
+        ls = self.room(("A", "B", "C"))
+        self.cut(ls, "B", "C")
+        self.advance(sb.LOSS_S + 2)
+        a = ls[0]
+        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
+        self.assertFalse(a.peers[ls[1].hid].members & {ls[2].hid})
+        self.assertEqual(a.rooms.start()[0], 0)
+        self.advance(sb.START_COUNT_S + 1.0)
+        for l in ls:
+            l.set_local(game=test_edge_checks.BM, where=sb.W_SWITCHBOARD)
+        self.advance(2.0)
+        self.cons = []
+        for l in ls:
+            self.assertTrue(l.ls.go(test_edge_checks.BM), l.name)
+            self.cons.append(test_edge_checks.Console(l, l.ls.src, l.ls.seats))
+        self.play(30)
+        self.same(*self.cons)
+        self.assertEqual(a.ls.relay.desync, 0)
+
+    def older(self, ls, *names):
+        for l in ls:
+            if l.name in names:
+                l.xcaps &= ~sb.X_VIA
+        self.advance(1.5)
+
+    def test_with_an_older_helper_the_later_seat_goes_after_3_s_and_the_others_play_on(self):
+        for old in ("B", "C", "BC"):
+            ls = self.game(("A", "B", "C"))
+            self.older(ls, *old)
+            self.play(10)
+            self.cut(ls, "B", "C")
+            self.play(2.5)
+            self.assertFalse(ls[0].ls.edge.gone(2), old)
+            self.play(2.5)
+            self.assertTrue(ls[0].ls.edge.gone(2), old)
+            self.assertIn("C is out: no link to B, and %s's DreamPi or PC is too old to play without one" % old[-1],
+                          ls[0].rooms.news[1].replace("and B's", "and C's") if old == "BC" else ls[0].rooms.news[1])
+            self.assertEqual(ls[1].rooms.news_now()[1], "C is out: no link to B")
+            run = self.cons[0].run
+            self.play(20)
+            self.assertGreater(self.cons[0].run, run + 700)
+            self.assertEqual({row[2] for row in self.same(self.cons[0], self.cons[1])[-300:]}, {0})
+            self.assertEqual((ls[2].ls.sid, self.cons[2].reset_at is not None), (None, True))     # back in the room
+            self.assertEqual(ls[0].ls.relay.desync, 0)
+            self.assertEqual(len(self.lines.having("goes back to the room, an idle pad")), 1)
+            self.tearDown()
+            self.setUp()
+
+    def test_the_later_seat_is_the_one_whose_port_is_later(self):
+        ls = self.game(("A", "B", "C"))
+        self.older(ls, "B")
+        self.play(6)
+        self.assertEqual(ls[0].rooms.seat(ls[1].hid, 2)[0], 0)                  # B and C swap ports
+        self.play(6)
+        self.cut(ls, "B", "C")
+        self.play(6)
+        self.assertEqual([ls[0].ls.edge.gone(s) for s in range(3)], [False, True, False])
+
+    def test_an_older_watcher_waits_alone(self):
+        ls = self.game(("A", "B", "C"), watch=("C",))
+        self.older(ls, "C")
+        self.play(6)
+        self.cut(ls, "B", "C")
+        run = self.cons[0].run
+        self.play(20)
+        self.assertGreater(self.cons[0].run, run + 700)
+        self.assertFalse(ls[0].ls.edge.gone(1))
+        self.assertEqual(self.lines.having("goes back to the room"), [])
+
+    def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
+        ls = self.game(("A", "B", "C"))
+        ls[0].ls._src_name = lambda s: "N" * 12
+        ls[0].ls._edge_no_link(1, 2)
+        self.assertEqual(ls[0].rooms.room().news[1], "N" * 12 + " is an idle pad now")
 
 
 if __name__ == "__main__":

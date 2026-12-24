@@ -6127,6 +6127,7 @@ class EdgeVia:
 
     def __init__(self):
         self.next_t = 0.0           # the next look
+        self.stuck = []
         self.held = {}              # (p, s) -> (the last frame p said it holds of s, since when)
         self.via = {}               # (p, s) -> passed on until
         self.tries = {}             # (p, s) -> [how long the last time, when it ended]
@@ -6137,8 +6138,9 @@ class EdgeVia:
         self.rate = {}              # helper seat -> the datagrams with passed pads alone it may cause (LS_BUNDLE_FPS)
 
     def look(self, e, now, linked=lambda p, s: True, takes=lambda p: True):
-        """After what the others said: [(p, s)] newly without a link for longer than a moment."""
-        out = []
+        """After what the others said: [(p, s)] newly without a link for longer than a moment. self.stuck: those a
+        helper that takes no passed-on pads has waited for LS_LOST_S."""
+        out, self.stuck = [], []
         self.next_t = now + EDGE_CUT_S / 5
         live = [s for s in range(e.nsrc) if s != e.seat and e.last_delay(s) != EDGE_DROP]
         for k in [k for k in self.via if k[1] not in live]:
@@ -6152,7 +6154,10 @@ class EdgeVia:
                 was = self.held.get(k)
                 if was is None or was[0] != has[s] or has[s] >= e.have[s]:
                     self.held[k] = has[s], now
-                elif now - was[1] >= EDGE_CUT_S and k not in self.via and takes(p):
+                elif now - was[1] >= EDGE_CUT_S and not takes(p):
+                    if now - was[1] >= LS_LOST_S:
+                        self.stuck.append(k)
+                elif now - was[1] >= EDGE_CUT_S and k not in self.via:
                     secs, ended = self.tries.get(k, (0.0, -1e9))
                     first, least, most = EDGE_VIA_S
                     secs = first if now - ended > 10.0 + secs else min(most, max(least, 2 * secs))
@@ -7488,10 +7493,32 @@ class Lockstep:
         """Host: which helpers do not get another seat's pads."""
         def takes(p):
             q = self._peer_of(p)
-            return q is not None and bool(q.xflags & X_VIA)
+            return q is None or bool(q.xflags & X_VIA)
         for p, s in self.edge_via.look(self.edge, now, self._edge_linked, takes):
             log.info("lockstep %08X: Per player: %s's pads do not reach %s: we pass them on (%.0f ms more)", self.sid,
                      self._edge_name(s), self._edge_name(p), 1000 * self.edge_via.extra(self.edge, s, now))
+        for p, s in self.edge_via.stuck:
+            self._edge_no_link(p, s)
+
+    def _edge_no_link(self, p, s):
+        """Host: helper p is too old to take seat s's pads from us, and everyone waits for it. The later seat of the two
+        goes back to the room; the others play on with an idle pad there."""
+        e, ports = self.edge, self.edge.ports_at()
+        if EDGE_DROP in (e.last_delay(p), e.last_delay(s)):     # a watcher waits alone, and the first of two is gone
+            return
+        out, stay = sorted((p, s), key=lambda x: ports.index(x) if x in ports else len(ports), reverse=True)
+        x = e.drop(out)
+        self.relay.dead.add(out)
+        name, other, old = self._src_name(out), self._src_name(stay), self._src_name(p)
+        log.info("lockstep %08X: Per player: no link between %s and %s for %.0f s, and %s takes no pads from us: %s goes "
+                 "back to the room, an idle pad from frame %d", self.sid, self._edge_name(out), self._edge_name(stay),
+                 LS_LOST_S, self._edge_name(p), name, x)
+        short = "%s is out: no link to %s" % (name, other)
+        self.L.rooms.game_news("%s is out: no link to %s, and %s's DreamPi or PC is too old to play without one" % (
+            name, other, old), short if len(short) <= NEWS_MAX else "%s is an idle pad now" % name)
+        q = self._peer_of(out)
+        for _ in range(3 if q is not None and q.sess else 0):
+            self.L._send(D_LS_END, struct.pack(">IB", self.sid, 0), q)
 
     def _edge_join_delays(self, ports):
         """Host: the delay each watching source in `ports` starts deciding at. Per player: what its own path asks, as a
@@ -10757,6 +10784,8 @@ class Rooms:
                     self.has_game(h, r.game) and self.L.versions.gate(r, h) == 0]
         if (kind == K_RELAY and len(players) != 2) or not players or len(set(players) | set(watchers)) < 2:
             return E_NOBODY, 0      # a host alone waits for someone
+        me = self.L.hid
+        lshost = me if me in players or me in watchers else players[0]
         if kind == K_LOCKSTEP and r.dmode == DM_EDGE:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
             if old:
@@ -10767,12 +10796,12 @@ class Rooms:
                 self._tell(self.refusal, r.news[1])
                 self._changed(r, "the start is refused: " + self.refusal)
                 return E_OLD_HELPER, 0
-            apart = self._apart(players + watchers)
+            apart = self._apart(players + watchers, lshost)
             if apart:
-                names = tuple(self.name_of(h, r) for h in apart)
-                self.refusal = "%s and %s are not linked to each other, and Per player needs that: wait a few " \
-                    "seconds, or pick another delay choice" % names
-                self._say(r, "%s and %s not linked" % names, me_too=False)
+                line, short, old = self._apart_line(r, apart, lshost)
+                self.refusal = "%s: %swait a few seconds, or pick another delay choice" % (
+                    line, "update it, " if old else "")
+                self._say(r, short, me_too=False)
                 self._tell(self.refusal, r.news[1])
                 self._changed(r, "the start is refused: " + self.refusal)
                 return E_NOT_LINKED, 0
@@ -10782,10 +10811,9 @@ class Rooms:
             self._changed(r, "the start counts down %.0f s" % START_COUNT_S)
             return 0, len(players)
         r.count_end = None
-        me = self.L.hid
         r.stamp += 1
         r.start = dict(stamp=r.stamp, sid=struct.unpack(">I", os.urandom(4))[0] | 1, game=r.game, kind=kind,
-                       delay=delay, pad=pad, lshost=me if me in plays or me in watchers else players[0],
+                       delay=delay, pad=pad, lshost=lshost,
                        plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         self.L.versions.begin(r.start)
         now = self.L.clock()
@@ -10807,11 +10835,23 @@ class Rooms:
         self._maybe_start(r)
         return 0, len(players)
 
-    def _apart(self, hids):
-        """The first two of them whose helpers are not linked to each other, or None."""
+    def _apart_line(self, r, apart, host):
+        """(for the page, for the Saturn, whose helper is too old to play without that link or None)."""
+        names = tuple(self.name_of(h, r) for h in apart)
+        old = next((h for h in apart + (host,) if h in self.L.peers and not self.L.peers[h].xflags & X_VIA), None)
+        return "%s and %s are not linked to each other" % names + (
+            ", and %s's DreamPi or PC is too old for Per player without that" % self.name_of(old, r) if old else ""), \
+            "%s and %s not linked" % names, old
+
+    def _apart(self, hids, host):
+        """The first two of them whose helpers are not linked to each other and that the lockstep host cannot pass each
+        other's pads to (it is one of them, or one of the three is too old), or None."""
         ps = [self.L.peers[h] for h in hids if h in self.L.peers and self.L.peers[h].members is not None]
+        via = {p.hid for p in ps if p.xflags & X_VIA} if host not in self.L.peers or \
+            self.L.peers[host].xflags & X_VIA else ()
         return next(((a.hid, b.hid) for a, b in itertools.combinations(ps, 2)
-                     if b.hid not in a.members and a.hid not in b.members), None)
+                     if b.hid not in a.members and a.hid not in b.members and
+                     (host in (a.hid, b.hid) or a.hid not in via or b.hid not in via)), None)
 
     def decide(self, what):
         """Host, while the start waits for consoles that did not load: start without them, wait, or cancel. Arg: how
