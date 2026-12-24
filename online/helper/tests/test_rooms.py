@@ -60,6 +60,16 @@ class Rooms(test_lobby.Lobby):
         return [l.rooms.name_of(h, r) for h in r.members if r.seat_of(h) is None]
 
 
+class JoinOrder(Rooms):
+    ORDER = (6, 9, 7, 8, 1, 10, 4, 2, 5, 3, 11)             # the ids' ranks: a door stands down as a newcomer looks
+
+    def test_eleven_helpers_whose_doors_stand_down_as_others_join_link_within_the_40_s_of_group(self):
+        ids = iter(bytes([r]) * 8 for r in self.ORDER)
+        real = self.make
+        self.make = lambda n, *a, **k: real(n, *a, hid=next(ids), **k)
+        self.group(*["P%02d" % i for i in range(11)])
+
+
 class Basics(Rooms):
     def test_a_game_with_fewer_seats_puts_the_extras_next_up_and_keeps_watchers_watching(self):
         """Picking a game with fewer seats than are taken keeps everyone seated in

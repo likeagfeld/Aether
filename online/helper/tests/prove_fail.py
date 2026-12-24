@@ -814,6 +814,11 @@ MUTATIONS = [
     (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
     (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
     (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
+    (PY, "stand down: the timeout waits its turn", "if now - self.mm_issued < MM_GAP_S and self.mm_plan != [\"timeout\"]:", "if now - self.mm_issued < MM_GAP_S:"),
+    (PY, "stand down: every timeout hurries", "if now - self.mm_issued < MM_GAP_S and self.mm_plan != [\"timeout\"]:",
+     "if now - self.mm_issued < MM_GAP_S and self.mm_plan[:1] != [\"timeout\"]:"),
+    (PY, "stand down: the timeout first", "self.mm_plan = [\"status\", \"timeout\"]", "self.mm_plan = [\"timeout\"]"),
+    (PY, "stand down: the entry is left there", "self.mm_plan = [\"status\", \"timeout\"]", "self.mm_plan = [\"status\"]"),
     (PY, "one-nat: one byte even where it collides", "        for n in range(1, 4):", "        for n in range(1, 2):"),
     (PY, "no mesh introductions", "if min((a.members & b.members) | {self.hid}) != self.hid:", "if True:"),
     (PY, "decline not sent", "                self._send(D_DECLINE, b\"\", p)", "                pass"),
@@ -2265,6 +2270,8 @@ def main():
                 mods = ["test_lobby.Alone"]
             elif what.startswith("lost entry:"):
                 mods = ["test_lobby.LostEntry"]
+            elif what.startswith("stand down:"):
+                mods = ["test_lobby.StandDown", "test_rooms.JoinOrder"]
             elif what.startswith("one-nat:"):
                 mods = ["test_lobby"]
             elif what.startswith("room versions:"):
