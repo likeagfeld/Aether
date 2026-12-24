@@ -91,7 +91,7 @@ static unsigned long ls_hash(void)
     return v ^ v >> 6;
 }
 
-static void per_point(unsigned long to)
+static void __attribute__((noinline)) per_point(unsigned long to)
 {
     int i;
 
@@ -107,7 +107,12 @@ static void disarm(void)
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&VBLANKS;
 }
 
-static void __attribute__((noinline)) arm(void)
+/* The session's table in place of SGL's: every seat a digital pad with nothing held. hook_vbl calls it as soon as
+   2NDPROG.BIN is loaded, long before arm(): the game's first screens wait for a pad it knows in port 1 (0x0020B078,
+   "CONNECT CONTROL PAD TO PORT 1") and refuse one it does not (0x002107D4, "UNSUPPORTED PERIPHERAL"), in loops with no
+   frame step, before the first movie. On the console's real table a 3D pad in analog mode (id 0x16) held a session
+   there for ever. */
+static void __attribute__((noinline)) table(void)
 {
     int k;
 
@@ -115,10 +120,16 @@ static void __attribute__((noinline)) arm(void)
         bc_record(G.fake + BC_REC * k, k, S.seats, 0);
     G.per = G.fake;
     per_point((unsigned long)&G.per);
+}
+
+static void __attribute__((noinline)) arm(void)
+{
     *(volatile unsigned long *)CLOCK_LIT = (unsigned long)&G.clock;
     G.clock = NOW = PREV = IDLE_STAMP = 0;          /* each console booted in its own time */
     G.real = VBLANKS;
     *(volatile unsigned long *)(RAND_REENT + 48) = G.seed;
+    /* again: a literal loaded late, or once more, is right from here */
+    table();
     ls_arm();
 }
 
@@ -307,10 +318,14 @@ T2_RELEASE void hook_limit_menu(void)
         IDLE_STAMP = NOW - IDLE_MAX;
 }
 
-/* In place of the game's vblank callback: A+B+C+Start on this console's pad leaves in any scene, a load included. */
+/* In place of the game's vblank callback: A+B+C+Start on this console's pad leaves in any scene, a load included. In a
+   session the table is the session's from the field 2NDPROG.BIN's last literal of SGL's is in memory (the file loads
+   upwards, so the others are too); with no session nothing is written. */
 void hook_vbl(void)
 {
     GAME_VBL();
+    if (S.seats && *(volatile unsigned long *)per_lit[NPER - 1] == SGL_PER)
+        table();
     ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);
 }
 

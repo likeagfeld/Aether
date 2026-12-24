@@ -26,9 +26,13 @@ CUE = os.environ.get("BC_CUE")
 
 
 def local_of(idb, hi, lo):
-    """The model: this console's wire pad from SGL's record: the digital (0x02) or 3D (0x15) pad's data, active high,
-    bits 0-2 clear; anything else no buttons."""
-    if idb not in (0x02, 0x15):
+    """The model: this console's wire pad from SGL's record: a digital device's (type 0: the pad, 0x02) or an analog
+    device's (type 1: the wheel 0x13, the Mission Stick 0x15, a 3D pad in analog mode 0x16) first two data bytes, the
+    standard buttons in both formats (SMPC manual ST-169-R1, tables 3.10 and 3.11), active high, bits 0-2 clear; a
+    pointing device, a keyboard, an empty port or anything else no buttons. An id whose size nibble is under 2 has no
+    two button bytes: a record still all zeros (SGL's table before its first fill) is no pad, never every button
+    held, which would be A+B+C+Start."""
+    if idb & 0xE0 or not idb & 0x0E:
         return 0
     return ~(hi << 8 | lo) & 0xFFF8
 
@@ -76,7 +80,10 @@ def plan():
     out = []
     for r in [(0x02, 0xFF, 0xFF), (0x02, 0xFB, 0xFF), (0x02, 0x7F, 0xFF), (0x02, 0xFF, 0x7F), (0x02, 0x00, 0x00),
               (0x02, 0xF0, 0xFF), (0x15, 0xFB, 0xFF), (0x16, 0xFB, 0xFF), (0xFF, 0x00, 0x00), (0x00, 0xFB, 0xFF),
-              (0x02, 0xFF, 0xF8), (0x02, 0xFF, 0xFA), (0xF1, 0x00, 0x00)]:
+              (0x02, 0xFF, 0xF8), (0x02, 0xFF, 0xFA), (0xF1, 0x00, 0x00), (0x16, 0xF0, 0xFF), (0x16, 0xFF, 0xFF),
+              (0x13, 0xFB, 0xFF), (0x1F, 0xFB, 0xFF), (0x20, 0xFB, 0xFF), (0x23, 0xFB, 0xFF),
+              (0x34, 0xFB, 0xFF), (0xE3, 0xFB, 0xFF), (0x25, 0xFB, 0xFF), (0x00, 0x00, 0x00),
+              (0x01, 0x00, 0x00), (0x10, 0x00, 0x00), (0x11, 0xFB, 0xFF), (0x12, 0xFB, 0xFF), (0x03, 0xFB, 0xFF)]:
         out.append(("local", "local %x %x %x" % r, "%04x" % local_of(*r)))
     for p in (0, 0xFFFF, 0xFFFE, 0x0F00, 0x0F80, 0x0E00, 0x0B00, 0x0700, 0x0807, 0x8400, 0xFFF8, 0xFFFD, 0x0F07,
               0x4000, 0x0008, 0x0800):
@@ -187,7 +194,8 @@ class Source(unittest.TestCase):
         lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1)
         self.assertEqual([int(x, 16) for x in re.findall(r"0x[0-9A-F]+", lits)],
                          [0x060237C0, 0x060328D0, 0x06041114, 0x0020B0A0, 0x002107C4, 0x00210828, 0x00210868])
-        self.assertIn("per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) arm(void)"))
+        self.assertIn("    G.per = G.fake;\n    per_point((unsigned long)&G.per);", body(src, "static void __attribute__((noinline)) table(void)"))
+        self.assertNotIn("per_point", body(src, "static void __attribute__((noinline)) arm(void)"))      # through table()
         self.assertIn("per_point(SGL_PER);", body(src, "static void disarm(void)"))
 
     def test_a_run_is_after_slsynch(self):
@@ -271,6 +279,23 @@ class Source(unittest.TestCase):
         self.assertIn("if (S.seats)\n        ls_sysres();", b)
         self.assertIn("ls_leave_watch((local_pad() & LS_LEAVE) == LS_LEAVE);", body(hook_src(), "void hook_vbl(void)"))
 
+    def test_the_boot_wait_takes_an_analog_pad_in_a_session(self):
+        """The game's first screens wait for a pad in port 1 (0x0020B078: id 0x02 or 0x15) and refuse any other device
+        (0x002107D4), with no frame step and before the first movie, where the session arms: on the console's real
+        table a 3D pad in analog mode (0x16) held a session's console there for ever (two Saturns, 2026-12-23; Beetle,
+        2026-12-24). In a session the vblank puts the session's table (every seat a digital pad) in place once 2NDPROG's
+        last literal of SGL's table is loaded: low RAM before that is not ours, and the file loads upwards. Never
+        without a session: offline the disc is the stock game."""
+        src = hook_src()
+        b = body(src, "void hook_vbl(void)")
+        self.assertIn("    if (S.seats && *(volatile unsigned long *)per_lit[NPER - 1] == SGL_PER)\n        table();\n", b)
+        self.assertLess(b.index("GAME_VBL();"), b.index("table();"))
+        lits = [int(x, 16) for x in re.findall(r"0x[0-9A-F]+", re.search(r"per_lit\[NPER\] = \{([^}]*)\}", src).group(1))]
+        self.assertEqual(lits[-1], max(x for x in lits if x < 0x06000000))       # 2NDPROG's, in low RAM
+        self.assertEqual(src.count("table();"), 2)
+        a = body(src, "static void __attribute__((noinline)) arm(void)")         # the second net: a literal loaded
+        self.assertLess(a.index("    table();\n"), a.index("ls_arm();"))          # late or again is right from arming
+
     def test_boot_moves_save_and_text2_before_zeroing(self):
         b = body(hook_src(), "void hook_boot(void)")
         save, t2 = b.index("(unsigned long *)SAVE_FROM"), b.index("for (to = text2; to < text2_end; )")
@@ -306,6 +331,15 @@ class Retail(unittest.TestCase):
         lits = re.search(r"per_lit\[NPER\] = \{([^}]*)\}", hook_src()).group(1)
         for a in re.findall(r"0x[0-9A-F]+", lits):
             self.assertEqual(self.word(int(a, 16)), 0x0600C5A0, a)
+
+    def test_the_boot_checks_read_the_table_by_the_literals(self):
+        """0x0020B078, the wait's test: extu.b r1,r0; cmp/eq #2,r0; bt (a pad); cmp/eq #21,r0; bf (the next connector)."""
+        self.assertEqual(self.word(0x0020B082), 0x601C8802)
+        self.assertEqual(self.word(0x0020B086), 0x89018815)
+        self.assertEqual(self.word(0x0020B0A0), 0x0600C5A0)
+        self.assertEqual(self.word(0x0020E348), 0x0020B078)     # the first screen's loop calls it
+        self.assertEqual(self.word(0x0020E600), 0x002107D4)     # and the scan that refuses a device, by the next literal
+        self.assertEqual(self.word(0x00210828), 0x0600C5A0)
 
     def test_clock_literal(self):
         self.assertEqual(self.word(int(re.search(r"#define CLOCK_LIT (0x[0-9A-F]+)", hook_src()).group(1), 16)),
