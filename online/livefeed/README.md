@@ -7,4 +7,5 @@ JSON file. Python 3.6+, standard library only. It listens on a loopback address;
     python3 -m unittest test_feed_service
 
 The report's fields and the answers are at the top of `aether_feed.py`. `aether-feed.service` is a systemd unit.
-Nothing is kept on disk but the JSON file; a player is dropped 90 seconds after the last report.
+A player is off the board 90 seconds after the last report. With `--state FILE` it keeps a small history (lobby
+names, minutes, game ids: who was online in the last 14 days and their last 3 games) and lists it as `recent`.

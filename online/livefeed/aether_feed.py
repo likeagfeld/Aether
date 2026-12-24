@@ -4,11 +4,18 @@
 Each player's helper reports its own player; this service keeps the last report of each one in memory for
 EXPIRY_S seconds and writes one public JSON file (now.json) that a web server hands out as a static file.
 
-  python3 aether_feed.py --out /run/aether-feed/now.json --games games.json [--port 8791]
+  python3 aether_feed.py --out /run/aether-feed/now.json --games games.json
+                         [--state /var/lib/aether-feed/history.json] [--port 8791]
 
 It listens on a loopback address only: a web server in front (nginx) takes the reports over HTTPS and passes
-them on with the sender's address in X-Real-IP. Nothing is kept on disk but now.json, and that file holds no
-address, no key and no report of a player who has been quiet for EXPIRY_S.
+them on with the sender's address in X-Real-IP. now.json holds no address and no key.
+
+It also keeps a small history (--state FILE, written atomically, read again at the start): for each named player
+who was online for HISTORY_MIN_S, the lobby name, when they were last seen and their last RECENT_GAMES different
+games, with times to the minute; and when each game was last played. Nothing else is on disk: no address, no key,
+no room. A player who reports without a name is never in it, and a helper that drops the name is taken out at its
+next report; everyone else leaves it RECENT_DAYS after they were last seen. A game counts as played only from
+"playing" reports of the same game at least PLAY_MIN_S apart.
 
 A report (POST, a JSON object of at most MAX_BODY bytes; unknown fields are refused):
   v        1
@@ -60,6 +67,18 @@ DRAIN_MAX = 65536           # after an answer, up to this much unread request is
 DRAIN_S = 0.5               # ... at most this long, before the connection is closed
 SEATS_MAX = 16
 LOG_S = 300.0               # a line of counts this often (no names, no addresses)
+# the history ("recent"): who was online lately and what they played
+RECENT_GAMES = 3            # different games kept per player, newest first
+RECENT_SHOWN = 20           # players listed in "recent": the most recently seen who are not online now
+RECENT_DAYS = 14            # a player not seen for this long leaves the history
+PLAY_MIN_S = 25.0           # "playing" the same game for this long is a game played (the second 30 s report)
+HISTORY_MIN_S = 300.0       # a name enters the history after this long online under one key
+HISTORY_PER_SOURCE = 8      # new names one address may add to the history in HISTORY_SOURCE_S
+HISTORY_SOURCE_S = 86400.0
+HISTORY_MAX = 500           # names in the history; the one seen longest ago goes first
+HISTORY_FILE_MAX = 262144   # the state file's bytes: a larger one is not read, and none larger is written
+HISTORY_SAVE_S = 300.0      # the state file is written at most this often (and at a clean stop)
+CLOCK_SKEW_MIN = 1440       # a time in a state file further in the future than this (minutes) is not believed
 
 NAME_RE = re.compile(r"[A-Z0-9 .!?_-]{1,12}")       # the helper's own rule for a lobby name
 KEY_RE = re.compile(r"[0-9a-f]{32}")
@@ -71,6 +90,7 @@ GAME_RE = re.compile(r"[0-9a-fA-F]{8}")
 FIELDS = frozenset(("v", "key", "state", "name", "room", "seats", "taken", "host", "private", "game", "title"))
 ROOM_FIELDS = ("room", "seats", "taken", "host", "private", "game", "title")
 NO_GAME, UNLISTED = "No game yet", "Unlisted game"
+ID_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")       # a game id, as slug() makes it
 
 
 class Refused(Exception):
@@ -197,11 +217,142 @@ def norm_source(text):
     return str(ip)
 
 
+# ---- the history: names, minutes and game ids, nothing else ----
+
+def _minute(v):
+    return type(v) is int and v > 0
+
+
+class History:
+    def __init__(self, wall=time.time, max_players=HISTORY_MAX):
+        self.wall, self.max_players = wall, max_players
+        self.players = {}               # name -> {"t": minute last seen, "g": [[game id or None, minute], ...]}
+        self.games = {}                 # game id -> minute last played (no player in it)
+        self.dirty = False
+
+    def now(self):
+        return int(self.wall() // 60)
+
+    def touch(self, name, minute):
+        p = self.players.get(name)
+        if p is None:
+            while len(self.players) >= self.max_players:
+                del self.players[min(self.players, key=lambda n: self.players[n]["t"])]
+            p = self.players[name] = {"t": minute, "g": []}
+            self.dirty = True
+        elif p["t"] != minute:
+            p["t"] = minute
+            self.dirty = True
+
+    def played(self, name, gid, minute):
+        """gid: a game id, or None for a game that is not in the list. Only for a name already in the history."""
+        p = self.players.get(name)
+        if p is None:
+            return
+        g = [[gid, minute]] + [x for x in p["g"] if x[0] != gid]
+        if g[:RECENT_GAMES] != p["g"]:
+            p["g"] = g[:RECENT_GAMES]
+            self.dirty = True
+
+    def game_played(self, gid, minute):
+        if self.games.get(gid) != minute:
+            self.games[gid] = minute
+            self.dirty = True
+
+    def forget(self, name):
+        if self.players.pop(name, None) is not None:
+            self.dirty = True
+
+    def prune(self, now=None):
+        old = (self.now() if now is None else now) - RECENT_DAYS * 1440
+        for name in [n for n, p in self.players.items() if p["t"] < old]:
+            del self.players[name]
+            self.dirty = True
+
+    def dump(self):
+        self.prune()
+        return {"v": 1, "games": dict(self.games),
+                "players": [{"n": n, "t": p["t"], "g": p["g"]} for n, p in
+                            sorted(self.players.items(), key=lambda x: -x[1]["t"])]}
+
+    def save(self, path):
+        while True:
+            data = json.dumps(self.dump(), separators=(",", ":")).encode("utf-8") + b"\n"
+            if len(data) <= HISTORY_FILE_MAX or not self.players:
+                break
+            for name in sorted(self.players, key=lambda n: self.players[n]["t"])[:max(1, len(self.players) // 10)]:
+                del self.players[name]  # too big: the oldest tenth goes, until it fits
+        write_atomic(path, data, 0o600)
+        self.dirty = False
+
+    def load(self, path):
+        """Read a state file. False, and an empty history, when it is missing, too big or not what save() writes;
+        an entry that is not right is left out. Never raises."""
+        self.players, self.games = {}, {}
+        try:
+            if os.path.getsize(path) > HISTORY_FILE_MAX:
+                return False
+            with open(path, "rb") as f:
+                doc = json.loads(f.read(HISTORY_FILE_MAX + 1).decode("utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return False
+        if type(doc) is not dict or doc.get("v") != 1 or type(doc.get("players")) is not list or \
+                type(doc.get("games")) is not dict:
+            return False
+        latest = self.now() + CLOCK_SKEW_MIN
+
+        def game_ok(g):
+            return (type(g) is list and len(g) == 2 and _minute(g[1]) and g[1] <= latest and
+                    (g[0] is None or (isinstance(g[0], str) and len(g[0]) <= 64 and ID_RE.fullmatch(g[0]))))
+        for gid, t in doc["games"].items():
+            if game_ok([gid, t]) and gid is not None:
+                self.games[gid] = t
+        for p in doc["players"]:
+            if type(p) is not dict or set(p) != {"n", "t", "g"} or type(p["g"]) is not list:
+                continue
+            n, t = p["n"], p["t"]
+            if not isinstance(n, str) or not NAME_RE.fullmatch(n) or n != n.strip() or not _minute(t) or t > latest:
+                continue
+            games, seen = [], set()
+            for g in p["g"]:
+                if game_ok(g) and g[0] not in seen and len(games) < RECENT_GAMES:
+                    seen.add(g[0])
+                    games.append([g[0], g[1]])
+            self.players[n] = {"t": t, "g": games}
+        self.prune()
+        while len(self.players) > self.max_players:
+            del self.players[min(self.players, key=lambda n: self.players[n]["t"])]
+        self.dirty = False
+        return True
+
+
+class Saver:
+    def __init__(self, history, path, clock=time.monotonic):
+        self.history, self.path, self.clock = history, path, clock
+        self.last, self.errors = None, 0
+
+    def tick(self):
+        """Save a changed history, at most every HISTORY_SAVE_S. True: saved."""
+        if not self.history.dirty or (self.last is not None and self.clock() - self.last < HISTORY_SAVE_S):
+            return False
+        return self.save()
+
+    def save(self):
+        self.last = self.clock()
+        try:
+            self.history.save(self.path)
+            return True
+        except OSError:
+            self.errors += 1
+            return False                # still dirty: tried again HISTORY_SAVE_S later
+
+
 # ---- the board ----
 
 class Board:
     def __init__(self, games=None, clock=time.monotonic, wall=time.time, expiry=EXPIRY_S, max_players=MAX_PLAYERS,
-                 per_source=PER_SOURCE, rate=RATE_PER_S, burst=RATE_BURST, max_sources=MAX_SOURCES, blocked=()):
+                 per_source=PER_SOURCE, rate=RATE_PER_S, burst=RATE_BURST, max_sources=MAX_SOURCES, blocked=(),
+                 history=None):
         self.games = games or {}
         self.clock, self.wall = clock, wall
         self.expiry, self.max_players, self.per_source = expiry, max_players, per_source
@@ -211,7 +362,8 @@ class Board:
         self.entries = {}               # hash of a key -> its last report
         self.names = {}                 # a name -> the key that holds it while that entry lives
         self.sources = {}               # hash of an address -> [tokens, when]
-        self.last_played = {}           # game id -> when a report last said "playing" (no player in it)
+        self.history = history if history is not None else History(wall=wall)
+        self.hist_src = {}              # hash of an address -> when it added new names to the history
         self.dirty = True
         self.stats = {}
 
@@ -248,6 +400,25 @@ class Board:
             self._drop(kh)
         for s in [s for s, b in self.sources.items() if now - b[1] > SOURCE_KEEP_S]:
             del self.sources[s]
+        for s in list(self.hist_src):
+            self.hist_src[s] = [t for t in self.hist_src[s] if now - t < HISTORY_SOURCE_S]
+            if not self.hist_src[s]:
+                del self.hist_src[s]
+
+    def _history_ok(self, name, src, now):
+        """May this report's name be in the history: it is there already, or its address may add one more."""
+        if name in self.history.players:
+            return True
+        added = self.hist_src.get(src)
+        if added is None:
+            if len(self.hist_src) >= self.max_sources:
+                return False
+            added = self.hist_src[src] = []
+        if len(added) >= HISTORY_PER_SOURCE:
+            self._count("history: address at its limit")
+            return False
+        added.append(now)
+        return True
 
     def report(self, source, rep):
         """Take one checked report from source (an address as text). Returns the HTTP status."""
@@ -258,8 +429,11 @@ class Board:
             self._count("429 rate")
             return 429
         kh = self._h(b"k", rep["key"])
+        minute = int(self.wall() // 60)
         if rep["state"] == "gone":
-            self._drop(kh)
+            e = self._drop(kh)
+            if e is not None and e["name"] and e["name"] in self.history.players:
+                self.history.touch(e["name"], minute)
             self._count("gone")
             return 204
         old = self.entries.get(kh)
@@ -279,15 +453,28 @@ class Board:
             del self.names[old["name"]]
         if name:
             self.names[name] = kh
+        elif rep["name"] is None and old is not None and old["name"]:
+            self.history.forget(old["name"])    # this helper stopped naming its player: out of the history at once
         game = (self.games.get(rep["game"]) if rep["game"] else None) or \
             (self.games.get(norm_title(rep["title"])) if rep["title"] else None)
+        unlisted = game is None and bool(rep["game"] or rep["title"])
+        since = old["since"] if old is not None and name and old["name"] == name else now
+        play = None                     # (game id, or "" for an unlisted one; since when), while "playing" it
+        if rep["state"] == "playing" and (game or unlisted):
+            gkey = game[0] if game else ""
+            play = old["play"] if old is not None and old["play"] and old["play"][0] == gkey else (gkey, now)
+        counts = play is not None and now - play[1] >= PLAY_MIN_S
+        if counts and game:
+            self.history.game_played(game[0], minute)
+        if name and now - since >= HISTORY_MIN_S and self._history_ok(name, src, now):
+            self.history.touch(name, minute)
+            if counts:
+                self.history.played(name, play[0] or None, minute)
         self.entries[kh] = {"name": name, "state": rep["state"], "seen": now, "src": src,
                             "room": self._h(b"r", rep["room"])[:8] if rep["room"] else None,
                             "seats": rep["seats"], "taken": rep["taken"], "host": rep["host"],
-                            "private": rep["private"], "game": game,
-                            "unlisted": game is None and bool(rep["game"] or rep["title"])}
-        if game and rep["state"] == "playing":
-            self.last_played[game[0]] = self.wall()
+                            "private": rep["private"], "game": game, "unlisted": unlisted,
+                            "since": since, "play": play}
         self.dirty = True
         self._count("taken")
         return 204
@@ -296,6 +483,18 @@ class Board:
         """The public file's content (a dict). Holds no key, no address and no room number of the lobby's."""
         self.expire()
         now = self.clock()
+        self.history.prune(int(self.wall() // 60))
+        shown = dict(self.games.values())       # game id -> the title shown
+
+        def played(name):
+            out, unlisted = [], False
+            for gid, t in self.history.players.get(name, {"g": ()})["g"]:
+                if gid not in shown:
+                    if unlisted:
+                        continue        # one "Unlisted game" line, the newest
+                    unlisted, gid = True, None
+                out.append({"id": gid, "title": shown.get(gid, UNLISTED), "last_played": _iso_minute(t)})
+            return out
         live = sorted(self.entries.values(), key=lambda e: (e["name"] is None, e["name"] or "", e["seen"]))
         by_room = {}
         for e in live:
@@ -322,39 +521,46 @@ class Board:
         for e in live:
             if not e["name"]:
                 continue
-            shown = e["room"] is not None
-            game = room_game.get(e["room"]) if shown else None
+            in_room = e["room"] is not None
+            game = room_game.get(e["room"]) if in_room else None
             users.append({"username": e["name"], "online": True, "status": e["state"],
                           "current_game": game[0] if game else None,
                           "current_game_display": game[1] if game else None,
-                          "room": e["room"] if shown else None, "host": bool(e["host"] and shown),
-                          "last_seen_s": int(now - e["seen"])})
+                          "room": e["room"] if in_room else None, "host": bool(e["host"] and in_room),
+                          "last_seen_s": int(now - e["seen"]), "recent_games": played(e["name"])})
+        online = set(u["username"] for u in users)
+        recent = sorted(((p["t"], n) for n, p in self.history.players.items() if n not in online), reverse=True)
+        recent = [{"username": n, "last_seen": _iso_minute(t), "games": played(n)} for t, n in recent[:RECENT_SHOWN]]
         games = []
         for gid, display in sorted(set(self.games.values()), key=lambda g: g[1].lower()):
-            t = self.last_played.get(gid)
+            t = self.history.games.get(gid)
             games.append({"id": gid, "display": display,
                           "players_now": sum(1 for e in live if (room_game.get(e["room"]) or (None,))[0] == gid),
                           "rooms_now": sum(1 for r in rooms if r["game"] == gid),
-                          "last_played": _iso(t) if t else None})
+                          "last_played": _iso_minute(t) if t else None})
         return {"version": FEED_VERSION, "generated": _iso(self.wall()), "max_age_s": MAX_AGE_S,
                 "source": {"online": True, "error": None, "reporting_helpers": len(live)},
                 "online_count": len(live), "playing_count": sum(1 for e in live if e["state"] == "playing"),
-                "room_count": len(rooms), "users": users, "rooms": rooms, "games": games}
+                "room_count": len(rooms), "users": users, "rooms": rooms, "games": games, "recent": recent}
 
 
 def _iso(t):
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
 
 
-def write_atomic(path, data):
+def _iso_minute(m):
+    return _iso(m * 60)
+
+
+def write_atomic(path, data, mode=0o644):
     """Readers see the old file or the new one, never a part of one: written beside it, then renamed over it."""
     tmp = os.path.join(os.path.dirname(path) or ".", "." + os.path.basename(path) + ".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         try:
-            os.chmod(tmp, 0o644)        # whatever the umask: the web server must be able to read it
+            os.chmod(tmp, mode)         # whatever the umask: the web server must be able to read now.json
         except OSError:
             pass
         os.replace(tmp, path)
@@ -465,6 +671,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Aether Online's who-is-playing board")
     ap.add_argument("--out", required=True, help="the public file, e.g. /run/aether-feed/now.json")
     ap.add_argument("--games", help="the games list (games.json): helper titles and the titles shown")
+    ap.add_argument("--state", help="the history's file, e.g. /var/lib/aether-feed/history.json (none: memory only)")
     ap.add_argument("--blocked", help="a text file, one word a line: a name holding one is counted, not shown")
     ap.add_argument("--bind", default="127.0.0.1", help="a loopback address")
     ap.add_argument("--port", type=int, default=8791)
@@ -475,13 +682,19 @@ def main(argv=None):
     if a.blocked:
         with open(a.blocked, encoding="utf-8") as f:
             blocked = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
-    board = Board(games, blocked=blocked)
+    history = History()
+    read = bool(a.state) and history.load(a.state)
+    board = Board(games, blocked=blocked, history=history)
+    saver = Saver(history, a.state) if a.state else None
     writer = Writer(board, a.out)
     srv = make_server(board, a.bind, a.port, a.path)
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(1))
     print("aether-feed: %d games known, reports on http://%s:%d%s, writing %s" %
           (len(set(games.values())), a.bind, srv.server_address[1], a.path, a.out), flush=True)
+    print("aether-feed: history %s: %d players" %
+          ("read from " + a.state if read else "starts empty" if a.state else "in memory only", len(history.players)),
+          flush=True)
     writer.tick()
     next_log = time.monotonic() + LOG_S
     try:
@@ -491,15 +704,20 @@ def main(argv=None):
                 writer.tick()
             except OSError as e:
                 board._count("write failed: %s" % type(e).__name__)
+            if saver is not None:
+                saver.tick()
             if time.monotonic() >= next_log:
                 next_log = time.monotonic() + LOG_S
-                print("aether-feed: %d on the board; since the last line: %s" %
-                      (len(board.entries), json.dumps(board.stats, sort_keys=True)), flush=True)
+                print("aether-feed: %d on the board, %d in the history (%d failed saves); since the last line: %s" %
+                      (len(board.entries), len(history.players), saver.errors if saver else 0,
+                       json.dumps(board.stats, sort_keys=True)), flush=True)
                 board.stats = {}
     except KeyboardInterrupt:
         pass
     finally:
         srv.server_close()
+        if saver is not None and history.dirty:
+            saver.save()
     return 0
 
 

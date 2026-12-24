@@ -39,9 +39,26 @@ class Clock:
         return self.t
 
 
-def board(**kw):
+MORE = dict(GAMES, **{"0000000a": ("game-a", "Game A"), "0000000b": ("game-b", "Game B")})
+T0 = 1798000000.0           # the wall clock when a test's clock says 0
+
+
+def board(games=GAMES, **kw):
     c = Clock()
-    return F.Board(GAMES, clock=c, wall=lambda: 1798000000.0 + c.t, **kw), c
+    return F.Board(games, clock=c, wall=lambda: T0 + c.t, **kw), c
+
+
+def stay(b, c, seconds, source="198.51.100.7", **kw):
+    """One player's helper reporting every 30 s for seconds; the clock ends at the last report."""
+    make = in_room if kw.get("state", "lobby") != "lobby" else body
+    for i in range(int(seconds // 30) + 1):
+        if i:
+            c.t += 30
+        assert send(b, make(**kw), source=source) == 204
+
+
+def minute(c):
+    return F._iso_minute(int((T0 + c.t) // 60))
 
 
 def send(b, raw, source="198.51.100.7"):
@@ -154,7 +171,8 @@ class TheBoard(unittest.TestCase):
         s = b.snapshot()
         self.assertEqual(s["online_count"], 1)
         self.assertEqual(s["users"], [{"username": "FOX", "online": True, "status": "lobby", "current_game": None,
-                                       "current_game_display": None, "room": None, "host": False, "last_seen_s": 0}])
+                                       "current_game_display": None, "room": None, "host": False, "last_seen_s": 0,
+                                       "recent_games": []}])
         self.assertEqual(s["rooms"], [])
 
     def test_the_file_has_what_the_page_checks(self):
@@ -166,6 +184,7 @@ class TheBoard(unittest.TestCase):
         self.assertEqual((s["users"], s["rooms"], s["online_count"], s["playing_count"], s["room_count"]),
                          ([], [], 0, 0, 0))
         self.assertEqual([g["id"] for g in s["games"]], ["saturn-bomberman", "winter-heat"])
+        self.assertEqual(s["recent"], [])
 
     def test_a_quiet_player_leaves_after_the_expiry(self):
         b, c = board()
@@ -255,13 +274,18 @@ class TheBoard(unittest.TestCase):
 
     def test_playing_is_counted_and_stamps_the_game(self):
         b, _ = board()
+        b, c = board()
         send(b, in_room(name="FOX", state="playing", game=HEAT, host=True))
         send(b, in_room(key=KEY_B, name="OWL", state="watching", game=HEAT))
         s = b.snapshot()
         self.assertEqual((s["playing_count"], s["rooms"][0]["playing"]), (1, True))
         self.assertEqual([u["status"] for u in s["users"]], ["playing", "watching"])
         g = {g["id"]: g for g in s["games"]}["winter-heat"]
-        self.assertEqual((g["players_now"], g["last_played"]), (2, s["generated"]))
+        self.assertEqual((g["players_now"], g["last_played"]), (2, None))       # one report is not a game played
+        c.t += 30
+        send(b, in_room(name="FOX", state="playing", game=HEAT, host=True))
+        g = {g["id"]: g for g in b.snapshot()["games"]}["winter-heat"]
+        self.assertEqual(g["last_played"], minute(c))
 
     def test_a_private_room_is_a_room_marked_private_with_its_game(self):
         b, _ = board()
@@ -313,6 +337,281 @@ class TheBoard(unittest.TestCase):
         for secret in ("198.51.100.7", KEY_A, "0000beef"):
             self.assertNotIn(secret, text)
         self.assertNotIn("198.51.100.7", repr(b.entries) + repr(b.sources))    # nor kept in memory as it came
+
+
+class Recent(unittest.TestCase):
+    def recent(self, b):
+        return b.snapshot()["recent"]
+
+    def test_a_player_who_was_online_long_enough_is_listed_after_leaving(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        self.assertEqual(self.recent(b), [])                         # online now: on the board, not in "recent"
+        seen = minute(c)
+        send(b, body(state="gone", name="FOX"))
+        self.assertEqual(self.recent(b), [{"username": "FOX", "last_seen": seen, "games": []}])
+        self.assertTrue(seen.endswith(":00Z"))                       # to the minute
+
+    def test_a_short_visit_is_not_kept(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S - 30, name="FOX")
+        c.t += F.EXPIRY_S + 1
+        self.assertEqual((self.recent(b), b.history.players), ([], {}))
+
+    def test_a_nameless_player_is_never_kept(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S + 60, state="playing", game=HEAT)
+        c.t += F.EXPIRY_S + 1
+        self.assertEqual((self.recent(b), b.history.players), ([], {}))
+
+    def test_a_game_counts_only_when_played_for_a_while(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        c.t += 30
+        send(b, in_room(name="FOX", state="playing", game=HEAT))     # one report: a slip, not a game
+        c.t += 10
+        send(b, in_room(name="FOX", state="room", game=HEAT))
+        self.assertEqual(b.history.players["FOX"]["g"], [])
+        c.t += 30
+        send(b, in_room(name="FOX", state="playing", game=HEAT))
+        c.t += 30
+        send(b, in_room(name="FOX", state="playing", game=HEAT))     # still playing it half a minute later
+        at = minute(c)
+        send(b, body(state="gone", name="FOX"))
+        self.assertEqual(self.recent(b)[0]["games"], [{"id": "winter-heat", "title": "Winter Heat", "last_played": at}])
+
+    def test_sitting_in_a_room_or_watching_is_not_playing(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S + 120, name="FOX", state="room", game=HEAT)
+        stay(b, c, 120, name="FOX", state="watching", game=HEAT)
+        self.assertEqual(b.history.players["FOX"]["g"], [])
+
+    def test_the_last_three_different_games_newest_first(self):
+        b, c = board(MORE)
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        for game in (HEAT, BOMB, "0000000a", "0000000b", BOMB):
+            c.t += 30
+            stay(b, c, 60, name="FOX", state="playing", game=game)
+        send(b, body(state="gone", name="FOX"))
+        self.assertEqual([g["id"] for g in self.recent(b)[0]["games"]], ["saturn-bomberman", "game-b", "game-a"])
+        self.assertEqual(F.RECENT_GAMES, 3)
+
+    def test_an_unreleased_game_is_kept_as_unlisted(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        c.t += 30
+        stay(b, c, 60, name="FOX", state="playing", game="0badf00d", title="SECRET PROJECT")
+        send(b, body(state="gone", name="FOX"))
+        self.assertEqual([(g["id"], g["title"]) for g in self.recent(b)[0]["games"]], [(None, "Unlisted game")])
+        self.assertNotIn("SECRET", json.dumps(b.snapshot()) + json.dumps(b.history.dump()))
+
+    def test_a_private_rooms_game_is_kept(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        c.t += 30
+        stay(b, c, 60, name="FOX", state="playing", game=HEAT, private=True)
+        send(b, body(state="gone", name="FOX"))
+        self.assertEqual([g["id"] for g in self.recent(b)[0]["games"]], ["winter-heat"])
+
+    def test_an_online_player_carries_their_recent_games(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        c.t += 30
+        stay(b, c, 60, name="FOX", state="playing", game=HEAT)
+        at = minute(c)
+        send(b, body(key=KEY_B, name="OWL"), source="203.0.113.5")
+        users = {u["username"]: u for u in b.snapshot()["users"]}
+        self.assertEqual(users["FOX"]["recent_games"], [{"id": "winter-heat", "title": "Winter Heat", "last_played": at}])
+        self.assertEqual(users["OWL"]["recent_games"], [])
+
+    def test_switching_to_no_name_removes_the_history_at_the_next_report(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S + 60, name="FOX", state="playing", game=HEAT)
+        self.assertIn("FOX", b.history.players)
+        c.t += 30
+        send(b, in_room(state="playing", game=HEAT))                 # the same helper, now without the name
+        self.assertNotIn("FOX", b.history.players)
+        send(b, body(state="gone"))
+        self.assertEqual(self.recent(b), [])
+
+    def test_another_helper_cannot_remove_a_players_history(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        send(b, body(key=KEY_B), source="203.0.113.5")
+        send(b, body(key=KEY_B, state="gone"), source="203.0.113.5")
+        self.assertIn("FOX", b.history.players)
+
+    def test_the_twenty_most_recently_seen_of_the_last_fourteen_days(self):
+        b, c = board()
+        now = int((T0 + c.t) // 60)
+        for i in range(30):
+            b.history.touch("P%02d" % i, now - i * 60)
+        b.history.touch("OLD", now - F.RECENT_DAYS * 1440 - 1)
+        b.history.touch("EDGE", now - F.RECENT_DAYS * 1440 + 1)
+        r = self.recent(b)
+        self.assertEqual([x["username"] for x in r], ["P%02d" % i for i in range(F.RECENT_SHOWN)])
+        self.assertEqual(F.RECENT_SHOWN, 20)
+        self.assertNotIn("OLD", b.history.players)                   # past the limit: dropped, not only hidden
+        self.assertIn("EDGE", b.history.players)
+
+    def test_one_address_adds_only_so_many_names_a_day(self):
+        b, c = board(per_source=50)
+        for i in range(F.HISTORY_PER_SOURCE + 2):
+            stay(b, c, F.HISTORY_MIN_S, key="%032x" % i, name="FAKE%d" % i)
+            send(b, body(key="%032x" % i, state="gone", name="FAKE%d" % i))
+            c.t += 30
+        self.assertEqual(len(b.history.players), F.HISTORY_PER_SOURCE)
+        stay(b, c, F.HISTORY_MIN_S, key=KEY_B, name="REAL", source="203.0.113.5")       # others are not held up
+        self.assertIn("REAL", b.history.players)
+        before = b.history.players["FAKE0"]["t"]
+        stay(b, c, F.HISTORY_MIN_S, key=KEY_C, name="FAKE0")         # a name already kept is not a new one
+        self.assertGreater(b.history.players["FAKE0"]["t"], before)
+        c.t += 86400
+        stay(b, c, F.HISTORY_MIN_S, key=KEY_A, name="NEXTDAY")
+        self.assertIn("NEXTDAY", b.history.players)
+
+    def test_the_history_holds_only_so_many_names_and_drops_the_oldest(self):
+        h = F.History(max_players=3)
+        for i, name in enumerate(("A", "B", "C", "D")):
+            h.touch(name, 1000 + i)
+        self.assertEqual(sorted(h.players), ["B", "C", "D"])
+        h.touch("B", 2000)
+        h.touch("E", 2001)
+        self.assertEqual(sorted(h.players), ["B", "D", "E"])
+
+
+class Keeping(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.path = os.path.join(self.dir, "history.json")
+
+    def played(self):
+        b, c = board()
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        c.t += 30
+        stay(b, c, 60, name="FOX", state="playing", game=HEAT)
+        send(b, body(state="gone", name="FOX"))
+        return b, c
+
+    def test_the_history_survives_a_restart(self):
+        b, c = self.played()
+        before = b.snapshot()
+        b.history.save(self.path)
+        h = F.History(wall=lambda: T0 + c.t)
+        self.assertTrue(h.load(self.path))
+        b2 = F.Board(GAMES, clock=c, wall=lambda: T0 + c.t, history=h)
+        after = b2.snapshot()
+        self.assertEqual(after["recent"], before["recent"])
+        self.assertEqual(after["recent"][0]["games"][0]["id"], "winter-heat")
+        self.assertEqual(after["games"], before["games"])            # "last played" of each game too
+        self.assertIsNotNone({g["id"]: g for g in after["games"]}["winter-heat"]["last_played"])
+
+    def test_the_file_holds_names_minutes_and_games_and_nothing_of_the_sender(self):
+        b, c = self.played()
+        b.history.save(self.path)
+        with open(self.path, encoding="utf-8") as f:
+            text = f.read()
+        doc = json.loads(text)
+        self.assertEqual(sorted(doc), ["games", "players", "v"])
+        self.assertEqual(doc["players"], [{"n": "FOX", "t": int((T0 + c.t) // 60), "g": [["winter-heat", int((T0 + c.t) // 60)]]}])
+        for secret in ("198.51.100.7", KEY_A, "0000beef", HEAT):
+            self.assertNotIn(secret, text)
+        self.assertEqual(os.listdir(self.dir), ["history.json"])
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(os.stat(self.path).st_mode), 0o600)
+
+    def test_a_missing_file_is_an_empty_history(self):
+        h = F.History()
+        self.assertFalse(h.load(self.path))
+        self.assertEqual((h.players, h.games), ({}, {}))
+
+    def test_a_broken_file_is_an_empty_history_never_a_crash(self):
+        for raw in (b"", b"{", b"[]", b"null", b'{"v":2,"players":[],"games":{}}', b'{"v":1,"players":7,"games":{}}',
+                    b'{"v":1,"players":[],"games":[]}', b"\xff\xfe\x00", b'{"v":1}', b"[" * 100000):
+            with open(self.path, "wb") as f:
+                f.write(raw)
+            h = F.History()
+            self.assertFalse(h.load(self.path), raw[:20])
+            self.assertEqual((h.players, h.games), ({}, {}))
+
+    def test_bad_entries_in_a_file_are_left_out_and_the_rest_is_read(self):
+        doc = {"v": 1, "games": {"winter-heat": 29966000, "Bad Id!": 5, "game-a": "x", "game-b": True}, "players": [
+            {"n": "FOX", "t": 29966000, "g": [["winter-heat", 29966000], [None, 29965000]]},
+            {"n": "fox<script>", "t": 29966000, "g": []}, {"n": "A" * 13, "t": 1, "g": []}, {"n": "NOTIME", "g": []},
+            {"n": "BOOL", "t": True, "g": []}, {"n": "NEG", "t": -5, "g": []}, "x", None, 7,
+            {"n": "EXTRA", "t": 29966000, "g": [], "addr": "198.51.100.7"},
+            {"n": "MANY", "t": 29966000, "g": [["g%d" % i, 29966000] for i in range(9)]},
+            {"n": "ODD", "t": 29966000, "g": [["Bad Id!", 1], ["ok-id", "x"], "x", ["ok-id"], ["good-id", 29960000]]}]}
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        h = F.History(wall=lambda: T0)          # the tests never read the real clock
+        self.assertTrue(h.load(self.path))
+        self.assertEqual(sorted(h.players), ["FOX", "MANY", "ODD"])
+        self.assertEqual(h.players["FOX"], {"t": 29966000, "g": [["winter-heat", 29966000], [None, 29965000]]})
+        self.assertEqual(len(h.players["MANY"]["g"]), F.RECENT_GAMES)
+        self.assertEqual(h.players["ODD"]["g"], [["good-id", 29960000]])
+        self.assertEqual(h.games, {"winter-heat": 29966000})
+
+    def test_a_file_from_the_future_or_too_big_is_not_trusted(self):
+        with open(self.path, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"v": 1, "games": {}, "players": []}) + " " * F.HISTORY_FILE_MAX)
+        self.assertFalse(F.History().load(self.path))
+        now = int(T0 // 60)
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "games": {"game-a": now + 100000}, "players": [
+                {"n": "LATER", "t": now + 100000, "g": []}, {"n": "NOW", "t": now, "g": [["game-a", now + 100000]]}]}, f)
+        h = F.History(wall=lambda: T0)
+        h.load(self.path)
+        self.assertEqual((h.players, h.games), ({"NOW": {"t": now, "g": []}}, {}))
+
+    def test_the_file_stays_small_with_the_history_full(self):
+        h = F.History(wall=lambda: T0)
+        for i in range(F.HISTORY_MAX + 50):
+            name = "%012d" % i
+            h.touch(name, 29966000 + i)
+            for g in range(F.RECENT_GAMES + 2):
+                h.played(name, "a-rather-long-game-id-number-%d" % g, 29966000 + i)
+        h.save(self.path)
+        self.assertEqual(len(h.players), F.HISTORY_MAX)
+        self.assertLessEqual(os.path.getsize(self.path), F.HISTORY_FILE_MAX)
+        h2 = F.History(wall=lambda: T0)
+        self.assertTrue(h2.load(self.path))
+        self.assertEqual(h2.players, h.players)
+
+    def test_an_old_entry_is_dropped_from_the_file_too(self):
+        now = int(T0 // 60)
+        h = F.History(wall=lambda: T0)
+        h.touch("OLD", now - F.RECENT_DAYS * 1440 - 1)
+        h.touch("NEW", now)
+        h.save(self.path)
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual([p["n"] for p in json.load(f)["players"]], ["NEW"])
+
+    def test_saved_when_changed_not_too_often_and_at_the_stop(self):
+        b, c = board()
+        s = F.Saver(b.history, self.path, clock=c)
+        self.assertFalse(s.tick())                                   # nothing to save
+        self.assertFalse(os.path.exists(self.path))
+        stay(b, c, F.HISTORY_MIN_S, name="FOX")
+        self.assertTrue(s.tick())
+        send(b, body(name="FOX"))
+        b.history.touch("OWL", int((T0 + c.t) // 60))
+        c.t += F.HISTORY_SAVE_S - 1
+        self.assertFalse(s.tick())                                   # too soon
+        s.save()                                                     # the stop does not wait
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(sorted(p["n"] for p in json.load(f)["players"]), ["FOX", "OWL"])
+        c.t += F.HISTORY_SAVE_S
+        self.assertFalse(s.tick())                                   # unchanged since
+
+    def test_a_save_that_fails_does_not_stop_the_service(self):
+        b, c = board()
+        b.history.touch("FOX", int(T0 // 60))
+        s = F.Saver(b.history, os.path.join(self.dir, "no", "such", "folder", "h.json"), clock=c)
+        self.assertFalse(s.tick())
+        self.assertTrue(b.history.dirty)                             # still to be saved
+        self.assertEqual(s.errors, 1)                                # and counted for the log line
 
 
 class Limits(unittest.TestCase):

@@ -5,7 +5,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -I /opt/aether-feed/aether_feed.py --out /run/aether-feed/now.json --games /opt/aether-feed/games.json --port 8791
+ExecStart=/usr/bin/python3 -I /opt/aether-feed/aether_feed.py --out /run/aether-feed/now.json --games /opt/aether-feed/games.json --state /var/lib/aether-feed/history.json --port 8791
 Restart=on-failure
 RestartSec=5
 
@@ -13,6 +13,9 @@ RestartSec=5
 DynamicUser=yes
 RuntimeDirectory=aether-feed
 RuntimeDirectoryMode=0755
+# the history (recent players and their games): /var/lib/aether-feed, this service's alone, kept across restarts
+StateDirectory=aether-feed
+StateDirectoryMode=0700
 UMask=0022
 
 # small, and unable to hurt the other services
