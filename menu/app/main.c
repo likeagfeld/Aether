@@ -263,7 +263,7 @@ void ss_main(void)
     om_boot_step_begin(OM_BT_SMODE);
     rc = om_drive_find();                                /* HWF-22 */
     om_boot_step_end(OM_BT_SMODE);
-    if (rc != 0)
+    if (rc != 0 && om_drive_now != &om_drive_none)
         fail(om_drive_error(rc), rc);                    /* never returns */
     g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
     om_fw_capture();                                     /* judged once SETTINGS.INI is known (folders.c) */
@@ -294,7 +294,7 @@ void ss_main(void)
     om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     /* the 1.5 s hold on the load summary is gone; a scan says so in the menu's status line */
     /* a GAMES.DB the reader refuses (a v1 card, SPEC §5.3.1, or a bad file): library names, and what to do */
-    om_folders_status(g_card.db_rc ? "Open this card in the Card Manager to update game info" :
+    om_folders_status(om_drive_now == &om_drive_none ? "No Satiator found" : g_card.db_rc ? "Open this card in the Card Manager to update game info" :
                       g_card.lib_source != OM_LIB_FROM_IDX ? sum[2] : s_intro_msg);
     om_folders_run(&g_card, &s_tree, g_area_code, &g_bufs);
 }

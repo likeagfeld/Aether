@@ -7,6 +7,8 @@
 #include "nlc.h"
 #include "sbframe.h"
 #include "onglue.h"
+#include "browse.h"
+#include "ongames.h"
 #include "onart.h"
 #include "ondraw.h"
 
@@ -2820,6 +2822,93 @@ static void lists_from_the_helper(void)
     CHECK_STR(s_l.p[1].host ? s_l.p[1].host : "", "CARA");
 }
 
+/* a menu that loads no discs itself: HELLO says so, and no list of games goes out (the helper has its own folder) */
+static void no_drive_hello(void)
+{
+    reset("GARY");
+    g.nodrive = 1;
+    om_glue_set_my_games(&g, 0, NULL);
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS & ~SB_CAP_LOADS_DISCS);
+    frames(1200);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES], 0);
+}
+
+/* the helper's games as this console's library and ONLINE.IDX, through the menu's own readers */
+static const char *s_hx;
+static uint32_t s_hxn;
+static int hx_rd(uint32_t off, void *dst, uint32_t len)
+{
+    CHECK(off + len <= s_hxn);
+    memcpy(dst, s_hx + off, len);
+    return 0;
+}
+typedef struct { const om_libidx *l; int n, found; } hx_ctx;
+static int hx_one(const om_idx_line *q, void *ctx)
+{
+    static const uint32_t id[2] = { 0x1CD04323u, 0xFFFFFFFEu };
+    static const char *const ti[2] = { "COTTON BOOMERANG", "ABCDEFGHIJKLMNOPQRSTUVWX" };
+    hx_ctx *x = (hx_ctx *)ctx;
+    om_lib_entry e;
+    uint32_t i;
+    CHECK(x->n < 2 && q->id == id[x->n]);
+    CHECK_STR(q->display, ti[x->n]);
+    for (i = 0; i < x->l->count; i++) {                    /* onnet.c lib_dir */
+        om_libidx_entry(x->l, i, &e);
+        if (strstr(e.path, q->dir)) { x->found++; CHECK_STR(e.title, q->display); }
+    }
+    x->n++;
+    return 0;
+}
+static void no_drive_games(void)
+{
+    static uint8_t buf[4096] __attribute__((aligned(4)));
+    static om_tree t;
+    static om_sortctx s;
+    static om_browse b;
+    static om_plist none;
+    sb_games_t gs;
+    om_libidx l;
+    hx_ctx x;
+    int n, i;
+    uint32_t cap;
+    memset(&gs, 0, sizeof gs);
+    gs.n = 3;
+    gs.game[0].id = 0x1CD04323u; gs.game[0].flags = SB_GAME_HERE; strcpy(gs.game[0].title, "COTTON BOOMERANG");
+    gs.game[1].id = 0x11111111u; gs.game[1].flags = SB_GAME_THEIRS; strcpy(gs.game[1].title, "NOT HERE");
+    gs.game[2].id = 0xFFFFFFFEu; gs.game[2].flags = SB_GAME_HERE | SB_GAME_PLAYABLE;
+    strcpy(gs.game[2].title, "ABCDEFGHIJKLMNOPQRSTUVWX");  /* the longest one */
+    CHECK_INT(n = om_ongames(&gs, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    memset(&x, 0, sizeof x);
+    x.l = &l;
+    CHECK_INT(om_idx_scan(hx_rd, s_hxn, 0, 0, hx_one, &x), 0);
+    CHECK_INT(x.n, 2); CHECK_INT(x.found, 2);
+    CHECK_INT(om_tree_build(&t, &l), OM_OK);
+    om_plist_init(&none, OM_FAVS_MAX);
+    om_sortctx_build(&s, &l, NULL);
+    om_browse_init(&b, &t, &l, &s, NULL, &none, &none);
+    b.online = 1;
+    om_browse_refresh(&b);
+    CHECK_INT(om_browse_games(&b), 2);
+    CHECK(om_browse_in_aether(&b, 0) && om_browse_in_aether(&b, 1));
+    CHECK_INT(om_browse_open_bucket(&b, OM_BK_AETHER), 1);
+    CHECK_INT(b.n, 2);
+    /* a full list of the longest titles stays inside the size it asks for, and a smaller buffer is refused */
+    gs.n = SB_MAX_GAMES;
+    for (i = 0; i < SB_MAX_GAMES; i++) { gs.game[i] = gs.game[2]; gs.game[i].id = 0xFFFFFF00u + (uint32_t)i; }
+    gs.game[2] = gs.game[0];
+    for (cap = 0; cap <= sizeof buf; cap += 4) {
+        memset(buf, 0xA5, sizeof buf);
+        n = om_ongames(&gs, buf, cap, &l, &s_hx, &s_hxn);
+        for (i = (int)cap; i < (int)sizeof buf && buf[i] == 0xA5; i++) ;
+        CHECK_INT(i, (int)sizeof buf);
+        if (n >= 0) { CHECK_INT(n, SB_MAX_GAMES); CHECK((const uint8_t *)s_hx + s_hxn <= buf + cap); }
+    }
+    printf("DBG %d games: %u B of 4096\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
+    CHECK_INT(n, SB_MAX_GAMES);
+}
+
 int main(void)
 {
     browse_then_classic();
@@ -2891,5 +2980,7 @@ int main(void)
     roster_old_helper();
     roster_pages();
     roster_five_rows();
+    no_drive_hello();
+    no_drive_games();
     return th_done("test_onnet");
 }

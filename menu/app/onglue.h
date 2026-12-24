@@ -104,6 +104,8 @@ typedef struct {
     uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
                                              * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
+    uint8_t nodrive;                        /* this menu loads no discs itself: the helper does, from its own folder; set
+                                             * after om_glue_init */
     uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
                                              * again; set after om_glue_init */
 } om_glue;

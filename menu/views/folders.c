@@ -1943,7 +1943,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_on_pend = 0;                                         /* g is refilled below: a parked launch's is gone */
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
-    if (s_ret_link && !room && s_ovg.aonline) {
+    if (s_ret_link && !room && (s_ovg.aonline || !(om_drive_now->can & OM_DRV_STARTS))) {
         s_launch_pick = 0xFFFFu;
         om_online_keep.idx = row;
         online_row(bufs, OM_ON_KEY_HOST);
@@ -2170,6 +2170,14 @@ static void close_overlay(const om_card *c, int flags, uint8_t kind)
         save_settings();
 }
 
+static OM_COLD void list_init(const om_card *c, const om_tree *t)
+{
+    om_browse_init(&s_b, t, &c->lib, &s_sort, c->db_rc ? NULL : &c->db, &s_ps.favs, &s_ps.recent);
+    s_b.online = 1;                                        /* Aether Online: the root's first row, selected */
+    om_browse_refresh(&s_b);
+    om_browse_move(&s_b, -1);
+}
+
 static OM_COLD void load_lists(om_card *c, const om_tree *t)
 {
     char msg[OM_TOAST_MSG], num[12];
@@ -2228,10 +2236,7 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
         }
         s_ps.favs.n = (uint16_t)n;
     }
-    om_browse_init(&s_b, t, &c->lib, &s_sort, db, &s_ps.favs, &s_ps.recent);
-    s_b.online = 1;                                        /* Aether Online: the root's first row, selected */
-    om_browse_refresh(&s_b);
-    om_browse_move(&s_b, -1);
+    list_init(c, t);
     om_boot_step_end(OM_BT_SORT);
 }
 
@@ -2482,6 +2487,11 @@ static OM_COLD void boot_online_read(void)
     uint32_t n;
     int clear;
     om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
+    if (!(om_drive_now->can & OM_DRV_READS)) {             /* its games come from the helper, and a room's game ends in a
+                                                            * cold boot here: online, and on our room if there is one */
+        s_boot_ob = OM_OB_BACK;
+        return;
+    }
     s_boot_ob = (int8_t)om_onboot(s_boot_ini, s_boot_ini_n, s_boot_ini_have, om_online_keep.debug, &clear);   /* the user's choice */
     if (clear) {
         s_boot_ini[25] = '0';
@@ -2654,6 +2664,13 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                                                                     * frame; the room's game started: launch it */
             s_go_row = om_online_keep.idx;
             launch_selected(c, t, area, bufs);
+        }
+        if (om_online_keep.relist && !(om_online_flags() & OM_ON_F_PICK) && om_tree_build(t, &c->lib) == OM_OK) {
+            om_online_keep.relist = 0;
+            om_info_reset();
+            om_sortctx_build(&s_sort, &c->lib, c->db_rc ? NULL : &c->db);
+            list_init(c, t);
+            list_changed(0);
         }
         {   /* a room's game is picked here (OM_ON_F_PICK): ONLINE.BIN's list of them (om_online_fill) */
             static uint8_t pick;

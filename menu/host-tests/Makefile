@@ -141,7 +141,7 @@ CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
-EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
+EXTRA_test_onnet := ../app/ongames.c ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
 CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function

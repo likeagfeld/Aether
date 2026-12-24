@@ -643,7 +643,7 @@ static void hello(om_glue *g, om_onui *u)
     char name[13];
     bool ok;
     sbc_step = true;                                       /* one try a frame: the connect screen goes on */
-    ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG | SB_CAP_UNATTENDED : 0u), 4, 0, OM_GLUE_TITLE, name);   /* a test card: never idled out */
+    ok = sbc_hello_as((g->nodrive ? OM_GLUE_CAPS & ~SB_CAP_LOADS_DISCS : OM_GLUE_CAPS) | (g->debug ? SB_CAP_DEBUG | SB_CAP_UNATTENDED : 0u), 4, 0, OM_GLUE_TITLE, name);   /* a test card: never idled out */
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */
@@ -660,7 +660,7 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    g->my_due = OM_GLUE_LIST_TRIES;
+    g->my_due = g->nodrive ? 0 : OM_GLUE_LIST_TRIES;
     my_games(g);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */

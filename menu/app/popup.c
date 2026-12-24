@@ -6,12 +6,10 @@
 #include "omlayout.h"
 #include "om_fmt.h"
 #include "popup.h"
-#ifdef OMSAT_FAKECARD
 #include "cdblk.h"
-#else
+#include "drive.h"
 #include "satiator.h"
 #include "sd.h"
-#endif
 
 /* .data (a non-zero initializer: a zero one would go to .bss, outside 0.BIN): sbuild finds the word by its
  * symbol and writes this build's POPUP.BIN CRC there; the placeholder itself never matches (img_ok) */
@@ -46,11 +44,12 @@ static int img_ok(void) { return img_ok_as(0); }
 
 /* n sectors of the menu's disc from lba into dst (4-aligned) */
 #ifdef OMSAT_FAKECARD
-typedef int disc;
-static int disc_open(disc *d) { int r4[4]; *d = 0; om_cd_spin_cap(100000u); om_cd_reset(r4); return 0; }
-static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
+#define FROM_CD 1
+#else
+#define FROM_CD (!(om_drive_now->can & OM_DRV_READS))     /* no card: the disc itself is in the drive */
+#endif
+static int cd_read(uint32_t lba, uint8_t *dst, uint32_t n)
 {
-    (void)d;
     while (n) {
         uint32_t k = n > 32u ? 32u : n;
         int rc = om_cd_read(dst, (int32_t)(lba + 150u), (int32_t)k);
@@ -61,17 +60,23 @@ static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
     }
     return 0;
 }
-static void disc_close(disc *d) { (void)d; }
-#else
 typedef struct { int fd; uint32_t at; } disc;   /* at: sd.h om_sd_read_seq -- a seek only where the reads jump */
 static int disc_open(disc *d)
 {
+    if (FROM_CD) {
+        int r4[4];
+        d->fd = -1;
+        om_cd_spin_cap(100000u);
+        om_cd_reset(r4);
+        return 0;
+    }
     d->fd = om_sd_open(OM_POP_ISO_PATH);
     d->at = 0;
     return d->fd < 0 ? d->fd : 0;
 }
 static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
 {
+    if (FROM_CD) return cd_read(lba, dst, n);
     while (n) {                               /* a sector a call: the music's 2 KB refills keep up */
         int rc = om_sd_read_seq(d->fd, &d->at, lba * OM_SECTOR, dst, OM_SECTOR);
         if (rc) return rc;
@@ -82,7 +87,6 @@ static int disc_read(disc *d, uint32_t lba, uint8_t *dst, uint32_t n)
     return 0;
 }
 static void disc_close(disc *d) { if (d->fd >= 0) s_close(d->fd); d->fd = -1; }
-#endif
 
 int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
 {
