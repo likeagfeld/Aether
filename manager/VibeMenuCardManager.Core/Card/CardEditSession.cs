@@ -616,7 +616,7 @@ public static class CardEditSession
                 // the disc could not be finished (the card does not take or give back what is written): it is put back
                 // to the old one, and nothing else is written; when it cannot be put back either, the journal stays
                 // for the next try. The player is asked to try again or to skip lobby updates
-                bool back = Online.RoomUpdates.PutBackPending(fs, why => About.AppLog.Write("lobby update: " + why));
+                bool back = Online.RoomUpdates.PutBackPending(fs, why => About.AppLog.Write("lobby update: " + why), written: true);
                 if (back) load.PendingRoomUpdate = null;
                 string said = back ? Online.RoomUpdateText.CardStopped : Online.RoomUpdateText.CutOffFailed;
                 throw new ApplyStoppedException(About.AppLog.Say($"Save changes stopped: {said}", $"Save changes stopped: {said} ({e.Message})"), e)
