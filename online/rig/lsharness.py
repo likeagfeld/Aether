@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """One console's lockstep session in Beetle, in process, for the 2-byte-pad hooks (Guardian Heroes, Fighters Megamix,
 Die Hard Arcade, Death Tank Zwei, Winter Heat, Battle Garegga, Guardian Force, DoDonPachi,
-Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha, Cho Aniki: rig/chobench.py drives it):
+Fighting Vipers, Virtua Fighter 2, Cotton Boomerang, Street Fighter Alpha, Astal, Cho Aniki: rig/chobench.py drives it):
 a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in place of the UART), the helper's own host
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa|ast PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
@@ -70,6 +70,8 @@ GAMES = {
                # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06002EF0, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
+    "ast": dict(dir="astal", hook_base=0x060F5BB0, mailbox=0x06003FF8, boot=(), mk="mkastal.py", mb=0x060FE000,
+                late_arm=True),        # hook_base: appended to A0SYS.BIN; late_arm: a stage's program takes the mailbox
 }
 
 
@@ -645,6 +647,64 @@ class Home:
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
+AST = dict(h=None, t0=None, play="all", skip=((1, 150), (0, 230)))
+AST_IDLES = (60, 179, 180, 181, 182, 120, 400, 181)     # runs the bird's player rests between two turns (the game's limit: 180)
+
+
+def ast_stage(h):
+    """Astal: the main loop is in a stage's program and that is running (its state, sub-state and step)."""
+    return [int.from_bytes(h.s.peek(a, 2), "big") for a in (0x060DBB82, 0x060DBB84, 0x060DBBA0, 0x060DBB86)] == [5, 2, 1, 1]
+
+
+def ast_bird(t):
+    """The second player's turns with the bird: 40 runs of flying and calling, then a rest from AST_IDLES."""
+    for rest in AST_IDLES * 40:
+        if t < 40:
+            return (0x8000, 0x1000, 0x4000, 0x2000)[t // 10] | (0x0400 if t in (5, 6, 25, 26) else 0)
+        t -= 40
+        if t < rest:
+            return 0
+        t -= rest
+    return 0
+
+
+def ast_play(t, seat):
+    """A stage by its run: 300 runs still, then Astal walks right, jumps and hits; seat 2's first button comes at 1500.
+    AST["play"]: "stand", "walk" (nobody takes the bird) or "bird" (from 300 on; Astal only steps to and fro)."""
+    mode = AST["play"]
+    if mode == "stand" or t < 300:
+        return 0
+    if seat:
+        return 0 if mode == "walk" or mode == "all" and t < 1500 else ast_bird(t - (300 if mode == "bird" else 1500))
+    if mode == "bird":
+        return (0x8000, 0, 0x4000, 0)[t // 30 % 4]
+    k = t % 240
+    return (0 if 200 <= k < 215 else 0x8000) | (0x0100 if k % 60 < 12 else 0) | (0x0400 if 30 <= k % 80 < 33 else 0)
+
+
+def ast_bits(run, seat):
+    """Astal, both seats by run (2-byte pad). The way in follows the game's state, as its loads take their own time: START
+    ends the opening movie (AST["skip"]: seat, run), then seat 1 presses it every 90 runs through the title and its menu
+    (GAME START); in a stage ast_play. Without a console (AST["h"]) only the presses by run."""
+    h = AST["h"]
+    if h is None or h.u32(0x060DBB82) >> 16 in (0, 2):
+        return 0x0800 if any(s == seat and at <= run < at + 4 for s, at in AST["skip"]) else 0
+    if ast_stage(h):
+        if AST["t0"] is None:
+            AST["t0"] = run
+        return ast_play(run - AST["t0"], seat)
+    return 0x0800 if not seat and run % 90 < 4 and h.u32(0x060DBB82) >> 16 != 5 else 0
+
+
+def ast_local(run):
+    v = ast_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def ast_bot(frame, seat=1):
+    return ast_bits(frame, seat)
+
+
 def mash_bits(run, seat=1):
     """--mash, any game: Start twice (menus; a pause and its end in play) and A twice every 400 runs, seat 2 40 runs
     after seat 1; between them a direction and a button in turn. It reaches what mashing reaches: see the shots."""
@@ -674,7 +734,8 @@ LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
 SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
-           "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot)}
+           "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
+           "ast": (ast_local, ast_bot)}
 SCRIPTED_ONLY = {"gh": (gh_local, gh_bot)}     # only with --scripted: the game's other runs keep the default walk
 # Die Hard's game state for an A/B: its data and objects, and the malloc heap. DH_NOISE is each console's own timing,
 # zeroed before the hash: CD status, GFS's work area, the frame sync, SBL's raw pads, slave counters, the SCU DMA list.
@@ -725,6 +786,25 @@ DDP_NOISE = ((0x060B9670, 0x060BB000),)
 CB_LOGIC = ((0x06040000, 0x0604F750), (0x0605A000, 0x060C0000))
 CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x06046EC4), (0x06046EF0, 0x06046EF8),
             (0x06047150, 0x06047170), (0x0604F600, 0x0604F750))
+# Astal: the stage's program, the resident one with its data, low RAM. AST_NOISE is each console's own timing: see its
+# NOTES.md, What the comparison leaves out.
+AST_LOGIC = ((0x06002000, 0x060F5BB0), (0x00200000, 0x00300000))
+AST_NOISE = ((0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
+             (0x060D7A00, 0x060DBB60), (0x060DBBD4, 0x060DBBD8), (0x060DBC80, 0x060DBC88), (0x060DBD70, 0x060DC6B8),
+             (0x060DE9DC, 0x060DFB50), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
+             (0x00240000, 0x00270000))
+AST_TASKS = (0x060B8BE8, 0x060B8EA2, 0x060B2780, 0x060B3390)     # music, voice, scenery: tasks that follow the drive
+
+
+def ast_dyn_noise(rd):
+    """The records (0x80 bytes) of the tasks that follow this console's own drive, but their links."""
+    out = []
+    for at in range(0x060C74F4, 0x060CF4F4, 0x80):
+        if int.from_bytes(rd(at, 4), "big") in AST_TASKS:
+            out.append((at + 8, at + 0x80))
+    return out
+
+
 SFA_LOGIC = ((0x0600B880, 0x060567E0), (0x06058000, 0x06100000), (0x00200000, 0x00300000))
 SFA_NOISE = ((0x060391E0, 0x060391F2), (0x060532C4, 0x060532C8), (0x06055E60, 0x06055E70), (0x060566A0, 0x06056700),
              (0x060567A0, 0x060567E0), (0x06066204, 0x06066206), (0x060B48D0, 0x060B4970))
@@ -921,8 +1001,9 @@ FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
 LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
-         "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE)}
-DYN_NOISE = {"br": br_dyn_noise, "cho": cho_dyn_noise}
+         "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
+         "ast": (AST_LOGIC, AST_NOISE)}
+DYN_NOISE = {"br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 
@@ -1011,6 +1092,8 @@ class Harness:
         self.bot = SCRIPTS[game][1] if game in SCRIPTS else (lambda f, seat=1: 0x8000 if (f >> 7) & 1 else 0)
         if game == "gh":                # its lockstep starts at the intro movie: seat 2 skips it
             self.bot = lambda f, seat=1: 0x0800 if 100 <= f < 104 else 0x8000 if (f >> 7) & 1 else 0
+        if game == "ast":
+            AST.update(h=self, t0=None)
         self.seeded = False
         self.armed = False
         self.taken = {}             # run -> the pad the hook took (its log)
@@ -1446,6 +1529,8 @@ def main():
                     "sealed as arming seals it, in place of the pattern")
     ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
                     "blocks in the summary")
+    ap.add_argument("--canary-late", action="store_true", help="... laid again once the session starts, for RAM hook_boot zeroes")
+    ap.add_argument("--ast-play", choices=("all", "stand", "walk", "bird"), default="all", help="Astal's script in a stage")
     ap.add_argument("--br-press", help="SEAT,RUN,HEX[;...]: Burning Rangers' script: that wire pad for 2 runs at RUN")
     ap.add_argument("--br-analog", help="SEAT[,SEAT]: Burning Rangers: that seat plays a 3D pad in analog mode, its "
                     "script's D-pad steps on the stick (this console's seat: Beetle's 3D pad)")
@@ -1532,6 +1617,7 @@ def main():
         BR_TELEPORT = tuple(tuple(int(x) for x in t.split(",")) for t in a.br_teleport.split(";"))
     if a.br_start:
         BR_START = tuple(tuple(int(x) for x in t.split(",")) for t in a.br_start.split(";"))
+    AST["play"] = a.ast_play
     global RSG_MENU, SFA_SCRIPT
     SFA_SCRIPT = SFA_BACKUP if a.sfa_backup else SFA_MENU
     RSG_MENU = RSG_ARC_MENU if a.rsg_arcade else rsg_stage_menu(a.rsg_stage) if a.rsg_stage else None
@@ -1588,6 +1674,8 @@ def main():
                 h.s.peek(0x060FFC00, 1)[0], h.s.peek(0x060FFC14, 1)[0],
                 " (is the disc's hook build-harness's? the rig reads the hook's S from it: --bdir for another build)"))
     armed_at = h.fields
+    if CANARY and a.canary_late:
+        h.s.poke(CANARY[0], canary_pattern(*CANARY))
     shot_at = None
     wlog = bootlog
     rlog = {}

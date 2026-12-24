@@ -576,7 +576,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("COTTON BOOMERANG", 2, K_LOCKSTEP, 2, 6),
               ("STREET FIGHTER ALPHA", 2, K_LOCKSTEP, 2, 6),
               ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
-              ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6))  # co-op and Versus, one player per console
+              ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
+              ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT",)     # the one player its game says competes plays its own pad at once (LsRelay.loc)
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode

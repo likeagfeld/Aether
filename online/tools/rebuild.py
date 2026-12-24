@@ -42,7 +42,7 @@ import oldbytes  # noqa: E402
 import oldnet  # noqa: E402
 import pins  # noqa: E402
 
-LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args]
+LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args and g.retail]
 GATES = ("gate 1", "gate 3", "launcher", "cover")
 TEST_PREFIX = {"mega": "FM"}                    # the patch tests' environment names: the hook's short name but for these
 

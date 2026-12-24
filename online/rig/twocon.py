@@ -268,7 +268,10 @@ def console(a, seat, pipe, q):
 
 def run_console(a, seat, pipe, q):
     global SCRIPT
-    SCRIPT = {"bc": L.bc_bits}.get(a.game) or (lambda r, s: 0)
+    SCRIPT = {"bc": L.bc_bits, "ast": L.ast_bits}.get(a.game) or (lambda r, s: 0)
+    L.AST["play"] = a.ast_play
+    if a.ast_skip:
+        L.AST["skip"] = tuple(tuple(int(v) for v in x.split(":")) for x in a.ast_skip.split(",") if x != "none")
     if a.script:
         ns = {}
         exec(Path(a.script).read_text(), ns)
@@ -403,6 +406,8 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
     ap.add_argument("--script", help="a Python file with bits(run, seat): both seats' pads by run")
+    ap.add_argument("--ast-play", choices=("all", "stand", "walk", "bird"), default="all", help="Astal's script in a stage")
+    ap.add_argument("--ast-skip", help="SEAT:RUN[,...] or none: who presses START in Astal's opening movie, and when")
     ap.add_argument("--hold", action="store_true", help="hold every step, hash and compare the game's state")
     ap.add_argument("--hold-from", type=int, default=0)
     ap.add_argument("--add", action="append", help="RUN:ADDR:N[:SEAT]: N added to that word at that run on both consoles (a match clock near its end), "

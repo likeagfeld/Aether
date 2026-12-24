@@ -68,7 +68,8 @@ def hook(patch, short):
 
 
 # name: what a player sees (DISPLAY_NAMES' for a release disc: folders, games.json), source image, its Track 01 md5, patch step or None, mkdisc args,
-# Track 01 md5 made with this kit's image, retail: False for a disc made from a classic build (not in a release)
+# Track 01 md5 made with this kit's image, retail: False for a disc not in a release (a new game: no match id, title or
+# display name yet)
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
@@ -175,6 +176,10 @@ GAMES = {
     "SBWC2": Game(DISPLAY_NAMES["SBWC2"], "WarCraft II - The Dark Saga (USA), Redump",
                   "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", []),
                   SB + ["--mailbox", "06003FFC"], None),
+    # two players, one per console: Astal and the bird; the hook rides behind A0SYS.BIN. No save
+    "SBASTAL": Game("Astal (Aether)", "Astal (USA), Redump",
+                    "b89c9cc616ea75adb44314bdd74e2121", ("astal/mkastal.py", "astal", []),
+                    SB + ["--mailbox", "06003FFC"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the

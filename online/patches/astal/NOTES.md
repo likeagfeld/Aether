@@ -1,0 +1,92 @@
+# Astal (USA): two players online
+
+Disc: Astal (USA) MK-81019 V1.003 (Redump; the same Track 1 in the (1S), (2S) and (3S) sets, md5
+b89c9cc616ea75adb44314bdd74e2121). A0SYS.BIN (the first read, 285,616 bytes at 0x060B0000, md5
+ac13d7ce26fa486e5333247dacecd2ea) stays in memory; each stage's program (R11.BIN and 24 more) loads at 0x06002000. Disc
+SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), **no match id yet**.
+
+State: built; host tests pass. **No emulator or Saturn has run it.** Below, "read" is from the program alone.
+
+The second player flies the bird, as on one console: any button on pad 2 takes it, and it needs no mode or menu.
+
+## Build
+
+```sh
+./build.sh && HARNESS=1 ./build.sh                                    # build/hook.bin, build-harness/ (the rig's)
+/usr/bin/python3 -m unittest -v test_astal test_session && /usr/bin/python3 prove_fail.py     # host cc, docker for the last
+ASTAL_CUE="SRC.cue" /usr/bin/python3 -m unittest -v test_astal test_session test_hook         # + retail files, Beetle
+/usr/bin/python3 -I mkastal.py "SRC.cue" OUTDIR --plain --hook build-harness/hook.bin         # the rig's disc
+/usr/bin/python3 -I ../../tools/mkonline.py SBASTAL "SRC.cue" OUTDIR                          # the online disc
+RIG=<kit> $RIG/.venv/bin/python ../../rig/twocon.py ast PLAIN.cue OUT --hold --runs 6000      # two consoles
+```
+
+`ast_sim.py` runs the rig's build of the hook on the host's SH-2, two consoles through the helper's own relay and feeds.
+
+## The hook
+
+Behind A0SYS.BIN in its file and in memory, 0x060F5BB0-; its data at 0x060F8000, the rig's mailbox at 0x060FE000
+(HARNESS). hook_boot stands in for the IP's one jump (IP+0xE48). In a session it checks 12 words, then patches the program
+in RAM; without one the program is stock.
+
+- **The step**: the main loop (0x060B0036) reads the pads once a pass (0x060B09C4, bsrf by 0x060B0A3C) after its frame
+  wait. hook_pad steps there, with interrupts open, then calls the game's own read, whose library call (0x060B8100)
+  gives it the bundle's two pads as digital ones that are always plugged in. The read makes held and pressed itself.
+- **Random numbers** (state 0x060F5B08): the game sets AA55AA55 at boot and at every stage's start. Left alone.
+- **The second processor**: a stage posts a job (0x060B7EC2; R11's is 0x060374F4, which brings in what the camera nears),
+  goes on, and waits for it at the end of the pass (0x060B7A94). Read: meanwhile the first one only prints, looks at the
+  pause and closes the sprite list. hook_job waits at once, clears an end an earlier stage never waited for, and purges
+  the cache. To be measured: what the wait costs.
+- **The check word**: the random state, the run and every task's x and y (list 0x060C74F4, next +4, x +36, y +40).
+
+## The waits
+
+The game goes on when its own drive or sound chip says so, at a different pass on each console. ast_gate.h asks both: the
+pad's three free bits say yes or not yet, and the question opens at the run whose bundle has everybody's yes. That costs
+the input delay once, about 8 runs. Questions queue; a partner who left holds one for 2 seconds at most.
+
+| Question | Where | A console says yes when |
+| --- | --- | --- |
+| a stage's files are in (the picture before it stays up) | 0x060B1478, asked by the main loop | its stream group is done (0x060DBA40 = 0x100) |
+| the scenery's first part is in (7 stages, 1-1 too) | the flag 0x060D2ED4 | the loader has set it (its two writes go to the hook's word) |
+| the voice has been spoken (15 programs, the title) | 0x060B8E78 | the voice's task is at state 4 |
+| the music stands still, so the game may pause | 0x060B8A88 | its own music has stopped: at one quarter of its buffer only, so each stops when it gets there |
+| no scenery read under way, a stage may close | 0x060B43B4, all 25 programs | the disc state 0x060DB9D0 is not 2 or 4 |
+
+Blocking loads (GFS_Load, 0x060E83AA) need nothing: no step is taken meanwhile. Later scenery is read without a wait: a
+late drive can show a wrong picture for a moment, as on one console. Read, not waited for: 0x060BF5B0 (the lid).
+
+## Movies
+
+APT.BIN (the opening), BPT.BIN and CPT.BIN run their own loop and call the pad read from their vblank. There hook_per takes
+a run a field once its bundle is in, and never waits. Anyone's START ends the movie on every console (the stock one takes
+pad 1's only); the movie sees it held from then on. A console whose movie is over steps on with LS_PAD_SYNC; all leave at
+the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and the pad words at zero.
+
+## The bird (R11 0x0600A6C8, the same code in all 25 stage programs)
+
+- Any button on pad 2, also L, R, X, Y, Z, sets 0x060530C5: the player flies.
+- Each pass without a button that has a function counts one up; past 180 the flag goes to 0, the count stays at 180, and
+  pad 2's words become copies of pad 1's. 180 rests keep the bird, the 181st gives it back.
+- It counts passes, not pictures or time, and draws no random number. It never asks if a pad is plugged in, so a seat
+  that is empty, idle or gone is the same: the computer flies.
+
+## Leaving
+
+A+B+C+Start leaves (lsnet's); the game never sees all four, as its own reset (0x060B0A04, 0x060DBBA8) would go off on one
+console. The stage programs load over Aether's return code at 0x06002800, so hook_boot keeps a copy and ls_sysres puts it
+back right before the guard, if the copy still sums to its seal. In a wait it works too; **not in a blocking load**.
+
+## What the comparison leaves out (rig/lsharness.py AST_NOISE)
+
+By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the peripheral library, GFS and
+stream work and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8,
+0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000), the transfer queue (0x060DE9DC), the frame wait (0x060F59AC, 0x060F5AEC), and
+the records of the four tasks that follow the drive.
+
+## Open
+
+- The free memory: no program names an address in 0x060F5BB0-0x060FFFFF; test_hook.py lays a pattern there.
+- Movies: only the way in is covered by the rig's script. The ending (R96, R97) and the demos (state 7) are not looked at.
+- The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
+  reading.
+- A leave during a blocking load; a call lost in a movie is noticed at its end.
