@@ -17,11 +17,15 @@ typedef void (*fn0)(void);
 #define PER_TABLE  (*(unsigned char *volatile *)0x0609320C)    /* the SMPC parse's peripheral table, 4 bytes a port */
 #define PER_STAT   (*(unsigned char *volatile *)0x06093210)    /* +1 port 1's count, +3 port 2's */
 #define FRAME_FLAG SB(0x0609653C)       /* 1: main finished a frame; the vblank-in commits it (-1) and releases main */
+#define STEPPED    0x7F                 /* ... it has had its step too: the game tests only the flag's sign and zero */
+#define VDP1_EDSR  W(0x25D00010)        /* bit 1: the list is drawn */
+#define SCROLL_AT  0x06086B1CUL         /* the high byte of SBL's request to copy the scroll at a vblank-in, 1 or 2 */
 #define VBLANKS    L(0x06096530)        /* +1 every vblank-in */
 #define MODE       B(0x0609653F)        /* 1 title, 2 field, 3 menus, 4 dialogue */
 #define P1_STATE   SW(0x06088D30)       /* > 0: P1's object in play */
 #define P1_HP      W(0x06088DA2)        /* the shared HP; the clone's is a copy */
 #define CLONE_SLOT W(0x06088E44)        /* 0: no clone */
+#define IN_PICTURE() (!(W(0x25F80004) & 8))             /* VDP2's vblank flag is down */
 #define VBL_CB     L(0x06093204)        /* the per-vblank callback */
 #define MOVIE_SKIP B(0x002FDF24)        /* the attract movie ends when set (its callback sets it on P1's Start) */
 #define RNG_INDEX  L(0x0609325C)
@@ -31,7 +35,9 @@ typedef void (*fn0)(void);
 #define LS_SEATS OS_SEATS
 #define LS_PADW  2
 #define LS_DROP_RESETS              /* a call lost in a wait: back to Aether (the step has no offline way on) */
+#ifndef HARNESS                     /* the rig's beam_gate has its room */
 #define LS_WAIT_LEAVE __attribute__((section(".text2")))     /* ls_wait masks the pad read out: it watches itself */
+#endif
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
 #define LS_MOVIE
 #define LS_SENDS_SYNC               /* at the movie's end every console waits with LS_PAD_SYNC */
@@ -40,6 +46,20 @@ typedef void (*fn0)(void);
 #define LS_WAIT_DONE_ATTR
 #define LS_MB     0x26002800        /* rig/lsharness.py's mailbox, in Aether's stub home (no Aether in the rig) */
 #define LS_PADLOG
+/* lsharness.py --hold-wait: mb[4] set, a wait ends once the beam is at line mb[6..7]: the rx head becomes mb[5]. */
+__attribute__((section(".text2"), noinline)) static void beam_gate(void)
+{
+    volatile unsigned char *m = (volatile unsigned char *)LS_MB;
+
+    if (!m[4])
+        return;
+    (void)*(volatile unsigned short *)0x25F80002;                   /* latches VCNT */
+    if ((*(volatile unsigned short *)0x25F8000A & 0x1FF) == *(volatile unsigned short *)(m + 6)) {
+        m[0] = m[5];
+        m[4] = 0;
+    }
+}
+#define LS_WAIT_SPIN() beam_gate()
 #endif
 #ifdef HARNESS
 __attribute__((section(".text2"), noinline)) static void ls_save_copy(volatile unsigned char *, const volatile unsigned char *,
@@ -165,14 +185,34 @@ T2 static void movie_step(void)
     run_done();
 }
 
+/* The stock commit after a wait that ran into a picture. No scroll copy: that write restarts the NBG2/3 layers at the
+   beam's line; the next vblank-in copies it. A frame due while VDP1 still draws the last one waits for that vblank-in. */
+T2 static void commit_late(void)
+{
+    unsigned long at;
+
+    if (FRAME_FLAG > 0 && !(VDP1_EDSR & 2)) {
+        FRAME_FLAG = STEPPED;
+        return;
+    }
+    B(SCROLL_AT) = 1;
+    VBI_STOCK();
+    __asm__("" : "=r"(at) : "0"(SCROLL_AT));        /* loaded again: no register saved for it, the hook has no room */
+    B(at) = 0;
+}
+
 /* In place of the vblank-in handler (its registration literal): a session's frame step before the stock commit. */
 void hook_vbi(void)
 {
     if (S.seats && os_movie(VBL_CB))
         movie_step();
-    else if (S.seats && FRAME_FLAG > 0)
+    else if (S.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED)
         step_commit();
-    VBI_STOCK();
+    if (S.waited && IN_PICTURE()) {
+        commit_late();
+    } else {
+        VBI_STOCK();
+    }
 }
 
 /* In place of the vblank-out's call of the pad step: in a session the records come only from steps; this console's

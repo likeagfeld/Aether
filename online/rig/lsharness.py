@@ -33,6 +33,7 @@ import sbhelper as sb  # noqa: E402
 
 MB = 0x06002800             # hook.c HARNESS: rx head, rx tail, tx head; rx ring +0x10, tx ring +0x90, pad log +0xD0,
                             # hold flags +0x150
+RX_NEXT = {2: 32, 4: 36}    # lsnet.h's S.rx_next, by pad width
 GAMES = {
     "gh": dict(dir="guardian-heroes", hook_base=0x06003320, mailbox=0x06003FF8, boot=("a", "start"), save=0x002FC000),
     "mega": dict(dir="megamix", hook_base=0x06002E40, mailbox=0x06003FF8, boot=()),
@@ -69,7 +70,6 @@ GAMES = {
                # width 4: the button word, then a 3D pad's stick (lsnet LS_PADW 4)
     "oasis": dict(dir="legend-of-oasis", hook_base=0x06002EF0, mailbox=0x06003FF8, boot=(), mk="mkoasis.py",
                   save=0x002FF000),
-    "fps": dict(dir="fire-pro-s", hook_base=0x06002E40, mailbox=0x06003FF8, boot=("start",), mk="mkfps.py"),
 }
 
 
@@ -1031,6 +1031,10 @@ class Harness:
         self.br_voice, self.br_voice_at = 1, -10000     # Burning Rangers: the console's voice bits, its line's start
         self.br_own_end = self.br_own_pos = None        # ... and when this console's own line ended / passed its point
         self.watch = None
+        self.hold_waits = []            # --hold-wait: [run, fields, line], the next first
+        self.held_for, self.gate, self.gating = 0, None, False
+        self.checks = {}                # run: the check the hook sent for it
+        self.hold_log = []              # per hold done: [run, fields, line, the field its wait began, ... ended]
         self.pool = {}                  # br: pool_note
 
     def watched(self, specs):
@@ -1105,6 +1109,9 @@ class Harness:
             self.tx = (self.tx + 1) & 0x3F
         self.up_bytes += len(data)
         for fr8, _, info, _ in self.up.feed(data):
+            if info & sb.LS_VALID and not info & sb.LS_STALL:
+                r = st["run"] - (st["run"] - fr8 & 0xFF)
+                self.checks.setdefault(r, info & 0x3F)
             if info & sb.LS_STALL:
                 self.stall_run = fr8
             elif fr8 == self.stall_run:
@@ -1166,13 +1173,13 @@ class Harness:
                 bc_seen(f, self.relay.bundles[f])
             if BR_TRACE and BR_TRACE[0] <= f < BR_TRACE[1]:     # --br-trace LO:HI: each bundle in that window
                 print("bundle %d %s" % (f, self.relay.bundles[f]), flush=True)
-        if self.jitter and self.rng.random() < self.jitter:
+        if self.jitter and self.rng.random() < self.jitter or self.holding(st):
             return st
         f = self.feed
         self.send(f.out())
         # the helper's pump also wakes within the field when its FIFO window frees (next_due, wake_in): those bytes
         # are in the ring before the field runs
-        while f.v2 and f.sent < f.have:
+        while f.v2 and f.sent < f.have and not self.s.peek(MB + 4, 1)[0]:
             w = f.wake_in(f.clock())
             if self.sub + w >= sb.LS_FIELD_S:
                 break
@@ -1180,6 +1187,27 @@ class Harness:
             self.send(f.out())
         self.sub = 0.0
         return st
+
+    def holding(self, st):
+        """--hold-wait: from the listed run on nothing is sent until the hook has waited N fields, then the next bytes
+        reach it only as the beam comes to the line (the hook's beam_gate). True: send nothing."""
+        if self.gating:
+            if self.s.peek(MB + 4, 1)[0]:
+                return True
+            self.gating, self.hold_log[-1][4] = False, self.fields
+        if not self.hold_waits or st["run"] < self.hold_waits[0][0]:
+            return False
+        if int.from_bytes(self.s.peek(self.S + RX_NEXT[self.width], 4), "big") > st["run"]:
+            return True                 # it still has bundles to play
+        n, line = self.hold_waits[0][1:]
+        if self.held_for == 0:
+            self.hold_log.append([st["run"], n, line, self.fields, None])
+        self.held_for += 1
+        if self.held_for <= n:
+            return True
+        self.hold_waits.pop(0)
+        self.held_for, self.gate, self.gating = 0, line, True
+        return False
 
     def send(self, out):
         self.down_bytes += len(out)
@@ -1196,6 +1224,10 @@ class Harness:
         for b in out:
             self.s.poke(MB + 0x10 + rh, bytes([b]))
             rh = (rh + 1) & 0x7F
+        if self.gate is not None:       # the whole frame's bytes: out() again only once they are taken
+            self.s.poke(MB + 4, bytes([1, rh]) + self.gate.to_bytes(2, "big"))
+            self.gate = None
+            return
         self.s.poke(MB, bytes([rh]))
         self.ring_max = max(self.ring_max, (rh - rt) & 0x7F)
 
@@ -1256,7 +1288,9 @@ class Harness:
             return
         run = self.state()["run"]
         if self.s.peek(MB + 0x150, 1) == b"\x01":
-            self.held[run] = self.logic_hash()
+            self.held[run] = self.logic_hash() if self.game in LOGIC else None
+            if run in self.dump_at:
+                (self.s.out / ("ram%06d.bin" % run)).write_bytes(C_ram(self.s))
             self.s.poke(MB + 0x151, b"\x00")
             self.s.poke(MB + 0x150, b"\x00")
         elif run in self.hold_at and run not in self.held:
@@ -1276,12 +1310,28 @@ class Harness:
         st = self.pump()
         self.s.run(1, pads)
         self.fields += 1
+        if self.hold_log and self.fields - self.hold_log[-1][3] <= self.hold_log[-1][1] + 8:
+            self.s.shot("hold%05d-%02d.png" % (self.hold_log[-1][0], self.fields - self.hold_log[-1][3] - 1))
         if self.game == "br" and self.armed:
             pool_note(self.pool, st["run"], self.u32(MB + 0x178))
             self.s.poke(MB + 0x178, bytes(4))
         if self.home:
             self.home.tick()
         return st
+
+
+def flashes(out, run):
+    """--hold-wait's shots of one wait: [[shot, first line, last line]] of each picture shown for one field only,
+    between two that are the same: a stopped console repeats its picture."""
+    from PIL import Image, ImageChops
+    im = [Image.open(f).convert("RGB") for f in sorted(Path(out).glob("hold%05d-*.png" % run))]
+    got = []
+    for k in range(1, len(im) - 1):
+        if im[k - 1].size == im[k].size == im[k + 1].size and im[k - 1].tobytes() == im[k + 1].tobytes():
+            box = ImageChops.difference(im[k - 1], im[k]).getbbox()
+            if box:
+                got.append([k, box[1], box[3] - 1])
+    return got
 
 
 def cd_delay(s, spec):
@@ -1340,7 +1390,7 @@ def main():
     ap.add_argument("--shots", type=int, default=0, help="a screenshot every N runs")
     ap.add_argument("--snap", help="write every run's work RAM hashes here (HARNESS hooks that hold, e.g. dh)")
     ap.add_argument("--logic", action="store_true", help="each held step's DH_LOGIC hash, in the summary")
-    ap.add_argument("--dump-at", type=int, action="append", default=[], help="with --snap or --logic: work RAM at this run")
+    ap.add_argument("--dump-at", type=int, action="append", default=[], help="with --snap, --logic or --hold-at: work RAM at this run")
     ap.add_argument("--state-at", type=int, action="append", default=[], help="Beetle's savestate at this run (stateRUN.state)")
     ap.add_argument("--scripted", action="store_true", help="seat 1 plays the script by run, not the console's pad")
     ap.add_argument("--idle", action="store_true", help="no seat presses anything (not even a game's script)")
@@ -1415,6 +1465,9 @@ def main():
     ap.add_argument("--mash", action="store_true", help="both seats by mash_bits, not the game's own script")
     ap.add_argument("--home", action="store_true", help="--plant stub, and whether the stub's home still holds it each "
                     "field and at the leave, with every writer (rig/returncheck.py judges it)")
+    ap.add_argument("--hold-wait", action="append", default=[], help="RUN:N:LINE: from that run on the first wait takes N "
+                    "fields more and ends as the beam reaches LINE (511: a vblank's last), with a shot of each field to "
+                    "OUT/holdRUN-K.png (HARNESS hooks with beam_gate)")
     a = ap.parse_args()
     if a.home:
         a.plant = "stub"
@@ -1441,6 +1494,7 @@ def main():
     if a.snap:
         h.snap = open(a.snap, "wb")
     h.hold_at = set(a.hold_at)
+    h.hold_waits = sorted([int(x) for x in w.split(":")] for w in a.hold_wait)
     h.mortal = a.mortal
     global BR_SEAT, BR_TELEPORT, BR_START, BR_MOVIE_END, PLANT, BR_TRACE, BR_PRESS, BR_MENU, BR_QUIET, BR_ANALOG
     BR_ANALOG = tuple(int(x) for x in a.br_analog.split(",")) if a.br_analog else ()
@@ -1734,6 +1788,10 @@ def main():
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
                leaving=getattr(f, "leaving", None), ring_max=h.ring_max, up_bytes=h.up_bytes,
                down_bytes=h.down_bytes, stick_up=h.stick_up, stick_match=h.stick_match, stick_runs=h.stick_runs)
+    (Path(a.out) / "checks.json").write_text(json.dumps(sorted(h.checks.items())))
+    out["digest"] = f.digest.hexdigest()[:16]
+    if a.hold_wait:
+        out["holds"] = [x + [flashes(h.s.out, x[0])] for x in h.hold_log]
     if h.home:
         out["home"] = h.home.report()
     if h.logic is not None:

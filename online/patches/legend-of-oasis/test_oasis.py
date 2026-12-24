@@ -402,6 +402,64 @@ def hook_src():
     return HOOK_SRC if HOOK_SRC is not None else (HERE / "hook.c").read_text().replace("\r\n", "\n")
 
 
+def run_vbi(src, script):
+    """hook.c's hook_vbi and commit_late on the host, the game's side by stand-ins. Commands: o (offline), f (a frame is
+    finished), r (the game asks for its scroll to be copied), t (a trap's step waited), d N (VDP1's list is drawn: 1),
+    v WAIT PICTURE (a vblank-in; its step, if it takes one, waits; the beam is in a picture when it is done)."""
+    knobs = "\n".join(re.findall(r"^#define (?:STEPPED|IN_PICTURE\(\)|VDP1_EDSR|SCROLL_AT) .*$", src, re.M))
+    late = "static void commit_late(void)" + body(src, "T2 static void commit_late(void)") + "\n}\n" \
+        if "T2 static void commit_late(void)" in src else ""
+    prog = """#include <stdio.h>
+static struct { unsigned char seats, waited; } S;
+static signed char FRAME_FLAG;
+static unsigned char due[2];                    /* SBL's word, its high byte first */
+static int wait, picture, drawn = 1, steps, commits, torn, copies, jumps, vblanks;
+#define VBL_CB 0
+static unsigned short word(unsigned long a) { return a == 0x25F80004 ? (picture ? 0 : 8) : drawn ? 2 : 0; }
+#define W(a) word(a)
+#define B(a) due[(a) - 0x06086B1CUL]
+static int os_movie(int cb) { return cb; }
+static void movie_step(void) { }
+static void step_commit(void) { steps++; S.waited = (unsigned char)wait; }
+static void VBI_STOCK(void)
+{
+    if (FRAME_FLAG > 0) { commits++; torn += !drawn; FRAME_FLAG = -1; }
+    if (!due[0] && due[1]) { copies++; jumps += picture; due[1] = 0; }
+    vblanks++;
+}
+%s
+%s
+void hook_vbi(void)%s
+}
+int main(void)
+{
+    char c;
+    S.seats = 2;
+    while (scanf(" %%c", &c) == 1) {
+        if (c == 'o') S.seats = 0;
+        else if (c == 't') S.waited = 1;
+        else if (c == 'f') FRAME_FLAG = 1;
+        else if (c == 'r') due[1] = 1;
+        else if (c == 'd') scanf("%%d", &drawn);
+        else if (scanf("%%d %%d", &wait, &picture) == 2) {
+            hook_vbi();
+            printf("%%d %%d %%d %%d %%d %%d\\n", steps, commits, copies, torn, jumps, vblanks);
+        }
+    }
+    return 0;
+}
+""" % (knobs, late, body(src, "void hook_vbi(void)"))
+    tmp = tempfile.mkdtemp(prefix="oasis-vbi-")
+    try:
+        c = os.path.join(tmp, "v.c")
+        Path(c).write_text(prog)
+        subprocess.run(["cc", "-w", "-o", c[:-2], c], check=True, stderr=subprocess.DEVNULL)
+        return subprocess.run([c[:-2]], input=script, stdout=subprocess.PIPE, universal_newlines=True, check=True,
+                              timeout=20).stdout.splitlines()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 class Source(unittest.TestCase):
     """hook.c's rules that the host build cannot run."""
 
@@ -434,9 +492,9 @@ class Source(unittest.TestCase):
         pad = body(src, "void hook_pad(void)")
         self.assertRegex(pad, r"if \(!S\.seats\) \{\s*PAD_STEP\(\);\s*return;\s*\}")
         vbi = body(src, "void hook_vbi(void)")
-        self.assertIn("else if (S.seats && FRAME_FLAG > 0)\n        step_commit();", vbi)
-        self.assertIn("if (S.seats && os_movie(VBL_CB))\n        movie_step();", vbi)
-        self.assertTrue(vbi.rstrip().endswith("VBI_STOCK();"))
+        self.assertRegex(vbi, r"else if \(S\.seats && FRAME_FLAG > 0 && FRAME_FLAG != STEPPED\)\s*step_commit\(\);")
+        self.assertRegex(vbi, r"if \(S\.seats && os_movie\(VBL_CB\)\)\s*movie_step\(\);")
+        self.assertRegex(vbi, r"else \{\s*VBI_STOCK\(\);\s*\}\s*$")
         for f in ("static void go_online_krnl(void)", "static void go_online_low(void)"):
             self.assertIn(f, src)
         self.assertEqual(len(re.findall(r"if \(S\.seats\)\s*go_online_krnl\(\);", src)), 1)
@@ -454,6 +512,19 @@ class Source(unittest.TestCase):
     def test_commit_step_only_at_a_frame_flag(self):
         vbi = body(hook_src(), "void hook_vbi(void)")
         self.assertRegex(vbi, r"FRAME_FLAG > 0")
+
+    def test_a_wait_into_a_picture_copies_no_scroll_there_and_waits_for_vdp1(self):
+        """run_vbi's answers: steps, frames committed, scrolls copied, frames committed under VDP1's nose, scrolls copied in
+        a picture, the game's vblank count."""
+        got = run_vbi(hook_src(), "f r v 0 0  f r v 1 0  f r v 1 1  v 0 0  d 0 f r v 1 1  v 0 1  d 1 v 0 0  f r v 0 0")
+        self.assertEqual(got, ["1 1 1 0 0 1", "2 2 2 0 0 2",        # no wait; a wait that ends in its own vblank
+                               "3 3 2 0 0 3", "3 3 3 0 0 4",        # into a picture: committed there, the scroll later
+                               "4 3 3 0 0 4", "4 3 3 0 0 4",        # VDP1 still draws: stepped, nothing else ...
+                               "4 4 4 0 0 5", "5 5 5 0 0 6"])       # ... until the next vblank; then as ever
+        got = run_vbi(hook_src(), "r d 0 t v 0 1  v 0 0")
+        self.assertEqual(got, ["0 0 0 0 0 1", "0 0 1 0 0 2"])       # held by a trap's step, no frame due: no scroll
+        got = run_vbi(hook_src(), "o f r v 0 1  f r v 0 0")
+        self.assertEqual(got, ["0 1 1 0 1 1", "0 2 2 0 1 2"])       # offline: always the stock handler
 
     def test_spawn_only_in_the_commit_step(self):
         src = hook_src()

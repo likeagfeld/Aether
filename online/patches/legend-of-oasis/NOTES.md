@@ -48,12 +48,14 @@ boots every region (JTUBKAEL, as mkker4.py's).
 
 ## The hook
 
-OASIP.BIN tail 0x06002EF0- (4316 of 4360 bytes; its first 272 are the retail IP's zeros past its last literal
+OASIP.BIN tail 0x06002EF0- (4348 of 4360 bytes; its first 272 are the retail IP's zeros past its last literal
 0x06002EE8: watched for 137,898 fields on the retail disc in Beetle, rooms of all seven maps, a save, its load and the
 ending included, nothing touches them after the BIOS's last clear at field 451), bss 0x060023E8- (240 of 248), the shared save 0x06002100-0x060023E3,
-the mailbox 0x06003FF8. .text2 (the movie's steps, the BUP routing and the wait's pad read, 740 of 800 bytes) runs at 0x060024E0, in the IP's dead
+the mailbox 0x06003FF8. .text2 (the movie's steps, the BUP routing and the wait's pad read, 800 of 800 bytes) runs at 0x060024E0, in the IP's dead
 security code: mkoasis.py appends it to 0TH2.BIN (0x82C00 bytes; its last sector has 1 KB spare) and hook_boot copies
-it there, then zeroes the copy's source above 0TH2.BIN. This hook.bin's md5 is 743d0adbe03c44a406f71212efb73854; no disc is built
+it there, then zeroes the copy's source above 0TH2.BIN. **The hook is full**: 12 bytes are left in the tail
+(0x06003FEC-0x06003FF7), none in .text2, 8 in the bss (0x060024D8-0x060024DF); anything new must first make room. The rig's
+build has no LS_WAIT_LEAVE: beam_gate takes its room. This hook.bin's md5 is 46945e4c08bd587add3ec268be2112e0; no disc is built
 from it yet, so the pins below are the hook's before it and move with the next disc. That one: md5
 1146601f56eb48c1cec4ca9725a59b24, match id **E4225CD8**
 (pinned by mkonline.py) and, with a switchboard.bin built on main 6008eb4 (a34aa92e65feba659ee35080c252084a), Track 01
@@ -70,6 +72,12 @@ md5 47bcd64db85395f4a1f86944240f5541. Both md5s move with any hook or switchboar
   four), so presses, histories and hold counts are the game's. Two kinds of step:
   - at the vblank-in that commits a finished frame (the frame flag 0x0609653C > 0): every frame loop that uses the
     flag (the field, the title, the TH2.LOW menus) is parked in its wait then. The clone's spawn happens here;
+    A wait there that ends in a picture (any past the vblank's 2.5 ms) commits the frame at once but hides SBL's scroll
+    request (0x06086B1C) from that commit: a write to NBG2/3's vertical scroll restarts the layer at the beam's line, and
+    the room jumped down by that much for a field. While VDP1 still draws the last list, which a commit then garbled, the
+    frame is marked STEPPED and left to the next vblank-in. A vblank-in that a trap's wait held copies no scroll in a
+    picture either (`test_late.py`, lsharness.py `--hold-wait`; Beetle only). A late wait costs no field, in the worst
+    case (it ends while VDP1 draws: lines 0 to about 20 in the elder's house) almost one.
   - in the main context, at the poll loops that wait without the flag: TRAPA in place of the loop's load, online only
     (oasis_logic.h `os_low`, `os_krnl`). A spin on a record (14 in TH2.LOW, 10 in 0TH2.BIN) and a vblank-counter wait
     (4 + 4) each step once after the next vblank, then do the load. Among them the Z menu (0x002E33A4): its entry spin
@@ -121,7 +129,7 @@ Delay: the room's (not measured).
   save routes, the boot's zero ranges, the check word; source rules (offline untouched, seed, frame-flag step, spawn
   only there, the trap's vblank then step, records through the game's step, this console's pad only, lsnet knobs);
   every table word against the retail files (stock value, a poll loop); the built disc.
-- `prove_fail.py`: 66 mutations, 0 survived.
+- `prove_fail.py`: 77 mutations, 0 survived.
 - The call-through census (`Retail.test_every_call_poll_steps`): every loop in 0TH2.BIN and TH2.LOW (a backward
   branch, at most 256 bytes) that reads a pad record and calls out, with no frame flag in it, has a trap in it or is
   one of 5 recorded non-waits (the boot's top loop, the field's frame loop, a timer, a vblank flag, the movie). On the
