@@ -58,7 +58,7 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         string Log() => File.Exists(OwnTunnel.LogPath(root)) ? kept = File.ReadAllText(OwnTunnel.LogPath(root)) : "";
         try
         {
-            using var setup = new UnixOwnSetup(run, new HttpClient { Timeout = TimeSpan.FromMinutes(5) }, new SetupKit(), root, os, pin, login, null, () => Task.CompletedTask);
+            using var setup = new UnixOwnSetup(run, new HttpClient(new RunnerToken()) { Timeout = TimeSpan.FromMinutes(5) }, new SetupKit(), root, os, pin, login, null, () => Task.CompletedTask);
             var steps = new Steps();
             bool ok = await setup.InstallAsync(steps);
             Assert.True(ok, string.Join(" | ", steps.All.Where(s => s.State == StepState.Failed).Select(s => s.Id + ": " + s.Detail)));
@@ -132,6 +132,18 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             foreach (var l in kept.Split('\n').TakeLast(60)) output.WriteLine(l);
             try { await login.UninstallAsync(); } catch (Exception e) when (e is IOException or InvalidOperationException) { }
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        }
+    }
+    /// <summary>GitHub's runners share their addresses, and api.github.com allows an address 60 questions an hour
+    /// without a name (seen: "403 (rate limit exceeded)" at the tunnel step on all three systems at once). With
+    /// AETHER_E2E_GITHUB_TOKEN set, questions to api.github.com alone carry it; a player's set-up sends none.</summary>
+    sealed class RunnerToken() : DelegatingHandler(new HttpClientHandler())
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Environment.GetEnvironmentVariable("AETHER_E2E_GITHUB_TOKEN") is { Length: > 0 } t && request.RequestUri?.Host == "api.github.com")
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", t);
+            return base.SendAsync(request, ct);
         }
     }
 }

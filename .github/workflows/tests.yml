@@ -198,13 +198,13 @@ jobs:
           { find "$HOME" -xdev -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/before.txt"
           wc -l < "$RUNNER_TEMP/before.txt"
       - name: the real set-up (and the unit tests on this system)
-        env: { AETHER_E2E: "1" }
+        env: { AETHER_E2E: "1", AETHER_E2E_GITHUB_TOKEN: "${{ github.token }}" }
         run: >
           dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --no-build
           --logger "console;verbosity=detailed" --filter "$SUITES"
       - name: Linux, the same with the autostart entry (a system without a systemd user manager)
         if: runner.os == 'Linux'
-        env: { AETHER_E2E: "1", AETHER_E2E_KIND: autostart }
+        env: { AETHER_E2E: "1", AETHER_E2E_KIND: autostart, AETHER_E2E_GITHUB_TOKEN: "${{ github.token }}" }
         run: >
           dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --no-build
           --logger "console;verbosity=detailed" --filter "FullyQualifiedName~UnixOwnLiveTests"
