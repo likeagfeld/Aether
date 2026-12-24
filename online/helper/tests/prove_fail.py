@@ -1687,6 +1687,7 @@ MUTATIONS = [
     (PY, "per player: a pause before the first LEAD is a round trip", "                if gap > (2.0 * k", "                if self.v3 and gap > (2.0 * k"),
     (PY, "per player: a short pause at an unknown speed is a round trip", " if self.fps else k / 60.0 + LS_LOAD_S):", "):"),
     (PY, "per player: every run is after a pause", "                if gap > (2.0 * k", "                if gap > 0.0 * (2.0 * k"),
+    (PY, "per player: the log blames a sample that was left out", "            if len(x) > 2 and x[-1] > 1.5 * x[-2] + EDGE_ODD_S:", "            if False:"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
     (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS:", "        if False:"),

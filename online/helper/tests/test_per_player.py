@@ -265,6 +265,19 @@ class Longest(unittest.TestCase):
             self.assertRegex(seat[-1], r"\d+ -> \d+; longest leg: %s 1000 ms" % name)
             self.assertNotIn("longest", [m for m in lines if "--sync edge: seat 2's delay" in m][-1])
 
+    def test_a_sample_left_out_of_the_path_is_not_named(self):
+        for leg, half in (("lead", 1), ("internet", 2), ("fifo", 1), ("modem", 1)):
+            e = sb.EdgeDelay(reads=2, width=2, window=20.0)
+            for i in range(40):
+                e.lead(i * 0.03, 0.170)
+                getattr(e, leg)(i * 0.03, 0.100)
+            path = e.budget(1.2, 6, F)
+            getattr(e, leg)(1.2, 2.5 * half)
+            self.assertAlmostEqual(e.budget(1.21, 6, F), path, delta=0.002)
+            self.assertRegex(e.longest(1.21), r"^longest leg: modem round trip 170 ms \(40 of \d+ samples\)$")
+            getattr(e, leg)(1.22, 2.5 * half)
+            self.assertRegex(e.longest(1.23), r" 2500 ms \(2 of \d+ samples\)$")
+
 
 class Odd(unittest.TestCase):
     """One sample far above the rest of its leg is an accident; more are the line."""

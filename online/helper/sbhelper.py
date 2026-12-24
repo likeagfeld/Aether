@@ -5063,11 +5063,14 @@ class EdgeDelay:
 
     def longest(self, now):
         """The path's longest leg for the log: its EDGE_Q quantile in the window, and how many of its samples reach
-        that; "" with none."""
+        that, without the odd one _hist leaves out; "" with none."""
         best = None
         for leg in self.legs:
-            x = sorted(v * (0.5 if leg == "internet" else 1.0) for t, v in self.legs[leg] if now - self.window <= t <= now)
+            x = sorted(v for t, v in self.legs[leg] if now - self.window <= t <= now)
+            if len(x) > 2 and x[-1] > 1.5 * x[-2] + EDGE_ODD_S:
+                x.pop()
             if x:
+                x = [v * (0.5 if leg == "internet" else 1.0) for v in x]
                 q = x[max(0, int(math.ceil(self.q * len(x))) - 1)]
                 if best is None or q > best[0]:
                     best = q, leg, sum(1 for v in x if v >= q), len(x)
