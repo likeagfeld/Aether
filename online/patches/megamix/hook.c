@@ -15,6 +15,7 @@
 #define RNG_STATE  (*(volatile unsigned long *)0x060FFF3C)
 #define LOOPS      (*(volatile unsigned long *)0x060E1070)
 #define MODE       (*(volatile unsigned long *)0x060E105C)
+#define FIGHT_STATE ((unsigned long (*)(void))0x0606E500)      /* mkfm.py's STATE, in the game's file */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
 #define PLAYERS 2
@@ -70,7 +71,7 @@ static struct {
 
 static unsigned long ls_hash(void)
 {
-    unsigned long v = RNG_STATE ^ LOOPS ^ (MODE << 24);
+    unsigned long v = FIGHT_STATE();
 
     v ^= v >> 16;
     v ^= v >> 8;

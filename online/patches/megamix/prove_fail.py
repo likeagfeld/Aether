@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Break mkfm.py's fight edits one way at a time, in a copy, and check test_mkfm.py fails each time.
+"""Break mkfm.py's fight edits and common/apart.py one way at a time, in a copy, and check test_mkfm.py fails each time.
 
   /usr/bin/python3 prove_fail.py"""
 
@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-MUTATIONS = [   # (name, old, new) in mkfm.py
+MUTATIONS = [   # (name, old, new) in mkfm.py, or in the file named after them
     ("walls: P2's half left out", "B01E 0009 B019 0009", "B01E 0009 0009 0009"),
     ("walls: P2 before P1", "B01E 0009 B019 0009", "B01B 0009 B01C 0009"),
     ("walls: r12 and r13 left as P2's half has them", "2DCA 2CDA 2DCA 0009 0009", "0009 0009 0009 0009 0009"),
@@ -40,6 +40,25 @@ MUTATIONS = [   # (name, old, new) in mkfm.py
     ("random: the caller's MACL lost", "4029 431A 4100", "4029 0009 4100"),
     ("random: another multiplier", "0009 41C6 4E6D 0000 3039\"", "0009 41C6 4E6F 0000 3039\""),
     ("random: the state through the cache", " + 0x20000000)", ")"),
+    ("apart: a span left out", "(0x560, 0x570), ", ""),
+    ("apart: the own copies of the other left out", ", (0x19B0, 0x1A30)", ""),
+    ("apart: the slave still reads player 1 himself", "0x0600D27C), **STEPS", "0x0600D248), **STEPS"),
+    ("apart: a write of the damage lost", ', (0x65E, "b"))', ")"),
+    ("apart: two copies in one place", "0x0606CC30, 0x0606CD40", "0x0606CC30, 0x0606CD30"),
+    ("apart: the copies made before the game's own work", r'mov.l =0x%08X,r0\n  jsr @r0\n  nop\n" % before',
+     r'mov.l =0x%08X,r0\n  nop\n  nop\n" % before', "common/apart.py"),
+    ("apart: a line too few", "((hi - lo) // LINE)", "((hi - lo) // LINE - 1)", "common/apart.py"),
+    ("apart: player 1's pointer left at player 2", "  mov.l r13,@(r0,r12)\n", "  nop\n", "common/apart.py"),
+    ("apart: the frame number not counted", "  add #1,r1\n", "  nop\n", "common/apart.py"),
+    ("apart: counted though the step will not", "  tst #%d,r0\n  bt kept\n", "  tst #%d,r0\n  nop\n", "common/apart.py"),
+    ("apart: no wait for the other step", "  bt wait\n", "  nop\n", "common/apart.py"),
+    ("apart: the pointers left at the copies", "  mov.l r2,@(r0,r1)\n", "  nop\n", "common/apart.py"),
+    ("apart: nothing carried over", "cmp/eq r1,r2", "cmp/eq r1,r1", "common/apart.py"),
+    ("apart: the last value carried over instead", r"mov.l @(%d,r5),r2\n", r"mov.l @(%d,r5),r1\n", "common/apart.py"),
+    ("apart: player 1's writes given to himself", "* len(given), fighters[i])", "* len(given), fighters[1 - i])", "common/apart.py"),
+    ("check: player 2 left out", "      bra fighter\n", "      bra out\n"),
+    ("check: in every mode", "      bf out\n", "      nop\n"),
+    ("check: past no cache", "=0x260654D8,r1", "=0x060654D8,r1"),
     ("edit: the stock words not checked", "if len(old) != len(new) or game[at - GAME_BASE:at - GAME_BASE + len(old)] != old:",
      "if len(old) != len(new):"),
     ("edit: written while checking", "            raise SystemExit(\"%s at %08X does not hold the words this patch was written for\" % (GAME_FILE, at))\n",
@@ -50,18 +69,18 @@ MUTATIONS = [   # (name, old, new) in mkfm.py
 
 def main():
     survived = []
-    for name, old, new in [("the copy as it is", "", "")] + MUTATIONS:
+    for name, old, new, *where in [("the copy as it is", "", "")] + MUTATIONS:
         tmp = Path(tempfile.mkdtemp(prefix="fm-prove-"))
         try:
             skip = shutil.ignore_patterns("build*", "__pycache__")
             for d in ("tools", "patches/common", "patches/megamix"):
                 shutil.copytree(REPO / d, tmp / d, ignore=skip)
-            path = tmp / "patches" / "megamix" / "mkfm.py"
+            path = tmp / "patches" / (where or ["megamix/mkfm.py"])[0]
             src = path.read_text()
             if old:
                 assert src.count(old) == 1, name
                 path.write_text(src.replace(old, new))
-            r = subprocess.run([sys.executable, "-m", "unittest", "-v", "test_mkfm"], cwd=str(path.parent),
+            r = subprocess.run([sys.executable, "-m", "unittest", "-v", "test_mkfm"], cwd=str(tmp / "patches" / "megamix"),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
             if not old:                                 # every "caught" below means nothing unless this passes
                 if r.returncode or "no host cc" in r.stdout:

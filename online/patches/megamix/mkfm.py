@@ -20,6 +20,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+from apart import apart  # noqa: E402
+from sh2asm import assemble  # noqa: E402
 import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args,  # noqa: E402
                         patch_lits, print_lits, put32, put_hook, rewrite_file, symbols, u32)
@@ -88,6 +90,51 @@ EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
                  "E0E0 6002 4028 4000 8907 D10C C6CF 0017 D10B 001A 301C A009 C2CF D10A 6012 D107 0017 D107 001A 301C"
                  "D106 2102 6109 4029 431A 4100 E100 000B 301E 0009 41C6 4E6D 0000 3039"),
 )
+# Each fighter's step reads the other in a copy from just before both; the copies lie in the text windows' heap.
+FIGHTERS = 0x060654D8, 0x060672D8
+STEPS = dict(before=0x0600D0C8, step=0x0600D288, done=0x060FFFD2, fighters=FIGHTERS, copies=(0x0606CC30, 0x0606CD40),
+             was=0x0606E2D0, pointer=0x58, spans=((0, 0x110), (0x560, 0x570), (0x650, 0x660), (0x19B0, 0x1A30)),
+             counted=(0x50, 0x52, 2, 1), given=((0x20, "l"), (0x28, "l"), (0x65E, "b")))
+APART, APART_LABELS = apart(0x0606E300, (0x0600D20C, 0x0600D248, 0x0600D27C), **STEPS)
+# hook.c's state check, here because the hook has no room: slRandom's state, the loops, the mode, and in a fight (mode 8)
+# where each fighter stands (+0xC, +0x14), his move and its frame number (+0x50), past the cache.
+STATE_AT = 0x0606E500
+STATE = """
+      mov.l =0x060FFF3C,r1
+      mov.l @r1,r0
+      mov.l =0x060E1070,r1
+      mov.l @r1,r1
+      xor r1,r0
+      mov.l =0x060E105C,r1
+      mov.l @r1,r1
+      mov r1,r2
+      shll16 r2
+      shll8 r2
+      xor r2,r0
+      mov #8,r2
+      cmp/eq r2,r1
+      bf out
+      mov.l =0x260654D8,r1
+      mov #1,r3
+fighter: mov.l @(12,r1),r2
+      mov.l @(20,r1),r4
+      add r4,r2
+      add #64,r1
+      mov.l @(16,r1),r4
+      add r4,r2
+times: add r2,r0
+      dt r3
+      bf times
+      mov.l =0x260672D8,r2
+      cmp/hs r2,r1
+      bt out
+      mov r2,r1
+      bra fighter
+      mov #3,r3                 ; player 2 three times
+out:  rts
+      nop
+"""
+EDITS += APART
 SLAVE_STATE_AT = 0x060040EC       # the routine's pointer to the slave's state: hook.c's G.seed, past the cache
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"
@@ -98,6 +145,15 @@ UNLOCKS = (                       # BUP_DATA.DAT, the boot's save image before a
     (0x104, bytes(2), bytes.fromhex("01FF")),                          # courses cleared: E-I listed, as after all nine
     (0x185, bytes(4), bytes.fromhex("01010101")),                      # the four extras the unlock checks set
 )
+
+
+def state_check():
+    """hook.c calls it: an unsigned long function with no arguments."""
+    code = assemble(STATE_AT, STATE)[0]
+    return ((STATE_AT, "00" * len(code), code.hex()),)
+
+
+EDITS += state_check()
 
 
 def edits(sym):
