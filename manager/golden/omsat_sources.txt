@@ -1,6 +1,6 @@
 # manager/golden/omsat_sources.txt -- SHA-256 (LF line endings) of the tools/omsat sources the behavior
 # goldens come from (pin_omsat.py); checked by SaveImporterGoldenTests against the working tree.
-pinned 689f18a
+pinned b4ac69d
 8ee5a508eb9e3ed2ab6898f453f6ea54daa65bb2bd5dbe58a245e3bf3d6d03b1 tools/omsat/artpak.py
 c94db8130cd947175ea0ad222f24656d163ca9d181129d548396070bec66426d tools/omsat/artsrc.py
 043349e52fdf708adb4f8b30e0ca0d35fbffbf9ba8c0c2e1f492a9292a007ea1 tools/omsat/binfmt.py
