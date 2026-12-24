@@ -21,7 +21,8 @@ MUTATIONS = (
     ("the adapter's CRC is not checked", "    if ((ce & 0xffff) != (unsigned)(in[L + 4] << 8 | in[L + 5]))\n        goto end;\n", ""),
     ("a dead link keeps its carrier", "            P2.cd = 0;\n            P2.seen = 1;\n", "            P2.seen = 1;\n"),
     ("a dead link is still visited", "        else if (P2.nout || !P2.rn) {", "        if (P2.nout || !P2.rn) {"),
-    ("DTR low is not passed on", "(P2.nodtr ? 0 : 1)", "1"),
+    ("a frame without \"line up\"", "P2.rseq >> 1 | 1 | (P2.ready", "P2.rseq >> 1 | (P2.ready"),
+    ("the knock is two falls short", "    for (i = 8; i; i--) {", "    for (i = 4; i; i--) {"),
     ("the turn is not flipped on an answer", "        P2.nout = P2.wire = 0;\n        P2.tseq ^= 0x80;", "        P2.nout = P2.wire = 0;"),
 )
 

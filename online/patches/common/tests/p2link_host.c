@@ -24,7 +24,8 @@ static struct {
     int pendn, seq, seen, fresh, cd;
     unsigned char to[70000], from[70000];       /* to the Saturn (a queue), from it (a record) */
     long tot, toh, fromn;
-    long frames, bad, starts, hangups, justs, conts, ctl2;
+    long frames, bad, starts, hangups, justs, conts, down0, notc3;
+    int release;                                /* his lines go back to 1 between frames (5 ms after a close) */
     int noise, drop;                            /* one answer bit in `noise` is flipped; one frame in `drop` not seen */
     unsigned char ddr, iosel, pdr;
     long writes, reads;
@@ -90,6 +91,8 @@ static void close_frame(int n)
         return;
     }
     A.frames++;
+    if (!(A.up[1] & 1))
+        A.down0++;
     if (A.up[1] & 2) {
         A.justs++;
         A.pendn = 0, A.seq = 0, A.seen = 0x80, A.fresh = 1;
@@ -136,7 +139,7 @@ static void bit(int c, int d)
     A.bits = 0;
     A.up[A.n++] = A.in;
     if (A.n == 1 && A.in != 0xC3) {
-        A.bad++;
+        A.bad++, A.notc3++;
         shut();
         return;
     }
@@ -158,6 +161,8 @@ static void bit(int c, int d)
 
 static void look(int c, int d)
 {
+    if (!A.open && A.release)
+        A.ret = A.ack = 1;
     if (c != A.clk) {
         A.clk = c, A.dat = d, A.falls = 0;
         if (A.open)
@@ -246,7 +251,7 @@ static void no_adapter(void)
     CHECK(p2_use(P2_ADAPTER) == 1 && A.writes == 0, "a forced adapter knocked");
 }
 
-static void both_ways(int noise, int drop, const char *name)
+static void both_ways(int noise, int drop, int release, const char *name)
 {
     static unsigned char tx[40000], got[40000];
     long sent = 0, gotn = 0, i, visits0, guard;
@@ -257,7 +262,7 @@ static void both_ways(int noise, int drop, const char *name)
     for (i = 0; i < n; i++)
         tx[i] = (unsigned char)rnd(256), A.to[A.tot++] = (unsigned char)(tx[i] ^ 0x55);
     CHECK(p2_use(P2_AUTO) == 1, "%s: the adapter was not chosen", name);
-    A.noise = noise, A.drop = drop;
+    A.noise = noise, A.drop = drop, A.release = release;
     visits0 = (long)P2.visits;
     for (guard = 0; (sent < n || gotn < n || A.fromn < n) && guard < 200000; guard++) {
         unsigned char s = p2_rd(5);
@@ -279,6 +284,9 @@ static void both_ways(int noise, int drop, const char *name)
     CHECK(i == n, "%s: byte %ld to the Saturn differs", name, i);
     CHECK(!memcmp(A.from, tx, (size_t)n), "%s: the bytes from the Saturn differ", name);
     CHECK(A.justs == 0, "%s: %ld frames said \"just started\"", name, A.justs);
+    CHECK(A.down0 == 0, "%s: %ld good frames without \"line up\"", name, A.down0);
+    CHECK(A.notc3 == 0 || noise || drop, "%s: %ld frames did not open with C3", name, A.notc3);
+    CHECK(A.starts == (long)P2.visits, "%s: %ld starts seen for %ld visits", name, A.starts, (long)P2.visits);
     CHECK(A.hangups == 0, "%s: the adapter was told to hang up", name);
     CHECK(p2_rd(6) & 0x80, "%s: no carrier", name);
     printf("%s_visits_for_%d_bytes_each_way %ld\n%s_failed_visits %ld\n", name, n, (long)P2.visits - visits0, name,
@@ -348,9 +356,10 @@ static void carrier_and_dtr(void)
     p2_wr(4, 0x0B);
     (void)p2_rd(5), (void)p2_rd(5);
     CHECK(A.hangups == 0, "DTR high hung up");
-    p2_wr(4, 0x00);
+    p2_wr(4, 0x00);                 /* &D0: DTR is not the hang-up; a frame without "line up" would be one */
     (void)p2_rd(5), (void)p2_rd(5), (void)p2_rd(5);
-    CHECK(A.hangups == 1 && !(p2_rd(6) & 0x80), "DTR low did not hang up: %ld", A.hangups);
+    CHECK(A.hangups == 0 && (p2_rd(6) & 0x80) && A.down0 == 0, "DTR low: %ld hang-ups, %ld frames without bit 0",
+          A.hangups, A.down0);
     /* the library's detection: a scratch register, IIR, and no reserved bits */
     p2_wr(7, 0xA5);
     CHECK(p2_rd(7) == 0xA5 && p2_rd(2) == 0xC1 && (p2_rd(5) & 0x9F) == 0, "the detection's reads");
@@ -406,9 +415,10 @@ int main(void)
 {
     printf("state_bytes %d\n", (int)sizeof P2);
     no_adapter();
-    both_ways(0, 0, "clean");
-    both_ways(400, 0, "noisy");
-    both_ways(0, 9, "dropping");
+    both_ways(0, 0, 0, "clean");
+    both_ways(0, 0, 1, "released");
+    both_ways(400, 0, 1, "noisy");
+    both_ways(0, 9, 0, "dropping");
     rates();
     no_loss_without_thre();
     carrier_and_dtr();

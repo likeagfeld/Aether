@@ -19,7 +19,9 @@
  * later. A knock that fails costs 8 writes 100 empty loops apart, then at most 1500 reads of the port.
  *
  * Registers answered once the adapter is chosen: RBR/THR (0), LSR (5: DR, THRE and TEMT), MSR (6: DCD, with DSR and
- * CTS), MCR (4: DTR, written); IIR reads C1; the others read back what was written. An LSR read is where the link
+ * CTS); IIR reads C1; the others read back what was written. MCR's DTR is not passed on: every frame says "line up"
+ * (the lobby's own setting is &D0, and one frame without that bit makes his firmware hang up); a call ends by +++
+ * and ATH. An LSR read is where the link
  * runs: one visit when a byte waits to go, or when none is held (not straight after a short answer, as his lb.c).
  * P2_DEAD failed visits in a row: the carrier reads low and bytes to send are dropped, so no caller's wait loop
  * hangs on an unplugged adapter.
@@ -64,7 +66,7 @@ enum { P2_AUTO, P2_MODEM, P2_ADAPTER };
 static struct {
     unsigned char rx[P2_MAX], out[P2_MAX];
     unsigned char nout, rn, rl, tseq, rseq, cd, ready, brief, clk;
-    unsigned char seen, nodtr, lcr, wire;   /* a good visit has run; MCR's DTR low; LCR (DLAB); out[] was offered */
+    unsigned char seen, lcr, wire;          /* a good visit has run; LCR (DLAB); out[] was offered */
     unsigned char sh[8];                    /* the registers that only read back */
     unsigned short bad;                     /* failed visits in a row */
     unsigned long visits, fails;            /* counted for the rig */
@@ -122,7 +124,7 @@ P2_FN int p2_visit(void)
 
     P2.visits++;
     sal[0] = 0xC3;
-    sal[1] = (unsigned char)(P2.tseq | P2.rseq >> 1 | (P2.nodtr ? 0 : 1) | (P2.ready ? 0 : 4));
+    sal[1] = (unsigned char)(P2.tseq | P2.rseq >> 1 | 1 | (P2.ready ? 0 : 4));     /* bit 0 clear would hang up */
     sal[2] = (unsigned char)n;
     sal[3] = (unsigned char)~(sal[1] ^ n);
     for (i = 0; i < P2_MAX; i++)
@@ -284,8 +286,6 @@ P2_FN void p2_wr(int reg, unsigned char v)
         P2.sh[reg & 7] = v;
         if (reg == 3)
             P2.lcr = v;
-        else if (reg == 4)
-            P2.nodtr = !(v & 1);
     }
     P2_UNMASK(sr);
 }
