@@ -1,79 +1,66 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "An update is ready for N online games on this card": the offer when an open card has discs that can take their
-// game's newest update in place (Core/Online/RoomUpdates.cs), and the Update button. Every line the player sees is
-// in Core/Online/RoomUpdateText.cs.
+// "Update the lobby on N discs": the tick box beside Save changes, on by default, shown only while the open card has
+// online discs that can take their game's newest lobby in place (Core/Online/RoomUpdates.cs). Save changes then
+// updates them after everything else is saved (CardEditSession.Apply). Every line the player sees is in
+// Core/Online/RoomUpdateText.cs.
 using Avalonia.Controls;
-using Avalonia.Threading;
+using Avalonia.Layout;
 using VibeMenuCardManager.Core.Backup;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Online;
-using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    string? _roomUpdatesDeclinedFor;
-    bool _roomUpdatesRunning;
+    public readonly CheckBox LobbyBox = new() { IsChecked = true, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>Discs a lobby update was refused for, by card: not counted and not tried again while the app runs.</summary>
+    readonly Dictionary<string, HashSet<string>> _lobbyRefused = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>How many of the open card's online games can be updated in place.</summary>
-    public int RoomUpdateCount() => Load is { Problem: null } load ? RoomUpdates.Find(OnlineList, load.Root).Count : 0;
+    /// <summary>How many of the open card's online discs Save changes would update the lobby on.</summary>
+    public int RoomUpdateCount() => Load is { Problem: null } load ? CardEditSession.LobbyToUpdate(load) : 0;
 
-    /// <summary>The offer, in the banner: when a card is opened and when the games list arrives. Never over another
-    /// notice, never again for a card it was declined for, never while an update that was cut off waits (Save
-    /// changes finishes that one first).</summary>
-    public void OfferRoomUpdates()
+    /// <summary>Which discs can take the update: looked up when a card is opened and when the games list arrives
+    /// (each disc's own 64-byte stamp is read, nothing else, and nothing is written).</summary>
+    public void RefreshLobbyUpdates()
     {
-        if (Load is not { Problem: null } load || UpdateBanner.IsVisible || IsBusy || _roomUpdatesDeclinedFor == load.Root || load.PendingRoomUpdate != null) return;
-        int n = RoomUpdateCount();
-        if (n == 0) return;
-        var update = new Button { Content = RoomUpdateText.Update };
-        var later = new Button { Content = RoomUpdateText.NotNow };
-        update.Click += async (_, _) => { UpdateBanner.IsVisible = false; await UpdateRooms(); };
-        later.Click += (_, _) => { _roomUpdatesDeclinedFor = load.Root; UpdateBanner.IsVisible = false; };
-        ShowBanner(BannerText(RoomUpdateText.Banner(n)), update, later);
+        if (Load is { Problem: null } load)
+        {
+            load.LobbyRefused = _lobbyRefused.GetValueOrDefault(load.Root) ?? new(StringComparer.Ordinal);
+            load.LobbyUpdates = RoomUpdates.Find(OnlineList, load.Root);
+            load.UpdateLobby = LobbyBox.IsChecked == true;
+        }
+        UpdateStatusCounts();
     }
 
-    /// <summary>The Update button: after the card's own confirmation, each game in turn (the status line says which),
-    /// then the card is read again and the result said.</summary>
-    public async Task UpdateRooms()
+    void LobbyTicked()
     {
-        if (Load is not { Problem: null }) return;
-        if (Target(out string root) is not CardTarget target) return;
-        if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: its volume could not be resolved, nothing was written."; return; }
-        var found = RoomUpdates.Find(OnlineList, root);
-        if (found.Count == 0) return;
-        var writes = found.Select(u => $"/{u.Folder}/ ({u.Title})").Append(OnlineIndex.SdPath).Append(OnlineManifest.SdPath);
-        string? refused = await CardWriteGuard.Check(this, target, RoomUpdateText.Action, writes, Ask);
-        if (refused != null) { Status.Text = refused; return; }
-        Busy(true);
-        _roomUpdatesRunning = true;
-        RoomRun run;
-        try
-        {
-            string dir = OnlineDataDirForTests ?? AppDataDir.Get();
-            var list = OnlineList;
-            run = await Task.Run(() => RoomUpdates.Run(new CardFs(root, identity), list, p => AetherFeed.KeptRoom(dir, p),
-                (game, i, n) => Dispatcher.UIThread.Post(() => { if (_roomUpdatesRunning) Status.Text = RoomUpdateText.Progress(game, i, n); })));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
-        {
-            _roomUpdatesRunning = false;
-            Busy(false);
-            OpenCard(root);
-            Status.Text = RoomUpdateText.Stopped;
-            return;
-        }
-        _roomUpdatesRunning = false;
-        Busy(false);
-        UpdateBanner.IsVisible = false;
-        if (run.Refused.Count > 0) _roomUpdatesDeclinedFor = root;      // not offered again and again for a game that cannot take it
-        OpenCard(root);
-        Status.Text = RoomRunLine(run);
+        if (Load == null) return;
+        Load.UpdateLobby = LobbyBox.IsChecked == true;
+        UpdateStatusCounts();
     }
 
-    /// <summary>What a run did, in the status line: how many were updated, then each game that was not.</summary>
-    public static string RoomRunLine(RoomRun run) =>
-        string.Join(" ", new[] { run.Updated > 0 || run.Refused.Count == 0 ? RoomUpdateText.Done(run.Updated) : null }
-            .Concat(run.Refused.Select(RoomUpdateText.Refused)).Where(s => s != null));
+    /// <summary>The box says how many discs, and is there only when there are some (ticked or not).</summary>
+    void ShowLobbyBox()
+    {
+        int n = Load is { Problem: null } load ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
+        LobbyBox.Content = RoomUpdateText.Tick(n);
+        ToolTip.SetTip(LobbyBox, RoomUpdateText.TickTip);
+        LobbyBox.IsVisible = n > 0;
+    }
+
+    /// <summary>Where Save changes finds a lobby's file: kept beside the patches when the games list was fetched.</summary>
+    Func<RoomProgram, byte[]?> LobbyFile()
+    {
+        string dir = OnlineDataDirForTests ?? AppDataDir.Get();
+        return p => AetherFeed.KeptRoom(dir, p);
+    }
+
+    /// <summary>A disc that could not take the update is said once (Save changes' result names it) and then left alone.</summary>
+    void NoteLobbyRun(string root, RoomRun? run)
+    {
+        if (run == null || run.RefusedFolders.Count == 0) return;
+        if (!_lobbyRefused.TryGetValue(root, out var set)) _lobbyRefused[root] = set = new(StringComparer.Ordinal);
+        set.UnionWith(run.RefusedFolders);
+    }
 }

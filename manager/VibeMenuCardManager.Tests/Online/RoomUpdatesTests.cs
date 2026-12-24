@@ -185,7 +185,8 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"), (game, i, n) => said.Add(RoomUpdateText.Progress(game, i, n)));
         Assert.Equal(1, run.Updated);
         Assert.Equal(["Made-up Game"], run.Refused);
-        Assert.Equal(["Updating Made-up Game (1 of 2)...", "Updating Made-up Game (2 of 2)..."], said);
+        Assert.Equal(["Updating the lobby in Made-up Game (1 of 2)...", "Updating the lobby in Made-up Game (2 of 2)..."], said);
+        Assert.Equal(["AetherOnlineGames/Second (Aether)"], run.RefusedFolders);
         Assert.Contains(run.Log, l => l.Contains("changed outside its room program"));           // why, kept for a log, not for the player
         Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
         Assert.True(changed.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(dir2, TrackName))));
@@ -452,5 +453,131 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.NotNull(RoomUpdates.ResumePending(new CardFs(card2)));
         string kept = Path.Combine(card2, "aether", OnlineManifest.CacheName);
         Assert.DoesNotContain(before, File.Exists(kept) ? File.ReadAllText(kept) : "");
+    }
+
+    // ---- the tick box at Save changes: "Update the lobby on N discs" (user decision 2026-12-23) ----
+
+    /// <summary>A second disc in its own folder, changed since it was made (a byte of another file on it).</summary>
+    string Changed(string card)
+    {
+        string second = "AetherOnlineGames/Second (Aether)", dir2 = Path.Combine(card, second.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir2);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        byte[] changed = File.ReadAllBytes(Path.Combine(dir2, TrackName));
+        var user = changed.AsSpan(30 * 2352 + 16, 2048).ToArray();
+        user[100] ^= 1;
+        VibeMenuCardManager.Core.Disc.Mode1Sector.Build(30, user).CopyTo(changed, 30 * 2352);
+        File.WriteAllBytes(Path.Combine(dir2, TrackName), changed);
+        return second;
+    }
+
+    /// <summary>The card as the window holds it once the games list is there: the discs that can take the update found.</summary>
+    CardLoad Loaded(string card)
+    {
+        var load = CardEditSession.Load(card, 20261223);
+        load.LobbyUpdates = RoomUpdates.Find(List(), card);
+        return load;
+    }
+
+    ApplyReport SaveWith(string card, CardLoad load, Func<RoomProgram, byte[]?>? file = null) =>
+        CardEditSession.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: List(), roomFile: file ?? (_ => Program("b")));
+
+    [SkippableFact]
+    public void Save_changes_updates_the_lobby_with_the_box_ticked_which_it_is_by_default()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);                                                             // the card as a save leaves it: nothing else to do
+        var load = Loaded(card);
+        Assert.True(load.UpdateLobby, "the box is not ticked by default");
+        Assert.Equal(1, CardEditSession.LobbyToUpdate(load));
+        Assert.True(CardEditSession.HasChanges(load), "Save changes is not offered for the lobby update alone");
+        Assert.Contains("update the lobby on 1 online disc", CardEditSession.Describe(load));
+        var said = new List<string>();
+        var report = CardEditSession.Apply(new CardFs(card), load, 20261223, said.Add, CancellationToken.None, onlineGames: List(), roomFile: _ => Program("b"));
+        Assert.Contains("lobby updated on 1 disc", report.Steps);
+        Assert.Contains("Updating the lobby in Made-up Game (1 of 1)...", said);
+        Assert.Equal(1, report.Lobby!.Updated);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "not the disc the disc tool writes");
+        Assert.False(File.Exists(Journal(card)));
+        Assert.Contains(Folder + "/", File.ReadAllText(Idx(card), Encoding.ASCII));
+        // nothing left: the next card open offers no save for it
+        Assert.False(CardEditSession.HasChanges(Loaded(card)));
+    }
+
+    [SkippableFact]
+    public void With_the_box_unticked_Save_changes_leaves_every_disc_as_it_is()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        var load = Loaded(card);
+        load.UpdateLobby = false;
+        Assert.Equal(0, CardEditSession.LobbyToUpdate(load));
+        Assert.False(CardEditSession.HasChanges(load), "Save changes is offered though the box is unticked and nothing else changed");
+        Assert.DoesNotContain(CardEditSession.Describe(load), l => l.Contains("lobby"));
+        load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        var report = SaveWith(card, load);
+        Assert.Null(report.Lobby);
+        Assert.DoesNotContain(report.Steps, l => l.Contains("lobby"));
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // and a save without a games list or a place for the lobby's file (the command line) updates nothing either
+        var again = Loaded(card);
+        Assert.Null(CardEditSession.Apply(new CardFs(card), again, 20261223, null, CancellationToken.None).Lobby);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+    }
+
+    [SkippableFact]
+    public void A_disc_that_cannot_take_it_fails_neither_the_save_nor_the_other_discs_and_is_not_counted_again()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        string second = Changed(card);
+        Save(card);
+        var load = Loaded(card);
+        Assert.Equal(2, CardEditSession.LobbyToUpdate(load));
+        Assert.Contains("update the lobby on 2 online discs", CardEditSession.Describe(load));
+        var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+        bool favorite = row.Favorite ^= true;
+        var report = SaveWith(card, load);
+        Assert.Equal(["lobby updated on 1 disc", "Made-up Game could not be updated. Make it again from your game image."], report.Steps.TakeLast(2));
+        Assert.Equal([second], report.Lobby!.RefusedFolders);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);     // the player's own change is saved
+        // the refused disc, once it is known as one: not counted, no save offered for it, not tried again
+        var next = Loaded(card);
+        Assert.Equal(1, CardEditSession.LobbyToUpdate(next));
+        next.LobbyRefused = [second];
+        Assert.Equal(0, CardEditSession.LobbyToUpdate(next));
+        Assert.False(CardEditSession.HasChanges(next));
+    }
+
+    [SkippableFact]
+    public void A_lobby_update_that_stops_part_way_never_undoes_what_the_save_wrote()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        var load = Loaded(card);
+        var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
+        bool favorite = row.Favorite ^= true;
+        var report = SaveWith(card, load, _ => throw new IOException("the card was pulled"));
+        Assert.True(report.Lobby!.Stopped);
+        Assert.Equal("The lobby update stopped. Save changes finishes it.", report.Steps[^1]);
+        Assert.Empty(report.Stranded);
+        Assert.Equal(favorite, CardEditSession.Load(card, 20261223).Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite);
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
+        // the lobby updates come after everything else: a save that is cancelled or fails never reaches them
+        var cancelled = Loaded(card);
+        cancelled.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => CardEditSession.Apply(new CardFs(card), cancelled, 20261223, null, cts.Token, onlineGames: List(), roomFile: _ => Program("b")));
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))));
     }
 }
