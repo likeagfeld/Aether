@@ -616,6 +616,104 @@ class Reporter(unittest.TestCase):
         self.tick(live)
         self.assertEqual((live.calls, live.ok, b.reqs), (1, False, []))
 
+    def test_a_thread_that_cannot_be_started_costs_nothing_and_the_stop_still_ends_cleanly(self):
+        b = self.board()
+        live = self.live(b)
+        self.state = {"v": 1, "state": "lobby", "name": "FOX"}
+        with mock.patch.object(sb.threading.Thread, "start", side_effect=RuntimeError("can't start new thread")) as st:
+            with self.assertLogs(sb.log, "INFO") as cm:
+                self.tick(live, settle=False)               # the loop's tick does not raise
+                self.state = dict(self.state, state="playing")
+                for _ in range(200):
+                    self.tick(live, settle=False)
+            self.assertEqual(st.call_count, 1)              # asked for once, at the lobby: never again in a game
+        self.assertEqual(len([r for r in cm.records if "live status" in r.getMessage()]), 1)
+        live.close()
+        live.close(wait=True)                               # was: "cannot join thread before it is started"
+        self.assertEqual((b.hits, self.threads()), (0, []))
+
+    def test_the_certificate_store_is_read_once_on_joining_the_lobby_and_never_in_a_game(self):
+        """ssl.create_default_context reads the whole certificate bundle holding the interpreter's lock: once, in the
+        thread, before the first report leaves (the first report is the one on joining the lobby). No failed report,
+        refusal or new connection reads it again; nor does a store that could not be read."""
+        import ssl
+        real = ssl.create_default_context
+        for broken in (False, True):
+            with self.subTest(broken=broken):
+                b = self.board("rubbish")
+                built, self.offers = [], 0                  # (the count of this reporter's offers)
+
+                def build(*a, **kw):
+                    built.append((self.state["state"], b.hits, threading.current_thread().name))
+                    if broken:
+                        raise OSError("no certificate store here")
+                    return real(*a, **kw)
+                live = self.live(b)
+                live.url = b.url.replace("http://", "https://")
+                with mock.patch.object(ssl, "create_default_context", build):
+                    self.state = {"v": 1, "state": "lobby", "name": "FOX"}
+                    self.tick(live)
+                    self.assertEqual(built, [("lobby", 0, "live status")])
+                    for i in range(400):                    # a long game: keep-alives and changes, every report fails
+                        self.state = {"v": 1, "state": "playing", "name": "FOX", "room": "%08x" % (i // 50),
+                                      "seats": 2, "taken": 2, "host": True, "private": False}
+                        self.tick(live)
+                    self.assertGreater(live.calls, 8)
+                    self.assertEqual((len(built), live.ok, b.reqs), (1, False, []))
+                    self.assertEqual(b.hits, 0 if broken else live.calls)       # no store: not even a connection
+                live.close()
+                live.close(wait=True)
+
+    def test_a_certificate_that_is_not_trusted_is_one_dropped_report(self):
+        import shutil
+        import ssl
+        if not shutil.which("openssl"):
+            self.skipTest("no openssl here to make a certificate nobody trusts")
+        d = tempfile.mkdtemp()
+        key, crt = os.path.join(d, "k.pem"), os.path.join(d, "c.pem")
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt,
+                        "-days", "2", "-subj", "/CN=127.0.0.1"], check=True, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(crt, key)
+        lsock = socket.socket()
+        lsock.bind(("127.0.0.1", 0))
+        lsock.listen(8)
+        lsock.settimeout(0.1)
+        seen, stop = [], []
+
+        def serve():
+            while not stop:
+                try:
+                    c, _ = lsock.accept()
+                except OSError:
+                    continue
+                try:
+                    c.settimeout(3)
+                    t = ctx.wrap_socket(c, server_side=True)
+                    seen.append(("request", t.recv(4096)))
+                except Exception as e:
+                    seen.append(("refused", type(e).__name__))
+                finally:
+                    c.close()
+        th = threading.Thread(target=serve, daemon=True)
+        th.start()
+        self.addCleanup(lambda: (stop.append(1), th.join(2), lsock.close()))
+        live = sb.LiveStatus(url="https://127.0.0.1:%d/aether/report" % lsock.getsockname()[1], clock=self.clock)
+        self.state = {"v": 1, "state": "lobby", "name": "FOX"}
+        t0 = time.monotonic()
+        self.clock.t += 1.0
+        live.tick(self.L)                                   # the loop's side: back at once, nothing raised
+        self.assertLess(time.monotonic() - t0, 0.5)
+        self.assertTrue(wait(lambda: live.calls == 1, sb.LIVE_TIMEOUT_S + 1))
+        self.assertLess(time.monotonic() - t0, sb.LIVE_TIMEOUT_S + 1)
+        self.assertIs(live.ok, False)
+        self.assertTrue(wait(lambda: len(seen) == 1))
+        self.assertEqual([k for k, _ in seen], ["refused"])                     # our side ended the handshake
+        self.assertEqual(self.threads(), [live.thread])                         # and it cost the thread, no one else
+        live.close()
+        live.close(wait=True)
+
     def test_the_log_says_one_line_when_it_fails_and_one_when_it_is_back(self):
         b = self.board("refuse")
         live = self.live(b)
