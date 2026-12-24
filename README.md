@@ -151,9 +151,11 @@ The helper answers your Saturn's call. The Card Manager installs it.
 
 You don't install Python on Windows: the Card Manager downloads its own during this set-up, so the PC needs the internet for it.
 
-The **Online helper** button at the top starts and stops it; **⚙** changes the COM port and shows the log. Close your own netlink.py first if it's using the port. On a Mac or Linux PC, point the wizard at your NetLink tunnel folder (the one with `netlink.py`).
+The **Online helper** button at the top starts and stops it; **⚙** changes the COM port and shows the log. Close your own netlink.py first if it's using the port.
 
-A Mac or Linux PC needs Python 3 installed first.
+**On a Mac or Linux PC**
+
+The same two steps. Nothing else needs installing and your password is never asked for. It starts by itself when you log in; the **Online helper** button stops and starts it, and **⚙** changes the modem's port. On Linux, if your account may not use the modem yet, the Card Manager shows the one command that allows it.
 
 <img src="docs/images/cm-online-helper.webp" width="480" alt="The Online helper button and its settings">
 
@@ -576,7 +578,7 @@ Yes. Burn its .cue to a CD-R; a burned disc only boots on a modded or chipped Sa
 Open an issue on the [issues page](https://github.com/likeagfeld/Aether/issues), or use **Help > Send feedback...**. Please include:
 
 - **A photo of the screen**, especially a **LAUNCH FAILED** or error screen (the whole screen, including the numbers).
-- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager`. On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's `aether_service.log` in the `aether-sbhelper` folder.
+- **The helper's log:** Card Manager **Set up Aether Online > Manage > View recent log**. By hand: on a DreamPi run `journalctl -u aether-sbhelper -n 200 --no-pager`. On a Windows PC, **⚙ > Show log** has **Copy** and **Save**; the file is `%LOCALAPPDATA%\aether-netlink\logs\aether-netlink.log`. On a Mac or Linux PC it's the same **⚙ > Show log**; the file is `logs/aether-netlink.log` in `~/Library/Application Support/aether-netlink` (Mac) or `~/.local/share/aether-netlink` (Linux).
 - The game, what you were doing, and the time.
 
 **46. A game won't boot.**

@@ -76,7 +76,7 @@ public sealed class ProcessLauncher : IChildLauncher
     }
 }
 
-public sealed class TunnelSupervisor
+public sealed class TunnelSupervisor : IHelperRun
 {
     readonly IChildLauncher _launch;
     readonly IReadOnlyList<ChildSpec> _specs;

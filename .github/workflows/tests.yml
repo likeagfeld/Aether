@@ -161,6 +161,62 @@ jobs:
           dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --logger "console;verbosity=normal"
           --filter "FullyQualifiedName~Tests.Update|FullyQualifiedName~UpdateCheckTests|FullyQualifiedName~OlderVersion"
 
+  # "Set up Aether Online > This computer" on a Mac and on Linux, for real, with no modem: the pinned Python fetched and
+  # checked, the one folder laid out (in a temporary folder with a space in its path), the log-in item written and
+  # loaded (a launch agent on the Macs; on Linux a systemd user service, then the autostart entry), the helper answering,
+  # Stop, Start and Uninstall. Then what the run left in the home folder is listed.
+  own-helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      SUITES: "FullyQualifiedName~StandalonePython|FullyQualifiedName~LoginItem|FullyQualifiedName~UnixOwn|FullyQualifiedName~UnixPorts|FullyQualifiedName~LoginRun"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with: { dotnet-version: "10.0.x" }
+      - name: the runner's own tests (a real sh, real signals)
+        run: cd online/service && python3 -m unittest -v test_run
+      - run: dotnet build manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj
+      # a runner's account has no log-in session: its systemd user manager is started the way a server's is (linger)
+      - name: Linux, a systemd user manager for this account
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          uid=$(id -u)
+          for i in $(seq 30); do [ -S "/run/user/$uid/bus" ] && break; sleep 1; done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-system-running || true
+      - name: what is in the home folder before
+        run: |
+          { find "$HOME" -xdev -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/before.txt"
+          wc -l < "$RUNNER_TEMP/before.txt"
+      - name: the real set-up (and the unit tests on this system)
+        env: { AETHER_E2E: "1", AETHER_E2E_GITHUB_TOKEN: "${{ github.token }}" }
+        run: >
+          dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --no-build
+          --logger "console;verbosity=detailed" --filter "$SUITES"
+      - name: Linux, the same with the autostart entry (a system without a systemd user manager)
+        if: runner.os == 'Linux'
+        env: { AETHER_E2E: "1", AETHER_E2E_KIND: autostart, AETHER_E2E_GITHUB_TOKEN: "${{ github.token }}" }
+        run: >
+          dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --no-build
+          --logger "console;verbosity=detailed" --filter "FullyQualifiedName~UnixOwnLiveTests"
+      - name: what the set-up left in the home folder (nothing of its own)
+        if: ${{ !cancelled() }}
+        run: |
+          { find "$HOME" -xdev -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/after.txt"
+          comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt" > "$RUNNER_TEMP/new.txt" || true
+          echo "new files: $(wc -l < "$RUNNER_TEMP/new.txt")"; head -50 "$RUNNER_TEMP/new.txt"
+          ! grep -i -E "aether|/pip/|python|netlink|LaunchAgents|systemd/user|autostart" "$RUNNER_TEMP/new.txt"
+          ! pgrep -fl "aether_run.py|aether_service.py|sbhelper.py"
+
   # Manual only. The games', the hooks' common and the panel's scripts one after the other in one job (seconds to two
   # minutes each); the helper's (781 mutations, over an hour in one piece) in eight parts side by side. Every script
   # prints caught / missed / stale per mutation and its own tally; a script that exits non-zero fails its job.
