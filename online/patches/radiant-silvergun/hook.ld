@@ -1,10 +1,10 @@
-/* hook.bin goes at RSIP.BIN offset 0xE40: the entry stub in the IP tail, then the body in the IP's second page, which
+/* hook.bin goes at RSIP.BIN offset 0xE40: the entry stub and .tail2 (they stay there) in the IP tail, then the body in the IP's second page, which
    the stub copies to 0x06042280 (0BIOS bss ends at 0x0604227C, overlays load at 0x06043000); .text2 follows it there
    and hook_boot copies it above the bss, in the IP's dead security code. */
 ENTRY(_hook_entry)
 SECTIONS
 {
-    .tail 0x06002E40 : { _tail = .; *(.text.hook_entry) _tail_end = .; }
+    .tail 0x06002E40 : { _tail = .; *(.text.hook_entry) *(.tail2) . = ALIGN(4); _tail_end = .; }
     . = 0x06042280;
     _hook_start = .;
     .text : AT(0x06003000) { *(.text.hook_boot) *(.text.*) *(.text) *(.rodata*) *(.data*) . = ALIGN(4); }
