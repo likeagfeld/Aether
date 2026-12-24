@@ -1869,6 +1869,22 @@ MUTATIONS = [
      "            if self.edge is not None and not quiet():\n", "            if False:\n"),
     (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now)\n", "+ body\n"),
     (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
+    (PY, "edge leave: no last words", "                body += self._last_words()\n", "                pass\n"),
+    (PY, "edge leave: the host does not act on them", "                    self._seat_leaves(src, body)\n", ""),
+    (PY, "edge leave: dropped after what the helpers said they hold", "        self.sched.append((last + 1, seat, EDGE_DROP))\n",
+     "        self.sched.append((held + 1, seat, EDGE_DROP))\n"),
+    (PY, "edge leave: its last pads are not taken", "        for i, p in enumerate(pads):\n            self._put(seat, first + i, p)\n", ""),
+    (PY, "edge leave: a frame under what another holds", "        if not max(held, -1) <= last < self.horizon", "        if not -1 <= last < self.horizon"),
+    (PY, "edge leave: any frame ahead", " <= last < self.horizon or", " <= last or"),
+    (PY, "edge leave: a hole in its pads", " or first > self.have[seat] + 1 or", " or"),
+    (PY, "edge leave: pads that do not reach its last frame", "(first + len(pads) - 1 != last if pads else self.have[seat] != last)", "False"),
+    (PY, "edge leave: a second copy drops it again", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
+     "or self.watching(seat):\n            return None\n        held"),
+    (PY, "edge leave: a watcher is dropped", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
+     "or self.gone(seat):\n            return None\n        held"),
+    (PY, "edge leave: a cut notice is read", " or len(tail) != 9 + tail[8] * w:", ":"),
+    (PY, "edge leave: a seat's end line has the session's delay", "            d = e.last_delay(e.seat) if e.seat < e.nsrc else EDGE_DROP\n",
+     "            d = self.delay\n"),
     (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
     (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
      "        h = h[-1:]\n        k, vals = h[0][0] >> 2, bytearray()\n"),
@@ -2130,6 +2146,8 @@ def main():
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
+            elif what.startswith("edge leave:"):
+                mods = ["test_edge_leave"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):
