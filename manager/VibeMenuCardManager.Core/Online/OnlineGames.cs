@@ -90,7 +90,9 @@ public sealed partial class OnlineGames
                                       ? g with { Seats = d.Seats, MinPlayers = d.MinPlayers, PerSaturn = d.PerSaturn } : g)
                          .Where(g => g.MinPlayers <= g.Seats).ToList();
         var ours = Games.Select(g => g.MatchId).ToHashSet();
-        foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId)))
+        // a disc the feed has under another id (rebuilt since this program was made) is the feed's game, not a second row
+        var discs = Games.Where(g => g.Disc != null).Select(g => g.Disc!).ToHashSet(StringComparer.Ordinal);
+        foreach (var d in sb.Values.Where(d => !ours.Contains(d.MatchId) && !discs.Contains(d.Disc)))
             games.Add(new OnlineGame(d.MatchId, d.DiscTitle is { Length: > 0 } t ? t : d.Name, [], d.Seats, d.MinPlayers, d.PerSaturn, d.Method,
                                      d.Disc, [], [], d.Name, ComingSoon: true));
         return new OnlineGames { Games = games, Origin = Origin, Notes = Notes, RoomPrograms = RoomPrograms, RoomGames = RoomGames };
