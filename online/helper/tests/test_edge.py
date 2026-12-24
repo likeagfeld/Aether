@@ -474,11 +474,34 @@ class LongGame(unittest.TestCase):
         return sum(p.n for p in e.pads), size
 
     def test_a_step_with_nobody_left_costs_the_same_at_frame_100_and_at_100000(self):
-        early, late = self.step(100, 1), self.step(100000, 1)
-        self.assertLessEqual(late[0], early[0] + 4, (early, late))
-        self.assertLess(late[0], 40)
-        self.assertEqual(late[1], early[1])
-        self.assertLess(late[1], 60)
+        for others in (1, 2):                   # the other seat; and a watcher whose helper went away too
+            with self.subTest(others=others):
+                early, late = self.step(100, others), self.step(100000, others)
+                self.assertLessEqual(late[0], early[0] + 4, (early, late))
+                self.assertLess(late[0], 40)
+                self.assertEqual(late[1], early[1])
+                self.assertLess(late[1], 60)
+
+    def test_the_run_a_frame_plays_is_the_old_loops_however_often_the_delay_changed(self):
+        rng = random.Random(4)
+        e = sb.EdgeSession(0, 2, 8, host=True)
+        for k in range(600):
+            e.horizon += rng.randrange(0, 40)
+            x = rng.random()
+            if x < 0.03 and not e.gone(1):
+                e.drop(1)
+            elif not e.gone(1):
+                e.schedule(e.horizon, 1, rng.randrange(2, 21))
+            elif x < 0.5:
+                e.join(1, rng.randrange(2, 21), 0.0)
+            for f in [e.horizon + 50] + [rng.randrange(0, e.horizon + 50) for _ in range(4)]:
+                tl, i = e._at(f, 1)
+                want = None if tl[i][1] == sb.EDGE_DROP else f - tl[i][1]
+                while want is not None and i > 0 and tl[i - 1][1] != sb.EDGE_DROP:
+                    want = max(want, tl[i][0] - 1 - tl[i - 1][1])
+                    i -= 1
+                self.assertEqual(e.sample(f, 1), want)
+        self.assertGreater(len(e.sched), 300)
 
     def test_a_silent_seat_not_yet_dropped_is_sent_the_oldest_pads_held(self):
         e = sb.EdgeSession(0, 2, 8, host=True)

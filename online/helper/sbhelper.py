@@ -5327,6 +5327,7 @@ class EdgeSession:
         self.base = delay
         self.sched = [(0, s, delay) for s in range(seats)]
         self._tl, self._tl_n = None, -1
+        self._most = None                           # per seat and entry of _tl: the latest run played before it
         self.pads = [{} for _ in range(self.nsrc)]  # source -> frame -> decided pad
         self.have = [-1] * self.nsrc                # the highest frame held of each source with every one before it
         self.peer_have = {}                         # helper seat -> its have list
@@ -5344,6 +5345,7 @@ class EdgeSession:
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
         self.next_rel = 0
+        self.low = 0                                # no pad is held for a frame below this
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
         self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
@@ -5364,6 +5366,13 @@ class EdgeSession:
                     while tl[x] and tl[x][-1][0] >= g:
                         tl[x].pop()
                 tl[x].append((g, d))
+            self._most = []
+            for t in tl:
+                most = [-1 << 40] * len(t)
+                for i in range(1, len(t)):
+                    if t[i - 1][1] != EDGE_DROP:
+                        most[i] = max(most[i - 1], t[i][0] - 1 - t[i - 1][1])
+                self._most.append(most)
             self._tl, self._pm, self._tl_n = tl, pm, len(self.sched)
         return self._tl[s]
 
@@ -5409,14 +5418,9 @@ class EdgeSession:
     def sample(self, f, s=None):
         """The run whose pad seat s plays at frame f: f - delay, never back within its timeline since its last join (a
         raise repeats the run before it, a lowering skips); None while it is dropped."""
-        tl, i = self._at(f, self.seat if s is None else s)
-        if tl[i][1] == EDGE_DROP:
-            return None
-        best = f - tl[i][1]
-        while i > 0 and tl[i - 1][1] != EDGE_DROP:
-            best = max(best, tl[i][0] - 1 - tl[i - 1][1])
-            i -= 1
-        return best
+        s = self.seat if s is None else s
+        tl, i = self._at(f, s)
+        return None if tl[i][1] == EDGE_DROP else max(f - tl[i][1], self._most[s][i])
 
     def schedule(self, frame, seat, delay):
         """The lockstep host: seat's delay from frame on (moved to its horizon if under it). The frame it lands at."""
@@ -5662,9 +5666,10 @@ class EdgeSession:
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
         live = [s for s in self.peer_have if not self.gone(s)]
         low = min([self.next_rel] + [min(self.peer_have[p]) + 1 for p in live]) - LS_KEEP
-        for p in self.pads:
-            for f in [f for f in p if f < low] if len(p) > 2 * LS_KEEP else ():
-                del p[f]
+        while self.low < low:
+            for p in self.pads:
+                p.pop(self.low, None)
+            self.low += 1
         return out
 
 
