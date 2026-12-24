@@ -62,6 +62,8 @@ public class OnlineManifestPinTests(RoomDiscVectors v) : IClassFixture<RoomDiscV
         // without the list's rows, and with rows that have no body md5 yet: by Track 01 md5, as before (refused here)
         Assert.Contains("no disc's Track 01", Refusal(card, null));
         Assert.Contains("no disc's Track 01", Refusal(card, Rooms(Row("A", "fine", body: false), Row("B", "newest", body: false))));
+        using (var made = new TempCard())                                       // and the disc as made stays at the pin by it with such rows
+            Assert.Null(Refusal(Card(made, "A"), Rooms(Row("A", "newest", body: false))));
         // with the body md5 in the rows: at the pin, and the record still carries the file's real md5
         var data = OnlineManifest.Build(card, DateTime.UtcNow, Bundled(), "0.3-test", rooms: Rooms(Row("A", "fine"), Row("B", "newest")), bodies: new BodyMd5s());
         Assert.Contains(Md5("B"), Encoding.ASCII.GetString(data!));
