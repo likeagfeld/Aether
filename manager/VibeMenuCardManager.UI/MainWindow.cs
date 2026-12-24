@@ -1827,6 +1827,8 @@ public sealed partial class MainWindow : Window
     static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
     static string UpdateFinishedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FinishedName);
     string? _updateFailure;
+    /// <summary>Tests: the folder the crash logs are looked for in (else the app-data folder).</summary>
+    public string? CrashDirForTests;
 
     /// <summary>The last update did not install (the updater's failure file): the banner says why, once. Else an
     /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
@@ -1836,6 +1838,8 @@ public sealed partial class MainWindow : Window
         _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
         // an update the updater finished after it was cut off, or a file of the player's it kept under another name
         if (Core.Update.AppUpdate.TakeFinished(UpdateFinishedPath()) is string finished) _updateFailure = _updateFailure == null ? finished : _updateFailure + " " + finished;
+        // the app ended on an error last time: where its crash log is, said once (Core/About/CrashLog)
+        if (Core.About.CrashLog.TakeNotice(CrashDirForTests ?? AppDataDir.Get()) is string crashed) _updateFailure = _updateFailure == null ? crashed : _updateFailure + " " + crashed;
         // still cut off (the one try at the start did not get it done): said at every start until it is
         if (Core.Update.AppUpdate.CutOff(appDir))
             _updateFailure = (_updateFailure == null ? "" : _updateFailure + " ") +

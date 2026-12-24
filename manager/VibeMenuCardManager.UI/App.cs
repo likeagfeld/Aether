@@ -65,6 +65,8 @@ public static class Program
         // (a folder between two versions may not even have the method: then the app starts as it can)
         try { if (RecoversUpdate()) return 0; }
         catch (Exception) { }
+        try { LogsCrashes(); }
+        catch (Exception) { }
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
@@ -77,6 +79,11 @@ public static class Program
         try { return Core.Update.AppUpdate.Recover(AppContext.BaseDirectory, Environment.ProcessId, s => System.Diagnostics.Process.Start(s)?.Dispose()); }
         catch (Exception) { return false; }
     }
+
+    /// <summary>From here on an exception nothing catches (the window's thread included: Avalonia lets it out of the
+    /// main loop) leaves a crash log in the app-data folder; the next start says where (MainWindow.ShowUpdateFailure).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void LogsCrashes() => Core.About.CrashLog.Install(Core.Backup.AppDataDir.Get());
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 }
