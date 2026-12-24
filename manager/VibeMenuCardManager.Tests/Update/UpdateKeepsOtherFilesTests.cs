@@ -666,6 +666,7 @@ public class UpdateKeepsOtherFilesTests
         // as if it had ended a moment earlier: a file of "old" not yet deleted, a list already gone
         Directory.CreateDirectory(old);
         File.WriteAllText(Path.Combine(old, "AetherCardManager.dll"), "program 0.2");
+        File.Delete(Path.Combine(work, "swap.txt"));
         Assert.Null(AppUpdate.Blocked(app));
         Assert.True(AppUpdate.CutOff(app, powershell));
         int exit = -1;

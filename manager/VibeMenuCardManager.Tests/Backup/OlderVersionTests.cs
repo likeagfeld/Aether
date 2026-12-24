@@ -144,8 +144,7 @@ public class OlderVersionTests
         using var t = new TempCard();
         string app = Path.Combine(t.Dir, "apps", "AetherCardManager");
         Directory.CreateDirectory(app);
-        string now = Path.Combine(t.Dir, AppDataDir.Name);
-        Directory.CreateDirectory(now);
+        string now = AppData02(t.Dir, AppDataDir.Name);                          // the folder in use holds the player's own things: never named
         Assert.Empty(OlderVersion.Find(app, now));
         string old = AppData02(t.Dir, AppDataDir.OldName);                       // both there: the start-up move does not happen
         Assert.Equal([old], OlderVersion.Find(app, now));
