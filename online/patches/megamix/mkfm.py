@@ -66,6 +66,19 @@ EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
                  "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009"),
     (0x06004A6A, "C612 E130 D24E 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
                  "E1A4 4108 E011 8012 BE7B 0009 0009"),                    # the cache emptied first: the slave moved P2
+    # The hit test's second pass: each SH-2 reads the rows of the first pass that it wrote itself.
+    (0x06007DCC, "DB0D ED54", "DB0D ED50"),                                # the master's: rows 20, 18, ...
+    (0x06007E04, "00200000", "00100000"),
+    (0x06007E40, "DB0F ED50", "DB0F ED54"),                                # the slave's: rows 21, 19, ...
+    (0x06007E80, "00100000", "00200000"),
+    # After its wait the master sets each hit's bit by column again: both SH-2s or into those longs with no lock. In place
+    # of a counter nothing reads, and of two more dead copy routines.
+    (0x06007D44, "D00E 2032 D10E", "D00E 400B 0009"),
+    (0x06007D80, "06069C2C", "060040F0"),
+    (0x060040F0, "6751 4610 2475 8FFB 75FE 000B 0009 6755 4610 2471 8FFB 7402 000B 0009 3540 890E E700 3670 890B 6763"
+                 "3546 8D0A 4609 357C 347C 75FC 6752 4610 2476 8FFB 75FC 000B 0009 6756",
+                 "D40C D20D D50D E716 E601 6146 6026 2008 890A 6353 2118 8907 4101 8B02 6032 206B 2302 2118 8FF8 7304"
+                 "4710 8FEE 4600 D104 000B 0009 260E 1134 0600 8AE8 260E 10DC 0606 9A74"),
     # slRandom goes to vf2_rand (patches/virtua-fighter-2/hook.c) in copy routines that nothing calls: the slave SH-2,
     # which does player 2's step, draws from its own state.
     (0x0605B6FA, "C6CF", "412B"),

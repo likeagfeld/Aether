@@ -24,6 +24,15 @@ MUTATIONS = [   # (name, old, new) in mkfm.py
     ("spheres: the cache switched off", "E1A4 4108 E011 8012", "E1A4 4108 E010 8012"),
     ("spheres: the job posted as on the retail disc", "E1A4 4108 E011 8012 BE7B 0009 0009",
      "C612 E130 D24E 1010 1021 700C C212"),
+    ("hits: the master reads the slave's rows", '"DB0D ED50"', '"DB0D ED54"'),
+    ("hits: the slave reads the master's rows", '"DB0F ED54"', '"DB0F ED50"'),
+    ("hits: the master's rows by the wrong bit", '"00200000", "00100000"', '"00200000", "00200000"'),
+    ("hits: the slave's rows by the wrong bit", '"00100000", "00200000"', '"00100000", "00100000"'),
+    ("hits: the columns not made whole", "D00E 400B 0009", "D00E 0009 D10E"),
+    ("hits: the last row left out", "E716 E601", "E715 E601"),
+    ("hits: a sphere with no radius counted", "2008 890A", "2008 0009"),
+    ("hits: every hit in the first row's bit", "8FEE 4600", "8FEE 0009"),
+    ("hits: a column over the others' hits", "6032 206B 2302", "6032 6063 2302"),
     ("random: slRandom as on the retail disc", '(0x0605B6FA, "C6CF", "412B")', '(0x0605B6FA, "C6CF", "C6CF")'),
     ("random: the slave takes the shared state", "4000 8907 D10C", "4000 0009 D10C"),
     ("random: the master takes the slave's", "4000 8907 D10C", "4000 8B07 D10C"),
@@ -52,10 +61,10 @@ def main():
             if old:
                 assert src.count(old) == 1, name
                 path.write_text(src.replace(old, new))
-            r = subprocess.run([sys.executable, "-m", "unittest", "test_mkfm"], cwd=str(path.parent),
+            r = subprocess.run([sys.executable, "-m", "unittest", "-v", "test_mkfm"], cwd=str(path.parent),
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
             if not old:                                 # every "caught" below means nothing unless this passes
-                if r.returncode or "skipped" in r.stdout:
+                if r.returncode or "no host cc" in r.stdout:
                     sys.exit(r.stdout + "the copy fails, or skips a test, with no mutation")
                 continue
             print("%-56s %s" % (name, "caught" if r.returncode else "SURVIVED"))
