@@ -172,4 +172,13 @@ public class MusicDownloadTests
         Assert.Equal(first, again);
         Assert.Single(server.RangeStarts);
     }
+
+    [Fact]
+    public void A_folders_free_space_can_be_told_on_this_system_also_for_a_folder_not_made_yet()
+    {
+        // null would mean "cannot be told", and then nothing is refused: on Windows, a Mac and Linux alike it is a number
+        using var m = new Made();
+        Assert.True(MusicDownload.Free(m.Tmp.Dir) > 0);
+        Assert.True(MusicDownload.Free(Path.Combine(m.Tmp.Dir, "not", "made", "yet")) > 0);
+    }
 }

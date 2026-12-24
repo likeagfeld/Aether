@@ -72,6 +72,9 @@ public sealed class MusicRow : StackPanel
 /// the download with Pause and Cancel. It closes by itself when the music is on this PC.</summary>
 public static class MusicWindow
 {
+    /// <summary>Tests: called when the window has opened, with the window and its row.</summary>
+    public static Action<Window, MusicRow>? OpenedForTests;
+
     /// <returns>Accepted: the player said yes (or was not asked); Path: the music on this PC, null when it is not.</returns>
     public static async Task<(bool Accepted, string? Path)> Run(Window owner, MusicModel model, string? card, bool offer)
     {
@@ -97,6 +100,7 @@ public static class MusicWindow
         row.OtherButton.IsVisible = offer;
         row.OtherButton.Click += (_, _) => w.Close();
         w.Closing += (_, _) => model.Cancel();               // the window's own X while it downloads: a Cancel
+        w.Opened += (_, _) => OpenedForTests?.Invoke(w, row);
         if (!offer) w.Opened += (_, _) => work = Go();
         await w.ShowDialog(owner);
         if (work != null) await work;

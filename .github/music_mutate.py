@@ -61,6 +61,7 @@ M = [
  ("UI: a failed download is not tried again by itself", UI, "else { cache.Wanted = true; why = model.Problem; }", "else { cache.Wanted = false; why = model.Problem; }"),
  ("UI: the card note is not shown", UI, 'Status.Text += " " + MusicText.Without(why);', 'Status.Text += "";'),
  ("UI: the preparation has no music step", MAIN, "        using var music = await MenuMusicStep(root);", "        //"),
+ ("window: Not now counts as a yes", "manager/VibeMenuCardManager.UI/MusicRow.cs", "bool accepted = !offer;", "bool accepted = offer || !offer;"),
  ("UI: Menu settings has no music row", SET, "        if (MainWindow.MusicSettingsRow() is { } music) Row(", "        if (MainWindow.MusicSettingsRow() is { } music && music.Tag is string) Row("),
 ]
 args = sys.argv[2:]

@@ -279,4 +279,120 @@ public class MusicUiTests
         Assert.Equal(1, with);
         Assert.Equal(MusicManifest.Pinned != null ? 1 : 0, without);
     }
+
+    // ---- the card preparation's own window (MusicWindow.Run), not its stand-in ----
+
+    static void Click(Avalonia.Controls.Button b) => b.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+
+    static Task<((bool Accepted, string? Path) Result, MusicModel Model)> Dialog(Made m, MusicManifest manifest, bool offer,
+                                                                                 Func<Avalonia.Controls.Window, MusicRow, MusicModel, Task> act) =>
+        HeadlessApp.Run(async () =>
+        {
+            var model = new MusicModel(manifest, m.Cache, () => new HttpClient(), null, Made.Fast);
+            var owner = new Avalonia.Controls.Window();
+            owner.Show();
+            Task? acting = null;
+            try
+            {
+                MusicWindow.OpenedForTests = (w, row) => acting = act(w, row, model);
+                var r = await MusicWindow.Run(owner, model, null, offer);
+                Assert.NotNull(acting);                                  // the window did open
+                await acting!;
+                return (r, model);
+            }
+            finally { MusicWindow.OpenedForTests = null; owner.Close(); }
+        });
+
+    [Fact]
+    public async Task The_window_offers_the_music_and_Add_downloads_it_and_closes_the_window()
+    {
+        using var m = new Made();
+        var (server, manifest) = m.Serve();
+        var seen = new List<string>();
+        var (r, model) = await Dialog(m, manifest, offer: true, (w, row, _) =>
+        {
+            seen.Add($"{w.Title}|{row.LineText.Text}|{row.AddButton.Content}|{(row.OtherButton.IsVisible ? row.OtherButton.Content : "-")}");
+            Click(row.AddButton);
+            return Task.CompletedTask;
+        });
+        Assert.Equal(["Menu music|Aether's menu music is a separate download (2 MB, one time). It is kept on this PC and used for every card you prepare.|Add the menu music (2 MB, one time)|Not now"], seen);
+        Assert.Equal((true, m.Cache.PathOf(m.File)), r);
+        Assert.Equal(MusicStep.Ready, model.Step);
+        Assert.Equal(m.Body, File.ReadAllBytes(r.Path!));
+        Assert.Equal([0L], server.RangeStarts);
+    }
+
+    [Fact]
+    public async Task Not_now_in_the_window_closes_it_and_nothing_is_downloaded()
+    {
+        using var m = new Made();
+        var (server, manifest) = m.Serve();
+        var (r, model) = await Dialog(m, manifest, offer: true, (_, row, _) => { Click(row.OtherButton); return Task.CompletedTask; });
+        Assert.Equal((false, (string?)null), r);
+        Assert.Equal(MusicStep.Idle, model.Step);
+        Assert.Empty(server.RangeStarts);
+    }
+
+    [Fact]
+    public async Task Closing_the_window_while_it_downloads_is_a_cancel_and_the_window_does_not_hang()
+    {
+        using var m = new Made();
+        var gate = new TaskCompletionSource();
+        var (_, manifest) = m.Serve(_ => new Answer(CutAfter: 1_500_000, Gate: gate.Task));
+        var seen = new List<string>();
+        var (r, model) = await Dialog(m, manifest, offer: true, async (w, row, mo) =>
+        {
+            Click(row.AddButton);
+            for (int i = 0; i < 400 && mo.Done < 1_000_000; i++) await Task.Delay(25);
+            row.Refresh();
+            seen.Add($"{row.LineText.Text}|pause {row.PauseButton.IsVisible}|cancel {row.CancelButton.IsVisible}|other {row.OtherButton.IsVisible}");
+            w.Close();
+        });
+        gate.SetResult();
+        Assert.Equal(["Downloading the menu music: 1 of 2 MB|pause True|cancel True|other False"], seen);
+        Assert.Equal((true, (string?)null), r);
+        Assert.Equal(MusicText.Cancelled, model.Problem);
+        Assert.False(File.Exists(m.Cache.PathOf(m.File)));
+    }
+
+    [Fact]
+    public async Task A_failed_download_in_the_window_shows_why_and_Close()
+    {
+        using var m = new Made();
+        var seen = new List<string>();
+        var (r, model) = await Dialog(m, m.Gone(), offer: false, async (_, row, _) =>     // not asked again: it starts by itself
+        {
+            for (int i = 0; i < 400 && !(row.OtherButton.IsVisible && (string?)row.OtherButton.Content == MusicText.Close); i++) await Task.Delay(25);
+            seen.Add($"{row.LineText.Text}|add {row.AddButton.IsVisible}|{(row.OtherButton.IsVisible ? row.OtherButton.Content : "-")}");
+            Click(row.OtherButton);
+        });
+        Assert.Equal(["The download did not finish. Check the connection and try again: it goes on from where it stopped.|add False|Close"], seen);
+        Assert.Equal((true, (string?)null), r);
+        Assert.Equal(MusicText.DidNotFinish, model.Problem);
+    }
+
+    [Fact]
+    public async Task The_settings_rows_own_button_adds_the_music_to_the_open_card()
+    {
+        using var m = new Made();
+        var (card, release) = Fixture(m);
+        var (server, manifest) = m.Serve();
+        m.Cache.Wanted = false;
+        string said = "";
+        var seen = await Prepare(m, manifest, card, release, then: async w =>
+        {
+            w.Show();
+            var row = MainWindow.MusicSettingsRow()!;
+            var host = new Avalonia.Controls.Window { Content = row };
+            host.Show(w);                                                // as Menu settings holds it: a window owned by the main one
+            Click(row.AddButton);
+            for (int i = 0; i < 800 && row.Said != MusicText.Added; i++) await Task.Delay(25);
+            said = row.Said ?? "";
+            host.Close();
+            w.Close();
+        });
+        Assert.Equal(MusicText.Added, said);
+        Assert.Equal(m.Body, File.ReadAllBytes(OnCard(card)));
+        Assert.Equal([0L], server.RangeStarts);
+    }
 }
