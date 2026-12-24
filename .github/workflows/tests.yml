@@ -153,6 +153,10 @@ jobs:
           curl -fsSL --retry 3 -o 'build/fonts/NotoSansJP[wght].ttf' \
             'https://github.com/google/fonts/raw/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
           echo "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f  build/fonts/NotoSansJP[wght].ttf" | sha256sum -c -
+      # test_archeats' check of the shipped cheat file: libretro's lists, each pinned by commit and SHA-256 in ar_sources.json
+      - name: libretro's cheat lists (pinned)
+        working-directory: tools
+        run: python -m omsat.archeats fetch
       - working-directory: tools
         # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
         run: >
