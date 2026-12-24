@@ -36,6 +36,20 @@
 volatile unsigned char mb[0x160] __attribute__((aligned(4)));   /* rig/lsharness.py's mailbox, in the monitor's bss */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_PADLOG
+/* lsharness.py --hold-wait: mb[4] set, a wait ends once the beam is at line mb[6..7]: the rx head becomes mb[5]. */
+static __inline__ void beam_gate(void)
+{
+    volatile unsigned char *m = (volatile unsigned char *)LS_MB;
+
+    if (!m[4])
+        return;
+    (void)*(volatile unsigned short *)0x25F80002;                   /* latches VCNT */
+    if ((*(volatile unsigned short *)0x25F8000A & 0x1FF) == (m[6] << 8 | m[7])) {
+        m[0] = m[5];
+        m[4] = 0;
+    }
+}
+#define LS_WAIT_SPIN() beam_gate()
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
@@ -140,6 +154,7 @@ int hook_getper(unsigned char **recs, unsigned char **ports)
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
     sr = ls_mask_irq();
     ls_next();
+    *(volatile unsigned char *)FRAME_DUE = 0;   /* the vblank-out's own last word: a vblank-in the wait held commits no frame */
     LS_SNAP();
     ls_unmask_irq(sr);
     for (i = 0; i < FPS_SEATS; i++)
