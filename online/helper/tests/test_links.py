@@ -1552,6 +1552,16 @@ class TwoIntroductions(Security):
         self.assertIs(l.hs[w.ends[0].hid].vouch, vs[0])
         self.assertEqual(l.stats["refused"], 1)
 
+    def test_a_link_from_a_changed_port_drops_what_is_left_at_the_introduced_address(self):
+        w, l, vs = self.pending(1)
+        moved = (w.addrs[0][0], 40000)
+        l._datagram(self.hello_of(w, 0, self.T[0], echo=vs[0].n), moved)
+        self.assertEqual((l.peers[w.ends[0].hid].addr, vs[1].hid, l.vouched), (moved, None, []))
+        n = len(w.sent[1])
+        for _ in range(20):
+            w.step()
+        self.assertEqual({addr for _, addr in w.sent[1][n:]}, {moved})
+
     def test_a_link_drops_the_introductions_left_of_that_helper_only(self):
         w, l, vs = self.pending(1)
         other = w.introduce(1, self.T[2], addr=("198.51.100.9", 20011))

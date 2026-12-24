@@ -2683,7 +2683,8 @@ class Links:
                 self.stats["relinks"] += 1
                 log.info("relinked to recent peer %s (helper ver %d%s)", p.label(), ver,
                          "; played with before" if p.played else "")
-        self.vouched = [v for v in self.vouched if v.hid != hid and v.addr != addr]
+        at = (addr, h.vouch.addr if h.vouch is not None else addr)      # its router may have changed the port
+        self.vouched = [v for v in self.vouched if v.hid != hid and v.addr not in at]
         p.sess, p.sess_nonces, p.ver = sess, (theirs, mine), ver
         p.tx_ctr = p.rx_max = p.rx_mask = p.rx_ctr = 0
         p.room_ctr = None
