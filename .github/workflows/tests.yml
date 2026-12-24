@@ -167,7 +167,14 @@ jobs:
       # test_archeats' check of the shipped cheat file: libretro's lists, each pinned by commit and SHA-256 in ar_sources.json
       - name: libretro's cheat lists (pinned)
         working-directory: tools
-        run: python -m omsat.archeats fetch
+        # 192 files from raw.githubusercontent.com, which now and then answers 503 or 429: the fetch keeps the files
+        # it has, so it is simply run again
+        run: |
+          for try in 1 2 3 4 5 6; do
+            python -m omsat.archeats fetch && exit 0
+            sleep 20
+          done
+          exit 1
       # test_bramback compares its backup file with the one the menu's own writer makes: the host test that writes it
       - name: the menu's save-backup file (menu/host-tests/test_pgsbak writes build/host-tests/c_gen.bkp)
         run: |
