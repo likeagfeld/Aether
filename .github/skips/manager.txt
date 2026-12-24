@@ -7,6 +7,8 @@ VibeMenuCardManager.Tests.Formats.GamesDbTests.A_full_games_db_round_trips_when_
 VibeMenuCardManager.Tests.Match.RealCardTests.Every_real_retail_code_finds_its_key_and_only_the_six_known_discs_stay_unmatched	build/db/GAMES.DB is not built
 VibeMenuCardManager.Tests.Match.RealCardTests.The_bundled_pack_covers_every_matched_game_without_a_box_tga_but_three	build/coverpack/COVERS.PAK is not built
 VibeMenuCardManager.Tests.Online.Setup.OwnTunnelLiveTests.Install_start_stop_uninstall_on_this_PC_without_a_modem	set AETHER_E2E=1 to run (network)
+VibeMenuCardManager.Tests.Online.Setup.UnixOwnLiveTests.Install_login_item_stop_start_uninstall_on_this_computer_without_a_modem	set AETHER_E2E=1 to run (network; loads a log-in item)
+VibeMenuCardManager.Tests.Online.Setup.UnixOwnLiveTests.On_Linux_either_kind_of_item_is_stopped_and_removed_by_the_other_and_a_new_setup_runs_one_runner	set AETHER_E2E=1 to run (network; loads a log-in item)
 VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_that_appears_under_a_new_files_name_after_the_plan_is_not_replaced(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
 VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_never_lands_on_a_file_that_took_its_name_after_the_plan(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
 VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_that_cannot_be_put_in_place_stays_safe_until_it_can(powershell: False)	Git's sh on the Windows runner: the sh updater is run by the Linux job
