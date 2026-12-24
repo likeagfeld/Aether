@@ -49,8 +49,8 @@ and hook_boot copies it over the IP's own code, dead by then (the IP takes its t
 hook_boot, which never returns): the session save 0x06002000, bss 0x060023C0, .text2 0x06002D50. Aether's in-game-reset
 stub 0x06002800-0x06002D47 lies between and is never written: up to the v0.1 disc .text2 and bss lay over it, so every
 leave found it broken, its guard fell back to SYSRES and the call was lost. No game literal points into
-0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free: 4 B in the tail, 4 B in `.text2`, 224 B
-of bss. ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
+0x06002000-0x06003FFF (the only one near is the slave stack top 0x06001E00). Free (measured on this build, `sh-elf-nm`): 28 B in the tail, 8 B in `.text2`, 224 B
+of bss (the rig's build: 24 B in the tail, 80 B in `.text2`). ls_offer is in `.text2` and limit() in the tail, which makes the room for LS_LSR_GONE (a UART that reads 0xFF 120
 times in a row is a lost call). The rig's build has the pad log in ls_offer, so there hook_limit_menu is in the tail too. The rig's mailbox is 0x06001400, in the
 BIOS work's unused 0x06001000-0x06001BFF.
 
@@ -99,6 +99,32 @@ BIOS work's unused 0x06001000-0x06001BFF.
   and the A+B+C+Start save. In a session every BUP call goes through ls_bup (lssave.h): every console reads the host's
   BLASTCH_ON, a write updates the session's copy and only the host's backup RAM.
 
+## Controllers
+
+The game takes two device ids only, the digital pad (0x02) and the analog stick 0x15 (`cmp/eq #2` / `cmp/eq #21` at
+0x0020B084/88, 0x002107E2/E6, 0x0021080A/0E, 0x00210846/4A; 2NDPROG.BIN). Before the first boot movie it checks port 1
+twice, in loops with no frame step:
+- "CONNECT CONTROL PAD TO PORT 1": the loop at 0x0020E2C4 over 0x0020B078 (table literal 0x0020B0A0) waits for one of
+  the two ids;
+- "UNSUPPORTED PERIPHERAL. PLEASE REMOVE": the scan 0x002107D4 (table literal 0x00210828, called through 0x0020E600)
+  refuses every id but the two and 0xFF (nothing).
+A 3D pad in analog mode (0x16) fails the first; with only the first passed, the second. The retail game stays on the
+first screen (Beetle: 3,000 fields), and so did a session's console (two Saturns, 2026-12-23): the session armed at the
+first movie, so both checks read the console's real table.
+
+In a session the vblank puts the session's table in place (`table()`: every seat a digital pad, nothing held) at the
+first field 2NDPROG's last table literal (0x00210868) holds SGL's pointer: the file loads upwards, so its other literals
+are in memory too, and nothing is written into low RAM before that. Both checks then read id 0x02 whatever is plugged in.
+`arm()` no longer writes the literals. This console's wire pad and A+B+C+Start (`bc_local`) take any digital or analog
+device (ids below 0x20: both formats begin with the standard buttons, SMPC manual ST-169-R1 tables 3.10 and 3.11), so
+a 3D pad plays in either mode with its D-pad and buttons; its stick is not read (the game has no analog control).
+With no session nothing is written: the disc plays as the retail game, where that pad must be in digital mode.
+
+Beetle, 2026-12-24 (rig build, plain layout): analog pad in a session: old hook "never armed" on the first screen; with
+this, armed, 1,200 runs into a match, every one of this console's pads as scripted; a digital pad the same before and
+after; offline the fixed disc's screens equal the retail disc's with either pad. Not on a Saturn. That 0x16 is the 3D
+pad's analog id rests on the emulator and the other hooks, not on a Sega document.
+
 ## Desync audit (D1-D29)
 
 | | Status | Evidence |
@@ -118,7 +144,7 @@ BIOS work's unused 0x06001000-0x06001BFF.
 | D13 | fixed | attract demo, score table held off (idle stamp) |
 | D14 | safe | loads are by scene, the same files on every console |
 | D15 | fixed | the host's save through ls_bup; nothing is decoded from it at boot |
-| D18 | arm at the first boot movie | nothing before it reads a pad |
+| D18 | arm at the first boot movie | before it the first screens read the pad's type only, from the session's table (Controllers) |
 | D19 | fixed | movies: shared skip, SYNC end |
 | D20 | covered | every SYS_EXECDMP exit is a leave |
 | D21 | covered | players join by pressing A on their own seat's connector; empty seats show no pad |

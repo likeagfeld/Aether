@@ -6,11 +6,14 @@
 #define BC_SYNC   0xFFFF
 #define BC_ABSENT 0xFFFE
 
-/* A record of SGL's table as this console's wire pad: a digital pad (id 0x02) or a 3D pad (0x15), whose data the game
-   reads (0x06041054), active high with bits 0-2 cleared (never the helper's FFFF / FFFE); 0 for anything else. */
+/* A record of SGL's table as this console's wire pad: a digital device (type 0: the pad, id 0x02) or an analog one (type
+   1: the analog stick 0x15, a 3D pad in analog mode 0x16, the wheel 0x13): both formats begin with the standard buttons
+   (SMPC manual ST-169-R1, tables 3.10 and 3.11). Active high with bits 0-2 cleared (never the helper's FFFF / FFFE); 0
+   for anything else (a mouse, a keyboard, nothing). The game itself takes 0x02 and 0x15 only (0x06041054's callers); in
+   a session it reads the hook's table, where every seat is a digital pad. */
 static unsigned short bc_local(const volatile unsigned char *r)
 {
-    if (r[0] != 0x02 && r[0] != 0x15)
+    if (r[0] & 0xE0)
         return 0;
     return (unsigned short)~(r[2] << 8 | r[3]) & 0xFFF8;
 }
