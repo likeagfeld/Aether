@@ -1,0 +1,11 @@
+# The tests the helper-3.13 job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+test_dreampi_testkit.RealNetlink.test_the_real_netlink_passes_the_check	NETLINK_PY=path/to/DreamPi's netlink.py runs the real one
+test_dreampi_testkit.RealNetlink.test_the_real_netlink_routes_7926_and_nothing_else	NETLINK_PY=path/to/DreamPi's netlink.py runs the real one
+test_e2e.NetlinkPath.test_netlink_py_requests	no netlink.py at /Users/r11/Projects/retro/mister/cores/Saturn_NetLink/netlink/bridge/vendor
+test_igrkeep.LiteStub.test_a_break_that_leaves_npe_set_still_resets	needs build/ (./build.sh)
+test_igrkeep.LiteStub.test_a_pending_intback_is_broken_first	needs build/ (./build.sh)
+test_igrkeep.LiteStub.test_it_waits_for_sf_before_each_command	needs build/ (./build.sh)
+test_igrkeep.LiteStub.test_the_stub_resets_three_times_then_returns	needs build/ (./build.sh)
+test_igrkeep.Restore.test_the_linked_restore_puts_the_sealed_stub_back_and_jumps_to_fld_knl	needs build/ (./build.sh)
+test_manifest.Built.test_each_built_disc_carries_its_published_match_id	SB_BUILT_DISCS: built online folders (any discs)
+test_manifest.Release.test_committed_file_is_what_the_discs_give	SB_ONLINE_DISCS: the release's built online folder

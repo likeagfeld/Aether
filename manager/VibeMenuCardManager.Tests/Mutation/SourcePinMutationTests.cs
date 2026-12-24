@@ -9,14 +9,42 @@ public class SourcePinMutationTests
 {
     static string[] Pin() => File.ReadAllLines(Repo.P("manager/golden/sources.txt"));
 
-    /// <summary>Positive control: the pin's own sources, as run_golden.sh extracted them (git archive into the
-    /// gitignored manager/golden/out/src), match sources.txt. Skipped when the harness has not run on this checkout.</summary>
-    [SkippableFact]
+    static int Git(out string stdout, params string[] args)
+    {
+        var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", ["-C", Repo.Root, .. args])
+            { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;   // stderr: a line at most
+        using var m = new MemoryStream();
+        p.StandardOutput.BaseStream.CopyTo(m);
+        p.WaitForExit();
+        stdout = System.Text.Encoding.Latin1.GetString(m.ToArray());
+        return p.ExitCode;
+    }
+
+    /// <summary>Positive control: the pin's own sources, as git stores them, match sources.txt, and one changed byte in
+    /// such a copy is named. The copies come from the pinned commit where the checkout has it; the published history
+    /// does not (it was cut after the pin), so there they come from HEAD, whose copies are the pinned ones while
+    /// The_console_imports_sources_are_still_the_pinned_ones passes. run_golden.sh's own extract
+    /// (manager/golden/out/src, gitignored) is no longer needed: this test ran on no runner while it was.</summary>
+    [Fact]
     public void The_archived_pin_sources_match_sources_txt()
     {
-        var src = Repo.P("manager/golden/out/src");
-        Skip.IfNot(Directory.Exists(src), "manager/golden/out/src is absent: run_golden.sh has not run on this checkout");
-        Assert.Empty(SaveImporterGoldenTests.SourceDrift(src, Pin()));
+        var pin = Pin();
+        string sha = pin.Single(l => l.StartsWith("pinned ", StringComparison.Ordinal)).Split(' ')[1];
+        string rev = Git(out _, "cat-file", "-e", $"{sha}^{{commit}}") == 0 ? sha : "HEAD";
+        using var t = new TempCard();
+        string first = "";
+        foreach (var l in pin.Where(l => l.Length > 65 && !l.StartsWith('#')))
+        {
+            string rel = l[65..], dst = Path.Combine(t.Dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            Assert.True(Git(out var body, "show", $"{rev}:{rel}") == 0, $"git show {rev}:{rel} failed");
+            File.WriteAllBytes(dst, System.Text.Encoding.Latin1.GetBytes(body));
+            if (first == "") first = rel;
+        }
+        Assert.NotEqual("", first);
+        Assert.Empty(SaveImporterGoldenTests.SourceDrift(t.Dir, pin));
+        File.AppendAllText(Path.Combine(t.Dir, first.Replace('/', Path.DirectorySeparatorChar)), "/* one more line */\n");
+        Assert.Equal([$"{first}: differs from the pin"], SaveImporterGoldenTests.SourceDrift(t.Dir, pin));
     }
 
     [Fact]

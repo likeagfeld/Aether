@@ -1,0 +1,28 @@
+# The tests the manager-linux job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+VibeMenuCardManager.Tests.UI.UpdateCheckTests.Download_and_install_stages_the_new_version_and_starts_the_updater(what: "busy")	the Windows updater's lock is an open file
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_let_go_of_while_the_updater_waits_is_updated	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_that_appears_under_a_new_files_name_after_the_plan_is_not_replaced(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_that_cannot_be_moved_undoes_the_update_and_says_why(installed: False)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_file_that_cannot_be_moved_undoes_the_update_and_says_why(installed: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_never_lands_on_a_file_that_took_its_name_after_the_plan(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_kept_copy_that_cannot_be_put_in_place_stays_safe_until_it_can(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "all four lists empty")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "keep.txt empty")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "keep.txt without its end line")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "lists intact")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "swap.txt cut short")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_list_the_power_cut_emptied_or_cut_short_is_not_trusted(powershell: True, cut: "swap.txt gone")	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_new_file_the_power_cut_left_empty_is_found_when_the_update_is_taken_up_again(powershell: True, done: False)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_new_file_the_power_cut_left_empty_is_found_when_the_update_is_taken_up_again(powershell: True, done: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_scan_of_the_freshly_unpacked_files_does_not_stop_the_update	Windows' rule: a folder with an open file in it is not renamed
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.A_shipped_file_the_player_changed_is_kept(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_update_cut_off_at_any_step_is_finished_at_the_next_start(powershell: True, failing: False)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_update_cut_off_at_any_step_is_finished_at_the_next_start(powershell: True, failing: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_updater_does_nothing_while_another_holds_the_folder	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_updater_ended_while_it_cleared_its_folder_clears_the_rest_at_the_next_start(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.An_updater_started_after_the_other_one_finished_finds_no_script_and_changes_and_reports_nothing(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_finish_file_in_the_folder_finishes_a_cut_off_update(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_updater_started_in_the_apps_own_folder_still_updates_it	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.The_updaters_folder_is_not_cleared_while_old_holds_a_file_no_list_names(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.Two_updaters_at_once_leave_one_good_update(powershell: True)	the PowerShell updater is the Windows one
+VibeMenuCardManager.Tests.Update.UpdateKeepsOtherFilesTests.Two_updates_leave_the_players_own_files_where_they_are(powershell: True)	the PowerShell updater is the Windows one

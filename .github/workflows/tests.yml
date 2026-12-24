@@ -1,6 +1,9 @@
 # The suites that need no game image, no built disc and no SH-2 toolchain, on GitHub's runners for review branches.
-# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead.
+# A push to claude/<name> runs them; "Run workflow" with mutation ticked runs the prove_fail.py scripts instead, and
+# with jobs filled in runs only those suites (gh workflow run tests.yml --ref claude/<name> -f jobs=tools,manager).
 # Tests that need an image, a built hook or build/ output skip themselves and say why (-v / -rs print each reason).
+# Every job ends with the skip guard (.github/skips/guard.py): the tests it skipped are pinned by name and reason in
+# .github/skips/<job>.txt, listed in the job summary, and a skip the pin does not name fails the job.
 name: tests
 on:
   push:
@@ -23,12 +26,16 @@ on:
         description: "The helper's script: seconds one mutation's tests may take"
         type: string
         default: "900"
+      jobs:
+        description: "Suites to run, comma separated (helper, online, menu, tools, manager, manager-linux); empty = all"
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}
+  group: suites-${{ github.event_name }}-${{ github.ref }}-${{ inputs.mutation }}-${{ inputs.only }}-${{ inputs.prove_only != '' }}-${{ inputs.jobs }}
   cancel-in-progress: true
 
 defaults:
@@ -41,7 +48,7 @@ env:
 jobs:
   # The helper: Python 3.7 is a DreamPi's python3 and runs helper/tests/py37.sh's own module list; 3.13 runs them all.
   helper:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',helper,')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -63,11 +70,14 @@ jobs:
             mods=$(sed -n 's/^MODS=\${\*:-\(.*\)}$/\1/p' py37.sh)
             test -n "$mods"
           fi
-          python -m unittest -v $mods
+          python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v $mods
+      - name: the skipped tests are the pinned ones (.github/skips/helper-<python>.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check helper-${{ matrix.python }}
 
   # The other online suites: the service, the disc tools, the hooks' host tests and the switchboard's C host tests.
   online:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',online,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -76,12 +86,17 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
+      # the card's draw, lists and prove_lists tests compile Rudger's public libraries on the host (MIT, the commit
+      # menu/lib/saturn-io names); without them online/sb/aether/tests/run.sh printed one SKIPPED line and went green
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: R11/saturn-libs, ref: 060f2d32ed0f1f7f57c22dfc170c60288ddc1f7c, path: build/saturn-libs, persist-credentials: false }
       # Pillow: bomberman's test_mkbomb loads its harness, whose emulator module imports it
       - run: python -m pip install Pillow==12.2.0
       - name: service, tools
         run: |
-          python -m unittest discover -v -s online/service
-          python -m unittest discover -v -s online/tools
+          python -m unittest discover -v -s .github/skips
+          SKIPS_LABEL=online/service python .github/skips/unittest_skips.py discover -v -s online/service
+          SKIPS_LABEL=online/tools python .github/skips/unittest_skips.py discover -v -s online/tools
       - name: hooks (patches/common/tests, then each game)
         if: ${{ !cancelled() }}
         run: |
@@ -89,19 +104,27 @@ jobs:
           for d in online/patches/common/tests online/patches/*/; do
             ls "$d"/test_*.py > /dev/null 2>&1 || continue
             echo "::group::$d"
-            (cd "$d" && python -m unittest -v) || bad="$bad $d"
+            (cd "$d" && SKIPS_LABEL="${d%/}" python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v) || bad="$bad $d"
             echo "::endgroup::"
           done
           test -z "$bad" || { echo "failed:$bad"; exit 1; }
       - name: switchboard panel and card (C)
         if: ${{ !cancelled() }}
+        env:
+          SATURN_LIBS: ${{ github.workspace }}/build/saturn-libs
         run: |
-          sh online/sb/panel/tests/run.sh
-          sh online/sb/aether/tests/run.sh
+          mkdir -p build/skips
+          sh online/sb/panel/tests/run.sh 2>&1 | tee build/skips/panel.out
+          sh online/sb/aether/tests/run.sh 2>&1 | tee build/skips/aether.out
+          python .github/skips/guard.py text online/sb/panel/tests/run.sh build/skips/panel.out
+          python .github/skips/guard.py text online/sb/aether/tests/run.sh build/skips/aether.out
+      - name: the skipped tests are the pinned ones (.github/skips/online.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check online
 
   # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
   menu:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',menu,')) }}
     runs-on: ubuntu-24.04
     container: debian:bookworm-slim
     timeout-minutes: 30
@@ -112,10 +135,15 @@ jobs:
       # test_ponbake first and alone: it makes every generated source once; then the other binaries in parallel
       - run: |
           make -C menu/host-tests clean ../../build/host-tests/test_ponbake
-          make -C menu/host-tests -j"$(nproc)" --output-sync=target run
+          mkdir -p build/skips
+          make -C menu/host-tests -j"$(nproc)" --output-sync=target run 2>&1 | tee build/skips/menu.out
+          python3 .github/skips/guard.py text menu/host-tests build/skips/menu.out
+      - name: the skipped tests are the pinned ones (.github/skips/menu.txt)
+        if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py check menu
 
   tools:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',tools,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -124,12 +152,56 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
       - run: python -m pip install -e "tools[test]"
+      # the two downloads below, kept between runs of a branch: fewer requests, fewer refusals. Every file is still
+      # checked against its pinned SHA-256 after a restore (sha256sum; archeats fetch skips only a file that matches)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/fonts
+            build/thirdparty/libretro-saturn-cht
+          key: tools-downloads-295d98a-76fca9f-${{ hashFiles('tools/data/cheats/ar_sources.json') }}
+      # test_jpfont and test_uifont need the fonts the committed atlas was made from: Google Fonts' files at fixed commits
+      - name: Noto Sans JP and Montserrat (pinned commits and SHA-256)
+        run: |
+          mkdir -p build/fonts
+          # with spaced retries: the host now and then answers 429 or 503 (github.com/<repo>/raw/ only redirects to it)
+          get() { test -s "build/fonts/$1" || curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors -o "build/fonts/$1" "https://raw.githubusercontent.com/google/fonts/$2"; }
+          get 'NotoSansJP[wght].ttf' '295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
+          get 'Montserrat[wght].ttf' '76fca9fd0bb4ea46583f92e978660f3984ab9442/ofl/montserrat/Montserrat%5Bwght%5D.ttf'
+          sha256sum -c - <<'EOF'
+          c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f  build/fonts/NotoSansJP[wght].ttf
+          0f7b311b2f3279e4eef9b2f968bcdbab6e28f4daeb1f049f4f278a902bcd82f7  build/fonts/Montserrat[wght].ttf
+          EOF
+      # test_archeats' check of the shipped cheat file: libretro's lists, each pinned by commit and SHA-256 in ar_sources.json
+      - name: libretro's cheat lists (pinned)
+        working-directory: tools
+        # 192 files from raw.githubusercontent.com, which now and then answers 503 or 429: the fetch keeps the files
+        # it has, so it is simply run again
+        run: |
+          for try in 1 2 3 4 5 6; do
+            python -m omsat.archeats fetch && exit 0
+            sleep 20
+          done
+          exit 1
+      # test_bramback compares its backup file with the one the menu's own writer makes: the host test that writes it
+      - name: the menu's save-backup file (menu/host-tests/test_pgsbak writes build/host-tests/c_gen.bkp)
+        run: |
+          make -C menu/host-tests ../../build/host-tests/test_pgsbak
+          cd menu/host-tests && ../../build/host-tests/test_pgsbak > /dev/null
+          test -s ../../build/host-tests/c_gen.bkp
       - working-directory: tools
         # out of scope here: that test joins a path onto a W: root, which pwsh has only on Windows with a W: drive
-        run: python -m pytest -rs --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
+        run: >
+          python -m pytest -rs --junitxml=../build/skips/tools.xml
+          --deselect tests/test_package_ps1.py::test_an_absolute_OutDir_is_used_as_it_is
+      - if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py junit build/skips/tools.xml
+      - name: the skipped tests are the pinned ones (.github/skips/tools.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check tools
 
   manager:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',manager,')) }}
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -139,17 +211,32 @@ jobs:
         with: { dotnet-version: "10.0.x" }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
-      - run: python -m pip install -e tools
+      - run: python -m pip install -e "tools[test]"
+      # the one test of tools/tests that only Windows can run (a read-only file in the way of an install): the tools
+      # job is Linux and skips it
+      - working-directory: tools
+        run: python -m pytest -rs tests/test_install.py::test_read_only_old_file_is_replaced_and_its_held_copy_removed
+      # and the service's one: a child process ends with its runner through a Windows job object
+      - working-directory: online/service
+        env:
+          SKIPS_LABEL: online/service
+        run: python "$GITHUB_WORKSPACE/.github/skips/unittest_skips.py" -v test_service.WindowsJob
       # out of scope here: that test denies itself a folder's listing, and for the runner's administrator account a
       # .NET 10 process lists the folder all the same (measured), so its "unreadable folder" never exists
       - run: >
           dotnet test manager/VibeMenuCardManager.slnx --logger "console;verbosity=normal"
+          --logger trx --results-directory build/skips/trx
           --filter "FullyQualifiedName!~An_unreadable_source_folder_stops_the_import"
+      - if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py trx build/skips/trx
+      - name: the skipped tests are the pinned ones (.github/skips/manager.txt)
+        if: ${{ !cancelled() }}
+        run: python .github/skips/guard.py check manager
 
   # The Card Manager's updater for Linux and a Mac is a /bin/sh script: its tests with a real sh (the Windows job
   # skips them: Git's sh there is a stand-in).
   manager-linux:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',manager-linux,')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -159,7 +246,13 @@ jobs:
         with: { dotnet-version: "10.0.x" }
       - run: >
           dotnet test manager/VibeMenuCardManager.Tests/VibeMenuCardManager.Tests.csproj --logger "console;verbosity=normal"
+          --logger trx --results-directory build/skips/trx
           --filter "FullyQualifiedName~Tests.Update|FullyQualifiedName~UpdateCheckTests|FullyQualifiedName~OlderVersion"
+      - if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py trx build/skips/trx
+      - name: the skipped tests are the pinned ones (.github/skips/manager-linux.txt)
+        if: ${{ !cancelled() }}
+        run: python3 .github/skips/guard.py check manager-linux
 
   # "Set up Aether Online > This computer" on a Mac and on Linux, for real, with no modem: the pinned Python fetched and
   # checked, the one folder laid out (in a temporary folder with a space in its path), the log-in item written and

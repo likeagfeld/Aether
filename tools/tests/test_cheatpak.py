@@ -107,12 +107,12 @@ def test_merge_matches_a_renamed_cheat_by_its_codes():
 
 def test_merge_of_the_01_pak_keeps_its_on_cheats():
     """the 0.1 file, every Kai cheat switched on, merged into the shipped one: each cheat whose name (any case) or code
-    lines survive is still on"""
-    import subprocess
+    lines survive is still on. The 0.1 file is a fixture: the commit this test used to read is not in the published
+    history. Its hash is git's own for the file at the v0.1 tag (git rev-parse v0.1:tools/data/cheats/CHEATS.PAK)."""
+    import hashlib
     root = Path(__file__).resolve().parents[2]
-    old = subprocess.run(["git", "show", "b17c037:tools/data/cheats/CHEATS.PAK"], cwd=root, capture_output=True).stdout
-    if not old:
-        pytest.skip("no git history here")
+    old = (FIX / "cheats_0.1.pak").read_bytes()
+    assert hashlib.sha1(b"blob %d\0" % len(old) + old).hexdigest() == "42883f12bcf286f317e50cfbda6ec898c9026af0"
     recs = cp.read_pak(old)
     for r in recs.values():
         for c in r.cheats:
