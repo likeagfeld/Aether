@@ -244,6 +244,20 @@ jobs:
           done
           test -z "$bad" || { echo "not clean:$bad"; exit 1; }
 
+  # The menu's own mutation list (menu/host-tests/prove_fail_menu.py): "only" empty or containing "menu".
+  mutation-menu:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && (inputs.only == '' || contains(inputs.only, 'menu')) }}
+    runs-on: ubuntu-24.04
+    container: debian:bookworm-slim
+    timeout-minutes: 120
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev make python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          make -C menu/host-tests clean ../../build/host-tests/test_ponbake
+          python3 -u menu/host-tests/prove_fail_menu.py
+
   mutation-helper:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mutation && (inputs.only == '' || contains(inputs.only, 'helper')) }}
     strategy:

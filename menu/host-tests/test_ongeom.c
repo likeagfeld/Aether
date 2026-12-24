@@ -335,10 +335,11 @@ int main(void)
             room_state(2, 1, 1); u.sel = 0; snprintf(n, sizeof n, "room_small_%s_%d", k_art[a], lg); check(n);
             room_state(10, 3, 3); u.sel = 11; snprintf(n, sizeof n, "room_full_%s_%d", k_art[a], lg); check(n);
             /* every dialog over the room and over the Lobby (the countdown, the invites among them) */
-            for (dl = 1; dl <= OM_DL_HOST_LEAVE; dl++) {
+            for (dl = 1; dl <= OM_DL_LAST; dl++) {
                 room_state(10, 3, 3); u.sel = 11;
                 strcpy(u.inv, s_long ? "WWWWWWWWWWWW" : "RUDGER"); strcpy(u.edit, u.me); u.count = 10; u.n_acts = 2; u.acts[1] = 3;
                 lobby_rows(3, 2);
+                strcpy(u.rm, s_long ? "WWWWWWWWWWWW" : "BEN"); l.pick = title();   /* OM_DL_REMOVE's */
                 u.dl = (uint8_t)dl; u.dl_title = s_long ? "WWWWWWWWWWWW ended the game - back to the" : "Title";
                 u.dl_line = s_long ? "The start was cancelled: not everyone lo" : "A line";
                 snprintf(n, sizeof n, "room_dialog%02d_%s_%d", dl, k_art[a], lg); check(n);
@@ -391,6 +392,57 @@ int main(void)
                om_uf_width(&om_face_title, OM_ONUI_OLD_HELPER), OM_ONUI_OLD_HELPER_2, om_uf_width(&om_face_small, OM_ONUI_OLD_HELPER_2));
         CHECK(om_uf_width(&om_face_title, OM_ONUI_OLD_HELPER) <= 200);
         CHECK(om_uf_width(&om_face_small, OM_ONUI_OLD_HELPER_2) <= 200);
+    }
+    {   /* the host's question for a game one player lacks (the user, 2026-12-23): "NAME doesn't have <title>" over
+         * "Remove NAME and play it?", Remove and Cancel. The name is whole in both, however long the title: it comes
+         * first, the title is what the box cuts. The lines are measured in the faces that draw them (200 px) */
+        static char lead[64], line[64];
+        s_long = 0; s_art = ART_TALL;
+        room_state(2, 0, 0); lobby_rows(0, 0);
+        u.is_host = 1; u.dl = OM_DL_REMOVE; u.dl_sel = 1; u.dl_title = u.dl_line = ""; strcpy(u.rm, "BEN");
+        l.pick = "Bomberman";
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\nBEN doesn't have Bomberman\n") != NULL);
+        CHECK(strstr(s_said, "\nRemove BEN and play it?\n") != NULL);
+        CHECK(strstr(s_said, "\nRemove\n") != NULL); CHECK(strstr(s_said, "\nCancel\n") != NULL);
+        l.pick = 0;                                                    /* its title not read (yet) */
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\nBEN doesn't have this game\n") != NULL);
+        l.pick = "";
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\nBEN doesn't have this game\n") != NULL);
+        strcpy(u.rm, k_long[0]);                                       /* 12 of the widest letter, a title past any line */
+        l.pick = "Winter Heat 4P (USA) Extreme Edition Long Title And Then Some More Of It";
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        snprintf(lead, sizeof lead, "%s%s", k_long[0], OM_ONUI_LACKS);
+        snprintf(line, sizeof line, "%s%s%s", OM_ONUI_REMOVE_1, k_long[0], OM_ONUI_REMOVE_2);
+        printf("DBG \"%s\": %d px of 200 (small); \"%s\": %d px of 200 (small)\n", lead, om_uf_width(&om_face_small, lead),
+               line, om_uf_width(&om_face_small, line));
+        CHECK(om_uf_width(&om_face_small, lead) <= 200);               /* the name and its words: on the first line */
+        CHECK(om_uf_width(&om_face_small, line) <= 200);               /* the question: whole */
+        CHECK(strstr(s_said, "\nWWWWWWWWWWWW doesn't have") != NULL);
+        CHECK(strstr(s_said, "\nRemove WWWWWWWWWWWW and play it?\n") != NULL);
+        CHECK(strstr(s_said, "And Then Some More Of It") == NULL);    /* the title is what is cut */
+        u.dl = OM_DL_NONE;
+    }
+    {   /* the join question's Play line (Rudger, 2026-12-23: the helper's ROOMS tells its own 12 places, not the
+         * game's seats): a count only when the seats are known (onnet.c lobby_of, the helper's bit); else none */
+        s_long = 0; s_art = ART_TALL;
+        base_state(OM_SC_LOBBY); lobby_rows(2, 0);
+        u.sel = 1; u.dl = OM_DL_JOINQ;
+        l.r[0].seats = 4; l.r[0].taken = 3; l.r[0].flags = 0;
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\nTakes an open seat \xC2\xB7 1 free\n") != NULL);
+        l.r[0].seats = 0; l.r[0].taken = 0;                            /* not known: no number, no promise */
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\n" OM_ONUI_PLAY_ANY "\n") != NULL);     /* RED before: "Joins the wait line..." */
+        CHECK(strstr(s_said, " free\n") == NULL);
+        printf("DBG \"%s\": %d px of 168 (small)\n", OM_ONUI_PLAY_ANY, om_uf_width(&om_face_small, OM_ONUI_PLAY_ANY));
+        CHECK(om_uf_width(&om_face_small, OM_ONUI_PLAY_ANY) <= 168);
+        l.r[0].seats = 4; l.r[0].taken = 4;                            /* known and full: the wait line, as before */
+        s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
+        CHECK(strstr(s_said, "\nJoins the wait line for the next game\n") != NULL);
+        u.dl = OM_DL_NONE;
     }
     {   /* a very long title and the longest name: what each line shows of them */
         static char big[200], want[200];

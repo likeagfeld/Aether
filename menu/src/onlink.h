@@ -14,6 +14,8 @@ enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM
        OM_LA_CANCEL, OM_LA_PRIVATE, OM_LA_GAMES, OM_LA_SETGAME, OM_LA_ASKJOIN, OM_LA_DELAY };
 /* PRIVATE: a 1 by invite only, 0 open (ROOM_DO 7) */
 /* MOVE: the host seats member b (the room's m[] index) at seat a (OM_LA_SEAT_NONE: watching); KICK: removes member b */
+/* SETGAME: a 0, b Change game's row (0: the room's own); a 1 (the host's yes to "Remove NAME and play it?"), b the
+ * game's id: onui's rm is taken out of the room first */
 #define OM_LA_SEAT_NONE 0xFFu
 typedef struct { uint8_t kind, a; uint32_t b; } om_lact;
 #endif

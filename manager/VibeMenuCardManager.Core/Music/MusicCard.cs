@@ -6,7 +6,7 @@
 //     the copy is staged as BGM.MUS.omsat-new (written through, its SHA-256 worked out as it goes; Cancel is honoured
 //     here and removes it), then the old file steps aside as BGM.MUS.omsat-old and the new one takes its name, and a
 //     failed rename puts the old file back. The card is re-resolved before the copy and before every rename.
-// A card without the file is a working card: the menu says "MUSIC: BGM.MUS NOT FOUND" once on its status line and
+// A card without the file is a working card: the menu says "Music not installed" once on its status line and
 // stays quiet (menu/app/audio.c mus_open, menu/src/sndfmt.c om_mus_retry).
 using System.Security.Cryptography;
 using VibeMenuCardManager.Core.Card;
