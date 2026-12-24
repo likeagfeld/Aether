@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using VibeMenuCardManager.Core.Backup;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Online;
+using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.UI;
 
@@ -57,18 +58,31 @@ public sealed partial class MainWindow
         LobbyBox.IsVisible = n > 0;
     }
 
+    /// <summary>What waits to be finished and which discs can take the update, as the card is now: after a stop the
+    /// disc that was being written may have been put back to the old one (it is then offered its update again).</summary>
+    void SyncLobby(string root)
+    {
+        if (Load is { Problem: null } load && load.Root == root) load.PendingRoomUpdate = RoomUpdates.Pending(root);
+        RefreshLobbyUpdates();
+        ShowLobbyBox();
+    }
+
     /// <summary>The card stopped responding in a lobby update: the line, and two ways on. "Try again" saves again;
     /// "Skip lobby updates" leaves every lobby as it is until the Card Manager is closed (a save that was stopped is then
-    /// made without them); closing the question changes nothing. saveStopped: the save itself was stopped (an earlier
-    /// update could not be finished), so the player's changes are still unsaved.</summary>
-    async Task LobbyStopped(string line, bool saveStopped)
+    /// made without them), and first puts back the disc of an update that did not finish, if the card takes the writes
+    /// by now; closing the question changes nothing. saveStopped: the save itself was stopped (an earlier update could
+    /// not be finished), so the player's changes are still unsaved. root, identity: the card the save was for.</summary>
+    async Task LobbyStopped(string line, bool saveStopped, string root, string identity)
     {
+        SyncLobby(root);
         bool? again = await (LobbyStoppedPrompt ?? AskLobbyStopped)(this, line);
         if (again == null) return;
         if (again == true) { await SaveChanges(); return; }
         LobbySkipped = true;
-        RefreshLobbyUpdates();
-        ShowLobbyBox();
+        Busy(true);
+        try { await Task.Run(() => RoomUpdates.PutBackPending(new CardFs(root, identity), why => global::VibeMenuCardManager.Core.About.AppLog.Write("lobby update: " + why))); }
+        finally { Busy(false); }
+        SyncLobby(root);
         if (saveStopped && Load is { Problem: null } load && CardEditSession.HasChanges(load)) await SaveChanges();
         else Status.Text = RoomUpdateText.Skipped;
     }

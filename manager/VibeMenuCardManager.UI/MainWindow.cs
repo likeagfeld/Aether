@@ -4344,7 +4344,7 @@ public sealed partial class MainWindow : Window
             _cts.Dispose();
             _cts = null;
         }
-        if (lobbyStop != null) await LobbyStopped(lobbyStop, saveStopped);
+        if (lobbyStop != null) await LobbyStopped(lobbyStop, saveStopped, root, identity);
     }
 
     // No "Build card" dialog and no release-folder/art-source picker any more ("No Build card setup"):
