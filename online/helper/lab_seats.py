@@ -612,14 +612,14 @@ class HostModel:
     def _up_rate(self, rate):
         return self.sb.Lockstep._up_rate(self, rate)
 
-    def _stall_share(self, s, frame):
-        return self.sb.Lockstep._stall_share(self, s, frame)
+    def _stall_share(self, s, frame, *win):
+        return self.sb.Lockstep._stall_share(self, s, frame, *win)
 
-    def _last_share(self, s, frame):
-        return self.sb.Lockstep._last_share(self, s, frame)
+    def _last_share(self, s, frame, *win):
+        return self.sb.Lockstep._last_share(self, s, frame, *win)
 
-    def _share(self, hist, s, frame, n):
-        return self.sb.Lockstep._share(self, hist, s, frame, n)
+    def _share(self, hist, s, frame, n, *win):
+        return self.sb.Lockstep._share(self, hist, s, frame, n, *win)
 
     def _stalls_of(self, s):
         return self.stalls.get(s)

@@ -4131,7 +4131,9 @@ class LsRelay:
         return self._lacking(self.pnext)
 
     def _lacking(self, f):
-        row = self.pads.get(f, [None] * self.nsrc)
+        row = self.pads.get(f)
+        if row is None:                 # none of them is in
+            return self._played()
         gone = [s for s in self._played() if row[s] is None]
         if not gone and self._syncing(row):
             gone = [s for s in self._watching() if row[s] is None]
@@ -7236,21 +7238,21 @@ class Lockstep:
         st = self.stats.get(s)
         return None if st is None else st["stalls"]
 
-    def _stall_share(self, s, frame):
-        """Share of the last LS_LOWER_S of frames on which this console's hook stalled, or None (not yet known)."""
-        return self._share(self.stall_hist, s, frame, self._stalls_of(s))
+    def _stall_share(self, s, frame, win=None):
+        """Share of the last LS_LOWER_S of frames (win) on which this console's hook stalled, or None (not yet known)."""
+        return self._share(self.stall_hist, s, frame, self._stalls_of(s), win)
 
-    def _last_share(self, s, frame):
+    def _last_share(self, s, frame, win=None):
         """Share of the last LS_LOWER_S of frames the host waited on this console's pad (the last one in), or None."""
         last = self.relay.last
-        return self._share(self.last_hist, s, frame, last[s] if s < len(last) else None)
+        return self._share(self.last_hist, s, frame, last[s] if s < len(last) else None, win)
 
-    def _share(self, hist, s, frame, n):
-        """Share of the last LS_LOWER_S of frames a count (16-bit) rose on, from its history in hist, or None."""
+    def _share(self, hist, s, frame, n, win=None):
+        """Share of the last LS_LOWER_S of frames (win) a count (16-bit) rose on, from its history in hist, or None."""
         if n is None:
             return None
         h = hist.setdefault(s, collections.deque())
-        win = ls_runs(LS_LOWER_S, self._step_rate())
+        win = win or ls_runs(LS_LOWER_S, self._step_rate())
         if not h or h[-1][0] != frame:
             h.append((frame, n))
         while len(h) > 1 and h[1][0] <= frame - win:
@@ -7361,8 +7363,8 @@ class Lockstep:
         # stalls, so its loop's tail does not flip it to setting the pace (+ the margin) and back
         rate = self._step_rate()
         lower_runs = ls_runs(LS_LOWER_S, rate)
-        share = {s: self._stall_share(s, r.next) for s in consoles}
-        last = {s: self._last_share(s, r.next) for s in consoles}
+        share = {s: self._stall_share(s, r.next, lower_runs) for s in consoles}
+        last = {s: self._last_share(s, r.next, lower_runs) for s in consoles}
         pace = [s for s in consoles if share[s] is not None and share[s] <= LS_PACE_STALLS]
         was = [s for s in consoles if self.paced is not None and s not in self.paced]
         fast = [s for s in consoles if pace and share[s] is not None and share[s] > LS_PACE_STALLS and
@@ -7382,9 +7384,10 @@ class Lockstep:
         # the wait that measured it (a slow spell's ask lapses, and LEAD brings the delay down)
         quick = [s for s in fresh if s not in judged]
         fresh = [s for s in fresh if s in judged]
+        floor_runs = ls_runs(LS_FLOOR_S, rate)
         for s in consoles:              # each console's highest ask over the last window: the floor does not
             h = self.need_hist.setdefault(s, collections.deque())     # follow a round trip that wobbles by one
-            if links[s]["need"] and r.next - links[s]["wait_run"] < ls_runs(LS_FLOOR_S, rate) and \
+            if links[s]["need"] and r.next - links[s]["wait_run"] < floor_runs and \
                     links[s]["wait_run"] >= void:
                 a, b = self._need(links[s], True, rate), self._need(links[s], False, rate)
                 while h and h[-1][1] <= a and h[-1][2] <= b:    # only what may still be the highest once this one goes
@@ -7399,9 +7402,11 @@ class Lockstep:
         asking = fresh
         # a wait in a second that read faster than the rate held: a faster screen has likely begun, and waits for no
         # second second
-        up = self._up_rate(rate)
-        want = min(max([self._need(links[s], True, up) for s in asking] +
-                       [self._need(links[s], False, up) for s in quick if asking is fresh] or [0]), cap)
+        want = 0
+        if asking or quick:
+            up = self._up_rate(rate)
+            want = min(max([self._need(links[s], True, up) for s in asking] + [self._need(links[s], False, up) for s in quick]),
+                       cap)
         asks = lambda: ", ".join("%s %d" % (self._src_name(s), self._need(links[s])) for s in consoles)
         if self.lowered and r.next - self.lowered[0] >= lower_runs and not any(
                 links[s]["waits"] is not None and links[s]["wait_run"] >= self.lowered[0] for s in fresh):

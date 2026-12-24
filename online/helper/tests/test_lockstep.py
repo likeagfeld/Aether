@@ -1330,7 +1330,7 @@ class AdaptDelay(unittest.TestCase):
         for bare in (False, True):
             ls, clock = self.ls(12)
             r, every, most, floors = ls.relay, [], 0, set()
-            ls._stall_share = lambda s, f: 0.05 if s and bare else 0.0
+            ls._stall_share = lambda s, f, win: 0.05 if s and bare else 0.0
             ls.paced = [0] if bare else [0, 1]
             for k in range(3000):
                 r.next = r.pnext = 2000 + k // 2
