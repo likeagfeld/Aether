@@ -203,10 +203,12 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   the slave's list is empty (0x060046F0). In the second pass both SH-2s or hits into 0x260E00A0 (read 0x06026E44, written
   0x06026E4E) with no lock; after the wait at 0x06026BDE the master sets every bit again (0x06004718).
 - Open: player 2's step runs beside player 1's and the two are waited for only at the end (0x060081F2). Each reads the other as he
-  is at that moment: frame number +0x12E at 0x06008D20 (how fast the guard plays), 0x0600933A, 0x0600A682, 0x0600AF6E,
-  0x0600E2EC; flags +0x124 at 0x06008D0A, 0x0600A624, 0x0600A8E6, 0x0600AF22, 0x0600DCD4; position at 0x0600A78E and
-  0x0600A7B2 (throws). The other writes his frame number some 60 instructions into his step (0x060082F6), and the slave starts
-  up to about 300 cycles after the master, so player 1's read may fall on either side (inferred; no split was seen).
+  is at that moment. His frame number +0x12E: at 0x06008D20 in state 2 (+0x11C; crouching down, by its moves), where it sets how
+  fast the crouch plays while the other attacks (+0x124 bit 0x100); at 0x0600933A in state 11 (guard), where it decides
+  whether a guard move still fits; 0x0600A682 (throws), 0x0600AF6E. 0x0600E2EC, in the guard states 10 and 14, reads its high
+  byte only: 0 under frame 256. His flags +0x124 at 0x06008D0A, 0x0600A624, 0x0600A8E6, 0x0600AF22, 0x0600DCD4; position at 0x0600A78E
+  and 0x0600A7B2 (throws). The other writes his frame number some 60 instructions into his step (0x060082F6), and the slave
+  starts up to about 300 cycles after the master, so player 1's read may fall on either side (inferred; no split was seen).
 - Nothing waits for the end of a CD track: its status (0x06031BDC) is asked only in the options (0x0603855A), for the blinking of
   the music's name. The movie (state 26) runs inside one step, so a session sends nothing while it plays.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a
