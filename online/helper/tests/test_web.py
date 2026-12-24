@@ -787,16 +787,16 @@ class OutOfDate(Page):
         self.make = made
         with self.assertLogs(sb.log, "WARNING") as logs:
             (a, b, c), (wa, wb, wc) = ls, ws = self.pages("A", "B", "C")
-        self.assertEqual(tells, {"A": ["C's helper is out of date"], "B": ["C's helper is out of date"],
-                                 "C": ["Your helper is out of date"]})
-        self.assertIn(b"C's helper is out of date", tails["A"])
-        self.assertIn(b"Your helper is out of date", tails["C"])
+        self.assertEqual(tells, {"A": ["C's DreamPi or PC is out of date"], "B": ["C's DreamPi or PC is out of date"],
+                                 "C": ["Your DreamPi or PC is out of date"]})
+        self.assertIn(b"C's DreamPi or PC is out of date", tails["A"])
+        self.assertIn(b"Your DreamPi or PC is out of date", tails["C"])
         said = [m for m in logs.output if "out of date" in m]
         self.assertEqual(len(said), 3, said)                                    # once per peer, on each helper
         self.assertEqual([self.get(w)["out_of_date"] for w in ws],
-                         [["C's helper is out of date"], ["C's helper is out of date"], ["Your helper is out of date"]])
+                         [["C's DreamPi or PC is out of date"], ["C's DreamPi or PC is out of date"], ["Your DreamPi or PC is out of date"]])
         if NODE:
-            self.assertIn('<div class="news prompt">C&#39;s helper is out of date</div>',
+            self.assertIn('<div class="news prompt">C&#39;s DreamPi or PC is out of date</div>',
                           render_room(self.get(wa), "outOfDate(S)"))
         self.assertEqual(self.do(wa, op="create")[0], 200)                      # and that is all: it plays as any other
         self.assertEqual(self.do(wa, op="game", game="%08x" % BM)[0], 200)
@@ -807,7 +807,20 @@ class OutOfDate(Page):
         self.until(lambda: c.rooms.room().dmode == sb.DM_EDGE, 5, "Per player with the older helper in the room")
         self.advance(sb.NEWS_S + 30)
         self.assertEqual(sorted(t for v in tells.values() for t in v if "out of date" in t),
-                         ["C's helper is out of date"] * 2 + ["Your helper is out of date"])    # never said again
+                         ["C's DreamPi or PC is out of date"] * 2 + ["Your DreamPi or PC is out of date"])    # never said again
+
+    def test_the_longest_name_is_whole_on_the_saturn(self):
+        make = self.make
+
+        def made(n, *a, **k):
+            l = make(n, *a, **k)
+            l.version = sb.VERSION - (n != "A")
+            return l
+        self.make = made
+        (a, _), (wa, _) = self.pages("A", "ABCDEFGHIJKL")
+        said = "ABCDEFGHIJKL's DreamPi or PC is out of date"
+        self.assertEqual((a.rooms.news[1], self.get(wa)["out_of_date"]), (said, [said]))
+        self.assertIn(b"Update ABCDEFGHIJKL's DreamPi or PC", a.rooms.room_tail())
 
     def test_helpers_of_one_version_say_nothing(self):
         (a, b), (wa, wb) = self.pages("A", "B")

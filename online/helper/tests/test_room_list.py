@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import zlib
 
 import test_lobby
 
@@ -17,7 +18,9 @@ _spec = importlib.util.spec_from_file_location("mkrooms", os.environ.get("MKROOM
                                                os.path.join(REPO, "tools", "mkrooms.py"))
 mk = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mk)
-OLD, NEW, NEXT = "11111111", "22222222", "33333333"
+OLD_FILE, NEW_FILE = b"room program 1.1", b"room program 1.2"
+OLD, NEW = ("%08X" % (zlib.crc32(b) & 0xFFFFFFFF) for b in (OLD_FILE, NEW_FILE))
+NEXT = "33333333"
 
 
 class Committed(unittest.TestCase):
@@ -37,8 +40,8 @@ class Tool(unittest.TestCase):
              "rooms": [self.row(OLD, "fine", 1), self.row(NEW, "newest", 2)]},
             {"disc": "SBTWO", "match_id": "AAAA0002", "rooms": [self.row(NEW, "newest", 3)]},
             {"disc": "SBOLD", "match_id": "AAAA0003"}]}
-        for pid, v in ((OLD, "1.1"), (NEW, "1.2")):
-            self.program(pid, v)
+        for pid, v, data in ((OLD, "1.1", OLD_FILE), (NEW, "1.2", NEW_FILE)):
+            self.program(pid, v, data)
         self.helper = os.path.join(self.dir, "sbhelper.py")
         with open(self.helper, "w") as f:
             f.write("A = 1\nROOM_PROGRAMS = {}\nB = 2\n")
@@ -47,8 +50,7 @@ class Tool(unittest.TestCase):
     def row(pid, state, n, game="v0.9"):
         return {"id": pid, "game": game, "data": "D000000%d" % n, "build": "B000000%d" % n, "state": state}
 
-    def program(self, pid, version):
-        data = pid.encode() * 3
+    def program(self, pid, version, data):
         with open(os.path.join(self.dir, pid + ".bin"), "wb") as f:
             f.write(data)
         self.feed["room_programs"].append({"id": pid, "version": version, "file": pid + ".bin",
@@ -70,9 +72,9 @@ class Tool(unittest.TestCase):
             mk.write(self.feed, self.helper, self.dir)
             self.assertEqual(mk.problems(self.feed, self.helper, self.dir), [])
             self.assertEqual(self.table(), {
-                0xAAAA0001: ((0xD0000001, 0xB0000001, 0x11111111, "fine", "v0.9", "1.1"),
-                             (0xD0000002, 0xB0000002, 0x22222222, "newest", "v0.9", "1.2")),
-                0xAAAA0002: ((0xD0000003, 0xB0000003, 0x22222222, "newest", "v0.9", "1.2"),)})
+                0xAAAA0001: ((0xD0000001, 0xB0000001, int(OLD, 16), "fine", "v0.9", "1.1"),
+                             (0xD0000002, 0xB0000002, int(NEW, 16), "newest", "v0.9", "1.2")),
+                0xAAAA0002: ((0xD0000003, 0xB0000003, int(NEW, 16), "newest", "v0.9", "1.2"),)})
         for e in self.feed["games"]:
             e.pop("rooms", None)
         self.assertIn("run mkrooms.py write", mk.problems(self.feed, self.helper, self.dir)[0])
@@ -132,6 +134,17 @@ class Tool(unittest.TestCase):
             self.feed.update(was)
             rows = self.feed["games"][0]["rooms"]
         self.assertEqual(self.table(), {})
+
+    def test_a_program_whose_crc_is_not_its_id_is_named(self):
+        self.program(NEXT, "1.3", b"room program 1.3")          # its sha256 is right
+        self.assertEqual(self.bad(), "room program %s: %s.bin has the id %08X" % (
+            NEXT, NEXT, zlib.crc32(b"room program 1.3") & 0xFFFFFFFF))
+        with self.assertRaises(mk.ListError):
+            mk.write(self.feed, self.helper, self.dir)
+
+    def test_the_id_is_of_the_file_zero_filled_to_four_bytes_as_on_a_disc(self):
+        self.program("%08X" % (zlib.crc32(b"room program 1.10\0\0\0") & 0xFFFFFFFF), "1.10", b"room program 1.10")
+        self.assertEqual(self.bad(), "")
 
 
 if __name__ == "__main__":

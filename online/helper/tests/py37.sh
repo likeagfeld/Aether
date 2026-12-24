@@ -1,10 +1,16 @@
 #!/bin/sh
 # The helper's suites under Python 3.7 (a DreamPi's python3) in a python:3.7-slim container.
-# usage: helper/tests/py37.sh [unittest module ...]   (default: test_sbhelper test_games test_links test_lobby test_e2e test_lockstep test_rooms test_web test_room_rules test_status test_switch test_leave test_notes test_agent_notes test_aether_compat test_disc_ids test_roster test_lite test_linktest test_aether_feed test_room_trust test_hostile_peer test_edge_trust test_edge test_edge_end test_edge_diag test_delay_live test_peer_bounds)
+# usage: helper/tests/py37.sh [unittest module ...]   (default: test_sbhelper test_games test_links test_lobby test_e2e test_lockstep test_rooms test_web test_room_rules test_status test_switch test_leave test_notes test_agent_notes test_aether_compat test_disc_ids test_roster test_lite test_linktest test_aether_feed test_room_trust test_hostile_peer test_edge_trust test_edge test_edge_end test_edge_diag test_delay_live test_peer_bounds test_room_versions test_room_list test_lobby_people)
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-MODS=${*:-test_sbhelper test_games test_links test_lobby test_e2e test_lockstep test_rooms test_web test_room_rules test_status test_switch test_leave test_notes test_agent_notes test_aether_compat test_disc_ids test_roster test_lite test_linktest test_aether_feed test_room_trust test_hostile_peer test_edge_trust test_edge test_edge_end test_edge_diag test_delay_live test_peer_bounds}
+MODS=${*:-test_sbhelper test_games test_links test_lobby test_e2e test_lockstep test_rooms test_web test_room_rules test_status test_switch test_leave test_notes test_agent_notes test_aether_compat test_disc_ids test_roster test_lite test_linktest test_aether_feed test_room_trust test_hostile_peer test_edge_trust test_edge test_edge_end test_edge_diag test_delay_live test_peer_bounds test_room_versions test_room_list test_lobby_people}
 # the repo root is mounted: test_aether_feed imports mkaether.py, mkdisc.py and mkcue.py from it
-exec docker run --rm -v "$REPO:/src:ro" python:3.7-slim sh -c \
+# the container has no git: test_room_versions' AO helper comes from here, or its OldHelper tests are skipped
+AO=$(sed -n 's/^AO = "\(.*\)"$/\1/p' "$REPO/helper/tests/test_room_versions.py")
+OLD=$(mktemp -d)
+trap 'rm -rf "$OLD"' EXIT
+git -C "$REPO" show "$AO:online/helper/sbhelper.py" > "$OLD/ao.py" 2>/dev/null || rm -f "$OLD/ao.py"
+docker run --rm -v "$REPO:/src:ro" -v "$OLD:/old:ro" python:3.7-slim sh -c \
     "python -V && mkdir -p /tmp/r && cp -r /src/. /tmp/r/ && cd /tmp/r/helper/tests && \
+     if [ -f /old/ao.py ]; then export SB_AO_HELPER=/old/ao.py; fi && \
      SB_REPO=/tmp/r PYTHONDONTWRITEBYTECODE=1 python -m unittest $MODS"
