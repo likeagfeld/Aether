@@ -207,17 +207,26 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 |---|---|---|---|
 | Saturn Bomberman | 2 to 10 (1 on each Saturn) | ✓ | ✓ |
 | Winter Heat | 2 to 4 | ✓ | ✓ |
-| Die Hard Arcade | 2 | ✓ | untested |
+| Die Hard Arcade | 2 | ✓ | ✓ |
 | Guardian Heroes | 2 to 6 (1 on each Saturn) | ✓ | ✓ |
 | Keriotosse | 2 to 4 | ✓ | ✓ |
 | Fire Pro Wrestling S | 2 to 6 (1 on each Saturn) |  | ✓ |
 | WarCraft II | 2 | ✓ | untested |
-| Three Dirty Dwarves | 2 to 3 | ✓ | untested |
+| Three Dirty Dwarves | 2 to 3 | ✓ | ✓ |
 | Radiant Silvergun | 2 |  | ✓ |
 | Death Tank Zwei | 2 to 7 (1 on each Saturn) | ✓ | ✓ |
 | Fighters Megamix | 2 | ✓ | ✓ |
-| Blast Chamber | 2 to 4 | ✓ | untested |
-| Burning Rangers | 2 | ✓ | untested |
+| Blast Chamber | 2 to 4 | ✓ | ✓ |
+| Burning Rangers | 2 | ✓ | ✓ |
+| Cho Aniki | 2 | ✓ | ✓ |
+| The Legend of Oasis | 2 | ✓ | ✓ |
+| Battle Garegga | 2 |  | untested |
+| Cotton Boomerang | 2 | ✓ | untested |
+| DoDonPachi | 2 | ✓ | untested |
+| Fighting Vipers | 2 | ✓ | untested |
+| Guardian Force | 2 | ✓ | untested |
+| Street Fighter Alpha | 2 | ✓ | untested |
+| Virtua Fighter 2 | 2 |  | untested |
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Untested** games haven't been played through on two real Saturns yet. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 

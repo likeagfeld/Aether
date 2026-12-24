@@ -58,7 +58,9 @@ class Committed(unittest.TestCase):
         self.assertEqual({e["disc"]: e["played"] for e in feed if "played" in e}, mk.PLAYED)
         self.assertEqual(mk.PLAYED, {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12",
                                      "SBGH": "2026-12-12", "SBTANK": "2026-12-12", "SBFPS": "2026-12-14",
-                                     "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"})
+                                     "SBRSG": "2026-12-14", "SBKER4": "2026-12-14", "SBBR": "2026-12-18",
+                                     "SBBLAST": "2026-12-24", "SBCHO": "2026-12-24", "SBDHL": "2026-12-24",
+                                     "SBOASIS": "2026-12-24", "SBTDD3": "2026-12-24"})     # WarCraft II: not played
 
     def test_no_patch_carries_the_old_boot_files(self):
         # the gate: every patch decoded (TargetCopy followed) against the committed fingerprints; since the remake onto

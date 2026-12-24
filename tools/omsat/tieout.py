@@ -18,7 +18,8 @@ from . import aetherfeed
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPECTED = {"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
-            "SBBLAST", "SBBR"}   # the games 0.3's docs are written for (the user, 2026-12-14; Blast Chamber 2026-12-16)
+            "SBBLAST", "SBBR", "SBGAREG", "SBCHO", "SBCOTTON", "SBDDP", "SBFV", "SBGFORCE", "SBOASIS", "SBSFA",
+            "SBVF2"}   # the games 0.3's docs are written for (the user, 2026-12-14; Blast Chamber 2026-12-16; nine more 2026-12-24)
 BANNED = ("VibeMenu", "Joe")
 CM_LABELS = ("Make Aether Online discs", "Aether Online Lite: make a disc for another drive or burning", "Check for updates in a folder",
              "One .bin file", "Set up Aether Online", "Add games", "Gather from my folders", "View recent log",

@@ -61,15 +61,18 @@ FEED_COMPAT = 2
 AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
-AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG", "SBTANK", "SBMEGA",
-                          "SBBLAST", "SBBR"})
+AETHER_READY = frozenset({"SBBOMB", "SBDHL", "SBWH4", "SBGH", "SBKER4", "SBFPS", "SBWC2", "SBTDD3", "SBRSG",
+                          "SBTANK", "SBMEGA", "SBBLAST", "SBBR", "SBGAREG", "SBCHO", "SBCOTTON", "SBDDP", "SBFV",
+                          "SBGFORCE", "SBOASIS", "SBSFA", "SBVF2"})
 # Lite: the disc shows its own rooms and reboots itself back to them when no Aether guard is installed
 # (the user, 2026-12-23: every game that passed the Lite runs on two emulated consoles gets it, untested on real Saturns)
 AETHER_LITE = frozenset({"SBBOMB", "SBBLAST", "SBBR", "SBTANK", "SBGH", "SBKER4", "SBWC2", "SBWH4", "SBCHO", "SBCOTTON",
                          "SBDHL", "SBDDP", "SBMEGA", "SBFV", "SBGFORCE", "SBSFA", "SBOASIS", "SBTDD3"})
 # Played on real Saturns: the date of a clean two-Saturn game; a game-level fact kept across rebuilds (the user, 2026-12-15)
 PLAYED = {"SBMEGA": "2026-12-12", "SBWH4": "2026-12-12", "SBBOMB": "2026-12-12", "SBGH": "2026-12-12", "SBTANK": "2026-12-12",
-          "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14"}
+          "SBFPS": "2026-12-14", "SBRSG": "2026-12-14", "SBKER4": "2026-12-14",
+          "SBBR": "2026-12-18", "SBBLAST": "2026-12-24", "SBCHO": "2026-12-24", "SBDHL": "2026-12-24",
+          "SBOASIS": "2026-12-24", "SBTDD3": "2026-12-24"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # make says this when a played game's disc changes: the date stays unless the change affects play (the user's rule)
 PLAYED_NOTE = ("%s: played on real Saturns %s is kept, and its disc changed. If the change affects play, take it out of "

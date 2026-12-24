@@ -5,12 +5,13 @@
    "disc": "SBBLAST",
    "title": "BLAST CHAMBER",
    "display_name": "Blast Chamber (Aether)",
-   "match_id": "C77094DA",
+   "match_id": "51C94A11",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
+   "played": "2026-12-24",
    "aether_compat": 2,
    "source": {
     "release": "Blast Chamber (USA)",
@@ -135,19 +136,19 @@
     ]
    },
    "target": {
-    "track01_md5": "585f8da3968ed60e685d844272a1634a",
+    "track01_md5": "539a5f31a76e1450bb612b0f540c85c0",
     "bps": "patches/SBBLAST.bps",
-    "bps_sha256": "8f9711731d1c0a9c328eb9b4ad80f7dc36d868b2dad2831beee933b8a27092ef"
+    "bps_sha256": "128763671cf327cb99261ce06f5565472e311a96e1c1446e980a498624e456d0"
    },
    "hardware": "untested",
-   "version": "v0.2",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.3",
+   "changes": "Needed to play online now. Any player's Start skips the intro movies."
   },
   {
    "disc": "SBBOMB",
    "title": "SATURN BOMBERMAN",
    "display_name": "Saturn Bomberman (Aether)",
-   "match_id": "3C247F6C",
+   "match_id": "3BA70E21",
    "seats": 10,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -313,24 +314,25 @@
     ]
    },
    "target": {
-    "track01_md5": "caa0808930ec5927b6ba5ab315e36d7f",
+    "track01_md5": "b9cfa9b35db3b3bd44922e0158732631",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "564ef25145b3448b87c99fa0f254b25369d268eb1b07895f30d760b37af1cf8f"
+    "bps_sha256": "35a14b5f61bac9cad09b2b3c3dcb55d098ae6f14c4cf58ae4c50ab9b3de27a54"
    },
    "hardware": "untested",
-   "version": "v0.20",
-   "changes": "Saturn Bomberman now runs entirely on Aether's own code: the disc's old network files are left untouched and never loaded. A button pressed while waiting for the other players now reaches them on time. Each start tells the helper how the CD drive answered."
+   "version": "v0.21",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "FAEFA57E",
+   "match_id": "12799C81",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
+   "played": "2026-12-18",
    "aether_compat": 2,
    "source": {
     "release": "Burning Rangers (USA)",
@@ -350,24 +352,25 @@
     ]
    },
    "target": {
-    "track01_md5": "1860502d3b2ef8f141d0f928ae9f06aa",
+    "track01_md5": "571ad6d2134b6a77567f295a845f46cf",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "a19fd9b8fc973e03376a1f844761a075e9da13fe52e04fbafeabb60eaee06588"
+    "bps_sha256": "7a5fdecc7bd383eb51717656b598efd751dbf56426d9a7978ad0499ae4a92763"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt on Aether's own boot chain, with v0.5's fixes: P2 can work a console and a door switch alone, no intro movie before the title in a session, the desync in Mission 4's last round, and online play keeps its own save. Each start tells the helper how the CD drive answered."
+   "version": "v0.9",
+   "changes": "Needed to play online now. Either player's Start skips the intro."
   },
   {
    "disc": "SBCHO",
    "title": "CHO ANIKI",
    "display_name": "Cho Aniki (Aether)",
-   "match_id": "B859CF10",
+   "match_id": "495F9E49",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
+   "played": "2026-12-24",
    "aether_compat": 2,
    "source": {
     "release": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
@@ -487,23 +490,23 @@
     ]
    },
    "target": {
-    "track01_md5": "105a148a73fcffb87c7746d3fe8ce740",
+    "track01_md5": "bbe9849123494675e9f7bd4073a1e2f7",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "86a35b61264fdbabd1b388055e97046c4952f7d42e84d574a7ac4c8ec7ba8259"
+    "bps_sha256": "925db243507ca4f758403b87070b2d69b267391ede2fd2cb4b25ef1abfb65bee"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.9",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBCOTTON",
    "title": "COTTON BOOMERANG",
    "display_name": "Cotton Boomerang (Aether)",
-   "match_id": "69DDBB6B",
+   "match_id": "89005BE5",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
    "aether_compat": 2,
    "source": {
@@ -524,13 +527,13 @@
     ]
    },
    "target": {
-    "track01_md5": "aea5e332d3add7c0a29f2d23f5c4f425",
+    "track01_md5": "cf4f6ad6028326febb4d9fbb2ed4e935",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "68b1d5c33abf4c84136a3cf7131ff5fb2f83df6e7a000e4da3f7f220205e0291"
+    "bps_sha256": "999f2aa051790f8b3b52aaa727c1becfb308bbece966fe0fcdba4143b546e753"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.9",
+   "changes": "Needed to play online now. A+B+C+Start also leaves during loading."
   },
   {
    "disc": "SBDAY",
@@ -728,11 +731,11 @@
    "disc": "SBDDP",
    "title": "DODONPACHI",
    "display_name": "DoDonPachi (Aether)",
-   "match_id": "C3526ED5",
+   "match_id": "59DAEF15",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
    "aether_compat": 2,
    "source": {
@@ -808,13 +811,13 @@
     ]
    },
    "target": {
-    "track01_md5": "d25c55e615b440bc5597c64fcf19fe49",
+    "track01_md5": "a8dbee99de161dd9591a85c55dfc5fdd",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "09677241ea76e2258a73b105101f340731e448295dccc9682368886710d9c895"
+    "bps_sha256": "a490c7ee600f72020cab1efae462a62b65738a76471ed050f9b2b797b9f1eb57"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBDEC",
@@ -902,12 +905,13 @@
    "disc": "SBDHL",
    "title": "DIE HARD ARCADE",
    "display_name": "Die Hard Arcade (Aether)",
-   "match_id": "A18DD9A0",
+   "match_id": "342BC13B",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
+   "played": "2026-12-24",
    "aether_compat": 2,
    "source": {
     "release": "Die Hard Arcade (USA)",
@@ -1132,19 +1136,19 @@
     ]
    },
    "target": {
-    "track01_md5": "a69129763f3370f16549cbc667b16f38",
+    "track01_md5": "fbc737360da479d07a6bce46463d511d",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "d2a8bcedc6a68c433921f6b8aa60b17fe4051e48e1b577fe6a7368426ee1128e"
+    "bps_sha256": "e432e5fbd99425657bf6d9edb2f924369fe2aa093e84dea889fd6a3300c22334"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.13",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBFPS",
    "title": "FIRE PRO WRESTLING S",
    "display_name": "Fire Pro Wrestling S (Aether)",
-   "match_id": "80D7C191",
+   "match_id": "E80DA35D",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -1170,23 +1174,23 @@
     ]
    },
    "target": {
-    "track01_md5": "26cd508efec20724915185c51a128a64",
+    "track01_md5": "5d52cab4bc851091d4b949918f0a3eb8",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "badf5ee57024fafb6b9f61aa4685fe4d03eb635eaf23ea39939d332638f3f4b7"
+    "bps_sha256": "b8ec44eadd83e8e86fd4a1e6cdb438577de094b31f44be03588ff199578cc505"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBFV",
    "title": "FIGHTING VIPERS",
    "display_name": "Fighting Vipers (Aether)",
-   "match_id": "F9E61558",
+   "match_id": "3A4F6FA5",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
    "aether_compat": 2,
    "source": {
@@ -1282,23 +1286,23 @@
     ]
    },
    "target": {
-    "track01_md5": "8c40e5738aab3334aa9b9f3108818528",
+    "track01_md5": "a77116e7325789cdb8fe7793780e17f9",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "eb5a6ae1bfccf2d8be9963fa280e017fcd7d25a96ecdff116aad3548d0de1beb"
+    "bps_sha256": "fe2cd47f75ff8404e2c382c07eaf1c20349f408c1a669aaa72582cba520b16ae"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.11",
+   "changes": "Needed to play online now. A+B+C+Start also leaves during loading."
   },
   {
    "disc": "SBGAREG",
    "title": "BATTLE GAREGGA",
    "display_name": "Battle Garegga (Aether)",
-   "match_id": "68829BD4",
+   "match_id": "FB60C5EE",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
    "aether_compat": 2,
    "source": {
@@ -1474,23 +1478,23 @@
     ]
    },
    "target": {
-    "track01_md5": "ceaf91d7cc5261133c08fd4d667244ec",
+    "track01_md5": "b1a3fde4ac493120942ca4fc1af99218",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "5ff476c9c9057f087dd4b584fead69cddf7a11ffae911b4ecdb80bb337069178"
+    "bps_sha256": "9353ff3a3273f47bee5fa6cef528b1f862b7314c6e2b4fc724c6562c839dddec"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain. Each start tells the helper how the CD drive answered."
+   "version": "v0.12",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBGFORCE",
    "title": "GUARDIAN FORCE",
    "display_name": "Guardian Force (Aether)",
-   "match_id": "58FBEE40",
+   "match_id": "3B4B7757",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
    "aether_compat": 2,
    "source": {
@@ -1511,19 +1515,19 @@
     ]
    },
    "target": {
-    "track01_md5": "61f4cc762eea3a5ec5229349431211b5",
+    "track01_md5": "74fd45b4072798f9b510f312cf1ed00b",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "bed320ff2254d49719cd401edfeaa6d7fdb67dfe03425aabec96867f22c248d6"
+    "bps_sha256": "1c1286f1c6d7b619c57eedc7997ba3681e5899971e5833162be550ccc4b65e9a"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBGH",
    "title": "GUARDIAN HEROES",
    "display_name": "Guardian Heroes (Aether)",
-   "match_id": "DADF336C",
+   "match_id": "C3E6AFEA",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -1659,19 +1663,19 @@
     ]
    },
    "target": {
-    "track01_md5": "0bdc46e0c22f3c00e3a4262cba7d3dfc",
+    "track01_md5": "e2019ea6f725ad4f5c8e2754bd3057f7",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "1e3e1cd1c72ad6bb59721d8ecd0626ec8d23f6ffd6ef3dcec30000caf3859b5c"
+    "bps_sha256": "595e0642c6e9e3ceda7590794b005d1cab022129e2ee8e9abd23814010311246"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.13",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBKER4",
    "title": "KERIOTOSSE",
    "display_name": "Keriotosse (Aether)",
-   "match_id": "E788512B",
+   "match_id": "D02A72D3",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2067,19 +2071,19 @@
     ]
    },
    "target": {
-    "track01_md5": "6af072576bcaf1f925108c36fbf445ca",
+    "track01_md5": "58fb9d44c6a5174792a64551571cd60d",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "3ac98f0514fedc0548a2ae4c233d5c42f2b45cf1ae55a55101eb4410829774a1"
+    "bps_sha256": "8a4c7ad8d3825283b396c0bbf9b2561017c4d4bf1ba2e7f998eec32f083ad5e9"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Built on the retail game alone: no file of the game is changed, and the online code is a file of its own."
+   "version": "v0.13",
+   "changes": "Needed to play online. Start skips the intro; all stages have pictures."
   },
   {
    "disc": "SBMEGA",
    "title": "FIGHTERS MEGAMIX",
    "display_name": "Fighters Megamix (Aether)",
-   "match_id": "7F0954BB",
+   "match_id": "39CE2DDA",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2305,24 +2309,25 @@
     ]
    },
    "target": {
-    "track01_md5": "7d0a2282c12c91904681d59f13824f37",
+    "track01_md5": "a51ae38ee5d0803477a0f47073c31d17",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "4767d4d7e0688eff249ce1f6d32fab867901067d248555104c05af5ce9ff4e1f"
+    "bps_sha256": "43473937ad38cb1a47adea3c456a0b8eb65f09ccbd152026dcb480fed6daf016"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBOASIS",
    "title": "THE LEGEND OF OASIS",
    "display_name": "The Legend of Oasis (Aether)",
-   "match_id": "6CF78591",
+   "match_id": "0CF41175",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
+   "played": "2026-12-24",
    "aether_compat": 2,
    "source": {
     "release": "Legend of Oasis, The (USA)",
@@ -2342,13 +2347,13 @@
     ]
    },
    "target": {
-    "track01_md5": "04567f6aec892244cfb58f73128e3138",
+    "track01_md5": "a4a4c4472491c3df353aeee0c4ee6de6",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "cd0b5492bf885f8a3f808ff15a7022dd839c75daf61da5df834c1cf967aa40c2"
+    "bps_sha256": "49761395fa79592ce8683423ae792e4246368ae62e1a3acc45d06082859e720b"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.11",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBPB3",
@@ -2610,7 +2615,7 @@
    "disc": "SBRSG",
    "title": "RADIANT SILVERGUN",
    "display_name": "Radiant Silvergun (Aether)",
-   "match_id": "2F485194",
+   "match_id": "300E33BE",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2721,23 +2726,23 @@
     ]
    },
    "target": {
-    "track01_md5": "a5d8f5b9fb237e4ac3155735e0620748",
+    "track01_md5": "a02c2591eceb6f57c38e360b4241d0ab",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "b8566b4959a843a8ee87c0d91195c04c6207d21b188a33a179fd8fed0e58f60f"
+    "bps_sha256": "0620bfd23a2a262742f81b71602141ae155ab773942e3edbc634f45ca4274138"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Rebuilt on Aether's own boot chain. Each start tells the helper how the CD drive answered."
+   "version": "v0.14",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBSFA",
    "title": "STREET FIGHTER ALPHA",
    "display_name": "Street Fighter Alpha (Aether)",
-   "match_id": "771969F1",
+   "match_id": "B6B75AE1",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": true,
    "aether_compat": 2,
    "source": {
@@ -2998,19 +3003,19 @@
     ]
    },
    "target": {
-    "track01_md5": "c34eaab3794577b88dd6a61209c7f913",
+    "track01_md5": "85f5c94a1af4ae4e359ac087175d75ff",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "beae4ae3b64ff98842ce3f013d2db6c993c1e2af69144d8b9344c7ef1b80432a"
+    "bps_sha256": "3bceb6c7ef5fc40aea0bb7da2aef7f87950f1cd42f37ca49f4b4ad3a7067a923"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.9",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBTANK",
    "title": "DEATH TANK ZWEI",
    "display_name": "Death Tank Zwei (Aether)",
-   "match_id": "0D4305F8",
+   "match_id": "038016A5",
    "seats": 7,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3141,24 +3146,25 @@
     ]
    },
    "target": {
-    "track01_md5": "7bcb8c7f72c0acfa30a1547c81f3ac5a",
+    "track01_md5": "794133fe7bc9e1e9380fc52074328087",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "998af539ac58d12bf3ac7b630a798cf272c83c3af8ed15e348a409ec9b950c8f"
+    "bps_sha256": "218270431f3315bebcc91768417dea122a7364a7b15cb6e4017c004d3e26be95"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.13",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "F90BDF8B",
+   "match_id": "743F4586",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
+   "played": "2026-12-24",
    "aether_compat": 2,
    "source": {
     "release": "Three Dirty Dwarves (USA)",
@@ -3213,13 +3219,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6b2b27ceeeedc6c561f2d56f10cc4ca5",
+    "track01_md5": "52efea900aa0a55e5f700c004c044d6d",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "65f54fa1a22571bc6aad94b4b5f1a0ea69e1e6a486c2ef0ba33d769ee2b47d5f"
+    "bps_sha256": "a8bdfbec3adc79a57893bbc690da1de2ce868099e8cb8d14e41709f1c2809257"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Keeps the call up through the waits around a video."
+   "version": "v0.12",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBTUSK",
@@ -3262,11 +3268,11 @@
    "disc": "SBVF2",
    "title": "VIRTUA FIGHTER 2",
    "display_name": "Virtua Fighter 2 (Aether)",
-   "match_id": "5ADBBDFC",
+   "match_id": "D919D43A",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
    "aether_compat": 2,
    "source": {
@@ -3447,13 +3453,13 @@
     ]
    },
    "target": {
-    "track01_md5": "00abdbb1293090004274d03f4978627e",
+    "track01_md5": "c2efabc34a61c41359bb2d1a5133f129",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "7f6634d0a10614cf46d8aaa61b45387946ca5bc369f0acf9f934349162cdd94e"
+    "bps_sha256": "5eac6e4b4e874a40e5e654d2f8c093553df7384b8dd12b64c97e7cfba6a32b92"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.10",
+   "changes": "Needed to play online now. The host keeps their save."
   },
   {
    "disc": "SBVFR",
@@ -3743,7 +3749,7 @@
    "disc": "SBWC2",
    "title": "WARCRAFT II",
    "display_name": "WarCraft II (Aether)",
-   "match_id": "09B28CF7",
+   "match_id": "AA8B266E",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3768,19 +3774,19 @@
     ]
    },
    "target": {
-    "track01_md5": "4e4c21b3e488e9fb1c4fa38329190347",
+    "track01_md5": "497e28f8c61419705a3d94e2db8aadfb",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "9b338392f234d3e0abe1eb2a974dcd18c13b1536f79f50244a221cbf963b8b18"
+    "bps_sha256": "96622ff9a68418f1b42061dd33e4f367b71d29433a45a5a6cea9b2765a271f10"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Made from the retail disc alone: the game's own network mode on LikeAGFeld's glue, no classic build, no retail file written. Each start tells the helper how the CD drive answered."
+   "version": "v0.11",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBWH4",
    "title": "WINTER HEAT",
    "display_name": "Winter Heat (Aether)",
-   "match_id": "7CF192AF",
+   "match_id": "C8377E6E",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3951,13 +3957,13 @@
     ]
    },
    "target": {
-    "track01_md5": "6a3fc33cde21c25399c148cc03396ff6",
+    "track01_md5": "5f205ec617a70d4d87de08d9197b2758",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "6ade52ab2dbc43db10d975a8b290d3fe94d658400cec6d44c4826ec65e7ae073"
+    "bps_sha256": "2b880908cd502ca5d52f8918cacfe2b128874513bf05dc1c7b56b40151132837"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.13",
+   "changes": "Needed to play online now. A+B+C+Start leaves the game."
   },
   {
    "disc": "SBWWS",

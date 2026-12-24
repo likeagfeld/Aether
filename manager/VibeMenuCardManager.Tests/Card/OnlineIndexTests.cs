@@ -428,7 +428,7 @@ public class OnlineIndexTests
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "Nested", "SBKERIO4"), "SBKERIO4", 0x59224F10, "KERIOTOSSE 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBWHX"), "SBWHX", 0x3FF25F23, "WINTER HEAT 4P");
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBTDD"), "SBTDD", 0x093B70B6, "THREE DIRTY DWARVES 3P");
-        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0xA18DD9A0, "DIE HARD ARCADE 2P");   // in the list: still its own title
+        OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "SBDH"), "SBDH", 0x342BC13B, "DIE HARD ARCADE 2P");   // in the list: still its own title
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "K4"), "K4", 0x12, "");                     // no title: the library's
         OnlineDiscFixture.Make(Path.Combine(card, "AetherOnlineGames", "NOPAY"), "NOPAY", 0x5, "NONE", payload: false);
         for (int i = 0; i < 4; i++)     // past the old five discs and 319 bytes, with long folder names
@@ -450,7 +450,7 @@ public class OnlineIndexTests
         Assert.Equal(Encoding.ASCII.GetString(py), File.ReadAllText(Idx(card), Encoding.ASCII));
         Assert.Equal(11, py.Count(x => x == (byte)'\n'));                                 // not SBKERIO4 nor SBTDD (Withdrawn)
         Assert.Contains("E5C67C32 10 2 1 AetherOnlineGames/SBBOMB/\tSATURN BOMBERMAN\n", Encoding.ASCII.GetString(py));   // its own title
-        Assert.Contains("A18DD9A0 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key (no feed: no shown name)
+        Assert.Contains("342BC13B 2 2 1 AetherOnlineGames/SBDH/\tDIE HARD ARCADE 2P\n", Encoding.ASCII.GetString(py));   // the helper's key (no feed: no shown name)
         Assert.Contains("00000012 2 2 1 AetherOnlineGames/K4/\tKeriotosse!\n", Encoding.ASCII.GetString(py));
         Assert.Contains("C667E8AA 7 2 1 AetherOnlineGames/SBTANK/\tDEATH TANK\n", Encoding.ASCII.GetString(py));
         Assert.DoesNotContain("SBTDD", Encoding.ASCII.GetString(py));
