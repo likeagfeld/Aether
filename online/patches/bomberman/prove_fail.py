@@ -50,6 +50,11 @@ HOST = [
     ("a press sent twice", "        G.local = G.now;\n    }\n}", "    }\n}"),
     ("the pad taken after the ask", "        run_pad();\n        G.asking", "        G.asking"),
     ("a wait in the pad read sends an older pad", "        run_pad();                          /*", "        /*"),
+    ("a late vblank-in finds the scroll to copy", "        SCROLL_DUE = 0;\n", ""),
+    ("the scroll copy a late wait held is lost", "        SCROLL_DUE = G.due;\n", ""),
+    ("every wait holds the scroll copy", "SCU_IST & 2 && SCROLL_DUE", "SCROLL_DUE"),
+    ("the step's wait lets the late copy through", "        wait_run();                         /* a lost", "        ls_wait();                         /* a lost"),
+    ("the pad read's wait lets the late copy through", "        wait_run();                         /* only", "        ls_wait();                         /* only"),
     ("a UART that reads 0xFF not a lost call", "#define LS_LSR_GONE 120 ", "/* */"),
 ]
 MUTATIONS += [("patches/bomberman/hook.c", n, a, b, "test_host.py") for n, a, b in HOST]

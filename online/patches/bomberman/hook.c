@@ -19,6 +19,8 @@ extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by t
 #define TASKS      ((volatile unsigned char *)0x260BC190)    /* 18 slots of 88 bytes: sleep count at +0, stack at +20 */
 #define VBIN       (*(volatile unsigned long *)0x26006034)   /* the vblank-in count, many game timers' clock */
 #define INPUT_SP   0x060BD064       /* the input task's stack: finds its slot */
+#define SCROLL_DUE (*(volatile unsigned short *)0x060BB8FC)  /* SBL's: the next vblank-in copies the scroll to VDP2 */
+#define SCU_IST    (*(volatile unsigned long *)0x25FE00A4)   /* bit 1: a vblank-out waits to be taken */
 
 #define RNG        ((const unsigned long *)0x060BF4F4)       /* index, then 55 words */
 #define BATTLE_STEP (*(volatile unsigned short *)0x060C0630) /* counts the battle's steps */
@@ -57,6 +59,20 @@ extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by t
 volatile unsigned char mb[0xD0] __attribute__((aligned(4)));    /* harness.py's mailbox: it finds _mb in hook.sym */
 #define LS_MB    ((unsigned long)mb | 0x20000000)
 #define LS_QN    8                  /* harness.py's feed holds 8 too */
+/* harness.py's hold: mb[4] set, a wait ends once the beam is at line mb[6..7]: the rx head becomes mb[5]. */
+static __inline__ void beam_gate(void)
+{
+    volatile unsigned char *m = (volatile unsigned char *)LS_MB;
+
+    if (!m[4])
+        return;
+    (void)*(volatile unsigned short *)0x25F80002;                   /* latches VCNT */
+    if ((*(volatile unsigned short *)0x25F8000A & 0x1FF) == (m[6] << 8 | m[7])) {
+        m[0] = m[5];
+        m[4] = 0;
+    }
+}
+#define LS_WAIT_SPIN() beam_gate()
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
@@ -77,6 +93,7 @@ static struct {
     unsigned char asking;           /* a movie's run is held: its STALL went, its bundle is not in yet */
     unsigned char field;            /* every vblank, held ones too: ls_ask's clock (its wrap asks once more) */
     unsigned long vbin_off;
+    unsigned short due;             /* SCROLL_DUE, kept from a late vblank-in until the next vblank-out */
     per_rec recs[12];
     unsigned char ports[4];
     unsigned short bup[6];          /* where BUP_Init reports this console's devices in a session: never the game */
@@ -337,6 +354,17 @@ static void run_pad(void)
     }
 }
 
+/* A masked wait. One that ran into the next picture has a vblank-in due: its scroll copy there would restart the NBG2/3
+ * layers at the beam's line, so it finds nothing to copy. */
+static void wait_run(void)
+{
+    ls_wait();
+    if (SCU_IST & 2 && SCROLL_DUE) {
+        G.due = SCROLL_DUE;
+        SCROLL_DUE = 0;
+    }
+}
+
 /* Called in place of SBL's per-get from the game's vblank-out pad read (0x06007454). */
 int hook_getper(per_rec **r, unsigned char **p)
 {
@@ -347,6 +375,10 @@ int hook_getper(per_rec **r, unsigned char **p)
         start();
     if (!S.seats)
         return ret;
+    if (G.due) {                            /* the late vblank-in has run: the next one copies */
+        SCROLL_DUE = G.due;
+        G.due = 0;
+    }
     ls_rx();
     G.field++;
     b = *r && (*r)[0].size ? (unsigned char)~((*r)[0].data >> 8) : 0;     /* no read this field: the game */
@@ -367,7 +399,7 @@ int hook_getper(per_rec **r, unsigned char **p)
     if (!ls_have() && !G.movie) {           /* before this field is counted: a stall costs no game time */
         unsigned long sr = ls_mask_irq();
         run_pad();                          /* with this field's read, as its step has it */
-        ls_wait();                          /* only masked: the game, interrupt work included, is frozen */
+        wait_run();                         /* only masked: the game, interrupt work included, is frozen */
         ls_unmask_irq(sr);
     }
     ls_keepalive();                         /* alive while it loads */
@@ -393,7 +425,7 @@ void hook_step(void)
     ls_poll();
     ls_offer();                             /* the helper plays a run we skip with the pad of the run before it */
     if (!ls_have())
-        ls_wait();                          /* a lost call resets the console there (LS_DROP_RESETS) */
+        wait_run();                         /* a lost call resets the console there (LS_DROP_RESETS) */
     ls_unmask_irq(sr);
     if (!S.seats)
         return;

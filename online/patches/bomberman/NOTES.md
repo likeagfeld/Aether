@@ -53,8 +53,8 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0x12A0 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
-  0x06003800-0x06004C88, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+- The home (RAM): HOOK.BIN (.text, .data: 0x12E0 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
+  0x06003800-0x06004CC8, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -81,6 +81,10 @@ library is never loaded:
   in the field whose pad read then waits): before, 0 of 10 waited runs carried it (it went with the next run each
   time); after, 10 of 10 (and 3 of 3 in the harness test). A press made and released while the console is frozen
   is never read: nothing reads the pads in a masked wait.
+- A wait that ends in a later picture lets the vblank-in it held run there. That handler copies the game's scroll to
+  VDP2 every field (0x0609B69A, when 0x060BB8FC says so), and a write to NBG2/3's vertical scroll restarts the layer at
+  the beam's line: a Normal stage's ground jumped down by that many lines for a field. `wait_run` hides the request
+  from that vblank-in and the next vblank-out puts it back (harness.py `hold:N:LINE`: test_hook; Beetle only).
 - Without a seed at 0x06005FFC (the switchboard's lockstep START leaves `4C53 <seats> 01` there) the hook passes
   the stock per-get through and plays exactly as the stock disc. It clears the seed when it takes it.
 - If the call drops while it waits (the carrier low on two reads in a row; one low read is taken for a glitch), it
