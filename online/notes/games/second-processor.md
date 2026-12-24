@@ -9,6 +9,7 @@ The Saturn has two. If both touch the same number, the order depends on timing, 
 | Game | What it does | State |
 | --- | --- | --- |
 | Virtua Fighter 2 | draws player 2's hair and took numbers from the shared generator: 10 of 10 test sessions split | fixed: it has a generator of its own (`vf2_rand` in `hook.c`); 0 of 14 after. Other shared data not looked for |
+| Fighters Megamix | runs player 2's whole fight step beside player 1's | **open**, found by reading, not run: (1) both use one wall height, 0x0606920C, which matters at a K.O. through a wall; (2) player 2's hit sphere at 0x060E14CC may be read before it is finished; (3) both draw `slRandom` when dust rises. Would explain the two splits of November |
 | Guardian Heroes | runs a list of jobs; two writers damaged the list and the game hung | fixed: the hook holds back the picture interrupts |
 | Street Fighter Alpha | unpacks files, also over Aether's return code | handled when leaving: wait for it, then put the code back (`sfa_igr.h`) |
 | Burning Rangers | draws the map; its number of jobs differs per console | no effect on the game seen |
@@ -19,4 +20,4 @@ The Saturn has two. If both touch the same number, the order depends on timing, 
 | NBA Jam TE (planned) | unpacks pictures; the game waits for it | harmless by reading |
 | Astal (planned) | works out which objects are near the screen while the first goes on | may race; wait for it straight away |
 
-**Not checked:** Fighters Megamix, Fire Pro Wrestling S (listed as open), Fighting Vipers (only that it leaves the random number alone, one fight), Saturn Bomberman, Keriotosse, Cotton Boomerang, Cho Aniki, The Legend of Oasis, Three Dirty Dwarves, WarCraft II. **Megamix matters most:** it has two splits that nobody has explained.
+**Not checked:** Fire Pro Wrestling S (listed as open), Fighting Vipers (only that it leaves the random number alone, one fight), Saturn Bomberman, Keriotosse, Cotton Boomerang, Cho Aniki, The Legend of Oasis, Three Dirty Dwarves, WarCraft II.
