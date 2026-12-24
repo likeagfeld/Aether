@@ -57,6 +57,13 @@ public static class RoomUpdateText
     public static string PlanPutBackLine { get; set; } = "put {0} back as it was before its update";
     /// <summary>Save changes is refused: games would be moved while that update waits. {0}: the game.</summary>
     public static string NoMovesLine { get; set; } = "{0}'s update is not finished: games cannot be moved or renamed until it is.";
+    /// <summary>What is kept of an update that did not finish (/aether/ROOM.UPD) cannot be read: the question, its
+    /// two answers, and the line after it was cleared.</summary>
+    public static string RecordUnreadable { get; set; } = "A lobby update on this card did not finish, and its record cannot be read. Clear the record? If an online game is missing afterwards, make it again from your game image.";
+    public static string RecordUnreadableTitle { get; set; } = "Lobby update record";
+    public static string ClearRecord { get; set; } = "Clear the record";
+    public static string NotNow { get; set; } = "Not now";
+    public static string RecordCleared { get; set; } = "Record cleared.";
     /// <summary>On opening a card whose update was cut off.</summary>
     public static string CutOff { get; set; } = "An online game's update did not finish. Save changes finishes it.";
     /// <summary>Save changes could not finish it (the card did not take the write).</summary>

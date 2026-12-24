@@ -342,4 +342,37 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         Assert.True(kept.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root, "aether", "ROOM.UPD"))), "what is kept for the disc was changed or removed");
         Assert.Null(DiscStamp.Read(TrackOf(root)) is { } f ? DiscStamp.Parse(f) : null);            // the disc says no ids meanwhile
     }
+
+    // ---- what is kept of an unfinished update cannot be read: one line and the offer to clear it, on opening the card ----
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_record_that_cannot_be_read_is_said_on_opening_the_card_and_cleared_only_on_the_players_word(bool clear)
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        CutOff(root, list);
+        string journal = Path.Combine(root, "aether", "ROOM.UPD");
+        byte[] bad = File.ReadAllBytes(journal), half = File.ReadAllBytes(TrackOf(root));
+        bad[bad.Length / 2] ^= 0x01;
+        File.WriteAllBytes(journal, bad);
+        var r = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(root, list, data.Dir);
+            var lines = new List<string>();
+            w.LobbyRecordPrompt = (_, line) => { lines.Add(line); return Task.FromResult(clear); };
+            await w.RecordOffer;
+            var after = (File.Exists(journal), w.Status.Text ?? "");
+            w.Close();
+            return (lines, after);
+        });
+        Assert.Equal([RoomUpdateText.RecordUnreadable], r.lines);
+        Assert.Equal(!clear, r.after.Item1);
+        if (clear) Assert.Equal("Record cleared.", r.after.Item2);
+        else Assert.True(bad.AsSpan().SequenceEqual(File.ReadAllBytes(journal)), "the record was changed although the player said no");
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))), "the disc was written to");
+    }
 }

@@ -275,4 +275,158 @@ public class RoomKeptFileTests(RoomDiscVectors v) : IClassFixture<RoomDiscVector
         Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "a file outside the online games was written to (put-back)");
         Assert.True(File.Exists(Journal(card)) && kept.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
     }
+
+    // ================= the second review's cases (2026-12-24) =================
+    const string Second = "AetherOnlineGames/Second (Aether)";
+
+    string TwoDiscs(TempCard t)
+    {
+        string card = Card(t), dir2 = Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir2);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir2, Path.GetFileName(f)));
+        Save(card);
+        return card;
+    }
+
+    static string Track2(string card) => Path.Combine(card, Second.Replace('/', Path.DirectorySeparatorChar), TrackName);
+    static string Aside(string card) => Path.Combine(card, "aether", "ROOM.OLD");
+
+    // ---- a wrong byte in what ROOM.UPD says of its own lengths must not make it read as "cut short" (the review's N1,
+    // over every byte of its first 120 instead of one) ----
+    [SkippableFact]
+    public void A_whole_ROOM_UPD_with_a_wrong_byte_in_a_length_field_must_not_be_removed()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = Card(t);
+        Save(card);
+        CutOff(card, 9);
+        byte[] whole = File.ReadAllBytes(Journal(card)), half = File.ReadAllBytes(Track(card));
+        var removed = new List<string>();
+        foreach (byte mask in new byte[] { 0x01, 0x80 })
+            for (int at = 0; at < 120; at++)
+            {
+                byte[] j = (byte[])whole.Clone();
+                j[at] ^= mask;
+                File.WriteAllBytes(Journal(card), j);
+                try { RoomUpdates.ResumePending(new CardFs(card)); } catch (IOException) { }
+                if (!File.Exists(Journal(card))) { removed.Add($"byte {at} ^ {mask:X2} (finish)"); continue; }
+                RoomUpdates.PutBackPending(new CardFs(card));
+                if (!File.Exists(Journal(card))) removed.Add($"byte {at} ^ {mask:X2} (put-back)");
+            }
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the part-way disc was written to");
+        Assert.True(removed.Count == 0, $"ROOM.UPD was removed while its disc is part-way, for {removed.Count} wrong bytes: " + string.Join(", ", removed.Take(12)));
+    }
+
+    // ---- a full-length ROOM.UPD that reads wrong is kept, nothing is written and nothing is called unchanged (the
+    // review's N2: the lobby step, a normal save and a skipped save) ----
+    [SkippableFact]
+    public void A_full_length_ROOM_UPD_that_reads_wrong_is_kept_and_nothing_is_called_unchanged()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        CutOff(card, 9);
+        byte[] half = File.ReadAllBytes(Track(card));
+        byte[] j = File.ReadAllBytes(Journal(card));
+        j[j.Length / 2] ^= 0x01;
+        File.WriteAllBytes(Journal(card), j);
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+        string line = RoomUpdateText.StoppedLine(run.Updated, run.Unfinished);
+        Assert.True(run.Stopped && run.Unfinished != null && run.Updated == 0, $"lobby step: stopped={run.Stopped} unfinished={run.Unfinished ?? "null"} updated={run.Updated} waiting={run.Waiting}");
+        Assert.DoesNotContain("Your discs are unchanged", line);
+        var load = Loaded(card);
+        load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        var e = Assert.Throws<ApplyStoppedException>(() => SaveWith(card, load));
+        Assert.DoesNotContain("Your discs are unchanged", e.LobbyStop ?? "");
+        var skip = Loaded(card);
+        skip.SkipLobby = true;
+        skip.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        var report = SaveWith(card, skip);
+        Assert.DoesNotContain(report.Steps, s => s.Contains("as it was before its update"));
+        Assert.Contains(report.Steps, s => s.Contains("still not finished"));
+        Assert.True(j.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "ROOM.UPD changed or removed");
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the part-way disc was written to");
+        Assert.True(Disc("A").AsSpan().SequenceEqual(File.ReadAllBytes(Track2(card))), "the other disc was written to");
+    }
+
+    // ---- ... and it is cleared when the player says so, never by itself; after that nothing on the card is held up ----
+    [SkippableFact]
+    public void A_ROOM_UPD_that_cannot_be_read_is_cleared_only_when_the_player_says_so_and_then_holds_nothing_up()
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        Assert.False(RoomUpdates.Unreadable(card));                             // none
+        CutOff(card, 9);
+        byte[] whole = File.ReadAllBytes(Journal(card)), half = File.ReadAllBytes(Track(card));
+        // one that reads: nothing to clear, and "Clear the record" does not remove it
+        Assert.False(RoomUpdates.Unreadable(card));
+        Assert.False(RoomUpdates.ClearUnreadable(new CardFs(card)));
+        Assert.True(whole.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        // one the card does not give back right now: not "cannot be read", and never cleared for it
+        RoomDisc.ReadJournalForTests.Value = _ => throw new IOException("the device is not ready");
+        try
+        {
+            Assert.False(RoomUpdates.Unreadable(card));
+            Assert.False(RoomUpdates.ClearUnreadable(new CardFs(card)));
+        }
+        finally { RoomDisc.ReadJournalForTests.Value = null; }
+        Assert.True(whole.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))));
+        // one of full length with a wrong byte: said, kept run after run, cleared on the player's word
+        byte[] bad = (byte[])whole.Clone();
+        bad[bad.Length / 2] ^= 0x01;
+        File.WriteAllBytes(Journal(card), bad);
+        Assert.True(RoomUpdates.Unreadable(card), "a full-length ROOM.UPD with a wrong byte is not said to be unreadable");
+        for (int again = 0; again < 2; again++)
+        {
+            var stopped = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+            Assert.True(stopped.Stopped && stopped.Updated == 0);
+            Assert.True(bad.AsSpan().SequenceEqual(File.ReadAllBytes(Journal(card))), "ROOM.UPD was cleared or changed by itself");
+        }
+        Assert.ThrowsAny<IOException>(() => OnlineIndex.Write(card, null, List()));                // what a card build and "make online discs" call
+        Assert.True(RoomUpdates.ClearUnreadable(new CardFs(card)));
+        Assert.False(File.Exists(Journal(card)));
+        Assert.False(RoomUpdates.Unreadable(card));
+        Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "clearing the record wrote to the disc");
+        OnlineIndex.Write(card, null, List());                                                  // no longer held up
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+        Assert.True(!run.Stopped && !run.Waiting && run.Updated == 1, $"after the record was cleared: stopped={run.Stopped} waiting={run.Waiting} updated={run.Updated}");
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track2(card))), "the other disc did not get its lobby update");
+    }
+
+    // ---- another disc where the unfinished one was: left alone, and the card's other lobby updates go on (the review's
+    // N3 recorded that they did not) ----
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Another_disc_in_the_place_of_an_unfinished_update_is_left_alone_and_holds_no_other_lobby_update_up(bool anotherSize)
+    {
+        NeedsDiscs();
+        using var t = new TempCard();
+        string card = TwoDiscs(t);
+        CutOff(card, 9);
+        byte[] kept = File.ReadAllBytes(Journal(card));
+        byte[] other = Disc("A");
+        for (int i = 0; i < other.Length; i += 7) other[i] ^= 0x5A;
+        if (anotherSize) other = [.. other, .. new byte[2352]];
+        File.WriteAllBytes(Track(card), other);
+        var run = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+        Assert.True(!run.Waiting && !run.Stopped && run.Updated == 1, $"waiting={run.Waiting} stopped={run.Stopped} updated={run.Updated}: " + string.Join(" | ", run.Log));
+        Assert.Contains(RoomUpdateText.Refused("Made-up Game"), run.Log);                       // said once
+        Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the other file was written to");
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(Track2(card))), "the second disc did not get its lobby update");
+        // what was kept is set aside whole, not removed: it no longer waits
+        Assert.False(File.Exists(Journal(card)));
+        Assert.True(File.Exists(Aside(card)) && kept.AsSpan().SequenceEqual(File.ReadAllBytes(Aside(card))), "what was kept for the unfinished update is not set aside as it was");
+        Assert.Null(RoomUpdates.Pending(card));
+        var later = RoomUpdates.Run(new CardFs(card), List(), _ => Program("b"));
+        Assert.True(!later.Waiting && !later.Stopped && later.Updated == 0);
+        Assert.DoesNotContain(RoomUpdateText.Refused("Made-up Game"), later.Log);
+        var load = Loaded(card);
+        load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
+        Assert.DoesNotContain(RoomUpdateText.Refused("Made-up Game"), SaveWith(card, load).Steps);
+        Assert.True(other.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card))), "the other file was written to");
+    }
 }

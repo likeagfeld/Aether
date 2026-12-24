@@ -132,6 +132,12 @@ public static class RoomUpdates
     public static string? Pending(string root) =>
         RoomDisc.Pending(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
 
+    /// <summary>True when /aether/ROOM.UPD is there, was read, and cannot be used (see ClearUnreadable).</summary>
+    public static bool Unreadable(string root) => false;
+
+    /// <summary>The player's answer "Clear the record".</summary>
+    public static bool ClearUnreadable(CardFs fs) => false;
+
     /// <summary>Tests: RoomDisc.Resume's `wrote` (a card that stops taking writes while an update is finished).</summary>
     internal static readonly AsyncLocal<Action<int>?> ResumeHookForTests = new();
 

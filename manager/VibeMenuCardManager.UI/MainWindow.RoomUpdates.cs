@@ -17,6 +17,11 @@ public sealed partial class MainWindow
     /// <summary>Tests answer "The card stopped responding" without showing it: true = Try again, false = Skip lobby
     /// updates, null = the window was closed. The window and the line it would show.</summary>
     public Func<MainWindow, string, Task<bool?>>? LobbyStoppedPrompt;
+    /// <summary>Tests answer "its record cannot be read. Clear the record?" without showing it: true = Clear the
+    /// record. The window and the line it would show.</summary>
+    public Func<MainWindow, string, Task<bool>>? LobbyRecordPrompt;
+    /// <summary>The question asked when the open card's record cannot be read (done at once when none was asked).</summary>
+    public Task RecordOffer { get; private set; } = Task.CompletedTask;
     /// <summary>"Skip lobby updates" was chosen: until the Card Manager is closed (never kept: the box is ticked again at
     /// every start).</summary>
     public bool LobbySkipped { get; private set; }
