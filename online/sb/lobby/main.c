@@ -237,6 +237,7 @@ static void leave_disc(void)
     if (r == -1) { g_sat_asked = true; g_host.exit_row = 0; }
     g_retries = 0;
     connect();
+    pad_forget();
     panel_message(&P, "Online", r == -1 || r == -3 ? "No Satiator answered." : "The Satiator menu did not load.");
 }
 
@@ -263,18 +264,19 @@ int main(void)
     screen_init();
     panel_init(&P, &g_host);
     connect();
+    pad_forget();
     for (;;) {
         next_frame();
-        int ev = panel_input(&P, pad_presses());
+        int ev = pad_turn(&P);
         if (g_combo) { g_combo = false; ev = PANEL_EV_EXIT; }
-        if (ev == PANEL_EV_CALL) { g_retries = 0; connect(); }
+        if (ev == PANEL_EV_CALL) { g_retries = 0; connect(); pad_forget(); }
         if (ev == PANEL_EV_EXIT) leave_disc();
         if (ev == PANEL_EV_NAMED && g_on) {
             if (sbc_set_name(panel_name(&P))) panel_set_online(&P, 1, 0, panel_name(&P));
             else panel_message(&P, "Online", "The helper did not take that name.");
         }
         if (ev == PANEL_EV_POLL && g_on) g_next_poll = g_frames;
-        if (!g_on && g_retry_at && !before(g_retry_at)) { g_retry_at = 0; connect(); }
+        if (!g_on && g_retry_at && !before(g_retry_at)) { g_retry_at = 0; connect(); pad_forget(); }
         if (g_on && !before(g_next_poll)) poll();
         if (panel_loading(&P) && !g_loading_until) g_loading_until = g_frames + 20u * g_fps;
         if (!panel_loading(&P)) g_loading_until = 0;

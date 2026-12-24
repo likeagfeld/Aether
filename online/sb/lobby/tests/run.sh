@@ -36,5 +36,5 @@ sed -n -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '
     "$SB/lobby/main.c" > "$OUT/connect.inc"
 cc $FLAGS -I"$OUT" -o "$OUT/test_connect" "$SB/lobby/tests/test_connect.c"
 "$OUT/test_connect"
-cc $FLAGS -o "$OUT/test_pads" "$SB/lobby/tests/test_pads.c"
+cc $FLAGS -Wno-unused-parameter -o "$OUT/test_pads" "$SB/lobby/tests/test_pads.c" "$SB/panel/panel.c" "$SB/panel/tests/fake_sbc.c"
 "$OUT/test_pads"

@@ -81,6 +81,7 @@ static uint16_t g_held;
 static uint32_t g_let_go;
 static void next_frame(void) { tick_quiet(); if (!before(g_let_go)) g_held = 0; }
 static int g_sat_said;
+static void pad_forget(void) {}
 static int satiator_return(void) { say_log(g_held ? "reset, still held" : "reset"); return g_sat_said; }
 void panel_message(panel_t* p, const char* title, const char* msg) { (void)p; (void)title; say_log(msg); }
 
