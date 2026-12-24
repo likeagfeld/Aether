@@ -10489,10 +10489,9 @@ class Rooms:
             old = [h for h in players + watchers if h in self.L.peers and self.L.peers[h].ver < PER_PLAYER_VERSION]
             if old:
                 names = [self.name_of(h, r) for h in old]
-                self.refusal = "%s helper%s too old for Per player: update %s, or pick another delay choice" % (
-                    ", ".join(n + "'s" for n in names), " is" if len(old) == 1 else "s are",
-                    "it" if len(old) == 1 else "them")
-                self._say(r, "Per player: update %s's helper" % names[0], me_too=False)     # within NEWS_MAX
+                self.refusal = "%s DreamPi or PC %s too old for Per player: update %s, or pick another delay choice" % (
+                    " and ".join(n + "'s" for n in names), *(("is", "it") if len(old) == 1 else ("are", "them")))
+                self._say(r, _old_lines(names[0])[1], me_too=False)
                 self._tell(self.refusal, r.news[1])
                 self._changed(r, "the start is refused: " + self.refusal)
                 return E_OLD_HELPER, 0
