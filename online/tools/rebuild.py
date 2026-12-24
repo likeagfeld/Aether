@@ -14,7 +14,8 @@ network files to compare with), AETHER_RUNTIME (the toolchain's libgcc.a and lib
 
 Checks: gate 1 (no old network bytes added), gate 3 (no old network file or run written, hooked or named), the launched
 IP hands VBlank-IN back after its logo, the disc shows as its retail game (product code, area codes, an empty cover slot
-of its own), and the match id is the pinned one and the helper's.
+of its own), and the match id is the pinned one and the helper's. Its game data is the one pins.json has for that id
+(pins.py: a hook that changed needs a new id).
 --feed: also makes each disc's feed patch, games.json entry and next version in OUT/tree, and runs mkaether's check and
 scan; nothing is committed or pushed. --test-image: run the patch folders' tests in this docker image (Python and a C
 compiler) instead of here, where those that need a compiler may be skipped.
@@ -39,6 +40,7 @@ import mkdisc  # noqa: E402
 import mkonline  # noqa: E402
 import oldbytes  # noqa: E402
 import oldnet  # noqa: E402
+import pins  # noqa: E402
 
 LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args]
 GATES = ("gate 1", "gate 3", "launcher", "cover")
@@ -346,6 +348,7 @@ def run(a, out):
             e = feed_of().get(d, {})
             res["id"], res["bad"] = id_verdict("%08X" % sbhelper.read_disc(str(cue))[0], mkonline.pinned_id(d), published.get(d),
                                                ids, mkonline.RETIRED_IDS, a.feed or e.get("changes", ""))
+            res["bad"] += pins.disc_problems(pins.load().get(d), *pins.disc_ids(t1[1]))
             res["free"] = [list(x) for x in hooksize.regions(str(hook.with_suffix(".sym")))]
             res["gates"] = gates(d, t1[0], t1[1], old)
             res["tests"] = patch_tests(tree, d, retail, cue, a.test_image, logs / (folder + "-tests.log"))

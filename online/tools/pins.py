@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""What each lockstep game's match id was given for: pins.json has, beside the id, the CRC of the disc's own game data (roomdisc.py's
+stamp: the hook, and a sum over the rest of the disc) and a sum of the sources the hook and the disc's changes are made from.
+
+  pins.py record DISC BUILT.cue ...   the row of a disc rebuild.py built; refused when its game data changed and its id did not
+
+mkonline.py builds a disc with its pinned id whatever the hook is, so two copies with other hooks could meet in a room and desync.
+rebuild.py compares a built disc with its row; test_pins.py compares the sources, with no disc and no compiler.
+A hook changed: give the game a new id in mkonline.py (NEXT_IDS; the old one to RETIRED_IDS) and helper/sbhelper.py, rebuild, record.
+Sources changed but the disc did not: record alone."""
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import mkonline  # noqa: E402
+
+PATCHES, FILE = HERE.parent / "patches", HERE / "pins.json"
+C_TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|/\*.*?\*/|//[^\n]*', re.S)
+
+
+def plain_c(text):
+    """C, assembler or a linker script without comments, blank lines and spacing."""
+    text = C_TOKENS.sub(lambda m: m.group() if m.group()[0] in "\"'" else " ", text)
+    return "\n".join(x for x in (" ".join(line.split()) for line in text.split("\n")) if x)
+
+
+def plain_script(text):
+    """Python or make without whole-line comments and blank lines."""
+    return "\n".join(x.rstrip() for x in text.split("\n") if x.strip() and not x.lstrip().startswith("#"))
+
+
+def sources(disc, root=PATCHES):
+    """The files under root that DISC's hook and patch step are made from: the folder's C, assembler, linker script and Makefile,
+    its mk*.py, and all they include or import from root."""
+    script = root / mkonline.GAMES[disc].patch[0]
+    folder, common = script.parent, root / "common"
+    todo = [script, folder / "Makefile"] + sorted(
+        p for d in (folder, folder / "glue", folder / "game") if d.is_dir() for p in d.iterdir()
+        if p.suffix in (".c", ".S", ".ld") and not p.name.startswith("host_"))
+    done = {}
+    while todo:
+        p = todo.pop()
+        if p in done:
+            continue
+        text = done[p] = p.read_bytes().decode("utf-8").replace("\r", "")
+        if p.suffix == ".py":
+            names = [n + ".py" for n in re.findall(r"^\s*(?:import|from)\s+(\w+)", text, re.M)]
+        elif p.name == "Makefile" or p.suffix == ".mk":
+            names = re.findall(r"^include\s+(\S+)", text, re.M)
+        else:
+            names = re.findall(r'^\s*#\s*include\s+"([^"]+)"', text, re.M)
+        for n in names:
+            at = next((q for d in (p.parent, folder, folder / "glue", folder / "game", common) for q in [(d / n).resolve()] if q.is_file()), None)
+            if at:
+                todo.append(at)
+            elif p.suffix != ".py" and "host" not in n:        # a host test's own header (CDB_HOST): never in a hook
+                raise SystemExit("%s: %s names %s, not found" % (disc, p.name, n))
+    return done
+
+
+def source_sum(disc, root=PATCHES):
+    h = hashlib.md5(repr([str(a) for a in mkonline.GAMES[disc].args if not Path(str(a)).is_absolute()]).encode())
+    root = Path(root).resolve()
+    for p, text in sorted((p.resolve().relative_to(root).as_posix(), t) for p, t in sources(disc, root).items()):
+        plain = plain_script if p.endswith((".py", ".mk", "Makefile")) else plain_c
+        h.update(("\0%s\0%s" % (p, plain(text))).encode("utf-8"))
+    return h.hexdigest()
+
+
+def load():
+    return json.loads(FILE.read_text(encoding="utf-8"))
+
+
+def text(table):
+    return "{\n" + ",\n".join(" %s: %s" % (json.dumps(d), json.dumps(table[d], sort_keys=True)) for d in sorted(table)) + "\n}\n"
+
+
+def source_problems(disc):
+    row = load().get(disc)
+    if row and row["sources"] == source_sum(disc):
+        return []
+    return ["%s: the hook's sources are not the ones id %s was given for: rebuild the disc; if its game data changed, a new id; then pins.py "
+            "record" % (disc, row["id"] if row else "?")]
+
+
+def disc_problems(row, match_id, data):
+    """A built disc's game data under an id that was given for other data. A new id has no row until it is recorded (test_pins.py)."""
+    if row and row["id"] == match_id and row["data"] != data:
+        return ["the game data changed (%s, was %s) under the unchanged id %s: it needs a new match id" % (data, row["data"], match_id)]
+    return []
+
+
+def put(table, disc, match_id, data, source):
+    bad = disc_problems(table.get(disc), match_id, data)
+    if bad:
+        raise SystemExit("%s: %s" % (disc, bad[0]))
+    table[disc] = {"id": match_id, "data": data, "sources": source}
+
+
+def disc_ids(track1):
+    """(match id, game-data CRC) in a disc's stamp, checked against the disc."""
+    import mkdisc
+    import roomdisc
+    track = mkdisc.Track(track1)
+    roomdisc.check_disc(track)
+    ids = roomdisc.parse_stamp(roomdisc.read_stamp(track) or b"")
+    if not ids:
+        raise SystemExit("%s: no ids in sector 16" % track1)
+    return "%08X" % ids.match_id, "%08X" % ids.data_crc
+
+
+def main(argv):
+    if len(argv) < 3 or argv[0] != "record" or len(argv) % 2 == 0:
+        sys.exit(__doc__)
+    table = load() if FILE.is_file() else {}
+    for disc, cue in zip(argv[1::2], argv[2::2]):
+        match_id, data = disc_ids(mkonline.first_file(Path(cue)))
+        if match_id != mkonline.pinned_id(disc):
+            sys.exit("%s: the disc's id is %s, the pinned one %s" % (disc, match_id, mkonline.pinned_id(disc)))
+        put(table, disc, match_id, data, source_sum(disc))
+        print(disc, table[disc])
+    FILE.write_bytes(text(table).encode("utf-8"))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
