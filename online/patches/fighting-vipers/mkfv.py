@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
-from fightcode import edit, own_random  # noqa: E402
+from fightcode import edit, own_random, whole_hits  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args, patch_lits,  # noqa: E402
                         print_lits, put32, put_hook, rewrite_file, symbols, u32)
 
@@ -62,6 +62,14 @@ EDITS = (                         # AAFV.BIN: (address, its words, ours)
                  "6C73 B025 6D83 B020 0009 2DCA 2CDA 2DCA 0009 0009"),
     (0x06004C26, "C612 E130 D246 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
                  "E1A4 4108 E011 8012 BF81 0009 0009"),                    # the cache emptied first: the slave moved P2
+    # The hit test's second pass, as in Megamix: its own rows for each SH-2, then the hits by column made whole.
+    (0x0600898C, "DB0D ED54", "DB0D ED50"),                                # the master's: rows 20, 18, ...
+    (0x060089C4, "00200000", "00100000"),
+    (0x06008A00, "DB0F ED50", "DB0F ED54"),                                # the slave's: rows 21, 19, ...
+    (0x06008A40, "00100000", "00200000"),
+    (0x06008908, "D00D 2032 D10D", "D00D 400B 0009"),
+    (0x06008940, "06068F40", "060040F0"),
+    whole_hits(0x060E0128, 0x06009328, 0x060E00D0, 0x06067294),
     (0x0600C814, "D006 6000 2008 8BFB", "E1A4 4108 E011 8012"),        # P2's step empties the slave's cache first,
 )                                                                          # in place of a wait on a flag always 0 by then
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE

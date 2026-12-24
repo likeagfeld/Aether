@@ -75,7 +75,8 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
 |---|---|---|
 | 0x0600C7DE | 0x0600C80E: player 2's step, beside player 1's | slRandom: its own state now. Waited for |
 | 0x06004C32 | 0x06004B34: player 2's hit spheres | no wait: the master does them now (0x06004C26) |
-| 0x060087EC, 0x060088DE | 0x0600880C, 0x060089D0: half of each hit test | waited for |
+| 0x060087EC | 0x0600880C: half the rows of the hit test's first pass, 0x060E0128 on | no wait: each SH-2 now goes on with its own rows |
+| 0x060088DE | 0x060089D0: half of the second pass | rows, depths: waited for at 0x060088E8. Hits by column (0x060E00D0): both write them; the master makes them whole after the wait (0x060040F0) |
 | 0x06021926 | 0x06021964: player 2's walls; a wall K.O. on stages 0-6 draws slRandom | no wait: the master does them now (0x0602191A) |
 | 0x060167DC, 0x06016E74 | 0x06016904: player 2 in a replay | slRandom: its own state now. Waited for |
 | 0x060277BA, 0x060184E6, 0x06017C02, 0x060181B4 | hair, effects, drawing player 2, scenery | nothing the step reads |

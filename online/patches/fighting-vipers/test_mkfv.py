@@ -178,11 +178,13 @@ EDITS = mkfv.edits({"_G": cases.OWN})
 
 
 @unittest.skipUnless(cases.LIB, "no host cc")
-class Fight(cases.Walls, cases.Spheres, cases.Random, unittest.TestCase):
+class Fight(cases.Walls, cases.Spheres, cases.HitTest, cases.Random, unittest.TestCase):
     EDITS = EDITS
     P1, P2, COLI = 0x060627D4, 0x060646D4, 0x060665D4
     WALLS, WALL_REGS = (0x0602191A, 0x0602192E, 0x0602196A, 0x06021964), {7: P1, 8: P2, 14: COLI}
     SPHERES = (0x06004C26, 0x06004C34, 0x06004B34)
+    ROWS, RADII, COLUMNS, RESULT = 0x060E0128, 0x06009328, 0x060E00D0, 0x06067294
+    FIRST_ROWS, SECOND, MERGE = (80, 84), (0x0600898C, 0x06008A00), (0x06008908, 0x0600890E)
     SLRANDOM = 0x06057D04
 
     def p2s_step(self, side):
@@ -196,6 +198,20 @@ class Fight(cases.Walls, cases.Spheres, cases.Random, unittest.TestCase):
         self.assertEqual(self.p2s_step(cases.OURS), (0x11, 0xFFFFFE90))
         self.assertNotEqual(self.p2s_step(cases.RETAIL), (0x11, 0xFFFFFE90))
         self.assertTrue(next(e[2] for e in EDITS if e[0] == 0x0600C814).endswith("8012"))      # mov.b r0,@(2,r1)
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+@unittest.skipUnless(CUE, "needs FV_CUE")
+class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
+    EDITS, BASE, SEEDS = EDITS, mkfv.GAME_BASE, 150
+    ROWS, COLUMNS, RADII, RESULTS = 0x060E0128, 0x060E00D0, (0x060092D0, 0x06009328), (0x06067294, 0x06067298, 0x060672B8)
+    FIRST, SECOND_PASS, WAIT, IN_OR = 0x060087D8, 0x060088C8, 0x060088E4, 0x06008B40
+    STATE = ((0x060E01D8, 0x060E05F8, 0x5000), (0x060665F4, 0x06066604, 0), (0x060672A4, 0x060672AC, 0))
+    FLAGS, MODE = (Fight.P1, Fight.P2), Fight.COLI + 12
+
+    @classmethod
+    def setUpClass(cls):
+        cls.GAME = disc_file(mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0]), "AAFV.BIN")
 
 
 class Checks(cases.Checks, cases.Seed, unittest.TestCase):
