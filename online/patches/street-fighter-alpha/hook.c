@@ -120,6 +120,8 @@ void hook_step(void)
         }
         L(FRAMES) = 0;
         W(RNG) = (unsigned short)G.seed;
+        for (i = 0; i < SFA_SEATS; i++)
+            sfa_idle((sfa_u8 *)(BLOCK + 12 * i), i);    /* before the first check: not this console's own pads */
         ls_arm();
     }
     while (B(CDDA_BUSY))        /* the scenes wait on it: every console sees it done one pass after it starts */
@@ -130,9 +132,7 @@ void hook_step(void)
     for (i = 0; i < SFA_SEATS; i++) {
         unsigned long b = BLOCK + 12 * i;
 
-        B(b) = 0;
-        B(b + 1) = 2;
-        B(b + 2) = (unsigned char)i;
+        sfa_head((sfa_u8 *)b, i);
         sfa_block((sfa_u16 *)(b + 4), sfa_game_pad(ls_pad_of(i)));
     }
     LS_SNAP();
