@@ -2605,14 +2605,10 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         char fwmsg[OM_TOAST_MSG];
         om_fw_decide(s_ps.set.fw_check, fwmsg, sizeof fwmsg);
         if (fwmsg[0]) { if (s_status[0]) strcpy(s_status_next, fwmsg); else om_folders_status(fwmsg); }
-        /* launched from another menu (menuimg.h): the saves note, once. The stat runs before the loading screen's
-         * 4.0 s minimum ends, never again once the note was shown (img_note=on), and not on the quick return to a
-         * room (the call is held: no blocking screen there) */
-        if (om_img_note_due(s_ps.set.img_note, om_card_return, om_sd_exists)) {
-            om_img_note();
-            s_ps.set.img_note = 1;
-            save_settings();
-        }
+        /* launched from another menu (menuimg.h): the saves note, once (img_note=on), and not on the quick return to
+         * a room (the call is held: no blocking screen there). Which image this is was found by the start's own read
+         * of it (popup.c): no card command here */
+        om_img_note_run(&s_ps.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, om_img_note, save_settings);
         if (om_card_old_folder) {                                  /* the Aether rename's banner (satfs.h) */
             if (!s_status[0]) om_folders_status(OM_OLD_FOLDER_MSG);
             else if (!s_status_next[0]) strcpy(s_status_next, OM_OLD_FOLDER_MSG);

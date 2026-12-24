@@ -13,6 +13,8 @@
 #include "popup.h"
 
 void om_audio_tick(void) {}
+extern int fake_paths, fake_c_stat, fake_c_open;
+extern uint64_t fake_us;
 
 static char root[] = "/tmp/omsat_popup_XXXXXX";
 static int s_diag_runs;
@@ -200,10 +202,13 @@ int main(void)
 
     /* hardware 2026-12-17: Aether launched from Kai, Kai at /autoboot.iso (no POPUP.BIN there), Aether at
      * /aether/Aether.iso -- Settings > About said "no POPUP.BIN rc -170". The popups come from Aether's own image */
+    CHECK_INT(om_pop_image_alt(), 0);                              /* every load so far: /autoboot.iso */
     put_iso_at("autoboot.iso", 0, 0);                              /* the other menu's image */
+    om_pop_image_forget();                                         /* another card: a new run */
     om_lw_lbg_seal = 0;
     memset(lw(), 0, 16);
     CHECK_INT(om_pop_ready(scratch), OM_POP_E_NONE);               /* no Aether image beside it: named, as before */
+    CHECK_INT(om_pop_image_alt(), -1);                             /* a load that found nothing settles nothing */
     snprintf(path, sizeof path, "%s/aether", root);
     CHECK_INT(mkdir(path, 0755), 0);
     put_iso_at("aether/Aether.iso", 1, 1);
@@ -212,15 +217,65 @@ int main(void)
     CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);
     CHECK_STR(why, "");
     CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
-    put_iso_at("autoboot.iso", 1, 1);                              /* both (a card the Card Manager repairs): Aether's */
+    CHECK_INT(om_pop_image_alt(), 1);
+
+    /* 2026-12-24 (speed): where the image is costs a main-menu card nothing. A path command (an open, a named stat) is
+     * the long one on a big card (yield.h), and a main-menu card had one more of them at every load: now a load there
+     * is one open and no stat, as before there were two places; launched from another menu, the run's first load
+     * opens /autoboot.iso, does not find its file there, and goes to /aether/Aether.iso -- once: every load after it
+     * is one open. The printed lines are the model's (fake_satiator.c: reads at 296 KB/s, another command 1 ms). */
+    {
+        int p0, s0, k;
+        uint64_t u0;
+        for (k = 0; k < 2; k++) {                                  /* the run's first load, then a later one */
+            om_lw_lbg_seal = 0;
+            p0 = fake_paths; s0 = fake_c_stat; u0 = fake_us;
+            if (!k) om_pop_image_forget();
+            CHECK_INT(om_pop_ready(scratch), 0);
+            CHECK_INT(fake_paths - p0, k ? 1 : 2);
+            CHECK_INT(fake_c_stat - s0, 0);
+            printf("IMGCOST other-menu card, %s load: %d path commands, %d stats, model %lu us\n", k ? "a later" : "the first",
+                   fake_paths - p0, fake_c_stat - s0, (unsigned long)(fake_us - u0));
+        }
+        CHECK_INT(om_pop_image_alt(), 1);
+        snprintf(path, sizeof path, "%s/aether/Aether.iso", root);
+        unlink(path);
+        put_iso_at("autoboot.iso", 1, 1);                          /* Aether as the main menu, /aether without an image */
+        for (k = 0; k < 2; k++) {
+            om_lw_lbg_seal = 0;
+            p0 = fake_paths; s0 = fake_c_stat; u0 = fake_us;
+            if (!k) om_pop_image_forget();
+            CHECK_INT(om_pop_ready(scratch), 0);
+            CHECK_INT(fake_paths - p0, 1);
+            CHECK_INT(fake_c_stat - s0, 0);
+            printf("IMGCOST main-menu card, %s load: %d path commands, %d stats, model %lu us\n", k ? "a later" : "the first",
+                   fake_paths - p0, fake_c_stat - s0, (unsigned long)(fake_us - u0));
+        }
+        CHECK_INT(om_pop_image_alt(), 0);
+    }
+
+    /* Aether at both places (never left so by the Card Manager): the files are read from /autoboot.iso, the image the
+     * Satiator starts at power-on; a file that is only in /aether/Aether.iso is still found */
     put_iso_at("aether/Aether.iso", 0, 0);
+    om_pop_image_forget();
     om_lw_lbg_seal = 0;
-    CHECK_INT(om_pop_ready(scratch), OM_POP_E_NONE);
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK_INT(om_pop_image_alt(), 0);
+    put_iso_at("autoboot.iso", 1, 0);
+    put_iso_at("aether/Aether.iso", 1, 1);
+    om_pop_image_forget();
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);     /* DIAG.BIN: not in /autoboot.iso */
+    CHECK_INT(om_pop_image_alt(), 1);
+    /* a file too large for its place is an answer, not a miss: the other image is not tried, nothing is settled */
+    om_pop_image_forget();
+    CHECK_INT(om_disc_load(scratch, "POPUP.BIN", OM_LW_LBG, 2048u), OM_E_RANGE);
+    CHECK_INT(om_pop_image_alt(), -1);
     snprintf(path, sizeof path, "%s/aether/Aether.iso", root);
     unlink(path);
     snprintf(path, sizeof path, "%s/aether", root);
     rmdir(path);
-    CHECK_INT(om_pop_ready(scratch), 0);                           /* gone: /autoboot.iso again */
+    om_lw_lbg_seal = 0;
+    CHECK_INT(om_pop_ready(scratch), 0);                           /* gone: /autoboot.iso */
 
     snprintf(path, sizeof path, "%s/autoboot.iso", root);
     unlink(path);
