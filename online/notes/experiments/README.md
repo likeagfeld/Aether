@@ -31,7 +31,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
 | [Adaptive, Fixed, At breaks, Per player](delay-methods.md) | Which way of choosing the input delay is smoothest? | Adaptive is the safe one; Per player equal or better in some runs, unsettled | 2026-12-23 |
-| [Per player in real games](per-player-delay.md) | How does Per player behave with 2 to 4 consoles, and is it ready to be the default? | Unclear: smooth with 2, standstills and jumps with more; fixes not all tried on hardware | 2026-12-24 |
+| [Per player in real games](per-player-delay.md) | How does Per player behave with 2 to 4 consoles, and is it ready to be the default? | Smooth with 2, and with 4 in one short game since the fixes; leaving with 4 not tried again | 2026-12-24 |
 | [Per player in the simulator](per-player-simulation.md) | Does deciding each player's input at their own helper cut the pauses for up to 10 players? | Works in simulation; never proven with 10 real consoles | 2026-12-10 |
 | [How much to ask for](delay-rule.md) | How should the helper size the delay, and how fast may it come down? | Today's rule stays; a smaller margin only adds waits | 2026-12-24 |
 | [Counted in time instead of game steps](delay-as-time.md) | Do games that run at 15-30 steps a second feel quicker when the delay is counted in time? | Works: about half the added delay early in Burning Rangers | 2026-12-22 |
@@ -104,7 +104,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
-| [Evenings on real Saturns](real-play.md) | What happened when people really played? | Works; six Saturns across the country, 16 minutes in step | 2026-12-23 |
+| [Evenings on real Saturns](real-play.md) | What happened when people really played? | Works; six Saturns across the country, 16 minutes in step | 2026-12-24 |
 
 ## Helper, tools, emulators
 

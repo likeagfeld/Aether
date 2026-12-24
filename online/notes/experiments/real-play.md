@@ -10,6 +10,22 @@
 
 ## Runs, newest first
 
+### 2026-12-24: Do the release's discs play a four-member Saturn Bomberman smoothly over the internet?
+
+- **Ran on:** Two real Saturns (Farkus's, pads untouched), two emulators and, in game 3, R11's MiSTer; final discs, helper 5e66d6a8, public internet, 15:44 to 16:10 Eastern
+- **Result:** Three games, all four seats taken, no difference between the consoles in any. "Battle" is the time in play.
+
+| | Session | Mode | Members | Battle | Frames a second | Delay in play | Differing checks |
+|---|---|---|---|---|---|---|---|
+| 1 | 3A2FEF0D | Per player | 2 Saturns, 2 emulators | 67 s | 59.2-59.7 | each its own | 0 (Farkus's log) |
+| 2 | 4923326F | Adaptive | the same | 61 s | 59.4-59.5 | 13-14 | 0 (Farkus's log) |
+| 3 | BD398165 | Adaptive | 2 Saturns, 1 emulator, MiSTer | 172 s | 59.7 | 17-19 | 0 of 4,292 |
+
+  No standstill in any battle and no jumping background in about 2,000 battle pictures from the emulators. **Not explained:** game 3's higher delay. Nobody played with a pad on the Saturns; the presses came from scripts, and game 3 waited at the character screen until a press for player 4 came.
+- **Verdict:** works; Per player ran with four members for the first time without standstills or jumps, for one minute
+- **Raw data:** `~/saturn-online/block-1224/games-20261224` and `~/sblab/gamestart-cd/today/logs/game3` on R11's Mac
+- **Source:** [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8046474148)
+
 ### 2026-12-23: Do Saturn Bomberman and Winter Heat press tables drive a game into real play with nobody at the pads?
 
 - **Ran on:** Emulator pair (Farkus's side) and 2 Saturns

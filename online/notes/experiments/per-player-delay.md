@@ -2,13 +2,21 @@
 
 **Question:** How does Per player behave with 2 to 4 consoles, and is it ready to be the default?
 
-**Verdict:** Unclear: smooth with 2, standstills and jumps with more; fixes not all tried on hardware.
+**Verdict:** Smooth with 2 and, since the fixes, in one short game with 4 on the release's discs (2026-12-24); leaving a game with 4 not tried again.
 
 **Setup:** Each player's own helper decides that player's delay.
 
 **Read this first:** Seat delays climbed after another player left; the cause was found on a MiSTer host and fixed in the helper.
 
 ## Runs, newest first
+
+### 2026-12-24: Is a four-member Per player game smooth with the release's discs and helper?
+
+- **Ran on:** Two real Saturns and two emulators, public internet, session 3A2FEF0D
+- **Result:** 67 s of battle at 59.2 to 59.7 frames a second, no standstill, no jump, 0 differing checks. The same four in Adaptive right after: 59.4 to 59.5, delay 13 to 14. The table is in [real-play](real-play.md).
+- **Verdict:** works
+- **Raw data:** `~/saturn-online/block-1224/games-20261224` on R11's Mac
+- **Source:** [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8046474148)
 
 ### 2026-12-24: What faults does Per player have with a console that never starts, three or more players, and WarCraft II?
 
