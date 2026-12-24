@@ -338,7 +338,8 @@ class NotCompared(Game):
         n = len(h.relay.hashes)
         h._on_checks(p, 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0xFFFFFFFE, 200) + bytes(200))
         self.assertEqual(len(h.relay.hashes), n)
-        h._checks_tail(p, self.clock())
+        self.assertLess(h.relay.check_at[1], h.relay.frame_now() + sb.LS_KEEP)      # nor counts as sent: that console would
+        h._checks_tail(p, self.clock())                                             # never be named as one that stopped
         for tail in (b"", b"\x01", b"\x09" * 20, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0, 9) + b"\0"):
             h._on_checks(p, 1, tail)
         self.assertEqual(h.check_due, set())
@@ -371,15 +372,22 @@ class Refused(Game):
             self.assertEqual(a.rooms.start(), (sb.E_OLD_HELPER, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
-            self.assertEqual(a.rooms.news_now()[1], "FARKUS2's helper is too old for Per player: update it, or pick "
-                                                    "another delay choice")
-            self.assertEqual(a.rooms.news_now(short=True)[1], "Per player: update FARKUS2's helper")   # its Saturn's
+            self.assertEqual(a.rooms.news_now()[1], "FARKUS2's DreamPi or PC is too old for Per player: update it, or "
+                                                    "pick another delay choice")
+            self.assertEqual(a.rooms.news_now(short=True)[1], "Update FARKUS2's DreamPi or PC")        # its Saturn's
             self.advance(2.0)
-            self.assertEqual(ls[1].rooms.room().news[1], "Per player: update FARKUS2's helper")
+            self.assertEqual(ls[1].rooms.room().news[1], "Update FARKUS2's DreamPi or PC")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
             self.assertEqual(a.rooms.start()[0], 0)
             self.tearDown()
             self.setUp()
+
+    def test_two_old_ones_are_both_named(self):
+        ls, a = self.refuse()
+        for p in a.peers.values():
+            p.ver = sb.PER_PLAYER_VERSION - 1
+        self.assertEqual(a.rooms.start(), (sb.E_OLD_HELPER, 0))
+        self.assertRegex(a.rooms.news_now()[1], r"^\w+'s and \w+'s DreamPi or PC are too old for Per player: update them, ")
 
     def test_the_mode_picked_while_the_start_counts_down(self):
         ls, a = self.refuse()
@@ -393,7 +401,7 @@ class Refused(Game):
         self.assertIn("FARKUS2", a.rooms.news_now(short=True)[1])
 
     def test_the_short_line_fits_the_rooms_news_with_the_longest_name(self):
-        self.assertLessEqual(len("Per player: update %s's helper" % ("N" * 12)), sb.NEWS_MAX)
+        self.assertLessEqual(len(sb._old_lines("N" * 12)[1]), sb.NEWS_MAX)
 
 
 class Dropped(Game):

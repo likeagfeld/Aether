@@ -2,7 +2,10 @@
 """Edge-decided lockstep (#20, B1 validated by R11 11:33Z): the delay rule (EdgeDelay).
 /usr/bin/python3 -m unittest -v test_edge"""
 
+import collections
+import heapq
 import json
+import math
 import os
 import random
 import sys
@@ -94,6 +97,139 @@ class Delay(unittest.TestCase):
         for i in range(100, 300):
             e.lead(i * 0.2, 0.080)
         self.assertLess(e.fields(e.budget(60.0, 12)), 12)       # 300 in the window: it lowers
+
+
+class SummedDelay(sb.EdgeDelay):
+    """The budget by building the whole sum's histogram: the reference EdgeDelay's must equal. Its legs are its own."""
+
+    def _add(self, leg, t, x):
+        d = self.legs[leg]
+        d.append((t, x))
+        while d and d[0][0] < t - 2 * self.window:
+            d.popleft()
+
+    def _hist(self, leg, t0, t1, scale=1.0):
+        xs = [x for t, x in self.legs[leg] if t0 <= t <= t1]
+        if len(xs) > 2:
+            top, second = heapq.nlargest(2, xs)
+            if top > 1.5 * second + sb.EDGE_ODD_S:
+                xs.remove(top)
+        h = collections.Counter(int(round(x * scale / sb.EDGE_BIN_S)) for x in xs)
+        n = float(sum(h.values()))
+        return {k: v / n for k, v in h.items()} if n else {0: 1.0}
+
+    @staticmethod
+    def _conv(a, b):
+        out = collections.defaultdict(float)
+        for i, p in a.items():
+            for j, r in b.items():
+                out[i + j] += p * r
+        return out
+
+    def budget(self, now, delay=None, run_s=None):
+        t0 = now - self.window
+        nw, nl = [sum(1 for t, _ in self.legs[leg] if t0 <= t <= now) for leg in ("modem", "lead")]
+        if nw + nl < sb.EDGE_MIN_SAMPLES:
+            return None
+        n = max(1, int(round(self.field_s / self.reads / sb.EDGE_BIN_S)))
+        h = collections.defaultdict(float)
+        if nw:
+            for k, p in self._conv(self._hist("modem", t0, now), {k: 1.0 / n for k in range(n)}).items():
+                h[k] += p * nw / (nw + nl)
+        if nl:
+            for k, p in self._hist("lead", t0, now).items():
+                h[k] += p * nl / (nw + nl)
+        h = self._conv(h, self._hist("internet", t0, now, 0.5))
+        h = self._conv(h, self._hist("fifo", t0, now))
+        acc, b = 0.0, max(h)
+        for k in sorted(h):
+            acc += h[k]
+            if acc >= self.q - 1e-12:
+                b = k
+                break
+        b = b * sb.EDGE_BIN_S + self.up_s
+        if nw + nl >= sb.EDGE_LOWER_SAMPLES:
+            self.floor, self.full = b, True
+        elif delay is not None and delay != sb.EDGE_DROP:
+            if self.floor is None:
+                self.floor = (delay - 0.5) * (run_s or self.field_s) - sb.EDGE_BIN_S
+            b = max(b, self.floor)
+            if not self.full:
+                self.floor = b
+        return b
+
+    def longest(self, now):
+        best = None
+        for leg in self.legs:
+            x = sorted(v for t, v in self.legs[leg] if now - self.window <= t <= now)
+            if len(x) > 2 and x[-1] > 1.5 * x[-2] + sb.EDGE_ODD_S:
+                x.pop()
+            if x:
+                x = [v * (0.5 if leg == "internet" else 1.0) for v in x]
+                q = x[max(0, int(math.ceil(self.q * len(x))) - 1)]
+                if best is None or q > best[0]:
+                    best = q, leg, sum(1 for v in x if v >= q), len(x)
+        return "" if best is None else "longest leg: %s %.0f ms (%d of %d samples)" % (
+            self.LEGS[best[1]], best[0] * 1000, best[2], best[3])
+
+
+class SameBudget(unittest.TestCase):
+    """The bisected budget is the summed one's, whatever the samples, with what each call leaves for the next."""
+    LEGS = ("modem", "lead", "internet", "fifo")
+
+    def series(self, rng, seen):
+        kw = dict(reads=rng.choice((1, 2)), width=rng.choice((1, 2, 4)), window=rng.choice((20.0, 60.0)))
+        new, old = sb.EdgeDelay(**kw), SummedDelay(**kw)
+        t = 1000.0 * rng.random()
+        for call in range(rng.randint(2, 5)):
+            span = rng.choice((0.3, 1.0, 2.5)) * kw["window"]       # so some samples are out of the window, some dropped
+            for leg in self.LEGS:
+                n = rng.choice((0, 1, 2, 3, 12, 40, 150, 400))
+                base, wide = rng.choice((0.0, 0.004, 0.03, 0.17, 0.4)), rng.choice((0.0, 0.002, 0.02, 0.15))
+                xs = [abs(rng.gauss(base, wide)) if rng.random() < 0.5 else base + wide * rng.random() for _ in range(n)]
+                odd = rng.choice((0, 0, 1, 1, 2))
+                for i in range(min(odd, n)):
+                    xs[rng.randrange(n)] = rng.choice((0.5, 2.5, 1.5 * max(xs) + sb.EDGE_ODD_S))
+                    seen["odd %d" % odd] += 1
+                seen["%s %s" % (leg, "empty" if not n else "thin" if n < 30 else "full")] += 1
+                for i, x in enumerate(xs):
+                    for e in (new, old):
+                        getattr(e, leg)(t + span * (i + 1) / n, x)
+            t += span
+            for now in (t, t - rng.random() * span, t + rng.random() * 0.3 * kw["window"]):
+                delay = rng.choice((None, rng.randint(1, 60), sb.EDGE_DROP))
+                run_s = rng.choice((None, 1 / 60.0, 1 / 30.0, 0.1))
+                a, b = new.budget(now, delay, run_s), old.budget(now, delay, run_s)
+                seen["unknown" if b is None else "full" if old.full else "thin"] += 1
+                if b is None:
+                    self.assertIsNone(a)
+                else:
+                    self.assertAlmostEqual(a, b, delta=1e-9)
+                self.assertEqual((new.floor is None, new.full), (old.floor is None, old.full))
+                if old.floor is not None:
+                    self.assertAlmostEqual(new.floor, old.floor, delta=1e-9)
+                self.assertEqual(new.longest(now), old.longest(now))
+                self.assertEqual([new.count(now, leg) for leg in self.LEGS],
+                                 [sum(1 for u, _ in old.legs[leg] if now - old.window <= u <= now) for leg in self.LEGS])
+                self.assertEqual([len(new.legs[leg]) for leg in self.LEGS], [len(old.legs[leg]) for leg in self.LEGS])
+
+    def test_the_same_number_as_the_whole_sum_over_600_random_series(self):
+        seen = collections.Counter()
+        for seed in range(600):
+            with self.subTest(seed=seed):
+                self.series(random.Random(seed), seen)
+        for k in ["odd 1", "odd 2", "unknown", "thin", "full"] + [
+                "%s %s" % (leg, n) for leg in self.LEGS for n in ("empty", "thin", "full")]:
+            self.assertGreater(seen[k], 100, (k, seen))     # the cases were there
+
+    def test_a_share_exactly_at_the_quantile_is_the_same_bin(self):
+        for n in (200, 400, 1000):              # EDGE_Q of them is a whole number of samples
+            for leg in ("modem", "lead"):
+                new, old = sb.EdgeDelay(reads=2), SummedDelay(reads=2)
+                for e in (new, old):
+                    for i in range(n):
+                        getattr(e, leg)(i * 0.01, 0.1 if i >= n // 200 else 0.2 + 0.001 * i)
+                self.assertEqual(new.budget(n * 0.01), old.budget(n * 0.01), (n, leg))
 
 
 class Lead(unittest.TestCase):
@@ -298,6 +434,91 @@ class Pair(unittest.TestCase):
         self.assertEqual(hs[1].delay_at(1300), 9)
 
 
+class Seen(dict):
+    """Pads that count how many of them, or places for one, are looked at."""
+    n = 0
+
+    def __contains__(self, f):
+        self.n += 1
+        return dict.__contains__(self, f)
+
+    def __iter__(self):
+        for f in dict.__iter__(self):
+            self.n += 1
+            yield f
+
+
+class LongGame(unittest.TestCase):
+    def step(self, frame, others, silent=()):
+        """The host's step for its console's next run at `frame`, the seats not in `silent` having been dropped and the
+        rest not heard for a while: (frames looked at in its pads, bytes sent)."""
+        e = sb.EdgeSession(0, 2, 8, host=True, nsrc=1 + others)
+        for s in range(1, 1 + others):
+            e.heard[s], e.peer_have[s] = 0.0, [40] * e.nsrc
+        e.own(0, 1)
+        for s in range(1, 2):
+            for f in range(48):
+                e._put(s, f, 0)
+        e._fill()
+        for s in range(1, 2):
+            if s not in silent:
+                e.drop(s)
+        e.own(frame, 1)
+        e.send(10.0)
+        e.release()
+        self.assertEqual(e.next_rel, frame + 9 if 1 not in silent else 48)
+        e.pads = [Seen(p) for p in e.pads]
+        e.own(frame + 1, 1)
+        size = len(e.send(10.1))
+        e.release()
+        return sum(p.n for p in e.pads), size
+
+    def test_a_step_with_nobody_left_costs_the_same_at_frame_100_and_at_100000(self):
+        for others in (1, 2):                   # the other seat; and a watcher whose helper went away too
+            with self.subTest(others=others):
+                early, late = self.step(100, others), self.step(100000, others)
+                self.assertLessEqual(late[0], early[0] + 4, (early, late))
+                self.assertLess(late[0], 40)
+                self.assertEqual(late[1], early[1])
+                self.assertLess(late[1], 60)
+
+    def test_the_run_a_frame_plays_is_the_old_loops_however_often_the_delay_changed(self):
+        rng = random.Random(4)
+        e = sb.EdgeSession(0, 2, 8, host=True)
+        for k in range(600):
+            e.horizon += rng.randrange(0, 40)
+            x = rng.random()
+            if x < 0.03 and not e.gone(1):
+                e.drop(1)
+            elif not e.gone(1):
+                e.schedule(e.horizon, 1, rng.randrange(2, 21))
+            elif x < 0.5:
+                e.join(1, rng.randrange(2, 21), 0.0)
+            for f in [e.horizon + 50] + [rng.randrange(0, e.horizon + 50) for _ in range(4)]:
+                tl, i = e._at(f, 1)
+                want = None if tl[i][1] == sb.EDGE_DROP else f - tl[i][1]
+                while want is not None and i > 0 and tl[i - 1][1] != sb.EDGE_DROP:
+                    want = max(want, tl[i][0] - 1 - tl[i - 1][1])
+                    i -= 1
+                self.assertEqual(e.sample(f, 1), want)
+        self.assertGreater(len(e.sched), 300)
+
+    def test_a_silent_seat_not_yet_dropped_is_sent_the_oldest_pads_held(self):
+        e = sb.EdgeSession(0, 2, 8, host=True)
+        e.heard[1], e.peer_have[1] = 0.0, [5600, 5600]
+        for r in range(6000):
+            e.own(r, r & 0xFF)
+            e._put(1, r, 0)
+            e._fill()
+            e.release()
+        first = min(e.pads[0])
+        self.assertGreater(first, 5000)
+        e.pads[0] = Seen(e.pads[0])
+        m = sb.edge_unpack(e.send(10.0), 2, 1)
+        self.assertEqual((m["first"], len(m["pads"])), (first, 255))
+        self.assertLess(e.pads[0].n, len(e.pads[0]) + 600)
+
+
 class Mesh(unittest.TestCase):
     """n helpers (seat 0 the lockstep host) and watchers in one process, over a lossy internet leg. Each console sends
     its pad for run r, then steps to r + 1 a field later and only once its helper released bundle r, as a Saturn waits.
@@ -462,6 +683,17 @@ class Mesh(unittest.TestCase):
         self.assertTrue(x < j)
         self.assertEqual(hs[0].sample(j, 2), j - 9)
         self.assertTrue(all(row[2] == 0 for f, row in rows if x <= f < j))
+
+    def test_the_only_other_seat_rejoins_after_its_drop(self):
+        """The host sends no pads while nobody waits for one; back, the seat gets them again."""
+        self.joined = None
+
+        def back(hs, t):
+            self.joined = hs[0].join(1, 9, t)
+        rel, pads, hs, _ = self.mesh(2, 1400, die={1: 2.0}, revive={1: (5.5, back)})
+        rows = self.same(rel, range(2), 1400)
+        self.played(rows, pads, hs[0], range(2))
+        self.assertLess(self.drops[1], self.joined)
 
     def test_a_dropped_seat_waits_at_a_sync_point_with_the_rest(self):
         sync = sb.LS_SYNC[1]

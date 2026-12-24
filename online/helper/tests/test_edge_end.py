@@ -27,6 +27,10 @@ class Console:
         helper.ls.deliver = lambda data: self.buf.extend(data) or True
 
     def tick(self, max_runs=2):
+        self.play(max_runs)
+        self.l.ls.tick()                # the rest of the pass that read its packets, as the main loop's
+
+    def play(self, max_runs):
         if self.buf:
             data = bytes(self.buf)
             del self.buf[:]
