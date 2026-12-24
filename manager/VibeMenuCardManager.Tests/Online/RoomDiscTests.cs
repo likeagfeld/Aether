@@ -265,7 +265,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         var want = Undo(before, plan);
         Assert.Equal(want.Select(w => w.Lba), back.Select(w => w.Lba));
         for (int i = 0; i < want.Count; i++) Assert.True(want[i].Sector.AsSpan().SequenceEqual(back[i].Sector), $"write {i + 1} of the put-back is not what was there before write {plan.Count - i} of the update");
-        Assert.Equal(back.Select(w => w.Step).OrderDescending(), back.Select(w => w.Step));        // each step flushed before the one before it
+        Assert.Equal(back.Select(w => w.Step).OrderDescending(), back.Select(w => w.Step));        // flushed where the step changes (the old size and the old stamp go together, as the update's first two writes do)
         if (from != "A") return;
         // a stamped disc: the stamp is cleared first and the old one written last, with every other sector old by then
         Assert.Equal((DiscStamp.Lba, DiscStamp.Lba), (back[0].Lba, back[^1].Lba));
@@ -319,6 +319,26 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         Assert.True(RoomDisc.Resume(track, journal));
         Assert.True(after.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "the earlier ROOM.UPD did not finish the disc");
         Assert.False(File.Exists(journal));
+    }
+
+    // A sector number in ROOM.UPD that lies outside the track file (a made-up or damaged file): nothing is written.
+    [SkippableFact]
+    public void A_ROOM_UPD_with_a_sector_outside_the_track_is_refused_and_the_file_keeps_its_size()
+    {
+        NeedsDiscs();
+        byte[] before = Disc("A");
+        var plan = RoomDisc.Plan(before, Program("b"))!;
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, before);
+        foreach (int lba in new[] { before.Length / 2352, before.Length / 2352 + 100, -1 })
+        {
+            List<RoomDisc.Write> made = [.. plan, new RoomDisc.Write(4, lba, new byte[2352])];
+            byte[] j = Journal1("the disc", before.Length, made);
+            File.WriteAllBytes(journal, j);
+            Assert.Contains("outside", Assert.Throws<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
+            Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(track)), $"sector {lba}: the file was written to");
+            Assert.True(j.AsSpan().SequenceEqual(File.ReadAllBytes(journal)));
+        }
     }
 
     [SkippableFact]
