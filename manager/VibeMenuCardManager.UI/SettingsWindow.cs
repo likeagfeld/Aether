@@ -87,6 +87,7 @@ public sealed class SettingsWindow : Window
         Row("Music", Switch(v.Music, b => Value = Value with { Music = b }));
         Row("Music volume", Pick([.. Enumerable.Range(1, 10).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))], v.MusicVol - 1,
                                  i => Value = Value with { MusicVol = i + 1 }), "10 is the full level; each step down is 3 dB quieter");
+        if (MainWindow.MusicSettingsRow() is { } music) Row(VibeMenuCardManager.Core.Music.MusicText.Title, music);   // the music file itself
         Row("Sound effects", Switch(v.Sfx, b => Value = Value with { Sfx = b }));
         Row("Clock", Pick(["12 hour", "24 hour"], v.Clock24 ? 1 : 0, i => Value = Value with { Clock24 = i == 1 }));
         Row("Animations", Pick(["Full", "Reduced", "Off"], v.Anim, i => Value = Value with { Anim = i }));

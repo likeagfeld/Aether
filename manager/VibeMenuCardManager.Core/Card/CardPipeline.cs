@@ -150,6 +150,7 @@ public static class CardPipeline
                 File.Exists(R("CHEATS.PAK")) ? R("CHEATS.PAK") : null);
             // before anything is written: room for it all, and nothing it replaces open elsewhere (what to do, if not)
             meter?.Step("Checking free space and files", 0, canCancel: true);
+            src = Music.MusicCard.ForInstall(src, card, (freeSpace ?? FreeSpace)(card));   // the menu music from this PC, when the card lacks it
             var problems = Installer.PreCheck(card, src, (freeSpace ?? FreeSpace)(card));
             if (problems.Count > 0) throw new InstallException("Nothing was written. " + string.Join(" ", problems));
             if (cancel.IsCancellationRequested) throw new InstallException("cancelled: nothing was written");

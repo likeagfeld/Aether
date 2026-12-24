@@ -267,3 +267,37 @@ def test_the_windows_zip_has_one_folder_of_its_own(tmp_path):
                                         "AetherCardManager/release/", "AetherCardManager/release/BGM.MUS"]
     t = _text()
     assert 'UnixPack @("zip", $pkg, $zipPath, "AetherCardManager")' in t and "Compress-Archive -Path" not in t
+
+
+def test_the_menu_music_is_in_no_package_and_its_pin_is_required():
+    t = _text()
+    # built beside the packages, never into the release folder that every package copies
+    assert re.search(r'\$MusicDir = Join-Path \$Root "build/dist_music"', t)
+    assert re.search(r'\$BgmOut = Join-Path \$MusicDir "BGM\.MUS"', t)
+    assert "$BgmOut = Join-Path $ReleaseDir" not in t
+    # both copies of the release folder drop a BGM.MUS that a -ReleaseDirOverride folder may still hold
+    assert t.count("Copy-Item $ReleaseDir ") == 2
+    for dst in ("$RfDir", "$pkg"):
+        i = t.index('Copy-Item $ReleaseDir (Join-Path %s "release")' % dst)
+        nxt = t[t.index("\n", i) + 1:].split("\n", 1)[0]
+        assert nxt.lstrip().startswith('Remove-Item -LiteralPath (Join-Path %s "release/BGM.MUS")' % dst), nxt
+    # every publish is refused with an empty or unpinned manifest (Core/Music/Music.targets) ...
+    assert re.search(r'else \{ \$Identity \+= "-p:AetherMusicPin=required" \}', t)
+    assert len([ln for ln in t.splitlines() if ln.lstrip().startswith("dotnet publish")]) == 2
+    assert t.count("@Identity -o $pub") == 2
+    # ... and the music built here must be the file the manifest in the clean export pins
+    assert '"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json"), $MusicDir' in t
+    i = t.index('"check", (Join-Path $ExportDir "manager/VibeMenuCardManager.Core/Music/music-manifest.json")')
+    assert "$LASTEXITCODE -ne 0) { throw" in t[i:i + 400]
+    # only -AllowNoMusicPin (never a release) packages without the pin, and it says so
+    assert "[switch]$AllowNoMusicPin" in t and 'if ($AllowNoMusicPin) { Warn "-AllowNoMusicPin' in t
+
+
+def test_the_release_files_readme_says_where_the_music_is():
+    t = _text()
+    i = t.index('$rfReadme = @"')
+    block = t[i:t.index('"@', i)]
+    assert "BGM.MUS, THEMES" not in block
+    assert "The menu music is a separate download (945 MB, one time)" in block and "$MusicUrl" in block
+    assert '$MusicUrl = "$($MusicPin.base_url)BGM.MUS"' in t
+
