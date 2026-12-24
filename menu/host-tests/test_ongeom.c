@@ -385,6 +385,13 @@ int main(void)
         printf("DBG \"%s\": %d px of 200\n", OM_ONUI_DISC, om_uf_width(&om_face_title, OM_ONUI_DISC));
         CHECK(om_uf_width(&om_face_title, OM_ONUI_DISC) <= 200);
     }
+    {   /* the box for a Per player start refused over an out-of-date member (onui.h): the title on one line of the
+         * box in the title face, its line within the 200 px the box clips it to */
+        printf("DBG \"%s\": %d px of 200; \"%s\": %d px of 200\n", OM_ONUI_OLD_HELPER,
+               om_uf_width(&om_face_title, OM_ONUI_OLD_HELPER), OM_ONUI_OLD_HELPER_2, om_uf_width(&om_face_small, OM_ONUI_OLD_HELPER_2));
+        CHECK(om_uf_width(&om_face_title, OM_ONUI_OLD_HELPER) <= 200);
+        CHECK(om_uf_width(&om_face_small, OM_ONUI_OLD_HELPER_2) <= 200);
+    }
     {   /* a very long title and the longest name: what each line shows of them */
         static char big[200], want[200];
         int i;

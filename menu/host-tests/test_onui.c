@@ -360,7 +360,8 @@ static void editor(void)
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
     CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
-    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player"); CHECK_STR(om_onui_term(&u), "Input delay");
+    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player");
+    CHECK_STR(om_onui_term(&u), "Per player delay");               /* R on it: a line of its own (RED: "Input delay") */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
     act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
     om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
@@ -859,7 +860,7 @@ static void refusal_words(void)
     ev(&u, OM_LE_LEFT, 0);                                         /* the others as they were */
     CHECK_STR(u.dl_title, "You're no longer in the room");
     ev(&u, OM_LE_REFUSED, 27); CHECK_STR(u.dl_title, "Not possible right now");
-    ev(&u, OM_LE_REFUSED, 29); CHECK_STR(u.dl_title, "Not possible right now");
+    ev(&u, OM_LE_REFUSED, 30); CHECK_STR(u.dl_title, "Not possible right now");
     ev(&u, OM_LE_REFUSED, 23); CHECK_STR(u.dl_title, "Not everyone here has the game");
     ev(&u, OM_LE_REFUSED, 6); CHECK_STR(u.dl_title, "That player isn't linked");
 }
