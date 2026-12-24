@@ -198,8 +198,10 @@ class Log:
                 seat, d = (int(m.group(2)), int(m.group(3))) if m.group(2) else (int(m.group(4)), int(m.group(5)))
                 cur["seat_delay"][seat] = d
                 cur["delay_max"] = max(d, cur["delay_max"] or 0)
-                frame = re.search(r"-> \d+ from frame (\d+)", text)
-                cur["hist"].setdefault(seat, []).append((int(frame.group(1)) if frame else None, d))
+                frame = re.search(r"delay (\d+) -> \d+ from frame (\d+)", text)
+                if frame and seat not in cur["hist"]:       # no "starts at" line: the delay before the first change
+                    cur["hist"][seat] = [(None, int(frame.group(1)))]
+                cur["hist"].setdefault(seat, []).append((int(frame.group(2)) if frame else None, d))
                 continue
             if text.startswith("lockstep %s: release stalled at frame" % sid):
                 cur["release_stalls"] += 1

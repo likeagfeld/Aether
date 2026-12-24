@@ -577,3 +577,10 @@ class SeatsOfOthers(ComparedChecks):
         self.assertEqual(r["verdict"], "PASS")
         self.assertIn("checks compared: 500 runs, seat 1 500, seat 2 498, seat 3 500; not compared: seat 4 (none from "
                       "GUEST4 since run 1996)", r["warn"])
+
+
+class DelayFromTheFirstChange(PerPlayer):
+    def test_without_a_starts_at_line_the_first_delay_is_the_one_before_the_first_change(self):
+        a = [x for x in self.edge(self.a) if "starts at delay" not in x]
+        r = self.one(a, self.edge(self.b))
+        self.assertEqual(r["delay_hist"][1][:2], [(None, 12), (172, 20)])
