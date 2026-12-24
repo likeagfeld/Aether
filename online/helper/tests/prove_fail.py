@@ -21,6 +21,7 @@ LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
+LAUNCH = os.path.join(SB, "launch.c")
 BUPRAW = os.path.join(SB, "bupraw.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
@@ -1767,6 +1768,23 @@ MUTATIONS = [
     (SATRET, "satret: DCHG left set", "        SATC_HIRQ = (uint16_t)~HIRQ_DCHG;\n", ""),
     (SATRET, "satret: no jump to the guard", "        JUMP(IGR_GUARD);\n    }\n    SCSP_MVOL",
      "        ;\n    }\n    SCSP_MVOL"),
+    (LAUNCH, "launch: the Reset hook never put back", "        *cell = hook;\n", "        (void)cell;\n"),
+    (LAUNCH, "launch: the start does not put the Reset hook back", "    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);\n", ""),
+    (LAUNCH, "launch: the Reset hook put back in lockstep only", "    launch_reset_hook((vol", "    if (p->lockstep) launch_reset_hook((vol"),
+    (LAUNCH, "launch: the Reset hook put back after the IP is entered",
+     "    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);\n    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held the front end's own IP */\n    enter_ip();\n",
+     "    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);\n    enter_ip();\n    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);\n"),
+    (LAUNCH, "launch: the ROM read through the cache", "BIOS_ROM         0x20000000u", "BIOS_ROM         0x00000000u"),
+    (LAUNCH, "launch: the hook from the word before", "ROM_W(0x111Cu)", "ROM_W(0x1118u)"),
+    (LAUNCH, "launch: the ROM's word at 0x344 not checked", "ROM_W(0x344u) == 0x238u", "1"),
+    (LAUNCH, "launch: the ROM's word at 0x348 not checked", "ROM_W(0x348u) == 0x06000220u", "1"),
+    (LAUNCH, "launch: the ROM's word at 0x34C not checked", "ROM_W(0x34Cu) == 0x20000820u", "1"),
+    (LAUNCH, "launch: the ROM's word at 0x35C not checked", "ROM_W(0x35Cu) == 8u", "1"),
+    (LAUNCH, "launch: the ROM's word at 0x360 not checked", "ROM_W(0x360u) == 0x060002C0u", "1"),
+    (LAUNCH, "launch: the ROM's word at 0x364 not checked", "ROM_W(0x364u) == 0x20001100u", "1"),
+    (LAUNCH, "launch: a hook below the ROM's code taken", "hook >= 0x400u", "1"),
+    (LAUNCH, "launch: a hook past the ROM taken", "hook < 0x80000u", "1"),
+    (LAUNCH, "launch: an odd hook taken", "!(hook & 1u)", "1"),
     (IGRKEEP, "igrkeep: kept without the guard", "igr_seen[0] != IGR_GUARD_ADDR ? IGR_WHY_NO_GUARD : ", ""),
     (IGRKEEP, "igrkeep: kept without the seal", "igr_seen[1] != IGR_SEAL ? IGR_WHY_SEAL : ", ""),
     (IGRKEEP, "igrkeep: the copy one long short", "    for (i = 0; i < IGR_STUB_LONGS; i++) igr_stub_copy[i] =",
@@ -2074,6 +2092,7 @@ LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
+LAB_ENV[LAUNCH] = "LAUNCH_UNDER_TEST"
 LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
@@ -2189,6 +2208,8 @@ def main():
                 mods = ["test_links.FirstContactGuard"]
             elif what.startswith("igrkeep:"):
                 mods = ["test_igrkeep"]
+            elif what.startswith("launch:"):
+                mods = ["test_launch"]
             elif what.startswith("bupraw:"):
                 mods = ["test_bupraw", "test_save_trust"]
             elif what.startswith("satret:"):
