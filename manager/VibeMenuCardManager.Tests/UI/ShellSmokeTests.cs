@@ -11,20 +11,22 @@ namespace VibeMenuCardManager.Tests.UI;
 
 public static class HeadlessApp
 {
-    /// <summary>Tests of this fixture: run once on the session's thread inside a test's set-up, after the session has
-    /// reset the dispatcher and just before the headless platform starts.</summary>
-    public static Action? BeforePlatformForTests;
+    /// <summary>Tests of this fixture: run on the session's thread inside the set-up of the test that set it (it
+    /// travels with that test's own flow, so no other test's set-up meets it), after the session has reset the
+    /// dispatcher and just before the headless platform starts.</summary>
+    public static readonly AsyncLocal<Action?> BeforePlatformForTests = new();
 
     /// <summary>How many set-ups were done again (see Run).</summary>
     public static int SetUpsDoneAgain => Volatile.Read(ref s_again);
     static int s_again;
-    static readonly int Tries = 3;
+    /// <summary>3; AETHER_HEADLESS_TRIES=0 switches the doing-again off (to see HeadlessSetUpTests fail without it).</summary>
+    static readonly int Tries = int.TryParse(Environment.GetEnvironmentVariable("AETHER_HEADLESS_TRIES"), out int n) ? n : 3;
 
     public static AppBuilder BuildAvaloniaApp()
     {
         var b = AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
         var start = b.WindowingSubsystemInitializer!;
-        return b.UseWindowingSubsystem(() => { Interlocked.Exchange(ref BeforePlatformForTests, null)?.Invoke(); start(); }, b.WindowingSubsystemName ?? "Headless");
+        return b.UseWindowingSubsystem(() => { BeforePlatformForTests.Value?.Invoke(); start(); }, b.WindowingSubsystemName ?? "Headless");
     }
 
     public static readonly Lazy<HeadlessUnitTestSession> Session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessApp)));
@@ -47,21 +49,25 @@ public static class HeadlessApp
 // Seen three times on the Windows runner in about fifteen runs (2026-12-23/24), each time another window test, before
 // the test's own code ran: "The calling thread cannot access this object because a different thread owns it", thrown
 // by the headless platform's own start (Compositor -> DefaultRenderLoop.Add -> Dispatcher.VerifyAccess). Every test
-// gets a fresh application on the one session thread, and the session resets Avalonia's static UI dispatcher first;
-// the dispatcher is then made anew by whichever thread touches Dispatcher.UIThread next. When that is another thread
-// (a background post of the program left over from the test before, or a test class running beside this one), the
-// set-up's own thread is refused. Here that touch is made on purpose at exactly that moment.
+// gets a fresh application on the one session thread, and the session resets Avalonia's static UI dispatcher first
+// (HeadlessUnitTestSession.EnsureIsolatedApplication: Dispatcher.ResetBeforeUnitTests, then AppBuilder.SetupUnsafe);
+// after a reset, Dispatcher.UIThread is made anew for whichever thread reads it first (Avalonia 12.1.6,
+// Dispatcher.ThreadStorage.cs: "s_uiThread ?? CurrentDispatcher"). When that is another thread (a background post of
+// the program left over from the test before, or a test class running beside this one), the set-up's own thread is
+// refused. Here that read is made on purpose at exactly that moment. Tests only: the program never resets it.
 public class HeadlessSetUpTests
 {
     [Fact]
     public async Task A_set_up_that_finds_the_dispatcher_taken_by_another_thread_is_done_again_and_the_test_runs()
     {
         int touched = 0, ran = 0, before = HeadlessApp.SetUpsDoneAgain;
-        HeadlessApp.BeforePlatformForTests = () => Task.Run(() => { _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); Interlocked.Increment(ref touched); }).Wait();
-        // the next set-up on the session meets it: this test's own, or that of a test running beside this one
-        for (int i = 0; i < 3 && Volatile.Read(ref touched) == 0; i++) await HeadlessApp.Run(async () => { await Task.Yield(); ran++; return 0; });
-        Assert.Equal(1, Volatile.Read(ref touched));
-        Assert.True(ran >= 1, "this test's own code did not run");
+        HeadlessApp.BeforePlatformForTests.Value = () =>
+        {
+            if (Interlocked.Exchange(ref touched, 1) == 0) Task.Run(() => { _ = Avalonia.Threading.Dispatcher.UIThread.CheckAccess(); }).Wait();
+        };
+        await HeadlessApp.Run(async () => { await Task.Yield(); ran++; return 0; });
+        Assert.Equal(1, touched);
+        Assert.Equal(1, ran);
         Assert.True(HeadlessApp.SetUpsDoneAgain > before, "the other thread took the dispatcher and no set-up was done again: nothing was tested");
     }
 }
