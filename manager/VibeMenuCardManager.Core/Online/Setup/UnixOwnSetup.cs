@@ -216,7 +216,7 @@ public sealed class UnixOwnSetup : ISetupTarget
         try
         {
             await _stop();
-            await _login.UninstallAsync(ct);
+            if (!await _login.UninstallAsync(ct)) return (false, LoginItem.StillRuns + " Nothing was removed.");
             await OwnTunnel.UninstallAsync(null, _root);
             return (true, $"Removed {_root} and the log-in item.");
         }

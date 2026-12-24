@@ -41,6 +41,7 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         Skip.IfNot(Environment.GetEnvironmentVariable("AETHER_E2E") == "1", "set AETHER_E2E=1 to run (network; loads a log-in item)");
         Skip.If(OperatingSystem.IsWindows(), "a Mac or Linux only");
         Skip.If(LocalSetup.Listening(SetupChecks.HelperPort), "something already listens on 20011 here");
+        Assert.True(RunnerToken.OutOfTheEnvironment);                             // before any program is started
         var os = LocalSetup.ThisOs;
         var run = new ProcessRunner();
         var pin = StandalonePython.For(os, RuntimeInformation.OSArchitecture);
@@ -144,6 +145,7 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         Skip.IfNot(OperatingSystem.IsLinux(), "Linux only");
         Skip.If(Environment.GetEnvironmentVariable("AETHER_E2E_KIND") != null, "the run that forces one kind");
         Skip.If(LocalSetup.Listening(SetupChecks.HelperPort), "something already listens on 20011 here");
+        Assert.True(RunnerToken.OutOfTheEnvironment);                             // before any program is started
         var os = LocalSetup.ThisOs;
         var run = new ProcessRunner();
         var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
@@ -174,6 +176,12 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             Assert.True(await Until(() => LocalSetup.Listening(SetupChecks.HelperPort), 90), what + ": the helper did not answer on 20011");
             Assert.True(await StaysAt(1, what), what + ": not exactly one runner");
             Assert.Equal(1, await Listeners());
+            foreach (var pid in (await run.RunAsync("pgrep", ["-f", root + "/helper/"])).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string env;
+                try { env = File.ReadAllText($"/proc/{pid.Trim()}/environ"); } catch (IOException) { continue; }   // it ended meanwhile
+                Assert.DoesNotContain("AETHER_E2E_GITHUB_TOKEN", env);
+            }
         }
         async Task Remove(LoginKind k, string what)
         {
@@ -234,14 +242,29 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
     }
 
     /// <summary>GitHub's runners share their addresses, and api.github.com allows an address 60 questions an hour
-    /// without a name (seen: "403 (rate limit exceeded)" at the tunnel step on all three systems at once). With
-    /// AETHER_E2E_GITHUB_TOKEN set, questions to api.github.com alone carry it; a player's set-up sends none.</summary>
+    /// without a name (seen: "403 (rate limit exceeded)" at the tunnel step on all three systems at once). The token in
+    /// AETHER_E2E_GITHUB_TOKEN is taken out of the environment the first time it is asked for, before the set-up starts
+    /// any program (pip, the runner, the helper and the tunnel never see it), and goes with questions to
+    /// api.github.com alone. A player's set-up sends none.</summary>
     sealed class RunnerToken() : DelegatingHandler(new HttpClientHandler())
     {
+        const string Name = "AETHER_E2E_GITHUB_TOKEN";
+        static readonly string? Token = Take();
+
+        static string? Take()
+        {
+            var t = Environment.GetEnvironmentVariable(Name);
+            Environment.SetEnvironmentVariable(Name, null);
+            return t is { Length: > 0 } ? t : null;
+        }
+
+        /// <summary>Called before anything is started: true once the environment no longer holds the token.</summary>
+        public static bool OutOfTheEnvironment => (Token, Environment.GetEnvironmentVariable(Name)) is (_, null);
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (Environment.GetEnvironmentVariable("AETHER_E2E_GITHUB_TOKEN") is { Length: > 0 } t && request.RequestUri?.Host == "api.github.com")
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", t);
+            if (Token != null && request.RequestUri?.Host == "api.github.com")
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", Token);
             return base.SendAsync(request, ct);
         }
     }

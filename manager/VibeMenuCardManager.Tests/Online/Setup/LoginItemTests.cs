@@ -251,37 +251,75 @@ public class LoginItemTests : IDisposable
         public readonly List<IReadOnlyList<string>> Started = [];
         public readonly List<int> Killed = [];
         public readonly Dictionary<int, string> Alive = [];
-        public bool Bus = true, Active;
+        public readonly HashSet<int> Service = [];           // the pids in the user service's control group
+        public bool Bus = true;
+        public int Next = 5000;
         public LocalSetupTests.FakeRunner Run = null!;
     }
 
-    /// <summary>A Linux PC: systemctl answers only while `Bus`; its service is `Active`; 4242 is a runner an autostart
-    /// entry started earlier, when `strayRunner`.</summary>
+    /// <summary>A Linux PC whose systemctl answers as a real one does (run 51590078331 on ubuntu-24.04 printed these):
+    /// with no unit file, stop and start exit 5, disable exits 1, is-active exits 4; with one, start and restart run
+    /// the service's runner (in the service's control group, its pid in run.pid), stop and disable end it, and a
+    /// runner of the service that is killed by hand is started again (Restart=always). Nothing answers without
+    /// `Bus`. 4242 is a runner an autostart entry started earlier, when `strayRunner`.</summary>
     (Linux, Func<LoginKind, LoginItem>) LinuxPc(bool strayRunner)
     {
         var pc = new Linux();
+        string cmd = "/x/venv/bin/python -u " + Root + "/helper/aether_run.py --root " + Root;
+        void ServiceRuns()
+        {
+            if (pc.Service.Count > 0) return;
+            int pid = pc.Next++;
+            pc.Alive[pid] = cmd; pc.Service.Add(pid);
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(Path.Combine(Root, "run.pid"), pid + "\n");
+        }
+        void ServiceEnds() { foreach (var p in pc.Service) pc.Alive.Remove(p); pc.Service.Clear(); }
         pc.Run = Runner((f, a) =>
         {
             if (f != "systemctl") return null;
             if (!pc.Bus) return new(1, "", "Failed to connect to bus: No medium found");
-            if (a.Contains("restart") || a.Contains("start")) pc.Active = true;
-            if (a.Contains("stop") || a.Contains("disable")) pc.Active = false;
-            return a.Contains("is-active") ? new(pc.Active ? 0 : 3, "", "") : null;
+            bool file = File.Exists(LoginItem.UnitPath(Config));
+            if (a.Contains("is-active")) return new(pc.Service.Count > 0 ? 0 : file ? 3 : 4, "", "");
+            if (a.Contains("restart") || a.Contains("start"))
+            {
+                if (!file) return new(5, "", "Failed to start aether-online.service: Unit aether-online.service not found.");
+                ServiceEnds(); ServiceRuns();
+                return null;
+            }
+            if (a.Contains("stop"))
+            {
+                if (!file && pc.Service.Count == 0) return new(5, "", "Failed to stop aether-online.service: Unit aether-online.service not loaded.");
+                ServiceEnds();
+                return null;
+            }
+            if (a.Contains("disable") || a.Contains("enable"))
+            {
+                if (!file) return new(1, "", "Failed to disable unit: Unit file aether-online.service does not exist.");
+                if (a.Contains("--now")) ServiceEnds();
+            }
+            return null;
         });
         if (strayRunner)
         {
-            pc.Alive[4242] = "/x/venv/bin/python -u " + Root + "/helper/aether_run.py --root " + Root;
+            pc.Alive[4242] = cmd;
             Directory.CreateDirectory(Root);
             File.WriteAllText(Path.Combine(Root, "run.pid"), "4242\n");
             Directory.CreateDirectory(Path.GetDirectoryName(LoginItem.DesktopPath(Config))!);
             File.WriteAllText(LoginItem.DesktopPath(Config), LoginItem.Desktop(Root));
         }
         return (pc, kind => new LoginItem(pc.Run, kind, Root, _home, Config, detach: pc.Started.Add, commandOf: pid => pc.Alive.GetValueOrDefault(pid),
-                                          kill: pid => { pc.Killed.Add(pid); pc.Alive.Remove(pid); }));
+                                          kill: pid =>
+                                          {
+                                              pc.Killed.Add(pid); pc.Alive.Remove(pid);
+                                              if (pc.Service.Remove(pid)) ServiceRuns();        // Restart=always
+                                          },
+                                          cgroupOf: pid => pc.Service.Contains(pid) ? "0::/user.slice/user-1000.slice/user@1000.service/app.slice/aether-online.service\n"
+                                                                                    : "0::/user.slice/user-1000.slice/session-3.scope\n"));
     }
 
     /// <summary>How many runners there are now: the service's and any started by hand or by the autostart entry.</summary>
-    static int Runners(Linux pc) => (pc.Active ? 1 : 0) + pc.Alive.Count + pc.Started.Count;
+    static int Runners(Linux pc) => pc.Alive.Count + pc.Started.Count;
 
     [Fact]
     public async Task Set_up_as_an_autostart_entry_then_repaired_as_a_user_service_leaves_one_runner_and_one_item()
@@ -299,7 +337,7 @@ public class LoginItemTests : IDisposable
     public async Task Set_up_as_an_autostart_entry_then_uninstalled_as_a_user_service_leaves_nothing()
     {
         var (pc, item) = LinuxPc(strayRunner: true);
-        await item(LoginKind.SystemdUser).UninstallAsync();
+        Assert.True(await item(LoginKind.SystemdUser).UninstallAsync());
         Assert.Equal(0, Runners(pc));
         Assert.False(File.Exists(LoginItem.DesktopPath(Config)));                  // nothing left to start a deleted folder at log-in
         Assert.False(File.Exists(LoginItem.UnitPath(Config)));
@@ -330,6 +368,59 @@ public class LoginItemTests : IDisposable
         Assert.Empty(pc.Started);
         Assert.True(File.Exists(LoginItem.UnitPath(Config)));                      // still the one item
         Assert.False(File.Exists(LoginItem.DesktopPath(Config)));
+        Assert.Equal(1, Runners(pc));
+    }
+
+    [Fact]
+    public async Task After_an_autostart_set_up_the_user_service_kind_stops_it_and_removes_it_though_systemd_knows_no_such_unit()
+    {
+        // seen on a runner with a real systemd (run 51590078331): Stop left the autostart entry's runner
+        var (pc, item) = LinuxPc(strayRunner: true);
+        var it = item(LoginKind.SystemdUser);
+        await it.StopAsync();
+        Assert.Equal([4242], pc.Killed);
+        Assert.False(await it.RunningAsync());
+        Assert.Null(await it.StartAsync());                                        // by the entry that is there: no unit to start
+        Assert.Equal([LoginItem.Command(Root)], pc.Started);
+        pc.Started.Clear(); pc.Alive[4243] = pc.Alive.GetValueOrDefault(4242) ?? "/x/venv/bin/python -u " + Root + "/helper/aether_run.py --root " + Root;
+        File.WriteAllText(Path.Combine(Root, "run.pid"), "4243\n");
+        Assert.True(await it.UninstallAsync());
+        Assert.Equal(0, Runners(pc));
+        Assert.False(File.Exists(LoginItem.DesktopPath(Config)));
+    }
+
+    [Fact]
+    public async Task After_a_user_service_set_up_the_autostart_kind_stops_it_through_systemd_and_removes_both()
+    {
+        var (pc, item) = LinuxPc(strayRunner: false);
+        Assert.Null(await item(LoginKind.SystemdUser).InstallAsync());
+        var it = item(LoginKind.Autostart);
+        Assert.True(await it.RunningAsync());
+        await it.StopAsync();
+        Assert.Equal(0, Runners(pc));
+        Assert.Empty(pc.Killed);                                                   // stopped by systemd, not killed to be started again
+        Assert.Null(await it.StartAsync());
+        Assert.Equal(1, Runners(pc));
+        Assert.Empty(pc.Started);                                                  // the service again, not a second runner beside it
+        Assert.True(await it.UninstallAsync());
+        Assert.Equal(0, Runners(pc));
+        Assert.False(File.Exists(LoginItem.UnitPath(Config)));
+        Assert.Null(await it.InstallAsync());                                      // set up again: one runner
+        Assert.Equal(1, Runners(pc));
+    }
+
+    [Fact]
+    public async Task A_user_service_that_systemd_will_not_stop_from_here_is_said_to_run_still_and_nothing_is_removed()
+    {
+        var (pc, item) = LinuxPc(strayRunner: false);
+        Assert.Null(await item(LoginKind.SystemdUser).InstallAsync());
+        pc.Bus = false;
+        var it = item(LoginKind.SystemdUser);
+        await it.StopAsync();
+        Assert.Empty(pc.Killed);                                                   // never ended by hand: systemd would start it again
+        Assert.True(await it.RunningAsync());                                      // and the pill keeps saying so
+        Assert.False(await it.UninstallAsync());
+        Assert.True(File.Exists(LoginItem.UnitPath(Config)));
         Assert.Equal(1, Runners(pc));
     }
 

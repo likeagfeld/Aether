@@ -50,6 +50,10 @@ public static class OwnTunnel
         req.Headers.UserAgent.Add(new ProductInfoHeaderValue("AetherCardManager", "1"));
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var r = await http.SendAsync(req, ct);
+        // GitHub allows an address a number of questions an hour; a shared address (a campus, some mobile networks) can be over it
+        if ((int)r.StatusCode is 403 or 429)
+            throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("GitHub is limiting downloads from your network right now. Try again in a few minutes.",
+                $"api.github.com answered {(int)r.StatusCode} ({r.ReasonPhrase}) for {Repo}/{path}"));
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         return doc.RootElement.Clone();
