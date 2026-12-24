@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Per player: one pass of the helper's main loop runs one edge step, after everything that waited has been read, and
+what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
+
+import os
+import shutil
+import socket
+import tempfile
+import time
+import types
+import unittest
+
+import test_links
+
+sb = test_links.sb
+GAME = test_links.GAME_A
+LEAD = sb.LS_LEAD_EVERY | sb.LS_LEAD_RESET
+DELAY = 4
+
+
+class Pass(test_links.LinkTest):
+    """Two linked helpers in an edge game; one is run by a real Server, whose waits the test answers."""
+
+    def server(self, host):
+        a, b = self.make("HOST"), self.make("SEAT")
+        self.link(a, b)
+        for i, l in enumerate((a, b)):
+            l.ls = sb.Lockstep(l)
+            l.ls.deliver = lambda data: True
+        us, self.far = (a, b) if host else (b, a)
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        srv = sb.Server(sb.Helper(os.path.join(d, "p.txt"), us, shelf=sb.GameShelf(folders=[]), clock=self.clock),
+                        "127.0.0.1", 0, clock=self.clock)
+        self.addCleanup(srv.lsock.close)
+        self.sat, ours = socket.socketpair()
+        self.addCleanup(self.sat.close)
+        self.addCleanup(ours.close)
+        self.sat.setblocking(False)
+        srv.conn = {"sock": ours, "dec": sb.Decoder(), "ls_dec": sb.Decoder(), "call": srv.helper.new_call(), "n": 1,
+                    "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
+                    "last_frame": self.clock()}
+        for l, seat in ((a, 0), (b, 1)):
+            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE, plays=[a.hid, b.hid], watchers=[], game=GAME, lshost=a.hid,
+                             pad=1, delay=DELAY, t=0)
+            l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=True)
+            l.ls.recv = {b.hid: 1} if l is a else {}
+            self.assertTrue(l.ls.go(GAME))
+        self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], 0, sb.LsDownParser(2)
+        step, send = us.ls._edge_tick, us._send
+
+        def ticked(now):
+            self.steps.append(now)
+            step(now)
+
+        def sending(dtype, body, p):
+            self.sent += dtype == sb.D_LS_EDGE
+            return send(dtype, body, p)
+        us.ls._edge_tick, us._send = ticked, sending
+        self.wake()
+        self.far.on_readable(self.far.udp)      # the host's horizon, whichever it is
+        self.rows()
+        return srv
+
+    def wake(self, *socks):
+        """One pass, woken by these."""
+        time.sleep(0.02)                # localhost has it
+        keys = [(types.SimpleNamespace(fileobj=s, data=None), 1) for s in socks]
+        self.steps, self.sent = [], 0
+        self.srv.sel.select = lambda timeout: keys
+        self.srv.step(0)
+
+    def rows(self):
+        try:
+            return len(self.down.feed(self.sat.recv(65536)))
+        except BlockingIOError:
+            return 0
+
+    def saturn(self, *runs):
+        self.sat.sendall(b"".join(sb.ls_up(r, 0, lead=LEAD) for r in runs))
+
+    def far_runs(self, *runs):
+        """The other console's runs, a D_LS_EDGE each."""
+        for r in runs:
+            self.far.ls.from_saturn(sb.ls_up(r, 0, lead=LEAD))
+            self.far.ls._edge_tick(self.clock())
+
+    def test_one_edge_step_a_pass_however_many_datagrams_waited(self):
+        for host in (False, True):
+            srv = self.server(host)
+            self.far_runs(*range(12))
+            self.saturn(*range(12))
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.assertEqual(len(self.steps), 1, "host" if host else "seat")
+            self.assertEqual(self.sent, 1)
+            self.assertEqual(self.us.ls.edge.have, [11 + DELAY] * 2)            # every one of them was read
+            self.assertEqual(self.us.ls.edge.next_rel, 12 + DELAY)
+            self.assertGreater(self.rows(), 0)          # and the console has the bundles before the next wait
+
+    def test_our_saturns_bytes_alone_go_out_in_the_pass_that_read_them(self):
+        srv = self.server(False)
+        self.far_runs(0)                                # the host's horizon
+        self.wake(self.us.udp)
+        self.saturn(0, 1, 2)
+        self.wake(srv.conn["sock"])
+        self.assertEqual((len(self.steps), self.sent), (1, 1))
+        self.far.on_readable(self.far.udp)
+        self.assertEqual(self.far.ls.edge.have[1], 2 + DELAY)
+
+    def test_what_is_read_before_our_saturn_is_called_quiet_goes_out_in_the_same_pass(self):
+        """_saturn_quiet reads the line after the pass's own edge step."""
+        for host in (False, True):
+            srv = self.server(host)
+            self.far_runs(*range(8))
+            self.saturn(0, 1, 2, 1)                     # an old run: its hook keeps alive
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.assertTrue(self.us.ls.feed.keepalive)
+            t = self.clock.t
+            while self.clock.t < t + sb.LS_QUIET_S - 0.26:
+                self.clock.t += 0.25
+                self.far_runs(7)
+                self.wake(self.us.udp)
+            self.rows()
+            self.clock.t += 0.25
+            self.saturn(3, 4, 5)                        # in between this pass's wait and its tick
+            self.wake()
+            self.assertIsNotNone(self.us.ls.sid)
+            self.assertEqual(self.us.ls.edge.own_next, 6)
+            self.assertEqual(len(self.steps), 2, "host" if host else "seat")
+            self.far.on_readable(self.far.udp)
+            self.assertEqual(self.far.ls.edge.have[self.us.ls.src], 5 + DELAY)
+            self.assertGreater(self.rows(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

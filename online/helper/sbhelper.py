@@ -6407,7 +6407,7 @@ class Lockstep:
             for frame, pad in new:
                 self.edge.own(frame - self.delay, pad)
             self._own_checks()
-            self._edge_tick(self.L.clock())
+            return                      # tick(), later in this pass of the main loop, sends, releases and pumps
         elif self.host:
             for frame, pad in new:
                 self.relay.put(self.src, frame, pad)
@@ -7102,8 +7102,7 @@ class Lockstep:
         except (struct.error, IndexError, ValueError) as err:
             self._edge_dropped(p, body, err)
             return
-        self._on_checks(p, body[4], tail or b"")
-        self._edge_tick(self.L.clock())
+        self._on_checks(p, body[4], tail or b"")    # no _edge_tick: tick() runs one for all that this pass read
 
     def on_datagram(self, dtype, p, body):
         if dtype == D_LS_START:
@@ -7876,6 +7875,8 @@ class Lockstep:
         quiet = lambda: self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)
         if quiet():
             self.L.drain_saturn()
+            if self.edge is not None and not quiet():
+                self._edge_tick(self.L.clock())     # tick()'s own is behind us: what was just read must not wait
         return quiet()
 
     def next_due(self):

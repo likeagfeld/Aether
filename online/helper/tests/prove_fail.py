@@ -1695,10 +1695,15 @@ MUTATIONS = [
      "        return q + 1 "),
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
-    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            self._edge_tick(self.L.clock())\n",
-     "            self._edge_tick(self.L.clock())\n"),
+    (PY, "edge checks: the host's own are not compared", "            self._own_checks()\n            return   ", "            return   "),
+    (PY, "edge pass: a step for every datagram", "        self._on_checks(p, body[4], tail or b\"\")",
+     "        self._edge_tick(self.L.clock())\n        self._on_checks(p, body[4], tail or b\"\")"),
+    (PY, "edge pass: a step for every read of our Saturn", "            self._own_checks()\n            return   ",
+     "            self._own_checks()\n            self._edge_tick(self.L.clock())\n            return   "),
+    (PY, "edge pass: what is read before our Saturn is called quiet waits for the next pass",
+     "            if self.edge is not None and not quiet():\n", "            if False:\n"),
     (PY, "edge checks: a seat's are not sent", "+ body + self._checks_tail(p, now), p)", "+ body, p)"),
-    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\")\n", ""),
+    (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
     (PY, "edge checks: sent once, never again", "now - self.check_sent[1] < EDGE_CHECKS_S:", "True:"),
     (PY, "edge checks: only the newest goes", "        k, vals = h[0][0] >> 2, bytearray()\n",
      "        h = h[-1:]\n        k, vals = h[0][0] >> 2, bytearray()\n"),
@@ -1834,6 +1839,8 @@ def main():
                 mods = ["test_switch"]
             elif what.startswith("per player:"):
                 mods = ["test_per_player", "test_edge"]
+            elif what.startswith("edge pass:"):
+                mods = ["test_edge_pass"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):

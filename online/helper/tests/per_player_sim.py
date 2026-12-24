@@ -161,11 +161,18 @@ class Sim:
 
     def up(self, s, data):
         self.ls[s].from_saturn(data)
+        self.woken(s)
+
+    def woken(self, s):
+        """The rest of the main loop's pass a packet woke: links.tick() follows every handler."""
+        if not self.adaptive and self.ls[s].edge is not None:
+            self.ls[s]._edge_tick(self.t)
 
     def dgram(self, to, frm, dtype, body):
         ls = self.ls[to]
         if dtype in (sb.D_LS_EDGE, sb.D_LS_IN, sb.D_LS_BUNDLE):
             ls.on_datagram(dtype, ls.L.peers[bytes([frm + 1]) * 8], body)
+            self.woken(to)
 
     def tick(self):
         for s, ls in enumerate(self.ls):
