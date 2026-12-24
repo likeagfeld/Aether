@@ -144,7 +144,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
 
 def copy_tree(tmp):
     (tmp / "tools").mkdir()
-    for f in ("mkonline.py", "mkaether.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
+    for f in ("mkonline.py", "mkaether.py", "mkrooms.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
     for d in ("common", "bomberman", "guardian-heroes", "virtua-fighter-2"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))

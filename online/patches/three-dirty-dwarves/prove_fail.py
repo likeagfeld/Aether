@@ -159,8 +159,9 @@ CLASS_MUTATIONS = [
      '"3DWARVES_ON:060FC000:10"], None),', '"3DWARVES_ON:060FC000:10"], None, False),'),
 ]
 
-REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py", "helper", "patches/common",
-              "patches/guardian-heroes/mkgh.py", "patches/bomberman/mkbomb.py")
+REPO_FILES = ("tools/mkdisc.py", "tools/mkcue.py", "tools/mkdesc.py", "tools/mkonline.py", "tools/mkaether.py",
+              "tools/mkrooms.py", "helper", "patches/common", "patches/guardian-heroes/mkgh.py",
+              "patches/bomberman/mkbomb.py")
 
 
 def class_passes(cls, f=None, old=None, new=None):
@@ -186,6 +187,8 @@ def class_passes(cls, f=None, old=None, new=None):
         env.pop("TDD3_DISC", None)
         r = subprocess.run([sys.executable, "-m", "unittest", "test_tdd3." + cls], cwd=str(d), stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, env=env)
+        if r.returncode and not f:                      # the unchanged copy: say why, the caller stops on it
+            print(r.stdout.decode("utf-8", "replace"))
         return r.returncode == 0
     finally:
         shutil.rmtree(str(tmp), ignore_errors=True)
