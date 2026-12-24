@@ -21,7 +21,7 @@ static void bar(om_onui *u, const char *want)   /* want = "A Go online|B Back|ST
 int main(void)
 {
     om_onui u;
-    om_onui_init(&u, "GARY");
+    om_onui_init(&u, "WARY");
     u.sc = OM_SC_LIBRARY; u.sel = 0;                          /* the Online row, offline */
     bar(&u, "A Go online|B Back|ST Settings");
     u.sel = 1;                                                /* a game row: the library's own bar */
@@ -30,7 +30,7 @@ int main(void)
     bar(&u, "A Open|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "ORIN");         /* F2.1: on a player */
     bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card (audit B7) */
-    strcpy(u.me, "GARY"); strcpy(u.hl.name, "GARY");          /* our own row: nothing for A */
+    strcpy(u.me, "WARY"); strcpy(u.hl.name, "WARY");          /* our own row: nothing for A */
     bar(&u, "X Players|!C Disconnect|B Library");
     u.sess.in_room = 1;                                       /* the room list from inside our room: B goes back */
     bar(&u, "X Players|!C Disconnect|B My room");
@@ -43,20 +43,20 @@ int main(void)
     bar(&u, "R Help|Z Rooms|B Leave");                        /* F5.3, F6.3 */
     {   /* in a seat: A says what it does on the place under the cursor (2026-12-03); no Ready (2026-12-06) */
         static const om_game_rules g4 = { 4, 2, 1 };
-        strcpy(u.me, "GARY");
+        strcpy(u.me, "WARY");
         om_room_init(&u.room, "RUDGER", &g4, 0);
-        om_room_join(&u.room, "GARY", 0);
+        om_room_join(&u.room, "WARY", 0);
         u.sel = 0;
         bar(&u, "A Player card|R Help|Z Rooms|B Leave");        /* RUDGER's seat */
         u.sel = 1;
         bar(&u, "A Watch|R Help|Z Rooms|B Leave");               /* ours: Watch, its one action */
         u.sel = 2;
         bar(&u, "A Take seat P3|R Help|Z Rooms|B Leave");
-        om_room_watch(&u.room, "GARY");
+        om_room_watch(&u.room, "WARY");
         om_room_join(&u.room, "MAYU", 1);
         u.sel = 4;
         bar(&u, "A Join the line|R Help|Z Rooms|B Leave");      /* watching (the places: 4 seats, then us) */
-        om_room_wait(&u.room, "GARY");
+        om_room_wait(&u.room, "WARY");
         bar(&u, "A Watch instead|R Help|Z Rooms|B Leave");      /* in the line */
         u.is_host = 1; strcpy(u.me, "RUDGER"); u.sel = 0;
         om_room_join(&u.room, "ORIN", 0);

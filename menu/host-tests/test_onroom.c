@@ -14,9 +14,9 @@ static void seats_and_watchers(void)
     om_room r;
     char nm[8];
     int k;
-    om_room_init(&r, "GARY", &bomber, 0);
+    om_room_init(&r, "WARY", &bomber, 0);
     CHECK_INT(om_room_in_room(&r), 1);
-    CHECK_INT(om_member_seat(who(&r, "GARY")), 1);                /* the host starts on P1 */
+    CHECK_INT(om_member_seat(who(&r, "WARY")), 1);                /* the host starts on P1 */
     CHECK_INT(om_room_join(&r, "RUDGER", 0), OM_RR_OK);
     CHECK_INT(om_member_seat(who(&r, "RUDGER")), 2);              /* Join takes the lowest free seat */
     CHECK_INT(om_room_join(&r, "DAN", 1), OM_RR_OK);              /* Watch */
@@ -52,15 +52,15 @@ static void two_per_saturn(void)
 {
     static const om_game_rules multi = { 10, 2, 2 };     /* a patch with 2 players per Saturn */
     om_room r;
-    om_room_init(&r, "GARY", &multi, 0);
-    CHECK_INT(om_room_take_seat(&r, "GARY", 2), OM_RR_OK);        /* adds P2: GARY now has P1 and P2 */
-    CHECK_INT(om_member_seat_count(who(&r, "GARY")), 2);
-    CHECK_INT(om_room_take_seat(&r, "GARY", 3), OM_RR_FULL);      /* 2 per Saturn */
+    om_room_init(&r, "WARY", &multi, 0);
+    CHECK_INT(om_room_take_seat(&r, "WARY", 2), OM_RR_OK);        /* adds P2: WARY now has P1 and P2 */
+    CHECK_INT(om_member_seat_count(who(&r, "WARY")), 2);
+    CHECK_INT(om_room_take_seat(&r, "WARY", 3), OM_RR_FULL);      /* 2 per Saturn */
     CHECK_INT(om_room_players(&r), 2);                            /* PLAYERS counts seats */
     CHECK_INT(om_room_in_room(&r), 1);                            /* the room counts people */
-    CHECK_INT(om_room_give_up_seat(&r, "GARY", 1), OM_RR_OK);
-    CHECK_INT(om_member_seat(who(&r, "GARY")), 2);
-    CHECK_INT(om_room_give_up_seat(&r, "GARY", 1), OM_RR_BAD);    /* not GARY's any more */
+    CHECK_INT(om_room_give_up_seat(&r, "WARY", 1), OM_RR_OK);
+    CHECK_INT(om_member_seat(who(&r, "WARY")), 2);
+    CHECK_INT(om_room_give_up_seat(&r, "WARY", 1), OM_RR_BAD);    /* not WARY's any more */
 }
 
 static void join_checks(void)
@@ -69,55 +69,55 @@ static void join_checks(void)
     om_room r;
     om_joiner ok = { 1, 1, 1 }, nogame = { 0, 0, 1 }, other = { 1, 0, 1 }, nolink = { 1, 1, 0 };
     om_room_init(&r, "RUDGER", &bomber, 1);                       /* private */
-    CHECK_INT(om_room_check(&r, "GARY", &ok), OM_RR_PRIVATE);
-    CHECK_INT(om_room_join(&r, "GARY", 0), OM_RR_PRIVATE);
-    CHECK_INT(om_room_invite(&r, "GARY", "ORIN"), OM_RR_NOT_HOST); /* GARY isn't in the room */
-    CHECK_INT(om_room_invite(&r, "RUDGER", "GARY"), OM_RR_OK);
+    CHECK_INT(om_room_check(&r, "WARY", &ok), OM_RR_PRIVATE);
+    CHECK_INT(om_room_join(&r, "WARY", 0), OM_RR_PRIVATE);
+    CHECK_INT(om_room_invite(&r, "WARY", "ORIN"), OM_RR_NOT_HOST); /* WARY isn't in the room */
+    CHECK_INT(om_room_invite(&r, "RUDGER", "WARY"), OM_RR_OK);
     CHECK_INT(om_room_in_room(&r), 1);                            /* invited people are not counted */
-    CHECK_INT(r.m[om_room_find(&r, "GARY")].role, OM_RM_INVITED);
-    CHECK_INT(om_room_invite(&r, "RUDGER", "GARY"), OM_RR_BAD);   /* already invited */
-    CHECK_INT(om_room_check(&r, "GARY", &nogame), OM_RR_NO_GAME);
-    CHECK_INT(om_room_check(&r, "GARY", &other), OM_RR_OTHER_VERSION);
-    CHECK_INT(om_room_check(&r, "GARY", &nolink), OM_RR_NO_LINK);
-    CHECK_INT(om_room_check(&r, "GARY", &ok), OM_RR_OK);
-    CHECK_INT(om_room_join(&r, "GARY", 0), OM_RR_OK);             /* the invite becomes a seat */
-    CHECK_INT(r.m[om_room_find(&r, "GARY")].role, OM_RM_PLAYER);
+    CHECK_INT(r.m[om_room_find(&r, "WARY")].role, OM_RM_INVITED);
+    CHECK_INT(om_room_invite(&r, "RUDGER", "WARY"), OM_RR_BAD);   /* already invited */
+    CHECK_INT(om_room_check(&r, "WARY", &nogame), OM_RR_NO_GAME);
+    CHECK_INT(om_room_check(&r, "WARY", &other), OM_RR_OTHER_VERSION);
+    CHECK_INT(om_room_check(&r, "WARY", &nolink), OM_RR_NO_LINK);
+    CHECK_INT(om_room_check(&r, "WARY", &ok), OM_RR_OK);
+    CHECK_INT(om_room_join(&r, "WARY", 0), OM_RR_OK);             /* the invite becomes a seat */
+    CHECK_INT(r.m[om_room_find(&r, "WARY")].role, OM_RM_PLAYER);
     CHECK_INT(om_room_invite(&r, "RUDGER", "ORIN"), OM_RR_OK);
     CHECK_INT(om_room_decline(&r, "ORIN"), OM_RR_OK);
     CHECK_INT(om_room_find(&r, "ORIN"), -1);
-    CHECK_INT(om_room_decline(&r, "GARY"), OM_RR_BAD);            /* not an invite */
+    CHECK_INT(om_room_decline(&r, "WARY"), OM_RR_BAD);            /* not an invite */
 }
 
 static void host_powers(void)
 {
     static const om_game_rules bomber = { 10, 2, 1 };
     om_room r;
-    om_room_init(&r, "GARY", &bomber, 0);
+    om_room_init(&r, "WARY", &bomber, 0);
     om_room_join(&r, "RUDGER", 0);                                /* P2 */
     om_room_join(&r, "MAYU", 0);                                  /* P3 */
     om_room_join(&r, "DAN", 1);                                   /* watching */
     CHECK_INT(om_room_to_watching(&r, "RUDGER", "MAYU"), OM_RR_NOT_HOST);
-    CHECK_INT(om_room_to_watching(&r, "GARY", "MAYU"), OM_RR_OK);
+    CHECK_INT(om_room_to_watching(&r, "WARY", "MAYU"), OM_RR_OK);
     CHECK_INT(r.m[om_room_find(&r, "MAYU")].role, OM_RM_WATCHER);
-    CHECK_INT(om_room_to_watching(&r, "GARY", "DAN"), OM_RR_BAD); /* already watching */
-    CHECK_INT(om_room_move_seat(&r, "RUDGER", "GARY", 5), OM_RR_NOT_HOST);
-    CHECK_INT(om_room_move_seat(&r, "GARY", "RUDGER", 7), OM_RR_OK);    /* free seat: RUDGER moves P2 -> P7 */
+    CHECK_INT(om_room_to_watching(&r, "WARY", "DAN"), OM_RR_BAD); /* already watching */
+    CHECK_INT(om_room_move_seat(&r, "RUDGER", "WARY", 5), OM_RR_NOT_HOST);
+    CHECK_INT(om_room_move_seat(&r, "WARY", "RUDGER", 7), OM_RR_OK);    /* free seat: RUDGER moves P2 -> P7 */
     CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "RUDGER")]), 7);
-    CHECK_INT(om_room_move_seat(&r, "GARY", "RUDGER", 1), OM_RR_OK);    /* taken: GARY and RUDGER swap */
+    CHECK_INT(om_room_move_seat(&r, "WARY", "RUDGER", 1), OM_RR_OK);    /* taken: WARY and RUDGER swap */
     CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "RUDGER")]), 1);
-    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "GARY")]), 7);
-    CHECK_INT(om_room_move_seat(&r, "GARY", "RUDGER", 11), OM_RR_BAD);  /* past the 10 seats */
-    CHECK_INT(om_room_move_seat(&r, "GARY", "RUDGER", 7), OM_RR_OK);    /* swap back */
-    CHECK_INT(om_room_remove(&r, "GARY", "GARY"), OM_RR_BAD);     /* not yourself */
-    CHECK_INT(om_room_remove(&r, "GARY", "DAN"), OM_RR_OK);
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "WARY")]), 7);
+    CHECK_INT(om_room_move_seat(&r, "WARY", "RUDGER", 11), OM_RR_BAD);  /* past the 10 seats */
+    CHECK_INT(om_room_move_seat(&r, "WARY", "RUDGER", 7), OM_RR_OK);    /* swap back */
+    CHECK_INT(om_room_remove(&r, "WARY", "WARY"), OM_RR_BAD);     /* not yourself */
+    CHECK_INT(om_room_remove(&r, "WARY", "DAN"), OM_RR_OK);
     CHECK_INT(om_room_find(&r, "DAN"), -1);
-    CHECK_STR(om_room_host(&r), "GARY");
-    CHECK_INT(om_room_make_host(&r, "GARY", "RUDGER"), OM_RR_OK);
+    CHECK_STR(om_room_host(&r), "WARY");
+    CHECK_INT(om_room_make_host(&r, "WARY", "RUDGER"), OM_RR_OK);
     CHECK_STR(om_room_host(&r), "RUDGER");
-    CHECK_INT(om_room_make_host(&r, "GARY", "MAYU"), OM_RR_NOT_HOST);
+    CHECK_INT(om_room_make_host(&r, "WARY", "MAYU"), OM_RR_NOT_HOST);
     CHECK_INT(om_room_leave(&r, "RUDGER"), OM_RR_OK);             /* host leaves: lowest-seat player takes over */
-    CHECK_STR(om_room_host(&r), "GARY");
-    CHECK_INT(om_room_leave(&r, "GARY"), OM_RR_OK);               /* no players left: first watcher */
+    CHECK_STR(om_room_host(&r), "WARY");
+    CHECK_INT(om_room_leave(&r, "WARY"), OM_RR_OK);               /* no players left: first watcher */
     CHECK_STR(om_room_host(&r), "MAYU");
     CHECK_INT(om_room_leave(&r, "MAYU"), OM_RR_CLOSED);
     CHECK_STR(om_room_host(&r), "");
@@ -131,7 +131,7 @@ static void game_phase(void)
     CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_WAIT);       /* 1 player, needs 2 */
     om_room_join(&r, "ORIN", 0);
     om_room_join(&r, "MAYU", 0);
-    om_room_join(&r, "GARY", 0);
+    om_room_join(&r, "WARY", 0);
     om_room_join(&r, "NINA", 1);
     CHECK_INT(om_room_can_start(&r, "ORIN"), OM_RR_NOT_HOST);
     CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_OK);         /* no Ready (2026-12-06): the host just starts */
@@ -141,20 +141,20 @@ static void game_phase(void)
     CHECK_INT(om_room_take_seat(&r, "NINA", 6), OM_RR_BUSY);      /* no seat changes mid-game */
     CHECK_INT(om_room_join(&r, "VIC", 0), OM_RR_OK);              /* joining mid-game: watch until it ends */
     CHECK_INT(r.m[om_room_find(&r, "VIC")].role, OM_RM_WATCHER);
-    CHECK_INT(om_room_left_game(&r, "GARY"), OM_RR_OK);
-    CHECK_INT(r.m[om_room_find(&r, "GARY")].st, OM_ST_LEFT);
-    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "GARY")]), 4); /* seat kept, no rejoin until the end */
+    CHECK_INT(om_room_left_game(&r, "WARY"), OM_RR_OK);
+    CHECK_INT(r.m[om_room_find(&r, "WARY")].st, OM_ST_LEFT);
+    CHECK_INT(om_member_seat(&r.m[om_room_find(&r, "WARY")]), 4); /* seat kept, no rejoin until the end */
     CHECK_INT(om_room_left_game(&r, "RUDGER"), OM_RR_BAD);        /* the host ends, never leaves alone */
     CHECK_INT(om_room_dropped(&r, "MAYU"), OM_RR_OK);
     CHECK_INT(r.m[om_room_find(&r, "MAYU")].st, OM_ST_IDLE);
     CHECK_INT(om_room_end(&r, "ORIN"), OM_RR_NOT_HOST);
     CHECK_INT(om_room_end(&r, "RUDGER"), OM_RR_OK);
     CHECK_INT(r.phase, OM_PH_ROOM);
-    CHECK_INT(r.m[om_room_find(&r, "GARY")].st, OM_ST_NOT_READY); /* back in for the next game */
+    CHECK_INT(r.m[om_room_find(&r, "WARY")].st, OM_ST_NOT_READY); /* back in for the next game */
     CHECK_INT(r.m[om_room_find(&r, "MAYU")].st, OM_ST_NOT_READY);
     om_room_set_ready(&r, "ORIN", 1);
     om_room_set_ready(&r, "MAYU", 1);
-    om_room_set_ready(&r, "GARY", 1);
+    om_room_set_ready(&r, "WARY", 1);
     om_room_start(&r, "RUDGER");
     CHECK_INT(om_room_dropped(&r, "RUDGER"), OM_RR_OK);           /* host drops: the game ends for all, host passes */
     CHECK_INT(r.phase, OM_PH_ROOM);
