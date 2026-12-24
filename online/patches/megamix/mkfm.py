@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
-from fightcode import edit, own_random  # noqa: E402
+from fightcode import edit, own_random, whole_hits  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args,  # noqa: E402
                         patch_lits, print_lits, put32, put_hook, rewrite_file, symbols, u32)
 
@@ -67,6 +67,15 @@ EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
                  "B01E 0009 B019 0009 2DCA 2CDA 2DCA 0009 0009"),
     (0x06004A6A, "C612 E130 D24E 1010 1021 700C C212",                 # the hit spheres: P2's, then on to P1's;
                  "E1A4 4108 E011 8012 BE7B 0009 0009"),                    # the cache emptied first: the slave moved P2
+    # The hit test's second pass: each SH-2 reads the rows of the first pass that it wrote itself.
+    (0x06007DCC, "DB0D ED54", "DB0D ED50"),                                # the master's: rows 20, 18, ...
+    (0x06007E04, "00200000", "00100000"),
+    (0x06007E40, "DB0F ED50", "DB0F ED54"),                                # the slave's: rows 21, 19, ...
+    (0x06007E80, "00100000", "00200000"),
+    # After its wait the master makes the hits by column whole, in place of a counter that nothing reads.
+    (0x06007D44, "D00E 2032 D10E", "D00E 400B 0009"),
+    (0x06007D80, "06069C2C", "060040F0"),
+    whole_hits(0x060E1134, 0x06008AE8, 0x060E10DC, 0x06069A74),
 )
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"

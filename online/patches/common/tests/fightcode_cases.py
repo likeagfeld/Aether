@@ -2,6 +2,7 @@
 the game's words as the mk script checks and writes them, the calls out of them answered by the test."""
 
 import os
+import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -14,6 +15,7 @@ NEXT_JOB = GBR + 72                                     # where the next job for
 RETAIL, OURS = 1, 2
 SHARED, OWN = GBR + 828, 0x060022B0                     # slRandom's state, and the slave's (hook.c's G)
 RAND_STOCK = "D172 C6CF 031A 0017 D16F 001A 301C C2CF 6109 4029 431A 4100 E100 000B 301E"
+REGS = ("pc", "pr", "gbr", "vbr", "mach", "macl", "sr", "t", "q", "m")
 SEEDS = (0, 1, 0x7FFF8000, 0x4C53C0DE, 0xFFFFFFFF)
 
 
@@ -82,6 +84,118 @@ class Spheres(Code):
 
     def test_the_retail_code_leaves_p2s_spheres_to_the_slave(self):
         self.assertEqual(self.spheres(RETAIL), ([], 12, STACK))
+
+
+class HitTest(Code):
+    """The game's: EDITS; ROWS (a long per sphere of P2: its hits by P1's), RADII (P2's), COLUMNS (a long per sphere of P1),
+    RESULT, FIRST_ROWS (the first row each SH-2 writes in the first pass, as a byte offset), SECOND (where each starts the
+    second pass: its row and that row's bit), MERGE (from the wait's end to the merge)."""
+
+    def test_each_sh2_reads_the_rows_it_wrote_itself(self):
+        def rows(side):
+            out = []
+            for at in self.SECOND:
+                c = self.cpu(side)
+                self.go(c, at, at + 4, {})
+                self.assertEqual(c.s.r[11], 1 << c.s.r[13] // 4)
+                out.append(c.s.r[13])
+            return tuple(out)
+        self.assertEqual(rows(OURS), self.FIRST_ROWS)
+        self.assertEqual(rows(RETAIL), self.FIRST_ROWS[::-1])
+
+    def merge(self, side, rows, radii, columns):
+        c = self.cpu(side)
+        for at, longs in ((self.ROWS, rows), (self.RADII, radii), (self.COLUMNS, columns)):
+            for i, v in enumerate(longs):
+                c.set_word(at + 4 * i, v)
+        c.s.r[8:15] = range(8, 15)
+        self.assertEqual(self.go(c, self.MERGE[0], self.MERGE[1], {}), 0)
+        self.assertEqual((c.s.r[1], tuple(c.s.r[8:16])), (self.RESULT, tuple(range(8, 15)) + (STACK,)))
+        return [c.word(self.COLUMNS + 4 * i) for i in range(22)]
+
+    def test_a_hit_the_other_sh2s_write_took_back_is_set_again(self):
+        rng = random.Random(1)
+        for _ in range(50):
+            rows = [rng.getrandbits(22) & rng.getrandbits(22) for _ in range(22)] + [0xFFFFFFFF]
+            radii = [rng.choice((0, 1, 0x8000)) for _ in range(22)] + [1]
+            whole = [sum(1 << r for r in range(22) if radii[r] and rows[r] >> c & 1) for c in range(22)]
+            some = [v & rng.getrandbits(22) for v in whole]
+            self.assertEqual(self.merge(OURS, rows, radii, some), whole)
+            self.assertEqual(self.merge(OURS, rows, radii, whole), whole)
+
+
+class TwoSh2s(Code):
+    """The game's own hit test, both passes, on two SH-2s that share the memory. The game's: EDITS, GAME (its program file),
+    BASE; FIRST, SECOND_PASS (the functions), WAIT (in the second, the call of its half done), IN_OR (between the read
+    and the write of a hit's column), STATE (spans to set at random), FLAGS (each fighter's first long), MODE (a byte)."""
+
+    def fight(self, side, seed, order):
+        """order: "in turn"; "late": the slave starts the first pass when the master has done both; "at once": the slave's
+        second pass between the master's read and write of its first hit's column. -> the memory both leave."""
+        c, rng = self.cpu(side), random.Random(seed)
+        game = bytearray(self.GAME)
+        if side == OURS:
+            for at, _, new in self.EDITS:
+                game[at - self.BASE:at - self.BASE + len(bytes.fromhex(new))] = bytes.fromhex(new)
+        c.put(self.BASE, game)
+        for lo, hi, top in self.STATE:
+            for a in range(lo, hi, 4):
+                c.set_word(a, rng.randrange(-top, top) & 0xFFFFFFFF if top else rng.getrandbits(32))
+        for at in self.RADII:
+            for i in range(22):
+                c.set_word(at + 4 * i, rng.choice((0, 0x3000, 0x6000, 0x9000)))
+        for a in range(self.COLUMNS, self.COLUMNS + 176, 4):
+            c.set_word(a, 0)
+        for a in self.FLAGS:
+            c.set_word(a, rng.choice((0, 8, 8)))
+        c.put(self.MODE, bytes([rng.choice((0, 2, 5, 6))]))
+        jobs = []
+
+        def switch(to):                                 # to a processor's registers; the memory stays
+            old = [getattr(c.s, n) for n in REGS], list(c.s.r)
+            for n, v in zip(REGS, to[0]):
+                setattr(c.s, n, v)
+            c.s.r[:] = to[1]
+            return old
+
+        def slave():
+            mine = [getattr(c.s, n) for n in REGS], list(c.s.r)
+            while len(jobs) < (c.word(NEXT_JOB) - LIST) // 12:
+                f = c.word(LIST + 12 * len(jobs) + 4)
+                jobs.append(f)
+                c.s.r[15], c.s.pr, c.s.pc, c.traps = STACK - 0x800, sh2cpu.RETURN, f, {}
+                c.run()
+            switch(mine)
+
+        def master(start, *stops):
+            c.s.pc, c.traps = start, {s: None for s in stops}
+            c.run()
+
+        c.s.pr = sh2cpu.RETURN
+        master(self.FIRST)
+        if order != "late":
+            slave()
+        c.s.pr = sh2cpu.RETURN
+        if order == "at once":
+            master(self.SECOND_PASS, self.IN_OR, self.WAIT)
+        else:
+            master(self.SECOND_PASS, self.WAIT)
+        slave()
+        master(c.s.pc)
+        self.assertEqual((c.s.pc, len(jobs)), (sh2cpu.RETURN, 2))
+        return [c.word(a) for a in list(range(self.COLUMNS, self.ROWS + 88, 4)) + list(self.RESULTS)]
+
+    def test_the_retail_result_in_turn_whatever_the_slaves_timing(self):
+        lost, late, hits = 0, 0, 0
+        for seed in range(self.SEEDS):
+            want = self.fight(RETAIL, seed, "in turn")
+            hits += any(want[:22])
+            for order in ("in turn", "late", "at once"):
+                self.assertEqual(self.fight(OURS, seed, order), want, (seed, order))
+            late += self.fight(RETAIL, seed, "late") != want
+            lost += self.fight(RETAIL, seed, "at once") != want
+        self.assertGreater(hits, self.SEEDS // 3)
+        self.assertGreater(min(late, lost), 0, "the retail code's own races do not show: %d %d" % (late, lost))
 
 
 class Random(Code):

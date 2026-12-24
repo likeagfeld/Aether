@@ -80,7 +80,8 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 |---|---|---|
 | 0x0600D226 | 0x0600D256: player 2's step, beside player 1's | slRandom: its own state now. Waited for |
 | 0x06004A76 | 0x0600476C: player 2's hit spheres | no wait: the master does them now (0x06004A6A) |
-| 0x06007C14, 0x06007D1A | 0x06007C34, 0x06007E10: half of each hit test | waited for |
+| 0x06007C14 | 0x06007C34: half the rows of the hit test's first pass, 0x060E1134 on | no wait: each SH-2 now goes on with its own rows |
+| 0x06007D1A | 0x06007E10: half of the second pass | rows, depths: waited for at 0x06007D24. Hits by column (0x060E10DC): both write them; the master makes them whole after the wait (0x060040F0) |
 | 0x0601F5EA | 0x0601F618: player 2's walls; a wall K.O. draws slRandom | no wait: the master does them now (0x0601F5DE) |
 | 0x06017FAA, 0x0601854C | 0x06018138: player 2 in a replay | slRandom: its own state now. Waited for |
 | 0x060243BC, 0x06019CE6, 0x06018F4C, 0x060195EC | hair, effects, drawing player 2, scenery | nothing the step reads |
@@ -93,7 +94,8 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 - mkfm.py's EDITS change 1ST_READ.DAT itself: no hook bytes. The routine at 0x060040A8 is Virtua Fighter 2's vf2_rand; the
   slave's state is G.seed, set at boot from START on every console. It is not in the state check.
 - Cost on the master, counted on the host's SH-2 with made-up positions: about 390 instructions for the spheres and 1,600
-  for the walls a step, some 1% of a field at an estimated 2 cycles each. Not measured on a console.
+  for the walls a step, some 1% of a field at an estimated 2 cycles each. Not measured on a console. Making the
+  columns whole: 250 to about 1,000 instructions. The second pass waits for nothing new.
 - Open: in throws each fighter's step also writes the other's position (0x06010270) and speed (0x060105B2) and reads his frame
   number (0x0600FCF6), side by side on both SH-2s.
 - Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the loading queue 0x0602E0C0 is
