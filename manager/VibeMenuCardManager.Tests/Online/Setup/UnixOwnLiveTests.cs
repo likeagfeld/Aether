@@ -134,6 +134,105 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
         }
     }
+    // Linux, a real systemd user manager: the kind of log-in item found can differ between two openings of the Card
+    // Manager (no session bus over ssh or su). Whatever kind set it up, Stop ends our runner, Uninstall leaves no runner
+    // and no item, and a set-up after it runs exactly one runner with one listener on the helper's port.
+    [SkippableFact]
+    public async Task On_Linux_either_kind_of_item_is_stopped_and_removed_by_the_other_and_a_new_setup_runs_one_runner()
+    {
+        Skip.IfNot(Environment.GetEnvironmentVariable("AETHER_E2E") == "1", "set AETHER_E2E=1 to run (network; loads a log-in item)");
+        Skip.IfNot(OperatingSystem.IsLinux(), "Linux only");
+        Skip.If(Environment.GetEnvironmentVariable("AETHER_E2E_KIND") != null, "the run that forces one kind");
+        Skip.If(LocalSetup.Listening(SetupChecks.HelperPort), "something already listens on 20011 here");
+        var os = LocalSetup.ThisOs;
+        var run = new ProcessRunner();
+        var config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+        Skip.IfNot((await run.RunAsync("systemctl", ["--user", "show-environment"])).Ok, "no systemd user manager answers here");
+        var pin = StandalonePython.For(os, RuntimeInformation.OSArchitecture);
+        var temp = Path.Combine(Path.GetTempPath(), "aether-e2e-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(temp, "Application Support", "aether-netlink");
+        LoginItem Item(LoginKind k) => new(run, k, root, Path.Combine(temp, "home"), config);
+        var unit = LoginItem.UnitPath(config);
+        var desktop = LoginItem.DesktopPath(config);
+        Assert.False(File.Exists(unit) || File.Exists(desktop), "an item is there already");
+        var http = new HttpClient(new RunnerToken()) { Timeout = TimeSpan.FromMinutes(5) };
+
+        async Task<int> Runners() => (await run.RunAsync("ps", ["-A", "-o", "args="])).Output.Split('\n').Count(l => l.Contains(root + "/helper/aether_run.py", StringComparison.Ordinal));
+        async Task<int> Listeners() => (await run.RunAsync("ss", ["-ltnH"])).Output.Split('\n').Count(l => l.Contains(":" + SetupChecks.HelperPort + " ", StringComparison.Ordinal));
+        async Task<bool> StaysAt(int n, string what)
+        {
+            if (!await Until(async () => await Runners() == n, 20)) { output.WriteLine($"{what}: {await Runners()} runner(s), wanted {n}"); return false; }
+            await Task.Delay(8000);                                        // longer than the service's RestartSec=5
+            output.WriteLine($"{what}: {await Runners()} runner(s)");
+            return await Runners() == n;
+        }
+        async Task SetUp(LoginKind k, string what)
+        {
+            var steps = new Steps();
+            Assert.True(await new UnixOwnSetup(run, http, new SetupKit(), root, os, pin, Item(k), null, () => Task.CompletedTask).InstallAsync(steps),
+                        what + ": " + string.Join(" | ", steps.All.Where(s => s.State == StepState.Failed).Select(s => s.Id + ": " + s.Detail)));
+            Assert.True(await Until(() => LocalSetup.Listening(SetupChecks.HelperPort), 90), what + ": the helper did not answer on 20011");
+            Assert.True(await StaysAt(1, what), what + ": not exactly one runner");
+            Assert.Equal(1, await Listeners());
+        }
+        async Task Remove(LoginKind k, string what)
+        {
+            var (ok, text) = await new UnixOwnSetup(run, http, new SetupKit(), root, os, pin, Item(k), null, () => Task.CompletedTask).UninstallAsync();
+            Assert.True(ok, what + ": " + text);
+            Assert.True(await StaysAt(0, what), what + ": a runner is left after \"" + text + "\"");
+            Assert.False(File.Exists(unit), what + ": the user service's file is left");
+            Assert.False(File.Exists(desktop), what + ": the autostart entry is left");
+            Assert.False(Directory.Exists(root), what + ": the folder is left");
+            Assert.True(await Until(() => !LocalSetup.Listening(SetupChecks.HelperPort), 30), what + ": the helper still answers");
+        }
+
+        try
+        {
+            // what a real systemd answers for a unit it has no file for (the tests' stand-in answers the same)
+            foreach (var a in new[] { new[] { "stop" }, ["disable", "--now"], ["is-active"], ["start"] })
+            {
+                var r = await run.RunAsync("systemctl", ["--user", .. a, LoginItem.UnitName]);
+                output.WriteLine($"systemctl --user {string.Join(' ', a)} (no such unit): exit {r.ExitCode}: {(r.Output + r.Error).Trim()}");
+            }
+
+            // 1. set up as an autostart entry; the Card Manager opened again where systemd answers finds "a user service"
+            await SetUp(LoginKind.Autostart, "set up as an autostart entry");
+            Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(run, os, config));
+            var later = Item(LoginKind.SystemdUser);
+            Assert.True(await later.RunningAsync());
+            await later.StopAsync();
+            Assert.True(await StaysAt(0, "Stop, by the other kind, after an autostart set-up"), "Stop left the autostart entry's runner");
+            Assert.False(await later.RunningAsync());
+            Assert.Null(await later.StartAsync());
+            Assert.True(await Until(() => LocalSetup.Listening(SetupChecks.HelperPort), 90), "the helper did not answer after Start");
+            Assert.True(await StaysAt(1, "Start, by the other kind"), "not exactly one runner after Start");
+            await Remove(LoginKind.SystemdUser, "Uninstall, by the other kind, after an autostart set-up");
+            await SetUp(LoginKind.SystemdUser, "set up again, as a user service");
+            Assert.True(File.Exists(unit));
+
+            // 2. the same starting from the user service, driven by the other kind's item
+            var other = Item(LoginKind.Autostart);
+            Assert.True(await other.RunningAsync());
+            await other.StopAsync();
+            Assert.True(await StaysAt(0, "Stop, by the other kind, after a user-service set-up"), "Stop left the user service's runner (or systemd started it again)");
+            Assert.Null(await other.StartAsync());
+            Assert.True(await Until(() => LocalSetup.Listening(SetupChecks.HelperPort), 90), "the helper did not answer after Start");
+            Assert.True(await StaysAt(1, "Start, by the other kind"), "not exactly one runner after Start");
+            await Remove(LoginKind.Autostart, "Uninstall, by the other kind, after a user-service set-up");
+            await SetUp(LoginKind.Autostart, "set up again, as an autostart entry");
+            await Remove(LoginKind.Autostart, "the last Uninstall");
+            output.WriteLine("both kinds: stopped, removed and set up again with one runner each time");
+        }
+        finally
+        {
+            await run.RunAsync("systemctl", ["--user", "disable", "--now", LoginItem.UnitName]);
+            await run.RunAsync("pkill", ["-f", root + "/helper/"]);
+            foreach (var f in new[] { unit, desktop }) if (File.Exists(f)) File.Delete(f);
+            await run.RunAsync("systemctl", ["--user", "daemon-reload"]);
+            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        }
+    }
+
     /// <summary>GitHub's runners share their addresses, and api.github.com allows an address 60 questions an hour
     /// without a name (seen: "403 (rate limit exceeded)" at the tunnel step on all three systems at once). With
     /// AETHER_E2E_GITHUB_TOKEN set, questions to api.github.com alone carry it; a player's set-up sends none.</summary>
