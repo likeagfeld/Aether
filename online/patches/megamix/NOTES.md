@@ -94,8 +94,16 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 - Cost on the master, counted on the host's SH-2 with made-up positions: about 390 instructions for the spheres and 1,600
   for the walls a step, some 1% of a field at an estimated 2 cycles each. Not measured on a console. Making the
   columns whole: 250 to about 1,000 instructions. The second pass waits for nothing new.
-- Open: in throws each fighter's step also writes the other's position (0x06010270) and speed (0x060105B2) and reads his frame
-  number (0x0600FCF6), side by side on both SH-2s.
+- Open: player 2's step is waited for only at its end (0x0600D230), after player 1's. Most of what each reads of the other is a
+  copy made before both start (0x0600D0C8, his +0x19BC to +0x1A0E), but some is live, as he is at that moment:
+  - frame number +0x52 at 0x0600FCF6 (state 25, a throw's victim: how fast his move plays). It adds the other's player number, so
+    it expects player 1 to go first and player 2 not to have counted yet; player 2 counts some 45 instructions into his step
+    (0x0600D2F8), player 1 reads some 100 into his, and the slave starts up to about 300 cycles late: either order can happen
+    (inferred). His state is read just before (0x0600FCEC), the damage after (0x0600FD66, written at 0x0600FD70).
+  - move and flags, +0x50 and +0x2E, at 0x0600E9C6-0x0600E9E2 (state 22); the attack's type at 0x0600E798.
+  - in throws the other's position is moved (0x06010270/76) and his speed cleared (0x060105B2/B4) while his own step uses both
+    (0x060112B6, 0x06011492).
+  Which moves lead to states 22 and 25 was not found: the numbers come from the move data. No split was seen.
 - Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the loading queue 0x0602E0C0 is
   started at the title and its answer ignored.
 
