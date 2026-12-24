@@ -68,7 +68,8 @@ the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and 
   sends the computer's bird back to Astal; when it holds nothing, the player has it (0x06039970).
 - 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
   again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
-- 0x0600A6C8 counts to 180 instead, in one state of one object (0x0600434A). Which scene: not looked up.
+- 0x0600A6C8 counts to 180 instead, in one of Astal's own states (0x0600434A by the task's +104): past it player 1's pad
+  stands in for player 2's until a button of pad 2. By that it is a ride where player 2 steers; the scene was not seen.
 - It counts passes, draws no random number and never asks if a pad is plugged in, so a seat that is empty, idle or gone is
   the same: the computer flies.
 - **The computer's bird read the clock.** Its search for a way (0x0603F644) does one step a pass, and put it off when this
