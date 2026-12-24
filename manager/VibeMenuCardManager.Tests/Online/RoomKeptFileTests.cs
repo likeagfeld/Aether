@@ -269,7 +269,8 @@ public class RoomKeptFileTests(RoomDiscVectors v) : IClassFixture<RoomDiscVector
         Directory.CreateDirectory(Path.GetDirectoryName(Journal(card))!);
         Assert.Throws<IOException>(() => RoomDisc.Update(track, Program("b"), Journal(card), n => { if (n == 9) throw new IOException("cut"); }, named));
         byte[] half = File.ReadAllBytes(track), kept = File.ReadAllBytes(Journal(card));
-        RoomUpdates.ResumePending(new CardFs(card));
+        Assert.Throws<RoomRecordException>(() => RoomUpdates.ResumePending(new CardFs(card)));
+        Assert.True(RoomUpdates.Unreadable(card));                              // the player is offered to clear it
         Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "a file outside the online games was written to (finish)");
         Assert.False(RoomUpdates.PutBackPending(new CardFs(card)));
         Assert.True(half.AsSpan().SequenceEqual(File.ReadAllBytes(track)), "a file outside the online games was written to (put-back)");

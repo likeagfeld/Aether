@@ -72,6 +72,47 @@ public sealed partial class MainWindow
         ShowLobbyBox();
     }
 
+    /// <summary>What is kept of an unfinished lobby update on the card cannot be read: one line, and the offer to clear
+    /// it (nothing is cleared without the player's word). Asked when the card is opened and when a save or a lobby
+    /// update stops at it. True: it was cleared.</summary>
+    public async Task<bool> OfferClearRecord(string root, string? identity)
+    {
+        if (!await Task.Run(() => RoomUpdates.Unreadable(root))) return false;
+        if (!await (LobbyRecordPrompt ?? AskClearRecord)(this, RoomUpdateText.RecordUnreadable)) return false;
+        Busy(true);
+        bool cleared;
+        try { cleared = await Task.Run(() => RoomUpdates.ClearUnreadable(new CardFs(root, identity))); }
+        finally { Busy(false); }
+        if (!cleared) return false;
+        SyncLobby(root);
+        Status.Text = RoomUpdateText.RecordCleared;
+        return true;
+    }
+
+    async Task OfferClearRecordLater(string root)
+    {
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        await OfferClearRecord(root, null);
+    }
+
+    static async Task<bool> AskClearRecord(MainWindow owner, string line)
+    {
+        bool result = false;
+        var w = new Window { Title = RoomUpdateText.RecordUnreadableTitle, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false };
+        var clear = new Button { Content = RoomUpdateText.ClearRecord };
+        var later = new Button { Content = RoomUpdateText.NotNow, IsDefault = true };
+        clear.Click += (_, _) => { result = true; w.Close(); };
+        later.Click += (_, _) => w.Close();
+        w.Content = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 12, Children =
+        {
+            new TextBlock { Text = line, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { clear, later } },
+        } };
+        AppTheme.ApplyToWindow(w);
+        await w.ShowDialog(owner);
+        return result;
+    }
+
     /// <summary>The card stopped responding in a lobby update: the line, and two ways on. "Try again" saves again;
     /// "Skip lobby updates" leaves every lobby as it is until the Card Manager is closed (a save that was stopped is then
     /// made without them), and first puts back the disc of an update that did not finish, if the card takes the writes
@@ -80,6 +121,12 @@ public sealed partial class MainWindow
     async Task LobbyStopped(string line, bool saveStopped, string root, string identity)
     {
         SyncLobby(root);
+        // it stopped at a record that cannot be read: that is said instead, with the offer to clear it
+        if (await OfferClearRecord(root, identity))
+        {
+            if (saveStopped && Load is { Problem: null } changed && CardEditSession.HasChanges(changed)) await SaveChanges();
+            return;
+        }
         bool? again = await (LobbyStoppedPrompt ?? AskLobbyStopped)(this, line);
         if (again == null) return;
         if (again == true) { await SaveChanges(); return; }

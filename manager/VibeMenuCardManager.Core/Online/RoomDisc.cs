@@ -46,8 +46,13 @@ public sealed class RoomDiscNotThisDiscException(string message) : RoomDiscExcep
 
 /// <summary>What is kept of an update (ROOM.UPD) was read and is not what was written: a wrong byte, or a file of
 /// another build. Nothing is written from it and it is never removed by itself; the player may clear it
-/// (RoomUpdates.ClearUnreadable). Why: for the log, not for the player.</summary>
-public sealed class RoomRecordException(string why) : IOException($"ROOM.UPD does not read as it was written ({why}): kept as it is, nothing written");
+/// (RoomUpdates.ClearUnreadable). The message is the player's line (a card build and "make online discs" show it as
+/// it is); Why is for the log.</summary>
+public sealed class RoomRecordException(string why) : IOException(RoomUpdateText.RecordUnreadableElsewhere)
+{
+    /// <summary>What does not check out, for the log: "its checksum", "its two lengths differ", ...</summary>
+    public string Why { get; } = why;
+}
 
 /// <summary>The disc's file cannot be written now (ReadOnly: its Read-only box is ticked or the card refuses; else
 /// another program has it open). Nothing was written, and no journal was made for it: the player frees the file and
@@ -456,7 +461,7 @@ public static class RoomDisc
     }
 
     /// <summary>RoomDiscException, with nothing written, unless the file at `track01` is the disc the journal was made
-    /// for: its size and every sector number inside it; RoomDiscBlockedException when it cannot be written now; then
+    /// for: its size, and every sector number inside it (RoomRecordException: no update of ours writes outside); RoomDiscBlockedException when it cannot be written now; then
     /// (a journal that keeps it) its RestHash.</summary>
     static void CheckIsDisc(string track01, string journal, long trackLength, List<Write> writes, byte[]? rest)
     {
@@ -464,7 +469,7 @@ public static class RoomDisc
         if (new FileInfo(track01).Length != trackLength)
             throw new RoomDiscNotThisDiscException($"{name} is not this disc's (another size): nothing written");
         if (writes.Any(w => w.Lba < 0 || ((long)w.Lba + 1) * Sector > trackLength))
-            throw new RoomDiscException($"{name} names a sector outside the track: nothing written");
+            throw new RoomRecordException("it names a sector outside the track");
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);        // the journal stays: finished once the file is free
         if (rest == null) return;
         using var f = new FileStream(track01, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);

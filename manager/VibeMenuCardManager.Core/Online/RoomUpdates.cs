@@ -142,11 +142,43 @@ public static class RoomUpdates
     public static string? Pending(string root) =>
         RoomDisc.Pending(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
 
-    /// <summary>True when /aether/ROOM.UPD is there, was read, and cannot be used (see ClearUnreadable).</summary>
-    public static bool Unreadable(string root) => false;
+    /// <summary>True when /aether/ROOM.UPD is there, was read, and is not what a Card Manager wrote there: a wrong
+    /// byte in a file of full length, a first line this build does not read, a folder outside the online games. No
+    /// disc is written from such a file, and saves, card builds and lobby updates stop at it until the player clears
+    /// it (ClearUnreadable). False for a file the card does not give back right now. Reads only.</summary>
+    public static bool Unreadable(string root)
+    {
+        try { return UnreadableOrThrow(Path.Combine(root, JournalSdPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
-    /// <summary>The player's answer "Clear the record".</summary>
-    public static bool ClearUnreadable(CardFs fs) => false;
+    static bool UnreadableOrThrow(string journal)
+    {
+        try { return RoomDisc.PendingOrThrow(journal) is string disc && !Confined(disc); }
+        catch (RoomRecordException e) { About.AppLog.Write("lobby update: ROOM.UPD does not read as it was written: " + e.Why); return true; }
+    }
+
+    /// <summary>The player's answer "Clear the record": ROOM.UPD removed, when it is still one that cannot be read
+    /// (true). False, with the file left as it is, for one that reads, for none, and when the card does not give it
+    /// back or take the removal. Never called but on the player's word: the disc the record was of may be part-way,
+    /// and is then made again from the game image.</summary>
+    public static bool ClearUnreadable(CardFs fs)
+    {
+        try
+        {
+            string journal = fs.Host(JournalSdPath);
+            fs.Verify();
+            if (!UnreadableOrThrow(journal)) return false;
+            File.Delete(journal);
+            About.AppLog.Write("lobby update: ROOM.UPD could not be read and was cleared on the player's word");
+            return !File.Exists(journal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            About.AppLog.Write("lobby update: ROOM.UPD could not be cleared: " + e.Message);
+            return false;
+        }
+    }
 
     /// <summary>Tests: RoomDisc.Resume's `wrote` (a card that stops taking writes while an update is finished).</summary>
     internal static readonly AsyncLocal<Action<int>?> ResumeHookForTests = new();
@@ -190,11 +222,7 @@ public static class RoomUpdates
                 File.Delete(journal);       // shorter than it says: cut while it was written, no sector of the disc was
                 return PutBackResult.Nothing;
             }
-            if (!Confined(disc))
-            {
-                log?.Invoke($"the disc could not be put back: ROOM.UPD names /{disc}, which is not a folder of the online games");
-                return PutBackResult.Failed;
-            }
+            if (!Confined(disc)) throw new RoomRecordException("it names a folder outside the online games");
             if (TrackOrThrow(fs.Root, disc).Track is not string track)
             {
                 log?.Invoke($"the disc could not be put back: no online disc is found in /{disc}");
@@ -224,7 +252,7 @@ public static class RoomUpdates
         fs.Verify();
         // removed only when it was read and is not a whole journal; a card that does not give it back throws here
         if (RoomDisc.PendingOrThrow(journal) is not string disc) { File.Delete(journal); return null; }
-        if (!Confined(disc)) return RoomUpdateText.Refused(RoomUpdateText.Name(disc));      // never looked for outside the online games; the journal stays
+        if (!Confined(disc)) throw new RoomRecordException("it names a folder outside the online games");     // never looked for there; the journal stays
         var (found, folderThere) = TrackOrThrow(fs.Root, disc);
         // its folder is there but shows no Track 01 (renamed by hand, or not shown right now): the journal waits
         if (found == null && folderThere) return RoomUpdateText.Refused(RoomUpdateText.Name(disc));

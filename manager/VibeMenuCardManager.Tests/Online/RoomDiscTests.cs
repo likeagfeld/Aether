@@ -338,7 +338,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
             List<RoomDisc.Write> made = [.. plan, new RoomDisc.Write(4, lba, new byte[2352])];
             byte[] j = Journal1("the disc", before.Length, made);
             File.WriteAllBytes(journal, j);
-            Assert.Contains("outside", Assert.Throws<RoomDiscException>(() => RoomDisc.Resume(track, journal)).Message);
+            Assert.Contains("outside", Assert.Throws<RoomRecordException>(() => RoomDisc.Resume(track, journal)).Why);
             Assert.True(before.AsSpan().SequenceEqual(File.ReadAllBytes(track)), $"sector {lba}: the file was written to");
             Assert.True(j.AsSpan().SequenceEqual(File.ReadAllBytes(journal)));
         }

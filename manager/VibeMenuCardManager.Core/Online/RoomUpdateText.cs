@@ -60,6 +60,8 @@ public static class RoomUpdateText
     /// <summary>What is kept of an update that did not finish (/aether/ROOM.UPD) cannot be read: the question, its
     /// two answers, and the line after it was cleared.</summary>
     public static string RecordUnreadable { get; set; } = "A lobby update on this card did not finish, and its record cannot be read. Clear the record? If an online game is missing afterwards, make it again from your game image.";
+    /// <summary>The same, where it cannot be asked (a card build, "make online discs").</summary>
+    public static string RecordUnreadableElsewhere { get; set; } = "A lobby update on this card did not finish, and its record cannot be read. Open the card in the Card Manager to clear it.";
     public static string RecordUnreadableTitle { get; set; } = "Lobby update record";
     public static string ClearRecord { get; set; } = "Clear the record";
     public static string NotNow { get; set; } = "Not now";
