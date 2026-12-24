@@ -1993,7 +1993,7 @@ MUTATIONS = [
     (PY, "watch host: a flood's datagrams all taken", "Bucket(LS_IN_S, LS_IN_S, now)).take(now)",
      "Bucket(LS_IN_S, LS_IN_S, now)) is None"),
     (PY, "watch host: the socket is read until it is empty", "        for _ in range(UDP_READS):\n", "        while True:\n"),
-    (PY, "watch host: a Saturn's old bundles are kept", "while self.low < min(self.sent - LS_KEEP, self.have):",
+    (PY, "watch host: a Saturn's old bundles are kept", "while self.low < self.sent - LS_KEEP:",
      "while False:"),
     (PY, "watch host: a check of any run ahead is kept", "if not now - LS_KEEP <= frame < now + LS_KEEP:",
      "if frame < now - LS_KEEP:"),
