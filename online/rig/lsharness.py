@@ -648,7 +648,8 @@ class Home:
 
 
 AST = dict(h=None, t0=None, play="all", skip=((1, 150), (0, 230)))
-AST_IDLES = (60, 179, 180, 181, 182, 120, 400, 181)     # runs the bird's player rests between two turns (the game's limit: 180)
+AST_IDLES = (300, 1799, 1800, 300, 1801, 300, 60, 2400, 200, 1802, 120, 1800)   # runs the bird's player rests between two
+#                                                                     turns: at 1800 the computer has it again
 
 
 def ast_stage(h):
@@ -789,7 +790,7 @@ CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x0
 # Astal: the stage's program, the resident one with its data, low RAM. AST_NOISE is each console's own timing: see its
 # NOTES.md, What the comparison leaves out.
 AST_LOGIC = ((0x06002000, 0x060F5BB0), (0x00200000, 0x00300000))
-AST_NOISE = ((0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
+AST_NOISE = ((0x060530BC, 0x060530C0), (0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
              (0x060D7A00, 0x060DBB60), (0x060DBBD4, 0x060DBBD8), (0x060DBC80, 0x060DBC88), (0x060DBD70, 0x060DC6B8),
              (0x060DE9DC, 0x060DFB50), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
              (0x00240000, 0x00270000))

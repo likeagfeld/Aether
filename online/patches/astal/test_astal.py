@@ -299,15 +299,13 @@ class Retail(unittest.TestCase):
                 self.assertFalse(end <= v & 0xDFFFFFFF < 0x06100000, "%s+%X %08X" % (r[1], o, v))
 
     def test_the_bird_goes_back_after_the_same_count_in_every_stage(self):
-        """0x0600A6C8 in R11.BIN: a pass without a button counts, over 180 the computer flies it (NOTES.md)."""
+        """0x0603EA2C in R11.BIN: at 1800 passes without a button the computer has the bird again (NOTES.md)."""
         self.assertEqual(len(self.stages), 25)
         for name, b in self.stages.items():
-            i = b.find(bytes.fromhex("6221622D22288B04"))       # player 2's new buttons: any?
-            code = b[i - 2:i + 0x54]
-            self.assertEqual(code[0x52:0x54].hex(), "3237", name)       # cmp/gt r3,r2: the count past ...
-            disp = 0x4E + 4 + 2 * code[0x51]
-            self.assertEqual((code[0x50] >> 4, b[i - 2 + 0x50 + 4 + 2 * code[0x51]:i + 0x50 + 4 + 2 * code[0x51]].hex()),
-                             (9, "00b4"), (name, disp))                 # ... 180
+            at = [m.start() + 2 for m in re.finditer(b"\x63\xE1\x92.\x63\x3D\x33\x23\x8B", b, re.S) if not m.start() & 1]
+            self.assertEqual(len(at), 1, name)
+            lit = at[0] + 4 + 2 * b[at[0] + 1]
+            self.assertEqual(int.from_bytes(b[lit:lit + 2], "big"), 1800, name)
 
 
 if __name__ == "__main__":

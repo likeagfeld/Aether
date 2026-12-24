@@ -70,6 +70,12 @@ SESSION = [
     ("same_answer_on_both", "hook.c", "                all = 0;\n                if (p & LS_START)\n                    G.skip = 1;\n", "                all = 0;\n"),
     ("never_waits", "hook.c", "    if (ls_ask(G.now)) {", "    ls_next();\n    if (1) {"),
     ("leave_at_one_run", "hook.c", "        L(PAD_WORDS + i) = 0;\n", "        ;\n"),
+    ("reads_no_timer", "hook.c", "    bird_untimed();\n", ""),
+    ("reads_no_timer", "hook.c", "            W(a + 2) = 0xE300;\n", ""),
+    ("reads_no_timer", "hook.c", "a += 2)", "a += 4)"),
+    ("each_once", "hook.c", "    program_watch();\n", "    if (S.run < 8)\n        program_watch();\n"),
+    ("reads_no_timer", "hook.c", "    W(PROGRAM + 6) = 0; ", "    ;"),
+    ("a_program_is_stock", "hook.c", "    if (S.seats && !patch_game())", "    if (!patch_game())"),
 ]
 
 

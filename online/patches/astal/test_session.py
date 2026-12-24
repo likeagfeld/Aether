@@ -372,8 +372,74 @@ class Movies(Case):
         self.assertEqual([c.held for c in cs], [0, 0])
 
 
+class Programs(Case):
+    """A stage's program, called once a pass; its load lands between two passes."""
+    HEAD, TIMER = bytes.fromhex("D301432B0009FFFF0600200C"), bytes.fromhex("61106330611C633C")
+
+    def run_it(self, at, seats=2, loads=(5,)):
+        prog = bytearray(0x5B000)
+        prog[:12] = self.HEAD
+        prog[12:26] = bytes.fromhex("D202612271012212000B00090009")      # calls at 0x060D1000 + 1
+        prog[24:28] = struct.pack(">I", 0x060D1000)
+        prog[at:at + 8] = self.TIMER
+        cs = [A.Console(LIB, k) for k in (0, 1)]
+        for c in cs:
+            c.boot(seats)
+            c.ram = []
+
+        def game(c):
+            for n in range(20):
+                if n in loads:
+                    c.c.put(0x06002000, bytes(prog))
+                yield from c.step()
+                if n >= loads[0]:
+                    yield from c.call(0x06002000)
+                    c.ram.append((c.run_no, c.u32(0x060D1000), c.c.get(0x06002000, len(prog))))
+                yield
+        self.play(cs, game) if seats else [list(game(c)) for c in cs]
+        return bytes(prog), cs
+
+    def test_the_birds_search_reads_no_timer(self):
+        for at in (0x400, 0x3D674 + 2, 0x43350):
+            prog, cs = self.run_it(at)
+            want = bytearray(prog)
+            want[6:8] = bytes(2)
+            want[at:at + 4] = bytes.fromhex("E100E300")
+            self.assertEqual(cs[0].ram, cs[1].ram)
+            self.assertEqual([r[1] for r in cs[0].ram], list(range(1, 16)))
+            for r in cs[0].ram:
+                self.assertEqual(r[2], bytes(want))
+
+    def test_every_program_read_in_is_changed_and_each_once(self):
+        prog, cs = self.run_it(0x400, loads=(3, 9, 14))
+        self.assertEqual(set(r[2][0x400:0x404].hex() for r in cs[0].ram), {"e100e300"})
+
+    def test_offline_a_program_is_stock(self):
+        prog, cs = self.run_it(0x400, seats=0)
+        self.assertEqual(set(r[2] for r in cs[0].ram), {prog})
+
+
 @unittest.skipUnless(LIB and CUE, "needs ASTAL_CUE (the retail Redump image) and HARNESS=1 ./build.sh")
 class Game(Case):
+    def test_every_stage_program_loses_its_timer(self):
+        import mkastal
+        disc = mkastal.Disc(CUE)
+        progs = [bytes(disc.file(r[1])[1]) for r in disc.entries() if re.fullmatch(r"R\d\d\.BIN", r[1])]
+        self.assertEqual(len(progs), 25)
+        c = A.Console(LIB, 0)
+        c.boot()
+        for b in progs:
+            self.assertEqual((b[:12], b.count(Programs.TIMER)), (Programs.HEAD, 1))
+            self.assertLess(0x06002000 + len(b), define("PROGRAM_END"))
+            c.c.put(0x06002000, b)
+            c.c.set_word(0x06002008, c.sym["_hook_enter"])
+            for _ in c.call(0x06002000, end=0x0600200C):
+                pass
+            want = bytearray(b)
+            want[6:8], at = bytes(2), b.index(Programs.TIMER)
+            want[at:at + 4] = bytes.fromhex("E100E300")
+            self.assertEqual(c.c.get(0x06002000, len(b)), bytes(want))
+
     def test_the_games_own_pad_read_takes_the_bundle(self):
         """0x060B804C itself, from the main loop's call: held and newly pressed for both players, equal on both consoles."""
         import mkastal

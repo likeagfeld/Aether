@@ -39,6 +39,9 @@
 #define SCENE_IDLE 2
 #define RNG        0x060F5B08                       /* AA55AA55 at boot and at every stage's start: left alone */
 #define TASKS      0x060C74F4                       /* the task list's head: next at +4, x and y at +36, +40 */
+#define PROGRAM    0x06002000                       /* a stage's program: a jump to the address at +8 */
+#define PROGRAM_IN 0x0600200C                       /* that address, the same in all of them */
+#define PROGRAM_END 0x0605D000                      /* past the longest, R51.BIN */
 #define TVSTAT     0x25F80004                       /* bit 3: in vblank */
 
 #define LS_SEATS 2
@@ -207,11 +210,47 @@ static void scene(void)
     }
 }
 
+/* The computer's bird looks for a way in steps, one a pass, and puts one off when the pass is nearly over by this
+   console's own timer: the time it reads there is 0 now, so it never does. */
+static void bird_untimed(void)
+{
+    unsigned long a;
+
+    for (a = PROGRAM; a < PROGRAM_END; a += 2)
+        if (W(a) == 0x6110 && W(a + 2) == 0x6330 && W(a + 4) == 0x611C && W(a + 6) == 0x633C) {
+            W(a) = 0xE100;                  /* mov.b @r1,r1; mov.b @r3,r3 -> mov #0 */
+            W(a + 2) = 0xE300;
+            return;
+        }
+}
+
+/* A new program's first call. */
+static void hook_enter(void)
+{
+    B(CCR) |= 0x10;
+    bird_untimed();
+    W(PROGRAM + 6) = 0;                     /* FFFF again once another is read in */
+    L(PROGRAM + 8) = PROGRAM_IN;
+    B(CCR) |= 0x10;
+    ((void (*)(void))PROGRAM_IN)();
+}
+
+static void program_watch(void)
+{
+    const volatile unsigned long *p = (const volatile unsigned long *)(PROGRAM | 0x20000000);
+
+    if (p[0] != 0xD301432B || p[1] != 0x0009FFFF || p[2] != PROGRAM_IN)
+        return;
+    L(PROGRAM + 8) = (unsigned long)hook_enter;
+    B(CCR) |= 0x10;
+}
+
 /* In place of the main loop's pad read, once a pass after its frame wait: one lockstep step. */
 void hook_pad(void)
 {
     const ls_pad *row;
 
+    program_watch();
     if (S.seats && !S.armed)
         ls_arm();
     if (S.seats && G.movie)

@@ -62,13 +62,19 @@ a run a field once its bundle is in, and never waits. Anyone's START ends the mo
 pad 1's only); the movie sees it held from then on. A console whose movie is over steps on with LS_PAD_SYNC; all leave at
 the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and the pad words at zero.
 
-## The bird (R11 0x0600A6C8, the same code in all 25 stage programs)
+## The bird (R11's addresses; the same code in all 25 stage programs)
 
-- Any button on pad 2, also L, R, X, Y, Z, sets 0x060530C5: the player flies.
-- Each pass without a button that has a function counts one up; past 180 the flag goes to 0, the count stays at 180, and
-  pad 2's words become copies of pad 1's. 180 rests keep the bird, the 181st gives it back.
-- It counts passes, not pictures or time, and draws no random number. It never asks if a pad is plugged in, so a seat
-  that is empty, idle or gone is the same: the computer flies.
+- 0x06052A94 says who flies: 0-4 the computer, 5 the player. Any button of pad 2 (0x060CF594, 596, as the game maps them)
+  sends the computer's bird back to Astal; when it holds nothing, the player has it (0x06039970).
+- 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
+  again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
+- 0x0600A6C8 counts to 180 instead, in one state of one object (0x0600434A). Which scene: not looked up.
+- It counts passes, draws no random number and never asks if a pad is plugged in, so a seat that is empty, idle or gone is
+  the same: the computer flies.
+- **The computer's bird read the clock.** Its search for a way (0x0603F644) does one step a pass, and put it off when this
+  console's timer said the pass was nearly over (the step's cost, 0x06052120, against 3000 of about 3500 ticks): two
+  consoles could fly it differently. In a session a program's first call goes through hook_enter, which makes the time
+  it reads there 0. The longest step is 7,640 instructions (counted on the host over 1,500 maps), some 3% of a pass.
 
 ## Leaving
 
@@ -80,8 +86,8 @@ back right before the guard, if the copy still sums to its seal. In a wait it wo
 
 By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the peripheral library, GFS and
 stream work and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8,
-0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000), the transfer queue (0x060DE9DC), the frame wait (0x060F59AC, 0x060F5AEC), and
-the records of the four tasks that follow the drive.
+0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000), the transfer queue (0x060DE9DC), the frame wait (0x060F59AC, 0x060F5AEC), the
+records of the four tasks that follow the drive, and R11's own count of the bird's time (0x060530BC, a debug picture's).
 
 ## Open
 
