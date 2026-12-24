@@ -7435,10 +7435,10 @@ class Lockstep:
                          ", ".join(self._src_name(s) for s in pace), ", ".join(self._src_name(s) for s in fast),
                          ", ".join("%.0f%%" % (100 * share[s]) for s in fast), lower_runs)
         # a faster console's waits are mostly the rate's; its round trip still delays its pads, so it asks for that
-        # without the margin (its need less LS_DELAY_MARGIN), and that is also its floor under any lowering. Every
-        # other console's whole ask (its loop's LS_LOOP_Q x frames/s + the margin) is its floor: LEAD's fewest held
-        # over a quiet window never takes the delay below the loop the console measured, until LS_FLOOR_S after
-        # the wait that measured it (a slow spell's ask lapses, and LEAD brings the delay down)
+        # without the margin (its need less LS_DELAY_MARGIN). Every console's whole ask (its loop's LS_LOOP_Q x
+        # frames/s + the margin) is its floor, a faster one's too (it may only be ahead of one that lost time): LEAD's
+        # fewest held over a quiet window never takes the delay below the loop the console measured, until LS_FLOOR_S
+        # after the wait that measured it (a slow spell's ask lapses, and LEAD brings the delay down)
         quick = [s for s in fresh if s not in judged]
         fresh = [s for s in fresh if s in judged]
         floor_runs = ls_runs(LS_FLOOR_S, rate)
@@ -7446,14 +7446,13 @@ class Lockstep:
             h = self.need_hist.setdefault(s, collections.deque())     # follow a round trip that wobbles by one
             if links[s]["need"] and r.next - links[s]["wait_run"] < floor_runs and \
                     links[s]["wait_run"] >= void:
-                a, b = self._need(links[s], True, rate), self._need(links[s], False, rate)
-                while h and h[-1][1] <= a and h[-1][2] <= b:    # only what may still be the highest once this one goes
+                a = self._need(links[s], True, rate)
+                while h and h[-1][1] <= a:      # only what may still be the highest once this one goes
                     h.pop()
-                h.append((r.next, a, b))
+                h.append((r.next, a))
             while h and h[0][0] < r.next - lower_runs:
                 h.popleft()
-        floor = max([LS_DELAY_MIN] + [max(x[1 if s in judged else 2] for x in self.need_hist[s])
-                                     for s in consoles if self.need_hist[s]])
+        floor = max([LS_DELAY_MIN] + [self.need_hist[s][0][1] for s in consoles if self.need_hist[s]])
         # a wait that spans a load asks for nothing (LsFeed._waited); no session-rate gate here, it would block a
         # needed raise
         asking = fresh

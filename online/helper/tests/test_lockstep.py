@@ -1327,11 +1327,11 @@ class AdaptDelay(unittest.TestCase):
     def test_the_floor_is_the_windows_highest_ask_and_little_is_kept_for_it(self):
         """Beside a reference that keeps every ask: two consoles, one of them faster now and then."""
         rng = random.Random(5)
-        for bare in (False, True):
+        for faster in (False, True):
             ls, clock = self.ls(12)
             r, every, most, floors = ls.relay, [], 0, set()
-            ls._stall_share = lambda s, f, win: 0.05 if s and bare else 0.0
-            ls.paced = [0] if bare else [0, 1]
+            ls._stall_share = lambda s, f, win: 0.05 if s and faster else 0.0
+            ls.paced = [0] if faster else [0, 1]
             for k in range(3000):
                 r.next = r.pnext = 2000 + k // 2
                 ask = (4, 4 + (rng.randrange(12) if rng.random() < 0.004 else 0))
@@ -1339,7 +1339,7 @@ class AdaptDelay(unittest.TestCase):
                 ls.asked, ls.lowered, ls.lower_after = {0: 1, 1: 1}, None, 0.0
                 r.shift, r.repeat, r.lower, r.changed = 14, 0, 0, -100
                 every = [x for x in every if x[0] >= r.next - sb.LS_LOWER_RUNS] + [
-                    (r.next, max(ask[0], ask[1] - (sb.ls_margin(0.0) if bare else 0)))]
+                    (r.next, max(ask))]
                 ls._adapt_delay()
                 self.assertEqual(r.delay_now(), max(x[1] for x in every))
                 most = max(most, *(len(h) for h in ls.need_hist.values()))
@@ -1801,7 +1801,19 @@ class PaceDelay(AdaptDelay):
         r.repeat, r.shift, r.changed = 0, 0, 0
         ls.links_of = {0: self.link(5, held=12, held_from=100), 1: self.link(12, held=0, held_from=100)}
         ls._adapt_delay()                               # B held nothing (it is faster): its LEAD does not hold it
-        self.assertEqual(r.delay_now(), 12 - sb.LS_DELAY_MARGIN)   # ... but its round trip is the floor
+        self.assertEqual(r.delay_now(), 12)             # ... but its whole ask is the floor
+
+    def test_a_faster_consoles_stalls_do_not_swing_the_delay(self):
+        """MiSTer as host, 2026-12-24: 5 -> 2 -> 5 every 10 to 40 s. Its guest lost time in pauses and never waited, so it
+        stalled on 10 to 39% of runs, counted as faster, and its floor was its ask less the margin."""
+        ls, clock = self.ls(5)
+        r = ls.relay
+        self.window(ls, {0: 40, 1: 0})
+        ls.links_of = {0: self.link(5, 1, wait_run=300, held=0, held_from=100), 1: self.link(4, 0, held=5, held_from=100)}
+        ls.asked = {0: 1, 1: 0}
+        r.repeat, r.shift, r.changed = 0, 0, 0
+        ls._adapt_delay()
+        self.assertEqual((ls.paced, r.delay_now()), ([1], 5))
 
     def test_a_console_the_host_waits_on_is_never_faster_than_the_session(self):
         """#20: a 106 ms line stalled on 13% of runs at 7 frames beside a MiSTer that did not; it was counted faster
