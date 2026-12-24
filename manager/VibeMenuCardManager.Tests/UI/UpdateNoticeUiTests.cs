@@ -110,4 +110,38 @@ public class UpdateNoticeUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVect
         Assert.Equal(OldFolder, OnlineUpdates.Check(list.Games[1], root, list.RoomGames).Update?.Folder);
         Assert.Equal((null, false), OnlineUpdates.Check(list.Games[2], root, list.RoomGames));
     }
+
+    /// <summary>As the tree has it for a release that changes the lobby only (none yet): the list's disc is then the
+    /// one with the newer lobby, so a disc one lobby behind has "Update available" and, beside it, the lobby update
+    /// that needs no game image; once that is written the disc is its game's newest and has no update.</summary>
+    [SkippableFact]
+    public void A_disc_one_lobby_behind_has_its_update_until_the_lobby_is_written_in_place()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        OnlineSaveTests.BuildCard(card.Dir);
+        string dir = Path.Combine(card.Dir, Folder.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(dir);
+        foreach (var f in Directory.GetFiles(Path.Combine(v.Dir!, "A")))
+            if (Path.GetFileName(f) != "out.desc") File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
+        DiscIds a = Ids("A"), b = Ids("B");
+        byte[] program = File.ReadAllBytes(Path.Combine(v.Dir!, "b.bin"));
+        var list = new OnlineGames
+        {
+            Games = [Game(a.MatchId, "MADE-UP GAME", "SBMADE", Md5("B"), "v0.2")],
+            Origin = "test",
+            RoomPrograms = [new RoomProgram(b.RoomId, "1.1", "rooms/room-b.bin", Convert.ToHexStringLower(SHA256.HashData(program)))],
+            RoomGames = [new RoomGame(a.MatchId, "Made-up Game",
+                [new RoomRow(a.RoomId, "v0.2", a.DataCrc, a.WholeCrc, "fine", a.BodyMd5), new RoomRow(b.RoomId, "v0.2", b.DataCrc, b.WholeCrc, "newest", b.BodyMd5)])],
+        };
+        void Listed(string md5) => OnlineManifest.Write(card.Dir, null, DateTime.UtcNow, OnlineManifestTests.Games(("SBMADE", $"{a.MatchId:X8}", md5)));
+        Listed(Md5("A"));
+        Assert.Equal(Folder, Assert.Single(OnlineUpdates.Find(list, card.Dir)).Folder.TrimStart('/'));
+        var lobby = Assert.Single(RoomUpdates.Find(list, card.Dir));
+        Assert.Equal(Folder, lobby.Folder);
+        Assert.True(RoomUpdates.Update(new VibeMenuCardManager.Core.Saves.CardFs(card.Dir), lobby, program));
+        Listed(Md5("B"));
+        Assert.Empty(OnlineUpdates.Find(list, card.Dir));
+        Assert.Empty(RoomUpdates.Find(list, card.Dir));
+    }
 }

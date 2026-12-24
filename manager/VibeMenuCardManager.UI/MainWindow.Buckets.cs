@@ -125,9 +125,11 @@ public sealed partial class MainWindow
         Tile = AetherOnlineLogo.Value,
     });
 
-    /// <summary>The update for a game on the open card (its disc's md5 is not the feed's), or null.</summary>
+    /// <summary>The update for a game on the open card, or null: the badge's own answer (OnlineUpdateCount) for one game,
+    /// so with the list's rows of each game's discs. Without them a disc that is its game's newest by its own stamp, with
+    /// another md5 than the feed's (its lobby written in place, its cover in it), was offered an update here and nowhere else.</summary>
     public Core.Online.OnlineUpdate? OnlineUpdateOf(Core.Online.OnlineGame g) => Load is { Problem: null } load
-        ? Core.Online.OnlineUpdates.Find(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin }, load.Root).FirstOrDefault()
+        ? Core.Online.OnlineUpdates.Find(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin, RoomGames = OnlineList.RoomGames }, load.Root).FirstOrDefault()
         : null;
 
     /// <summary>The retail image a game's online disc was last made from (kept in the settings), or null.</summary>
