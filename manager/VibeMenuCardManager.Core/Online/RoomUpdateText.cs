@@ -35,7 +35,7 @@ public static class RoomUpdateText
     /// <summary>True whether or not a disc was cut off part-way: the next save finishes that one and does the rest.</summary>
     public static string Stopped { get; set; } = "The lobby update stopped before it was done. Click Save changes again.";
     /// <summary>The card stopped responding in a lobby update: the line beside "Try again" and "Skip lobby updates".
-    /// CardStopped only when no disc was being written; {0}: how many discs were updated before it stopped; in the
+    /// CardStopped when no disc was being written or the one that was has been put back to the old one; {0}: how many discs were updated before it stopped; in the
     /// Unfinished lines {0} is the game whose update did not finish.</summary>
     public static string CardStopped { get; set; } = "The card stopped responding. Your discs are unchanged. Check the card and try again.";
     public static string CardStoppedAfterOne { get; set; } = "The card stopped responding. The lobby was updated on 1 disc; your other discs are unchanged. Check the card and try again.";
@@ -52,6 +52,7 @@ public static class RoomUpdateText
     public static string StillUnfinishedUnnamedLine { get; set; } = "an online game's update is still not finished";
     /// <summary>In Save changes' list of what it did: the disc of an update that did not finish is the old one again. {0}: the game.</summary>
     public static string PutBackLine { get; set; } = "{0} is as it was before its update";
+    public static string PutBackUnnamedLine { get; set; } = "an online game is as it was before its update";
     /// <summary>Save changes is refused: games would be moved while that update waits. {0}: the game.</summary>
     public static string NoMovesLine { get; set; } = "{0}'s update is not finished: games cannot be moved or renamed until it is.";
     /// <summary>On opening a card whose update was cut off.</summary>
@@ -82,7 +83,7 @@ public static class RoomUpdateText
     public static string StoppedLine(int updated, string? unfinished) =>
         unfinished == null ? (updated == 0 ? CardStopped : updated == 1 ? CardStoppedAfterOne : string.Format(CardStoppedAfterMany, updated))
         : unfinished.Length == 0 ? CardStoppedUnfinishedUnnamed : string.Format(CardStoppedUnfinished, unfinished);
-    public static string PutBack(string game) => string.Format(PutBackLine, game);
+    public static string PutBack(string? game) => game == null ? PutBackUnnamedLine : string.Format(PutBackLine, game);
     public static string NoMoves(string game) => string.Format(NoMovesLine, game);
 
     /// <summary>A card folder ("AetherOnlineGames/Saturn Bomberman (Aether)") as the game's name for a line.</summary>

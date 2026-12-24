@@ -7,7 +7,10 @@
 // one that row names (the second checksum it sends).
 //
 // One update at a time: what is to be written is kept in /aether/ROOM.UPD while it is, with the disc's card folder in
-// it. A cut-off update leaves a disc whose SB.BIN has no size, which nothing reads as an online disc, so it is
+// it and the old bytes of every sector it writes to. A card that stops in an update gets that disc put back to the old
+// one from them at once (PutBackPending), so that every disc is the old one or the new one when the player is told;
+// only a card that takes no write at all leaves a disc part-way, with ROOM.UPD kept to finish it or put it back
+// later. A cut-off update leaves a disc whose SB.BIN has no size, which nothing reads as an online disc, so it is
 // finished (ResumePending) before the card's lists are written, by whoever writes them: Save changes, a card build and
 // the list written after discs are made. The card is written to only through CardFs (its confirmed volume).
 using VibeMenuCardManager.Core.Card;
@@ -38,9 +41,10 @@ public sealed record RoomRun(int Updated, IReadOnlyList<string> Refused, IReadOn
     public IReadOnlyList<(string Game, bool ReadOnly)> Blocked { get; init; } = [];
     /// <summary>Nothing was tried: an update cut off earlier still waits to be finished (its file cannot be written).</summary>
     public bool Waiting { get; init; }
-    /// <summary>With Stopped: the game whose disc was being written when the card stopped ("" when which one is not
-    /// known). That disc is neither the old one nor the new one until its update is finished; null when no disc was
-    /// being written, so every disc is either as it was or fully updated.</summary>
+    /// <summary>With Stopped: the game whose disc was being written when the card stopped and could not be put back
+    /// either ("" when which one is not known). That disc is neither the old one nor the new one until its update is
+    /// finished or it is put back; null when no disc was being written or the one that was has been put back, so
+    /// every disc is either as it was or fully updated.</summary>
     public string? Unfinished { get; init; }
 }
 
@@ -105,9 +109,29 @@ public static class RoomUpdates
     /// <summary>Tests: RoomDisc.PutBack's `wrote` (a card that stops taking writes while a disc is put back).</summary>
     internal static readonly AsyncLocal<Action<int>?> PutBackHookForTests = new();
 
-    /// <summary>The disc of an update that did not finish put back to the one it was. True when nothing is left
-    /// unfinished afterwards. Never throws; `log`: why it could not be.</summary>
-    public static bool PutBackPending(CardFs fs, Action<string>? log = null) => false;
+    /// <summary>The disc of an update that did not finish put back to the one it was before it (RoomDisc.PutBack), and
+    /// ROOM.UPD removed. True when nothing is left unfinished afterwards: it was put back, nothing waited, what waited
+    /// was cut while it was written (the disc is as it was), or its disc is no longer on the card. False, with ROOM.UPD
+    /// kept as it is, when the card does not take the writes or give the file back, the disc's file cannot be written
+    /// now, or ROOM.UPD keeps no old bytes (an earlier Card Manager's). Never throws; `log`: why it could not be.</summary>
+    public static bool PutBackPending(CardFs fs, Action<string>? log = null)
+    {
+        try
+        {
+            string journal = fs.Host(JournalSdPath);
+            fs.Verify();            // first: on a card that is gone "no ROOM.UPD" would read as "nothing waits"
+            if (!File.Exists(journal)) return true;
+            if (RoomDisc.PendingOrThrow(journal) is not string disc || TrackOf(fs.Root, disc) is not string track) { File.Delete(journal); return true; }
+            Forget(fs, track);
+            RoomDisc.PutBack(track, journal, PutBackHookForTests.Value);
+            return !File.Exists(journal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or RoomDiscException)
+        {
+            log?.Invoke("the disc could not be put back: " + e.Message);
+            return false;
+        }
+    }
 
     /// <summary>Finishes a cut-off update, before the card's lists are written: what was done, in a sentence, or null
     /// when nothing waited. A journal cut while it was written is removed (the disc is as it was); one whose disc is
@@ -193,9 +217,10 @@ public static class RoomUpdates
             try { if (ResumePending(fs) is string said) log.Add(said); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // the card stopped while that update was being finished: it still waits, with what is kept for it
+                // the card stopped while that update was being finished: its disc is put back to the old one; when
+                // that cannot be either, it still waits, with what is kept for it
                 log.Add(e.Message);
-                return new RoomRun(0, [], log) { Stopped = true, Unfinished = waits };
+                return new RoomRun(0, [], log) { Stopped = true, Unfinished = PutBackPending(fs, log.Add) ? null : waits };
             }
             writing[0] = null;
             if (File.Exists(fs.Host(JournalSdPath))) return new RoomRun(0, [], log) { Waiting = true };
@@ -228,8 +253,10 @@ public static class RoomUpdates
             {
                 // the card does not take or give back what is written: the rest is left, what is done stays counted
                 stopped = true;
-                unfinished = writing[0];
                 log.Add($"/{u.Folder}: {e.Message}");
+                // a disc that was being written is put back to the old one; named as unfinished only when it cannot be
+                if (writing[0] is string game && !PutBackPending(fs, log.Add)) unfinished = game;
+                writing[0] = null;
                 break;
             }
         }
@@ -261,7 +288,11 @@ public static class RoomUpdates
         try { return Run(fs, list, fileOf, progress, skip, wrote, writing); }
         catch (Exception e)     // whatever it is: the save above is done and is not to be undone for it
         {
-            return new RoomRun(0, [], [e.Message]) { Stopped = true, Unfinished = writing[0] };
+            var log = new List<string> { e.Message };
+            string? unfinished = writing[0];
+            try { if (unfinished != null && PutBackPending(fs, log.Add)) unfinished = null; }       // the disc being written: put back
+            catch (Exception again) { log.Add(again.Message); }
+            return new RoomRun(0, [], log) { Stopped = true, Unfinished = unfinished };
         }
     }
 

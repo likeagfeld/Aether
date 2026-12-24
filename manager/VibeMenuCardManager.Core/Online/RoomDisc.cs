@@ -16,6 +16,14 @@
 // writes it again from the start, or removes a journal that was cut while it was written (the disc is untouched then).
 // The journal goes only when every sector it holds reads back from the file as it was written (ReadsBack): until
 // then the update counts as cut off and is written again.
+//
+// The journal also keeps the old bytes of every sector the update writes to (user decision 2026-12-24), so a disc
+// whose update cannot be finished can be put back to the disc it was (PutBack): the update's writes undone last
+// first, each sector set to what was there before that write. That is the same safe order: the stamp cleared and
+// SB.BIN of no size, the old lobby, the old size, the old stamp last. The journal is never changed while a disc is
+// part-way and says no direction: both ways write from it from their first sector, so whatever mix of old and new
+// sectors a cut leaves, the update can still be finished and the disc can still be put back; the journal goes only
+// when one of the two has read back whole. A journal of the first format (no old bytes) finishes the update only.
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
@@ -354,12 +362,14 @@ public static class RoomDisc
         return w;
     }
 
-    static readonly byte[] JournalMagic = "AETHER ROOM UPDATE 1\n"u8.ToArray();
+    // the first format (sectors to write only) and the second (the old sectors too); both are the magic's length
+    static readonly byte[] JournalMagic1 = "AETHER ROOM UPDATE 1\n"u8.ToArray(), JournalMagic = "AETHER ROOM UPDATE 2\n"u8.ToArray();
 
     /// <summary>The journal's bytes: the magic, the disc's name for whoever keeps the journal (UTF-8, its length
-    /// first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes, then zlib's CRC-32
-    /// of all before it.</summary>
-    static byte[] Journal(string disc, long trackLength, List<Write> writes)
+    /// first), the track file's length, the number of sectors, each as step, lba and its 2352 bytes; then how many
+    /// sectors the update writes to and each as lba and the 2352 bytes it had before the update (`old`, in the order
+    /// they are first written); then zlib's CRC-32 of all before it.</summary>
+    static byte[] Journal(string disc, long trackLength, List<Write> writes, List<(int Lba, byte[] Sector)> old)
     {
         using var m = new MemoryStream();
         m.Write(JournalMagic);
@@ -379,17 +389,39 @@ public static class RoomDisc
             m.Write(h);
             m.Write(w.Sector);
         }
+        BinaryPrimitives.WriteInt32BigEndian(n, old.Count);
+        m.Write(n[..4]);
+        foreach (var (lba, sector) in old)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(n, lba);
+            m.Write(n[..4]);
+            m.Write(sector);
+        }
         Span<byte> c = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(c, CommonHeader.Crc32(m.GetBuffer().AsSpan(0, (int)m.Length)));
         m.Write(c);
         return m.ToArray();
     }
 
-    /// <summary>A whole journal's sectors and the track length it was made for; null when it is cut short or not one.</summary>
-    static (string Disc, long TrackLength, List<Write> Writes)? ReadJournal(byte[] j)
+    /// <summary>The old disc's sector at each place `writes` write to, in the order they are first written.</summary>
+    static List<(int Lba, byte[] Sector)> OldSectors(byte[] track, List<Write> writes)
+    {
+        var o = new List<(int, byte[])>();
+        var seen = new HashSet<int>();
+        foreach (var w in writes)
+            if (seen.Add(w.Lba)) o.Add((w.Lba, track.AsSpan(w.Lba * Sector, Sector).ToArray()));
+        return o;
+    }
+
+    /// <summary>A whole journal's sectors and the track length it was made for; null when it is cut short or not one.
+    /// Old: the sectors' bytes before the update, by lba; null in a journal of the first format, or when they are not
+    /// one for each place written to (such a journal finishes the update and cannot put the disc back).</summary>
+    static (string Disc, long TrackLength, List<Write> Writes, Dictionary<int, byte[]>? Old)? ReadJournal(byte[] j)
     {
         int at = JournalMagic.Length;
-        if (j.Length < at + 20 || !j.AsSpan(0, at).SequenceEqual(JournalMagic)) return null;
+        if (j.Length < at + 20) return null;
+        bool first = j.AsSpan(0, at).SequenceEqual(JournalMagic1);
+        if (!first && !j.AsSpan(0, at).SequenceEqual(JournalMagic)) return null;
         if (BinaryPrimitives.ReadUInt32BigEndian(j.AsSpan(j.Length - 4)) != CommonHeader.Crc32(j.AsSpan(0, j.Length - 4))) return null;
         int nameLength = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at));
         at += 4;
@@ -399,11 +431,35 @@ public static class RoomDisc
         long length = BinaryPrimitives.ReadInt64BigEndian(j.AsSpan(at));
         int count = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 8));
         at += 12;
-        if (count < 0 || j.Length != at + (long)count * (5 + Sector) + 4) return null;
+        long sectorsEnd = at + (long)count * (5 + Sector);
+        if (count < 0 || (first ? j.Length != sectorsEnd + 4 : j.Length < sectorsEnd + 8)) return null;
         var w = new List<Write>(count);
         for (int i = 0; i < count; i++, at += 5 + Sector)
             w.Add(new Write(j[at], BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at + 1)), j.AsSpan(at + 5, Sector).ToArray()));
-        return (disc, length, w);
+        if (first) return (disc, length, w, null);
+        int olds = BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at));
+        at += 4;
+        if (olds < 0 || j.Length != at + (long)olds * (4 + Sector) + 4) return null;
+        var old = new Dictionary<int, byte[]>(olds);
+        for (int i = 0; i < olds; i++, at += 4 + Sector)
+            old[BinaryPrimitives.ReadInt32BigEndian(j.AsSpan(at))] = j.AsSpan(at + 4, Sector).ToArray();
+        return (disc, length, w, w.All(x => old.ContainsKey(x.Lba)) ? old : null);
+    }
+
+    /// <summary>The update's writes undone, last first: each sector set to what was there before that write (what an
+    /// earlier write of the update left there, else the old disc's sector), in the step of the write it undoes. For a
+    /// stamped disc that is: the stamp cleared, SB.BIN of no size, the old lobby from its last sector to its first,
+    /// the old size, the old stamp last.</summary>
+    static List<Write> Undo(List<Write> writes, Dictionary<int, byte[]> old)
+    {
+        var o = new List<Write>(writes.Count);
+        for (int i = writes.Count - 1; i >= 0; i--)
+        {
+            int earlier = i - 1;
+            while (earlier >= 0 && writes[earlier].Lba != writes[i].Lba) earlier--;
+            o.Add(new Write(writes[i].Step, writes[i].Lba, earlier >= 0 ? writes[earlier].Sector : old[writes[i].Lba]));
+        }
+        return o;
     }
 
     /// <summary>The sectors written to the track file in order, each step flushed to the disk before the next, then
@@ -485,7 +541,7 @@ public static class RoomDisc
         if (WriteBlock(track01) is string why) throw Blocked(track01, why);
         using (var j = new FileStream(journal, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            j.Write(Journal(disc, track.Length, writes));
+            j.Write(Journal(disc, track.Length, writes, OldSectors(track, writes)));
             j.Flush(flushToDisk: true);
         }
         wrote?.Invoke(-1);          // from here the disc counts as being written: what is to be written is on the card
@@ -529,9 +585,32 @@ public static class RoomDisc
         return true;
     }
 
-    /// <summary>The other direction: the disc put back to the one it was before the update the journal is of.</summary>
-    public static bool PutBack(string track01, string journal, Action<int>? wrote = null) => false;
+    /// <summary>The other direction: the disc put back to the one it was before the update the journal is of, the
+    /// update's writes undone last first (Undo) and read back, then the journal removed (true). False with no
+    /// journal, and for one cut while it was written, which is removed (the disc is as it was). Nothing written and
+    /// the journal kept: RoomDiscException for a journal of the first format (it has no old bytes) or of another file,
+    /// RoomDiscBlockedException when the file cannot be written now. IOException when the card stops, or the sectors
+    /// do not read back: the journal stays as it is, and the update can still be finished (Resume) or the disc put
+    /// back from it. `wrote`: as Update's.</summary>
+    public static bool PutBack(string track01, string journal, Action<int>? wrote = null)
+    {
+        if (!File.Exists(journal)) return false;
+        if (ReadJournal(ReadFile(journal)) is not { } j) { File.Delete(journal); return false; }
+        if (j.Old is not { } old)
+            throw new RoomDiscException($"{Path.GetFileName(journal)} was written by an earlier Card Manager and keeps no old sectors: the disc cannot be put back, only finished; nothing written");
+        if (new FileInfo(track01).Length != j.TrackLength)
+            throw new RoomDiscException($"{Path.GetFileName(journal)} is not this disc's (another size): nothing written");
+        if (WriteBlock(track01) is string why) throw Blocked(track01, why);
+        Apply(track01, Undo(j.Writes, old), wrote);
+        File.Delete(journal);
+        return true;
+    }
 
-    /// <summary>The sectors PutBack writes for a journal, in order; null when it cannot be put back from it.</summary>
-    internal static List<Write>? PutBackWrites(string journal) => null;
+    /// <summary>The sectors PutBack writes for a journal, in order; null when it cannot be put back from it (none,
+    /// not a whole one, or one of the first format). Reads only.</summary>
+    internal static List<Write>? PutBackWrites(string journal)
+    {
+        if (!File.Exists(journal) || ReadJournal(ReadFile(journal)) is not { } j || j.Old is not { } old) return null;
+        return Undo(j.Writes, old);
+    }
 }
