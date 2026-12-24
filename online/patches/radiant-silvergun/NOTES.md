@@ -288,17 +288,32 @@ The game reads backup RAM once, at boot, and keeps the whole save in RAM after t
   below them has one other caller, 0BIOS 0x0601277A (library code, not read). A drive that never reports still
   holds both, as in the stock game; no limit yet (the longest track is 86.6 s).
   On the release tree (2026-12-24): _hook_end 0x06042FF0 (16 B free, 64 before), .text2 end 0x06002760 (160 B to the
-  stub; 72 B left of the IP's second page, the nearer limit), .tail2 end 0x06002ED8 (288 B), bss +4.
+  stub; 72 B left of the IP's second page, the nearer limit), .tail2 end 0x06002ED8 (288 B), bss +4: it ends at
+  0x06002510, 16 B under .text2 (0x06002520). hook.ld stops the link at each of the five ends.
+  The disc needs a new match id with this hook: a copy made before answers the drive check by itself and never says
+  "still", so the two under one id would split at the title. The id is set when the disc is rebuilt.
   Two Beetle consoles (emulator only; 110 ms line, delay 3, every step held and compared), one console's seeks 400 ms
   slower: without the gate the held state splits at run 1,107 and stays split, whichever seat is slow (the title's
   state byte moves at run 1,107 on one console, 1,112 on the other). With it, seat 1 slow, then seat 2 slow, title
-  into Stage 3: 5,000 runs each, 1,250 checks, 0 desyncs; 4,951 held steps compared, 20 differ in each, all in two
-  file reads' progress (runs 243-252, 255-261, 2,672-2,674); the title's gate opens at run 1,115 on both consoles and
-  a gate in play at one run on both (4,920; 4,927). One console gone at run 1,000 (its seat played as an idle pad):
-  the other, with the slow drive, passes the title's gate at run 1,120 and goes on.
+  into Stage 3: 5,000 runs each, 1,250 checks, 0 desyncs; 4,951 held steps compared, 20 differ in each: runs 243-252
+  and 255-261 (in the run without the gate too) and 2,672-2,674 (not looked into: the dumps were not kept). The
+  title's state word 0x0601D9B0 moves at run 1,115 on both consoles, and in play at one run on both (4,920; 4,927);
+  the gate's own bits were not traced. One console gone at run 1,000 (its seat played as an idle pad): the other,
+  with the slow drive, passes the title at run 1,120 and goes on.
+  The delay changed 16 times as Adaptive changes it on the wire (the relay's add_delay at fixed frames, 3 to 7 and
+  back, eight of them in runs 1,096-1,126 and seven in 4,900-4,940; not the helper's own Adaptive, not Per player),
+  each seat slow in turn: 5,000 runs, 1,250 checks, 0 desyncs, 20 of 4,951 held steps differ (243-261, 2,677-2,679),
+  the title's word at run 1,120 on both. A+B+C+Start held from run 1,100 on one console, the other told 180 fields
+  later that it is gone: the leaver's last run is 1,106 (the fast drive's console) or 1,103 (the slow one's), the
+  other passes the title at run 1,114 or 1,110 and plays to run 1,500. Whether the scene was asking at the press was
+  not traced. In this rig nobody tells the other console of a leave: left alone, it waits.
+- A console that watches: its drive is not in the gate (only seats' pads are in a bundle). It goes on at the players'
+  run whatever its own drive does, so the game's state stays equal and it never holds the players; what its music
+  does when its drive was not yet still: not examined, not run.
 - Open, by reading only: a movie that ends by itself waits for every seat's SYNC, and a seat that left (0x0000) never
   sends it, so the player still there leaves that movie only with Start.
-- Play on a bad line (two Beetle consoles, delay 3, 110 ms, 30% of fields sent nothing, seat 2's seeks 150 ms slower,
+- Play on a bad line, with the first build of the gate (before a seat that left stopped holding it; not run again
+  with this one) (two Beetle consoles, delay 3, 110 ms, 30% of fields sent nothing, seat 2's seeks 150 ms slower,
   every step held and compared; emulator only): 6,001 steps, equal from run 262 (before it, twice, the boot read's
   progress), 1,501 checks, 0 desyncs. 2,179 of 3,041 passes of play held; A+B+C 125 times, Start 62, all with fields in
   a held pass; no console left. Then A+B+C+Start left within 2 fields, in play and held for a gone partner.
