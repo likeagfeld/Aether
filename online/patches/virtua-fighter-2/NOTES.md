@@ -65,8 +65,9 @@ past 200.
   it mid-draw); it feeds only what the slave draws: the hair, and player 2's choice below.
   The slave also runs player 2's step (0x06008224, 0x06007DFC at a fight's start) beside player 1's. It is a second
   caller: the move scripts' random branch (op 11, 0x0600DC90, its call at 0x0600DC9C). Of the 1,359 scripts at 0x06068F64
-  three have it, 0x20D and 0x3E6 with no chance to branch, and 0x283, which picks one of seven moves on its first step. So a
-  fight's trace shows only the hair unless player 2 does 0x283. vf2_rand covers it.
+  three have it, 0x20D and 0x3E6 with no chance to branch, and 0x283, which picks one of seven moves on its first step: a
+  fighter's standing stance (0x0607CDAC; whose is not known). So a fight's trace shows only the hair unless that fighter is
+  player 2. vf2_rand covers it.
 - Not needed (FV had them): VDP1 end status (no reader), a character-select overlay (none).
 - Pause: Start on either pad (0x0600412A, from the pad block's edges), so it pauses both consoles alike.
 - Built with -mhitachi. The entries run from the main loop, the save module and the state table; no hook code runs in

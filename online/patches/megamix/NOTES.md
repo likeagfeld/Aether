@@ -88,6 +88,8 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 - Caches: neither SH-2 sees the other's writes in lines it holds. The slave's jobs that read fighters empty theirs first
   (0x0600D25C, 0x06007C40, 0x06007E1C, 0x0601813E, 0x06018FCE); the hair job does not, but 0x06007E66 did just before. The
   master empties its own at 0x06004A70, before it reads player 2, whom the slave moved, and at 0x06007DEC, before the walls.
+- Who draws on the slave: 30 of the 32 fighters' moves have dust (0x0601414C), and Candy's standing stance (0x239, 0x06061DF2) draws
+  at the start of every loop (0x06013F1E). Two Candys standing still draw on both SH-2s in the same step.
 - mkfm.py's EDITS change 1ST_READ.DAT itself: no hook bytes. The routine at 0x060040A8 is Virtua Fighter 2's vf2_rand; the
   slave's state is G.seed, set at boot from START on every console. It is not in the state check.
 - Cost on the master, counted on the host's SH-2 with made-up positions: about 390 instructions for the spheres and 1,600

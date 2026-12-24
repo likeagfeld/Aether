@@ -82,8 +82,9 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
 
 - mkfv.py's EDITS change AAFV.BIN itself: no hook bytes. slRandom's part is common/fightcode.py; the slave's state is G.seed, set at
   boot from START on every console. It is not in the state check.
-- In a fight only one move draws on the slave: 0xDE goes to 0xDF one time in seven (765 of the 767 scripts at 0x0606D304 read).
-  So a fight with no slave read of 0x060FFF3C shows nothing.
+- In a fight only one move draws on the slave: 0xDE, which goes to 0xDF one time in seven at the start of every loop (765 of the 767
+  scripts at 0x0606D304 read). It is Honey's standing stance (0x0605DF48, fighter 6). So two Honeys standing still draw on both SH-2s
+  in the same step, and a fight without her as player 2 shows no slave read of 0x060FFF3C.
 - Caches: player 2's step empties the slave's first (0x0600C814), in place of a wait on 0x060E0017, which is always 0 by then; the
   halves of the hit tests do too (0x06008818, 0x060089DC). The master empties its own at 0x06004C2C, before it reads player 2.
 - Open: in throws each step also writes the other fighter's position (0x0600F378) and speed (0x0600F6BA). A list of picture work,
