@@ -85,4 +85,18 @@ public class MenuImageTests
         MenuImages.Put(t.Dir, "autoboot.iso.bak-20261215-100000", MenuImages.Aether());   // an older Aether: never the other menu
         Assert.Equal("autoboot.iso.bak-20261201-100000", MenuImage.OtherMenuBackup(t.Dir));
     }
+
+    // what the switch offers to put back: only when /autoboot.iso is free or Aether's own (which moves away)
+    [Fact]
+    public void The_other_menu_is_offered_back_only_when_autoboot_iso_is_free_or_Aethers()
+    {
+        using var t = new TempCard();
+        MenuImages.Put(t.Dir, "autoboot.iso.bak-20261201-100000", MenuImages.Kai());
+        Assert.Equal("autoboot.iso.bak-20261201-100000", MenuImage.RestorableBackup(t.Dir));     // free
+        MenuImages.Put(t.Dir, "autoboot.iso", MenuImages.Aether());
+        Assert.Equal("autoboot.iso.bak-20261201-100000", MenuImage.RestorableBackup(t.Dir));     // Aether's own
+        MenuImages.Put(t.Dir, "autoboot.iso", MenuImages.Kai());
+        Assert.Null(MenuImage.RestorableBackup(t.Dir));                                          // another menu is there
+        Assert.Equal("autoboot.iso.bak-20261201-100000", MenuImage.OtherMenuBackup(t.Dir));
+    }
 }
