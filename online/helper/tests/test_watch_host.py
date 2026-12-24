@@ -3,9 +3,9 @@
 place first, and a player that sends pads far too fast holds nobody up.
 Simulated internet (test_rooms) and real helpers.  /usr/bin/python3 -m unittest -v test_watch_host"""
 
+import ctypes
 import os
 import re
-import signal
 import socket
 import threading
 import time
@@ -28,7 +28,7 @@ IN_S = getattr(sb, "LS_IN_S", 300.0)
 
 
 class Hung(BaseException):
-    """Not an Exception: the helper's handlers would catch it and hang again."""
+    """The helper never came back. Not an Exception: its handlers would catch it and hang again."""
 
 
 class Room(test_rooms.Rooms):
@@ -37,11 +37,17 @@ class Room(test_rooms.Rooms):
     def setUp(self):
         super().setUp()
 
-        def hung(*_):
-            raise Hung("the helper never came back")
-        self.addCleanup(signal.signal, signal.SIGVTALRM, signal.signal(signal.SIGVTALRM, hung))
-        self.addCleanup(signal.setitimer, signal.ITIMER_VIRTUAL, 0)
-        signal.setitimer(signal.ITIMER_VIRTUAL, self.HANG_S)
+        done, until, me = threading.Event(), time.process_time() + self.HANG_S, threading.get_ident()
+
+        def watch():                    # a thread, not a timer signal: Windows has none
+            while not done.wait(0.25):
+                if time.process_time() > until:
+                    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(me), ctypes.py_object(Hung))
+                    return
+        w = threading.Thread(target=watch, daemon=True)
+        w.start()
+        self.addCleanup(w.join)
+        self.addCleanup(done.set)
 
     def room(self, players, watchers=1, edge=False, ready=None, go=None):
         """A (the host) and watchers - 1 more watch; `players` play. ready: the names whose disc's switchboard comes
