@@ -3,6 +3,7 @@
 that waited has been read, and what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
 
 import os
+import select
 import shutil
 import socket
 import tempfile
@@ -265,6 +266,41 @@ class Pass(test_links.LinkTest):
             self.far.on_readable(self.far.udp)
             self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (n + 1 + DELAY,) * 2, n)
             self.assertEqual(len(self.sent), 1 + (n > 25))
+
+    def test_a_burst_repairs_the_datagram_lost_before_it(self):
+        for n in (1, 7, 8, 10):
+            srv, us = self.server(True, edge=False), self.us
+            for r in range(8):
+                self.far_in(r)
+                self.saturn(r)
+                self.wake(us.udp, srv.conn["sock"])
+                if r < 7:
+                    self.far.on_readable(self.far.udp)
+            self.assertEqual(len(self.sent), 1)
+            while select.select([self.far.udp], [], [], 0)[0]:
+                self.far.udp.recvfrom(2048)             # the last one is lost
+            self.saturn(*range(8, 8 + n))
+            self.wake(srv.conn["sock"])
+            us.ls.next_send = self.clock.t + sb.LS_RESEND_S
+            self.far_in(*range(8, 8 + n))
+            self.wake(us.udp)
+            self.far.on_readable(self.far.udp)
+            self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (8 + n + DELAY,) * 2, n)
+
+    def test_a_stop_that_waits_goes_on_when_our_line_dies_and_once_when_it_is_reached(self):
+        for dead in (True, False):
+            srv, us, done = self.server(True, edge=False), self.us, []
+            self.far_in(0, 1, 2)
+            self.saturn(0, 1, 2)
+            self.wake(us.udp, srv.conn["sock"])
+            self.assertEqual(us.ls.stop_all(GAME, lambda: done.append(1)), 3 + DELAY)
+            self.assertEqual(done, [])                  # the consoles are not there yet
+            if dead:
+                srv._close("the line")
+            else:
+                self.clock.t += sb.LS_STOP_S
+                self.wake()
+            self.assertEqual((us.ls.sid, done), (None, [1]))
 
     def test_our_saturns_line_found_dead_by_the_last_bundles_ends_the_game_once(self):
         def leave(us):

@@ -6279,6 +6279,8 @@ class Lockstep:
                         self.L._send(D_LS_END, body, p)
         self._reset()
         self.L.rooms.on_session_end(sid, why)
+        if stop is not None and stop.get("done"):       # what waited for the stop, however the game ended
+            stop["done"]()
 
     def _leave_for(self, stop):
         """The session ends for a switch, or back to the room (game LOBBY_PICK): a hook that can reset its console does
@@ -6428,10 +6430,7 @@ class Lockstep:
                      ", ".join(self._src_name(s) for s in late), st["frame"], LS_STOP_S)
         else:
             log.info("lockstep %08X: every console is at frame %d after %.2f s", self.sid, st["frame"], now - st["t"])
-        done = st["done"]
         self.end("the host switches the game")
-        if done:
-            done()
 
     def _p1_name(self):
         ports = self.relay.ports if self.relay else self.ports
@@ -6777,7 +6776,7 @@ class Lockstep:
             self.t_first = self.L.clock()
         for fr in frames:
             self.feed.add(fr, self.relay.bundles[fr], self.relay.pframes.get(fr), self.relay.lead_of(fr, self.src))
-        first = min(self.relay.next - LS_REDUNDANT, frames[0])      # all of this pass's, however many
+        first = frames[0] - LS_REDUNDANT + 1    # all of this pass's, after what its first alone would repeat
         for hid in self.recv:
             for f in range(max(self.have.get(hid, 0), first), self.relay.next, 32) or (self.relay.next,):
                 self._send_bundles(hid, f)
