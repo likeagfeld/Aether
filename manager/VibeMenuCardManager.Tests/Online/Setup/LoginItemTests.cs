@@ -188,7 +188,7 @@ public class LoginItemTests : IDisposable
     public async Task Linux_with_a_systemd_user_manager_uses_a_user_service_and_never_sudo()
     {
         var run = Runner();
-        Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(run, LocalOs.Linux));
+        Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(run, LocalOs.Linux, Config));
         Assert.Equal("systemctl --user show-environment", Lines(run)[0]);
         run.Ran.Clear();
         var item = new LoginItem(run, LoginKind.SystemdUser, Root, _home, Config);
@@ -210,10 +210,10 @@ public class LoginItemTests : IDisposable
     public async Task Linux_without_a_systemd_user_manager_falls_back_to_an_autostart_entry()
     {
         var none = Runner((f, _) => f == "systemctl" ? new(1, "", "Failed to connect to bus: No medium found") : null);
-        Assert.Equal(LoginKind.Autostart, await LoginItem.KindAsync(none, LocalOs.Linux));
+        Assert.Equal(LoginKind.Autostart, await LoginItem.KindAsync(none, LocalOs.Linux, Config));
         var gone = Runner((f, _) => f == "systemctl" ? new(127, "", "systemctl: not found") : null);
-        Assert.Equal(LoginKind.Autostart, await LoginItem.KindAsync(gone, LocalOs.Linux));
-        Assert.Equal(LoginKind.Launchd, await LoginItem.KindAsync(gone, LocalOs.Mac));
+        Assert.Equal(LoginKind.Autostart, await LoginItem.KindAsync(gone, LocalOs.Linux, Config));
+        Assert.Equal(LoginKind.Launchd, await LoginItem.KindAsync(gone, LocalOs.Mac, Config));
     }
 
     [Fact]
@@ -242,6 +242,95 @@ public class LoginItemTests : IDisposable
         Assert.Equal([4242], killed);
         await item.UninstallAsync();
         Assert.False(File.Exists(LoginItem.DesktopPath(Config)));
+    }
+
+    // ---- Linux: the kind found can differ between two runs of the Card Manager (no session bus over ssh or su) ----
+
+    sealed class Linux
+    {
+        public readonly List<IReadOnlyList<string>> Started = [];
+        public readonly List<int> Killed = [];
+        public readonly Dictionary<int, string> Alive = [];
+        public bool Bus = true, Active;
+        public LocalSetupTests.FakeRunner Run = null!;
+    }
+
+    /// <summary>A Linux PC: systemctl answers only while `Bus`; its service is `Active`; 4242 is a runner an autostart
+    /// entry started earlier, when `strayRunner`.</summary>
+    (Linux, Func<LoginKind, LoginItem>) LinuxPc(bool strayRunner)
+    {
+        var pc = new Linux();
+        pc.Run = Runner((f, a) =>
+        {
+            if (f != "systemctl") return null;
+            if (!pc.Bus) return new(1, "", "Failed to connect to bus: No medium found");
+            if (a.Contains("restart") || a.Contains("start")) pc.Active = true;
+            if (a.Contains("stop") || a.Contains("disable")) pc.Active = false;
+            return a.Contains("is-active") ? new(pc.Active ? 0 : 3, "", "") : null;
+        });
+        if (strayRunner)
+        {
+            pc.Alive[4242] = "/x/venv/bin/python -u " + Root + "/helper/aether_run.py --root " + Root;
+            Directory.CreateDirectory(Root);
+            File.WriteAllText(Path.Combine(Root, "run.pid"), "4242\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(LoginItem.DesktopPath(Config))!);
+            File.WriteAllText(LoginItem.DesktopPath(Config), LoginItem.Desktop(Root));
+        }
+        return (pc, kind => new LoginItem(pc.Run, kind, Root, _home, Config, detach: pc.Started.Add, commandOf: pid => pc.Alive.GetValueOrDefault(pid),
+                                          kill: pid => { pc.Killed.Add(pid); pc.Alive.Remove(pid); }));
+    }
+
+    /// <summary>How many runners there are now: the service's and any started by hand or by the autostart entry.</summary>
+    static int Runners(Linux pc) => (pc.Active ? 1 : 0) + pc.Alive.Count + pc.Started.Count;
+
+    [Fact]
+    public async Task Set_up_as_an_autostart_entry_then_repaired_as_a_user_service_leaves_one_runner_and_one_item()
+    {
+        var (pc, item) = LinuxPc(strayRunner: true);
+        Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(pc.Run, LocalOs.Linux, Config));
+        Assert.Null(await item(LoginKind.SystemdUser).InstallAsync());
+        Assert.Equal([4242], pc.Killed);                                           // never two runners on one modem port
+        Assert.Equal(1, Runners(pc));
+        Assert.False(File.Exists(LoginItem.DesktopPath(Config)));                  // and one item, not two
+        Assert.True(File.Exists(LoginItem.UnitPath(Config)));
+    }
+
+    [Fact]
+    public async Task Set_up_as_an_autostart_entry_then_uninstalled_as_a_user_service_leaves_nothing()
+    {
+        var (pc, item) = LinuxPc(strayRunner: true);
+        await item(LoginKind.SystemdUser).UninstallAsync();
+        Assert.Equal(0, Runners(pc));
+        Assert.False(File.Exists(LoginItem.DesktopPath(Config)));                  // nothing left to start a deleted folder at log-in
+        Assert.False(File.Exists(LoginItem.UnitPath(Config)));
+    }
+
+    [Fact]
+    public async Task A_runner_of_the_other_kind_counts_as_running_is_not_started_twice_and_is_stopped_by_Stop()
+    {
+        var (pc, item) = LinuxPc(strayRunner: true);
+        var it = item(LoginKind.SystemdUser);
+        Assert.True(await it.RunningAsync());
+        Assert.Null(await it.StartAsync());
+        Assert.Equal(1, Runners(pc));
+        await it.StopAsync();
+        Assert.Equal(0, Runners(pc));
+        Assert.False(await it.RunningAsync());
+    }
+
+    [Fact]
+    public async Task A_user_service_set_up_earlier_is_remembered_when_systemd_does_not_answer_and_no_second_runner_is_started()
+    {
+        var (pc, item) = LinuxPc(strayRunner: false);
+        Assert.Null(await item(LoginKind.SystemdUser).InstallAsync());
+        pc.Bus = false;                                                            // the Card Manager opened over ssh or su
+        Assert.Equal(LoginKind.SystemdUser, await LoginItem.KindAsync(pc.Run, LocalOs.Linux, Config));   // by its file
+        Assert.Equal("This computer's user services did not answer (Failed to connect to bus: No medium found). Open the Card Manager from your desktop session and try again.",
+                     await item(LoginKind.SystemdUser).InstallAsync());
+        Assert.Empty(pc.Started);
+        Assert.True(File.Exists(LoginItem.UnitPath(Config)));                      // still the one item
+        Assert.False(File.Exists(LoginItem.DesktopPath(Config)));
+        Assert.Equal(1, Runners(pc));
     }
 
     [Fact]

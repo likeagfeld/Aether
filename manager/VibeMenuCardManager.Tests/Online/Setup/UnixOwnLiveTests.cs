@@ -44,7 +44,7 @@ public class UnixOwnLiveTests(ITestOutputHelper output)
         var os = LocalSetup.ThisOs;
         var run = new ProcessRunner();
         var pin = StandalonePython.For(os, RuntimeInformation.OSArchitecture);
-        var kind = Environment.GetEnvironmentVariable("AETHER_E2E_KIND") == "autostart" ? LoginKind.Autostart : await LoginItem.KindAsync(run, os);
+        var kind = Environment.GetEnvironmentVariable("AETHER_E2E_KIND") == "autostart" ? LoginKind.Autostart : await LoginItem.KindAsync(run, os, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config"));
         output.WriteLine($"{os} {RuntimeInformation.OSArchitecture}: {pin.Target}, log-in item: {LoginItem.Words(kind)}");
 
         var temp = Path.Combine(Path.GetTempPath(), "aether-e2e-" + Guid.NewGuid().ToString("N")[..8]);

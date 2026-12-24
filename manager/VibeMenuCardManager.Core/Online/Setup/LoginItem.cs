@@ -78,10 +78,13 @@ public sealed class LoginItem
         "[Desktop Entry]\nType=Application\nName=Aether Online\nComment=The Aether Online helper and the NetLink tunnel\n" +
         "Exec=" + string.Join(' ', Command(root).Select(DesktopWord)) + "\nTerminal=false\nNoDisplay=true\n";
 
-    /// <summary>A Mac has launchd; Linux a systemd user manager when one answers, else the autostart entry.</summary>
-    public static async Task<LoginKind> KindAsync(ILocalRunner run, LocalOs os, CancellationToken ct = default)
+    /// <summary>A Mac has launchd; Linux a systemd user manager when one answers, else the autostart entry. A user
+    /// service set up earlier is remembered by its file: a Card Manager opened where systemd does not answer (over ssh
+    /// or su) must not set up a second item beside it.</summary>
+    public static async Task<LoginKind> KindAsync(ILocalRunner run, LocalOs os, string configHome, CancellationToken ct = default)
     {
         if (os == LocalOs.Mac) return LoginKind.Launchd;
+        if (File.Exists(UnitPath(configHome))) return LoginKind.SystemdUser;
         return (await run.RunAsync("systemctl", ["--user", "show-environment"], null, ct)).Ok ? LoginKind.SystemdUser : LoginKind.Autostart;
     }
 
@@ -114,7 +117,7 @@ public sealed class LoginItem
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } x && Path.IsPathRooted(x) ? x : Path.Combine(home, ".config");
-        return new LoginItem(run, await KindAsync(run, os, ct), root, home, config);
+        return new LoginItem(run, await KindAsync(run, os, config, ct), root, home, config);
     }
 
     public string FilePath => Kind switch { LoginKind.Launchd => PlistPath(_home), LoginKind.SystemdUser => UnitPath(_config), _ => DesktopPath(_config) };
@@ -134,6 +137,7 @@ public sealed class LoginItem
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
         Directory.CreateDirectory(Path.Combine(_root, "logs"));
+        bool before = Written;
         File.WriteAllText(FilePath, Text, new UTF8Encoding(false));
         string? bad;
         switch (Kind)
@@ -145,11 +149,21 @@ public sealed class LoginItem
                 break;
             case LoginKind.SystemdUser:
                 bad = null;
+                // an autostart entry from an earlier set-up (systemd did not answer then), or a runner it started:
+                // the service is stopped first, so a runner still there is that one, and it is ended
+                if (File.Exists(DesktopPath(_config)) || RunnerPid() != null)
+                {
+                    if ((await Ctl(ct, "stop", UnitName)).Ok) await EndRunner(ct);
+                    File.Delete(DesktopPath(_config));
+                }
                 foreach (var a in new[] { new[] { "daemon-reload" }, ["enable", UnitName], ["restart", UnitName] })
                 {
                     var r = await Ctl(ct, a);
                     if (!r.Ok) { bad = Last(r); break; }
                 }
+                // its file was here before and systemd does not answer now: the service may well be running, so
+                // nothing is taken away and nothing else is started
+                if (bad != null && before) return $"This computer's user services did not answer ({bad}). Open the Card Manager from your desktop session and try again.";
                 break;
             default:
                 await StopAsync(ct);
@@ -195,6 +209,14 @@ public sealed class LoginItem
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Asks our runner (the pid in run.pid, when it is our runner) to end, and waits for it.</summary>
+    async Task EndRunner(CancellationToken ct)
+    {
+        if (RunnerPid() is not { } pid) return;
+        _kill(pid);
+        for (int i = 0; i < 60 && _commandOf(pid) != null && RunnerPid() == pid; i++) await Task.Delay(250, ct);
+    }
+
     public async Task<bool> RunningAsync(CancellationToken ct = default)
     {
         switch (Kind)
@@ -202,7 +224,7 @@ public sealed class LoginItem
             case LoginKind.Launchd:
                 return await Loaded(await Uid(ct), ct);
             case LoginKind.SystemdUser:
-                return (await Ctl(ct, "is-active", "--quiet", UnitName)).Ok;
+                return (await Ctl(ct, "is-active", "--quiet", UnitName)).Ok || RunnerPid() != null;   // or a runner of the other kind
             default:
                 return RunnerPid() != null;
         }
@@ -217,6 +239,7 @@ public sealed class LoginItem
                 if (await RunningAsync(ct)) return null;
                 return await Bootstrap(await Uid(ct), ct);
             case LoginKind.SystemdUser:
+                if (RunnerPid() != null) return null;       // the service's own, or one an autostart entry started: never a second
                 var r = await Ctl(ct, "start", UnitName);
                 return r.Ok ? null : Last(r);
             default:
@@ -231,21 +254,26 @@ public sealed class LoginItem
         switch (Kind)
         {
             case LoginKind.Launchd: await Bootout(await Uid(ct), ct); break;
-            case LoginKind.SystemdUser: await Ctl(ct, "stop", UnitName); break;
-            default:
-                if (RunnerPid() is not { } pid) break;
-                _kill(pid);
-                for (int i = 0; i < 60 && _commandOf(pid) != null && RunnerPid() == pid; i++) await Task.Delay(250, ct);
+            case LoginKind.SystemdUser:
+                // the service stopped: a runner still there is one an autostart entry started
+                if ((await Ctl(ct, "stop", UnitName)).Ok) await EndRunner(ct);
                 break;
+            default: await EndRunner(ct); break;
         }
     }
 
-    /// <summary>Stops it and removes its file.</summary>
+    /// <summary>Stops it and removes its file; on Linux the other kind's runner and file as well, were they ever made.</summary>
     public async Task UninstallAsync(CancellationToken ct = default)
     {
-        if (Kind == LoginKind.SystemdUser) await Ctl(ct, "disable", "--now", UnitName);
+        if (Kind == LoginKind.SystemdUser)
+        {
+            if ((await Ctl(ct, "disable", "--now", UnitName)).Ok) await EndRunner(ct);
+        }
         else await StopAsync(ct);
         if (File.Exists(FilePath)) File.Delete(FilePath);
+        if (Kind == LoginKind.Launchd) return;
+        foreach (var other in new[] { UnitPath(_config), DesktopPath(_config), Path.Combine(_config, "systemd", "user", "default.target.wants", UnitName) })
+            if (File.Exists(other) || new FileInfo(other).LinkTarget != null) File.Delete(other);
         if (Kind == LoginKind.SystemdUser) await Ctl(ct, "daemon-reload");
     }
 
