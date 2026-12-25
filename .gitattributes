@@ -11,3 +11,5 @@
 *.mus binary
 *.MUS binary
 menu/launcher/kai/*.s -text
+# the menu music pieces: bytes as they are, and in no source archive
+music/** binary -delta export-ignore

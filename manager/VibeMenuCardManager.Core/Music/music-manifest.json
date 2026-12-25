@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "music_version": 1,
+  "base_url": "https://raw.githubusercontent.com/likeagfeld/Aether/main/music/1/",
+  "files": [
+    { "name": "BGM.MUS", "card_path": "aether/MUSIC/BGM.MUS", "size": 991250432, "sha256": "60599b716ecd7c597e7555a37be8bcde53f83fd046c940ff5a2951f24efc3335" }
+  ],
+  "pieces": [
+    { "piece": "BGM.MUS.001", "bytes": 41943040, "piece_sha256": "c06c34f70129acf483df400fa7870fb0f589760b7620429fc027f9dd4c8e5ba6" },
+    { "piece": "BGM.MUS.002", "bytes": 41943040, "piece_sha256": "9acb7f90c92456c1f3b62be5f39e6dd8db32825f759eee67c3cf9422927dcd21" },
+    { "piece": "BGM.MUS.003", "bytes": 41943040, "piece_sha256": "229cc415371010cab0cd109c89de8a73da43d146b5b0d4e0630dd22a234dc7d4" },
+    { "piece": "BGM.MUS.004", "bytes": 41943040, "piece_sha256": "876e61686beb58bfc9d9038e30c3a73bc85a5ed4772ca3bc523d83e0e3cb5100" },
+    { "piece": "BGM.MUS.005", "bytes": 41943040, "piece_sha256": "a9402a97445fb7d64fcb1755137045905adf47de9ea0cbb2b1bea75d5fd7a98c" },
+    { "piece": "BGM.MUS.006", "bytes": 41943040, "piece_sha256": "9401ee96e9f73bbae4f3855265ddfc6257e2113c47af292eb6cb369e6fba9797" },
+    { "piece": "BGM.MUS.007", "bytes": 41943040, "piece_sha256": "44d3eba392ff68372a50e6397cb02c9b79f31dd755c1b74fe65b3405c0e231ac" },
+    { "piece": "BGM.MUS.008", "bytes": 41943040, "piece_sha256": "c8a842760b7c9bec5199a6bac1363f0a6b37666413b1381e170d25579a0bb0b6" },
+    { "piece": "BGM.MUS.009", "bytes": 41943040, "piece_sha256": "601896c36aafe937011177fb872be53b197e93502f3af14092fe384b5d56d916" },
+    { "piece": "BGM.MUS.010", "bytes": 41943040, "piece_sha256": "6191c9e961b6ccf22b351354493fb528a9e203520eed7a478f192bd912a07024" },
+    { "piece": "BGM.MUS.011", "bytes": 41943040, "piece_sha256": "fdd6d3a20fafb82469537f7052be62c78441f9d690e631beced28a3dc824438d" },
+    { "piece": "BGM.MUS.012", "bytes": 41943040, "piece_sha256": "090e1507566919ecea6374dbda90da32d8f3d6f5af31e7d643b555bb18e57b5b" },
+    { "piece": "BGM.MUS.013", "bytes": 41943040, "piece_sha256": "0c3985070a55de27abc90e34d518f4cf7f19a9b022f4e954ffe52b9bf29ad1f0" },
+    { "piece": "BGM.MUS.014", "bytes": 41943040, "piece_sha256": "b4879e6a251a97f8299f974a01ff2631786021483c15afa562ff0cb22c0aeb69" },
+    { "piece": "BGM.MUS.015", "bytes": 41943040, "piece_sha256": "1ffe0b5072d9ccd0690efff952eaa7b9dcad6ac5388c77cb2bdc86d02ee622a3" },
+    { "piece": "BGM.MUS.016", "bytes": 41943040, "piece_sha256": "25674821ca2d544430fa00a56ff634f6b71e80c783fb4a678ec46b1fca406467" },
+    { "piece": "BGM.MUS.017", "bytes": 41943040, "piece_sha256": "5d3d3e0eba5e98e83756743d1aa43f40ae101fe1a54f76cd0ca7e36f0b96e51a" },
+    { "piece": "BGM.MUS.018", "bytes": 41943040, "piece_sha256": "48f3ee02eb4506619fa77ddaff4055ea70edf0526018048113b39f6edcf5f8eb" },
+    { "piece": "BGM.MUS.019", "bytes": 41943040, "piece_sha256": "f5bd8d1ca83daaa69d946fdd5dffd143936ff3f3481dfb9a07fde35453f0e97b" },
+    { "piece": "BGM.MUS.020", "bytes": 41943040, "piece_sha256": "6432ad24e47e976486a0c825bb63dbe8566455ab22335e9c008f2c014cfb7e43" },
+    { "piece": "BGM.MUS.021", "bytes": 41943040, "piece_sha256": "59393d4a3a4dae2cd2b918275a882953c5a3ca8d60a5fd237cf48797e5799039" },
+    { "piece": "BGM.MUS.022", "bytes": 41943040, "piece_sha256": "95c62b114d0cce84d52187d6ef4b0a75c89960abf036a573290f182a8b659b5d" },
+    { "piece": "BGM.MUS.023", "bytes": 41943040, "piece_sha256": "600be19ef5195dbdb89a165afdc5dbab6ca332ba87ca4ef7fa2ef01b96d1fe4a" },
+    { "piece": "BGM.MUS.024", "bytes": 26560512, "piece_sha256": "d8dcd7a62529daeb47e248c92b9c651185cb82ca5d178be36a89802f147b1882" }
+  ]
+}
