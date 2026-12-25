@@ -2,7 +2,7 @@
 
 Read on 2026-12-25 in the programs of Decathlete for SegaNet (Japan) and Sega Rally Championship Plus (Japan), and in the maker's handbook for the network code both discs carry. Nothing was run for this page. **Read** = seen in the program. **Guess** = not proven. Only ideas come from here; none of that code goes into our patches.
 
-Not read: Sega Rally's NetLink Edition (USA), because the disc image couldn't be reached. An earlier look found the same four bytes per message there as in Rally Plus.
+Sega Rally's NetLink Edition (USA) was read later the same day: it works like Rally Plus, [see below](#sega-rally-offline-against-online).
 
 ## The answers
 
@@ -10,7 +10,7 @@ Not read: Sega Rally's NetLink Edition (USA), because the disc image couldn't be
 | --- | --- | --- |
 | Players | 2 | 2 |
 | What is sent | 4 bytes: the pad and a running count (read) | 4 bytes: steering, buttons and both triggers, so the 3D pad works fully (read) |
-| How often | Once per game step. The only rate setting found is 60 a second; events not measured | Once per game step in the race; steps per second not settled |
+| How often | Once per game step. The only rate setting found is 60 a second; events not measured | Once per game step in the race, 30 a second (read) |
 | How long an input is held | Measured once when the call starts, half the round trip plus a little, then the same for the whole session and for both players (read) | The same |
 | Who decides | The network code, not the game | The same |
 | Message late or damaged | It is sent again and the game stands still until it is there. No input is skipped or made up (read) | The same |
@@ -42,8 +42,8 @@ The handbook recommends exactly this for split-screen games. It also warns that 
 ## Sega Rally next to Burning Rangers and Touge King
 
 - **Burning Rangers:** the same idea. In ours each console works out both cameras, because that game's play depends on the camera, and shows its own. Rally skips the other view, which is cheaper. That is only safe where nothing in the game reads the camera.
-- **Touge King:** it also shows each player their own view, but how was never read, so there is nothing to compare yet.
-- **For our own Rally patch:** start from two-player mode, calculate both cars, draw one. Whether the normal disc can draw one full screen in that mode has to be looked at first.
+- **Touge King** (somebody else's patch, not an official version): the same idea added from outside (read). It starts the game's own two-player race, points the camera at the car of the own seat, and skips the drawing of the second view. A few drawing routines are switched off meanwhile and the display for both players is placed anew. So it also works in a game that has no full-screen two-player mode of its own.
+- **For our own Rally patch:** [see below](#sega-rally-offline-against-online).
 
 ## Worth taking
 
@@ -132,3 +132,37 @@ Main program `00EXEC.EXE` loads at 0x06004000, an event program at 0x06056000.
 **Clearly less than Winter Heat was (estimate).** One counter to move instead of the pad history, sound, colours and frame work; no multitap; the random numbers and the step sit in the same library. Pause needs nothing special from us: it has its own loop, but that loop uses the same wait, so both consoles would pause together (guess).
 
 Still to do: whose turn it is in the field events (Sega gives no help there), clearing memory, the shared save, dates in the records, space for our code, and the long test of all ten events. Whether the second processor and the drive hold a surprise has not been read.
+
+## Sega Rally offline against online
+
+Compared on 2026-12-25 inside Rally Plus and the NetLink Edition (USA, MK-81215), where the offline and the online race are in the same program. Read only, nothing run. We have no normal Rally disc, so nothing here says what that one can do.
+
+**The two editions are nearly the same game:** 2,091 of 2,240 routines in the race program are identical, the exchange and the views among them.
+
+| | Split screen, offline | Online |
+| --- | --- | --- |
+| Steps | 30 a second; every race type waits for two pictures per step | 30 a second. A late console takes one more picture at a time and skips no step |
+| Both cars calculated | Yes | Yes, by the same routines; only the sound call differs |
+| Pads | Ports 1 and 2 | The own pad from port 1; both cars get theirs from the exchange |
+| View | Two, each with the simpler car models | One, the own car's, with the one-player camera and display; the other car is drawn as an opponent |
+| Tracks | Own, smaller files (`*2P`) | The full one-player tracks |
+| Loads | No waiting for anybody | Meeting points before the race |
+| Pause | START of either player | Not settled |
+
+### Can our own networking use this?
+
+**Yes, on these two discs (read, not tried).** The online race is a race type of its own (12; the split screen is 10). It does not depend on Sega's network code: every exchange routine in it returns at once when the mark "not a network game" is set. What stays is the game's own part: both cars calculated, one full view.
+
+So our patch would choose race type 12, set the marks, and write both players' pads into the two cars at each step. The seat mark picks the view. No old network code runs.
+
+| Place | Rally Plus | NetLink Edition |
+| --- | --- | --- |
+| Marks: 0x01 not a network game, 0x02 this console is player 2, 0x10 cars don't read the pad themselves | 0x060AAB1C | the same |
+| Race type | 0x060AA860 | the same |
+| Pad word of car 1 and car 2 | 0x060B0114, 0x060B0714 | the same |
+| Online race loop; its exchange call | 0x060166AC; 0x060166C6 | 0x0601670C; 0x06016726 |
+| Setup by race type | 0x060099C8 | 0x060099F4 |
+| Turning a pad into the pad word | 0x0600E2DC | 0x0600E320 |
+| Both race programs load at | 0x06009000 (`RALLY/0`) | 0x06009000 (`RALLY/0RALLY.DAT`) |
+
+Open: the way from the menus into this race type without a call, the meeting points before the race, pause, random numbers, more than two players (the game has two cars for players), and the normal disc.
