@@ -2,13 +2,32 @@
 
 **Question:** Do two consoles stay equal when one of them reads its disc more slowly?
 
-**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman's release doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes for both are on branches and hold on the emulator.
+**Verdict:** Twelve games do, as far as they were played on the emulator ([how far, per game](../games/drive-waits.md)). **Saturn Bomberman's release doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes for both are on branches and hold on the emulator.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`), every seek of one console's drive 400 to 600 ms longer (`--cd-delay SEAT:400:200`). Real drives have not been measured. Radiant Silvergun has [its own page](desync-radiant-silvergun.md), Guardian Heroes' background reads are [here](game-guardian-heroes.md).
 
 **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run.
 
 ## Runs, newest first
+
+### 2026-12-25: Do seven more games have Saturn Bomberman's fault, past their first stage or match?
+
+- **Ran on:** Emulator, release hooks, two consoles, both players scripted, drive of console 1 400-600 ms slower
+- **Result:** No game fell out of step; no check of the games' own failed
+
+| Game | Played | Steps | Memory |
+| --- | --- | --- | --- |
+| Radiant Silvergun, Saturn mode | the first stage with its dialogues, several bosses, on into the next section; both ships' lives held at two | 18,584 | equal at every step |
+| Cho Aniki | movies, stage 1 to its boss, a continue, game over, the opening again | 14,000 | equal at every step, without the movie's leftovers at 0x060FB000 |
+| Street Fighter Alpha | two versus matches with the load between them | 12,000 | equal at every step |
+| Die Hard Arcade | scene 1, the cut scene, scene 2, a game over of one player | 14,000 | equal at every step |
+| Death Tank Zwei | several rounds, shop, a new game | 9,000 | equal at every step |
+| Burning Rangers | mission 1 with voices and scene cuts, sections 1 to 6 called up by the script | 9,458 | not usable: the skipped opening movie's leftovers differ. Pictures equal every 500 steps, but for 42 dots of background once in two runs |
+| Guardian Force | stage 1, a long pause, one player's game over | 12,000 | equal but for the debug text and what follows it at step 442; not compared further |
+
+- **Verdict:** works (emulator), as far as played
+- **Raw data:** H-rsg, I-cho (H-cho), E-sfa, H-dh, F-dt, H-br, I-br, E-gf. E-rsg, F-rsg0, F-rsg1, E-br and F-br stood in a dialogue or menu: the script had overwritten the bits in the pad with which these games' hooks talk to each other. out-H-br also holds later pictures of a stopped run
+- **Not run:** The Legend of Oasis, Three Dirty Dwarves, Fire Pro Wrestling S, WarCraft II
 
 ### 2026-12-25: Is Saturn Bomberman's fix ready: credits, and the stages of worlds 2 to 5?
 

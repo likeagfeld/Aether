@@ -4,7 +4,8 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 
 **How to recognise it**
 - On paper: look for every reader of the drive's status (`0x25890008`, `0x25890018` or the library's status call) and of a stream's "finished" answer, outside the file library itself.
-- In a run: `rig/twocon.py GAME disc out --hold --cd-delay 0:400`, then with seat 1. A split at the first music change is this.
+- In a run: `rig/twocon.py GAME disc out --hold --cd-delay 0:400`, then with seat 1. A split at the first music change is this. Play past the first boss: Saturn Bomberman's splits come only at the end of the game.
+- A script must keep the pad's spare bits as the hook sends them (Radiant Silvergun, Burning Rangers), or the shared wait never ends.
 
 **What we do about it**
 | The game | Fix | Where |
@@ -26,4 +27,28 @@ The shared wait needs bits in the pad that no button uses. A console that left s
 - Burning Rangers: other callers of the stream's status.
 - Street Fighter Alpha: a drive that never answers would hold the step for good.
 
-**Not checked:** everything in WarCraft II; loads in Fire Pro Wrestling S. Cho Aniki was equal with one drive 150 ms slower, but only through stage 1. Astal will need the shared wait in at least three places.
+## Played how far with one slower drive
+
+Emulator, two consoles, one drive 400 to 600 ms slower unless noted. "Equal" only covers what was played. The runs are in [the experiment log](../experiments/slower-drive.md).
+
+| Game | Played up to | Result |
+| --- | --- | --- |
+| Saturn Bomberman | bosses of worlds 1 to 5, credits; with the fix also most stages of worlds 1 to 5 | release splits at the last two bosses and in the credits; equal with the fix. **Wanted: a real playthrough of world 4.** The game, retail disc too, crashes when a script marks stage 4-3 as cleared; whether it also does when players clear it is not known |
+| Radiant Silvergun | past several bosses in Saturn mode | equal |
+| Cho Aniki | stage 1 boss, movies, continue, game over | equal |
+| Street Fighter Alpha | two versus matches | equal |
+| Die Hard Arcade | scene 2, one cut scene | equal |
+| Burning Rangers | most of mission 1, voices and scene cuts | equal by checks and pictures; no boss |
+| Death Tank Zwei | several rounds and a new game | equal |
+| Guardian Force | stage 1; ending, credits, ranking | equal |
+| Winter Heat | speed skiing, ski jumping, start of the downhill | equal |
+| Battle Garegga | stage 2, game over | equal |
+| DoDonPachi | first boss, game over, demo | equal; the release's check gives a false alarm |
+| Cotton Boomerang | first boss, stage 2, game over | equal by its checks |
+| Blast Chamber | whole matches, 300 to 800 ms | equal |
+| Keriotosse | level select and a match, 150 to 250 ms; how slow in the level select is not noted | equal |
+| Guardian Heroes | story stage ST021, with late reports instead of slow seeks | release stops; fixed on a branch |
+| Fighters Megamix, Fighting Vipers, Virtua Fighter 2 | not run with a slower drive | by reading: loads take no steps |
+| The Legend of Oasis, Three Dirty Dwarves, Fire Pro Wrestling S, WarCraft II | not run | open |
+
+Astal will need the shared wait in at least three places.
