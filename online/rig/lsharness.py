@@ -647,6 +647,7 @@ class Home:
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
+AST_PLAYS = ("all", "stand", "walk", "bird", "ride", "pause", "over", "idle")
 AST = dict(h=None, t0=None, b0=None, still=0, cam=None, play="all", skip=((1, 150), (0, 230)))
 AST_IDLES = (300, 1799, 1800, 300, 1801, 300, 60, 2400, 200, 1802, 120, 1800)   # runs the bird's player rests between two
 #                                                                     turns: at 1800 the computer has it again
@@ -667,9 +668,12 @@ def ast_help(h, stage, life):
         h.s.poke(0x060DBD38, b"\x03")
 
 
+AST_RESTS = (100, 179, 180, 181, 182, 300, 60, 200)     # 4-3, where both ride: past 180 player 1's pad steers for player 2's
+
+
 def ast_bird(t):
     """The second player's turns with the bird: 40 runs of flying and calling, then a rest from AST_IDLES."""
-    for rest in AST_IDLES * 40:
+    for rest in (AST_RESTS if AST["play"] == "ride" else AST_IDLES) * 40:
         if t < 40:
             return (0x8000, 0x1000, 0x4000, 0x2000)[t // 10] | (0x0400 if t in (5, 6, 25, 26) else 0)
         t -= 40
@@ -682,12 +686,15 @@ def ast_bird(t):
 def ast_play(t, b, seat):
     """A stage by its run (t) and the runs with the bird (b, None in 1-1, whose end frees it). 300 runs still, then Astal
     walks right, jumps (C), hits (B) and sends the computer's bird. AST["play"]: "stand", "walk" (nobody takes the bird),
-    "all" (seat 2 takes it at 300) or "bird" (so too, and Astal only steps to and fro from then on)."""
+    "all" (seat 2 takes it at 300), "bird" (so too, and Astal only steps to and fro from then on), "ride" (4-3's rests),
+    "pause" (START and START again every 400), "over" (START too where a lost game asks) or "idle" (nobody, ever)."""
     mode = AST["play"]
     if mode == "stand" or t < 300:
         return 0
+    if mode == "pause" and t % 400 < 100:           # START, some rest in the pause, START again; then both play on
+        return 0x0800 if not seat and (t % 400 < 4 or 60 <= t % 400 < 64) else 0
     if seat:
-        return 0 if mode == "walk" or b is None or b < 300 else ast_bird(b - 300)
+        return 0 if mode in ("walk", "over") or b is None or b < 300 else ast_bird(b - 300)
     if mode == "bird" and b is not None:
         return (0x8000, 0, 0x4000, 0)[b // 30 % 4]
     k = t % 60
@@ -705,8 +712,8 @@ def ast_bits(run, seat):
     (GAME START); in a stage ast_play. Without a console (AST["h"]) only the presses by run."""
     h = AST["h"]
     if h is None or h.u32(0x060DBB82) >> 16 in (0, 2):
-        return 0x0800 if any(s == seat and at <= run < at + 4 for s, at in AST["skip"]) else 0
-    if ast_stage(h):
+        return 0x0800 if AST["play"] != "idle" and any(s == seat and at <= run < at + 4 for s, at in AST["skip"]) else 0
+    if AST["play"] != "idle" and ast_stage(h):
         if AST["t0"] is None:
             AST["t0"] = run
         if AST["b0"] is None and h.u32(0x060DBB8A) != 0x00010001:
@@ -714,7 +721,9 @@ def ast_bits(run, seat):
         cam = h.s.peek(0x060CF5B0, 2)
         AST.update(cam=cam, still=AST["still"] + 1 if cam == AST["cam"] else 0)
         return ast_play(run - AST["t0"], None if AST["b0"] is None else run - AST["b0"], seat)
-    return 0x0800 if not seat and run % 90 < 4 and h.u32(0x060DBB82) >> 16 != 5 else 0
+    if AST["play"] == "idle":
+        return 0
+    return 0x0800 if not seat and run % 90 < 4 and (h.u32(0x060DBB82) >> 16 != 5 or AST["play"] == "over") else 0
 
 
 def ast_local(run):
@@ -818,8 +827,14 @@ AST_NOISE = ((0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060CFC32, 0x
 AST_TASKS = (0x060B8BE8, 0x060B8EA2, 0x060B2780, 0x060B3390)     # music, voice, scenery: tasks that follow the drive
 
 
-# Tasks of 1-1 and 1-2 that keep the slot their sound got, to stop it (0x060B97FC): the sound chip's timing. -> the byte.
-AST_SLOTS = {0x06025C78: 23, 0x060287D4: 104, 0x06027C92: 26, 0x06027FF6: 26, 0x0602AB5C: 104}
+# A sound's slot, kept to stop it (0x060B97FC): the sound chip's timing. The byte of a task's record, by its function (each
+# in the program of one stage, 1-1 1-2 1-3 1-4 2-1 2-3 3-3 4-2 5-3 9-5), and the fixed bytes, by 0x060DBB8A.
+AST_SLOTS = {0x06025C78: 23, 0x060287D4: 104, 0x06027C92: 26, 0x06027FF6: 26, 0x0602AB5C: 104, 0x06023890: 15, 0x0601B7F8: 26,
+             0x06027042: 104, 0x060284B4: 104, 0x060295B4: 104, 0x06029E96: 104, 0x060200CC: 104, 0x0601F620: 15,
+             0x06029930: 104, 0x06026CF8: 15, 0x06026D1A: 104, 0x060281BC: 104, 0x060292F0: 104, 0x06029BF8: 104,
+             0x06025572: 104, 0x06026A14: 104, 0x06027B48: 104, 0x06028450: 104}
+AST_SLOT_AT = {0x00010004: (0x060557D8, 0x060557D9, 0x060557DA), 0x00020001: (0x06053D5C,), 0x00020002: (0x06052CC8,),
+               0x00040003: (0x060544EC,), 0x00090004: (0x0603FB8C, 0x0603FB94)}
 
 
 def ast_dyn_noise(rd):
@@ -829,6 +844,7 @@ def ast_dyn_noise(rd):
     out = []
     if rd(0x060DBB82, 4).hex() in ("00020000", "00020001", "00020002", "00080000", "00050000", "00050001"):
         out = [(0x06002000, 0x060B0000), (0x00200000, 0x00300000)]
+    out += [(x, x + 1) for x in AST_SLOT_AT.get(int.from_bytes(rd(0x060DBB8A, 4), "big"), ())]
     prog = rd(0x06002000, 0x5C000)      # the program's own count of the bird's time, a debug picture's (NOTES.md)
     k = prog.find(bytes.fromhex("63306220633C622C4318232BD2"))
     if k >= 0:
@@ -1571,7 +1587,7 @@ def main():
     ap.add_argument("--canary", help="LO:HI (hex): an address pattern laid there with START's seed, the changed 256-byte "
                     "blocks in the summary")
     ap.add_argument("--canary-late", action="store_true", help="... laid again once the session starts, for RAM hook_boot zeroes")
-    ap.add_argument("--ast-play", choices=("all", "stand", "walk", "bird"), default="all", help="Astal's script in a stage")
+    ap.add_argument("--ast-play", choices=AST_PLAYS, default="all", help="Astal's script in a stage")
     ap.add_argument("--br-press", help="SEAT,RUN,HEX[;...]: Burning Rangers' script: that wire pad for 2 runs at RUN")
     ap.add_argument("--br-analog", help="SEAT[,SEAT]: Burning Rangers: that seat plays a 3D pad in analog mode, its "
                     "script's D-pad steps on the stick (this console's seat: Beetle's 3D pad)")

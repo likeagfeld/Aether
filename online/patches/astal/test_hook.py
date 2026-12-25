@@ -50,6 +50,15 @@ class Hook(unittest.TestCase):
         self.assertIsNotNone(st["left"])
         self.assertEqual(bytes.fromhex(st["peek_060003f8"]), b"STUB")   # SRES: the seal was broken, the console reset
 
+    def test_a_leave_inside_a_load_and_in_the_movie(self):
+        """The first stage's program is read with no step for some 90 fields from run 1035 on; the movie runs until run 150."""
+        for press, last in (("1035:30:20", 1036), ("60:0:20", 100)):
+            st = lsharness.run("ast", self.cue, "--runs", RUNS, "--scripted", "--plant", "stub", "--press", press,
+                               "--peek", "060003F8:4")
+            self.assertIsNotNone(st["left"], press)
+            self.assertLessEqual(st["run"], last, press)
+            self.assertEqual(bytes.fromhex(st["peek_060003f8"]), b"STUB", press)
+
 
 if __name__ == "__main__":
     unittest.main()

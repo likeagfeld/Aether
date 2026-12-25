@@ -409,7 +409,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
     ap.add_argument("--script", help="a Python file with bits(run, seat): both seats' pads by run")
-    ap.add_argument("--ast-play", choices=("all", "stand", "walk", "bird"), default="all", help="Astal's script in a stage")
+    ap.add_argument("--ast-play", choices=L.AST_PLAYS, default="all", help="Astal's script in a stage")
     ap.add_argument("--ast-stage", type=int, default=0, help="GAME START leads to that stage (1: 1-2), by the game's own choice")
     ap.add_argument("--ast-life", action="store_true", help="Astal's health is full at each held step, equally on both consoles")
     ap.add_argument("--ast-skip", help="SEAT:RUN[,...] or none: who presses START in Astal's opening movie, and when")

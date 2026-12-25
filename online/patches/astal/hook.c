@@ -56,15 +56,16 @@
 #define PROGRAM_TOP 0x06060000                      /* below what the game reads in once */
 #define PROGRAM_IN 0x0600200C                       /* that address, the same in all of them */
 #define PROGRAM_END 0x0605D000                      /* past the longest, R51.BIN */
-#define TVSTAT     0x25F80004                       /* bit 3: in vblank */
+#define VBL_OUT    ((void (*)(void))0x060E59A0)     /* all the game's vblank-out handler does */
+#define VBL_BASE   0x060B0AAC                       /* what VBL_LIT counts from, where the game sets that handler */
+#define VBL_LIT    0x060B0B68
 
 #define LS_SEATS 2
 #define LS_PADW  2
 #define LS_MOVIE
 #define LS_SENDS_SYNC               /* a console whose movie is over waits for the others' with LS_PAD_SYNC */
 #define LS_LSR_GONE 120             /* a UART that reads 0xFF this often in a row: the call is lost */
-#define LS_WAIT_SPIN() wait_watch() /* a held step still leaves on A+B+C+Start */
-static void wait_watch(void);
+#define LS_LEAVE_QUIET 20           /* fields with no step (a load, a wait) before hook_vbl watches A+B+C+Start */
 #define LS_GUARD_PREP() igr_put()   /* the stage programs load over Aether's return code */
 static void igr_put(void);
 #ifdef HARNESS
@@ -73,6 +74,11 @@ static void igr_put(void);
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
 #include "lsnet.h"
+#ifdef HARNESS
+#define CALL_LOST() LS_MBP[0x158]   /* its lsnet reads a carrier always */
+#else
+#define CALL_LOST() (LS_GONE() || !(ls_rd(LS_MSR) & 0x80))
+#endif
 #include "ast_logic.h"
 #include "ast_gate.h"
 
@@ -87,7 +93,7 @@ static struct {
     unsigned char step;             /* the pad read runs for a step, not from a movie's vblank */
     unsigned char movie, skip;      /* a movie runs; somebody's Start ends it */
     unsigned char stopped;          /* this console's music stands still for a pause not yet granted */
-    unsigned char vb;               /* wait_watch: the vblank bit it last saw */
+    unsigned char low;              /* a movie's fields in a row without a bundle and without a carrier */
     unsigned char per[8], info[4];  /* what the pad read gets in place of the library's */
     struct gate gate;
     unsigned long igr[IGR_LONGS];
@@ -103,25 +109,30 @@ static unsigned long ls_hash(void)
     return ls_fold(h);
 }
 
-/* This console's own pad, when the library has a new answer. */
-static void look(void)
+/* This console's own pad, when the library has a new answer: are all four of the leave held? */
+static int look(void)
 {
     const unsigned char *data = 0, *info = 0;
 
     PER_GET(&data, &info);
     if (data)
         G.mine = ast_local(data, info);
-    ls_leave_watch((G.mine & LS_LEAVE) == LS_LEAVE);
+    return (G.mine & LS_LEAVE) == LS_LEAVE;
 }
 
-/* Each spin of ls_wait: once a field. */
-static void wait_watch(void)
+/* A step's or a movie field's look. The quiet fields go first: hook_vbl must not ask the library in the middle of it. */
+static void look_step(void)
 {
-    unsigned char vb = W(TVSTAT) >> 3 & 1;
+    *(volatile unsigned char *)&ls_lq = 0;
+    ls_leave_step(look());
+}
 
-    if (vb && !G.vb)
-        look();
-    G.vb = vb;
+/* In place of the vblank-out handler, which only jumps on: a load or a wait takes no step, so it watches the leave. */
+void hook_vbl(void)
+{
+    VBL_OUT();
+    if (S.seats)
+        ls_leave_field(ls_lq == LS_LEAVE_QUIET && look());
 }
 
 /* Aether's return code back in its home, if the copy is whole; the guard then sums and enters it. */
@@ -152,7 +163,7 @@ static void movie_field(void)
         G.offered = 0;
     }
     G.now++;
-    look();
+    look_step();
     ls_poll();
     if (G.offered != S.run + 1) {
         G.offered = S.run + 1;
@@ -166,6 +177,11 @@ static void movie_field(void)
                 G.skip = 1;
         }
         S.run++;
+        G.low = 0;
+    } else if (!CALL_LOST()) {
+        G.low = 0;
+    } else if (++G.low == 2) {              /* as ls_wait: one read alone may be a glitch */
+        S.seats = 0;
     }
     ast_put(G.per, G.skip ? LS_START : 0);
     ast_put(G.per + 4, 0);
@@ -210,7 +226,7 @@ static void movie_end(void)
     int i, all;
 
     do {
-        look();
+        look_step();
         S.local = LS_PAD_SYNC;
         ls_next();
         for (all = 1, i = 0; i < S.seats; i++) {
@@ -291,7 +307,7 @@ void hook_pad(void)
         movie_sweep();
     scene();
     if (S.seats) {
-        look();
+        look_step();
         S.local = G.mine | gate_say(&G.gate);
         ls_next();
     }
@@ -405,7 +421,7 @@ int hook_idle(void)
 /* What a session changes in A0SYS.BIN: every word is checked first. */
 static const unsigned long stock[][2] = {
     { FADE_LIT, 0x00007BE8 }, { FADE_LEN0, FADE_LEN }, { FADE_LEN1, FADE_LEN }, { FADE_AT0, FADE_AT }, { FADE_AT1, FADE_AT },
-    { FADE_HOLD0, FADE_HOLD }, { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 },
+    { FADE_HOLD0, FADE_HOLD }, { VBL_LIT, 0x000061B0 }, { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 },
     { SCENE_LIT0, SCENE_FLAG }, { SCENE_LIT1, SCENE_FLAG },
     { JOB_POST - 2, 0x2650D306 }, { JOB_POST + 2, 0x2342D206 }, { JOB_POST + 6, 0xD306000B }, { JOB_POST + 10, 0x2321FFFF },
     { LOAD_POLL, 0x4F22D30D }, { VOICE_POLL, 0xD0186002 }, { PAUSE_POLL, 0x4F227FF0 }, { IDLE_POLL, 0xD007A004 },
@@ -430,6 +446,7 @@ static int patch_game(void)
     L(FADE_AT0) = L(FADE_AT1) = (unsigned long)&F.at;
     L(FADE_HOLD0) = (unsigned long)&F.hold;
     L(PAD_LIT) = (unsigned long)hook_pad - (PAD_BSRF + 4);
+    L(VBL_LIT) = (unsigned long)hook_vbl - VBL_BASE;
     L(PER_LIT) = (unsigned long)hook_per;
     L(SCENE_LIT0) = L(SCENE_LIT1) = (unsigned long)&G.scene;
     W(JOB_POST) = 0x0009;

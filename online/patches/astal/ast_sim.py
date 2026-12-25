@@ -38,6 +38,7 @@ class Console:
     def __init__(self, lib, seat, pads=None, image=None):
         self.c, self.seat, self.pads = sh2cpu.Cpu(lib), seat, pads or (lambda run: 0)
         self.kind, self.plugged = 0, 1
+        self.asked = 0                  # times the hook asked the library
         self.field, self.ticks, self.sounds, self.tx = 0, 0, [], 0
         self.taken = {}                 # run -> both pads as the game's pad read got them
         for a, data in sh2cpu.sections(ELF.read_bytes()):
@@ -91,6 +92,7 @@ class Console:
             if s.pc == end:
                 return s.r[0]
             if s.pc == PER_GET:
+                self.asked += 1
                 p = self.pads(self.run_no) & 0xFFFF
                 self.c.put(SCRATCH, struct.pack(">BBH4x", self.kind, 2, ~p & 0xFFFF) + bytes([0xF1, self.plugged, 0xF0, 0]))
                 self.c.set_word(s.r[4], SCRATCH)

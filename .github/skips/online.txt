@@ -12,6 +12,7 @@ online/patches/astal:test_session.Boot.test_whatever_the_console_did_before_the_
 online/patches/astal:test_session.Boot.test_with_no_session_the_program_is_stock	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Game.test_every_stage_program_loses_its_timer	needs ASTAL_CUE (the retail Redump image) and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Game.test_the_games_own_pad_read_takes_the_bundle	needs ASTAL_CUE (the retail Redump image) and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Movies.test_a_call_lost_in_a_movie_gives_each_console_back_to_its_player	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Movies.test_a_start_after_one_movie_is_over_is_the_same_answer_on_both	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Movies.test_anyones_start_ends_it_for_both	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Movies.test_left_alone_both_leave_at_one_run_and_unskipped	needs a host cc and HARNESS=1 ./build.sh
@@ -34,6 +35,9 @@ online/patches/astal:test_session.Steps.test_a_console_with_no_pad_still_has_two
 online/patches/astal:test_session.Steps.test_both_consoles_play_both_pads_at_the_same_run	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Steps.test_holding_a_b_c_start_goes_back_to_aether_with_its_code_whole	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Sweep.test_what_the_opening_movie_left_is_gone_and_nothing_else	needs a host cc and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Vblank.test_a_leave_in_a_load_needs_no_step	needs a host cc and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Vblank.test_while_steps_run_the_field_asks_nothing	needs a host cc and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Vblank.test_with_no_session_the_field_asks_nothing	needs a host cc and HARNESS=1 ./build.sh
 online/patches/battle-garegga:test_bgg.Disc.test_bgm_records_point_at_the_same_audio_after_the_move	needs BGG_CUE and ./build.sh
 online/patches/battle-garegga:test_bgg.Disc.test_only_the_patched_bytes_of_00gr_differ	needs BGG_CUE and ./build.sh
 online/patches/battle-garegga:test_bgg.Disc.test_the_audio_tracks_are_the_source_tracks	needs BGG_CUE and ./build.sh

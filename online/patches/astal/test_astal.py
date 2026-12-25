@@ -280,7 +280,7 @@ class Retail(unittest.TestCase):
             self.assertEqual("%08X" % self.at(a), "%08X" % v, "%08X" % a)
 
     def test_the_patched_literals_have_one_reader_each(self):
-        for name in ("FADE_LIT", "PAD_LIT", "PER_LIT", "SCENE_LIT0", "SCENE_LIT1"):
+        for name in ("FADE_LIT", "VBL_LIT", "PAD_LIT", "PER_LIT", "SCENE_LIT0", "SCENE_LIT1"):
             a = define(name)
             readers = [x for x in range(mkastal.EXE_BASE, a, 2) if self.at(x, 2) >> 12 == 0xD and
                        (x & ~3) + 4 + 4 * (self.at(x, 2) & 255) == a]
@@ -288,6 +288,9 @@ class Retail(unittest.TestCase):
         for name, to in (("PAD", "PAD_READ"), ("FADE", "FADE_POST")):
             self.assertEqual(self.at(define(name + "_BSRF"), 2), 0x0303)        # bsrf r3
             self.assertEqual(define(name + "_BSRF") + 4 + self.at(define(name + "_LIT")), define(to))
+        out = define("VBL_BASE") + self.at(define("VBL_LIT"))           # the vblank-out handler: a jump to VBL_OUT
+        self.assertEqual(self.at((out & ~3) + 4 + 4 * (self.at(out, 2) & 0xFF)), define("VBL_OUT"))
+        self.assertEqual(self.at(out + 2, 2), 0x432B)
 
     def test_nothing_on_the_disc_names_the_free_memory(self):
         end = mkastal.HOOK_BASE

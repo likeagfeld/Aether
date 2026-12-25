@@ -37,7 +37,8 @@ in RAM; without one the program is stock.
   (0x060D1C38, 36, 4C), and 1-2 reads the first. Waiting at once made 1-2 one sixth slower, so the fade works on its own
   copy of the three, and hook_fade passes them on between two passes: a step shows one pass later. A stage posts its own
   job (0x060B7EC2; R11's is 0x060374F4, which brings in what the camera nears) and waits at the end too (0x060B7A94);
-  hook_job waits for that one at once and purges the cache.
+  hook_job waits for that one at once and purges the cache. Measured in 1-1: 5.1% of a field a
+  pass more than waiting where the game does.
 - **What a movie leaves**: each console's own point in it, in RAM the title does not cover. movie_sweep zeroes it.
 - **The check word**: the random state, the run and every task's x and y (list 0x060C74F4, next +4, x +36, y +40).
 
@@ -63,12 +64,23 @@ found free, which depends on the sound chip; the stages keep it in objects, and 
 show as a difference in RAM. 0x060DB9D0 and 0x060DBA50 are only printed. 7 programs open their scenery file, 4 read files
 at once, which holds the pass. 0x060BDF2C waits for the beam. Only calls and addresses the disassembler could resolve.
 
+## The other stages, by reading
+
+- Eight give the second processor a job of their own for the whole pass, by 0x060B7DFC (before, beside, after): 1-3, 1-4,
+  2-1, 2-3, 3-1, 3-3, 5-1, 6-4. The part before copies what the job needs and the part after takes the result, so nothing
+  resolved is shared while it runs but the picture library's own words (0x060F5Axx).
+- Files read at once in play: 1-4, 6-4, 9-6, 9-7. Scenery from the disc: 1-1, 1-2, 1-3, 2-1, 4-1, 4-2, 5-1. A voice is
+  waited for in 1-1, the four x-9s, 4-3, 5-3 and all 9-x.
+- 4-3 is the ride: its 0x060025F8 sends Astal into the state with the count to 180.
+
 ## Movies
 
-APT.BIN (the opening), BPT.BIN and CPT.BIN run their own loop and call the pad read from their vblank. There hook_per takes
-a run a field once its bundle is in, and never waits. Anyone's START ends the movie on every console (the stock one takes
-pad 1's only); the movie sees it held from then on. A console whose movie is over steps on with LS_PAD_SYNC; all leave at
-the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and the pad words at zero.
+APT.BIN (the opening), BPT.BIN and CPT.BIN run their own loop and call the pad read from their vblank. There hook_per
+takes a run a field once its bundle is in, and never waits. Anyone's START ends the movie on every console (the stock
+one takes pad 1's only); the movie sees it held from then on. A console whose movie is over steps on with LS_PAD_SYNC;
+all leave at the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and the pad words at zero. A
+call that is lost meanwhile (no bundle and no carrier, two fields in a row) gives each player his own movie back at
+once.
 
 ## The bird (R11's addresses; the same code in all 25 stage programs)
 
@@ -78,7 +90,7 @@ the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and 
 - 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
   again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
 - 0x0600A6C8 counts to 180 instead, in one of Astal's own states (0x0600434A by the task's +104): past it player 1's pad
-  stands in for player 2's until a button of pad 2. By that it is a ride where player 2 steers; the scene was not seen.
+  stands in for player 2's until a button of pad 2. By that it is a ride where player 2 steers: 4-3.
 - It counts passes, draws no random number and never asks if a pad is plugged in, so a seat that is empty, idle or gone is
   the same: the computer flies.
 - **The computer's bird read the clock.** Its search for a way (0x0603F644) does one step a pass, and put it off when this
@@ -90,7 +102,8 @@ the run where everyone's is, with one answer in 0x060DBB88 (skipped or not) and 
 
 A+B+C+Start leaves (lsnet's); the game never sees all four, as its own reset (0x060B0A04, 0x060DBBA8) would go off on one
 console. The stage programs load over Aether's return code at 0x06002800, so hook_boot keeps a copy and ls_sysres puts it
-back right before the guard, if the copy still sums to its seal. In a wait it works too; **not in a blocking load**.
+back right before the guard, if the copy still sums to its seal. While steps run they watch the pad; a load or a wait takes
+none, and after 20 such fields hook_vbl does, in place of the game's vblank-out handler (0x060B6C5C, a jump).
 
 ## What the comparison leaves out (rig/lsharness.py AST_NOISE)
 
@@ -111,4 +124,3 @@ all of that is compared once the stage runs.
 - Movies: only the way in is covered by the rig's script. The ending (R96, R97) and the demos (state 7) are not looked at.
 - The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
   reading.
-- A leave during a blocking load; a call lost in a movie is noticed at its end.

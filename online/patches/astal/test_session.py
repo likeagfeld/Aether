@@ -24,7 +24,9 @@ SRC = (HERE / "hook.c").read_text()
 START = 0x0800
 
 
-def define(name):
+def define(name, base=16):
+    if base == 10:
+        return int(re.search(r"^#define %s\s+(\d+)" % name, SRC, re.M).group(1))
     return int(re.search(r"^#define %s\s+[^0\n]*(0x[0-9A-F]+)" % name, SRC, re.M).group(1), 16)
 
 
@@ -155,6 +157,57 @@ class Steps(Case):
             self.assertLess(cs[0].run_no, 75)
             self.assertEqual(cs[1].run_no, 200)                     # the other plays on
             self.assertTrue(all(x[0][2] & 0x0F00 != 0x0F00 for x in cs[1].taken.values()))
+
+
+class Vblank(Case):
+    """hook_vbl, the game's vblank-out: the leave while no step runs."""
+
+    def console(self, held):
+        """held(field): A+B+C+Start at that field, with the guard's address as an exit."""
+        c = A.Console(LIB, 0, lambda run: 0x0F00 if held(c.n) else 0)
+        c.n, c.asked = 0, 0
+        c.boot()
+        c.c.put(define("VBL_OUT"), bytes.fromhex("000B0009"))
+        return c
+
+    def fields(self, c, n):
+        """n fields with no step: the field the console left at, or None."""
+        for c.n in range(c.n + 1, c.n + n + 1):
+            try:
+                for _ in c.call(c.sym["_hook_vbl"]):
+                    self.fail("a vblank that waits")
+            except A.Left:
+                return c.n
+
+    def test_a_leave_in_a_load_needs_no_step(self):
+        self.assertIsNone(self.fields(self.console(lambda n: False), 400))
+        for press in (define("LS_LEAVE_QUIET", 10) + 5, 60, 200):
+            at = self.fields(self.console(lambda n: press <= n), 400)
+            self.assertIsNotNone(at, press)
+            self.assertLess(at - press, 75, press)                 # 67 with no line to say it on
+        self.assertIsNone(self.fields(self.console(lambda n: n == 60), 400))        # one field alone is no hold
+
+    def test_while_steps_run_the_field_asks_nothing(self):
+        cs = self.pair()
+        for c in cs:
+            c.c.put(define("VBL_OUT"), bytes.fromhex("000B0009"))
+
+        def game(c):
+            for _ in range(60):
+                yield from c.step()
+                was = c.asked
+                for _ in c.call(c.sym["_hook_vbl"]):
+                    pass
+                self.assertEqual(c.asked, was)
+                yield
+        self.play(cs, game)
+        self.assertGreater(cs[0].asked, 50)
+
+    def test_with_no_session_the_field_asks_nothing(self):
+        c = self.console(lambda n: True)
+        c.c.put(c.sym["_S"] + 4, b"\0")
+        self.assertIsNone(self.fields(c, 200))
+        self.assertEqual(c.asked, 0)
 
 
 class Questions(Case):
@@ -366,6 +419,21 @@ class Movies(Case):
         cs, _ = self.film((60, 2000), [(1, 150)])
         self.assertEqual([c.result for c in cs], [b"\0\1"] * 2)
         self.assertEqual(cs[0].fields, 60)
+
+    def test_a_call_lost_in_a_movie_gives_each_console_back_to_its_player(self):
+        for lost in (True, False):
+            cs = self.pair(lambda run: START if cs[0].field > 90 else 0)
+            for c in cs:
+                for _ in c.vblank():
+                    pass
+            c = cs[0]
+            c.c.put(define("LS_MB") - 0x20000000 + 0x158, bytes([lost]))
+            for c.field in range(1, 101):
+                for _ in c.vblank():
+                    self.fail("the movie waits")
+                if c.field == 60:
+                    self.assertEqual(c.seats, 0 if lost else 2)
+            self.assertEqual(bool(c.game_pads()[0][2] & START), lost)       # its own Start again, with no line
 
     def test_the_movie_never_waits_for_the_line(self):
         cs, _ = self.film((200, 200), late={0: 9})
