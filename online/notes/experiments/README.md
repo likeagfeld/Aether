@@ -48,7 +48,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [The first games in step](first-lockstep-runs.md) | Do consoles, emulators and a MiSTer play one game in step? | Works | 2026-12-17 |
 | [Blast Chamber](desync-blast-chamber.md) | Why do two consoles differ with equal input? | Likely a missing shared save with unequal backup memories; no longer possible that way in the release; whole matches in step on the emulator | 2026-12-24 |
 | [Radiant Silvergun](desync-radiant-silvergun.md) | Does a slower CD drive on one console split the game? | Yes; fixed on the emulator, not tried on hardware | 2026-12-24 |
-| [A slower disc drive on one side](slower-drive.md) | Do two consoles stay equal when one reads its disc more slowly? | Saturn Bomberman's release doesn't: two late bosses and the credits split; the fix holds on the emulator. Twelve other games do as far as played (emulator); DoDonPachi's check gave a false alarm, fixed on a branch | 2026-12-25 |
+| [A slower disc drive on one side](slower-drive.md) | Do two consoles stay equal when one reads its disc more slowly? | Saturn Bomberman's release doesn't: two late bosses and the credits split; the fix holds on the emulator. Fifteen other games do as far as played (emulator); DoDonPachi's check gave a false alarm, fixed on a branch | 2026-12-25 |
 | [Virtua Fighter 2, Fire Pro S, Street Fighter Alpha and others](desync-other-games.md) | What split these games, and does the fix hold? | Fixed on the emulator; Street Fighter Alpha's was only the first check | 2026-12-24 |
 | [A second processor that runs late](late-second-processor.md) | Do Megamix, Vipers and Virtua Fighter 2 split when one console's second processor is a little slower? | Yes; all three fixed on the emulator | 2026-12-24 |
 | [Lost packets and calls during loads and movies](lost-call-and-loads.md) | What happens when a packet or the call is lost while a game loads or plays a movie? | Works after fixes, on the emulator | 2026-12-23 |
@@ -68,7 +68,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | --- | --- | --- | --- |
 | [How long a start takes](launch-time.md) | How long from choosing a game to its first step, and what costs the time? | 33 s down to about 17 s on a MiSTer; the cover read was the cause | 2026-12-22 |
 | [Starts that end in the BIOS CD player](launch-failures.md) | Why do some discs drop to the CD player after GO? | Found: the CD answer was read too early; new read works | 2026-12-23 |
-| [All 22 games start, run and return](launch-check-22.md) | Does every finished disc start from a room, stay in step, and come back? | Works: 22 of 22 on the emulator, 62 of 67 starts on hardware | 2026-12-24 |
+| [All 22 games start, run and return](launch-check-22.md) | Does every finished disc start from a room, stay in step, and come back? | Works: 22 of 22 on the emulator, 62 of 67 starts on hardware | 2026-12-25 |
 | [Coming back to Aether after a game](return-to-aether.md) | Does leaving a game bring the console back, and how fast? | Works, about 10-18 s; early hangs explained in part | 2026-12-23 |
 | [Keeping the call up](keep-the-call.md) | Does the phone call survive a launch and a return? | Launch yes; return yes since the return without a reset | 2026-12-11 |
 | [The Reset button](reset-button.md) | Does the console's Reset button still work after a direct start? | Froze; fixed on the emulator, where it now also leads back to the room; not tried on hardware | 2026-12-24 |

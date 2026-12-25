@@ -8,6 +8,13 @@
 
 ## Runs, newest first
 
+### 2026-12-25: Do the six discs of batch 1 start from a room and come back?
+
+- **Ran on:** Emulator, one console and a scripted second player, room program of the 0.3 beta 7 discs, helper of `claude/disc-batch-1` 5d2ff7c0; discs from `~/sblab/disc-batch-1/out/discs`, Track 01 as in its table.md, no silent music track
+- **Result:** 6 of 6 at the first try: Saturn Bomberman, DoDonPachi, Fighters Megamix, Fighting Vipers, Guardian Heroes, Virtua Fighter 2. Each sent its own checksums and new match id, ran 24 s (628 to 997 steps), left with A+B+C+Start and was back in the room 10.4 to 11.2 s later. DoDonPachi took two presses. No play beyond titles and openings
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/launch-check-batch1`: results.jsonl, report.txt
+
 ### 2026-12-24: Do all 22 final discs (integration-2 059c118ed) match and pass the launch check?
 
 - **Ran on:** Build on both sides; emulator, one console and a scripted second player, no full match

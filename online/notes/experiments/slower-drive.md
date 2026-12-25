@@ -2,13 +2,26 @@
 
 **Question:** Do two consoles stay equal when one of them reads its disc more slowly?
 
-**Verdict:** Twelve games do, as far as they were played on the emulator ([how far, per game](../games/drive-waits.md)). **Saturn Bomberman's release doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes for both are on branches and hold on the emulator.
+**Verdict:** Fifteen games do, as far as they were played on the emulator ([how far, per game](../games/drive-waits.md)). **Saturn Bomberman's release doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes for both are on branches and hold on the emulator.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`), every seek of one console's drive 400 to 600 ms longer (`--cd-delay SEAT:400:200`). Real drives have not been measured. Radiant Silvergun has [its own page](desync-radiant-silvergun.md), Guardian Heroes' background reads are [here](game-guardian-heroes.md).
 
 **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run.
 
 ## Runs, newest first
+
+### 2026-12-25: Do The Legend of Oasis, Three Dirty Dwarves and Fire Pro Wrestling S stay equal?
+
+- **Ran on:** Emulator, release hooks, two consoles, both players scripted, one drive 400-600 ms slower; both whole memories saved every 100 or 250 steps and compared
+- **Result:** Yes, no check failed in the long runs
+  - The Legend of Oasis, 16,000 steps: the opening talk, the house, the village. The script then stands in a talk from about step 5000 on. 48 words of memory ever differ: counters, stacks and the pad's working area. The load after the title takes 29 s with so slow a drive; the other console waits
+  - Three Dirty Dwarves, 6,125 steps: stage 1, a game over, "Continue?" running out, which takes both back to the room at the same step (6160). 11 words ever differ, timers and sound. The slower console shows its pictures one or two steps later
+  - Fire Pro Wrestling S, 16,000 steps: one match against each other to its end, the menus, a second match. What differs is the streamed sound, library state and stacks
+- **Seen once:** Oasis with a drive only 50-80 ms slower: the very first check (step 0) differed, all 175 after it were equal. Same kind as Street Fighter Alpha's false first check; not looked into
+- **Verdict:** works (emulator), as far as played
+- **Raw data:** Q-oasis, K-oasis, L-o1, L-o2; P-0, P-1, P-k, M-n0, M-n1, M-c, N-s, N-e; Q-fps, K-fps
+- **Traps:** K-tdd and M-h hang because of the rig: it stopped the Dwarves while their interrupts were off. K-oasis' first try "hung" only because the rig gave up after 1,500 pictures of loading
+- **Not run:** WarCraft II. It has its own networking and no part in this rig; it needs two consoles in a room in real time, one with the slower drive
 
 ### 2026-12-25: Do seven more games have Saturn Bomberman's fault, past their first stage or match?
 
@@ -27,7 +40,7 @@
 
 - **Verdict:** works (emulator), as far as played
 - **Raw data:** H-rsg, I-cho (H-cho), E-sfa, H-dh, F-dt, H-br, I-br, E-gf. E-rsg, F-rsg0, F-rsg1, E-br and F-br stood in a dialogue or menu: the script had overwritten the bits in the pad with which these games' hooks talk to each other. out-H-br also holds later pictures of a stopped run
-- **Not run:** The Legend of Oasis, Three Dirty Dwarves, Fire Pro Wrestling S, WarCraft II
+- **Not run:** The Legend of Oasis, Three Dirty Dwarves, Fire Pro Wrestling S (see above), WarCraft II
 
 ### 2026-12-25: Is Saturn Bomberman's fix ready: credits, and the stages of worlds 2 to 5?
 

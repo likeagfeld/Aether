@@ -49,6 +49,9 @@ Emulator, two consoles, one drive 400 to 600 ms slower unless noted. "Equal" onl
 | Keriotosse | level select and a match, 150 to 250 ms; how slow in the level select is not noted | equal |
 | Guardian Heroes | story stage ST021, with late reports instead of slow seeks | release stops; fixed on a branch |
 | Fighters Megamix, Fighting Vipers, Virtua Fighter 2 | not run with a slower drive | by reading: loads take no steps |
-| The Legend of Oasis, Three Dirty Dwarves, Fire Pro Wrestling S, WarCraft II | not run | open |
+| The Legend of Oasis | house and village, no fight | equal |
+| Three Dirty Dwarves | stage 1, game over, back to the room | equal |
+| Fire Pro Wrestling S | one whole match, half of a second | equal |
+| WarCraft II | not run: needs two consoles in a room in real time | open |
 
 Astal will need the shared wait in at least three places.
