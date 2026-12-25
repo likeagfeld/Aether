@@ -14,7 +14,12 @@
 #define PER_GET    ((void (*)(const unsigned char **, const unsigned char **))0x060DFD98)  /* PER_GetPer: data, info */
 #define PER_LIT    0x060B8100                       /* its pointer in the pad read, its only caller */
 #define PAD_WORDS  0x060CF584                       /* both players' pad words, 24 bytes */
+#define GAME_STATE 0x060DBB82                       /* its state and that one's step: 2, 2 once the opening movie is over */
 #define SKIPPED    0x060DBB88                       /* a movie program's result: 1 when Start ended it */
+#define FADE_POST  ((void (*)(void))0x060B7C2C)     /* starts the second CPU on the screen's fade, at a pass's start */
+#define FADE_BSRF  0x060B0040                       /* the main loop's call of it: bsrf by FADE_LIT */
+#define FADE_LIT   0x060B00D4
+#define FADE_BUSY  0x260D26B0                       /* 0 once it is done; the game waits for that at the pass's end */
 #define JOB_POST   0x060B7EC2                       /* the second CPU's job, posted; the stages wait for it later */
 #define JOB_FN     0x060D26B8
 #define FTCSR      0xFFFFFE11                       /* bit 7: the second CPU's job is over */
@@ -40,6 +45,7 @@
 #define RNG        0x060F5B08                       /* AA55AA55 at boot and at every stage's start: left alone */
 #define TASKS      0x060C74F4                       /* the task list's head: next at +4, x and y at +36, +40 */
 #define PROGRAM    0x06002000                       /* a stage's program: a jump to the address at +8 */
+#define PROGRAM_TOP 0x06060000                      /* below what the game reads in once */
 #define PROGRAM_IN 0x0600200C                       /* that address, the same in all of them */
 #define PROGRAM_END 0x0605D000                      /* past the longest, R51.BIN */
 #define TVSTAT     0x25F80004                       /* bit 3: in vblank */
@@ -170,6 +176,24 @@ void hook_per(const unsigned char **data, const unsigned char **info)
     *info = G.info;
 }
 
+static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
+{
+    for (; p < end; p++)
+        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
+            *p = 0;
+}
+
+/* Once the opening movie's program is done: each console's had come to its own picture there, and the title, shorter than
+   that, would leave the rest to the first stage. */
+static void movie_sweep(void)
+{
+    unsigned long sp;
+
+    __asm__ volatile("mov r15,%0" : "=r"(sp));
+    if (L(GAME_STATE) == 0x00020002)
+        zero((unsigned long *)PROGRAM, (unsigned long *)PROGRAM_TOP, sp);
+}
+
 /* The first pass after a movie: every console steps on, LS_PAD_SYNC up, until the run whose bundle says every seat's
    movie is over. All leave at that run with the same answer to whether it was skipped. */
 static void movie_end(void)
@@ -255,6 +279,8 @@ void hook_pad(void)
         ls_arm();
     if (S.seats && G.movie)
         movie_end();
+    if (S.seats)
+        movie_sweep();
     scene();
     if (S.seats) {
         look();
@@ -274,6 +300,15 @@ void hook_pad(void)
         LS_SNAP();
         S.run++;
     }
+}
+
+/* The fade's step is over before the program goes on, too: 1-2 reads how far it has come (0x060D1C38). */
+void hook_fade(void)
+{
+    FADE_POST();
+    while (L(FADE_BUSY))
+        ;
+    B(CCR) |= 0x10;
 }
 
 /* In place of the second CPU's start: its job is over before the first goes on, so neither sees the other half done. */
@@ -353,7 +388,8 @@ int hook_idle(void)
 
 /* What a session changes in A0SYS.BIN: every word is checked first. */
 static const unsigned long stock[][2] = {
-    { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 }, { SCENE_LIT0, SCENE_FLAG }, { SCENE_LIT1, SCENE_FLAG },
+    { FADE_LIT, 0x00007BE8 }, { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 },
+    { SCENE_LIT0, SCENE_FLAG }, { SCENE_LIT1, SCENE_FLAG },
     { JOB_POST - 2, 0x2650D306 }, { JOB_POST + 2, 0x2342D206 }, { JOB_POST + 6, 0xD306000B }, { JOB_POST + 10, 0x2321FFFF },
     { LOAD_POLL, 0x4F22D30D }, { VOICE_POLL, 0xD0186002 }, { PAUSE_POLL, 0x4F227FF0 }, { IDLE_POLL, 0xD007A004 },
 };
@@ -372,6 +408,7 @@ static int patch_game(void)
     for (i = 0; i < sizeof stock / sizeof stock[0]; i++)
         if (L(stock[i][0]) != stock[i][1])
             return 0;
+    L(FADE_LIT) = (unsigned long)hook_fade - (FADE_BSRF + 4);
     L(PAD_LIT) = (unsigned long)hook_pad - (PAD_BSRF + 4);
     L(PER_LIT) = (unsigned long)hook_per;
     L(SCENE_LIT0) = L(SCENE_LIT1) = (unsigned long)&G.scene;
@@ -385,13 +422,6 @@ static int patch_game(void)
 }
 
 extern unsigned long bss_start[], bss_end[], hook_end[];
-
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
 
 /* In place of the IP's jump to A0SYS.BIN: take START's seed; in a session patch the program and keep Aether's return
    code; zero the RAM the switchboard and the boot left; enter the game. */

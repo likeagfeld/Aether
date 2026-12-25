@@ -809,16 +809,26 @@ CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x0
 # Astal: the stage's program, the resident one with its data, low RAM. AST_NOISE is each console's own timing: see its
 # NOTES.md, What the comparison leaves out.
 AST_LOGIC = ((0x06002000, 0x060F5BB0), (0x00200000, 0x00300000))
-AST_NOISE = ((0x060530BC, 0x060530C0), (0x0605358C, 0x06053590), (0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
+AST_NOISE = ((0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
              (0x060D7A00, 0x060DBB60), (0x060DBBD4, 0x060DBBD8), (0x060DBC80, 0x060DBC88), (0x060DBD70, 0x060DC6B8),
-             (0x060DE9DC, 0x060DFB50), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
-             (0x00240000, 0x00270000))
+             (0x060DE9DC, 0x060DFB60), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
+             (0x00240000, 0x002B0000))
 AST_TASKS = (0x060B8BE8, 0x060B8EA2, 0x060B2780, 0x060B3390)     # music, voice, scenery: tasks that follow the drive
 
 
 def ast_dyn_noise(rd):
-    """The records (0x80 bytes) of the tasks that follow this console's own drive, but their links."""
+    """The records (0x80 bytes) of the tasks that follow this console's own drive, but their links; and until a load's
+    question opens (the title's, state 8 step 0; a stage's, state 5 steps 0 and 1) the RAM it goes to, which a movie (state 2) left
+    where each console's own had come to."""
     out = []
+    if rd(0x060DBB82, 4).hex() in ("00020000", "00020001", "00020002", "00080000", "00050000", "00050001"):
+        out = [(0x06002000, 0x060B0000), (0x00200000, 0x00300000)]
+    prog = rd(0x06002000, 0x5C000)      # the program's own count of the bird's time, a debug picture's (NOTES.md)
+    k = prog.find(bytes.fromhex("63306220633C622C4318232BD2"))
+    if k >= 0:
+        lit = (k + 12 & ~3) + 4 + 4 * prog[k + 13]
+        at = int.from_bytes(prog[lit:lit + 4], "big")
+        out.append((at, at + 4))
     for at in range(0x060C74F4, 0x060CF4F4, 0x80):
         if int.from_bytes(rd(at, 4), "big") in AST_TASKS:
             out.append((at + 8, at + 0x80))

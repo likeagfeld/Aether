@@ -372,6 +372,36 @@ class Movies(Case):
         self.assertEqual([c.held for c in cs], [0, 0])
 
 
+class Second(Case):
+    def test_the_program_goes_on_only_once_the_fades_step_is_done(self):
+        c = A.Console(LIB, 0)
+        c.boot()
+        busy = define("FADE_BUSY") & 0x07FFFFFF
+        c.c.put(define("FADE_POST"), bytes.fromhex("D201E101000B2212") + struct.pack(">I", busy))   # posts it: busy = 1
+        n = 0
+        for _ in c.call(c.sym["_hook_fade"]):
+            self.assertEqual(c.u32(busy), 1)
+            n += 1
+            if n == 5:
+                c.c.set_word(busy, 0)
+        self.assertEqual(n, 5)
+
+
+class Sweep(Case):
+    def test_what_the_opening_movie_left_is_gone_and_nothing_else(self):
+        for state, gone in ((0x00020002, True), (0x00020001, False), (0x00050002, False)):
+            c = A.Console(LIB, 0)
+            c.boot()
+            c.c.put(0x06002000, b"\x5A" * 0x60000)
+            c.c.set_word(define("GAME_STATE"), state)
+            for n, _ in enumerate(c.call(c.sym["_hook_pad"])):      # it then waits for its partner
+                if n == 60:
+                    break
+            b = c.c.get(0x06002000, 0x60000)
+            self.assertEqual(b[0x200:0x5E000], (b"\0" if gone else b"\x5A") * 0x5DE00)
+            self.assertEqual(b[0x5E000:], b"\x5A" * 0x2000)
+
+
 class Programs(Case):
     """A stage's program, called once a pass; its load lands between two passes."""
     HEAD, TIMER = bytes.fromhex("D301432B0009FFFF0600200C"), bytes.fromhex("61106330611C633C")

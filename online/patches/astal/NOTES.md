@@ -25,17 +25,18 @@ RIG=<kit> $RIG/.venv/bin/python ../../rig/twocon.py ast PLAIN.cue OUT --hold --r
 ## The hook
 
 Behind A0SYS.BIN in its file and in memory, 0x060F5BB0-; its data at 0x060F8000, the rig's mailbox at 0x060FE000
-(HARNESS). hook_boot stands in for the IP's one jump (IP+0xE48). In a session it checks 12 words, then patches the program
+(HARNESS). hook_boot stands in for the IP's one jump (IP+0xE48). In a session it checks 13 words, then patches the program
 in RAM; without one the program is stock.
 
 - **The step**: the main loop (0x060B0036) reads the pads once a pass (0x060B09C4, bsrf by 0x060B0A3C) after its frame
   wait. hook_pad steps there, with interrupts open, then calls the game's own read, whose library call (0x060B8100)
   gives it the bundle's two pads as digital ones that are always plugged in. The read makes held and pressed itself.
 - **Random numbers** (state 0x060F5B08): the game sets AA55AA55 at boot and at every stage's start. Left alone.
-- **The second processor**: a stage posts a job (0x060B7EC2; R11's is 0x060374F4, which brings in what the camera nears),
-  goes on, and waits for it at the end of the pass (0x060B7A94). Read: meanwhile the first one only prints, looks at the
-  pause and closes the sprite list. hook_job waits at once, clears an end an earlier stage never waited for, and purges
-  the cache. To be measured: what the wait costs.
+- **The second processor** has two jobs beside the program. The main loop starts it on the screen's fade at every pass's
+  start (0x060B7C2C) and waits at the pass's end; 1-2 reads how far the fade has come (0x060D1C38) in between, and got
+  either answer. A stage posts its own (0x060B7EC2; R11's is 0x060374F4, which brings in what the camera nears) and waits
+  at the end too (0x060B7A94). hook_fade and hook_job wait at once and purge the cache.
+- **What a movie leaves**: each console's own point in it, in RAM the title does not cover. movie_sweep zeroes it.
 - **The check word**: the random state, the run and every task's x and y (list 0x060C74F4, next +4, x +36, y +40).
 
 ## The waits
@@ -93,9 +94,10 @@ back right before the guard, if the copy still sums to its seal. In a wait it wo
 
 By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the peripheral library, GFS and
 stream work and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8,
-0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000), the transfer queue (0x060DE9DC), the frame wait (0x060F59AC, 0x060F5AEC), the
-records of the four tasks that follow the drive, and R11's own count of the bird's time (0x060530BC, in 1-2 0x0605358C, a debug
-picture's).
+0x060D2E28, 0x060DBD70-0x060DC6B8, 0x00240000-0x002AFFFF), the transfer queue (0x060DE9DC), the
+CD library's copies of the drive's flags and last status (0x060DFB50-0x060DFB5F, read by 0x060BF570-0x060C0764 only), the frame wait (0x060F59AC, 0x060F5AEC), the
+records of the four tasks that follow the drive, and each program's own count of the bird's time (0x060530BC in
+1-1, a debug picture's). While a load waits for its question, also the RAM it goes to; all of that is compared once the stage runs.
 
 ## Open
 
