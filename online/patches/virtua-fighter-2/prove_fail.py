@@ -117,6 +117,37 @@ MUTATIONS = [   # (name, file, old, new, needs the disc)
      'order = ["0"] + stock + sorted([n for n in raw if n not in stock and n != "0"], key=iso_key)', True),
     ("mkvf2: VF/ one sector long", "mkvf2.py", "        t1.write_user(root_lba + k, fm_dir[k * USER:(k + 1) * USER])",
      "        t1.write_user(root_lba + k, fm_dir[:USER] if k == 0 else bytes(USER))", True),
+    ("hits: the first pass called as on the retail disc", "mkvf2.py", '"06026B0C", "%08X" % WAIT_AT', '"06026B0C", "06026B0C"', False),
+    ("hits: no wait for the slave", "mkvf2.py", "3200 8BF8", "3200 0009", False),
+    ("hits: the slave's place read from the cache", "mkvf2.py", "06026B0C 260FFC44", "06026B0C 060FFC44", False),
+    ("hits: the columns not made whole", "mkvf2.py", "D00D 400B 0009", "D00D 0009 D10D", False),
+    ("hits: rows left out for a zero in another table", "mkvf2.py", "whole_hits(0x060E00F8, 0x06098278,",
+     "whole_hits(0x060E00F8, 0x060E0150,", False),
+    ("apart: the second span not copied", "mkvf2.py", "      mov #2,r8\n", "      mov #1,r8\n", False),
+    ("apart: a line short", "mkvf2.py", "      mov #18,r6\n", "      mov #17,r6\n", False),
+    ("apart: the copies made before the game's own work", "mkvf2.py", "      jsr @r0\n      nop\n      mov #26,r6\n      mov r12,r4",
+     "      nop\n      nop\n      mov #26,r6\n      mov r12,r4", False),
+    ("apart: player 1 still reads player 2 himself", "mkvf2.py", "      mov.l =0x06068340,r13\n", "      mov.l =0x06068340,r1\n",
+     False),
+    ("apart: the slave still reads player 1 himself", "mkvf2.py", '(0x06008250, "06062088", "%08X" % OF_1)',
+     '(0x06008250, "06062088", "06062088")', False),
+    ("apart: player 1's pointer left at player 2", "mkvf2.py", "      mov.l r13,@(r0,r12)\n", "      nop\n", False),
+    ("apart: the frame number not counted for player 2", "mkvf2.py", "      add #1,r1\n", "      nop\n", False),
+    ("apart: counted though the step will not", "mkvf2.py", "      tst r2,r1\n      bt second\n", "      tst r2,r1\n      nop\n", False),
+    ("apart: the pointers left at the copies", "mkvf2.py", "      mov.l r2,@(r0,r1)\n", "      nop\n", False),
+    ("apart: no wait for player 2's step", "mkvf2.py", "      bt done\n", "      nop\n", False),
+    ("apart: no wait for player 2's set-up", "mkvf2.py", "      bt wait\n", "      nop\n", False),
+    ("apart: the set-up said done too soon", "mkvf2.py", "      mov #0,r0\n      mov.l r0,@r1\n      mov.l =0x06007E2C,r0",
+     "      mov #1,r0\n      mov.l r0,@r1\n      mov.l =0x06007E2C,r0", False),
+    ("replay: player 2 looks at his own copy", "mkvf2.py", "      bt turned\n", "      bf turned\n", False),
+    ("replay: the pointer left at the copy", "mkvf2.py", "      rts\n      mov.l r3,@r1\n", "      rts\n      nop\n", False),
+    ("replay: the pose turned to the other himself", "mkvf2.py", "      jsr @r0\n      mov.l r2,@r1\n", "      jsr @r0\n      nop\n", False),
+    ("replay: player 2's head not kept", "mkvf2.py", "      mov.l =0x0606846C,r2\n", "      mov.l =0x06067D2C,r2\n", False),
+    ("replay: a long too few kept", "mkvf2.py", "      bsr some\n      mov #28,r4\n", "      bsr some\n      mov #27,r4\n", False),
+    ("check: player 2 left out", "hook.c", " + 3 * FIGHTER(FIGHTER_2)", "", False),
+    ("check: in every mode", "hook.c", "    if (MODE == FIGHT_MODE)\n", "", False),
+    ("check: the fighters from the master's cache", "hook.c", "#define FIGHTER_1 0x26062088", "#define FIGHTER_1 0x06062088", False),
+    ("hits: the edits not written", "mkvf2.py", "    edit(game, GAME_BASE, GAME_FILE, EDITS)\n", "", True),
     ("leave: the first vblank list entry keeps the play-time callback", "mkvf2.py",
      '    (0x0600457C, 0x06037830, "_hook_vbl"),          # the vblank list entries: the play-time callback\n', "", False),
     ("leave: the second vblank list entry keeps it", "mkvf2.py", '    (0x06029C34, 0x06037830, "_hook_vbl"),\n', "", False),
@@ -146,6 +177,10 @@ def copy_tree(tmp):
     (tmp / "tools").mkdir()
     for f in ("mkonline.py", "mkaether.py", "mkrooms.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
+    loader = Path("sb", "build", "loader.bin")          # the online layout's test needs it (sb/build.sh)
+    if (REPO / loader).exists():
+        (tmp / loader).parent.mkdir(parents=True)
+        shutil.copy(REPO / loader, tmp / loader)
     for d in ("common", "bomberman", "guardian-heroes", "virtua-fighter-2"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
 

@@ -67,6 +67,48 @@ extent (600 sectors of gaps, all zero), so mkdisc.py --zero-unread only clears t
 - Built with -mhitachi: functions that multiply save MACL. The entries run from the main loop, the save module and the
   state table; no hook code runs in an interrupt.
 
+## The slave SH-2 (read from the disc's code; not run)
+
+The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a fight the slave does:
+
+| Posted at | Job | Shares with the step |
+|---|---|---|
+| 0x0600C7DE | 0x0600C80E: player 2's step, beside player 1's | slRandom: its own state now. Waited for |
+| 0x06004C32 | 0x06004B34: player 2's hit spheres | no wait: the master does them now (0x06004C26) |
+| 0x060087EC | 0x0600880C: half the rows of the hit test's first pass, 0x060E0128 on | no wait: each SH-2 now goes on with its own rows |
+| 0x060088DE | 0x060089D0: half of the second pass | rows, depths: waited for at 0x060088E8. Hits by column (0x060E00D0): both write them; the master makes them whole after the wait (0x060040F0) |
+| 0x06021926 | 0x06021964: player 2's walls; a wall K.O. on stages 0-6 draws slRandom | no wait: the master does them now (0x0602191A) |
+| 0x060167DC, 0x06016E74 | 0x06016904: player 2 in a replay | slRandom: its own state now. Waited for |
+| 0x060277BA, 0x060184E6, 0x06017C02, 0x060181B4 | hair, effects, drawing player 2, scenery | nothing the step reads |
+
+- mkfv.py's EDITS change AAFV.BIN itself: no hook bytes. slRandom's part is common/fightcode.py; the slave's state is G.seed, set at
+  boot from START on every console. It is not in the state check.
+- In a fight only one move draws on the slave: 0xDE, which goes to 0xDF one time in seven at the start of every loop (765 of the 767
+  scripts at 0x0606D304 read). It is Honey's standing stance (0x0605DF48, fighter 6). So two Honeys standing still draw on both SH-2s
+  in the same step, and a fight without her as player 2 shows no slave read of 0x060FFF3C.
+- Caches: player 2's step empties the slave's first (0x0600C814), in place of a wait on 0x060E0017, which is always 0 by then; the
+  halves of the hit tests do too (0x06008818, 0x060089DC), and so does slSynch's own job at the end of each step (0x0605B74E).
+  The master empties its own at 0x06004C2C, before it reads player 2.
+- Both fighters' steps are waited for only at their end (0x0600C7E8). Retail reads some of the other as he is at that moment: his head
+  +0xF4 at 0x06013B9A (the pose turns to it, through the pointer at +0x60), +0xDC at 0x0600CF38, his position at 0x0600F374. mkfv.py's
+  STEPS (common/apart.py, as Megamix' notes tell it): both are copied just before the steps and each step gets the other's copy. 23
+  lines of 16 bytes each: +0 to +0xFF, +0x560, +0x1DB0 to +0x1E0F. No frame number is read live here, so none is counted ahead.
+  Written into the other: the position in throws (0x0600F378/7E) stays in the copy, as in Megamix, where his own step
+  overwrites it on a retail disc too; here no simulated throw came to that write, so that is by analogy; the speed set to 0 (0x0600F6BA/BC) is carried over.
+- The copies and their routines lie in the heap of the developers' menu windows (0x0606A61C-0x0606C61B; its task ends at once while
+  0x0606C62C is 0, as in every dump), all but its first 0xF0 bytes.
+- The start-up resets that heap (0x0600C260) by its two pointers only and fills nothing, unlike Megamix'. By reading, no fill, copy, DMA or
+  load with a known address goes there, in any mode; a new session boots the disc again.
+- Checked as Megamix: 48 fights of 400 steps equal at any lateness, the same result as the retail step from the same state in all of
+  1,200. About 1,700 cycles a step, 0.4% of a field (that model). The retail steps did not part in 12 fights either.
+- Replays (0x060167BC, 0x06016E50) as in Megamix: the pose turns to where the other's head was a step ago. Before that both halves read and
+  wrote it at once (0x06013B9A, 0x06013BCA); 30 simulated replays at random lateness were equal even so.
+- Left alone: 0x06013454 reads both fighters' +0x74C by their addresses, for a voice; both SH-2s add to the sound queue 0x060E0018, whose
+  order can differ. A list of picture work,
+  0x06068EE8, is filled by both SH-2s with no lock: an entry can be lost.
+- Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the answers of the loading queue 0x0602AC74
+  are ignored.
+
 ## The online save (notes/design.md, Online saves)
 
 The game keeps three kinds of file: FVIPER_MAST (comment "FV data", 0xC10 bytes from 0x00200000: options, records,

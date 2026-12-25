@@ -70,16 +70,25 @@ static const unsigned long fake_per = (unsigned long)FAKE_PER;
 
 /* bss lies in the IP's security code (hook.ld), zeroed by hook_boot. */
 static struct {
-    unsigned long seed;
+    unsigned long seed;                 /* first; from the title on, the slave SH-2's random state (mkfv.py) */
     unsigned short now[PLAYERS];                        /* the pads the game last took */
     unsigned short vblanks;                             /* what the game reads as SGL's vblank count */
     unsigned short edsr_local, edsr_game;               /* VDP1 status: this console's, and the session's */
 } G;
 
+/* A fighter, past the cache: where he stands (+0xC, +0x14), his move and its frame number (+0x50). */
+#define FIGHT_MODE 8
+#define FIGHTER_1 0x260627D4
+#define FIGHTER_2 0x260646D4
+#define FIGHTER(p) (*(volatile unsigned long *)((p) + 0xC) + *(volatile unsigned long *)((p) + 0x14) + \
+                    *(volatile unsigned long *)((p) + 0x50))
+
 static unsigned long ls_hash(void)
 {
     unsigned long v = RNG_STATE ^ COUNTDOWN ^ (MODE << 24);
 
+    if (MODE == FIGHT_MODE)
+        v += FIGHTER(FIGHTER_1) + 3 * FIGHTER(FIGHTER_2);
     v ^= v >> 16;
     v ^= v >> 8;
     return v ^ v >> 6;

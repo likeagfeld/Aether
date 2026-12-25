@@ -5,6 +5,8 @@
 (about 6 minutes; skipped without GH_CUE or the kit)"""
 
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -142,6 +144,58 @@ class Hook(unittest.TestCase):
 
 HOOK_SRC = None             # prove_fail.py's changed hook.c
 
+# GFS as 0x06012E02 and 0x06012D70 work: the first unfinished read holds the drive, the others get nothing meanwhile.
+READ_MODEL = """
+#include <stdio.h>
+#include <stdlib.h>
+#define T2
+#define SIZE 5000
+static struct { int armed; } S;
+static struct file { int mode, got, lag; } f[2], *owner;
+static int lag, looks;
+static int NW_FREAD(void *h, int sectors, void *buf, int bytes)
+{
+    struct file *p = h;
+    p->mode = 1;
+    p->lag = lag;
+    return 0;
+}
+static int NW_EXEC(void *h)
+{
+    struct file *p = h;
+    if (++looks > 1000) {
+        puts("never ends");
+        exit(1);
+    }
+    if (!p->mode || (owner && owner != p))
+        return p->mode;
+    owner = p;
+    if (p->got < SIZE)
+        p->got += 2048;
+    else if (p->lag-- <= 0)
+        p->mode = 0, owner = 0;
+    return p->mode;
+}
+static void NW_STAT(void *h, int *mode, int *got)
+{
+    *mode = ((struct file *)h)->mode;
+    *got = ((struct file *)h)->got;
+}
+HOOK_NWFREAD
+int main(int argc, char **argv)
+{
+    lag = atoi(argv[1]);
+    S.armed = 1;
+    hook_nwfread(&f[0], 3, 0, SIZE);
+    hook_nwfread(&f[1], 3, 0, SIZE);
+    printf("online %d %d ", f[0].mode, f[1].mode);
+    S.armed = 0;
+    hook_nwfread(&f[0], 3, 0, SIZE);
+    printf("offline %d\\n", f[0].mode);
+    return 0;
+}
+"""
+
 
 class Source(unittest.TestCase):
     def setUp(self):
@@ -159,6 +213,19 @@ class Source(unittest.TestCase):
         self.assertEqual(self.src.count("G.fields"), 1)
         self.assertIn("#define LS_MOVIE\n", self.src)
         self.assertIn("        next_bundle(0);\n", self.body("int hook_getper(per_rec **r, unsigned char **p)"))
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a host cc")
+    def test_a_background_read_returns_with_the_library_done(self):
+        """hook_nwfread over a model of GFS: two reads, whose drive reaches the read's end LAG looks after its last byte.
+        In a session each returns in mode 0, what the stage's poll 0x060092C2 waits for; offline it only starts."""
+        i = self.src.index("T2 int hook_nwfread(")
+        fn = self.src[i:self.src.index("\n}\n", i) + 3]
+        with tempfile.TemporaryDirectory(prefix="gh-read-") as d:
+            Path(d, "t.c").write_text(READ_MODEL.replace("HOOK_NWFREAD", fn))
+            subprocess.run(["cc", "-w", "-o", d + "/t", d + "/t.c"], check=True)
+            for lag in (0, 1, 7):
+                r = subprocess.run([d + "/t", str(lag)], stdout=subprocess.PIPE, text=True)
+                self.assertEqual((r.returncode, r.stdout), (0, "online 0 0 offline 1\n"), "lag %d" % lag)
 
     def test_the_bound_on_a_dead_uart_is_out(self):
         self.assertNotIn("LS_LSR_GONE", self.src)       # no room (NOTES.md)

@@ -127,10 +127,19 @@ __asm__(".text\n.align 2\n.global _vf2_rand\n"
         "vf2_rand_inc: .long 0x3039\n"
         "vf2_rand_own: .long _vf2_slave_rng + 0x20000000\n");
 
+/* A fighter, past the cache: where he stands (+0xC, +0x14), his move and its frame number (+0x12C). */
+#define FIGHT_MODE 8
+#define FIGHTER_1 0x26062088
+#define FIGHTER_2 0x26063188
+#define FIGHTER(p) (*(volatile unsigned long *)((p) + 0xC) + *(volatile unsigned long *)((p) + 0x14) + \
+                    *(volatile unsigned long *)((p) + 0x12C))
+
 static unsigned long ls_hash(void)
 {
     unsigned long v = RNG_STATE ^ (unsigned long)COUNTDOWN ^ (MODE << 24);
 
+    if (MODE == FIGHT_MODE)
+        v += FIGHTER(FIGHTER_1) + 3 * FIGHTER(FIGHTER_2);
     v ^= v >> 16;
     v ^= v >> 8;
     return v ^ v >> 6;
