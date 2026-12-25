@@ -299,6 +299,7 @@ T2 void hook_boot(void)
                      8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
     zero((unsigned long *)0x06056000, (unsigned long *)0x06100000, sp);
     zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
+    W(CD_HIRQ) = (unsigned short)~0x0020;  /* DCHG, still up from the power on: the vblank callback takes it for an open lid */
     GAME_ENTRY();
 }
 

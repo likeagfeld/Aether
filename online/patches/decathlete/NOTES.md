@@ -16,10 +16,13 @@ HARNESS=1 ./build.sh                                                  # the rig'
 
 ## The disc
 
-The stock root becomes the game directory DA/ and the online layout comes after the last data sector (Winter Heat's
-shape); the 10 records that point past Track 01 move along. 00EXEC.EXE goes to new sectors, grown to 0x06056000, where
+The stock root becomes the game directory DA/ and the online layout comes after the last data sector; its root lists the
+retail files too (after ours: 434 records of the 450 the game's table holds), because the game's GFS reads the root. The
+10 records that point past Track 01 move along. 00EXEC.EXE goes to new sectors, grown to 0x06056000, where
 the event programs load: its last 2 KB are the hook's .text2. DAIP.BIN is the game's IP (0x1800 bytes, now 0x2000) with
-the hook in its tail; the AIP's jump (a literal at 0xF10) goes to hook_boot.
+the hook in its tail; the AIP's jump (a literal at 0xF10, not the header's first-read field) goes to hook_boot, and in
+the system IP to our loader. The AIP leaves for the BIOS when HIRQ says DCHG, which is still up after our loader: that
+test is skipped and hook_boot clears the flag, as the game's vblank callback asks it too.
 
 ## The hook
 

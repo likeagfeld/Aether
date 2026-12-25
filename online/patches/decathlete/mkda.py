@@ -4,7 +4,7 @@
   mkda.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBDEC] [--plain]
 
 Track 01 keeps every stock sector in place; the stock root becomes the game directory DA/, and the online layout
-(common/disclayout.py) comes after the last data sector. 00EXEC.EXE grows to 0x06056000, where the event programs load,
+(common/disclayout.py) comes after the last data sector, its root listing the retail files too. 00EXEC.EXE grows to 0x06056000, where the event programs load,
 in new sectors: its end holds the hook's .text2. DAIP.BIN is the game's IP at 0x2000 bytes with the hook in its tail
 and the AIP's jump through hook_boot. --plain: the hook in the system IP (one-console probes). Never writes to SRC.
 """
@@ -34,10 +34,12 @@ EXE_END = 0x06056000              # the event programs load here
 TEXT2 = 0x06055800
 IP_SIZE_FIELD = 0xE0
 AIP_JUMP_LIT = 0xF10              # the AIP ends `jmp` to this literal, 00EXEC.EXE's start
+AIP_LID, AIP_LID_STOCK = 0xEEC, 0x8903    # `bt` past the AIP's exit to the BIOS on HIRQ DCHG, still up from power on
 GAME_DIR, INFO_DIR, IP_FILE = "DA", "DAINFO", "DAIP.BIN"
 GAME_FILE = "00EXEC.EXE"
 AUDIO_FILE = "DA1500"             # a record that points past Track 01
 GAME_ID = 0x00444143
+GFS_DIR_MAX = 450                 # the game's directory table (0x06049040)
 TITLE = "DECATHLETE"
 SYNCH = 0x060104BE                # slSynch: its first 10 bytes become mov.l @(4,pc),r0; jmp @r0; nop; .long
 SYNCH_STOCK = bytes.fromhex("4f22e000c0a8c0a6c612")
@@ -100,25 +102,35 @@ def main():
     put_hook(daip, HOOK_BASE - IP_BASE, tail)
     put32(daip, AIP_JUMP_LIT, sym["_hook_boot"])
     put32(daip, IP_SIZE_FIELD, IP_SIZE)
+    if u32(daip, AIP_LID) >> 16 != AIP_LID_STOCK:
+        raise SystemExit("the AIP's lid check is not where this patch was written for")
+    daip[AIP_LID:AIP_LID + 2] = b"\xa0\x03"     # bra: always past it (hook_boot clears the flag)
     if a.plain:
         sysip[:IP_SIZE] = daip
     else:
         put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, AIP_JUMP_LIT, LOADER_ADDR)     # this AIP jumps by its own literal, not the header's field
     disc.write_ip(sysip)
 
     bgm = disc.record(AUDIO_FILE)[2]
+    stock = disc.names()
     disc.cut("Track 01 has data after its last file")
     disc.set_extent(erec, disc.append(exe), len(exe))
     if a.plain:
         disc.close()
     else:
         blobs = front.blobs(a)
-        disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, daip, GAME_ID, TITLE, new_tables=True)
+        # The game's GFS reads the root (0x060137D4), so the root lists the retail files too, after ours.
+        disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, daip, GAME_ID, TITLE, new_tables=True,
+                     order=lambda ours, stock: ["0"] + ours + stock)
     cue = disc.write(a.outdir, a.name)
     if a.plain:
         check, folder = Disc(cue), None
     else:
         check, folder = finish(a, cue, blobs, IP_FILE, daip, GAME_DIR, GAME_FILE), GAME_DIR
+        assert check.names()[-len(stock):] == stock and check.file(GAME_FILE)[1] == exe, "verify failed (the root)"
+        if len(check.names()) + 2 > GFS_DIR_MAX:
+            raise SystemExit("the root has %d records, the game's table holds %d" % (len(check.names()) + 2, GFS_DIR_MAX))
     assert check.file(GAME_FILE, folder)[1] == exe, "verify failed (00EXEC.EXE)"
     assert check.record(AUDIO_FILE, folder)[2] == bgm + disc.delta, "verify failed (the audio records)"
     print("records      %d past Track 01 moved by %d sectors" % (disc.moved, disc.delta))
