@@ -78,6 +78,11 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(rebuild.id_verdict("3C247F6C", "3C247F6C", "3C247F6C", set(), {}, "")[1])
         self.assertIn("20EB4DDD", rebuild.id_verdict("3C247F6C", "3C247F6C", "20EB4DDD", {0x3C247F6C}, {}, "")[1][0])
 
+    def test_a_games_first_disc_of_our_own_has_no_older_one_to_keep(self):
+        args = ("3C247F6C", "3C247F6C", "20EB4DDD", {0x3C247F6C}, {}, "Own networking.")
+        self.assertTrue(rebuild.id_verdict(*args)[1])
+        self.assertEqual(rebuild.id_verdict(*args, first=True), ("3C247F6C changed from 20EB4DDD: Own networking.", []))
+
     def test_unittests_summary_is_read(self):
         self.assertEqual(rebuild.unittest_result("...\nRan 12 tests in 3s\n\nOK (skipped=4)\n"), (12, 0, 4))
         self.assertEqual(rebuild.unittest_result("Ran 9 tests in 1s\n\nFAILED (failures=1, errors=2, skipped=3)\n"), (9, 3, 3))
