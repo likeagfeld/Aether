@@ -11,7 +11,7 @@ has a modified XBAND/XBAND.BIN; its 0KRNL.BIN is the same file.
 /usr/bin/python3 -I ../../tools/mkdisc.py OUT/BM8.cue SB --dial '#199#' --wait '#099#' --mailbox 06005FFC \
     --save BOMBERSO_01:06002EB0:C --own-boot --keep-retail --loader ../../sb/build/loader.bin   # (mkonline.py SBBOMB)
 BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_mkbomb   # rule 1: the layout, the sites, the home (prove_fail.py)
-/usr/bin/python3 -m unittest test_host                      # hook.c on the host: a movie's lost bundle, the run's pad
+/usr/bin/python3 -m unittest test_host                      # hook.c on the host: a movie's lost bundle, its pad, the waits
 HARNESS=1 ./build.sh && BOMB_CUE=SRC.cue /usr/bin/python3 -m unittest test_hook          # the hook in Beetle, no switchboard
 ```
 
@@ -53,8 +53,8 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0x12E8 bytes) and its state (.bss: S, G, 0x1E8 bytes) at
-  0x06003800-0x06004CD0, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+- The home (RAM): HOOK.BIN (.text, .data: 0x1438 bytes) and its state (.bss: S, G, 0x1F0 bytes) at
+  0x06003800-0x06004E28, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -169,6 +169,20 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
   calling the stream task's own pass (server, then its finish at status 5) until the stream is done (lsnet `ls_hold`;
   with LS_FREEZE the pad read counts no tick meanwhile), then plays the release as the others did. A seat that has said ready reads as no buttons until the wait ends. A run's pad goes up once, in the first packet for that run: when the pad read stalls before the run's step, that stall packet is first, so it too carries 0xFF from a ready console, and no state hash (one taken there is from before the step). The game's own network mode
   syncs at 0x06029582 right after this wait (round start, 0x0602F836); in local mode it returns at once.
+- Questions put to the drive once a step (`ask`): the stream's end at the boss of world 5 stage 9, dying (0x0608C018),
+  and at the last boss between its two forms (0x06090068), and the CD track's end after the staff roll (0x0606492C).
+  Each has a literal of its own, which names the hook. In a session the answer is "busy" until the bundle with 0xFF in
+  every seat, then "done" on every console in that step; the players move until their own drive is done.
+  - A step in which the question was not put (a pause, the stage over) gives it up on every console at once, and so does
+    a stream wait that begins while it is open. Ready pads already on the way are not counted: after a question no wait
+    ends for 64 runs (the longest input delay is 60). A question also waits 64 runs after any wait. Stream waits in a
+    row (0x0604E380 has four) follow each other as before.
+  - While another task is in the stream wait, the answer is "busy".
+  - A console released before its own stream or track is done (a late watcher) is not held here: it answers with the
+    others and the rest plays out. At the bosses nothing loads next and the stream task closes the stream; after the
+    staff roll the title loads over the track, as the next round does over the results screen's track 12.
+  - The stream's open (0x06009D12) returns with the stream started, so the first question, a step later, finds it busy;
+    a failed open reads as done, and that console waits for the others.
 - The soft reset is off: the vblank pad read (0x06007150) calls 0x060293A4, which ends in SYS_EXECDMP, when the pads
   it reads hold A+B+C and START; in a session they are every console's, so its literal 0x060071EC points at an rts
   (0x06029380) instead. A+B+C+START on this console's own pad is the leave (notes/design.md, *Leaving a game*); the
@@ -400,10 +414,9 @@ with a frame longer than a field, overlapping; the rest are the next frame's sha
 - Whether the offline RNG reset runs at boot only or per round (no desync seen, so not needed yet).
 - Real hardware: a room start on a real Saturn (Satiator, NetLink, DreamPi) reaches GO; before the fix above the
   call then dropped in the game's boot. With the fix: not yet run.
-- Other real-time waits not yet behind a sync point: 0x06009EDA (stream busy) polled directly at 0x06056830,
-  0x0605689A, 0x0608C018, 0x06090068; the ending's CD status poll (0x0606492C). None of them ran in Normal Game's
-  stage 1-1 (2 players) or a Wide battle (counted with a stub on each literal); later stages, bosses and the ending are
-  not run.
+- 0x06009EDA (stream busy) is still asked directly on the battle's results screen (0x06056830, 0x0605689A): it only
+  decides when track 12 starts (read in the code).
+- The questions at the two bosses and after the staff roll: host tests only, not yet run in Beetle or on a Saturn.
 - Instruments: `DIAG=1 ./build.sh` builds a hook that, held at one run for about 2 s, sends the console's work RAM
   high up the call; rig/sbdiag.py (in place of the helper) logs every state hash, holds the session at the first
   desync and writes those dumps.

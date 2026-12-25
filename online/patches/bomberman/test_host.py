@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""hook.c on the host (host_test.c): a movie's lost bundle is asked for, no press is lost while it is, a dead UART.
+"""hook.c on the host (host_test.c): a movie's lost bundle is asked for, no press is lost while it is, a dead UART; two
+consoles through the helper's relay give up and answer the drive's questions at the same step.
 
   /usr/bin/python3 -m unittest -v test_host          (from patches/bomberman; needs a host cc)
 """
 
+import collections
 import os
 import subprocess
 import sys
@@ -44,10 +46,24 @@ SITES = """#undef SBL_GETPER
 #undef VBIN
 #undef STREAM_BUSY
 #undef SLEEP
+#undef STM_HANDLE
+#undef STM_SERVER
+#undef STM_STATUS
+#undef STM_FINISH
+#undef CD_STATUS
 int g_getper(per_rec **, unsigned char **);
 void g_step(void);
 int g_busy(void);
 void g_sleep(int);
+int g_status(unsigned long);
+void g_server(unsigned long);
+void g_finish(void);
+void g_cdstat(unsigned char *);
+#define STM_HANDLE 0
+#define STM_SERVER g_server
+#define STM_STATUS g_status
+#define STM_FINISH g_finish
+#define CD_STATUS g_cdstat
 #define SBL_GETPER g_getper
 #define GAME_STEP g_step
 #define LOGICAL g_logical
@@ -74,7 +90,7 @@ def setUpModule():
     (Path(d) / "lsnet.h").write_text(LSNET % (HERE.parent / "common" / "lsnet.h").as_posix())
     (Path(d) / "bomb_sites.h").write_text(SITES)
     EXE = os.path.join(d, "t")
-    subprocess.run([os.environ.get("CC", "cc"), "-O1", "-w", "-o", EXE, os.path.join(d, "host_test.c")], check=True)
+    subprocess.run([os.environ.get("CC", "cc"), "-O1", "-w", "-Dsection(x)=unused", "-o", EXE, os.path.join(d, "host_test.c")], check=True)
 
 
 V2 = "down " + (sb.ls_span(0, 0) + sb.ls_rate(0, sb.LS_UPK)).hex()       # a helper of now: unchanged pads skip runs
@@ -92,7 +108,7 @@ def play(*cmds):
     rows, up = [], sb.LsUpParser()
     for ln in out.stdout.splitlines():
         w = ln.split()
-        if w[0] == "C":
+        if w[0] != "F":
             continue
         rows.append((int(w[2]), int(w[3]), [(f, p, i) for f, p, i, _ in up.feed(b"" if w[4] == "-" else bytes.fromhex(w[4]))],
                      len(w) > 5))
@@ -196,6 +212,158 @@ class Scroll(unittest.TestCase):
     def test_no_copy_is_made_up(self):
         got = scroll(V2, bundles(0, 2), "f 2", "past 1", self.LATE, "f 1", "scroll", bundles(3, 5), "f 2", "scroll")
         self.assertEqual(got, [(0, 0, 0), (0, 0, 0)])
+
+
+class Console:
+    """One console's hook, a field at a time, and its helper's end of the call."""
+
+    def __init__(self, src, delay):
+        self.p = subprocess.Popen([EXE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.src, self.delay, self.run, self.events, self.pads = src, delay, 0, [], {}
+        self.feed = sb.LsFeed(src, 2, delay, clock=lambda: 0.0)
+        self.say("down " + (sb.ls_span(0, 0) + sb.ls_rate(0, 1)).hex())
+
+    def say(self, *cmds):
+        self.p.stdin.write("".join(c + "\n" for c in cmds))
+
+    def field(self, cmds):
+        """[(frame, pad)] its helper has from this field."""
+        self.say(*cmds, "f 1")
+        self.p.stdin.flush()
+        while True:
+            w = self.p.stdout.readline().split()
+            assert w and w[0] != "HUNG", "the console hangs at run %d" % self.run
+            if w[0] == "F":
+                break
+            self.events.append((w[0], int(w[1])))
+        self.run = int(w[2])
+        got = self.feed.feed(b"" if w[4] == "-" else bytes.fromhex(w[4]))
+        self.pads.update((f - self.delay, p) for f, p in got)
+        return got
+
+
+SYNC = sb.LS_SYNC[1]
+
+
+def room(runs, script, watch=0, delay=8):
+    """Consoles in one session through the helper's own relay (seats 1 and 2, then watchers). script: {run: commands for
+    every console, or one list of them per console}, given before that run's field. Returns the consoles."""
+    cs = [Console(k, delay) for k in range(2 + watch)]
+    relay = sb.LsRelay(2, delay, clock=lambda: 0.0, sources=len(cs))
+    relay.consoles, relay.lined_up = set(range(len(cs))), True
+    script, sent, prev = collections.defaultdict(list, script), 0, bytes(2)
+    try:
+        for _ in range(runs):
+            for f in relay.emit():
+                b = bytes(relay.bundles[f])
+                for c in cs:
+                    c.say("down " + sb.ls_down(f, prev, b).hex())
+                sent, prev = f + 1, b
+            for c in cs:
+                if c.run < sent:
+                    s = script[c.run]
+                    for f, pad in c.field(s[c.src] if s and isinstance(s[0], list) else s):
+                        relay.put(c.src, f, pad)
+    finally:
+        for c in cs:
+            c.p.stdin.close()
+            c.p.stdout.close()
+            c.p.wait()
+    assert {c.run for c in cs} == {runs}, [c.run for c in cs]
+    return cs
+
+
+class Ask(unittest.TestCase):
+    """The game asks its own drive once a step whether a stream or a track is over: every console goes on at one step."""
+
+    def same(self, cs):
+        self.assertEqual([c.events for c in cs[1:]], [cs[0].events] * (len(cs) - 1))
+        return cs[0].events
+
+    def test_a_much_slower_drive_ends_the_question_at_the_same_step_on_both(self):
+        for kind in ("ask 1", "ask 2"):
+            with self.subTest(kind):
+                cs = room(460, {20: ["busy 1", kind], 60: [["pad 80"], ["pad 40"]], 100: [["busy 0"], []],
+                                400: [[], ["busy 0"]]})
+                self.assertEqual(self.same(cs), [("A", 401 + 8 + 1)])
+                for c, over in zip(cs, (100, 400)):         # its own buttons until its own drive is done, then ready
+                    self.assertEqual({c.pads[r] for r in range(62, over + 1)}, {0x80 >> c.src})
+                    self.assertEqual({c.pads[r] for r in range(over + 1, 409)}, {SYNC})
+                    self.assertEqual({c.pads[r] for r in range(412, 460)}, {0x80 >> c.src})
+
+    def test_a_drive_done_at_the_first_question_does_not_answer_it_alone(self):
+        cs = room(200, {80: [["busy 0", "ask 1"], ["busy 1", "ask 1"]], 120: [[], ["busy 0"]]})
+        self.assertEqual(self.same(cs), [("A", 130)])
+
+    def test_two_who_ask_in_one_step_get_one_answer_and_the_next_question_is_a_new_one(self):
+        cs = room(420, {20: ["busy 1", "ask 3"], 100: [["busy 0"], []], 150: [[], ["busy 0"]], 160: ["busy 1", "ask 3"],
+                        200: [["busy 0"], []], 300: [[], ["busy 0"]]})
+        self.assertEqual(self.same(cs), [("A", 160), ("A", 310)])
+
+    def test_a_question_given_up_leaves_nothing_to_the_next_streams_wait(self):
+        """Both said ready, their pads are still on the way, the players die: the load's stream is waited for."""
+        cs = room(420, {20: ["busy 1", "ask 1"], 100: [["busy 0"], []], 150: [[], ["busy 0"]], 153: ["ask 0"],
+                        154: ["busy 1", "stream"], 200: [["busy 0"], []], 300: [[], ["busy 0"]]})
+        self.assertEqual(self.same(cs), [("L", 310)])
+
+    def test_a_streams_wait_in_the_step_the_question_was_last_put(self):
+        """No step between them: the wait itself gives the question up, one console ready and the other not."""
+        for at in range(151, 168):
+            with self.subTest(at):
+                cs = room(420, {20: ["busy 1", "ask 1"], 100: [["busy 0"], []], 150: [[], ["busy 0"]],
+                                at: ["ask 0", "busy 1", "stream"], 200: [["busy 0"], []], 300: [[], ["busy 0"]]})
+                self.assertEqual([e for e in self.same(cs) if e[0] != "A"], [("L", 310)])
+
+    def test_a_pause_gives_it_up_and_it_is_put_again(self):
+        """At every step around the release: the answer counts only if the question is there to take it."""
+        for at in range(151, 168):
+            with self.subTest(at):
+                cs = room(420, {20: ["busy 1", "ask 1"], 100: [["busy 0"], []], 150: [[], ["busy 0"]],
+                                at: ["ask 0"], at + 4: ["busy 1", "ask 1"], 200: [["busy 0"], []], 300: [[], ["busy 0"]]})
+                self.assertEqual(self.same(cs)[-1], ("A", 310))
+                self.assertEqual(len(cs[0].events), 1 + (at >= 160))
+
+    def test_the_buttons_are_back_as_soon_as_it_is_given_up(self):
+        cs = room(200, {20: ["busy 1", "ask 1", "pad 08"], 100: [["busy 0"], []], 120: ["ask 0"]})
+        self.assertEqual((cs[0].pads[119], cs[0].pads[122], cs[1].pads[119]), (SYNC, 0x08, 0x08))
+
+    def test_a_question_right_after_a_wait_does_not_take_that_waits_pads(self):
+        cs = room(420, {20: ["busy 1", "stream"], 100: ["busy 0"], 112: ["busy 1", "ask 1"], 200: [["busy 0"], []],
+                        300: [[], ["busy 0"]]})
+        self.assertEqual(self.same(cs), [("L", 110), ("A", 310)])
+
+    def test_a_question_put_while_another_task_waits_for_a_stream_waits_too(self):
+        cs = room(420, {20: ["busy 1", "ask 1"], 60: ["stream"], 100: [["busy 0"], []], 150: [[], ["busy 0"]]})
+        got = self.same(cs)
+        self.assertEqual([k for k, _ in got], ["L", "A"])
+        self.assertEqual(got[0], ("L", 160))
+        self.assertEqual(got[1], ("A", 160 + 64 + 1))
+
+    def test_waits_in_a_row_are_as_quick_as_ever(self):
+        cs = room(200, {20: ["busy 1", "stream 3"], 100: ["busy 0"]})
+        self.assertEqual(self.same(cs), [("L", 110), ("L", 111), ("L", 112)])
+
+    def test_a_watching_console_is_waited_for(self):
+        cs = room(400, {20: ["busy 1", "ask 1"], 100: [["busy 0"], ["busy 0"], []], 300: [[], [], ["busy 0"]]}, watch=1)
+        self.assertEqual(self.same(cs), [("A", 310)])
+
+    def events(self, *cmds):
+        out = subprocess.run([EXE], input="\n".join(cmds) + "\n", capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stdout[-300:])
+        return [(w[0], int(w[1])) for w in map(str.split, out.stdout.splitlines()) if w[0] in "ALH"]
+
+    def test_a_console_released_early_goes_on_with_the_others_and_is_not_held(self):
+        """Bundles that call every seat ready although this console's stream plays on: a stream's wait holds the step
+        until it is done, a question answers and lets it play out."""
+        start = [V2] + [x for r in range(0, 100, 10) for x in (bundles(r, r + 10), "f 10")][:-1]
+        ready = ["f 10", "down " + sb.ls_down(100, bytes(2), bytes([SYNC] * 2)).hex(), "f 1"]
+        self.assertEqual(self.events(*start, "busy 1", "ask 1", *ready), [("A", 101)])
+        self.assertEqual(self.events(*start, "busy 1", "stream", *ready), [("H", 100), ("L", 101)])
+
+    def test_with_no_session_the_answer_is_the_drives(self):
+        for kind in ("ask 1", "ask 2"):
+            self.assertEqual(self.events("offline", "busy 1", kind, "f 5"), [])
+            self.assertEqual(self.events("offline", "busy 0", kind, "f 1"), [("A", 0)])
 
 
 if __name__ == "__main__":
