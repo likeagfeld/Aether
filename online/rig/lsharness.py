@@ -709,7 +709,7 @@ DT_NOISE = ((0x0602EDA4, 0x0602EDAC), (0x0602EDB4, 0x0602EDB8), (0x0603C52C, 0x0
             (0x0605AA54, 0x0605AA58), (0x0605AC74, 0x06096C74), (0x06035908, 0x06035918), (0x06036118, 0x06038930))
 # DecAthlete: the main program's data and bss, the event program and the heap, low RAM, slRandom.
 DEC_LOGIC = ((0x0603B9B0, 0x06055754), (0x06056000, 0x060E0000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40))
-DEC_NOISE = ((0x0604741C, 0x06049040), (0x0604F12C, 0x0604F12E), (0x0604FA0C, 0x0604FA0E), (0x0604FA20, 0x0604FA24), (0x0604FFC0, 0x0604FFC1), (0x06050260, 0x06050262), )
+DEC_NOISE = ((0x0604741C, 0x06049040), (0x0604F12C, 0x0604F12E), (0x0604FA0C, 0x0604FA0E), (0x0604FA20, 0x0604FA24), (0x0604FFC0, 0x0604FFC1), (0x06050260, 0x06050262), (0x00250000, 0x002EF000), )
 # Winter Heat: the game's data and bss, the overlay region and the heap above it, low RAM, slRandom. WH_NOISE is each
 # console's own timing: the sound channel tables the sequencer fills from the sound CPU's status and its count of
 # busy retries, GFS's work area.

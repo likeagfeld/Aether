@@ -576,8 +576,9 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("COTTON BOOMERANG", 2, K_LOCKSTEP, 2, 6),
               ("STREET FIGHTER ALPHA", 2, K_LOCKSTEP, 2, 6),
               ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
+              ("DECATHLETE", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6))  # co-op and Versus, one player per console
-ROOM_ACTIVE = ("WINTER HEAT",)     # the one player its game says competes plays its own pad at once (LsRelay.loc)
+ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
@@ -629,13 +630,13 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # both consoles' games stay equal whatever their processors' and drives' timing
                  0xFD74A9D3: "FIGHTERS MEGAMIX", 0x56E4E852: "FIGHTING VIPERS", 0x991AD689: "VIRTUA FIGHTER 2",
                  0x3FCA5FFB: "GUARDIAN HEROES", 0xFB760DF2: "DODONPACHI",
-                 0x36E71D08: "SATURN BOMBERMAN"}
+                 0x36E71D08: "SATURN BOMBERMAN", 0xEE57202F: "DECATHLETE"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
-ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES")
+ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE")
 # the room programs of each rebuilt game, oldest first: (its two disc checksums, the room program's id, newest / fine /
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {}

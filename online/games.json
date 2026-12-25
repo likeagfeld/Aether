@@ -112,18 +112,18 @@
     },
     {
       "disc": "SBDEC",
-      "match_id": "1A0BE2FF",
+      "match_id": "EE57202F",
       "name": "Decathlete (Aether)",
       "disc_title": "DECATHLETE",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Decathlete for SegaNet (Japan)",
-        "track01_md5": "1a0b6e9a5e8214b6b3b390fda106e06a"
+        "image": "DecAthlete (USA), Redump",
+        "track01_md5": "184a84079bb2fbca2f8486d32c313563"
       },
-      "track01_md5": "61cdf495cbbfddd3deea44cd700e6e59"
+      "track01_md5": "d77569ed48e60a8ba35fbf1f94a444b8"
     },
     {
       "disc": "SBPUYO",
