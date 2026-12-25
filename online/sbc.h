@@ -26,6 +26,7 @@
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
+/* 0x00800000 is taken: ROOMS says the game's own seats, asked for by the discs (sb/sbc.h) */
 /* 0x01000000 and the types 0x48-0x4B are taken: the discs' packed shared save (sb/sbc.h) */
 #define SB_CAP_DISC_REPORT 0x00400000u /* WELCOME only: the helper takes sbc_room_do_disc and SB_RO_DISC */
 #define SB_MYG_UNREAD  0x02u          /* (Aether) MY_GAMES flag: the card did not answer, so its games are not known */
