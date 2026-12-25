@@ -16,6 +16,7 @@
 #define CAR        0x600
 #define SPLIT      10
 #define ONLINE     12
+#define STATE      0x060AA807       /* the race's: 0 it runs, 2 to 10 its pause menu */
 #define VB_IN      0x060AA800       /* the interrupts' states, 0 when done; 0x060AA806 bit 0 the race frame's end */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
 
@@ -124,6 +125,20 @@ static void show_car(void)
     B(CARS + CAR + 0xCE) = !G.seat;
 }
 
+/* The split screen race's pause, which the online type leaves out: START of either player while both cars race. The
+   game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
+static void pause(void)
+{
+    if (B(CARS + 0xF5) != 6 || B(CARS + CAR + 0xF5) != 6)
+        return;
+    B(0x060AA803) |= 0x40;
+    if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
+        B(STATE) = 2;
+        B(0x060AA829) = 1;              /* whose pad moves the menu */
+        W(PADS + 4) = W(PADS + 24) = 0;
+    }
+}
+
 static void step(void)
 {
     int i;
@@ -141,13 +156,15 @@ static void step(void)
         return;
     if (S.place == 1 || S.place == 2)
         G.seat = S.place - 1;
-    if (W(MODE) == ONLINE)
-        show_car();
     for (i = 0; i < PLAYERS; i++) {
         unpack(&G.raw[i], ls_pad_of(i));
         game_pad(&G.raw[i], PADS + 20 * i);
     }
     L(PADS + 40) = 0x00010001;
+    if (W(MODE) == ONLINE) {
+        show_car();
+        pause();
+    }
     LS_SNAP();
     S.run++;
 }
