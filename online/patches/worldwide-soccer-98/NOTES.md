@@ -40,3 +40,13 @@ mailbox 0x06003FF8/0x06003FFC.
   random numbers went apart within a minute of a wet match. The splashes have numbers of their own (hook_splash).
 - A session starts with the normal options and no saved cups or players: its backup RAM is an empty one in memory
   (patches/common/lssave.h), and nothing is written to the console's own.
+
+## Runs (emulator, 2026-12-25)
+
+- Two consoles, one drive 300 ms slower, one line losing 5% of its packets: 18,000 steps, a wet first half with a goal and
+  its replay, half-time and into the second half: random numbers and both pads equal at every check. 7,000 steps each with
+  three other kinds of timing: equal. Before the two fixes for the second processor a wet match broke within a minute.
+- A room of three with the helper, 6,000 steps: the third console took seat 2 at step 3804, gave it back at 4201, took
+  seat 1 at 4603, gave it back at 5001, all in the first half. No difference on any console, and all three came back to
+  the room by A+B+C+Start.
+- Not tried: a real Saturn; cup, league, penalties, player edit; a second half to its end.
