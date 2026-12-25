@@ -109,6 +109,10 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 - Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's dumps, made-up pads, either processor held
   up at random by up to 6,000 cycles: 72 fights of 400 steps equal, throws among them; without this one of 12 parts. The same
   result as the retail step from the same state in all of 2,550 steps. About 2,300 cycles a step, 0.5% of a field (that model).
+- Replays (0x06017F78, 0x06018528) give each SH-2 a fighter too (0x06018138), and his pose can turn to the other's head: there to where it
+  was a step ago (apart.py's pose and keep), so both consoles show the same picture. Nothing of it reached play before either: simulated
+  replays at 55 timings were equal without this, and in Virtua Fighter 2 a head put elsewhere at the end of a replay was as it should be
+  within five steps, long before the next round.
 - Left alone: 0x06014CDC reads both fighters' +0x758 by their addresses, for the choice of a voice.
 - Nothing waits for the end of a CD track, for the drive outside a load, or for a voice; the loading queue 0x0602E0C0 is
   started at the title and its answer ignored.

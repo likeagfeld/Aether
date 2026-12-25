@@ -93,9 +93,10 @@ EDITS = (                         # 1ST_READ.DAT: (address, its words, ours)
 # Each fighter's step reads the other in a copy from just before both; the copies lie in the text windows' heap.
 FIGHTERS = 0x060654D8, 0x060672D8
 STEPS = dict(before=0x0600D0C8, step=0x0600D288, done=0x060FFFD2, fighters=FIGHTERS, copies=(0x0606CC30, 0x0606CD40),
-             was=0x0606E2D0, pointer=0x58, spans=((0, 0x110), (0x560, 0x570), (0x650, 0x660), (0x19B0, 0x1A30)),
-             counted=(0x50, 0x52, 2, 1), given=((0x20, "l"), (0x28, "l"), (0x65E, "b")))
-APART, APART_LABELS = apart(0x0606E300, (0x0600D20C, 0x0600D248, 0x0600D27C), **STEPS)
+             was=0x0606E1D0, pointer=0x58, spans=((0, 0x110), (0x560, 0x570), (0x650, 0x660), (0x19B0, 0x1A30)),
+             counted=(0x50, 0x52, 2, 1), given=((0x20, "l"), (0x28, "l"), (0x65E, "b")),
+             replay=(0x06015304, 0x06018388, (0xF0, 0x110)))
+APART, APART_LABELS = apart(0x0606E200, (0x0600D20C, 0x0600D248, 0x0600D27C, 0x060182F0, 0x0601800C, 0x06018660), **STEPS)
 # hook.c's state check, here because the hook has no room: slRandom's state, the loops, the mode, and in a fight (mode 8)
 # where each fighter stands (+0xC, +0x14), his move and its frame number (+0x50), past the cache.
 STATE_AT = 0x0606E500
