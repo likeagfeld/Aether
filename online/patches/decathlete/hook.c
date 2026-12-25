@@ -94,9 +94,6 @@ void hook_idle(void)
 }
 
 /* A pad record SGL keeps (active low) -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
-#ifdef HARNESS
-T2                                      /* the rig's mailbox takes the IP tail's end */
-#endif
 static unsigned short digital(const volatile struct per *p)
 {
     unsigned short v;
@@ -261,7 +258,7 @@ unsigned long hook_bup_tbl;
 
 /* The BIOS's own BUP_Init runs in a session too (its table serves the host's write-back), reporting this console's
    devices to G.bupcfg only: the game's wrappers then reach bup_fake. */
-T2 static void hook_bup_init(long lib, long work, long cfg)
+static void hook_bup_init(long lib, long work, long cfg)
 {
     BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
     hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
