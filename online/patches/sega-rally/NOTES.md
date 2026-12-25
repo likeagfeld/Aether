@@ -51,3 +51,20 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 - hook_boot clears the drive's "disc changed" flag, still up after our loader: the game would leave for the BIOS.
 - The check: the cars' first 0xA8 bytes (position, speed, state), both pads and the race's frame count. From +0xAC on the
   car blocks (0x060B0000, 0x060B0600) also hold what is drawn from the own view.
+
+## Runs (emulator)
+
+rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py RAL_LOGIC less what is drawn
+from the own view):
+
+| Run | Result |
+|---|---|
+| title, demo, menus, a 3 lap race, result, menus, second race, player 2 on a 3D pad, one drive 400 ms slower a seek, 12,002 steps | 0 differences |
+| player 1 pauses and goes on, player 2 restarts, player 2 exits, one drive 200 ms slower, 4,302 steps | 0 differences |
+| the same demo without hook_drive | differs from step 56 |
+
+rig/swaproom.py: a room of three, each with its own helper, modelled 14400 line at 15 ms, Adaptive: 12,002 steps, a whole
+race, result, second race; the watcher in for player 2 and back, for player 1 and back; 0 desyncs, all digests equal.
+Everyone back on the room screens 9 to 14 s after A+B+C+Start.
+
+Not done: a real Saturn, the RALLYPLUS save's records on screen, cars set up in CAR SETTINGS, the other courses.
