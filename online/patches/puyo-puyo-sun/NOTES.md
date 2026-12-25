@@ -39,3 +39,13 @@ library's place, free up to P3XB/0. The library's table of calls is at 0x06002F8
   entry 0 again, and hook_menu makes the pictures of the two entries that had none.
 - A session starts with the normal options: its backup RAM is an empty one in memory (patches/common/lssave.h), and
   nothing is written to the console's own.
+
+## Runs (emulator, 2026-12-25)
+
+- Two consoles, one drive 300 ms slower: 9,000 steps of versus with rounds, the pause and CONTINUE. Both random states
+  and both pads were equal at every check on the wire. The game's memory, compared whole at the first round's start
+  (step 1150), differed only in the sound and stream libraries' own state; later steps were not compared whole.
+- A room of three with the helper, 8,000 steps: the third console took seat 2 at step 1503, gave it back at 1924, took
+  seat 1 at 2523, gave it back at 3120; then the match to GAME OVER and back at the title. No difference on any console,
+  and all three came back to the room by A+B+C+Start.
+- Not tried: a real Saturn; one player's story and the endless mode past their first minute.
