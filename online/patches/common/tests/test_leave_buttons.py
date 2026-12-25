@@ -57,6 +57,7 @@ HOOKS = {
                 SGL + " S.local = local_pad();"),
     "radiant-silvergun": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1], *tabp = tab;\n"
                           "#define SGL_PER (&tabp)\n", ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; S.local = digital();"),
+    "sega-rally": (["pads.h"], "static struct { struct rec own; } G;\n", [], "G.own.id = 2; G.own.data = (unsigned short)~w;"),
     "street-fighter-alpha": (["sfa_logic.h"], REC + "static unsigned char info_[2] = {0, 1}; static const volatile unsigned char *ep = rec, *ip = info_;\n"
                              "#define PER_DATA (&ep)\n#define PER_INFO (&ip)\n", ["local_pad"],
                              "rec[0] = 0; rec[1] = 2; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w; S.local = local_pad();"),
@@ -111,7 +112,7 @@ class LeaveButtons(unittest.TestCase):
         src = source(hook)
         tests = watched(src)
         self.assertTrue(tests, hook)
-        width = {"bomberman": 1, "burning-rangers": 4}.get(hook, 2)
+        width = {"bomberman": 1, "burning-rangers": 4, "sega-rally": 4}.get(hook, 2)
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
                       re.findall(r"^#define LS_(?:LEAVE|ABCS|XYZ)\w*\b.*$", src, re.M) +
                       ["static unsigned long ls_hash(void) { return 0; }", "static void ls_sysres(void) {}",

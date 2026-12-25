@@ -111,9 +111,8 @@ def main():
     check = Disc(cue) if a.plain else finish(a, cue, blobs, IP_FILE, bytes(ip), GAME_DIR, GAME_FILE)
     assert check.file(GAME_FILE, folder)[1] == exe, "verify failed (0RALLY.DAT)"
     if not a.plain:
-        left = [n for n in check.names() if n in ("NETLINK", "XBAND", "GAMEINFO", "FLD_KNL.BIN", "XBMAP.BIN")]
-        if left:
-            raise SystemExit("the root still names %s" % left)
+        if sorted(check.names()) != ["0", "AETHER", "AETHER.DSC", GAME_DIR, IP_FILE]:
+            raise SystemExit("the root names more than the game and ours: %s" % check.names())
         print("root         %s" % " ".join(check.names()))
     print("RALLY_IP.BIN hook %d bytes at %08X, mailbox %08X, last jump -> %08X" % (len(tail), HOOK_BASE, MAILBOX,
                                                                               sym["_hook_boot"]))

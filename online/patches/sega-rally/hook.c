@@ -102,7 +102,7 @@ void hook_pads(void)
     }
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();                        /* a race's step is two fields, the FIFO holds 16 bytes: read in each */
-    ls_leave_watch(G.own.id != 0x000F && (~G.own.data & 0x0F00) == 0x0F00);
+    ls_leave_watch((pack(&G.own) & LS_LEAVE) == LS_LEAVE);
 }
 
 /* The online race draws the car NET bit 1 names; the car's mark +CE says it is the other one. */

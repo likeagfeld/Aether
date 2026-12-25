@@ -536,14 +536,15 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
             S.lb[st++ - LS_LOC0] = b;
         } else {
             st = LS_IDLE;
-            if (b != c || (S.lb[2] >= S.seats && S.lb[1])) {    /* no such seat here: its row would hold nobody's pad */
-                S.aux[LS_RX_BAD]++;
 #ifdef LS_PLACE
-            } else if (!S.lb[1]) {
+            if (b == c && !S.lb[1])
                 S.place = S.lb[2] < S.seats ? S.lb[2] + 1 : LS_NO_PLACE;
+            else
 #endif
+            if (b != c || S.lb[2] >= S.seats) { /* no such seat here: its row would hold nobody's pad */
+                S.aux[LS_RX_BAD]++;
+            } else {                        /* `to` is within 128 runs of ours */
 #ifdef LS_ACTIVE
-            } else if (S.lb[1]) {           /* `to` is within 128 runs of ours */
                 n = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
                 if (S.lcut == ~0UL || n - S.lb[1] > S.lcut) {   /* not the stretch our game has ended */
                     S.lto = n;
