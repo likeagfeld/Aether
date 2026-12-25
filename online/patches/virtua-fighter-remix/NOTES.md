@@ -42,9 +42,9 @@ the fighters' records at *0x060A0E58 and *0x060A0E5C.
 ## Runs (emulator, 2026-12-25)
 
 - Two consoles, the main program's data and low RAM compared at every step, one drive 300 ms slower: 12,000 steps from
-  arcade with the second player joining, GAME OVER and the title's round of demos, and 12,000 from versus with CONTINUE
-  and the ranking. Equal but for each console's own drive state, picture buffer and vblank counts, and a sound block
-  that is read in the background (0x0029A000-0x0029AFFF) and is there some steps sooner on the faster drive.
+  arcade with the second player joining, GAME OVER and the title's round of demos, and 9,000 from versus with CONTINUE and
+  the ranking. Equal but for each console's own drive state, picture buffer and vblank counts, and the load buffer
+  (0x0029A000-0x002FCFFF), which is filled in the background and is ready some steps sooner on the faster drive.
 - A room of three with the helper, 5,004 steps: the third console took seat 2 at step 701, gave it back at 1001, took
   seat 1 at 1300, gave it back at 1701, all within a versus match; then GAME OVER, the title and the next match. No
   difference on any console, and all three came back to the room by A+B+C+Start.

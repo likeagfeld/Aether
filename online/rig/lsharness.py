@@ -1118,10 +1118,10 @@ DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), \
 VON_LOGIC, VON_NOISE = ((0x0603E000, 0x0603E800),), ()
 # Puzzle Bobble 3: the main program's bss, low RAM, slRandom. PB3_NOISE: the drive's state, the disc library's work area, the title's "PLAYER n SIDE".
 PB3_LOGIC, PB3_NOISE = ((0x060AA768, 0x060FF000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40)), ((0x060AEFF0, 0x060B1018), (0x060B483E, 0x060B4840))
-# Virtua Fighter Remix: the main program's data and bss, low RAM. VFR_NOISE: the vblank's own counts and jobs, the picture buffer in turn, the drive's state and the disc library's work area.
+# Virtua Fighter Remix: the main program's data and bss, low RAM. VFR_NOISE: the vblank's own counts and jobs, the picture buffer in turn, the drive's state, the disc library's work area, its load buffer, the date a save would get.
 VFR_LOGIC, VFR_NOISE = ((0x0604B000, 0x06050000), (0x06064000, 0x06074000), (0x06086748, 0x060FF000), (0x00200000, 0x00300000)), \
     ((0x0604C0B8, 0x0604C0BC), (0x0604C180, 0x0604C184), (0x0604C238, 0x0604C23C), (0x0604C268, 0x0604C270), (0x0606442C, 0x06064430), (0x06065BDC, 0x06065BE4), (0x060714F8, 0x060727E8), \
-     (0x002FF6F8, 0x002FF700), (0x06073680, 0x060736A0), (0x06073798, 0x060737AC))
+     (0x0029A000, 0x002FD000), (0x002FF6F8, 0x002FF704), (0x06073680, 0x060736A0), (0x06073798, 0x060737AC))
 LOGIC = {"vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
