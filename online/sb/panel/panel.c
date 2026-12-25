@@ -12,6 +12,16 @@ static void pb(pb_t* s, char* buf, int size) { s->b = buf; s->n = 0; s->max = si
 static void pc(pb_t* s, char c) { if (s->n < s->max) { s->b[s->n++] = c; s->b[s->n] = '\0'; } }
 static void ps(pb_t* s, const char* t) { while (*t) pc(s, *t++); }
 static void psn(pb_t* s, const char* t, int k) { while (k-- > 0 && *t) pc(s, *t++); }
+/* t, cut with "..." where it does not leave `keep` columns of the line */
+static void pfit(pb_t* s, const char* t, int keep)
+{
+    int room = s->max - s->n - keep;
+    if ((int)strlen(t) <= room) { ps(s, t); return; }
+    room -= 3;
+    while (room > 0 && t[room - 1] == ' ') room--;
+    psn(s, t, room);
+    ps(s, "...");
+}
 static void pto(pb_t* s, int col) { while (s->n < col && s->n < s->max) pc(s, ' '); }
 static void pnum(pb_t* s, unsigned v)
 {
@@ -168,22 +178,31 @@ static void learn_titles(panel_t* p)
 
 static const char* room_host(const panel_t* p, const sb_room_entry_t* e);
 
+/* "In NAME's room"; without the name where it would be cut to fewer than four letters */
+static void in_room_text(pb_t* s, const char* who)
+{
+    int room = s->max - s->n;
+    if (room < 10 + (int)strlen(who) && room < 10 + 4 + 3) { ps(s, room < 9 ? "In room" : "In a room"); return; }
+    ps(s, "In ");
+    pfit(s, who, 7);
+    ps(s, "'s room");
+}
+
 static void where_text(panel_t* p, pb_t* s, const sb_peer_t* q)
 {
     switch (q->where) {
     case SB_W_MENU:       ps(s, "In lobby"); break;
     case SB_W_WITH_ME:    ps(s, "Playing with you"); break;
-    case SB_W_WITH_OTHER: ps(s, "Playing "); if (q->game) ps(s, panel_title(p, q->game)); break;
-    case SB_W_SWITCHING:  ps(s, "Picked "); ps(s, panel_title(p, q->game)); break;
-    case SB_W_LOADING:    ps(s, "Loading "); if (q->game) ps(s, panel_title(p, q->game)); break;
+    case SB_W_WITH_OTHER: ps(s, "Playing "); if (q->game) pfit(s, panel_title(p, q->game), 0); break;
+    case SB_W_SWITCHING:  ps(s, "Picked "); pfit(s, panel_title(p, q->game), 0); break;
+    case SB_W_LOADING:    ps(s, "Loading "); if (q->game) pfit(s, panel_title(p, q->game), 0); break;
     case SB_W_IDLE:       ps(s, "Idle"); break;
     case SB_W_RETURNING:  ps(s, "Returning..."); break;
     case SB_W_RECONNECTING: ps(s, "Reconnecting..."); break;
     case SB_W_IN_ROOM: {
         const sb_room_entry_t* e = room_entry(p, (uint8_t)q->game);     /* game: the room's handle */
-        ps(s, "In ");
-        ps(s, e ? room_host(p, e) : "a room");
-        if (e) ps(s, "'s room");
+        if (e) in_room_text(s, room_host(p, e));
+        else ps(s, "In a room");
         break;
     }
     case SB_W_AWAY: case SB_W_LOST: case SB_W_OFFLINE: ps(s, "Offline"); break;
@@ -316,7 +335,7 @@ static void lobby_text(panel_t* p, pb_t* s)
     }
     if (p->st.want && (pt || my_room(p))) {
         ps(s, p->host->loads_discs ? "Starting " : (p->st.want_flags & 1) ? "Loading " : "Put in ");
-        ps(s, panel_title(p, p->st.want));
+        pfit(s, panel_title(p, p->st.want), 0);
         return;
     }
     if (pt) { ps(s, "Pick a game with "); ps(s, pname(pt)); return; }
@@ -659,15 +678,15 @@ static void start_rows(panel_t* p, int host)
         else ps(&s, "Waiting for the host");
     } else {
         ps(&s, "Starting ");
-        ps(&s, panel_title(p, r->game));
+        pfit(&s, panel_title(p, r->game), 0);
     }
-    s = add(p, R_INFO, 0);
+    s = add(p, R_INFO, 0);                               /* a row holds these with a count of three digits */
     if (!n) ps(&s, "Everyone is in");
     else if (r->phase == SB_PH_LOADING) {
         ps(&s, "Waiting for ");
         pnum(&s, (unsigned)n);
         ps(&s, " to load");
-    } else ps(&s, host ? "Wait, or start without them?" : "Some players did not load");
+    } else ps(&s, host ? "Wait, or start anyway?" : "Some players didn't load");
     if (sbc_room_secs != 0xFF && n) { ps(&s, "  "); pnum(&s, sbc_room_secs); ps(&s, " s"); }
     if (n) not_loaded(p, " ");
     if (!p->host->loads_discs && p->st.want == r->game && !(p->st.want_flags & 1) &&
@@ -692,7 +711,7 @@ static void start_choices(panel_t* p)
 static void want_text(panel_t* p, pb_t* s)
 {
     ps(s, p->host->loads_discs ? "Starting " : (p->st.want_flags & 1) ? "Loading " : "Put in ");
-    ps(s, panel_title(p, p->st.want));
+    pfit(s, panel_title(p, p->st.want), 0);
 }
 
 static int room_playing(const panel_t* p) { return p->room.phase == SB_PH_PLAYING || (p->room.flags & SB_RF_PLAYING); }
@@ -704,7 +723,7 @@ static void playing_rows(panel_t* p)
 {
     pb_t s = add(p, R_INFO, 0);
     ps(&s, "Playing ");
-    ps(&s, p->room.game ? panel_title(p, p->room.game) : "");
+    if (p->room.game) pfit(&s, panel_title(p, p->room.game), 0);
     s = add(p, R_INFO, 0);
     int n = 0, cut = 0;
     for (int i = 0; i < p->room.n && !cut; i++) {
@@ -1139,7 +1158,7 @@ static void member_rows(panel_t* p)
         pb(&s, t, sizeof(t));
         ps(&s, "Move to P");
         pnum(&s, (unsigned)i + 1);
-        if (o) { ps(&s, " (swap with "); psn(&s, mname(p, o), 8); pc(&s, ')'); }
+        if (o) { ps(&s, " (swap "); ps(&s, mname(p, o)); pc(&s, ')'); }
         line(p, R_MOVE, (uint32_t)i, t);
     }
     if (out >= 0) line(p, R_SITOUT, (uint32_t)out, "Sit out this game");
@@ -1155,9 +1174,7 @@ static void player_where(panel_t* p, pb_t* s, const sb_peer_t* q)
     for (int i = 0; idle && p->rooms_on && p->have_rooms && i < p->rooms.n; i++)
         for (int k = 0; k < p->rooms.room[i].n_idx; k++)
             if (p->rooms.room[i].idx[k] == q->idx) {
-                ps(s, "In ");
-                ps(s, room_host(p, &p->rooms.room[i]));
-                ps(s, "'s room");
+                in_room_text(s, room_host(p, &p->rooms.room[i]));
                 return;
             }
     where_text(p, s, q);
@@ -1380,12 +1397,11 @@ static void build(panel_t* p)
             caption(p, e && e->host_name[0] ? e->host_name : "PLAYER", " invites you");
             pb_t s = add(p, R_INFO, 0);
             ps(&s, "To play ");
-            ps(&s, e && e->game ? panel_title(p, e->game) : "(no game yet)");
+            pfit(&s, e && e->game ? panel_title(p, e->game) : "(no game yet)", 0);
             if (my_room(p)) {
                 s = add(p, R_INFO, 0);
-                ps(&s, "You'll leave ");
-                if (i_host(p)) ps(&s, "your room");
-                else { ps(&s, host_name(p)); ps(&s, "'s room"); }
+                if (i_host(p)) ps(&s, "You'll leave your room");
+                else { ps(&s, "You leave "); ps(&s, host_name(p)); ps(&s, "'s room"); }
             }
             line(p, R_RACCEPT, p->prompt_arg, "Accept");
             line(p, R_RDECLINE, p->prompt_arg, "Decline");

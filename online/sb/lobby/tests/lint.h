@@ -48,9 +48,10 @@ static int lint(const char* scene)
             if (x0 < g_grp[groups].x0) g_grp[groups].x0 = x0;
             if (x1 > g_grp[groups].x1) g_grp[groups].x1 = x1;
             for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++) {
-                    if (g_px[y][x].run && y1 - y0 < 30 && said != g_px[y][x].run)
+                for (int x = x0; x <= x1; x++) {         /* the list room's cursor bar begins on the last line of the row above */
+                    if (g_px[y][x].run && y1 - y0 < 30 && said != g_px[y][x].run && !(s_is_room && y == y0))
                         lint_say(scene, "is under a box", said = g_px[y][x].run, x, y);
+                    if (g_px[y][x].bar && x1 - x0 < 5 && said != -2) lint_say(scene, "(none): a dot is over a ping's bars", said = -2, x, y);
                     g_px[y][x].run = 0;
                     g_px[y][x].bar = 0;
                     g_px[y][x].group = (int16_t)groups;

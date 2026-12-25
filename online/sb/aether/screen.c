@@ -597,7 +597,7 @@ static void draw_card(void)
 {
     const panel_card_t* c = &s_card;
     char title[40], status[104], detail[104], lines[5][104];
-    const char* txt[10];
+    const char *txt[10], *hint = c->hint;
     uint8_t kind[10];
     int n = 0, nl = 0, h = 16, y, iw = CARD_W - 2 * CARD_PAD, top;
     const ae_place_t *word = &ae_at_word, *onl = &ae_at_online;
@@ -610,6 +610,12 @@ static void draw_card(void)
         /* main.c's captions: "Starting <game> with <name>" (cut at 36), "Starting with <name>", "Loading <game>...",
          * "Joining Aether Online...", "Back to Aether...": the game goes on the title line, the step under it */
         size_t len = strlen(status);
+        char* b = strstr(status, " (B: ");
+        if (b && text_w(F_BODY, status) > iw) {         /* "... (B: stop)" too wide for one line: the button under it */
+            status[len - 1u] = '\0';
+            hint = b + 2;
+            *b = '\0';
+        }
         if (!strncmp(status, "Starting ", 9)) {
             char* w = strstr(status + 8, " with ");
             if (w && w[6]) { strcpy(detail, "with "); strncat(detail, w + 6, 40); }
@@ -636,7 +642,7 @@ static void draw_card(void)
     }
     if (detail[0]) { txt[n] = detail; kind[n++] = L_DETAIL; }
     if (c->kind == PANEL_CARD_BUSY || c->kind == PANEL_CARD_START) { txt[n] = 0; kind[n++] = L_DOTS; }
-    if (c->hint && c->hint[0]) { txt[n] = c->hint; kind[n++] = L_HINT; }
+    if (hint && hint[0]) { txt[n] = hint; kind[n++] = L_HINT; }
     for (int i = 0; i < n; i++) h += k_line[kind[i]].h;
 
     top = ae_at_online.y + ae_online.h + 10;
@@ -1286,6 +1292,38 @@ static void caption(const char* s, int x, int base)
     tx(F_SMALL, s, x, base, C_HI, c_box());
 }
 
+/* The end of s that a cut keeps, for its number: " needs 2 players", " (45 s)". NULL: s fits w, or has none. */
+static const char* kept_end(const char* s, int w)
+{
+    const char* end = strstr(s, " needs ");
+    if (!end && s[0] && s[strlen(s) - 1u] == ')') end = strrchr(s, '(');
+    if (end && end > s && end[-1] == ' ') end--;
+    return end && end > s && end - s < 104 && tw(F_SMALL, s, 0) > w && tw(F_SMALL, end, 0) < w ? end : 0;
+}
+
+/* One line of at most w px, from x or (right) up to x. */
+static void end_line(const char* s, int x, int base, int w, int right, uint32_t ink)
+{
+    const char* end = kept_end(s, w);
+    uint32_t bg = bgat(base - 5);
+    if (end) {
+        char a[104];
+        int ew = tw(F_SMALL, end, 0);
+        memcpy(a, s, (size_t)(end - s));
+        a[end - s] = '\0';
+        s_al = right;
+        s_clip = w - ew;
+        ew = tx(F_SMALL, a, right ? x - ew : x, base, ink, bg);
+        s = end;
+        if (!right) { x += ew; w -= ew; }
+    }
+    s_al = right;
+    s_clip = w;
+    tx(F_SMALL, s, x, base, ink, bg);
+}
+
+static void room_news(const char* s) { end_line(s, 50, 93, 146, 0, C_AMB); }
+
 #ifdef SB_LOBBY_DISC
 #include "../lobby/pages.h"
 #endif
@@ -1400,12 +1438,7 @@ static void end_lroom(void)
     setting(r, PANEL_LC_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
     if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
     if (r->news[0]) {
-#ifndef SB_LOBBY_DISC
-        s_clip = 146;
-        tx(F_SMALL, r->news, 50, 93, C_AMB, bgat(88));
-#else
         room_news(r->news);
-#endif
     } else if (r->you[0]) {
         cx = 50;
         chiplet("YOU", r->you, &cx, 81);
@@ -1551,7 +1584,7 @@ static void end_llobby(void)
     }
     hintbar(l->hint, l->n_hint);
     version_lobby(crumb("Online", "Lobby"), l->status);
-    if (l->status[0]) { s_al = 1; s_clip = 170; tx(F_SMALL, l->status, 308, 45, C_DIM, bgat(40)); }
+    end_line(l->status, 308, 45, 170, 1, C_DIM);
     box(12, 48, 178, 170, c_box(), c_edge());
     box(191, 48, 308, 170, c_box(), l->cur == PANEL_LL_PLAYERS && !l->dl ? C_ACC : c_edge());
     strcpy(t, "ROOMS \x7F ");

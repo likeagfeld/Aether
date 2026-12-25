@@ -61,26 +61,6 @@ static void state_chip(const char* t, uint32_t k)
     tx(F_SMALL, t, x0 + 14, 22, mixc(k, 0xFFFFFFu, 150), f);
 }
 
-/* The room's news on its one line; cut, it keeps its end: "<game> needs 2 players", "Waiting ... (45 s)". */
-static void room_news(const char* s)
-{
-    const int w = 146;
-    const char* end = strstr(s, " needs ");
-    char a[104];
-    int x = 50;
-    if (!end && s[0] && s[strlen(s) - 1u] == ')') end = strrchr(s, '(');
-    if (end && end > s && end[-1] == ' ') end--;
-    if (end && end > s && end - s < (int)sizeof(a) && tw(F_SMALL, s, 0) > w && tw(F_SMALL, end, 0) < w) {
-        memcpy(a, s, (size_t)(end - s));
-        a[end - s] = '\0';
-        s_clip = w - tw(F_SMALL, end, 0);
-        x += tx(F_SMALL, a, x, 93, C_AMB, bgat(88));
-        s = end;
-    }
-    s_clip = 50 + w - x;
-    tx(F_SMALL, s, x, 93, C_AMB, bgat(88));
-}
-
 /* The room's start: the count dialog's box with four lines, the last what this console does. */
 static void start_dialog(const panel_lroom_t* r)
 {

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds and runs the card's host tests: panel.c built with SB_FRONT_AETHER (its card hooks) on panel/tests' fake
 # sbc. PANEL_SRC: another panel.c; VERLINE_SRC: another verline.h. Then, with a saturn-libs checkout (SATURN_LIBS, as build.sh),
-# draw.sh, lists.sh and prove_lists.py, two minutes; not for another source, which they do not take.
+# draw.sh, pages.sh, lists.sh, prove_pages.py and prove_lists.py, a few minutes; not for another source, which they do not take.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOP=$(cd "$HERE/../.." && pwd)
@@ -25,10 +25,12 @@ if [ -z "${SATURN_LIBS:-}" ] && GIT=$(git -C "$TOP" rev-parse --path-format=abso
     done
 fi
 if [ ! -d "${SATURN_LIBS:-}/saturn-vdp1" ] || [ ! -d "${SATURN_LIBS:-}/saturn-base" ]; then
-    echo "SKIPPED: draw.sh, lists.sh and prove_lists.py, no saturn-libs checkout (set SATURN_LIBS)"
+    echo "SKIPPED: draw.sh, pages.sh, lists.sh, prove_pages.py and prove_lists.py, no saturn-libs checkout (set SATURN_LIBS)"
     exit 0
 fi
 export OUT SATURN_LIBS
 sh "$HERE/draw.sh"
+sh "$HERE/pages.sh"
 sh "$HERE/lists.sh"
+python3 -I "$HERE/prove_pages.py"
 python3 -I "$HERE/prove_lists.py"

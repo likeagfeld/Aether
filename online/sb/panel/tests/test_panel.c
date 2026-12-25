@@ -232,7 +232,7 @@ static void test_lobby_rows(void)
         "Players here: you + 4",
         " MAC      Idle",
         " PEER     Offline",
-        " BOT3     Loading DIE HARD ARCA",       /* a row is 31 characters */
+        " BOT3     Loading DIE HARD A...",       /* a row is 31 characters */
         " SATIATOR In lobby",
         "Your online games",
         " DIE HARD ARCADE          1",
@@ -672,6 +672,50 @@ static void test_rooms_lobby_and_join(void)
     expect_rows(pl, 4);
 }
 
+/* 12 letters and 24, and counts of three digits: the words give way, never a number. */
+static void test_long_lines(void)
+{
+    static const char wide[] = "WWWWWWWWWWWW", title[] = "WWWWWWWWWWWWWWWWWWWWWWWW";
+    start("long lines: where the players are");
+    fake_rooms_on();
+    fake.st.lobby = SB_LB_IN;
+    fake_peer(1, wide, SB_W_MENU, 0);
+    fake_peer(2, "PEER", SB_W_MENU, 0);
+    fake_peer(3, "BUSY", SB_W_MENU, 0)->they_ready = SB_R_THEY_ASKED;
+    fake_game(DH, SB_GAME_HERE | SB_GAME_PLAYABLE, title);
+    fake_room(1, 0, DH, 2, wide, 1)->n_idx = 2;
+    fake.rooms.room[0].idx[0] = 1;
+    fake.rooms.room[0].idx[1] = 3;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    press(PANEL_B);                                     /* the ask */
+    choose(counted("Players", 3));
+    static const char* const pl[] = { "Players here: you + 3", " WWWWWWWWWWWW In WWWW...'s room", " PEER         In lobby",
+                                      " BUSY         In room ASKED YOU", "Back" };
+    expect_rows(pl, 5);
+
+    for (int hosting = 0; hosting < 2; hosting++) {
+        start("long lines: a start that waits");
+        host_room();
+        fake.games.n = fake.rooms.n = fake.room.n = 0;
+        fake_game(DH, SB_GAME_HERE | SB_GAME_PLAYABLE, title);
+        fake_room(1, SB_RF_MINE | (hosting ? SB_RF_HOST : 0), DH, 12, hosting ? "R11" : wide, hosting ? 0 : 1);
+        for (int i = 0; i < 12; i++) fake_member((uint8_t)i, (uint8_t)i, SB_M_LOADING | (i == !hosting ? SB_M_HOST : 0), wide);
+        fake.room.phase = SB_PH_WAITING;
+        sbc_room_secs = 150;
+        fake_rooms_changed();
+        CHECK(panel_poll(&P) == 1, "poll");
+        if (hosting) press(PANEL_B);                    /* asked: B waits */
+        in_room_at_boot();
+        CHECK(row_of(hosting ? "Wait, or start anyway?  150 s" : "Some players didn't load  150 s") == 1, "'%s'", shot.rows[1].text);
+        fake.room.phase = SB_PH_LOADING;
+        fake_rooms_changed();
+        CHECK(panel_poll(&P) == 1, "poll");
+        CHECK(row_of("Starting WWWWWWWWWWWWWWWWWWW...") == 0 && row_of("Waiting for 12 to load  150 s") == 1, "'%s' '%s'",
+              shot.rows[0].text, shot.rows[1].text);
+    }
+}
+
 static void host_room(void)
 {
     fake_rooms_on();
@@ -760,7 +804,7 @@ static void test_rooms_host(void)
     CHECK(strstr(fake.log, "do 11 0 0;") != 0, "START: %s", fake.log);
     choose(" P2 MAC");
     CHECK(P.screen == PANEL_S_MEMBER, "the host's member screen");
-    CHECK(row_of("Move to P1 (swap with R11)") == 0 && row_of("Move to P3") == 1 && row_of("Watch only") == 7 &&
+    CHECK(row_of("Move to P1 (swap R11)") == 0 && row_of("Move to P3") == 1 && row_of("Watch only") == 7 &&
           row_of("Remove from the room") == 8, "moves, then watch, then remove");
     fake.log[0] = '\0';
     choose("Remove from the room");
@@ -774,7 +818,7 @@ static void test_rooms_host(void)
     CHECK(strstr(fake.log, "do 14 1 0;") != 0 && P.screen == PANEL_S_ROOM, "KICK MAC: %s", fake.log);
     choose(" P2 MAC");
     fake.log[0] = '\0';
-    choose("Move to P1 (swap with R11)");
+    choose("Move to P1 (swap R11)");
     CHECK(strstr(fake.log, "do 8 0 1;") != 0 && P.screen == PANEL_S_ROOM, "SEAT P1 for MAC: %s", fake.log);
 
     fake.room.row[1].flags |= SB_M_WANTS;
@@ -1302,7 +1346,7 @@ static void test_news(void)
     fake_room(5, SB_RF_INVITED, DH, 12, "PEER", 2);
     CHECK(panel_poll(&P) == 1 && panel_asking(&P), "an invite still asks");
     draw();
-    CHECK(row_of("You'll leave MAC's room") >= 0, "the invite says we leave our room");
+    CHECK(row_of("You leave MAC's room") >= 0, "the invite says we leave our room");
     press(PANEL_B);
     CHECK(P.screen == PANEL_S_ROOM, "B declines, back in the room");
     fake.room.news_seq = 0;
@@ -1521,7 +1565,7 @@ static void test_round4_cursors_and_words(void)
     in_room_at_boot();
     choose("Invite a player");
     static const char* const inv[] = { "Invite a player", " MAC          In lobby", " PEER         In lobby",
-                                       " FREE         In lobby", " BUSY         Playing DIE HARD ", "Back" };
+                                       " FREE         In lobby", " BUSY         Playing DIE HA...", "Back" };
     expect_rows(inv, 6);
     press(PANEL_B);
     fake.st.n = 2;
@@ -1575,7 +1619,7 @@ static void test_round5_cursors_and_rows(void)
     in_room_at_boot();
     choose(" P3  PEER");
     fake.log[0] = '\0';
-    choose("Move to P2 (swap with MAC)");
+    choose("Move to P2 (swap MAC)");
     CHECK(strstr(fake.log, "do 8 1 2;") != 0, "SEAT P2 for PEER: %s", fake.log);
     CHECK(panel_poll(&P) == 1, "poll before the helper moved them");
     CHECK(!strcmp(at_cursor(), " P3  PEER"), "on PEER still: '%s'", at_cursor());
@@ -2566,6 +2610,7 @@ int main(void)
     test_solo_pick_opens_a_room();
     test_game_disc_host();
     test_rooms_lobby_and_join();
+    test_long_lines();
     test_rooms_host();
     test_room_invite_prompt();
     test_room_start_feedback();

@@ -816,6 +816,10 @@ static void page_scenes(void)
     shot("55-invite-in-our-room");
     CHECK(s_lp.warn && s_lp.n_line == 2 && !strcmp(s_lp.line[1], "You'll leave your room"), "the warning: '%s'", s_lp.line[1]);
 
+    snprintf(P.row[0].text, sizeof(P.row[0].text), "%s", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
+    P.row[0].text[PANEL_ROW_W] = '\0';
+    shot("84-the-longest-row-in-a-question");
+
     world("a seat asked for");
     people();
     room(1, BM, 10, 3);
