@@ -47,6 +47,8 @@ class Console(L.Harness):
                          a.seed + seat, per_seat(a.cache, seat, str, "full"), 2, bdir=a.bdir)
         self.as_seat, self.pipe, self.latency = seat, pipe, a.latency
         self.relay.consoles = {0, 1}
+        self.feed.place = seat
+        self.shows = [tuple(int(x) for x in p.split(":")) for p in a.shows or [] if int(p.split(":")[0]) == seat]
         self.hashlog = {}               # frame -> this console's wire hash
         self.out_msgs, self.inbox = [], collections.deque()
         self.peer_hash, self.peer_logic = {}, {}
@@ -125,11 +127,12 @@ class Console(L.Harness):
             data = b""
             while self.up_q and self.up_q[0][0] <= self.fields:
                 data += self.up_q.popleft()[1]
+        while self.shows and st["run"] >= self.shows[0][1]:
+            self.feed.place = self.shows.pop(0)[2]
+            self.feed.place = self.feed.place if self.feed.place in (0, 1) else None
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
-            if self.game == "ral" and pad & 1 << 18 and pad != sync:
-                pass                                # Rally's hook saying which console it is
-            elif pad != sync:
+            if pad != sync:
                 pad = self.pad_at(frame - self.feed.delay)
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
@@ -406,6 +409,8 @@ def main():
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
     ap.add_argument("--script", help="a Python file with bits(run, seat): both seats' pads by run")
     ap.add_argument("--hold", action="store_true", help="hold every step, hash and compare the game's state")
+    ap.add_argument("--shows", action="append", help="CONSOLE:RUN:SEAT: from that run on the console is told it plays that "
+                    "seat (2: none, a watcher), as after a live swap (hooks with LS_PLACE)")
     ap.add_argument("--hold-from", type=int, default=0)
     ap.add_argument("--add", action="append", help="RUN:ADDR:N[:SEAT]: N added to that word at that run on both consoles (a match clock near its end), "
                          "or on SEAT alone (a planted split)")

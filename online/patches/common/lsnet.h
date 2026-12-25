@@ -20,6 +20,7 @@
  * a slot of the game's own bytes, not a pad; the hook defines LS_LEAVE_OF(pad) and sends no hash, and up packets queue
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
  * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
+ * LS_PLACE: the helper says which seat this console plays, at the start and after a live swap (S.place).
  * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, at run & 3 == 2): while the helper's
  * LS_LOCAL covers a run and LS_TURN still names its seat, this console plays its own pad at once and idle pads for
  * the rest (helper LsRelay.loc).
@@ -36,6 +37,9 @@
 #define LS_RX_ATTR
 #endif
 #define LS_FN static __attribute__((unused))
+#if defined(LS_ACTIVE) || defined(LS_PLACE)
+#define LS_LOC                      /* the helper's LOCAL is read */
+#endif
 #ifndef LS_S_ATTR
 #define LS_S_ATTR                   /* a hook may place S (e.g. a section of its own, which it zeroes itself) */
 #endif
@@ -54,6 +58,7 @@
 #define LS_UPSYNC3  0xA4            /* our packets once a RATE came (v3): LEAD before the check */
 #define LS_LOCAL    0xAA            /* down: AA | to & FF | n | seat | chk: runs [to - n, to) play that seat's own pad */
 #define LS_UPLOCAL  0xA3            /* up, a run played alone: A3 | run | its pad, the two before | info | LEAD | chk */
+#define LS_NO_PLACE 0xFF            /* LS_PLACE: a LOCAL of no runs names our seat, this for a watcher (S.place) */
 #define LS_NONE     31              /* LEAD: fewest bundles held at a step since our last packet (NONE: no step) */
 #define LS_EVERY    0x20            /* LEAD: we send every run */
 #define LS_RESETS   0x40            /* LEAD: we take RESET */
@@ -64,6 +69,7 @@
 #define LS_CAP_READ2 0x02           /* ... the FIFO is read twice a field (helper LS_CAP_READ2: a shorter window) */
 #define LS_CAP_PROBE 0x04           /* ... and run & 7 == 6 carries the probe's age, not drops (helper LS_CAP_PROBE) */
 #define LS_CAP_TURN 0x08            /* ... and run & 3 == 2 carries LS_TURN, run & 7 == 7 the drops (helper LS_CAP_TURN) */
+#define LS_CAP_PLACE 0x20           /* ... and it takes which seat this console plays (LS_PLACE; helper LS_CAP_PLACE) */
 #define LS_CAP_ENDED 0x10           /* ... and at this run our game ended our turn inside a LOCAL: none played alone from it */
 #define LS_TURN_MENU 0x10           /* LS_TURN: a menu any pad moves, not a player's turn (helper LS_TURN_MENU) */
 #define LS_TURN_HALF 0x20           /* LS_TURN: the game steps every other field now (helper LS_TURN_HALF) */
@@ -165,8 +171,14 @@ static struct {
     unsigned char rxing;            /* the main context is in ls_rx: ls_read2() leaves the FIFO to it */
     unsigned char r2;               /* a second read has run (or the hook reads more often): LS_CAP_READ2 */
 #endif
+#ifdef LS_LOC
+    unsigned char lb[3];            /* a LOCAL's bytes */
+#endif
+#ifdef LS_PLACE
+    unsigned char place;            /* our seat now, from 1; 0 not said yet; LS_NO_PLACE a watcher: for drawing only */
+#endif
 #ifdef LS_ACTIVE
-    unsigned char lb[3], lseat, left, tsent;    /* a LOCAL's bytes, its seat; LEAD said we leave; LS_TURN as last sent */
+    unsigned char lseat, left, tsent;    /* a LOCAL's seat; LEAD said we leave; LS_TURN as last sent */
     unsigned long lfrom, lto;       /* runs [lfrom, lto) are ours to play alone ... */
     unsigned long lcut;             /* ... under this run: where our game ended the turn (~0: it has not) */
     unsigned long lrace;            /* the last run two or more competed at */
@@ -211,6 +223,11 @@ LS_FN unsigned long ls_fold(unsigned long v)
 #else
 #define LS_CAP_R2 0
 #endif
+#ifdef LS_PLACE
+#define LS_PLACE_CAP LS_CAP_PLACE
+#else
+#define LS_PLACE_CAP 0
+#endif
 #ifdef LS_ACTIVE
 #define LS_TURN_CAP LS_CAP_TURN
 #define LS_TURN_SLOT(r) (((r) & 3) == 2)
@@ -244,7 +261,7 @@ LS_FN unsigned long ls_probe_age(void)
 #define LS_PARTS
 #endif
 #ifdef LS_PARTS
-#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
+#define LS_CAPS (LS_CAP_PARTS | LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP | LS_PLACE_CAP)
 #ifdef LS_PARTS_AT
 static const unsigned long ls_part_at[3];
 LS_FN unsigned long ls_part(int p)
@@ -264,7 +281,7 @@ LS_FN unsigned long ls_check(void)
     return p ? ls_fold(ls_part(p)) : ls_hash();
 }
 #else
-#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP)
+#define LS_CAPS (LS_CAP_R2 | LS_PROBE_CAP | LS_TURN_CAP | LS_END_CAP | LS_PLACE_CAP)
 #define ls_check ls_hash
 #endif
 
@@ -497,7 +514,7 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
     unsigned long n;
     unsigned char c = S.c;
 
-#ifdef LS_ACTIVE
+#ifdef LS_LOC
     S.c = ls_chk(st <= LS_GOT_SPAN || st == LS_LOC0 ? 0x5A : c, b);
 #else
     S.c = ls_chk(st <= LS_GOT_SPAN ? 0x5A : c, b);     /* dead in the states that take no check */
@@ -507,21 +524,26 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
             st = st == LS_GOT_SYNC ? LS_MASK_LO : LS_COUNT;
         } else {
             st = b == LS_SYNC ? LS_GOT_SYNC : b == LS_SPAN || b == LS_RATE ? LS_GOT_SPAN :
-#ifdef LS_ACTIVE
+#ifdef LS_LOC
                  b == LS_LOCAL ? LS_LOC0 :
 #endif
                  b == LS_RESET ? LS_RESET1 : LS_IDLE;
             S.rate = b == LS_RATE;
         }
-#ifdef LS_ACTIVE
+#ifdef LS_LOC
     } else if (st >= LS_LOC0) {
         if (st < LS_LOC3) {
             S.lb[st++ - LS_LOC0] = b;
         } else {
             st = LS_IDLE;
-            if (b != c || S.lb[2] >= S.seats) { /* no such seat here: its row would hold nobody's pad */
+            if (b != c || (S.lb[2] >= S.seats && S.lb[1])) {    /* no such seat here: its row would hold nobody's pad */
                 S.aux[LS_RX_BAD]++;
-            } else {                        /* `to` is within 128 runs of ours */
+#ifdef LS_PLACE
+            } else if (!S.lb[1]) {
+                S.place = S.lb[2] < S.seats ? S.lb[2] + 1 : LS_NO_PLACE;
+#endif
+#ifdef LS_ACTIVE
+            } else if (S.lb[1]) {           /* `to` is within 128 runs of ours */
                 n = S.run + (signed char)(S.lb[0] - (unsigned char)S.run);
                 if (S.lcut == ~0UL || n - S.lb[1] > S.lcut) {   /* not the stretch our game has ended */
                     S.lto = n;
@@ -529,6 +551,7 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
                     S.lseat = S.lb[2];
                     S.lcut = ~0UL;
                 }
+#endif
             }
         }
 #endif

@@ -328,6 +328,7 @@ LS_RATE = 0xA8              # how often the hook sends: A8, frame low byte, runs
 LS_RESET = 0xA9             # the hook resets the console (SMPC SYSRES): A9, 52, 53, check; only to a hook whose LEAD has 40
 LS_LOCAL = 0xAA             # runs [to - n, to) play that seat's own pad at once: AA, to low byte, n, seat, check
 LS_UPLOCAL = 0xA3           # a hook's packet at such a run: A4's, with the pads it played at the two runs before too
+LS_PLACE_S = 2.0            # a LOCAL of no runs names the console's seat (0xFF: it watches), again this often
 LS_LOCAL_S = 0.4            # a console plays alone no further than this past the last frame the host bundled ...
 LS_LOCAL_RUNS = (8, 24)     # ... in runs at the step rate, within these (the hook resends its last 24 runs' pads)
 LS_LOCAL_COOL_S = 2.0       # after a waiting player's START ended a stretch, none begins for this long
@@ -507,6 +508,7 @@ LS_CAP_READ2 = 0x02         # ... the hook reads its FIFO twice a field (lsnet L
 LS_PARTS = ("state", "fpf", "fields", "cd")     # ... the check at run r is part (r >> 2) & 3
 LS_CAP_PROBE = 0x04         # ... and run % 8 == 6 carries its lag probe's age, not drops (lsnet LS_LAG_PROBE builds)
 LS_CAP_TURN = 0x08          # ... and run % 4 == 2 carries a bit per player competing now, run % 8 == 7 the drops
+LS_CAP_PLACE = 0x20         # ... and it takes the seat its console plays now (lsnet LS_PLACE): LsFeed.place
 LS_CAP_ENDED = 0x10         # ... and at this run its game ended its turn inside a LOCAL: it plays none alone from it
 LS_HINTS = ("cd",)          # parts that may differ in a game that has not split: counted apart, never a desync
 # a pad no D-pad can press: the console waits at one of its game's sync points (a transport hook sends none)
@@ -4749,6 +4751,9 @@ class LsFeed:
         self.hook_left = False          # its hook's LEAD has said its player leaves: its own pad is idle to it since
         self.loc = None                 # (row place, first run, limit): the runs it may play alone, as the host says
         self.loc_sent, self.loc_t = None, 0.0   # the limit it was last sent, and when
+        self.places = False             # its hook takes the seat its console plays (LS_CAP_PLACE)
+        self.place = seat if seat < seats else None     # that seat (None: it watches), kept by the session
+        self.place_sent, self.place_t = -1, 0.0
 
     @property
     def rate(self):
@@ -4791,6 +4796,8 @@ class LsFeed:
             self.stalled = bool(info & LS_STALL)
             if info & LS_CAP_TURN and not info & LS_VALID:
                 self.turns = True
+            if info & LS_CAP_PLACE and not info & LS_VALID:
+                self.places = True
             if info & LS_CAP_PARTS and not info & LS_VALID:
                 self.parts = True
             if info & LS_CAP_READ2 and not info & LS_VALID and not self.read2:
@@ -5190,6 +5197,12 @@ class LsFeed:
             self._spend(now, len(pkt))
             data += pkt
             self.loc_sent, self.loc_t = lim, now
+        if self.places and self.v2 and self.room(now) >= 6 and \
+                (self.place != self.place_sent or now - self.place_t >= LS_PLACE_S):
+            pkt = ls_pad_reset(ls_local(0, 0, 0xFF if self.place is None else self.place))
+            self._spend(now, len(pkt))
+            data += pkt
+            self.place_sent, self.place_t = self.place, now
         end = self.run + self.queue          # first frame past the window
         while self.sent < self.have and self.sent < end:
             prev = row(self.bundles.get(self.sent - 1, idle)) if self.sent else idle
@@ -6895,6 +6908,7 @@ class Lockstep:
             log.info("lockstep %08X: bundles 0-%d digest %s", self.sid, frames - 1, hexd)
         f.digests = []
         if self.active:
+            f.place = self.seat         # a live swap moves the ports
             data = f.out()
             if data:
                 self.deliver(data)

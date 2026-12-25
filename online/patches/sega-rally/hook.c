@@ -12,6 +12,8 @@
 #define PAD_CNT    0x060AA98C
 #define NET        0x060AAB1C       /* 0x01 not a network game, 0x02 this console is player 2, 0x10 cars take no pad themselves */
 #define MODE       0x060AA860       /* 10 split screen, 12 each console its own car */
+#define CARS       0x060B0000
+#define CAR        0x600
 #define SPLIT      10
 #define ONLINE     12
 #define VB_IN      0x060AA800       /* the interrupts' states, 0 when done; 0x060AA806 bit 0 the race frame's end */
@@ -26,11 +28,8 @@
 const unsigned long MB_HARNESS = 0x06003E00;
 #endif
 #define LS_NO_STUCK
+#define LS_PLACE
 #include "lsnet.h"
-
-#define LS_SAVE_AT  0x06002F00          /* the session save's header for now: only `own` is used */
-#define SAVE_STAGE  0x002FC000
-#define WHO         (1UL << 18)         /* a pad that says who sends it, not buttons: bit 0 the room's host */
 
 struct rec {                        /* the pad library's: id 0x0002 digital, 0x1006 a 3D pad; data active low; X Y R L */
     unsigned short id, data;
@@ -41,12 +40,18 @@ static struct {
     unsigned long seed;
     unsigned long any;                  /* our pad's buttons at every field since the last step */
     struct rec raw[PLAYERS], own;
-    unsigned char host, known, seat;    /* this console is the room's host; its seat, once a bundle has shown it */
+    unsigned char seat;                 /* whose car this console shows: its own, a watcher's the one it showed last */
 } G;
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(L(0x060B0114) ^ L(0x060B0714) ^ L(0x060AA168) ^ L(PADS));
+    const unsigned long *p = (const unsigned long *)CARS, *q = (const unsigned long *)(CARS + CAR);
+    unsigned long v = L(0x060AA168) ^ L(PADS) ^ L(PADS + 20);
+    int i;
+
+    for (i = 0; i < 0xC0 / 4; i++)      /* the cars up to +CE, the first byte that says which one is ours */
+        v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
+    return ls_fold(v);
 }
 
 /* Our pad as it goes up: R L D U St A C B | R X Y Z L, then (a 3D pad) 1, the wheel's 7 bits, R's 5, L's 5. */
@@ -64,7 +69,7 @@ static ls_pad pack(const struct rec *p)
 
 static void unpack(struct rec *p, unsigned long v)
 {
-    if (v == LS_PAD_SYNC || v == LS_PAD_ABSENT || v & WHO)
+    if (v == LS_PAD_SYNC || v == LS_PAD_ABSENT)
         v = 0;
     p->id = v & 1UL << 17 ? 0x1006 : 0x0002;
     p->data = (unsigned short)~(v >> 16 & 0xFFF8);
@@ -109,6 +114,16 @@ void hook_pads(void)
     ls_leave_watch(G.own.id != 0x000F && (~G.own.data & 0x0F00) == 0x0F00);
 }
 
+/* The online race draws the car NET bit 1 names; the car's mark +CE says it is the other one. */
+static void show_car(void)
+{
+    if (((B(NET) >> 1) & 1) == G.seat)
+        return;
+    B(NET) = (unsigned char)(0x11 | G.seat << 1);
+    B(CARS + 0xCE) = G.seat;
+    B(CARS + CAR + 0xCE) = !G.seat;
+}
+
 static void step(void)
 {
     int i;
@@ -118,22 +133,16 @@ static void step(void)
     if (!S.armed) {
         ls_arm();
     }
-    if (!G.known) {
-        S.local = WHO | G.host;
-    } else {
-        S.local = pack(&G.own);
-        if (S.local || G.any)
-            S.local |= ((G.any & ~(S.up_pad >> 16)) & 0x0700) << 16;
-    }
+    S.local = pack(&G.own);
+    S.local |= ((G.any & ~(S.up_pad >> 16)) & 0x0700) << 16;    /* a button pressed and let go since the last step */
     G.any = 0;
     ls_next();
     if (!S.seats)
         return;
-    for (i = 0; i < PLAYERS; i++)
-        if (ls_pad_of(i) == (WHO | G.host)) {
-            G.known = 1;
-            G.seat = (unsigned char)i;
-        }
+    if (S.place == 1 || S.place == 2)
+        G.seat = S.place - 1;
+    if (W(MODE) == ONLINE)
+        show_car();
     for (i = 0; i < PLAYERS; i++) {
         unpack(&G.raw[i], ls_pad_of(i));
         game_pad(&G.raw[i], PADS + 20 * i);
@@ -177,19 +186,32 @@ WAIT_ENTRY("hook_wait", "0", "");
 WAIT_ENTRY("hook_wait2", "1", "  mov.l 2f,r8\n");
 WAIT_ENTRY("hook_frame", "2", "  mov.l 3f,r8\n");
 
-/* At the scene that loads a race (0x0601B14C): a session's two player race becomes the race type where each console
-   shows its own car, with the game's own exchange routines off (NET bit 0). */
-void to_online(void)
+/* A session's two player race runs as the race type where each console shows its own car, with the game's own exchange
+   routines off (NET bit 0): from the scene that loads it (0x0601B14C) or its start (0x0601631C, a restart) to its end
+   (0x060165CE), so the menus and the result are the normal game's. */
+void race_in(void)
 {
     if (S.seats && W(MODE) == SPLIT) {
         W(MODE) = ONLINE;
         B(NET) = (unsigned char)(0x11 | G.seat << 1);
     }
 }
-__asm__(".text\n.global _hook_race\n"
-        "_hook_race: sts.l pr,@-r15\n  mov.l 1f,r0\n  jsr @r0\n  nop\n"
-        "  mov #-16,r0\n  ldc r0,sr\n  mov.l 2f,r0\n  jsr @r0\n  nop\n  mov.l 3f,r0\n  jmp @r0\n  nop\n"
-        "  .align 2\n1: .long _to_online\n2: .long 0x0600A9BC\n3: .long 0x0601B158\n");
+void race_out(void)
+{
+    if (S.seats && W(MODE) == ONLINE) {
+        W(MODE) = SPLIT;
+        B(NET) = 0x01;
+    }
+}
+#define RACE_IN(name, on) \
+    __asm__(".text\n.global _" name "\n_" name ": sts.l pr,@-r15\n  mov.l 1f,r0\n  jsr @r0\n  nop\n" \
+            "  mov #-16,r0\n  ldc r0,sr\n  mov.l 2f,r0\n  jsr @r0\n  nop\n  mov.l 3f,r0\n  jmp @r0\n  nop\n" \
+            "  .align 2\n1: .long _race_in\n2: .long 0x0600A9BC\n3: .long " on "\n")
+RACE_IN("hook_load", "0x0601B158");
+RACE_IN("hook_race", "0x06016328");
+__asm__(".text\n.global _hook_over\n_hook_over: mov.l 1f,r0\n  jsr @r0\n  nop\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
+        "  mov.l 3f,r8\n  mov.l 4f,r1\n  jmp @r1\n  mov.b @r8,r0\n"
+        "  .align 2\n1: .long 0x0601D0A0\n2: .long _race_out\n3: .long 0x060AA803\n4: .long 0x060165D8\n");
 
 /* In place of the race loops' exchange: both cars' pad words from the step's pads, by the game's own routine
    (0x0600E320: gbr the car, r13 held, r12 the pad before, r11 the button layout, r10 analog). */
@@ -227,7 +249,6 @@ void hook_boot(void)
     W(0x25890008) = (unsigned short)~0x0020;    /* HIRQ: our loader leaves "disc changed" up; the game would exit */
     if (ls_take_seed(MAILBOX[1])) {
         G.seed = MAILBOX[0];
-        G.host = L(SAVE_STAGE) == 0x53415631 && W(SAVE_STAGE + 6);
         zero((unsigned long *)0x0604A200, (unsigned long *)0x06100000, sp);
         zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
     }

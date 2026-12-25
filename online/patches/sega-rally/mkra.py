@@ -20,12 +20,15 @@ EXE_BASE, IP_BASE = 0x06009000, 0x06002000
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, GAME_FILE, IP_FILE = "RALLY", "0RALLY.DAT", "RALLY_IP.BIN"
 IP_SIZE_FIELD, IP_JUMP_LIT = 0xE0, 0xE28
-JUMP = "d001402b00090009"         # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
-CODE = (                          # (address, stock bytes, hook symbol): 12 bytes each
+JUMP = bytes.fromhex("d001402b00090009")    # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
+JUMP2 = bytes.fromhex("d001402b0009")       # ... at an address 2 past a multiple of 4
+CODE = (                          # (address, stock bytes, hook symbol): 12 bytes each, 10 at an odd word
     (0x0600A62C, "2840e000400e608088008bfc", "_hook_wait"),      # a wait for one vblank state (r8, r4)
     (0x0600A63C, None, "_hook_wait2"),                             # the frame wait of most loops
     (0x0600A650, None, "_hook_frame"),                             # the online race's frame end
-    (0x0601B14C, None, "_hook_race"),                              # the scene that loads a race
+    (0x0601B14C, None, "_hook_load"),                              # the scene that loads a race
+    (0x0601631C, None, "_hook_race"),                              # ... and the race's start
+    (0x060165CE, None, "_hook_over"),                               # ... and its end, whichever loop it ran in
 )
 LITS = (
     (0x0600A5F8, 0x0600AF08, "_hook_pads"),
@@ -48,10 +51,11 @@ def main():
     put32(exe, START_LIT - EXE_BASE, START_ALONE)
     for addr, stock, name in CODE:
         off = addr - EXE_BASE
+        jump = JUMP if addr % 4 == 0 else JUMP2
         if stock and exe[off:off + 12].hex() != stock:
             raise SystemExit("%08X is not the stock code: %s" % (addr, exe[off:off + 12].hex()))
-        exe[off:off + 8] = bytes.fromhex(JUMP)
-        put32(exe, off + 8, sym[name])
+        exe[off:off + len(jump)] = jump
+        put32(exe, off + len(jump), sym[name])
     rewrite_file(disc.t1, erec, exe)
     ip = disc.file(IP_FILE)[1]
     if u32(ip, IP_JUMP_LIT) != EXE_BASE:
