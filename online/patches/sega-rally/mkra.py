@@ -3,35 +3,45 @@
 
   mkra.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBRALLY] [--plain]
 
---plain: the race program as the BIOS's own first file, the hook in the system IP (rig probes). Never writes to SRC."""
+The retail disc's race program is a folder, RALLY/, beside its browser, network library and front end. The online disc
+names RALLY/ alone, as the game directory: the rest is in no directory any more, and nothing loads it. 0RALLY.DAT is
+rewritten after the last data sector with the hook's .text2 before it (loaded at 0x06008000, the program at 0x06009000
+as ever); RALLY_IP.BIN grows to 0x2000 bytes with the hook in its tail and its last jump through hook_boot.
+--plain: the race program as the BIOS's own first file, the IP with the hook as the system IP (rig probes). Never writes
+to SRC."""
 
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
-import front  # noqa: E402,F401
+import front  # noqa: E402
 import onlinesave  # noqa: E402
-from disclayout import (IP_FIRST_READ, USER, Disc, md5, parse_args, patch_lits, print_lits, put32, put_hook,  # noqa: E402
-                        records, rewrite_file, symbols, u32)
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
+                        put32, put_hook, records, symbols, u32)
 
 T1_MD5 = "cc19a4caafe2b731c9036bcf974ee6b0"
-EXE_BASE, IP_BASE = 0x06009000, 0x06002000
+EXE_BASE, IP_BASE, TEXT2 = 0x06009000, 0x06002000, 0x06008000
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
-GAME_DIR, GAME_FILE, IP_FILE = "RALLY", "0RALLY.DAT", "RALLY_IP.BIN"
+GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "RALLY", "RALINFO", "0RALLY.DAT", "RALLY_IP.BIN"
+GAME_ID, TITLE = 0x0052414C, "SEGA RALLY PLUS"
 IP_SIZE_FIELD, IP_JUMP_LIT = 0xE0, 0xE28
+SAVE_NAME, RETAIL_SAVE = b"RALLYPLS_ON", b"RALLYPLUS_0"     # mkdisc.py --save RALLYPLS_ON:002FC000:13C0
+SAVE_NAME_AT = 0x06049C14
 JUMP = bytes.fromhex("d001402b00090009")    # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
 JUMP2 = bytes.fromhex("d001402b0009")       # ... at an address 2 past a multiple of 4
 CODE = (                          # (address, stock bytes, hook symbol): 12 bytes each, 10 at an odd word
     (0x0600A62C, "2840e000400e608088008bfc", "_hook_wait"),      # a wait for one vblank state (r8, r4)
-    (0x0600A63C, None, "_hook_wait2"),                             # the frame wait of most loops
-    (0x0600A650, None, "_hook_frame"),                             # the online race's frame end
-    (0x0601B14C, None, "_hook_load"),                              # the scene that loads a race
-    (0x0601631C, None, "_hook_race"),                              # ... and the race's start
-    (0x060165CE, None, "_hook_over"),                               # ... and its end, whichever loop it ran in
+    (0x0600A63C, "d80b608088008bfc28406080", "_hook_wait2"),     # the frame wait of most loops
+    (0x0600A650, "d8076080cb0128006080c801", "_hook_frame"),     # the online race's frame end
+    (0x0601B14C, "4f22e0f0400ed080400b0009", "_hook_load"),      # the scene that loads a race
+    (0x0601631C, "4f22e0f0400ed06f400b0009", "_hook_race"),      # ... and the race's start
+    (0x060165CE, "d06e400b0009d86b6080c9fd", "_hook_over"),                              # ... and its end, whichever loop it ran in
 )
 LITS = (
     (0x0600A5F8, 0x0600AF08, "_hook_pads"),
+    (0x06045430, 0x06000358, "_hook_bup_init_ptr"),
+    (0x06045650, 0x06000354, "_hook_bup_tbl"),
     (0x06013F00, 0x0601E51C, "_hook_drive"),
     (0x06016570, 0x0601B958, "_hook_exchange"),
     (0x060167E4, 0x0601B958, "_hook_exchange"),
@@ -39,13 +49,8 @@ LITS = (
 START_LIT, START_NET, START_ALONE = 0x06009100, 0x0601B4F0, 0x0601B50C    # the start-up asks the old library how it was launched
 
 
-def main():
-    a = parse_args(HERE / "build" / "hook.bin", "SBRALLY", "the race program first, the hook in the system IP")
-    disc = Disc(a.cue)
-    if md5(disc.t1.data) != T1_MD5:
-        raise SystemExit("Track 01 is not the NetLink Edition (USA) one this patch was written for")
-    erec, exe = disc.file(GAME_FILE, GAME_DIR)
-    hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
+def patch_exe(exe, text2, sym):
+    """0RALLY.DAT with .text2 before it."""
     patch_lits(exe, EXE_BASE, LITS, sym)
     if u32(exe, START_LIT - EXE_BASE) != START_NET:
         raise SystemExit("the start-up literal is not at %08X" % START_LIT)
@@ -57,24 +62,65 @@ def main():
             raise SystemExit("%08X is not the stock code: %s" % (addr, exe[off:off + 12].hex()))
         exe[off:off + len(jump)] = jump
         put32(exe, off + len(jump), sym[name])
-    rewrite_file(disc.t1, erec, exe)
+    onlinesave.rename(exe, SAVE_NAME_AT - EXE_BASE, RETAIL_SAVE, SAVE_NAME)
+    return bytearray(text2.ljust(EXE_BASE - TEXT2, b"\0")) + exe
+
+
+def main():
+    a = parse_args(HERE / "build" / "hook.bin", "SBRALLY", "the race program first, the hook in the system IP")
+    disc = Disc(a.cue)
+    if md5(disc.t1.data) != T1_MD5:
+        raise SystemExit("Track 01 is not the NetLink Edition (USA) one this patch was written for")
+    disc.check_ecc(16)
+    hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
+    tail = hook[:sym["_hook_end"] - HOOK_BASE]
+    text2 = hook[len(tail):]
+    if sym["_text2"] != TEXT2 or len(text2) != sym["_text2_end"] - TEXT2 or sym["_text2_end"] > EXE_BASE:
+        raise SystemExit("hook .text2 does not fit before the race program")
+    exe = patch_exe(disc.file(GAME_FILE, GAME_DIR)[1], text2, sym)
     ip = disc.file(IP_FILE)[1]
-    if u32(ip, IP_JUMP_LIT) != EXE_BASE:
-        raise SystemExit("RALLY_IP.BIN's jump is not where this patch was written for")
+    if u32(ip, IP_JUMP_LIT) != EXE_BASE or u32(ip, IP_FIRST_READ) != EXE_BASE:
+        raise SystemExit("RALLY_IP.BIN's first read or jump is not where this patch was written for")
     ip += bytes(IP_SIZE - len(ip))
-    put_hook(ip, HOOK_BASE - IP_BASE, hook)
+    put_hook(ip, HOOK_BASE - IP_BASE, tail)
     put32(ip, IP_JUMP_LIT, sym["_hook_boot"])
+    put32(ip, IP_FIRST_READ, TEXT2)
     put32(ip, IP_SIZE_FIELD, IP_SIZE)
-    if not a.plain:
-        raise SystemExit("only --plain yet")
-    fid = [r[1] for r in records(disc.t1, *disc.root)].index(GAME_DIR)
-    ip[0x1DFC:0x1DFE] = fid.to_bytes(2, "big")
-    disc.write_ip(ip)
-    disc.set_extent(disc.record("0"), erec[2], len(exe))
+
+    disc.cut()
+    disc.set_extent(disc.record(GAME_FILE, GAME_DIR), disc.append(exe), len(exe))
+    if a.plain:
+        fid = [r[1] for r in records(disc.t1, *disc.root)].index(GAME_DIR)
+        ip[0x1DFC:0x1DFE] = fid.to_bytes(2, "big")
+        disc.write_ip(ip)
+        disc.set_extent(disc.record("0"), *disc.record(GAME_FILE, GAME_DIR)[2:4])
+        disc.close()
+    else:
+        sysip = disc.ip(2 * USER)
+        if u32(sysip, IP_FIRST_READ) != 0x06010000 or u32(sysip, IP_JUMP_LIT) != 0x06010000:
+            raise SystemExit("the system IP's first read / jump are not the retail launcher's 06010000")
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+        disc.write_ip(sysip)
+        blobs = front.blobs(a)
+        disc.root = disc.dir(GAME_DIR)          # the only retail folder the online layout keeps
+        disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, bytes(ip), GAME_ID, TITLE, new_tables=True)
     cue = disc.write(a.outdir, a.name)
-    print("hook %d bytes, RALLY is record %d" % (len(hook), fid))
+    folder = GAME_DIR
+    check = Disc(cue) if a.plain else finish(a, cue, blobs, IP_FILE, bytes(ip), GAME_DIR, GAME_FILE)
+    assert check.file(GAME_FILE, folder)[1] == exe, "verify failed (0RALLY.DAT)"
+    if not a.plain:
+        left = [n for n in check.names() if n in ("NETLINK", "XBAND", "GAMEINFO", "FLD_KNL.BIN", "XBMAP.BIN")]
+        if left:
+            raise SystemExit("the root still names %s" % left)
+        print("root         %s" % " ".join(check.names()))
+    print("RALLY_IP.BIN hook %d bytes at %08X, mailbox %08X, last jump -> %08X" % (len(tail), HOOK_BASE, MAILBOX,
+                                                                              sym["_hook_boot"]))
+    print("0RALLY.DAT   .text2 %d bytes at %08X" % (len(text2), TEXT2))
     print_lits(GAME_FILE, LITS, sym)
+    print("save         %s (retail %s)" % (SAVE_NAME.decode(), RETAIL_SAVE.decode()))
     print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":
