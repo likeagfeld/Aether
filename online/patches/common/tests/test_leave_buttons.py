@@ -67,6 +67,9 @@ HOOKS = {
                              "rec[0] = 0; rec[1] = 2; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w; S.local = local_pad();"),
     "three-dirty-dwarves": (["tdd_logic.h", "tdd3_logic.h"], "static t3_u16 t_local;\n", [], "t_local = t3_from_wire(w);"),
     "virtua-fighter-2": ([], REC + "#define SGL_PER rec\n", ["local_pad"], SGL + " S.local = local_pad();"),
+    "virtual-on": ([], "static unsigned char rec_[4] = {0, 2}, *now_ = rec_;\n#define PAD_NOW 0\n#define B(a) (rec_[1])\n"
+                       "#define W(a) (rec_[2] << 8 | rec_[3])\n#define L(a) 1\nstatic struct { unsigned char game; } G = {1};\n", ["held"],
+                   "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w;"),
     "warcraft-ii": ([], "static unsigned short pad1;\n#define WC2_PAD 0\n#define REG16(a) pad1\n", [], "pad1 = (unsigned short)w;"),
     "winter-heat": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\nstatic unsigned short n;\n",
                     ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; n = digital(tab);"),

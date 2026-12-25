@@ -72,9 +72,9 @@ def hook(patch, short):
 # match id is in NEXT_IDS only)
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
-    "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
-                  "9a7754533f9ff9fe8715b0e57655a04e", None, ["--dial", "#160#", "--wait", "#060#"],
-                  "565b7d20a7cffb67c047264ece702071"),
+    "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On NetLink Edition (USA), Redump",
+                  "af6ff757d9fb896a8971d2a1824487bc", ("virtual-on/mkvon.py", "von", []),
+                  SB + ["--mailbox", "06003FFC"], None),
     "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA C.C.E. NetLink Edition (USA), Redump",
                   "ea3f30ab46d65ec95d7932370675a93d", ("daytona/mkday.py", "day", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DAYTONA97ON:002FC000:FC4"], None),
@@ -190,7 +190,7 @@ MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SB
              "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
              "SBBLAST": "51C94A11", "SBBR": "12799C81", "SBDEC": "8008874B",
-             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA"}
+             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA", "SBVON": "AE90C495"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -249,7 +249,7 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY")
+FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
 RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",

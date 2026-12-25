@@ -10,6 +10,7 @@
 #define STATE      0x0603E000       /* the game's block: +0x194 its state, +0x260 its pictures, +0x470 whose view it shows */
 #define VIEW       (STATE + 0x470)
 #define FRAME      (STATE + 0x260)
+#define PAD_NOW    0x060361D8       /* the game's pointer to it */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
 #define PLAYERS 2
@@ -31,7 +32,7 @@ struct word { long dx, dz; unsigned short pad; };       /* what the game sends a
 
 static struct {
     unsigned long seed;
-    unsigned char seat, rx;
+    unsigned char seat, rx, game;       /* whose robot this console shows; the UART is being read; VOX.BIN runs */
     long dx, dz;
 } G;
 
@@ -52,7 +53,6 @@ static long exchange(const struct word *mine, struct word *p1, struct word *p2)
     if (!S.armed)
         ls_arm();
     S.local = mine->pad & 0xFFF8;
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
     *(volatile unsigned char *)&G.rx = 1;
     ls_next();
     *(volatile unsigned char *)&G.rx = 0;
@@ -68,9 +68,18 @@ static long exchange(const struct word *mine, struct word *p1, struct word *p2)
     return 0;
 }
 
+/* The first pad's record this field, once the game itself runs: its type at +1, its buttons at +2, active low. */
+static unsigned short held(void)
+{
+    unsigned long p = G.game ? L(PAD_NOW) : 0;
+
+    return p && B(p + 1) == 0x02 ? (unsigned short)~W(p + 2) : 0;
+}
+
 /* The library's vblank task (0x06002F5C), every field: the call answers 0 for the pad's place in the game's record. */
 static long field(void)
 {
+    ls_leave_watch((held() & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();                        /* a step is two fields, the FIFO holds 16 bytes: read in each */
     return 0;
@@ -105,6 +114,7 @@ void hook_config(void)
 {
     int i;
 
+    G.game = 1;
     L(VIEW) = G.seat;
     for (i = 0; i < 40; i++)
         B(STATE + 0x281 + i) = settings[i];

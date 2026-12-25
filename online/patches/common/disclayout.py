@@ -281,12 +281,13 @@ class Disc:
         pvd[80:88] = both(struct.unpack_from("<I", pvd, 80)[0] + self.delta)
         self.t1.write_user(16, bytes(pvd))
 
-    def lay_out(self, blobs, game_dir, info_dir, ip_file, ip, game_id, title, order=None, extra=(), new_tables=False):
+    def lay_out(self, blobs, game_dir, info_dir, ip_file, ip, game_id, title, order=None, extra=(), new_tables=False,
+                kept=()):
         """The online-disc layout, in place, after cut(). blobs: front.blobs; ip: the game's IP with the hook, as the
         file ip_file; extra: more files for the root, (name, data) each. The root is one sector: `0`, then our other
         entries. order(ours, stock) names its entries instead, given ours (sorted, without `0`) and the retail files,
         and it takes as many sectors as both need. new_tables: the path tables go in new sectors, before the root,
-        instead of over the retail ones."""
+        instead of over the retail ones. kept: raw records of more retail folders for the root, by name."""
         t1, date = self.t1, self.date
         stock_lba, stock_size = self.root
 
@@ -307,6 +308,7 @@ class Disc:
         stock = {r[1]: raw for r, raw in raw_records(t1, *self.root) if r[1] not in (".", "..")}
         for n, lba, nbytes in ((game_dir, stock_lba, stock_size), (info_dir, info_lba, USER), ("XBAND", front_lba, USER)):
             ours[n] = dir_record(n, lba, nbytes, True, date)
+        ours.update(kept)
         names = sorted((n for n in ours if n != "0"), key=iso_key)
         names = order(names, list(stock)) if order else ["0"] + names
         listed = [ours.get(n) or stock[n] for n in names]

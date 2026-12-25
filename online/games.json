@@ -7,18 +7,18 @@
   "discs": [
     {
       "disc": "SBVON",
-      "match_id": "EFE3800B",
+      "match_id": "AE90C495",
       "name": "Virtual-On (Aether)",
       "disc_title": "VIRTUAL-ON",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Virtual-On for SegaNet (Japan)",
-        "track01_md5": "9a7754533f9ff9fe8715b0e57655a04e"
+        "image": "Virtual-On NetLink Edition (USA), Redump",
+        "track01_md5": "af6ff757d9fb896a8971d2a1824487bc"
       },
-      "track01_md5": "cc04acdd12164262e623cfdae4f14319"
+      "track01_md5": "ad282a0d93bcf3bd82de1f6e5f64f652"
     },
     {
       "disc": "SBDAY",

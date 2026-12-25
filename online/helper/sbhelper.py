@@ -604,6 +604,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("DECATHLETE", 2, K_LOCKSTEP, 2, 6),
               ("SEGA RALLY CHAMP. PLUS", 2, K_LOCKSTEP, 4, 6),    # the button word, then a 3D pad's wheel and pedals
               ("DAYTONA USA CE", 2, K_LOCKSTEP, 4, 6),
+              ("VIRTUAL-ON", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -661,6 +662,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE",
                  0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS",
                  0x116389BA: "DAYTONA USA CE",
+                 0xAE90C495: "VIRTUAL-ON",
                  # a new game, not in the feed yet
                  0x3B09E3F1: "ASTAL"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
@@ -669,7 +671,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
-                "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE")
+                "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON")
 # the room programs of each rebuilt game, oldest first: (its two disc checksums, the room program's id, newest / fine /
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {}

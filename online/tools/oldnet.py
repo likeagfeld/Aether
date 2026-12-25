@@ -18,7 +18,6 @@ PATCHES = HERE.parent / "patches"
 RELAY = "relay disc: its own built-in network mode, a named exception until it moves to our networking (ruling)"
 # five relay games exempted by name (user, 2026-12-23), whatever their patch; mkaether scan reports them, fails any other
 RELAY_KEPT = {
-    "SBVON": "Virtual-On: two players over its own built-in modem mode, which is the game's only online play",
     "SBPB3": "Puzzle Bobble 3: its versus over the modem is the game's own mode; we carry the call",
     "SBPUYO": "Puyo Puyo Sun: its modem versus is the game's own mode; we carry the call",
     "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
