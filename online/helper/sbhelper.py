@@ -500,6 +500,16 @@ EDGE_FAR = 600              # ... a pad this many frames past our horizon is not
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
 EDGE_V2_STEP_S = 1.0
+EDGE_START_S = 0.19         # Per player: a seat's path until its line is known (12 runs at 60: a modem's), or its last one's
+EDGE_FAST_RUNS = 12         # ... a faster screen shows in this many runs in a row
+EDGE_PAUSE_S = 0.25         # ... no run for this long: the next screen may be a faster one
+EDGE_PICTURE_S = 0.012      # ... a wait this long costs a picture
+EDGE_BACK_WAITS = 3         # ... this many waits in the EDGE_BACK_S after a lowering take it back, for EDGE_BACK_HOLD_S,
+EDGE_BACK_S = 20.0          # each time twice as long, at most the second
+EDGE_BACK_HOLD_S = (120.0, 960.0)
+EDGE_MORE = 4               # ... this many runs over its path at most, each for this long waited in 10 s (3 pictures)
+EDGE_MORE_WAITED_S = 0.05
+EDGE_MORE_HOLD_S = (60.0, 960.0)    # ... and for this long after the last such wait, as above
 EDGE_CUT_S = 0.15           # Per player: a helper that lacks another seat's pads this long gets them from the host
 EDGE_VIA_S = (1.0, 8.0, 120.0)      # ... for this long at first, then this long, each time twice as long, at most this
 EDGE_VIA_RAISE_S = 60.0     # ... and that seat's delay covers the way round until this long after
@@ -4740,6 +4750,9 @@ class LsFeed:
         self.v2, self.queue, self.queue_v2 = False, LS_QUEUE, LS_QUEUE2
         self.probe_t = None
         self.waiting = None             # the run our Saturn said it waits for
+        self.wait_t = 0.0               # ... since
+        self.waited = collections.deque(maxlen=64)  # (when, s) each of its waits that ended, for Per player
+        self.waited_long = [0, 0.0]     # those that may cost a picture (EDGE_PICTURE_S): how many, s in all
         self.rtt = None                 # smoothed: a bundle sent to the end of our Saturn's wait for it (the modem)
         self.rtt_t = 0.0                # when the last wait was measured
         self.spike = None               # (first, last) wait of the current spell of spike round trips
@@ -4892,7 +4905,7 @@ class LsFeed:
                 self.load_t = now               # an old run: the hook keeps the line alive through a load
             self.rate_slow = self.rate_slow or bool(info & LS_STALL)
             if info & LS_STALL and r >= self.run and self.waiting is None:
-                self.waiting = r
+                self.waiting, self.wait_t = r, now
             if r <= self.run:
                 if r == self.run and info & LS_VALID and self.probe and r % 8 == 6:
                     self._probe_age(r, info & 0x3F)     # a probe hook's step after a wait in its pad read
@@ -5124,6 +5137,10 @@ class LsFeed:
                      (now - sent) * 1000)
             self.waiting = None
             return
+        self.waited.append((now, now - self.wait_t))
+        if now - self.wait_t >= EDGE_PICTURE_S:     # a stall alone says little: most are over within the same picture
+            self.waited_long[0] += 1
+            self.waited_long[1] += now - self.wait_t
         if self.waiting in self.sent_at:
             x = now - self.sent_at[self.waiting]
             self.rtt_samples.append((now, x))
@@ -5473,6 +5490,9 @@ class EdgeSeats:
             if self.held[s] is None:
                 continue
             d, secs = self.held[s]
+            if ask is None and rate > was:      # a start delay counted at a load's slow second is no path (6 at 20: 18)
+                self.held[s] = d, d / rate
+                continue
             to = ls_hold_runs(secs, rate, was, ask, self.v2["edge_cap"])
             self.held[s] = to, secs if to == int(math.ceil(secs * rate - 1e-9)) else to / rate
             self.below[s] = None
@@ -5634,6 +5654,7 @@ class EdgeSession:
         self.own_next = 0                           # the next run our console sends
         self.last_own = 0
         self.last_run = -1                          # the run it was sampled at
+        self.floor = 0                              # our seat's delay at least, whatever the schedule says (EdgeOwn)
         self.behind = None                          # the frame a lowering not yet caught up with landed at
         self.decided = -1                           # our seat's last decided frame
         self.horizon = EDGE_AHEAD if host else 0
@@ -5834,6 +5855,7 @@ class EdgeSession:
             if r is None:               # dropped: every helper plays it idle
                 self.decided, self.last_run = f, -1
                 continue
+            r = min(r, f - self.floor)  # a run already played: its pad again
             if r >= self.own_next:
                 break
             r = self._catch_up(f, r)
@@ -5854,7 +5876,7 @@ class EdgeSession:
             self.behind = None
             return r
         self.behind = f if self.behind is None else self.behind
-        if f - self.behind >= EDGE_CATCH_RUNS:
+        if f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:
             return r
         return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
 
@@ -6125,6 +6147,91 @@ class LagProbe:
             d["game"], one(d["own"]), one(d["peer"]), d["unmoved"], d["resolved"], d.get("pauses_per_min", "unknown"))
 
 
+class EdgeOwn:
+    """Per player: what a seat's own helper asks of its delay on top of the host's schedule. It alone decides its pads
+    and every other helper plays what it sends, so a raise here counts from its next frame (the last pad again), with no
+    word to anyone; the schedule's lands EDGE_AHEAD runs later. Pure."""
+
+    def __init__(self, last=None):
+        self.last = last                    # its path in its last game (s), or None
+        self.runs = collections.deque(maxlen=EDGE_FAST_RUNS + 1)
+        self.since, self.pause_t = 0, None  # runs since the last pause, and when that ended
+        self.seen = 0.0, -1e9               # the faster screen last seen, and until when that holds
+        self.waits = collections.deque()    # (when, how long) of the last EDGE_BACK_S
+        self.now = self.rate = None         # the delay it last asked with the schedule's, and the runs a second then
+        self.up_t = -1e9                    # when it last went up
+        self.low_t = None                   # when it last came down
+        self.back = None                    # (the delay a lowering was taken back to; until)
+        self.back_s, self.more_s = EDGE_BACK_HOLD_S[0], EDGE_MORE_HOLD_S[0]
+        self.more, self.more_t = 0, -1e9    # runs over its path, and when that last changed
+
+    def ran(self, now):
+        if not self.runs or now - self.runs[-1] > EDGE_PAUSE_S:
+            self.runs.clear()
+            self.since, self.pause_t = 0, now
+        self.runs.append(now)
+        self.since += 1
+
+    def waited(self, now, secs):
+        """Our console waited; not for another one's load or after our own."""
+        if secs >= EDGE_PAUSE_S or self.pause_t is None or now - self.pause_t < 2.0:
+            return
+        w = self.waits
+        w.append((now, secs))
+        while w[0][0] < now - EDGE_BACK_S:
+            w.popleft()
+        if self.low_t is not None and now - self.low_t < EDGE_BACK_S and \
+                sum(t >= self.low_t for t, _ in w) >= EDGE_BACK_WAITS:
+            self.back = self.now + 1, now + self.back_s
+            self.back_s, self.low_t = min(2 * self.back_s, EDGE_BACK_HOLD_S[1]), None
+        elif sum(x for t, x in w if t > max(now - 10.0, self.more_t) and x >= EDGE_PICTURE_S) >= EDGE_MORE_WAITED_S \
+                and self.more < EDGE_MORE:
+            if now - self.more_t < 2 * self.more_s and self.more_t > 0 and not self.more:
+                self.more_s = min(2 * self.more_s, EDGE_MORE_HOLD_S[1])
+            self.more, self.more_t = self.more + 1, now
+
+    def filling(self, now):
+        """A raise's frames go out at once: they queue for the FIFO, and nobody waits for them yet."""
+        return self.since <= EDGE_FAST_RUNS or now - self.up_t < 1.0
+
+    def fast(self, now, rate, cap):
+        """The runs a second its delay must do for: a screen just come up may be the fastest there is."""
+        top = cap or 60.0
+        if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:
+            return max(rate, top)
+        fps = EDGE_FAST_RUNS / max(self.runs[-1] - self.runs[0], 1e-3)
+        if fps > 1.4 * rate:
+            self.seen = min(top, ls_rate_up(fps)), now + 1.0    # held: a speed between two screens goes back and forth
+        return max(rate, self.seen[0] if now < self.seen[1] else rate)
+
+    def delay(self, now, path, known, rate, cap, sched):
+        """The runs our seat's delay is at least. path: its budget (s, None: unknown); known: from a full window."""
+        if self.back is not None and now >= self.back[1]:
+            self.back = None
+        if self.more and now - max([self.more_t] + [t for t, x in self.waits if x >= EDGE_PICTURE_S]) >= self.more_s:
+            self.more, self.more_t = self.more - 1, now
+        if not known:
+            path = max(path or 0.0, self.last or EDGE_START_S)
+        fast = self.fast(now, rate, cap)
+        if self.rate != fast:           # another screen: what was found on the last one, and the waits before we saw it
+            self.back = self.low_t = None
+            self.more = 0 if now - self.more_t < 2.0 else self.more
+            self.waits.clear()
+            self.pause_t = now
+        d = 0 if path is None else EdgeDelay.fields(path, edge_run_s(fast)) + self.more
+        if self.back is not None:
+            d = max(d, self.back[0])
+        d = min(d, EDGE_V2["edge_cap"])
+        was, self.now = self.now, max(d, sched)
+        if was is not None and self.now > was:
+            self.up_t = now
+        if self.rate != fast:
+            self.rate = fast        # the delay came down with the runs a second
+        elif was is not None and self.now < was:
+            self.low_t = now
+        return d
+
+
 class EdgeVia:
     """The lockstep host in Per player: helper p does not get seat s's pads (their link broke), so we pass them on. A
     broken link shows in p's own words: it lacks for EDGE_CUT_S what we hold. The first time may be a second's trouble:
@@ -6252,6 +6359,8 @@ class Lockstep:
         self.next_edge_report = 0.0     # ... the next edge state line
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
+        self.edge_own = None            # ... Per player: our seat's own word on its delay (EdgeOwn), and when last asked
+        self.edge_own_t = 0.0
         self.edge_via = None            # ... the host's pads for helpers with no link to each other (EdgeVia)
         self.edge_budget_t = 0.0
         self.own_delay = None           # ... a seat: its delay as last logged
@@ -6523,6 +6632,9 @@ class Lockstep:
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
                                     nsrc=nsrc)
             self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S)
+            if self.edge_v2:
+                t, b = getattr(self.L, "edge_own", None) or (-1e9, None)
+                self.edge_own = EdgeOwn(b if now - t <= EDGE_PATH_KEEP_S else None)
             if self.host:
                 self.relay.at = 0
                 self.edge_seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
@@ -6947,6 +7059,7 @@ class Lockstep:
         s = "frame %d" % (e.next_rel if e is not None else self.relay.next if self.relay else self.host_next)
         if e is not None:               # Per player: our own seat's delay, as every helper's line says it
             d = e.last_delay(e.seat) if e.seat < e.nsrc else EDGE_DROP
+            d = d if d == EDGE_DROP else max(d, e.floor)
             s += ", watching" if d == EDGE_DROP else ", delay %d" % d
         elif self.relay:
             s += ", delay %d" % (self.delay + self.relay.shift)
@@ -6955,10 +7068,11 @@ class Lockstep:
         if f:
             s += "; our Saturn: run %d, %d packets, %d B up, %d B down, lead %.1f, %d runs began before their " \
                  "bundle was sent, %d go-backs (%d bundles resent), %d runs filled, %d bad packets, round trip %s, loop %s, hook %s; its " \
-                 "counts: stalls %d, drops %d, rx errors %d" % (
+                 "counts: stalls %d, drops %d, rx errors %d, waits of 12 ms or more %d (%.2f s)" % (
                      f.run, f.packets, f.up_bytes, f.down_bytes, f.lead_sum / max(1, f.lead_n), f.unsent, f.naks,
                      f.resent, f.gaps, f.parser.bad, "%.0f ms" % (f.rtt * 1000) if f.rtt else "unknown",
-                     "%.0f ms" % (f.loop * 1000) if f.loop else "unknown", f.hook_text(), f.aux["stalls"], f.aux["drops"], f.aux["rx_bad"])
+                     "%.0f ms" % (f.loop * 1000) if f.loop else "unknown", f.hook_text(), f.aux["stalls"], f.aux["drops"], f.aux["rx_bad"],
+                     *f.waited_long)
         if self.relay:
             r = self.relay
             s += "; %s; seats given up %s; late pads %d; last pad in by seat %s; seats %s" % (
@@ -6987,6 +7101,10 @@ class Lockstep:
         if self.feed is None:
             return
         if self.edge is not None:
+            if new and self.edge_own is not None:
+                for _ in new:
+                    self.edge_own.ran(self.L.clock())
+                self._edge_floor(self.L.clock())
             for frame, pad in new:
                 self.edge.own(frame - self.delay, pad)
             self._own_checks()
@@ -7547,6 +7665,8 @@ class Lockstep:
         ed.reads = 2 if f.read2 else 1
         idle = f.loading or (f.step_t is not None and now - f.step_t > 1.0)     # no runs moving: a sample is no path
         run_s = edge_run_s(f.rate)      # Adaptive's step rate: a load's slow second does not move it
+        if self.edge_own is not None and self.edge_own.filling(now):
+            f.fifo_samples.clear()      # bundles far ahead of their run waited in no one's way
         for q, add in ((f.rtt_samples, ed.modem), (f.lead_samples, ed.lead), (f.fifo_samples, ed.fifo)):
             while q:
                 x = q.popleft()
@@ -7566,7 +7686,12 @@ class Lockstep:
                         self.edge_via.way(x[0], at, x[1])
         if now - self.edge_budget_t >= 1.0:
             self.edge_budget_t = now
-            e.budget = ed.budget(now, e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
+            thin = self.edge_own is not None and not ed.full    # EdgeOwn has a time for a line not known yet
+            e.budget = ed.budget(now, None if thin else e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
+            if self.edge_own is not None and ed.full and e.budget is not None and not idle:
+                self.L.edge_own = now, e.budget     # what our next game starts at
+        if self.edge_own is not None and now - self.edge_own_t >= 0.05:
+            self._edge_floor(now)
         if not self.host:
             return
         if self.game_fixed is None and self.delay_mode() == DM_ADAPTIVE:
@@ -7597,6 +7722,19 @@ class Lockstep:
         if not self.edge_ran:
             self._edge_no_show(now)
 
+    def _edge_floor(self, now):
+        """Per player: our seat's delay by its own helper, in play at its next frame (_decide: the next run or datagram)."""
+        e, f, own = self.edge, self.feed, self.edge_own
+        self.edge_own_t = now
+        while f.waited:
+            own.waited(*f.waited.popleft())
+        if e.seat >= e.nsrc or e.own_next <= 0:     # not before its first run: the host sees by its pads that it ran
+            return
+        sched = e.delay_at(e.decided + 1)
+        if sched == EDGE_DROP:
+            return
+        e.floor = own.delay(now, e.budget, self.edge_delay.full, f.rate, f.cap, sched)
+
     def _edge_tick(self, now):
         e = self.edge
         if self.feed is not None and self.edge_delay is not None:
@@ -7624,8 +7762,9 @@ class Lockstep:
                 self.feed.add(f, ls_row(list(row), self.width), f)
         if self.host:
             self.relay.at = e.next_rel
-        if not self.host and e.seat < e.nsrc and self.edge_delay is not None:
+        if (not self.host or self.edge_own is not None) and e.seat < e.nsrc and self.edge_delay is not None:
             d = e.last_delay(e.seat)    # the host knows our path only as a sum: its leg is named here
+            d = d if d == EDGE_DROP else max(d, e.floor)
             if d != self.own_delay and d != EDGE_DROP:
                 if self.own_delay is not None:
                     log.info("lockstep %08X: our delay (seat %d) %d -> %d; %s", self.sid, e.seat + 1, self.own_delay, d,

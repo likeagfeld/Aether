@@ -110,7 +110,7 @@ class EdgeRate(unittest.TestCase):
         e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False,
                                   watching=lambda s: False)
         ed = sb.EdgeDelay()
-        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False, edge_via=None,
+        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False, edge_via=None, edge_own=None,
                                    _edge_peers=lambda: [p])
         sb.Lockstep._edge_measure(me, 10.0)
         return ed, f
@@ -524,6 +524,8 @@ class PerPlayer(Live):
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertTrue(l.ls.edge_v2, l.name)
             self.assertEqual(l.ls.edge_delay.window, sb.EDGE_V2["edge_window"], l.name)
+            self.assertIsNotNone(l.ls.edge_own, l.name)
+            l.ls.edge_own = None                                                # the schedule's delay alone, below
         self.assertEqual(a.ls.edge_seats.v2, sb.EDGE_V2)
         self.runs(120)
         self.same(ls, 3)
@@ -541,6 +543,7 @@ class PerPlayer(Live):
         self.start(ls, ws)
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
+            l.ls.edge_own = None
         self.runs(120)
         self.assertEqual([a.ls.edge.delay_at(0, s) for s in range(2)], [BM_DELAY, 14])
         self.same(ls, 2)

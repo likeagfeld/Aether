@@ -1896,7 +1896,7 @@ MUTATIONS = [
     (PY, "per player: a run plays twice after a raise and a drop", "max(most[i - 1], t[i][0] - 1 - t[i - 1][1])", "t[i][0] - 1 - t[i - 1][1]"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
-    (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS:", "        if False:"),
+    (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS and", "        if False and"),
     (PY, "per player: pads that differ are skipped", "        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q ",
      "        return q + 1 "),
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
@@ -1955,6 +1955,29 @@ MUTATIONS = [
     (PY, "edge leave: a watcher is dropped", "or self.gone(seat) or self.watching(seat):\n            return None\n        held",
      "or self.gone(seat):\n            return None\n        held"),
     (PY, "edge leave: a cut notice is read", " or len(tail) != 9 + tail[8] * w:", ":"),
+    (PY, "edge own: no word of its own", "                self.edge_own = EdgeOwn(b if", "                self.edge_own = None and EdgeOwn(b if"),
+    (PY, "edge own: the log counts every wait as a picture", "        if now - self.wait_t >= EDGE_PICTURE_S: ", "        if True: "),
+    (PY, "edge own: a speed between two screens flips it", "min(top, ls_rate_up(fps)), now + 1.0 ", "min(top, ls_rate_up(fps)), now + 0.01 "),
+    (PY, "edge own: the raise waits for the schedule", "            r = min(r, f - self.floor) ", "            pass "),
+    (PY, "edge own: a faster screen is not looked for", "        if fps > 1.4 * rate:", "        if False:"),
+    (PY, "edge own: runs read together are a faster screen", "        if fps > 1.4 * rate:", "        if fps > 1.05 * rate:"),
+    (PY, "edge own: a pause foresees nothing", "if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:\n            return max(rate, top)", "if len(self.runs) <= EDGE_FAST_RUNS:\n            return rate"),
+    (PY, "edge own: the game's word on its speed is not taken", "        top = cap or 60.0\n", "        top = 60.0\n"),
+    (PY, "edge own: a line not known yet is believed", "        if not known:\n            path =", "        if path is None:\n            path ="),
+    (PY, "edge own: the last game's line is forgotten", "self.last or EDGE_START_S", "EDGE_START_S"),
+    (PY, "edge own: a lowering stands whatever it brings", "            self.back = self.now + 1, now + self.back_s\n", ""),
+    (PY, "edge own: ... is tried again as soon each time", "self.back_s, self.low_t = min(2 * self.back_s, EDGE_BACK_HOLD_S[1]), None", "self.low_t = None"),
+    (PY, "edge own: ... never again", "        if self.back is not None and now >= self.back[1]:\n", "        if False:\n"),
+    (PY, "edge own: waits that cost pictures change nothing", "            self.more, self.more_t = self.more + 1, now\n", "            pass\n"),
+    (PY, "edge own: ... raise it without end", "                and self.more < EDGE_MORE:", "                and True:"),
+    (PY, "edge own: ... for ever", "            self.more, self.more_t = self.more - 1, now\n", "            pass\n"),
+    (PY, "edge own: short waits count as pictures", "and x >= EDGE_PICTURE_S) >= EDGE_MORE_WAITED_S", ") >= EDGE_MORE_WAITED_S"),
+    (PY, "edge own: a wait for a load counts", "if secs >= EDGE_PAUSE_S or self.pause_t is None or now - self.pause_t < 2.0:", "if self.pause_t is None:"),
+    (PY, "edge own: another screen keeps the last one's", "            self.more = 0 if now - self.more_t < 2.0 else self.more\n", ""),
+    (PY, "edge own: a raise's frames are the FIFO's wait", "            f.fifo_samples.clear() ", "            pass "),
+    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:", "EDGE_CATCH_RUNS:"),
+    (PY, "edge own: its line is not kept for the next game", "                self.L.edge_own = now, e.budget ", "                pass "),
+    (PY, "per player: a start delay counted at a slow second", "            if ask is None and rate > was: ", "            if False: "),
     (PY, "edge via: nothing is passed on", "            if e.words and now >= v.next_t:\n", "            if False:\n"),
     (PY, "edge via: a guest does not take it", "rp if s == self.host_seat and tl[-1][1] != EDGE_DROP else rp[:max(0, x - rf)]", "rp[:max(0, x - rf)]"),
     (PY, "edge via: taken from any helper", "rp if s == self.host_seat and tl[-1]", "rp if tl[-1]"),
@@ -2265,6 +2288,8 @@ def main():
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
+            elif what.startswith("edge own:"):
+                mods = ["test_edge_own", "test_per_player.Start"]
             elif what.startswith("edge via:"):
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
