@@ -49,6 +49,10 @@ public class TunnelSupervisorTests : IDisposable
         Assert.True(ok());
     }
 
+    // The supervisor says it no longer runs, then writes its last line to the log: a test that ends on the first alone
+    // deletes the log's folder while that line is written ("aether-netlink.log ... is being used by another process").
+    static Task Stopped(TunnelSupervisor s) => Until(() => !s.Running && s.Lines().LastOrDefault() == "[aether] stopped");
+
     [Fact]
     public async Task Start_runs_the_helper_then_the_tunnel_and_their_lines_are_kept()
     {
@@ -91,7 +95,7 @@ public class TunnelSupervisorTests : IDisposable
         Assert.Equal("tunnel", l.Started[2].Spec.Name);
         Assert.True(s.Running);
         l.Last("tunnel").Exit(1);
-        await Until(() => !s.Running);
+        await Stopped(s);
         Assert.Equal(3, l.Count);
         Assert.True(l.Started[0].Killed); // the helper is stopped too
         Assert.NotNull(s.Failure);
@@ -206,7 +210,7 @@ public class TunnelSupervisorTests : IDisposable
         l.Last("helper").Exit(1);
         await Until(() => l.Count == 3);
         l.Last("helper").Exit(1);
-        await Until(() => !s.Running);
+        await Stopped(s);
         Assert.True(l.Last("tunnel").Killed);
         Assert.Contains("helper", s.Failure);
     }
@@ -310,7 +314,7 @@ public class TunnelSupervisorTests : IDisposable
         var s = New(l, failWait: TimeSpan.FromMilliseconds(50));
         Assert.True(await s.StartAsync());
         l.Last("tunnel").Exit(1);
-        await Until(() => !s.Running);
+        await Stopped(s);
         Assert.True(l.Started[0].Killed);
         Assert.Contains("tunnel", s.Failure);
     }
