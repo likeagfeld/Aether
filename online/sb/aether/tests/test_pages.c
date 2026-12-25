@@ -291,9 +291,10 @@ static void cards(void)
         { "card-looking", "Looking for the modem" ELL, 'm' }, { "card-calling", "Calling your DreamPi or PC" ELL, 0 },
         { "card-again", "Calling your DreamPi or PC again" ELL " (B: stop)", 'n' }, { "card-again-plain", "Calling again... (B: stop)", 0 },
         { "card-joining", "Joining the game" ELL, 'e' }, { "card-back", "Back to the Satiator menu...", 'u' },
-        { "card-lobby", "Loading the lobby", 'g' } };
+        { "card-lobby", "Loading the lobby", 'g' }, { "card-save-lost", "The save didn't arrive. Try again.", 0 } };
     static const char* const said[] = { "No Satiator answered.", "The game is starting. Cancel the start first.",
-        "Could not start: the handover failed", "That room is starting a game. Join after it." };
+        "Could not start: the handover failed", "That room is starting a game. Join after it.",
+        "The save didn't arrive. Try again." };
     char t[100];
     world("cards");
     for (unsigned i = 0; i < sizeof(step) / sizeof(step[0]); i++) {
@@ -308,7 +309,7 @@ static void cards(void)
     panel_busy(&P, t);
     shot("card-starting");
     CHECK(!cuts(F_SMALL), "who with");
-    for (unsigned i = 0; i < 4; i++) {
+    for (unsigned i = 0; i < sizeof(said) / sizeof(said[0]); i++) {
         panel_init(&P, &host);
         panel_message(&P, "Online", said[i]);
         snprintf(t, sizeof(t), "message-%u", i);
