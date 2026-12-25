@@ -48,8 +48,9 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [The first games in step](first-lockstep-runs.md) | Do consoles, emulators and a MiSTer play one game in step? | Works | 2026-12-17 |
 | [Blast Chamber](desync-blast-chamber.md) | Why do two consoles differ with equal input? | Likely a missing shared save with unequal backup memories; no longer possible that way in the release; whole matches in step on the emulator | 2026-12-24 |
 | [Radiant Silvergun](desync-radiant-silvergun.md) | Does a slower CD drive on one console split the game? | Yes; fixed on the emulator, not tried on hardware | 2026-12-24 |
+| [A slower disc drive on one side](slower-drive.md) | Do two consoles stay equal when one reads its disc more slowly? | Winter Heat, Battle Garegga and DoDonPachi do (emulator); DoDonPachi's check gave a false alarm, fixed on a branch | 2026-12-24 |
 | [Virtua Fighter 2, Fire Pro S, Street Fighter Alpha and others](desync-other-games.md) | What split these games, and does the fix hold? | Fixed on the emulator; Street Fighter Alpha's was only the first check | 2026-12-24 |
-| [A second processor that runs late](late-second-processor.md) | Do Megamix, Vipers and Virtua Fighter 2 split when one console's second processor is a little slower? | Yes; fixed on the emulator in Megamix and Vipers, Virtua Fighter 2 still open | 2026-12-24 |
+| [A second processor that runs late](late-second-processor.md) | Do Megamix, Vipers and Virtua Fighter 2 split when one console's second processor is a little slower? | Yes; Virtua Fighter 2 and Vipers fixed on the emulator, Megamix's final version still hangs | 2026-12-24 |
 | [Lost packets and calls during loads and movies](lost-call-and-loads.md) | What happens when a packet or the call is lost while a game loads or plays a movie? | Works after fixes, on the emulator | 2026-12-23 |
 
 ## Finding each other, rooms, calls

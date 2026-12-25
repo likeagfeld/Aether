@@ -2,7 +2,7 @@
 
 **Question:** Do these fighters split when one console's second processor is a little slower, and do the fixes hold?
 
-**Verdict:** All three have such places. Fixed on the emulator in Megamix and Vipers; Virtua Fighter 2 is still open in two places (crouch, head). Nothing tried on a real Saturn.
+**Verdict:** All three do. Virtua Fighter 2 and Vipers are fixed on the emulator. Megamix holds with its second fix; its final version hangs at the title and is being repaired. Nothing tried on a real Saturn.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`). One console's second processor runs a fixed number of cycles behind (`--slave-lag`), or its main processor pauses just after it has handed over a job (`--master-stall`, `--stall-at`). These options are in the rig copy named below, not in the repo. 200 cycles are about 7 microseconds. How far two real Saturns are apart has not been measured. A console with `--slave-lag` also shows fewer steps per second, so these runs say that a race exists, not how often it happens.
 
@@ -11,6 +11,17 @@
 **Raw data for all runs:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run (tags below).
 
 ## Runs, newest first
+
+### 2026-12-24: Do the final versions hold (each step reads the other fighter in a copy)?
+
+- **Ran on:** Emulator, `claude/vipers-second-processor` 8c1a4d3f (VF2 new3, Vipers new4, Megamix new4); before that 65983df3 (VF2 new2) and 43d5c215 (Vipers new3)
+- **Result:**
+  - Virtua Fighter 2: equal at every step in 5 runs of 3,000 steps (crouch 100 and 800 cycles late or with an uneven line, player 2 throwing 300 late on either side). The version before was equal in play in 10 runs, but in 4 of them player 2's head differed in the replay (steps 1565 and 2214). Same speed as before
+  - Vipers: equal at every step in 8 runs of 3,500 steps (blows up to 800 late, throws by either side). Same speed
+  - Megamix: **hangs at the title, step 0, 3 of 3 runs.** The new routines lie in the window heap at 0x0606C770, which the game clears at its start (0x0600CC8A)
+- **Verdict:** Virtua Fighter 2 and Vipers work (emulator); Megamix doesn't yet
+- **Raw data:** z-*, y-*, k-*; menus m-opt, m-pau, m-sel, y-menu. x-* was meant as Megamix with the copy, but that commit did not have it: those 7 runs repeat the second fix, all without failed checks
+- **Lesson:** watch the memory for new code from power-on, not only during a fight
 
 ### 2026-12-24: Does guarding split Virtua Fighter 2?
 
