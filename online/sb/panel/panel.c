@@ -1565,6 +1565,13 @@ void panel_start_only(panel_t* p, int on)
     p->dirty = 1;
 }
 
+void panel_pad_line(panel_t* p, int on)
+{
+    if (p->pad_line == (on != 0)) return;
+    p->pad_line = on != 0;
+    p->dirty = 1;
+}
+
 unsigned panel_page(const panel_t* p)
 {
     unsigned ask = p->screen != PANEL_S_ASK ? 0 : (p->prompt + 1u) << 12 |
@@ -2527,16 +2534,19 @@ int panel_input(panel_t* p, unsigned pressed)
 
 #define SCROLL_OFF 3
 
+/* The rows of the window: the pad line has the last one's place. */
+static int list_rows(const panel_t* p) { return PANEL_LIST_ROWS - p->pad_line; }
+
 /* A long room keeps its status line (and a news line's second row) on screen above the scrolled rows. */
 static int pinned(const panel_t* p)
 {
-    if (p->screen != PANEL_S_ROOM || p->n <= PANEL_LIST_ROWS || p->row[0].kind != R_INFO) return 0;
+    if (p->screen != PANEL_S_ROOM || p->n <= list_rows(p) || p->row[0].kind != R_INFO) return 0;
     return p->n > 1 && p->row[1].kind == R_INFO && p->row[1].text[0] == ' ' ? 2 : 1;
 }
 
 static void scroll(panel_t* p)
 {
-    int pin = pinned(p), rows = PANEL_LIST_ROWS - pin;
+    int pin = pinned(p), rows = list_rows(p) - pin;
     if (p->sel - p->top < SCROLL_OFF) p->top = p->sel - SCROLL_OFF;
     if (p->top + rows - p->sel < SCROLL_OFF) p->top = p->sel - rows + SCROLL_OFF;
     if (seek(p, p->sel + 1, 1) < 0) p->top = p->n - rows;
@@ -2878,6 +2888,9 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
 {
     p->dirty = 0;
     d->begin(d->user);
+#ifdef SB_FRONT_AETHER
+    if (p->pad_line && d->note) d->note(d->user, PANEL_PAD_LINE);
+#endif
     if (p->start_only && p->screen != PANEL_S_BUSY) {
         draw_start_only(p, d);
 #ifdef SB_FRONT_AETHER
@@ -2926,7 +2939,7 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
     } else {
         scroll(p);
         int pin = pinned(p), n = p->n - p->top;
-        if (n > PANEL_LIST_ROWS - pin) n = PANEL_LIST_ROWS - pin;
+        if (n > list_rows(p) - pin) n = list_rows(p) - pin;
         memcpy(p->view, p->row, sizeof(p->view[0]) * (size_t)pin);
         memcpy(p->view + pin, p->row + p->top, sizeof(p->view[0]) * (size_t)n);
 #ifndef SB_FRONT_AETHER

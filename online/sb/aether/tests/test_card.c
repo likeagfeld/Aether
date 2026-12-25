@@ -65,9 +65,12 @@ static void d_lroom(void* u, const panel_lroom_t* r) { (void)u; shot.n_lroom++; 
 static void d_lname(void* u, const panel_lname_t* n) { (void)u; shot.n_lname++; shot.ln = *n; }
 static void d_llobby(void* u, const panel_llobby_t* l) { (void)u; shot.n_llobby++; shot.ll = *l; }
 
+static int s_notes;
+static void d_note(void* u, const char* s) { (void)u; s_notes += !strcmp(s, PANEL_PAD_LINE); }
+
 static const panel_draw_t with_card = { 0, d_begin, d_window, d_text, d_list, d_end, d_card, d_room, d_lroom, d_lname,
-                                        d_llobby };
-static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0, 0 };
+                                        d_llobby, d_note };
+static const panel_draw_t no_card = { 0, d_begin, d_window, d_text, d_list, d_end, 0, 0, 0, 0, 0, 0 };
 
 static panel_host_t host = { 0, 0, 0, 0, " None in the online folder", "SATURN ONLINE", 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static panel_t P;
@@ -646,8 +649,36 @@ static void test_joining(void)
     host.only_game = 0;
 }
 
+/* The 3D pad's line goes to whatever page is drawn, and a list gives its last row up for it. */
+static void test_pad_line(void)
+{
+    start("card: the 3D pad's line");
+    fake_rooms_on();
+    fake.st.lobby = SB_LB_IN;
+    for (int i = 0; i < SB_MAX_GAMES && i < 30; i++) fake_game(0x1000u + (uint32_t)i, SB_GAME_HERE | SB_GAME_PLAYABLE, "GAME");
+    CHECK(panel_poll(&P) == 1, "poll");
+    P.screen = PANEL_S_GAMES;
+    CHECK(panel_poll(&P) == 1, "poll");
+    s_notes = 0;
+    panel_draw(&P, &with_card);
+    CHECK(!s_notes && shot.n_rows == PANEL_LIST_ROWS, "%d lines, %d rows", s_notes, shot.n_rows);
+    P.dirty = 0;
+    panel_pad_line(&P, 0);
+    CHECK(!P.dirty, "no change, no page");
+    panel_pad_line(&P, 1);
+    CHECK(P.dirty, "a page is due");
+    panel_draw(&P, &with_card);
+    CHECK(s_notes == 1 && shot.n_rows == PANEL_LIST_ROWS - 1, "%d lines, %d rows", s_notes, shot.n_rows);
+    panel_busy(&P, "Joining the game");
+    panel_draw(&P, &with_card);
+    CHECK(s_notes == 2 && shot.kind == PANEL_CARD_BUSY, "on a card: %d", s_notes);
+    panel_draw(&P, &no_card);
+    CHECK(s_notes == 2, "a program without a place for it");
+}
+
 int main(void)
 {
+    test_pad_line();
     test_joining();
     test_busy_and_message();
     test_start_only();

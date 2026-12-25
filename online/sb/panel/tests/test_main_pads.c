@@ -1,5 +1,5 @@
-/* main.c's pads on the host: run.sh cuts pad_edges, pn_presses and pn_input into main_pads.inc; smpcpad.c reads a made-up SMPC.
- * What a direction held over a page change does. */
+/* main.c's pads on the host: run.sh cuts pad_edges, pn_presses, pn_input and pad_line into main_pads.inc; smpcpad.c reads a
+ * made-up SMPC. What a direction held over a page change does, and when the 3D pad's line is up. */
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,6 +11,7 @@ static uint8_t g_smpc[0x80];
 #include "smpcpad.c"
 #include "panel.h"
 #include "fake_sbc.h"
+#include "padline.h"
 #include "dirhold.h"
 
 uint32_t g_frames = 1000;
@@ -18,30 +19,103 @@ uint16_t sbc_remote_pad(uint32_t now) { (void)now; return 0; }
 
 static panel_t PN;
 static panel_host_t host;
+static int g_pad_rule;
 #include "main_pads.inc"
 
 static int checks, fails;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; if (fails < 40) { printf("FAIL %s:%d: ", __FILE__, __LINE__); \
                            printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
-/* A pad right in a port, or 0xFF for none. */
+/* ---- the SMPC's answer ---- */
+
+/* One port: a pad right in it (id), or a tap of n sockets; 0xFF an empty one. */
 static int g_o;
-static void port(uint8_t id, uint16_t held)
+static void port(int tap, const uint8_t* id, int n, uint16_t held)
 {
-    REG8(SMPC_OREG(g_o++)) = id == 0xFF ? 0xF0 : 0xF1;
-    if (id == 0xFF) return;
-    REG8(SMPC_OREG(g_o++)) = id;
-    REG8(SMPC_OREG(g_o++)) = (uint8_t)~held;
-    REG8(SMPC_OREG(g_o++)) = (uint8_t)(~held >> 8);
+    if (!n) { REG8(SMPC_OREG(g_o++)) = 0xF0; return; }
+    REG8(SMPC_OREG(g_o++)) = (uint8_t)(tap ? 0x10 | n : 0xF1);
+    for (int i = 0; i < n && g_o < 32; i++) {
+        REG8(SMPC_OREG(g_o++)) = id[i];
+        for (int k = 0; id[i] != 0xFF && k < (id[i] & 15) && g_o < 32; k++)
+            REG8(SMPC_OREG(g_o++)) = k == 0 ? (uint8_t)~held : k == 1 ? (uint8_t)(~held >> 8) : 0x80;
+    }
 }
 
 static uint16_t pads(uint8_t one, uint8_t two, uint16_t held)
 {
     memset(g_smpc, 0, sizeof(g_smpc));
     g_o = 0;
-    port(one, held);
-    port(two, 0);
-    return pad_collect();
+    port(0, &one, one != 0xFF, held);
+    port(0, &two, two != 0xFF, 0);
+    return pad_take();
+}
+
+static uint16_t tapped(int in, const uint8_t* id, int n, uint8_t other)
+{
+    memset(g_smpc, 0, sizeof(g_smpc));
+    g_o = 0;
+    if (!in) port(1, id, n, 0);
+    port(0, &other, other != 0xFF, 0);
+    if (in) port(1, id, n, 0);
+    return pad_take();
+}
+
+static int up(const char* title)
+{
+    g_pad_rule = sb_pad_rule(title);
+    pad_line();
+    return PN.pad_line;
+}
+
+static void line(void)
+{
+    static const char *const first[] = { "CHO ANIKI", "DIE HARD ARCADE", "RADIANT SILVERGUN" }, *const oasis = "THE LEGEND OF OASIS",
+                      *const any[] = { "STREET FIGHTER ALPHA", "THREE DIRTY DWARVES" },
+                      *const none[] = { "BLAST CHAMBER", "SATURN BOMBERMAN", "GUARDIAN HEROES", "", "CHO ANIKI 2" };
+    static const uint8_t t1[6] = { 0x16, 0x02, 0xFF, 0xFF, 0xFF, 0xFF }, t2[6] = { 0xFF, 0x16, 0xFF, 0xFF, 0xFF, 0xFF },
+                         t3[6] = { 0x02, 0x16, 0xFF, 0xFF, 0xFF, 0xFF };
+    panel_init(&PN, &host);
+    CHECK(pads(0x16, 0xFF, PAD_A) == PAD_A && g_pad_ids == 2 && g_pad_id[0] == 0x16 && g_pad_id[1] == 0xFF, "our own pages take it");
+    for (int i = 0; i < 3; i++) {                    /* port 1 alone */
+        (void)pads(0x16, 0xFF, 0); CHECK(up(first[i]), "%s: analog", first[i]);
+        (void)pads(0x16, 0x02, 0); CHECK(up(first[i]), "%s: port 2 does not play", first[i]);
+        (void)pads(0x02, 0x16, 0); CHECK(!up(first[i]), "%s: port 1 is digital", first[i]);
+        (void)pads(0xFF, 0x16, 0); CHECK(!up(first[i]), "%s: port 2 is not read, whatever its mode", first[i]);
+        (void)tapped(0, t1, 6, 0xFF); CHECK(up(first[i]), "%s: a tap's first socket", first[i]);
+        (void)tapped(0, t3, 6, 0x16); CHECK(!up(first[i]), "%s: a tap's first socket is digital", first[i]);
+    }
+    (void)pads(0x16, 0x02, 0); CHECK(up(oasis), "the first device");
+    (void)pads(0xFF, 0x16, 0); CHECK(up(oasis), "port 2 with port 1 empty");
+    (void)pads(0x02, 0x16, 0); CHECK(!up(oasis), "port 1 first");
+    (void)tapped(0, t2, 6, 0x02); CHECK(up(oasis), "past a tap's empty socket");
+    (void)tapped(1, t1, 6, 0x02); CHECK(!up(oasis), "a tap in port 2 comes after port 1's pad");
+    for (int i = 0; i < 2; i++) {                    /* the first pad the game takes, in any port */
+        (void)pads(0x16, 0xFF, 0); CHECK(up(any[i]), "%s: analog", any[i]);
+        (void)pads(0xFF, 0x16, 0); CHECK(up(any[i]), "%s: in port 2", any[i]);
+        (void)pads(0x16, 0x02, 0); CHECK(!up(any[i]), "%s: the other pad plays", any[i]);
+        (void)pads(0x16, 0x15, 0); CHECK(!up(any[i]), "%s: a Mission Stick plays", any[i]);
+        (void)tapped(0, t1, 6, 0xFF); CHECK(!up(any[i]), "%s: a pad on the tap plays", any[i]);
+        (void)tapped(0, t2, 6, 0xFF); CHECK(up(any[i]), "%s: a tap with it alone", any[i]);
+    }
+    for (int i = 0; i < 5; i++) { (void)pads(0x16, 0x16, 0); CHECK(!up(none[i]), "'%s' takes it, or is not known", none[i]); }
+    static const uint8_t other[] = { 0x02, 0xFF, 0x15, 0x13, 0xE3, 0x34 };
+    for (unsigned k = 0; k < sizeof(other); k++)
+        for (int i = 0; i < 3; i++) {
+            (void)pads(other[k], 0xFF, 0);
+            CHECK(!up(first[i]) && !up(oasis) && !up(any[0]), "ID %02X is no 3D pad in analog mode", other[k]);
+        }
+
+    /* switched while a page is up: drawn again at each change and not else */
+    PN.dirty = 0;
+    static const struct { uint8_t id; int line; } k[] = { { 0x02, 0 }, { 0x16, 1 }, { 0x16, 1 }, { 0xFF, 0 }, { 0x02, 0 }, { 0x16, 1 }, { 0x02, 0 } };
+    (void)pads(0x02, 0xFF, 0);
+    (void)up(first[0]);
+    for (unsigned i = 0, was = 0; i < sizeof(k) / sizeof(k[0]); was = (unsigned)k[i++].line) {
+        PN.dirty = 0;
+        (void)pads(k[i].id, 0xFF, 0);
+        pad_line();
+        CHECK(PN.pad_line == k[i].line && PN.dirty == ((int)was != k[i].line), "step %u: line %d, dirty %d", i, PN.pad_line, PN.dirty);
+    }
 }
 
 /* ---- the directions ---- */
@@ -183,6 +257,7 @@ static void directions(void)
 
 int main(void)
 {
+    line();
     directions();
     printf("test_main_pads: %d checks, %d failed\n", checks, fails);
     return fails != 0;

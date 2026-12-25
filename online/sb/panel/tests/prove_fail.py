@@ -151,7 +151,7 @@ MUTANTS = [
     ("round 5: a press does not end the follow", "    p->touched = 1;\n    p->follow = 0;", "    p->touched = 1;"),
     ("round 5: a row that went sends a guest to P1", "            else if (selectable(p, sel < p->n", "            else if (0 && selectable(p, sel < p->n"),
     ("round 5: the status line scrolls away",
-     "    if (p->screen != PANEL_S_ROOM || p->n <= PANEL_LIST_ROWS || p->row[0].kind != R_INFO) return 0;", "    return 0;"),
+     "    if (p->screen != PANEL_S_ROOM || p->n <= list_rows(p) || p->row[0].kind != R_INFO) return 0;", "    return 0;"),
     ("round 5: the pinned status is shown twice", "    if (p->top < pin) p->top = pin ? pin : 0;", "    if (p->top < 0) p->top = 0;"),
     ("round 5: Start offered without a game", "line(p, alone || !r->game ? R_INFO : R_START", "line(p, alone ? R_INFO : R_START"),
     ("round 5: Back to lobby under In the lobby", 'line(p, R_LOBBY, 0, "Load the lobby disc");', 'line(p, R_LOBBY, 0, "Back to lobby");'),
@@ -341,6 +341,7 @@ MUTANTS = [
     ("main: a direction never counts again", '    dir_seen(now);\n', '    dir_seen(0xFFFF);\n'),
     ("page: a popup is no question of its own", '(unsigned)p->ldl << 8 | ask', 'ask'),
     ("page: an ask over an ask is the same one", 'p->screen != PANEL_S_ASK ? 0 :', '1 ? 0 :'),
+    ("main: the pads are not read before the first card", 'if (g_pad_rule && !g_pad_tick) (void)pad_read();', 'if (0) (void)pad_read();'),
     ("main: the version literal gone", 'ls(&l, "v" LOBBY_VERSION);', 'ls(&l, LOBBY_VERSION);'),
     ("room games: a refused pick says nothing", "                               sbc_error == SB_E_NOT_IN_GAME ? \"Not everyone here has that game.\" :\n", ""),
 ]

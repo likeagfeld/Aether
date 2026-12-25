@@ -43,6 +43,7 @@ enum { PANEL_INK = 0, PANEL_GREY = 1, PANEL_CAPTION = 2 };
 #define PANEL_WIN_W    288
 #define PANEL_WIN_H    196
 #endif
+#define PANEL_PAD_LINE "Set your 3D pad to digital for this game"      /* panel_pad_line */
 #define PANEL_CAPTION_MAX 48          /* a progress caption breaks under its bar, so it may be longer than a row */
 
 typedef struct {
@@ -153,6 +154,7 @@ typedef struct {
     void (*lroom)(void* u, const panel_lroom_t* r);            /* a Lite disc's room, the whole screen; NULL: the list */
     void (*lname)(void* u, const panel_lname_t* n);            /* the name keyboard; NULL: the list */
     void (*llobby)(void* u, const panel_llobby_t* l);          /* a Lite disc's lobby, the whole screen; NULL: the list */
+    void (*note)(void* u, const char* line);                   /* after begin: a line this page finds a place for; NULL: none */
 #ifdef SB_LOBBY_DISC
     void (*lpage)(void* u, const panel_lpage_t* v);            /* every other page, the whole screen; NULL: the list */
 #endif
@@ -253,6 +255,7 @@ typedef struct {
 #endif
     char        caption[PANEL_CAPTION_MAX], msg_title[32], msg[100];
     int         dirty;        /* the screen changed since the last panel_draw */
+    uint8_t     pad_line;     /* panel_pad_line */
 } panel_t;
 
 void panel_init(panel_t* p, const panel_host_t* host);
@@ -266,6 +269,7 @@ void panel_draw(panel_t* p, const panel_draw_t* d);
 
 void panel_message(panel_t* p, const char* title, const char* msg);   /* any button dismisses it */
 void panel_busy(panel_t* p, const char* caption);                     /* NULL: back to the lobby */
+void panel_pad_line(panel_t* p, int on);              /* PANEL_PAD_LINE on every page, until it is turned off */
 unsigned panel_page(const panel_t* p);       /* another number: another page or question is open */
 int  panel_asking(const panel_t* p);         /* the Accept/Decline prompt is up */
 uint32_t panel_loading(const panel_t* p);    /* the disc a helper is loading here (0: none) */

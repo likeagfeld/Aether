@@ -31,6 +31,17 @@ MUTANTS = [
     ("the retry's button cut", SCREEN, "if (b && text_w(F_BODY, status) > iw) {", "if (0 && b) {"),
     ("whose room we leave is cut", PANEL, 'ps(&s, "You leave ");', 'ps(&s, "You\'ll leave ");'),
     ("a swap's end cut", PANEL, '" (swap ")', '" (swap with ")'),
+    ("the pad line hides the mark", SCREEN, "    if (s_note) { top -= 4; bot += 2; } ", ""),
+    ("no pad line on the cards", SCREEN, "    if (s_note) { txt[n] = s_note; kind[n++] = L_NOTE; }\n", ""),
+    ("no pad line in the room", SCREEN, "    if (s_note && rows < 4) {", "    if (0 && rows < 4) {"),
+    ("no pad line under a question", SCREEN, "        page_note(190);\n", ""),
+    ("no pad line in the windows", SCREEN, "    list_note(card_at(s_box.y + s_box.h / 2));\n", ""),
+    ("no pad line in the list room", SCREEN, "    list_note(fill);\n", ""),
+    ("the pad line over a list's last row", PANEL, "return PANEL_LIST_ROWS - p->pad_line;", "return PANEL_LIST_ROWS - 0 * p->pad_line;"),
+    ("the pad line over the keys", SCREEN, "up = s_note ? 6 : 0; ", "up = 0; "),
+    ("the pad line over the More row", SCREEN, "        int base = s_note ? 183 : 188; ", "        int base = 188; "),
+    ("the pad line over the More bar", SCREEN, "box(12, s_note ? 172 : 175, 308, s_note ? 185 : 194,", "box(12, 175, 308, 194,"),
+    ("the pad line comes with the next page", PANEL, "    p->pad_line = on != 0;\n    p->dirty = 1;", "    p->pad_line = on != 0;"),
 ]
 
 

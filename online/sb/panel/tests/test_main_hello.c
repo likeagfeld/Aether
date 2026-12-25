@@ -59,6 +59,11 @@ void sbc_reattach_marker(void) {}
 static bool helper_hello(void);
 static bool helper_dial(void);
 
+static int  g_pad_rule, pad_reads, pad_lines;
+static bool g_pad_tick;
+static uint16_t pad_read(void) { pad_reads++; return 0; }
+static void pad_line(void) { CHECK(pad_reads == pad_lines + 1 || !g_pad_rule || g_pad_tick, "looked at before it was read"); pad_lines++; }
+
 static const char* my_title(void) { return "SATURN BOMBERMAN"; }
 static bool hello_here(char name[13])
 {
@@ -172,6 +177,15 @@ int main(void)
     PN.dirty = 1;
     say(CALLING);
     CHECK(!strcmp(said, CALL CALL), "not drawn: '%s'", said);
+    for (int k = 0; k < 4; k++) {       /* the pads are read for a card only on a disc with the line, and before panel_ui */
+        g_pad_rule = k & 1;
+        g_pad_tick = k > 1;
+        pad_reads = pad_lines = 0;
+        said[0] = '\0';
+        say("Looking for the modem");
+        say(CALLING);
+        CHECK(pad_lines == 2 && pad_reads == (k == 1 ? 2 : 0), "%d: %d reads, %d looks", k, pad_reads, pad_lines);
+    }
     printf("test_main_hello: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -28,6 +28,7 @@
 #include "patches/common/igrdiag.h"
 #include "satlaunch.h"
 #include "look.h"
+#include "padline.h"
 #include "dirhold.h"
 #include "verline.h"
 
@@ -165,6 +166,8 @@ static bool     g_pad_tick;               /* tick() collects presses for pn_pres
 static uint16_t g_pad_prev = 0xFFFF, g_pad_edges;
 static bool     g_pad_combo;              /* A+B+C+Start held: back to the Satiator menu */
 
+static uint16_t pad_take(void) { pad_ids_read(); return pad_collect(); }
+
 static void pad_edges(uint16_t now)
 {
     g_pad_edges |= (uint16_t)(now & ~g_pad_prev);
@@ -194,7 +197,7 @@ void tick_quiet(void)
         if (g_pad_tick && !g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_begin();
     }
     g_last_vb = vb;
-    if (g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_edges(pad_collect());
+    if (g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_edges(pad_take());
 }
 
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
@@ -211,10 +214,10 @@ static void wait_frames(uint32_t n)
 static uint16_t pad_read(void)
 {
     if (!smpc_idle()) return 0;
-    if (g_pad_busy) pad_edges(pad_collect());
+    if (g_pad_busy) pad_edges(pad_take());
     pad_begin();
     if (!smpc_idle()) { g_pad_busy = false; return 0; }
-    return pad_collect();
+    return pad_take();
 }
 
 /* ---- the screen: the shared online panel, drawn as the lobby disc draws it ---- */
@@ -256,9 +259,14 @@ static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define CALLING "Calling your DreamPi or PC" ELL
 static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
+static int g_pad_rule;                    /* sb_pad_rule() of this disc */
+static void pad_line(void) { panel_pad_line(&PN, sb_pad_line(g_pad_rule, g_pad_id, g_pad_ids)); }
+
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
 {
+    if (g_pad_rule && !g_pad_tick) (void)pad_read();        /* until panel_ui nothing else reads the pads */
+    pad_line();
     if (PN.screen == PANEL_S_BUSY && !PN.dirty && !strcmp(PN.caption, caption)) return;     /* it is up */
     panel_busy(&PN, caption);
     pn_show();
@@ -1065,6 +1073,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             panel_busy(&PN, 0);
             panel_message(&PN, "Online", "The disc did not load. Put it in.");
         }
+        pad_line();
         if (PN.dirty) pn_show();
         if ((polled || !g_helper) && !cover_tried && !pending_until && cover_shown()) {
             cover_tried = true;             /* once: its screen is up and no helper reply is due (a poll just ended) */
@@ -1110,6 +1119,7 @@ int main(uint32_t said)
         for (;;) tick_quiet();
     }
     offline_rows();
+    g_pad_rule = sb_pad_rule(my_title());
     say(words(FRONT_JOINING, "Looking for the modem" ELL));
     bool on = helper_call();
     g_pad_tick = true;
