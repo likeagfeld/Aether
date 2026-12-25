@@ -53,7 +53,9 @@ static long exchange(const struct word *mine, struct word *p1, struct word *p2)
         ls_arm();
     S.local = mine->pad & 0xFFF8;
     ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    *(volatile unsigned char *)&G.rx = 1;
     ls_next();
+    *(volatile unsigned char *)&G.rx = 0;
     if (!S.seats)
         return 0;
     p1->pad = ls_pad_of(0) == LS_PAD_ABSENT || ls_pad_of(0) == LS_PAD_SYNC ? 0 : ls_pad_of(0);
@@ -63,6 +65,14 @@ static long exchange(const struct word *mine, struct word *p1, struct word *p2)
     L(VIEW) = G.seat;
     LS_SNAP();
     S.run++;
+    return 0;
+}
+
+/* The library's vblank task (0x06002F5C), every field: the call answers 0 for the pad's place in the game's record. */
+static long field(void)
+{
+    if (S.armed && !*(volatile unsigned char *)&G.rx)
+        ls_rx();                        /* a step is two fields, the FIFO holds 16 bytes: read in each */
     return 0;
 }
 
@@ -81,17 +91,35 @@ static long seed(void)
     return (long)(G.seed & 0x7FFFFFFF);
 }
 
-/* In place of the game's trade of settings at its start (0x06012392): every console has the same ones, player 1's. */
+/* The settings of both players as the game has them with no save, at STATE + 0x281: the kinds of controller (+2, +3),
+   ten bytes of buttons each (+4, +14), the robots' colours (+0x20). */
+static const unsigned char settings[40] = {
+    0x00, 0x01, 0x00, 0x00, 0x04, 0x02, 0x05, 0x06, 0x03, 0x06,
+    0x00, 0x01, 0x07, 0x00, 0x04, 0x02, 0x05, 0x06, 0x03, 0x06,
+    0x00, 0x01, 0x07, 0x00, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x46, 0x0B, 0x7E, 0xCC, 0x4C, 0x1C, 0xCF, 0x3D
+};
+
+/* In place of the game's trade of settings at its start (0x06012392): the same ones on every console. */
 void hook_config(void)
 {
     int i;
 
     L(VIEW) = G.seat;
-    B(STATE + 0x284) = B(STATE + 0x283);                    /* the kind of controller */
-    for (i = 0; i < 10; i++)                                /* its buttons */
-        B(STATE + 0x28F + i) = B(STATE + 0x518 + i) = B(STATE + 0x522 + i) = B(STATE + 0x285 + i);
+    for (i = 0; i < 40; i++)
+        B(STATE + 0x281 + i) = settings[i];
+    for (i = 0; i < 20; i++)
+        B(STATE + 0x518 + i) = settings[4 + i];
     for (i = 0; i < 8; i++)
-        B(STATE + 0x47C + i) = B(STATE + 0x2A1 + i);
+        B(STATE + 0x47C + i) = settings[0x20 + i];
+}
+
+/* The game leaves its call (0x06002F78): somebody took NO, so the session is not over but the game starts afresh. */
+static void again(void)
+{
+    if (!S.seats)
+        ((void (*)(void))L(0x0600026C))();
+    ((void (*)(void))0x06010E00)();
 }
 
 extern unsigned long bss_start[], bss_end[];
@@ -119,6 +147,8 @@ void hook_boot(void)
         L(NETLIB + i) = (unsigned long)nothing;
     L(NETLIB + 0x1C) = (unsigned long)exchange;
     L(NETLIB + 0x24) = (unsigned long)linked;
+    L(NETLIB + 0x5C) = (unsigned long)field;
+    L(NETLIB + 0x78) = (unsigned long)again;
     L(NETLIB + 0x40) = (unsigned long)seed;
 #ifdef HARNESS
     W(0x06000CCC) = 0x0100;
