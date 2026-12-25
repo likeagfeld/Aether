@@ -97,6 +97,8 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
   overwrites it on a retail disc too; here no simulated throw came to that write, so that is by analogy; the speed set to 0 (0x0600F6BA/BC) is carried over.
 - The copies and their routines lie in the heap of the developers' menu windows (0x0606A61C-0x0606C61B; its task ends at once while
   0x0606C62C is 0, as in every dump), all but its first 0xF0 bytes.
+- The start-up resets that heap (0x0600C260) by its two pointers only and fills nothing, unlike Megamix'. By reading, no fill, copy, DMA or
+  load with a known address goes there, in any mode; a new session boots the disc again.
 - Checked as Megamix: 48 fights of 400 steps equal at any lateness, the same result as the retail step from the same state in all of
   1,200. About 1,700 cycles a step, 0.4% of a field (that model). The retail steps did not part in 12 fights either.
 - Replays (0x060167BC, 0x06016E50) as in Megamix: the pose turns to where the other's head was a step ago. Before that both halves read and

@@ -125,6 +125,7 @@ out:  rts
       nop
 """
 EDITS += APART
+EDITS += ((0x0600CCA8, "2000", "04C0"),)          # the heap's clearing at start-up (0x0600CC88) stops short of the copies
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"
 SAVE_NAME_AT = 0x060345E0                          # the save module's name string

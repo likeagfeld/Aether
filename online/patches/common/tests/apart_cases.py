@@ -151,3 +151,25 @@ class Apart:
         self.assertLessEqual(used[-1][1], self.HEAP[1])
         for a, b in zip(used, used[1:]):
             self.assertLessEqual(a[1], b[0])
+
+
+class Kept:
+    """The game's: EDITS, START_UP ({address: the game's words} of its reset of the heap, called at the first of them, with all it
+    calls), HEAP_TOP (where that keeps the first free address), HEAP, WINDOWS."""
+
+    def test_the_start_up_leaves_every_edit_as_written(self):
+        c = sh2cpu.Cpu(LIB)
+        for at, words in self.START_UP.items():
+            c.put(at, bytes.fromhex(words))
+        for at, _, new in self.EDITS:
+            c.put(at, bytes.fromhex(new))
+        first = min(at for at, _, _ in self.EDITS if at >= self.HEAP[0])
+        c.set_word(self.HEAP[0], 0x12345678)
+        c.set_word(self.HEAP_TOP, 0)
+        c.s.r[15], c.s.pr, c.s.pc = STACK, sh2cpu.RETURN, next(iter(self.START_UP))
+        c.run()
+        self.assertEqual((c.s.pc, c.word(self.HEAP_TOP)), (sh2cpu.RETURN, self.HEAP[0]))       # it ran
+        self.assertGreaterEqual(first, self.HEAP[0] + self.WINDOWS)
+        for at, _, new in self.EDITS:
+            self.assertEqual(c.get(at, len(bytes.fromhex(new))).hex(), "".join(new.split()).lower(), "%08X" % at)
+        return c

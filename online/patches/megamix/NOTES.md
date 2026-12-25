@@ -107,7 +107,11 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
   disc too (the simulated throws, whichever SH-2 was up to 6,000 cycles late), so it is left in the copy. His speed set to 0
   (0x060105B2/B4) and the damage +0x65E (0x0600FD70) are carried over after both steps, player 1's first; none came up in a run.
 - The copies, their routines and the state check's lie in the heap of the developers' menu windows (0x0606C770-0x0606E76F; its task ends
-  at once while 0x0606E780 is 0, as in every dump), all but its first 0x4C0 bytes.
+  at once while 0x0606E780 is 0, as in every dump), all but its first 0x4C0 bytes. The start-up (mode 0, 0x06020404) resets that heap at
+  0x0600CC88 and filled all of it with zeros, our routines too: the first online step then called zeros and hung. Now it fills those
+  0x4C0 bytes (0x0600CCA8). Mode 0 runs once a boot, and a new session boots the disc again. By reading, no other fill, copy, DMA or load
+  with a known address goes there, but for the attract movie (0x06038060), which keeps all of high RAM in low RAM and puts it back;
+  a session never starts it.
 - Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's dumps, made-up pads, either processor held
   up at random by up to 6,000 cycles: 72 fights of 400 steps equal, throws among them; without this one of 12 parts. The same
   result as the retail step from the same state in all of 2,550 steps. About 2,300 cycles a step, 0.5% of a field (that model).

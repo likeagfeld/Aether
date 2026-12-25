@@ -227,6 +227,14 @@ class Apart(apart_cases.Apart, unittest.TestCase):
     HEAP, WINDOWS = (0x0606A61C, 0x0606C61C), 0xF0
 
 
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Kept(apart_cases.Kept, unittest.TestCase):
+    """The start-up resets the text windows' heap (0x0600C260) but writes nothing into it."""
+
+    EDITS, HEAP, WINDOWS, HEAP_TOP = EDITS, Apart.HEAP, Apart.WINDOWS, 0x0606A614
+    START_UP = {0x0600C260: "D003 D104 2102 E000 D103 2102 000B 0009 0606 A61C 0606 A614 0606 A618"}
+
+
 class StateCheck(unittest.TestCase):
     """The state check covers both fighters in a fight."""
 

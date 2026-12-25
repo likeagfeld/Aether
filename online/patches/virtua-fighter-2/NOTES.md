@@ -219,6 +219,8 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   head was a step ago (REPLAY). The other replay code (0x0602BA4E, its slave half 0x0602BAD0) is left as it was: picture only.
 - The copies, their routines and that word lie in the upper half of the heap of the text windows (0x06066B04-0x06068B03, a developers' menu,
   handed out from below at 0x06006894; its top 0x06066AFC was still at the start in the rig's dumps of fights).
+- The start-up resets that heap (0x06006878) by its two pointers only and fills nothing, unlike Megamix'. By reading, no fill, copy, DMA
+  or load with a known address goes there, in any mode; a new session boots the disc again.
 - Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's memory dumps, with made-up pads and
   either processor held up at random by up to 6,000 cycles: 100 fights of 400 steps equal, throws among them; without the edits
   9 of 12 part. No instruction of either step touched the other fighter himself. Against the retail step from the same state (0 to

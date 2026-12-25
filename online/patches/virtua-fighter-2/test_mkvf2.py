@@ -22,6 +22,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools"))
 sys.path.insert(0, str(HERE.parent / "common" / "tests"))
+import apart_cases  # noqa: E402
 import fightcode_cases as cases  # noqa: E402
 import mkvf2  # noqa: E402
 import mkdisc  # noqa: E402
@@ -754,6 +755,14 @@ class Apart(cases.Code, unittest.TestCase):
         c.set_word(mkvf2.IS_SET_UP, 1)
         self.call(c, wait, {0x060083E0: lambda c: order.append("before")})
         self.assertEqual((c.s.pc, order, c.word(mkvf2.IS_SET_UP)), (cases.sh2cpu.RETURN, [0, "before"], 0))
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Kept(apart_cases.Kept, unittest.TestCase):
+    """The start-up resets the text windows' heap (0x06006878) but writes nothing into it."""
+
+    EDITS, HEAP, WINDOWS, HEAP_TOP = mkvf2.EDITS, (0x06066B04, 0x06068B04), 0xC00, 0x06066AFC
+    START_UP = {0x06006878: "D003 D104 2102 E000 D103 2102 000B 0009 0606 6B04 0606 6AFC 0606 6B00"}
 
 
 class StateCheck(unittest.TestCase):
