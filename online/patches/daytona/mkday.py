@@ -28,9 +28,10 @@ GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "DAYTONA", "DAYINFO", "0", "DAYT_IP.BIN
 GAME_ID, TITLE = 0x00444159, "DAYTONA USA CE"
 IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xF08
 SAVE_NAME, RETAIL_SAVE = b"DAYTONA97ON", b"DAYTONA97_0"     # mkdisc.py --save DAYTONA97ON:002FC000:FC4
-LITS = (
-    (0x060065A2 + 0, 0x060072F4, "_hook_pads"),
-    (0x06006164 + 0, 0x0601A55C, "_hook_step"),
+LITS = (                          # (the load of the literal, its stock value, hook symbol)
+    (0x060065A2, 0x060072F4, "_hook_pads"),
+    (0x06006132, 0x0601A20A, "_hook_scene"),
+    (0x06006164, 0x0601A55C, "_hook_step"),
 )
 OVL_BASE = 0x06028000             # (program, its save's name, its literals for BUP_Init and the BIOS's table)
 SAVES = (("BKUP.BIN", 0xE908, 0x16D30, 0x16F50), ("NAME.BIN", 0x13D0C, 0x18928, 0x18B48),

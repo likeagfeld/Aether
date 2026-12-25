@@ -6,6 +6,7 @@
 #define GAME_ENTRY ((void (*)(void))0x06006100)
 #define READ_PADS  ((void (*)(void))0x060072F4)             /* the vblank-out's: every pad into PADS, with its edges */
 #define EDGES      ((void (*)(struct rec *, long, long))0x06007542)    /* a record's edges, its repeat counts, its rate */
+#define NEXT_SCENE ((void (*)(long))0x0601A20A)             /* by how the last program ended */
 #define NET_TASK   ((void (*)(void))0x0601A55C)             /* the main loop's word with the disc's network library */
 
 #define B(a) (*(volatile unsigned char *)(a))
@@ -101,25 +102,27 @@ void hook_pads(void)
 }
 
 /* The normal two player race becomes the one for two consoles on a cable, each with its own car on the whole screen,
-   from the step that loads it until the race program is left. The cable's own exchange never runs. */
+   from the step that loads it until the race program is left (hook_scene). The cable's own exchange never runs. */
 static void link_race(void)
 {
-    if (W(SCENE) != RACE) {
-        if (G.linked) {
-            G.linked = 0;
-            if (B(MODE) == CABLE)
-                B(MODE) = SPLIT;
-            B(LINK) = 0;
-        }
-        return;
-    }
-    if (B(MODE) == SPLIT && B(RACE_STEP) == 2)
+    if (W(SCENE) == RACE && B(MODE) == SPLIT && B(RACE_STEP) == 2)
         G.linked = 1;
     if (G.linked) {
         B(MODE) = CABLE;
         B(LINK) = G.seat + 1;
         B(VIEW) = G.seat;
     }
+}
+
+/* In place of the main loop's call that picks and starts the next program (0x0601A20A): it reads the mode as it starts. */
+T2 void hook_scene(long how)
+{
+    if (G.linked) {
+        G.linked = 0;
+        B(MODE) = SPLIT;
+        B(LINK) = 0;
+    }
+    NEXT_SCENE(how);
 }
 
 /* A seat's new player may hold another kind of pad than its car was set up for: set it up as the game did. */

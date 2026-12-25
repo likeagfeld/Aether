@@ -1,7 +1,7 @@
 # Daytona USA C.C.E.: two players online, each with a full screen
 
 Disc: Daytona USA C.C.E. NetLink Edition (USA) MK-81218 V1.000, Track 01 md5 ea3f30ab46d65ec95d7932370675a93d, 26 CD-DA
-tracks. The online disc is SBDAY, match id 5DFE721E; it replaces the one made from Daytona USA Circuit Edition (Japan),
+tracks. The online disc is SBDAY, match id 116389BA; it replaces the one made from Daytona USA Circuit Edition (Japan),
 which played over that disc's own online mode. None of Sega's network code runs: the disc's network library, browser and
 front end are in no directory of the online disc, and every call the game would make to the library answers "none".
 
@@ -43,7 +43,7 @@ frame 0x06012F52). The pads are read at every vblank-out (0x060072F4) into two r
 - 4 bytes a pad: the button word, then for a wheel or a 3D pad two type bits, 7 bits of wheel and 5 of each trigger.
 - The race: the race program (RACE.BIN) has a mode for two consoles on a link cable (0x002FC233 = 3), each drawing its
   own car over the whole screen (0x002FC21C). A split screen race (2) is switched to it at the step that loads it
-  (0x0605496D == 2) and back when the scene ends, so the menus, the result and the next race are the normal game's. The
+  (0x0605496D == 2) and back before the next program starts (hook_scene), so the menus, the result and the next race are the normal game's. The
   cable's exchange never runs (0x060143A3 stays 0): its records (0x06014440, 20 bytes a player) are filled from the step,
   its state (0x060143B0) says only which end of the cable we are.
 - Whose car: the helper says which seat the console plays (lsnet LS_PLACE), also after a live swap; the race program
