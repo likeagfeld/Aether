@@ -124,6 +124,8 @@ all of that is compared once the stage runs.
 
 - The free memory: no program names an address in 0x060F5BB0-0x060FFFFF, and a pattern there stayed whole in 1-1; the
   other stages have not been run with one.
-- Movies: only the way in is covered by the rig's script. The ending (R96, R97) and the demos (state 7) are not looked at.
+- Run on the emulator, not on a Saturn: some 3,000 runs of each stage, begun by the game's own stage choice with full
+  health; no stage was played to its end by design, nor the game's real ending. With nobody pressing, the title, the story
+  and the movies between them stay equal (16,000 runs).
 - The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
   reading.
