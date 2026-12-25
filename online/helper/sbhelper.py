@@ -506,6 +506,7 @@ EDGE_FAR = 600              # ... a pad this many frames past our horizon is not
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
 EDGE_V2_STEP_S = 1.0
+EDGE_MARGIN_S = EDGE_FIELD_S    # Per player: a seat's budget is its path and this much more
 EDGE_START_S = 0.19         # Per player: a seat's path until its line is known (12 runs at 60: a modem's), or its last one's
 EDGE_FAST_RUNS = 12         # ... a faster screen shows in this many runs in a row
 EDGE_PAUSE_S = 0.25         # ... no run for this long: the next screen may be a faster one
@@ -6259,7 +6260,7 @@ class EdgeOwn:
         if self.more and now - max([self.more_t] + [t for t, x in self.waits if x >= EDGE_PICTURE_S]) >= self.more_s:
             self.more, self.more_t = self.more - 1, now
         if not known:
-            path = max(path or 0.0, self.last or EDGE_START_S)
+            path = max(path or 0.0, self.last or EDGE_START_S + EDGE_MARGIN_S)
         fast = self.fast(now, rate, cap)
         if self.rate != fast:           # another screen: what was found on the last one, and the waits before we saw it
             self.back = self.low_t = None
@@ -7753,6 +7754,8 @@ class Lockstep:
             self.edge_budget_t = now
             thin = self.edge_own is not None and not ed.full    # EdgeOwn has a time for a line not known yet
             e.budget = ed.budget(now, None if thin else e.delay_at(e.horizon, e.seat), run_s) if e.seat < e.nsrc else None
+            if self.edge_v2 and e.budget is not None:
+                e.budget += EDGE_MARGIN_S       # here alone: the host's schedule and EdgeOwn both go by it
             if self.edge_own is not None and ed.full and e.budget is not None and not idle:
                 self.L.edge_own = now, e.budget     # what our next game starts at
         if self.edge_own is not None and now - self.edge_own_t >= 0.05:

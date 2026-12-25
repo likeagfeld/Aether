@@ -603,7 +603,7 @@ class Convert(unittest.TestCase):
         high = [f for f in range(901, 1800) if s.delay_of(0, f)[0] > was + 1]
         if high:
             self.assertLess(t[high[-1]] - t[high[0]], 4.0)
-            self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 13)
+            self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 14)
         self.assertLessEqual(s.delays[-1][1][0], was + 1)
 
     def test_a_raise_at_the_first_fast_second_saves_waits(self):

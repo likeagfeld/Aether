@@ -61,8 +61,8 @@ class Own(unittest.TestCase):
 
     def test_a_start_takes_a_modems_path_or_its_last_ones_until_the_line_is_known(self):
         self.o.ran(self.t)
-        self.assertEqual(self.ask(path=None, known=False), 12)
-        self.assertEqual(self.ask(path=0.05, known=False), 12)
+        self.assertEqual(self.ask(path=None, known=False), 13)          # with a budget's margin, as the others have it
+        self.assertEqual(self.ask(path=0.05, known=False), 13)
         self.assertEqual(self.ask(path=0.25, known=False), 16)
         self.assertEqual(self.ask(path=0.05), 4)
         self.o = sb.EdgeOwn(0.10)
@@ -211,6 +211,22 @@ class Games(unittest.TestCase):
             self.assertLess(n, len(c.waits))
             got = int(ls.summary().split("waits of 12 ms or more ")[1].split(" ")[0])
             self.assertTrue(n / 2 <= got <= (n + len(c.waits)) / 2, (got, n, len(c.waits)))     # as the line brings them
+
+    def test_a_budget_is_the_path_and_one_field_more(self):
+        """At 60 runs a second one run more; at 30 half a run, so one more or none."""
+        s = self.play([("run", 1500, 60.0)])
+        e = s.ls[0].edge
+        for ls in s.ls:
+            path = ls.edge_delay.budget(s.t, None, F)
+            self.assertAlmostEqual(ls.edge.budget, path + F, delta=0.004)
+            self.assertAlmostEqual(ls.L.edge_own[1], path + F, delta=0.004)
+            own = sb.EdgeDelay.fields(path, F) + 1
+            self.assertLessEqual(abs(max(ls.edge.floor, e.last_delay(ls.edge.seat)) - own), 1)
+            self.assertGreaterEqual(ls.edge.floor, own - ls.edge_own.more - 1)
+        at30 = [sb.EdgeDelay.fields(p / 1000.0 + F, 1 / 30.0) - sb.EdgeDelay.fields(p / 1000.0, 1 / 30.0)
+                for p in range(100, 300)]
+        self.assertEqual(set(at30), {0, 1})
+        self.assertTrue(90 < sum(at30) < 110)
 
     def test_beside_an_older_helper(self):
         for off in ((0,), (1,)):
