@@ -26,7 +26,8 @@
 #define CABLE      3
 #define VIEW       0x002FC21C       /* whose car the cable race shows */
 #define NETLIB     0x06002F00       /* the network library's calls: a table of pointers to pointers */
-#define CARS       0x06051FF0       /* 116 bytes a car */
+#define CARS       0x06052290       /* the two players' cars, */
+#define CAR        0x1D8            /* 472 bytes each */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
 
 #define PLAYERS 2
@@ -64,8 +65,9 @@ static unsigned long ls_hash(void)
     int i;
 
     if (W(SCENE) == RACE && G.linked)
-        for (i = 0; i < 0x40; i += 4)
-            v = (v << 1 | v >> 31) + (L(CARS + i) ^ L(CARS + 116 + i) << 1);
+        for (i = 0; i < 0x80; i += 4)
+            if (i != 0x30)              /* its last byte is marked now and then for the car shown */
+                v = (v << 1 | v >> 31) + (L(CARS + i) ^ L(CARS + CAR + i) << 1);
     return ls_fold(v);
 }
 
