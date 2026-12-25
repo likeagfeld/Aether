@@ -1,0 +1,240 @@
+/* Sega Rally Championship Plus, NetLink Edition (USA) V1.001: 2 players online (NOTES.md). The lockstep transport is
+ * patches/common/lsnet.h. */
+
+#define GAME_ENTRY ((void (*)(void))0x06009000)
+#define READ_PADS  ((void (*)(long, long))0x06042210)       /* the pad library: record pointer and counts */
+
+#define B(a) (*(volatile unsigned char *)(a))
+#define W(a) (*(volatile unsigned short *)(a))
+#define L(a) (*(volatile unsigned long *)(a))
+#define PADS       0x060AA990       /* two pads of 20 bytes: held, pressed, pressed so far, id, analog; then the counts */
+#define PAD_REC    0x060AA988       /* where the library puts its record's address (8 bytes a pad: id, data, analog) */
+#define PAD_CNT    0x060AA98C
+#define NET        0x060AAB1C       /* 0x01 not a network game, 0x02 this console is player 2, 0x10 cars take no pad themselves */
+#define MODE       0x060AA860       /* 10 split screen, 12 each console its own car */
+#define SPLIT      10
+#define ONLINE     12
+#define VB_IN      0x060AA800       /* the interrupts' states, 0 when done; 0x060AA806 bit 0 the race frame's end */
+#define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
+
+#define PLAYERS 2
+#define LS_SEATS   PLAYERS
+#define LS_PADW    4
+#ifdef HARNESS
+#define LS_MB      0x26003E00
+#define LS_PADLOG
+const unsigned long MB_HARNESS = 0x06003E00;
+#endif
+#define LS_NO_STUCK
+#include "lsnet.h"
+
+#define LS_SAVE_AT  0x06002F00          /* the session save's header for now: only `own` is used */
+#define SAVE_STAGE  0x002FC000
+#define WHO         (1UL << 18)         /* a pad that says who sends it, not buttons: bit 0 the room's host */
+
+struct rec {                        /* the pad library's: id 0x0002 digital, 0x1006 a 3D pad; data active low; X Y R L */
+    unsigned short id, data;
+    unsigned char x, y, r, l;
+};
+
+static struct {
+    unsigned long seed;
+    unsigned long any;                  /* our pad's buttons at every field since the last step */
+    struct rec raw[PLAYERS], own;
+    unsigned char host, known, seat;    /* this console is the room's host; its seat, once a bundle has shown it */
+} G;
+
+static unsigned long ls_hash(void)
+{
+    return ls_fold(L(0x060B0114) ^ L(0x060B0714) ^ L(0x060AA168) ^ L(PADS));
+}
+
+/* Our pad as it goes up: R L D U St A C B | R X Y Z L, then (a 3D pad) 1, the wheel's 7 bits, R's 5, L's 5. */
+static ls_pad pack(const struct rec *p)
+{
+    unsigned long v = 0;
+
+    if (p->id != 0x0002 && p->id != 0x1006)
+        return 0;
+    v = (unsigned long)(unsigned short)(~p->data & 0xFFF8) << 16;
+    if (p->id == 0x1006)
+        v |= 1UL << 17 | (unsigned long)(p->x >> 1) << 10 | (p->r >> 3) << 5 | p->l >> 3;
+    return v;
+}
+
+static void unpack(struct rec *p, unsigned long v)
+{
+    if (v == LS_PAD_SYNC || v == LS_PAD_ABSENT || v & WHO)
+        v = 0;
+    p->id = v & 1UL << 17 ? 0x1006 : 0x0002;
+    p->data = (unsigned short)~(v >> 16 & 0xFFF8);
+    p->x = p->y = 0x80;
+    p->r = p->l = 0;
+    if (v & 1UL << 17) {
+        p->x = (unsigned char)((v >> 10 & 0x7F) << 1);
+        p->r = (unsigned char)((v >> 5 & 0x1F) * 0x21 >> 2);
+        p->l = (unsigned char)((v & 0x1F) * 0x21 >> 2);
+    }
+}
+
+/* The game's own record routine (0x0600AFB8: r8 the library's record, r1 the game's pad). */
+void game_pad(const struct rec *r, long pad);
+__asm__(".text\n.global _game_pad\n"
+        "_game_pad: mov.l r8,@-r15\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  mov r4,r8\n  jsr @r0\n  mov r5,r1\n"
+        "  lds.l @r15+,pr\n  rts\n  mov.l @r15+,r8\n  .align 2\n1: .long 0x0600AFB8\n");
+
+/* In place of the game's pad read at every vblank-out: in a session only our own pad is taken, for the step. */
+void hook_pads(void)
+{
+    const struct rec *r;
+
+    if (!S.seats) {
+        ((void (*)(void))0x0600AF08)();
+        return;
+    }
+    READ_PADS(PAD_REC, PAD_CNT);
+    r = (const struct rec *)L(PAD_REC);
+    if (!(L(L(PAD_CNT)) >> 16 & 0xFF) || (r->id != 0x0002 && r->id != 0x1006)) {     /* also the first reads, all 0 */
+        G.own.id = 0x000F;
+        G.own.data = 0xFFFF;
+    } else {
+        G.own.id = r->id;
+        G.own.data = r->data;
+        G.own.x = r->x;
+        G.own.y = r->y;
+        G.own.r = r->r;
+        G.own.l = r->l;
+        G.any |= (unsigned short)~r->data;
+    }
+    ls_leave_watch(G.own.id != 0x000F && (~G.own.data & 0x0F00) == 0x0F00);
+}
+
+static void step(void)
+{
+    int i;
+
+    if (!S.seats)
+        return;
+    if (!S.armed) {
+        ls_arm();
+    }
+    if (!G.known) {
+        S.local = WHO | G.host;
+    } else {
+        S.local = pack(&G.own);
+        if (S.local || G.any)
+            S.local |= ((G.any & ~(S.up_pad >> 16)) & 0x0700) << 16;
+    }
+    G.any = 0;
+    ls_next();
+    if (!S.seats)
+        return;
+    for (i = 0; i < PLAYERS; i++)
+        if (ls_pad_of(i) == (WHO | G.host)) {
+            G.known = 1;
+            G.seat = (unsigned char)i;
+        }
+    for (i = 0; i < PLAYERS; i++) {
+        unpack(&G.raw[i], ls_pad_of(i));
+        game_pad(&G.raw[i], PADS + 20 * i);
+    }
+    L(PADS + 40) = 0x00010001;
+    LS_SNAP();
+    S.run++;
+}
+
+/* The game's three frame waits (mkra.py WAITS), a step before each. how: the state the vblank is asked for, or -1 for the
+   race frame's end. */
+void wait_frame(long state, volatile unsigned char *at, long kind)
+{
+    step();
+    if (kind == 2) {
+        B(0x060AA806) |= 1;
+        while (B(0x060AA806) & 1)
+            ls_rx();
+        return;
+    }
+    if (kind == 1)
+        while (*at)
+            ls_rx();
+    *at = (unsigned char)state;
+    if (!kind)
+        __asm__ volatile("ldc %0,sr" : : "r"(0));
+    while (*at)
+        ls_rx();
+}
+
+/* Every register is the caller's (the game is assembler): all are kept but r0 and r8, which the waits set. */
+#define WAIT_ENTRY(name, kind, at) \
+    __asm__(".text\n.global _" name "\n_" name ":\n" at \
+            "  mov.l r1,@-r15\n  mov.l r2,@-r15\n  mov.l r3,@-r15\n  mov.l r4,@-r15\n  mov.l r5,@-r15\n  mov.l r6,@-r15\n" \
+            "  mov.l r7,@-r15\n  sts.l pr,@-r15\n  sts.l mach,@-r15\n  sts.l macl,@-r15\n  stc.l gbr,@-r15\n" \
+            "  mov r8,r5\n  mov.l 1f,r0\n  jsr @r0\n  mov #" kind ",r6\n" \
+            "  ldc.l @r15+,gbr\n  lds.l @r15+,macl\n  lds.l @r15+,mach\n  lds.l @r15+,pr\n" \
+            "  mov.l @r15+,r7\n  mov.l @r15+,r6\n  mov.l @r15+,r5\n  mov.l @r15+,r4\n  mov.l @r15+,r3\n  mov.l @r15+,r2\n" \
+            "  mov.l @r15+,r1\n  rts\n  mov #0,r0\n  .align 2\n1: .long _wait_frame\n2: .long 0x060AA800\n3: .long 0x060AA806\n")
+WAIT_ENTRY("hook_wait", "0", "");
+WAIT_ENTRY("hook_wait2", "1", "  mov.l 2f,r8\n");
+WAIT_ENTRY("hook_frame", "2", "  mov.l 3f,r8\n");
+
+/* At the scene that loads a race (0x0601B14C): a session's two player race becomes the race type where each console
+   shows its own car, with the game's own exchange routines off (NET bit 0). */
+void to_online(void)
+{
+    if (S.seats && W(MODE) == SPLIT) {
+        W(MODE) = ONLINE;
+        B(NET) = (unsigned char)(0x11 | G.seat << 1);
+    }
+}
+__asm__(".text\n.global _hook_race\n"
+        "_hook_race: sts.l pr,@-r15\n  mov.l 1f,r0\n  jsr @r0\n  nop\n"
+        "  mov #-16,r0\n  ldc r0,sr\n  mov.l 2f,r0\n  jsr @r0\n  nop\n  mov.l 3f,r0\n  jmp @r0\n  nop\n"
+        "  .align 2\n1: .long _to_online\n2: .long 0x0600A9BC\n3: .long 0x0601B158\n");
+
+/* In place of the race loops' exchange: both cars' pad words from the step's pads, by the game's own routine
+   (0x0600E320: gbr the car, r13 held, r12 the pad before, r11 the button layout, r10 analog). */
+long car_word(long car, long pad, long last, long layout);
+__asm__(".text\n.global _car_word\n"
+        "_car_word:\n  mov.l r10,@-r15\n  mov.l r11,@-r15\n  mov.l r12,@-r15\n  mov.l r13,@-r15\n  mov.l r14,@-r15\n"
+        "  sts.l pr,@-r15\n  stc.l gbr,@-r15\n  mov r4,r14\n  ldc r4,gbr\n  mov.w @r5,r13\n  mov.l @(8,r5),r10\n"
+        "  mov.w @r6,r12\n  mov.l 1f,r0\n  jsr @r0\n  mov.b @r7,r11\n"
+        "  ldc.l @r15+,gbr\n  lds.l @r15+,pr\n  mov.l @r15+,r14\n  mov.l @r15+,r13\n  mov.l @r15+,r12\n  mov.l @r15+,r11\n"
+        "  rts\n  mov.l @r15+,r10\n  .align 2\n1: .long 0x0600E320\n");
+void hook_exchange(void)
+{
+    if (!S.seats || W(MODE) != ONLINE)
+        return;
+    L(0x060B0114) = car_word(0x060B0000, PADS, 0x060AA00A, 0x060AA80F);
+    L(0x060B0714) = car_word(0x060B0600, PADS + 20, 0x060AA00C, 0x060AA814);
+}
+
+extern unsigned long bss_start[], bss_end[];
+
+static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
+{
+    for (; p < end; p++)
+        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
+            *p = 0;
+}
+
+/* In place of the IP's jump to the race program. */
+void hook_boot(void)
+{
+    unsigned long sp;
+
+    __asm__ volatile("mov r15,%0" : "=r"(sp));
+    zero(bss_start, bss_end, sp);
+    W(0x25890008) = (unsigned short)~0x0020;    /* HIRQ: our loader leaves "disc changed" up; the game would exit */
+    if (ls_take_seed(MAILBOX[1])) {
+        G.seed = MAILBOX[0];
+        G.host = L(SAVE_STAGE) == 0x53415631 && W(SAVE_STAGE + 6);
+        zero((unsigned long *)0x0604A200, (unsigned long *)0x06100000, sp);
+        zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
+    }
+    MAILBOX[0] = MAILBOX[1] = 0;
+#ifdef HARNESS
+    W(0x06000CCC) = 0x0100;
+    W(0x06000CCE) = *(volatile unsigned short *)0x06003DFC;     /* mkra.py --plain: RALLY/, which our launcher names */
+#endif
+    GAME_ENTRY();
+}

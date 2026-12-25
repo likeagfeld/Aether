@@ -58,7 +58,7 @@ class Console(L.Harness):
         self.press = [tuple(int(x, 0) for x in p.split(",")) for p in a.press or []]     # SEAT,RUN,RUNS,PAD
         self.keep = collections.deque(maxlen=48)    # (run, work RAM) of the last held steps
         self.logic_of, self.split = {}, None
-        self.silences, self.next_at = [], 32      # lsnet's S.rx_next (2-byte pads, up to 8 seats)
+        self.silences, self.next_at = [], L.RX_NEXT[self.width]
         self.adds = [(int(p[0]), int(p[1], 16), int(p[2], 0)) for p in (p.split(":") for p in a.add or [])
                      if len(p) < 4 or int(p[3]) == seat]
         self.fifo, self.line, self.dropped, self.drop_runs = a.fifo, collections.deque(), 0, []
@@ -127,7 +127,9 @@ class Console(L.Harness):
                 data += self.up_q.popleft()[1]
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
-            if pad != sync:
+            if self.game == "ral" and pad & 1 << 18 and pad != sync:
+                pass                                # Rally's hook saying which console it is
+            elif pad != sync:
                 pad = self.pad_at(frame - self.feed.delay)
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
