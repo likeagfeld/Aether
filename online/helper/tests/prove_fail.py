@@ -31,6 +31,50 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
+    (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
+    (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
+    (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
+    (PY, "live status: a report for every change", "LIVE_MIN_S = 5.0 ", "LIVE_MIN_S = 0.0 "),
+    (PY, "live status: a look every pass", "        if now < self.look_t:\n            return\n", ""),
+    (PY, "live status: reported outside the lobby", "    if not L.in_lobby:\n        return None\n    d, name = {\"v\": 1", "    if False:\n        return None\n    d, name = {\"v\": 1"),
+    (PY, "live status: any name is sent", "    if NAME_RE.fullmatch(name) and name == name.strip():\n        d[\"name\"]", "    if True:\n        d[\"name\"]"),
+    (PY, "live status: the name is left out", "        d[\"name\"] = name\n", "        pass\n"),
+    (PY, "live status: main does not ask the switch", "    if LIVE_STATUS and not (a.matchmaker or a.lab):", "    if not (a.matchmaker or a.lab):"),
+    (PY, "live status: a padded name is sent", " and name == name.strip():", ":"),
+    (PY, "live status: the host's own title is passed on", "d[\"title\"] = g[0] if g else LIVE_UNLISTED", "d[\"title\"] = g[0] if g else r.title"),
+    (PY, "live status: their title for a game of ours", "d[\"title\"] = g[0] if g else LIVE_UNLISTED", "d[\"title\"] = r.title if g else LIVE_UNLISTED"),
+    (PY, "live status: a title with no game", "        if r.game or r.title:\n            d[\"title\"]", "        if True:\n            d[\"title\"]"),
+    (PY, "live status: a watcher is playing", "\"playing\" if at is not None and at < seats else \"watching\"", "\"playing\""),
+    (PY, "live status: the one next up is playing", "\"playing\" if at is not None and at < seats else", "\"playing\" if at is not None else"),
+    (PY, "live status: a room still loading is playing", "state=\"room\" if r.phase != PH_PLAYING else", "state=\"room\" if r.phase == PH_IDLE else"),
+    (PY, "live status: seats past what the page takes", "        seats = min(max(game_seats(r.title, r.game)[0] if r.game else len(r.seats), 1), 16)", "        seats = game_seats(r.title, r.game)[0] if r.game else len(r.seats)"),
+    (PY, "live status: every room has twelve seats", "game_seats(r.title, r.game)[0] if r.game else len(r.seats)", "len(r.seats)"),
+    (PY, "live status: the wait line counts as seated", "taken=sum(1 for x in r.seats[:seats] if x)", "taken=min(r.taken(), seats)"),
+    (PY, "live status: a private room is not marked", "private=bool(r.private))", "private=False)"),
+    (PY, "live status: everyone is the host", "host=r.host == L.hid,", "host=True,"),
+    (PY, "live status: the key is the same every start", "self.key = os.urandom(16).hex()", "self.key = \"0\" * 32         "),
+    (PY, "live status: reports pile up", "collections.deque(maxlen=1)", "collections.deque()         "),
+    (PY, "live status: no gone on leaving", "        self._offer(d or {\"v\": 1, \"state\": \"gone\"})", "        self._offer(d) if d else None"),
+    (PY, "live status: gone again every minute", "(d is None or now - self.sent_t < LIVE_KEEP_S)", "(now - self.sent_t < LIVE_KEEP_S)"),
+    (PY, "live status: a line for every failure", "        if self.ok is False and not self.failing:", "        if self.ok is False:"),
+    (PY, "live status: no line when it is back", "        elif self.ok and self.failing:", "        elif False:"),
+    (PY, "live status: a stop says nothing", "        if self.sent is not None:\n            self.sent = None\n            self._offer({\"v\": 1, \"state\": \"gone\"})", "        if False:\n            pass"),
+    (PY, "live status: a stop says gone with nothing told", "        if self.sent is not None:\n            self.sent = None\n", "        if True:\n            self.sent = None\n"),
+    (PY, "live status: a stop waits a minute", "self.thread.join(LIVE_STOP_S)", "self.thread.join(120 * LIVE_STOP_S)"),
+    (PY, "live status: any 204-like answer is taken", "head[8:] in (b\" 204 \", b\" 204\\r\")", "head[8:12] == b\" 204\""),
+    (PY, "live status: every answer is taken", "self.ok = head[:5] == b\"HTTP/\" and", "self.ok = True or"),
+    (PY, "live status: a failed call is not seen", "                self.ok = False\n            finally:", "                pass\n            finally:"),
+    (PY, "live status: a thread that did not start is asked for again", "                self.thread, self.ok = False, False", "                self.ok = False"),
+    (PY, "live status: a failed thread start reaches the loop", "            except RuntimeError:                    # no thread to be had", "            except KeyError:                    # no thread to be had"),
+    (PY, "live status: the certificate store is read again after it failed", "            u = None\n", "            u, ctx = urllib.parse.urlsplit(self.url), None\n"),
+    (PY, "live status: the certificate store is read at each report", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ctx)", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ssl.create_default_context())"),
+    (PY, "live status: the helper starts without reading the store", "        srv.live.warm()\n", "        pass\n"),
+    (PY, "live status: the certificate is not checked", "ssl.create_default_context()", "ssl._create_unverified_context()"),
+    (PY, "live status: a rig reports", " and not (a.matchmaker or a.lab):   # a rig", ":   # a rig"),
+    (PY, "live status: the loop never ticks it", "            self._tick(\"live status\", self.live.tick, self.links)", "            pass"),
+    (PY, "live status: its tick can end the helper", "            self._tick(\"live status\", self.live.tick, self.links)", "            self.live.tick(self.links)"),
+    (PY, "live status: a stop does not close it", "        if self.live:\n            self.live.close()\n", ""),
+    (PY, "live status: a stop does not wait for the gone", "            self.live.close(wait=True)", "            pass"),
     (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
     (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
     (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
@@ -2337,6 +2381,8 @@ def main():
             elif what.startswith("watch host:"):
                 mods = ["test_watch_host.Guard", "test_watch_host.NobodyPlays", "test_watch_host.PlayGoesOn",
                         "test_watch_host.Flood", "test_watch_host.Reads"]
+            elif what.startswith("live status:"):
+                mods = ["test_live_status." + c for c in ("Report", "Reporter", "Wiring", "NoChoice", "Off")]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
             elif what.startswith("lt:"):
