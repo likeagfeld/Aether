@@ -16,6 +16,7 @@ REMADE = {      # title: (the id until now, the new one)
     "VIRTUA FIGHTER 2": (0xD919D43A, 0x991AD689),
     "GUARDIAN HEROES": (0xC3E6AFEA, 0x3FCA5FFB),
     "DODONPACHI": (0x59DAEF15, 0xFB760DF2),
+    "SATURN BOMBERMAN": (0x3BA70E21, 0x36E71D08),
 }
 
 
