@@ -94,11 +94,13 @@ back right before the guard, if the copy still sums to its seal. In a wait it wo
 
 ## What the comparison leaves out (rig/lsharness.py AST_NOISE)
 
-By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the peripheral library, GFS and
+By reading, to be confirmed in a run: field and timer counts (0x060CF578, 0x060CF5E4), the colours on their way to the screen
+(0x060CFC32-0x060D0C31: the program and the fade write there side by side), the peripheral library, GFS and
 stream work and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8,
 0x060D2E28, 0x060DBD70-0x060DC6B8, a ring of 320 sectors from 0x00240000), the transfer queue (0x060DE9DC), the
 CD library's copies of the drive's flags and last status (0x060DFB50-0x060DFB5F, read by 0x060BF570-0x060C0764 only), the frame wait (0x060F59AC, 0x060F5AEC), the
-records of the four tasks that follow the drive, and each program's own count of the bird's time (0x060530BC in
+records of the four tasks that follow the drive, ended tasks' records (a new task clears its
+own), the sound slot some tasks keep to stop their sound (AST_SLOTS, 1-1 and 1-2 only), and each program's own count of the bird's time (0x060530BC in
 1-1, a debug picture's). While a load waits for its question, also the RAM it goes to; all of that is compared once the stage runs.
 
 ## Open
