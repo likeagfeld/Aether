@@ -10,10 +10,20 @@
 
 ## Runs, newest first
 
+### 2026-12-25: Is Saturn Bomberman's fix ready: credits, and the stages of worlds 2 to 5?
+
+- **Ran on:** Emulator, `claude/bomberman-drive-waits` e319f747, two players, drive of console 1 400-600 ms slower. A stage counts as cleared after 200 to 300 steps of play, by changing memory on both consoles alike
+- **Result:**
+  - Credits, 16,600 steps: both consoles reach the title together. The random numbers differ at two of the compared steps during the credits and are equal again at the next; equal from there on, 1,600 steps into the title and menus
+  - Stages: no difference in 9 runs of 12,000 to 16,000 steps, checked by the random numbers, clocks, lives and the game's own check. Played: 2-1 to 2-3, 2-5, 2-6; 3-1 to 3-7; 4-1 to 4-10; 5-1 to 5-8. The players die often and few stages are played long
+  - After stage 4-3 is cleared this way the game crashes, always at the same step, with equal drives and with the release too. **The retail disc without our patch does the same**, so it is not ours. Whether it also happens after clearing 4-3 by play is not known
+- **Verdict:** works (emulator). New match id 36E71D08 (commit 5d2ff7c0); the disc passes rebuild.py's checks
+- **Raw data:** `~/sblab/bomb-drive-2026-12-24`: fend, w2, w3, w4, w5, y1-y3, z25, z41, z43, z54, k33-k46, he, ho, hod, hj; the retail check is retail.py with r-r42.log, r-r43.log, r-r33.log; disc: `~/sblab/disc-bomberman/table.md`
+
 ### 2026-12-25: Does the completed fix hold at Saturn Bomberman's last bosses?
 
 - **Ran on:** Emulator, `claude/bomberman-drive-waits` e319f747 (after every movie each console clears what the movie player left: 0x002F0000-0x002F318F and 0x060C341C-0x060E8C9B), 6,000 steps a run
-- **Result:** Equal to the end in 5 of 5: last boss with the drive 400-600 ms slower on either side, 30-50 ms slower, and with equal drives; the boss of stage 9 with 400-600 ms. The credits were not run again with this version
+- **Result:** Equal to the end in 5 of 5: last boss with the drive 400-600 ms slower on either side, 30-50 ms slower, and with equal drives; the boss of stage 9 with 400-600 ms. The credits followed, see above
 - **Verdict:** works (emulator)
 - **Raw data:** `~/sblab/bomb-drive-2026-12-24`: v0, v1, ve, v8, vs
 
@@ -21,7 +31,7 @@
 
 - **Ran on:** Emulator, one drive 400-600 ms slower
 - **Result:** Not seen. Release hook, two players, straight from the story movie into the bosses of worlds 1, 2, 3 and 4 (stages 1-7, 2-9, 3-9, 4-10): equal for 6,000 steps each. One long story run from stage 1-1, with the release and with the completed fix: equal, but it is worth less than its 45,000 steps: it got through world 1 to its boss, where the script froze the fight after about 26,000 steps, and player 2 dropped out early
-- **Verdict:** no effect seen; the stages of worlds 2 to 5 other than bosses were not played
+- **Verdict:** no effect seen; for the other stages of worlds 2 to 5 see above
 - **Raw data:** `~/sblab/bomb-drive-2026-12-24`: x06, x18, x28, x39, long, longo
 
 ### 2026-12-24: Does the first fix hold at Saturn Bomberman's last two bosses and in the credits?
