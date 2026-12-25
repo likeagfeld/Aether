@@ -647,7 +647,7 @@ class Home:
                              for k, v in sorted(self.who.items(), key=lambda x: x[1]["field"])])
 
 
-AST_PLAYS = ("all", "stand", "walk", "bird", "ride", "pause", "over", "idle")
+AST_PLAYS = ("all", "stand", "walk", "bird", "ride", "pause", "over", "idle", "end")
 AST = dict(h=None, t0=None, b0=None, still=0, cam=None, play="all", skip=((1, 150), (0, 230)))
 AST_IDLES = (300, 1799, 1800, 300, 1801, 300, 60, 2400, 200, 1802, 120, 1800)   # runs the bird's player rests between two
 #                                                                     turns: at 1800 the computer has it again
@@ -683,11 +683,41 @@ def ast_bird(t):
     return 0
 
 
+def ast_foes(h):
+    """1-1: x, y and function of every task that can be hit and is flagged so (+12 bit 12), but Astal and the bird."""
+    own = h.u32(0x06052AA0), h.u32(0x06052AA4)
+    out, at = [], h.u32(0x060C74F8)
+    for _ in range(255):
+        if not 0x060C74F4 < at < 0x060CF4F4:
+            break
+        if at not in own and h.u32(at + 12) >> 28 & 1 and h.u32(at + 88):
+            out.append((h.u32(at + 36) >> 16, h.u32(at + 40) >> 16, h.u32(at)))
+        at = h.u32(at + 4)
+    return out
+
+
+def ast_end(h, t):
+    """1-1's room with the cage (its camera stands at 0x0A41): Astal goes for the nearest of them, jumps to a high one and hits."""
+    a = h.u32(0x06052AA0)
+    x, y = h.u32(a + 36) >> 16, h.u32(a + 40) >> 16
+    foes = sorted(ast_foes(h), key=lambda f: abs(f[0] - x) + abs(f[1] - y))
+    if not foes:
+        return 0x8000
+    fx, fy = foes[0][:2]
+    if abs(fx - x) > 40:
+        v = 0x8000 if fx > x else 0x4000
+    else:
+        v = (0x8000 if fx > x else 0x4000) if t % 24 < 3 else 0
+    if fy < y - 40 and t % 60 < 25:
+        v |= 0x0200
+    return v | (0x0100 if t % 12 < 3 and abs(fx - x) < 90 else 0)
+
+
 def ast_play(t, b, seat):
-    """A stage by its run (t) and the runs with the bird (b, None in 1-1, whose end frees it). 300 runs still, then Astal
+    """A stage by its run (t) and the runs with the bird (b, None in 1-1, where he has to free it). 300 runs still, then Astal
     walks right, jumps (C), hits (B) and sends the computer's bird. AST["play"]: "stand", "walk" (nobody takes the bird),
     "all" (seat 2 takes it at 300), "bird" (so too, and Astal only steps to and fro from then on), "ride" (4-3's rests),
-    "pause" (START and START again every 400), "over" (START too where a lost game asks) or "idle" (nobody, ever)."""
+    "pause" (START and START again every 400), "end" (1-1 played through, ast_end), "over" (START too where a lost game asks) or "idle" (nobody, ever)."""
     mode = AST["play"]
     if mode == "stand" or t < 300:
         return 0
@@ -718,6 +748,8 @@ def ast_bits(run, seat):
             AST["t0"] = run
         if AST["b0"] is None and h.u32(0x060DBB8A) != 0x00010001:
             AST["b0"] = run
+        if AST["play"] == "end" and h.u32(0x060DBB8A) == 0x00010001 and h.u32(0x060CF5B0) >> 16 == 0x0A41:
+            return 0 if seat else ast_end(h, run)
         cam = h.s.peek(0x060CF5B0, 2)
         AST.update(cam=cam, still=AST["still"] + 1 if cam == AST["cam"] else 0)
         return ast_play(run - AST["t0"], None if AST["b0"] is None else run - AST["b0"], seat)

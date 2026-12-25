@@ -88,7 +88,8 @@ once.
 
 - 0x06052A94 says who flies: 0-4 the computer, 5 the player. Any button of pad 2 (0x060CF594, 596, as the game maps them)
   sends the computer's bird back to Astal; when it holds nothing, the player has it (0x06039970).
-- In 1-1 it sits in a cage at the stage's end; from 1-2 on it is there from the start. 1-2's words: 0x4D0 further on.
+- In 1-1 it sits in a cage two thirds of the way in, and flies along once Astal has broken that; from 1-2 on it is there
+  from the start. 1-2's words: 0x4D0 further on.
 - 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
   again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
 - 0x0600A6C8 counts to 180 instead, in one of Astal's own states (0x0600434A by the task's +104): past it player 1's pad
@@ -126,7 +127,9 @@ all of that is compared once the stage runs.
 - The free memory: no program names an address in 0x060F5BB0-0x060FFFFF, and a pattern there stayed whole in 1-1; the
   other stages have not been run with one.
 - Run on the emulator, not on a Saturn: some 3,000 runs of each stage, begun by the game's own stage choice with full
-  health; no stage was played to its end by design, nor the game's real ending. With nobody pressing, the title, the story
+  health; 1-1 was also played
+  to its own end: the cage, the bird along, the end, the load and 3,200 runs of 1-2 without a break, one drive 400 ms
+  late, equal throughout (14,000 runs). The game's real ending was not reached. With nobody pressing, the title, the story
   and the movies between them stay equal (16,000 runs).
 - The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
   reading.
