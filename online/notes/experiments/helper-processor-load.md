@@ -2,11 +2,19 @@
 
 **Question:** Is a DreamPi or a MiSTer fast enough to host?
 
-**Verdict:** Too slow on a Pi 2 host; the lighter helper was only measured on a MiSTer.
+**Verdict:** A Pi 2 is near its limit with four. In simulation single long pauses cause the waits, not the load. The lighter helper was only measured on a MiSTer.
 
 **Setup:** Processor share of one core in a real battle.
 
 ## Runs, newest first
+
+### 2026-12-25: What makes the hosting helper so busy on a Pi 2, and does it cause the waits in play?
+
+- **Ran on:** A Mac only: one real hosting helper (d1e8b425a) with three more and four scripted Saturns on loopback at about 45 runs a second, Python 3.14 and 3.9; plus simulation. No Pi. No sourced Mac-to-Pi 2 factor, so shares only
+- **Result:** The cost is spread: some 4 passes of the loop per run, none dominant. Per player / Adaptive, share of the host's work: the game step 42% / 37%, reading datagrams 18% / 21%, the modem side 12% / 10%, sending datagrams 5% / 6% (partly inside the step), logging under 0.5%; the page read 4 times a second adds 6% / 10% more instructions. Longest regular pass: Per player's once-a-second budget, 6 to 7 times a normal pass; a page read 3 to 5 times. Simulated, four members, after the first minute, passes as slow as on the Pi 2: twice as fast helper 3.6 -> 0.5 pictures lost a minute in Per player and 1.0 -> 0.9 in Adaptive (the model has fewer long turns then, too); but with the same slow passes and no long turns 0.1 in both. The rate and length of the long turns are assumed (262 over 50 ms in the evening; those of 10 to 50 ms unknown). A budget three times as cheap or no page read: 5.1 -> 4.7 and 5.8 -> 5.1 pictures, within the scatter of 2 seeds
+- **Verdict:** unclear (single long turns cause the waits in simulation, not the load; what they were on the Pi is not known. The state file's save every 30 s fits, but an earlier look at 11 games found no 30 s rhythm, see below)
+- **Raw data:** real.py, twice.txt, pauses.txt, hostcpu.py, prof-edge.out, prof-adaptive.out
+- **Source:** [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8047492219) [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8052056066)
 
 ### 2026-12-24: Does the helper-live-status reporter cost the helper or the game anything?
 

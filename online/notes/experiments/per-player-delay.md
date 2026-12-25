@@ -2,13 +2,21 @@
 
 **Question:** How does Per player behave with 2 to 4 consoles, and is it ready to be the default?
 
-**Verdict:** Smooth with 2 and, since the fixes, in one short game with 4 on the release's discs (2026-12-24); leaving a game with 4 not tried again.
+**Verdict:** Smooth with 2 and, since the fixes, in one short game with 4 on the release's discs (2026-12-24); leaving a game with 4 not tried again. On the two real Saturns it still waited more often than Adaptive after the first minute; a rerun with one frame more decides (2026-12-25).
 
 **Setup:** Each player's own helper decides that player's delay.
 
 **Read this first:** Seat delays climbed after another player left; the cause was found on a MiSTer host and fixed in the helper.
 
 ## Runs, newest first
+
+### 2026-12-24: Do Per player's waits keep coming back in play, and what does one field more bring?
+
+- **Ran on:** Simulation, games of 5.5 minutes, 2 seeds, real modems' round trips, Pi 2 load
+- **Result:** Four members, a minute and console, before / with the field / Adaptive: pictures lost 6.6 / 3.8 / 1.3, stalls 11.2 / 4.8 / 2.0; two members 1.8 / 0.9 / 0.8 and 2.6 / 1.2 / 1.5. Release helper with four: 26 stalls, as on the Saturns (14 and 22); with two 3, where they had 8 and 20
+- **Verdict:** unclear (level with two, behind Adaptive with four; two Saturns decide)
+- **Raw data:** margin.txt, claude/per-player-fixes d1e8b425a
+- **Source:** [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8052056066) [Aether #15](https://github.com/likeagfeld/Aether/issues/15#issuecomment-8052099903)
 
 ### 2026-12-24: Is a four-member Per player game smooth with the release's discs and helper?
 

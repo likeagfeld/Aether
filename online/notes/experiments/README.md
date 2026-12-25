@@ -31,7 +31,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
 | [Adaptive, Fixed, At breaks, Per player](delay-methods.md) | Which way of choosing the input delay is smoothest? | Adaptive is the safe one; Per player equal or better in some runs, unsettled | 2026-12-23 |
-| [Per player in real games](per-player-delay.md) | How does Per player behave with 2 to 4 consoles, and is it ready to be the default? | Smooth with 2, and with 4 in one short game since the fixes; leaving with 4 not tried again | 2026-12-24 |
+| [Per player in real games](per-player-delay.md) | How does Per player behave with 2 to 4 consoles, and is it ready to be the default? | Smooth with 2, and with 4 in one short game since the fixes, but more short waits than Adaptive on real Saturns; a rerun decides; leaving with 4 not tried again | 2026-12-25 |
 | [Per player in the simulator](per-player-simulation.md) | Does deciding each player's input at their own helper cut the pauses for up to 10 players? | Works in simulation; never proven with 10 real consoles | 2026-12-10 |
 | [How much to ask for](delay-rule.md) | How should the helper size the delay, and how fast may it come down? | Today's rule stays; a smaller margin only adds waits | 2026-12-24 |
 | [Counted in time instead of game steps](delay-as-time.md) | Do games that run at 15-30 steps a second feel quicker when the delay is counted in time? | Works: about half the added delay early in Burning Rangers | 2026-12-22 |
@@ -113,7 +113,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
-| [Load on small processors](helper-processor-load.md) | Is a DreamPi or a MiSTer fast enough to host? | Too slow on a Pi 2 host; the lighter helper was only measured on a MiSTer | 2026-12-24 |
+| [Load on small processors](helper-processor-load.md) | Is a DreamPi or a MiSTer fast enough to host? | A Pi 2 is near its limit with four; in simulation single long pauses cause the waits, not the load; the lighter helper was only measured on a MiSTer | 2026-12-25 |
 | [Updating and restarting on a DreamPi](helper-on-dreampi.md) | Does the service update, restart and check for calls without cutting one? | Works in containers; not with a call up on a DreamPi | 2026-12-23 |
 | [Misbehaving players](hostile-peers.md) | Can a hostile or broken helper harm a room? | The cases tried are harmless on the current helper | 2026-12-21 |
 | [The measurement lab](lab-sessions.md) | Does the lab plan (steps S0 to S8) run by itself, and what broke? | Works on hardware in the end; many runs broke off | 2026-12-09 |
