@@ -496,6 +496,7 @@ EDGE_DROP = 0xFF            # ... a schedule entry's delay: its seat plays as an
 EDGE_PORT = 0x80            # ... a schedule entry's seat byte with this bit: its port plays source `delay` from the frame
 EDGE_NO_SRC = 0xFF          # ... such an entry's source: the port plays an idle pad
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
+EDGE_BODY = 1100            # ... D_LS_EDGE's body, bytes: with its tail (at most 261) it goes unsplit, and fits recvfrom's 2048
 EDGE_FAR = 600              # ... a pad this many frames past our horizon is not kept (its sender repeats what we lack)
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
@@ -5778,7 +5779,7 @@ class EdgeSession:
         pads)"""
         mine = self.pads[self.seat]
         first = min([h[self.seat] for h in self.peer_have.values()] or [-1]) + 1
-        first = max(first, self.decided - 254)
+        first = max(first, self.decided - min(255, EDGE_BODY // self.width) + 1)
         while first <= self.decided and first not in mine:
             first += 1                  # played idle by everyone, or forgotten: everyone has it
         return self.decided, first, [mine.get(f) for f in range(first, self.decided + 1)]
@@ -5912,10 +5913,10 @@ class EdgeSession:
 
     def send_via(self, now, passed):
         """The lockstep host: a body for one helper alone, with the pads of living seats that it does not get itself."""
-        m = self._message(self._live(now))
-        return edge_pack(dict(m, relay=(m["relay"] + passed)[:255]), self.width)
+        return edge_pack(self._message(self._live(now), passed), self.width)
 
-    def _message(self, live):
+    def _message(self, live, passed=()):
+        """What goes to them: as much as EDGE_BODY holds, the oldest pads first; the rest once those have come."""
         first = 0
         if live and self.seat < self.nsrc:
             first = min(self.peer_have[s][self.seat] for s in live) + 1
@@ -5924,19 +5925,21 @@ class EdgeSession:
             first = self.decided + 1 if gone and all(s in gone or s == self.seat or self.watching(s) for s in self.peer_have) \
                 else min(self.pads[self.seat], default=self.decided + 1)
         first = max(0, min(first, self.decided + 1))
+        s0 = 0
+        if self.is_host:
+            s0 = min([self.peer_nsched.get(s, 0) for s in live] or [len(self.sched)])
+        sched = self.sched[s0:s0 + 64] if self.is_host else []
+        room = EDGE_BODY - 18 - 4 * self.nsrc - 6 * len(sched)
+        most = min(255, room // self.width)
         pads, self.sent_new = [], 0
         if self.seat < self.nsrc:       # a watcher sends what it holds, so every seat resends what it lacks
             while first <= self.decided and first not in self.pads[self.seat]:
                 first += 1              # our dropped frames: every helper plays them idle
             f = first
-            while f <= self.decided and f in self.pads[self.seat] and len(pads) < 255:
+            while f <= self.decided and f in self.pads[self.seat] and len(pads) < most:
                 pads.append(self.pads[self.seat][f])
                 self.sent_new += f > self.sent_upto
                 f += 1
-        s0 = 0
-        if self.is_host:
-            s0 = min([self.peer_nsched.get(s, 0) for s in live] or [len(self.sched)])
-        sched = self.sched[s0:s0 + 64] if self.is_host else []
         relay = []
         for s in range(self.nsrc):      # a dropped seat's last pads, to whoever lacks them
             if s == self.seat or not self.gone(s):
@@ -5950,9 +5953,16 @@ class EdgeSession:
                     rp.append(self.pads[s][rf + len(rp)])
                 if rp:
                     relay.append((s, rf, rp))
+        room -= len(pads) * self.width
+        fits = []
+        for s, rf, rp in (relay + list(passed))[:255]:
+            n = min(len(rp), (room - 6) // self.width)
+            if n > 0:
+                fits.append((s, rf, rp[:n]))
+                room -= 6 + n * self.width
         return dict(seat=self.seat, first=first, pads=pads, have=self.have, horizon=self.horizon,
                     budget=None if self.budget is None else self.budget * 1000, nsched=len(self.sched),
-                    s0=s0, sched=sched, relay=relay)
+                    s0=s0, sched=sched, relay=fits)
 
     def receive(self, data, now):
         """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it. Its tail."""

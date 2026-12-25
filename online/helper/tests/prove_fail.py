@@ -1958,6 +1958,10 @@ MUTATIONS = [
     (PY, "edge own: no word of its own", "                self.edge_own = EdgeOwn(b if", "                self.edge_own = None and EdgeOwn(b if"),
     (PY, "edge own: the log counts every wait as a picture", "        if now - self.wait_t >= EDGE_PICTURE_S: ", "        if True: "),
     (PY, "edge own: a speed between two screens flips it", "min(top, ls_rate_up(fps)), now + 1.0 ", "min(top, ls_rate_up(fps)), now + 0.01 "),
+    (PY, "edge watch: as many pads as the count holds", "        most = min(255, room // self.width)\n", "        most = 255\n"),
+    (PY, "edge watch: the schedule is not counted", "4 * self.nsrc - 6 * len(sched)\n", "4 * self.nsrc\n"),
+    (PY, "edge watch: a dropped seat's pads are not counted", "            n = min(len(rp), (room - 6) // self.width)\n", "            n = len(rp)\n"),
+    (PY, "edge watch: a leaver's last words are too long", "min(255, EDGE_BODY // self.width) + 1)", "255 + 1)"),
     (PY, "edge own: the raise waits for the schedule", "            r = min(r, f - self.floor) ", "            pass "),
     (PY, "edge own: a faster screen is not looked for", "        if fps > 1.4 * rate:", "        if False:"),
     (PY, "edge own: runs read together are a faster screen", "        if fps > 1.4 * rate:", "        if fps > 1.05 * rate:"),
@@ -2288,6 +2292,8 @@ def main():
                 mods = ["test_peer_bounds"]
             elif what.startswith("edge pass:"):
                 mods = ["test_edge_pass"]
+            elif what.startswith("edge watch:"):
+                mods = ["test_edge_watch"]
             elif what.startswith("edge own:"):
                 mods = ["test_edge_own", "test_per_player.Start"]
             elif what.startswith("edge via:"):
