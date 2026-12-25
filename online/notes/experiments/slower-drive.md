@@ -2,13 +2,27 @@
 
 **Question:** Do two consoles stay equal when one of them reads its disc more slowly?
 
-**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes are on branches; Bomberman's is not complete yet.
+**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman's release doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes for both are on branches and hold on the emulator.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`), every seek of one console's drive 400 to 600 ms longer (`--cd-delay SEAT:400:200`). Real drives have not been measured. Radiant Silvergun has [its own page](desync-radiant-silvergun.md), Guardian Heroes' background reads are [here](game-guardian-heroes.md).
 
 **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run.
 
 ## Runs, newest first
+
+### 2026-12-25: Does the completed fix hold at Saturn Bomberman's last bosses?
+
+- **Ran on:** Emulator, `claude/bomberman-drive-waits` e319f747 (after every movie each console clears what the movie player left: 0x002F0000-0x002F318F and 0x060C341C-0x060E8C9B), 6,000 steps a run
+- **Result:** Equal to the end in 5 of 5: last boss with the drive 400-600 ms slower on either side, 30-50 ms slower, and with equal drives; the boss of stage 9 with 400-600 ms. The credits were not run again with this version
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/bomb-drive-2026-12-24`: v0, v1, ve, v8, vs
+
+### 2026-12-25: Do the movie's leftovers matter before Saturn Bomberman's last boss?
+
+- **Ran on:** Emulator, one drive 400-600 ms slower
+- **Result:** Not seen. Release hook, two players, straight from the story movie into the bosses of worlds 1, 2, 3 and 4 (stages 1-7, 2-9, 3-9, 4-10): equal for 6,000 steps each. One long story run from stage 1-1, with the release and with the completed fix: equal, but it is worth less than its 45,000 steps: it got through world 1 to its boss, where the script froze the fight after about 26,000 steps, and player 2 dropped out early
+- **Verdict:** no effect seen; the stages of worlds 2 to 5 other than bosses were not played
+- **Raw data:** `~/sblab/bomb-drive-2026-12-24`: x06, x18, x28, x39, long, longo
 
 ### 2026-12-24: Does the first fix hold at Saturn Bomberman's last two bosses and in the credits?
 
