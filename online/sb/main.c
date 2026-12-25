@@ -853,6 +853,7 @@ static int helper_start(const sb_start_t* s)
     const char* why = 0;
     int save = start_save(s);
     if (save != START_OVER) return save;
+    screen_fade_out();                      /* over GO's round trip and the launch */
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {
@@ -895,7 +896,6 @@ static bool pn_start(const sb_start_t* s)
     ls(&l, "Starting with "); ls(&l, s->name[0] ? s->name : "PLAYER");
     lout(&l, cap, PANEL_CAPTION_MAX);
     say(cap);
-    screen_fade_out();                      /* over GO's round trip and the launch */
     int r = helper_start(s);
     if (r == START_LOST && PN.start_only) {     /* this disc goes back to the menu: no box to read */
         say(g_result);

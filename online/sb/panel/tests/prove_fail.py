@@ -349,6 +349,7 @@ MUTANTS = [
     ("main: another session has the last one's losses", "    if (g_lost_of != session_of(s)) g_lost = 0;\n", ""),
     ("main: a start given up on is taken again", "return g_lost >= SAVE_OFFERS && g_lost_of == session_of(s);", "return 0 && g_lost_of == session_of(s);"),
     ("main: every session's start is given up on", "return g_lost >= SAVE_OFFERS && g_lost_of == session_of(s);", "return session_of(s) && g_lost >= SAVE_OFFERS;"),
+    ("main: the card fades before the save is fetched", "    int save = start_save(s);", "    screen_fade_out();\n    int save = start_save(s);"),
     ("main: a save that failed calls the helper again", "    if (save != START_OVER) return save;", "    if (save != START_OVER) { g_helper = false; (void)helper_call(); return save; }"),
     ("main: a disc whose start is offered again goes back", "((r == 2 && !again) || !g_helper)", "(r == 2 + (again && 0) || !g_helper)"),
     ("main: a disc whose call ended stays", "((r == 2 && !again) || !g_helper)", "(r == 2 && !again)"),
