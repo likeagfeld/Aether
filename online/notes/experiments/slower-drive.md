@@ -15,7 +15,7 @@
 - **Ran on:** Emulator, `claude/bomberman-drive-waits` e319f747, two players, drive of console 1 400-600 ms slower. A stage counts as cleared after 200 to 300 steps of play, by changing memory on both consoles alike
 - **Result:**
   - Credits, 16,600 steps: both consoles reach the title together. The random numbers differ at two of the compared steps during the credits and are equal again at the next; equal from there on, 1,600 steps into the title and menus
-  - Stages: no difference in 9 runs of 12,000 to 16,000 steps, checked by the random numbers, clocks, lives and the game's own check. Played: 2-1 to 2-3, 2-5, 2-6; 3-1 to 3-7; 4-1 to 4-10; 5-1 to 5-8. The players die often and few stages are played long
+  - Stages: no difference in 10 runs of 12,000 to 16,000 steps, checked by the random numbers, clocks, lives and the game's own check. Played: 2-1 to 2-3, 2-5, 2-6; 3-1 to 3-7; 4-1 to 4-10; 5-1 to 5-8. The players die often and few stages are played long
   - After stage 4-3 is cleared this way the game crashes, always at the same step, with equal drives and with the release too. **The retail disc without our patch does the same**, so it is not ours. Whether it also happens after clearing 4-3 by play is not known
 - **Verdict:** works (emulator). New match id 36E71D08 (commit 5d2ff7c0); the disc passes rebuild.py's checks
 - **Raw data:** `~/sblab/bomb-drive-2026-12-24`: fend, w2, w3, w4, w5, y1-y3, z25, z41, z43, z54, k33-k46, he, ho, hod, hj; the retail check is retail.py with r-r42.log, r-r43.log, r-r33.log; disc: `~/sblab/disc-bomberman/table.md`
