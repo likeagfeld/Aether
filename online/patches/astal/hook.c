@@ -105,7 +105,8 @@ static unsigned long ls_hash(void)
     int n;
 
     for (n = 0; t && n < 256; n++, t = L(t + 4))
-        h = (h << 5 | h >> 27) + L(t + 36) + (L(t + 40) << 1);
+        if (L(t + 88) && L(t + 92))         /* what can be hit; an ornament's place may be a left stack word */
+            h = (h << 5 | h >> 27) + L(t + 36) + (L(t + 40) << 1);
     return ls_fold(h);
 }
 

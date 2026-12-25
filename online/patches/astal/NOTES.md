@@ -40,7 +40,8 @@ in RAM; without one the program is stock.
   hook_job waits for that one at once and purges the cache. Measured in 1-1: 5.1% of a field a
   pass more than waiting where the game does.
 - **What a movie leaves**: each console's own point in it, in RAM the title does not cover. movie_sweep zeroes it.
-- **The check word**: the random state, the run and every task's x and y (list 0x060C74F4, next +4, x +36, y +40).
+- **The check word**: the random state, the run and the x and y (+36, +40) of every task that has hit boxes (+88, +92; list
+  0x060C74F4, next +4). An ornament's (0x0602DBD0 in 1-2, in all 25) can come from a stack word nobody set.
 
 ## The waits
 

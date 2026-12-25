@@ -75,6 +75,8 @@ SESSION = [
     ("reads_no_timer", "hook.c", "a += 2)", "a += 4)"),
     ("each_once", "hook.c", "    program_watch();\n", "    if (S.run < 8)\n        program_watch();\n"),
     ("reads_no_timer", "hook.c", "    W(PROGRAM + 6) = 0; ", "    ;"),
+    ("an_ornament", "hook.c", "        if (L(t + 88) && L(t + 92))  ", "        "),
+    ("an_ornament", "hook.c", "            h = (h << 5 | h >> 27) + L(t + 36) + (L(t + 40) << 1);\n", "            ;\n"),
     ("a_leave_in_a_load", "hook.c", "    if (S.seats)\n        ls_leave_field(", "    if (0)\n        ls_leave_field("),
     ("the_field_asks_nothing", "hook.c", "ls_lq == LS_LEAVE_QUIET && look()", "look()"),
     ("no_session_the_field", "hook.c", "    if (S.seats)\n        ls_leave_field(", "    if (1)\n        ls_leave_field("),

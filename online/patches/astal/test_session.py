@@ -210,6 +210,26 @@ class Vblank(Case):
         self.assertEqual(c.asked, 0)
 
 
+class Check(Case):
+    def test_the_check_word_sees_what_can_be_hit_and_not_an_ornament(self):
+        for boxes, same in ((1, False), (0, True)):
+            cs = self.pair()
+            for k, c in enumerate(cs):
+                task = define("TASKS")
+                c.c.put(task, bytes(0x100))
+                c.c.set_word(task + 4, task + 0x80)
+                c.c.set_word(task + 0x80 + 36, 0x00A00000 + k)
+                for at in (88, 92):
+                    c.c.set_word(task + 0x80 + at, boxes)
+
+            def game(c):
+                for _ in range(40):
+                    yield from c.step()
+                    yield
+            s = A.Session(cs, [game, game]).play()
+            self.assertEqual(s.relay.desync == 0, same)
+
+
 class Questions(Case):
     """The game asks each pass; when a console's own drive or sound is done differs. Both hear yes at one run, not before
     the later one is done."""

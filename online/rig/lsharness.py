@@ -833,6 +833,9 @@ AST_SLOTS = {0x06025C78: 23, 0x060287D4: 104, 0x06027C92: 26, 0x06027FF6: 26, 0x
              0x06027042: 104, 0x060284B4: 104, 0x060295B4: 104, 0x06029E96: 104, 0x060200CC: 104, 0x0601F620: 15,
              0x06029930: 104, 0x06026CF8: 15, 0x06026D1A: 104, 0x060281BC: 104, 0x060292F0: 104, 0x06029BF8: 104,
              0x06025572: 104, 0x06026A14: 104, 0x06027B48: 104, 0x06028450: 104}
+# The start of an ornament's task (0x0602DBD0 in 1-2, in all 25): with a kind it does not know its place comes from a stack
+# word nobody set, so from the last interrupt there. It has no box to be hit; only its own picture reads the place.
+AST_ORNAMENT = "2fe663432fd66e4373686d432fc67e142fb6ec002fa62f962f864f224f127fe45ad26230"
 AST_SLOT_AT = {0x00010004: (0x060557D8, 0x060557D9, 0x060557DA), 0x00020001: (0x06053D5C,), 0x00020002: (0x06052CC8,),
                0x00040003: (0x060544EC,), 0x00090004: (0x0603FB8C, 0x0603FB94)}
 
@@ -851,12 +854,15 @@ def ast_dyn_noise(rd):
         lit = (k + 12 & ~3) + 4 + 4 * prog[k + 13]
         at = int.from_bytes(prog[lit:lit + 4], "big")
         out.append((at, at + 4))
+    ornament = 0x06002000 + prog.find(bytes.fromhex(AST_ORNAMENT))
     for at in range(0x060C74F4, 0x060CF4F4, 0x80):
         what = int.from_bytes(rd(at, 4), "big")
         if what in AST_TASKS:
             out.append((at + 8, at + 0x80))
         elif not what:                  # an ended task's: cleared that far when the next one gets it (0x060BAFB8)
             out.append((at + 8, at + 0x7D))
+        elif what == ornament:
+            out.append((at + 36, at + 44))
         elif what in AST_SLOTS:
             out.append((at + AST_SLOTS[what], at + AST_SLOTS[what] + 1))
     return out

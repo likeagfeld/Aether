@@ -10,6 +10,7 @@ online/patches/astal:test_session.Boot.test_a_session_patches_every_place_and_no
 online/patches/astal:test_session.Boot.test_another_program_is_left_alone	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Boot.test_whatever_the_console_did_before_the_game_finds_the_same_ram	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Boot.test_with_no_session_the_program_is_stock	needs a host cc and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Check.test_the_check_word_sees_what_can_be_hit_and_not_an_ornament	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Game.test_every_stage_program_loses_its_timer	needs ASTAL_CUE (the retail Redump image) and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Game.test_the_games_own_pad_read_takes_the_bundle	needs ASTAL_CUE (the retail Redump image) and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Movies.test_a_call_lost_in_a_movie_gives_each_console_back_to_its_player	needs a host cc and HARNESS=1 ./build.sh
