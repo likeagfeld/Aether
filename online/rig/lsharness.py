@@ -957,9 +957,9 @@ def br_dyn_noise(rd):
 
 # Fire Pro Wrestling S: the rand state and the frame counter, which the wire's hash covers (--logic on more: FPS_LOGIC).
 FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
-# Sega Rally: the race state (cars at 0x060B0000, the scene, the pads and the mode block).
-RAL_LOGIC = ((0x060AA800, 0x060CB000),)
-RAL_NOISE = ()
+# Sega Rally: both cars.
+RAL_LOGIC = ((0x060B0000, 0x060B0C00),)
+RAL_NOISE = tuple(r for c in (0x060B0000, 0x060B0600) for r in ((c + 0xCE, c + 0xCF), (c + 0x3C0, c + 0x3C8)))     # own car, seen from it
 LOGIC = {"ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
