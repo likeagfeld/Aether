@@ -478,6 +478,7 @@ static void rooms(void)
             online();
             CHECK(P.screen == PANEL_S_ROOM, "our room: %d", P.screen);
             shot(t);
+            CHECK(g_list || (!g_px[70][198].group && !g_px[70][199].group && g_px[70][200].group), "SAVE keeps clear of ROOM");
             if (g_wide || g_list || k > 1) continue;
             /* six letters beside the bars, whatever the seat; nobody else's name is longer */
             panel_draw(&P, &screen_ops);

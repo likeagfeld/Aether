@@ -1154,11 +1154,7 @@ static void hintbar(const panel_hint_t* h, int n)
 
 /* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
-#ifndef SB_LOBBY_DISC
-#define CHIP_PAD 12
-#else
 #define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
-#endif
 
 static void num(char* o, unsigned v)
 {

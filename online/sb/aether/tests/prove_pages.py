@@ -16,6 +16,7 @@ MUTANTS = [
     ("a four digit ping runs into its bars", SCREEN, "ms < 1000 ? 3 : 4;", "3;"),
     ("the list room's ping runs into its bars", SCREEN, "xb = x1 - ping_w(ms) + 2, yb = y + 7;", "xb = x1 - 24 + 2, yb = y + 7;"),
     ("the list room's text runs into the bars", SCREEN, "tx = right - ping_w(row->ping) - 4;", "tx = right - 24 - 4;"),
+    ("the chips reach ROOM", SCREEN, "#define CHIP_PAD 11 ", "#define CHIP_PAD 12 "),
     ("a six-letter name loses a letter", SCREEN, "(near ? 5 : 8);", "8;"),
     ("... by the column's width", SCREEN, "(two_columns(r) ? 2 : 0);", "0;"),
     ("... by the seat's width", SCREEN, "(cols == 2 ? 3 : 4)", "4"),
