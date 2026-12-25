@@ -295,7 +295,7 @@ class OnlineSwitch(unittest.TestCase):
             self.assertEqual(got, ["--loader", mkonline.LOADER], name)
 
     def test_relay_discs_keep_their_own(self):
-        for name in ("SBVON", "SBPB3", "SBDAY"):
+        for name in ("SBVON", "SBPB3"):
             self.assertEqual(mkonline.boot_args(name), [], name)
 
 

@@ -2044,7 +2044,7 @@ MUTATIONS = [
     (PY, "edge pass: a burst leaves a gap at the seats", "        first = frames[0] - LS_REDUNDANT + 1 ", "        first = self.relay.next - LS_REDUNDANT "),
     (PY, "edge pass: a burst repeats nothing before it", "        first = frames[0] - LS_REDUNDANT + 1 ", "        first = min(self.relay.next - LS_REDUNDANT, frames[0]) "),
     (PY, "edge pass: a dead line: a stop that waits is forgotten", "        if stop is not None and stop.get(\"done\"):", "        if False:"),
-    (PY, "edge pass: a long burst is cut at 32 frames", "self.relay.next, 32) or (self.relay.next,):", "self.relay.next, 9999) or (self.relay.next,):"),
+    (PY, "edge pass: a long burst is cut at 32 frames", "self.relay.next, self._bundles_most()) or (self.relay.next,):", "self.relay.next, 9999) or (self.relay.next,):"),
     (PY, "edge pass: the session ends over what the pass read", "        self._flush()\n        if self.sid is None:            # over already", "        if self.sid is None:            # over already"),
     (PY, "edge pass: a dead line: end() goes on in a session that is over", "        self._flush()\n        if self.sid is None:            # over already", "        if self.sid is None:\n            return\n        self._flush()\n        if False:            # over already"),
     (PY, "edge pass: a dead line: a stop goes on, and what waits for it never comes", "            if done:\n                done()\n            return None\n        now = ", "            pass\n        now = "),

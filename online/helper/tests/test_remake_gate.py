@@ -87,7 +87,7 @@ class OldDiscsStillMeet(unittest.TestCase):
     def test_old_and_new_ids_are_both_listed(self):
         for d, new in mkonline.MATCH_IDS.items():
             self.assertEqual(sb.ROOM_GAME_IDS[int(new, 16)], mkonline.TITLES[d], d)
-            olds = [i for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d]
+            olds = [i for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d and "relay" not in k]
             self.assertTrue(olds or d in mkonline.FIRST_IDS, d)
             for o in olds:
                 self.assertEqual(sb.ROOM_GAME_IDS[int(o, 16)], mkonline.TITLES[d], d)

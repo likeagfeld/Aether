@@ -251,7 +251,8 @@ UNBUILT = {}
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
 FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY")
 
-# Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
+# Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
+# a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
 RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
                "SBGH v0.11": "E7558C56", "SBMEGA v0.10": "99C1ECA1", "SBDHL v0.11": "FE60B651",
                "SBTANK v0.11": "F3088D4F", "SBWH4 v0.11": "5AD43FB7", "SBKER4 v0.10": "C1D6678E",
@@ -276,9 +277,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBRSG v0.13": "2F485194", "SBSFA v0.8": "771969F1", "SBTANK v0.12": "0D4305F8",
                "SBTDD3 v0.11": "F90BDF8B", "SBVF2 v0.9": "5ADBBDFC", "SBWC2 v0.10": "09B28CF7",
                "SBWH4 v0.12": "7CF192AF",
-               "SBMEGA v0.12": "39CE2DDA", "SBFV v0.11": "3A4F6FA5", "SBVF2 v0.10": "D919D43A",
-               "SBGH v0.13": "C3E6AFEA", "SBDDP v0.10": "59DAEF15",
-               "SBBOMB v0.21": "3BA70E21"}
+               "SBDEC relay": "1A0BE2FF", "SBRALJ relay": "F78CFE65", "SBDAY relay": "3E91E365"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,

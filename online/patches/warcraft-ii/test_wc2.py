@@ -785,7 +785,7 @@ class Boot(unittest.TestCase):
 class Online(unittest.TestCase):
     def test_the_entry(self):
         src = (REPO / "tools" / "mkonline.py").read_text()
-        e = src.split('"SBWC2": Game(', 1)[1].split("\n}", 1)[0]
+        e = src.split('"SBWC2": Game(', 1)[1].split("\n}", 1)[0].split("\n    # ", 1)[0]
         self.assertIn('"%s"' % RETAIL_MD5, e)
         self.assertIn('("warcraft-ii/mkwc2.py", "wc2", [])', e)
         self.assertIn('"--mailbox", "06003FFC"', e)
