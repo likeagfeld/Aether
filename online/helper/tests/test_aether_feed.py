@@ -76,7 +76,7 @@ class Committed(unittest.TestCase):
                 self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
 
     def test_the_relay_games_are_spared_by_name_and_no_other(self):
-        self.assertEqual(set(mk.RELAY_KEPT), {"SBTUSK", "SBWWS"})
+        self.assertEqual(set(mk.RELAY_KEPT), {"SBTUSK"})
         reasons = [r for r in mk.RELAY_KEPT.values() if r.strip() and "\n" not in r]
         self.assertEqual(len(set(reasons)), len(mk.RELAY_KEPT))  # one line each, its own
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:

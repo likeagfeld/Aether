@@ -18,7 +18,6 @@ PATCHES = HERE.parent / "patches"
 # five relay games exempted by name (user, 2026-12-23), whatever their patch; mkaether scan reports them, fails any other
 RELAY_KEPT = {
     "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
-    "SBWWS": "Sega Worldwide Soccer 98: its modem match is the game's own mode; we carry the call",
 }
 EXCEPTIONS = dict(RELAY_KEPT)
 # relay patches kept as published (user, 2026-12-18): no image here to rebuild them; mkaether scan spares exactly these

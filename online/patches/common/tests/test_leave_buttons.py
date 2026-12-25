@@ -79,6 +79,8 @@ HOOKS = {
                        "#define W(a) (rec_[2] << 8 | rec_[3])\n#define L(a) 1\nstatic struct { unsigned char game; } G = {1};\n", ["held"],
                    "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w;"),
     "warcraft-ii": ([], "static unsigned short pad1;\n#define WC2_PAD 0\n#define REG16(a) pad1\n", [], "pad1 = (unsigned short)w;"),
+    "worldwide-soccer-98": ([], "static unsigned char raw_[4] = {0, 2};\n#define RAW raw_\nstatic struct { unsigned char game; } G = {1};\n",
+                            ["own"], "raw_[2] = (unsigned char)(~w >> 8); raw_[3] = (unsigned char)~w;"),
     "winter-heat": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\nstatic unsigned short n;\n",
                     ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; n = digital(tab);"),
 }

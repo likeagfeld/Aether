@@ -1,0 +1,41 @@
+# Sega Worldwide Soccer 98: two players online, the whole game
+
+Disc: Sega Worldwide Soccer 98 (Japan) GS-9187 V1.002, Track 01 md5 764ac185df0074cf9e38235f1a0d7505, 5 CD-DA tracks. The
+online disc is SBWWS, match id B4155319; it replaces the one that played over the disc's own online mode. None of Sega's
+network code runs: the disc's network library, browser and front end are in no directory of the online disc, and the
+game's calls of the library go to the hook.
+
+## What a session plays
+
+The normal game, as with no call up: friendly match (1P against 2P, both together against the computer), club
+exhibition, cup, league, penalties, player edit, options. Both players share the picture, as at home.
+
+## Build
+
+```sh
+./build.sh                                                            # build/hook.bin
+HARNESS=1 ./build.sh                                                  # the rig's (rig/twocon.py wws)
+/usr/bin/python3 -I mkwws.py "SRC.cue" OUT                            # tools/mkonline.py SBWWS SRC.cue OUT does it all
+```
+
+## Memory
+
+Hook 0x06003000-0x06003FF7, bss from 0x06004000, the session's empty backup RAM 0x06004600-0x060050FF: the network
+library's place, free up to AKERNEL.BIN (0x06005100), which stays in memory and loads the overlays (*.PRG, 0x06020000).
+The game's own IP keeps its interrupt stubs at 0x06002E60-0x06002EFF. The library's table of calls is at 0x06002F80,
+mailbox 0x06003FF8/0x06003FFC.
+
+## The hook
+
+- The step is hook_pads, in place of the kernel's pad code (0x0600DE48), once a pass of its main loop, 60 a second in the
+  menus and 30 in a match. That code then reads two plain pads the hook made: numbers 0 and 15 of the kernel's 30.
+- "Is the file in?" (0x0600ED2C) is asked once a picture, and the game goes on when it is: in a session hook_loaded waits
+  there, so no step depends on a drive.
+- The library's call in every vblank (0x06002FDC) watches for A+B+C+Start and reads the line. The game's own reset by the
+  same buttons (0x0600DA4C) would act on every console: off in a session.
+- A match gives its second processor nine jobs a picture (0x0604A94A) and skipped them when it was still busy: in a
+  session the first processor waits instead. Waiting for the whole of the work would cost a quarter of the speed.
+- Rain: both processors add splashes to one list of 16 and drew a random number only when there was room, so the game's
+  random numbers went apart within a minute of a wet match. The splashes have numbers of their own (hook_splash).
+- A session starts with the normal options and no saved cups or players: its backup RAM is an empty one in memory
+  (patches/common/lssave.h), and nothing is written to the console's own.

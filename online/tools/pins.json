@@ -28,5 +28,6 @@
  "SBVFR": {"data": "5812BF24", "id": "85EC2AEC", "sources": "beb042751861e60bb3c862fb8d67ab78"},
  "SBVON": {"data": "1A683C88", "id": "AE90C495", "sources": "59acbee307b0ad35e889e509c423d898"},
  "SBWC2": {"data": "3C682D4A", "id": "AA8B266E", "sources": "588f36413902b984d561a47a632150f7"},
- "SBWH4": {"data": "8B326CAE", "id": "C8377E6E", "sources": "128ef0c7db7f8e6bb0befb5564fca33f"}
+ "SBWH4": {"data": "8B326CAE", "id": "C8377E6E", "sources": "128ef0c7db7f8e6bb0befb5564fca33f"},
+ "SBWWS": {"data": "8096C362", "id": "B4155319", "sources": "8c2fa948fb7d39b916b5d313cac1327e"}
 }

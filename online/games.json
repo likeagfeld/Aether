@@ -52,18 +52,18 @@
     },
     {
       "disc": "SBWWS",
-      "match_id": "A456ABB8",
+      "match_id": "B4155319",
       "name": "Sega Worldwide Soccer 98 (Aether)",
       "disc_title": "SEGA WORLDWIDE SOCCER 98",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Sega Worldwide Soccer 98 (Japan)",
+        "image": "Sega Worldwide Soccer 98 (Japan), GS-9187",
         "track01_md5": "764ac185df0074cf9e38235f1a0d7505"
       },
-      "track01_md5": "7437006df955c8f7e9229e89d5a92b68"
+      "track01_md5": "6cda7521e97d25d1fbde31f8f1855770"
     },
     {
       "disc": "SBTUSK",
