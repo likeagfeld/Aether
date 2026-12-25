@@ -56,6 +56,7 @@ MUTATIONS = [   # (name, old, new) in mkfm.py, or in the file named after them
     ("apart: nothing carried over", "cmp/eq r1,r2", "cmp/eq r1,r1", "common/apart.py"),
     ("apart: the last value carried over instead", r"mov.l @(%d,r5),r2\n", r"mov.l @(%d,r5),r1\n", "common/apart.py"),
     ("apart: player 1's writes given to himself", "* len(given), fighters[i])", "* len(given), fighters[1 - i])", "common/apart.py"),
+    ("kept: the start-up clears the routines, as on the discs that hung", '"2000", "04C0"', '"2000", "2000"'),
     ("replay: player 2 looks at his own copy", "  bt turned\n", "  bf turned\n", "common/apart.py"),
     ("replay: the pointer left at the copy", "  mov.l r3,@r1\n", "  nop\n", "common/apart.py"),
     ("replay: the pose turned to the other himself", "  mov.l r2,@r1\n", "  nop\n", "common/apart.py"),

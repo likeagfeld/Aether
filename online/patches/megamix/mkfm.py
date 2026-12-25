@@ -136,6 +136,7 @@ out:  rts
       nop
 """
 EDITS += APART
+EDITS += ((0x0600CCA8, "2000", "04C0"),)          # the heap's clearing at start-up (0x0600CC88) stops short of the copies
 SLAVE_STATE_AT = 0x060040EC       # the routine's pointer to the slave's state: hook.c's G.seed, past the cache
 SAVE_ADDR, SAVE_MAX = 0x06003A58, 0x574           # hook.c's session save; mkdisc.py --save FIGHTERS_ON:06003A58:574
 SAVE_NAME, RETAIL_SAVE = b"FIGHTERS_ON", b"FIGHTERS_MM"

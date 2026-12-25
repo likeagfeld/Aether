@@ -273,6 +273,28 @@ class Apart(apart_cases.Apart, unittest.TestCase):
 
 
 @unittest.skipUnless(LIB, "no host cc")
+class Kept(apart_cases.Kept, unittest.TestCase):
+    """The start-up (0x06020404) resets the text windows' heap and fills it with zeros."""
+
+    EDITS, HEAP, WINDOWS, HEAP_TOP = EDITS, Apart.HEAP, Apart.WINDOWS, 0x0606C768
+    START_UP = {0x0600CC88: "4F22 D008 D108 2102 E000 D108 2102 D405 E500 9605 D006 400B 0009 4F26 000B 0009 2000 0000 0606 C770"
+                            "0606 C768 0606 C76C 0600 4084",
+                0x06004084: "346C 4609 4610 8FFD 2456 000B 0009"}
+
+    def test_the_windows_part_of_the_heap_is_still_cleared(self):
+        self.assertEqual(self.test_the_start_up_leaves_every_edit_as_written().word(self.HEAP[0]), 0)
+
+
+@unittest.skipUnless(LIB, "no host cc")
+@unittest.skipUnless(os.environ.get("FM_CUE"), "needs FM_CUE")
+class KeptOnTheDisc(Kept):
+    @classmethod
+    def setUpClass(cls):
+        game = mkfm.Disc(os.environ["FM_CUE"]).file(mkfm.GAME_FILE)[1]
+        cls.START_UP = {**Kept.START_UP, mkfm.GAME_BASE: game.hex()}
+
+
+@unittest.skipUnless(LIB, "no host cc")
 class StateCheck(unittest.TestCase):
     """The state check covers both fighters in a fight."""
 
