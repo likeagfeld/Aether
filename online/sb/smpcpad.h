@@ -18,6 +18,12 @@ enum { PAD_B = 1, PAD_C = 2, PAD_A = 4, PAD_START = 8,
 #define PAD_ABCS (PAD_A | PAD_B | PAD_C | PAD_START)
 #define PAD_COMBO_FRAMES 8u
 
+#define PAD_IDS 12
+/* The sockets of the read pad_collect() is about to take, a multitap's too, port 1's first: the ID in each, 0xFF none. Apart
+ * from it, so the programs that do not ask (the link test, short of RAM) do not carry it. */
+void           pad_ids_read(void);
+extern uint8_t g_pad_id[PAD_IDS];
+extern int     g_pad_ids;
 extern bool g_pad_busy;          /* an INTBACK is in flight: pad_collect() owes its answer */
 
 bool     smpc_idle(void);        /* waits a bounded time for the SMPC */

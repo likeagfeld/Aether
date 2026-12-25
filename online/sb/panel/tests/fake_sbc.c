@@ -98,6 +98,12 @@ int sbc_room_do(uint8_t op, uint8_t a, uint32_t b)
     return fake.room_ret;
 }
 
+int sbc_error_more(const uint8_t** more)
+{
+    *more = fake.more;
+    return fake.n_more;
+}
+
 sb_peer_t* fake_peer(uint8_t idx, const char* name, uint8_t where, uint32_t game)
 {
     sb_peer_t* q = &fake.st.peer[fake.st.n++];

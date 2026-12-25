@@ -9,7 +9,7 @@ SECTIONS
     . = 0x06006000;
     .text   : { KEEP(*(.text.start)) *(EXCLUDE_FILE(*satboot.o) .text .text.*) }
     .rodata : { *(EXCLUDE_FILE(*satboot.o) .rodata .rodata.*) }
-    .data   : { *(EXCLUDE_FILE(*satboot.o) .data .data.*) }
+    .data   : { *(EXCLUDE_FILE(*satboot.o) .data .data.*) . = ALIGN(4); }
     . = ALIGN(4);
     /* satlaunch.c copies .low to 0x002F0000 before the BIOS boot overwrites this image */
     .low 0x002F0000 : AT(ALIGN(ADDR(.data) + SIZEOF(.data), 4)) {

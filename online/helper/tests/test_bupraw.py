@@ -87,9 +87,9 @@ class BupRaw(unittest.TestCase):
         self.assertEqual(self.find(bytes(32768), "FI.MEGAMIX")[0], -1)
         self.assertEqual(self.find(b"BackUpRam Forma?" + bytes(32752), "FI.MEGAMIX")[0], -1)
 
-    def own(self, mine, got, own=1):
-        return int(subprocess.run([self.exe, "--own", str(mine), str(got), str(own)], stdout=subprocess.PIPE,
-                                  check=True).stdout)
+    def own(self, mine, got, own=1, crcs=()):
+        return int(subprocess.run([self.exe, "--own", str(mine), str(got), str(own)] + ["%X" % c for c in crcs],
+                                  stdout=subprocess.PIPE, check=True).stdout)
 
     def test_the_host_writes_only_a_file_the_session_has_or_a_new_one(self):
         """An unreadable file (-1), one that did not come back whole or at all, one the helper did not have: the
@@ -107,11 +107,16 @@ class BupRaw(unittest.TestCase):
         self.assertEqual([self.own(none, got) for got in (0, 86, -1)], [1, 1, 1])     # none, or the disc's default
         self.assertEqual([self.own(m, 0, 0) for m in (0, 236, -1)], [0, 0, 0])        # a guest never
 
+    def test_a_file_of_the_same_length_that_is_not_the_sessions_is_never_written(self):
+        self.assertEqual([self.own(236, 236, 1, c) for c in ((5, 5), (5, 6), (0, 5), (0x80000005, 5))], [1, 0, 0, 0])
+        self.assertEqual([self.own(236, 236, 0, (5, 5)), self.own(-1, -1, 1, (5, 5))], [0, 0])
+        self.assertEqual(self.own(0, 86, 1, (0, 5)), 1)                               # no file: the disc's default
+
     def test_the_switchboard_asks_before_it_stages(self):
-        src = open(os.path.join(SB, "main.c")).read().split("static void helper_start(")[1].split("\n}\n")[0]
-        self.assertRegex(src, r"int mine = bupraw_find\(bupraw_internal, g_save_name, .*\n"
-                              r"\s+int got = sbc_save_get\(.*&g_save_own\);\n"
-                              r"\s+g_save_own = bupraw_own\(mine, got, g_save_own\);\n")
+        """saves_take reads the real file before the shared save comes over it; test_saves runs it."""
+        src = open(os.path.join(SB, "main.c")).read()
+        self.assertEqual(src.count("saves_take(bupraw_internal, g_save_name, g_save, "), 1)
+        self.assertNotIn("sbc_save_", src)
 
     def test_a_session_gets_the_own_save_else_the_disc_default(self):
         own = b"own save " * 10

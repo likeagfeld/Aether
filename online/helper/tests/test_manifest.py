@@ -125,6 +125,11 @@ class Schema(unittest.TestCase):
         for game, title in ids.items():
             self.assertEqual(sb.ROOM_GAME_IDS[game], title)     # the helper keys the game by the disc's own title
 
+    def test_the_helpers_relay_ids_are_the_manifests(self):
+        self.assertEqual(sorted(sb.RELAY_GAME_IDS),
+                         sorted([int(d["match_id"], 16) for d in committed()["discs"] if d["method"] == "relay"] +
+                                [int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if "relay" in k]))
+
 
 class Generator(unittest.TestCase):
     """mkmanifest.py on discs shaped like the committed ones (no retail image needed)."""

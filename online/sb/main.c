@@ -23,11 +23,13 @@
 #include "cdread.h"
 #include "aether/cover.h"
 #include "bupraw.h"
+#include "saves.h"
 #include "satret.h"
 #include "igrkeep.h"
 #include "patches/common/igrdiag.h"
-#include "satlaunch.h"
 #include "look.h"
+#include "padline.h"
+#include "dirhold.h"
 #include "verline.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
@@ -164,10 +166,13 @@ static bool     g_pad_tick;               /* tick() collects presses for pn_pres
 static uint16_t g_pad_prev = 0xFFFF, g_pad_edges;
 static bool     g_pad_combo;              /* A+B+C+Start held: back to the Satiator menu */
 
+static uint16_t pad_take(void) { pad_ids_read(); return pad_collect(); }
+
 static void pad_edges(uint16_t now)
 {
     g_pad_edges |= (uint16_t)(now & ~g_pad_prev);
     g_pad_prev = now;
+    dir_seen(now);
     if (pad_combo(now, g_frames)) g_pad_combo = true;
 }
 
@@ -192,7 +197,7 @@ void tick_quiet(void)
         if (g_pad_tick && !g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_begin();
     }
     g_last_vb = vb;
-    if (g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_edges(pad_collect());
+    if (g_pad_busy && !(REG8(SMPC_SF) & 1)) pad_edges(pad_take());
 }
 
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
@@ -209,10 +214,10 @@ static void wait_frames(uint32_t n)
 static uint16_t pad_read(void)
 {
     if (!smpc_idle()) return 0;
-    if (g_pad_busy) pad_edges(pad_collect());
+    if (g_pad_busy) pad_edges(pad_take());
     pad_begin();
     if (!smpc_idle()) { g_pad_busy = false; return 0; }
-    return pad_collect();
+    return pad_take();
 }
 
 /* ---- the screen: the shared online panel, drawn as the lobby disc draws it ---- */
@@ -254,9 +259,14 @@ static bool aether_look(void) { return sb_aether_look(sbc_helper_caps); }
 #define CALLING "Calling your DreamPi or PC" ELL
 static const char* words(const char* sb, const char* aether) { return aether_look() ? aether : sb; }
 
+static int g_pad_rule;                    /* sb_pad_rule() of this disc */
+static void pad_line(void) { panel_pad_line(&PN, sb_pad_line(g_pad_rule, g_pad_id, g_pad_ids)); }
+
 /* The progress box, drawn now: the steps that follow block. */
 static void say(const char* caption)
 {
+    if (g_pad_rule && !g_pad_tick) (void)pad_read();        /* until panel_ui nothing else reads the pads */
+    pad_line();
     if (PN.screen == PANEL_S_BUSY && !PN.dirty && !strcmp(PN.caption, caption)) return;     /* it is up */
     panel_busy(&PN, caption);
     pn_show();
@@ -271,19 +281,21 @@ static int pn_repeat(int* held)
     return (v > 0x20 && !(v & 1)) || !(v & 3);
 }
 
+static uint16_t pad_held(void) { return g_pad_prev == 0xFFFF ? 0 : g_pad_prev; }
+
 /* Presses latched by tick_quiet, with the Satiator menu's d-pad repeat. */
 static unsigned pn_presses(void)
 {
     static const uint16_t dirs[4] = { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT };
     static const unsigned to[4] = { PANEL_UP, PANEL_DOWN, PANEL_LEFT, PANEL_RIGHT };
     static int held[4];
-    uint16_t once = g_pad_edges, now = g_pad_prev == 0xFFFF ? 0 : g_pad_prev;
+    uint16_t now = pad_held(), once = (uint16_t)(g_pad_edges & ~dir_page(panel_page(&PN), now));
     unsigned out = 0;
     g_pad_edges = 0;
     if ((now & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
     for (int i = 0; i < 4; i++) {
         if (once & dirs[i]) { held[i] = 1; out |= to[i]; }
-        else if (now & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
+        else if (now & ~g_dir_wait & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
         else held[i] = 0;
     }
     if (once & PAD_A) out |= PANEL_A;
@@ -296,6 +308,13 @@ static unsigned pn_presses(void)
     if (g_pad_combo) out |= PANEL_QUIT;
     g_pad_combo = false;
     return out;
+}
+
+static int pn_input(unsigned in)
+{
+    int ev = panel_input(&PN, in);
+    (void)dir_page(panel_page(&PN), (uint16_t)(pad_held() & ~g_pad_edges));
+    return ev;
 }
 
 static void pn_caption(char out[PANEL_CAPTION_MAX], const char* a, uint32_t game, const char* b, const char* c)
@@ -605,7 +624,6 @@ static const char* g_why = "No helper answered on " SB_HELPER_CODE;   /* the pan
 /* Set when a helper dial found a line that never answered, or a call left up was not the helper's: a helper may be
  * there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
 static bool        g_helper_expected;
-static int8_t      g_sat;             /* a Satiator answered (1), did not (-1), not asked yet (0) */
 static bool        g_named;           /* g_me is the helper's name, not the payload's default */
 
 static bool link_open(void)
@@ -633,7 +651,7 @@ static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; r
 
 static uint32_t hello_caps(void)
 {
-    return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
+    return sb_hello_caps(no_guard(), g_save_addr != 0);
 }
 
 static bool hello_here(char name[13])
@@ -657,11 +675,6 @@ static bool helper_hello(void)
         saturn_io_write_raw((const uint8_t*)line, igr_diag_keep_line(line, IGR_FRONT));
     }
     say_joining();
-    /* a helper that cannot load discs here (no MiSTer): a Satiator can, so say so in a second HELLO */
-    if (!g_sat && !no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH)) {
-        g_sat = sat_present() ? 1 : -1;
-        if (g_sat > 0 && !hello_here(name)) return false;
-    }
     memcpy(g_me, name, sizeof(name));
     g_named = true;
     (void)sbc_my_game(P->match_id, my_title());
@@ -669,7 +682,7 @@ static bool helper_hello(void)
     if (g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
         int n = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
         n = bupraw_share(g_save, n, BUPRAW_DIR + g_save_max, g_save_def, g_save_deflen);   /* a broken one: the default */
-        (void)sbc_save_put(g_save, n);
+        (void)saves_send(g_save, n);
     }
     g_helper = true;
     return true;
@@ -800,19 +813,40 @@ static bool to_satiator(void)
     return r != -1 && r != -3;
 }
 
-/* Both players chose this game: GO, then the agreement end to end over the relay, then the game.
- * Returns only if it did not start, with the helper called again. */
-static void helper_start(const sb_start_t* s)
+enum { START_OVER, START_AGAIN, START_LOST };    /* helper_start's: it ended; the helper offers it again; no more */
+#define SAVE_OFFERS 3
+static uint32_t g_lost_of;                  /* the session whose save did not come ... */
+static uint8_t  g_lost;                     /* ... in this many offers of its START */
+
+static uint32_t session_of(const sb_start_t* s) { return s->seed2 ? s->seed2 : s->seed; }
+/* No SAVE? for such a START: each one keeps the helper waiting for us 20 s more. */
+static bool start_lost(const sb_start_t* s) { return g_lost >= SAVE_OFFERS && g_lost_of == session_of(s); }
+
+/* The session's shared save, before GO: START_OVER, go on; else it did not arrive and the start is not taken. */
+static int start_save(const sb_start_t* s)
 {
-    const char* why = 0;
     g_save_len = 0;
     g_save_own = false;
-    if (s->game == P->match_id && s->master == SB_LOCKSTEP && g_save_addr && (sbc_helper_caps & SB_CAP_SAVE)) {
-        int mine = bupraw_find(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max);
-        int got = sbc_save_get(g_save, BUPRAW_DIR + g_save_max, &g_save_own);
-        g_save_own = bupraw_own(mine, got, g_save_own);
-        g_save_len = bupraw_session(g_save, got, g_save_name, BUPRAW_DIR + g_save_max);
+    if (s->game != P->match_id || s->master != SB_LOCKSTEP || !g_save_addr) return START_OVER;
+    if (g_lost_of != session_of(s)) g_lost = 0;
+    g_lost_of = session_of(s);
+    if (sbc_helper_caps & SB_CAP_SAVE) {
+        int n = saves_take(bupraw_internal, g_save_name, g_save, BUPRAW_DIR + g_save_max, &g_save_own);
+        if (n != SAVES_FAILED) { g_save_len = n; return START_OVER; }
     }
+    if (++g_lost < SAVE_OFFERS) return START_AGAIN;
+    set_result("The save didn't arrive. Try again.", 0);
+    return START_LOST;
+}
+
+/* Both players chose this game: GO, then the agreement end to end over the relay, then the game.
+ * Returns only if it did not start: START_OVER with the helper called again, else before GO with the call still up. */
+static int helper_start(const sb_start_t* s)
+{
+    const char* why = 0;
+    int save = start_save(s);
+    if (save != START_OVER) return save;
+    screen_fade_out();                      /* over GO's round trip and the launch */
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {
@@ -835,6 +869,7 @@ static void helper_start(const sb_start_t* s)
     set_result("Could not start: ", why);
     g_helper = false;
     (void)helper_call();
+    return START_OVER;
 }
 
 /* ---- the panel's loop: on the helper's call, or offering the disc's own calls ---- */
@@ -846,53 +881,27 @@ static void pn_online(void)
     else panel_set_online(&PN, 0, g_why, g_named ? g_me : 0);
 }
 
-/* A START for this disc: helper_start returns only if the game did not start. */
-static void pn_start(const sb_start_t* s)
+/* A START for this disc: helper_start returns only if the game did not start. True: the helper offers it again. */
+static bool pn_start(const sb_start_t* s)
 {
     char cap[PANEL_CAPTION_MAX];
     line_t l = { .n = 0 };                  /* the card shows the game above: the step and who with */
     ls(&l, "Starting with "); ls(&l, s->name[0] ? s->name : "PLAYER");
     lout(&l, cap, PANEL_CAPTION_MAX);
     say(cap);
-    screen_fade_out();                      /* over GO's round trip and the launch */
-    helper_start(s);
+    int r = helper_start(s);
+    if (r == START_LOST && PN.start_only) {     /* this disc goes back to the menu: no box to read */
+        say(g_result);
+        wait_frames(4u * g_fps);
+    }
     panel_busy(&PN, 0);
     pn_online();
-    if (!PN.start_only) panel_message(&PN, "Online", g_result);
+    if (r != START_AGAIN && !PN.start_only) panel_message(&PN, "Online", g_result);
+    return r == START_AGAIN;
 }
 
-/* A LOAD (a Satiator): find the game's folder on the SD card, say LOADING, mount and boot it. Returns only if the boot
- * did not happen; this disc is then put back in the drive. */
-static void pn_load(const sb_load_t* l)
-{
-    static char dir[SAT_DIR_MAX], own[SAT_DIR_MAX];
-    char cap[PANEL_CAPTION_MAX], msg[PANEL_CAPTION_MAX];
-    pn_caption(cap, "Loading ", l->game, "...", 0);
-    say(cap);
-    int r = sat_find(l->game, dir, P->match_id, own);
-    if (r <= 0) {
-        (void)sbc_loading(l->game, true);
-        panel_busy(&PN, 0);
-        pn_caption(msg, "", l->game, r < 0 ? ": no Satiator answered" : " is not on the SD card", 0);
-        panel_message(&PN, "Online", msg);
-        return;
-    }
-    if (!sbc_loading(l->game, false)) { panel_busy(&PN, 0); return; }
-    g_helper = false;                       /* the helper ends the call side once we are silent (LOADING) */
-    link_close();
-    g_why = "The call to the helper ended";
-    r = sat_launch(dir);
-    if (own[0]) (void)sat_mount(own);
-    panel_busy(&PN, 0);
-    pn_online();
-    line_t m = { .n = 0 };
-    ls(&m, "The disc did not boot (step ");
-    if (r < 0) { lc(&m, '-'); r = -r; }
-    lx(&m, (uint32_t)r, 2);
-    ls(&m, ")");
-    lout(&m, msg, sizeof(msg));
-    panel_message(&PN, "Online", msg);
-}
+/* The start this disc was booted for is over (r: panel_poll's), or the call is; one offered again is not. */
+static bool start_only_over(int r, bool again) { return PN.start_only && ((r == 2 && !again) || !g_helper); }
 
 /* Returns only if the Satiator menu did not load; the panel says why and calls the helper again. */
 static void pn_to_satiator(void)
@@ -944,12 +953,10 @@ static void __attribute__((noreturn)) panel_ui(void)
     bool cover_tried = false;
     char pending_name[13];
 
-    g_pn_host.loads_discs = g_sat > 0;
     panel_busy(&PN, 0);
     pn_online();
     if (g_helper && sbc_pending_game == P->match_id && (sbc_helper_caps & SB_CAP_ROOMS)) {
         PN.opening = 2;                         /* a room's start: its screen says who is still loading */
-        if (g_sat > 0) panel_start_only(&PN, 1);  /* the menu that booted us shows the room, never this disc */
     } else if (g_helper && sbc_pending_game == P->match_id) {     /* both picked this game: straight to the start */
         char cap[PANEL_CAPTION_MAX];
         memcpy(pending_name, sbc_pending_name, sizeof(pending_name));
@@ -993,7 +1000,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             say(cap);
             launch(true, P->dial, 1, "NO CALL", false, false, false);
         }
-        int ev = panel_input(&PN, in);
+        int ev = pn_input(in);
         if (ev == PANEL_EV_NAMED && g_helper) {
             if (sbc_set_name(panel_name(&PN))) { memcpy(g_me, panel_name(&PN), sizeof(g_me)); pn_online(); }
             else panel_message(&PN, "Online", "The helper did not take that name.");
@@ -1036,16 +1043,16 @@ static void __attribute__((noreturn)) panel_ui(void)
             } else {
                 misses = 0;
             }
-            if (r == 2 && PN.start.game == P->match_id) { pending_until = 0; pn_start(&PN.start); }
-            else if (r == 2) (void)sbc_unready();
+            bool again = false;
+            if (r == 2 && PN.start.game == P->match_id) {
+                pending_until = 0;
+                again = start_lost(&PN.start) || pn_start(&PN.start);
+            } else if (r == 2) (void)sbc_unready();
             /* we left a game, or the start this disc was booted for did not happen: back to the Satiator menu */
-            if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || (PN.start_only && (r == 2 || !g_helper))) {
+            if ((r == 3 && PN.load.game == SB_PICK_LOBBY) || start_only_over(r, again)) {
                 pn_back_to_menu();
                 backoff = 0;
                 retry_at = g_frames;
-            } else if (r == 3 && g_sat > 0) {
-                pn_load(&PN.load);
-                if (!g_helper) { backoff = 0; retry_at = g_frames; }
             }
         }
         if (panel_loading(&PN) && !loading_until) loading_until = g_frames + 20u * g_fps;
@@ -1054,6 +1061,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             panel_busy(&PN, 0);
             panel_message(&PN, "Online", "The disc did not load. Put it in.");
         }
+        pad_line();
         if (PN.dirty) pn_show();
         if ((polled || !g_helper) && !cover_tried && !pending_until && cover_shown()) {
             cover_tried = true;             /* once: its screen is up and no helper reply is due (a poll just ended) */
@@ -1088,16 +1096,18 @@ int main(uint32_t said)
         sb_version_lines(body, LOBBY_VERSION, g_ver_full, g_ver_mid);
         screen_version(g_ver_full, g_ver_mid);
     }
+    bool ok = payload_ok();                 /* finds the title */
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
     if (no_guard()) g_pn_host.exit_row = 0; /* no menu to go back to */
     panel_init(&PN, &g_pn_host);
-    if (!payload_ok()) {
+    if (!ok) {
         panel_message(&PN, FRONT_NAME, "No payload: run mkdisc.py");
         pn_show();
         for (;;) tick_quiet();
     }
     offline_rows();
+    g_pad_rule = sb_pad_rule(my_title());
     say(words(FRONT_JOINING, "Looking for the modem" ELL));
     bool on = helper_call();
     g_pad_tick = true;

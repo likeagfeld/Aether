@@ -72,6 +72,8 @@ CAP_UNATTENDED = 0x40000    # HELLO only: nobody is at this Saturn's pads (a tes
 CAP_ROSTER = 0x80000        # POLL's third byte is the roster gen held: STATE then has no rows while it stands
 CAP_ROOM_STATUS = 0x200000  # WELCOME only: ROOM rows carry the status byte to a STATUS_SATURN_VERSION client
 CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report (DISC_REPORT bytes) and RO_DISC
+CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
+CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -90,6 +92,7 @@ T_READY, T_UNREADY, T_START, T_GO, T_GO_ACK = 0x30, 0x31, 0x32, 0x33, 0x34
 T_ASK, T_ANSWER, T_ONLINE, T_LOAD = 0x35, 0x36, 0x37, 0x38
 T_ROOMS_Q, T_ROOMS, T_ROOM_Q, T_ROOM, T_ROOM_DO = 0x40, 0x41, 0x42, 0x43, 0x44
 T_SAVE_PUT, T_SAVE_Q, T_SAVE = 0x45, 0x46, 0x47
+T_SAVE_HAVE, T_SAVE_ZPUT, T_SAVE_ZQ, T_SAVE_Z = 0x48, 0x49, 0x4A, 0x4B
 SAVE_OWN = 2                # SAVE's has: the shared save is the asking Saturn's own (1: another's)
 T_LT_GO = 0x50              # the link test disc: switch the call to its stream (GO_ACK answers)
 T_PAD = 0x60                # --debug-remote, unasked, frame seq 0: seq u8, pad u16, fields u8 (pad_body)
@@ -556,6 +559,10 @@ LS_UNKNOWN = 0xFFFF
 SAVE_MAX = 36 + 0x3000     # a disc's shared save (SBL BupDir, 36 bytes, then the data); the switchboard's g_save
 SAVE_PIECE = 100            # bytes of it per SAVE frame to the Saturn: a disc's sbc_save_get keeps no more (sbc.c)
 SAVE_PIECE_MAX = 126 - 5    # ... or what its SAVE? asks for, up to a frame's body (sbframe.h SB_MAX_BODY) less SAVE's head
+SAVE_Z_HEAD = 11            # SAVE_Z's body before its piece: has u8, total u16, crc u32, packed u16, off u16
+SAVE_COPY_MIN = 4           # the packed form's shortest copy (sb/savepack.h describes it)
+SAVE_LOOKS = 8              # earlier places save_pack tries for each copy
+SAVES_KEPT = 4              # games whose last save from our Saturn is kept, for its next SAVE_HAVE
 LS_SAVE_PIECE = 512         # per D_LS_SAVE datagram
 LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the session
 
@@ -580,6 +587,7 @@ OUT_ME = {OUT_NONE: "No online games on your card", OUT_CARD: "The SD card isn't
 NO_GAMES_HERE = "No online games on this console"      # a disc's player: no card
 ROOM_PAGE = 6               # ROOM rows per frame
 AETHER_TITLE = "AETHER"     # the HELLO title of Aether's menu, which reads the pings before it says CAP_PINGS
+LOBBY_TITLE = "AETHER ONLINE"   # the lobby disc's HELLO title: its page has the menu's look
 ROOM_PINGS = 12             # members whose ping the first ROOM page carries: room left there for a row
 K_RELAY, K_LOCKSTEP = 1, 2
 # seats by title (any title containing the key); every other game: two seats through the relay
@@ -670,6 +678,9 @@ ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAE
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE")
+# the relay discs by match id (games.json's and the retired ones; test_manifest compares): two seats each
+RELAY_GAME_IDS = (0xEFE3800B, 0x3E91E365, 0xF32C55BD, 0xA456ABB8, 0x708F32FA, 0xF78CFE65, 0x267FF9B3, 0x1A0BE2FF,
+                  0x871472C4)
 # the room programs of each rebuilt game, oldest first: (its two disc checksums, the room program's id, newest / fine /
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {}
@@ -1335,6 +1346,7 @@ class Links:
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
+        self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
         self.my_save_game = 0
         self.save_due = False           # our Saturn said it sends one (HELLO cap) and has not yet
         self.save_total = 0             # its size, from the first SAVE_PUT on (0: none, or not known yet)
@@ -1345,6 +1357,7 @@ class Links:
         self.card_unread = False        # that menu says its card did not answer
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
+        self.seats_client = False       # our Saturn says CAP_ROOM_SEATS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
@@ -6501,6 +6514,7 @@ class Lockstep:
         self.health = None              # the host's last report: dict(t, frame, fps, rows)
         self.next_health, self.health_mark = 0.0, None
         self.shared = None              # the session's shared save (b"": the host has none); None: no shared save
+        self.packed = None              # ... as save_pack makes it, once our Saturn asks for it so
         self.stop = None                # every console leaves at this frame: dict(frame, game, t, done callback)
         self.left = False               # our player's A+B+C+Start was acted on
         self.end_after = None           # (why, tell): the game ended; we end once our player's A+B+C+Start is up
@@ -6700,7 +6714,7 @@ class Lockstep:
         self.host_hid = host_hid
         self.room = self.rcfg is not None and self.rcfg["sid"] == sid
         if self.host and self.L.my_save is not None and self.L.my_save_game == game:
-            self.shared = self.L.my_save
+            self.shared, self.packed = self.L.my_save, self.L.my_packed
         self.feed = LsFeed(src, seats, delay, self.L.clock, width)
         self.feed.use_said = self.host and self.L.active_player and not edge
         if self.L.lag_probe:
@@ -7651,6 +7665,10 @@ class Lockstep:
                     self.shared = b""
                 elif total != LS_NO_SAVE and total <= SAVE_MAX:
                     self.save_buf, self.save_crc = bytearray(total), crc
+                elif total != LS_NO_SAVE:
+                    self.save_buf, self.save_crc = bytearray(), None    # never whole: no START without it
+                    log.warning("lockstep %08X: the host's save is %d bytes, over %d: our Saturn does not start", sid,
+                                total, SAVE_MAX)
         if self.edge is None:
             self._send_in()
 
@@ -8870,6 +8888,11 @@ def game_seats(title, game=0):
     return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def seats_known(title, game):
+    """game_seats is this game's, not its default: a newer host may play a game we do not know with more seats."""
+    return _room_game(title, game) is not None or game in RELAY_GAME_IDS
+
+
 def no_game_delay():
     """--no-game-delay (the default): every game's delay is the room's delay mode's, Winter Heat's too."""
     ROOM_FIXED_DELAY.clear()
@@ -9683,6 +9706,12 @@ class Rooms:
         sure = [h for h in lack if not self.L.list_due(h)]
         return (len(lack),) + self._who_lacks(r, sure or lack, title)
 
+    def lackers(self, game):
+        """The peer idx of each member of our room known to lack game; none for one whose list or card is not read."""
+        r = self.room()
+        lack = [h for h in self.counted(r) if not self.has_game(h, game) and not self.L.list_due(h)] if r else []
+        return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]
+
     def _start_lacking(self, r, count):
         """lacking() of those a start of the room's game puts on its pads. count: a countdown comes first, whose end
         looks again at a list still on its way."""
@@ -9754,6 +9783,13 @@ class Rooms:
 
     def used(self, r):
         return min(len(r.seats), game_seats(r.title, r.game)[0]) if r.game else len(r.seats)
+
+    def game_places(self, r):
+        """(the seats r's game uses, how many are taken), or (0, 0): no game, or a game of another host's not known here."""
+        if not r.game or (r.host != self.L.hid and not seats_known(r.title, r.game)):
+            return 0, 0
+        used = self.used(r)
+        return used, sum(1 for s in r.seats[:used] if s)
 
     def _fill(self, r):
         """Members waiting for a seat (not watching by choice) take the open ones, in join order: a member with the
@@ -11382,8 +11418,9 @@ class Rooms:
                   (RF_INVITED if self.invited(r) else 0))
             idx = [x for x in (self._idx(h) for h in r.members) if x is not None][:ROOM_MEMBERS]
             host = self._idx(r.host)
-            rows.append(struct.pack(">BBIBBBB", self.handle(r.rid), fl, r.game, len(r.seats), r.taken(),
-                                    len(r.members), 0xFF if host is None else host) +
+            seats, taken = self.game_places(r) if self.L.seats_client else (len(r.seats), r.taken())
+            rows.append(struct.pack(">BBIBBBB", self.handle(r.rid), fl, r.game, seats, taken, len(r.members),
+                                    0xFF if host is None else host) +
                         bytes([len(idx)]) + bytes(idx) + _pack_str(self.name_of(r.host, r), 12))
         return rows
 
@@ -12825,16 +12862,80 @@ class AgentNotes:
         return True
 
 
+def save_crc(save):
+    """A save's checksum on the wire: sbc.c's sbc_disc_id, CRC-32 with 0 taken as 1."""
+    return zlib.crc32(save) & 0xFFFFFFFF or 1
+
+
+def save_unpack(packed, total):
+    """The `total` bytes that `packed` stands for, or None when it is broken or stands for another length."""
+    out, at, n = bytearray(), 0, len(packed)
+    while at < n:
+        c = packed[at]
+        at += 1
+        if c < 0x80:
+            if at + c + 1 > n:
+                return None
+            out += packed[at:at + c + 1]
+            at += c + 1
+        else:
+            size = c - 0x80 + SAVE_COPY_MIN
+            if at + 2 > n:
+                return None
+            back = packed[at] << 8 | packed[at + 1]
+            at += 2
+            if not 0 < back <= len(out):
+                return None
+            piece = out[len(out) - back:len(out) - back + size]
+            out += (piece * (size // back + 1))[:size]
+        if len(out) > total:
+            return None
+    return bytes(out) if len(out) == total else None
+
+
+def save_pack(save):
+    """save packed, or save itself when that is no shorter."""
+    out, plain, seen, at, n = bytearray(), bytearray(), {}, 0, len(save)
+    longest = 0x7F + SAVE_COPY_MIN
+    while at < n:
+        room, size, back = min(longest, n - at), 0, 0
+        for was in reversed(seen.get(save[at:at + SAVE_COPY_MIN], ())[-SAVE_LOOKS:]):
+            if size == room:
+                break
+            if save[was:was + size + 1] != save[at:at + size + 1]:
+                continue
+            while size < room and save[was + size] == save[at + size]:
+                size += 1
+            back = at - was
+        step = max(size, 1)
+        for p in range(at, min(at + step, n - SAVE_COPY_MIN + 1)):
+            seen.setdefault(save[p:p + SAVE_COPY_MIN], []).append(p)
+        if not size:
+            plain += save[at:at + 1]
+        if plain and (size or len(plain) == 0x80 or at + 1 == n):
+            out.append(len(plain) - 1)
+            out += plain
+            plain = bytearray()
+        if size:
+            out += struct.pack(">BH", 0x80 + size - SAVE_COPY_MIN, back)
+        at += step
+        if len(out) >= n:
+            break
+    out = bytes(out)
+    return out if len(out) < n and save_unpack(out, n) == save else save
+
+
 class Helper:
     """Control-mode answers; one instance outlives every local call."""
 
     KNOWN = (T_SET_NAME, T_MY_GAME, T_POLL, T_BYE, T_TITLE_Q, T_FIND, T_CANCEL_FIND, T_DROP, T_READY, T_UNREADY, T_GO,
              T_GAMES_Q, T_PICK, T_ASK, T_ANSWER, T_ONLINE, T_MY_GAMES, T_LOADING, T_ROOMS_Q, T_ROOM_Q, T_ROOM_DO,
-             T_SAVE_PUT, T_SAVE_Q, T_LT_GO)
+             T_SAVE_PUT, T_SAVE_Q, T_SAVE_HAVE, T_SAVE_ZPUT, T_SAVE_ZQ, T_LT_GO)
 
     def __init__(self, player_file, links=None, shelf=None, launcher=None, clock=None, lobby_return=True, lt_log=None):
         self.player = PlayerFile(player_file)
         self.lobby_return = lobby_return
+        self.saves = collections.OrderedDict()  # game -> (our Saturn's save for it, its packed form), the newest last
         self.launch_lobby = 0           # the game whose end the pending load_core (the lobby disc's) follows
         self.lobby_loading = False      # that load_core went out: the lobby disc is coming (until its HELLO)
         self.own_back = False           # that load_core's disc is the game's own: no lobby disc here
@@ -13504,16 +13605,95 @@ class Helper:
         if self.links:
             self.links.save_t = self.links.clock()
         if off + len(piece) == total and self.links:
-            L = self.links
-            L.my_save, L.my_save_game, L.save_due = bytes(buf), self.game, False
-            log.info("SAVE_PUT: our Saturn's save for %08X: %s", self.game,
-                     "%d bytes" % total if total else "none")
+            self._save_here("SAVE_PUT", bytes(buf))
         return self._ok(seq)
 
-    def _save_q(self, seq, body):
+    def _save_here(self, how, save, packed=None):
+        """Our Saturn's save for its disc is here, whole (b"": it has none)."""
+        L = self.links
+        L.my_save, L.my_packed, L.my_save_game, L.save_due = save, packed, self.game, False
+        self.saves.pop(self.game, None)
+        if save:
+            self.saves[self.game] = (save, packed)
+        while len(self.saves) > SAVES_KEPT:
+            self.saves.popitem(last=False)
+        log.info("%s: our Saturn's save for %08X: %s%s", how, self.game, "%d bytes" % len(save) if save else "none",
+                 ", packed %d" % len(packed) if packed and len(packed) < len(save) else "")
+
+    def _save_have(self, seq, body):
+        """SAVE_HAVE total u16, crc u32: the save our Saturn has now -> OK arg 1, it is here (total 0: it has none, and
+        that is taken); 0: send it."""
+        if len(body) < 6 or not self.links:
+            return self._error(seq, E_BAD_BODY)
+        total, crc = struct.unpack(">HI", body[:6])
+        if total > SAVE_MAX:
+            return self._error(seq, E_BAD_BODY)
+        L = self.links
+        L.save_t = L.clock()
+        save, packed = self.saves.get(self.game, (b"", None)) if total else (b"", None)
+        if total and (len(save) != total or save_crc(save) != crc):
+            return encode(T_OK, seq, b"\0\0")
+        L.save_total = len(packed or save)
+        self._save_here("SAVE_HAVE", save, packed)
+        return encode(T_OK, seq, b"\0\1")
+
+    def _save_zput(self, call, seq, body):
+        """SAVE_ZPUT total u16, crc u32, packed u16, off u16, piece: our Saturn's save, packed (packed == total: plain),
+        in order. The last piece is refused when it does not unpack to that length and CRC."""
+        if len(body) < 11 or not self.links:
+            return self._error(seq, E_BAD_BODY)
+        head, (total, crc, size, off), piece = body[:8], struct.unpack(">HIHH", body[:10]), body[10:]
+        if total > SAVE_MAX or not 0 < size <= total or off + len(piece) > size:
+            return self._error(seq, E_BAD_BODY)
+        L = self.links
+        if off == 0:
+            call["save_z"] = (head, bytearray())
+            L.save_total = size         # what the modem carries: _save_time's wait is for that
+        was, buf = call.get("save_z", (None, b""))
+        if was != head or off > len(buf):
+            return self._error(seq, E_BAD_BODY)
+        buf[off:off + len(piece)] = piece
+        L.save_t = L.clock()
+        if len(buf) == size:
+            packed = bytes(buf)
+            save = packed if size == total else save_unpack(packed, total)
+            if save is None or save_crc(save) != crc:
+                log.warning("SAVE_ZPUT: our Saturn's save for %08X did not unpack to what it said: refused", self.game)
+                return self._error(seq, E_BAD_BODY)
+            self._save_here("SAVE_ZPUT", save, packed)
+        return self._ok(seq)
+
+    def _save_zq(self, call, seq, body):
+        """SAVE_ZQ off u16, piece u8 -> SAVE_Z has u8 (SAVE's), total u16, crc u32, packed u16, off u16, up to `piece`
+        bytes of the packed save (packed == total: plain; piece 0: only the head)."""
+        if len(body) < 3 or not self.links:
+            return self._error(seq, E_BAD_BODY)
+        off, size = struct.unpack(">HB", body[:3])
+        L = self.links
+        L.save_t = L.clock()
+        ls = L.ls
+        live = ls is not None and ls.sid is not None
+        if live and not self._ls_offered(call):
+            log.info("SAVE_ZQ: refused, the session is not the one our Saturn was offered")
+            return self._error(seq, E_BUSY)
+        if not live or ls.shared is None:
+            return encode(T_SAVE_Z, seq, bytes(SAVE_Z_HEAD))
+        if ls.packed is None:           # before our Saturn's GO: no game is on this line, nor starts without it
+            ls.packed = save_pack(ls.shared)
+        piece = ls.packed[off:off + min(size, 126 - SAVE_Z_HEAD)]
+        return encode(T_SAVE_Z, seq, struct.pack(">BHIHH", SAVE_OWN if ls.host else 1, len(ls.shared), save_crc(ls.shared),
+                                                 len(ls.packed), off) + piece)
+
+    def _ls_offered(self, call):
+        """The session is the one whose START this call last had, its save here: its SAVE? and GO go through. False: it
+        began again since, or still waits for the host's save."""
+        ls = self.links.ls
+        return not ls.save_wait and call.get("ls_offered", ls.sid) == ls.sid
+
+    def _save_q(self, call, seq, body):
         """SAVE? off u16 [piece u8] -> SAVE has u8 (0: no shared save in this session; SAVE_OWN: it is our Saturn's
         own, the host's, so its game writes it back), total u16, off u16, piece (SAVE_PIECE, or the size asked for up to
-        SAVE_PIECE_MAX)."""
+        SAVE_PIECE_MAX). E_BUSY, never 0, for a session that is not (yet) the Saturn's to start (_ls_offered)."""
         if len(body) < 2:
             return self._error(seq, E_BAD_BODY)
         off = struct.unpack(">H", body[:2])[0]
@@ -13521,7 +13701,11 @@ class Helper:
         if self.links:
             self.links.save_t = self.links.clock()
         ls = self.links.ls if self.links else None
-        blob = ls.shared if ls is not None and ls.sid is not None and not ls.save_wait else None
+        live = ls is not None and ls.sid is not None
+        if live and not self._ls_offered(call):
+            log.info("SAVE?: refused, the session is not the one our Saturn was offered")
+            return self._error(seq, E_BUSY)
+        blob = ls.shared if live else None
         if blob is None:
             return encode(T_SAVE, seq, struct.pack(">BHH", 0, 0, 0))
         has = SAVE_OWN if ls.host else 1
@@ -13560,6 +13744,7 @@ class Helper:
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
+                self.links.seats_client = bool(caps & CAP_ROOM_SEATS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
                 self.links.menu_ver = ver if caps & CAP_LOADS_DISCS and not self.game else 0
                 self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
@@ -13584,7 +13769,7 @@ class Helper:
                     if L.ls and not L.ls.reattach() and L.ls.active:
                         L.ls.end("our Saturn re-attached")
                     L.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
-                L.my_save, L.save_total, L.save_due = None, 0, bool(caps & CAP_SAVE)
+                L.my_save, L.my_packed, L.save_total, L.save_due = None, None, 0, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
                 L.set_present(True)
             if returning and not self.launch_lobby:
@@ -13615,6 +13800,9 @@ class Helper:
             caps_out = CAPS if self.links else CAPS & ~(CAP_PEERS | CAP_PLAY)
             if ver < STATUS_SATURN_VERSION:
                 caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
+            if self.links and self.links.seats_client:
+                caps_out |= CAP_ROOM_SEATS
+            caps_out |= caps & CAP_SAVE_PACKED if self.links else 0
             if self.launcher and self.launcher.available():
                 caps_out |= CAP_LAUNCH
             if self.lobby_disc_here():
@@ -13641,7 +13829,13 @@ class Helper:
         if ftype == T_SAVE_PUT:
             return self._save_put(call, seq, body)
         if ftype == T_SAVE_Q:
-            return self._save_q(seq, body)
+            return self._save_q(call, seq, body)
+        if ftype == T_SAVE_HAVE:
+            return self._save_have(seq, body)
+        if ftype == T_SAVE_ZPUT:
+            return self._save_zput(call, seq, body)
+        if ftype == T_SAVE_ZQ:
+            return self._save_zq(call, seq, body)
         if ftype == T_SET_NAME:
             raw, _ = _lenstr(body, 0, 12)
             name = _ascii(raw).strip() if raw is not None else ""
@@ -13679,6 +13873,7 @@ class Helper:
             ls = self.links.ls if self.links else None
             if ls and ls.pending and not ls.save_wait and ls.game == self.game:
                 start = ls.pending
+                call["ls_offered"] = ls.sid
             if start:
                 return encode(T_START, seq, start)
             load = self._load_body()
@@ -13773,7 +13968,7 @@ class Helper:
                 err = self.links.ready(idx, game)
                 return self._error(seq, err) if err else self._ok(seq)
             if self.links.ls and self.links.ls.pending:
-                if not self.links.ls.go(game):
+                if not self._ls_offered(call) or not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
                 call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)
@@ -13807,7 +14002,7 @@ class Helper:
                 return L.hid
             p = L._peer_by_idx(idx)
             return p.hid if p is not None else None
-        seat = None if a == SEAT_NONE else a
+        seat, more = None if a == SEAT_NONE else a, b""
         if op == RO_CREATE:
             err, arg = R.create(private=bool(a))
         elif op == RO_JOIN:
@@ -13823,6 +14018,9 @@ class Helper:
             err, arg = R.answer(rid, bool(b)) if rid is not None else (E_NO_ROOM, 0)
         elif op == RO_GAME:
             err, arg = R.set_game(b)
+            if err == E_NOT_IN_GAME and L.seats_client:
+                lack = R.lackers(b)
+                more = bytes([len(lack)] + lack)
         elif op == RO_PRIVATE:
             err, arg = R.set_private(bool(a))
         elif op == RO_SEAT:
@@ -13855,7 +14053,7 @@ class Helper:
         else:
             return self._error(seq, E_BAD_BODY)
         log.info("ROOM_DO %d %d %08X -> %s", op, a, b, "error %d" % err if err else "OK %d" % arg)
-        return self._error(seq, err) if err else encode(T_OK, seq, bytes([0, min(arg, 255)]))
+        return encode(T_ERROR, seq, bytes([err, 0]) + more) if err else encode(T_OK, seq, bytes([0, min(arg, 255)]))
 
     def _find(self, seq, body):
         if len(body) < 3 or body[2] > ROLE_DIRECT:
@@ -14428,7 +14626,8 @@ class Web:
         if self.theme:
             return self.theme
         H = self.C.H if self.C is not None else None
-        return theme_name(H.menu_title) if H is not None and H.menu_title else None
+        title = H.menu_title if H is not None else None
+        return theme_name(AETHER_TITLE if title == LOBBY_TITLE else title) if title else None
 
     def page_for(self, name):
         """The page in that theme's look; switchboard's own when it is None, missing or bad (a given one is logged)."""

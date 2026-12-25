@@ -87,7 +87,7 @@ def make_lobby_disc(folder, stem="SBLOBBY", product=b"SB-LOBBY  "):
     """A Track 01 + cue shaped like lobby/mkdisc.py's: IP.BIN with the lobby product number, an ISO with no online front end."""
     os.makedirs(folder, exist_ok=True)
     ip = bytearray(2048)
-    ip[0:16], ip[0x20:0x2A], ip[0x60:0x6D] = b"SEGA SEGASATURN ", product, b"SATURN ONLINE"
+    ip[0:16], ip[0x20:0x2A], ip[0x60:0x6D] = b"SEGA SEGASATURN ", product, b"AETHER ONLINE"
     pvd = bytearray(2048)
     pvd[0], pvd[1:6], pvd[6] = 1, b"CD001", 1
     pvd[156:156 + 34] = _rec("\0", 18, 2048, True)

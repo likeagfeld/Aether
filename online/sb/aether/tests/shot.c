@@ -195,6 +195,32 @@ int main(int argc, char** argv)
     panel_set_online(&P, 1, 0, "FARKUS");
     (void)panel_poll(&P);
     shot(dir, "lite-room-wide-crumb");
+    static const struct { const char* name; uint32_t caps; uint8_t flags, taken, seats; } k_seats[] = {
+        { "older", 0, 0, 3, 12 }, { "free", SB_CAP_ROOM_SEATS, 0, 3, 4 }, { "full", SB_CAP_ROOM_SEATS, 0, 10, 10 },
+        { "playing", SB_CAP_ROOM_SEATS, SB_RF_PLAYING, 2, 4 }, { "private", SB_CAP_ROOM_SEATS, SB_RF_PRIVATE, 1, 4 },
+        { "none", SB_CAP_ROOM_SEATS, 0, 0, 0 } };
+    for (int wide = 0; wide < 2; wide++)        /* a room's seats in the lobby and in its join question */
+        for (unsigned i = 0; i < sizeof(k_seats) / sizeof(k_seats[0]); i++) {
+            char name[48];
+            lobby();
+            sbc_helper_caps |= k_seats[i].caps;
+            sb_room_entry_t* e = &fake.rooms.room[0];
+            e->flags = k_seats[i].flags;
+            e->taken = k_seats[i].taken;
+            e->seats = k_seats[i].seats;
+            e->members = 3;
+            strcpy(e->host_name, wide ? "WWWWWWWWWWWW" : "ANNA");
+            strcpy(fake.games.game[0].title, wide ? "WWWWWWWWWWW3WWWWWWWWWWWW" : "SATURN BOMBERMAN");
+            fake_rooms_changed();
+            fake.st.games_gen = fake.games.gen = 1;
+            (void)panel_poll(&P);
+            snprintf(name, sizeof(name), "seats-%s-lobby%s", k_seats[i].name, wide ? "-wide" : "");
+            shot(dir, name);
+            press(PANEL_DOWN);
+            press(PANEL_A);
+            snprintf(name, sizeof(name), "seats-%s-join%s", k_seats[i].name, wide ? "-wide" : "");
+            shot(dir, name);
+        }
     static const char* const calls[] = { "Join a waiting player", "Wait for a player", "Call 10.0.0.22" };
     host.offline_rows = calls;                  /* the disc's own page: nothing answered the call */
     host.n_offline_rows = 3;
