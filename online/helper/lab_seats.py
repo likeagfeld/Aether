@@ -562,6 +562,9 @@ class _HostRelay:
     def delay_now(self):
         return self.host.st["sched"][-1][1]
 
+    def lead_of(self, frame, src):
+        return None
+
     def add_delay(self, n):
         h = self.host
         have = self.delay_now()
@@ -596,7 +599,7 @@ class HostModel:
         self.stalls = {}
         self.paced = None
         self.lowered = None
-        self.lower_after = 0.0
+        self.lower_after = self.trial = 0.0
         self.backoff = sb.LS_LOWER_BACKOFF_S[0]
         self.game_fixed = self.fixed = None
         self.dmode = sb.DM_ADAPTIVE
@@ -612,14 +615,14 @@ class HostModel:
     def _up_rate(self, rate):
         return self.sb.Lockstep._up_rate(self, rate)
 
-    def _stall_share(self, s, frame):
-        return self.sb.Lockstep._stall_share(self, s, frame)
+    def _stall_share(self, s, frame, *win):
+        return self.sb.Lockstep._stall_share(self, s, frame, *win)
 
-    def _last_share(self, s, frame):
-        return self.sb.Lockstep._last_share(self, s, frame)
+    def _last_share(self, s, frame, *win):
+        return self.sb.Lockstep._last_share(self, s, frame, *win)
 
-    def _share(self, hist, s, frame, n):
-        return self.sb.Lockstep._share(self, hist, s, frame, n)
+    def _share(self, hist, s, frame, n, *win):
+        return self.sb.Lockstep._share(self, hist, s, frame, n, *win)
 
     def _stalls_of(self, s):
         return self.stalls.get(s)

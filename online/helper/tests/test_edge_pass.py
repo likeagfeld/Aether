@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Per player: one pass of the helper's main loop runs one edge step, after everything that waited has been read, and
-what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
+"""One pass of the helper's main loop runs one edge step (Per player) or bundles once (Adaptive's host), after everything
+that waited has been read, and what it completes goes out in that same pass.  /usr/bin/python3 -m unittest -v test_edge_pass"""
 
 import os
+import select
 import shutil
 import socket
 import tempfile
@@ -19,9 +20,9 @@ DELAY = 4
 
 
 class Pass(test_links.LinkTest):
-    """Two linked helpers in an edge game; one is run by a real Server, whose waits the test answers."""
+    """Two linked helpers in a game; one is run by a real Server, whose waits the test answers."""
 
-    def server(self, host):
+    def server(self, host, edge=True):
         a, b = self.make("HOST"), self.make("SEAT")
         self.link(a, b)
         for i, l in enumerate((a, b)):
@@ -37,14 +38,16 @@ class Pass(test_links.LinkTest):
         self.addCleanup(self.sat.close)
         self.addCleanup(ours.close)
         self.sat.setblocking(False)
+        srv.sel.register(ours, 1)
         srv.conn = {"sock": ours, "dec": sb.Decoder(), "ls_dec": sb.Decoder(), "call": srv.helper.new_call(), "n": 1,
                     "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
                     "last_frame": self.clock()}
         for l, seat in ((a, 0), (b, 1)):
-            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE, plays=[a.hid, b.hid], watchers=[], game=GAME, lshost=a.hid,
-                             pad=1, delay=DELAY, t=0)
-            l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=True)
+            l.ls.rcfg = dict(sid=7, dmode=sb.DM_EDGE if edge else sb.DM_ADAPTIVE, plays=[a.hid, b.hid], watchers=[],
+                             game=GAME, lshost=a.hid, pad=1, delay=DELAY, t=0)
+            l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
+            l.ls.edge_own = None        # the schedule's delay alone: these count single pads
             self.assertTrue(l.ls.go(GAME))
         self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], [], sb.LsDownParser(2)
         step, send = us.ls._edge_tick, us._send
@@ -54,7 +57,7 @@ class Pass(test_links.LinkTest):
             step(now)
 
         def sending(dtype, body, p):
-            self.sent += [bytes(body)] * (dtype == sb.D_LS_EDGE)
+            self.sent += [bytes(body)] * (dtype == (sb.D_LS_EDGE if edge else sb.D_LS_BUNDLE))
             return send(dtype, body, p)
         us.ls._edge_tick, us._send = ticked, sending
         self.wake()
@@ -185,6 +188,186 @@ class Pass(test_links.LinkTest):
             self.far.on_readable(self.far.udp)
             self.assertEqual(self.far.ls.edge.have[self.us.ls.src], 5 + DELAY)
             self.assertGreater(self.rows(), 0)
+
+    def far_in(self, *runs, pad=0):
+        """The other console's runs, a D_LS_IN each."""
+        for r in runs:
+            self.far.ls.from_saturn(sb.ls_up(r, pad, lead=LEAD))
+
+    def test_adaptives_host_bundles_once_a_pass(self):
+        srv, r = self.server(True, edge=False), self.us.ls.relay
+        for first, end in ((0, 1), (1, 13)):
+            self.far_in(*range(first, end))
+            self.saturn(*range(first, end))
+            self.wake(self.us.udp, srv.conn["sock"])
+            self.assertEqual((r.next, len(self.sent)), (end + DELAY, 1))
+            self.assertGreater(self.rows(), 0)
+        self.saturn(13)
+        self.wake(srv.conn["sock"])
+        self.assertEqual(self.sent, [])
+        n = r.last[1]
+        self.far_in(13, 14)
+        self.wake(self.us.udp)                          # the first completes a frame
+        self.assertEqual((r.next, len(self.sent), r.last[1]), (14 + DELAY, 1, n + 1))
+        self.saturn(14, 15, 16)
+        self.wake(srv.conn["sock"])
+        n = r.last[1]
+        self.far_in(15, 16)                             # ... and here each does, none bundled in between
+        self.wake(self.us.udp)
+        self.assertEqual((r.next, len(self.sent), r.last[1]), (17 + DELAY, 1, n + 2))
+
+    def test_adaptives_host_bundles_what_it_reads_before_it_calls_our_saturn_quiet(self):
+        srv, r = self.server(True, edge=False), self.us.ls.relay
+        self.far_in(*range(8))
+        self.saturn(0, 1, 2, 1)                         # an old run: its hook keeps alive
+        self.wake(self.us.udp, srv.conn["sock"])
+        self.assertTrue(self.us.ls.feed.keepalive)
+        for _ in range(int(sb.LS_QUIET_S / 0.25) - 1):
+            self.clock.t += 0.25
+            self.far_in(7)
+            self.wake(self.us.udp)
+        self.clock.t += 0.25
+        self.saturn(3, 4, 5)
+        self.wake()
+        self.assertIsNotNone(self.us.ls.sid)
+        self.assertEqual(r.next, 6 + DELAY)
+        self.assertGreater(self.rows(), 0)
+
+    def test_pads_in_before_a_stop_a_leave_or_a_port_change_in_one_pass_are_played(self):
+        for what in ("stop", "leave", "ports"):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(*range(6), pad=0x04)
+            self.saturn(*range(6))
+            time.sleep(0.02)
+            srv._read()
+            if what == "leave":
+                self.far.ls.end("left")                 # behind its pads in the same read
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+            r = us.ls.relay
+            if what == "stop":
+                self.assertEqual(us.ls.stop_all(sb.LOBBY_PICK, None), 6 + DELAY)
+            elif what == "ports":
+                self.assertEqual(us.ls.seat_ports([self.far.hid, us.hid]), 6 + DELAY)
+            self.assertEqual(r.next, 6 + DELAY, what)
+            self.assertEqual([b[1] for f, b in r.bundles.items() if f >= DELAY], [0x04] * 6, what)
+
+    def test_a_burst_reaches_the_other_seat_whole_in_the_pass_that_read_it(self):
+        for n in (3, 8, 10, 40):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(0)
+            self.saturn(0)
+            self.wake(us.udp, srv.conn["sock"])
+            self.far.on_readable(self.far.udp)
+            self.saturn(*range(1, n + 1))
+            self.wake(srv.conn["sock"])
+            us.ls.next_send = self.clock.t + sb.LS_RESEND_S         # the resend is no help here
+            self.far_in(*range(1, n + 1))
+            self.wake(us.udp)
+            self.far.on_readable(self.far.udp)
+            self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (n + 1 + DELAY,) * 2, n)
+            self.assertEqual(len(self.sent), 1 + (n > 25))
+
+    def test_a_burst_repairs_the_datagram_lost_before_it(self):
+        for n in (1, 7, 8, 10):
+            srv, us = self.server(True, edge=False), self.us
+            for r in range(8):
+                self.far_in(r)
+                self.saturn(r)
+                self.wake(us.udp, srv.conn["sock"])
+                if r < 7:
+                    self.far.on_readable(self.far.udp)
+            self.assertEqual(len(self.sent), 1)
+            while select.select([self.far.udp], [], [], 0)[0]:
+                self.far.udp.recvfrom(2048)             # the last one is lost
+            self.saturn(*range(8, 8 + n))
+            self.wake(srv.conn["sock"])
+            us.ls.next_send = self.clock.t + sb.LS_RESEND_S
+            self.far_in(*range(8, 8 + n))
+            self.wake(us.udp)
+            self.far.on_readable(self.far.udp)
+            self.assertEqual((us.ls.relay.next, self.far.ls.feed.have), (8 + n + DELAY,) * 2, n)
+
+    def test_a_stop_that_waits_goes_on_when_our_line_dies_and_once_when_it_is_reached(self):
+        for dead in (True, False):
+            srv, us, done = self.server(True, edge=False), self.us, []
+            self.far_in(0, 1, 2)
+            self.saturn(0, 1, 2)
+            self.wake(us.udp, srv.conn["sock"])
+            self.assertEqual(us.ls.stop_all(GAME, lambda: done.append(1)), 3 + DELAY)
+            self.assertEqual(done, [])                  # the consoles are not there yet
+            if dead:
+                srv._close("the line")
+            else:
+                self.clock.t += sb.LS_STOP_S
+                self.wake()
+            self.assertEqual((us.ls.sid, done), (None, [1]))
+
+    def test_our_saturns_line_found_dead_by_the_last_bundles_ends_the_game_once(self):
+        def leave(us):
+            self.far.ls.end("left")
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+
+        def quiet(us):
+            us.ls._flush = lambda real=us.ls._flush: (setattr(us.ls, "_flush", real), real())[1]
+            us.ls.feed.keepalive, us.ls.feed.last_rx = True, self.clock.t - sb.LS_QUIET_WAIT_S - 1
+            self.assertFalse(us.ls._saturn_quiet(self.clock.t))
+        done = []
+        for name, way in (("end", lambda us: us.ls.end("test")), ("leave", leave), ("quiet", quiet),
+                          ("stop", lambda us: self.assertIsNone(us.ls.stop_all(sb.LOBBY_PICK, lambda: done.append(1)))),
+                          ("ports", lambda us: self.assertIsNone(us.ls.seat_ports([self.far.hid, us.hid]))),
+                          ("tick", lambda us: us.tick())):
+            srv, us = self.server(True, edge=False), self.us
+            self.far_in(0, 1, 2)
+            self.saturn(0, 1, 2, 3)
+            self.wake(us.udp, srv.conn["sock"])
+            over, reset = [], us.ls._reset
+            us.ls._reset = lambda reset=reset, over=over: (over.append(1), reset())[1]
+            self.sat.close()
+            self.far_in(3)                              # completes a frame: its bundle finds the line dead
+            time.sleep(0.02)
+            us.on_readable(us.udp)
+            way(us)
+            self.assertEqual((us.ls.sid, over, us.stats["dgram_errors"]), (None, [1], 0), name)
+        self.assertEqual(done, [1])                     # what waited for the stop goes on
+
+    def test_per_players_line_found_dead_in_a_step_raises_nothing(self):
+        srv, us = self.server(True), self.us
+        self.far_runs(0, 1)
+        self.saturn(0, 1)
+        self.wake(us.udp, srv.conn["sock"])
+        self.saturn(2)
+        self.wake(srv.conn["sock"])
+        self.sat.close()
+        self.far_runs(2)
+        self.wake(us.udp)
+        self.assertIsNone(us.ls.sid)
+
+    def test_what_a_pass_read_is_bundled_before_the_session_ends(self):
+        srv, us = self.server(True, edge=False), self.us
+        self.far_in(0, 1, 2)
+        self.saturn(0, 1, 2)
+        time.sleep(0.02)
+        srv._read()
+        us.on_readable(us.udp)
+        r, self.sent = us.ls.relay, []
+        us.ls.end("test")
+        self.assertEqual((r.next, len(self.sent)), (3 + DELAY, 1))
+
+    def test_a_fault_in_the_lobby_stops_no_game(self):
+        def broken(now):
+            raise RuntimeError("the lobby")
+        for edge in (False, True):
+            srv, us = self.server(True, edge=edge), self.us
+            srv.keep_running, us.discs.tick = True, broken
+            with self.assertLogs("sbhelper", "ERROR"):
+                for r in range(20):
+                    (self.far_runs if edge else self.far_in)(r)
+                    self.saturn(r)
+                    self.wake(us.udp, srv.conn["sock"])
+            us.discs.tick = lambda now: None
+            self.assertEqual(us.ls.edge.next_rel if edge else us.ls.relay.next, 20 + DELAY)
 
 
 if __name__ == "__main__":

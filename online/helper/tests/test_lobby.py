@@ -390,6 +390,81 @@ class Door(Lobby):
             self.until(lambda: self.meshed(rest + [late]), sb.CANDIDATE_S + 20, "a newcomer meets everyone (%s)" % gone)
 
 
+class StandDown(Lobby):
+    """A helper that is no longer the door reads its status once more and gives its entry up: whoever is handed the
+    entry after that status is never answered, so its timeout follows at once."""
+
+    def scene(self):
+        b = self.make("B", hid=2, stagger=0)
+        self.advance(60)                                    # alone: its looks are over, it waits, it is the door
+        self.assertTrue(b.door and b.entry and b.phase == "listen")
+        a = self.make("A", hid=1, stagger=0)                # a lower id: the new door
+        self.until(lambda: self.linked(a) == ["B"], 5, "A joined B")
+        d = self.make("D", hid=4, stagger=0)                # takes A's entry, so that B's is the oldest again
+        self.until(lambda: "timeout" in b.mm_plan, 15, "B stands down")
+        return a, b, d
+
+    def newcomer(self):
+        c = self.make("C", hid=3, stagger=0)
+        self.until(lambda: self.linked(c), sb.POLL_S + sb.MM_GAP_S + 1, "the newcomer linked to anyone")
+
+    def test_a_newcomer_right_after_the_last_status_is_linked_as_fast_as_any_other(self):
+        a, b, d = self.scene()
+        self.until(lambda: "status" not in b.mm_plan, 5, "B's last status")
+        self.assertEqual(self.mm.waiting()[0], b.ext[0])    # its entry is still there, and the oldest
+        self.newcomer()
+
+    def test_a_newcomer_after_the_timeouts_is_linked(self):
+        a, b, d = self.scene()
+        self.until(lambda: not any(x.entry or x.mm_plan for x in (b, d)), 10, "the timeouts of B and D")
+        self.newcomer()
+
+    def test_a_newcomer_just_before_the_last_status_is_called(self):
+        a, b, d = self.scene()
+        b.next_status = self.clock.t + 1.0
+        self.assertEqual(self.mm.match("-1", "192.0.2.9", 5000), b.ext)
+        self.until(lambda: not b.entry, 3, "B's timeout")
+        self.assertEqual([c.addr for c in b.cands], [("192.0.2.9", 5000)])
+
+    def test_the_entry_is_moved_at_the_usual_pace(self):
+        """A mapping that moved: timeout, then wait. Nobody has read the status there, and there is no hurry."""
+        a = self.make("A", stagger=0)
+        self.advance(60)
+        self.until(lambda: self.requests(a)[-1]["t"] == self.clock.t, 10, "a request just now")
+        a.mm_plan = ["timeout", "wait"]
+        self.advance(5)
+        t = [q["t"] for q in self.requests(a)][-4:]
+        self.assertEqual([q["action"] for q in self.requests(a)][-4:-1], ["status", "timeout", "wait"])
+        self.assertTrue(all(y - x >= sb.MM_GAP_S for x, y in zip(t, t[1:])), t)
+
+    def test_with_a_slow_matchmaker_one_round_trip_is_left(self):
+        way, queue = 0.3, []                                # an answer takes 0.3 s to come, a request to get there
+
+        def slow(l):
+            def run(op, args):
+                queue.append((self.clock.t + way, l, op, args))
+            l._mm_run = run
+
+        def step(dt=0.05, skip=()):
+            Lobby.step(self, dt, skip)
+            for x in [x for x in queue if x[0] <= self.clock.t]:
+                queue.remove(x)
+                t, l, op, args = x
+                if op == "answer":
+                    l._post("mm", *args)
+                else:
+                    r = getattr(self.mm, op)(l.room, *args)
+                    queue.append((self.clock.t + way, l, "answer", (op, args, True, r)))
+        a, b, d = self.scene()
+        for l in (a, b, d):
+            slow(l)
+        self.step = step
+        self.until(lambda: not b.entry, 5, "B's timeout", dt=0.05)
+        t = {q["action"]: q["t"] for q in self.requests(b)[-2:]}
+        self.assertEqual(set(t), {"status", "timeout"})
+        self.assertLess(t["timeout"] - t["status"], 2 * way + 0.15)
+
+
 class SplitMM(LocalMM):
     """LocalMM whose match pops only waiters of the asker's own group while `wall` is set: the queue order a cold start
     can produce (every early look finds a member of its own cluster), made on purpose."""

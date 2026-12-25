@@ -237,11 +237,17 @@ class Saturn:
 
     def __init__(self, helper, game, title, hello=True, ver=3):
         self.helper, self.seq, self.game, self.title, self.ver = helper, 0, game, title, ver
-        for _ in range(100):
+        end = time.monotonic() + 15
+        while True:
             try:
                 self.s = socket.create_connection(("127.0.0.1", helper.port), timeout=3)
                 break
-            except OSError:
+            except OSError as e:
+                rc = helper.p.poll()
+                if rc is not None or time.monotonic() >= end:
+                    raise AssertionError("%s's helper takes no call on port %d (%s), %s; its log ends:\n%s" % (
+                        helper.tag, helper.port, e, "it runs" if rc is None else "it ended with %d" % rc,
+                        "\n".join(helper.log().splitlines()[-30:])))
                 time.sleep(0.05)
         self.dec = sb.Decoder()
         self.welcome = self.hello() if hello else None

@@ -202,6 +202,17 @@ class Shelf(unittest.TestCase):
         shelf.scan()                                    # from the scan cache
         self.assertEqual(shelf.lobby, cue)
 
+    def test_aethers_own_disc_is_the_one_to_go_back_to(self):
+        make_disc(os.path.join(self.root, "online", "SBDH"), "SBDH", DIE_HARD)
+        make_lobby_disc(os.path.join(self.root, "online", "A LOBBY"))
+        cue = make_lobby_disc(os.path.join(self.root, "online", "Aether"), "AETHER", product=sb.AETHER_PRODUCT)
+        make_lobby_disc(os.path.join(self.root, "online", "Z LOBBY"))
+        shelf = sb.GameShelf(roots=[self.root])
+        for _ in range(2):                              # the second time from the scan cache
+            shelf.scan()
+            self.assertEqual(shelf.lobby, cue)
+            self.assertEqual(shelf.listing(), [(DIE_HARD, "DIE HARD ARCADE")])
+
     def test_a_disc_in_a_folder_named_for_the_game_is_found_and_loaded_by_that_path(self):
         sys.path.insert(0, os.path.join(REPO, "tools"))
         import mkonline

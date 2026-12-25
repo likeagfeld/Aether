@@ -920,6 +920,14 @@ class Others(Page):
             self.do(w, op="join", room=rid)
         self.until(lambda: self.seat_names(self.wa)[:3] == ["A", "B", "C"], 5, "both seated")
 
+    def test_a_per_player_start_with_two_helpers_not_linked_says_why(self):
+        self.assertEqual(self.do(self.wa, op="delay", mode="edge")[0], 200)
+        for p in self.a.peers.values():
+            p.members, p.xflags = {self.a.hid}, 0
+        status, reply = self.do(self.wa, op="start")
+        self.assertEqual((status, reply["ok"]), (409, False))
+        self.assertIn("DreamPi or PC is too old for Per player without that: update it", reply["error"])
+
     def test_a_non_host_moves_only_itself(self):
         a, b, c, wa, wb = self.a, self.b, self.c, self.wa, self.wb
         before = list(a.rooms.room().seats)

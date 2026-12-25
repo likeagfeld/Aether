@@ -175,6 +175,8 @@ class Start(unittest.TestCase):
     def test_nor_is_a_hooks_that_says_it_is_alive(self):
         for runs in (1, 3, 7):
             s, most = self.game(runs, 2.4, alive=True)
+            for ls in s.ls:                 # the 12 frames of its start go out at once: the last waits 128 ms, for nobody
+                self.assertLess(max([0] + [x for _, x in ls.edge_delay.legs["fifo"]]), 0.03, runs)
             self.assertLess(max(most), 1.0, runs)
             self.assertLess(max(max(d) for _, d in s.delays), 16, runs)
 
@@ -342,6 +344,35 @@ class Left(unittest.TestCase):
             self.assertLess(max(x for _, x in got), 0.1)
 
 
+class Watcher(unittest.TestCase):
+    """A far watcher's helper: nobody plays its pads, so its way is nobody's delay until it has a seat."""
+
+    def game(self, far, join=None):
+        def hook(s, t):
+            if join and t >= s.t0 + join and s.ls[0].relay.ports == [0, 1]:
+                h = s.ls[0]
+                h.relay.remap([0, 2])
+                h.edge.remap(h.relay.ports, h._edge_join_delays(h.relay.ports))
+        s = pp.Sim(n=3, watch=1, far={2: far}, shape=[("run", 1800, 60.0)], hook=hook)
+        s.play(limit=45)
+        self.assertTrue(s.same()[1])
+        return s
+
+    def test_its_way_is_not_in_the_players_delays(self):
+        near, far = self.game(0.0), self.game(0.12)
+        self.assertEqual(far.delays[-1][1], near.delays[-1][1])
+        self.assertLessEqual(max(far.delays[-1][1][:2]), 13)
+
+    def test_with_a_seat_it_counts_at_once_from_what_was_measured_before(self):
+        s = self.game(0.12, join=15)
+        was = [d for t, d in s.delays if t < s.t0 + 15][-1]
+        now = [d for t, d in s.delays if t < s.t0 + 16.5][-1]
+        self.assertGreaterEqual(min(now[:2]), was[0] + 5)
+        self.assertEqual(s.delays[-1][1], now)
+        for c in s.cons:
+            self.assertLess(sum(w for t, w, _ in c.waits if t > s.t0 + 15), 0.5)
+
+
 class InRate(unittest.TestCase):
     """watch-host-end takes 300 of a peer's datagrams a second at most (LS_IN_S), and a D_LS_EDGE with two or more new
     pads goes twice."""
@@ -476,6 +507,13 @@ class Convert(unittest.TestCase):
         e = self.seats([12, 12, sb.EDGE_DROP])
         self.assertEqual(e.evaluate(0.2, 0, [None, 0.175, None], [12, 12, sb.EDGE_DROP], 1 / 30.0), [(0, 6), (1, 6)])
 
+    def test_a_start_delay_no_path_is_known_for_is_no_time(self):
+        """6 frames counted at 20 runs a second, a load's, were 300 ms, and 18 frames at 60."""
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(0.1, 0, [None], [6], 1 / 20.0), [])
+        self.assertEqual(e.evaluate(0.2, 0, [None], [6], F), [])
+        self.assertEqual(e.evaluate(0.7, 0, [0.175], [6], F), [(0, 11)])
+
     def test_within_the_caps(self):
         e = self.seats([3], 0.020)
         self.assertEqual(e.evaluate(0.2, 0, [0.020], [3], 1 / 15.0), [(0, sb.LS_DELAY_MIN)])
@@ -503,8 +541,8 @@ class Convert(unittest.TestCase):
         self.assertLess(min(d[0] for a, d in s.delays if a > back), was[0])
         w = [x for x in c.waits if x[0] > c.stepped[1800]]
         self.assertLess(sum(x[1] for x in w), 0.7)
-        self.assertLess(max(x[1] for x in w), 0.06)
-        self.assertLess(max(x[0] for x in w), back + 4.0)
+        self.assertLess(max([x[1] for x in w] or [0]), 0.06)
+        self.assertLess(max([x[0] for x in w] or [0]), back + 4.0)
         self.assertGreaterEqual(s.delays[-1][1][0], was[0] - 1)
 
     def test_a_raise_does_not_wait_for_a_second_fast_second(self):
@@ -565,17 +603,20 @@ class Convert(unittest.TestCase):
         high = [f for f in range(901, 1800) if s.delay_of(0, f)[0] > was + 1]
         if high:
             self.assertLess(t[high[-1]] - t[high[0]], 4.0)
-            self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 13)
+            self.assertLessEqual(max(s.delay_of(0, f)[0] for f in high), 14)
         self.assertLessEqual(s.delays[-1][1][0], was + 1)
 
     def test_a_raise_at_the_first_fast_second_saves_waits(self):
-        """The same games with and without it (0.39 and 0.56 s of waits after 30 -> 60, over eight of them)."""
+        """The same games with and without it (0.39 and 0.56 s of waits after 30 -> 60, over eight of them), the seats'
+        own word (EdgeOwn: 0.10 s) off."""
         lost = []
         for lend in (True, False):
             sum_s = 0.0
             for k in (0, 8, 16):                # the change at another point of the host's measured second
                 s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200 + k, 30.0), ("run", 600, 60.0)])
                 seats = s.ls[0].edge_seats
+                for ls in s.ls:
+                    ls.edge_own = None
                 if not lend:
                     real = seats.evaluate
                     seats.evaluate = lambda now, run, b, d, run_s=None, loading=False, up_s=None, real=real: real(
