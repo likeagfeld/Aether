@@ -88,9 +88,13 @@ MUTANTS = [
      "    for (int i = 0; i < 8; i++) if (down & once[i]) { press_add(once[i], 1); memmove(&g_press[1], &g_press[0], sizeof(g_press[0]) * (size_t)(g_presses - 1)); g_press[0].button = once[i]; g_press[0].go = 1; }"),
     ("a direction waits behind A", PADS, "        if (g_press[i].go || ", "        if ("),
     ("one press of two is lost", PADS, "        ev = panel_input(p, b);", "        while (g_presses && g_press[0].go) { b |= panel_button(g_press[0].button); press_take(0); }\n        ev = panel_input(p, b);"),
-    ("a held direction moves on before A acts", PADS, "else if (!any && repeat", "else if ((any || 1) && repeat"),
+    ("a held direction moves on before A acts", PADS, "else if (!any && ", "else if ((any || 1) && "),
     ("no repeat", PADS, "    return again ? panel_input(p, again) : ev;", "    (void)again; return ev;"),
     ("a card's presses act on the page after it", PADS, "static void pad_forget(void) { g_presses = 0; }", "static void pad_forget(void) {}"),
+    ("a held direction runs on in a question", PADS, " && !(g_dir_wait & k_dirs[i])", ""),
+    ("a direction pressed for a question waits too", PADS, "(uint16_t)(g_held & ~presses_waiting())", "g_held"),
+    ("a direction down as a question came by itself moves it", PADS, "if (g_press[i].button & old) press_take(i);", "(void)old;"),
+    ("a direction never counts again", "dirhold.h", "g_dir_wait &= now;", "(void)now;"),
     ("any drive is a Satiator", MAIN, " && (SATC_CR(2) & 0xFF) == 2;", ";"),
 ]
 

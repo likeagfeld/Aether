@@ -266,6 +266,7 @@ void panel_draw(panel_t* p, const panel_draw_t* d);
 
 void panel_message(panel_t* p, const char* title, const char* msg);   /* any button dismisses it */
 void panel_busy(panel_t* p, const char* caption);                     /* NULL: back to the lobby */
+unsigned panel_page(const panel_t* p);       /* another number: another page or question is open */
 int  panel_asking(const panel_t* p);         /* the Accept/Decline prompt is up */
 uint32_t panel_loading(const panel_t* p);    /* the disc a helper is loading here (0: none) */
 const char* panel_name(const panel_t* p);    /* the name the panel's editor finished with (PANEL_EV_NAMED) */

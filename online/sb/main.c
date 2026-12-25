@@ -28,6 +28,7 @@
 #include "patches/common/igrdiag.h"
 #include "satlaunch.h"
 #include "look.h"
+#include "dirhold.h"
 #include "verline.h"
 
 #define REG8(a)  (*(volatile uint8_t*)(a))
@@ -168,6 +169,7 @@ static void pad_edges(uint16_t now)
 {
     g_pad_edges |= (uint16_t)(now & ~g_pad_prev);
     g_pad_prev = now;
+    dir_seen(now);
     if (pad_combo(now, g_frames)) g_pad_combo = true;
 }
 
@@ -271,19 +273,21 @@ static int pn_repeat(int* held)
     return (v > 0x20 && !(v & 1)) || !(v & 3);
 }
 
+static uint16_t pad_held(void) { return g_pad_prev == 0xFFFF ? 0 : g_pad_prev; }
+
 /* Presses latched by tick_quiet, with the Satiator menu's d-pad repeat. */
 static unsigned pn_presses(void)
 {
     static const uint16_t dirs[4] = { PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT };
     static const unsigned to[4] = { PANEL_UP, PANEL_DOWN, PANEL_LEFT, PANEL_RIGHT };
     static int held[4];
-    uint16_t once = g_pad_edges, now = g_pad_prev == 0xFFFF ? 0 : g_pad_prev;
+    uint16_t now = pad_held(), once = (uint16_t)(g_pad_edges & ~dir_page(panel_page(&PN), now));
     unsigned out = 0;
     g_pad_edges = 0;
     if ((now & PAD_ABCS) == PAD_ABCS) once &= (uint16_t)~PAD_ABCS;     /* the menu combo, not presses */
     for (int i = 0; i < 4; i++) {
         if (once & dirs[i]) { held[i] = 1; out |= to[i]; }
-        else if (now & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
+        else if (now & ~g_dir_wait & dirs[i]) { if (pn_repeat(&held[i])) out |= to[i]; }
         else held[i] = 0;
     }
     if (once & PAD_A) out |= PANEL_A;
@@ -296,6 +300,13 @@ static unsigned pn_presses(void)
     if (g_pad_combo) out |= PANEL_QUIT;
     g_pad_combo = false;
     return out;
+}
+
+static int pn_input(unsigned in)
+{
+    int ev = panel_input(&PN, in);
+    (void)dir_page(panel_page(&PN), (uint16_t)(pad_held() & ~g_pad_edges));
+    return ev;
 }
 
 static void pn_caption(char out[PANEL_CAPTION_MAX], const char* a, uint32_t game, const char* b, const char* c)
@@ -993,7 +1004,7 @@ static void __attribute__((noreturn)) panel_ui(void)
             say(cap);
             launch(true, P->dial, 1, "NO CALL", false, false, false);
         }
-        int ev = panel_input(&PN, in);
+        int ev = pn_input(in);
         if (ev == PANEL_EV_NAMED && g_helper) {
             if (sbc_set_name(panel_name(&PN))) { memcpy(g_me, panel_name(&PN), sizeof(g_me)); pn_online(); }
             else panel_message(&PN, "Online", "The helper did not take that name.");

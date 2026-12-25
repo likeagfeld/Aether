@@ -1550,6 +1550,13 @@ void panel_start_only(panel_t* p, int on)
     p->dirty = 1;
 }
 
+unsigned panel_page(const panel_t* p)
+{
+    unsigned ask = p->screen != PANEL_S_ASK ? 0 : (p->prompt + 1u) << 12 |
+                   (unsigned)(p->prompt == PANEL_P_ASK ? p->ask_peer : p->prompt_arg) << 16;
+    return (unsigned)p->screen | (unsigned)p->ldl << 8 | ask;
+}
+
 int panel_asking(const panel_t* p) { return p->screen == PANEL_S_ASK; }
 uint32_t panel_loading(const panel_t* p) { return p->loading; }
 const char* panel_name(const panel_t* p) { return p->edit; }

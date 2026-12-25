@@ -181,6 +181,56 @@ static void lobby(void)
     CHECK(g_ev == PANEL_EV_POLL && g_steps == 2 && g_when[1] == g_when[0] + 1, "New room, then DOWN: %d, %d steps", g_ev, g_steps);
 }
 
+/* A direction held over from the page before, however long, is not the question's until it has come up. */
+static void held_over(void)
+{
+    open_panel();
+    clear();
+    g_to_panel = 1;
+    for (int i = 0; i < 50; i++) field(PAD_UP);      /* it repeats */
+    CHECK(g_steps > 3, "the repeat: %d", g_steps);
+    for (int i = 0; i < 100 && P.row[P.sel].text[0] != ' '; i++) field(PAD_UP);
+    for (int i = 0; i < 60; i++) field(PAD_UP | PAD_A);
+    CHECK(P.screen == PANEL_S_RJOIN && !strcmp(P.row[P.sel].text, "Play"), "UP held on: '%s' on %d", P.row[P.sel].text, P.screen);
+    rest(2);
+    field(PAD_UP); rest(2);
+    CHECK(!strcmp(P.row[P.sel].text, "Cancel"), "pressed again: '%s'", P.row[P.sel].text);
+    for (int i = 0; i < 34; i++) field(PAD_UP);
+    CHECK(!strcmp(P.row[P.sel].text, "Play"), "and it repeats there: '%s'", P.row[P.sel].text);
+
+    open_panel();                                    /* DOWN pressed after A is the question's, its repeat too */
+    clear();
+    field(PAD_DOWN); rest(3);
+    field(PAD_A); field(PAD_A | PAD_DOWN);
+    for (int i = 0; i < 34; i++) field(PAD_DOWN);
+    CHECK(P.screen == PANEL_S_RJOIN && !strcmp(P.row[P.sel].text, "Cancel"), "A, then DOWN held: '%s'", P.row[P.sel].text);
+
+    open_panel();                                    /* a question the program opens: DOWN went down just before, or is held */
+    for (int late = 0; late < 2; late++) {
+        clear();
+        for (int i = 0; !late && i < 40; i++) field(PAD_DOWN);
+        if (late) { g_frames++; pad_seen(PAD_DOWN); }
+        fake.rooms.room[late].flags |= SB_RF_INVITED;
+        fake_rooms_changed();
+        (void)panel_poll(&P);
+        CHECK(P.screen == PANEL_S_ASK && !strcmp(P.row[P.sel].text, "Accept"), "the invite: %d", P.screen);
+        for (int i = 0; i < 50; i++) field(PAD_DOWN);
+        CHECK(!strcmp(P.row[P.sel].text, "Accept"), "%d: DOWN held on: '%s'", late, P.row[P.sel].text);
+        rest(2);
+        field(PAD_DOWN); rest(2);
+        CHECK(!strcmp(P.row[P.sel].text, "Decline"), "pressed again: '%s'", P.row[P.sel].text);
+        field(PAD_B); rest(6);
+    }
+
+    clear();                                         /* a message is not taken away by it */
+    for (int i = 0; i < 40; i++) field(PAD_DOWN);
+    panel_message(&P, "Online", "The host did not take it.");
+    for (int i = 0; i < 90; i++) field(PAD_DOWN);
+    CHECK(P.screen == PANEL_S_MESSAGE, "the message stands: %d", P.screen);
+    field(PAD_DOWN | PAD_A); rest(6);
+    CHECK(P.screen != PANEL_S_MESSAGE, "A takes it away");
+}
+
 /* Read while the program waits for the helper, with no turn between. */
 static void busy(void)
 {
@@ -216,6 +266,7 @@ int main(void)
     g_to_panel = 1;
     keyboard();
     lobby();
+    held_over();
     printf("test_pads: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

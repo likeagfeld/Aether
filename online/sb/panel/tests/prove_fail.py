@@ -333,6 +333,12 @@ MUTANTS = [
     ("verline: the lobby line ignores the status", "    return edge - 10 - (crumb_end + 10);", "    return (status_w ? 319 : edge) - 10 - (crumb_end + 10);"),
     ("verline: the full line when it does not fit", "if (full && width(full) <= avail) return full;", "if (full) return full;"),
     ("verline: no Lobby part", '    o = sb_ver_put(o, "Lobby ");\n    o = sb_ver_put(o, lobby);\n    *o = \'\\0\';\n    o = mid;', "    *o = '\\0';\n    o = mid;"),
+    ("main: a held direction runs on in a question", 'else if (now & ~g_dir_wait & dirs[i])', 'else if (now & dirs[i])'),
+    ("main: a direction down as a question came by itself moves it", '(uint16_t)(g_pad_edges & ~dir_page(panel_page(&PN), now))', '(uint16_t)(g_pad_edges | (0 & dir_page(panel_page(&PN), now)))'),
+    ("main: a direction pressed for a question waits too", '(uint16_t)(pad_held() & ~g_pad_edges)', 'pad_held()'),
+    ("main: a direction never counts again", '    dir_seen(now);\n', '    dir_seen(0xFFFF);\n'),
+    ("page: a popup is no question of its own", '(unsigned)p->ldl << 8 | ask', 'ask'),
+    ("page: an ask over an ask is the same one", 'p->screen != PANEL_S_ASK ? 0 :', '1 ? 0 :'),
     ("main: the version literal gone", 'ls(&l, "v" LOBBY_VERSION);', 'ls(&l, LOBBY_VERSION);'),
     ("room games: a refused pick says nothing", "                               sbc_error == SB_E_NOT_IN_GAME ? \"Not everyone here has that game.\" :\n", ""),
 ]
