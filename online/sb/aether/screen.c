@@ -1156,17 +1156,19 @@ static int ping_w(uint16_t ms)
 
 static void number(char* o, uint16_t ms) { o[0] = '\0'; num(o, ms > 9999u ? 9999u : ms); }
 
+static int two_columns(const panel_lroom_t* r) { return r->seats > 5; }
+
 /* A seat of two columns from 100 ms on: the number alone, in its bars' colour, and the name has the bars' place. */
 static int bare(const panel_lroom_t* r, const panel_lseat_t* c)
 {
-    return r->seats > 5 && c->taken && known(c->ping) && c->ping >= 100;
+    return two_columns(r) && c->taken && known(c->ping) && c->ping >= 100;
 }
 
 /* A seat's column at its right end; the dot's place is before it, with a dot or not. */
 static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c)
 {
     char t[8];
-    if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE);
+    if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE) - (two_columns(r) ? 2 : 0);
     number(t, c->ping);
     return tw(F_SMALL, t, 0) + 2;
 }
@@ -1233,7 +1235,7 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     const panel_lseat_t* c = &r->seat[s - 1];
     uint32_t bg = mixc(bgat(y0 + 4), C_HI, c->taken ? 34 : 10);
     char p[24];
-    int mid = (y0 + y1) / 2, w = seat_w(r, c);
+    int mid = (y0 + y1) / 2, w = seat_w(r, c), two = two_columns(r), near = two && !bare(r, c);
     if (sel) bg = selbar(x0, y0, x1, y1);
     else rect(x0, y0, x1, y1, bg);
     p[0] = 'P';
@@ -1243,10 +1245,11 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[4] = s >= 10 ? '\0' : ' ';
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
-    s_clip = x1 - x0 - 4 - w - 8;
-    tx(F_SMALL, p, x0 + 4, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
+    x0 += 4 - two;
+    s_clip = x1 - x0 - w - (near ? 5 : 8);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
+    tx(F_SMALL, p, x0, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5, mid - 2, x1 - w - 2, mid + 1, k_dot[c->dot]);
+    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1, k_dot[c->dot]);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
     ping_col2(x1, y0, y1, c->ping, bg, w);
 }
@@ -1415,7 +1418,7 @@ static void end_lroom(void)
     cw = (193 - 16 + 3) / cols;
     for (int s = 1; s <= seats; s++) {
         int x = 16 + (s - 1) % cols * cw, y = 114 + (s - 1) / cols * pitch;
-        seat_cell(r, s, x, y, x + cw - 4, y + pitch - 2, r->cur == PANEL_LC_SEAT && r->cur_arg == s - 1);
+        seat_cell(r, s, x, y, x + cw - (cols == 2 ? 3 : 4), y + pitch - 2, r->cur == PANEL_LC_SEAT && r->cur_arg == s - 1);
     }
     if (r->wait) {                                       /* the waiting area's button */
         uint32_t f;

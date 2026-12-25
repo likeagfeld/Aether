@@ -610,6 +610,25 @@ static void room_scenes(void)
             CHECK(!ready || n.glyphs == was.glyphs, "a name changes when its player is Ready: %d, %d", was.glyphs, n.glyphs);
             was = n;
         }
+        static const uint16_t quick[4] = { 24, 99, 8, 62 };
+        for (int k = 0; k < 6; k++) {                    /* six letters beside the bars, in every seat, Ready or not */
+            static const int seats[3] = { 6, 10, 12 };
+            world("six-letter names");
+            people();
+            room(0, BM, seats[k % 3], seats[k % 3]);
+            for (int i = 0; i < seats[k % 3]; i++) {
+                snprintf(fake.room.row[i].name, sizeof(fake.room.row[i].name), "%s", N(i & 1 ? "RUDGER" : "FARKUS"));
+                fake.room.row[i].ping = quick[i % 4];
+                fake.room.row[i].ready = (uint8_t)(k > 2);
+            }
+            fake_rooms_changed();
+            online();
+            panel_set_online(&P, 1, 0, N("RUDGER"));
+            snprintf(t, sizeof(t), "%d-six-letter-names-%d%s", 78 + k, seats[k % 3], k > 2 ? "-ready" : "");
+            shot(t);
+            seats_t n = seats_drawn(C_AMB);
+            CHECK(n.bars == 3 * seats[k % 3] && n.cut == (g_wide ? seats[k % 3] : 0), "%d bars, %d names cut", n.bars, n.cut);
+        }
         world("four seats past 100 ms");
         people();
         room(0, BM, 4, 4);
