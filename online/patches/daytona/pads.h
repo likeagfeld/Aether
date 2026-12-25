@@ -8,7 +8,7 @@ struct rec {
 #define T_WHEEL 0x13                    /* a wheel, */
 #define T_3D    0x16                    /* a 3D pad */
 #define P_AXES  (1UL << 17)
-#define P_WHEEL (1UL << 16)
+#define P_WHEEL (1UL << 18)
 
 /* Our pad as it goes up: R L D U St A C B | R X Y Z L, two bits for its type, the wheel's 7 bits, R's 5, L's 5. */
 static ls_pad pack(const struct rec *p, unsigned type)

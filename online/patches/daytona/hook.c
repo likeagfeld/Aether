@@ -28,6 +28,8 @@
 #define NETLIB     0x06002F00       /* the network library's calls: a table of pointers to pointers */
 #define CARS       0x06052290       /* the two players' cars, */
 #define CAR        0x1D8            /* 472 bytes each */
+#define CAR_TYPE   0x060540FE       /* 6 bytes a player: the pad type its car was set up for as the race loaded */
+#define CAR_PEDALS ((void (*)(long))0x06034DD8)             /* the race program's: a car's axes and buttons, by +0x16A */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
 
 #define PLAYERS 2
@@ -120,6 +122,18 @@ static void link_race(void)
     }
 }
 
+/* A seat's new player may hold another kind of pad than its car was set up for: set it up as the game did. */
+T2 static void new_pad(int i, unsigned type)
+{
+    long car = CARS + CAR * i;
+
+    if (!G.linked || B(RACE_STEP) != 4 || B(CAR_TYPE + 6 * i) == type)
+        return;
+    B(CAR_TYPE + 6 * i) = (unsigned char)type;
+    W(car + 0x16A) = type == T_PAD ? 0 : type == T_WHEEL ? 1 : 2;
+    CAR_PEDALS(car);
+}
+
 /* The step: once a pass of the main loop, before the program that runs, in place of its call for the network library. */
 void hook_step(void)
 {
@@ -145,6 +159,7 @@ void hook_step(void)
         copy((unsigned long *)(LINK_PADS + 20 * i), (unsigned long *)p, 3);
         B(LINK_PADS + 20 * i + 12) = B(PAD_TYPE + i);
         L(LINK_PADS + 20 * i + 16) = 0;
+        new_pad(i, B(PAD_TYPE + i));
     }
     if (S.place == 1 || S.place == 2)
         G.seat = S.place - 1;
