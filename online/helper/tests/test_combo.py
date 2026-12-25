@@ -105,7 +105,9 @@ class Wired(unittest.TestCase):
     def test_each_disc_waits_for_the_release_before_the_reset(self):
         for path in ("main.c", "lobby/main.c", "linktest/main.c"):
             s = self.src(path)
-            for m in re.finditer(r"satiator_return\(\)", s):
+            calls = list(re.finditer(r"= satiator_return\(\);", s))
+            self.assertTrue(calls, path)
+            for m in calls:
                 self.assertIn("PAD_ABCS) == PAD_ABCS", s[max(0, m.start() - 300):m.start()], path)
 
 
