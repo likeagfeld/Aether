@@ -25,7 +25,7 @@ EXE_BASE, IP_BASE, TEXT2 = 0x06009000, 0x06002000, 0x06008000
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "RALLY", "RALINFO", "0RALLY.DAT", "RALLY_IP.BIN"
 GAME_ID, TITLE = 0x0052414C, "SEGA RALLY PLUS"
-IP_SIZE_FIELD, IP_JUMP_LIT = 0xE0, 0xE28
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xF08
 SAVE_NAME, RETAIL_SAVE = b"RALLYPLS_ON", b"RALLYPLUS_0"     # mkdisc.py --save RALLYPLS_ON:002FC000:13C0
 SAVE_NAME_AT = 0x06049C14
 JUMP = bytes.fromhex("d001402b00090009")    # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
@@ -97,10 +97,10 @@ def main():
         disc.close()
     else:
         sysip = disc.ip(2 * USER)
-        if u32(sysip, IP_FIRST_READ) != 0x06010000 or u32(sysip, IP_JUMP_LIT) != 0x06010000:
+        if u32(sysip, IP_FIRST_READ) != 0x06010000 or u32(sysip, SYS_JUMP_LIT) != 0x06010000:
             raise SystemExit("the system IP's first read / jump are not the retail launcher's 06010000")
         put32(sysip, IP_FIRST_READ, LOADER_ADDR)
-        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+        put32(sysip, SYS_JUMP_LIT, LOADER_ADDR)
         disc.write_ip(sysip)
         blobs = front.blobs(a)
         disc.root = disc.dir(GAME_DIR)          # the only retail folder the online layout keeps

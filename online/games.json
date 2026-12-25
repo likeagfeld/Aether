@@ -82,18 +82,18 @@
     },
     {
       "disc": "SBRALJ",
-      "match_id": "F78CFE65",
+      "match_id": "6C19DA77",
       "name": "Sega Rally Championship Plus (Aether)",
       "disc_title": "SEGA RALLY CHAMP. PLUS",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Sega Rally Championship Plus (Japan)",
-        "track01_md5": "18ef32c494da9957aea796ce04e2abf5"
+        "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
+        "track01_md5": "cc19a4caafe2b731c9036bcf974ee6b0"
       },
-      "track01_md5": "c469b842db2f62359c7839f9531f6531"
+      "track01_md5": "8916248c449999fa667e029e34ce9c47"
     },
     {
       "disc": "SBVFR",
