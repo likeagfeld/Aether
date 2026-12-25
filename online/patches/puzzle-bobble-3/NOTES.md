@@ -41,3 +41,11 @@ Hook 0x06003000-0x06003FF7, bss from 0x06004000: the network library's place, fr
 - No save is read or written in a session.
 - 0x060B2520, from which the game takes its blinking and small animations, counted fields in the vblank: now it goes on
   by the step (the vblank counts in hook_fields), so both consoles show the same.
+
+## Runs (emulator, 2026-12-25)
+
+- Two consoles, every step's game state compared, one drive 300 ms slower: 9,000 steps with several matches and CONTINUE.
+  The one difference is a leftover of the title's "PLAYER n SIDE", which is meant to differ.
+- A room of three with the helper, 9,011 steps: the third console took seat 2 at step 1702, gave it back at 2107, took
+  seat 1 at 3600, gave it back at 4000. No difference on any console, and all three came back to the room by A+B+C+Start.
+- Not tried: a real Saturn.
