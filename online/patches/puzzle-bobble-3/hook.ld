@@ -13,6 +13,6 @@ SECTIONS
     /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
 _hook_max = DEFINED(_MB_HARNESS) ? 0x06003E00 : 0x06003FF8;
-_bss_max = 0x06004800;                  /* the session's save (hook.c LS_SAVE_AT), up to the main program */
+_bss_max = 0x06006000;                  /* the main program */
 ASSERT(_hook_end <= _hook_max, "hook code runs into the mailbox")
-ASSERT(_bss_end <= _bss_max, "hook bss runs into the session's save")
+ASSERT(_bss_end <= _bss_max, "hook bss runs into the main program")

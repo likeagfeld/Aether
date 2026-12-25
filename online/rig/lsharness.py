@@ -1114,8 +1114,8 @@ DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), \
     ((0x060522C3, 0x060522C4), (0x0605249B, 0x0605249C))
 # Virtual-On (the network game): its block, with both robots' records.
 VON_LOGIC, VON_NOISE = ((0x0603E000, 0x0603E800),), ()
-# Puzzle Bobble 3: the main program's bss, low RAM, slRandom. PB3_NOISE: the disc library's work area.
-PB3_LOGIC, PB3_NOISE = ((0x060AA768, 0x060FF000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40)), ((0x060AF018, 0x060B1018),)
+# Puzzle Bobble 3: the main program's bss, low RAM, slRandom. PB3_NOISE: the drive's state, the disc library's work area, the title's "PLAYER n SIDE".
+PB3_LOGIC, PB3_NOISE = ((0x060AA768, 0x060FF000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40)), ((0x060AEFF0, 0x060B1018), (0x060B483E, 0x060B4840))
 LOGIC = {"pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),

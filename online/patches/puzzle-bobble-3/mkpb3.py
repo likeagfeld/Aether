@@ -5,9 +5,9 @@
 
 The game is a folder of the retail disc, PB3/, beside its network library, front end and launcher. The online disc names
 PB3/ alone, as the game directory: the rest is in no directory any more, and nothing loads it. PB3/0, the main program, is
-changed in place: slSynch's first 10 bytes, the pad table's address and the two pad counts, the backup RAM library's two
-pointers, the save's names. PB3IP.BIN grows to 0x2000 bytes with the hook in its tail and its last jump through
-hook_boot. --plain: the main program as the BIOS's own first file, the IP with the hook as the system IP (rig probes).
+changed in place: slSynch's first 10 bytes, the pad table's address and the two pad counts, CODE's few places and the
+head of the versus options. PB3IP.BIN grows to 0x2000 bytes with the hook in its tail and its last jump through hook_boot.
+ --plain: the main program as the BIOS's own first file, the IP with the hook as the system IP (rig probes).
 Never writes to SRC."""
 
 import sys
@@ -16,7 +16,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
-import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
@@ -24,16 +23,22 @@ T1_MD5 = "bcb5eaa2fa33c83582e711bb05f67b14"
 EXE_BASE, IP_BASE, HOOK_BASE, MAILBOX, IP_SIZE = 0x06006000, 0x06002000, 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "PB3", "PB3INFO", "0", "PB3IP.BIN"
 GAME_ID, TITLE = 0x00504233, "PUZZLE BOBBLE 3"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xEB0, 0x00280000, 0xF08
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xEB0, 0x00280000, 0xF10
 SYNCH, SYNCH_STOCK = 0x060895E2, bytes.fromhex("4f22e000c0a8c0a6c612")
+CODE = (                          # (address, stock code, ours)
+    (0x06006E4E, "cb01", "cb00"), (0x06007764, "cb01", "cb00"),     # RESET held ends the match, on this console alone
+    (0x06007B1A, "cb02", "cb00"),                                   # so does its drive's door
+    (0x06042D94, "400b", "0009"),                                   # CONTINUE: no page about the retail service's fees
+    (0x06043510, "d0024f22", "a0340009"),                           # NO at CONTINUE: on as after two YES (0604357C)
+)
+HEAD = 0x06076D28                               # the versus options' head: x, y, a line's name and "VS OPTION"
 JUMP = bytes.fromhex("d001402b0009")            # mov.l @(lit),r0; jmp @r0; nop; .long, at 2 past a multiple of 4
 LOADS = (                         # (the load of the literal, its stock value, hook symbol)
     (0x06006A20, 0x06088F24, "_hook_per"), (0x06006E7C, 0x06088F24, "_hook_per"), (0x0600760A, 0x06088F24, "_hook_per"),
     (0x06007C42, 0x06088F24, "_hook_per"), (0x06007C86, 0x06088F24, "_hook_per"),
     (0x06006E38, 0x06088F2A, "_hook_n"), (0x06006E3C, 0x06088F2B, "_hook_n+1"),
 )
-LITS = ((0x06016C6C, 0x06000358, "_hook_bup_init_ptr"),) + tuple(
-    (a, 0x06000354, "_hook_bup_tbl") for a in (0x06016AD4, 0x06016BB8, 0x06016D68))
+LITS = ((0x060340CC, 0x060B24E4, "_hook_view"), (0x06006D2C, 0x060B2520, "_hook_fields"))
 
 
 def literal(exe, code):
@@ -52,6 +57,15 @@ def patch_exe(exe, sym):
     if bytes(exe[off:off + 10]) != SYNCH_STOCK:
         raise SystemExit("slSynch at %08X is not the stock one" % SYNCH)
     exe[off:off + 10] = JUMP + sym["_hook_synch"].to_bytes(4, "big")
+    for a, stock, new in CODE:
+        off, stock = a - EXE_BASE, bytes.fromhex(stock)
+        if bytes(exe[off:off + len(stock)]) != stock:
+            raise SystemExit("%08X is not the stock code" % a)
+        exe[off:off + len(stock)] = bytes.fromhex(new)
+    off = HEAD - EXE_BASE
+    if exe[off:off + 4] != b"\x00\x60\x00\x20" or exe[off + 10:off + 20] != b"VS OPTION\0":
+        raise SystemExit("the versus options' head is not the stock one")
+    exe[off:off + 20] = b"\x00\x78\x00\x20" + b"VS OPTION".ljust(16, b"\0")
 
 
 def main():

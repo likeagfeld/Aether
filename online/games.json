@@ -37,18 +37,18 @@
     },
     {
       "disc": "SBPB3",
-      "match_id": "F32C55BD",
+      "match_id": "61B4B7F1",
       "name": "Puzzle Bobble 3 (Aether)",
       "disc_title": "PUZZLE BOBBLE 3",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Puzzle Bobble 3 for SegaNet (Japan)",
+        "image": "Puzzle Bobble 3 for SegaNet (Japan), GS-7113",
         "track01_md5": "bcb5eaa2fa33c83582e711bb05f67b14"
       },
-      "track01_md5": "937b504585ef37e77914aa216247327a"
+      "track01_md5": "b02d13ffab532296f773ded5932ed1d7"
     },
     {
       "disc": "SBWWS",
