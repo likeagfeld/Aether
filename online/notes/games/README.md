@@ -49,6 +49,7 @@ New game? Go through [the checklist](new-game.md). Problems and their fixes, one
 | Decathlete (branch `claude/decathlete`) | 2. No tap | SGL and its own file code | CD tracks | Fixed: the loading screen before an event waits for each console's own drive | Shared (1,208 B). No question seen | Library's; seeded | 60 in play (emulator) | Library's drawing only, by reading | Not checked | None | 332 B |
 | Sega Rally Plus (branch `claude/sega-rally`) | 2. No tap | Its own (assembler), SBL files and saves | CD tracks | Fixed: the title's demo waits for each console's own drive once | Shared (5,056 B). No question seen | A step count; none else found | 30 in a race, 60 in menus (emulator) | Drawing; Sega's own online race relies on it | Yes: wheel and pedals | None | 700 B |
 | Daytona USA C.C.E. (branch `claude/daytona`) | 2. No tap | Its own C library, SBL files and saves | CD tracks | None found; equal with a slower drive (emulator) | Shared (4,033 B). No question seen | None found | 30 in a race, 60 in menus (emulator) | Not checked | Yes: pedals and wheel | None | 1,152 B |
+| Virtual-On (branch `claude/virtual-on`) | 2. No tap | Its own C library | CD tracks | None found; equal with a slower drive (emulator) | None read in a session | From the session (one call) | 30 (emulator) | Drawing | Not checked | None | 2,700 B |
 | NBA Jam TE (planned) | 4. One tap, made up online | Its own, with SBL file code | CD tracks | None found by reading | 1,490 B; question at start not checked | Never seeded; seeded in the old patch | 60 in menus, 30 in play | Unpacks pictures; waited for | Not masked in the old patch | Not checked | 52 KB |
 | Astal (planned) | 2. Second pad takes over the bird | SBL | Streamed from data | **Yes:** voices, scenery and pause | None found | Fixed value, again at every stage | Not checked | Yes, works out what is near the screen; may race | Not checked | In four places, to be done | 42 KB, not proven free |
 
@@ -58,4 +59,4 @@ NBA Jam TE has an old patch that was never merged (switchboard `c6b2ee0`); Astal
 
 These pass the disc's own network messages through the helper. They have no hook and no notes here, so nothing in the table above has been checked for them: library, music, waits, save, random start, steps, second processor, late picture, movies and room are all **not checked**. All are for two players. They are to be replaced by versions with our own networking.
 
-Virtual-On, Puzzle Bobble 3, Sega Worldwide Soccer 98, Shadows of the Tusk, Virtua Fighter Remix, Puyo Puyo Sun.
+Puzzle Bobble 3, Sega Worldwide Soccer 98, Shadows of the Tusk, Virtua Fighter Remix, Puyo Puyo Sun.
