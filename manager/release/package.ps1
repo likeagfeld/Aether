@@ -218,8 +218,8 @@ if (Test-Path $MusicDir) { Remove-Item -Recurse -Force $MusicDir }
 New-Item -ItemType Directory -Force -Path $MusicDir | Out-Null
 $BgmOut = Join-Path $MusicDir "BGM.MUS"
 if (Test-Path $Bgm300) {
-    # The original WAV master is gone. BGM300.MUS is the ready-made, already-trimmed replacement (the DJ Mute
-    # City mix with its first 300 s cut, start position 0) -- used as-is, never rebuilt from the WAV master,
+    # The original WAV master is gone. BGM300.MUS is the ready-made, already-trimmed replacement (the menu
+    # music with its first 300 s cut, start position 0) -- used as-is, never rebuilt from the WAV master,
     # when present. Still validated with `omsat.sound info` (OMSATMUS magic/CRC/format checks, via check_mus --
     # info itself exits 0 even when check_mus finds problems, so the printed "[]" has to be checked, not just the
     # exit code) and the start position re-confirmed, so a bad or mis-swapped file doesn't silently ship.
