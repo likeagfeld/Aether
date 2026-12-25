@@ -15,16 +15,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PATCHES = HERE.parent / "patches"
 
-RELAY = "relay disc: its own built-in network mode, a named exception until it moves to our networking (ruling)"
 # five relay games exempted by name (user, 2026-12-23), whatever their patch; mkaether scan reports them, fails any other
 RELAY_KEPT = {
     "SBPUYO": "Puyo Puyo Sun: its modem versus is the game's own mode; we carry the call",
     "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
     "SBWWS": "Sega Worldwide Soccer 98: its modem match is the game's own mode; we carry the call",
 }
-EXCEPTIONS = dict(RELAY_KEPT, SBVFR=RELAY)
+EXCEPTIONS = dict(RELAY_KEPT)
 # relay patches kept as published (user, 2026-12-18): no image here to rebuild them; mkaether scan spares exactly these
-KEPT_PATCHES = {"SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
+KEPT_PATCHES = {}
 
 # old network files a retail tree carries outside its own description: Saturn Bomberman's NetLink launcher `0` (the
 # browser front end) and its NETLINK/ folder

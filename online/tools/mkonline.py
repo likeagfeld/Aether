@@ -90,9 +90,9 @@ GAMES = {
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
                    "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
-    "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan)",
-                  "f205e50169703a8a00adc8d54717f73c", None, ["--dial", "#166#", "--wait", "#066#"],
-                  "719e1ff1422f0051f4e8eba5cd19e7db"),
+    "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
+                  "920fc682e992e596acdc7c0baa7cece3", ("virtua-fighter-remix/mkvfr.py", "vfr", []),
+                  SB + ["--mailbox", "06003FFC"], None),
     "SBDEC": Game(DISPLAY_NAMES["SBDEC"], "DecAthlete (USA), Redump",
                   "184a84079bb2fbca2f8486d32c313563", ("decathlete/mkda.py", "dec", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DECATHLT_ON:002FC000:4B8"], None),
@@ -191,7 +191,8 @@ MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SB
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
              "SBBLAST": "51C94A11", "SBBR": "12799C81", "SBDEC": "8008874B",
              "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA", "SBVON": "AE90C495",
-             "SBPB3": "61B4B7F1"}
+             "SBPB3": "61B4B7F1",
+             "SBVFR": "85EC2AEC"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -250,7 +251,7 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3")
+FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
 RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",

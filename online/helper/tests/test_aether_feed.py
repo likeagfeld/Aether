@@ -95,6 +95,7 @@ class Committed(unittest.TestCase):
         failed = {p.split(":")[0] for p in problems}
         self.assertEqual({g["disc"] for g in doc["games"]} - failed, set(mk.RELAY_KEPT) | set(mk.KEPT))
 
+    @unittest.skipUnless(mk.KEPT, "no patch is kept as published")
     def test_a_kept_patch_is_spared_only_as_published(self):
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
             doc = json.load(f)

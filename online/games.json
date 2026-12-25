@@ -97,18 +97,18 @@
     },
     {
       "disc": "SBVFR",
-      "match_id": "267FF9B3",
+      "match_id": "85EC2AEC",
       "name": "Virtua Fighter Remix (Aether)",
       "disc_title": "VIRTUA FIGHTER REMIX",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Virtua Fighter Remix for SegaNet (Japan)",
-        "track01_md5": "f205e50169703a8a00adc8d54717f73c"
+        "image": "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
+        "track01_md5": "920fc682e992e596acdc7c0baa7cece3"
       },
-      "track01_md5": "df21e54fe93d6dd11ad2dbebe52cc70e"
+      "track01_md5": "c4a08e2a6ce964f1e7bb263940baaeb2"
     },
     {
       "disc": "SBDEC",

@@ -70,6 +70,8 @@ HOOKS = {
                              "rec[0] = 0; rec[1] = 2; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w; S.local = local_pad();"),
     "three-dirty-dwarves": (["tdd_logic.h", "tdd3_logic.h"], "static t3_u16 t_local;\n", [], "t_local = t3_from_wire(w);"),
     "virtua-fighter-2": ([], REC + "#define SGL_PER rec\n", ["local_pad"], SGL + " S.local = local_pad();"),
+    "virtua-fighter-remix": ([], "static unsigned long own_;\n#define PAD_OWN 0\n#define L(a) own_\n"
+                             "static struct { unsigned char game; } G = {1};\n", ["digital"], "own_ = (unsigned short)~w;"),
     "virtual-on": ([], "static unsigned char rec_[4] = {0, 2}, *now_ = rec_;\n#define PAD_NOW 0\n#define B(a) (rec_[1])\n"
                        "#define W(a) (rec_[2] << 8 | rec_[3])\n#define L(a) 1\nstatic struct { unsigned char game; } G = {1};\n", ["held"],
                    "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w;"),

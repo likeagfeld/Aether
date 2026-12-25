@@ -54,6 +54,8 @@ GAMES = {
                 save=0x002FC000, late_arm=True),
     "pb3": dict(dir="puzzle-bobble-3", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkpb3.py", mb=0x06003E00,
                 save=0x002FC000),
+    "vfr": dict(dir="virtua-fighter-remix", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkvfr.py", mb=0x06003E00,
+                save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -789,7 +791,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1116,7 +1118,11 @@ DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), \
 VON_LOGIC, VON_NOISE = ((0x0603E000, 0x0603E800),), ()
 # Puzzle Bobble 3: the main program's bss, low RAM, slRandom. PB3_NOISE: the drive's state, the disc library's work area, the title's "PLAYER n SIDE".
 PB3_LOGIC, PB3_NOISE = ((0x060AA768, 0x060FF000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40)), ((0x060AEFF0, 0x060B1018), (0x060B483E, 0x060B4840))
-LOGIC = {"pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# Virtua Fighter Remix: the main program's data and bss, low RAM. VFR_NOISE: the vblank's own counts and jobs, the picture buffer in turn, the drive's state and the disc library's work area.
+VFR_LOGIC, VFR_NOISE = ((0x0604B000, 0x06050000), (0x06064000, 0x06074000), (0x06086748, 0x060FF000), (0x00200000, 0x00300000)), \
+    ((0x0604C0B8, 0x0604C0BC), (0x0604C180, 0x0604C184), (0x0604C238, 0x0604C23C), (0x0604C268, 0x0604C270), (0x0606442C, 0x06064430), (0x06065BDC, 0x06065BE4), (0x060714F8, 0x060727E8), \
+     (0x002FF6F8, 0x002FF700), (0x06073680, 0x060736A0), (0x06073798, 0x060737AC))
+LOGIC = {"vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
