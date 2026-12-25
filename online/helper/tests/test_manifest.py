@@ -155,7 +155,7 @@ class Generator(unittest.TestCase):
     def test_a_published_disc_with_no_image_here_keeps_its_listed_entry(self):
         """--keep: a release disc whose retail image is not on this PC (published relay discs) keeps the entry the file
         lists; every disc that is here is read from its disc as always; without --keep a missing disc stops it."""
-        gone = [d for d in self.m["discs"] if d["disc"] in ("SBDAY", "SBLINK")]
+        gone = [d for d in self.m["discs"] if d["disc"] in ("SBDAY", "SBWC2")]
         for d in gone:
             shutil.rmtree(os.path.join(self.dir, mkonline.disc_name(d["disc"])))
         with self.assertRaises(SystemExit):
@@ -168,6 +168,16 @@ class Generator(unittest.TestCase):
         self.disc(wh, match_id=0x7CF192AF)
         self.assertEqual(next(e for e in mkmanifest.manifest(self.dir, "abc1234", keep=self.m)["discs"]
                               if e["disc"] == "SBWH4")["match_id"], "7CF192AF")
+
+    def test_a_disc_with_no_game_that_is_not_here_is_refused_even_with_keep(self):
+        """The lobby disc and the Diagnostics Tool come from build.sh, with no retail image to wait for: a cut that
+        leaves one out would keep the row of an older build (the 0.3 beta 7 cut did, for both)."""
+        for code in mkmanifest.NO_GAME:
+            shutil.rmtree(os.path.join(self.dir, mkonline.disc_name(code)))
+            with self.assertRaises(SystemExit) as stop:
+                mkmanifest.manifest(self.dir, "abc1234", keep=self.m)
+            self.assertIn(code, str(stop.exception))
+            self.disc(next(d for d in self.m["discs"] if d["disc"] == code))
 
     def test_one_md5_per_disc(self):
         for d in mkmanifest.manifest(self.dir, "abc1234")["discs"]:

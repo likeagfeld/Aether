@@ -75,6 +75,9 @@ def manifest(online, commit, version=None, keep=None):
     kept = {d["disc"]: d for d in keep["discs"]} if keep else {}
     for disc in RELEASE + list(NO_GAME):
         if disc in kept and not disc_cue(online, disc).is_file():
+            if disc in NO_GAME:     # build.sh's own disc: no retail image to wait for, and a kept row names an older build
+                raise SystemExit("%s is not in %s: put build.sh's build/%s there (its row would keep an older build's "
+                                 "md5)" % (disc, online, disc))
             discs.append(kept[disc])
             continue
         e, v = read(online, disc)
@@ -113,7 +116,7 @@ def main():
     ap.add_argument("--version", help="the switchboard version, when the discs' own cannot be read")
     ap.add_argument("--check", action="store_true", help="check ONLINE_DIR's discs against the file instead")
     ap.add_argument("--keep", action="store_true", help="a disc not in ONLINE_DIR keeps the entry the file lists "
-                    "(a published disc whose retail image is not here)")
+                    "(a published disc whose retail image is not here; never the lobby disc or the Diagnostics Tool)")
     ap.add_argument("-o", "--out", default=str(HERE.parent / "games.json"))
     a = ap.parse_args()
     if a.check:
