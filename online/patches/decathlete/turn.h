@@ -2,7 +2,7 @@
    fields a frame, or 0x10 in the front end's menus. */
 T2 static unsigned long __attribute__((noinline)) turn(void)
 {
-    unsigned long m, k = W(0x0604C500);     /* a field event's state: player 1's try, its result, player 2's, its result */
+    unsigned long m, k = W(0x0604C500);     /* a field event's state: 0 and 1 player 1's try, 2 and 3 player 2's, over again */
 
     if (W(0x0604C9FC) != 1)
         return 0x10;
@@ -13,7 +13,7 @@ T2 static unsigned long __attribute__((noinline)) turn(void)
     case 0: case 4: case 5: case 9:         /* 100 m, 400 m, hurdles, 1500 m: together */
         break;
     default:
-        m &= k & 1 ? 0 : k & 2 ? 2 : 1;
+        m &= k & 2 ? 2 : 1;
     }
     return m | (B(FPF) == 2) << 5;
 }

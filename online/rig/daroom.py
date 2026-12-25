@@ -38,7 +38,7 @@ class Player(ns["Player"]):
         w = self.words()
         if not w or w[2] != 1 or w[3] != 9:
             return None
-        return (0, 1) if w[0] in TRACK else () if w[1] & 1 else (w[1] >> 1 & 1,)
+        return (0, 1) if w[0] in TRACK else (w[1] >> 1 & 1,)
 
     def run(self):
         a, rig, n, joined = self.a, self.rig, 0, False
@@ -51,12 +51,16 @@ class Player(ns["Player"]):
                 continue
             if t is None:
                 if self.seat == 0:
+                    if w[2] == 1 and not rig.get("begun") and rig.setdefault("wait", time.monotonic() + 25) > time.monotonic() \
+                            and int(peek(self.ctl, "06046ED0", 1) or "80", 16) < 0x80:
+                        time.sleep(0.5)     # player 2 has not joined yet
+                        continue
                     rig["over"] = max(rig.get("over", 0), w[0] if rig.get("begun") else 0)
                     self.hold("START" if w[2] == 0 else "A", 6)
                     time.sleep(1.2)
                 elif w[2] == 1 and not rig.get("begun"):
                     self.hold("A" if joined else "START", 6)
-                    joined = True
+                    joined = not joined
                     time.sleep(1.5)
                 else:
                     time.sleep(0.5)

@@ -50,8 +50,9 @@ Text 0x06003240-0x06003FF7 and 0x06055800-0x06055FFF, bss 0x06002100-, the share
 
 Mode 0x0604C9FC (0 title and demo, 4 main menu, 1 a game), step 0x0604C9FE (9 the event), event 0x0604C4FE (0 100 m,
 1 long jump, 2 shot put, 3 high jump, 4 400 m, 5 hurdles, 6 discus, 7 pole vault, 8 javelin, 9 1500 m). A field event
-steps through a list of routines by 0x0604C500, alike in all six programs: 0 player 1's try, 1 its result, 2 player 2's
-try, 3 its result, and so on per try. Who takes part: bit 7 of 0x06046D14 and 0x06046ED0 (the players' blocks
+steps through a list of routines by 0x0604C500, alike in all six programs: 0 sets player 1's try up (one
+run), 1 is the try to its result, 2 and 3 the same for player 2, and so on per try; a player not there is skipped
+(rig/daroom.py's watch: long jump and shot put, about 1500 runs in an odd state). Who takes part: bit 7 of 0x06046D14 and 0x06046ED0 (the players' blocks
 0x06046B5C and 0x06046D18, 0x1BC bytes, +0x1B8).
 
 ## Other addresses

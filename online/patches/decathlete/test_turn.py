@@ -47,16 +47,16 @@ class Turn(unittest.TestCase):
             text = "".join("%x %x %x %x %x %x\n" % (r if len(r) == 6 else (1, 9) + r + (1,)) for r in runs)
             return [int(x, 16) for x in subprocess.check_output([exe], input=text.encode()).split()]
 
-    def test_a_field_event_is_one_players_at_a_time_and_nobodys_between_the_tries(self):
+    def test_a_field_event_is_one_players_at_a_time(self):
         for e in FIELD:
-            self.assertEqual(self.says(*[(e, k, 3) for k in range(12)]), [1, 0, 2, 0] * 3, e)
+            self.assertEqual(self.says(*[(e, k, 3) for k in range(12)]), [1, 1, 2, 2] * 3, e)
 
     def test_a_track_event_is_everybodys(self):
         for e in TRACK:
             self.assertEqual(self.says(*[(e, k, 3) for k in range(4)]), [3] * 4, e)
 
     def test_only_who_takes_part(self):
-        self.assertEqual(self.says((1, 0, 1), (1, 2, 1), (1, 0, 2), (1, 2, 2), (0, 0, 1), (0, 0, 2)), [1, 0, 0, 2, 1, 2])
+        self.assertEqual(self.says((1, 1, 1), (1, 3, 1), (1, 1, 2), (1, 3, 2), (0, 0, 1), (0, 0, 2)), [1, 0, 0, 2, 1, 2])
 
     def test_nobody_outside_an_event_and_any_pad_in_the_menus(self):
         self.assertEqual(self.says((1, 8, 1, 0, 3, 1), (1, 10, 1, 0, 3, 1), (0, 9, 1, 0, 3, 1), (4, 1, 0, 0, 0, 1)),
