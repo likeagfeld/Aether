@@ -19,7 +19,15 @@
 #define FADE_POST  ((void (*)(void))0x060B7C2C)     /* starts the second CPU on the screen's fade, at a pass's start */
 #define FADE_BSRF  0x060B0040                       /* the main loop's call of it: bsrf by FADE_LIT */
 #define FADE_LIT   0x060B00D4
-#define FADE_BUSY  0x260D26B0                       /* 0 once it is done; the game waits for that at the pass's end */
+#define FADE_LEN   0x060D1C36                       /* its length, how far it is, and whether it holds at its end: */
+#define FADE_AT    0x060D1C38                       /* the second CPU steps them while the stages write and 1-2 reads them */
+#define FADE_HOLD  0x060D1C4C
+#define UNCACHED   0x20000000
+#define FADE_LEN0  0x060B63A8                       /* its pointers to them (0x060B62AC) */
+#define FADE_LEN1  0x060B659C
+#define FADE_AT0   0x060B63B0
+#define FADE_AT1   0x060B6598
+#define FADE_HOLD0 0x060B6594
 #define JOB_POST   0x060B7EC2                       /* the second CPU's job, posted; the stages wait for it later */
 #define JOB_FN     0x060D26B8
 #define FTCSR      0xFFFFFE11                       /* bit 7: the second CPU's job is over */
@@ -302,13 +310,21 @@ void hook_pad(void)
     }
 }
 
-/* The fade's step is over before the program goes on, too: 1-2 reads how far it has come (0x060D1C38). */
+/* The second CPU's own copy of the fade's words. It is idle here, since the last pass's end: its step becomes the
+   program's, unless that wrote one meanwhile, and it starts on what the program has now. */
+static struct {
+    unsigned short len, at, was;
+    unsigned char hold;
+} F __attribute__((aligned(16)));
+
 void hook_fade(void)
 {
+    if (W(FADE_AT | UNCACHED) == F.was)
+        W(FADE_AT) = W((unsigned long)&F.at | UNCACHED);
+    F.was = F.at = W(FADE_AT | UNCACHED);
+    F.len = W(FADE_LEN | UNCACHED);
+    F.hold = B(FADE_HOLD | UNCACHED);
     FADE_POST();
-    while (L(FADE_BUSY))
-        ;
-    B(CCR) |= 0x10;
 }
 
 /* In place of the second CPU's start: its job is over before the first goes on, so neither sees the other half done. */
@@ -388,7 +404,8 @@ int hook_idle(void)
 
 /* What a session changes in A0SYS.BIN: every word is checked first. */
 static const unsigned long stock[][2] = {
-    { FADE_LIT, 0x00007BE8 }, { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 },
+    { FADE_LIT, 0x00007BE8 }, { FADE_LEN0, FADE_LEN }, { FADE_LEN1, FADE_LEN }, { FADE_AT0, FADE_AT }, { FADE_AT1, FADE_AT },
+    { FADE_HOLD0, FADE_HOLD }, { PAD_LIT, 0x00007684 }, { PER_LIT, 0x060DFD98 },
     { SCENE_LIT0, SCENE_FLAG }, { SCENE_LIT1, SCENE_FLAG },
     { JOB_POST - 2, 0x2650D306 }, { JOB_POST + 2, 0x2342D206 }, { JOB_POST + 6, 0xD306000B }, { JOB_POST + 10, 0x2321FFFF },
     { LOAD_POLL, 0x4F22D30D }, { VOICE_POLL, 0xD0186002 }, { PAUSE_POLL, 0x4F227FF0 }, { IDLE_POLL, 0xD007A004 },
@@ -409,6 +426,9 @@ static int patch_game(void)
         if (L(stock[i][0]) != stock[i][1])
             return 0;
     L(FADE_LIT) = (unsigned long)hook_fade - (FADE_BSRF + 4);
+    L(FADE_LEN0) = L(FADE_LEN1) = (unsigned long)&F.len;
+    L(FADE_AT0) = L(FADE_AT1) = (unsigned long)&F.at;
+    L(FADE_HOLD0) = (unsigned long)&F.hold;
     L(PAD_LIT) = (unsigned long)hook_pad - (PAD_BSRF + 4);
     L(PER_LIT) = (unsigned long)hook_per;
     L(SCENE_LIT0) = L(SCENE_LIT1) = (unsigned long)&G.scene;

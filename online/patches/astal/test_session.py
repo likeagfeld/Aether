@@ -373,18 +373,31 @@ class Movies(Case):
 
 
 class Second(Case):
-    def test_the_program_goes_on_only_once_the_fades_step_is_done(self):
+    def test_the_fades_step_shows_a_pass_later_and_the_programs_own_word_wins(self):
         c = A.Console(LIB, 0)
         c.boot()
-        busy = define("FADE_BUSY") & 0x07FFFFFF
-        c.c.put(define("FADE_POST"), bytes.fromhex("D201E101000B2212") + struct.pack(">I", busy))   # posts it: busy = 1
-        n = 0
-        for _ in c.call(c.sym["_hook_fade"]):
-            self.assertEqual(c.u32(busy), 1)
-            n += 1
-            if n == 5:
-                c.c.set_word(busy, 0)
-        self.assertEqual(n, 5)
+        c.c.put(define("FADE_POST"), bytes.fromhex("000B0009"))
+        at, own = define("FADE_AT"), c.u32(define("FADE_AT0"))
+
+        def word(a, v=None):
+            if v is not None:
+                c.c.put(a, struct.pack(">H", v))
+            return struct.unpack(">H", c.c.get(a, 2))[0]
+
+        def fade(program=None):
+            """A pass: the program writes its word, or not, and the second CPU steps its own by one."""
+            for _ in c.call(c.sym["_hook_fade"]):
+                pass
+            seen = word(at)
+            if program is not None:
+                word(at, program)
+            word(own, word(own) + 1)
+            return seen
+        c.c.put(define("FADE_LEN"), bytes.fromhex("0020"))
+        c.c.put(define("FADE_HOLD"), b"\1")
+        self.assertEqual([fade(), fade(), fade(0x30), fade(), fade(), fade()], [0, 1, 2, 0x30, 0x31, 0x32])
+        self.assertEqual((word(c.u32(define("FADE_LEN0"))), c.c.get(c.u32(define("FADE_HOLD0")), 1)), (0x20, b"\1"))
+        self.assertEqual((c.u32(define("FADE_LEN1")), c.u32(define("FADE_AT1"))), (c.u32(define("FADE_LEN0")), own))
 
 
 class Sweep(Case):

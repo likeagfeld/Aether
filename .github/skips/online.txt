@@ -29,7 +29,7 @@ online/patches/astal:test_session.Questions.test_a_voice	needs a host cc and HAR
 online/patches/astal:test_session.Questions.test_no_voice_is_no_question	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Questions.test_the_scenerys_flag_rises_at_one_run	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Questions.test_with_no_music_and_no_voice_the_pause_is_at_once	needs a host cc and HARNESS=1 ./build.sh
-online/patches/astal:test_session.Second.test_the_program_goes_on_only_once_the_fades_step_is_done	needs a host cc and HARNESS=1 ./build.sh
+online/patches/astal:test_session.Second.test_the_fades_step_shows_a_pass_later_and_the_programs_own_word_wins	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Steps.test_a_console_with_no_pad_still_has_two_players_in_the_game	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Steps.test_both_consoles_play_both_pads_at_the_same_run	needs a host cc and HARNESS=1 ./build.sh
 online/patches/astal:test_session.Steps.test_holding_a_b_c_start_goes_back_to_aether_with_its_code_whole	needs a host cc and HARNESS=1 ./build.sh
