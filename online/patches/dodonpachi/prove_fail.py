@@ -28,6 +28,11 @@ MUTATIONS = [
     ("bundle", "ddp_logic.h", "(ddp_u16)(b & 0xFFF8)", "(ddp_u16)(b & 0xFFFF)"),
     ("wire", "ddp_logic.h", "v = (ddp_u16)~data & 0xFFF8;", "v = (ddp_u16)~data & 0xFFF0;"),
     ("check", "ddp_logic.h", "(unsigned long)frame << 8", "(unsigned long)frame"),
+    ("work", "ddp_logic.h", " - (p[7] & 0x00FF0000)", ""),
+    ("work", "ddp_logic.h", " - (p[0x2C + 7] & 0x00FF0000)", ""),
+    ("work", "ddp_logic.h", " - (p[7] & 0x00FF0000)", " - (p[7] & 0x0000FF00)"),
+    ("work", "ddp_logic.h", " - (p[7] & 0x00FF0000)", " - (p[7] & 0xFFFF0000)"),
+    ("work", "ddp_logic.h", "#define DDP_WORK 0x58", "#define DDP_WORK 0x57"),
 ]
 
 # (source rule, old text in hook.c, new text)
@@ -47,6 +52,8 @@ SOURCE_MUTATIONS = [
     ("arming", "    B(RNG) = (unsigned char)G.seed;\n", ""),
     ("session_patch", "W(RESET_BR) = on ? 0x0009 : 0x8B01;", "W(RESET_BR) = on ? 0x0009 : 0x8B02;"),
     ("session_patch", "#define EXE_SW     0x06022B1C", "#define EXE_SW     0x06022B1E"),
+    ("check_word", "ddp_work_sum((const volatile unsigned int *)WORK)", "0"),
+    ("check_word", "#define WORK       0x060C0040", "#define WORK       0x060C0050"),
     ("poll_blocks", "    while (S.armed && W(READ_BUSY)) {\n        ls_rx();\n        POLL_FN();\n    }\n", ""),
     ("main_zero", "    if (S.seats) {\n        zero((unsigned long *)GAME_BSS_END", "    {\n        zero((unsigned long *)GAME_BSS_END"),
     ("addresses", "#define FRAME_FN   ((void (*)(void))0x0601F9B0)", "#define FRAME_FN   ((void (*)(void))0x0601F9B4)"),

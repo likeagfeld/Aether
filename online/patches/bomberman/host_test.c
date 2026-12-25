@@ -12,6 +12,13 @@
  *   scroll         prints "C late on-time due": copies made in a picture, in the vblank, and the request left
  *   value          prints "C request": the request the last copy took
  *   lsr HEX        every UART register reads this from now on
+ *   busy 0|1       this console's stream (or CD track) is still playing
+ *   ask 0|1|2|3    each step's object task puts no question, the stream's, the track's, the stream's twice; "A run" when
+ *                  it is answered ("B run": the second answer in that step differs)
+ *   stream [N]     hook_streamwait, N times (the commands after it run in its sleeps); "L run" when it returns, "H run" for a hold
+ *   offline        no session
+ *   play           hook_movie: the movie fills the player's buffers, and once more in the first field after it; when it
+ *                  returns, "M run" and "Z from to" for each stretch of RAM that is 0 (before a movie none is)
  *   f N            N fields, each printing "F field run ticks bytes-sent[ RESET]" */
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,6 +79,8 @@ const unsigned long bup_fake[11];
 void (*const bomb_lib_unused)(void) = 0;
 unsigned long hook_start[1], image_end[1], hook_end[1];
 static unsigned char buttons;
+static int busy, asking, fields, holds, movie_late;
+static unsigned char low[1 << 20], high[1 << 20];
 static per_rec raw[12];
 static unsigned char rawports[4];
 
@@ -85,12 +94,56 @@ int g_getper(per_rec **r, unsigned char **p)
 }
 
 void g_step(void) {}
-int g_busy(void) { return 0; }
+int g_busy(void) { return busy; }
+int g_status(unsigned long h) { (void)h; return busy ? 1 : 5; }
+void g_server(unsigned long h) { (void)h; busy = ++holds < 5; }      /* a held step's stream ends after a few passes */
+void g_finish(void) { printf("H %lu\n", S.run); }
+void g_cdstat(unsigned char *stat) { *stat = busy ? 3 : 0; }
 void g_none(void) {}
-void g_sleep(int n) { (void)n; }
+static int pass(void);
+
+volatile unsigned int *g_ram(unsigned long a)
+{
+    return (volatile unsigned int *)((a >> 20 == 0x060 ? high : a >> 20 == 2 ? low : 0) + (a & 0xFFFFF));
+}
+
+/* The player's own arguments: its work area and its buffer. */
+static void movie_fills(int v)
+{
+    memset((void *)g_ram(0x002F0000), v, 0x3190);
+    memset((void *)g_ram(0x060C341C), v, 0x2D000);
+}
+
+void movie_body(long file, long mask, volatile unsigned short *skip)
+{
+    (void)file, (void)mask, (void)skip;
+    movie_fills(0x55);
+    movie_late = 1;
+}
+
+static void print_zeros(const unsigned char *m, unsigned long base)
+{
+    int i, from;
+
+    for (i = 0; i < 1 << 20; i++) {
+        for (from = i; i < 1 << 20 && !m[i]; i++)
+            ;
+        if (i > from)
+            printf("Z %lu %lu\n", base + from, base + i);
+    }
+}
+
+void g_sleep(int n)
+{
+    (void)n;
+    if (!pass())
+        exit(0);
+    if (movie_late)
+        movie_fills(0x66);
+    movie_late = 0;
+}
 void hook_title_stub(void) {}
 void bomb_lib_local(void) {}
-void movie_body(long file, long mask, volatile unsigned short *skip) { (void)file, (void)mask, (void)skip; }
 
 static void vblank_in(int late)
 {
@@ -109,22 +162,33 @@ static void held_irqs(per_rec **r, unsigned char **p)
     hook_getper(r, p);
 }
 
-int main(void)
+/* The object task's step: the question, until it is answered. */
+static void objects(void)
+{
+    unsigned char st[12];
+    int again = asking & 1 ? hook_ask_stream() : asking == 2 ? (hook_ask_track(st), st[0] == 3) : 1;
+
+    if (asking == 3 && hook_ask_stream() != again)
+        printf("B %lu\n", S.run);
+    if (!again) {
+        asking = 0;
+        printf("A %lu\n", S.run);
+    }
+}
+
+/* The commands up to one field, and that field. 0: no more of them. */
+static int pass(void)
 {
     static char line[8192], arg[8192];
-    int field = 0, every = 1, since = 100, n, i;
+    static int field, every = 1, since = 100;
+    int n, i;
     unsigned int b;
     per_rec *r;
     unsigned char *p;
-    unsigned long sp = INPUT_SP, two = 2;
 
-    memcpy(g_tasks, &two, sizeof two);
-    memcpy(g_tasks + 20, &sp, sizeof sp);
-    started = 1;
-    if (!ls_take_seed(0x4C530201))
-        return 2;
-    ls_arm();
-    while (fgets(line, sizeof line, stdin)) {
+    while (!fields) {
+        if (!fgets(line, sizeof line, stdin))
+            return 0;
         arg[0] = 0;
         sscanf(line, "%*s %8191s", arg);
         n = atoi(arg);
@@ -149,29 +213,66 @@ int main(void)
             printf("C %d\n", took);
         else if (!strncmp(line, "lsr", 3))
             gone = (int)strtoul(arg, 0, 16);
-        else if (!strncmp(line, "down", 4))
+        else if (!strncmp(line, "busy", 4)) {
+            busy = n;
+            holds = 0;
+        } else if (!strncmp(line, "ask", 3))
+            asking = n;
+        else if (!strncmp(line, "offline", 7))
+            S.seats = 0;
+        else if (!strncmp(line, "stream", 6)) {
+            for (i = 0; i < (n ? n : 1); i++) {
+                hook_streamwait();
+                printf("L %lu\n", S.run);
+            }
+        } else if (!strncmp(line, "play", 4)) {
+            memset(low, 0x77, sizeof low);
+            memset(high, 0x77, sizeof high);
+            hook_movie(0, 0);
+            printf("M %lu\n", S.run);
+            print_zeros(low, 0x200000);
+            print_zeros(high, 0x6000000);
+        } else if (!strncmp(line, "down", 4))
             for (i = 0; sscanf(arg + i, "%2x", &b) == 1; i += 2)
                 down[dh++] = (unsigned char)b;
         else if (!strncmp(line, "late", 4))
             for (i = 0; sscanf(arg + i, "%2x", &b) == 1; i += 2)
                 late[nlate++] = (unsigned char)b;
         else
-            while (n--) {
-                nsent = resets = 0;
-                hook_getper(&r, &p);
-                held_irqs(&r, &p);
-                g_ticks++;                      /* as the vblank pad read does after it */
-                if (g_ticks != g_last && ++since >= every && S.seats) {
-                    since = 0;
-                    g_last = g_ticks;
-                    hook_step();
-                }
-                vblank_in(0);
-                printf("F %d %lu %lu ", field++, S.run, g_ticks);
-                for (i = 0; i < nsent; i++)
-                    printf("%02X", sent[i]);
-                printf(nsent ? "%s\n" : "-%s\n", resets ? " RESET" : "");
-            }
+            fields = n;
     }
+    fields--;
+    nsent = resets = 0;
+    hook_getper(&r, &p);
+    held_irqs(&r, &p);
+    g_ticks++;                              /* as the vblank pad read does after it */
+    if (g_ticks != g_last && ++since >= every && S.seats) {
+        since = 0;
+        g_last = g_ticks;
+        hook_step();
+    }
+    if (asking)
+        objects();
+    vblank_in(0);
+    printf("F %d %lu %lu ", field++, S.run, g_ticks);
+    for (i = 0; i < nsent; i++)
+        printf("%02X", sent[i]);
+    printf(nsent ? "%s\n" : "-%s\n", resets ? " RESET" : "");
+    return 1;
+}
+
+int main(void)
+{
+    unsigned long sp = INPUT_SP, two = 2;
+
+    setvbuf(stdout, 0, _IOLBF, 0);
+    memcpy(g_tasks, &two, sizeof two);
+    memcpy(g_tasks + 20, &sp, sizeof sp);
+    started = 1;
+    if (!ls_take_seed(0x4C530201))
+        return 2;
+    ls_arm();
+    while (pass())
+        ;
     return 0;
 }

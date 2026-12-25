@@ -24,12 +24,9 @@ RELAY_KEPT = {
     "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
     "SBWWS": "Sega Worldwide Soccer 98: its modem match is the game's own mode; we carry the call",
 }
-EXCEPTIONS = dict(RELAY_KEPT, SBDAY=RELAY, SBRALJ=RELAY, SBVFR=RELAY, SBDEC=RELAY)
+EXCEPTIONS = dict(RELAY_KEPT, SBVFR=RELAY)
 # relay patches kept as published (user, 2026-12-18): no image here to rebuild them; mkaether scan spares exactly these
-KEPT_PATCHES = {"SBDAY": "41ed7b1232e86a0eb98a73580edc38232417a9ce1a83cc766d4434fe23f94cb4",
-                "SBDEC": "1410b2430f17002a3fd603163027f1828fe2248b139698ddb4403629e5d6e4dd",
-                "SBRALJ": "2587b69534c9fa86739762c468e715b3bb4d672544d0006d44e07f01148f528b",
-                "SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
+KEPT_PATCHES = {"SBVFR": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"}
 
 # old network files a retail tree carries outside its own description: Saturn Bomberman's NetLink launcher `0` (the
 # browser front end) and its NETLINK/ folder

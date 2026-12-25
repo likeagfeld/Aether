@@ -39,7 +39,9 @@ extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by t
 #define STM_SERVER  ((void (*)(unsigned long))0x060A476C)
 #define STM_STATUS  ((int (*)(unsigned long))0x060A4AF4)
 #define STM_FINISH  ((void (*)(void))0x06009F4C)            /* stop, close, state 0 */
+#define CD_STATUS   ((void (*)(unsigned char *))0x06095434)  /* byte 0: 3 while a CD-DA track plays */
 #define SLEEP       ((void (*)(int))0x06006D36)
+#define RAM(a)      ((volatile unsigned long *)(a))
 #define TAP6        0x10            /* SBL port type: six-player tap */
 #define NP          10              /* the game's most players: a full tap on port 1, four pads on port 2 */
 
@@ -99,7 +101,7 @@ static __inline__ void step_begins(void)
 static unsigned char started __attribute__((section(".data")));
 
 static struct {
-    unsigned char wait, ready, go;  /* in a stream or movie-end wait; our side is ready; every seat said ready */
+    unsigned char wait, ready, go;  /* W_STREAM or W_ASK: a wait is open; our side is ready; every seat said ready */
     unsigned char latch, p1;        /* P1's START not yet seen by the title; P1's last pad */
     unsigned char now, local;       /* this field's pad; presses since the last send */
     unsigned short absent;          /* seats whose tap port is empty for the session */
@@ -114,7 +116,14 @@ static struct {
     unsigned short bup[6];          /* where BUP_Init reports this console's devices in a session: never the game */
     unsigned char save;             /* the session plays its backup RAM against SAVE */
     unsigned long real;             /* the BIOS's BUP table from the last BUP_Init */
+    unsigned char asked;            /* the open question was put since the last step */
+    unsigned char strict;           /* no wait counts old ready pads; else a stream's right after a stream's does */
+    unsigned long ended;            /* the run the last wait ended at */
 } G;
+
+enum { W_STREAM = 1, W_ASK };       /* hook_streamwait (and a movie's end); a question put once a step (ask) */
+/* Ready pads sent for a wait that ended still come for as long as the input delay (helper EDGE_DELAY_MAX, 60). */
+#define OLD_PADS 64
 
 static unsigned long ls_hash(void)
 {
@@ -143,6 +152,8 @@ static void set_rec(int i, int pad)
 int hook_getper(per_rec **r, unsigned char **p);
 void hook_step(void);
 static void hook_streamwait(void);
+int hook_ask_stream(void);
+void hook_ask_track(unsigned char *stat);
 void hook_movie(long file, long mask);
 extern void (*const hook_bup_init_ptr)(long, long, unsigned short *);
 void hook_title(void);
@@ -425,6 +436,14 @@ int hook_getper(per_rec **r, unsigned char **p)
     return ret;
 }
 
+/* The open wait ends, at the same step on every console: nothing of it may count for the next one. */
+static void drop_wait(void)
+{
+    G.wait = G.ready = G.go = 0;
+    G.strict = 1;
+    G.ended = S.run;
+}
+
 /* Called in place of 0x06029364 by the game's input task, once per game frame (never during loads). */
 void hook_step(void)
 {
@@ -462,11 +481,16 @@ void hook_step(void)
             G.skipw |= LOGICAL[i] = b == LS_PAD_SYNC ? 0 : (unsigned short)(b << 8);
         all &= b == LS_PAD_SYNC;
     }
-    if (G.wait && all && !G.go) {
-        if (!G.ready)
+    if (G.wait == W_ASK && (G.go || !G.asked))
+        drop_wait();                        /* answered; or a step without the question: a pause, its stage is over */
+    G.asked = 0;
+    if (G.wait && all && !G.go && ((G.wait == W_STREAM && !G.strict) || S.run - G.ended > OLD_PADS)) {
+        if (G.wait == W_STREAM && !G.ready)
             ls_hold(stream_done);           /* released before our own stream is done (a late watcher) */
         G.go = 1;
         G.ready = 0;
+        G.strict = 0;
+        G.ended = S.run;
     }
     S.run++;
 }
@@ -475,7 +499,9 @@ void hook_step(void)
  * the first bundle in which every seat said ready, however long its own drive took. */
 static void hook_streamwait(void)
 {
-    G.wait = 1;
+    if (G.wait)
+        drop_wait();                        /* a question its scene left open */
+    G.wait = W_STREAM;
     while (S.seats && !G.go) {
         if (!G.ready && !STREAM_BUSY())
             G.ready = 1;
@@ -484,6 +510,36 @@ static void hook_streamwait(void)
     G.wait = G.ready = G.go = 0;
     while (STREAM_BUSY())                   /* a dropped call: the stock wait */
         SLEEP(2);
+}
+
+/* The same barrier for a question the game puts once a step and must not sleep in: busy until the bundle in which every
+ * seat said ready, then done for that step. Steps, never this console's drive, open it, end it and give it up. */
+static int ask(int busy)
+{
+    if (!S.seats)
+        return busy;
+    if (G.wait == W_STREAM)                 /* another task is in hook_streamwait: it has the pads */
+        return 1;
+    G.asked = 1;
+    if (G.go)
+        return 0;
+    G.wait = W_ASK;
+    if (!busy)
+        G.ready = 1;
+    return 1;
+}
+
+/* In place of STREAM_BUSY at two bosses. A console released early (a late watcher) lets its stream play out. */
+int hook_ask_stream(void)
+{
+    return ask(STREAM_BUSY());
+}
+
+/* In place of CD_STATUS at the staff roll's end, whose caller only tests for 3. */
+void hook_ask_track(unsigned char *stat)
+{
+    CD_STATUS(stat);
+    *stat = ask(*stat == 3) ? 3 : 1;
 }
 
 /* The movie player past its first two instructions, with its skip test on G.skipw. */
@@ -499,8 +555,24 @@ __asm__(".text\n"
         "  .align 2\n"
         "1: .long 0x0600B49A\n");
 
+/* What a whole movie writes over: the player's work area, and its ring with the longest chunk past the ring's end
+ * (test_mkbomb). The rest of its buffer, to 0x060F041C, may hold a menu's state. */
+static const unsigned long MOVIE_RAM[2][2] = { { 0x002F0000, 0x002F3190 }, { 0x060C341C, 0x060E8C9C } };
+
+/* The game makes its objects there without clearing them, and each console stopped the movie at another byte. */
+static void movie_clear(void)
+{
+    unsigned long a;
+    int i;
+
+    for (i = 0; i < 2; i++)
+        for (a = MOVIE_RAM[i][0]; a < MOVIE_RAM[i][1]; a += 4)
+            *RAM(a) = 0;
+}
+
 /* In place of the movie player: it plays at its own pace, stepping each run whose bundle is in, and any seat's
- * button skips it on every console; then the stream wait holds every console until the slowest one's movie ended. */
+ * button skips it on every console; then the stream wait holds every console until the slowest one's movie ended. The
+ * player has closed its file and its DMA by then, and the next scene has made nothing yet. */
 void __attribute__((noinline)) hook_movie(long file, long mask)
 {
     G.skipw = 0;
@@ -509,6 +581,8 @@ void __attribute__((noinline)) hook_movie(long file, long mask)
     movie_body(file, mask, &G.skipw);
     G.movie = 0;
     hook_streamwait();
+    if (S.seats)
+        movie_clear();
 }
 
 /* In place of the call just before the title and its logo fly-in (which reads START only to skip itself): the title

@@ -109,7 +109,7 @@ class Schema(unittest.TestCase):
         before still meet each other (never a new disc), and no new id is an old one."""
         for d, new in MATCH_IDS.items():
             olds = [int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d]
-            self.assertTrue(olds, d)
+            self.assertTrue(olds or d in mkonline.FIRST_IDS, d)
             for o in olds:
                 self.assertEqual(sb.ROOM_GAME_IDS[o], mkonline.TITLES[d], d)
             self.assertNotIn(new, mkonline.RETIRED_IDS.values(), d)

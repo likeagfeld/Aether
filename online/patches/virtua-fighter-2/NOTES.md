@@ -30,7 +30,7 @@ VF/, VF2IP.BIN, VFINFO/, XBAND/, XBMAP.BIN, then the 188 game files again; VF/ i
 holds 200 records (0x06031C88: 0xC8 at 0x060A9CB0); the new root needs 197 with "." and "..". mkvf2.py refuses a root
 past 200.
 
-## The hook (VF2IP.BIN tail 0x06002E40-0x06003D78, 3896 of 4536 bytes; bss 0x06002270-0x0600236C; mailbox 0x06003FF8)
+## The hook (VF2IP.BIN tail 0x06002E40-0x06003E88, 4168 of 4536 bytes; bss 0x06002270-0x0600236C; mailbox 0x06003FF8)
 
 - Boot (the IP's jmp literal 0xE28 -> hook_boot): zeroes S and G, takes START's seed and the session seed from the
   mailbox, zeroes 0x060A3F3C-0x060A7F40 and 0x060B1D28-0x060FFC00 (the game clears only 0x060A7F40-0x060B1D28), takes
@@ -62,10 +62,12 @@ past 200.
   same generator on its own state vf2_slave_rng (bss, reached past the cache from both SH-2s, set to ~seed at the
   title's init). r0 and r1 change and MACL is put back, as in slRandom. About 9 cycles more a call on the master and
   11 on the slave (some 130 and 90 a fight step). The slave's state is not in the state check (the master would read
-  it mid-draw); it feeds only what the slave draws.
-  The slave also runs player 2's half of the pose step (0x06007DFC, fight logic). That step names the hair routine
-  only to store its address for the draw job (the literal at 0x0602DFBC, its one holder); it draws no number itself,
-  so it is not a second caller, whatever a trace of the slave's work suggests.
+  it mid-draw); it feeds only what the slave draws: the hair, and player 2's choice below.
+  The slave also runs player 2's step (0x06008224, 0x06007DFC at a fight's start) beside player 1's. It is a second
+  caller: the move scripts' random branch (op 11, 0x0600DC90, its call at 0x0600DC9C). Of the 1,359 scripts at 0x06068F64
+  three have it, 0x20D and 0x3E6 with no chance to branch, and 0x283, which picks one of seven moves on its first step: a
+  fighter's standing stance (0x0607CDAC; whose is not known). So a fight's trace shows only the hair unless that fighter is
+  player 2. vf2_rand covers it.
 - Not needed (FV had them): VDP1 end status (no reader), a character-select overlay (none).
 - Pause: Start on either pad (0x0600412A, from the pad block's edges), so it pauses both consoles alike.
 - Built with -mhitachi. The entries run from the main loop, the save module and the state table; no hook code runs in
@@ -179,7 +181,7 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   the call over by its 59th field, the guard entered one field later (the step's watch or the field's: not told
   apart), the file in backup RAM the image whole. With the hold taken out: the guard 12 fields after the press
   began, inside the call, nothing written. The host's write-back with a shared save staged: host tests only.
-- Room: code 3,872 of 4,536 bytes (664 free; the rig's build 3,988).
+- Room: code 4,168 of 4,536 bytes (368 free).
 
 ## Open
 
@@ -188,6 +190,43 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   5, and the game shows "The Virtua Fighter 2 game data could not be read correctly. New data will be created." and
   waits for Start (the result word 0x0609F888: 0 at field 1045, 5 at field 1050; never armed). Not fixed here.
 - vf2_rand is checked on one match (Akira and Lion, one stage). Other slave callers of slRandom would also take the
-  slave's state, by the entry patch; other master/slave shared state than slRandom is not looked for.
+  slave's state, by the entry patch; the one move whose script draws (0x283) was not run.
+- Other state both SH-2s use, read and not run: none that differs per console was found. 0x06025244 (the move a guard gives,
+  0x060268C8) is written in both fighters' steps, but only by one who guards (states 10, 11, 14) against one who attacks
+  (his +0x638, set from +0x124 bit 0x100, which no guard move has), so never by both in a step; the master's own use, for hits,
+  comes after both. 0x0600DCEA (script op 12) writes the other fighter's flags: no script has op 12. The spheres of both
+  fighters and the walls are the master's.
+- The hit test (read, tested on the host's SH-2 with the disc's own code, not run on a console). The first pass (0x06026B0C)
+  gives rows 10-0 of 0x060E00F8 to the slave and retail waits for nothing before the master reads them: in the second pass
+  (0x06026BBC) from row 9 on, or, with a fighter in state bit 0x40000, at once in 0x06025660. The work between the two makes
+  a late slave unlikely, not impossible. mkvf2.py's EDITS, on the disc's file and so offline too, make the first pass end when
+  the slave's list is empty (0x060046F0). In the second pass both SH-2s or hits into 0x260E00A0 (read 0x06026E44, written
+  0x06026E4E) with no lock; after the wait at 0x06026BDE the master sets every bit again (0x06004718).
+- Both fighters' steps run at once (0x06008260: the master player 1's, the slave player 2's; waited for only at the end,
+  0x060081F2), and retail reads the other as he is at that moment. That split on the rig with nothing but an uneven line: his frame
+  number +0x12E at 0x06008D20 (crouching while he attacks), and his head +0x190 at 0x060117F6 (the pose turns the head to him,
+  through the pointer at +0xFD8; the hit spheres move with it). mkvf2.py's APART copies both fighters just before the steps, and
+  each step gets the other's copy, as r13 and as that pointer, so every read is of one moment. Not the
+  whole of both (544 lines of 16 bytes) but 88 lines, +0 to +0x19F and +0x620 to +0x73F, which hold every offset found: 0 to 0x1A, 0x11C to 0x135, 0x178 to
+  0x198, 0x620 to 0x638, 0x6EC to 0x731. Player 2 sees player 1's frame number already counted, as on a retail disc: the
+  formulas add the other's player number to it (0x06008D2C).
+  The only write to the other, script op 12 (0x0600DCEA), stands in no script; it would now change the copy only.
+- A round's first step (0x06007D54): the game's work on both fighters (0x060083E0) did not wait for the slave's set-up of player 2
+  (0x06007E2C). It does now (0x26068A80).
+- Replays (0x06024434) give each SH-2 a fighter too (0x06024524), and his pose turned to the other's head as it was at that moment: on the
+  rig heads and look targets (+0xCE, +0x75E) differed for a step in replays. It did not reach play: with a head put elsewhere in
+  the last steps of a simulated replay all was equal again within five steps, 380 before the next round. Now it turns to where the
+  head was a step ago (REPLAY). The other replay code (0x0602BA4E, its slave half 0x0602BAD0) is left as it was: picture only.
+- The copies, their routines and that word lie in the upper half of the heap of the text windows (0x06066B04-0x06068B03, a developers' menu,
+  handed out from below at 0x06006894; its top 0x06066AFC was still at the start in the rig's dumps of fights).
+- The start-up resets that heap (0x06006878) by its two pointers only and fills nothing, unlike Megamix'. By reading, no fill, copy, DMA
+  or load with a known address goes there, in any mode; a new session boots the disc again.
+- Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's memory dumps, with made-up pads and
+  either processor held up at random by up to 6,000 cycles: 100 fights of 400 steps equal, throws among them; without the edits
+  9 of 12 part. No instruction of either step touched the other fighter himself. Against the retail step from the same state (0 to
+  300 cycles late, either side also by 1,500): the same result in 2,790 of 2,800 steps, in the other ten a change the
+  other made in that very step is seen one step later (where it was traced). About 3,000 cycles a step, 0.6% of a field (estimated, that model). Not on a console.
+- Nothing waits for the end of a CD track: its status (0x06031BDC) is asked only in the options (0x0603855A), for the blinking of
+  the music's name. The movie (state 26) runs inside one step, so a session sends nothing while it plays.
 - Arcade mode in a session: game over goes to state 6 then the title, not the movie; the ending sequence after a
   clear is untraced.

@@ -22,18 +22,18 @@
     },
     {
       "disc": "SBDAY",
-      "match_id": "3E91E365",
+      "match_id": "116389BA",
       "name": "Daytona USA Circuit Edition (Aether)",
       "disc_title": "DAYTONA USA CE",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Daytona USA Circuit Edition (Japan)",
-        "track01_md5": "e6809cf3f2feb49d7ca59a2a5ee651e4"
+        "image": "Daytona USA C.C.E. NetLink Edition (USA), Redump",
+        "track01_md5": "ea3f30ab46d65ec95d7932370675a93d"
       },
-      "track01_md5": "ae37979e4e6898591a8842ee2f87c9cf"
+      "track01_md5": "c164f5d1677901461d488b2661c8dffd"
     },
     {
       "disc": "SBPB3",
@@ -82,18 +82,18 @@
     },
     {
       "disc": "SBRALJ",
-      "match_id": "F78CFE65",
+      "match_id": "F9CEEDE8",
       "name": "Sega Rally Championship Plus (Aether)",
       "disc_title": "SEGA RALLY CHAMP. PLUS",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Sega Rally Championship Plus (Japan)",
-        "track01_md5": "18ef32c494da9957aea796ce04e2abf5"
+        "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
+        "track01_md5": "cc19a4caafe2b731c9036bcf974ee6b0"
       },
-      "track01_md5": "c469b842db2f62359c7839f9531f6531"
+      "track01_md5": "56047cffb1ebd27cfa93a95899630c12"
     },
     {
       "disc": "SBVFR",
@@ -112,18 +112,18 @@
     },
     {
       "disc": "SBDEC",
-      "match_id": "1A0BE2FF",
+      "match_id": "8008874B",
       "name": "Decathlete (Aether)",
       "disc_title": "DECATHLETE",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Decathlete for SegaNet (Japan)",
-        "track01_md5": "1a0b6e9a5e8214b6b3b390fda106e06a"
+        "image": "DecAthlete (USA), Redump",
+        "track01_md5": "184a84079bb2fbca2f8486d32c313563"
       },
-      "track01_md5": "61cdf495cbbfddd3deea44cd700e6e59"
+      "track01_md5": "55f40dfdb6a5f605d6573cedd593da18"
     },
     {
       "disc": "SBPUYO",

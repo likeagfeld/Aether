@@ -51,6 +51,34 @@ MUTATIONS = [   # (name, file, old, new, needs the disc; "build": its tests read
     ("leave: quiet fields past a short press", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 60 ", "build"),
     ("leave: quiet fields inside a slow frame", "hook.c", "#define LS_LEAVE_QUIET 20 ", "#define LS_LEAVE_QUIET 4 ", "build"),
     ("leave: local_pad reads the session's record", "hook.c", "const volatile unsigned char *r = SGL_PER;", "const volatile unsigned char *r = (void *)FAKE_PER;", "build"),
+    ("walls: P2's half left out", "mkfv.py", "6C73 B025 6D83 B020 0009", "6C73 B025 6D83 0009 0009", False),
+    ("walls: r13 not P2 in P1's half", "mkfv.py", "6C73 B025 6D83", "6C73 B025 0009", False),
+    ("walls: r12 and r13 left as P2's half has them", "mkfv.py", "2DCA 2CDA 2DCA 0009 0009", "0009 0009 0009 0009 0009", False),
+    ("walls: the job posted as on the retail disc", "mkfv.py", '"6C73 B025 6D83 B020 0009 2DCA 2CDA 2DCA 0009 0009"',
+     '"C612 E130 D20E 1010 1021 700C C212 6C73 B01E 6D83"', False),
+    ("spheres: P2's left out", "mkfv.py", "8012 BF81 0009", "8012 0009 0009", False),
+    ("spheres: P1's function for P2", "mkfv.py", "8012 BF81 0009", "8012 BF84 0009", False),
+    ("spheres: from the master's old cache", "mkfv.py", "E1A4 4108 E011 8012 BF81", "0009 0009 0009 0009 BF81", False),
+    ("spheres: the job posted as on the retail disc", "mkfv.py", "E1A4 4108 E011 8012 BF81 0009 0009",
+     "C612 E130 D246 1010 1021 700C C212", False),
+    ("cache: P2's step from the slave's old lines", "mkfv.py", '8BFB", "E1A4 4108 E011 8012"', '8BFB", "0009 0009 0009 0009"', False),
+    ("hits: the master reads the slave's rows", "mkfv.py", '"DB0D ED50"', '"DB0D ED54"', False),
+    ("hits: the slave reads the master's rows", "mkfv.py", '"DB0F ED54"', '"DB0F ED50"', False),
+    ("hits: the master's rows by the wrong bit", "mkfv.py", '"00200000", "00100000"', '"00200000", "00200000"', False),
+    ("hits: the slave's rows by the wrong bit", "mkfv.py", '"00100000", "00200000"', '"00100000", "00100000"', False),
+    ("hits: the columns not made whole", "mkfv.py", "D00D 400B 0009", "D00D 0009 D10D", False),
+    ("hits: a sphere with no radius counted", "../common/fightcode.py", "2008 890A", "2008 0009", False),
+    ("apart: a span left out", "mkfv.py", "(0x560, 0x570), ", "", False),
+    ("apart: the own copies of the other left out", "mkfv.py", ", (0x1DB0, 0x1E10)", "", False),
+    ("apart: the slave still reads player 1 himself", "mkfv.py", "0x0600C800, 0x0600C82C,", "0x0600C800, 0x0600C800,", False),
+    ("apart: two copies in one place", "mkfv.py", "0x0606A70C, 0x0606A80C", "0x0606A70C, 0x0606A7FC", False),
+    ("apart: no wait for the other step", "../common/apart.py", "  bt wait\n", "  nop\n", False),
+    ("apart: nothing carried over", "../common/apart.py", "cmp/eq r1,r2", "cmp/eq r1,r1", False),
+    ("check: player 2 left out", "hook.c", " + 3 * FIGHTER(FIGHTER_2)", "", False),
+    ("check: in every mode", "hook.c", "    if (MODE == FIGHT_MODE)\n", "", False),
+    ("random: slRandom left alone", "mkfv.py", ' + own_random(0x06057D04, 0x06057ED0, sym["_G"])', "", False),
+    ("random: another state than the seed", "mkfv.py", 'sym["_G"]', 'sym["_G"] + 4', False),
+    ("random: the state through the cache", "../common/fightcode.py", "(state + 0x20000000)", "state", False),
     ("mkfv: the stock check checks nothing", "mkfv.py", "            bad.append(at)", "            pass", False),
     ("mkfv: B.M. left locked", "mkfv.py", 'bytes.fromhex("87FF")', 'bytes.fromhex("07FF")', True),
     ("mkfv: the 300 count left out", "mkfv.py", '(0xAF0, bytes(2), (300).to_bytes(2, "big"))',
@@ -68,6 +96,10 @@ def copy_tree(tmp):
     (tmp / "tools").mkdir()
     for f in ("mkonline.py", "mkaether.py", "mkrooms.py", "oldnet.py", "mkdisc.py", "mkdesc.py", "mkcue.py"):
         shutil.copy(REPO / "tools" / f, tmp / "tools" / f)
+    loader = Path("sb", "build", "loader.bin")          # the online layout's test needs it (sb/build.sh)
+    if (REPO / loader).exists():
+        (tmp / loader).parent.mkdir(parents=True)
+        shutil.copy(REPO / loader, tmp / loader)
     for d in ("common", "bomberman", "guardian-heroes", "fighting-vipers"):
         shutil.copytree(REPO / "patches" / d, tmp / "patches" / d, ignore=shutil.ignore_patterns("__pycache__"))
 

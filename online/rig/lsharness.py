@@ -44,6 +44,12 @@ GAMES = {
                 save=0x002FC000),
     "wh": dict(dir="winter-heat", hook_base=0x06003640, mailbox=0x06003FF8, boot=(), mk="mkwh.py", mb=0x06003E00,
                save=0x002FC000),
+    "dec": dict(dir="decathlete", hook_base=0x06003240, mailbox=0x06003FF8, boot=(), mk="mkda.py", mb=0x06003E00,
+                save=0x002FC000),
+    "ral": dict(dir="sega-rally", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkra.py", mb=0x06003E00,
+                save=0x002FC000, width=4),      # width 4: the button word, then a 3D pad's wheel and pedals
+    "day": dict(dir="daytona", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkday.py", mb=0x06003E00,
+                save=0x002FC000, width=4),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -163,6 +169,23 @@ def wh_local(run):
 
 def wh_bot(frame, seat=1):
     return wh_bits(frame, seat)
+
+
+def dec_bits(run, seat):
+    """DecAthlete, both seats by run (2-byte pad): START, then A (rig scripts pass their own with --script)."""
+    k = run % 240
+    if k in range(20 + 60 * seat, 24 + 60 * seat):
+        return 0x0800 if run % 480 < 240 else 0x0400
+    return 0
+
+
+def dec_local(run):
+    v = dec_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+def dec_bot(frame, seat=1):
+    return dec_bits(frame, seat)
 
 
 GH_MOVIE = 400                  # the intro movie's runs: seat 2 skips it at run 100; at this run both end it (SYNC)
@@ -672,7 +695,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot)}
 SCRIPTED_ONLY = {"gh": (gh_local, gh_bot)}     # only with --scripted: the game's other runs keep the default walk
@@ -688,6 +711,9 @@ DT_LOGIC = ((0x0602E000, 0x060E5AC8), (0x00200000, 0x00226000))
 DT_NOISE = ((0x0602EDA4, 0x0602EDAC), (0x0602EDB4, 0x0602EDB8), (0x0603C52C, 0x0603C5C0), (0x0603DA0C, 0x0603DBA4),
             (0x0603E300, 0x0603E308), (0x0603E94C, 0x0603E950), (0x0603E970, 0x0603E974), (0x06058000, 0x0605AA30),
             (0x0605AA54, 0x0605AA58), (0x0605AC74, 0x06096C74), (0x06035908, 0x06035918), (0x06036118, 0x06038930))
+# DecAthlete: the main program's data and bss, the event program and the heap, low RAM, slRandom.
+DEC_LOGIC = ((0x0603B9B0, 0x06055754), (0x06056000, 0x060E0000), (0x00200000, 0x00300000), (0x060FFF3C, 0x060FFF40))
+DEC_NOISE = ((0x0604741C, 0x06049040), (0x0604F12C, 0x0604F12E), (0x0604FA0C, 0x0604FA0E), (0x0604FA20, 0x0604FA24), (0x0604FFC0, 0x0604FFC1), (0x06050260, 0x06050262), (0x00250000, 0x002EF000), )
 # Winter Heat: the game's data and bss, the overlay region and the heap above it, low RAM, slRandom. WH_NOISE is each
 # console's own timing: the sound channel tables the sequencer fills from the sound CPU's status and its count of
 # busy retries, GFS's work area.
@@ -734,6 +760,21 @@ SFA_NOISE = ((0x060391E0, 0x060391F2), (0x060532C4, 0x060532C8), (0x06055E60, 0x
 CHO_LOGIC = ((0x06010000, 0x06100000), (0x00200000, 0x00300000))
 CHO_NOISE = ((0x060139E4, 0x060139EC), (0x060620A4, 0x060620C4), (0x060622BC, 0x06062300), (0x06068DD0, 0x06069FF0),
              (0x060832A0, 0x06083400), (0x06083AE8, 0x06083C00), (0x060849A8, 0x06084B54), (0x060FC000, 0x060FE200))
+
+
+def dec_dyn_noise(rd):
+    """The heap's bytes nobody owns: its blocks go down from the header at 0x060DFFF0 (+4 the next lower header, +8 the
+    size of the block above it, +12 bit 7 in use), and a session clears each as it is given (hook.c alloc_end)."""
+    out, h, above = [], 0x060DFFF0, 0
+    for _ in range(4096):
+        low = int.from_bytes(rd(h + 4, 4), "big")
+        size = int.from_bytes(rd(h + 8, 4), "big")
+        if not 0x06060000 <= low < h:
+            return out + [(0x06060000, h)]
+        if not rd(h + 12, 1)[0] & 0x80 or (size, above) == (0x2000, 0x4000):
+            out.append((low + 16, h))       # free, or the BIOS's backup RAM work, under its program
+        h, above = low, size
+    return out
 
 
 def cho_dyn_noise(rd):
@@ -918,11 +959,18 @@ def br_dyn_noise(rd):
 
 # Fire Pro Wrestling S: the rand state and the frame counter, which the wire's hash covers (--logic on more: FPS_LOGIC).
 FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
-LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "gh": (GH_LOGIC, ()),
+# Sega Rally: both cars.
+RAL_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B0C00))
+RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi in (     # drawn from the own view
+    (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5A8)))
+# Daytona USA: both cars' state.
+DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), \
+    ((0x060522C3, 0x060522C4), (0x0605249B, 0x0605249C))
+LOGIC = {"day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE)}
-DYN_NOISE = {"br": br_dyn_noise, "cho": cho_dyn_noise}
+DYN_NOISE = {"dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 

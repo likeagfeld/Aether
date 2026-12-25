@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Break mkbomb.py / bomb_sites.h / mkdisc.py one way at a time (rule 1) and check test_mkbomb fails each time; and
-hook.c's movie, its run's pad and the lost UART one way at a time (test_host).
+hook.c's movie, its run's pad, the lost UART and the drive's questions one way at a time (test_host).
 
   BOMB_CUE="Saturn Bomberman (USA) (1S).cue" /usr/bin/python3 prove_fail.py      (after ./build.sh; a few minutes)
   /usr/bin/python3 prove_fail.py host                                            (test_host's alone: a host cc is enough)
@@ -59,6 +59,34 @@ HOST = [
     ("the step's wait lets the late copy through", "        wait_run();                         /* a lost", "        ls_wait();                         /* a lost"),
     ("the pad read's wait lets the late copy through", "        wait_run();                         /* only", "        ls_wait();                         /* only"),
     ("a UART that reads 0xFF not a lost call", "#define LS_LSR_GONE 120 ", "/* */"),
+    ("a question answered by this console's drive alone", "    G.wait = W_ASK;\n", "    if (!busy)\n        return 0;\n    G.wait = W_ASK;\n"),
+    ("ready said before its own drive is done", "    if (!busy)\n        G.ready = 1;\n    return 1;", "    G.ready = 1;\n    return 1;"),
+    ("a question no step puts stays open", "(G.go || !G.asked))", "G.go)"),
+    ("a question put once counts as put for good", "    G.asked = 0;\n", ""),
+    ("the ready flag outlives a question given up", "    G.wait = G.ready = G.go = 0;\n    G.strict", "    G.wait = G.go = 0;\n    G.strict"),
+    ("the release outlives a question given up", "    G.wait = G.ready = G.go = 0;\n    G.strict", "    G.wait = G.ready = 0;\n    G.strict"),
+    ("ready pads on the way count for the next wait", "#define OLD_PADS 64", "#define OLD_PADS 0"),
+    ("a stream's wait takes a given up question's pads", "    G.strict = 1;\n", ""),
+    ("an answered question stays answered", "(G.go || !G.asked))", "!G.asked)"),
+    ("only the first to ask in a step is answered", "    if (G.go)\n        return 0;\n", "    if (G.go) {\n        drop_wait();\n        return 0;\n    }\n"),
+    ("a question takes the pads of the wait before it", "((G.wait == W_STREAM && !G.strict) ||", "(!G.strict ||"),
+    ("the run a question was given up at not kept", "    G.strict = 1;\n    G.ended = S.run;\n", "    G.strict = 1;\n"),
+    ("the run a wait was released at not kept", "        G.ended = S.run;\n", ""),
+    ("every wait counts the old pads out", "((G.wait == W_STREAM && !G.strict) || S.run", "(S.run"),
+    ("a stream's wait keeps an open question's state", "    if (G.wait)\n        drop_wait(); ", "    if (0)\n        drop_wait(); "),
+    ("a question takes over a stream's wait", "    if (G.wait == W_STREAM) ", "    if (0) "),
+    ("a question holds a console released early", "        if (G.wait == W_STREAM && !G.ready)", "        if (!G.ready)"),
+    ("a stream's wait does not hold it", "        if (G.wait == W_STREAM && !G.ready)", "        if (0)"),
+    ("no session: a question waits", "    if (!S.seats)\n        return busy;\n", ""),
+    ("a movie's leftovers stay", "        movie_clear();\n", "        ;\n"),
+    ("cleared before the movie", "    movie_body(file, mask, &G.skipw);\n    G.movie = 0;\n    hook_streamwait();\n    if (S.seats)\n        movie_clear();\n",
+     "    if (S.seats)\n        movie_clear();\n    movie_body(file, mask, &G.skipw);\n    G.movie = 0;\n    hook_streamwait();\n"),
+    ("cleared before the player's last write", "    hook_streamwait();\n    if (S.seats)\n        movie_clear();\n", "    if (S.seats)\n        movie_clear();\n    hook_streamwait();\n"),
+    ("cleared outside a session", "    if (S.seats)\n        movie_clear();\n", "    movie_clear();\n"),
+    ("the random numbers cleared too", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060BF400, 0x060E8C9C }"),
+    ("the menus' state behind the ring cleared too", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060C341C, 0x060F041C }"),
+    ("the object table left out", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060C341C, 0x060D5F30 }"),
+    ("a playing track reads as over", "ask(*stat == 3) ? 3 : 1", "ask(*stat != 3) ? 3 : 1"),
 ]
 MUTATIONS += [("patches/bomberman/hook.c", n, a, b, "test_host.py") for n, a, b in HOST]
 

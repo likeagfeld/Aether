@@ -33,6 +33,7 @@ HOOKS = {
     "cotton-boomerang": (["cb_logic.h"], "struct cb_per { cb_u8 id, ext; cb_u16 data; };\nstatic struct cb_per tab[30], *tabp = tab;\n"
                          "#define SGL_PER (&tabp)\n", ["local_pad"],
                          "tab[0].id = 2; tab[0].data = (cb_u16)~w; tab[15].id = 0xFF; S.local = local_pad();"),
+    "daytona": (["pads.h"], "static struct { struct rec own; unsigned char type; } G;\n", [], "G.type = 2; G.own.held = (unsigned short)w;"),
     "death-tank": ([], REC + "static unsigned char stat_[2] = {0, 1};\nstatic struct { unsigned short vbo_held; } G;\n", ["digital"],
                    PUT % "0" + " G.vbo_held = digital(stat_, rec);"),
     "die-hard": ([], REC + "static unsigned char stat_[2] = {0, 1};\nstatic struct { unsigned short vbo_pad; } G;\n", ["digital"],
@@ -46,6 +47,8 @@ HOOKS = {
                        "#define SBL_PER 0\n#define L(a) tab\n#define GF_RECS 1\n", ["local_pad"],
                        "tab[0].id = 2; tab[0].data = (gf_u16)~w; S.local = local_pad();"),
     "guardian-heroes": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
+    "decathlete": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\nstatic unsigned short n;\n",
+                   ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; n = digital(tab);"),
     "keriotosse": (["ker4_logic.h"], "typedef k4_u16 u16; typedef k4_u32 u32;\nstruct ker_perdig { unsigned char id, ext; u16 data; };\n"
                    "static struct ker_perdig tab[1]; static const volatile struct ker_perdig *tabp = tab;\n"
                    "#define KER_SMPC_PP (&tabp)\n#define KER_NREC 1\nstatic u16 v;\n", ["local_pad"],
@@ -55,6 +58,7 @@ HOOKS = {
                 SGL + " S.local = local_pad();"),
     "radiant-silvergun": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1], *tabp = tab;\n"
                           "#define SGL_PER (&tabp)\n", ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; S.local = digital();"),
+    "sega-rally": (["pads.h"], "static struct { struct rec own; } G;\n", [], "G.own.id = 2; G.own.data = (unsigned short)~w;"),
     "street-fighter-alpha": (["sfa_logic.h"], REC + "static unsigned char info_[2] = {0, 1}; static const volatile unsigned char *ep = rec, *ip = info_;\n"
                              "#define PER_DATA (&ep)\n#define PER_INFO (&ip)\n", ["local_pad"],
                              "rec[0] = 0; rec[1] = 2; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w; S.local = local_pad();"),
@@ -109,7 +113,7 @@ class LeaveButtons(unittest.TestCase):
         src = source(hook)
         tests = watched(src)
         self.assertTrue(tests, hook)
-        width = {"bomberman": 1, "burning-rangers": 4}.get(hook, 2)
+        width = {"bomberman": 1, "burning-rangers": 4, "sega-rally": 4, "daytona": 4}.get(hook, 2)
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
                       re.findall(r"^#define LS_(?:LEAVE|ABCS|XYZ)\w*\b.*$", src, re.M) +
                       ["static unsigned long ls_hash(void) { return 0; }", "static void ls_sysres(void) {}",

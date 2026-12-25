@@ -26,6 +26,8 @@ from mkdisc import SECTOR, USER, Track, find, link_or_copy, mode1_sector, parse_
 from mkbomb import rewrite_file, symbols  # noqa: E402
 from mkgh import dir_record, iso_key, path_table  # noqa: E402
 import onlinesave  # noqa: E402
+from fightcode import edit, over_copies, whole_hits  # noqa: E402
+from sh2asm import assemble  # noqa: E402
 import front  # noqa: E402
 
 IP_BASE = 0x06002000
@@ -65,6 +67,178 @@ SESSION_LITS = tuple((a, 0x060FFC22) for a in (
 # What hook.c's rand_split() changes at a session's boot (slRandom's entry -> the hook's vf2_rand), never restored.
 BOOT_WORDS = ((0x0604D3A2, 0xC6CD),)
 BOOT_LITS = ((0x0604D560, 0x41C64E6D),)
+# The hit test, on this disc's file too: its first pass waits for the slave SH-2's half, its second makes the hits by column
+# whole (fightcode.whole_hits; no row is left out for its radius: the table of bits, never 0, stands in).
+COPIES_AT, WAIT_AT, WHOLE_AT = 0x060046EE, 0x060046F0, 0x06004718      # copy routines that nothing calls
+EDITS = (                         # (address, its words, ours)
+    (0x060258C8, "06026B0C", "%08X" % WAIT_AT),
+    over_copies(WAIT_AT, "4F22 D007 400B 0009 D106 C612 6212 E310 4310 8BFD 3200 8BF8 4F26 000B 0009 0009"
+                "06026B0C 260FFC44", COPIES_AT),
+    (0x06026BFC, "D00D 2032 D10D", "D00D 400B 0009"),               # in place of a counter that nothing reads
+    (0x06026C34, "06026AF0", "%08X" % WHOLE_AT),
+    whole_hits(0x060E00F8, 0x06098278, 0x060E00A0, 0x06025248, WHOLE_AT, COPIES_AT),
+)
+# Both fighters' steps run at once, each SH-2 one: each reads the other in a copy taken just before, never the fighter himself.
+APART_AT, OF_1, OF_2, IS_SET_UP = 0x06067B00, 0x06067C00, 0x06068340, 0x26068A80     # the text windows' heap, its upper half
+APART = """
+copy: sts.l pr,@-r15            ; r12 player 1, r13 player 2 -> r13 player 2's copy; their pointers to each other too
+      mov.l =0x060083E0,r0      ; the game's own work before the two steps
+      jsr @r0
+      nop
+      mov #26,r6
+      mov r12,r4
+      mov.l =0x06067C00,r5
+      bsr spans
+      nop
+      mov.l =0x06067C00,r7      ; player 2 sees player 1's frame number (+0x12E) counted, as 0x060082D4 does it
+      mov #0x4B,r0
+      shll2 r0
+      mov.w @(r0,r7),r1
+      tst r1,r1
+      bt second
+      mov.l @r7,r1
+      mov #-128,r2
+      extu.b r2,r2
+      tst r2,r1
+      bt second
+      add #2,r0
+      mov.w @(r0,r7),r1
+      add #1,r1
+      mov.w r1,@(r0,r7)
+second: mov #26,r6
+      mov r13,r4
+      mov.l =0x06068340,r5
+      bsr spans
+      nop
+      mov.l =0xFD8,r0
+      mov.l =0x06067C00,r1
+      mov.l r1,@(r0,r13)
+      mov.l =0x06068340,r13
+      mov.l r13,@(r0,r12)
+      lds.l @r15+,pr
+      rts
+      nop
+spans: mov.l =0x480,r7          ; +0 to +0x19F, +0x620 to +0x73F: all that either step reads of the other
+      mov #2,r8
+line: mov.l @r4+,r0
+      mov.l @r4+,r1
+      mov.l @r4+,r2
+      mov.l @r4+,r3
+      mov.l r0,@r5
+      mov.l r1,@(4,r5)
+      mov.l r2,@(8,r5)
+      mov.l r3,@(12,r5)
+      dt r6
+      bf/s line
+      add #16,r5
+      mov #18,r6
+      add r7,r4
+      dt r8
+      bf/s line
+      add r7,r5
+      rts
+      nop
+      .pool
+first: mov.l =0x26068A80,r1     ; a round's first step: not before the slave has set player 2 up
+wait: mov.l @r1,r0
+      tst r0,r0
+      bt wait
+      mov #0,r0
+      mov.l r0,@r1
+      bra copy
+      nop
+setup: sts.l pr,@-r15
+      mov.l =0x26068A80,r1
+      mov #0,r0
+      mov.l r0,@r1
+      mov.l =0x06007E2C,r0
+      jsr @r0
+      nop
+      mov.l =0x26068A80,r1
+      mov #1,r0
+      mov.l r0,@r1
+      lds.l @r15+,pr
+      rts
+      nop
+step: sts.l pr,@-r15            ; player 1's, the wait for player 2's, then the pointers back
+      mov.l =0x06008260,r0
+      jsr @r0
+      nop
+      mov.l =0x260FFFE2,r1
+done: mov.b @r1,r0
+      tst r0,r0
+      bt done
+      mov.l =0x06062088,r1
+      mov.l =0x06063188,r2
+      mov.l =0xFD8,r0
+      mov.l r2,@(r0,r1)
+      mov.l r1,@(r0,r2)
+      lds.l @r15+,pr
+      rts
+      nop
+"""
+
+
+# The replay's task (0x06024434) gives each SH-2 a fighter too: his pose turns to where the other's head was a step ago.
+REPLAY_AT = 0x06067A00
+REPLAY = """
+pose: sts.l pr,@-r15            ; r12 the fighter: his pointer leads to the other's copy meanwhile
+      mov.l =0x06067C00,r2
+      mov.l =0x06063188,r1
+      cmp/eq r1,r12
+      bt turned
+      mov.l =0x06068340,r2
+turned: mov.l =0xFD8,r1
+      add r12,r1
+      mov.l @r1,r3
+      mov.l r3,@-r15
+      mov.l r1,@-r15
+      mov.l =0x060115E0,r0
+      jsr @r0
+      mov.l r2,@r1
+      mov.l @r15+,r1
+      mov.l @r15+,r3
+      lds.l @r15+,pr
+      rts
+      mov.l r3,@r1
+      .pool
+keep: sts.l pr,@-r15            ; both SH-2s are done: +0x12C to +0x19B of each for the next step
+      mov.l =0x06024758,r0
+      jsr @r0
+      nop
+      mov.l =0x060621B4,r1
+      mov.l =0x06067D2C,r2
+      bsr some
+      mov #28,r4
+      mov.l =0x060632B4,r1
+      mov.l =0x0606846C,r2
+      mov #28,r4
+      lds.l @r15+,pr
+some: mov.l @r1+,r0
+      mov.l r0,@r2
+      dt r4
+      bf/s some
+      add #4,r2
+      rts
+      nop
+"""
+
+
+def apart():
+    """The edits that keep the two steps apart: the routines, and the literals that lead to them."""
+    code, at = assemble(APART_AT, APART)
+    replay, then = assemble(REPLAY_AT, REPLAY)
+    if APART_AT + len(code) > OF_1 or REPLAY_AT + len(replay) > APART_AT:
+        raise SystemExit("the copies' routines run into the copies")
+    return ((0x06008210, "060083E0", "%08X" % at["copy"]), (0x06008220, "06008260", "%08X" % at["step"]),
+            (0x06008250, "06062088", "%08X" % OF_1),                       # the slave's player 1
+            (0x06007DF4, "060083E0", "%08X" % at["first"]), (0x06007DF8, "06008260", "%08X" % at["step"]),
+            (0x06007E24, "06007E2C", "%08X" % at["setup"]),
+            (0x06024714, "060115E0", "%08X" % then["pose"]), (0x060244C4, "06024758", "%08X" % then["keep"]),
+            (REPLAY_AT, "00" * len(replay), replay.hex()), (APART_AT, "00" * len(code), code.hex()))
+
+
+EDITS += apart()
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0x2CA8          # mkdisc.py --save VFIGHTER_ON:002FC000:2CA8; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"VFIGHTER_ON", b"VFIGHTER2_X"
 SAVE_NAME_AT = 0x0609F898                          # the save module's name string (BUP dir name of the one save)
@@ -138,6 +312,7 @@ def main():
         if struct.unpack(">I", game[off:off + 4])[0] != old:
             raise SystemExit("literal at %08X is not %08X" % (lit, old))
         game[off:off + 4] = struct.pack(">I", sym[name])
+    edit(game, GAME_BASE, GAME_FILE, EDITS)
     rewrite_file(t1, grec, bytes(game))
 
     out = Path(a.outdir)

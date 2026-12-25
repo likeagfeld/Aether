@@ -62,6 +62,9 @@ static const struct bomb_patch bomb_session[] = {
     KP(0x06009F04, 2, 0x4F22, 0x402B),
     KP(0x06009F06, 2, 0xDE10, 0x0009),
     KP(0x06009F08, 4, 0xA0020009, hook_streamwait),
+    KP(0x0608C0EC, 4, 0x06009EDA, hook_ask_stream),     /* world 5 stage 9's boss, dying: its stream over? */
+    KP(0x06090184, 4, 0x06009EDA, hook_ask_stream),     /* the last boss, between its two forms */
+    KP(0x060649B8, 4, 0x06095434, hook_ask_track),      /* the end of the staff roll: its CD track over? */
     KP(0x06052EB6, 2, 0x7EFF, 0x0009),           /* the title's countdown to the attract demo: nop */
     KP(0x060071EC, 4, 0x060293A4, 0x06029380),   /* the vblank pad read's A+B+C+Start reset: an rts */
     KP(0x0600627C, 2, 0x2008, 0x0018),           /* the main loop's A+B+C+Start soft reset: tst r0,r0 -> sett */

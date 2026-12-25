@@ -74,9 +74,9 @@ GAMES = {
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
                   "9a7754533f9ff9fe8715b0e57655a04e", None, ["--dial", "#160#", "--wait", "#060#"],
                   "565b7d20a7cffb67c047264ece702071"),
-    "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA Circuit Edition (Japan)",
-                  "e6809cf3f2feb49d7ca59a2a5ee651e4", None, ["--dial", "#161#", "--wait", "#061#"],
-                  "7baedf48f7307230f12a92ecf83a5696"),
+    "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA C.C.E. NetLink Edition (USA), Redump",
+                  "ea3f30ab46d65ec95d7932370675a93d", ("daytona/mkday.py", "day", []),
+                  SB + ["--mailbox", "06003FFC", "--save", "DAYTONA97ON:002FC000:FC4"], None),
     "SBPB3": Game(DISPLAY_NAMES["SBPB3"], "Puzzle Bobble 3 for SegaNet (Japan)",
                   "bcb5eaa2fa33c83582e711bb05f67b14", None, ["--dial", "#162#", "--wait", "#062#"],
                   "387d4dd1bcd4b9f32279fd160ad8c647"),
@@ -86,15 +86,15 @@ GAMES = {
     "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan)",
                    "f474b0c3418a7516a77ad05ab7ee6ba2", None, ["--dial", "#164#", "--wait", "#064#"],
                    "e345a8e79fc8c1fff900807d6498f498"),
-    "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus (Japan)",
-                   "18ef32c494da9957aea796ce04e2abf5", None, ["--dial", "#165#", "--wait", "#065#"],
-                   "a234ca4303e05674c1a2334df8feebc0"),
+    "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
+                   "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
     "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan)",
                   "f205e50169703a8a00adc8d54717f73c", None, ["--dial", "#166#", "--wait", "#066#"],
                   "719e1ff1422f0051f4e8eba5cd19e7db"),
-    "SBDEC": Game(DISPLAY_NAMES["SBDEC"], "Decathlete for SegaNet (Japan)",
-                  "1a0b6e9a5e8214b6b3b390fda106e06a", None, ["--dial", "#167#", "--wait", "#067#"],
-                  "477f9feb6e63c5db1d04948da644d22f"),
+    "SBDEC": Game(DISPLAY_NAMES["SBDEC"], "DecAthlete (USA), Redump",
+                  "184a84079bb2fbca2f8486d32c313563", ("decathlete/mkda.py", "dec", []),
+                  SB + ["--mailbox", "06003FFC", "--save", "DECATHLT_ON:002FC000:4B8"], None),
     "SBPUYO": Game(DISPLAY_NAMES["SBPUYO"], "Puyo Puyo Sun for SegaNet (Japan)",
                    "9e6bf1712a802ead8d2d1d87cbe37a5d", None, ["--dial", "#168#", "--wait", "#068#"],
                    "e40f6b1ddaaa5563d407ec0fa1b9a055"),
@@ -184,7 +184,8 @@ MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SB
              "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
              "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-             "SBBLAST": "51C94A11", "SBBR": "12799C81"}
+             "SBBLAST": "51C94A11", "SBBR": "12799C81", "SBDEC": "8008874B",
+             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -242,6 +243,9 @@ def rename_disc(cue, stem):
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
 UNBUILT = {}
 
+# Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
+FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY")
+
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
 RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
                "SBGH v0.11": "E7558C56", "SBMEGA v0.10": "99C1ECA1", "SBDHL v0.11": "FE60B651",
@@ -266,12 +270,16 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBKER4 v0.12": "E788512B", "SBMEGA v0.11": "7F0954BB", "SBOASIS v0.10": "6CF78591",
                "SBRSG v0.13": "2F485194", "SBSFA v0.8": "771969F1", "SBTANK v0.12": "0D4305F8",
                "SBTDD3 v0.11": "F90BDF8B", "SBVF2 v0.9": "5ADBBDFC", "SBWC2 v0.10": "09B28CF7",
-               "SBWH4 v0.12": "7CF192AF"}
+               "SBWH4 v0.12": "7CF192AF",
+               "SBMEGA v0.12": "39CE2DDA", "SBFV v0.11": "3A4F6FA5", "SBVF2 v0.10": "D919D43A",
+               "SBGH v0.13": "C3E6AFEA", "SBDDP v0.10": "59DAEF15",
+               "SBBOMB v0.21": "3BA70E21"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {}
+NEXT_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDDP": "FB760DF2",
+            "SBFV": "56E4E852", "SBVF2": "991AD689"}
 
 
 def pinned_id(name):

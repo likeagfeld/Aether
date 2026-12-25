@@ -79,8 +79,8 @@ def cover_problems(track, retail_ip):
     return out + (["COVER.BIN's sectors are also %s's" % ", ".join(clash)] if clash else [])
 
 
-def id_verdict(got, pinned, published, helper_ids, retired, why):
-    """(the table's text, problems) for a built disc's match id."""
+def id_verdict(got, pinned, published, helper_ids, retired, why, first=False):
+    """(the table's text, problems) for a built disc's match id; first: our first own disc of the game (mkonline.py FIRST_IDS)."""
     bad = []
     if got != pinned:
         bad.append("match id %s, pinned %s" % (got, pinned))
@@ -90,7 +90,7 @@ def id_verdict(got, pinned, published, helper_ids, retired, why):
         return got + " new", bad
     if got == published:
         return got + " kept", bad
-    if published not in retired.values() or int(published, 16) not in helper_ids:
+    if not first and (published not in retired.values() or int(published, 16) not in helper_ids):
         bad.append("the published match id %s is not listed as a retired one: copies made before would find no room" %
                    published)
     return "%s changed from %s: %s" % (got, published, why or "no reason given"), bad
@@ -347,7 +347,7 @@ def run(a, out):
             res = {"built": True, "md5": mkonline.md5(t1[1])}
             e = feed_of().get(d, {})
             res["id"], res["bad"] = id_verdict("%08X" % sbhelper.read_disc(str(cue))[0], mkonline.pinned_id(d), published.get(d),
-                                               ids, mkonline.RETIRED_IDS, a.feed or e.get("changes", ""))
+                                               ids, mkonline.RETIRED_IDS, a.feed or e.get("changes", ""), d in mkonline.FIRST_IDS)
             res["bad"] += pins.disc_problems(pins.load().get(d), *pins.disc_ids(t1[1]))
             res["free"] = [list(x) for x in hooksize.regions(str(hook.with_suffix(".sym")))]
             res["gates"] = gates(d, t1[0], t1[1], old)

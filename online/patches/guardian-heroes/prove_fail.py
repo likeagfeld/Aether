@@ -10,7 +10,11 @@ sys.path.insert(0, str(HERE))
 import test_hook as t  # noqa: E402
 
 ASK = "test_a_movie_asks_for_its_bundle"
+READ = "test_a_background_read_returns_with_the_library_done"
 MUTATIONS = [
+    (READ, "        } while (mode);", "        } while (mode != 0 && !(mode == 1 && got >= bytes));"),
+    (READ, "        } while (mode);", "        } while (0);"),
+    (READ, "    if (S.armed) {\n        do {", "    if (1) {\n        do {"),
     (ASK, "if (!ls_ask(++G.fields))", "if (!ls_have())"),
     (ASK, "if (!ls_ask(++G.fields))", "if (!ls_ask(S.run))"),
     (ASK, "if (!ls_ask(++G.fields))", "if (!ls_ask(G.fields))"),

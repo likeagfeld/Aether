@@ -20,6 +20,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tools"))
+sys.path.insert(0, str(HERE.parent / "common" / "tests"))
+import apart_cases  # noqa: E402
+import fightcode_cases as cases  # noqa: E402
 import mkfv  # noqa: E402
 import mkdisc  # noqa: E402
 from mkonline import GAMES, MATCH_IDS  # noqa: E402
@@ -172,6 +175,79 @@ class FvSave(unittest.TestCase):
         self.assertEqual(out, ["R 4", "= 119", "R 5", "= 119", "R 3", "= 119"])
 
 
+EDITS = mkfv.edits({"_G": cases.OWN})
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Fight(cases.Walls, cases.Spheres, cases.OwnRows, cases.WholeHits, cases.Random, unittest.TestCase):
+    EDITS = EDITS
+    P1, P2, COLI = 0x060627D4, 0x060646D4, 0x060665D4
+    WALLS, WALL_REGS = (0x0602191A, 0x0602192E, 0x0602196A, 0x06021964), {7: P1, 8: P2, 14: COLI}
+    SPHERES = (0x06004C26, 0x06004C34, 0x06004B34)
+    ROWS, RADII, COLUMNS, RESULT = 0x060E0128, 0x06009328, 0x060E00D0, 0x06067294
+    FIRST_ROWS, SECOND, MERGE = (80, 84), (0x0600898C, 0x06008A00), (0x06008908, 0x0600890E)
+    SLRANDOM = 0x06057D04
+
+    def p2s_step(self, side):
+        """P2's step on the slave, from its wait on the flag 0x060E0017 to its call: the cache's register and value."""
+        c = self.cpu(side)
+        c.set_word(0x0600C830, 0x260E0017)
+        self.go(c, 0x0600C814, 0x0600C81C, {})
+        return c.s.r[0], c.s.r[1]
+
+    def test_p2s_step_empties_the_slaves_cache_first(self):
+        self.assertEqual(self.p2s_step(cases.OURS), (0x11, 0xFFFFFE90))
+        self.assertNotEqual(self.p2s_step(cases.RETAIL), (0x11, 0xFFFFFE90))
+        self.assertTrue(next(e[2] for e in EDITS if e[0] == 0x0600C814).endswith("8012"))      # mov.b r0,@(2,r1)
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+@unittest.skipUnless(CUE, "needs FV_CUE")
+class HitsOfTheDisc(cases.TwoSh2s, unittest.TestCase):
+    EDITS, BASE, SEEDS = EDITS, mkfv.GAME_BASE, 150
+    ROWS, COLUMNS, RADII, RESULTS = 0x060E0128, 0x060E00D0, (0x060092D0, 0x06009328), (0x06067294, 0x06067298, 0x060672B8)
+    FIRST, SECOND_PASS, WAIT, IN_OR = (0x060087D8, cases.sh2cpu.RETURN), 0x060088C8, 0x060088E4, 0x06008B40
+    STATE = ((0x060E01D8, 0x060E05F8, 0x5000), (0x060665F4, 0x06066604, 0), (0x060672A4, 0x060672AC, 0))
+    FLAGS, MODE = (Fight.P1, Fight.P2), Fight.COLI + 12
+
+    @classmethod
+    def setUpClass(cls):
+        cls.GAME = disc_file(mkdisc.Track(Path(CUE).parent / mkdisc.parse_cue(Path(CUE))[0]), "AAFV.BIN")
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Apart(apart_cases.Apart, unittest.TestCase):
+    APART, LABELS, GAME, SIZE = mkfv.APART, mkfv.APART_LABELS, mkfv.STEPS, 0x1F00
+    # From the code, and from fights run on two host SH-2s.
+    READS = (0xC, 0x14, 0xDC, 0xE0, 0xE4, 0xF4, 0xF8, 0xFC, 0x56C, 0x1DB4, 0x1DB8, 0x1DBC, 0x1DC0, 0x1DC4, 0x1DC8, 0x1DCC,
+             0x1DD0, 0x1DD4, 0x1DD8, 0x1DDC, 0x1DE0, 0x1DE4, 0x1DE6, 0x1DE7, 0x1DE8, 0x1DE9, 0x1DEA, 0x1DEC, 0x1DF0, 0x1DF8,
+             0x1DFA, 0x1DFC, 0x1E00, 0x1E02)
+    WRITES = (0x20, 0x28)                                # 0x0600F6BA/BC
+    LOOK = (0xF4, 0xF8, 0xFC, 0xFF)
+    HEAP, WINDOWS = (0x0606A61C, 0x0606C61C), 0xF0
+
+
+@unittest.skipUnless(cases.LIB, "no host cc")
+class Kept(apart_cases.Kept, unittest.TestCase):
+    """The start-up resets the text windows' heap (0x0600C260) but writes nothing into it."""
+
+    EDITS, HEAP, WINDOWS, HEAP_TOP = EDITS, Apart.HEAP, Apart.WINDOWS, 0x0606A614
+    START_UP = {0x0600C260: "D003 D104 2102 E000 D103 2102 000B 0009 0606 A61C 0606 A614 0606 A618"}
+
+
+class StateCheck(unittest.TestCase):
+    """The state check covers both fighters in a fight."""
+
+    def test_it_takes_both_fighters_in_a_fight_only_and_past_the_cache(self):
+        body = SRC.split("static unsigned long ls_hash(void)\n{")[1].split("\n}\n")[0]
+        self.assertIn("    if (MODE == FIGHT_MODE)\n        v += FIGHTER(FIGHTER_1) + 3 * FIGHTER(FIGHTER_2);\n", body)
+        self.assertEqual([define("FIGHTER_1"), define("FIGHTER_2")], [p + 0x20000000 for p in mkfv.FIGHTERS])
+
+
+class Checks(cases.Checks, cases.Seed, unittest.TestCase):
+    EDITS, BASE, HOOK_C = EDITS, mkfv.GAME_BASE, SRC
+
+
 @unittest.skipUnless((HERE / "build" / "hook.sym").exists(), "needs ./build.sh")
 class LeaveInLoads(unittest.TestCase):
     """A+B+C+Start during a load (no main-loop pass, so no step): the game's own vblank list calls hook_vbl in the
@@ -285,6 +361,10 @@ class Disc(unittest.TestCase):
         allowed = set(range(name_at, name_at + 11))
         for lit, _, _ in mkfv.LITS:
             allowed |= set(range(lit - mkfv.GAME_BASE, lit - mkfv.GAME_BASE + 4))
+        for at, _, new in mkfv.edits(sym):
+            off, new = at - mkfv.GAME_BASE, bytes.fromhex(new)
+            self.assertEqual(game[off:off + len(new)], new, hex(at))
+            allowed |= set(range(off, off + len(new)))
         self.assertTrue(set(changed) <= allowed)
         bup = disc_file(t, "BACKUP.BIN")
         stock = disc_file(self.src, "BACKUP.BIN")
