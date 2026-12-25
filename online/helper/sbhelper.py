@@ -885,6 +885,44 @@ class StuckReport:
         return only
 
 
+DTE_RE = re.compile(rb"SB(DTE|ATI) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
+DTE_SRC = {"M": "the setting", "A": "the modem's ATI0", "D": "default", "L": "the UART's latch", "C": "the card",
+           "H": "no HELLO at 28800"}
+DTE_BPS = 14400             # the serial line from a Saturn's modem while its console has not said (linkspeed.h)
+DTE_CLOCK = 115200          # ... and what it says divides
+
+
+class DteDiag:
+    """The Saturn's reports of its serial line (linkspeed.h's SBDTE and SBATI), raw text in any mode. feed() returns
+    each checked one as a log line; bps: the last said speed, 0 for none."""
+
+    def __init__(self):
+        self.buf = bytearray()
+        self.bps = 0
+
+    def feed(self, data):
+        self.buf += data
+        out, end = [], 0
+        for m in DTE_RE.finditer(self.buf):
+            end = m.end()
+            if sum(m.group(0)[:-5]) & 0xFF != int(m.group(3), 16):
+                continue
+            body = m.group(2).decode("ascii")
+            if m.group(1) == b"ATI":
+                out.append("modem: %r" % body)
+                continue
+            f = body.split(" ")
+            if len(f) == 4 and f[0] in ("4", "8") and f[2].isdigit() and f[3].isdigit():
+                self.bps = DTE_CLOCK // int(f[0])
+                out.append("serial line: %d (%s), %s" % (
+                    self.bps, DTE_SRC.get(f[1], f[1]),
+                    "try %s" % f[2] if f[2] != "0" else "dialled here after %s fields" % f[3]))
+        del self.buf[:end]
+        if len(self.buf) > 128:
+            del self.buf[:-64]
+        return out
+
+
 def _lenstr(body, off, limit):
     """(bytes, next offset) for a len+bytes field, or (None, off) if it does not fit."""
     if off >= len(body) or body[off] > limit or off + 1 + body[off] > len(body):
@@ -1345,6 +1383,7 @@ class Links:
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
+        self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
         self.my_save_game = 0
@@ -5367,9 +5406,9 @@ class EdgeDelay:
     round trip + FIFO wait + the read's phase, the legs summed as histograms (the tail of the sum, not the sum of the
     tails). Pure: no clock or socket of its own."""
 
-    def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S, window=EDGE_WINDOW_S):
+    def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S, window=EDGE_WINDOW_S, bps=DTE_BPS):
         self.reads, self.q, self.field_s, self.window = reads, q, field_s, window
-        self.up_s = {1: 6, 4: 9}.get(width, 7) / 1440.0      # an A4 packet on a 14400 line (8N1: 1,440 bytes a second)
+        self.up_s = {1: 6, 4: 9}.get(width, 7) * 10.0 / bps     # an A4 packet on our own Saturn's serial line (8N1)
         self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
         self.bins = {leg: collections.deque() for leg in self.legs}     # each sample's histogram bin, in step with legs
@@ -6726,7 +6765,8 @@ class Lockstep:
             v2 = EDGE_V2 if self.edge_v2 else None
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
                                     nsrc=nsrc)
-            self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S)
+            self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
+                                        bps=self.L.dte_bps or DTE_BPS)
             if self.edge_v2:
                 t, b = getattr(self.L, "edge_own", None) or (-1e9, None)
                 self.edge_own = EdgeOwn(b if now - t <= EDGE_PATH_KEEP_S else None)
@@ -11975,7 +12015,6 @@ LT_COMP = ("unchanged", "%C0 off")
 LT_MOD = ("unchanged", "+MS=V22B", "+MS=V32", "+MS=V32B", "+MS=V34")
 LT_REP = ("W2 (default)", "\\V1")
 LT_ACTIONS = {"redial": 1, "sweep": 2, "stop_sweep": 3, "redial_defaults": 1}
-LT_DTE_BPS = 14400          # the NetLink's serial line to the Saturn: the most any CONNECT carries into it
 LT_WIN_S = 1.5              # traffic to the Saturn the line may hold unacknowledged, in seconds of its CONNECT rate
 LT_WIN_MIN = 512
 LT_WIN_PKTS = 64            # a DreamPi's netlink.py hangs if its 128-chunk queue is full when a call ends
@@ -12098,7 +12137,7 @@ class LinkTest:
         self.from_peer = {}             # peer hid -> (kind, t): 1 its Saturn's packets came, 2 its helper reflected ours
         self.first_off = {}             # peer idx -> (t, kind, minimum offset): the drift's start, on our clock
         self.reflected = 0
-        self.line_Bps = LT_DTE_BPS / 10.0
+        self.line_Bps = DTE_BPS / 10.0
         self.tx_total = self.acked = 0
         self.ack_t = self.decay_t = now
         self.unacked = collections.deque()      # tx_total after each packet not yet known delivered
@@ -12121,7 +12160,7 @@ class LinkTest:
         self.dial = _ascii(raw) if raw is not None else ""
         m = re.search(r"\d{3,6}", self.connect)
         if m:
-            self.line_Bps = min(int(m.group()), LT_DTE_BPS) / 10.0
+            self.line_Bps = min(int(m.group()), self.L and self.L.dte_bps or DTE_BPS) / 10.0
         log.info("link test: begins (disc version %d); CONNECT %r; dial %r", self.sat_ver, self.connect or "unknown",
                  self.dial or "unknown")
         if self.lab:  # lab mode hook (helper/lab_mode.py)
@@ -15911,6 +15950,8 @@ class Server:
         sock.setblocking(True)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.ncall += 1
+        if self.links:
+            self.links.dte_bps = 0
         call, mode, now = self.helper.new_call(), "control", self.clock()
         if self.links and self.links.patch and self.links.patch.active:
             call.update(resumed=True, relay_game=self.links.resume_patch())
@@ -16144,6 +16185,10 @@ class Server:
             return
         for line in c.setdefault("igr", IgrDiag()).feed(data):
             log.info("call %d: %s", c["n"], line)
+        for line in c.setdefault("dte", DteDiag()).feed(data):
+            log.info("call %d: %s", c["n"], line)
+            if self.links:
+                self.links.dte_bps = c["dte"].bps
         if c["mode"] == "relay":
             self._relay_in(c, data)
         elif c["mode"] == "lockstep":

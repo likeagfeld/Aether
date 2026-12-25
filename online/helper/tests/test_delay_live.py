@@ -520,7 +520,10 @@ class PerPlayer(Live):
             self.until(lambda: l.rooms.room().dmode == sb.DM_EDGE, 5, "every copy of the room says Per player")
             self.assertEqual(l.rooms.room_tail()[-1], sb.DM_EDGE, l.name)        # what its Saturn's ROOM reads
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
+        ls[1].dte_bps = 28800                   # B's modem alone is on a faster serial line
         self.start(ls, ws)
+        up = [l.ls.edge_delay.up_s for l in ls]
+        self.assertEqual((up[1] * 2, up[2]), (up[0], up[0]))
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertTrue(l.ls.edge_v2, l.name)

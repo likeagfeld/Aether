@@ -34,12 +34,11 @@ int sbc_error;
 
 static void say_log(const char* s) { strcat(g_log, s); strcat(g_log, ";"); }
 static void say(const char* s) { say_log(s); }
-static bool link_init(saturn_io_mode_t m, const char* n) { (void)n; if (m == SATURN_IO_MODE_DIAL) k.call_up = false; g_open = true; return true; }
+static bool link_init(saturn_io_mode_t m, const char* n, uint8_t div) { (void)n; (void)div; if (m == SATURN_IO_MODE_DIAL) k.call_up = false; g_open = true; return true; }
 static void link_close(void) { g_open = false; k.call_up = false; }
 static int saturn_io_open(void) { return k.modem ? SATURN_IO_OK : 1; }
 static int saturn_io_modem_dcd(void) { return k.call_up; }
 static int saturn_io_connect(void) { say_log("dial"); k.call_up = k.answers; return k.answers ? SATURN_IO_OK : 1; }
-static int nlc_modem_reset(int n) { return n; }
 static void hang_up(void) { say_log("hang up"); k.call_up = false; }
 static bool before(uint32_t t) { return (int32_t)(g_frames - t) < 0; }
 static void tick_quiet(void)
@@ -59,7 +58,8 @@ static int satc_cmd(uint16_t a, uint16_t b, uint16_t c, uint16_t d, uint16_t wai
     if (a == 0x9300) g_mped_at = k.mped ? g_frames + k.mped : 0;
     return 0;
 }
-void sbc_reattach_marker(void) {}
+#define MODEM_DCD() k.call_up
+#include "fake_dte.h"
 void sbc_bye(uint8_t r) { say_log(r == SB_BYE_KEEP ? "bye, keep the line" : "bye"); }
 bool sbc_hello_as(uint32_t caps, int tries, uint32_t game, const char* title, char name[13])
 {
@@ -129,6 +129,7 @@ int main(void)
     connect();
     CHECK(!strcmp(g_log, LOOK CALL "dial;hello;"), "nothing but the call: '%s'", g_log);
     CHECK(g_on && !g_host.exit_row, "online, no row back yet");
+    CHECK(dte_reports == 1, "the line's speed said once: %d", dte_reports);
     CHECK(!strcmp(g_title_said, "AETHER ONLINE"), "title '%s'", g_title_said);
     CHECK((g_caps_said & SB_CAP_PINGS) && (g_caps_said & SB_CAP_ROOMS) && !(g_caps_said & SB_CAP_LOADS_DISCS), "caps %X", (unsigned)g_caps_said);
     CHECK(g_caps_said & 0x800000u, "the rooms' own seats asked for: caps %X", (unsigned)g_caps_said);

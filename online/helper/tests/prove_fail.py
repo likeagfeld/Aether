@@ -17,6 +17,9 @@ C = os.path.join(SB, "sbframe.c")
 SBC = os.path.join(SB, "sbc.c")
 LW = os.path.join(REPO, "helper", "labwire.py")
 NLC = os.path.join(SB, "nlc.c")
+SBDTE = os.path.join(SB, "sbdte.c")
+LINKSPEED = os.path.join(REPO, "linkspeed.c")
+LINKHELD = os.path.join(REPO, "linkheld.c")
 LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
@@ -34,6 +37,24 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
+    (LINKHELD, "dte: a latch with no call up is a speed", "    if (!(saturn_uart_reg_read(u, SATURN_UART_MSR) & SATURN_UART_MSR_DCD)) return 0;\n", ""),
+    (LINKHELD, "dte: any latch is a speed", "return v == LINK_28800 || v == LINK_14400 ? (uint8_t)v : 0;", "return (uint8_t)v;"),
+    (LINKHELD, "dte: the latch left in the data register's place", "(uint8_t)(lcr & 0x7Fu)", "(uint8_t)(lcr | 0x80u)"),
+    (LINKHELD, "dte: reading the latch writes it", "    if (div) {", "    if (1) {"),
+    (LINKSPEED, "dte: a name that starts like a NetLink's is one", "        if (strlen(k_modem[i].ati) == n && !memcmp(", "        if (n && !memcmp("),
+    (SBDTE, "dte: no second try at 14400", "        if (r < 0 || d->tries == 2) return false;", "        return false;"),
+    (SBDTE, "dte: the second try at the other speed", "        if (d->div != LINK_14400) redivide(d, LINK_14400);", "        redivide(d, link_other(d->div));"),
+    (SBDTE, "dte: hung up at one speed only", "        redivide(d, link_other(d->div));\n        hang_up();", "        redivide(d, link_other(d->div));"),
+    (SBDTE, "dte: a silent modem stays at 28800", "        if (!ok) {", "        if (0) {"),
+    (SBDTE, "dte: a dead call at 28800 is dialled so again", "        d->slow |= d->div == LINK_28800;", "        d->slow |= 0;"),
+    (SBDTE, "dte: slowed after any failed call", "        d->slow |= d->div == LINK_28800;", "        d->slow = 1;"),
+    (SBDTE, "dte: dialled fast although slowed", "    if (d->slow && div == LINK_28800) {", "    if (0) {"),
+    (PY, "serial line: no check sum", "            if sum(m.group(0)[:-5]) & 0xFF != int(m.group(3), 16):\n                continue\n            body", "            body"),
+    (PY, "serial line: not logged", "        for line in c.setdefault(\"dte\", DteDiag()).feed(data):", "        for line in ():"),
+    (PY, "serial line: the next call keeps the last one's", "            self.links.dte_bps = 0\n", "            pass\n"),
+    (PY, "serial line: every console at 14400", "                                        bps=self.L.dte_bps or DTE_BPS)", "                                        bps=DTE_BPS)"),
+    (PY, "serial line: the link test over 14400 on a guess", "        self.line_Bps = DTE_BPS / 10.0\n", "        self.line_Bps = (self.L and self.L.dte_bps or DTE_BPS) / 10.0\n"),
+    (PY, "serial line: a plus in garbage is not counted", "                self.plus_run = self.plus_run + 1 if b == PLUS else 0\n", "                self.plus_run = self.plus_run + 1\n"),
     (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
     (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
     (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
@@ -2489,7 +2510,8 @@ MUTATIONS = [
      "        return [x for x in map(self._idx, lack) if x is not None]"),
 ]
 
-LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
+LAB_ENV = {SBDTE: "SBDTE_UNDER_TEST", LINKSPEED: "LINKSPEED_UNDER_TEST", LINKHELD: "LINKHELD_UNDER_TEST",
+           LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
@@ -2576,6 +2598,11 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("active:"):
                 mods = ["test_agent_notes"] if "flag" in what else active_mods()
+            elif what.startswith("dte:"):
+                mods = ["test_dte"]
+            elif what.startswith("serial line:"):
+                mods = ["test_sbhelper.DteLines", "test_sbhelper.WrongRate", "test_edge.Delay", "test_linktest.SerialLine",
+                        "test_delay_live.PerPlayer"]
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("per player:"):

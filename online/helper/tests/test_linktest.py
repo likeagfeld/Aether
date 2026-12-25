@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import time
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -223,6 +224,19 @@ class PeersNotice(unittest.TestCase):
         sent = self.peers_sent()
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][2] & sb.LTP_SATURN, 0)
+
+
+class SerialLine(unittest.TestCase):
+    def rate(self, connect, dte_bps):
+        lt = sb.LinkTest(types.SimpleNamespace(dte_bps=dte_bps), Clock())
+        lt.begin(bytes([1, len(connect)]) + connect + bytes([0]))
+        return lt.line_Bps
+
+    def test_the_line_is_no_faster_than_the_serial_line_the_saturn_said(self):
+        self.assertEqual(self.rate(b"CONNECT 28800", 0), 1440.0)
+        self.assertEqual(self.rate(b"CONNECT 28800", 28800), 2880.0)
+        self.assertEqual(self.rate(b"CONNECT 14400", 28800), 1440.0)
+        self.assertEqual(self.rate(b"unknown", 28800), 1440.0)      # joined: what the modems agreed is not known
 
 
 class Window(unittest.TestCase):

@@ -16,8 +16,9 @@ sed -n -e '/^static bool no_guard(void)/p' -e '/^static bool lite(void)/p' -e '/
     -e '/^static bool aether_look(void)/p' -e '/^#define ELL /p' -e '/^#define CALLING /p' -e '/^static const char\* words(/p' \
     -e '/^static void say(const char\* caption)$/,/^}$/p' \
     -e '/^static void say_joining(void)$/,/^}$/p' -e '/^static bool helper_hello(void)$/,/^}$/p' \
+    -e '/^static int rejoin(void)$/,/^}$/p' \
     -e '/^static bool helper_boot(void)$/,/^}$/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_hello.inc"
-cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helper/tests/stub" \
+cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$HERE" -I"$TOP/../helper/tests/stub" \
     -o "$OUT/test_main_hello" "$HERE/test_main_hello.c"
 "$OUT/test_main_hello"
 sed -n -e '/^static uint16_t g_pad_prev /p' -e '/^static bool     g_pad_combo;/p' -e '/^static uint16_t pad_take(/p' -e '/^static void pad_edges(/,/^}$/p' \

@@ -18,6 +18,7 @@
 #include "nlc.h"
 #include "satret.h"
 #include "sbc.h"
+#include "sbdte.h"
 #include "sbframe.h"
 #include "screen.h"
 #include "smpcpad.h"
@@ -174,7 +175,7 @@ static const char* const k_rep[] = { "W2 (default)", "\\V1 one line" };
 #ifdef LT_FAST_DTE
 /* Test build only (SBLINKF): the UART divisor in the Report row; the first is every disc's. */
 static const char* const k_dte[] = { "14400 (div 8)", "28800 (div 4)", "38400 (div 3)", "57600 (div 2)" };
-static const uint16_t k_dte_div[] = { SB_UART_DIVISOR, 4, 3, 2 };
+static const uint16_t k_dte_div[] = { LINK_MODEM, 4, 3, 2 };
 static uint8_t s_dte, s_dte_dialled;
 #endif
 
@@ -223,6 +224,8 @@ static int n_selected(void)
 
 /* ---- the call ---- */
 
+#define COLD __attribute__((cold))              /* small, not fast: never while the stream is timed */
+
 enum { ST_OFF, ST_DIALING, ST_CONTROL, ST_TEST };
 static int s_state;
 static const saturn_uart16550_t* U;
@@ -244,7 +247,9 @@ static void link_close(void)
     s_open = false;
 }
 
-static bool link_init(saturn_io_mode_t mode, const char* number, const char* init)
+static dte_t g_dte;
+
+static COLD bool link_init(saturn_io_mode_t mode, const char* number, const char* init, uint8_t div)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
@@ -255,17 +260,13 @@ static bool link_init(saturn_io_mode_t mode, const char* number, const char* ini
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
     cfg.advanced.init_string = init;
-#ifdef LT_FAST_DTE
-    cfg.advanced.fixed_baud_divisor = k_dte_div[s_dte];
-#else
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
-#endif
+    cfg.advanced.fixed_baud_divisor = div;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     s_open = true;
     return true;
 }
 
-static void hang_up(void)
+static COLD void hang_up(void)
 {
     nlc_escape();
     (void)nlc_cmd("ATH0", 0, 0);
@@ -287,7 +288,7 @@ static const char* res_word(nlc_result_t r)
 }
 
 /* Each extra modem command alone, so one the modem refuses is recorded and left out instead of failing the init. */
-static void probe(const char* cmd, const char* alt, int* o)
+static COLD void probe(const char* cmd, const char* alt, int* o)
 {
     nlc_result_t r = nlc_cmd(cmd, 0, 0);
     const char* used = cmd;
@@ -297,7 +298,7 @@ static void probe(const char* cmd, const char* alt, int* o)
 
 static uint32_t s_atd_at, s_atd_fields;
 
-static bool dial(void)
+static COLD bool dial(void)
 {
     static char init[64];
     bool plain = !K.ec && !K.comp && !K.mod && !K.rep;
@@ -307,7 +308,11 @@ static bool dial(void)
     say(C_YELLOW, "Dialling " SB_HELPER_CODE "...");
     draw();
     if (K.ec) fmt(init, sizeof(init), "AT &D0&Q6&S1E0V1&C1W2s7=30%sX1", k_ec_cmd[K.ec]);
-    if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, K.ec ? init : 0)) return false;
+    g_dte = (dte_t){ .div = LINK_MODEM, .src = LINK_DEFAULT };
+#ifdef LT_FAST_DTE
+    g_dte.div = (uint8_t)k_dte_div[s_dte];
+#endif
+    if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, K.ec ? init : 0, g_dte.div)) return false;
     o = fmt(s_dial, sizeof(s_dial), "%s", k_ec_cmd[K.ec]);
     if (saturn_io_open() != SATURN_IO_OK) { say(C_RED, "The modem did not answer"); return false; }
     bool at_ok;
@@ -337,7 +342,7 @@ static bool dial(void)
 }
 
 /* LT_GO -> GO_ACK on the control framing, resent with the same seq as sbc.c does. */
-static bool go_request(const uint8_t* body, int n)
+static COLD bool go_request(const uint8_t* body, int n)
 {
     static sb_decoder_t dec;
     uint8_t f[SB_FRAME_MAX], buf[32];
@@ -358,13 +363,14 @@ static bool go_request(const uint8_t* body, int n)
     return false;
 }
 
-static bool lt_go(void)
+static COLD bool lt_go(void)
 {
     uint8_t b[SB_MAX_BODY], tail[32];
     int n = 0, c = (int)strnlen(s_connect, 40), d = (int)strnlen(s_dial, 60), t = lab_go_tail(tail, sizeof(tail));
     char name[13];
     if (d > SB_MAX_BODY - 3 - c - t) d = SB_MAX_BODY - 3 - c - t;
     if (!sbc_hello_as(SB_CAPS | CAP_LT | LAB_CAP_HELLO, 4, LT_MATCH, "AETHER DIAGNOSTICS", name)) return false;
+    dte_report(&g_dte);
     memcpy(s_name, name, sizeof(s_name));
     if (!(sbc_helper_caps & CAP_LT)) {
         say(C_RED, "This helper has no link test: update it");
@@ -1084,7 +1090,7 @@ static void reset_test(void)
     credits_reset();
 }
 
-static bool start_test(void)
+static COLD bool start_test(void)
 {
     if (!lt_go()) return false;
     s_state = ST_TEST;
@@ -1103,7 +1109,7 @@ static bool modem_default(void) { return !K.ec && !K.comp && !K.mod && !K.rep; }
  * falls back to the default dial. False: offline. */
 static bool s_fell_back;
 
-static bool call_helper(void)
+static COLD bool call_helper(void)
 {
     bool fell_back = s_fell_back = false;
     for (int again = 0;;) {
@@ -1133,12 +1139,18 @@ static bool call_helper(void)
     }
 }
 
-static void connect(void)
+static COLD int rejoin(void)
+{
+    if (start_test()) return 1;
+    return sbc_error == SB_E_CALL_ENDED || s_state == ST_CONTROL ? -1 : 0;
+}
+
+static COLD void connect(void)
 {
     s_state = ST_DIALING;
     say(C_YELLOW, "Connecting...");
     draw();
-    if (!link_init(SATURN_IO_MODE_ANSWER, 0, 0) || saturn_io_open() != SATURN_IO_OK) {
+    if (!link_init(SATURN_IO_MODE_ANSWER, 0, 0, dte_held(&g_dte)) || saturn_io_open() != SATURN_IO_OK) {
         s_state = ST_OFF;
         say(C_RED, "The modem did not answer");
         return;
@@ -1146,13 +1158,8 @@ static void connect(void)
     if (saturn_io_modem_dcd() == 1) {
         fmt(s_connect, sizeof(s_connect), "call already up: CONNECT unknown");
         fmt(s_dial, sizeof(s_dial), "unknown (the call was up at boot)");
-        for (int i = 0; i < 2; i++) {
-            sbc_reattach_marker();
-            if (start_test()) return;
-            if (sbc_error == SB_E_CALL_ENDED || s_state == ST_CONTROL) break;
-        }
-        if (s_state == ST_CONTROL) return;
-        if (saturn_io_modem_dcd() == 1) hang_up();
+        if (dte_reattach(&g_dte, rejoin) || s_state == ST_CONTROL) return;
+        dte_drop(&g_dte, hang_up);
     }
     if (!call_helper() && s_state != ST_CONTROL && s_msg_col != C_RED)
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
@@ -1160,7 +1167,7 @@ static void connect(void)
 
 /* BYE (the helper ends its side, so a DreamPi listens again), then hang up; keep: a helper that keeps the call for
  * the menu's re-attach is left on it. True: the call is kept. */
-static bool leave(bool keep)
+static COLD bool leave(bool keep)
 {
     if (s_state == ST_TEST) {
         uint8_t r = 0;
@@ -1193,7 +1200,7 @@ static void redial(void)
         say(C_RED, "No helper answered on " SB_HELPER_CODE);
 }
 
-static void exit_to_menu(void)
+static COLD void exit_to_menu(void)
 {
     say(C_YELLOW, "Back to the Satiator menu...");
     draw();

@@ -10,6 +10,7 @@
 #include "nlc.h"
 #include "panel.h"
 #include "sbc.h"
+#include "sbdte.h"
 #include "aether/screen.h"
 #include "smpcpad.h"
 #include "satcmd.h"
@@ -69,6 +70,7 @@ static panel_host_t g_host = { .no_games = " None in the online folder", .footer
                                .nice = screen_title };
 static bool g_sat_asked;
 static bool g_open, g_on;
+static dte_t g_dte = { .div = LINK_MODEM, .src = LINK_DEFAULT };
 static int g_misses, g_retries;
 static uint32_t g_retry_at, g_next_poll, g_loading_until;
 
@@ -92,7 +94,7 @@ static uint32_t dial_clock(void* u)
     return fields * 1000u / g_fps;
 }
 
-static bool link_init(saturn_io_mode_t mode, const char* number)
+static bool link_init(saturn_io_mode_t mode, const char* number, uint8_t div)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
@@ -102,7 +104,7 @@ static bool link_init(saturn_io_mode_t mode, const char* number)
     cfg.dial_number = number;
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    cfg.advanced.fixed_baud_divisor = div;
     if (mode == SATURN_IO_MODE_DIAL) cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
@@ -190,35 +192,43 @@ static bool hello(int tries)
     return true;
 }
 
+static int rejoin(void)
+{
+    if (hello(2)) { if (g_on) dte_report(&g_dte); return 1; }
+    return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
+}
+
+static bool dial_open(uint8_t div)
+{
+    return link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div) && saturn_io_open() == SATURN_IO_OK;
+}
+
 /* Re-attaches to a helper call left up (the MiSTer keeps it across a disc change), else dials the helper. */
 static void connect(void)
 {
     say("Looking for the modem" ELL);
-    if (!link_init(SATURN_IO_MODE_ANSWER, 0) || saturn_io_open() != SATURN_IO_OK) {
+    if (!link_init(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte)) || saturn_io_open() != SATURN_IO_OK) {
         down("No modem found", true);
         return;
     }
     if (saturn_io_modem_dcd() == 1) {
         say("Joining the lobby" ELL);
-        for (int i = 0; i < 2; i++) {
-            sbc_reattach_marker();
-            if (hello(2)) return;
-            if (sbc_error == SB_E_CALL_ENDED) break;
-        }
-        if (saturn_io_modem_dcd() == 1) hang_up();
+        if (dte_reattach(&g_dte, rejoin)) return;
+        dte_drop(&g_dte, hang_up);
     }
     say("Calling your DreamPi or PC" ELL);
-    if (!link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE) || saturn_io_open() != SATURN_IO_OK) {
+    if (!dte_dial(&g_dte, dial_open)) {
         down("No modem found", true);
         return;
     }
-    (void)nlc_modem_reset(0);
     if (saturn_io_connect() != SATURN_IO_OK) {
         down("Your DreamPi or PC didn't answer", true);
         return;
     }
-    if (hello(4)) return;
-    if (saturn_io_modem_dcd() == 1) hang_up();
+    bool on = hello(4);
+    if (!on || g_on) dte_dialled(&g_dte, on);
+    if (on) return;
+    dte_drop(&g_dte, hang_up);
     down("Your DreamPi or PC didn't answer", true);
 }
 

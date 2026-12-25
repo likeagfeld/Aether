@@ -55,7 +55,8 @@ static bool link_open(void) { return true; }
 static void link_close(void) {}
 static int  saturn_io_modem_dcd(void) { return dcd; }
 static void helper_hang_up(void) { dcd = 0; }
-void sbc_reattach_marker(void) {}
+#define MODEM_DCD() dcd
+#include "fake_dte.h"
 static bool helper_hello(void);
 static bool helper_dial(void);
 
@@ -113,12 +114,13 @@ static void boot(const char* what, int up, uint32_t start, uint32_t caps, int un
     welcome = start;
     welcome_caps = caps;
     deaf = unanswered;
-    hellos = own = games = 0;
+    hellos = own = games = dte_reports = 0;
     said[0] = done[0] = '\0';
     strcpy(PN.caption, "Looking for the modem\x80");
     PN.screen = PANEL_S_BUSY;
     PN.dirty = 0;
     if (!helper_boot()) CHECK(g_helper_expected && !dcd && helper_boot(), "%s: no helper", what);
+    CHECK(dte_reports == (up && unanswered < 2), "%s: %d reports of the line", what, dte_reports);     /* a dial's is dte_dialled's */
     CHECK(!strcmp(said, want), "%s: '%s', not '%s'", what, said, want);
     CHECK(!no_guard() && hellos == unanswered + 1, "%s: a guarded disc, %d HELLOs", what, hellos);
     CHECK(strlen(done) && !strncmp(done, last, strlen(done)), "%s: '%s' up after WELCOME, not '%s'", what, done, last);

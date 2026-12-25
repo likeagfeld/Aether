@@ -14,6 +14,10 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
+
+import test_dte
+from wrongrate import rate_change
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -702,6 +706,154 @@ class LeaveReturn(unittest.TestCase):
         self.assertIsNotNone(self.srv.conn)
         self.advance(1.0)
         self.assertIsNone(self.srv.conn)                                # its line is free for its redial
+
+
+def marker_hello(seq=1, caps=3):
+    return b"\xA5" * 8 + sb.encode(0x01, seq, hello_body(ver=5, caps=caps))
+
+
+class WrongRate(unittest.TestCase):
+    """A re-attach try at the wrong UART divisor: what the call's modem passes on is noise to the helper."""
+
+    def test_the_model_is_the_identity_at_the_same_rate(self):
+        data = bytes(range(256))
+        self.assertEqual(rate_change(data, 8, 8), data)
+        self.assertEqual(rate_change(data, 4, 4), data)
+        self.assertNotEqual(rate_change(data, 4, 8), data)
+
+    def test_garbage_from_the_wrong_rate_then_a_valid_hello_is_accepted(self):
+        pluses = 0
+        for title in (b"DIE HARD ARCADE", b"LINK TEST", b"SATURN ONLINE", b"BOMBERMAN", b"GUARDIAN HEROES"):
+            for caps, seq in ((3, 1), (0x0002E0FF, 2), (0x7FFFF, 3)):
+                body = hello_body(ver=5, caps=caps, title=title)
+                hello = b"\xA5" * 8 + sb.encode(0x01, seq, body)
+                for tx, rx in ((4, 8), (8, 4)):
+                    for lead in range(1, 40):
+                        junk = rate_change(hello * 4, tx, rx, lead)
+                        self.assertTrue(junk)
+                        self.assertNotIn(0xA5, junk)            # so no frame starts inside it
+                        pluses += junk.count(b"+")
+                        d = sb.Decoder()
+                        self.assertEqual(d.feed(junk + hello), [(0x01, seq, body)])
+                        self.assertEqual(d.stats["escapes"], 0, (title, caps, tx, rx, lead))
+        self.assertGreater(pluses, 0)                           # the sweep reaches the decoder's plus counting
+
+    def test_a_wrong_rate_try_cut_short_by_the_right_one(self):
+        hello = marker_hello()
+        for tx, rx in ((4, 8), (8, 4)):
+            junk = rate_change(hello * 4, tx, rx)
+            for cut in range(1, len(junk), 7):
+                self.assertEqual(sb.Decoder().feed(junk[:cut] + hello), [(0x01, 1, hello_body(ver=5))], (tx, rx, cut))
+
+    def test_a_wrong_rate_try_never_holds_the_modems_escape(self):
+        for title in (b"DIE HARD ARCADE", b"LINK TEST", b"SATURN ONLINE", b"BOMBERMAN"):
+            hello = b"\xA5" * 8 + sb.encode(0x01, 1, hello_body(ver=5, caps=0x0002E0FF, title=title))
+            for tx, rx in ((4, 8), (8, 4)):
+                for lead in range(1, 40):
+                    self.assertNotIn(b"+++", rate_change(hello * 4, tx, rx, lead), (title, tx, rx, lead))
+
+
+class KeepLineWrongRate(unittest.TestCase):
+    """--keep-line: a disc whose first re-attach try is at the wrong divisor re-attaches on its second."""
+    setUp, tearDown, step, frame, advance, loading = KeepLine.setUp, KeepLine.tearDown, KeepLine.step, \
+        KeepLine.frame, KeepLine.advance, KeepLine.loading
+
+    def test_a_wrong_rate_try_then_the_right_one_reattaches_once(self):
+        for tx, rx in ((4, 8), (8, 4)):
+            s, d = self.loading()
+            with self.assertLogs(sb.log, "INFO") as logs:
+                self.advance(sb.LOADING_DROP_S + 1)
+                s.sendall(rate_change(marker_hello() * 4, tx, rx))
+                self.advance(3)
+                self.assertIsNotNone(self.srv.conn)
+                s.sendall(marker_hello())
+                self.assertEqual(self.frame(s, d)[0], sb.T_WELCOME)
+            text = "\n".join(logs.output)
+            self.assertEqual(text.count("keep-line: reattached after"), 1, (tx, rx))
+            s.close()
+            self.srv.close()
+            self.setUp()
+
+
+class KeepReturnWrongRate(unittest.TestCase):
+    """--keep-line: the menu's or the disc's re-attach after BYE_KEEP or a game's reset, its first try at the wrong
+    divisor."""
+    setUp, tearDown, step, frame, advance = KeepLine.setUp, KeepLine.tearDown, KeepLine.step, KeepLine.frame, \
+        KeepLine.advance
+    hello, bye, reset = KeepReturn.hello, KeepReturn.bye, KeepReturn.reset
+
+    def check(self, start, why):
+        with self.assertLogs(sb.log, "INFO") as logs:
+            s, d = start()
+            self.advance(3)
+            s.sendall(rate_change(marker_hello(3) * 4, 4, 8))
+            self.advance(3)
+            self.assertIsNotNone(self.srv.conn)
+            self.hello(s, d, 3)
+        text = "\n".join(logs.output)
+        self.assertIn(why, text)
+        self.assertEqual(text.count("reattached after"), 1)
+        self.assertNotIn("relay", text)
+        s.close()
+
+    def test_the_menu_reattaches_after_bye_keep_and_a_wrong_rate_try(self):
+        self.check(self.bye, "keep-line: return: reattached after 6.0 s (HELLO)")
+
+    def test_the_menu_reattaches_after_a_games_reset_and_a_wrong_rate_try(self):
+        self.check(self.reset, "keep-line: return: reattached after 6.")
+
+
+class DteLines(unittest.TestCase):
+    def line(self, head):
+        return head + b" %02X\r\n" % (sum(head) & 0xFF)
+
+    def test_the_lines_are_logged_split_and_noisy(self):
+        stream = (b"junk\xa5\x06" + self.line(b"SBDTE 4 L 1 0") + bytes(range(200)) +
+                  self.line(b"SBATI SEGA NetLink Adapter MP1.00") + self.line(b"SBATI ") + self.line(b"SBDTE 8 D 0 90"))
+        dd, got = sb.DteDiag(), []
+        for i in range(len(stream)):
+            got += dd.feed(stream[i:i + 1])
+        self.assertEqual(got, ["serial line: 28800 (the UART's latch), try 1", "modem: 'SEGA NetLink Adapter MP1.00'",
+                               "modem: ''", "serial line: 14400 (default), dialled here after 90 fields"])
+        self.assertEqual(dd.bps, 14400)
+
+    def test_a_changed_byte_or_another_speed_is_dropped(self):
+        a = bytearray(self.line(b"SBDTE 8 D 2 0"))
+        a[6] = ord("4")
+        dd = sb.DteDiag()
+        self.assertEqual(dd.feed(bytes(a)) + dd.feed(self.line(b"SBDTE 0 D 2 0")), [])
+        self.assertEqual(dd.bps, 0)
+
+    def test_the_lines_are_noise_to_the_frame_parser(self):
+        for ln in (self.line(b"SBDTE 4 L 1 12"), self.line(b"SBATI SEGA NetLink Adapter MP1.00")):
+            d = sb.Decoder()
+            self.assertEqual(d.feed(ln + sb.encode(0x12, 4)), [(0x12, 4, b"")])
+            self.assertEqual(d.stats["escapes"], 0)
+
+    def test_the_line_the_disc_writes_is_the_one_read_here(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = subprocess.run([test_dte.build(tmp), "call", "4", "8", "1"], stdout=subprocess.PIPE, check=True).stdout
+        self.assertEqual(sb.DteDiag().feed(out.splitlines()[-1] + b"\r\n"),
+                         ["serial line: 14400 (the UART's latch), try 2"])
+
+    def test_the_call_keeps_what_its_saturn_said_and_the_next_starts_unknown(self):
+        k = KeepLine("setUp")
+        k.setUp()
+        try:
+            links = k.srv.links = mock.MagicMock(patch=None, dte_bps=9)
+            s = socket.create_connection(k.srv.addr, timeout=2)
+            with self.assertLogs(sb.log, "INFO") as logs:
+                k.srv._accept()
+                self.assertEqual(links.dte_bps, 0)
+                s.sendall(self.line(b"SBDTE 4 A 0 200"))
+                k.srv._read()
+            self.assertEqual(links.dte_bps, 28800)
+            self.assertIn("call 1: serial line: 28800 (the modem's ATI0), dialled here after 200 fields",
+                          "\n".join(logs.output))
+            s.close()
+        finally:
+            k.srv.links = None
+            k.tearDown()
 
 
 class KeepLineBytes(unittest.TestCase):

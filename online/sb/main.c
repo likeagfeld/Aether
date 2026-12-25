@@ -18,6 +18,7 @@
 #include "nlc.h"
 #include "panel.h"
 #include "sbc.h"
+#include "sbdte.h"
 #include "smpcpad.h"
 #include "launch.h"
 #include "cdread.h"
@@ -594,7 +595,7 @@ static void own_call(bool master, const char* number, const char* caption)
     cfg.dial_number = number;
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    cfg.advanced.fixed_baud_divisor = LINK_MODEM;   /* the game's own library takes this call over, at its own speed */
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { set_result("The modem did not start", 0); return; }
     saturn_io_status_t st = saturn_io_connect();
     if (st != SATURN_IO_OK) {
@@ -624,6 +625,7 @@ static const char* g_why = "No helper answered on " SB_HELPER_CODE;   /* the pan
 /* Set when a helper dial found a line that never answered, or a call left up was not the helper's: a helper may be
  * there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
 static bool        g_helper_expected;
+static dte_t       g_dte = { .div = LINK_MODEM, .src = LINK_DEFAULT };
 static bool        g_named;           /* g_me is the helper's name, not the payload's default */
 
 static bool link_open(void)
@@ -634,7 +636,7 @@ static bool link_open(void)
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
     cfg.advanced.use_irq = false;
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    cfg.advanced.fixed_baud_divisor = dte_held(&g_dte);
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     if (saturn_io_open() != SATURN_IO_OK) { saturn_io_release(); return false; }
     g_open = true;
@@ -708,25 +710,30 @@ static uint32_t dial_clock(void* u)
     return g_dial_fields * 1000u / g_fps;
 }
 
-/* Dial the helper's code; false leaves no call up and the library released. */
-static bool helper_dial(void)
+static bool dial_open(uint8_t div)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
-    say(words("Calling the helper...", CALLING));
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_DIAL;
     cfg.dial_number = SB_HELPER_CODE;
     cfg.dial_timeout_secs = 30;
     cfg.advanced.use_irq = false;
-    cfg.advanced.fixed_baud_divisor = SB_UART_DIVISOR;
+    cfg.advanced.fixed_baud_divisor = div;
     cfg.advanced.clock_ms = dial_clock;
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     /* open first: connect() alone would power-cycle the modem through the SMPC */
     if (saturn_io_open() != SATURN_IO_OK) { link_close(); return false; }
-    (void)nlc_modem_reset(0);
+    return true;
+}
+
+/* Dial the helper's code; false leaves no call up and the library released. */
+static bool helper_dial(void)
+{
+    say(words("Calling the helper...", CALLING));
+    if (!dte_dial(&g_dte, dial_open)) return false;
     uint32_t t0 = dial_clock(0);
     if (saturn_io_connect() != SATURN_IO_OK) {
         /* the modem's own wait for carrier (S7) ran out: nothing answered. A quick refusal is a "no". */
@@ -734,10 +741,18 @@ static bool helper_dial(void)
         link_close();
         return false;
     }
-    if (helper_hello()) return true;
-    if (saturn_io_modem_dcd() == 1) helper_hang_up();
+    bool on = helper_hello();
+    dte_dialled(&g_dte, on);
+    if (on) return true;
+    dte_drop(&g_dte, helper_hang_up);
     link_close();
     return false;
+}
+
+static int rejoin(void)
+{
+    if (helper_hello()) { dte_report(&g_dte); return 1; }
+    return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
 }
 
 /* Re-attach to a helper call left up, or dial one. A call left up that is not the helper's is ended first. */
@@ -746,13 +761,9 @@ static bool helper_boot(void)
     if (!link_open()) return false;
     if (saturn_io_modem_dcd() == 1) {
         say(words("Rejoining the helper...", CALLING));
-        for (int i = 0; i < 2; i++) {
-            sbc_reattach_marker();
-            if (helper_hello()) return true;
-            if (sbc_error == SB_E_CALL_ENDED) break;
-        }
+        if (dte_reattach(&g_dte, rejoin)) return true;
         if (saturn_io_modem_dcd() == 1) {
-            helper_hang_up();
+            dte_drop(&g_dte, helper_hang_up);
             link_close();
             g_helper_expected = true;
             return false;

@@ -38,6 +38,10 @@ class Delay(unittest.TestCase):
         want = d["sim_delay"]["fields"]
         self.assertLessEqual(abs(e.fields(e.budget(60.0)) - want), 1)
 
+    def test_an_up_packet_takes_its_own_consoles_serial_line(self):
+        self.assertAlmostEqual(sb.EdgeDelay(width=4).up_s, 9 / 1440.0)      # a Saturn that has not said
+        self.assertAlmostEqual(sb.EdgeDelay(width=4, bps=28800).up_s, 9 / 2880.0)
+
     def test_the_budget_is_the_tail_of_the_sum_not_the_sum_of_the_tails(self):
         e = sb.EdgeDelay(reads=2)
         for i in range(1000):
