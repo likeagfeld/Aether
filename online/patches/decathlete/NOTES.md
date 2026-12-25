@@ -1,7 +1,7 @@
 # DecAthlete (USA): two players online, all modes
 
 Disc: DecAthlete (USA) MK-81115 V1.000 (19960611), Track 01 md5 184a84079bb2fbca2f8486d32c313563, 10 CD-DA tracks;
-00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, match id EE57202F; it replaces the one made
+00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, match id 8008874B; it replaces the one made
 from Decathlete for SegaNet (Japan), which played over that disc's own online mode. What Sega changed for it, and why
 this hook does what it does: `notes/games/sega-online-versions.md` on claude/experiment-log. None of its code is here.
 
@@ -26,7 +26,7 @@ test is skipped and hook_boot clears the flag, as the game's vblank callback ask
 
 ## The hook
 
-Text 0x06003240-0x06003FF7 and 0x06055800-0x06055FFF, bss 0x06002100-, the shared save 0x06002D48-0x0600322B, mailbox
+Text 0x06003240-0x06003FF7 and 0x06055780-0x06055FFF, bss 0x06002100-, the shared save 0x06002D48-0x0600322B, mailbox
 0x06003FF8/0x06003FFC. 0x06002800-0x06002D47 is Aether's stub.
 
 - Lockstep starts at the main loop's first slSynch (the literal 0x0602DB44), so logos, title and demo are in step too.

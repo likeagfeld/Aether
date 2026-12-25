@@ -758,6 +758,21 @@ CHO_NOISE = ((0x060139E4, 0x060139EC), (0x060620A4, 0x060620C4), (0x060622BC, 0x
              (0x060832A0, 0x06083400), (0x06083AE8, 0x06083C00), (0x060849A8, 0x06084B54), (0x060FC000, 0x060FE200))
 
 
+def dec_dyn_noise(rd):
+    """The heap's bytes nobody owns: its blocks go down from the header at 0x060DFFF0 (+4 the next lower header, +8 the
+    size of the block above it, +12 bit 7 in use), and a session clears each as it is given (hook.c alloc_end)."""
+    out, h, above = [], 0x060DFFF0, 0
+    for _ in range(4096):
+        low = int.from_bytes(rd(h + 4, 4), "big")
+        size = int.from_bytes(rd(h + 8, 4), "big")
+        if not 0x06060000 <= low < h:
+            return out + [(0x06060000, h)]
+        if not rd(h + 12, 1)[0] & 0x80 or (size, above) == (0x2000, 0x4000):
+            out.append((low + 16, h))       # free, or the BIOS's backup RAM work, under its program
+        h, above = low, size
+    return out
+
+
 def cho_dyn_noise(rd):
     """Outside a stage (mode 9, sub-mode 0x13) also the movie's stream and frame buffers, which hold each console's own
     CD timing in a movie and until a stage loads over them; in a stage they are compared."""
@@ -944,7 +959,7 @@ LOGIC = {"fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE)}
-DYN_NOISE = {"br": br_dyn_noise, "cho": cho_dyn_noise}
+DYN_NOISE = {"dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 

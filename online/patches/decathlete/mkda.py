@@ -31,7 +31,7 @@ SAVE_NAME_AT = 0x0603BA90         # the name the save code passes to BUP Read, W
 IGR_STUB_END = 0x06002D48
 EXE_BASE = 0x06004000
 EXE_END = 0x06056000              # the event programs load here
-TEXT2 = 0x06055800
+TEXT2 = 0x06055780
 IP_SIZE_FIELD = 0xE0
 AIP_JUMP_LIT = 0xF10              # the AIP ends `jmp` to this literal, 00EXEC.EXE's start
 AIP_LID, AIP_LID_STOCK = 0xEEC, 0x8903    # `bt` past the AIP's exit to the BIOS on HIRQ DCHG, still up from power on
@@ -46,6 +46,7 @@ SYNCH_STOCK = bytes.fromhex("4f22e000c0a8c0a6c612")
 LITS = (                          # (literal, stock value, hook symbol)
     (0x0602D624, 0x0603B25C, "_hook_vbl"),           # the game's SGL vblank callback, as it registers it
     (0x0602DB44, 0x060104BE, "_hook_main"),          # the main loop's slSynch: lockstep starts at its first
+    (0x0602DC6C, 0x06060000, "_hook_alloc"),         # ALLOC's literal, the heap's lowest address
     (0x0602BE18, 0x06022EE2, "_hook_reads"),         # the background reads a loading screen waits for
     (0x06019954, 0x06000358, "_hook_bup_init_ptr"),  # BUP_Init
     (0x060195A0, 0x06000354, "_hook_bup_tbl"),       # the BIOS backup RAM table, in the save code
@@ -53,6 +54,8 @@ LITS = (                          # (literal, stock value, hook symbol)
     (0x0601995C, 0x06000354, "_hook_bup_tbl"),
 ) + tuple((a, 0x0600FEF0, "_hook_per") for a in (0x06019AA0, 0x0601D6E0, 0x0602D2FC)) + \
     tuple((a, 0x0600FEE8, "_hook_stat") for a in (0x06019958, 0x06022538, 0x060227C4))
+ALLOC = (                         # the allocator's out-of-memory stop becomes a jump to hook_alloc, its end goes there
+    (0x0602DBF4, "d31d364876f036328901affe0009", "364876f0a0030009d01b402b0009"), (0x0602DC24, "4f266063", "afea0009"))
 SESSION_LITS = ((0x0603B3CC, 0x0605024C), (0x0603B3D0, 0x06050258))    # hook.c patch(): the callback's counters
 
 
@@ -69,6 +72,7 @@ def patch_exe(exe, hook, sym):
     if sym["_text2"] != TEXT2 or sym["_text2_end"] > EXE_END or len(t2) != sym["_text2_end"] - TEXT2:
         raise SystemExit("hook .text2 does not fit under the event programs (to %08X)" % sym["_text2_end"])
     exe += bytes(EXE_END - EXE_BASE - len(exe))
+    onlinesave.poke(exe, [(a - EXE_BASE, bytes.fromhex(old), bytes.fromhex(new)) for a, old, new in ALLOC])
     exe[off:off + 6] = bytes.fromhex("d001402b0009")
     put32(exe, off + 6, sym["_hook_synch"])
     exe[TEXT2 - EXE_BASE:TEXT2 - EXE_BASE + len(t2)] = t2

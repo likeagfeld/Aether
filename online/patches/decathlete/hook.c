@@ -266,6 +266,23 @@ static void hook_bup_init(long lib, long work, long cfg)
 
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
+/* The end of the game's allocator (mkda.py ALLOC): r6 is the block it gives. A session clears each one: the host's own
+   backup RAM work leaves bytes in the heap that no other console has. */
+T2 __attribute__((used)) unsigned long *alloc_end(unsigned long *b)
+{
+    long n = S.seats ? ((long *)b[0])[2] >> 2 : 0;
+
+    b += 4;
+    while (--n >= 0)
+        b[n] = 0;
+    return b;
+}
+
+__asm__(".section .text2,\"ax\"\n"
+        ".global _hook_alloc\n"
+        "_hook_alloc: lds.l @r15+,pr\n  bra _alloc_end\n  mov r6,r4\n"
+        ".text\n");
+
 extern unsigned long bss_start[], bss_end[];
 
 T2 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
