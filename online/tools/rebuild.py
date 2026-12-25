@@ -42,7 +42,8 @@ import oldbytes  # noqa: E402
 import oldnet  # noqa: E402
 import pins  # noqa: E402
 
-LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args]
+LOCKSTEP = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args and g.retail]
+NEW = [n for n, g in mkonline.GAMES.items() if "--mailbox" in g.args and not g.retail]     # in no release yet: only by --only
 GATES = ("gate 1", "gate 3", "launcher", "cover")
 TEST_PREFIX = {"mega": "FM"}                    # the patch tests' environment names: the hook's short name but for these
 
@@ -309,7 +310,7 @@ def run(a, out):
     was = json.loads(keep.read_text(encoding="utf-8")) if keep.is_file() else {}
     results = was["discs"] if was.get("commit") == a.in_tree and was.get("feed") == bool(a.feed) else {}
     want = [d.strip().upper() for d in a.only.split(",")] if a.only else LOCKSTEP
-    odd = [d for d in want if d not in LOCKSTEP]
+    odd = [d for d in want if d not in LOCKSTEP + NEW]
     if odd:
         raise SystemExit("not a lockstep disc: %s" % ", ".join(odd))
     todo = [d for d in want if d not in results or problems({d: results[d]})]

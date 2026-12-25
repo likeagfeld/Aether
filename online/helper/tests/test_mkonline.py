@@ -283,7 +283,8 @@ class ReleaseNames(unittest.TestCase):
     def test_every_release_disc_has_a_plain_title_that_fits(self):
         import re
         release = {d for d, g in mkonline.GAMES.items() if g.retail}
-        self.assertEqual(set(mkonline.TITLES), release)
+        new = set(mkonline.NEXT_IDS) - set(mkonline.MATCH_IDS)      # a game in no release yet
+        self.assertEqual(set(mkonline.TITLES), release | new)
         for disc, t in mkonline.TITLES.items():
             self.assertTrue(0 < len(t) <= 24 and t == t.upper() and t.isascii(), t)
             self.assertIsNone(re.search(r"\b\d+P\b|XBAND", t), t)

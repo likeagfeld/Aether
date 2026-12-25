@@ -254,7 +254,9 @@ class Make(Discs):
         names = {e["disc"]: e["display_name"] for e in feed}
         self.assertEqual(names, {d: mk.DISPLAY_NAMES[d] for d in names})
         release = {d for d, g in mkonline.GAMES.items() if g.retail}
-        self.assertEqual(set(mk.DISPLAY_NAMES), release | set(mkonline.UTILITY))   # and the discs with no game
+        new = {d for d in mkonline.NEXT_IDS if d not in mkonline.MATCH_IDS}        # a game in no release yet
+        self.assertEqual(set(mk.DISPLAY_NAMES), release | new | set(mkonline.UTILITY))   # and the discs with no game
+        self.assertFalse(new & (release | set(names)))
 
     def rebuild(self, mark=b"NEW BUILD!"):
         """A new build of the disc: another target md5 for the same game."""
