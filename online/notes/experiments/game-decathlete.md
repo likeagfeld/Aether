@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-25: Does the "no added delay" turn follow the seat when a watcher is swapped in?
+
+- **Ran on:** Emulator, three consoles in a room with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** 9,006 steps, 100 m and long jump. The watcher took player 2's place and gave it back, then player 1's. 0 desyncs. A swap in the middle of a try hands the turn over at that very step: the new player plays it without added delay, the old one's pad no longer counts
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/decathlete`: room5
+
 ### 2026-12-25: Does a whole Decathlon run in a room, and do both come back?
 
 - **Ran on:** Emulator, two consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
