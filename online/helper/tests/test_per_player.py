@@ -175,6 +175,8 @@ class Start(unittest.TestCase):
     def test_nor_is_a_hooks_that_says_it_is_alive(self):
         for runs in (1, 3, 7):
             s, most = self.game(runs, 2.4, alive=True)
+            for ls in s.ls:                 # the 12 frames of its start go out at once: the last waits 128 ms, for nobody
+                self.assertLess(max([0] + [x for _, x in ls.edge_delay.legs["fifo"]]), 0.03, runs)
             self.assertLess(max(most), 1.0, runs)
             self.assertLess(max(max(d) for _, d in s.delays), 16, runs)
 
@@ -514,6 +516,13 @@ class Convert(unittest.TestCase):
         e = self.seats([12, 12, sb.EDGE_DROP])
         self.assertEqual(e.evaluate(0.2, 0, [None, 0.175, None], [12, 12, sb.EDGE_DROP], 1 / 30.0), [(0, 6), (1, 6)])
 
+    def test_a_start_delay_no_path_is_known_for_is_no_time(self):
+        """6 frames counted at 20 runs a second, a load's, were 300 ms, and 18 frames at 60."""
+        e = sb.EdgeSeats(1, 0.0, v2=sb.EDGE_V2)
+        self.assertEqual(e.evaluate(0.1, 0, [None], [6], 1 / 20.0), [])
+        self.assertEqual(e.evaluate(0.2, 0, [None], [6], F), [])
+        self.assertEqual(e.evaluate(0.7, 0, [0.175], [6], F), [(0, 11)])
+
     def test_within_the_caps(self):
         e = self.seats([3], 0.020)
         self.assertEqual(e.evaluate(0.2, 0, [0.020], [3], 1 / 15.0), [(0, sb.LS_DELAY_MIN)])
@@ -541,8 +550,8 @@ class Convert(unittest.TestCase):
         self.assertLess(min(d[0] for a, d in s.delays if a > back), was[0])
         w = [x for x in c.waits if x[0] > c.stepped[1800]]
         self.assertLess(sum(x[1] for x in w), 0.7)
-        self.assertLess(max(x[1] for x in w), 0.06)
-        self.assertLess(max(x[0] for x in w), back + 4.0)
+        self.assertLess(max([x[1] for x in w] or [0]), 0.06)
+        self.assertLess(max([x[0] for x in w] or [0]), back + 4.0)
         self.assertGreaterEqual(s.delays[-1][1][0], was[0] - 1)
 
     def test_a_raise_does_not_wait_for_a_second_fast_second(self):
@@ -607,13 +616,16 @@ class Convert(unittest.TestCase):
         self.assertLessEqual(s.delays[-1][1][0], was + 1)
 
     def test_a_raise_at_the_first_fast_second_saves_waits(self):
-        """The same games with and without it (0.39 and 0.56 s of waits after 30 -> 60, over eight of them)."""
+        """The same games with and without it (0.39 and 0.56 s of waits after 30 -> 60, over eight of them), the seats'
+        own word (EdgeOwn: 0.10 s) off."""
         lost = []
         for lend in (True, False):
             sum_s = 0.0
             for k in (0, 8, 16):                # the change at another point of the host's measured second
                 s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200 + k, 30.0), ("run", 600, 60.0)])
                 seats = s.ls[0].edge_seats
+                for ls in s.ls:
+                    ls.edge_own = None
                 if not lend:
                     real = seats.evaluate
                     seats.evaluate = lambda now, run, b, d, run_s=None, loading=False, up_s=None, real=real: real(

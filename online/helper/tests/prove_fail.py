@@ -31,6 +31,50 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
+    (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
+    (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
+    (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
+    (PY, "live status: a report for every change", "LIVE_MIN_S = 5.0 ", "LIVE_MIN_S = 0.0 "),
+    (PY, "live status: a look every pass", "        if now < self.look_t:\n            return\n", ""),
+    (PY, "live status: reported outside the lobby", "    if not L.in_lobby:\n        return None\n    d, name = {\"v\": 1", "    if False:\n        return None\n    d, name = {\"v\": 1"),
+    (PY, "live status: any name is sent", "    if NAME_RE.fullmatch(name) and name == name.strip():\n        d[\"name\"]", "    if True:\n        d[\"name\"]"),
+    (PY, "live status: the name is left out", "        d[\"name\"] = name\n", "        pass\n"),
+    (PY, "live status: main does not ask the switch", "    if LIVE_STATUS and not (a.matchmaker or a.lab):", "    if not (a.matchmaker or a.lab):"),
+    (PY, "live status: a padded name is sent", " and name == name.strip():", ":"),
+    (PY, "live status: the host's own title is passed on", "d[\"title\"] = g[0] if g else LIVE_UNLISTED", "d[\"title\"] = g[0] if g else r.title"),
+    (PY, "live status: their title for a game of ours", "d[\"title\"] = g[0] if g else LIVE_UNLISTED", "d[\"title\"] = r.title if g else LIVE_UNLISTED"),
+    (PY, "live status: a title with no game", "        if r.game or r.title:\n            d[\"title\"]", "        if True:\n            d[\"title\"]"),
+    (PY, "live status: a watcher is playing", "\"playing\" if at is not None and at < seats else \"watching\"", "\"playing\""),
+    (PY, "live status: the one next up is playing", "\"playing\" if at is not None and at < seats else", "\"playing\" if at is not None else"),
+    (PY, "live status: a room still loading is playing", "state=\"room\" if r.phase != PH_PLAYING else", "state=\"room\" if r.phase == PH_IDLE else"),
+    (PY, "live status: seats past what the page takes", "        seats = min(max(game_seats(r.title, r.game)[0] if r.game else len(r.seats), 1), 16)", "        seats = game_seats(r.title, r.game)[0] if r.game else len(r.seats)"),
+    (PY, "live status: every room has twelve seats", "game_seats(r.title, r.game)[0] if r.game else len(r.seats)", "len(r.seats)"),
+    (PY, "live status: the wait line counts as seated", "taken=sum(1 for x in r.seats[:seats] if x)", "taken=min(r.taken(), seats)"),
+    (PY, "live status: a private room is not marked", "private=bool(r.private))", "private=False)"),
+    (PY, "live status: everyone is the host", "host=r.host == L.hid,", "host=True,"),
+    (PY, "live status: the key is the same every start", "self.key = os.urandom(16).hex()", "self.key = \"0\" * 32         "),
+    (PY, "live status: reports pile up", "collections.deque(maxlen=1)", "collections.deque()         "),
+    (PY, "live status: no gone on leaving", "        self._offer(d or {\"v\": 1, \"state\": \"gone\"})", "        self._offer(d) if d else None"),
+    (PY, "live status: gone again every minute", "(d is None or now - self.sent_t < LIVE_KEEP_S)", "(now - self.sent_t < LIVE_KEEP_S)"),
+    (PY, "live status: a line for every failure", "        if self.ok is False and not self.failing:", "        if self.ok is False:"),
+    (PY, "live status: no line when it is back", "        elif self.ok and self.failing:", "        elif False:"),
+    (PY, "live status: a stop says nothing", "        if self.sent is not None:\n            self.sent = None\n            self._offer({\"v\": 1, \"state\": \"gone\"})", "        if False:\n            pass"),
+    (PY, "live status: a stop says gone with nothing told", "        if self.sent is not None:\n            self.sent = None\n", "        if True:\n            self.sent = None\n"),
+    (PY, "live status: a stop waits a minute", "self.thread.join(LIVE_STOP_S)", "self.thread.join(120 * LIVE_STOP_S)"),
+    (PY, "live status: any 204-like answer is taken", "head[8:] in (b\" 204 \", b\" 204\\r\")", "head[8:12] == b\" 204\""),
+    (PY, "live status: every answer is taken", "self.ok = head[:5] == b\"HTTP/\" and", "self.ok = True or"),
+    (PY, "live status: a failed call is not seen", "                self.ok = False\n            finally:", "                pass\n            finally:"),
+    (PY, "live status: a thread that did not start is asked for again", "                self.thread, self.ok = False, False", "                self.ok = False"),
+    (PY, "live status: a failed thread start reaches the loop", "            except RuntimeError:                    # no thread to be had", "            except KeyError:                    # no thread to be had"),
+    (PY, "live status: the certificate store is read again after it failed", "            u = None\n", "            u, ctx = urllib.parse.urlsplit(self.url), None\n"),
+    (PY, "live status: the certificate store is read at each report", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ctx)", "                    conn = http.client.HTTPSConnection(u.hostname, u.port, timeout=LIVE_TIMEOUT_S, context=ssl.create_default_context())"),
+    (PY, "live status: the helper starts without reading the store", "        srv.live.warm()\n", "        pass\n"),
+    (PY, "live status: the certificate is not checked", "ssl.create_default_context()", "ssl._create_unverified_context()"),
+    (PY, "live status: a rig reports", " and not (a.matchmaker or a.lab):   # a rig", ":   # a rig"),
+    (PY, "live status: the loop never ticks it", "            self._tick(\"live status\", self.live.tick, self.links)", "            pass"),
+    (PY, "live status: its tick can end the helper", "            self._tick(\"live status\", self.live.tick, self.links)", "            self.live.tick(self.links)"),
+    (PY, "live status: a stop does not close it", "        if self.live:\n            self.live.close()\n", ""),
+    (PY, "live status: a stop does not wait for the gone", "            self.live.close(wait=True)", "            pass"),
     (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
     (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
     (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
@@ -531,6 +575,28 @@ MUTATIONS = [
     (PY, "leave: LOAD back to an older switchboard", "caps & CAP_MENU_RETURN and not self.return_sent", "not self.return_sent"),
     (PY, "leave: LOAD back sent round again", "and not self.return_sent and", "and"),
     (PY, "leave: the menu's launch forgotten", "                self.sat_menu = bool(caps & CAP_LOADS_DISCS)", "                pass"),
+    (PY, "leave: RESET: never seen", "return self.menu_disc is not None", "return False"),
+    (PY, "leave: RESET: any disc on a Satiator menu's helper", "        if self.game and caps & CAP_MENU_RETURN and (self.sat_menu or",
+     "        if self.game and (self.sat_menu or"),
+    (PY, "leave: RESET: a disc no Satiator menu launched", "caps & CAP_MENU_RETURN and (self.sat_menu or caps & CAP_LOADS_DISCS):\n"
+     "            self.menu_disc", "caps & CAP_MENU_RETURN:\n            self.menu_disc"),
+    (PY, "leave: RESET: another game's disc", "self.menu_disc and self.menu_disc[0] == self.game and", "self.menu_disc and"),
+    (PY, "leave: RESET: a redial however late", "(same_line or away <= RESET_REDIAL_S)", "True"),
+    (PY, "leave: RESET: no redial", "(same_line or away <= RESET_REDIAL_S)", "same_line"),
+    (PY, "leave: RESET: the kept line forgotten", "(same_line or away <= RESET_REDIAL_S)", "away <= RESET_REDIAL_S"),
+    (PY, "leave: RESET: the server does not say the line was kept", "call=dict(self.helper.new_call(), kept_line=True)",
+     "call=self.helper.new_call()"),
+    (PY, "leave: RESET: sent round after LOADING", "self.menu_disc, call[\"was_reset\"] = None, False     #",
+     "pass     #"),
+    (PY, "leave: RESET: a goodbye forgotten", "            self.menu_disc, call[\"was_reset\"] = None, False\n            if self.links:",
+     "            if self.links:"),
+    (PY, "leave: RESET: LOAD for ever", "        self.menu_disc[1] -= 1\n", ""),
+    (PY, "leave: RESET: its one game replaces the card's list", "if call.get(\"was_reset\") and len(body) >= 5:", "if False:"),
+    (PY, "leave: RESET: not shown returning", "        if self.links:\n            self.links.set_returning(True)\n            if self.links.rooms",
+     "        if self.links:\n            if self.links.rooms"),
+    (PY, "leave: RESET: its player is not told", "                self.links.rooms._tell(\"Reset pressed: back to the room\")", "                pass"),
+    (PY, "reset start: a start that waits for the disc is skipped", "        if pend and pend[0] == self.game:\n            return\n        if not",
+     "        if not"),
     (PY, "leave: returning never ends", "                self.links.set_returning(False)\n            start =", "                pass\n            start ="),
     (PY, "leave: LOADING the menu is a pick", "\"it cannot\" if status == LD_FAILED else \"returning\")\n            return self._ok(seq)",
      "\"it cannot\" if status == LD_FAILED else \"returning\")"),
@@ -1974,6 +2040,41 @@ MUTATIONS = [
     (PY, "rooms: a relay game shows the Saturn a delay mode", "r.dmode if self._has_mode(r) else 0xFF", "r.dmode"),
     (PY, "web: a relay game shows the page a delay mode", "DELAY_MODES[r.dmode] if R._has_mode(r) else None", "DELAY_MODES[r.dmode]"),
     (PY, "web: the page does not say why it is Adaptive", "r.why[0] if r.why and r.dmode == DM_ADAPTIVE else None", "None"),
+    (PY, "edge own: no word of its own", "                self.edge_own = EdgeOwn(b if", "                self.edge_own = None and EdgeOwn(b if"),
+    (PY, "edge own: the log counts every wait as a picture", "        if now - self.wait_t >= EDGE_PICTURE_S: ", "        if True: "),
+    (PY, "edge own: a speed between two screens flips it", "min(top, ls_rate_up(fps)), now + 1.0 ", "min(top, ls_rate_up(fps)), now + 0.01 "),
+    (PY, "edge watch: as many pads as the count holds", "        most = min(255, room // self.width)\n", "        most = 255\n"),
+    (PY, "edge watch: the schedule is not counted", "4 * self.nsrc - 6 * len(sched)\n", "4 * self.nsrc\n"),
+    (PY, "edge watch: a dropped seat's pads are not counted", "            n = min(len(rp), (room - 6) // self.width)\n", "            n = len(rp)\n"),
+    (PY, "edge watch: a leaver's last words are too long", "min(255, EDGE_BODY // self.width) + 1)", "255 + 1)"),
+    (PY, "edge watch: a watcher that lags sets everyone's first pad", "        live = self._together(self._live(now))\n        fresh", "        live = self._live(now)\n        fresh"),
+    (PY, "edge watch: ... or the schedule's first entry", "                (not self.is_host or self.peer_nsched.get(s, 0) >= sched - EDGE_NEAR)]", "                True]"),
+    (PY, "edge watch: it is sent nothing of its own", "        for s, own in e.laggards(now):\n", "        for s, own in ():\n"),
+    (PY, "edge watch: ... on every pass", " and now - self.apart.get(s, -1e9) >= LS_RESEND_S:", ":"),
+    (PY, "edge watch: ... for ever", "if s not in near and not self.too_far(s) and", "if s not in near and"),
+    (PY, "edge watch: its pads are kept for ever", "[s for s in self._live(self.sent_t) if not self.too_far(s)]", "self._live(self.sent_t)"),
+    (PY, "edge watch: it is never told to go back", "                self._edge_watch_far(s, now)\n", "                pass\n"),
+    (PY, "edge watch: a player is taken for one", "return s in self.peer_have and self._waits_for_none(s) and", "return s in self.peer_have and"),
+    (PY, "edge own: the raise waits for the schedule", "            r = min(r, f - self.floor) ", "            pass "),
+    (PY, "edge own: a faster screen is not looked for", "        if fps > 1.4 * rate:", "        if False:"),
+    (PY, "edge own: runs read together are a faster screen", "        if fps > 1.4 * rate:", "        if fps > 1.05 * rate:"),
+    (PY, "edge own: a pause foresees nothing", "if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:\n            return max(rate, top)", "if len(self.runs) <= EDGE_FAST_RUNS:\n            return rate"),
+    (PY, "edge own: the game's word on its speed is not taken", "        top = cap or 60.0\n", "        top = 60.0\n"),
+    (PY, "edge own: a line not known yet is believed", "        if not known:\n            path =", "        if path is None:\n            path ="),
+    (PY, "edge own: the last game's line is forgotten", "self.last or EDGE_START_S", "EDGE_START_S"),
+    (PY, "edge own: a lowering stands whatever it brings", "            self.back = self.now + 1, now + self.back_s\n", ""),
+    (PY, "edge own: ... is tried again as soon each time", "self.back_s, self.low_t = min(2 * self.back_s, EDGE_BACK_HOLD_S[1]), None", "self.low_t = None"),
+    (PY, "edge own: ... never again", "        if self.back is not None and now >= self.back[1]:\n", "        if False:\n"),
+    (PY, "edge own: waits that cost pictures change nothing", "            self.more, self.more_t = self.more + 1, now\n", "            pass\n"),
+    (PY, "edge own: ... raise it without end", "                and self.more < EDGE_MORE:", "                and True:"),
+    (PY, "edge own: ... for ever", "            self.more, self.more_t = self.more - 1, now\n", "            pass\n"),
+    (PY, "edge own: short waits count as pictures", "and x >= EDGE_PICTURE_S) >= EDGE_MORE_WAITED_S", ") >= EDGE_MORE_WAITED_S"),
+    (PY, "edge own: a wait for a load counts", "if secs >= EDGE_PAUSE_S or self.pause_t is None or now - self.pause_t < 2.0:", "if self.pause_t is None:"),
+    (PY, "edge own: another screen keeps the last one's", "            self.more = 0 if now - self.more_t < 2.0 else self.more\n", ""),
+    (PY, "edge own: a raise's frames are the FIFO's wait", "            f.fifo_samples.clear() ", "            pass "),
+    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:", "EDGE_CATCH_RUNS:"),
+    (PY, "edge own: its line is not kept for the next game", "                self.L.edge_own = now, e.budget ", "                pass "),
+    (PY, "per player: a start delay counted at a slow second", "            if ask is None and rate > was: ", "            if False: "),
     (PY, "edge via: nothing is passed on", "            if e.words and now >= v.next_t:\n", "            if False:\n"),
     (PY, "edge via: a guest does not take it", "rp if s == self.host_seat and tl[-1][1] != EDGE_DROP else rp[:max(0, x - rf)]", "rp[:max(0, x - rf)]"),
     (PY, "edge via: taken from any helper", "rp if s == self.host_seat and tl[-1]", "rp if tl[-1]"),
@@ -2002,7 +2103,7 @@ MUTATIONS = [
     (PY, "edge checks: ... the lockstep host needs no link", "(host in (a.hid, b.hid) or a.hid not in via", "(a.hid not in via"),
     (PY, "edge checks: ... nor need it be new", "if host not in self.L.peers or \\\n            self.L.peers[host].xflags & X_VIA else ()", "if True else ()"),
     (PY, "edge via: not announced", "X_PADW4 | X_VIA ", "X_PADW4 "),
-    (PY, "edge via: a silent helper's pads are kept for ever", "        live = self._live(self.sent_t)\n", "        live = [s for s in self.peer_have if not self.gone(s)]\n"),
+    (PY, "edge via: a silent helper's pads are kept for ever", "for s in self._live(self.sent_t) if not", "for s in self.peer_have if not self.gone(s) and not"),
     (PY, "edge leave: a console that never ran is waited for", "        if not self.edge_ran:\n", "        if False:\n"),
     (PY, "edge leave: ... its seat is not dropped", "            e.drop(s)\n            self._no_show(s)", "            self._no_show(s)"),
     (PY, "edge leave: ... its helper says no sign of life", "self.stop is not None or self.feed.run < 0) and", "self.stop is not None) and"),
@@ -2286,6 +2387,10 @@ def main():
                 mods = ["test_edge_pass"]
             elif what.startswith("default delay:"):
                 mods = ["test_default_delay"]
+            elif what.startswith("edge watch:"):
+                mods = ["test_edge_watch"]
+            elif what.startswith("edge own:"):
+                mods = ["test_edge_own", "test_per_player.Start"]
             elif what.startswith("edge via:"):
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
@@ -2297,6 +2402,8 @@ def main():
             elif what.startswith("watch host:"):
                 mods = ["test_watch_host.Guard", "test_watch_host.NobodyPlays", "test_watch_host.PlayGoesOn",
                         "test_watch_host.Flood", "test_watch_host.Reads"]
+            elif what.startswith("live status:"):
+                mods = ["test_live_status." + c for c in ("Report", "Reporter", "Wiring", "NoChoice", "Off")]
             elif what.startswith("ls:"):
                 mods = ["test_lockstep"]
             elif what.startswith("lt:"):
@@ -2363,6 +2470,8 @@ def main():
                 mods = ["test_cdread", "test_satboot"]
             elif what.startswith("lite:"):
                 mods = ["test_lite"]
+            elif what.startswith("reset start:"):
+                mods = ["test_rooms.StartWindow"]
             elif what.startswith("leave:"):
                 mods = ["test_leave", "test_sbhelper.LeaveReturn"]
             elif what.startswith("stop:"):

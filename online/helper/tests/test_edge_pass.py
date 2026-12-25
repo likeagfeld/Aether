@@ -47,6 +47,7 @@ class Pass(test_links.LinkTest):
                              game=GAME, lshost=a.hid, pad=1, delay=DELAY, t=0)
             l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
+            l.ls.edge_own = None        # the schedule's delay alone: these count single pads
             self.assertTrue(l.ls.go(GAME))
         self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], [], sb.LsDownParser(2)
         step, send = us.ls._edge_tick, us._send

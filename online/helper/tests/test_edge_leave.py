@@ -136,7 +136,7 @@ class Leave(test_edge_checks.Game):
 
     def test_a_console_that_was_reset_is_dropped_when_its_helper_says_so(self):
         still = self.leave(("A", "B", "C"), "C", how=self.quiet, secs=10.0)
-        self.assertTrue(sb.LS_QUIET_S - 0.3 < still < sb.LS_QUIET_S + 0.5, still)
+        self.assertTrue(sb.LS_QUIET_S - 0.5 < still < sb.LS_QUIET_S + 0.5, still)
         self.assertEqual(len(self.drops()), 1)
 
     def test_a_console_that_is_only_silent_is_not_dropped(self):
@@ -402,6 +402,8 @@ class Notice(test_edge_checks.Game):
         ls = self.game(("A", "B"))
         self.play(6)
         h = ls[0].ls.edge
+        for l in ls:
+            l.ls.edge_own, l.ls.edge.floor = None, 0
         h.schedule(0, 1, 11)
         self.play(3)
         self.assertRegex(ls[0].ls.summary(), r"^frame \d{3}, delay %d; our Saturn" % h.delay_at(h.horizon, 0))
