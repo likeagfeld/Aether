@@ -56,3 +56,20 @@ frame 0x06012F52). The pads are read at every vblank-out (0x060072F4) into two r
 - hook_boot clears the drive's "disc changed" flag, still up after our loader: the vblank-in leaves for the BIOS on it.
 - The check: the frame count, the pads, and in a race the first 0x80 bytes of both cars (0x06052290, 0x1D8 bytes a car)
   but the word at +0x30, whose last byte is marked now and then for the car shown.
+
+## Runs (emulator)
+
+rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py DAY_LOGIC):
+
+| Run | Result |
+|---|---|
+| logos, title, menus, seven laps, player 2 on a 3D pad, one drive 300 ms slower a seek, pause and restart, the views traded twice, 13,096 steps | 0 differences but the byte +0x33 of a car, now and then |
+| a whole 8 lap race, the result, the menus, a second race, 21,002 steps (the check on the wire) | 0 of 5,250 differ |
+| the two kinds of pad trade seats in a race, 3,699 steps | 0 differences |
+| EXIT from the pause menu, the menus, another race, 4,302 steps (the check on the wire) | 0 of 1,075 differ |
+
+rig/swaproom.py: a room of three, each with its own helper, modelled 14400 line at 15 ms, Adaptive: 18,500 steps, a whole
+race, the result, a second race; the watcher in for player 2 and back, for player 1 and back; 0 desyncs, all digests
+equal. Everyone back on the room screens 9 to 14 s after A+B+C+Start.
+
+Not done: a real Saturn, a real 3D pad or wheel, the courses besides Three Seven Speedway, the save's records on screen.
