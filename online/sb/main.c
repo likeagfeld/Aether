@@ -1088,11 +1088,12 @@ int main(uint32_t said)
         sb_version_lines(body, LOBBY_VERSION, g_ver_full, g_ver_mid);
         screen_version(g_ver_full, g_ver_mid);
     }
+    bool ok = payload_ok();                 /* finds the title */
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
     if (no_guard()) g_pn_host.exit_row = 0; /* no menu to go back to */
     panel_init(&PN, &g_pn_host);
-    if (!payload_ok()) {
+    if (!ok) {
         panel_message(&PN, FRONT_NAME, "No payload: run mkdisc.py");
         pn_show();
         for (;;) tick_quiet();
