@@ -300,6 +300,45 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
         Assert.Equal((false, true, (bool?)true, 1), r.again);                   // offered again at the next start, the box ticked
     }
 
+    // A save that only finishes a cut-off update writes into the disc as well: it waits for the reads that opening the
+    // card started. A disc still being read cannot be opened for writing, and the save said "open in another program"
+    // and left the update unfinished.
+    [SkippableFact]
+    public async Task Save_waits_for_the_cards_own_reads_before_it_finishes_a_cut_off_update()
+    {
+        NeedsDiscs();
+        using var card = new TempCard();
+        using var data = new TempCard();
+        var (root, list) = Setup(card, data);
+        SavedOnce(root);
+        CutOff(root, list);
+        var (early, status) = await HeadlessApp.Run(async () =>
+        {
+            var w = Window(root, list, data.Dir);
+            var scan = new TaskCompletionSource();
+            w.OnlineScanTaskForTests = scan.Task;
+            var read = new FileStream(TrackOf(root), FileMode.Open, FileAccess.Read, FileShare.Read);   // as the scan reads it
+            Task save;
+            bool done;
+            try
+            {
+                save = w.SaveChanges();
+                done = await Task.WhenAny(save, Task.Delay(2000)) == save;
+            }
+            finally { read.Dispose(); }
+            scan.SetResult();
+            await save;
+            string said = w.Status.Text ?? "";
+            w.Close();
+            return (done, said);
+        });
+        Assert.False(early, "saved while the card was still being read: " + status);
+        Assert.Contains("Made-up Game updated", status);
+        Assert.DoesNotContain("another program", status);
+        Assert.True(Disc("B").AsSpan().SequenceEqual(File.ReadAllBytes(TrackOf(root))));
+        Assert.False(File.Exists(Path.Combine(root, "aether", "ROOM.UPD")));
+    }
+
     // A card that takes no write at all, still so when Skip is chosen: the player is asked, "Try again" saves again (the
     // same stop), "Skip lobby updates" lets saves through until the Card Manager is closed with what is kept for the
     // disc left as it is, and the box is ticked again at the next start.

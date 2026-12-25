@@ -4295,7 +4295,8 @@ public sealed partial class MainWindow : Window
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
-        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0) await CardReadsDone();
+        // a cut-off lobby update is finished (or its disc put back) by this save: a write into that disc as well
+        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0 || Load.PendingRoomUpdate != null) await CardReadsDone();
 
         // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))
