@@ -21,13 +21,12 @@ In this order. The first five are reading only, and any of them can end the idea
 14. Loads: signs of life (`LS_KEEPALIVE`) or silence the helper allows; leaving must work.
 15. A check word that covers the random state, a step count and the players.
 
-**Testing**, on two emulated consoles, comparing memory at every step. [finding-a-split](finding-a-split.md)
-16. Title to the first stage: equal; then one drive 400 ms slower; then a poor line; then one console late.
-17. A whole game: game over, continue, ending, back to the title, second game.
-18. One digital pad, one 3D pad in analog mode. Every place filled, and only two.
-19. No save, the host's save, a full memory.
-20. Leaving: guest, host, during a load, during a movie, with the call lost.
-21. The host tests and the mutations of the patch folder, then the launch check from a room.
-22. Two real Saturns. Until then it is marked untested.
+**Testing** (the user, 2026-12-25: real Saturns tell more than checks). It goes out the same hour these four are done:
+16. **One play-through in step** on two emulated consoles: title, menus, a match, the result, a second match. [finding-a-split](finding-a-split.md)
+17. **A room of three** (`rig/swaproom.py`): two play, the third watches; swap the watcher in for each player during the match and back. All three stay in step. What a console draws as its own (its car, its side, its camera) follows the seat, not the console: `LS_PLACE` in `lsnet.h` tells the hook its seat, also after a swap. So does an analog pad, and a turn played without added delay.
+18. **Back in the room** with A+B+C+Start, each console.
+19. **None of the old network code**: `tools/rebuild.py` once (gates 1 and 3).
+
+Only when real Saturns show a fault: slower drives, poor lines, one late console, a full memory, leaving during loads, memory compared byte for byte. Until two real Saturns have played it, it is marked untested.
 
 Every run goes into the experiment log the same day.
