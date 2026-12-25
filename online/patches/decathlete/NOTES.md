@@ -59,8 +59,8 @@ run), 1 is the try to its result, 2 and 3 the same for player 2, and so on per t
 
 Main loop 0x0602DAA4; pads 0x0602D10E: held 0x0604C5A0, pressed 0x0604C598, a word a player; pause 0x0602D75C (a loop of
 its own with the same slSynch: both consoles pause together); A+B+C+START to the title 0x0602D694 (never seen in a
-session: a pad with all four goes up without its START). The heap 0x06060000-0x060DFFFF (0x0602DBB6) is handed out as it
-is; hook_boot zeroes it. Event programs PSETU, P400, P1500, PHDL, PLONG, PSHOT, PHIGH, PDISC, PPOLE, PJAV .DAT at
+session: a pad with all four goes up without its START). The heap 0x06060000-0x060DFFFF is handed out by
+0x0602DBB6 as it is; in a session hook_alloc clears each block (the host's own backup RAM work would stay in it). Event programs PSETU, P400, P1500, PHDL, PLONG, PSHOT, PHIGH, PDISC, PPOLE, PJAV .DAT at
 0x06056000.
 
 ## Runs (emulator)
@@ -72,4 +72,24 @@ DEC_NOISE: the disc library's work area, flags and positions the vblank owns, th
 |---|---|
 | title to the hurdles, discus and pole vault, 40001 runs, console 1 with another cache mode | 0 differences (the read-ahead buffer compared too) |
 | the whole DECATHLON, final results, ceremony, into the credits, 72001 runs, console 1 with another cache mode and its drive 400 ms slower a seek | 0 differences |
-| ... without hook_reads | differs at run 1098, the first loading screen |
+| the same with the first script, without hook_reads | differs at run 1098, the first loading screen |
+| the host's save shared, and no save, 11001 runs, console 1's drive 200 ms slower | 0 differences |
+| ARCADE MODE and PRACTICE MODE, 6001 runs each, the same drive; OPTIONS in and out, 1501 runs | 0 differences |
+| START by player 1, then by player 2, in the 100 m | both consoles pause and go on together, 0 differences |
+
+rig/lsharness.py: a host's own backup RAM takes the session's save, a guest's stays as it was; DECATHLETE_ untouched.
+
+rig/daroom.py: two consoles in a room, each with its own helper, Adaptive:
+
+| Line | Result |
+|---|---|
+| 14400,15 | the whole DECATHLON to its final results, 79360 runs, 0 desyncs, 130 of 130 digests equal, 39 tries played at once; then both leave with A+B+C+START and are on their room screens 14.7 and 14.1 s later |
+| 14400,60, 1% of the frames damaged | three events, 18990 runs, 0 desyncs, delay 21 |
+
+Launch check (one console from Aether's menu, a scripted second player): started, 1046 runs at 60 a second, left at the
+first press, back in the room after 10.7 s.
+
+## Open
+
+- Real Saturn, MiSTer: not run. The script plays badly (fouls, no new records but one): good results and record screens are little tested.
+- One console that holds the line for long (a call lost in a load) was not tried here.

@@ -17,7 +17,7 @@ DISCS = {"blast-chamber": "SBBLAST", "burning-rangers": "SBBR", "guardian-heroes
          "radiant-silvergun": "SBRSG", "death-tank": "SBTANK", "winter-heat": "SBWH4", "fighting-vipers": "SBFV",
          "battle-garegga": "SBGAREG", "dodonpachi": "SBDDP", "guardian-force": "SBGFORCE", "virtua-fighter-2": "SBVF2",
          "cotton-boomerang": "SBCOTTON", "street-fighter-alpha": "SBSFA", "legend-of-oasis": "SBOASIS",
-         "three-dirty-dwarves": "SBTDD3"}
+         "three-dirty-dwarves": "SBTDD3", "decathlete": "SBDEC"}
 STAT, WRITE, READ, DELETE, DIR, VERIFY, SETDATE = 3, 4, 5, 6, 7, 8, 10
 BIOS_TBL, SESSION = 0x06000400, 0x5A5A1234
 LIB, WORK, CFG, NAME, BUF, OUT, TB = 0x002A0000, 0x002A4000, 0x002A6000, 0x002A6100, 0x002A8000, 0x002B0000, 0x002A6200

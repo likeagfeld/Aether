@@ -46,6 +46,8 @@ HOOKS = {
                        "#define SBL_PER 0\n#define L(a) tab\n#define GF_RECS 1\n", ["local_pad"],
                        "tab[0].id = 2; tab[0].data = (gf_u16)~w; S.local = local_pad();"),
     "guardian-heroes": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
+    "decathlete": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\nstatic unsigned short n;\n",
+                   ["digital"], "tab[0].id = 2; tab[0].data = (unsigned short)~w; n = digital(tab);"),
     "keriotosse": (["ker4_logic.h"], "typedef k4_u16 u16; typedef k4_u32 u32;\nstruct ker_perdig { unsigned char id, ext; u16 data; };\n"
                    "static struct ker_perdig tab[1]; static const volatile struct ker_perdig *tabp = tab;\n"
                    "#define KER_SMPC_PP (&tabp)\n#define KER_NREC 1\nstatic u16 v;\n", ["local_pad"],

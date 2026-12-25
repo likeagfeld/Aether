@@ -2,11 +2,11 @@
 """DecAthlete on the Mac rig: two Beetle consoles, each with its own helper (rig/whactive.py's session, links and line).
 
   /usr/bin/python3 rig/daroom.py OUT --online DIR [--line 14400,15] [--mode adaptive] [--delay 7] [--events 2]
-        [--loss PCT] [--worse BPS,MS] [--leave SEAT] [--secs 1500]
+        [--loss PCT] [--worse BPS,MS] [--leave SEAT[,SEAT]] [--secs 1500]
 
 Seat 1 takes the title, DECATHLON; both take an athlete; then whoever the game's own words say competes runs (A and C)
-and jumps or throws (B) now and then, the other's pad rests. It ends once --events events are over; --leave: that seat
-then holds A+B+C+START. OUT/report.json as whactive.py's."""
+and jumps or throws (B) now and then, the other's pad rests. It ends once --events events are over; --leave: those seats
+then hold A+B+C+START in turn, and each must say HELLO again (its disc's room screen). OUT/report.json as whactive.py's."""
 
 import json
 import re
@@ -55,7 +55,7 @@ class Player(ns["Player"]):
                             and int(peek(self.ctl, "06046ED0", 1) or "80", 16) < 0x80:
                         time.sleep(0.5)     # player 2 has not joined yet
                         continue
-                    rig["over"] = max(rig.get("over", 0), w[0] if rig.get("begun") else 0)
+                    rig["over"] = max(rig.get("over", 0), w[0] + (rig.get("last") is True) if rig.get("begun") else 0)
                     self.hold("START" if w[2] == 0 else "A", 6)
                     time.sleep(1.2)
                 elif w[2] == 1 and not rig.get("begun"):
@@ -65,7 +65,7 @@ class Player(ns["Player"]):
                 else:
                     time.sleep(0.5)
                 continue
-            rig["begun"] = True
+            rig["begun"], rig["last"] = True, w[0] == 9
             if self.seat in t:
                 n += 1
                 self.own += 1
@@ -78,22 +78,26 @@ class Player(ns["Player"]):
 def events_over(rig, n):
     if rig.get("over", 0) < n:
         return False
-    if LEAVE:
-        rig["left"] = rig["players"][LEAVE - 1].run_now()
-        ns["say"]("seat %d holds A+B+C+START at run %d" % (LEAVE, rig["left"]))
-        ns["shots"](rig, "before")
-        rig["players"][LEAVE - 1].hold("A+B+C+START", 60)
-        for k in range(6):
-            time.sleep(4)
-            ns["shots"](rig, "after%d" % k)
+    hellos = lambda k: (Path(sys.argv[1]) / ("c%d" % k) / "current/mac/sbhelper.log").read_text(errors="replace").count("HELLO ver")
+    ns["shots"](rig, "before")
+    for k in LEAVE:
+        n, t = hellos(k), time.monotonic()
+        ns["say"]("seat %d holds A+B+C+START at run %d" % (k, rig["players"][k - 1].run_now()))
+        rig["players"][k - 1].hold("A+B+C+START", 60)
+        while hellos(k) == n and time.monotonic() - t < 60:
+            time.sleep(0.5)
+        ns["say"]("seat %d: %s" % (k, "its room screen again after %.1f s" % (time.monotonic() - t) if hellos(k) > n
+                                   else "NOT back in 60 s"))
+        time.sleep(4)
+        ns["shots"](rig, "after%d" % k)
     return True
 
 
 ns.update(Player=Player, events_over=events_over)
-LEAVE = 0
+LEAVE = ()
 if "--leave" in sys.argv:
     i = sys.argv.index("--leave")
-    LEAVE = int(sys.argv[i + 1])
+    LEAVE = tuple(int(x) for x in sys.argv[i + 1].split(","))
     del sys.argv[i:i + 2]
 if "--boot" not in sys.argv:
     sys.argv += ["--boot", "Decathlete (Aether)"]
