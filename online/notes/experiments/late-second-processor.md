@@ -2,7 +2,7 @@
 
 **Question:** Do these fighters split when one console's second processor is a little slower, and do the fixes hold?
 
-**Verdict:** All three do. Virtua Fighter 2 and Vipers are fixed on the emulator. Megamix holds with its second fix; its final version hangs at the title and is being repaired. Nothing tried on a real Saturn.
+**Verdict:** All three do. All three are fixed on the emulator. Nothing tried on a real Saturn.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`). One console's second processor runs a fixed number of cycles behind (`--slave-lag`), or its main processor pauses just after it has handed over a job (`--master-stall`, `--stall-at`). These options are in the rig copy named below, not in the repo. 200 cycles are about 7 microseconds. How far two real Saturns are apart has not been measured. A console with `--slave-lag` also shows fewer steps per second, so these runs say that a race exists, not how often it happens.
 
@@ -11,6 +11,13 @@
 **Raw data for all runs:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run (tags below).
 
 ## Runs, newest first
+
+### 2026-12-24: Does Megamix's repaired final version hold (new5)?
+
+- **Ran on:** Emulator, `claude/vipers-second-processor` 9fe96050, 4,000 to 6,500 steps a run
+- **Result:** 0 failed checks in 18 runs: blows 200, 500, 800 cycles late on console 1 and 300, 800 on console 2, an uneven line, throws by either side, the wall script (600 late, uneven line), Candy against Candy. Fighters equal at every compared step; sparks (0x06075DBC) and a stage word (0x06099025) differ, display only. From power-on nothing foreign writes into the new code after the program is loaded. Same speed: 9,785 fields for 4,500 steps
+- **Verdict:** works (emulator)
+- **Raw data:** w-*, q-*
 
 ### 2026-12-24: Do the final versions hold (each step reads the other fighter in a copy)?
 

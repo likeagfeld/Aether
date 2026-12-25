@@ -2,13 +2,38 @@
 
 **Question:** Do two consoles stay equal when one of them reads its disc more slowly?
 
-**Verdict:** Winter Heat, Battle Garegga and DoDonPachi do, on the emulator. DoDonPachi's check gave a false alarm; fixed on a branch.
+**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes are on branches.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`), every seek of one console's drive 400 to 600 ms longer (`--cd-delay SEAT:400:200`). Real drives have not been measured. Radiant Silvergun has [its own page](desync-radiant-silvergun.md), Guardian Heroes' background reads are [here](game-guardian-heroes.md).
 
 **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run.
 
 ## Runs, newest first
+
+### 2026-12-24: Does Saturn Bomberman's story for two stay equal at its last bosses and in the credits?
+
+- **Ran on:** Emulator, release hook, two consoles, world 5 reached by changing memory on both alike; `rig/bombtwo.py` and `bomb_script.py` in the raw data
+- **Result:** No, in three places where the game waits for its own drive:
+  - Last boss, between his two forms (0x06090068, end of a voice clip): splits with one drive 400-600 ms slower, with 30-50 ms slower, and with an uneven line alone. In one run console 1 had both players dead and began the fight again at step 4404 while console 2 fought on. The game's checks notice it
+  - Boss of world 5 stage 9, dying (0x0608C018): splits with 400-600 ms, not with 30-50 ms
+  - End of the credits (0x0606492C, end of a CD track): with 400-600 ms the random numbers differ from the title on, for good; the pictures were still equal 1,400 steps later. Equal with an uneven line alone
+  - Equal drives: no difference in any of them. The two questions on the battle's results screen are harmless by reading
+- **Verdict:** doesn't; fix written (`claude/bomberman-drive-waits` 840ba1d9), not run yet
+- **Raw data:** `~/sblab/bomb-drive-2026-12-24`: summary.txt, b8, b9, c8, c9, d8, d9, j9, ee2, ed, ej; the reading in REPORT.md
+
+### 2026-12-24: Does Guardian Force's ending stay equal?
+
+- **Ran on:** Emulator, ending started by changing the loader's table on both consoles, slower drive on console 1 or uneven line on console 2, 18,000 steps
+- **Result:** Yes: ending, credits, ranking, title. 0 of 4,500 checks failed, every compared picture equal. With the slower drive only a hidden debug text differs ("cd buffer wait"). Whether the music's end or something else decided the last step was not looked at. Stages with a slower drive not run
+- **Verdict:** works (emulator)
+- **Raw data:** gf-fd, gf-fj
+
+### 2026-12-24: Does Cotton Boomerang stay equal?
+
+- **Ran on:** Emulator, slower drive on either side, 14,000 steps
+- **Result:** Yes by its checks: first boss, stage 2, game over, continue; 0 of 3,500 failed. Memory was compared only up to step 1877, where a ring buffer filled from the disc (0x0604E230) differs
+- **Verdict:** works (emulator)
+- **Raw data:** cb-l0, cb-l1
 
 ### 2026-12-24: Does DoDonPachi stay equal?
 
