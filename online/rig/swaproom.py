@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Any two player lockstep game in a real room of three consoles, with live swaps (rig/macemu.py --cd, a helper each).
+
+  /usr/bin/python3 rig/swaproom.py OUT --online DIR --boot "Game (Aether)" --game patches/<game> --script FILE
+        [--swaps RUN,RUN] [--runs N] [--line 14400,15] [--mode adaptive] [--leave 2,1,3] [--shots N] [--consoles 3]
+
+Console 1 opens the room, takes seat 1 and hosts; console 2 takes seat 2; console 3 watches. FILE has keys(run, seat):
+the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat. At each
+--swaps run the watcher and a player trade places through the room's page: seat 2's player first, then back, then seat
+1's and back. It ends at --runs; --leave: those consoles then hold A+B+C+START in turn and each must say HELLO again.
+OUT/report.json: each helper's checks, desyncs and digests; screenshots by run."""
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "emu"))
+import padserver  # noqa: E402
+MM_HTTP, MM_STUN = 18879, 18878
+PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182), (18971, 18972, 22171, 18973, 22172))
+NAMES = ("ROOM1", "ROOM2", "ROOM3")
+
+
+def say(m):
+    print(time.strftime("%H:%M:%S"), m, flush=True)
+
+
+class Seen:
+    """One console: its page, pad and log."""
+
+    def __init__(self, k, out, s_run):
+        self.k, self.dir, self.s_run = k, out / ("c%d" % (k + 1)), s_run
+        self.dl, self.ctl, self.udp, self.web, self.call = PORTS[k]
+        self.log = self.dir / "current/mac/sbhelper.log"
+
+    def text(self):
+        try:
+            return self.log.read_text(errors="replace")
+        except OSError:
+            return ""
+
+    def state(self):
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/state" % self.web, timeout=10) as f:
+            return json.loads(f.read())
+
+    def do(self, **req):
+        q = urllib.request.Request("http://127.0.0.1:%d/api/do" % self.web, json.dumps(req).encode(),
+                                   {"Content-Type": "application/json", "X-Switchboard": "1"})
+        try:
+            with urllib.request.urlopen(q, timeout=10) as f:
+                return json.loads(f.read())
+        except urllib.error.HTTPError as e:
+            return json.loads(e.read())
+
+    def peek(self, addr, n):
+        r = padserver.ctl(self.ctl, ["peek", addr, str(n)], timeout=20)
+        m = re.search(r'"%s": *"([0-9a-fA-F]{%d})"' % (addr, 2 * n), r or "")
+        return m.group(1).lower() if m else None
+
+    def run(self):
+        r = int(self.peek(self.s_run, 4) or "0", 16)
+        return r if r < 1 << 24 else 0
+
+    def hold(self, keys, frames):
+        padserver.ctl(self.ctl, ["hold", keys, str(frames)], timeout=30)
+
+    def shot(self, label):
+        return padserver.ctl(self.ctl, ["shot", label], timeout=30)
+
+    def hellos(self):
+        return self.text().count("HELLO ver")
+
+
+def until(what, f, secs):
+    end = time.monotonic() + secs
+    while time.monotonic() < end:
+        try:
+            r = f()
+        except (OSError, ValueError, KeyError):
+            r = None
+        if r:
+            return r
+        time.sleep(0.5)
+    raise SystemExit("not in %d s: %s" % (secs, what))
+
+
+def player(seat, rig, keys):
+    """One seat's player, on whichever console has the seat."""
+    while not rig["stop"].is_set():
+        c = rig["at"][seat]
+        k = keys(rig["run"], seat) if c is not None else None
+        if k:
+            c.hold(*(k if isinstance(k, tuple) else (k, 6)))
+        if not isinstance(k, tuple):
+            time.sleep(0.08)
+
+
+def swap(rig, cs, seat, who):
+    r = cs[0].do(op="seat", player=rig["ids"][who], seat=seat + 1)
+    say("run %d: %s takes seat %d from %s: %s" % (rig["run"], NAMES[who.k], seat + 1, NAMES[rig["at"][seat].k], r))
+    rig["at"][seat] = who
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--online", required=True)
+    ap.add_argument("--boot", required=True)
+    ap.add_argument("--game", required=True)
+    ap.add_argument("--script", required=True)
+    ap.add_argument("--swaps", default="")
+    ap.add_argument("--runs", type=int, default=6000)
+    ap.add_argument("--line", default="14400,15")
+    ap.add_argument("--mode", default="adaptive")
+    ap.add_argument("--leave", default="")
+    ap.add_argument("--shots", type=int, default=500)
+    ap.add_argument("--consoles", type=int, default=3, choices=(2, 3))
+    ap.add_argument("--secs", type=float, default=1500)
+    a = ap.parse_args()
+    out = Path(a.out).resolve()
+    out.mkdir(parents=True)
+    sym = (HERE.parent / a.game / "build/hook.sym").read_text()
+    s_run = re.search(r"^(\w+) \w _S$", sym, re.M).group(1).upper()
+    spec = importlib.util.spec_from_file_location("keys", a.script)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    cs = [Seen(k, out, s_run) for k in range(a.consoles)]
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", SBHELPER_LAN_PORTS=",".join(str(c.udp) for c in cs))
+    mm = subprocess.Popen(["/usr/bin/python3", str(HERE / "fakemm.py"), "--http", str(MM_HTTP), "--stun", str(MM_STUN)],
+                          stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+    hargs = ("--web-host 127.0.0.1 --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 --lan-ports %s"
+             % (MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
+    rig = dict(stop=threading.Event(), run=0, at=[cs[0], cs[1]], ids={})
+    rep = dict(swaps=[], left={})
+    try:
+        time.sleep(1)
+        for c in cs:
+            subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "start", "--dir", str(c.dir), "--name", NAMES[c.k],
+                            "--cd", "--online", a.online, "--boot", a.boot, "--helper-args", hargs, "--line", a.line,
+                            "--ports", ",".join(map(str, PORTS[c.k]))], check=True, env=env,
+                           stdout=open(out / ("macemu-%d.log" % c.k), "w"), stderr=subprocess.STDOUT)
+        for c in cs:
+            until("console %d on its disc's room screens" % (c.k + 1), c.hellos, 240)
+        game = re.search(r"HELLO ver .*?game (\w{8})", cs[0].text()).group(1).lower()
+        (out / "state0.json").write_text(json.dumps(cs[0].state(), indent=1))
+        say("create: %s" % cs[0].do(op="create", private=False))
+        rid = until("the room", lambda: cs[0].state()["state"]["room"]["id"], 20)
+        for c in cs[1:]:
+            until("the room seen by %s" % NAMES[c.k], lambda: c.do(op="join", room=rid, watch=c.k == 2).get("ok"), 60)
+        until("everyone in the room", lambda: len(cs[0].state()["state"]["room"]["watching"]) == len(cs) - 2 and
+              sum("name" in s for s in cs[0].state()["state"]["room"]["seats"]) == 2, 60)
+        room = cs[0].state()["state"]["room"]
+        (out / "state1.json").write_text(json.dumps(cs[0].state(), indent=1))
+        for m in [s for s in room["seats"] if "name" in s] + room["watching"]:
+            rig["ids"][cs[NAMES.index(m["name"])]] = m["id"]
+        say("game: %s" % cs[0].do(op="game", game=game))
+        say("delay: %s" % cs[0].do(op="delay", mode=a.mode))
+        time.sleep(1)
+        say("start: %s" % cs[0].do(op="start"))
+        for c in cs:
+            until("GO on console %d" % (c.k + 1), lambda: "our Saturn said GO" in c.text(), 300)
+        say("playing")
+        for s in (0, 1):
+            threading.Thread(target=player, args=(s, rig, script.keys), daemon=True).start()
+        swaps, shot, end, last = [int(x) for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
+        watch, n = cs[2] if len(cs) > 2 else None, 0
+        while rig["run"] < a.runs and time.monotonic() < end:
+            rig["run"] = max(rig["run"], rig["at"][0].run())
+            if rig["run"] != last[0]:
+                last = rig["run"], time.monotonic()
+            elif time.monotonic() - last[1] > 60:
+                say("no step for 60 s at run %d" % last[0])
+                break
+            if rig["run"] // a.shots > shot:
+                shot = rig["run"] // a.shots
+                for c in cs:
+                    c.shot("r%06d_c%d" % (shot * a.shots, c.k + 1))
+            if swaps and rig["run"] >= swaps[0]:
+                swaps.pop(0)
+                seat = (1, 1, 0, 0)[n % 4]
+                old = rig["at"][seat]
+                swap(rig, cs, seat, watch)
+                rep["swaps"].append((rig["run"], seat + 1, NAMES[watch.k], NAMES[old.k]))
+                watch, n = old, n + 1
+                time.sleep(4)
+                for c in cs:
+                    c.shot("swap%d_c%d" % (n, c.k + 1))
+            time.sleep(0.1)
+        rep["runs"] = rig["run"]
+        rig["stop"].set()
+        time.sleep(12)
+        for c in cs:
+            c.shot("end_c%d" % (c.k + 1))
+            t = c.text()
+            rep[NAMES[c.k]] = dict(digests=re.findall(r"bundles 0-(\d+) digest (\w+)", t)[-4:],
+                                   desyncs=re.findall(r"desyncs? (\d+)[^\n]{0,60}", t)[-3:],
+                                   ports=re.findall(r"ports from frame[^\n]*", t),
+                                   report=(re.findall(r"our Saturn: (run \d+[^\n]*rx errors \d+)", t) or [""])[-1])
+        ls = cs[0].state()["state"]
+        rep["health"] = {k: ls.get(k) for k in ("health", "link", "play") if k in ls}
+        for k in [int(x) for x in a.leave.split(",") if x]:
+            c = cs[k - 1]
+            n, t = c.hellos(), time.monotonic()
+            c.hold("A+B+C+START", 60)
+            while c.hellos() == n and time.monotonic() - t < 90:
+                time.sleep(0.5)
+            rep["left"][NAMES[c.k]] = round(time.monotonic() - t, 1) if c.hellos() > n else None
+            say("%s back on its room screens: %s s" % (NAMES[c.k], rep["left"][NAMES[c.k]]))
+            time.sleep(5)
+            for x in cs:
+                x.shot("left%d_c%d" % (k, x.k + 1))
+    finally:
+        rig["stop"].set()
+        for c in cs:
+            subprocess.run(["/usr/bin/python3", str(HERE / "macemu.py"), "stop", "--dir", str(c.dir), "--ports",
+                            ",".join(map(str, PORTS[c.k]))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            os.killpg(mm.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        (out / "report.json").write_text(json.dumps(rep, indent=1))
+    say(json.dumps(rep)[:1500])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
