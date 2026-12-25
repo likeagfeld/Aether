@@ -88,6 +88,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Keriotosse](game-keriotosse.md) | Does it work from the retail disc, and why were its level pictures garbled? | Works; pictures fixed on the emulator, not yet seen on hardware | 2026-12-23 |
 | [WarCraft II](game-warcraft-2.md) | Can it be built from the retail disc, and does it have a local two-player mode? | Built; no local mode | 2026-12-21 |
 | [Decathlete](game-decathlete.md) | Do two consoles stay in step through a whole Decathlon with our own networking? | Works on the emulator, all ten events, from a room and back | 2026-12-25 |
+| [Sega Rally Plus](game-sega-rally.md) | Does the NetLink Edition's race for two consoles run with our own networking, each player with a full screen? | Works on the emulator, one race | 2026-12-25 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
