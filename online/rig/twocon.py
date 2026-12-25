@@ -346,6 +346,8 @@ def run_console(a, seat, pipe, q):
         (out / name).write_text(json.dumps(w.result()))
     pipe.send([("stop", 0, 0)])
     h.s.shot("end.png")
+    if a.dump_end:
+        (out / "end.bin").write_bytes(L.C_ram(h.s))
     r = dict(run=last, fields=h.fields, armed_at=armed_at, stuck_for=h.fields - at, stuck=bool(stuck),
              waits=h.feed.waits, dropped=h.dropped, drop_runs=sorted(set(h.drop_runs))[:40], naks=h.feed.naks, syncs=getattr(h, "syncs", 0), seats=h.state()["seats"], split=h.split,
              held=len(h.logic_of), pads=h.relay.next, bundles=h.feed.have, marks=marks)
@@ -435,6 +437,7 @@ def main():
     ap.add_argument("--save")
     ap.add_argument("--dump", help="RUN[,RUN]: both consoles' work RAM at the first field those runs are seen (held*.bin: at the "
                     "held step)")
+    ap.add_argument("--dump-end", action="store_true", help="both consoles' work RAM at the end (end.bin), armed or not")
     ap.add_argument("--trace-fields", help="ADDR:BYTES[,...]: those values at each field they changed, to OUT/seatK/ftrace.json")
     ap.add_argument("--trace", help="ADDR[,ADDR]: those words by run, to OUT/seatK/trace.json (with the field)")
     ap.add_argument("--bdir")
