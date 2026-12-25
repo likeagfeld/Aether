@@ -127,18 +127,18 @@
     },
     {
       "disc": "SBPUYO",
-      "match_id": "871472C4",
+      "match_id": "14EC1AFB",
       "name": "Puyo Puyo Sun (Aether)",
       "disc_title": "PUYO PUYO SUN",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Puyo Puyo Sun for SegaNet (Japan)",
+        "image": "Puyo Puyo Sun for SegaNet (Japan), GS-7111",
         "track01_md5": "9e6bf1712a802ead8d2d1d87cbe37a5d"
       },
-      "track01_md5": "1b48664981b7173a0f1d5c53e5822dad"
+      "track01_md5": "4d587e514769af64492cf8d270a6cbc9"
     },
     {
       "disc": "SBBOMB",

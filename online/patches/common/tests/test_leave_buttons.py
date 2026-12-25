@@ -59,6 +59,9 @@ HOOKS = {
     "legend-of-oasis": (["oasis_logic.h"], REC + "static struct { os_u16 now; } G;\n", [], PUT % "0" + " G.now = os_local(rec, 1);"),
     "megamix": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],
                 SGL + " S.local = local_pad();"),
+    "puyo-puyo-sun": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\n"
+                      "static struct { unsigned short now; } G;\n", ["digital"],
+                      "tab[0].id = 2; tab[0].data = (unsigned short)~w; G.now = digital(tab);"),
     "puzzle-bobble-3": ([], "struct per { unsigned char id, ext; unsigned short data; };\nstatic struct per tab[1];\n"
                         "static struct { unsigned short now; } G;\n", ["digital"],
                         "tab[0].id = 2; tab[0].data = (unsigned short)~w; G.now = digital(tab);"),

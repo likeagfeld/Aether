@@ -607,6 +607,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("VIRTUAL-ON", 2, K_LOCKSTEP, 2, 6),
               ("PUZZLE BOBBLE 3", 2, K_LOCKSTEP, 2, 6),
               ("VIRTUA FIGHTER REMIX", 2, K_LOCKSTEP, 2, 6),
+              ("PUYO PUYO SUN", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -668,14 +669,15 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # a new game, not in the feed yet
                  0x3B09E3F1: "ASTAL",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
-                 0x85EC2AEC: "VIRTUA FIGHTER REMIX"}
+                 0x85EC2AEC: "VIRTUA FIGHTER REMIX",
+                 0x14EC1AFB: "PUYO PUYO SUN"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
-                "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX")
+                "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX", "PUYO PUYO SUN")
 # the room programs of each rebuilt game, oldest first: (its two disc checksums, the room program's id, newest / fine /
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {}
