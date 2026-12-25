@@ -41,6 +41,7 @@ extern volatile unsigned long bomb_seed;     /* hook.ld: START's seed, left by t
 #define STM_FINISH  ((void (*)(void))0x06009F4C)            /* stop, close, state 0 */
 #define CD_STATUS   ((void (*)(unsigned char *))0x06095434)  /* byte 0: 3 while a CD-DA track plays */
 #define SLEEP       ((void (*)(int))0x06006D36)
+#define RAM(a)      ((volatile unsigned long *)(a))
 #define TAP6        0x10            /* SBL port type: six-player tap */
 #define NP          10              /* the game's most players: a full tap on port 1, four pads on port 2 */
 
@@ -554,8 +555,24 @@ __asm__(".text\n"
         "  .align 2\n"
         "1: .long 0x0600B49A\n");
 
+/* What a whole movie writes over: the player's work area, and its ring with the longest chunk past the ring's end
+ * (test_mkbomb). The rest of its buffer, to 0x060F041C, may hold a menu's state. */
+static const unsigned long MOVIE_RAM[2][2] = { { 0x002F0000, 0x002F3190 }, { 0x060C341C, 0x060E8C9C } };
+
+/* The game makes its objects there without clearing them, and each console stopped the movie at another byte. */
+static void movie_clear(void)
+{
+    unsigned long a;
+    int i;
+
+    for (i = 0; i < 2; i++)
+        for (a = MOVIE_RAM[i][0]; a < MOVIE_RAM[i][1]; a += 4)
+            *RAM(a) = 0;
+}
+
 /* In place of the movie player: it plays at its own pace, stepping each run whose bundle is in, and any seat's
- * button skips it on every console; then the stream wait holds every console until the slowest one's movie ended. */
+ * button skips it on every console; then the stream wait holds every console until the slowest one's movie ended. The
+ * player has closed its file and its DMA by then, and the next scene has made nothing yet. */
 void __attribute__((noinline)) hook_movie(long file, long mask)
 {
     G.skipw = 0;
@@ -564,6 +581,8 @@ void __attribute__((noinline)) hook_movie(long file, long mask)
     movie_body(file, mask, &G.skipw);
     G.movie = 0;
     hook_streamwait();
+    if (S.seats)
+        movie_clear();
 }
 
 /* In place of the call just before the title and its logo fly-in (which reads START only to skip itself): the title

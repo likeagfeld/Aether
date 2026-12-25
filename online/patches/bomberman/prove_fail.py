@@ -78,6 +78,14 @@ HOST = [
     ("a question holds a console released early", "        if (G.wait == W_STREAM && !G.ready)", "        if (!G.ready)"),
     ("a stream's wait does not hold it", "        if (G.wait == W_STREAM && !G.ready)", "        if (0)"),
     ("no session: a question waits", "    if (!S.seats)\n        return busy;\n", ""),
+    ("a movie's leftovers stay", "        movie_clear();\n", "        ;\n"),
+    ("cleared before the movie", "    movie_body(file, mask, &G.skipw);\n    G.movie = 0;\n    hook_streamwait();\n    if (S.seats)\n        movie_clear();\n",
+     "    if (S.seats)\n        movie_clear();\n    movie_body(file, mask, &G.skipw);\n    G.movie = 0;\n    hook_streamwait();\n"),
+    ("cleared before the player's last write", "    hook_streamwait();\n    if (S.seats)\n        movie_clear();\n", "    if (S.seats)\n        movie_clear();\n    hook_streamwait();\n"),
+    ("cleared outside a session", "    if (S.seats)\n        movie_clear();\n", "    movie_clear();\n"),
+    ("the random numbers cleared too", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060BF400, 0x060E8C9C }"),
+    ("the menus' state behind the ring cleared too", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060C341C, 0x060F041C }"),
+    ("the object table left out", "{ 0x060C341C, 0x060E8C9C }", "{ 0x060C341C, 0x060D5F30 }"),
     ("a playing track reads as over", "ask(*stat == 3) ? 3 : 1", "ask(*stat != 3) ? 3 : 1"),
 ]
 MUTATIONS += [("patches/bomberman/hook.c", n, a, b, "test_host.py") for n, a, b in HOST]

@@ -71,6 +71,30 @@ class Sites(unittest.TestCase):
                                 "%s %08X -> %08X" % (table, a, new))
 
 
+@unittest.skipUnless(CUE, "BOMB_CUE")
+class Movies(unittest.TestCase):
+    def test_what_the_hook_clears_is_what_every_movie_writes(self):
+        """The player's buffer is a ring of its size less 0xB000; a chunk that crosses its end is copied on past it."""
+        t, k = retail()
+        word = lambda a: struct.unpack_from(">I", k, a - KRNL)[0]
+        work, size, ring, total = word(0x0600B570), 0x3190, word(0x0600B574), word(0x0600B578)
+        self.assertEqual(struct.unpack_from(">H", k, 0x0600B550 - KRNL)[0], size)
+        main = total - ((total & 0x7FF) + 0xB000)
+        tails = []
+        bom = mkdisc.find(t, *mkdisc.root_of(t), "BOMSS")
+        for r in mkdisc.records(t, bom[2], bom[3]):
+            if r[1].endswith(".CPK"):
+                h = t.extent(r[2], 0x20000)
+                data, tab = struct.unpack_from(">I", h, 4)[0], h.index(b"STAB")
+                chunks = [struct.unpack_from(">2I", h, tab + 16 + 16 * i)
+                          for i in range(struct.unpack_from(">I", h, tab + 12)[0])]
+                self.assertGreater(r[3], 2 * main, r[1])
+                tails.append(max((data + o) % main + n - main for o, n in chunks))
+        self.assertEqual(len(tails), 3)
+        src = re.search(r"MOVIE_RAM.*?= (.*?);", (HERE / "hook.c").read_text()).group(1)
+        self.assertEqual([int(x, 16) for x in re.findall(r"0x\w+", src)], [work, work + size, ring, ring + main + min(tails)])
+
+
 @unittest.skipUnless((BUILD / "hook.sym").is_file(), "build/hook.bin")
 class Home(unittest.TestCase):
     def test_the_hook_lives_in_ram_the_game_never_writes(self):

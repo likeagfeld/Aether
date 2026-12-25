@@ -51,6 +51,7 @@ SITES = """#undef SBL_GETPER
 #undef STM_STATUS
 #undef STM_FINISH
 #undef CD_STATUS
+#undef RAM
 int g_getper(per_rec **, unsigned char **);
 void g_step(void);
 int g_busy(void);
@@ -59,6 +60,8 @@ int g_status(unsigned long);
 void g_server(unsigned long);
 void g_finish(void);
 void g_cdstat(unsigned char *);
+volatile unsigned int *g_ram(unsigned long);
+#define RAM g_ram
 #define STM_HANDLE 0
 #define STM_SERVER g_server
 #define STM_STATUS g_status
@@ -235,7 +238,7 @@ class Console:
             assert w and w[0] != "HUNG", "the console hangs at run %d" % self.run
             if w[0] == "F":
                 break
-            self.events.append((w[0], int(w[1])))
+            self.events.append((w[0], *map(int, w[1:])))
         self.run = int(w[2])
         got = self.feed.feed(b"" if w[4] == "-" else bytes.fromhex(w[4]))
         self.pads.update((f - self.delay, p) for f, p in got)
@@ -350,7 +353,7 @@ class Ask(unittest.TestCase):
     def events(self, *cmds):
         out = subprocess.run([EXE], input="\n".join(cmds) + "\n", capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stdout[-300:])
-        return [(w[0], int(w[1])) for w in map(str.split, out.stdout.splitlines()) if w[0] in "ALH"]
+        return [(w[0], *map(int, w[1:])) for w in map(str.split, out.stdout.splitlines()) if w[0] in "ALHMZ"]
 
     def test_a_console_released_early_goes_on_with_the_others_and_is_not_held(self):
         """Bundles that call every seat ready although this console's stream plays on: a stream's wait holds the step
@@ -359,6 +362,19 @@ class Ask(unittest.TestCase):
         ready = ["f 10", "down " + sb.ls_down(100, bytes(2), bytes([SYNC] * 2)).hex(), "f 1"]
         self.assertEqual(self.events(*start, "busy 1", "ask 1", *ready), [("A", 101)])
         self.assertEqual(self.events(*start, "busy 1", "stream", *ready), [("H", 100), ("L", 101)])
+
+    def test_a_movies_leftovers_are_cleared_once_every_console_is_past_it(self):
+        """What the player wrote last included; the random numbers, the menus' state behind the ring and the rest are not."""
+        cs = room(200, {20: ["busy 1", "play"], 60: [["busy 0"], []], 100: [[], ["busy 0"]]})
+        got = self.same(cs)
+        self.assertEqual(got, [("M", 110), ("Z", 0x002F0000, 0x002F3190), ("Z", 0x060C341C, 0x060E8C9C)])
+        zero = lambda a: any(lo <= a < hi for _, lo, hi in got[1:])
+        self.assertTrue(zero(0x060D5F30) and zero(0x060D7E2F))                  # the object table and what follows it
+        for a in (0x060BF4F4, 0x060BF4F4 + 223, 0x060BF690, 0x060EC478, 0x060EC748, 0x002F31A0):
+            self.assertFalse(zero(a), hex(a))       # random numbers, the scene's stack, two menus' state, the CD streams'
+
+    def test_with_no_session_a_movies_leftovers_stay(self):
+        self.assertEqual(self.events("offline", "play"), [("M", 0)])
 
     def test_with_no_session_the_answer_is_the_drives(self):
         for kind in ("ask 1", "ask 2"):

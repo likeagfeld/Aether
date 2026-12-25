@@ -17,6 +17,8 @@
  *                  it is answered ("B run": the second answer in that step differs)
  *   stream [N]     hook_streamwait, N times (the commands after it run in its sleeps); "L run" when it returns, "H run" for a hold
  *   offline        no session
+ *   play           hook_movie: the movie fills the player's buffers, and once more in the first field after it; when it
+ *                  returns, "M run" and "Z from to" for each stretch of RAM that is 0 (before a movie none is)
  *   f N            N fields, each printing "F field run ticks bytes-sent[ RESET]" */
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,7 +79,8 @@ const unsigned long bup_fake[11];
 void (*const bomb_lib_unused)(void) = 0;
 unsigned long hook_start[1], image_end[1], hook_end[1];
 static unsigned char buttons;
-static int busy, asking, fields, holds;
+static int busy, asking, fields, holds, movie_late;
+static unsigned char low[1 << 20], high[1 << 20];
 static per_rec raw[12];
 static unsigned char rawports[4];
 
@@ -98,10 +101,49 @@ void g_finish(void) { printf("H %lu\n", S.run); }
 void g_cdstat(unsigned char *stat) { *stat = busy ? 3 : 0; }
 void g_none(void) {}
 static int pass(void);
-void g_sleep(int n) { (void)n; if (!pass()) exit(0); }
+
+volatile unsigned int *g_ram(unsigned long a)
+{
+    return (volatile unsigned int *)((a >> 20 == 0x060 ? high : a >> 20 == 2 ? low : 0) + (a & 0xFFFFF));
+}
+
+/* The player's own arguments: its work area and its buffer. */
+static void movie_fills(int v)
+{
+    memset((void *)g_ram(0x002F0000), v, 0x3190);
+    memset((void *)g_ram(0x060C341C), v, 0x2D000);
+}
+
+void movie_body(long file, long mask, volatile unsigned short *skip)
+{
+    (void)file, (void)mask, (void)skip;
+    movie_fills(0x55);
+    movie_late = 1;
+}
+
+static void print_zeros(const unsigned char *m, unsigned long base)
+{
+    int i, from;
+
+    for (i = 0; i < 1 << 20; i++) {
+        for (from = i; i < 1 << 20 && !m[i]; i++)
+            ;
+        if (i > from)
+            printf("Z %lu %lu\n", base + from, base + i);
+    }
+}
+
+void g_sleep(int n)
+{
+    (void)n;
+    if (!pass())
+        exit(0);
+    if (movie_late)
+        movie_fills(0x66);
+    movie_late = 0;
+}
 void hook_title_stub(void) {}
 void bomb_lib_local(void) {}
-void movie_body(long file, long mask, volatile unsigned short *skip) { (void)file, (void)mask, (void)skip; }
 
 static void vblank_in(int late)
 {
@@ -183,6 +225,13 @@ static int pass(void)
                 hook_streamwait();
                 printf("L %lu\n", S.run);
             }
+        } else if (!strncmp(line, "play", 4)) {
+            memset(low, 0x77, sizeof low);
+            memset(high, 0x77, sizeof high);
+            hook_movie(0, 0);
+            printf("M %lu\n", S.run);
+            print_zeros(low, 0x200000);
+            print_zeros(high, 0x6000000);
         } else if (!strncmp(line, "down", 4))
             for (i = 0; sscanf(arg + i, "%2x", &b) == 1; i += 2)
                 down[dh++] = (unsigned char)b;

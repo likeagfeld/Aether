@@ -53,8 +53,8 @@ library is never loaded:
   except 0x78 through 0x06059750's else branch (0x06058D96), which with no modem returns 0 (with a NetLink the
   library's 0x78 waits on 0x06003085, which its init sets: the disc before this one could hang there). So the modem
   is never power-cycled and the UART never re-initialised, in a session or not, and no old network code runs.
-- The home (RAM): HOOK.BIN (.text, .data: 0x1438 bytes) and its state (.bss: S, G, 0x1F0 bytes) at
-  0x06003800-0x06004E28, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
+- The home (RAM): HOOK.BIN (.text, .data: 0x1470 bytes) and its state (.bss: S, G, 0x1F0 bytes) at
+  0x06003800-0x06004E60, the switchboard's START seed at 0x06005FFC and the session seed before it (mkdisc --mailbox
   06005FFC). On the retail disc this is Hudson's library (0x06002F00-0x06005192), which the game calls every field:
   none of the game's own data goes there, and nothing loads the library now, so it is the one stretch of work RAM the
   game is known never to write. Measured first (bomb2/ledger.py, vanilla, one console, a word used if nonzero at the
@@ -154,6 +154,16 @@ frames 1116 and 4772 in round 1; RAM dumps of both, held at the same run, locali
   (`G.skipw`), so any seat's Start skips it on every console. After it, every console waits in the stream wait's
   LS_PAD_SYNC barrier until every seat's movie is over. (Before the re-port `hook_movie`, `movie_body` and the title's
   START latch sat in 0KRNL.BIN's network-mode round sync body; they are in HOOK.BIN now.)
+- After every movie (boot, story, ending, the test menu's player) the hook zeroes what the player filled (`movie_clear`),
+  once every console is past the wait above: its work area 0x002F0000-0x002F318F, and 0x060C341C-0x060E8C9B, its ring
+  (0x22000 bytes) with the 0x3880 a chunk runs past the end. The game's tables lie there (the object table is
+  0x060D5F30-0x060D7767) and it makes objects without clearing them, so what each console's movie left stayed in them:
+  with a drive 400 ms slower the last boss split about 800 steps after his change of form.
+  - Dead there: a whole movie writes every byte of it many times over (test_mkbomb reads the player's arguments and the
+    three files' chunks), its file and DMA are closed before 0x0600B494 returns, and every loaded file that covers the
+    work area is loaded again before its use.
+  - Kept: the rest of the player's buffer, to 0x060F041B. No movie writes it, and menus keep state there (0x060EC478,
+    0x060EC748). The CD streams' work at 0x002F31A0 is in use until 0x0600B8A8.
 - The title's CD-DA start polls the drive (0x06051FBC, sleep 2 per poll, up to 1800) and sleeps 150 or 30 ticks by
   what the drive said; the poll is replaced by "not playing" (0x06052058).
 - The game's clocks count input steps: the scheduler counts sleeps down by 0x26006038 deltas, and many timers test
