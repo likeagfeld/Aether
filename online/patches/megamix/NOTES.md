@@ -107,7 +107,7 @@ SGL's job list: next job at 0x060FFC48, the slave's place at 0x060FFC44. An idle
 - The copies, their routines and the state check's lie in the heap of the developers' menu windows (0x0606C770-0x0606E76F; its task ends
   at once while 0x0606E780 is 0, as in every dump), all but its first 0x4C0 bytes. The start-up (mode 0, 0x06020404) resets that heap at
   0x0600CC88 and filled all of it with zeros, our routines too: the first online step then called zeros and hung. Now it fills those
-  0x4C0 bytes (0x0600CCA8). Mode 0 runs once a boot, and a new session boots the disc again. By reading, no other fill, copy, DMA or load
+  0x4C0 bytes (0x0600CCA8), whenever it runs; a new session boots the disc again. By reading, no other fill, copy, DMA or load
   with a known address goes there, but for the attract movie (0x06038060), which keeps all of high RAM in low RAM and puts it back;
   a session never starts it.
 - Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's dumps, made-up pads, either processor held
