@@ -20,7 +20,7 @@ The shared wait needs bits in the pad that no button uses. A console that left s
 
 **Open**
 - Guardian Heroes, story: our own `hook_nwfread` counts a background read as done when its bytes are in, but the library may still say "busy" until the drive reports the end. Shown on the emulator in ST021: with a report 1 to 3 fields late that console stops for good. Fixed on `claude/gh-background-read`, not in the release yet.
-- Saturn Bomberman, story for two: the last boss (0x06090068), the boss before him (0x0608C018) and the end of the credits (0x0606492C) split with a slower drive on the emulator; fix written on `claude/bomberman-drive-waits`, not run yet. The results screen's two questions (0x06056830, 0x0605689A) are harmless by reading.
+- Saturn Bomberman, story for two: the last boss (0x06090068), the boss before him (0x0608C018) and the end of the credits (0x0606492C) split with a slower drive on the emulator; fixed on `claude/bomberman-drive-waits`, holds on the emulator. The last boss still splits later in the fight, because objects start with leftovers of the skipped movie; not fixed yet. The results screen's two questions (0x06056830, 0x0605689A) are harmless by reading.
 - Guardian Force: the ending waits for the music's end; equal on the emulator with a slower drive and with an uneven line.
 - Cotton Boomerang: waits in loads and fades count each console's own fields.
 - Burning Rangers: other callers of the stream's status.

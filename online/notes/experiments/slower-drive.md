@@ -2,13 +2,24 @@
 
 **Question:** Do two consoles stay equal when one of them reads its disc more slowly?
 
-**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes are on branches.
+**Verdict:** Winter Heat, Battle Garegga, DoDonPachi, Guardian Force and Cotton Boomerang do, as far as they were played on the emulator. **Saturn Bomberman doesn't:** its last two bosses and its credits split. DoDonPachi's check gave a false alarm. Fixes are on branches; Bomberman's is not complete yet.
 
 **Setup:** `rig/twocon.py`, two emulated consoles, equal input, game memory compared at every step (`--hold`), every seek of one console's drive 400 to 600 ms longer (`--cd-delay SEAT:400:200`). Real drives have not been measured. Radiant Silvergun has [its own page](desync-radiant-silvergun.md), Guardian Heroes' background reads are [here](game-guardian-heroes.md).
 
 **Raw data:** `~/sblab/drive-waits-2026-12-24` on Rudger's Mac: `summary.txt`, one folder `out-TAG` per run.
 
 ## Runs, newest first
+
+### 2026-12-24: Does the first fix hold at Saturn Bomberman's last two bosses and in the credits?
+
+- **Ran on:** Emulator, `claude/bomberman-drive-waits` 840ba1d9, 3,700 to 5,000 steps a run; drive 400-600 ms or 30-50 ms slower, on either side, or an uneven line
+- **Result:** The changes of scene now come at the same step: boss of stage 9 equal in 2 of 2 runs, last boss through his change of form in every run with a slower drive, also with a pause and with time running out during it
+  - Credits with the slower drive: the consoles leave them together, and the random numbers are equal at the title and for 1,600 steps after it (1 run)
+  - **A second cause, not fixed yet:** with a 400 ms slower drive the last boss still splits later (step 3632, or 3696 with the pause), 3 of 3 runs that got that far. The game puts its objects (0x060D5F30, 124 bytes each) where the skipped story movie had its buffers, and does not clear them; each console's leftovers differ. Clearing 0x060D5F30-0x060D7E2F on both right after the movie: equal to step 4600, 2 of 2, slower drive on either side. Which field the boss reads was not traced
+  - **A third difference, in the release as well:** with an uneven line the step counter 0x060C0630 is one ahead on one console from the stage's start, also in stage 1-1, and evens out at a later load. The random numbers differed for moments only; no run fell apart from it
+- **Verdict:** partly; the clearing has to go into the hook
+- **Raw data:** `~/sblab/bomb-drive-2026-12-24`: n8, n8b, n9a, n9b, n9c, n9j, n9p, n9t, nend, oj, s1, s2, t1-t3, u0, z1-z3
+- **Lesson:** a stop in our measuring code must read past the processor's cache
 
 ### 2026-12-24: Does Saturn Bomberman's story for two stay equal at its last bosses and in the credits?
 
