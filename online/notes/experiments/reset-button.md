@@ -2,11 +2,19 @@
 
 **Question:** Does the console's Reset button still work after a direct start?
 
-**Verdict:** Froze; fixed on the emulator, not tried on hardware.
+**Verdict:** Froze; fixed on the emulator. With the new helper it leads back to the room there; not tried on hardware.
 
 **Setup:** The emulator with real BIOS images.
 
 ## Runs, newest first
+
+### 2026-12-24: Does a Reset in a game started from an Aether room lead back to that room?
+
+- **Ran on:** Emulator (one console, a scripted second player), the released discs, helper of claude/reset-to-room. The console's real Reset button (an NMI), not a power cycle
+- **Result:** Blast Chamber back in the same room and seat 32 s after the press, Winter Heat 37 s (disc's HELLO after 13.7-13.8 s, then the way back to Aether 17.1 s); a normal leave after that: room after 10.6 s. The call stayed up, but this emulator also keeps it through a SYSRES, which the way back ends in. On a real Saturn a SYSRES loses the call, so expect a redial there
+- **Verdict:** works (emulator only; the time on a real Saturn is unknown)
+- **Raw data:** \~/sblab/reset-to-room; claude/reset-to-room fc20bb62
+- **Source:** R11's own run
 
 ### 2026-12-24: Does the Reset fix (cell written before enter_ip) restart the console in the emulator?
 

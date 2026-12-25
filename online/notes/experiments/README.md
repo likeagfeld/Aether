@@ -71,7 +71,8 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [All 22 games start, run and return](launch-check-22.md) | Does every finished disc start from a room, stay in step, and come back? | Works: 22 of 22 on the emulator, 62 of 67 starts on hardware | 2026-12-24 |
 | [Coming back to Aether after a game](return-to-aether.md) | Does leaving a game bring the console back, and how fast? | Works, about 10-18 s; early hangs explained in part | 2026-12-23 |
 | [Keeping the call up](keep-the-call.md) | Does the phone call survive a launch and a return? | Launch yes; return yes since the return without a reset | 2026-12-11 |
-| [The Reset button](reset-button.md) | Does the console's Reset button still work after a direct start? | Froze; fixed on the emulator, not tried on hardware | 2026-12-24 |
+| [The Reset button](reset-button.md) | Does the console's Reset button still work after a direct start? | Froze; fixed on the emulator, where it now also leads back to the room; not tried on hardware | 2026-12-24 |
+| [A new room program in a made disc](room-program-update.md) | Does a made disc work after only its room program is replaced? | Works on the emulator; not tried on hardware | 2026-12-24 |
 | [The start sound on hardware](launch-sound.md) | Is the start sound missing on real Saturns? | Unclear | 2026-12-21 |
 
 ## Games
@@ -89,7 +90,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
-| [The host's save shared with the room](shared-saves.md) | Does sending the save work, and how long does it take? | Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO) | 2026-12-23 |
+| [The host's save shared with the room](shared-saves.md) | Does sending the save work, and how long does it take? | Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO); packed saves work on the emulator | 2026-12-24 |
 | [Swapping players while a game runs](swap-players.md) | Does changing who is player 1 from the host's page take effect at once? | Doesn't in Virtua Fighter 2 and Oasis | 2026-12-18 |
 | [Room for our code in each disc](room-in-the-discs.md) | How many bytes are left in each game's patch? | Tight in Blast Chamber, Cho Aniki, Guardian Heroes, Megamix, Oasis | 2026-12-23 |
 

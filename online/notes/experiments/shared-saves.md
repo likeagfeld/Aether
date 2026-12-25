@@ -2,11 +2,19 @@
 
 **Question:** Does sending the save work, and how long does it take?
 
-**Verdict:** Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO).
+**Verdict:** Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO). Packed saves work on the emulator, not timed on hardware.
 
 **Setup:** Real Saturns for the times, emulator and helper tests for the rest.
 
 ## Runs, newest first
+
+### 2026-12-24: Does the first new room program send the save packed, and never start a game without it?
+
+- **Ran on:** Two emulators, made-up saves, updated Blast Chamber and Virtua Fighter 2 discs; first claude/shared-save alone, then merged in claude/room-screens
+- **Result:** Virtua Fighter 2 11,468 B travels as 3,838 B, Blast Chamber 948 B as 278 and 307 B; an unchanged save is not sent up again. Save requests left unanswered on purpose: once, the guest asked again and started 3.3 s later; three times on the guest, it went back to the room and the host played on; three times on the host, the start was cancelled for both; one lost piece in the middle, the start took 7 s instead of 3-4. Both consoles' own save files unchanged after all 10 starts. These times are not a real modem's
+- **Verdict:** works (emulator only; packing on a real Saturn not timed)
+- **Raw data:** \~/sblab/shared-save/results; claude/shared-save 66cb31a3
+- **Source:** R11's own run
 
 ### 2026-12-23: How long does Start to GO take per game on 2 real Saturns, with shared saves?
 
