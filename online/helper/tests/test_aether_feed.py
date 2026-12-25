@@ -75,10 +75,10 @@ class Committed(unittest.TestCase):
             if method not in mk.REPORT_ONLY and disc not in mk.KEPT and disc not in mk.RELAY_KEPT:
                 self.assertEqual(sum(h["covered"] for h in hits.values()), 0, disc)
 
-    def test_the_five_relay_games_are_spared_by_name_and_no_other(self):
-        self.assertEqual(set(mk.RELAY_KEPT), {"SBVON", "SBPB3", "SBPUYO", "SBTUSK", "SBWWS"})
+    def test_the_relay_games_are_spared_by_name_and_no_other(self):
+        self.assertEqual(set(mk.RELAY_KEPT), {"SBPB3", "SBPUYO", "SBTUSK", "SBWWS"})
         reasons = [r for r in mk.RELAY_KEPT.values() if r.strip() and "\n" not in r]
-        self.assertEqual(len(set(reasons)), 5)                  # one line each, its own
+        self.assertEqual(len(set(reasons)), len(mk.RELAY_KEPT))  # one line each, its own
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
             doc = json.load(f)
         hits = {"loader": {"covered": 200, "longest": 200}}

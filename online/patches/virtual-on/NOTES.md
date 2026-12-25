@@ -46,3 +46,12 @@ game's block is at 0x0603E000: +0x194 its state, +0x260 its pictures, +0x470 who
   +0x470 in every picture. A watcher keeps the robot it showed last.
 - The message after NO said that the network menu comes next: its call (0x06016444) is taken out.
 - hook_boot clears the drive's "disc changed" flag, still up after our loader.
+
+## Runs (emulator, 2026-12-25)
+
+- Two consoles, every step's game state compared: five matches with CONTINUE, 13,251 steps, no difference; also with one
+  console's drive 300 ms slower, with the view traded during a fight, and with NO at CONTINUE.
+- A room of three with the helper, 6,501 steps: the third console took seat 2 from the watcher's place at step 1007, gave
+  it back at 1304, took seat 1 at 1608, gave it back at 1904. No difference on any console, each showed the robot of the
+  seat it held, NO led back to the machine select, and all three came back to the room by A+B+C+Start.
+- Not tried: a real Saturn.
