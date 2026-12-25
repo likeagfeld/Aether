@@ -1,0 +1,58 @@
+# Daytona USA C.C.E.: two players online, each with a full screen
+
+Disc: Daytona USA C.C.E. NetLink Edition (USA) MK-81218 V1.000, Track 01 md5 ea3f30ab46d65ec95d7932370675a93d, 26 CD-DA
+tracks. The online disc is SBDAY, match id 5DFE721E; it replaces the one made from Daytona USA Circuit Edition (Japan),
+which played over that disc's own online mode. None of Sega's network code runs: the disc's network library, browser and
+front end are in no directory of the online disc, and every call the game would make to the library answers "none".
+
+## Build
+
+```sh
+./build.sh                                                            # build/hook.bin
+HARNESS=1 ./build.sh                                                  # the rig's (rig/twocon.py day)
+/usr/bin/python3 -I mkday.py "SRC.cue" OUT                            # tools/mkonline.py SBDAY SRC.cue OUT does it all
+/usr/bin/python3 -m unittest test_pads
+```
+
+## The disc
+
+The retail root is the browser's; the game is a folder of it, DAYTONA/, started through DAYT_IP.BIN. The online root names
+DAYTONA/ and our own entries alone. DAYTONA/0, the main program (0x06006100), goes to new sectors with the hook's .text2
+before it, so it loads at 0x06005800. BKUP.BIN, NAME.BIN and SLCT.BIN, the programs with a backup RAM library of their
+own, get its two pointers changed. DAYT_IP.BIN grows from 0xF00 to 0x2000 bytes, the hook in its tail; its last jump (a
+literal at 0xE28) goes to hook_boot.
+
+## Memory
+
+Nothing but the library's table of pointers (0x06002F1C-0x06002F78) is used below the main program and above the stack
+(0x06002000 down). Hook 0x06003000-0x06003FF7 and 0x06005800-0x060060FF, bss 0x06004000, the shared save
+0x06004800-0x060057EF, mailbox 0x06003FF8/0x06003FFC. 0x06002800-0x06002D47 is Aether's stub.
+
+## The game
+
+One main loop (0x06006144) in the main program: the scene (0x0601AABC, 0x0601A20A picks the next: 3 SLCT, 4 RACE,
+6 RESULT2P, 5 NAME, 1 BKUP, 7 ENDING), then the scene's program at 0x06028000, then the frame wait (0x06006658; fields a
+frame 0x06012F52). The pads are read at every vblank-out (0x060072F4) into two records of 12 bytes at 0x060081BC, types at
+0x06014170, repeat counts at 0x060142B8.
+
+## The hook
+
+- The step is the main loop's call of the network task (literal of 0x0601A55C), once a pass before the scene's program.
+  In a session the vblank's pad read is kept for the step alone; the step fills both players' records and lets the game
+  make their edges (0x06007542).
+- 4 bytes a pad: the button word, then for a wheel or a 3D pad two type bits, 7 bits of wheel and 5 of each trigger.
+- The race: the race program (RACE.BIN) has a mode for two consoles on a link cable (0x002FC233 = 3), each drawing its
+  own car over the whole screen (0x002FC21C). A split screen race (2) is switched to it at the step that loads it
+  (0x0605496D == 2) and back when the scene ends, so the menus, the result and the next race are the normal game's. The
+  cable's exchange never runs (0x060143A3 stays 0): its records (0x06014440, 20 bytes a player) are filled from the step,
+  its state (0x060143B0) says only which end of the cable we are.
+- Whose car: the helper says which seat the console plays (lsnet LS_PLACE), also after a live swap; the race program
+  reads 0x002FC21C at every step. A watcher keeps the car it showed last.
+- The kind of pad is the car's from its set-up (0x060540FE + 6 a player, car +0x16A). When it changes in a race (another
+  player in the seat) new_pad() sets the car up again with the game's own 0x06034DD8, at the same step everywhere.
+- Pause, restart and exit are the cable race's own, as in the split screen; either player opens them.
+- Save: DAYTONA97ON (0xFC1 bytes, the retail one is DAYTONA97_0), through patches/common/lssave.h; the built-in device
+  alone, so no ghost car on a cartridge.
+- hook_boot clears the drive's "disc changed" flag, still up after our loader: the vblank-in leaves for the BIOS on it.
+- The check: the frame count, the pads, and in a race the first 0x80 bytes of both cars (0x06052290, 0x1D8 bytes a car)
+  but the word at +0x30, whose last byte is marked now and then for the car shown.

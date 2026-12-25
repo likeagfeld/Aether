@@ -172,7 +172,7 @@ void hook_step(void)
    and the game's BUP calls reach ls_bup through bup_fake. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06004800
-#define LS_SAVE_MAX  0xC00
+#define LS_SAVE_MAX  0xFC4
 #define LS_SAVE_ATTR T2
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"

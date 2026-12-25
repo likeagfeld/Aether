@@ -33,6 +33,7 @@ HOOKS = {
     "cotton-boomerang": (["cb_logic.h"], "struct cb_per { cb_u8 id, ext; cb_u16 data; };\nstatic struct cb_per tab[30], *tabp = tab;\n"
                          "#define SGL_PER (&tabp)\n", ["local_pad"],
                          "tab[0].id = 2; tab[0].data = (cb_u16)~w; tab[15].id = 0xFF; S.local = local_pad();"),
+    "daytona": (["pads.h"], "static struct { struct rec own; unsigned char type; } G;\n", [], "G.type = 2; G.own.held = (unsigned short)w;"),
     "death-tank": ([], REC + "static unsigned char stat_[2] = {0, 1};\nstatic struct { unsigned short vbo_held; } G;\n", ["digital"],
                    PUT % "0" + " G.vbo_held = digital(stat_, rec);"),
     "die-hard": ([], REC + "static unsigned char stat_[2] = {0, 1};\nstatic struct { unsigned short vbo_pad; } G;\n", ["digital"],
@@ -112,7 +113,7 @@ class LeaveButtons(unittest.TestCase):
         src = source(hook)
         tests = watched(src)
         self.assertTrue(tests, hook)
-        width = {"bomberman": 1, "burning-rangers": 4, "sega-rally": 4}.get(hook, 2)
+        width = {"bomberman": 1, "burning-rangers": 4, "sega-rally": 4, "daytona": 4}.get(hook, 2)
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
                       re.findall(r"^#define LS_(?:LEAVE|ABCS|XYZ)\w*\b.*$", src, re.M) +
                       ["static unsigned long ls_hash(void) { return 0; }", "static void ls_sysres(void) {}",

@@ -22,18 +22,18 @@
     },
     {
       "disc": "SBDAY",
-      "match_id": "3E91E365",
+      "match_id": "5DFE721E",
       "name": "Daytona USA Circuit Edition (Aether)",
       "disc_title": "DAYTONA USA CE",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Daytona USA Circuit Edition (Japan)",
-        "track01_md5": "e6809cf3f2feb49d7ca59a2a5ee651e4"
+        "image": "Daytona USA C.C.E. NetLink Edition (USA), Redump",
+        "track01_md5": "ea3f30ab46d65ec95d7932370675a93d"
       },
-      "track01_md5": "ae37979e4e6898591a8842ee2f87c9cf"
+      "track01_md5": "643c285f8e428a2adb5efe93287702e7"
     },
     {
       "disc": "SBPB3",
