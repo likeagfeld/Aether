@@ -7,7 +7,8 @@
  *   step ID DATA          a step's up packet for that record at the current run (the bytes sent), then the next run
  *   rx HEX                those bytes in the FIFO, then ls_rx()
  *   take                  every run whose bundle is in: "run" then both records as fill prints them
- *   check R F SUM         the desync check's word (ddp_check) */
+ *   check R F SUM         the desync check's word (ddp_check)
+ *   work HEX              ddp_work_sum over those 0x160 bytes */
 #include <stdio.h>
 #include <string.h>
 
@@ -62,7 +63,7 @@ static void fill(ddp_u16 a, ddp_u16 b)
 int main(void)
 {
     char line[20000], *h;
-    unsigned id, d, a, b, r, f, sum, w;
+    unsigned id, d, a, b, r, f, sum, w, work[DDP_WORK];
 
     while (fgets(line, sizeof line, stdin)) {
         if (!strncmp(line, "seats", 5)) {
@@ -97,6 +98,10 @@ int main(void)
                 S.run++;
             }
             printf("\n");
+        } else if (!strncmp(line, "work ", 5)) {
+            for (w = 0; w < DDP_WORK; w++)
+                sscanf(line + 5 + 8 * w, "%8x", &work[w]);
+            printf("%08lx\n", ddp_work_sum(work) & 0xFFFFFFFFUL);
         } else if (sscanf(line, "check %x %x %x", &r, &f, &sum) == 3) {
             printf("%08lx\n", ddp_check((unsigned char)r, (ddp_u16)f, sum));
         } else {

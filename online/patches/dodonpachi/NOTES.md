@@ -64,17 +64,20 @@ and the save name at 0x06022DB0, DODONPACHIS -> DODONPAC_ON. 01ABCDEF.BIN (the v
   interrupt-time refresh of its own records never reaches it.
 - hook_poll: the frame's poll of the background read runs until 0x060BB400 clears, so a read ends in the frame it is
   first polled on every console (the FIFO is read meanwhile).
-- Check: the RNG index, the main loop's count 0x06015272 and a sum over both players' work 0x060C0040-0x060C01BF.
+- Check: the RNG index, the main loop's count 0x06015272 and a sum over both players' work, 0x060C0040-0x060C019F, but
+  0x060C005D and 0x060C010D: +0x1D holds the sound channel 0x06023CA4 gave a held shot's voice, read only by the voice's
+  stop 0x06023D08, and each console's sound driver gives its own.
 - Saves: lssave.h behind the BIOS table (Stat, Write, Read, Dir, Verify, SetDate), as Batsugun's, Verify with its own
   entry.
-- Sizes: code 3092 of 3320 bytes (HARNESS 3152), bss 260 of 512.
+- Sizes: code 3148 of 3320 bytes (HARNESS 3196), bss 264 of 512.
 
 ### Tests (run here, host only)
 
 - test_ddp.py Logic: padmap (3,005 records over 8 ids: no record goes up as FFFF/FFFE or with bits 0-2, each as the
   buttons the game reads; DDP_ALL=1 all 65,536), edges (400 steps: both records are what SGL's update 0x060084BA would
   hold), wire (each step's packet decodes in the helper's LsUpParser to its run and pad), bundle (200 runs of the
-  helper's encoder, pads with bits 0-2 among them, give both records), check.
+  helper's encoder, pads with bits 0-2 among them, give both records), check, work (each of the 352 bytes but the two
+  sound channels changes the check's sum).
 - test_ddp.py Source: the step's order, a lost call disarms, hook_per is the session's records only in a session, P2's
   index at arming, the session patches agree with mkddp.py, hook_poll repeats the poll, hook_main zeroes only in a
   session, mkddp.py's stock targets are hook.c's, Verify's entry, the save layout across hook.c, hook.ld, mkddp.py and
@@ -85,7 +88,7 @@ and the save name at 0x06022DB0, DODONPACHIS -> DODONPAC_ON. 01ABCDEF.BIN (the v
   records keep their offset into their tracks; DD/ is the stock tree and the path table lists it; 01AAAAAA.BIN differs
   only at the literals and the save name, 00AAAAAA.BIN only at the save name; 01ABCDEF.BIN and 01ATLUS.CPK are stock;
   the IP carries the hook and the jsr, the rest stock.
-- prove_fail.py: 34 mutations, 0 survived.
+- prove_fail.py: 43 mutations, 0 survived.
 - A release-style disc (mkonline.py SBDDP with saturn/reference's boot files, Track 01 6448cc4dd63bacac5a451878f35337cd)
   carries match id A278D664 and title DODONPACHI 2P (test_manifest.Built OK).
 - test_hook.py (Beetle, rig/lsharness.py game `ddp`) and rig/lsroom.py `--game ddp`: written, not run.

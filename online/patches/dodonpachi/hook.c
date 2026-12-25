@@ -52,13 +52,7 @@ unsigned long hook_per;
 
 static unsigned long ls_hash(void)
 {
-    const volatile unsigned long *p = (const volatile unsigned long *)WORK;
-    unsigned long sum = 0;
-    int i;
-
-    for (i = 0; i < 0x2C * PLAYERS; i++)
-        sum += p[i];
-    return ls_fold(ddp_check(B(RNG), W(FRAMES), sum));
+    return ls_fold(ddp_check(B(RNG), W(FRAMES), ddp_work_sum((const volatile unsigned int *)WORK)));
 }
 
 /* This console's pad: port 1's first record, else port 2's. */

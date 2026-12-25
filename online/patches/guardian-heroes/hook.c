@@ -319,7 +319,7 @@ T2 int hook_nwfread(void *h, int sectors, void *buf, int bytes)
         do {
             NW_EXEC(h);
             NW_STAT(h, &mode, &got);
-        } while (mode != 0 && !(mode == 1 && got >= bytes));      /* LOAD_FILE's own test */
+        } while (mode);     /* not at the last byte: the stage's poll wants mode 0, and the drive gives that later */
     }
     return ret;
 }

@@ -46,4 +46,17 @@ static inline unsigned long ddp_check(unsigned char rng, ddp_u16 frame, unsigned
     return (unsigned long)rng ^ (unsigned long)frame << 8 ^ sum;
 }
 
+/* A sum over both players' work, 0x060C0040 on, 0x2C longs each, without byte +0x1D of each: the sound channel a held
+   shot's voice got, each console's own. */
+#define DDP_WORK 0x58
+static inline unsigned long ddp_work_sum(const volatile unsigned int *p)
+{
+    unsigned long sum = 0;
+    int i;
+
+    for (i = 0; i < DDP_WORK; i++)
+        sum += p[i];
+    return sum - (p[7] & 0x00FF0000) - (p[0x2C + 7] & 0x00FF0000);
+}
+
 #endif
