@@ -104,7 +104,8 @@ once.
 A+B+C+Start leaves (lsnet's); the game never sees all four, as its own reset (0x060B0A04, 0x060DBBA8) would go off on one
 console. The stage programs load over Aether's return code at 0x06002800, so hook_boot keeps a copy and ls_sysres puts it
 back right before the guard, if the copy still sums to its seal. While steps run they watch the pad; a load or a wait takes
-none, and after 20 such fields hook_vbl does, in place of the game's vblank-out handler (0x060B6C5C, a jump).
+none, and after 20 such fields hook_vbl does, in place of the game's vblank-out handler (0x060B6C5C, a jump). **A stage's start masks interrupts
+(some 80 fields in 1-1)**: a hold shorter than the rest of that is not seen, a longer one leaves when it is over.
 
 ## What the comparison leaves out (rig/lsharness.py AST_NOISE)
 
@@ -112,10 +113,11 @@ By reading who uses it: field and timer counts (0x060CF578, 0x060CF5E4), the col
 (0x060CFC32-0x060D0C31: the program and the fade write there side by side), the peripheral library, GFS and stream work
 and the sound queue (0x060D7A00-0x060DBB60), the scenery loader's own state and buffer (0x060D26A8, 0x060D2E28,
 0x060DBD70-0x060DC6B8, a ring of 320 sectors from 0x00240000), the transfer queue (0x060DE9DC), the CD library's copies
-of the drive's flags and last status (0x060DFB50-0x060DFB5F, read by 0x060BF570-0x060C0764 only), the frame wait
+of the drive's flags and last status (0x060DFB50-0x060DFB5F, read by 0x060BF570-0x060C0764 only), the tables of a tilted floor (0x060F45F8-0x060F52C7: made by the second
+processor, whose division another job can interrupt; they only go to the picture), the frame wait
 (0x060F59AC, 0x060F5AEC), the records of the four tasks that follow the drive, ended tasks' records (a new task clears
 its own), the sound slot some tasks keep to stop their sound (AST_SLOTS, 1-1 and 1-2 only), and each program's own count
-of the bird's time (0x060530BC in 1-1, a debug picture's). While a load waits for its question, also the RAM it goes to;
+of the bird's time (0x060530BC in 1-1, a debug picture's; the title's, 0x060406BC, stays behind shorter programs). While a load waits for its question, also the RAM it goes to;
 all of that is compared once the stage runs.
 
 ## Open

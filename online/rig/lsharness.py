@@ -819,10 +819,10 @@ CB_NOISE = ((0x06043534, 0x06043536), (0x06044790, 0x06044C00), (0x06046E68, 0x0
 # Astal: the stage's program, the resident one with its data, low RAM. AST_NOISE is each console's own timing: see its
 # NOTES.md, What the comparison leaves out.
 AST_LOGIC = ((0x06002000, 0x060F5BB0), (0x00200000, 0x00300000))
-AST_NOISE = ((0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060CFC32, 0x060D0C32),
+AST_NOISE = ((0x060406BC, 0x060406C0), (0x060CF578, 0x060CF584), (0x060CF5E4, 0x060CF5F8), (0x060CFC32, 0x060D0C32),
              (0x060D26A8, 0x060D28C8), (0x060D2E28, 0x060D2EDC),
              (0x060D7A00, 0x060DBB60), (0x060DBBD4, 0x060DBBD8), (0x060DBC80, 0x060DBC88), (0x060DBD70, 0x060DC6B8),
-             (0x060DE9DC, 0x060DFB60), (0x060F29D0, 0x060F2A78), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
+             (0x060DE9DC, 0x060DFB60), (0x060F29D0, 0x060F2A78), (0x060F45F8, 0x060F52C8), (0x060F59AC, 0x060F5B08), (0x060F5B0C, 0x060F5BB0),
              (0x00240000, 0x002E0000))
 AST_TASKS = (0x060B8BE8, 0x060B8EA2, 0x060B2780, 0x060B3390)     # music, voice, scenery: tasks that follow the drive
 
@@ -832,7 +832,7 @@ AST_TASKS = (0x060B8BE8, 0x060B8EA2, 0x060B2780, 0x060B3390)     # music, voice,
 AST_SLOTS = {0x06025C78: 23, 0x060287D4: 104, 0x06027C92: 26, 0x06027FF6: 26, 0x0602AB5C: 104, 0x06023890: 15, 0x0601B7F8: 26,
              0x06027042: 104, 0x060284B4: 104, 0x060295B4: 104, 0x06029E96: 104, 0x060200CC: 104, 0x0601F620: 15,
              0x06029930: 104, 0x06026CF8: 15, 0x06026D1A: 104, 0x060281BC: 104, 0x060292F0: 104, 0x06029BF8: 104,
-             0x06025572: 104, 0x06026A14: 104, 0x06027B48: 104, 0x06028450: 104}
+             0x06025572: 104, 0x06026A14: 104, 0x06027B48: 104, 0x06028450: 104, 0x06022914: 110, 0x0602B6BC: 110}
 # The start of an ornament's task (0x0602DBD0 in 1-2, in all 25): with a kind it does not know its place comes from a stack
 # word nobody set, so from the last interrupt there. It has no box to be hit; only its own picture reads the place.
 AST_ORNAMENT = "2fe663432fd66e4373686d432fc67e142fb6ec002fa62f962f864f224f127fe45ad26230"
@@ -841,12 +841,11 @@ AST_SLOT_AT = {0x00010004: (0x060557D8, 0x060557D9, 0x060557DA), 0x00020001: (0x
 
 
 def ast_dyn_noise(rd):
-    """The records (0x80 bytes) of the tasks that follow this console's own drive, but their links; and until a load's
-    question opens (the title's, state 8 step 0; a stage's, state 5 steps 0 and 1) the RAM it goes to, which a movie (state 2) left
-    where each console's own had come to."""
+    """The records (0x80 bytes) of the tasks that follow this console's own drive, but their links. Where no stage, title,
+    story or demo runs (a movie, a load before its question opens): the RAM it goes to and the tasks."""
     out = []
-    if rd(0x060DBB82, 4).hex() in ("00020000", "00020001", "00020002", "00080000", "00050000", "00050001"):
-        out = [(0x06002000, 0x060B0000), (0x00200000, 0x00300000)]
+    if rd(0x060DBB82, 4).hex() not in ("00050002", "00070001", "00080001", "00090001"):
+        return [(0x06002000, 0x060B0000), (0x00200000, 0x00300000), (0x060C74F4, 0x060CF4F4)]
     out += [(x, x + 1) for x in AST_SLOT_AT.get(int.from_bytes(rd(0x060DBB8A, 4), "big"), ())]
     prog = rd(0x06002000, 0x5C000)      # the program's own count of the bird's time, a debug picture's (NOTES.md)
     k = prog.find(bytes.fromhex("63306220633C622C4318232BD2"))
