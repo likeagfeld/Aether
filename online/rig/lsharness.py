@@ -680,7 +680,8 @@ def ast_bird(t):
 
 
 def ast_play(t, b, seat):
-    """A stage by its run (t) and the runs with the bird (b, None in 1-1, whose end frees it). 300 runs still, then Astal walks right, jumps (C), hits (B) and sends the computer's bird. AST["play"]: "stand", "walk" (nobody takes the bird),
+    """A stage by its run (t) and the runs with the bird (b, None in 1-1, whose end frees it). 300 runs still, then Astal
+    walks right, jumps (C), hits (B) and sends the computer's bird. AST["play"]: "stand", "walk" (nobody takes the bird),
     "all" (seat 2 takes it at 300) or "bird" (so too, and Astal only steps to and fro from then on)."""
     mode = AST["play"]
     if mode == "stand" or t < 300:
