@@ -30,6 +30,7 @@
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 #define SB_CAP_ROOM_SEATS 0x00800000u /* ROOMS: the game's own seats (0: no number); client: it asks, never in SB_CAPS */
+#define SB_CAP_SAVE_PACKED 0x01000000u /* SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ beside CAP_SAVE's; WELCOME: only when HELLO said it */
 #define SB_BYE_KEEP    2              /* BYE reason: back to the menu, which re-attaches on this call */
 #define SB_PICK_LOBBY  0xFFFFFFFFu
 #define SB_CAPS (0x00000003u | SB_CAP_PEERS | SB_CAP_PLAY | SB_CAP_GAMES | SB_CAP_LOBBY | SB_CAP_ROSTER | SB_CAP_DEBUG)
@@ -40,7 +41,8 @@ enum { SB_T_HELLO = 0x01, SB_T_WELCOME = 0x02, SB_T_BYE = 0x03, SB_T_SET_NAME = 
        SB_T_CANCEL_FIND = 0x21, SB_T_DROP = 0x22, SB_T_READY = 0x30, SB_T_UNREADY = 0x31, SB_T_START = 0x32,
        SB_T_GO = 0x33, SB_T_GO_ACK = 0x34, SB_T_ASK = 0x35, SB_T_ANSWER = 0x36, SB_T_ONLINE = 0x37,
        SB_T_LOAD = 0x38, SB_T_ROOMS_Q = 0x40, SB_T_ROOMS = 0x41, SB_T_ROOM_Q = 0x42, SB_T_ROOM = 0x43,
-       SB_T_ROOM_DO = 0x44, SB_T_SAVE_PUT = 0x45, SB_T_SAVE_Q = 0x46, SB_T_SAVE = 0x47, SB_T_PAD = 0x60,
+       SB_T_ROOM_DO = 0x44, SB_T_SAVE_PUT = 0x45, SB_T_SAVE_Q = 0x46, SB_T_SAVE = 0x47, SB_T_SAVE_HAVE = 0x48,
+       SB_T_SAVE_ZPUT = 0x49, SB_T_SAVE_ZQ = 0x4A, SB_T_SAVE_Z = 0x4B, SB_T_PAD = 0x60,
        SB_T_OK = 0x7E, SB_T_ERROR = 0x7F };
 enum { SB_SAVE_OWN = 2 };   /* SAVE's has: the shared save is this console's (1: another's) */
 
@@ -259,9 +261,25 @@ int  sbc_room_do(uint8_t op, uint8_t a, uint32_t b);     /* -1: refused (sbc_err
 int  sbc_room_wait(bool yes);                  /* join (or leave) the wait line: SB_RO_WAIT / SB_RO_UNWAIT */
 /* Our save for this disc, in pieces (n 0: there is none). Helpers with SB_CAP_SAVE. */
 bool sbc_save_put(const uint8_t* save, int n);
-/* The session's shared save into out: its length, or -1 when the session has none (or no answer); *own: it is this
- * console's own (we are the lockstep host). */
+/* The session's shared save into out: its length, SB_SAVE_NONE only when the helper says the session has none, or
+ * SB_SAVE_FAILED (no answer, a refusal, pieces that do not fit): the others may have one. *own: it is this console's
+ * own (we are the lockstep host). */
+enum { SB_SAVE_NONE = -1, SB_SAVE_FAILED = -2 };
 int  sbc_save_get(uint8_t* out, int max, bool* own);
+
+/* The same with SB_CAP_SAVE_PACKED on both sides (saves.c). crc: sbc_disc_id of the save's BupDir and data. */
+/* 1: the helper has exactly this save (total 0: none, taken as said); 0: send it; -1: refused or no answer. */
+int  sbc_save_have(int total, uint32_t crc);
+/* The save as savepack.h packs it, or plain when packed == total. False: refused (it did not unpack to crc) or lost. */
+bool sbc_save_zput(const uint8_t* save, int packed, int total, uint32_t crc);
+typedef struct {
+    bool     own;
+    uint16_t total, packed;           /* packed == total: it is sent plain */
+    uint32_t crc;
+} sb_save_head_t;
+/* The session's save, still packed, into out: its packed length, or SB_SAVE_NONE / SB_SAVE_FAILED as sbc_save_get. A
+ * total over max fails. out 0: only the head, 0 when there is a save. */
+int  sbc_save_zget(uint8_t* out, int max, sb_save_head_t* h);
 /* PAD's body (seq u8, pad u16 in smpcpad.h's bit order, fields u8), from a control frame or the link test's LT_CTRL:
  * held for that many fields, only while the helper's WELCOME said SB_CAP_DEBUG; a repeated seq is ignored. */
 void sbc_pad_in(const uint8_t* body, int n);

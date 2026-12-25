@@ -1,6 +1,6 @@
 /* Host build of bupraw.c for test_bupraw.py: reads a 32 KB logical image from stdin, prints the save as hex.
  * Args: NAME [MAX [DEFAULT_HEX]]: with DEFAULT_HEX, what bupraw_share offers a session instead.
- * Args: --own MINE GOT OWN: bupraw_own's answer.
+ * Args: --own MINE GOT OWN [MINE_CRC GOT_CRC]: bupraw_own's answer.
  * Args: --session NAME MAX GOT OWN [SAVE_HEX]: bupraw_session's answer, then bupraw_block's block written over an
  * earlier session's (a 16-byte save, own). */
 #include <stdio.h>
@@ -35,7 +35,9 @@ int main(int argc, char** argv)
 {
     static uint8_t out[8192];
     if (argc > 5 && !strcmp(argv[1], "--session")) return session(argv + 2, argc - 2);
-    if (argc > 4 && !strcmp(argv[1], "--own")) return !printf("%d\n", bupraw_own(atoi(argv[2]), atoi(argv[3]), atoi(argv[4])));
+    if (argc > 4 && !strcmp(argv[1], "--own"))
+        return !printf("%d\n", bupraw_own(atoi(argv[2]), argc > 6 ? (uint32_t)strtoul(argv[5], 0, 16) : 7u,
+                                          atoi(argv[3]), argc > 6 ? (uint32_t)strtoul(argv[6], 0, 16) : 7u, atoi(argv[4])));
     if (fread(img, 1, sizeof(img), stdin) != sizeof(img)) return 2;
     static uint8_t def[8192];
     int max = argc > 2 ? atoi(argv[2]) : (int)sizeof(out), deflen = 0;

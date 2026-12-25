@@ -362,18 +362,76 @@ int sbc_save_get(uint8_t* out, int max, bool* own)
 {
     uint8_t q[3], r[SB_MAX_BODY];
     int off = 0, total = 0;
+    *own = false;
     do {
         q[0] = (uint8_t)(off >> 8); q[1] = (uint8_t)off; q[2] = SAVE_GET_PIECE;
         int n = request(SB_T_SAVE_Q, q, 3, SB_T_SAVE, r, sizeof(r), 3);
-        if (n < 5 || !r[0]) return -1;
-        *own = r[0] == SB_SAVE_OWN;
-        if (off && (r[1] << 8 | r[2]) != total) return -1;
+        if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;
+        if (n < 5 || !r[0]) return SB_SAVE_FAILED;
+        if (off && (r[1] << 8 | r[2]) != total) return SB_SAVE_FAILED;
         total = r[1] << 8 | r[2];
-        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5) || n - 5 > total - off) return -1;
+        if (total > max || (r[3] << 8 | r[4]) != off || (total && n == 5) || n - 5 > total - off) return SB_SAVE_FAILED;
         memcpy(out + off, r + 5, (size_t)(n - 5));
         off += n - 5;
     } while (off < total);
+    *own = r[0] == SB_SAVE_OWN;
     return total;
+}
+
+static void put_crc(uint8_t* b, int total, uint32_t crc)
+{
+    b[0] = (uint8_t)(total >> 8); b[1] = (uint8_t)total;
+    b[2] = (uint8_t)(crc >> 24); b[3] = (uint8_t)(crc >> 16); b[4] = (uint8_t)(crc >> 8); b[5] = (uint8_t)crc;
+}
+
+int sbc_save_have(int total, uint32_t crc)
+{
+    uint8_t b[6], r[4];
+    put_crc(b, total, crc);
+    int got = request(SB_T_SAVE_HAVE, b, 6, SB_T_OK, r, sizeof(r), 3);
+    return got < 2 ? -1 : r[1] == 1;
+}
+
+#define ZPUT_HEAD 10                        /* total u16, crc u32, packed u16, off u16 */
+
+bool sbc_save_zput(const uint8_t* save, int packed, int total, uint32_t crc)
+{
+    uint8_t b[SB_MAX_BODY];
+    put_crc(b, total, crc);
+    b[6] = (uint8_t)(packed >> 8); b[7] = (uint8_t)packed;
+    for (int off = 0, k; off < packed; off += k) {
+        k = packed - off < SB_MAX_BODY - ZPUT_HEAD ? packed - off : SB_MAX_BODY - ZPUT_HEAD;
+        b[8] = (uint8_t)(off >> 8); b[9] = (uint8_t)off;
+        memcpy(b + ZPUT_HEAD, save + off, (size_t)k);
+        if (!ok_request(SB_T_SAVE_ZPUT, b, ZPUT_HEAD + k)) return false;
+    }
+    return true;
+}
+
+#define SAVEZ_HEAD 11                       /* has u8, total u16, crc u32, packed u16, off u16 */
+
+int sbc_save_zget(uint8_t* out, int max, sb_save_head_t* h)
+{
+    uint8_t q[3], r[SB_MAX_BODY], head[SAVEZ_HEAD - 2];
+    int off = 0;
+    do {
+        q[0] = (uint8_t)(off >> 8); q[1] = (uint8_t)off; q[2] = out ? SB_MAX_BODY - SAVEZ_HEAD : 0;
+        int n = request(SB_T_SAVE_ZQ, q, 3, SB_T_SAVE_Z, r, sizeof(r), 3) - SAVEZ_HEAD;
+        if (n >= 0 && !r[0] && !off) return SB_SAVE_NONE;
+        if (n < 0 || !r[0] || (r[9] << 8 | r[10]) != off) return SB_SAVE_FAILED;
+        if (off && memcmp(head, r, sizeof(head))) return SB_SAVE_FAILED;    /* another save than the last piece's */
+        memcpy(head, r, sizeof(head));
+        h->own = r[0] == SB_SAVE_OWN;
+        h->total = (uint16_t)(r[1] << 8 | r[2]);
+        h->crc = get32(r + 3);
+        h->packed = (uint16_t)(r[7] << 8 | r[8]);
+        if (h->total > max || h->packed > h->total || (h->total && !h->packed)) return SB_SAVE_FAILED;
+        if (!out) return 0;
+        if (n > h->packed - off || (h->packed && !n)) return SB_SAVE_FAILED;
+        memcpy(out + off, r + SAVEZ_HEAD, (size_t)n);
+        off += n;
+    } while (off < h->packed);
+    return off;
 }
 
 void sbc_pad_in(const uint8_t* body, int n)

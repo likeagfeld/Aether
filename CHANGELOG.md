@@ -6,6 +6,8 @@
 - Lobby and rooms over a NetLink modem and a DreamPi or PC (14,400 bps): everyone starts together and returns to the room afterwards.
 - Games: Blast Chamber, Burning Rangers, Death Tank Zwei, Die Hard Arcade, Fighters Megamix, Fire Pro Wrestling S, Guardian Heroes, Keriotosse, Radiant Silvergun, Saturn Bomberman, Three Dirty Dwarves, WarCraft II and Winter Heat. The README's table says which have been played on real Saturns.
 - Aether Online Lite: the online discs also play from a burned CD-R or another drive, in the same rooms.
+- Everyone plays with the host's save: a console the save did not reach no longer starts without it. It tries three times, then says so.
+- The host's save travels packed, and is sent up again only when it has changed, so games that share one start sooner.
 - Delay: a new room starts on Adaptive. The host can pick Fixed, At breaks or Per player, where each player's delay follows their own link, not the slowest one.
 - A+B+C+Start leaves a game, in every game; the host's ends it for everyone. A player who left a room is no longer shown in it.
 - Everyone in a room needs the same version of the game's online disc.
