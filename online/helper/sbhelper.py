@@ -497,6 +497,8 @@ EDGE_PORT = 0x80            # ... a schedule entry's seat byte with this bit: it
 EDGE_NO_SRC = 0xFF          # ... such an entry's source: the port plays an idle pad
 EDGE_NO_BUDGET = 0xFFFF     # ... D_LS_EDGE's budget: not known
 EDGE_BODY = 1100            # ... D_LS_EDGE's body, bytes: with its tail (at most 261) it goes unsplit, and fits recvfrom's 2048
+EDGE_NEAR = 30              # ... a watcher that lacks this many pads more than every player gets a datagram of its own
+EDGE_WATCH_FAR = 1200       # ... and one this many frames behind the game goes back to the room
 EDGE_FAR = 600              # ... a pad this many frames past our horizon is not kept (its sender repeats what we lack)
 EDGE_SCHED_MAX = 0xFFFF     # ... schedule entries a helper holds: as many as D_LS_EDGE's 16-bit count can name
 EDGE_FIRST_S = 0.5          # Per player (edge v2): the first evaluation this soon, then every EDGE_V2_STEP_S
@@ -5665,6 +5667,7 @@ class EdgeSession:
         self.sent_upto, self.sent_t, self.sent_sched = -1, -1e9, 0
         self.sent_new = 0                           # our pads in the last send that no send before it held
         self.rx_size = {}                           # helper seat -> its last D_LS_EDGE's size (diagnostics)
+        self.apart = {}                             # a watcher's helper that lags -> when its own datagram last went
         self.words = set()                          # helper seats heard since the lockstep host last looked (EdgeVia)
         self.cut_t = None                           # since when the host no longer resends entries we lack: it dropped us
 
@@ -5900,10 +5903,42 @@ class EdgeSession:
         return [s for s in self.peer_have if s != self.seat and not self.gone(s) and
                 now - self.heard.get(s, -1e9) < LS_LOST_S]
 
+    def _waits_for_none(self, s):
+        """Helper s decides no pad: nobody waits for it, and what it lacks must not hold up those who do."""
+        return s >= self.nsrc or self.watching(s)
+
+    def too_far(self, s):
+        """A watcher's helper that has not kept up with the game, though it is heard."""
+        return s in self.peer_have and self._waits_for_none(s) and \
+            self.next_rel - min(self.peer_have[s]) > EDGE_WATCH_FAR
+
+    def _together(self, live):
+        """Those one datagram is for: who decides pads, and the watchers that lack little more than they do."""
+        if self.seat >= self.nsrc or len(live) < 2:
+            return live
+        of = [s for s in live if not self._waits_for_none(s)]
+        has = [self.peer_have[s][self.seat] for s in of or live]
+        low = min(has) if of else max(has)
+        sched = min([self.peer_nsched.get(s, 0) for s in of] or [0])
+        return [s for s in live if s in of or self.peer_have[s][self.seat] >= low - EDGE_NEAR and
+                (not self.is_host or self.peer_nsched.get(s, 0) >= sched - EDGE_NEAR)]
+
+    def laggards(self, now):
+        """[(helper seat, body)]: what each watcher that is not in the common datagram lacks, every LS_RESEND_S."""
+        out, live = [], self._live(now)
+        near = self._together(live)
+        for s in live if len(near) < len(live) else ():
+            if s not in near and not self.too_far(s) and now - self.apart.get(s, -1e9) >= LS_RESEND_S:
+                self.apart[s], new = now, self.sent_new
+                out.append((s, edge_pack(self._message([s]), self.width)))
+                self.sent_new = new
+        return out
+
     # -- the internet leg
     def send(self, now):
-        """D_LS_EDGE's body for every other helper, or None: our pads from the lowest frame one of them lacks."""
-        live = self._live(now)
+        """D_LS_EDGE's body for every other helper but those laggards() serves, or None: our pads from the lowest frame
+        one of them lacks."""
+        live = self._together(self._live(now))
         fresh = self.decided > self.sent_upto or len(self.sched) != self.sent_sched
         if not fresh and now - self.sent_t < LS_RESEND_S:
             return None
@@ -5913,7 +5948,7 @@ class EdgeSession:
 
     def send_via(self, now, passed):
         """The lockstep host: a body for one helper alone, with the pads of living seats that it does not get itself."""
-        return edge_pack(self._message(self._live(now), passed), self.width)
+        return edge_pack(self._message(self._together(self._live(now)), passed), self.width)
 
     def _message(self, live, passed=()):
         """What goes to them: as much as EDGE_BODY holds, the oldest pads first; the rest once those have come."""
@@ -6034,7 +6069,7 @@ class EdgeSession:
             out.append((f, tuple(row)))
             self.next_rel += 1
         # keep what a live peer may still ask for (it says what it holds) and LS_KEEP frames for the rest
-        live = self._live(self.sent_t)
+        live = [s for s in self._live(self.sent_t) if not self.too_far(s)]
         low = min([self.next_rel] + [min(self.peer_have[p]) + 1 for p in live]) - LS_KEEP
         while self.low < low:
             for p in self.pads:
@@ -6369,6 +6404,7 @@ class Lockstep:
         self.next_edge_report = 0.0     # ... the next edge state line
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
+        self.far_t = {}                 # ... a watcher too far behind -> when it was last sent back to the room
         self.edge_own = None            # ... Per player: our seat's own word on its delay (EdgeOwn), and when last asked
         self.edge_own_t = 0.0
         self.edge_via = None            # ... the host's pads for helpers with no link to each other (EdgeVia)
@@ -7636,6 +7672,22 @@ class Lockstep:
         for p, s in self.edge_via.stuck:
             self._edge_no_link(p, s)
 
+    def _edge_watch_far(self, s, now):
+        """Host: a watcher's helper that cannot keep up with the game (its link works in one direction only, or loses too
+        much) is told to go back to the room; again each second it is still heard."""
+        self.edge.words.discard(s)
+        q = self._peer_of(s)
+        if s not in self.relay.dead:
+            self.relay.dead.add(s)
+            log.info("lockstep %08X: Per player: %s is more than %d frames behind the game: it goes back to the room",
+                     self.sid, self._edge_name(s), EDGE_WATCH_FAR)
+            name = self._src_name(s)
+            self.L.rooms.game_news("%s stopped watching: its link does not keep up with the game" % name,
+                                   "%s stopped watching: bad link" % name)
+        if q is not None and q.sess and now - self.far_t.get(s, -1e9) >= 1.0:
+            self.far_t[s] = now
+            self.L._send(D_LS_END, struct.pack(">IB", self.sid, 0), q)
+
     def _edge_no_link(self, p, s):
         """Host: helper p is too old to take seat s's pads from us, and everyone waits for it. The later seat of the two
         goes back to the room; the others play on with an idle pad there."""
@@ -7751,9 +7803,15 @@ class Lockstep:
             self._edge_measure(now)
         v = self.edge_via
         if v is not None:
+            for s in [s for s in e.words if e.too_far(s)]:
+                self._edge_watch_far(s, now)
             if e.words and now >= v.next_t:
                 self._edge_look(now)
             v = v if v.via else None
+        for s, own in e.laggards(now):
+            p = self._peer_of(s)
+            if p is not None and p.sess:
+                self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + own + self._checks_tail(p, now), p)
         body = e.send(now)
         if body is not None or v is not None:
             new = e.sent_new
