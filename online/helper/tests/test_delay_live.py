@@ -110,7 +110,8 @@ class EdgeRate(unittest.TestCase):
         e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False,
                                   watching=lambda s: False)
         ed = sb.EdgeDelay()
-        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False, edge_via=None, edge_own=None,
+        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False, edge_via=None,
+                                   edge_own=None, edge_v2=False,
                                    _edge_peers=lambda: [p])
         sb.Lockstep._edge_measure(me, 10.0)
         return ed, f
