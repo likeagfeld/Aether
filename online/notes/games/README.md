@@ -53,6 +53,7 @@ New game? Go through [the checklist](new-game.md). Problems and their fixes, one
 | Puzzle Bobble 3 (branch `claude/puzzle-bobble-3`) | 2. No tap | SGL 3 | CD tracks | Fixed: loading screens take no steps | None read in a session | slRandom, from the session; tied to the step | 60 (emulator) | SGL's own drawing | Not checked | None | 1,132 B |
 | Virtua Fighter Remix (branch `claude/virtua-fighter-remix`) | 2. No tap | Its own (assembler), SBL files and saves | CD tracks | None found; equal with a slower drive (emulator) | None read in a session | None found that differs | 30 (emulator) | Not checked | Not checked | None | 792 B |
 | Puyo Puyo Sun (branch `claude/puyo-puyo-sun`) | 2. No tap | SGL 2.1 | Streamed from data | Fixed: the loader takes no steps | None read in a session | Its own fixed value, and slRandom from the session | 60 (emulator) | SGL's own drawing | Not checked | Openings; left out in a session | 596 B |
+| Sega Worldwide Soccer 98 (branch `claude/worldwide-soccer-98`) | 2 here (the game takes more). No tap | SBL and its own (C) | CD tracks | Fixed: the loader waits for the file | None read in a session | A fixed value, drawn every step; the rain's splashes apart | 60 in menus, 30 in a match (emulator) | Nine jobs a picture; waited for before the next | Not checked | Films in events; not checked | 540 B |
 | NBA Jam TE (planned) | 4. One tap, made up online | Its own, with SBL file code | CD tracks | None found by reading | 1,490 B; question at start not checked | Never seeded; seeded in the old patch | 60 in menus, 30 in play | Unpacks pictures; waited for | Not masked in the old patch | Not checked | 52 KB |
 | Astal (planned) | 2. Second pad takes over the bird | SBL | Streamed from data | **Yes:** voices, scenery and pause | None found | Fixed value, again at every stage | Not checked | Yes, works out what is near the screen; may race | Not checked | In four places, to be done | 42 KB, not proven free |
 
@@ -62,4 +63,4 @@ NBA Jam TE has an old patch that was never merged (switchboard `c6b2ee0`); Astal
 
 These pass the disc's own network messages through the helper. They have no hook and no notes here, so nothing in the table above has been checked for them: library, music, waits, save, random start, steps, second processor, late picture, movies and room are all **not checked**. All are for two players. They are to be replaced by versions with our own networking.
 
-Sega Worldwide Soccer 98, Shadows of the Tusk.
+Shadows of the Tusk.
