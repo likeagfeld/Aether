@@ -57,15 +57,14 @@ static int my_room(const panel_t* p) { return p->rooms_on && p->have_room && p->
 #ifndef SB_LOBBY_DISC
 static int lite(const panel_t* p) { return p->host->only_game != 0; }
 #define one_game lite
-#define leaving(p) 0
 #else                                       /* the lobby disc: the whole-screen pages, with every game */
 static int lite(const panel_t* p) { (void)p; return 1; }
 static int one_game(const panel_t* p) { return p->host->only_game != 0; }
-#define leaving(p) ((p)->ldl == PANEL_LDL_LEAVE)
 static int lobby_input(panel_t* p, unsigned pk);
 static void games_links(panel_t* p);
 static unsigned lobby_columns(panel_t* p, unsigned pk);
 #endif
+#define leaving(p) ((p)->ldl == PANEL_LDL_LEAVE)
 static int i_host(const panel_t* p) { return my_room(p) && (p->room.flags & SB_RF_HOST); }
 static int starting(const panel_t* p)
 {

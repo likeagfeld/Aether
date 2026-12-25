@@ -836,10 +836,10 @@ static void end_list(void)
 /* Our room as Aether's room screen draws it: the game and whose room on the title bar, every row in the menu's type,
  * the cursor row on an accent bar, and a member row's mark, state dot (host gold, ready green, playing amber, out dim)
  * and signal bars with its ping in the right-hand columns. */
-#define PING_W 24
+static int ping_w(uint16_t ms);
 static void ping_col(int x1, int y, uint16_t ms, uint32_t bg)
 {
-    int known = ms && ms != SB_PING_NONE, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1, xb = x1 - PING_W + 2, yb = y + 7;
+    int known = ms && ms != SB_PING_NONE, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1, xb = x1 - ping_w(ms) + 2, yb = y + 7;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -906,7 +906,7 @@ static void end_room(void)
         if (row->dot) {
             static const uint32_t k_dot[] = { 0, 0, C_GOLD, C_GRN, C_AMB, C_DIM };
             ping_col(right, ry, row->ping, bg);
-            tx = right - PING_W - 4;
+            tx = right - ping_w(row->ping) - 4;
             if (row->dot != PANEL_DOT_PLAIN) cmd_rect(tx - 4, ry + 2, 4, 4, c555(k_dot[row->dot]));
             tx -= 8;
         }
@@ -1132,19 +1132,59 @@ static void hintbar(const panel_hint_t* h, int n)
 /* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
 #ifndef SB_LOBBY_DISC
-#define ping_w(ms) A_PING_W
-#define seat_w(r, c) A_PING_W
 #define CHIP_PAD 12
 #else
-static int ping_w(uint16_t ms);
-static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c);
-static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, int base, uint32_t bg);
 #define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
 #endif
 
-static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg)
+static void num(char* o, unsigned v)
 {
-    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - ping_w(ms) + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    char d[6];
+    int n = 0;
+    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) && n < 5);
+    o += strlen(o);
+    while (n) *o++ = d[--n];
+    *o = '\0';
+}
+
+/* A ping's column: wider by the digits past two, so its bars, the dot and the name make room for them. */
+static int ping_w(uint16_t ms)
+{
+    int n = !known(ms) || ms < 100 ? 2 : ms < 1000 ? 3 : 4;
+    return A_PING_W + tw(F_SMALL, &"0000"[4 - n], 0) - tw(F_SMALL, "00", 0);
+}
+
+static void number(char* o, uint16_t ms) { o[0] = '\0'; num(o, ms > 9999u ? 9999u : ms); }
+
+/* A seat of two columns from 100 ms on: the number alone, in its bars' colour, and the name has the bars' place. */
+static int bare(const panel_lroom_t* r, const panel_lseat_t* c)
+{
+    return r->seats > 5 && c->taken && known(c->ping) && c->ping >= 100;
+}
+
+/* A seat's column at its right end; the dot's place is before it, with a dot or not. */
+static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c)
+{
+    char t[8];
+    if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE);
+    number(t, c->ping);
+    return tw(F_SMALL, t, 0) + 2;
+}
+
+static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, int base, uint32_t bg)
+{
+    char t[8];
+    if (!bare(r, c)) return 0;
+    number(t, c->ping);
+    s_al = 1;
+    tx(F_SMALL, t, x1 - 2, base, c->ping <= 120 ? C_AMB : C_RED, bg);
+    return 1;
+}
+
+/* w: the column's width */
+static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
+{
+    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - w + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1193,7 +1233,7 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     const panel_lseat_t* c = &r->seat[s - 1];
     uint32_t bg = mixc(bgat(y0 + 4), C_HI, c->taken ? 34 : 10);
     char p[24];
-    int mid = (y0 + y1) / 2;
+    int mid = (y0 + y1) / 2, w = seat_w(r, c);
     if (sel) bg = selbar(x0, y0, x1, y1);
     else rect(x0, y0, x1, y1, bg);
     p[0] = 'P';
@@ -1203,14 +1243,12 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[4] = s >= 10 ? '\0' : ' ';
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
-    s_clip = x1 - x0 - 4 - seat_w(r, c) - 8;
+    s_clip = x1 - x0 - 4 - w - 8;
     tx(F_SMALL, p, x0 + 4, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - seat_w(r, c) - 5, mid - 2, x1 - seat_w(r, c) - 2, mid + 1, k_dot[c->dot]);
-#ifdef SB_LOBBY_DISC
+    if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5, mid - 2, x1 - w - 2, mid + 1, k_dot[c->dot]);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
-#endif
-    ping_col2(x1, y0, y1, c->ping, bg);
+    ping_col2(x1, y0, y1, c->ping, bg, w);
 }
 
 static void eye(int x, int y, uint32_t f)
@@ -1236,23 +1274,13 @@ static void member_row(const panel_lplace_t* m, int k, int x, int y, int w, int 
     strcat(t, m->name);
     s_clip = w - 4 - e - ping_w(m->ping) - 1;
     tx(F_SMALL, t, x + 4 + e, y + 9, sel || m->group == PANEL_LG_NEXT ? C_TXT : C_LIT, f);
-    ping_col2(x + w, y, y + 9, m->ping, f);
+    ping_col2(x + w, y, y + 9, m->ping, f, ping_w(m->ping));
 }
 
 static void caption(const char* s, int x, int base)
 {   /* the boards' spaced capitals */
     s_track = 8;
     tx(F_SMALL, s, x, base, C_HI, c_box());
-}
-
-static void num(char* o, unsigned v)
-{
-    char d[6];
-    int n = 0;
-    do d[n++] = (char)('0' + v % 10u); while ((v /= 10u) && n < 5);
-    o += strlen(o);
-    while (n) *o++ = d[--n];
-    *o = '\0';
 }
 
 #ifdef SB_LOBBY_DISC
@@ -1267,11 +1295,7 @@ static void dialog(const panel_lroom_t* r)
     uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
     int y = 67;
     if (r->dl == PANEL_LDL_ACTS) {
-#ifndef SB_LOBBY_DISC
-        box(90, 57, 230, 57 + 26 + 16 * r->n_opt, f, edge);
-#else
         box(90, 57, 230, 57 + 32 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
-#endif
         s_clip = 130;
         tx(F_TITLE, r->dl_title, 100, y + 13, C_TXT, f);
         for (int i = 0; i < r->n_opt; i++) {
@@ -1286,13 +1310,9 @@ static void dialog(const panel_lroom_t* r)
         s_clip = 200;
         tx(F_TITLE, r->game, 60, y + 13, C_TXT, f);
         tx(F_SMALL, r->dl_line, 60, y + 29, C_HI, f);
-#ifdef SB_LOBBY_DISC
         s_clip = 200;
-#endif
         tx(F_SMALL, r->count[0], 60, y + 44, C_PALE, f);
-#ifdef SB_LOBBY_DISC
         s_clip = 200;
-#endif
         tx(F_SMALL, r->count[1], 60, y + 56, C_PALE, f);
         if (r->watching) tx(F_SMALL, "You're watching", 60, y + 68, C_LIT, f);
         return;

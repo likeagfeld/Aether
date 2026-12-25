@@ -61,40 +61,6 @@ static void state_chip(const char* t, uint32_t k)
     tx(F_SMALL, t, x0 + 14, 22, mixc(k, 0xFFFFFFu, 150), f);
 }
 
-/* A ping's column: wider by the digits past two, so its bars, the dot and the name make room for them. */
-static int ping_w(uint16_t ms)
-{
-    int n = !known(ms) || ms < 100 ? 2 : ms < 1000 ? 3 : 4;
-    return A_PING_W + tw(F_SMALL, &"0000"[4 - n], 0) - tw(F_SMALL, "00", 0);
-}
-
-static void number(char* o, uint16_t ms) { o[0] = '\0'; num(o, ms > 9999u ? 9999u : ms); }
-
-/* A seat of two columns from 100 ms on: the number alone, in its bars' colour, and the name has the bars' place. */
-static int bare(const panel_lroom_t* r, const panel_lseat_t* c)
-{
-    return r->seats > 5 && c->taken && known(c->ping) && c->ping >= 100;
-}
-
-/* A seat's column at its right end; the dot's place is before it, with a dot or not. */
-static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c)
-{
-    char t[8];
-    if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE);
-    number(t, c->ping);
-    return tw(F_SMALL, t, 0) + 2;
-}
-
-static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, int base, uint32_t bg)
-{
-    char t[8];
-    if (!bare(r, c)) return 0;
-    number(t, c->ping);
-    s_al = 1;
-    tx(F_SMALL, t, x1 - 2, base, c->ping <= 120 ? C_AMB : C_RED, bg);
-    return 1;
-}
-
 /* The room's news on its one line; cut, it keeps its end: "<game> needs 2 players", "Waiting ... (45 s)". */
 static void room_news(const char* s)
 {
