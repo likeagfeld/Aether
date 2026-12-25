@@ -31,6 +31,7 @@ LITS = (                                        # AKERNEL.BIN: (literal, its sto
     (0x0600DFFC, 0x060116EC, "_hook_ports"), (0x0600DFF8, 0x06010DC8, "_hook_ready"),
     (0x0600DCD8, 0x06010DCC, "_hook_raw"), (0x0600DE28, 0x06010DCC, "_hook_raw"),
     (0x060052B8, 0x0600ED2C, "_hook_loaded"), (0x0600F278, 0x0600ED2C, "_hook_loaded"),
+    (0x0600D8E8, 0x06010AFC, "_hook_one"),
     (0x0600E590, 0x0600DA4C, "_hook_reset"),
     (0x06010074, 0x06000358, "_hook_bup_init_ptr"), (0x0600FFAC, 0x06000354, "_hook_bup_tbl"),
     (0x0601019C, 0x06000354, "_hook_bup_tbl"), (0x060102B8, 0x06000354, "_hook_bup_tbl"),

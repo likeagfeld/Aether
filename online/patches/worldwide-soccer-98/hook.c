@@ -149,7 +149,8 @@ long hook_reset(void)
     return S.seats ? 0 : RESET();
 }
 
-/* The library's call in every vblank (0x06002FDC). */
+/* The library's call in every vblank (0x06002FDC). The kernel makes it when this byte is 1, in place of "a call is up". */
+const unsigned char hook_one = 1;
 static long field(void)
 {
     ls_leave_watch(G.game && (own() & LS_LEAVE) == LS_LEAVE);
