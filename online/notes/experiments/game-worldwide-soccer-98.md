@@ -19,7 +19,7 @@
 
 ### 2026-12-25: Is a match equal on both consoles?
 
-- **Ran on:** Emulator, two consoles, one drive 300 ms slower a seek, one line losing 5% of its packets
+- **Ran on:** Emulator, two consoles, one drive 300 ms slower a seek, one console sent nothing in 5% of the fields
 - **Result:** First tries, wet matches: out of step at step 3656 and 5676. With the splashes on their own random numbers and the skipped work waited for: 18,000 steps, a wet first half with a goal, half-time and into the second half, equal at every check; 7,000 steps each with three other kinds of timing, equal. Making the first processor wait for all of the second one's work was tried too: equal, but the match fell from 30 to about 23 pictures a second
 - **Verdict:** works (emulator)
 - **Raw data:** `~/sblab/wws`: summary.txt, a1 to b2

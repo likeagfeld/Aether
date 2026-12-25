@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-25: Is our Rally quicker or slower to respond than the retail disc over a call?
+
+- **Ran on:** Emulator, two consoles, each with its own modem line to its own bridge, no internet delay between them. The retail NetLink Edition calling directly; ours in a room, Adaptive. Same presses, same line model. Counted from the frame a button is held to the frame the car's own input shows it, from one minute into the race
+- **Result:** Line 14400 at 15 ms one way: retail 15.5 to 16 frames (41 presses, one more short run the same), ours 12 (11 to 13, 43 presses). The other console shows it at the same time, to within a frame or so. Nobody stood still, both 30 steps a second. Line 14400 at 60 ms with 1% of the frames sent again: ours 26 to 27, at worst 34 (49 presses), with 4 pauses of under 0.1 s on one console. Retail got no race there in 2 tries: once its menus froze twice for 20 s or more, once it lost the call at the course select
+- **Verdict:** works; ours is about 4 frames quicker on the ordinary line. One full run per disc and line, and the Mac dipped to about 55 frames a second for some seconds while each game started
+- **Raw data:** `~/sblab/rally-delay-2026-12-25` (watch logs); scripts in `~/sblab/newgame/callrig`
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places mid-race?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
