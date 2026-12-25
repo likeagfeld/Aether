@@ -24,7 +24,6 @@ static uint32_t g_save_addr;
 static uint16_t g_save_max;
 static const uint8_t* g_save_def;
 static int      g_save_deflen;
-static int8_t   g_sat;
 static bool     g_helper, g_named;
 
 uint32_t igr_why, sbc_helper_caps;
@@ -75,14 +74,13 @@ static bool hello_here(char name[13])
     strcpy(name, "ANNA");
     return true;
 }
-static int sat_present(void) { strcpy(done, PN.caption); return 0; }
 static int saturn_io_write_raw(const uint8_t* b, int n) { (void)b; return n; }
 int igr_diag_keep_line(char* o, uint32_t front) { (void)o; (void)front; return 0; }
 int bupraw_find(uint8_t (*rd)(uint32_t), const char* n, uint8_t* o, int m) { (void)rd; (void)n; (void)o; (void)m; return 0; }
 int bupraw_share(uint8_t* s, int n, int m, const uint8_t* d, int l) { (void)s; (void)m; (void)d; (void)l; return n; }
 uint8_t bupraw_internal(uint32_t i) { (void)i; return 0; }
 bool saves_send(const uint8_t* s, int n) { (void)s; (void)n; return true; }
-bool sbc_my_game(uint32_t id, const char* title) { own += id == BM && !strcmp(title, my_title()); return true; }
+bool sbc_my_game(uint32_t id, const char* title) { strcpy(done, PN.caption); own += id == BM && !strcmp(title, my_title()); return true; }
 
 bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t* id))
 {
@@ -111,7 +109,6 @@ static void boot(const char* what, int up, uint32_t start, uint32_t caps, int un
     sbc_helper_caps = 0;                /* not known before WELCOME */
     sbc_pending_game = 0;
     g_named = false;
-    g_sat = 0;
     dcd = up;
     welcome = start;
     welcome_caps = caps;
@@ -123,7 +120,7 @@ static void boot(const char* what, int up, uint32_t start, uint32_t caps, int un
     PN.dirty = 0;
     if (!helper_boot()) CHECK(g_helper_expected && !dcd && helper_boot(), "%s: no helper", what);
     CHECK(!strcmp(said, want), "%s: '%s', not '%s'", what, said, want);
-    if (caps & SB_CAP_LAUNCH) return;       /* no second HELLO */
+    CHECK(!no_guard() && hellos == unanswered + 1, "%s: a guarded disc, %d HELLOs", what, hellos);
     CHECK(strlen(done) && !strncmp(done, last, strlen(done)), "%s: '%s' up after WELCOME, not '%s'", what, done, last);
 }
 
@@ -131,8 +128,9 @@ static void hello(const char* what, uint32_t why, uint32_t caps, int want)
 {
     igr_why = why;
     sbc_helper_caps = caps;
-    hellos = own = games = g_sat = 0;
+    hellos = own = games = 0;
     CHECK(helper_hello() && g_helper && g_named && !strcmp(g_me, "ANNA"), "%s: HELLO", what);
+    CHECK(hellos == 1, "%s: %d HELLOs", what, hellos);
     CHECK(games == want, "%s: MY_GAMES sent %d times, not %d", what, games, want);
 }
 

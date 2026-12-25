@@ -27,7 +27,6 @@
 #include "satret.h"
 #include "igrkeep.h"
 #include "patches/common/igrdiag.h"
-#include "satlaunch.h"
 #include "look.h"
 #include "padline.h"
 #include "dirhold.h"
@@ -625,7 +624,6 @@ static const char* g_why = "No helper answered on " SB_HELPER_CODE;   /* the pan
 /* Set when a helper dial found a line that never answered, or a call left up was not the helper's: a helper may be
  * there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
 static bool        g_helper_expected;
-static int8_t      g_sat;             /* a Satiator answered (1), did not (-1), not asked yet (0) */
 static bool        g_named;           /* g_me is the helper's name, not the payload's default */
 
 static bool link_open(void)
@@ -653,7 +651,7 @@ static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; r
 
 static uint32_t hello_caps(void)
 {
-    return sb_hello_caps(no_guard(), g_sat > 0, g_save_addr != 0);
+    return sb_hello_caps(no_guard(), g_save_addr != 0);
 }
 
 static bool hello_here(char name[13])
@@ -677,11 +675,6 @@ static bool helper_hello(void)
         saturn_io_write_raw((const uint8_t*)line, igr_diag_keep_line(line, IGR_FRONT));
     }
     say_joining();
-    /* a helper that cannot load discs here (no MiSTer): a Satiator can, so say so in a second HELLO */
-    if (!g_sat && !no_guard() && !(sbc_helper_caps & SB_CAP_LAUNCH)) {
-        g_sat = sat_present() ? 1 : -1;
-        if (g_sat > 0 && !hello_here(name)) return false;
-    }
     memcpy(g_me, name, sizeof(name));
     g_named = true;
     (void)sbc_my_game(P->match_id, my_title());
@@ -910,39 +903,6 @@ static bool pn_start(const sb_start_t* s)
 /* The start this disc was booted for is over (r: panel_poll's), or the call is; one offered again is not. */
 static bool start_only_over(int r, bool again) { return PN.start_only && ((r == 2 && !again) || !g_helper); }
 
-/* A LOAD (a Satiator): find the game's folder on the SD card, say LOADING, mount and boot it. Returns only if the boot
- * did not happen; this disc is then put back in the drive. */
-static void pn_load(const sb_load_t* l)
-{
-    static char dir[SAT_DIR_MAX], own[SAT_DIR_MAX];
-    char cap[PANEL_CAPTION_MAX], msg[PANEL_CAPTION_MAX];
-    pn_caption(cap, "Loading ", l->game, "...", 0);
-    say(cap);
-    int r = sat_find(l->game, dir, P->match_id, own);
-    if (r <= 0) {
-        (void)sbc_loading(l->game, true);
-        panel_busy(&PN, 0);
-        pn_caption(msg, "", l->game, r < 0 ? ": no Satiator answered" : " is not on the SD card", 0);
-        panel_message(&PN, "Online", msg);
-        return;
-    }
-    if (!sbc_loading(l->game, false)) { panel_busy(&PN, 0); return; }
-    g_helper = false;                       /* the helper ends the call side once we are silent (LOADING) */
-    link_close();
-    g_why = "The call to the helper ended";
-    r = sat_launch(dir);
-    if (own[0]) (void)sat_mount(own);
-    panel_busy(&PN, 0);
-    pn_online();
-    line_t m = { .n = 0 };
-    ls(&m, "The disc did not boot (step ");
-    if (r < 0) { lc(&m, '-'); r = -r; }
-    lx(&m, (uint32_t)r, 2);
-    ls(&m, ")");
-    lout(&m, msg, sizeof(msg));
-    panel_message(&PN, "Online", msg);
-}
-
 /* Returns only if the Satiator menu did not load; the panel says why and calls the helper again. */
 static void pn_to_satiator(void)
 {
@@ -993,12 +953,10 @@ static void __attribute__((noreturn)) panel_ui(void)
     bool cover_tried = false;
     char pending_name[13];
 
-    g_pn_host.loads_discs = g_sat > 0;
     panel_busy(&PN, 0);
     pn_online();
     if (g_helper && sbc_pending_game == P->match_id && (sbc_helper_caps & SB_CAP_ROOMS)) {
         PN.opening = 2;                         /* a room's start: its screen says who is still loading */
-        if (g_sat > 0) panel_start_only(&PN, 1);  /* the menu that booted us shows the room, never this disc */
     } else if (g_helper && sbc_pending_game == P->match_id) {     /* both picked this game: straight to the start */
         char cap[PANEL_CAPTION_MAX];
         memcpy(pending_name, sbc_pending_name, sizeof(pending_name));
@@ -1095,9 +1053,6 @@ static void __attribute__((noreturn)) panel_ui(void)
                 pn_back_to_menu();
                 backoff = 0;
                 retry_at = g_frames;
-            } else if (r == 3 && g_sat > 0) {
-                pn_load(&PN.load);
-                if (!g_helper) { backoff = 0; retry_at = g_frames; }
             }
         }
         if (panel_loading(&PN) && !loading_until) loading_until = g_frames + 20u * g_fps;
