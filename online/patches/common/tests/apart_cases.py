@@ -14,7 +14,8 @@ STACK = 0x060FFB00
 class Apart:
     """The game's: APART (apart()'s edits), LABELS, GAME (its arguments), SIZE (a fighter), READS (the offsets the two steps read of
     the other fighter), HEAP (the text windows': from, to), WINDOWS (bytes of it left to them), WRITES
-    (what the steps write into the other fighter, but for his position: his own step overwrites that)."""
+    (what the steps write into the other fighter, but for his position: his own step overwrites that), LOOK (what the pose reads
+    of the other's head)."""
 
     def fighters(self, seed=1):
         c, rng = sh2cpu.Cpu(LIB), random.Random(seed)
@@ -115,6 +116,27 @@ class Apart:
                 for q, other, w in ((p1, p2, want[0]), (p2, p1, want[1])):
                     w[self.GAME["pointer"]:self.GAME["pointer"] + 4] = other.to_bytes(4, "big")
                     self.assertEqual(c.get(q, self.SIZE), bytes(w), "+%X of %X" % (off, p))
+
+    def test_in_a_replay_the_pose_turns_to_the_copy_and_the_pointer_comes_back(self):
+        (p1, p2), (of_1, of_2), at = self.GAME["fighters"], self.GAME["copies"], self.GAME["pointer"]
+        for p, other, copy in ((p1, p2, of_2), (p2, p1, of_1)):
+            c, seen = self.fighters(), []
+            c.s.r[12] = c.s.r[14] = p
+            c.set_word(p + at, other)
+            self.call(c, self.lead(3), {self.GAME["replay"][0]: lambda c: seen.append((c.s.r[14], c.word(p + at)))})
+            self.assertEqual((seen, c.word(p + at)), ([(p, copy)], other))
+            self.assertEqual((c.s.pc, c.s.r[12], c.s.r[15]), (sh2cpu.RETURN, p, STACK))
+
+    def test_after_a_replays_step_the_copies_hold_what_the_next_pose_reads(self):
+        _, after, (lo, hi) = self.GAME["replay"]
+        self.assertTrue(set(self.LOOK) <= set(range(lo, hi)))
+        for n in range(4, len(self.APART) - 1):
+            c, ran = self.fighters(), []
+            before = [c.get(of, 0x100) for of in self.GAME["copies"]]
+            self.call(c, self.lead(n), {after: lambda c: ran.append(c.get(self.GAME["copies"][0], 0x100) == before[0])})
+            self.assertEqual((ran, c.s.pc, c.s.r[15]), ([True], sh2cpu.RETURN, STACK))
+            for p, of, b in zip(self.GAME["fighters"], self.GAME["copies"], before):
+                self.assertEqual((c.get(of + lo, hi - lo), c.get(of, lo)), (c.get(p + lo, hi - lo), b[:lo]))
 
     def test_every_write_into_the_other_is_carried_over(self):
         self.assertEqual({off for off, _ in self.GAME["given"]}, set(self.WRITES))

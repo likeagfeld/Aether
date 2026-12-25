@@ -213,7 +213,11 @@ real record; the step calls `ls_leave_step` (LS_LEAVE_QUIET 20). No SMPC or UART
   The only write to the other, script op 12 (0x0600DCEA), stands in no script; it would now change the copy only.
 - A round's first step (0x06007D54): the game's work on both fighters (0x060083E0) did not wait for the slave's set-up of player 2
   (0x06007E2C). It does now (0x26068A80).
-- The copies, their routines and that word lie in the upper half of the heap of the text windows (0x06066B04-0x06068B03,
+- Replays (0x06024434) give each SH-2 a fighter too (0x06024524), and his pose turned to the other's head as it was at that moment: on the
+  rig heads and look targets (+0xCE, +0x75E) differed for a step in replays. It did not reach play: with a head put elsewhere in
+  the last steps of a simulated replay all was equal again within five steps, 380 before the next round. Now it turns to where the
+  head was a step ago (REPLAY). The other replay code (0x0602BA4E, its slave half 0x0602BAD0) is left as it was: picture only.
+- The copies, their routines and that word lie in the upper half of the heap of the text windows (0x06066B04-0x06068B03, a developers' menu,
   handed out from below at 0x06006894; its top 0x06066AFC was still at the start in the rig's dumps of fights).
 - Checked with two host SH-2s, caches and all, running the fight's own tasks from the rig's memory dumps, with made-up pads and
   either processor held up at random by up to 6,000 cycles: 100 fights of 400 steps equal, throws among them; without the edits

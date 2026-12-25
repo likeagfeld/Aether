@@ -70,7 +70,7 @@ MUTATIONS = [   # (name, file, old, new, needs the disc; "build": its tests read
     ("hits: a sphere with no radius counted", "../common/fightcode.py", "2008 890A", "2008 0009", False),
     ("apart: a span left out", "mkfv.py", "(0x560, 0x570), ", "", False),
     ("apart: the own copies of the other left out", "mkfv.py", ", (0x1DB0, 0x1E10)", "", False),
-    ("apart: the slave still reads player 1 himself", "mkfv.py", "0x0600C82C), **STEPS", "0x0600C800), **STEPS", False),
+    ("apart: the slave still reads player 1 himself", "mkfv.py", "0x0600C800, 0x0600C82C,", "0x0600C800, 0x0600C800,", False),
     ("apart: two copies in one place", "mkfv.py", "0x0606A70C, 0x0606A80C", "0x0606A70C, 0x0606A7FC", False),
     ("apart: no wait for the other step", "../common/apart.py", "  bt wait\n", "  nop\n", False),
     ("apart: nothing carried over", "../common/apart.py", "cmp/eq r1,r2", "cmp/eq r1,r1", False),

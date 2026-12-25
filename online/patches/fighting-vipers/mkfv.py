@@ -77,8 +77,8 @@ EDITS = (                         # AAFV.BIN: (address, its words, ours)
 FIGHTERS = 0x060627D4, 0x060646D4
 STEPS = dict(before=0x0600C688, step=0x0600C838, done=0x060FFFD2, fighters=FIGHTERS, copies=(0x0606A70C, 0x0606A80C),
              was=0x0606C000, pointer=0x60, spans=((0, 0x100), (0x560, 0x570), (0x1DB0, 0x1E10)), counted=None,
-             given=((0x20, "l"), (0x28, "l")))
-APART, APART_LABELS = apart(0x0606C040, (0x0600C7C4, 0x0600C800, 0x0600C82C), **STEPS)
+             given=((0x20, "l"), (0x28, "l")), replay=(0x060139B6, 0x06016BC0, (0xF0, 0x100)))
+APART, APART_LABELS = apart(0x0606C040, (0x0600C7C4, 0x0600C800, 0x0600C82C, 0x06016B04, 0x06016834, 0x06016F88), **STEPS)
 EDITS += APART
 SAVE_STAGE, SAVE_MAX = 0x002FC000, 0xC10           # mkdisc.py --save FVIPER_ON:002FC000:C10; hook.c SAVE_STAGE
 SAVE_NAME, RETAIL_SAVE = b"FVIPER_ON", b"FVIPER_MAST"

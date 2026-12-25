@@ -99,6 +99,8 @@ The engine is Megamix' (patches/megamix/NOTES.md has the job list's rules). In a
   0x0606C62C is 0, as in every dump), all but its first 0xF0 bytes.
 - Checked as Megamix: 48 fights of 400 steps equal at any lateness, the same result as the retail step from the same state in all of
   1,200. About 1,700 cycles a step, 0.4% of a field (that model). The retail steps did not part in 12 fights either.
+- Replays (0x060167BC, 0x06016E50) as in Megamix: the pose turns to where the other's head was a step ago. Before that both halves read and
+  wrote it at once (0x06013B9A, 0x06013BCA); 30 simulated replays at random lateness were equal even so.
 - Left alone: 0x06013454 reads both fighters' +0x74C by their addresses, for a voice; both SH-2s add to the sound queue 0x060E0018, whose
   order can differ. A list of picture work,
   0x06068EE8, is filled by both SH-2s with no lock: an entry can be lost.

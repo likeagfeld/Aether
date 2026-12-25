@@ -696,7 +696,8 @@ class Apart(cases.Code, unittest.TestCase):
 
     def test_the_copies_and_the_routines_lie_in_the_heap_apart(self):
         end = mkvf2.APART_AT + len(bytes.fromhex(self.EDITS[-1][2]))
-        self.assertLess(0x06066B04 + 0xC00, mkvf2.APART_AT)                 # room for the windows' own
+        self.assertLess(0x06066B04 + 0xC00, mkvf2.REPLAY_AT)                # room for the windows' own
+        self.assertLessEqual(mkvf2.REPLAY_AT + len(bytes.fromhex(self.EDITS[-2][2])), mkvf2.APART_AT)
         self.assertLessEqual(end, self.OF_1)
         self.assertLessEqual(self.OF_1 + 0x740, self.OF_2)
         self.assertLessEqual(self.OF_2 + 0x740, mkvf2.IS_SET_UP - 0x20000000)
@@ -719,6 +720,24 @@ class Apart(cases.Code, unittest.TestCase):
             self.call(c, wait, {})
             self.assertEqual((c.s.pc, c.s.r[15]), (cases.sh2cpu.RETURN, cases.STACK))
             self.assertEqual((c.word(self.P1 + self.POINTER), c.word(self.P2 + self.POINTER)), (self.P2, self.P1))
+
+    def test_in_a_replay_the_pose_turns_to_the_copy_and_the_pointer_comes_back(self):
+        for p, other, copy in ((self.P1, self.P2, self.OF_2), (self.P2, self.P1, self.OF_1)):
+            c, seen = self.fighters(), []
+            c.s.r[12] = c.s.r[14] = p
+            c.set_word(p + self.POINTER, other)
+            self.call(c, self.at(0x06024714), {0x060115E0: lambda c: seen.append((c.s.r[14], c.word(p + self.POINTER)))})
+            self.assertEqual((seen, c.word(p + self.POINTER)), ([(p, copy)], other))
+            self.assertEqual((c.s.pc, c.s.r[12], c.s.r[15]), (cases.sh2cpu.RETURN, p, cases.STACK))
+
+    def test_after_a_replays_step_the_copies_hold_what_the_next_pose_reads(self):
+        c, ran = self.fighters(), []
+        before = {of: c.get(of, 0x740) for of in (self.OF_1, self.OF_2)}
+        self.call(c, self.at(0x060244C4), {0x06024758: lambda c: ran.append(c.get(self.OF_1, 0x740) == before[self.OF_1])})
+        self.assertEqual((ran, c.s.pc, c.s.r[15]), ([True], cases.sh2cpu.RETURN, cases.STACK))
+        for p, of in ((self.P1, self.OF_1), (self.P2, self.OF_2)):
+            self.assertEqual(c.get(of + 0x12C, 0x70), c.get(p + 0x12C, 0x70))
+            self.assertEqual((c.get(of, 0x12C), c.get(of + 0x19C, 0x5A4)), (before[of][:0x12C], before[of][0x19C:]))
 
     def test_a_rounds_first_step_waits_until_player_2_is_set_up(self):
         c, order = self.fighters(), []

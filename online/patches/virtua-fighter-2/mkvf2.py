@@ -179,15 +179,63 @@ done: mov.b @r1,r0
 """
 
 
+# The replay's task (0x06024434) gives each SH-2 a fighter too: his pose turns to where the other's head was a step ago.
+REPLAY_AT = 0x06067A00
+REPLAY = """
+pose: sts.l pr,@-r15            ; r12 the fighter: his pointer leads to the other's copy meanwhile
+      mov.l =0x06067C00,r2
+      mov.l =0x06063188,r1
+      cmp/eq r1,r12
+      bt turned
+      mov.l =0x06068340,r2
+turned: mov.l =0xFD8,r1
+      add r12,r1
+      mov.l @r1,r3
+      mov.l r3,@-r15
+      mov.l r1,@-r15
+      mov.l =0x060115E0,r0
+      jsr @r0
+      mov.l r2,@r1
+      mov.l @r15+,r1
+      mov.l @r15+,r3
+      lds.l @r15+,pr
+      rts
+      mov.l r3,@r1
+      .pool
+keep: sts.l pr,@-r15            ; both SH-2s are done: +0x12C to +0x19B of each for the next step
+      mov.l =0x06024758,r0
+      jsr @r0
+      nop
+      mov.l =0x060621B4,r1
+      mov.l =0x06067D2C,r2
+      bsr some
+      mov #28,r4
+      mov.l =0x060632B4,r1
+      mov.l =0x0606846C,r2
+      mov #28,r4
+      lds.l @r15+,pr
+some: mov.l @r1+,r0
+      mov.l r0,@r2
+      dt r4
+      bf/s some
+      add #4,r2
+      rts
+      nop
+"""
+
+
 def apart():
     """The edits that keep the two steps apart: the routines, and the literals that lead to them."""
     code, at = assemble(APART_AT, APART)
-    if APART_AT + len(code) > OF_1:
+    replay, then = assemble(REPLAY_AT, REPLAY)
+    if APART_AT + len(code) > OF_1 or REPLAY_AT + len(replay) > APART_AT:
         raise SystemExit("the copies' routines run into the copies")
     return ((0x06008210, "060083E0", "%08X" % at["copy"]), (0x06008220, "06008260", "%08X" % at["step"]),
             (0x06008250, "06062088", "%08X" % OF_1),                       # the slave's player 1
             (0x06007DF4, "060083E0", "%08X" % at["first"]), (0x06007DF8, "06008260", "%08X" % at["step"]),
-            (0x06007E24, "06007E2C", "%08X" % at["setup"]), (APART_AT, "00" * len(code), code.hex()))
+            (0x06007E24, "06007E2C", "%08X" % at["setup"]),
+            (0x06024714, "060115E0", "%08X" % then["pose"]), (0x060244C4, "06024758", "%08X" % then["keep"]),
+            (REPLAY_AT, "00" * len(replay), replay.hex()), (APART_AT, "00" * len(code), code.hex()))
 
 
 EDITS += apart()
