@@ -68,8 +68,8 @@ def hook(patch, short):
 
 
 # name: what a player sees (DISPLAY_NAMES' for a release disc: folders, games.json), source image, its Track 01 md5, patch step or None, mkdisc args,
-# Track 01 md5 made with this kit's image, retail: False for a disc not in a release (a new game: no match id, title or
-# display name yet)
+# Track 01 md5 made with this kit's image, retail: False for a disc not in a release (a new game: its
+# match id is in NEXT_IDS only)
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On for SegaNet (Japan)",
@@ -177,7 +177,7 @@ GAMES = {
                   "634edb3622c00b75f55bbcf8d377420e", ("warcraft-ii/mkwc2.py", "wc2", []),
                   SB + ["--mailbox", "06003FFC"], None),
     # two players, one per console: Astal and the bird; the hook rides behind A0SYS.BIN. No save
-    "SBASTAL": Game("Astal (Aether)", "Astal (USA), Redump",
+    "SBASTAL": Game(DISPLAY_NAMES["SBASTAL"], "Astal (USA), Redump",
                     "b89c9cc616ea75adb44314bdd74e2121", ("astal/mkastal.py", "astal", []),
                     SB + ["--mailbox", "06003FFC"], None, False),
 }
@@ -202,7 +202,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBGFORCE": "GUARDIAN FORCE", "SBDDP": "DODONPACHI", "SBFV": "FIGHTING VIPERS", "SBVF2": "VIRTUA FIGHTER 2",
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
-          "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER"}
+          "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -273,12 +273,13 @@ NEXT_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SBD
             "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "59DAEF15", "SBFV": "3A4F6FA5",
             "SBVF2": "D919D43A", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
             "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-            "SBBLAST": "51C94A11", "SBBR": "12799C81"}
+            "SBBLAST": "51C94A11", "SBBR": "12799C81",
+            "SBASTAL": "3B09E3F1"}     # a new game, in no release yet
 
 
 def pinned_id(name):
     """The match id mkonline builds a lockstep disc with: its next wire's, else its published one."""
-    return NEXT_IDS.get(name, MATCH_IDS[name])
+    return NEXT_IDS.get(name) or MATCH_IDS[name]
 
 
 def utility_discs(out):
@@ -369,7 +370,7 @@ def make(name, cue, out, force=False):
         if patch:
             run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name, *patch_args(name))
             src = Path(tmp) / "p" / (name + ".cue")
-        pin = ["--game-id", pinned_id(name)] if name in MATCH_IDS and not PROBE else []
+        pin = ["--game-id", pinned_id(name)] if name in {**MATCH_IDS, **NEXT_IDS} and not PROBE else []
         zero = ["--zero-unread"] if zero_unread(patch) else []     # laid out with library files the retail disc lacks
         title = ["--title", TITLES[name]] if name in TITLES else []
         run("mkdisc.py", src, Path(tmp) / "d", "--image", IMAGE, *args, *pin, *zero, *title, *boot_args(name))

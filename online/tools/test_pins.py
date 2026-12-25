@@ -12,7 +12,7 @@ sys.path.insert(0, str(HERE))
 import mkonline  # noqa: E402
 import pins  # noqa: E402
 
-LOCKSTEP = [d for d, g in mkonline.GAMES.items() if "--mailbox" in g.args and g.retail]
+LOCKSTEP = [d for d, g in mkonline.GAMES.items() if "--mailbox" in g.args]
 
 
 class Pins(unittest.TestCase):
