@@ -32,6 +32,7 @@ CODE = (                          # (address, stock bytes, hook symbol): 12 byte
 )
 LITS = (
     (0x0600A5F8, 0x0600AF08, "_hook_pads"),
+    (0x06013F00, 0x0601E51C, "_hook_drive"),
     (0x06016570, 0x0601B958, "_hook_exchange"),
     (0x060167E4, 0x0601B958, "_hook_exchange"),
 )

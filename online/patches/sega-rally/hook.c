@@ -49,7 +49,7 @@ static unsigned long ls_hash(void)
     unsigned long v = L(0x060AA168) ^ L(PADS) ^ L(PADS + 20);
     int i;
 
-    for (i = 0; i < 0xC0 / 4; i++)      /* the cars up to +CE, the first byte that says which one is ours */
+    for (i = 0; i < 0xA8 / 4; i++)      /* the cars up to +AC, the first word that differs by whose view it is */
         v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
     return ls_fold(v);
 }
@@ -212,6 +212,20 @@ RACE_IN("hook_race", "0x06016328");
 __asm__(".text\n.global _hook_over\n_hook_over: mov.l 1f,r0\n  jsr @r0\n  nop\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
         "  mov.l 3f,r8\n  mov.l 4f,r1\n  jmp @r1\n  mov.b @r8,r0\n"
         "  .align 2\n1: .long 0x0601D0A0\n2: .long _race_out\n3: .long 0x060AA803\n4: .long 0x060165D8\n");
+
+/* The title's demo asks once a step whether the drive has paused (1), the game's only step that waits on it: a session
+   waits here instead, so every console goes on at the same step. */
+long hook_drive(void)
+{
+    long (*const status)(void) = (long (*)(void))0x0601E51C;
+    int n;
+
+    if (!S.seats)
+        return status();
+    for (n = 0; n < 20000 && status() != 1; n++)
+        ls_rx();
+    return 1;
+}
 
 /* In place of the race loops' exchange: both cars' pad words from the step's pads, by the game's own routine
    (0x0600E320: gbr the car, r13 held, r12 the pad before, r11 the button layout, r10 analog). */

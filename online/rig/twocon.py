@@ -72,6 +72,7 @@ class Console(L.Harness):
         self.ends, self.sync_at = [], []
         self.hold = a.hold
         self.hold_from = a.hold_from
+        self.dumps = set(int(x) for x in a.dump.split(",")) if a.dump else ()
 
     def pad_at(self, run):
         for s, at, n, v in self.press:
@@ -225,6 +226,8 @@ class Console(L.Harness):
             self.s.poke(L.MB + 0x150, b"\x00")
             return
         self.logic_of[run] = h = self.logic_hash()
+        if run in self.dumps:
+            (self.s.out / ("held%06d.bin" % run)).write_bytes(L.C_ram(self.s))
         self.traced(run)
         self.keep.append((run, L.C_ram(self.s)))
         self.out_msgs.append(("logic", run, h))
@@ -420,7 +423,8 @@ def main():
     ap.add_argument("--mark", type=int, default=250)
     ap.add_argument("--boot-every", type=int, default=120)
     ap.add_argument("--save")
-    ap.add_argument("--dump", help="RUN[,RUN]: both consoles' work RAM at the first field those runs are seen")
+    ap.add_argument("--dump", help="RUN[,RUN]: both consoles' work RAM at the first field those runs are seen (held*.bin: at the "
+                    "held step)")
     ap.add_argument("--trace-fields", help="ADDR:BYTES[,...]: those values at each field they changed, to OUT/seatK/ftrace.json")
     ap.add_argument("--trace", help="ADDR[,ADDR]: those words by run, to OUT/seatK/trace.json (with the field)")
     ap.add_argument("--bdir")
