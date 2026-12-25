@@ -92,6 +92,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Daytona USA C.C.E.](game-daytona.md) | Do two consoles stay in step through a race, each player with a full screen? | Works on the emulator: a whole race in a room, players swapped mid-race | 2026-12-25 |
 | [Virtual-On](game-virtual-on.md) | Do two consoles stay in step through matches, each player with a full screen? | Works on the emulator: matches in a room, players swapped mid-fight | 2026-12-25 |
 | [Puzzle Bobble 3](game-puzzle-bobble-3.md) | Do two consoles stay in step through versus matches? | Works on the emulator: matches in a room, players swapped | 2026-12-25 |
+| [Virtua Fighter Remix](game-virtua-fighter-remix.md) | Do two consoles stay in step through the whole game? | Works on the emulator: arcade and versus in a room, players swapped mid-fight | 2026-12-25 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
