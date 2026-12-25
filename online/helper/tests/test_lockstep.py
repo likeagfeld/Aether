@@ -1885,6 +1885,34 @@ class DelayLoop(unittest.TestCase):
         self.assertEqual((seat.feed.pframe[1], seat.feed.lead[1]), (1, 0.1))   # seat 2's pad was in 100 ms early
         self.assertNotIn(0, seat.feed.pframe)           # bundle 0 plays no pad
 
+    def test_a_bundle_datagram_fits_one_packet_and_names_each_rows_pad(self):
+        """10 seats of 12-byte pads: 32 rows would be 3.9 KB, and a reader takes 2,048 bytes."""
+        for seats, width, most in ((10, 12, 8), (10, 4, 25), (10, 1, 32)):
+            sent, clock = [], Clock()
+            peer = type("P", (), {"sess": True, "hid": "S"})()
+            ls = sb.Lockstep.__new__(sb.Lockstep)
+            ls.L = type("L", (), {"peers": {"S": peer}, "_send": lambda self, t, body, p: sent.append(body)})()
+            ls.sid, ls.recv = 7, {"S": 1}
+            ls.relay = r = sb.LsRelay(seats, 6, clock, width)
+            for f in range(60):
+                r.bundles[f] = bytes([f]) * (seats * width)
+            r.next, r.pnext = 60, 55                    # five frames of delay added since the start
+            r.lead_of = lambda f, src: 0.01
+            seat = sb.Lockstep.__new__(sb.Lockstep)
+            seat.host, seat.host_hid, seat.sid, seat.seats, seat.width = False, "H", 7, seats, width
+            seat.host_next, seat.host_pnext, seat.solo = 0, None, False
+            seat.feed = sb.LsFeed(1, seats, 6, clock, width)
+            seat.pump = lambda: None
+            while seat.host_next < 60:
+                ls._send_bundles("S", seat.host_next)
+                self.assertLessEqual(len(sent[-1]), sb.EDGE_BODY)
+                self.assertEqual(struct.unpack(">IIBB", sent[-1][:10])[2], min(most, 60 - seat.host_next))
+                seat._on_bundle(type("P", (), {"hid": "H"})(), sent[-1])
+            self.assertEqual([seat.feed.bundles[f][0] for f in range(60)], list(range(60)))
+            named = {f: p for f, p in seat.feed.pframe.items() if f >= 6}
+            self.assertTrue(named)
+            self.assertEqual({f - p for f, p in named.items()}, {5}, (seats, width))
+
 
 class PaceDelay(AdaptDelay):
     """Proposal A on the host: who sets the pace."""

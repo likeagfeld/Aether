@@ -7454,24 +7454,30 @@ class Lockstep:
             self.feed.add(fr, self.relay.bundles[fr], self.relay.pframes.get(fr), self.relay.lead_of(fr, self.src))
         first = frames[0] - LS_REDUNDANT + 1    # all of this pass's, after what its first alone would repeat
         for hid in self.recv:
-            for f in range(max(self.have.get(hid, 0), first), self.relay.next, 32) or (self.relay.next,):
+            for f in range(max(self.have.get(hid, 0), first), self.relay.next, self._bundles_most()) or (self.relay.next,):
                 self._send_bundles(hid, f)
         self.pump()
 
+    def _bundles_most(self):
+        """The rows a D_LS_BUNDLE holds: 32, or what fits EDGE_BODY with each one's lead."""
+        return min(32, (EDGE_BODY - 14) // (self.relay.seats * self.relay.width + 2))
+
     def _send_bundles(self, hid, first):
-        """Bundles from first on (at most 32), or the newest one as a keepalive."""
+        """Bundles from first on (as many as _bundles_most), or the newest one as a keepalive."""
         p = self.L.peers.get(hid)
         r = self.relay
         src = self.recv.get(hid)
         first = min(max(first, next(iter(r.bundles), 0)), r.next - 1)
         if p is None or not p.sess or first < 0 or src in r.dead:
             return
-        rows = [r.bundles[f] for f in range(first, min(r.next, first + 32))]
+        end = min(r.next, first + self._bundles_most())
+        rows = [r.bundles[f] for f in range(first, end)]
         leads = [r.lead_of(f, src) for f in range(first, first + len(rows))]
         # after the rows: the next pad frame, which runs behind the bundles once the host has added delay; then the
-        # seat's lead on each row, ms (FFFF: not known)
+        # seat's lead on each row, ms (FFFF: not known). A reader takes the last of fewer than 32 rows for our newest
+        pnext = r.pnext if len(rows) == 32 else max(0, r.pnext - (r.next - end))
         self.L._send(D_LS_BUNDLE, struct.pack(">IIBB", self.sid, first, len(rows), r.seats) + b"".join(rows) +
-                     struct.pack(">I", r.pnext) + b"".join(struct.pack(">H", 0xFFFF if x is None else min(
+                     struct.pack(">I", pnext) + b"".join(struct.pack(">H", 0xFFFF if x is None else min(
                          int(x * 1000), 0xFFFE)) for x in leads), p)
 
     def _on_in(self, p, body):
