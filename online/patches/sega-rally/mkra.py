@@ -86,6 +86,7 @@ def main():
     put32(ip, IP_JUMP_LIT, sym["_hook_boot"])
     put32(ip, IP_FIRST_READ, TEXT2)
     put32(ip, IP_SIZE_FIELD, IP_SIZE)
+    ip[0x20:0x60] = disc.ip(USER)[0x20:0x60]    # the disc's product, date, areas and pads: this IP is for the USA alone
 
     disc.cut()
     disc.set_extent(disc.record(GAME_FILE, GAME_DIR), disc.append(exe), len(exe))

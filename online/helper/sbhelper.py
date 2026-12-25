@@ -634,7 +634,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xFD74A9D3: "FIGHTERS MEGAMIX", 0x56E4E852: "FIGHTING VIPERS", 0x991AD689: "VIRTUA FIGHTER 2",
                  0x3FCA5FFB: "GUARDIAN HEROES", 0xFB760DF2: "DODONPACHI",
                  0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE",
-                 0x6C19DA77: "SEGA RALLY CHAMP. PLUS"}
+                 0x1506D465: "SEGA RALLY CHAMP. PLUS"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
