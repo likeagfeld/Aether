@@ -2,13 +2,22 @@
 
 **Question:** Can two emulators run on one computer, and how fast is the player on a PC?
 
-**Verdict:** One at a time for timing; the PC player works.
+**Verdict:** One at a time for timing; the PC player works. Until 2026-12-24 a console reset kept the call, which no real Saturn does.
 
 **Setup:** Mac and Windows.
 
-**Read this first:** A busy computer makes failures that are not the disc's.
+**Read this first:** A busy computer makes failures that are not the disc's. A return that reset the console and still kept its call says nothing about hardware.
 
 ## Runs, newest first
+
+### 2026-12-24: Does the emulator lose the call when a game resets the console, as a real Saturn does?
+
+- **Ran on:** Both emulators' modem code, tested with a stand-in for the Saturn; no game and no real core yet
+- **Result:** It did not. On hardware the reset command (SMPC SYSRES) also resets the NetLink: the call is lost, and the other end notices about 22 s later (Winter Heat 2026-12-10, Megamix 2026-12-12; console switched off: 21.9 to 23.7 s, 3 of 3). Both emulators kept the call, so every test up to 2026-12-24 of a return that reset the console looked better than hardware. The Saturn online emulator now does the same as hardware (branch claude/sysres-hangup, not merged): the Saturn has a fresh modem at once, the helper's call stays silent for 22 s and then ends, and a dial in that time stays unanswered until the modem gives up (S7). The time can be set, or the whole thing turned off. The same change for the older rig is written and tested, but not put in yet: there the call still survives. The Reset button and a launch from the Satiator do not drop the call.
+- **Still different from hardware:** What a real Saturn sees of a redial within the 22 s was never measured; "no answer until S7" is an assumption. The 22 s are always the same, on hardware they vary by about 2 s. A game that hangs up itself (`+++`, `ATH0`) ends the helper's call at once, a DreamPi noticed that after 16.5 s (1 of 1). The player starts a new emulator for every disc, which ends the call at once; a real console keeps it through a launch. So how long the way back to the lobby takes in the player says nothing about hardware.
+- **Verdict:** doesn't (before); fixed in the new emulator, not yet seen with a game
+- **Raw data:** private repos Saturn_NetLink f8fe301 and R11/saturn-online-emulator afdca8b (code and tests)
+- **Source:** R11's private notes; hardware times: Farkus, 2026-12-24
 
 ### 2026-12-23: Does the Windows build of the Saturn online emulator work end to end?
 

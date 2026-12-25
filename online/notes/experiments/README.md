@@ -116,7 +116,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Updating and restarting on a DreamPi](helper-on-dreampi.md) | Does the service update, restart and check for calls without cutting one? | Works in containers; not with a call up on a DreamPi | 2026-12-23 |
 | [Misbehaving players](hostile-peers.md) | Can a hostile or broken helper harm a room? | The cases tried are harmless on the current helper | 2026-12-21 |
 | [The measurement lab](lab-sessions.md) | Does the lab plan (steps S0 to S8) run by itself, and what broke? | Works on hardware in the end; many runs broke off | 2026-12-09 |
-| [What the emulator can and cannot show](emulator-as-test-bench.md) | Can two emulators run on one computer, and how fast is the player on a PC? | One at a time for timing; the PC player works | 2026-12-23 |
+| [What the emulator can and cannot show](emulator-as-test-bench.md) | Can two emulators run on one computer, and how fast is the player on a PC? | One at a time for timing; the PC player works; a console reset wrongly kept the call until 2026-12-24 | 2026-12-24 |
 | [The SD card and the menu](sd-card.md) | What happens when the card is slow, silent or loses power? | Works with the newer menu; one hang unexplained | 2026-12-24 |
 | [The Card Manager updating itself](card-manager-update.md) | Does an update survive being cut off? | Works, except when a power cut empties its lists | 2026-12-23 |
 | [Building the discs](disc-builds.md) | Do two builds give the same bytes, and can a finished disc be updated in place? | Works | 2026-12-23 |
