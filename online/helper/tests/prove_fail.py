@@ -2195,7 +2195,7 @@ MUTATIONS = [
     (PY, "edge own: the raise waits for the schedule", "            r = min(r, f - self.floor) ", "            pass "),
     (PY, "edge own: a faster screen is not looked for", "        if fps > 1.4 * rate:", "        if False:"),
     (PY, "edge own: runs read together are a faster screen", "        if fps > 1.4 * rate:", "        if fps > 1.05 * rate:"),
-    (PY, "edge own: a pause foresees nothing", "if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:\n            return max(rate, top)", "if len(self.runs) <= EDGE_FAST_RUNS:\n            return rate"),
+    (PY, "edge own: a pause foresees nothing", "if self.paused(now):\n            return max(rate, top)", "if len(self.runs) <= EDGE_FAST_RUNS:\n            return rate"),
     (PY, "edge own: the game's word on its speed is not taken", "        top = cap or 60.0\n", "        top = 60.0\n"),
     (PY, "edge own: a line not known yet is believed", "        if not known:\n            path =", "        if path is None:\n            path ="),
     (PY, "edge own: the last game's line is forgotten", "self.last or EDGE_START_S", "EDGE_START_S"),
