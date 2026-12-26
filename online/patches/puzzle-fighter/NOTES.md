@@ -1,7 +1,7 @@
 # Super Puzzle Fighter II Turbo: two players online
 
 Disc: Super Puzzle Fighter II Turbo (USA) T-1215H V1.001, Redump, Track 01 md5 b1e230ce20706615af0f1edaf2291345, one CD-DA track.
-The online disc is SBPUZZ, match id EFAEE171.
+The online disc is SBPUZZ, match id FFC65DFB.
 
 ## What a session plays
 
