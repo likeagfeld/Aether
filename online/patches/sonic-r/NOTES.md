@@ -1,7 +1,7 @@
 # Sonic R: races for two online, each player with a full screen
 
 Disc: Sonic R (USA, Brazil) MK-81800 V1.000, Redump, Track 01 md5 8874c43a33afb9e6799b531a387c02f2, with CD-DA tracks.
-The online disc is SBSONR, match id 525EB938, a new game: the retail one has no online play, only a race for two on a
+The online disc is SBSONR, match id 6586D11A, a new game: the retail one has no online play, only a race for two on a
 split screen.
 
 ## What a session plays
@@ -22,9 +22,10 @@ HARNESS=1 ./build.sh                                                  # the rig'
 
 ## Memory
 
-Hook .text 0x06003480-0x06003FF7, the tail of the game's IP (its own variables reach 0x06003467). .text2 is on the disc
-behind 0.BIN and hook_boot copies it to 0x06002100, over the IP, which has run by then. The save 0x06002A00, bss behind
-it, to 0x06003400. Mailbox 0x06003FF8/0x06003FFC, the rig's 0x06002800.
+Hook .text 0x06003480-0x06003FF7, the tail of the game's IP (its own variables reach 0x06003467). .text2 and .tail are on
+the disc behind 0.BIN; hook_boot copies them over the IP, which has run by then: .text2 to 0x06002100-0x060027FF, the
+save, bss and .tail from 0x06002D48 to 0x060033FF. Between them is Aether's reset stub. Mailbox 0x06003FF8/0x06003FFC,
+the rig's 0x06002800.
 
 ## The hook
 
@@ -40,13 +41,13 @@ it, to 0x06003400. Mailbox 0x06003FF8/0x06003FFC, the rig's 0x06002800.
 - The display (0x060279F8) counts in each runner's record, so both runners are shown each time, ours last.
 - The save (336 bytes: characters, courses, records) is the host's in a session, under a name of its own.
 
-## Runs (emulator, 2026-12-25)
+## Runs (emulator, 2026-12-26)
 
 - Two consoles, random presses: the race's memory compared at each of 2,400 steps over a race, its end (the lap set by
   hand), WIN and LOSE, the results, EXIT, the menus and the next race: no difference. The runners' records every fourth
   step: 3,600 steps of one race, RETRY, the first four courses and the balloon game (600 steps each): no difference.
 - What differs is of the picture alone: a runner's place on the screen and whether it is on it, the shown count.
 - A room of three with the helper, 5,400 steps, a race for two from step 1,700: the third console took seat 2 at step
-  2603, gave it back at 3204, took seat 1 at 3816, gave it back at 4401, the view with the seat. No difference on any
+  2607, gave it back at 3200, took seat 1 at 3803, gave it back at 4401, the view with the seat. No difference on any
   console, and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn; a race run to its real end; the fifth course and the hidden runners, which a save must open.

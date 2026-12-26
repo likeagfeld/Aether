@@ -23,6 +23,7 @@
 
 #define PLAYERS 2
 #define T2 __attribute__((section(".text2")))  /* on the disc behind the program, copied to 0x06002100 (hook_boot) */
+#define T3 __attribute__((section(".tail")))   /* the same, behind the hook's variables */
 
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
@@ -272,12 +273,10 @@ T2 void hook_label(unsigned long at, long tile, long wide, long high)
 
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
 typedef long (*bup4)(long, long, long, long);
-#define LS_SAVE_AT   0x06002A00
+#define LS_SAVE_AT   0x06002D48
 #define LS_SAVE_MAX  0x0150
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
-#ifndef HARNESS
-#define LS_SAVE_ATTR T2     /* its room is the rig's mailbox in the other build */
-#endif
+#define LS_SAVE_ATTR T3
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
@@ -295,7 +294,7 @@ __asm__(".text\n"
 unsigned long hook_bup_tbl;
 
 /* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
-T2 static void hook_bup_init(long lib, long work, long cfg)
+T3 static void hook_bup_init(long lib, long work, long cfg)
 {
     int i;
 
@@ -309,7 +308,7 @@ T2 static void hook_bup_init(long lib, long work, long cfg)
 }
 const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
-extern unsigned long bss_start[], bss_end[], text2[], text2_end[];
+extern unsigned long bss_start[], bss_end[], text2[], text2_end[], tail[], tail_end[];
 
 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 {
@@ -321,12 +320,14 @@ static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 /* In place of the IP's end. */
 void hook_boot(void)
 {
-    const unsigned long *from = (const unsigned long *)0x0603C898;      /* the program's end: .text2 behind it (mksonr.py) */
+    const unsigned long *from = (const unsigned long *)0x0603C898;      /* the program's end: .text2 and .tail behind it (mksonr.py) */
     unsigned long *p, sp;
 
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     zero(bss_start, bss_end, sp);
     for (p = text2; p < text2_end; )
+        *p++ = *from++;
+    for (p = tail; p < tail_end; )
         *p++ = *from++;
 #ifdef HARNESS
     zero((unsigned long *)0x06002800, (unsigned long *)0x06002A00, 0);

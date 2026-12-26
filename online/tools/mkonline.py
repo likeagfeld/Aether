@@ -299,7 +299,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 NEXT_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDDP": "FB760DF2",
             "SBFV": "56E4E852", "SBVF2": "991AD689",
             "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5",
-            "SBSONR": "525EB938"}     # new games, in no release yet
+            "SBSONR": "6586D11A"}     # new games, in no release yet
 
 
 def pinned_id(name):
