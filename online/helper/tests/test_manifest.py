@@ -109,15 +109,17 @@ class Schema(unittest.TestCase):
         """The remake changes every lockstep disc's id: each id it replaced stays listed with its title, so copies made
         before still meet each other (never a new disc), and no new id is an old one."""
         for d, new in MATCH_IDS.items():
-            olds = [int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d]
+            olds = [int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if k.split()[0] == d and "relay" not in k]
             self.assertTrue(olds or d in mkonline.FIRST_IDS, d)
             for o in olds:
                 self.assertEqual(sb.ROOM_GAME_IDS[o], mkonline.TITLES[d], d)
             self.assertNotIn(new, mkonline.RETIRED_IDS.values(), d)
+        for k, i in mkonline.RETIRED_IDS.items():       # its own networking has no lockstep to seat it in
+            self.assertEqual(int(i, 16) in sb.ROOM_GAME_IDS, "relay" not in k, k)
 
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}
-        pinned = ({int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT} | {int(i, 16) for i in mkonline.RETIRED_IDS.values()}
+        pinned = ({int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT} | {int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if "relay" not in k}
                   | {int(i, 16) for i in mkonline.NEXT_IDS.values()})
         self.assertEqual(sorted(sb.ROOM_GAME_IDS), sorted(set(ids) | pinned))
         for game, title in ids.items():

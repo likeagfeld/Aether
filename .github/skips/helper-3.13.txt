@@ -7,5 +7,8 @@ test_igrkeep.LiteStub.test_a_pending_intback_is_broken_first	needs build/ (./bui
 test_igrkeep.LiteStub.test_it_waits_for_sf_before_each_command	needs build/ (./build.sh)
 test_igrkeep.LiteStub.test_the_stub_resets_three_times_then_returns	needs build/ (./build.sh)
 test_igrkeep.Restore.test_the_linked_restore_puts_the_sealed_stub_back_and_jumps_to_fld_knl	needs build/ (./build.sh)
+test_live_status.Identical.test_the_relay_and_lockstep_suites_with_a_mute_a_refusing_and_a_slow_page	LIVE_RERUN=1 runs the relay and lockstep suites three more times (about 20 minutes)
+test_live_status.Off.test_every_datagram_is_the_one_the_base_helper_sends	LIVE_BASE_HELPER=path to the sbhelper.py this change was made on (the test branch sets it)
+test_live_status.Report.test_the_pages_own_service_takes_every_report	no aether_feed.py here (LIVE_FEED_SERVICE, or online/livefeed): the report's form is checked against the service on the test branch
 test_manifest.Built.test_each_built_disc_carries_its_published_match_id	SB_BUILT_DISCS: built online folders (any discs)
 test_manifest.Release.test_committed_file_is_what_the_discs_give	SB_ONLINE_DISCS: the release's built online folder
