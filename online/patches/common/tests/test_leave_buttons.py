@@ -43,6 +43,8 @@ HOOKS = {
                  PUT % "0" + " G.vbo_pad = digital(stat_, rec);"),
     "dodonpachi": (["ddp_logic.h"], "static struct ddp_per tab[30];\n#define SGL_PER tab\n",
                    ["local_pad"], "tab[0].id = 2; tab[0].data = (ddp_u16)~w; tab[15].id = 0xFF; S.local = local_pad();"),
+    "duke-nukem-3d": ([], "static unsigned short pad1;\n#define W(a) pad1\n#define B(a) 0\n"
+                      "static struct { unsigned char game; } G = {1};\n", ["own"], "pad1 = (unsigned short)~w;"),
     "fighting-vipers": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],
                         SGL + " S.local = local_pad();"),
     "fire-pro-s": (["fps_logic.h"], REC + "static fps_u8 ports[4] = {0, 1, 0, 0};\n", [], SGL + " S.local = fps_local(ports, rec);"),
@@ -132,7 +134,8 @@ class LeaveButtons(unittest.TestCase):
         src = source(hook)
         tests = watched(src)
         self.assertTrue(tests, hook)
-        width = {"bomberman": 1, "burning-rangers": 4, "sega-rally": 4, "daytona": 4}.get(hook, 2)
+        named = re.search(r"^#define LS_PADW\s+([14])\b", src, re.M)      # else 2, or a hook that tests a 2-byte pad
+        width = int(named.group(1)) if named else 2
         c = "\n".join(["#include <stdio.h>", "#include <stdlib.h>", "#define LS_HOST", "#define LS_SEATS 2", "#define LS_PADW %d" % width] +
                       re.findall(r"^#define LS_(?:LEAVE|ABCS|XYZ)\w*\b.*$", src, re.M) +
                       ["static unsigned long ls_hash(void) { return 0; }", "static void ls_sysres(void) {}",

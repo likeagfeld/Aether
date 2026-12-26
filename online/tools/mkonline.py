@@ -180,6 +180,9 @@ GAMES = {
     "SBASTAL": Game(DISPLAY_NAMES["SBASTAL"], "Astal (USA), Redump",
                     "b89c9cc616ea75adb44314bdd74e2121", ("astal/mkastal.py", "astal", []),
                     SB + ["--mailbox", "06003FFC"], None, False),
+    "SBDUKE": Game(DISPLAY_NAMES["SBDUKE"], "Duke Nukem 3D (USA), Redump",
+                   "653f4d65c053e2f5b44ab1bd09ceb69a", ("duke-nukem-3d/mkduke.py", "duke", []),
+                   SB + ["--mailbox", "06003FFC"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -208,7 +211,8 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBGFORCE": "GUARDIAN FORCE", "SBDDP": "DODONPACHI", "SBFV": "FIGHTING VIPERS", "SBVF2": "VIRTUA FIGHTER 2",
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
-          "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL"}
+          "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
+          "SBDUKE": "DUKE NUKEM 3D"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -290,7 +294,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
 NEXT_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDDP": "FB760DF2",
             "SBFV": "56E4E852", "SBVF2": "991AD689",
-            "SBASTAL": "3B09E3F1"}     # a new game, in no release yet
+            "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5"}     # new games, in no release yet
 
 
 def pinned_id(name):

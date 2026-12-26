@@ -86,7 +86,8 @@ static unsigned short own(void)
     return v;
 }
 
-/* A packet in 32 bits: the pad, type << 17, quit << 16, then by type. All 0, an empty seat's: nothing held or chosen. */
+/* A packet in 32 bits: the pad, type << 17, quit << 16, then by type. The helper sends 0 for a seat whose player is gone:
+   nothing held or chosen, in whatever the game asks. */
 static unsigned long pack(const struct packet *p)
 {
     unsigned long v = (unsigned long)own() << 16 | (unsigned long)(p->type & 3) << 17 | (unsigned long)(p->quit & 1) << 16;
@@ -102,7 +103,7 @@ static unsigned long pack(const struct packet *p)
 
 HEAD static void unpack(struct packet *p, unsigned long v, int type)
 {
-    if (v == LS_PAD_ABSENT || v == LS_PAD_SYNC)
+    if (v == LS_PAD_ABSENT || v == LS_PAD_SYNC || !v)
         v = (unsigned long)type << 17;
     p->pad = (unsigned short)~(v >> 16) | 7;
     p->type = (unsigned char)(v >> 17 & 3);
@@ -169,7 +170,7 @@ static long exchange(const struct packet *mine, struct packet *p1, struct packet
 /* The library's vblank task (0x06002F5C). */
 static long field(void)
 {
-    ls_leave_watch((own() & LS_LEAVE) == LS_LEAVE);
+    ls_leave_watch(((unsigned long)own() << 16 & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();
     return 0;
