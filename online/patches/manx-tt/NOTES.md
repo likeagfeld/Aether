@@ -56,7 +56,8 @@ sound, the sound task's channels, the counts of vblanks.
 ## Tried (2026-12-26, emulator only)
 
 - Two consoles, one drive 300 ms slower: the opening movie, the title and a demo, 3,200 steps equal.
-- Two whole laps and more on Laxey, own views, 9,000 steps equal with equal drives.
+- A whole race for two on Laxey (three laps, led by a bot), WIN on one console and LOSE on the other, the menu and a second
+  race, one drive 300 ms slower: 14,500 steps equal. The same without a delay, two laps and a half: 9,000 steps equal.
 - Sound settings changed and left: the save is written by the host's console alone, and both read it in the next session.
 - Player 1 with a 3D pad (stick, right trigger), player 2 with a digital one: 2,200 steps equal.
 - The disc without a session: the retail split screen, as before.
