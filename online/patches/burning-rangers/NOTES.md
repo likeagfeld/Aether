@@ -1211,6 +1211,14 @@ to one was found within this run. Gate open: the tests are source checks + mutat
 - Campaign B: the host's image (SAV1 + BupDir + the 1,856 bytes the game itself wrote in run k00's backup RAM) on seat
   0 (own 1) and seat 1 (own 0): at run 140 both consoles' save buffer 0x060EE230 equals the save's data (1,856 of
   1,856 bytes); LS_SAVE at 0x060F8800 holds SAV1, len 1,856; the pair equal (above).
+- **Everything open in a fresh save (2026-12-26).** 0.BIN's 0x06007F76 empties a slot (528 bytes; the working copy at
+  0x060EE000, three in the save), at the start and at DELETE. mkbr.py rewrites it in place (FRESH_SLOT): it empties the slot
+  and stores 0x05000100 at +0x1F4: byte +0x1F4 = 5, all missions done, which the staff roll stores (PRGSTF 0x06078028), and
+  +0x1F6 = 1, the sub-game, which a mail opens (MAIL 0x06078B1C). MODE SELECT then has STORY MODE, OPTIONS, MAIL, SUB-GAME
+  and VS MODE, the mission menu the training, Missions 1-4 and the password, OPTIONS every piece of music. As after the
+  credits, a mission's roster is drawn anew each time (0x0600869C, a generator seeded by the session). MAIL without a mail
+  says NO MAIL. A save made before keeps what it has. Emulator, two consoles without a save: Mission 2 from the menu, 3,700
+  steps, and the sub-game, 2,300, equal. The next disc's match id is C0392131.
 - **Its own online save (v0.5, Rudger's finding on #15).** The disc used the retail file name, so a session read
   the host's B_RANGERS__ and wrote it back. mkbr.py now renames 0.BIN's one BUP name (0x060560EC, `B_RANGERS__` ->
   `BRANGERS_ON`, onlinesave.rename; its 4 literals 0x0600782C/0x06007920/0x06007A48/0x06007C74 are all in 0.BIN's save
