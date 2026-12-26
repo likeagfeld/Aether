@@ -137,7 +137,7 @@ class Console(L.Harness):
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
-                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "sexy": 7, "duke": 0x7FFFF, "manx": 0x3FFFF, "rsg": 7, "br": 7 << 16, "strt": 1}.get(self.game, 0)
+                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "sexy": 7, "sala": 7, "duke": 0x7FFFF, "manx": 0x3FFFF, "rsg": 7, "br": 7 << 16, "strt": 1}.get(self.game, 0)
                 # ast, rsg, br: the hook's own answers to the others; duke: the rest of the game's own packet
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
@@ -491,6 +491,12 @@ def main():
         f = ["%s/seat%d/split%06d.bin" % (a.out, k, sp[0]) for k in (0, 1)]
         if all(Path(x).exists() for x in f):
             logic, noise = L.LOGIC[a.game]
+            if a.game in L.DYN_NOISE:
+                raw = Path(f[0]).read_bytes()
+                ram = bytearray(len(raw))
+                ram[0::2], ram[1::2] = raw[1::2], raw[0::2]
+                at = lambda x: 0x100000 + x - 0x06000000 if x >= 0x06000000 else x - 0x00200000
+                noise = tuple(noise) + tuple(L.DYN_NOISE[a.game](lambda x, n: bytes(ram[at(x):at(x) + n])))
             out["diff"] = ranges(Path(f[0]).read_bytes(), Path(f[1]).read_bytes(), logic, noise)[:60]
     print(json.dumps(out), flush=True)
 

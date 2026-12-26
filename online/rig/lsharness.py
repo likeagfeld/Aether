@@ -66,6 +66,8 @@ GAMES = {
                  save=0x002FC000, width=4),
     "manx": dict(dir="manx-tt", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkmanx.py", mb=0x0600F000,
                  save=0x002FC000, width=4),
+    "sala": dict(dir="salamander", hook_base=0x06004000, mailbox=0x06003FF8, boot=(), mk="mksala.py", mb=0x002FFD00,
+                 save=0x002FC000),
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
     "spf": dict(dir="puzzle-fighter", hook_base=0x0607E460, mailbox=0x06003FF8, boot=(), mk="mkspf.py", mb=0x06087800,
@@ -865,7 +867,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"sala": (dec_local, dec_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1258,17 +1260,34 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     # the background read's server; the second processor's jobs and its busy word, which only waits read
     (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6464, 0x060B646C), (0x060B12C8, 0x060B12CA),
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
-LOGIC = {"sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
+SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D1000), (0x00200000, 0x002FDC00)), ()
+LOGIC = {"sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
          "ast": (AST_LOGIC, AST_NOISE)}
+SALA_NOISES = (     # the menu first, it loads a game while it runs; a program by its save's name; its libraries of sound, drive, pads and backup RAM, the vblanks since the last pass
+    (0x00203184, ((0x002C7AE0, 0x002C8220), (0x002C8698, 0x002C87A4), (0x002CB780, 0x002CB974), (0x002CC120, 0x002CD030), (0x002CD040, 0x002CF040), (0x002CF088, 0x002CF4E4),
+                  (0x002195D0, 0x002195D4))),
+    (0x06015444, ((0x060AC608, 0x060AD3B0), (0x060AD3C0, 0x060AF3C0), (0x060B1760, 0x060B395C), (0x060C5F84, 0x060C64D4), (0x06080000, 0x06083990))),
+    (0x060149DC, ((0x060AA4B8, 0x060AB260), (0x060AB270, 0x060AD270), (0x060AF610, 0x060B180C), (0x060C3E34, 0x060C4384), (0x06080000, 0x06082AB4))),
+    (0x06007F00, ((0x060AC248, 0x060AC380), )))
+
+
+def sala_noise(peek):
+    for at, noise in SALA_NOISES:
+        if peek(at, 11) == b"SALAMAND_ON":
+            return noise
+    return ((0x00200000, 0x00300000), (0x06000000, 0x06100000))
+
+
 def sexy_noise(peek):
     """Sexy Parodius: where files go and are unpacked to, while one is on its way (the hook's GATE, the same step on every console)."""
     return ((0x00200000, 0x00300000), (0x060F0000, 0x060F8000)) if any(peek(0x060B6462, 2)) else ()
 
 
-DYN_NOISE = {"sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
+DYN_NOISE = {"sala": sala_noise, "sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 
@@ -1471,7 +1490,7 @@ class Harness:
             self.rebuilt[frame - self.feed.delay] = pad
             me = self.as_seat
             probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
-            voice = pad & 7 if self.game in ("ast", "sexy") and pad < absent else 0     # ast_gate.h's answers: kept under a script
+            voice = pad & 7 if self.game in ("ast", "sexy", "sala") and pad < absent else 0     # ast_gate.h's answers: kept under a script
             if self.game == "br" and pad < absent and not probe:
                 voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
                 if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)
