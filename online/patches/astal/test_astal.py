@@ -225,7 +225,7 @@ class Tables(unittest.TestCase):
         self.assertEqual(g.md5, mkastal.RETAIL_MD5)
         self.assertEqual(g.args[g.args.index("--mailbox") + 1], "%08X" % (mkastal.MAILBOX + 4))
         self.assertNotIn("--save", g.args)                  # the game has no save
-        self.assertFalse(g.retail)                          # in no release, and not in the feed, yet
+        self.assertTrue(g.retail)
         self.assertEqual(sb.ROOM_GAME_IDS[int(mkonline.pinned_id("SBASTAL"), 16)], mkastal.TITLE)
         self.assertEqual(mkonline.TITLES["SBASTAL"], mkastal.TITLE)
         self.assertEqual(define("MAILBOX"), mkastal.MAILBOX)

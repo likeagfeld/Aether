@@ -134,18 +134,18 @@ public class AetherFeedLoadTests
         Assert.Contains("the downloaded patch is damaged", e.Message, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(t.Dir, AetherFeed.PatchDir)));
     }
-    // Defence in depth (2026-12-11): a disc the vendored switchboard's games.json calls relay is never offered, whatever
-    // the feed's aether_ready says; R11's flag decides the rest.
+    // Defence in depth (2026-12-11): a disc the vendored switchboard's games.json does not call lockstep (a relay disc once,
+    // the Diagnostics Tool today) is never offered, whatever the feed's aether_ready says; R11's flag decides the rest.
     [Fact]
-    public async Task A_relay_disc_is_never_offered_whatever_the_feed_says()
+    public async Task A_disc_that_is_no_lockstep_game_is_never_offered_whatever_the_feed_says()
     {
         using var t = new TempCard();
-        string feed = Feed(Hex(SHA256.HashData(Bp))).Replace("SBWH4", "SBVON");
-        Assert.Contains("SBVON", feed);
-        Assert.Equal("relay", SwitchboardManifest.Embedded.Discs.First(d => d.Disc == "SBVON").Method);
+        string feed = Feed(Hex(SHA256.HashData(Bp))).Replace("SBWH4", "SBLINK");
+        Assert.Contains("SBLINK", feed);
+        Assert.Equal("none", SwitchboardManifest.Embedded.Discs.First(d => d.Disc == "SBLINK").Method);
         var got = await AetherFeed.LoadAsync(new HttpClient(Web(feed, Bp)), t.Dir);
         Assert.Empty(got.Games);
-        Assert.Contains(got.Notes, n => n.StartsWith("SBVON", StringComparison.Ordinal) && n.Contains("relay", StringComparison.Ordinal));
+        Assert.Contains(got.Notes, n => n.StartsWith("SBLINK", StringComparison.Ordinal) && n.Contains("not offered", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -22,6 +22,7 @@
 #define SCENE      0x0601AABC       /* which program runs: 4 the race, 3 the menus, 6 a two player race's result */
 #define RACE       4
 #define RACE_STEP  0x0605496D       /* in the race program: 0 begins, 2 loads the race */
+#define MORE_CARS  0x002FC08A       /* .b, in the save too: 1 to 3 once won, or by the game's button codes */
 #define MODE       0x002FC233       /* 0 arcade, 2 split screen, 3 two consoles on a cable, 4 over a library */
 #define SPLIT      2
 #define CABLE      3
@@ -114,7 +115,8 @@ static void link_race(void)
     }
 }
 
-/* In place of the main loop's call that picks and starts the next program (0x0601A20A): it reads the mode as it starts. */
+/* In place of the main loop's call that picks and starts the next program (0x0601A20A): it reads the mode as it starts. The car
+   screen has eight cars and as many more as MORE_CARS says: always the super car and both horses. */
 T2 void hook_scene(long how)
 {
     if (G.linked) {
@@ -122,6 +124,7 @@ T2 void hook_scene(long how)
         B(MODE) = SPLIT;
         B(LINK) = 0;
     }
+    B(MORE_CARS) = 3;
     NEXT_SCENE(how);
 }
 

@@ -3,9 +3,12 @@
 
   /usr/bin/python3 rig/swaproom.py OUT --online DIR --boot "Game (Aether)" --game patches/<game> --script FILE
         [--swaps RUN,RUN] [--runs N] [--line 14400,15] [--mode adaptive] [--leave 2,1,3] [--shots N] [--consoles 3]
+        [--playing 3]
 
 Console 1 opens the room, takes seat 1 and hosts; console 2 takes seat 2; console 3 watches. FILE has keys(run, seat):
-the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat. At each
+the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat.
+With a drive(run, seat, console) as well, that is asked instead; it may look into the console's memory (console.peek).
+--playing 3: console 3 has a seat too; then a swap has seats 2 and 3 trade places. At each
 --swaps run the watcher and a player trade places through the room's page: seat 2's player first, then back, then seat
 1's and back. It ends at --runs; --leave: those consoles then hold A+B+C+START in turn and each must say HELLO again.
 OUT/report.json: each helper's checks, desyncs and digests; screenshots by run."""
@@ -94,11 +97,11 @@ def until(what, f, secs):
     raise SystemExit("not in %d s: %s" % (secs, what))
 
 
-def player(seat, rig, keys):
+def player(seat, rig, keys, drive=None):
     """One seat's player, on whichever console has the seat."""
     while not rig["stop"].is_set():
         c = rig["at"][seat]
-        k = keys(rig["run"], seat) if c is not None else None
+        k = (drive(rig["run"], seat, c) if drive else keys(rig["run"], seat)) if c is not None else None
         if k:
             c.hold(*(k if isinstance(k, tuple) else (k, 6)))
         if not isinstance(k, tuple):
@@ -125,6 +128,7 @@ def main():
     ap.add_argument("--leave", default="")
     ap.add_argument("--shots", type=int, default=500)
     ap.add_argument("--consoles", type=int, default=3, choices=(2, 3))
+    ap.add_argument("--playing", type=int, default=2, choices=(2, 3))
     ap.add_argument("--secs", type=float, default=1500)
     a = ap.parse_args()
     out = Path(a.out).resolve()
@@ -140,7 +144,7 @@ def main():
                           stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     hargs = ("--web-host 127.0.0.1 --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 --lan-ports %s"
              % (MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
-    rig = dict(stop=threading.Event(), run=0, at=[cs[0], cs[1]], ids={})
+    rig = dict(stop=threading.Event(), run=0, at=cs[:a.playing], ids={})
     rep = dict(swaps=[], left={})
     try:
         time.sleep(1)
@@ -156,9 +160,9 @@ def main():
         say("create: %s" % cs[0].do(op="create", private=False))
         rid = until("the room", lambda: cs[0].state()["state"]["room"]["id"], 20)
         for c in cs[1:]:
-            until("the room seen by %s" % NAMES[c.k], lambda: c.do(op="join", room=rid, watch=c.k == 2).get("ok"), 60)
-        until("everyone in the room", lambda: len(cs[0].state()["state"]["room"]["watching"]) == len(cs) - 2 and
-              sum("name" in s for s in cs[0].state()["state"]["room"]["seats"]) == 2, 60)
+            until("the room seen by %s" % NAMES[c.k], lambda: c.do(op="join", room=rid, watch=c.k >= a.playing).get("ok"), 60)
+        until("everyone in the room", lambda: len(cs[0].state()["state"]["room"]["watching"]) == len(cs) - a.playing and
+              sum("name" in s for s in cs[0].state()["state"]["room"]["seats"]) == a.playing, 60)
         room = cs[0].state()["state"]["room"]
         (out / "state1.json").write_text(json.dumps(cs[0].state(), indent=1))
         for m in [s for s in room["seats"] if "name" in s] + room["watching"]:
@@ -170,10 +174,10 @@ def main():
         for c in cs:
             until("GO on console %d" % (c.k + 1), lambda: "our Saturn said GO" in c.text(), 300)
         say("playing")
-        for s in (0, 1):
-            threading.Thread(target=player, args=(s, rig, script.keys), daemon=True).start()
+        for s in range(a.playing):
+            threading.Thread(target=player, args=(s, rig, script.keys, getattr(script, "drive", None)), daemon=True).start()
         swaps, shot, end, last = [int(x) for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
-        watch, n = cs[2] if len(cs) > 2 else None, 0
+        watch, n = cs[2] if len(cs) > 2 else None, 0        # who takes the seat: with three playing, seat 3's
         while rig["run"] < a.runs and time.monotonic() < end:
             rig["run"] = max(rig["run"], rig["at"][0].run())
             if rig["run"] != last[0]:
@@ -187,9 +191,11 @@ def main():
                     c.shot("r%06d_c%d" % (shot * a.shots, c.k + 1))
             if swaps and rig["run"] >= swaps[0]:
                 swaps.pop(0)
-                seat = (1, 1, 0, 0)[n % 4]
+                seat = (1, 1, 0, 0)[n % 4] if a.playing == 2 else 1
                 old = rig["at"][seat]
                 swap(rig, cs, seat, watch)
+                if a.playing == 3:
+                    rig["at"][2] = old
                 rep["swaps"].append((rig["run"], seat + 1, NAMES[watch.k], NAMES[old.k]))
                 watch, n = old, n + 1
                 time.sleep(4)
