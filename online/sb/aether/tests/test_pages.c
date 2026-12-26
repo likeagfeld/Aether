@@ -413,6 +413,7 @@ static void windows(void)
     online();
     shot("ask-late");
     CHECK(P.screen == PANEL_S_ASK, "asked");
+    if (!g_list) CHECK(s_lroom && s_lr.dl == PANEL_LDL_ACTS && s_lr.n_opt == 3, "in Aether's look: %d", s_lr.dl);
 
     world("the name");
     online();

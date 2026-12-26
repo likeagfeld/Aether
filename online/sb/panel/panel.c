@@ -2676,6 +2676,13 @@ static uint8_t hint_bar(panel_hint_t* o, uint8_t n, const char* t, int cap)
     return n;
 }
 
+/* The host's question about a start that waits, over the room's page (the lobby disc has its own page for it). */
+#ifndef SB_LOBBY_DISC
+static int lite_stuck(const panel_t* p) { return lite(p) && p->screen == PANEL_S_ASK && p->prompt == PANEL_P_STUCK && my_room(p); }
+#else
+static int lite_stuck(const panel_t* p) { (void)p; return 0; }
+#endif
+
 static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
 {
     const panel_row_t* r = &p->row[p->sel];
@@ -2684,6 +2691,7 @@ static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
     int host = i_host(p), me = x && x->idx == 0;
     uint8_t n = 0;
     char t[20];
+    if (lite_stuck(p)) return hint_bar(o, 0, "AOK\0BWait\0", PANEL_HINTS);
     if (counting(p) && !leaving(p)) return hint_bar(o, 0, host ? "BCancel start\0" : "BLeave room\0", PANEL_HINTS);
     if (p->ldl == PANEL_LDL_ACTS) return hint_bar(o, 0, "AOK\0BCancel\0", PANEL_HINTS);
     if (p->ldl) return hint_bar(o, 0, "AOK\0", PANEL_HINTS);
@@ -2824,7 +2832,15 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
     v->cur = cur->kind == R_SEAT ? PANEL_LC_SEAT : cur->kind == R_LWAIT ? PANEL_LC_WAIT : cur->kind == R_RPRIV ? PANEL_LC_PRIV :
              cur->kind == R_RDELAY ? PANEL_LC_DELAY : lplace_row(p, p->sel) ? PANEL_LC_PLACE : PANEL_LC_NONE;
     v->cur_arg = (uint8_t)(cur->kind == R_SEAT ? cur->arg : lplace_row(p, p->sel) ? (uint32_t)(p->sel - lfirst_place(p)) : 0);
-    if (counting(p) && !leaving(p)) {
+    if (lite_stuck(p)) {
+        v->dl = PANEL_LDL_ACTS;
+        set_text(v->dl_title, sizeof(v->dl_title), p->caption, 0);
+        for (int i = 0; i < p->n; i++) {
+            if (p->row[i].kind == R_INFO) { set_text(v->dl_line, sizeof(v->dl_line), p->row[i].text, 0); continue; }
+            if (i == p->sel) v->dl_sel = v->n_opt;
+            v->opt[v->n_opt++] = p->row[i].text;
+        }
+    } else if (counting(p) && !leaving(p)) {
         v->dl = PANEL_LDL_COUNT;
         pb(&s, v->dl_line, sizeof(v->dl_line));
         ps(&s, "Starting in ");
@@ -2901,7 +2917,7 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
         panel_card_t c = { PANEL_CARD_BUSY, 0, p->caption,
                            p->loading && p->loading != SB_PICK_LOBBY && my_room(p) ? back_text(p) : 0, 0 };
         d->card(d->user, &c);
-    } else if (lite_room(p) && d->lroom) {
+    } else if ((lite_room(p) || lite_stuck(p)) && d->lroom) {
         static panel_lroom_t v;
         lite_view(p, &v);
 #ifdef SB_LOBBY_DISC

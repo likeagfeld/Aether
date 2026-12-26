@@ -244,7 +244,7 @@ MUTANTS = [
     ("card: the join choice is the list", "           (p->screen == PANEL_S_LOBBY || p->screen == PANEL_S_RJOIN);",
      "           p->screen == PANEL_S_LOBBY;"),
     ("card: the cursor never on Players", "cur->kind == R_PLAYERS ? PANEL_LL_PLAYERS :", "cur->kind == R_PLAYERS ? PANEL_LL_NONE :"),
-    ("card: no Lite room", "    } else if (lite_room(p) && d->lroom) {", "    } else if (0 && d->lroom) {"),
+    ("card: no Lite room", "    } else if ((lite_room(p) || lite_stuck(p)) && d->lroom) {", "    } else if (0 && d->lroom) {"),
     ("card: the line after the watchers", "    for (int k = 1; k <= SB_ROOM_ROWS; k++)", "    for (int k = 1; k <= 0; k++)"),
     ("card: no countdown", "        v->dl = PANEL_LDL_COUNT;", "        v->dl = PANEL_LDL_NONE;"),
     ("card: the next host unnamed", 'set_text(v->dl_line, sizeof(v->dl_line), mname(p, &r->row[i]), " becomes host.");',

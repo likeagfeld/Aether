@@ -38,7 +38,7 @@ MUTANTS = [
     ("the news loses its end", SCREEN, 'const char* end = strstr(s, " needs ");', "const char* end = 0;"),
     ("the seconds are lost", SCREEN, "end = strrchr(s, '(');", "end = 0;"),
     ("the news runs on", SCREEN, "    s_al = right;\n    s_clip = w;\n", "    s_al = right;\n"),
-    ("four actions in a box for three", SCREEN, "57 + 32 + 16 * r->n_opt, f, edge);     /*", "57 + 26 + 16 * r->n_opt, f, edge);     /*"),
+    ("four actions in a box for three", SCREEN, "320 - x, y + 22 + 16 * r->n_opt, f, edge);     /*", "320 - x, y + 16 + 16 * r->n_opt, f, edge);     /*"),
     ("a long ping runs into its bars", SCREEN, "    int n = !known(ms) || ms < 100 ? 2 : ms < 1000 ? 3 : 4;", "    int n = !known(ms) || ms < 1000 ? 2 : 2;"),
     ("a four digit ping runs into its bars", SCREEN, "ms < 1000 ? 3 : 4;", "3;"),
     ("a seat's dot stays under the bars", SCREEN, "rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1,", "rect(x1 - A_PING_W - 5, mid - 2, x1 - A_PING_W - 2, mid + 1,"),

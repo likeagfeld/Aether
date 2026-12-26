@@ -1356,13 +1356,16 @@ static void dialog(const panel_lroom_t* r)
     uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
     int y = 67;
     if (r->dl == PANEL_LDL_ACTS) {
-        box(90, 57, 230, 57 + 32 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
-        s_clip = 130;
-        tx(F_TITLE, r->dl_title, 100, y + 13, C_TXT, f);
+        int x = r->dl_line[0] ? 50 : 90, w = r->dl_line[0] ? 200 : 130;     /* a question with a line under its title: the wide box */
+        if (r->dl_line[0]) y += 15;
+        box(x, 57, 320 - x, y + 22 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
+        s_clip = w;
+        tx(F_TITLE, r->dl_title, x + 10, 80, C_TXT, f);
+        if (r->dl_line[0]) { s_clip = w; tx(F_SMALL, r->dl_line, x + 10, 94, C_PALE, f); }
         for (int i = 0; i < r->n_opt; i++) {
             int yy = y + 20 + 16 * i;
-            uint32_t bf = i == r->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
-            tx(F_SMALL, r->opt[i], 102, yy + 11, i == r->dl_sel ? C_TXT : C_LIT, bf);
+            uint32_t bf = i == r->dl_sel ? selbar(x + 6, yy, 314 - x, yy + 13) : f;
+            tx(F_SMALL, r->opt[i], x + 12, yy + 11, i == r->dl_sel ? C_TXT : C_LIT, bf);
         }
         return;
     }

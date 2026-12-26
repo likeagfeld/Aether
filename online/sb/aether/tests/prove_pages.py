@@ -9,7 +9,8 @@ PANEL, SCREEN = "panel/panel.c", "aether/screen.c"
 
 MUTANTS = [
     ("a guest's leave question hidden by the count", PANEL, "#define leaving(p) ((p)->ldl == PANEL_LDL_LEAVE)", "#define leaving(p) 0"),
-    ("four actions in a box for three", SCREEN, "57 + 32 + 16 * r->n_opt, f, edge);", "57 + 26 + 16 * r->n_opt, f, edge);"),
+    ("four actions in a box for three", SCREEN, "320 - x, y + 22 + 16 * r->n_opt, f, edge);", "320 - x, y + 16 + 16 * r->n_opt, f, edge);"),
+    ("the late players' question in the 8x8 list", PANEL, "(lite_room(p) || lite_stuck(p))", "lite_room(p)"),
     ("the count's names run on", SCREEN, "        s_clip = 200;\n        tx(F_SMALL, r->count[0],", "        tx(F_SMALL, r->count[0],"),
     ("the count's second line runs on", SCREEN, "        s_clip = 200;\n        tx(F_SMALL, r->count[1],", "        tx(F_SMALL, r->count[1],"),
     ("a long ping runs into its bars", SCREEN, "    int n = !known(ms) || ms < 100 ? 2 : ms < 1000 ? 3 : 4;", "    int n = 2 + 0 * known(ms);"),
