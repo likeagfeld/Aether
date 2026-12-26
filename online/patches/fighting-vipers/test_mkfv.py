@@ -129,7 +129,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at + end, 0x060A4000)                            # its first buffer (the staff roll)
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBFV"], "3A4F6FA5")
+        self.assertEqual(MATCH_IDS["SBFV"], "56E4E852")
         self.assertIsNone(GAMES["SBFV"].ref)
         self.assertTrue(GAMES["SBFV"].retail)
 

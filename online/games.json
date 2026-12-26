@@ -142,7 +142,7 @@
     },
     {
       "disc": "SBBOMB",
-      "match_id": "3BA70E21",
+      "match_id": "36E71D08",
       "name": "Saturn Bomberman (Aether)",
       "disc_title": "SATURN BOMBERMAN",
       "method": "lockstep",
@@ -153,11 +153,11 @@
         "image": "Saturn Bomberman (USA) (1S), Redump",
         "track01_md5": "b0911243c1b96bdab6ecb5a641e81b4b"
       },
-      "track01_md5": "b9cfa9b35db3b3bd44922e0158732631"
+      "track01_md5": "29d7b9e9af02c00552abcd517b5ff5ac"
     },
     {
       "disc": "SBGH",
-      "match_id": "C3E6AFEA",
+      "match_id": "3FCA5FFB",
       "name": "Guardian Heroes (Aether)",
       "disc_title": "GUARDIAN HEROES",
       "method": "lockstep",
@@ -168,11 +168,11 @@
         "image": "Guardian Heroes (USA), Redump",
         "track01_md5": "bfd0671f56d4580627f3a607cf1044a8"
       },
-      "track01_md5": "e2019ea6f725ad4f5c8e2754bd3057f7"
+      "track01_md5": "5eb3a6f64cee81610e22c5dd32deed94"
     },
     {
       "disc": "SBMEGA",
-      "match_id": "39CE2DDA",
+      "match_id": "FD74A9D3",
       "name": "Fighters Megamix (Aether)",
       "disc_title": "FIGHTERS MEGAMIX",
       "method": "lockstep",
@@ -183,7 +183,7 @@
         "image": "Fighters Megamix (USA) (RE), Redump",
         "track01_md5": "ce4bfcd83a6efdba045d0ced146b9fa4"
       },
-      "track01_md5": "a51ae38ee5d0803477a0f47073c31d17"
+      "track01_md5": "ba468fd89f4985559361307de75b3079"
     },
     {
       "disc": "SBDHL",
@@ -292,7 +292,7 @@
     },
     {
       "disc": "SBDDP",
-      "match_id": "59DAEF15",
+      "match_id": "FB760DF2",
       "name": "DoDonPachi (Aether)",
       "disc_title": "DODONPACHI",
       "method": "lockstep",
@@ -303,11 +303,11 @@
         "image": "DoDonPachi (Japan), Redump",
         "track01_md5": "52a1db1f0a2f60b8dc19e96a0ef39203"
       },
-      "track01_md5": "a8dbee99de161dd9591a85c55dfc5fdd"
+      "track01_md5": "9bfd94ede7fbfb11d4c94c36907bc02a"
     },
     {
       "disc": "SBFV",
-      "match_id": "3A4F6FA5",
+      "match_id": "56E4E852",
       "name": "Fighting Vipers (Aether)",
       "disc_title": "FIGHTING VIPERS",
       "method": "lockstep",
@@ -318,11 +318,11 @@
         "image": "Fighting Vipers (USA) (6S), Redump",
         "track01_md5": "34aa336b0a11b0b29c54ef4e9573c814"
       },
-      "track01_md5": "a77116e7325789cdb8fe7793780e17f9"
+      "track01_md5": "d65850167aed1c380d1fbb9b16d5dffa"
     },
     {
       "disc": "SBVF2",
-      "match_id": "D919D43A",
+      "match_id": "991AD689",
       "name": "Virtua Fighter 2 (Aether)",
       "disc_title": "VIRTUA FIGHTER 2",
       "method": "lockstep",
@@ -333,7 +333,7 @@
         "image": "Virtua Fighter 2 (USA) (RE), Redump",
         "track01_md5": "59931fdb3d121315268ca2a6348ad8d6"
       },
-      "track01_md5": "c2efabc34a61c41359bb2d1a5133f129"
+      "track01_md5": "5c7143f7814f00a63b38144f3c992e07"
     },
     {
       "disc": "SBFPS",
