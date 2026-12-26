@@ -86,8 +86,12 @@ Not tried: a real Saturn; the online disc's start through our loader; a room wit
 race a person drives to its end; loading a saved file; Platinum, Gold and Custom cups, the podium and the ending movie
 (CONCNTSC.AVI, through the same movie loop); three to seven players; Rumble for more than two; Micro Mode for more than one.
 
+- A room of three (rig/swaproom.py), all three playing, modelled 14400 line at 15 ms, Adaptive: Championship with five of the
+  computer's cars, 5,000 steps, everybody driving; seats 2 and 3 trade places at step 2800 and back at 3602, and each console
+  shows the car of its seat. 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 14 s.
+
 ## Where it stands / next
 
-All eight steps are done. Next: register the disc (tools/mkaether.py, tools/mkonline.py, helper), the room of three, a real Saturn.
+All eight steps are done. Registered, and a room of three has run. Next: a real Saturn, and more than three consoles.
 Loops that wait for a fade without a picture hang a session, as the step moves the fades: 0x06020FE6 and 0x00207CA6 are changed,
 0x0602108E is called by nothing. If a screen stands still with sound going on, look for another one.
