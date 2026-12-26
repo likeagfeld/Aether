@@ -428,6 +428,12 @@ T4 void hook_dust(unsigned long who)
                 FN(0x0602A7F0)(REC(i));
 }
 
+T4 static void copy(volatile unsigned long *to, const volatile unsigned long *from, int n)
+{
+    while (n--)
+        *to++ = *from++;
+}
+
 /* Has one of the first n runners that character? */
 T4 static int taken(unsigned c, int n)
 {
@@ -457,14 +463,25 @@ void hook_race(void)
         }
     }
     FN(0x06024A8C)();
+    if (prix()) {               /* what 0x06033220 prepares for the computer's runners alone: once through, runner 1 is one */
+        copy((unsigned long *)(REC(0) + 0x100), (unsigned long *)(REC(1) + 0x100), 1);
+        copy((unsigned long *)(REC(0) + 0x10C), (unsigned long *)(REC(1) + 0x10C), 42);
+        copy((unsigned long *)(REC(0) + 0x1B8), (unsigned long *)(REC(1) + 0x1B8), 6);
+    }
 }
 
-/* The finish (0x060221F0): our own runner again. The duel after five coins (0x06022C94) knows runner 1 only. */
+/* The finish (0x060221F0): our own runner again; it forgets the laps of runners 3 to 5 (in their pads' place). The duel after five coins (0x06022C94) knows runner 1 only. */
 T4 void hook_finish(void)
 {
+    int i;
+
     if (prix())
         hook_me = REC(G.seat);
+    for (i = 0; i < 3; i++)
+        G.pad[2 + i] = LAPS(REC(2 + i));
     FN(0x060221F0)();
+    for (i = 0; i < 3; i++)
+        LAPS(REC(2 + i)) = G.pad[2 + i];
 }
 
 T4 void hook_duel(void)
@@ -473,12 +490,6 @@ T4 void hook_duel(void)
         hook_finish();
     else
         FN(0x06022C94)();
-}
-
-T4 static void copy(volatile unsigned long *to, const volatile unsigned long *from, int n)
-{
-    while (n--)
-        *to++ = *from++;
 }
 
 /* The page after a race (0x0601C93C): ours, with runner 1's times in the records. No replay: it has runner 1's pad alone. No
