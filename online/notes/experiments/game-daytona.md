@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Are all cars open, and does a race with them stay in step?
+
+- **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
+- **Result:** The car screen lists Daytona, Uma and Uma 2 after the first eight. Uma 2 against Daytona into the second lap, 4,650 steps, no difference in what the race counts. Each console has two more things of its own, left out of the comparison: whether a horse's hoofbeats are near its camera, and the place in the race, counted from its own car
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/day`: summary.txt; `claude/unlocks` d40c4305, next match id 9E374B4A
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places mid-race?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

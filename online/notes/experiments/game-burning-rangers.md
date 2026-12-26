@@ -8,6 +8,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Is everything open without a save, and does it stay in step?
+
+- **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
+- **Result:** MODE SELECT with all five rows, all missions in the menu, the mailbox empty. Mission 2 from the menu, 3,700 steps, and the sub-game, 2,300: no difference
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/br`: summary.txt; `claude/unlocks` 44f887f8, next match id C0392131
+
 ### 2026-12-23: Does Burning Rangers pool layout (1,022 entries) keep two consoles in step?
 
 - **Ran on:** Two-console mission with separate views (Farkus's side, host-side; not on a Saturn)

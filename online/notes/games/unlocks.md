@@ -8,9 +8,9 @@
 | Way | Games |
 | --- | --- |
 | The fresh save is a block of data in a file: change its bytes when the disc is built (`onlinesave.poke`) | Fighters Megamix, Fighting Vipers, Battle Garegga |
-| The game's code writes it: change that code in place | Guardian Heroes, Radiant Silvergun |
-| The game's routine for a fresh save runs through the hook, which then sets the bytes | Street Fighter Alpha, Cotton Boomerang, Sonic R |
-| The session reads no save: set the starting values in `hook_boot`, or change the check | Keriotosse; next Virtual-On, Puzzle Bobble 3, Virtua Fighter Remix |
+| The game's code writes it: change that code in place | Guardian Heroes, Radiant Silvergun, Burning Rangers, Shadows of the Tusk, Sega Rally Plus, Three Dirty Dwarves |
+| The game's routine for a fresh save runs through the hook, which then sets the bytes | Street Fighter Alpha, Cotton Boomerang, Sonic R; Daytona sets a count before every program |
+| The session reads no save: set the starting values in `hook_boot`, or change the check | Keriotosse |
 
 **Finding the bytes:** from the save's name to its read and write (`who.py`), from there to the block, then to who fills it when nothing is found. Published cheat codes (`tools/data/cheats`, read with `omsat.cheatpak.read_pak`) often name the very address: Sonic R's are 0x0600B1C1 and 0x0600B1C3.
 
@@ -19,23 +19,36 @@
 - Set what opens things, not what counts as won. Sonic R's emeralds stay to be collected, and its courses are set to four won, not five.
 - A game may compare for "exactly all", or refuse values it doesn't know (Guardian Heroes' roster bytes must be 0 or 1).
 - The disc's contents change, so it gets a new match id.
+- The id's sum covers the start-up file, the hook and the first program only. When only another file changes (Shadows of the Tusk), the id stays the same by itself: then the new one is the disc's data sum.
+- A disc that is out keeps its id until the release; the next one waits in `NEXT_IDS` and in the helper beside it. Tables by id (`ROOM_ID_PAD`) need the new one too.
+- "Story done" can take the story away: Tusk then starts at the last stage. Look at what the game does with the flag.
+- A cheat mode may switch saving off (Three Dirty Dwarves). Better the state the game itself reaches.
+- Look at the pictures of a compared run: one of Sega Rally's 6,000 equal steps had never left a menu.
 
 **Test:** no save on either console, look at every menu that had something locked, then start for two with something that was locked and compare the steps.
 
-## Left to do, the most locked content first
-What is locked comes from our notes, Aether's cheat data and public cheat pages. The code has been read only where an address stands.
+## Where each game stands (2026-12-26)
+
+**Open now** on `claude/unlocks`, on the emulator; the discs change with the next update:
+
+| Game | What is open | How |
+| --- | --- | --- |
+| Sonic R | All runners and courses | The hook sets the fresh save's bytes |
+| Shadows of the Tusk | 99 of all 40 characters, Ante | ED.BIN holds the makers' own cheat right behind the code for a new player; its conditions are skipped |
+| Burning Rangers | All missions, password, sub-game, music | The routine that empties a save slot also stores "all missions done" |
+| Daytona USA C.C.E. | The super car, both horses | 0x002FC08A says how many cars follow the first eight; the hook sets 3 before every program |
+| Sega Rally Plus | Lakeside, the Stratos | The save's loader sets both flags (0x060C2062) in place of clearing one that is never saved |
+| Three Dirty Dwarves | All 15 levels, 7 on easy | The fresh record says "level 15 reached" |
+
+With Daytona and Sega Rally an older save has them too.
+
+**Can't be opened by a setting:** Jaguarandi in Virtual-On. A session runs the disc's network game, whose folder has none of her model, move or picture files; the normal game's folder has them. She would have to be ported into the network game.
+
+**Only behind the game's own button code:**
 
 | Game | Locked in the retail game | Known so far |
 | --- | --- | --- |
-| Shadows of the Tusk | Most characters: won in the story, some only in Ante | Save 2,592 bytes, players and decks. A complete save exists on SegaSaturnShiro (Knight0fDragon), a guide to the layout |
-| Burning Rangers | Missions 2 to 4, MAIL, SUB-GAME | Cheat code: 0x060EE1F4 and 0x060EE1F6 in the save, three places in the menu. A fresh save's first game is the training |
-| Daytona USA C.C.E. | The super car, two horses | Codes by button, or first on all courses. The car is 0x002FC21C: 9 and 10 are the horses |
-| Sega Rally Plus | Lakeside, the Stratos | Codes by button, or won in the championship. The cheat codes are for the plain edition |
-| Puzzle Bobble 3 | Another World (code A, Left, Right, A at the title), hidden characters | Which characters: not checked. No save in a session |
-| Virtual-On | Jaguarandi | Down+L+R at the title. No save in a session |
 | Virtua Fighter Remix, Virtua Fighter 2 | Dural | Down, Up, Right, A+Left at the select screen; works online today through the shared pads |
 | Puyo Puyo Sun | Satan, Carbuncle | Hold Start on a portrait; should work online today, not tried |
 
-**Not checked yet:** Blast Chamber, Three Dirty Dwarves (level password MOSHOLU, entered from the options), The Legend of Oasis, Sega Worldwide Soccer 98, Duke Nukem 3D, Decathlete.
-
-**Nothing to open:** Saturn Bomberman, Winter Heat, DoDonPachi, Guardian Force, Cho Aniki, Die Hard Arcade, Death Tank Zwei, WarCraft II, Astal.
+**Nothing to open:** Saturn Bomberman, Winter Heat, DoDonPachi, Guardian Force, Cho Aniki, Die Hard Arcade, Death Tank Zwei, WarCraft II, Astal, Puzzle Bobble 3 (all 8 characters are on the select screen; Another World is one-player puzzles), Blast Chamber (only Solo Survivor locks chambers), Duke Nukem 3D (the menu for a call lists every level but Urea 51, skipped by name), Decathlete (the USA disc keeps only the hidden athlete's voice, says a published look at its code), The Legend of Oasis (an adventure). Sega Worldwide Soccer 98: no code is published and the disc's texts name no hidden team; its code was not read for it.

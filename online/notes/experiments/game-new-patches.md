@@ -8,6 +8,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Can every level of Three Dirty Dwarves be chosen from the start?
+
+- **Ran on:** Emulator, one console, the retail disc with only this change, no save; the unchanged disc as the control
+- **Result:** The options list goes to level 15 on normal and 7 on easy; on the unchanged disc it stays at level 1. START GAME begins at level 1 as before. No session was run: the levels themselves ran in step on three consoles with an earlier build
+- **Verdict:** works (emulator, one console)
+- **Raw data:** `~/sblab/unlocks/tdd`: w-new.png, w-stock.png; `claude/unlocks` 274e67f8, next match id 9E1A2E02
+
 ### 2026-12-13: Does Batsugun run on the rig?
 
 - **Ran on:** Beetle rig (emulator), 2 consoles

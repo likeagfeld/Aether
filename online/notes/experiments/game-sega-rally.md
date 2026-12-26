@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Are Lakeside and the Stratos open, and does a race with them stay in step?
+
+- **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
+- **Result:** Both are on the menus. Stratos against Delta on Lakeside, the whole race to the result, 12,000 steps, no difference in what the race counts. A first run stopped at step 5,544 on the digits of the lap gap, which each console draws for its own car; the comparison now leaves them out
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/rally`: summary.txt (r5), r5.png; `claude/unlocks` 9f085d33, next match id 19DA08F9
+
 ### 2026-12-25: Is our Rally quicker or slower to respond than the retail disc over a call?
 
 - **Ran on:** Emulator, two consoles, each with its own modem line to its own bridge, no internet delay between them. The retail NetLink Edition calling directly; ours in a room, Adaptive. Same presses, same line model. Counted from the frame a button is held to the frame the car's own input shows it, from one minute into the race

@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does a new player have every character, and does a duel stay in step?
+
+- **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
+- **Result:** 40 characters at 99 of 99 in the editor, the story from its prologue, an Ante duel (one console). Two new players and a Versus duel, 8,700 steps, no difference
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/tusk`: summary.txt; `claude/unlocks` 5f144d28, match id 1FBA7B8E
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places in a duel?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
