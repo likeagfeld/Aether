@@ -298,7 +298,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060", "SBBR": "C0392131", "SBDAY": "9E374B4A", "SBRALJ": "19DA08F9", "SBTDD3": "9E1A2E02"}
+NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060", "SBBR": "C0392131", "SBDAY": "9E374B4A", "SBRALJ": "19DA08F9", "SBTDD3": "9E1A2E02", "SBWWS": "C3199A15"}
 # the first three are new games, in no release yet
 
 
