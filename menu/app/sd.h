@@ -38,6 +38,10 @@ int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len);
 int om_sd_trip_probe(void);
 #define OM_SD_NOFILE     (-104)          /* om_sd_err(-FR_NO_FILE): a file that is simply absent */
 typedef om_sdw_src_fn om_sd_src_fn;
+/* One buffer for one card call at a time: the write helpers' 2 KB, satfs.c's file starts. Never kept across a call of
+ * either, and never the music's (its refill runs between a write's steps). 4-aligned */
+#define OM_SD_SCRATCH (4096u + 4u)
+extern uint32_t om_sd_scratch[OM_SD_SCRATCH / 4u];
 extern om_sdw_gap_fn om_sd_gap;
 extern uint32_t om_sd_gap_late;
 int om_sd_write_file(const char *path, om_sd_src_fn src, void *ctx);

@@ -200,6 +200,10 @@ typedef struct {
  * unanswered with tries to spare fails with SB_E_PENDING; the same request (type and body) made next resends it with
  * its seq, the tries it had left. Any other request forgets it. Off (R11's way): every try in one call. */
 extern bool sbc_step;
+/* (Aether) sbc_nowait: a request never waits. It is sent and fails with SB_E_PENDING; made again each frame, it takes what
+ * has arrived until the answer is whole, and is sent again after g_fps frames without one. sbc_sent: when it was sent. */
+extern bool sbc_nowait;
+extern uint32_t sbc_sent;
 
 /* Why the last request failed: an SB_E_* (helper ERROR code, no answer, or the call ended). */
 extern int sbc_error;

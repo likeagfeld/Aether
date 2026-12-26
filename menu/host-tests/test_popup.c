@@ -11,10 +11,27 @@
 #include "om_fmt.h"
 #include "omlayout.h"
 #include "popup.h"
+#include "cdblk.h"
+#include "drive.h"
 #include "isodir.h"
 #include "menuimg.h"
 
 void om_audio_tick(void) {}
+static int s_released;
+void om_artjob_release(void) { s_released++; }
+static const om_drive k_card = { "card", OM_DRV_READS, 0, 0, 0, 0 }, k_none = { "none", 0, 0, 0, 0, 0 };
+const om_drive *om_drive_now = &k_card;
+static uint8_t s_iso[40 * 2048];
+static int s_cd_reads;
+void om_cd_spin_cap(uint32_t n) { (void)n; }
+int om_cd_reset(int r4[4]) { (void)r4; return 0; }
+int om_cd_read(uint8_t *dst, int32_t fad, int32_t n)
+{
+    s_cd_reads++;
+    CHECK(fad >= 150 && fad - 150 + n <= 40);
+    memcpy(dst, s_iso + (fad - 150) * 2048, (size_t)n * 2048u);
+    return 0;
+}
 extern int fake_paths, fake_c_stat, fake_c_open;
 extern uint64_t fake_us;
 
@@ -69,12 +86,12 @@ static uint32_t s_pop_crc, s_diag_crc;
 static const char *s_volid = OM_IMG_VOLID;
 static void put_iso_at(const char *name, int pop, int diag)
 {
-    static uint8_t iso[40 * 2048];
+    uint8_t *iso = s_iso;
     uint8_t *d = iso + 18 * 2048;
     uint32_t p = 0;
     char path[600];
     FILE *f;
-    memset(iso, 0, sizeof iso);
+    memset(iso, 0, sizeof s_iso);
     iso[16 * 2048] = 1;
     memcpy(iso + 16 * 2048 + 1, "CD001", 5);
     memset(iso + 16 * 2048 + 40, ' ', 32);
@@ -90,7 +107,7 @@ static void put_iso_at(const char *name, int pop, int diag)
     f = fopen(path, "wb");
     CHECK(f != NULL);
     if (!f) exit(2);
-    fwrite(iso, 1, sizeof iso, f);
+    fwrite(iso, 1, sizeof s_iso, f);
     fclose(f);
 }
 /* Aether as the main menu: /autoboot.iso */
@@ -185,6 +202,38 @@ int main(void)
         CHECK(om_pop_setup(&q, 0) < 0);                            /* no DIAG.BIN: refused, at once */
     }
     CHECK_INT(s_setup_runs, 1);
+
+    /* no card: the same files from the menu's disc in the drive, and nothing read there while there is a card */
+    CHECK_INT(s_cd_reads, 0);
+    CHECK_INT(s_released, 0);
+    put_iso(1);
+    snprintf(path, sizeof path, "%s/autoboot.iso", root);
+    CHECK_INT(unlink(path), 0);
+    om_drive_now = &k_none;
+    CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);
+    CHECK(!memcmp(lw(), s_diag, sizeof s_diag));
+    CHECK_INT(om_pop_ready(scratch), 0);
+    CHECK(!memcmp(lw(), s_pop, sizeof s_pop));
+    CHECK(s_cd_reads > 0);
+    {
+        uint32_t n = 0;
+        CHECK_INT(om_disc_read(scratch, "POPUP.BIN", OM_LW_LBG, OM_LW_LBG_MAX, &n), 0);
+        CHECK_INT(n, sizeof s_pop);                                /* the file's bytes, not its sectors' */
+        CHECK_INT(om_disc_read(scratch, "GAMES.DB", OM_LW_LBG, OM_LW_LBG_MAX, &n), OM_POP_E_NONE);
+        CHECK(om_disc_read(scratch, "POPUP.BIN", OM_LW_LBG, 2048, &n) < 0);
+        {
+            uint32_t lba = 0;
+            CHECK_INT(om_disc_find(scratch, "DIAG.BIN", &lba, &n), 0);
+            CHECK_INT(lba, 24); CHECK_INT(n, sizeof s_diag);
+            CHECK_INT(om_disc_at(lba, OM_LW_LBG, 1), 0);
+            CHECK(!memcmp(lw(), s_diag, 2048));
+            CHECK_INT(om_disc_find(scratch, "ART.PAK", &lba, &n), OM_POP_E_NONE);
+        }
+        CHECK(s_released > 0);
+        om_lw_lbg_seal = 0;
+    }
+    om_drive_now = &k_card;
+    put_iso(0);
 
     /* 2026-12-02 (speed): a copy that passed its full CRC is used again with no second CRC until a writer of OM_LW_LBG
      * clears om_lw_lbg_seal (the art job's reads, om_artjob_release, LOADBG.BIN's LW reads, a load: om_fmt.h) */

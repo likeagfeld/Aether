@@ -18,6 +18,10 @@ int om_pop_active(void);
 /* The file `name` of the menu's disc into dst (cache-through; at most max bytes, whole sectors): 0,
  * OM_POP_E_NONE (no disc image or no such file) or an rc. scratch as om_pop_open's. */
 int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max);
+int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len);   /* and its size */
+/* a file too large for one read: where it is, then n sectors from lba */
+int om_disc_find(uint8_t *scratch, const char *name, uint32_t *lba, uint32_t *size);
+int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n);
 /* Which image om_disc_load reads in this run: 1 /aether/Aether.iso, 0 /autoboot.iso, -1 no load has found a file yet.
  * forget: asked again at the next load (the host tests change the card under a running menu; a console cannot). */
 int om_pop_image_alt(void);

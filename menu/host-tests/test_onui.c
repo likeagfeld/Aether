@@ -614,6 +614,8 @@ static void screens(void)
     om_onui_press(&u, OM_PK_ST); CHECK_INT(u.sc, OM_SC_SETTINGS);
     CHECK(om_onui_term(&u) == 0);
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.at_start, 1);         /* Go online at start: On */
+    u.at_start = OM_AT_ALWAYS; om_onui_press(&u, OM_PK_A); CHECK_INT(u.at_start, OM_AT_ALWAYS);   /* no card: no choice */
+    u.at_start = 1;
     u.sel = 2; om_onui_press(&u, OM_PK_A); CHECK_INT(u.pop_all, 0);   /* Invites pop up: in Online only */
     CHECK_INT(OM_ONUI_SET_ROWS, 7);
     u.sel = 3; CHECK_INT(u.modem, 0);                              /* Modem speed: Auto, 14400, 28800, Auto */

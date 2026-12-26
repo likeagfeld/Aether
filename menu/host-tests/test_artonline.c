@@ -13,6 +13,10 @@
 #include "uitext.h"
 #include "vdp2theme.h"
 
+#include "drive.h"
+static const om_drive k_card = { "card", OM_DRV_READS, 0, 0, 0, 0 };
+const om_drive *om_drive_now = &k_card;
+
 /* --- fakes: the art job, the UI pool, the theme ------------------------------------------------------------------- */
 static int s_starts, s_steps, s_cancels, s_need = 2;      /* s_need: steps until a job is done */
 static char s_started[256];

@@ -21,6 +21,7 @@ typedef struct {
     uint8_t ch_notice;
     uint8_t ch_ok, ch_on, ch_n;
     uint8_t aonline;
+    uint8_t only;                              /* only the rows A can use (o->count): no drive to have the others' options */
 } om_ovgame;
 /* The game's name after "Launch Options", rasterized once when the panel opens: with marquee, whole (a marquee when
  * wider than the room left of the panel's edge), else cut with a fade there */

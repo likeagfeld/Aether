@@ -64,11 +64,17 @@ static uint8_t s_resort;                    /* its rows changed under the menu's
 #include "onart.h"
 #include "onglue.h"
 #include "onpick.h"
+#include "drive.h"
+#include "keep.h"
+#include "popup.h"
+#include "ongames.h"
 #include "satfs.h"
 extern om_card g_card;
 #define IDX_PATH "/aether/ONLINE.IDX"
 static uint32_t s_isize;                    /* the file's size at n_init (0: none) */
 static int s_fd = -1;
+static const char *s_itext;                 /* no card: the same lines in memory, from the helper's games (ongames.h) */
+static uint32_t s_itlen;
 static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 
 /* One rule for every card command Online asks for itself (ONLINE.IDX, TERMS.TXT, ONLINE.INI's settings; Rudger, #15
@@ -118,6 +124,7 @@ static int idx_rd(uint32_t off, void *dst, uint32_t len)
     uint32_t t = s_diag.tmo;
     int r;
     if (idx_silent()) return -1;
+    if (s_itext) { memcpy(dst, s_itext + off, len); return 0; }
     if (s_fd < 0) {
         om_art_invalidate();
         if ((s_fd = om_sd_open(IDX_PATH)) < 0) { idx_asked(t); return -1; }
@@ -137,6 +144,7 @@ static void idx_size(void)
     uint32_t t = s_diag.tmo;
     s_isize = 0;
     if (idx_silent()) return;
+    if (s_itext) { s_isize = s_itlen; return; }
     om_art_invalidate();
     if (om_sd_size(IDX_PATH, &s_isize) != 0) s_isize = 0;
     idx_asked(t);
@@ -906,6 +914,25 @@ static void lobby_of(void)
     if (s_l.game && !*s_l.game) s_l.game = 0;
     s_l.pick = s_u.dl == OM_DL_REMOVE ? title_of(s_u.rm_game, 0) : 0;   /* the host's question (missing asked for it) */
 }
+static uint32_t s_cov_id;
+/* no drive of our own: the library is what the helper can load here. Asked until it has read its folder */
+static uint8_t s_hg_ok;
+static uint32_t s_hg_at;
+static void helper_games(void)
+{
+    sb_games_t gs;
+    int n;
+    if (s_hg_ok || (int32_t)(g_frames - s_hg_at) < 0) return;
+    s_hg_at = g_frames + 2u * g_fps;
+    if (!sbc_games(&gs) || (gs.flags & SB_F_GAMES_BUSY)) return;
+    if ((n = om_ongames(&gs, g_card.db_rc ? 0 : &g_card.db, g_bufs.lib, g_bufs.lib_cap, &g_card.lib, &s_itext, &s_itlen)) <= 0) return;
+    s_hg_ok = 1;
+    s_ngames = (uint8_t)n;
+    s_cok = 0;
+    s_nrt = 0;                                             /* the titles and covers looked up before it: again */
+    s_cov_id = 0;
+    om_online_keep.relist = 1;
+}
 static uint32_t s_cov_id;                   /* the game s_cov_lib was resolved for (once when it changes) */
 static uint32_t s_fid;                      /* a game's id -> its library entry (lib_of) */
 static uint16_t s_flib;
@@ -978,6 +1005,7 @@ static void link_tick(void)
         s_checking = 0;
     }
     if (om_glue_quiet(&s_g)) {                             /* the card's reads: between POLLs only */
+        if (s_g.nodrive && s_u.sess.st == OM_SS_ONLINE) helper_games();
         if (s_hostq != 0xFFFFu) { uint16_t at = s_hostq; s_hostq = 0xFFFFu; host_now(at); }   /* its request: next tick */
         if (s_u.sess.st == OM_SS_ONLINE) cache_tick();
         if (s_rt_miss) titles();
@@ -1024,14 +1052,15 @@ static void link_exit(void)
 }
 static void link_shutdown(void)
 {
-    uint8_t unread = s_g.my_unread;
+    uint8_t unread = s_g.my_unread, nodrive = s_g.nodrive;
     if (s_g.st >= OM_GS_NAME) sbc_bye(0);
     om_nh_hangup();
     om_glue_init(&s_g);
     s_g.debug = om_online_keep.debug;
+    s_g.nodrive = nodrive;
     om_pad_remote = 0;
     om_glue_set_my_games(&s_g, s_ngames, my_at);
-    om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);
+    if (!s_g.nodrive) om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);   /* else the helper loads its own discs */
     s_g.my_unread = unread;
     om_art_want_lib = 0;                                   /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
@@ -1124,21 +1153,33 @@ static uint32_t exit_hook(uint32_t f)
  * is due (prefs_due), as the card's other uses */
 static void ini_save(uint8_t ret)
 {
-    char t[OM_INI_MAX];
-    s_ini.at_start = s_u.at_start;
+    char t[OM_INI_MAX] __attribute__((aligned(4)));        /* (om_keep_put) */
+    uint32_t n;
+    if (s_u.at_start != OM_AT_ALWAYS) s_ini.at_start = s_u.at_start;
     s_ini.pop_all = s_u.pop_all;
     s_ini.modem = s_u.modem;
     s_ini.ret = ret;
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    om_sd_replace(OM_INI_PATH, t, om_onini_compose(&s_ini, t));
+    n = om_onini_compose(&s_ini, t);
+    if (om_drive_now->can & OM_DRV_KEEPS) {
+        int rc = om_keep_put(OM_KEEP_ONLINE, t, n);
+        if (rc && s_prefs > 1) om_folders_status_soft(om_keep_error(rc));   /* the player's change, not a call's dte */
+        return;
+    }
+    om_sd_replace(OM_INI_PATH, t, n);
 }
 static void prefs_save(void) { ini_save(0); }
 #ifndef OMSAT_FAKECARD
-static void online_ret_mark(void) { ini_save(1); }
+static void online_ret_mark(void)
+{   /* no card: its boot goes online without ret=1 (folders.c boot_online_read), so only a change still waiting is written */
+    if (!(om_drive_now->can & OM_DRV_KEEPS)) ini_save(1);
+    else if (s_prefs && !om_pop_active()) ini_save(0);
+}
 #endif
 static void prefs_due(void)
 {
     uint32_t t = s_diag.tmo;
+    if (om_pop_active()) return;                           /* its arena is keep.h's work area */
     if (!s_prefs || !sd_free() || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0)) return;   /* (idx_rd's
                                                             * rule, and the gap: a change not taken is tried again) */
     s_iplayer = 1;                                         /* the player's change: not one of the OM_IDX_TRIES */
@@ -1152,18 +1193,20 @@ static void prefs_due(void)
 static void prefs_load(void)
 {
     om_art_invalidate();                                   /* ART.PAK closed first (idx_rd) */
-    char t[OM_INI_MAX];
+    char t[OM_INI_MAX] __attribute__((aligned(4)));
     uint32_t n, t0 = s_diag.tmo;
     int r;
     om_onini_defaults(&s_ini);
     s_ini_ok = 0;
+    if (!(om_drive_now->can & OM_DRV_READS)) s_u.at_start = OM_AT_ALWAYS;
     if (idx_silent()) return;                              /* (idx_rd's rule) */
-    r = om_sd_read_all(OM_INI_PATH, t, sizeof t, &n);
+    r = om_drive_now->can & OM_DRV_KEEPS ? om_keep_get(OM_KEEP_ONLINE, t, sizeof t, &n)
+                                         : om_sd_read_all(OM_INI_PATH, t, sizeof t, &n);
     idx_asked(t0);
     s_ini_ok = s_diag.tmo == t0;                           /* no file yet is an answer too */
     if (r) return;
     om_onini_parse(&s_ini, t, n);
-    s_u.at_start = s_ini.at_start;
+    if (s_u.at_start != OM_AT_ALWAYS) s_u.at_start = s_ini.at_start;
     s_u.pop_all = s_ini.pop_all;
     s_u.modem = s_ini.modem;
 }
@@ -1176,6 +1219,7 @@ static int n_init(void)
     if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
 #ifndef OMSAT_FAKECARD
     s_g.debug = om_online_keep.debug;
+    s_g.nodrive = !(om_drive_now->can & OM_DRV_STARTS);
 #endif
 #ifdef OMSAT_FAKECARD
     om_onui_set_card(k_card, sizeof k_card / sizeof k_card[0]);
@@ -1183,7 +1227,7 @@ static int n_init(void)
     games_load();                           /* the card's online discs (/aether/ONLINE.IDX) */
     idx_ask_end();
 #ifndef OMSAT_FAKECARD
-    om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);
+    if (!s_g.nodrive) om_glue_set_disc(&s_g, disc_stamp, DISC_SEND);   /* else the helper loads its own discs */
 #endif
     exit_hook(0);                           /* read again (a launch came back): main.c's hook */
     g_frames = om_v2_vblanks();

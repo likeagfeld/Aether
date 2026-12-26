@@ -97,24 +97,24 @@ int om_sd_read_all(const char *path, void *dst, uint32_t cap, uint32_t *len)
     return rc;
 }
 
-static uint32_t s_wbuf[S_MAXBUF / 4];   /* 2 KB, 4-aligned: the helper's scratch2k (chunk staging, names, read-back) */
+uint32_t om_sd_scratch[OM_SD_SCRATCH / 4u];
 om_sdw_gap_fn om_sd_gap;                /* main.c's sd_gap (one V-blank, the hook's count); unset in host tests */
 uint32_t om_sd_gap_late;                /* gaps that ran out of time (main.c sd_gap: a V-blank hook that never ticked) */
 
 /* One file open, so the 2-file rule holds with the music paused by the caller. */
 int om_sd_write_file(const char *path, om_sd_src_fn src, void *ctx)
 {
-    return om_sdw_write_src(path, src, ctx, 0, (uint8_t *)s_wbuf, om_sd_gap, 0);
+    return om_sdw_write_src(path, src, ctx, 0, (uint8_t *)om_sd_scratch, om_sd_gap, 0);
 }
 
 int om_sd_write_buf(const char *path, const void *data, uint32_t len)
 {
-    return om_sdw_write_file(path, (const uint8_t *)data, len, 0, (uint8_t *)s_wbuf, om_sd_gap, 0);
+    return om_sdw_write_file(path, (const uint8_t *)data, len, 0, (uint8_t *)om_sd_scratch, om_sd_gap, 0);
 }
 
 int om_sd_replace(const char *path, const void *data, uint32_t len)
 {
-    return om_sdw_replace(path, (const uint8_t *)data, len, (uint8_t *)s_wbuf, om_sd_gap, 0);
+    return om_sdw_replace(path, (const uint8_t *)data, len, (uint8_t *)om_sd_scratch, om_sd_gap, 0);
 }
 
 int om_sd_replace_in(const char *dir, const char *path, const void *data, uint32_t len)

@@ -38,6 +38,7 @@ typedef struct {
 extern int om_card_return;
 typedef void (*om_status_fn)(void *ctx, const char *line);
 int om_card_load(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx);
+extern const om_card_bufs g_bufs;                    /* main.c */
 int om_card_reload_lw(om_card *c, const om_card_bufs *b);
 void om_card_summary(const om_card *c, char out[3][41]);
 #endif

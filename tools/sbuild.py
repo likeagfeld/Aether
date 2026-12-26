@@ -37,7 +37,7 @@ HEADROOM_FLOOR = 0x10000
 # Chosen by measurement (ledger "M6 memory plan"); never per-frame code (HOT).
 COLD_OS = frozenset({
     "menu/views/diag.c", "menu/app/launch.c",
-    "menu/app/themes.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
+    "menu/app/themes.c", "menu/app/drive.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
     "menu/src/settings.c", "menu/src/theme.c", "menu/src/plist.c", "menu/src/isodir.c", "menu/src/match.c",
     "menu/src/sysid.c", "menu/src/libidx.c", "menu/src/gamesdb.c", "menu/src/libsort.c",
     "menu/app/fwcheck.c",   # once at boot; -O2 1,116 B vs -Os 1,036 B text (docs/ledger.md)
@@ -76,6 +76,8 @@ COLD_OS = frozenset({
     "menu/src/layout.c", "menu/ui/text.c",
     "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
     "menu/app/bootline.c",  # the diagnostics' boot animation lines: DIAG.BIN's (POP_ARCHIVE_OK), once a visit
+    # once a load, a save, a settings change or a card command, never a loop over pixels
+    "menu/app/sd.c", "menu/app/info.c", "menu/app/libupdld.c", "menu/src/safearea.c", "menu/src/remap.c", "menu/src/clock.c",
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
@@ -372,7 +374,8 @@ def _app_sources(fake: bool) -> list[Path]:
             and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
     srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p.name not in ONLINE_VIEWS],
-            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP],
+            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP
+              and p.name != "keep.c"],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
 
@@ -509,7 +512,7 @@ ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_
                 "_om_onini_defaults", "_om_onini_parse", "_om_onini_compose",   # ONLINE.INI (onini.c)
                 "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
                 "_om_satfs_stamp")   # a disc's stamp for the helper (onnet.c disc_stamp)
-ONLINE_APP = frozenset({"onnet.c", "onglue.c"})   # the entry, and the link glue (host-tested: test_onnet)
+ONLINE_APP = frozenset({"onnet.c", "onglue.c", "ongames.c"})   # the entry, and the link glue (host-tested: test_onnet)
 ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
 
 
@@ -609,6 +612,18 @@ def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     return img, {off: (struct.pack(">I", LU_CRC_UNSET), struct.pack(">I", crc))}
 
 
+def _keep(out: Path, flags: list) -> Path:
+    """keep.c with its own copy of the save-memory library calls (bram.c, psmpc.c): only om_keep_* stays global, since the
+    overlays link bram.c themselves."""
+    kout = out / "keep"
+    _fresh(kout)
+    parts = _compile([APP / "keep.c", LAUNCHER / "bram.c", POP / "psmpc.c"], kout, flags + ["-Os"])
+    o = out / "keep.o"
+    run([PFX + "ld", "-r", "--unique", "-o", o, *parts])
+    run([PFX + "objcopy", *[f"--keep-global-symbol=_om_keep_{n}" for n in ("get", "put", "error")], o])
+    return o
+
+
 def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False) -> Path:
     _clean_sgl_headers()
     _fold_sgl_libs()
@@ -630,6 +645,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     # the direct SMPC SSHOFF and its issue window, the menu's fallback when SGL refuses (launchj.c)
     # with -ffunction-sections, so --gc-sections drops smpcwait.c's pad-only functions
     objs += _compile([LAUNCHER / "sshoff.c", LAUNCHER / "smpcwait.c"], out, LCFLAGS + APP_GC_CFLAGS)
+    objs.append(_keep(out, flags))
     check_workarea_symbols(out / "runtime_workarea.o")
     check_uifont_size(out / "src_uifont_data.o")
     objs.append(embed_blob(out, APP / "assets" / "logo.bin", "om_logo"))       # Ruling M3-R12; tools/omsat/gen_logo.py

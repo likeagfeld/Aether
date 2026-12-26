@@ -33,6 +33,7 @@ int om_artpak_open(om_artpak *a, const uint8_t *buf, uint32_t buf_len, uint32_t 
     a->count = h.count;
     a->data_off = h.data_off;
     a->data_size = h.data_size;
+    a->lba = 0;
     for (i = 1; i < h.count; i++)
         if (cmp_row(a->table + 48 * (i - 1), a->table + 48 * i, a->table[48 * i + 16]) >= 0)
             return OM_E_FIELD;    /* binary search needs strictly sorted (key, disc) */

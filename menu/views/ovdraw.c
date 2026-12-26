@@ -213,7 +213,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
     const om_box *cb = OM_BX(OV_COVER);
     char sl[2], cv[24], iv[56];
     uint32_t tex;
-    int ridx, lr, w, h, tall;
+    int ridx, lr, w, h, tall, nrows = pg->only ? o->count : om_ogr_rows(o);
     if (!om_art_loading() && om_art_hero(&tex, &w, &h, &tall))     /* the list's cover, scaled into the panel */
         om_v1_scaled(cb->x0 + dx, cb->y0, cb->x1 + dx, tall ? cb->y1 : cb->y0 + (cb->x1 - cb->x0), tex, w, h, 0, 0,
                      OM_V1_CLIP, Z_OVBAR);
@@ -223,7 +223,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
                    Z_OVTXT);                                       /* in front of the edge: no equal-Z order */
     }
     s_bx0 = OM_BX(OV_GBAR)->x0;
-    for (lr = o->top; lr < o->top + OM_OV_VIS && lr < om_ogr_rows(o); lr++) {
+    for (lr = o->top; lr < o->top + OM_OV_VIS && lr < nrows; lr++) {
         om_ut *lab = &s_glabel[GL_RESET];
         const char *value = NULL;
         int dim = 0, v = lr - o->top;
@@ -297,7 +297,7 @@ static __attribute__((cold, noinline, optimize("Os"))) void draw_game(const om_o
         if (!g->id[0] && ridx != OM_OGR_LAUNCH && ridx != OM_OGR_DISC) dim = 1;   /* no game id: Launch (and Disc) */
         row_d(v, ridx ? GSLOT(ridx) : 0, o->row == lr, lab, value, dx, vis, fps, marquee, cx0, cx1, dim);
     }
-    thumb(o->top, om_ogr_rows(o), dx);
+    thumb(o->top, nrows, dx);
 }
 
 /* Os like draw_game: per frame only while a panel is open, and it only sequences the rows (row_d, the per-row work,
@@ -414,7 +414,7 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
         h0 = &s_hint[2];
         h1 = &s_hint[3];
     }
-    {   /* one hint line: the pair side by side (the second starts with its own separator dot) */
+    if (kind != OM_OV_GAME || !pg || !pg->only) {   /* one hint line: the pair side by side (the second starts with its own separator dot) */
         int base = OM_OV_HINT_MID + om_face_small.mid;
         om_ut_colors(h0, Sty.dim, Sty.ov_eff, vis);
         om_ut_colors(h1, Sty.dim, Sty.ov_eff, vis);

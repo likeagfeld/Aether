@@ -19,6 +19,8 @@
 #include "idle.h"
 #include "saverview.h"
 #include "info.h"
+#include "drive.h"
+#include "keep.h"
 #include "launch.h"
 #include "layout.h"
 #include "logo.h"
@@ -100,6 +102,7 @@ static int32_t s_sel_item = -1;
 static om_ut s_brand1, s_brand_on, s_clk, s_count, s_noart, s_rc, s_selflag, s_pillstar;
 static om_ut s_hint[OM_NHINTS], s_badge[OM_NHINTS], s_folder[2], s_star[2], s_globe[2];   /* globe: the Online row */
 static uint32_t s_status_serial;
+#define HAS(what) ((om_drive_now->can & (what)) != 0)       /* OM_DRV_* */
 static uint8_t s_status_auto;
 static int16_t s_badge_x[OM_NHINTS], s_label_x[OM_NHINTS];
 static om_style Sty;
@@ -1087,7 +1090,7 @@ static OM_COLD void toggle_fav(const om_card *c)
     {
         ph_mark pm = ph_now();
         sd_quiet();
-        w = om_persist_save_list(&s_ps.favs, &c->lib, OM_PATH_FAVS);
+        w = HAS(OM_DRV_WRITES) ? om_persist_save_list(&s_ps.favs, &c->lib, OM_PATH_FAVS) : OM_OK;
         ph_add(PH_SAVE, pm);
     }
     if (w != 0) {
@@ -1461,7 +1464,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     om_art_invalidate();   /* an art job's file closed before game_gid may open the image (two-files rule) */
     have = game_of(c, it->idx, &e, &gm);
     ip = game_gid(c, &e, it->idx, gid);
-    if (!ip) om_folders_status("DISC HEADER UNREADABLE: LAUNCH ONLY");
+    if (!ip && HAS(OM_DRV_READS)) om_folders_status("DISC HEADER UNREADABLE: LAUNCH ONLY");
     game_title(c, it->idx, &e, have ? &gm : NULL, title, sizeof title);
     s_pg_auto = om_loader_pick(OM_LDR_AUTO, s_ps.set.loader,
                                om_loader_set_hint(om_loader_db_hint(&c->db, !c->db_rc, e.key,
@@ -1473,6 +1476,7 @@ static PG_COLD int pg_open_selected(const om_card *c, const om_card_bufs *bufs)
     s_pg_key[sizeof s_pg_key - 1] = 0;
     s_pg_chflags = 0;                                  /* pg_cheat_line sets it from this game's record */
     s_ovg.aonline = (uint8_t)om_browse_room_only(&s_b, it->idx, ip ? ip->product : NULL);
+    s_ovg.only = !HAS(OM_DRV_STARTS);
     /* the panel's static Pad row, whatever pad is connected -- unknown (NULL) if this key has no compat row */
     {
         const char *note = NULL;
@@ -1510,7 +1514,7 @@ static PG_COLD void pg_save(void)
 {
     uint32_t len = 0, n = 0;
     int rc;
-    if (!s_pg_id[0]) return;                               /* no game id (a Disc row's change): nothing to keep */
+    if (!s_pg_id[0] || !HAS(OM_DRV_WRITES)) return;        /* no game id (a Disc row's change): nothing to keep */
     if (s_dn && s_pg.id[0]) s_pg.disc = s_dcode;
     sd_quiet();                                            /* the music's and any art job's files closed */
     om_loading_preload_pause();
@@ -1867,7 +1871,7 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
     if (out.result == OM_LOAD_HANDOFF) om_audio_handoff();    /* every slot off, common word restored */
 #ifndef OMSAT_FAKECARD
     if (out.result == OM_LOAD_HANDOFF)
-        om_launch_jump();                                  /* does not return; the screen is black (faded) */
+        om_drive_now->start();                             /* does not return; the screen is black (faded) */
 #else
 #endif
     /* back to the menu, still black: its LWRAM data, theme and colors, then it fades up */
@@ -1956,7 +1960,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_on_pend = 0;                                         /* g is refilled below: a parked launch's is gone */
     if (om_browse_close_fill(&s_b)) list_changed(0);      /* its fill lives in ONLINE.BIN, which a launch overwrites */
     s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));   /* ONLINE.INI ret=1 at the commit point */
-    if (s_ret_link && !room && s_ovg.aonline) {
+    if (s_ret_link && !room && (s_ovg.aonline || !HAS(OM_DRV_STARTS))) {
         s_launch_pick = 0xFFFFu;
         om_online_keep.idx = row;
         online_row(bufs, OM_ON_KEY_HOST);
@@ -2106,13 +2110,14 @@ static OM_COLD void save_settings(void)
     char msg[OM_TOAST_MSG];
     ph_mark pm = ph_now();
     int rc;
+    if (!HAS(OM_DRV_WRITES | OM_DRV_KEEPS)) return;
     sd_quiet();                                            /* also frees SET_IN/SET_OUT's stage slots (the art job) */
     rc = om_persist_save_settings(&s_ps, SET_IN, SET_OUT);
-    om_audio_save_state();                                 /* a safe moment for MUSICPOS.TXT too */
+    if (HAS(OM_DRV_WRITES)) om_audio_save_state();         /* a safe moment for MUSICPOS.TXT too */
     ph_add(PH_SAVE, pm);
     if (rc) {
         om_msg_rc(msg, sizeof msg, "SETTINGS.INI NOT SAVED: ", om_strerror(rc), rc);
-        om_folders_status(msg);
+        om_folders_status(HAS(OM_DRV_KEEPS) ? om_keep_error(rc) : msg);
     }
 }
 
@@ -2183,6 +2188,14 @@ static void close_overlay(const om_card *c, int flags, uint8_t kind)
         save_settings();
 }
 
+static OM_COLD void list_init(const om_card *c, const om_tree *t)
+{
+    om_browse_init(&s_b, t, &c->lib, &s_sort, c->db_rc ? NULL : &c->db, &s_ps.favs, &s_ps.recent);
+    s_b.online = 1;                                        /* Aether Online: the root's first row, selected */
+    om_browse_refresh(&s_b);
+    om_browse_move(&s_b, -1);
+}
+
 static OM_COLD void load_lists(om_card *c, const om_tree *t)
 {
     char msg[OM_TOAST_MSG], num[12];
@@ -2205,7 +2218,8 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     om_logo_rebind();
     om_boot_step_end(OM_BT_BG);
     if (s_ps.set_rc) {
-        om_msg_rc(msg, sizeof msg, "SETTINGS.INI: ", om_strerror(s_ps.set_rc), s_ps.set_rc);
+        om_msg_rc(msg, sizeof msg, HAS(OM_DRV_KEEPS) ? "SAVE MEMORY: SETTINGS NOT READ" : "SETTINGS.INI: ",
+                  HAS(OM_DRV_KEEPS) ? "" : om_strerror(s_ps.set_rc), s_ps.set_rc);
         om_folders_status(msg);
     } else if (ti < 0) {
         om_msg_rc(msg, sizeof msg, "THEME NOT FOUND: ", s_ps.set.theme, OM_E_FIELD);
@@ -2241,10 +2255,7 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
         }
         s_ps.favs.n = (uint16_t)n;
     }
-    om_browse_init(&s_b, t, &c->lib, &s_sort, db, &s_ps.favs, &s_ps.recent);
-    s_b.online = 1;                                        /* Aether Online: the root's first row, selected */
-    om_browse_refresh(&s_b);
-    om_browse_move(&s_b, -1);
+    list_init(c, t);
     om_boot_step_end(OM_BT_SORT);
 }
 
@@ -2495,6 +2506,11 @@ static OM_COLD void boot_online_read(void)
     uint32_t n;
     int clear;
     om_online_keep.debug = (uint8_t)(om_sd_size("/aether/DEBUG.INI", &n) == 0);   /* online at once, debug */
+    if (!HAS(OM_DRV_READS)) {             /* its games come from the helper, and a room's game ends in a
+                                                            * cold boot here: online, and on our room if there is one */
+        s_boot_ob = OM_OB_BACK;
+        return;
+    }
     s_boot_ob = (int8_t)om_onboot(s_boot_ini, s_boot_ini_n, s_boot_ini_have, om_online_keep.debug, &clear);   /* the user's choice */
     if (clear) {
         s_boot_ini[25] = '0';
@@ -2627,7 +2643,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         }
     }
     pad_map_changed();                                             /* SETTINGS.INI's button map */
-    om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);   /* Sounds off honoured by buffered presses */
+    om_audio_settings(s_ps.set.music && HAS(OM_DRV_READS), s_ps.set.music_vol, s_ps.set.sfx);   /* Sounds off honoured by buffered presses */
     apply_view(c);
     if (s_ps.set.reselect && s_ps.recent.n)          /* the last-played game, in its folder (before the */
         om_browse_reveal(&s_b, s_ps.recent.idx[0]);  /* first art read); hidden or gone: the top, no message (M3.5 7) */
@@ -2672,6 +2688,13 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                                                                     * frame; the room's game started: launch it */
             s_go_row = om_online_keep.idx;
             launch_selected(c, t, area, bufs);
+        }
+        if (om_online_keep.relist && !(om_online_flags() & OM_ON_F_PICK) && om_tree_build(t, &c->lib) == OM_OK) {
+            om_online_keep.relist = 0;
+            om_info_reset();
+            om_sortctx_build(&s_sort, &c->lib, c->db_rc ? NULL : &c->db);
+            list_init(c, t);
+            list_changed(0);
         }
         {   /* a room's game is picked here (OM_ON_F_PICK): ONLINE.BIN's list of them (om_online_fill) */
             static uint8_t pick;
@@ -2798,7 +2821,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 s_safe_flush = 1;
             }
             if (f & OM_OV_ANIM) om_toast_init(&s_toast, s_ps.set.anim, om_anim_frames(150, s_ps.set.anim, 0, s_fps));
-            if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);
+            if (f & OM_OV_SOUND) om_audio_settings(s_ps.set.music && HAS(OM_DRV_READS), s_ps.set.music_vol, s_ps.set.sfx);
             if (f & OM_OV_PAD) pad_map_changed();                  /* badges and hints, live */
             if (f & OM_OV_SAVER) idle_rearm();                     /* the new timeout, from now */
             if (f & (OM_OV_CLOSED | OM_OV_UNBIND)) om_sfx(OM_SFX_BACK);
@@ -2916,7 +2939,8 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                 om_art_tick(c, t, sel);
                 if (!om_loading_preload_lw_held())                 /* no prefetch over the LW bytes */
                     om_art_prefetch(c, t, pit, pn, s_b.cur);       /* idle frames only (art.c decides) */
-            }
+            } else if (!HAS(OM_DRV_READS) && s_ov.kind == OM_OV_GAME && !om_pop_active())
+                om_art_tick(c, t, sel);                            /* the panel reads no file here: its cover may still come */
             if (om_istl_menu_visible())                            /* Task 14/15 + 13d: the first fade-in starts as */
                 om_audio_menu_start(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);   /* the list appears; idempotent */
             OM_HANG(OM_HT_AUDIO);

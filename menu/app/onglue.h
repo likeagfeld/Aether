@@ -120,6 +120,8 @@ typedef struct {
     uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
                                              * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
+    uint8_t nodrive;                        /* this menu loads no discs itself: the helper does, from its own folder; set
+                                             * after om_glue_init */
     om_glue_disc_fn disc;                   /* the card's stamps, and the call that sends one (om_glue_set_disc): a */
     om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
     uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */

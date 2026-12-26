@@ -496,9 +496,9 @@ static uint16_t s_lbg;                                  /* a list on a panel: it
 static const char *set_val(const om_onui *u, int i)
 {
     static const char *const k[OM_ONUI_SET_ROWS] = { 0, 0, 0, 0, ARR, ARR, "" };
-    return i == 0 ? (u->at_start ? "On" : "Off") : i == 1 ? u->me : i == 2 ? (u->pop_all ? "Everywhere" : "In Online")
-         : i == 3 ? (u->modem == 8 ? "14400" : u->modem == 4 ? "28800" : "Auto")
-                                                                           : k[i];
+    return i == 0 ? (u->at_start == OM_AT_ALWAYS ? "Always" : u->at_start ? "On" : "Off")
+         : i == 1 ? u->me : i == 2 ? (u->pop_all ? "Everywhere" : "In Online")
+         : i == 3 ? (u->modem == 8 ? "14400" : u->modem == 4 ? "28800" : "Auto") : k[i];
 }
 
 static const char *peer_line(const om_odpeer *p, char t[LINE_CAP])
