@@ -58,7 +58,10 @@ Only when real Saturns show a fault: slower drives, poor lines, one late console
 - The last commit of a push to a new-game branch or to this log says `[skip ci]`.
 - One text for #15, posted by the coordinating session: branch, id, what a session plays, what was run, what was not tried.
 - Delete the copies of the disc.
+- Put the disc in our one set: `tools/update_discs.py SBXXX` on your branch, after `pins.py record` and the commit.
 
 **On the Mac this is done on**, `~/sblab/newgame` has all of it as scripts: `tools/listing.sh` (a program of the disc as a readable listing), `tools/f.py`, `who.py`, `lind.py` (a routine, who uses an address, exact instructions), `tools/try.sh` and `two.sh` (two consoles, with a time limit), `tools/diff.sh` (first difference), `tools/sheet.py` (pictures on one sheet), `final-new.sh` (id and disc), `gate.sh`, `samehooks.sh`, `room.sh` (three consoles). Each says at its top what it wants. The original discs are on the NAS, read only: `tools/nas.sh "3_RACING/Sonic R" OUT` copies one (its scp and rsync refuse the path).
+
+**One set of our discs:** `~/sblab/discs`, for every session, the emulator and the MiSTer. `online/tools/update_discs.py` (branch `claude/update-discs`) brings it up to a branch and does no more than needed: it leaves a right disc alone, swaps only the room program where only that is new, and builds a game anew when its own part changed. It fetches that one image from the NAS itself (`~/sblab/disc-images.json` says where; add a new game there) and deletes it after. No full sets in folders of your own. Try `--dry-run` first.
 
 **A new worktree has no builds.** Before `final-new.sh` the room program must be there: `online/sb/build.sh`, or a copy of `sb/build` from a worktree with the same `online/sb`. `test_igr_ranges` fails for every hook that hasn't been built; look for the game's own name in what fails.
