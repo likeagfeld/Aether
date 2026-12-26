@@ -12,6 +12,8 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 | --- | --- | --- |
 | loads a file and stands still meanwhile | nothing: no step is taken, so no console gets ahead | most games |
 | reads in the background and asks "done?" | finish the read at the first question | DoDonPachi, Guardian Heroes (see Open), Die Hard Arcade (early loading off), Three Dirty Dwarves (`cdgate`) |
+| unpacks files piece by piece, one piece a picture | do all of it inside the step, before the pads are asked for | NiGHTS (`step`), Sega Rally's demo |
+| moves its objects or its clock in the vblank while it loads | the step does that work, a fixed amount each, with interrupts off; the vblank's own call does nothing | NiGHTS (`load_picture`) |
 | waits for the drive to stand still | **shared wait**: every pad message says "still" or "moving", and all go on at the step where somebody says still and nobody says moving | Radiant Silvergun, `rsg_gate.h` |
 | waits for a track to end | count its length in steps | Keriotosse |
 | waits for a voice or a scene's stream | take the end from the session, not from the drive | Burning Rangers (`hook_voice_now`) |
@@ -58,6 +60,7 @@ Emulator, two consoles, one drive 400 to 600 ms slower unless noted. "Equal" onl
 | The Legend of Oasis | house and village, no fight | equal |
 | Three Dirty Dwarves | stage 1, game over, back to the room | equal |
 | Fire Pro Wrestling S | one whole match, half of a second | equal |
+| NiGHTS into Dreams | a whole match, Spring Valley, Twin Seeds, 300 ms | equal |
 | WarCraft II | not run: needs two consoles in a room in real time | open |
 
 Astal has the shared wait in five places (`ast_gate.h`): the pad's three free bits say yes or not yet, and a question opens at the step where everybody has said yes.

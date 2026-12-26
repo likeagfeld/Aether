@@ -20,6 +20,7 @@ In this order. The first five are reading only, and any of them can end the idea
 13. **Start from a hook of the same kind.** Two players, one program for the whole game: Sonic R. A game folder beside other programs on the disc: Duke Nukem 3D, Sega Rally Plus. SGL: Puzzle Bobble 3, Fighting Vipers. SBL: Die Hard Arcade. Many players: Winter Heat, Death Tank Zwei. Streams from the disc: Astal, Radiant Silvergun. Shared code is in `patches/common`: network `lsnet.h`, saves `lssave.h`, disc `disclayout.py`. No old network files.
 14. **What a hook does**, in the order it usually gets done:
     - `hook_boot` in place of the last jump of the game's boot code: clear our memory, take the session's start value (`ls_take_seed`), the save, start the game.
+    - **Room behind the program:** what lies between a program's end and the memory it clears is often free, and the disc loads it along (NiGHTS: 6.7 KB). A game that loads through 0x06002000 needs its buffer moved.
     - **The step**, at one place every loop passes: `ls_arm()` once, own pad into `S.local`, `ls_next()` (waits for everybody's pads), `ls_pad_of(i)` into the game's pad records, `LS_SNAP()`, `S.run++`. The game's own pad reading stays, but what it reads is only our own pad.
     - A+B+C+Start in every picture interrupt (`ls_leave_watch`), and never let the game see the four buttons itself: many reset on them.
     - The save calls through `lssave.h`: the host's save on every console, under a name of its own.
@@ -51,6 +52,7 @@ Only when real Saturns show a fault: slower drives, poor lines, one late console
 
 **Registering the disc** (a game no release has yet)
 - `tools/mkaether.py` `DISPLAY_NAMES`; `tools/mkonline.py` `GAMES` (source md5, script, `--save NAME:002FC000:SIZE`, last field `False`), `TITLES` (at most 24 letters), `NEXT_IDS`; `helper/sbhelper.py` the title's row (players, bytes a pad) and `ROOM_GAME_IDS`; `patches/common/tests/test_leave_buttons.py` `HOOKS`.
+- **Track 2 is data?** (NiGHTS: the movies.) Then track 1 must keep its length: file places and sector addresses count from the disc's start. Put the new files in the place of something nobody needs (NiGHTS: big pictures for a PC, `InRoom` in `mknights.py`).
 - The id comes from the disc's contents: build once without a fixed id, write that id everywhere, build again, `tools/pins.py record`. Any change to the hook gives a new id.
 - A disc remade after others have it: the old id goes to `RETIRED_IDS`.
 

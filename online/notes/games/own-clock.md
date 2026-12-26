@@ -13,3 +13,5 @@ Many games count fields (60 a second) in an interrupt and use that count for bli
 | Title or menu countdown starts the demo | most | hold it still, or let it run out at one step |
 
 **Open:** Fire Pro Wrestling S, fields counted around loads. Cotton Boomerang, waits in loads and fades. Not every game's readers have been listed; the game's own notes say where they were.
+
+**A frame wait in a loop.** A game may wait for more than one picture until its own screen has changed. If the hook's step sits in that wait, a console that is late takes a step more than the other. NiGHTS split at step 3,501 of a match that way. Four such loops call the same routine as the real frame end; the hook tells them apart by the address the call came from.
