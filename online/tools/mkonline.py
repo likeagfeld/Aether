@@ -199,6 +199,9 @@ GAMES = {
     "SBPUZZ": Game(DISPLAY_NAMES["SBPUZZ"], "Super Puzzle Fighter II Turbo (USA), Redump",
                    "b1e230ce20706615af0f1edaf2291345", ("puzzle-fighter/mkspf.py", "spf", []),
                    SB + ["--mailbox", "06003FFC", "--save", "PZL_F_ON_01:002FC000:1E0"], None, False),
+    "SBPARO": Game(DISPLAY_NAMES["SBPARO"], "Sexy Parodius (Japan), Redump",
+                   "84dca55d9d6d3ce5a0e9855aa2d4fc96", ("sexy-parodius/mksexy.py", "sexy", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "SEXYPARO_ON:002FC000:A0"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -228,7 +231,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
           "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
           "SBSTREET": "STREET RACER EXTRA",
-          "SBPUZZ": "SUPER PUZZLE FIGHTER II"}
+          "SBPUZZ": "SUPER PUZZLE FIGHTER II", "SBPARO": "SEXY PARODIUS"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -314,7 +317,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBPUZZ": "FFC65DFB"}
+NEXT_IDS = {"SBPUZZ": "FFC65DFB", "SBPARO": "00000006"}
 
 
 def pinned_id(name):
