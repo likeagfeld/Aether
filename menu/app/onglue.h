@@ -143,8 +143,8 @@ void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32
 void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send);
 /* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */
 void om_glue_my_games_read(om_glue *g, uint8_t n);
-/* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
- * does would be lost: the UART is polled, its FIFO 16 bytes) */
+/* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card. Never with a reply due: only
+ * a modem that holds its bytes while the UART's 16-byte FIFO is full would keep it whole */
 int om_glue_quiet(const om_glue *g);
 /* no SD command now (the music's refill included): a helper reply is due (a request went unanswered and stands) */
 int om_glue_sd_hold(const om_glue *g);
