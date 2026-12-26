@@ -25,6 +25,8 @@
 #define P_Y        0x060FF02A
 #define P_R        0x060FF042
 #define P_L        0x060FF04E
+#define LOAD_PICTURE (GBR + 34)         /* .b: a course loads */
+#define RUN_LIST   0x0600D1F8           /* the objects of the list r2 names */
 #define MOVIE      0x060B9800           /* PRGMOVIE: a pass of a movie's loop */
 #define DIARIES    0x002FF628           /* 5 of 80 bytes; +64: 16 courses' grades, -1 before the first */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
@@ -48,10 +50,10 @@ const unsigned long MB_HARNESS = 0x06002800;
 #include "lsnet.h"
 
 static struct {
-    unsigned long seed, own, pad[PLAYERS];
+    unsigned long own, pad[PLAYERS];
     unsigned short bupcfg[6], pressed[PLAYERS];
     unsigned char rx, seat, step, alife;            /* rx: the step reads the FIFO itself */
-    unsigned char movie, skip;                      /* one plays; somebody pressed START in it */
+    unsigned char movie, skip, half;                /* one plays; somebody pressed START in it */
     unsigned long fields, stepped, offered;         /* vblanks; the count at the movie's last run; the run whose pad went up, +1 */
 } G;
 
@@ -203,6 +205,41 @@ static int take(void)
     return over;
 }
 
+/* An assembler routine that keeps no register; r2 is LIST. */
+void call(long at, long list);
+__asm__(".text\n.global _call\n_call:\n  mov.l r8,@-r15\n  mov.l r9,@-r15\n  mov.l r10,@-r15\n  mov.l r11,@-r15\n"
+        "  mov.l r12,@-r15\n  mov.l r13,@-r15\n  mov.l r14,@-r15\n  sts.l pr,@-r15\n  jsr @r4\n  mov r5,r2\n  lds.l @r15+,pr\n"
+        "  mov.l @r15+,r14\n  mov.l @r15+,r13\n  mov.l @r15+,r12\n  mov.l @r15+,r11\n  mov.l @r15+,r10\n  mov.l @r15+,r9\n"
+        "  rts\n  mov.l @r15+,r8\n");
+
+/* While a course loads, the game moves its objects and its clock in the vblank, for as long as this console's drive takes. A
+   session does it here, half of it a step; the vblank only while the main program waits, without a step, for that picture's
+   end (0x0602E516 is 0). hook_still: a session. */
+volatile unsigned long hook_still;
+extern const char picture[];
+
+static void load_picture(void)
+{
+    unsigned long sr;
+
+    if (!B(LOAD_PICTURE))
+        return;
+    __asm__ volatile("stc sr,%0" : "=r"(sr));       /* as in the vblank: its handler sets +110 too */
+    __asm__ volatile("ldc %0,sr" : : "r"(sr | 0xF0));
+    call(RUN_LIST, 0x060FFFD0);
+    B(GBR + 110) = G.half;
+    call((long)picture, 0);
+    B(GBR + 110) = 1;
+    G.half ^= 1;
+    __asm__ volatile("ldc %0,sr" : : "r"(sr));
+}
+__asm__(".text\n.global _hook_list\n_hook_list:\n  mov.l 1f,r0\n  mov.l @r0,r0\n  tst r0,r0\n  bt 3f\n  mov.l 2f,r0\n"
+        "  mov.w @r0,r0\n  tst r0,r0\n  bt 3f\n  rts\n  nop\n3: mov.l 4f,r0\n  jmp @r0\n  nop\n"
+        ".global _hook_picture\n_hook_picture:\n  mov.l 1f,r0\n  mov.l @r0,r0\n  tst r0,r0\n  bt _picture\n  mov.l 2f,r0\n"
+        "  mov.w @r0,r0\n  tst r0,r0\n  bt _picture\n  rts\n  nop\n_picture: sts.l pr,@-r15\n  mov.l 5f,r4\n  mov.b @(110,gbr),r0\n"
+        "  tst r0,r0\n  bf 7f\n  add #-2,r4\n7: mov.l 6f,r0\n  jmp @r0\n  nop\n"
+        "  .align 2\n1: .long _hook_still\n2: .long 0x0602E516\n4: .long 0x0600D1F8\n5: .long 0x06004CE6\n6: .long 0x06004F30\n");
+
 /* The end of every frame wait (0x06004BAE): a session's step. */
 static void step(void)
 {
@@ -221,15 +258,10 @@ static void step(void)
     if (S.seats) {
         take();
         show_view();
-    }
+        load_picture();
+    } else
+        hook_still = 0;
 }
-
-/* An assembler routine that keeps no register. */
-void call(long at);
-__asm__(".text\n.global _call\n_call:\n  mov.l r8,@-r15\n  mov.l r9,@-r15\n  mov.l r10,@-r15\n  mov.l r11,@-r15\n"
-        "  mov.l r12,@-r15\n  mov.l r13,@-r15\n  mov.l r14,@-r15\n  sts.l pr,@-r15\n  jsr @r4\n  nop\n  lds.l @r15+,pr\n"
-        "  mov.l @r15+,r14\n  mov.l @r15+,r13\n  mov.l @r15+,r12\n  mov.l @r15+,r11\n  mov.l @r15+,r10\n  mov.l @r15+,r9\n"
-        "  rts\n  mov.l @r15+,r8\n");
 
 /* One pass of a movie's loop (state 17): at most one run a field, and only when its bundle is in, so the movie plays on at its
    own speed. START of anyone skips it for all; when it is over here, the others' ends are waited for. */
@@ -239,7 +271,7 @@ void hook_movie(void)
     int over;
 
     if (!S.seats) {
-        call(MOVIE);
+        call(MOVIE, 0);
         return;
     }
     if (!S.armed)
@@ -260,7 +292,7 @@ void hook_movie(void)
         take();
     }
     *(volatile unsigned char *)&G.rx = 0;
-    call(MOVIE);
+    call(MOVIE, 0);
     if (B(GBR) == 17)
         return;
     *(volatile unsigned char *)&G.rx = 1;
@@ -357,7 +389,7 @@ void hook_boot(void)
         *p = 0;
     LS_SAVE->magic = 0;
     if (ls_take_seed(MAILBOX[1])) {
-        G.seed = MAILBOX[0];
+        hook_still = 1;
         if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
             ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE,
                          8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));

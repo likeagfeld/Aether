@@ -1199,7 +1199,8 @@ NITS_LOGIC, NITS_NOISE = ((0x060D0000, 0x060D9000), (0x060FFFA0, 0x060FFFE8), (0
                           (0x060FFC0C, 0x060FFC1C), (0x060FFC3C, 0x060FFC40), (0x060FFC46, 0x060FFC48), (0x060FFC4C, 0x060FFC5C),
                           (0x060FFE20, 0x060FFED8), (0x060FFEF0, 0x060FFEF4)), tuple(
     (0x060D002E + 0x60 * i, 0x060D002F + 0x60 * i) for i in range(384)) + (     # a sprite off the picture's edge flips that bit when drawn
-    (0x060D0370, 0x060D03C0), (0x060FFC3E, 0x060FFC3F), )        # the arena's floor
+    (0x060D07F0, 0x060D0840), (0x060FFC3E, 0x060FFC3F)) + tuple(        # the arena's floor; a list is ready for the picture
+    (0x060D004C + 0x60 * i, 0x060D0050 + 0x60 * i) for i in range(384))     # Twin Seeds: some keep what a register held (0x060C06C2)
 LOGIC = {"nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
