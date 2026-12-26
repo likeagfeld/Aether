@@ -1211,7 +1211,7 @@ MANX_LOGIC, MANX_NOISE = ((0x0606B000, 0x06089FE0), ), (
 # Virtua Racing: the menus' and records' variables in the low RAM; the players, the cars, the times.
 VRAC_LOGIC, VRAC_NOISE = ((0x00200000, 0x002F0000), (0x0602C830, 0x0602D680), (0x0602EE34, 0x0602F0C0), (0x06034390, 0x06038050),
                           (0x0604CCB4, 0x0604F380), (0x0606E370, 0x06074F90)), (
-    (0x002126C0, 0x002146C0), (0x00234000, 0x00238000), (0x00216D68, 0x00216DCC), (0x06071B70, 0x06071CA8), (0x06071CC0, 0x06071D60),   # the BIOS's library of saves; the sky; the sprites' list and the scene's
+    (0x002126C0, 0x002146C0), (0x00234000, 0x00238000), (0x00216D68, 0x00216DCC), (0x06071B60, 0x06071B64), (0x06071B70, 0x06071CA8), (0x06071CC0, 0x06071D60), (0x06074E98, 0x06074E9A),   # the BIOS's library of saves; the sky; LOADING's letters; the sprites' list, the scene's and its being drawn
     (0x06034968, 0x0603496C), (0x06034AB8, 0x06034ABC))     # a mark on each player's own car's model
 LOGIC = {"vrac": (VRAC_LOGIC, VRAC_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),

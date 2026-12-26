@@ -413,7 +413,7 @@ T2 long hook_says(long x, long y, long s, long font)
 T2 long hook_best(long x, long y, long s, long font)
 {
     if (view()) {
-        if ((y > 14) != G.seat)
+        if ((y > 14) != G.seat || L(0x06074ED8 + 4 * G.seat) == 0x0E0FFFFF)     /* no lap yet */
             return 0;
         y = 4;
     }

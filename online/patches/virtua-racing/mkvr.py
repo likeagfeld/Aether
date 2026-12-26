@@ -97,7 +97,17 @@ def main():
         disc.write_ip(ip)
         cue = disc.write(a.outdir, a.name)
     else:
-        raise SystemExit("not yet: --plain only")
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+        disc.cut()
+        disc.write_ip(sysip)
+        blobs = front.blobs(a)
+        disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, bytes(ip), GAME_ID, TITLE, new_tables=True,
+                     order=lambda ours, stock: ["0"] + ours + [n for n in stock if n != GAME_FILE])   # `0` is our loader here
+        cue = disc.write(a.outdir, a.name)
+        check = finish(a, cue, blobs, IP_FILE, bytes(ip), GAME_DIR, GAME_FILE)
+        assert check.file(GAME_FILE, GAME_DIR)[1] == exe and check.file(LO_FILE, LO_DIR)[1] == lo and \
+            check.file(*LATE_FILE)[1] == late, "verify failed (the game's files)"
     print_lits(GAME_FILE, LITS, sym)
     print_lits(LO_FILE, LITS_LO, sym)
     print("wrote        %s" % cue)
