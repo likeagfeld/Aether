@@ -88,7 +88,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Keriotosse](game-keriotosse.md) | Does it work from the retail disc, and why were its level pictures garbled? | Works; pictures fixed on the emulator, not yet seen on hardware | 2026-12-23 |
 | [WarCraft II](game-warcraft-2.md) | Can it be built from the retail disc, and does it have a local two-player mode? | Built; no local mode | 2026-12-21 |
 | [Decathlete](game-decathlete.md) | Do two consoles stay in step through a whole Decathlon with our own networking? | Works on the emulator, all ten events, from a room and back | 2026-12-25 |
-| [Sega Rally Plus](game-sega-rally.md) | Does the NetLink Edition's race for two consoles run with our own networking, each player with a full screen? | Works on the emulator: whole races in a room, players swapped mid-race | 2026-12-25 |
+| [Sega Rally Plus](game-sega-rally.md) | Does the NetLink Edition's race for two consoles run with our own networking, each player with a full screen? Also against the computer's cars, and as the arcade race? | Works on the emulator: whole races in a room, players swapped mid-race; both extras too | 2026-12-26 |
 | [Daytona USA C.C.E.](game-daytona.md) | Do two consoles stay in step through a race, each player with a full screen? | Works on the emulator: a whole race in a room, players swapped mid-race | 2026-12-25 |
 | [Virtual-On](game-virtual-on.md) | Do two consoles stay in step through matches, each player with a full screen? | Works on the emulator: matches in a room, players swapped mid-fight | 2026-12-25 |
 | [Puzzle Bobble 3](game-puzzle-bobble-3.md) | Do two consoles stay in step through versus matches? | Works on the emulator: matches in a room, players swapped | 2026-12-25 |

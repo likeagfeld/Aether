@@ -55,7 +55,7 @@ What follows was written before.
 4. **Tied to two:** a complete car is 0x600 bytes (0x060B0000 and 0x060B0600). 113 routines name one of the two by address, 51 the second: hits between them, the gap, places, laps, sound, the start, who is drawn, the results.
 5. **One view with everyone:** the arcade race draws the own car and the near opponents at 30 pictures a second. Several cars with complete physics have never run together: not measured.
 
-**The way, if it is wanted:** the physics works on whatever block it is given, and in a race for two the opponents' space (0x060B0C00 to 0x060B25FF) looks free: room for four more complete cars. So own loops for 3 to 5 cars, the "other car" replaced by "each other car" in 51 routines, and a new display and result. First a try that only runs a third car's physics and measures the time. **Cheaper and also fun:** two players against the computer's cars; the arcade list and the online race would have to be brought together.
+**The way, if it is wanted:** the physics works on whatever block it is given, and in a race for two the opponents' space (0x060B0C00 to 0x060B25FF) looks free: room for four more complete cars. So own loops for 3 to 5 cars, the "other car" replaced by "each other car" in 51 routines, and a new display and result. First a try that only runs a third car's physics and measures the time. **Built since (2026-12-26, `claude/sega-rally-cars`):** two players against the computer's cars, and the arcade race for two. A third complete car's physics costs 1.25 ms a step on average, 2.1 at most, of 33.4 ms (emulator); the first processor is at most 74 % busy with six computer cars.
 
 ## Daytona USA C.C.E.: hardly
 

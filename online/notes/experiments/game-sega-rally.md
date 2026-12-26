@@ -10,6 +10,14 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Can two play against the computer's cars, and the arcade race together?
+
+- **Ran on:** Emulator. Two consoles compared at every held step; rooms of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** After SLOWER CAR BOOST the menu asks COMPUTER CARS: OFF, ON, ARCADE. ON: the arcade race's own cars, four to six at once, on all four courses: whole race, result and a second race, 14,500 steps, no difference. ARCADE: Desert, Forest, Mountain, and Lakeside after a 1st place, each player with a clock, one through is enough for both: all four courses to the result, 18,600 steps, no difference. The scripted driver is too slow, so seconds were added by hand there, alike on both. Rooms: ARCADE with both driving and the watcher in for player 2 and back (steps 2813 and 3618), also until the time was up; the race with computer cars, both standing. 0 desyncs, equal digests, all back in the room
+- **Third player car:** its physics alone cost 1.25 ms a step on average, 2.1 at most, of 33.4 ms. Drawing it and hits with it were not measured
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/rally-cars`: summary.txt, roomA to roomC; `claude/sega-rally-cars`, next match id 9EE6F8F9; all runs in the patch's NOTES.md
+
 ### 2026-12-26: Are Lakeside and the Stratos open, and does a race with them stay in step?
 
 - **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
