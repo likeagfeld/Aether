@@ -89,6 +89,7 @@ SITES = [
     ("LOGO/LOGO.OVL", 0x060604AC, 0x06000354, "_tdd_bup_vec"),
     ("LOGO/LOGO.OVL", 0x06061E60, 0x06000354, "_tdd_bup_vec"),
     ("LOGO/LOGO.OVL", 0x0606226C, 0x06000354, "_tdd_bup_vec"),
+    ("LOGO/LOGO.OVL", 0x06062FC0, 0xE6006133, 0xE6E06133),   # the fresh save: level 15 reached on every difficulty
     ("STAGE2/STAGE2.OVL", 0x060604D4, 0x060347FC, "_tdd_load"),
     ("STAGE7/STAGE7.OVL", 0x06060340, 0x060347FC, "_tdd_load"),
     ("STAGE10/STAGE10.OVL", 0x0606033C, 0x060347FC, "_tdd_load"),

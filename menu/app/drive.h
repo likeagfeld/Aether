@@ -21,7 +21,7 @@ typedef struct {
 #define OM_DRV_NONE (-1)        /* s_mode's "not detected" */
 extern const om_drive om_drive_sat, om_drive_none;
 extern const om_drive *om_drive_now;                        /* the Satiator until om_drive_find says otherwise */
-/* Once, at boot. Not 0: the Satiator's rc, and om_drive_now is om_drive_none if an ordinary CD drive answered. */
+/* Once, at boot; "not detected" is asked twice. Not 0: the Satiator's rc, and om_drive_now is om_drive_none if an ordinary CD drive answered. */
 int om_drive_find(void);
 extern uint8_t s_absent;                                    /* satiator.c: set, every call answers -FR_NO_FILE and no
                                                              * command is issued */

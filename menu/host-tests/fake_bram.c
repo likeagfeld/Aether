@@ -22,6 +22,8 @@ int fake_bram_cart;             /* a cartridge is plugged in (device 1) */
 int fake_bram_inits, fake_bram_calls, fake_bram_extra, fake_bram_unformat;
 int fake_bram_cart_unformat, fake_bram_formats;   /* the cartridge unformatted; BUP_Format calls that formatted */
 int fake_bram_lists, fake_bram_reads;   /* the save swap's cost (test_pgscost.c): listings and record reads */
+int fake_bram_del_first;        /* BUP_Write deletes the old record before it finds no room (as Yabause's) */
+int fake_bram_stat_rc;          /* BUP_Stat's failure */
 int fake_bram_writes;           /* BUP_Write + BUP_Delete calls that reached the device (the backup's gate) */
 /* the device's raw header (om_bram_raw_head): by default what BUP_Stat says -- "BackUpRam Format" x4 on the odd bytes
  * of a formatted device, zeros on an unformatted one. fake_bram_raw_sig[dev] = 1: the signature there even while
@@ -170,6 +172,7 @@ int om_bram_info_get(uint32_t datasize, om_bram_info *i)
     fake_bram_calls++;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    if (fake_bram_stat_rc) return fake_bram_stat_rc;
     memset(i, 0, sizeof *i);
     i->totalblock = TOTAL; i->blocksize = 64; i->totalsize = TOTAL * 64u;
     i->freeblock = TOTAL - used(); i->freesize = i->freeblock * 64u;
@@ -226,7 +229,10 @@ int om_bram_write(const om_bup_dir *d, const uint8_t *data)
     if (fake_dead) return OM_BUP_NON;
     if ((k = find(d->name)) == -2) return OM_E_FIELD;
     have = TOTAL - used() + (k >= 0 ? s_r[k].d.blocks : 0u);
-    if (need > have) return OM_BUP_NOMEM;
+    if (need > have) {
+        if (fake_bram_del_first && k >= 0) { free(s_r[k].data); s_r[k] = s_r[--s_n]; }
+        return OM_BUP_NOMEM;
+    }
     fake_bram_writes++;
     if ((m = fake_mutate()) < 0) return m;
     if (k < 0) { k = s_n++; memset(&s_r[k], 0, sizeof s_r[k]); }

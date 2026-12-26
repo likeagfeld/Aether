@@ -68,6 +68,7 @@ int om_drive_find(void)
 {
     uint32_t t = s_diag.tmo;
     int rc = om_drive_now->find();
+    if (rc == OM_DRV_NONE && s_diag.tmo == t) rc = om_drive_now->find();   /* a Satiator may miss one; s_mode asks it anew */
     if (rc == OM_DRV_NONE && s_diag.tmo == t) {   /* a Satiator that stops answering half way is "not detected" too */
         om_drive_now = &om_drive_none;
         s_absent = 1;

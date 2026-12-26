@@ -76,8 +76,7 @@ COLD_OS = frozenset({
     "menu/src/layout.c", "menu/ui/text.c",
     "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
     "menu/app/bootline.c",  # the diagnostics' boot animation lines: DIAG.BIN's (POP_ARCHIVE_OK), once a visit
-    # once a load, a save, a settings change or a card command, never a loop over pixels
-    "menu/app/sd.c", "menu/app/info.c", "menu/app/libupdld.c", "menu/src/safearea.c", "menu/src/remap.c", "menu/src/clock.c",
+    "menu/app/sd.c", "menu/app/libupdld.c",   # a card command's setup, and once a load
 })
 HOT = frozenset({
     "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",

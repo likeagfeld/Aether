@@ -942,8 +942,8 @@ static void dialog(const om_onui *u, const om_odlobby *l)
         break;
     case OM_DL_CONNTEST:
         if (u->sess.st != OM_SS_ONLINE || !l->bps) { ln = "Go online first."; break; }
-        cat(cat(om_od_num(cat(cat(om_od_num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
-                " ms"), l->rtt ? "" : " or less");
+        cat(cat(cat(om_od_num(cat(cat(om_od_num(t2, l->bps), " bps"), DOT "answers in "), l->rtt ? (uint32_t)l->rtt * 17u : 17u),
+                " ms"), l->rtt ? "" : " or less"), l->waits ? " (W)" : "");
         ln = t2;
         break;
     case OM_DL_JOINQ: {

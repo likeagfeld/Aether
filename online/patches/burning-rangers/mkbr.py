@@ -49,6 +49,10 @@ TITLE = "BURNING RANGERS"
 CDDA_NAME = "CAUTION.DA"
 SAVE_NAME, RETAIL_SAVE = b"BRANGERS_ON", b"B_RANGERS__"    # mkonline.py --save BRANGERS_ON:060FE000:740
 SAVE_NAME_AT = 0x060560EC         # the one name string (4 literals, all in 0.BIN's save routines; none in the overlays)
+# The routine that empties a save slot, rewritten in its own 30 bytes: it empties it and stores 0x05000100 at +0x1F4: all missions
+# done (5, as the staff roll does), +0x1F6 the sub-game open (1, as the mail that brings it does)
+FRESH_SLOT = ((0x06007F76 - 0x06004000, bytes.fromhex("6643973ce400654375032640357276012640760126408ff77601000b0009"),
+               bytes.fromhex("e500903c70fc045688008bfbe505452875014518e07d4008000b04560009")),)
 
 # Bo Bayles' co-op patch (32bits.substack.com/p/burning-rangers-co-op-mod): (address, stock, new). hook.c's bo[] holds
 # the same words (test_br checks they agree).
@@ -248,6 +252,7 @@ def main():
     if disc.first() != GAME_FILE:
         raise SystemExit("%s is not the root's first file" % GAME_FILE)
     onlinesave.rename(blob, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)    # the online disc's own save
+    onlinesave.poke(blob, FRESH_SLOT)
     game_new = blob + body
     glba = disc.append(game_new)
     disc.set_extent(game, glba, len(game_new))

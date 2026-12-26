@@ -331,7 +331,6 @@ static uint8_t link_prelaunch(uint32_t *game) { *game = 0; return 0; }
 static uint8_t link_kind(uint8_t kind, uint16_t at) { (void)at; return kind; }
 static void link_pad(void) { }
 static void game_list(void) { }
-static void link_drop(void) { }
 static void link_exit(void) { }
 static void link_shutdown(void) { om_lfake_init(&s_fk); om_art_want_lib = 0; om_art_want_near[0] = om_art_want_near[1] = 0; }
 static void link_back(void) { }
@@ -876,6 +875,9 @@ static void lobby_of(void)
     s_l.online = s_players;
     s_l.bps = s_io ? (uint16_t)saturn_io_get_stats().baud_rate : 0;
     s_l.rtt = s_g.rtt;
+#ifndef OMSAT_FAKECARD
+    s_l.waits = sbc_waits();
+#endif
     {   /* the listed rooms' games, for their covers */
         uint32_t ids[OM_OD_ROOMS];
         for (i = 0; i < s_g.rooms.n && i < SB_MAX_ROOMS && i < OM_OD_ROOMS; i++) ids[i] = s_g.rooms.room[i].game;
@@ -1040,9 +1042,6 @@ static void game_list(void)
 /* before LAUNCHER.BIN's body is read: LOADING to the helper, then the UART quiet with the call left up (the game's own
  * code redials the helper) */
 static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&s_g, game); }
-/* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
- * going back to the room after a game is the next step's */
-static void link_drop(void) { if (io_init(LINK_MODEM) == 0) om_nh_hangup(); }
 static void online_ret_mark(void);
 static void link_exit(void)
 {
@@ -1163,7 +1162,8 @@ static void ini_save(uint8_t ret)
     n = om_onini_compose(&s_ini, t);
     if (om_drive_now->can & OM_DRV_KEEPS) {
         int rc = om_keep_put(OM_KEEP_ONLINE, t, n);
-        if (rc && s_prefs > 1) om_folders_status_soft(om_keep_error(rc));   /* the player's change, not a call's dte */
+        const char *m = rc && s_prefs > 1 ? om_keep_error(rc) : 0;
+        if (m) om_folders_status_soft(m);   /* the player's change, not a call's dte */
         return;
     }
     om_sd_replace(OM_INI_PATH, t, n);
@@ -1216,7 +1216,7 @@ static int n_init(void)
     om_onui_init(&s_u, "");                 /* the name: the helper's stored one, or the name step */
     idx_ask();                              /* entering Online: one ask, the settings and the games' count */
     prefs_load();
-    if (om_online_keep.up) { om_online_keep.up = 0; link_drop(); }
+    om_online_keep.up = 0;                  /* a failed or canceled launch's call stays: the next connect joins it */
 #ifndef OMSAT_FAKECARD
     s_g.debug = om_online_keep.debug;
     s_g.nodrive = !(om_drive_now->can & OM_DRV_STARTS);

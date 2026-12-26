@@ -44,7 +44,7 @@ def per_seat(v, seat, cast=str, default=None):
 class Console(L.Harness):
     def __init__(self, a, seat, out, pipe):
         super().__init__(a.game, a.cue, out, a.delay, per_seat(a.jitter, seat, float, 0.0), a.window, a.rare,
-                         a.seed + seat, per_seat(a.cache, seat, str, "full"), 2, bdir=a.bdir)
+                         a.seed + seat, per_seat(a.cache, seat, str, "full"), a.seats, bdir=a.bdir)
         self.as_seat, self.pipe, self.latency = seat, pipe, a.latency
         self.relay.consoles = {0, 1}
         self.feed.place = seat
@@ -131,17 +131,19 @@ class Console(L.Harness):
                 data += self.up_q.popleft()[1]
         while self.shows and st["run"] >= self.shows[0][1]:
             self.feed.place = self.shows.pop(0)[2]
-            self.feed.place = self.feed.place if self.feed.place in (0, 1) else None
+            self.feed.place = self.feed.place if self.feed.place in range(self.seats) else None
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
-                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "duke": 0x7FFFF}.get(self.game, 0)
-                # ast: ast_gate.h's answers; duke: the rest of the game's own packet
+                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "duke": 0x7FFFF, "rsg": 7, "br": 7 << 16}.get(self.game, 0)
+                # ast, rsg, br: the hook's own answers to the others; duke: the rest of the game's own packet
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
                 self.sync_at.append(frame)
             self.relay.put(self.as_seat, frame, pad)
             self.out_msgs.append(("pad", frame, pad))
+            for s in range(2, self.seats):          # nobody's console: the script's alone, alike on both
+                self.relay.put(s, frame, SCRIPT(frame - self.feed.delay, s))
         for frame, h in self.feed.hashes:
             self.hashlog[frame] = h
             self.relay.parts = self.relay.parts or self.feed.parts
@@ -212,6 +214,9 @@ class Console(L.Harness):
             return
         run = self.state()["run"]
         if run < self.hold_from and not any(r - 3 <= run <= r for r, _, _ in self.adds):
+            if self.s.peek(L.MB + 0x151, 1) == b"\x01":        # held for an --add, not held yet for good
+                self.s.poke(L.MB + 0x151, b"\x00")
+                self.s.poke(L.MB + 0x150, b"\x00")
             return
         if self.s.peek(L.MB + 0x151, 1) != b"\x01":
             self.s.poke(L.MB + 0x151, b"\x01")
@@ -280,6 +285,7 @@ def console(a, seat, pipe, q):
 
 def run_console(a, seat, pipe, q):
     global SCRIPT
+    bind = None
     SCRIPT = {"bc": L.bc_bits, "ast": L.ast_bits}.get(a.game) or (lambda r, s: 0)
     L.AST["play"] = a.ast_play
     if a.ast_skip:
@@ -287,9 +293,11 @@ def run_console(a, seat, pipe, q):
     if a.script:
         ns = {}
         exec(Path(a.script).read_text(), ns)
-        SCRIPT = ns["bits"]
+        SCRIPT, bind = ns["bits"], ns.get("bind")
     out = Path(a.out) / ("seat%d" % seat)
     h = Console(a, seat, out, pipe)
+    if bind:
+        bind(h)                                 # a script that looks: h.u32(address) of its own console
     if a.cd_delay and per_seat(a.cd_delay, seat):
         L.cd_delay(h.s, per_seat(a.cd_delay, seat))
     skew = per_seat(a.skew, seat, int, 0)
@@ -416,6 +424,7 @@ def main():
     ap.add_argument("--lose", action="append", help="SEAT:RUN: what that console is next sent from RUN on is lost on the way")
     ap.add_argument("--skew", help="SEAT:N: that console's boot presses start N fields later")
     ap.add_argument("--window", type=int)
+    ap.add_argument("--seats", type=int, default=2, help="the session's seats: past 2 the script's, with no console")
     ap.add_argument("--rare", action="store_true")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")

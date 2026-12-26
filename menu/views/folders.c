@@ -2116,8 +2116,9 @@ static OM_COLD void save_settings(void)
     if (HAS(OM_DRV_WRITES)) om_audio_save_state();         /* a safe moment for MUSICPOS.TXT too */
     ph_add(PH_SAVE, pm);
     if (rc) {
+        const char *m = HAS(OM_DRV_KEEPS) ? om_keep_error(rc) : msg;
         om_msg_rc(msg, sizeof msg, "SETTINGS.INI NOT SAVED: ", om_strerror(rc), rc);
-        om_folders_status(HAS(OM_DRV_KEEPS) ? om_keep_error(rc) : msg);
+        if (m) om_folders_status(m);
     }
 }
 

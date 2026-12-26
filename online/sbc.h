@@ -201,9 +201,11 @@ typedef struct {
  * its seq, the tries it had left. Any other request forgets it. Off (R11's way): every try in one call. */
 extern bool sbc_step;
 /* (Aether) sbc_nowait: a request never waits. It is sent and fails with SB_E_PENDING; made again each frame, it takes what
- * has arrived until the answer is whole, and is sent again after g_fps frames without one. sbc_sent: when it was sent. */
+ * has arrived until the answer is whole, and is sent again after g_fps frames without one. When only part of an answer came, the rest of the call waits for its
+ * answers as without it (a modem that sends on while the FIFO is full). sbc_sent: when it was sent. */
 extern bool sbc_nowait;
 extern uint32_t sbc_sent;
+bool sbc_waits(void);                        /* an answer came cut: this call's sbc_nowait requests wait */
 
 /* Why the last request failed: an SB_E_* (helper ERROR code, no answer, or the call ended). */
 extern int sbc_error;

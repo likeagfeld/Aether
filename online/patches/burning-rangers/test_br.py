@@ -1064,9 +1064,13 @@ class Retail(unittest.TestCase):
         self.assertEqual(hashlib.md5(self.blob).hexdigest(), mkbr.GAME_MD5)
 
     def online(self):
-        """0.BIN as a hook build has it: retail but for its save name."""
-        o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
-        return self.blob[:o] + mkbr.SAVE_NAME.ljust(len(mkbr.RETAIL_SAVE), b"\0") + self.blob[o + len(mkbr.RETAIL_SAVE):]
+        """0.BIN as a hook build has it: retail but for its save name and what an emptied slot holds."""
+        o, blob = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE, bytearray(self.blob)
+        blob[o:o + len(mkbr.RETAIL_SAVE)] = mkbr.SAVE_NAME.ljust(len(mkbr.RETAIL_SAVE), b"\0")
+        for at, stock, new in mkbr.FRESH_SLOT:
+            self.assertEqual((blob[at:at + len(stock)], len(new)), (stock, len(stock)))
+            blob[at:at + len(new)] = new
+        return bytes(blob)
 
     def test_the_retail_save_name_is_there_once(self):
         o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
@@ -1082,7 +1086,7 @@ class Retail(unittest.TestCase):
         self.assertEqual(got.count(mkbr.RETAIL_SAVE), 0)
         o = mkbr.SAVE_NAME_AT - mkbr.GAME_BASE
         self.assertEqual(got[o:o + 12], mkbr.SAVE_NAME.ljust(12, b"\0"))
-        self.assertEqual({i for i in range(len(got)) if got[i] != self.blob[i]} - set(range(o, o + 11)), set())
+        self.assertEqual({i for i, b in enumerate(self.online()) if got[i] != b}, set())
 
     def test_every_stock_word_matches_retail(self):
         bo_new = {a: int(w, 16) for a, _, w in table("bo")}

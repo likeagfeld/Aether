@@ -56,8 +56,8 @@ switchboard.bin 9e2f4dcd (another switchboard build gives another Track 01, the 
 ## What it hooks, and why
 
 val12 changed 45 words of the original game (measured: a byte diff of all 18 code images, retail vs val12); every one
-reads its retail word on this disc. mk3dd checks all 47 sites (`SITES`: val12's 45, the sync read loop's
-0x06037818 and GFS's CD status poll 0x0603B520) against the retail word before it writes any. 40 change: 15 on the disc
+reads its retail word on this disc. mk3dd checks all 48 sites (`SITES`: the fresh save, val12's 45, the sync read loop's
+0x06037818 and GFS's CD status poll 0x0603B520) against the retail word before it writes any. 41 change: 16 on the disc
 (LOGO.OVL, STAGE2/7/10/13/14.OVL) and 25 in RAM (`tdd_sites.h`: 20 of 0BOOT.DAT, put in place by hook_boot, 5 of DUKSEGA.BIN, put in place right after
 each DUKSEGA load by `tdd_duk_load_c`; each checked against its retail word first, a mismatch stops with D6013DD7,
 DETAIL = the address; `test_tdd3` checks the header equals mk3dd's list); 37 point at this hook's entries, three are
@@ -131,6 +131,11 @@ retail cue).
   clamps against this console's own pad count (0x0605872E): the user's val6 hardware desync H3. So an online Read gives
   PLAYERS (rec[2] bits 7-6) as the defaults' 1 on every console (`t3_rec_online`, case recfix); `players_auto` sets the
   players from the exchanged count at every step, as before.
+- **Every level from the start:** the record keeps, for easy, normal and hard, the highest level reached (rec[3 + 2k] bits
+  7-4) and the one START GAME starts with (bits 3-0). OPTIONS lets a player choose up to the first. The fresh record
+  (0x06062FA8) now has 14 there, so all 15 are offered, on easy all 7 (the game's own limit); START GAME still begins at
+  level 1. CHEAT MODE would open them too, but the game never saves with it on. One Beetle console, 2026-12-26: the
+  options list stepped through on both difficulties, and the unchanged disc beside it, which stays at level 1.
 - **Allocation guard (the user's fix round 2, restored; offline and online):** DUKSEGA's malloc wrapper 0x06061830
   (kind in r5) and calloc wrapper 0x06061860 (kind in r6) call MEM_Malloc through 0x06061858 / 0x060618A0, which point
   at `tdd_duk_malloc` / `tdd_duk_calloc`: a NULL stops the console with `D6013DD5` (DETAIL = size) or, for kind 2

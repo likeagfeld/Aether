@@ -22,6 +22,7 @@ typedef struct {
     uint16_t online;                        /* players online (the chip's n) */
     const char *game;                       /* the game of the room we are in (NULL: unknown) */
     uint16_t bps, rtt;                      /* Connection test: the modem's link (bps), the helper's answer (frames) */
+    uint8_t waits;                          /* ... its polls are read waiting (sbc_waits) */
     uint8_t room_ok;                        /* Change game's list is in the library (OM_ON_F_ROOM): no room under it */
     uint8_t checking;                       /* and the helper's answer on who has what is still to come */
     const char *pick;                       /* OM_DL_REMOVE: the title of the game asked about (NULL, "": not read) */

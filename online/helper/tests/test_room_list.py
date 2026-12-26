@@ -28,12 +28,12 @@ class Committed(unittest.TestCase):
     def test_the_helpers_table_is_the_feeds(self):
         self.assertEqual(mk.problems(helper=test_lobby.SUT), [])
 
-    def test_every_offered_game_has_the_disc_before_and_the_newest(self):
+    def test_every_offered_game_has_its_newest_disc_and_the_one_before(self):
         with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
             ids = sorted(int(e["match_id"], 16) for e in json.load(f)["games"] if e["aether_ready"])
         self.assertEqual(sorted(sb.ROOM_PROGRAMS), ids)
         for game, rows in sb.ROOM_PROGRAMS.items():
-            self.assertEqual([r[3] for r in rows], ["fine", "newest"], "%08X" % game)
+            self.assertIn([r[3] for r in rows], (["newest"], ["fine", "newest"]), "%08X" % game)    # one: its first with this id
             self.assertEqual(len({r[0] for r in rows}), 1)                              # the same game data
         self.assertEqual(len({r[-1][2] for r in sb.ROOM_PROGRAMS.values()}), 1)         # one newest room program for all
 

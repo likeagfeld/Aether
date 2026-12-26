@@ -155,6 +155,9 @@ CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unuse
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c ../../online/linkheld.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
+# a call nobody answers on, hung up at its own speed: onnet.c's om_nh_drop over the same bus
+EXTRA_test_linkdrop := ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
+CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem)
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
 EXTRA_test_chipvram := $(PGEOM) ../views/ondraw.c
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
@@ -200,6 +203,11 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
+$(GEN)/onnet_drop.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n -e '/^static saturn_io_uart_addr_t s_addr;/,/^static om_atsync s_ats;/{/^static om_atsync s_ats;/!p;}' \
+	       -e '/^void om_nh_hangup(void)$$/,/^}$$/p' $< > $@
+$(GEN)/test_linkdrop: $(GEN)/onnet_drop.inc
 $(GEN)/onnet_ini.inc: ../app/onnet.c
 	mkdir -p $(GEN)
 	sed -n '/^static void ini_save(/,/^static int n_init(/{/^static int n_init(/!p;}' $< > $@
