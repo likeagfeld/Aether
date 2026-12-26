@@ -1,7 +1,7 @@
 # NiGHTS into Dreams: NiGHTS against Reala online, each player with a full screen
 
 Disc: NiGHTS into Dreams... (USA) (with 3D Control Pad) MK-81020 V1.000, Redump, Track 01 md5
-fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id 00000001.
+fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id 1A85B79A.
 
 ## What a session plays
 
@@ -46,6 +46,10 @@ The session's save is at 0x06002000-0x0600276B.
 
 - The step is the frame wait (0x06004BAE), through the mask call at its end. Four loops wait there for this console's own
   picture or clock; those waits are no steps (hook_mask).
+- While a course loads (+34), the game moves its objects and its clock in the vblank, for as long as the drive takes. In a
+  session the step does it, half of it a step, with interrupts off, and the vblank's own calls do nothing (load_picture). The
+  picture stands still while a file is read. Only where the main program waits for that picture's end without a step
+  (0x0602EBB6, Twin Seeds) the vblank goes on with it.
 - Files are waited for inside the step: the game's own loop polls them once a picture.
 - Pads: the game's decoder fills arrays of 12 pads; a session's step puts its two pads there, and the game's own routine
   (0x060049B0) takes them from there at every vblank.
@@ -66,4 +70,18 @@ While 2P VS runs in a session, code is changed in memory and put back after it; 
 The second processor purges its cache when the code has changed (hook_second).
 
 Each console's own, left out of the comparison: a sprite off the picture's edge flips bit 0 of its object's +30 when it is
-drawn; the floor's object; the drawing lists.
+drawn; the floor's object; the drawing lists; in Twin Seeds +60 of some objects, which keeps what a register held
+(0x060C06C2).
+
+## Runs (emulator, 2026-12-26)
+
+- Two consoles, every step compared: title, new diary, 2P VS, a whole match to NiGHTS WIN, CONTINUE and into a second match with
+  the pause in it, 7,305 steps, no difference. With a 3D pad's stick for player 1: 1,305 steps, no difference.
+- One-player: Spring Valley with pauses, from the title on, 2,400 steps, no difference.
+- A room of three with the helper, a 14400 line at 15 ms, Adaptive: a match to its result, 5,000 steps; the third console took
+  seat 2 from the watcher's place at step 2008 and gave it back at 3221. Digests equal on all three, 0 desyncs, each showed the
+  player of the seat it held, and all came back to the room by A+B+C+Start.
+- One console's drive 300 ms slower: the whole match, 4,505 steps; Spring Valley, 2,399; Twin Seeds, 3,203. No difference.
+  Before load_picture the match started apart that way.
+- Not tried: a real Saturn; seat 1 given up in play; the other dreams, movies in and after them, the credits; a save shared in
+  a room.

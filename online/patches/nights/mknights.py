@@ -29,7 +29,9 @@ LITS = tuple((a, 0x06000354, "_hook_bup_tbl") for a in BUP_TBL) + (
     (0x06005618, 0x06000358, "_hook_bup_init_ptr"), (0x060049E4, 0x06006304, "_hook_pads"),
     (0x06004C30, 0x06000344, "_hook_mask_ptr"), (0x0601F0CC, 0x0601F124, "_hook_second"),
     (0x0604D3E8, 0x0604A8EC, "_hook_fresh"), (0x060506AC, 0x060B9800, "_hook_movie"),
-    (0x0602F1F4, 0x060045BC, "_hook_dma"))
+    (0x0602F1F4, 0x060045BC, "_hook_dma"), (0x060047E4, 0x0600D1F8, "_hook_list"), (0x06004D50, 0x0600D1F8, "_hook_list"))
+PICTURE, PICTURE_STOCK = 0x06004F24, bytes.fromhex("4f22d415c46e20088b00d414")
+JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
 # The files are unpacked from two sectors at 0x06003000, not four at 0x06002000: Aether's code and the session's save are there
 CODE = ((0x06006F12, "e204", "e202"), (0x06006F98, "2000", "1000"), (0x06006FC4, "06002000", "06003000"),
         (0x06010F44, "06002000", "06063500"), (0x06006D4E, "e504", "e502"), (0x06006D7C, "7003", "7001"),
@@ -76,6 +78,10 @@ def main():
         raise SystemExit("0NIGHTS or the hook is not the size expected")
     patch_lits(exe, EXE_BASE, LITS, sym)
     onlinesave.poke(exe, [(at - EXE_BASE, bytes.fromhex(was), bytes.fromhex(new)) for at, was, new in CODE])
+    at = PICTURE - EXE_BASE
+    if exe[at:at + 12] != PICTURE_STOCK:
+        raise SystemExit("%08X is not the stock code" % PICTURE)
+    exe[at:at + 12] = JUMP + sym["_hook_picture"].to_bytes(4, "big")
     for at, retail, online in SAVES:
         onlinesave.rename(exe, at - EXE_BASE, retail, online)
     exe = exe.ljust(HOOK_BASE - EXE_BASE, b"\0") + hook
