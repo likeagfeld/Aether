@@ -689,6 +689,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 and C0392131 (its next two); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xC0392131: 4}
+ROOM_ID_SEATS = {0x835BB211: 2}         # a disc made before its game took more players
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX", "PUYO PUYO SUN", "SEGA WORLDWIDE SOCCER 98", "SHADOWS OF THE TUSK")
@@ -9000,7 +9001,7 @@ def game_seats(title, game=0):
     if g is None:
         return 2, K_RELAY, 1, 0
     key, seats, kind, pad, delay = g
-    return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
+    return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
 def seats_known(title, game):
