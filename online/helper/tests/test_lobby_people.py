@@ -1137,6 +1137,7 @@ class OlderMenuBytes(People):
         out = []
         names = ("V", "A", "B", "C", "D", "E")
         v, a, b, c, d, e = ls = [self.make(n, hid=i + 1) for i, n in enumerate(names)]
+        v.line_ms = 0                                       # it never says how long its line takes: no number anywhere
         self.until(lambda: self.meshed(ls), 60, "linked")
         for l in ls:
             test_rooms.lists(l, GAMES)

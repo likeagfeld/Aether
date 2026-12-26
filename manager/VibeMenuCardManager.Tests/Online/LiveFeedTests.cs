@@ -177,7 +177,8 @@ public class LiveFeedTests
             string name = Path.GetFileName(disc), root = OnlineRenameTests.NewCard(c), to = Path.Combine(root, "AetherOnlineGames", name);
             Directory.CreateDirectory(to);
             foreach (var f in Directory.GetFiles(disc)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
-            OnlineManifest.Write(root, rooms: feed.RoomGames);
+            // the card's list as it was written while that room program still played
+            OnlineManifest.Write(root, rooms: feed.RoomGames.Select(g => g with { Rows = g.Rows.Select(r => r.State == "retired" ? r with { State = "fine" } : r).ToArray() }).ToList());
             var u = Assert.Single(RoomUpdates.Find(feed, root));
             Assert.True(RoomUpdates.Update(new CardFs(root), u, File.ReadAllBytes(Repo.P("online/aether/" + u.Program.File))));
             string t1 = Directory.GetFiles(to, "*(Track *1).bin").Order().First();

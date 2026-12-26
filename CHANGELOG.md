@@ -11,6 +11,8 @@
 - Delay: a new room starts on Adaptive. The host can pick Fixed, At breaks or Per player, where each player's delay follows their own link, not the slowest one.
 - A+B+C+Start leaves a game, in every game; the host's ends it for everyone. A player who left a room is no longer shown in it.
 - Everyone in a room needs the same version of the game's online disc.
+- Update the discs in the Card Manager. Update the menu too: without it there is no ping, and a ping limit doesn't count for you.
+- The host can set a ping limit for the room, off by default. Two players on modems see about 230 ms, some 185 ms when both have a US NetLink on the new menu and discs. So with a host on a modem, 150 shuts out every modem player and 200 shuts out most of them.
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - Back from a room's game, Aether goes straight to the room without re-checking the game list.
 - No dialling at power-on unless **Go online at start** is on.

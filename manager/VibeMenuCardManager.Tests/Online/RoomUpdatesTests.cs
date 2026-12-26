@@ -87,6 +87,7 @@ public class RoomUpdatesTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors
         Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [], Origin = "test", RoomGames = List().RoomGames }, card));
         Assert.Empty(RoomUpdates.Find(new OnlineGames { Games = [], Origin = "test", RoomPrograms = [ProgramB] }, card));
         Assert.Single(RoomUpdates.Find(List().WithSwitchboard(), card));                         // the list as the window holds it
+        Assert.Single(RoomUpdates.Find(List(Row("A", "retired"), Row("B", "newest")), card));    // one that no longer plays too
         using var done = new TempCard();
         Assert.Empty(RoomUpdates.Find(List(), Card(done, "B")));                                 // it is the newest already
         using var plain = new TempCard();

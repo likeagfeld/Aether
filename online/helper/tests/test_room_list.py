@@ -33,7 +33,7 @@ class Committed(unittest.TestCase):
             ids = sorted(int(e["match_id"], 16) for e in json.load(f)["games"] if e["aether_ready"])
         self.assertEqual(sorted(sb.ROOM_PROGRAMS), ids)
         for game, rows in sb.ROOM_PROGRAMS.items():
-            self.assertIn([r[3] for r in rows], (["newest"], ["fine", "newest"]), "%08X" % game)    # one: its first with this id
+            self.assertIn([r[3] for r in rows], (["newest"], ["retired", "newest"]), "%08X" % game)    # one: its first with this id
             self.assertEqual(len({r[0] for r in rows}), 1)                              # the same game data
         self.assertEqual(len({r[-1][2] for r in sb.ROOM_PROGRAMS.values()}), 1)         # one newest room program for all
 
