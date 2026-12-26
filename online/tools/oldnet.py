@@ -5,8 +5,8 @@ network files nothing uses may stay, untouched; no patch adds old network bytes.
 by PATH in its retail tree (the files its own old description names, its front-end folder, and the per-disc EXTRA),
 not only found by bytes, since another publisher's library shares no bytes with the US kit's.
 
-EXCEPTIONS is the one place that names the discs allowed to break the rule, and why (RELAY_KEPT its five games kept by
-name); KEPT_PATCHES the relay patches
+EXCEPTIONS is the one place that names the discs allowed to break the rule, and why (RELAY_KEPT: relay games kept by
+name, none now); KEPT_PATCHES the relay patches
 kept as published (mkaether scan spares those while the feed's patch is that one)."""
 import re
 import struct
@@ -16,9 +16,7 @@ HERE = Path(__file__).resolve().parent
 PATCHES = HERE.parent / "patches"
 
 # five relay games exempted by name (user, 2026-12-23), whatever their patch; mkaether scan reports them, fails any other
-RELAY_KEPT = {
-    "SBTUSK": "Shadows of the Tusk: its card battles over the modem are the game's own mode; we carry the call",
-}
+RELAY_KEPT = {}
 EXCEPTIONS = dict(RELAY_KEPT)
 # relay patches kept as published (user, 2026-12-18): no image here to rebuild them; mkaether scan spares exactly these
 KEPT_PATCHES = {}

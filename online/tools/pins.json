@@ -24,6 +24,7 @@
  "SBSFA": {"data": "6C8135E6", "id": "B6B75AE1", "sources": "53cd3b0d92f69b09ac853e51e104a267"},
  "SBTANK": {"data": "0C8743C2", "id": "038016A5", "sources": "26c2550eb4ceb68ac38b49b26319f7fd"},
  "SBTDD3": {"data": "AC0D6043", "id": "743F4586", "sources": "21c8c2d005c46a93937d886a73c423f4"},
+ "SBTUSK": {"data": "E1CE7E60", "id": "E8CA6AED", "sources": "a2b6391652785935a46598dfa797356c"},
  "SBVF2": {"data": "871CAF22", "id": "991AD689", "sources": "532809f1a79d05822a9a093bc9bfc34f"},
  "SBVFR": {"data": "5812BF24", "id": "85EC2AEC", "sources": "beb042751861e60bb3c862fb8d67ab78"},
  "SBVON": {"data": "1A683C88", "id": "AE90C495", "sources": "59acbee307b0ad35e889e509c423d898"},

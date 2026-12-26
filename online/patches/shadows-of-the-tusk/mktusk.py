@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Build Sega Worldwide Soccer 98 (Japan) as an online disc with the lockstep hook (2 players).
+"""Build Shadows of the Tusk (Japan) as an online disc with the lockstep hook (2 players).
 
-  mkwws.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTUSK] [--plain]
+  mktusk.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBTUSK] [--plain]
 
-The game is a folder of the retail disc, WWE98/, beside its network library, front end and launcher. The online disc names
-WWE98/ alone, as the game directory: the rest is in no directory any more, and nothing loads it (the entries Z_DA* were
-the CD-DA tracks', which the game plays by number). AKERNEL.BIN, the program that stays in memory, and two of its
-overlays are changed in place (LITS, OVERLAYS). TUSKIP.BIN grows to 0x2000 bytes with the hook in its tail and its last
-jump through hook_boot. --plain: AKERNEL.BIN as the BIOS's own first file, the IP with the hook as the system IP (rig
-probes). Never writes to SRC."""
+The game is a folder of the retail disc, TUSK/ with three folders of its own, beside its network library, front end and
+launcher. The online disc names TUSK/ alone, as the game directory: the rest is in no directory any more, and nothing
+loads it. 0.BIN, which stays in memory and loads the others, and five of the six programs it loads are changed in place
+(LITS, OVERLAYS); a session never sees the sixth, the title. TUSKIP.BIN grows to 0x2000 bytes with the hook in its tail
+and its last jump through hook_boot. --plain: 0.BIN as the BIOS's own first file, the IP with the hook as the system IP
+(rig probes). Never writes to SRC."""
 
 import sys
 from pathlib import Path
@@ -40,12 +40,11 @@ def sgl(pads, smpc, loaded):
                 (a, 0x06021A00, "_hook_loaded") for a in loaded)
 
 
-def scenes(pads, rand, read, conv, wait):
-    """The programs without SGL: (literal, stock value) of the vblank's pads and random number, of the two pad library
-    calls, and (stock value, literals) of the wait for a picture."""
-    one = [("vpads", pads), ("vrand", rand), ("read", read), ("conv", conv)]
-    return tuple((v[0], v[1], "_hook_" + n) for n, v in one if v) + tuple(
-        (a, wait[0], "_hook_wait") for a in wait[1])
+def scenes(vblank, read, conv, wait):
+    """The programs without SGL: (literal, stock value) of the vblank's calls and of the two pad library calls, and
+    (stock value, literals) of the wait for a picture."""
+    one = (("vblank", vblank), ("read", read), ("conv", conv))
+    return tuple((v[0], v[1], "_hook_" + n) for n, v in one) + tuple((a, wait[0], "_hook_wait") for a in wait[1])
 
 
 LOADED_ED = (
@@ -69,14 +68,14 @@ WAITS_PROFILE = (
 WAITS_SUMMON = (
     0x06020060, 0x060202C8, 0x0602038C, 0x06021D04, 0x06022038, 0x06022298, 0x0602250C, 0x06022678, 0x060227A4,
     0x0602297C, 0x060229FC, 0x06022BAC, 0x0602338C)
-OVERLAYS = {
+OVERLAYS = {                                    # the programs: the same
     "ED.BIN": sgl("_hook_pads_ed", 0x06062D5C, LOADED_ED) + ((0x06049B08, 0x06000354, "_hook_bup_tbl"),),
     "SL.BIN": sgl("_hook_pads_sl", 0x06069C3C, LOADED_SL),
-    "ALL.BIN": scenes((0x06020228, 0x060243A0), (0x06020230, 0x06024BEC), (0x0602449C, 0x0602FD18),
+    "ALL.BIN": scenes((0x06020330, 0x060217BC), (0x0602449C, 0x0602FD18),
                       (0x060244B0, 0x060300D0), (0x06030958, WAITS_ALL)),
-    "PROFILE.BIN": scenes((0x060203A0, 0x06021D2C), None, (0x06021E28, 0x0602A8CC),
+    "PROFILE.BIN": scenes((0x060204A4, 0x06021C00), (0x06021E28, 0x0602A8CC),
                           (0x06021E3C, 0x0602AC84), (0x0602B50C, WAITS_PROFILE)),
-    "SYOUKANN.BIN": scenes((0x0602027C, 0x06021570), (0x06020284, 0x060216B4), (0x0602166C, 0x06027C14),
+    "SYOUKANN.BIN": scenes((0x060203E8, 0x06021444), (0x0602166C, 0x06027C14),
                            (0x06021680, 0x06027FCC), (0x06028854, WAITS_SUMMON)),
 }
 

@@ -78,6 +78,9 @@ HOOKS = {
     "virtual-on": ([], "static unsigned char rec_[4] = {0, 2}, *now_ = rec_;\n#define PAD_NOW 0\n#define B(a) (rec_[1])\n"
                        "#define W(a) (rec_[2] << 8 | rec_[3])\n#define L(a) 1\nstatic struct { unsigned char game; } G = {1};\n", ["held"],
                    "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w;"),
+    "shadows-of-the-tusk": ([], "static unsigned char raw_[8] = {2, 2, 0, 0, 0, 0, 1};\n#define B(a) raw_[(a) - 0x100]\n"
+                            "#define L(a) raw_\nstatic struct { unsigned long smpc; unsigned short mine; } G = {0x100, 0};\n",
+                            ["own"], "raw_[2] = (unsigned char)(~w >> 8); raw_[3] = (unsigned char)~w;"),
     "warcraft-ii": ([], "static unsigned short pad1;\n#define WC2_PAD 0\n#define REG16(a) pad1\n", [], "pad1 = (unsigned short)w;"),
     "worldwide-soccer-98": ([], "static unsigned char raw_[4] = {0, 2};\n#define RAW raw_\nstatic struct { unsigned char game; } G = {1};\n",
                             ["own"], "raw_[2] = (unsigned char)(~w >> 8); raw_[3] = (unsigned char)~w;"),

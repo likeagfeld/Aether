@@ -67,18 +67,18 @@
     },
     {
       "disc": "SBTUSK",
-      "match_id": "708F32FA",
+      "match_id": "E8CA6AED",
       "name": "Shadows of the Tusk (Aether)",
       "disc_title": "SHADOWS OF THE TUSK",
-      "method": "relay",
+      "method": "lockstep",
       "seats": 2,
       "min_players": 2,
       "players_per_saturn": 1,
       "source": {
-        "image": "Shadows of the Tusk (Japan)",
+        "image": "Shadows of the Tusk (Japan), T-14319G",
         "track01_md5": "f474b0c3418a7516a77ad05ab7ee6ba2"
       },
-      "track01_md5": "379e8df06f1e2ddf26a2e85320bf2784"
+      "track01_md5": "bf35d5ef7c770d82a76a936a7bdd4e7b"
     },
     {
       "disc": "SBRALJ",

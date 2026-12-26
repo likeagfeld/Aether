@@ -294,10 +294,6 @@ class OnlineSwitch(unittest.TestCase):
             self.assertFalse(any("{lib}" in g or "LOADER.BIN" in g for g in got), (name, got))
             self.assertEqual(got, ["--loader", mkonline.LOADER], name)
 
-    def test_relay_discs_keep_their_own(self):
-        for name in ("SBTUSK",):
-            self.assertEqual(mkonline.boot_args(name), [], name)
-
 
 if __name__ == "__main__":
     unittest.main()

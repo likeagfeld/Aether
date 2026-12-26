@@ -12,7 +12,8 @@
 #define W(a) (*(volatile unsigned short *)(a))
 #define L(a) (*(volatile unsigned long *)(a))
 #define MODE       0x0601C40C           /* 0.BIN: the program to load: 0, 1 the title, 2 the menus, 9-13 a duel ... */
-#define SEED       0x060FFF3C           /* SGL's random number, in every program built with it */
+#define SEED       0x060FFF3C           /* SGL's random number: the menus and the duel */
+#define PICTURES   0x0603020C           /* ALL.BIN: the vblanks so far; a scrolling picture goes by them */
 #define NETLIB     0x06002F80           /* the network library's calls */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
@@ -32,21 +33,29 @@ const unsigned long MB_HARNESS = 0x06005800;
 #include "lsnet.h"
 
 static struct {
-    unsigned long seed;                 /* SEED at the start of the next program: SGL draws one a picture, also in a load */
+    unsigned long seed;                 /* SEED after the last step: SGL draws one a picture, also in a load */
     unsigned short bupcfg[6];
-    unsigned short mine;                /* this console's own pad, as the last program read it */
-    unsigned char rx, game;             /* rx: the step reads the FIFO itself; game: its pads can be read */
-    unsigned char fresh;                /* no step yet since the last load */
+    unsigned long smpc;                 /* the menus' or the duel's SGL: its Smpc_Peripheral; 0 in any other program */
+    unsigned short mine;                /* this console's own pad, as a program without SGL last read it */
+    unsigned char rx;                   /* the step reads the FIFO itself */
+    unsigned char fresh;                /* no step of the menus or the duel yet since the last load */
 } G;
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(L(SEED) ^ L(MODE) << 24);
+    return ls_fold(G.seed ^ L(MODE) << 24);
 }
 
-/* A pad's word, active high (R L D U St A C B | R X Y Z L 0 0 0), as a session sends it. */
-static unsigned short clean(unsigned short v)
+/* This console's first pad -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
+static unsigned short own(void)
 {
+    const volatile unsigned char *p;
+    unsigned short v = G.mine;
+
+    if (G.smpc) {
+        p = (const volatile unsigned char *)L(G.smpc);
+        v = B(G.smpc + 6) && p[0] != 0xFF ? (unsigned short)~(p[2] << 8 | p[3]) : 0;
+    }
     v &= 0xFFF8;
     if ((v & 0x3000) == 0x3000)         /* U and D together: never a pad the helper reserves */
         v &= ~0x2000;
@@ -57,10 +66,7 @@ static void step(void)
 {
     if (!S.armed)
         ls_arm();
-    if (G.fresh)
-        L(SEED) = G.seed;
-    G.fresh = 0;
-    S.local = clean(G.mine);
+    S.local = own();
     *(volatile unsigned char *)&G.rx = 1;
     ls_next();
     *(volatile unsigned char *)&G.rx = 0;
@@ -84,17 +90,18 @@ unsigned char hook_port1, hook_port2;
 /* In place of the pads of the menus and the duel (0x060212C0), once a picture: a session's step. */
 static void pads(unsigned long smpc)    /* smpc: SGL's Smpc_Peripheral; how many pads a port has, 6 and 7 bytes on */
 {
-    const volatile unsigned char *p = (const volatile unsigned char *)L(smpc);
     unsigned char *q;
     unsigned short b;
     int i;
 
-    G.game = 1;
+    G.smpc = smpc;
     hook_table = L(smpc);
     hook_port1 = B(smpc + 6);
     hook_port2 = B(smpc + 7);
-    G.mine = hook_port1 && p[0] != 0xFF ? (unsigned short)~(p[2] << 8 | p[3]) : 0;
     if (S.seats) {
+        if (G.fresh)
+            L(SEED) = G.seed;
+        G.fresh = 0;
         step();
         for (i = 0; i < 16 * 24; i++)
             hook_smpc[i] = 0xFF;
@@ -111,6 +118,7 @@ static void pads(unsigned long smpc)    /* smpc: SGL's Smpc_Peripheral; how many
     }
     PADS();
     if (S.seats) {
+        G.seed = L(SEED);
         LS_SNAP();
         S.run++;
     }
@@ -148,9 +156,9 @@ void hook_pads_load(void)
 void hook_mode(void)
 {
     PADS_CLEAR();
-    if (S.armed)
-        G.seed = L(SEED);
-    G.fresh = S.seats != 0;
+    G.fresh = 1;
+    G.smpc = 0;
+    G.mine = 0;
     if (S.seats && L(MODE) < 2)
         L(MODE) = 2;
 }
@@ -158,22 +166,23 @@ void hook_mode(void)
 /* The library's call in every vblank (0x06002FDC). */
 static long field(void)
 {
-    ls_leave_watch(G.game && (G.mine & LS_LEAVE) == LS_LEAVE);
+    ls_leave_watch((own() & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();
     return 0;
 }
 
-/* The story's scenes, profiles and summonings are programs of their own, with one pad and SBL: they read it in the vblank,
-   and draw a random number there. In a session both happen in the step instead, at each of their waits for a picture. */
+/* The story's scenes, profiles and summonings are programs of their own, with one pad and SBL. What they do in the vblank
+   (the pad, a random number, whatever moves) is a table of calls. In a session the step makes them instead, at each of
+   their waits for a picture. */
 static const struct scenes {
-    void (*pads)(void), (*rand)(void), (*wait)(unsigned long), (*read)(long, unsigned char *);
+    void (*vblank)(void), (*wait)(unsigned long), (*read)(long, unsigned char *);
     void (*conv)(long, volatile unsigned short *);
 } scenes[3] = {
 #define F(a) (void *)(a)
-    {F(0x060243A0), F(0x06024BEC), F(0x06030958), F(0x0602FD18), F(0x060300D0)},        /* ALL.BIN */
-    {F(0x06021D2C), 0, F(0x0602B50C), F(0x0602A8CC), F(0x0602AC84)},                    /* PROFILE.BIN */
-    {F(0x06021570), F(0x060216B4), F(0x06028854), F(0x06027C14), F(0x06027FCC)},        /* SYOUKANN.BIN */
+    {F(0x060217BC), F(0x06030958), F(0x0602FD18), F(0x060300D0)},       /* ALL.BIN */
+    {F(0x06021C00), F(0x0602B50C), F(0x0602A8CC), F(0x0602AC84)},       /* PROFILE.BIN */
+    {F(0x06021444), F(0x06028854), F(0x06027C14), F(0x06027FCC)},       /* SYOUKANN.BIN */
 };
 
 static const struct scenes *scene(void)
@@ -181,18 +190,12 @@ static const struct scenes *scene(void)
     return &scenes[L(MODE) == 3 ? 1 : L(MODE) == 8 ? 2 : 0];
 }
 
-void hook_vpads(void)
+void hook_vblank(void)
 {
     if (S.seats)
         field();
     else
-        scene()->pads();
-}
-
-void hook_vrand(void)
-{
-    if (!S.seats)
-        scene()->rand();
+        scene()->vblank();
 }
 
 /* The pad library: what is in each port (out + 24: 0 a pad), then the pads' words. */
@@ -220,9 +223,11 @@ void hook_wait(unsigned long pictures)
         step();
     p->wait(pictures);
     if (S.seats) {
-        p->pads();
-        if (p->rand)
-            p->rand();
+        if (p == scenes)
+            L(PICTURES) = S.run;
+        do
+            p->vblank();
+        while (pictures-- > 1);
         LS_SNAP();
         S.run++;
     }

@@ -84,9 +84,9 @@ GAMES = {
     "SBWWS": Game(DISPLAY_NAMES["SBWWS"], "Sega Worldwide Soccer 98 (Japan), GS-9187",
                   "764ac185df0074cf9e38235f1a0d7505", ("worldwide-soccer-98/mkwws.py", "wws", []),
                   SB + ["--mailbox", "06003FFC"], None),
-    "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan)",
-                   "f474b0c3418a7516a77ad05ab7ee6ba2", None, ["--dial", "#164#", "--wait", "#064#"],
-                   "e345a8e79fc8c1fff900807d6498f498"),
+    "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan), T-14319G",
+                  "f474b0c3418a7516a77ad05ab7ee6ba2", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
+                  SB + ["--mailbox", "06003FFC"], None),
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
                    "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
@@ -194,7 +194,8 @@ MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SB
              "SBPB3": "61B4B7F1",
              "SBVFR": "85EC2AEC",
              "SBPUYO": "14EC1AFB",
-             "SBWWS": "835BB211"}
+             "SBWWS": "835BB211",
+             "SBTUSK": "E8CA6AED"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -253,7 +254,7 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS")
+FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release.
 RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
