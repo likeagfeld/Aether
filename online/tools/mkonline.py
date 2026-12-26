@@ -183,6 +183,9 @@ GAMES = {
     "SBDUKE": Game(DISPLAY_NAMES["SBDUKE"], "Duke Nukem 3D (USA), Redump",
                    "653f4d65c053e2f5b44ab1bd09ceb69a", ("duke-nukem-3d/mkduke.py", "duke", []),
                    SB + ["--mailbox", "06003FFC"], None, False),
+    "SBSONR": Game(DISPLAY_NAMES["SBSONR"], "Sonic R (USA, Brazil), Redump",
+                   "8874c43a33afb9e6799b531a387c02f2", ("sonic-r/mksonr.py", "sonr", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -212,7 +215,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
-          "SBDUKE": "DUKE NUKEM 3D"}
+          "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -295,7 +298,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5"}     # new games, in no release yet
+NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "6586D11A"}     # new games, in no release yet
 
 
 def pinned_id(name):
