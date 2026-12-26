@@ -4,6 +4,8 @@
 #define GAME_ENTRY ((void (*)(void))0x06010000)
 #define PADS       ((long (*)(unsigned long *, unsigned long *))0x060431C4)     /* SBL: the pads' data and the ports, 0 done */
 
+#define MUSIC      ((long (*)(void))0x0601B3B4)     /* 1: the music from the disc has begun; the vblank reads it */
+
 #define B(a) (*(volatile unsigned char *)(a))
 #define W(a) (*(volatile unsigned short *)(a))
 #define L(a) (*(volatile unsigned long *)(a))
@@ -94,6 +96,19 @@ pads:
     *data = (unsigned long)G.pads;
     *ports = (unsigned long)G.ports;
     return 0;
+}
+
+/* Has the music begun? It comes from this console's own drive, and a scene goes on when it has: a session waits here. The
+   game's routine counts how often it is asked and says yes in the end: once a field. */
+long hook_music(void)
+{
+    unsigned short now;
+    long r;
+
+    while (!(r = MUSIC()) && S.seats)
+        for (now = W(FIELDS); W(FIELDS) == now; )
+            ;
+    return r;
 }
 
 extern unsigned long bss_start[], bss_end[];

@@ -23,7 +23,8 @@ GAME_ID, TITLE = 0x00535046, "SUPER PUZZLE FIGHTER II"
 IP_SIZE, IP_SIZE_FIELD, IP_STOCK, IP_JUMP_LIT = 0x2000, 0xE0, 0x1800, 0xF78
 # The two picture buffers leave 0x06002000: Aether's return code is there
 LITS = ((0x060104EC, 0x060431C4, "_hook_pads"), (0x0601D2AC, 0x06005000, "_buffer_2")) + tuple(
-    (a, 0x06002000, "_buffer_1") for a in (0x0601D1F0, 0x0601D2C4, 0x0601D81C, 0x0601D9A4, 0x0601DD04, 0x0601DEB0))
+    (a, 0x06002000, "_buffer_1") for a in (0x0601D1F0, 0x0601D2C4, 0x0601D81C, 0x0601D9A4, 0x0601DD04, 0x0601DEB0)) + tuple(
+    (a, 0x0601B3B4, "_hook_music") for a in (0x0602DD5C, 0x0602F5C4, 0x060323C4, 0x0603F578))
 
 
 def main():
