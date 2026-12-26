@@ -76,7 +76,7 @@ GAMES = {
                   "9a7754533f9ff9fe8715b0e57655a04e", None, ["--dial", "#160#", "--wait", "#060#"],
                   "565b7d20a7cffb67c047264ece702071"),
     "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA C.C.E. NetLink Edition (USA), Redump",
-                  "ea3f30ab46d65ec95d7932370675a93d", ("daytona/mkday.py", "day", []),
+                  "7c17cd2cbdfbd5dbe6caff6387cdd73f", ("daytona/mkday.py", "day", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DAYTONA97ON:002FC000:FC4"], None),
     "SBPB3": Game(DISPLAY_NAMES["SBPB3"], "Puzzle Bobble 3 for SegaNet (Japan)",
                   "bcb5eaa2fa33c83582e711bb05f67b14", None, ["--dial", "#162#", "--wait", "#062#"],
@@ -88,7 +88,7 @@ GAMES = {
                    "f474b0c3418a7516a77ad05ab7ee6ba2", None, ["--dial", "#164#", "--wait", "#064#"],
                    "e345a8e79fc8c1fff900807d6498f498"),
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
-                   "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
+                   "8d7cce7bb1d6f2744c0ee68593527c86", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
     "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan)",
                   "f205e50169703a8a00adc8d54717f73c", None, ["--dial", "#166#", "--wait", "#066#"],
@@ -246,7 +246,7 @@ def rename_disc(cue, stem):
 
 
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
-UNBUILT = {}
+UNBUILT = {"SBDAY": "no disc is made from the right image (Redump, Track 01 7c17cd2c) yet"}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
 FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY")

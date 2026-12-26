@@ -21,21 +21,6 @@
       "track01_md5": "cc04acdd12164262e623cfdae4f14319"
     },
     {
-      "disc": "SBDAY",
-      "match_id": "116389BA",
-      "name": "Daytona USA Circuit Edition (Aether)",
-      "disc_title": "DAYTONA USA CE",
-      "method": "lockstep",
-      "seats": 2,
-      "min_players": 2,
-      "players_per_saturn": 1,
-      "source": {
-        "image": "Daytona USA C.C.E. NetLink Edition (USA), Redump",
-        "track01_md5": "ea3f30ab46d65ec95d7932370675a93d"
-      },
-      "track01_md5": "c164f5d1677901461d488b2661c8dffd"
-    },
-    {
       "disc": "SBPB3",
       "match_id": "F32C55BD",
       "name": "Puzzle Bobble 3 (Aether)",
@@ -91,9 +76,9 @@
       "players_per_saturn": 1,
       "source": {
         "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
-        "track01_md5": "cc19a4caafe2b731c9036bcf974ee6b0"
+        "track01_md5": "8d7cce7bb1d6f2744c0ee68593527c86"
       },
-      "track01_md5": "56047cffb1ebd27cfa93a95899630c12"
+      "track01_md5": "d0ac8a2232710f59dce143b42644fabb"
     },
     {
       "disc": "SBVFR",

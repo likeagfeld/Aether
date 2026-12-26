@@ -536,168 +536,6 @@
    "changes": "Needed to play online now. A+B+C+Start also leaves during loading."
   },
   {
-   "disc": "SBDAY",
-   "title": "DAYTONA USA CE",
-   "display_name": "Daytona USA Circuit Edition (Aether)",
-   "match_id": "116389BA",
-   "seats": 2,
-   "min_players": 2,
-   "players_per_saturn": 1,
-   "aether_ready": true,
-   "lite": false,
-   "aether_compat": 2,
-   "source": {
-    "release": "Daytona USA C.C.E. NetLink Edition (USA)",
-    "product": "MK-81218",
-    "region": "JTUBKAEL",
-    "tracks": [
-     {
-      "track": 1,
-      "md5": "ea3f30ab46d65ec95d7932370675a93d",
-      "size": 35322336
-     },
-     {
-      "track": 2,
-      "md5": "867edb3138cce15d29e79feb053fb584",
-      "size": 50847888
-     },
-     {
-      "track": 3,
-      "md5": "1dfdcd3263bbd75bd5d5fc6586288f90",
-      "size": 44591568
-     },
-     {
-      "track": 4,
-      "md5": "0f4b7c2c145374f57f4ca7a3912abe7c",
-      "size": 56349216
-     },
-     {
-      "track": 5,
-      "md5": "ee2574ec66e484bce834867cdd991e93",
-      "size": 47369280
-     },
-     {
-      "track": 6,
-      "md5": "9368a04abeedee0b6b1f444ee7ba5a4a",
-      "size": 49010976
-     },
-     {
-      "track": 7,
-      "md5": "455013dcc84e98f5cdab288fe866ccd6",
-      "size": 42597072
-     },
-     {
-      "track": 8,
-      "md5": "6c53f1cf0fcf06bcaca5474979278396",
-      "size": 54792192
-     },
-     {
-      "track": 9,
-      "md5": "bc057be0b5fad1a0817902d5b1be36fa",
-      "size": 2297904
-     },
-     {
-      "track": 10,
-      "md5": "5ea55bcbd1032feaf200f69e49fce5f3",
-      "size": 2441376
-     },
-     {
-      "track": 11,
-      "md5": "4aa8dff6b8227fc976778f8b62a16d96",
-      "size": 1832208
-     },
-     {
-      "track": 12,
-      "md5": "a74d19fddcb67df2627f79f70dea4001",
-      "size": 2467248
-     },
-     {
-      "track": 13,
-      "md5": "f41c54c43130230769c2452e080a00aa",
-      "size": 2090928
-     },
-     {
-      "track": 14,
-      "md5": "4ac129b1e47bd82b1180bd689b8d80ab",
-      "size": 2208528
-     },
-     {
-      "track": 15,
-      "md5": "c11eca0e51761fadcceabd6e6335af3c",
-      "size": 2650704
-     },
-     {
-      "track": 16,
-      "md5": "9bf3c633908985aa8e7f40733e68e270",
-      "size": 7472304
-     },
-     {
-      "track": 17,
-      "md5": "e717430c36de6002c5926fadae23b6b2",
-      "size": 6707904
-     },
-     {
-      "track": 18,
-      "md5": "4987191dc8dd08748eff52194780457c",
-      "size": 6432720
-     },
-     {
-      "track": 19,
-      "md5": "0813c1d3a85cdfd1cc8c0d0b072dd148",
-      "size": 7947408
-     },
-     {
-      "track": 20,
-      "md5": "221998a7eacbb998ca8a0c5246360ed9",
-      "size": 6209280
-     },
-     {
-      "track": 21,
-      "md5": "217a165f91694190bba1cd3efd287a2f",
-      "size": 8043840
-     },
-     {
-      "track": 22,
-      "md5": "e5aa8d116f20e44789069b0f06df1ebd",
-      "size": 7222992
-     },
-     {
-      "track": 23,
-      "md5": "f19cbdcd0ef05b09d7edc8b4c836a160",
-      "size": 16962624
-     },
-     {
-      "track": 24,
-      "md5": "119ed6ef66f0dcf5adb7d1a9b8457df0",
-      "size": 48985104
-     },
-     {
-      "track": 25,
-      "md5": "b842f6a68dc822ccaa84f273a0f6e2e1",
-      "size": 2069760
-     },
-     {
-      "track": 26,
-      "md5": "4b6efdc95a3a28a1564dd89db1f82b0d",
-      "size": 11926992
-     },
-     {
-      "track": 27,
-      "md5": "1189415d97b8aec064db242c1451361e",
-      "size": 19114704
-     }
-    ]
-   },
-   "target": {
-    "track01_md5": "c164f5d1677901461d488b2661c8dffd",
-    "bps": "patches/SBDAY.bps",
-    "bps_sha256": "75c8ed7733c2f09e7b35384a4e7a1f07db967f9f5a11fd2ad320166b3adda217"
-   },
-   "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. Made new, from the NetLink Edition."
-  },
-  {
    "disc": "SBDDP",
    "title": "DODONPACHI",
    "display_name": "DoDonPachi (Aether)",
@@ -2483,22 +2321,22 @@
    "source": {
     "release": "Sega Rally Championship Plus, NetLink Edition (USA)",
     "product": "MK-81215",
-    "region": "JTUBKAEL",
+    "region": "U",
     "tracks": [
      {
       "track": 1,
-      "md5": "cc19a4caafe2b731c9036bcf974ee6b0",
+      "md5": "8d7cce7bb1d6f2744c0ee68593527c86",
       "size": 38690400
      },
      {
       "track": 2,
-      "md5": "3898b77667ce88fc2533f3aa18894a17",
-      "size": 10558128
+      "md5": "b9a53babc51d29bcce87dd3157e5c254",
+      "size": 10205328
      },
      {
       "track": 3,
-      "md5": "f29c8efb06f28e14c110e42e938defb6",
-      "size": 41519856
+      "md5": "94a33d0401fe024cce879f0562c65c6b",
+      "size": 41178816
      },
      {
       "track": 4,
@@ -2507,28 +2345,28 @@
      },
      {
       "track": 5,
-      "md5": "d169b1b14e35d13ec8f45365929ba941",
-      "size": 27323184
+      "md5": "c57cfebdf84dfcf641a8a5c246307843",
+      "size": 27311424
      },
      {
       "track": 6,
-      "md5": "5af259c8534b5e02cccef04fab800a66",
-      "size": 32638704
+      "md5": "78b130b8f53737426254478ac6b03a9f",
+      "size": 32285904
      },
      {
       "track": 7,
-      "md5": "9cbf8376f30dac246bf0ec22532f344c",
-      "size": 28706160
+      "md5": "ae27cb9222e8638d4758d5d877daae7c",
+      "size": 28353360
      },
      {
       "track": 8,
-      "md5": "eae61ac7a8d0db17e7099cde33d3e935",
-      "size": 48415920
+      "md5": "b64b1edf71a81a26e662eab06f62c7a3",
+      "size": 48063120
      },
      {
       "track": 9,
-      "md5": "ac54b53b8ea71db16e9d02a9af5a65fc",
-      "size": 45038448
+      "md5": "34a0832aef4c8ee75c52362cc1cd409a",
+      "size": 44697408
      },
      {
       "track": 10,
@@ -2537,23 +2375,23 @@
      },
      {
       "track": 11,
-      "md5": "bcea9684aebb7e225925558d9b6a29c8",
-      "size": 52948224
+      "md5": "5709c3a8187ec82daa96bf34a87e5c7c",
+      "size": 52936464
      },
      {
       "track": 12,
-      "md5": "6f7a7ca220e0c1af611ff2f71fdccbef",
-      "size": 45953376
+      "md5": "95ebf82703bb0db205eebc5b8c780738",
+      "size": 45600576
      },
      {
       "track": 13,
-      "md5": "add56d78445f8eeed9d3b4fa8e925eef",
-      "size": 11847024
+      "md5": "c49fa3f66e36b0306d2064bc5fc2b8a7",
+      "size": 11494224
      },
      {
       "track": 14,
-      "md5": "495cad91f60a440f9df992695c885ce7",
-      "size": 2476656
+      "md5": "9986f9f7030df0249c05c8c4dbe7eda9",
+      "size": 2135616
      },
      {
       "track": 15,
@@ -2562,24 +2400,24 @@
      },
      {
       "track": 16,
-      "md5": "f48a8a721b2ff4c2128edfa292f9c91e",
-      "size": 2008608
+      "md5": "cd03dcd566981dd955c787c3b14cb761",
+      "size": 1996848
      },
      {
       "track": 17,
-      "md5": "8739625374984333d25efa8d3b0e539a",
-      "size": 2646000
+      "md5": "a0edcaa91cc795be8b33c887b5c67fe0",
+      "size": 2304960
      }
     ]
    },
    "target": {
-    "track01_md5": "56047cffb1ebd27cfa93a95899630c12",
+    "track01_md5": "d0ac8a2232710f59dce143b42644fabb",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "567a5cd6a771496a57855d26d4c524aecb610f7410d64ccb5b74e8fb0dc3e12d"
+    "bps_sha256": "d6b135710fefedf3046a8f6dade895941533f21b190b31f365238747458b9abd"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. Made new, from the NetLink Edition."
+   "version": "v0.10",
+   "changes": "Made from the original NetLink Edition disc (Redump)."
   },
   {
    "disc": "SBRSG",

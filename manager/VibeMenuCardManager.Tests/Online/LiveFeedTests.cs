@@ -20,7 +20,7 @@ namespace VibeMenuCardManager.Tests.Online;
 public class LiveFeedTests
 {
     static readonly string FeedFile = Repo.P("online/aether/games.json");
-    static readonly string[] Ready = ["SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDAY", "SBDDP", "SBDEC", "SBDHL", "SBFPS", "SBFV", "SBGAREG", "SBGFORCE",
+    static readonly string[] Ready = ["SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDDP", "SBDEC", "SBDHL", "SBFPS", "SBFV", "SBGAREG", "SBGFORCE",
                                              "SBGH", "SBKER4", "SBMEGA", "SBOASIS", "SBRALJ", "SBRSG", "SBSFA", "SBTANK", "SBTDD3", "SBVF2", "SBWC2", "SBWH4"];
 
     static FakeHttp Web() => new(r =>
@@ -47,7 +47,7 @@ public class LiveFeedTests
         var list = AetherFeed.Parse(File.ReadAllText(FeedFile))!;
         Assert.NotNull(list);
         var all = Entries();
-        Assert.Equal(31, all.Length);
+        Assert.Equal(30, all.Length);
         Assert.Equal(Ready, list.Offered.Select(g => g.Disc).Order(StringComparer.Ordinal));
         // the rest are left out only for not being ready: none fails to read
         Assert.Equal(all.Length - Ready.Length, list.Notes.Count);

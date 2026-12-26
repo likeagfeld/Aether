@@ -227,7 +227,6 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Guardian Force | 2 | ✓ | untested |
 | Street Fighter Alpha | 2 | ✓ | untested |
 | Virtua Fighter 2 | 2 |  | untested |
-| Daytona USA CE | 2 |  | untested |
 | Decathlete | 2 |  | untested |
 | Sega Rally Champ. Plus | 2 |  | untested |
 

@@ -1,7 +1,7 @@
 # Sega Rally Championship Plus: two players online, each with a full screen
 
 Disc: Sega Rally Championship Plus, NetLink Edition (USA) MK-81215 V1.001, Track 01 md5
-cc19a4caafe2b731c9036bcf974ee6b0, 16 CD-DA tracks. The online disc is SBRALJ, match id F9CEEDE8; it replaces the one made
+8d7cce7bb1d6f2744c0ee68593527c86, 16 CD-DA tracks. The online disc is SBRALJ, match id F9CEEDE8; it replaces the one made
 from Sega Rally Championship Plus (Japan), which played over that disc's own online mode. None of Sega's network code
 runs: the disc's network library, browser and front end are in no directory of the online disc, the race program's
 start-up no longer asks the library how it was launched, and its exchange routines return at once.
