@@ -3,9 +3,10 @@
 In this order. The first five are reading only, and any of them can end the idea. Write the answers into [the table](README.md) as you go.
 
 **Before any code**
+0. **The source image must be the Redump one, first of all.** Compare Track 01's md5 with the Redump list (`~/sblab/newgame/tools/redump.sh "3_RACING/Game folder"`, list in `~/sblab/redump/saturn.dat`). Some images on the NAS had their boot area changed (JTUBKAEL); a disc made from one refuses a player's own image. Not in the list: find the right image before anything else.
 1. **A mode of its own for two or more players.** We add none. Needs no memory cart: that slot holds the modem.
 2. **Has it been done already?** Look in the table, in all branches of both repositories, and in the [experiment log](../experiments/README.md).
-3. **The disc:** a Redump or TOSEC image, its md5, and where the program and its parts load.
+3. **The disc:** its md5 (step 0), and where the program and its parts load.
 4. **One place that reads the pads, once per step?** Several main loops mean several places. [pads](pads.md)
 5. **Room for our code:** 2.5 to 4 KB that the game never writes. Best the end of the disc's boot area; watch out for games that load over 0x06002800. [leaving](leaving.md)
 6. **Random numbers:** where, started from what? [random-start](random-start.md)
