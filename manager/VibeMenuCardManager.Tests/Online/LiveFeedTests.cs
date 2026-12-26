@@ -20,8 +20,8 @@ namespace VibeMenuCardManager.Tests.Online;
 public class LiveFeedTests
 {
     static readonly string FeedFile = Repo.P("online/aether/games.json");
-    static readonly string[] Ready = ["SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDDP", "SBDHL", "SBFPS", "SBFV", "SBGAREG", "SBGFORCE",
-                                             "SBGH", "SBKER4", "SBMEGA", "SBOASIS", "SBRSG", "SBSFA", "SBTANK", "SBTDD3", "SBVF2", "SBWC2", "SBWH4"];
+    static readonly string[] Ready = ["SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDAY", "SBDDP", "SBDEC", "SBDHL", "SBFPS", "SBFV", "SBGAREG", "SBGFORCE",
+                                             "SBGH", "SBKER4", "SBMEGA", "SBOASIS", "SBRALJ", "SBRSG", "SBSFA", "SBTANK", "SBTDD3", "SBVF2", "SBWC2", "SBWH4"];
 
     static FakeHttp Web() => new(r =>
     {
@@ -120,7 +120,7 @@ public class LiveFeedTests
     {
         using var c = new TempCard();
         string root = OnlineRenameTests.NewCard(c);
-        string cue = OnlineRenameTests.Disc(root, "Guardian Heroes (Aether)", "Guardian Heroes (Aether)", 0xC3E6AFEA, "GUARDIAN HEROES");
+        string cue = OnlineRenameTests.Disc(root, "Guardian Heroes (Aether)", "Guardian Heroes (Aether)", 0x3FCA5FFB, "GUARDIAN HEROES");
         string t1 = Path.Combine(Path.GetDirectoryName(cue)!, "Guardian Heroes (Aether) (Track 01).bin");
         string md5 = Convert.ToHexStringLower(MD5.HashData(File.ReadAllBytes(t1)));
         // the pinned games.json, with this disc's Track 01 as SBGH's one md5 (as a disc made from the feed's patch is)
@@ -132,7 +132,7 @@ public class LiveFeedTests
         using var head = JsonDocument.Parse(data.AsMemory(0, OnlineManifest.Head));
         Assert.Equal("44b2615", head.RootElement.GetProperty("switchboard_commit").GetString());
         var d = Assert.Single(OnlineManifest.Records(data)!);
-        Assert.Equal(new OnlineManifest.Record("SBGH", "C3E6AFEA", "/AetherOnlineGames/Guardian Heroes (Aether)/Guardian Heroes (Aether) (Track 01).bin", md5), d);
+        Assert.Equal(new OnlineManifest.Record("SBGH", "3FCA5FFB", "/AetherOnlineGames/Guardian Heroes (Aether)/Guardian Heroes (Aether) (Track 01).bin", md5), d);
     }
 
     // The real thing, when retail images are named: each offered game found among them is made with its real patch, and

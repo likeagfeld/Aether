@@ -29,7 +29,7 @@ public class SwitchboardManifestTests
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
     static OnlineGames Feed3() => ListFixture.Parse("""
-        {"games":[{"match_id":"3BA70E21","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
+        {"games":[{"match_id":"36E71D08","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
                   {"match_id":"342BC13B","title":"DIE HARD ARCADE 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"SBDHL"},
                   {"match_id":"C8377E6E","title":"WINTER HEAT 4P","seats":4,"min_players":2,"per_saturn":1,"folder":"SBWH4"}]}
         """)!;
