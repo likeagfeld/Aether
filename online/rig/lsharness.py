@@ -1154,7 +1154,7 @@ FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
 # Sega Rally: both cars.
 RAL_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B0C00))
 RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi in (     # drawn from the own view
-    (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5A8)))
+    (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5C8)))
 # Daytona USA: both cars' state, but for the marks at +0x30 (a horse's hoofbeats near our camera) and +0x33, and each car's place
 # at +0x1CA: a console counts the computer's cars before its own car alone, and sets the other player's one before or behind.
 DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), tuple(

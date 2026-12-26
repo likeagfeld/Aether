@@ -46,6 +46,7 @@ LITS = (
     (0x06016570, 0x0601B958, "_hook_exchange"),
     (0x060167E4, 0x0601B958, "_hook_exchange"),
 )
+SAVED_FLAGS = 0x06038AFC    # the save's loader: and #0xDF (a bit that is never saved) becomes or #6, Lakeside and the Stratos
 START_LIT, START_NET, START_ALONE = 0x06009100, 0x0601B4F0, 0x0601B50C    # the start-up asks the old library how it was launched
 
 
@@ -62,6 +63,10 @@ def patch_exe(exe, text2, sym):
             raise SystemExit("%08X is not the stock code: %s" % (addr, exe[off:off + 12].hex()))
         exe[off:off + len(jump)] = jump
         put32(exe, off + len(jump), sym[name])
+    off = SAVED_FLAGS - EXE_BASE
+    if exe[off - 2:off + 4].hex() != "6010c9df2100":
+        raise SystemExit("%08X is not the stock code" % SAVED_FLAGS)
+    exe[off:off + 2] = bytes.fromhex("cb06")
     onlinesave.rename(exe, SAVE_NAME_AT - EXE_BASE, RETAIL_SAVE, SAVE_NAME)
     return bytearray(text2.ljust(EXE_BASE - TEXT2, b"\0")) + exe
 
