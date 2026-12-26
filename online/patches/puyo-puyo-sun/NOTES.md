@@ -1,6 +1,6 @@
 # Puyo Puyo Sun: two players online, the whole game
 
-Disc: Puyo Puyo Sun for SegaNet (Japan) GS-7111 V1.005, Track 01 md5 9e6bf1712a802ead8d2d1d87cbe37a5d, one CD-DA track;
+Disc: Puyo Puyo Sun for SegaNet (Japan) GS-7111 V1.005, Track 01 md5 09074d619ccc5d7a115f7d3d4f1127f4, one CD-DA track;
 the music is streamed from data. The online disc is SBPUYO, match id 14EC1AFB; it replaces the one that played over the
 disc's own online mode. None of Sega's network code runs: the disc's network library, browser and front end are in no
 directory of the online disc, and the game's calls of the library go to the hook.

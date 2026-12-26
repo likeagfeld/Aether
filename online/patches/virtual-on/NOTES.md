@@ -1,6 +1,6 @@
 # Virtual-On: two players online, each with a full screen
 
-Disc: Virtual-On, NetLink Edition (USA) MK-81072 V1.004, Track 01 md5 af6ff757d9fb896a8971d2a1824487bc, 26 CD-DA tracks.
+Disc: Virtual-On, NetLink Edition (USA) MK-81072 V1.004, Track 01 md5 66469c33475be07f8d905c79aff49df9, 26 CD-DA tracks.
 The online disc is SBVON, match id AE90C495; it replaces the one that played over the Japanese disc's own online mode.
 None of Sega's network code runs: the disc's network library, browser and front end are in no directory of the online
 disc, and the game's calls of the library go to the hook.

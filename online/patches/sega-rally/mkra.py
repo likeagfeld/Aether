@@ -20,12 +20,12 @@ import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, symbols, u32)
 
-T1_MD5 = "cc19a4caafe2b731c9036bcf974ee6b0"
+T1_MD5 = "8d7cce7bb1d6f2744c0ee68593527c86"
 EXE_BASE, IP_BASE, TEXT2 = 0x06009000, 0x06002000, 0x06007400
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "RALLY", "RALINFO", "0RALLY.DAT", "RALLY_IP.BIN"
 GAME_ID, TITLE = 0x0052414C, "SEGA RALLY PLUS"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xF08
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xE28
 SAVE_NAME, RETAIL_SAVE = b"RALLYPLS_ON", b"RALLYPLUS_0"     # mkdisc.py --save RALLYPLS_ON:002FC000:13C0
 SAVE_NAME_AT = 0x06049C14
 JUMP = bytes.fromhex("d001402b00090009")    # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long

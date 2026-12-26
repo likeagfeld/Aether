@@ -1,6 +1,6 @@
 # Puzzle Bobble 3: two players online
 
-Disc: Puzzle Bobble 3 for SegaNet (Japan) GS-7113 V1.005, Track 01 md5 bcb5eaa2fa33c83582e711bb05f67b14, 15 CD-DA tracks.
+Disc: Puzzle Bobble 3 for SegaNet (Japan) GS-7113 V1.005, Track 01 md5 249f9e028652bf784570cfd5ed4f3edb, 15 CD-DA tracks.
 The online disc is SBPB3, match id 61B4B7F1; it replaces the one that played over the disc's own online mode. None of
 Sega's network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook.

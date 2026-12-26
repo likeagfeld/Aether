@@ -73,31 +73,31 @@ def hook(patch, short):
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On NetLink Edition (USA), Redump",
-                  "af6ff757d9fb896a8971d2a1824487bc", ("virtual-on/mkvon.py", "von", []),
+                  "66469c33475be07f8d905c79aff49df9", ("virtual-on/mkvon.py", "von", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA C.C.E. NetLink Edition (USA), Redump",
-                  "ea3f30ab46d65ec95d7932370675a93d", ("daytona/mkday.py", "day", []),
+                  "7c17cd2cbdfbd5dbe6caff6387cdd73f", ("daytona/mkday.py", "day", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DAYTONA97ON:002FC000:FC4"], None),
     "SBPB3": Game(DISPLAY_NAMES["SBPB3"], "Puzzle Bobble 3 for SegaNet (Japan), GS-7113",
-                  "bcb5eaa2fa33c83582e711bb05f67b14", ("puzzle-bobble-3/mkpb3.py", "pb3", []),
+                  "249f9e028652bf784570cfd5ed4f3edb", ("puzzle-bobble-3/mkpb3.py", "pb3", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBWWS": Game(DISPLAY_NAMES["SBWWS"], "Sega Worldwide Soccer 98 (Japan), GS-9187",
-                  "764ac185df0074cf9e38235f1a0d7505", ("worldwide-soccer-98/mkwws.py", "wws", []),
+                  "263d0a334783501de0d6606b1a42658d", ("worldwide-soccer-98/mkwws.py", "wws", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan), T-14319G",
-                  "f474b0c3418a7516a77ad05ab7ee6ba2", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
+                  "16b7f7e39f8fabbbeadbf714b2d72945", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
                   SB + ["--mailbox", "06003FFC", "--save", "TUSK_ONLINE:002FC000:A20"], None),
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
-                   "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
+                   "8d7cce7bb1d6f2744c0ee68593527c86", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
     "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
-                  "920fc682e992e596acdc7c0baa7cece3", ("virtua-fighter-remix/mkvfr.py", "vfr", []),
+                  "2f477a8f8d5b156c14bf2278ffa69370", ("virtua-fighter-remix/mkvfr.py", "vfr", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBDEC": Game(DISPLAY_NAMES["SBDEC"], "DecAthlete (USA), Redump",
                   "184a84079bb2fbca2f8486d32c313563", ("decathlete/mkda.py", "dec", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DECATHLT_ON:002FC000:4B8"], None),
     "SBPUYO": Game(DISPLAY_NAMES["SBPUYO"], "Puyo Puyo Sun for SegaNet (Japan), GS-7111",
-                  "9e6bf1712a802ead8d2d1d87cbe37a5d", ("puyo-puyo-sun/mkpuyo.py", "puyo", []),
+                  "09074d619ccc5d7a115f7d3d4f1127f4", ("puyo-puyo-sun/mkpuyo.py", "puyo", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBBOMB": Game(DISPLAY_NAMES["SBBOMB"], "Saturn Bomberman (USA) (1S), Redump",
                    "b0911243c1b96bdab6ecb5a641e81b4b", ("bomberman/mkbomb.py", "bomb", []),
@@ -261,7 +261,7 @@ def rename_disc(cue, stem):
 
 
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
-UNBUILT = {}
+UNBUILT = {d: "no image that Redump lists is here yet" for d in ("SBDAY", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
 FIRST_IDS = ("SBDEC", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "SBASTAL", "SBDUKE", "SBSONR")

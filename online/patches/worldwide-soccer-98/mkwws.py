@@ -19,12 +19,12 @@ import front  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "764ac185df0074cf9e38235f1a0d7505"
+T1_MD5 = "263d0a334783501de0d6606b1a42658d"
 ENTRY, KERNEL_BASE, OVERLAY_BASE, IP_BASE = 0x0600E1F4, 0x06005100, 0x06020000, 0x06002000
 HOOK_BASE, MAILBOX = 0x06003000, 0x06003FF8
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "WWE98", "WWE98INF", "AKERNEL.BIN", "WWE98IP.BIN"
 GAME_ID, TITLE = 0x00575753, "SEGA WORLDWIDE SOCCER 98"
-IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE60, 0x00280000, 0xF10
+IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE60, 0x00280000, 0xE30
 LITS = (                                        # AKERNEL.BIN: (literal, its stock value, hook symbol)
     (0x06005584, 0x0600DE48, "_hook_pads"), (0x060056DC, 0x0600DE48, "_hook_pads"),
     (0x0600E3B4, 0x0600DE48, "_hook_pads"),

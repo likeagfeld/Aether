@@ -20,12 +20,12 @@ import front  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, put32, put_hook,  # noqa: E402
                         raw_records, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "af6ff757d9fb896a8971d2a1824487bc"
+T1_MD5 = "66469c33475be07f8d905c79aff49df9"
 IP_BASE, HOOK_BASE, MAILBOX, IP_SIZE = 0x06002000, 0x06003000, 0x06003FF8, 0x2000
 FIRST_BASE, VOX_BASE, OFF_BASE = 0x06007600, 0x06010E00, 0x06004000
 GAME_DIR, NORMAL_DIR, INFO_DIR, IP_FILE = "VO", "VO2", "VOINFO", "VOXIP.BIN"
 GAME_ID, TITLE = 0x00564F4E, "VIRTUAL-ON"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xEA8, 0xF08
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xEA8, 0xE28
 CONFIG, CONFIG_STOCK = 0x06012392, bytes.fromhex("2fe62fd62fc62fb62fa6")     # the trade of settings: its first 10 bytes
 JUMP = bytes.fromhex("d001402b0009")            # mov.l @(lit),r0; jmp @r0; nop; .long, at 2 past a multiple of 4
 GOODBYE = 0x06016444                            # the call that says the network menu comes next: it does not

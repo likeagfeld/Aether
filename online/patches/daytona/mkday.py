@@ -21,12 +21,12 @@ import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits,  # noqa: E402
                         put32, put_hook, records, symbols, u32)
 
-T1_MD5 = "ea3f30ab46d65ec95d7932370675a93d"
+T1_MD5 = "7c17cd2cbdfbd5dbe6caff6387cdd73f"
 EXE_BASE, IP_BASE, TEXT2 = 0x06006100, 0x06002000, 0x06005800
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "DAYTONA", "DAYINFO", "0", "DAYT_IP.BIN"
 GAME_ID, TITLE = 0x00444159, "DAYTONA USA CE"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xF08
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_JUMP_LIT = 0xE0, 0xE28, 0xE28
 SAVE_NAME, RETAIL_SAVE = b"DAYTONA97ON", b"DAYTONA97_0"     # mkdisc.py --save DAYTONA97ON:002FC000:FC4
 LITS = (                          # (the load of the literal, its stock value, hook symbol)
     (0x060065A2, 0x060072F4, "_hook_pads"),
