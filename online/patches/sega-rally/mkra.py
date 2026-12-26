@@ -45,6 +45,8 @@ LITS = (
     (0x06013F00, 0x0601E51C, "_hook_drive"),
     (0x06016570, 0x0601B958, "_hook_exchange"),
     (0x060167E4, 0x0601B958, "_hook_exchange"),
+    (0x0600B6B8, 0x060124F4, "_hook_meet"),
+    (0x0601655C, 0x0600ACF0, "_hook_grid"),
 )
 SAVED_FLAGS = 0x06038AFC    # the save's loader: and #0xDF (a bit that is never saved) becomes or #6, Lakeside and the Stratos
 START_LIT, START_NET, START_ALONE = 0x06009100, 0x0601B4F0, 0x0601B50C    # the start-up asks the old library how it was launched

@@ -52,6 +52,8 @@ static struct {
     unsigned char seat;                 /* whose car this console shows: its own, a watcher's the one it showed last */
 } G;
 
+#include "cars.h"
+
 static unsigned long ls_hash(void)
 {
     const unsigned long *p = (const unsigned long *)CARS, *q = (const unsigned long *)(CARS + CAR);
@@ -60,6 +62,9 @@ static unsigned long ls_hash(void)
 
     for (i = 0; i < 0xA8 / 4; i++)      /* the cars up to +AC, the first word that differs by whose view it is */
         v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
+    if (C.on)
+        for (i = 0; i < C.n; i++)
+            v = (v << 1 | v >> 31) + (L(OPP(i) + 0x18) ^ L(OPP(i) + 0x20) << 1);
     return ls_fold(v);
 }
 
