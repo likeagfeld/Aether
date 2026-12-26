@@ -45,3 +45,9 @@ bit for each of 11 characters, then nine flags; hook_boot sets them all, a loade
 
 ## Runs (emulator, 2026-12-26)
 
+- Two consoles, one drive 300 ms slower, one sent nothing in 5% of the fields: 32,000 steps, a VERSUS match over three rounds, back
+  to the title, demos and rankings; the program's variables equal at all 30,600 steps compared (SPF_NOISE says what is left out).
+- SAVE DATA in the BACKUP menu says SAVE DATA OK.
+- A room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 6,000 steps, a VERSUS match: the watcher in for player 2
+  at step 3905 and back at 4709; 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 15 s.
+- Not tried: a real Saturn, two people in ARCADE, seat 1 given up in play, a save read again in the next session, an uneven line.
