@@ -1203,8 +1203,17 @@ NITS_LOGIC, NITS_NOISE = ((0x060D0000, 0x060D9000), (0x060FFFA0, 0x060FFFE8), (0
     (0x060D002E + 0x60 * i, 0x060D002F + 0x60 * i) for i in range(384)) + (     # a sprite off the picture's edge flips that bit when drawn
     (0x060D07F0, 0x060D0840), (0x060FFC3E, 0x060FFC3F)) + tuple(        # the arena's floor; a list is ready for the picture
     (0x060D004C + 0x60 * i, 0x060D0050 + 0x60 * i) for i in range(384))     # Twin Seeds: some keep what a register held (0x060C06C2)
-# Street Racer Extra: all of the program's variables
-STRT_LOGIC, STRT_NOISE = ((0x060C55A8, 0x060F5DA0),), ((0x060C55A8, 0x060C5700), (0x060C5794, 0x060C5796), (0x060C8994, 0x060C8998), (0x060C89A4, 0x060C89A8))
+# Street Racer Extra: all of the program's variables, less the CD and pad libraries' and what drawing a console's own view leaves
+# behind: scratch, matrices, the list of what is seen, the cars that are heard, the cameras, the objects' and cars' places on the screen.
+STRT_LOGIC, STRT_NOISE = ((0x060C5700, 0x060F5DA0),), tuple((x, x + n) for x, n in (
+    (0x060C5758, 4), (0x060C5794, 2), (0x060C58E8, 0x20), (0x060C61C0, 0x10), (0x060C75E4, 0x10), (0x060C7B14, 0xE50),
+    (0x060C8970, 0x14), (0x060C8994, 0x18), (0x060C89C4, 4), (0x060C8CCC, 0x24), (0x060CE050, 4), (0x060D2E78, 0x18), (0x060D2F94, 4),
+    (0x060D2FCC, 4), (0x060D47F0, 4), (0x060D4AE4, 0x180), (0x060D4C64, 0x80), (0x060D4EF0, 0x90), (0x060D4FE8, 0x800), (0x060D64A8, 8),
+    (0x060D6510, 8), (0x060DA7E4, 4), (0x060DA80C, 4), (0x060EBD8C, 0x178), (0x060F1908, 2), (0x060F1950, 2), (0x060F17E4, 4),
+    (0x060F198C, 0x3200), (0x060F4C00, 4), (0x060F52E4, 0x14C), (0x060C631C, 0x20), (0x060C65F0, 0x920))) + tuple(
+    (0x060EC650 + 32 * i + 8, 0x060EC650 + 32 * i + 0x14) for i in range(651)) + tuple(
+    (0x060D5800 + 0x18C * i + x, 0x060D5800 + 0x18C * i + x + n) for i in range(8) for x, n in (
+        (8, 8), (0x7E, 0x30), (0xF4, 4), (0x124, 0x48)))
 LOGIC = {"strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
