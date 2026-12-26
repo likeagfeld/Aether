@@ -179,13 +179,13 @@ GAMES = {
     # two players, one per console: Astal and the bird; the hook rides behind A0SYS.BIN. No save
     "SBASTAL": Game(DISPLAY_NAMES["SBASTAL"], "Astal (USA), Redump",
                     "b89c9cc616ea75adb44314bdd74e2121", ("astal/mkastal.py", "astal", []),
-                    SB + ["--mailbox", "06003FFC"], None, False),
+                    SB + ["--mailbox", "06003FFC"], None),
     "SBDUKE": Game(DISPLAY_NAMES["SBDUKE"], "Duke Nukem 3D (USA), Redump",
                    "653f4d65c053e2f5b44ab1bd09ceb69a", ("duke-nukem-3d/mkduke.py", "duke", []),
-                   SB + ["--mailbox", "06003FFC"], None, False),
+                   SB + ["--mailbox", "06003FFC"], None),
     "SBSONR": Game(DISPLAY_NAMES["SBSONR"], "Sonic R (USA, Brazil), Redump",
                    "8874c43a33afb9e6799b531a387c02f2", ("sonic-r/mksonr.py", "sonr", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -196,12 +196,9 @@ MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SB
              "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
              "SBBLAST": "51C94A11", "SBBR": "12799C81", "SBDEC": "8008874B",
-             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA", "SBVON": "AE90C495",
-             "SBPB3": "61B4B7F1",
-             "SBVFR": "85EC2AEC",
-             "SBPUYO": "14EC1AFB",
-             "SBWWS": "835BB211",
-             "SBTUSK": "4C1BBFE7"}
+             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA", "SBVON": "AE90C495", "SBPB3": "61B4B7F1",
+             "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "835BB211", "SBTUSK": "4C1BBFE7",
+             "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "6586D11A"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -261,7 +258,8 @@ def rename_disc(cue, stem):
 UNBUILT = {}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")
+FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "SBASTAL",
+             "SBDUKE", "SBSONR")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
 # a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
@@ -298,7 +296,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "6586D11A"}     # new games, in no release yet
+NEXT_IDS = {}
 
 
 def pinned_id(name):
