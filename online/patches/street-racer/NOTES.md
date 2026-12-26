@@ -62,15 +62,32 @@ STREET_R_ON, 1 KB (the retail one is STREETRACER), written and read only in the 
 All is open from the title on (hook_title), with what the end of the last cup sets (0x00208AB0). Not earlier: the company logos load the
 menus' pictures only while nothing is won. A loaded file sets what is open to what it says until the title comes again.
 
+## The disc
+
+The game's program is the file "0", which is also what our loader is called: the online root lists the loader, and the game's own is
+STREET/0. The two programs are new sectors behind the last file; the audio tracks' entries in the root move along.
+
 ## Runs (emulator, 2026-12-26)
 
-Two consoles, one of them losing 40 % of its fields, all variables compared at every step but the noise:
-- title, menus, Championship for two, a race: 3,500 steps; eight players, one console's view switched to seats 7 and 4: 3,500.
-- Silver cup, a whole race, times and points, the second race, one drive 300 ms slower: 7,000.
-- a race nobody placed in, the credits page, the race again; both cars driven by the computer after 20 s: 6,000.
-- Rumble for two to its end and its menu: 3,400. The file manager: save, choose memory, update: 2,200.
-No difference in any of them. The laps were set to one by the rig, and in the 7,000 steps both cars were driven by the computer.
+Two consoles, all variables but the noise compared at every step, one of them losing 40 % of its fields unless noted. The laps were
+set to one by the rig where a race was played to its end, and there the computer drove (its flag, or the 20 seconds); the script
+of buttons steers at random and wins nothing.
+- Eight players: a whole Championship race, times, points and table, into the second race, seat 8's view on one console, one drive
+  300 ms slower: 7,000 steps. Two players the same way, Silver cup: 7,000.
+- Eight players driving, one console's view switched to seats 7 and 4 in play: 3,500. A race takes 30 steps a second for eight too.
+- A race nobody placed in, the credits page, the race again: 6,000.
+- Practice for two, its end and its playback, which came out with the same times: 4,400. Head to Head: 3,000. Options, Micro Mode (one
+  view from above for all) with one player: 3,200.
+- Rumble for two to its end: 3,400. The file manager: save, choose memory, update: 2,200.
+No difference in any of them.
+Without a session, against the retail disc: menus, locked cups, the split screen for two and the pause look the same.
+
+Not tried: a real Saturn; the online disc's start through our loader; a room with the helper, a watcher, a player who really leaves; a
+race a person drives to its end; loading a saved file; Platinum, Gold and Custom cups, the podium and the ending movie
+(CONCNTSC.AVI, through the same movie loop); three to seven players; Rumble for more than two; Micro Mode for more than one.
 
 ## Where it stands / next
 
-Done: hook, menus, races, own view, eight players, unlocks, save, movie, Rumble.
+All eight steps are done. Next: register the disc (tools/mkaether.py, tools/mkonline.py, helper), the room of three, a real Saturn.
+Loops that wait for a fade without a picture hang a session, as the step moves the fades: 0x06020FE6 and 0x00207CA6 are changed,
+0x0602108E is called by nothing. If a screen stands still with sound going on, look for another one.
