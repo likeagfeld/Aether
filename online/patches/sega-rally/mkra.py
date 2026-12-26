@@ -56,6 +56,9 @@ LITS = (
     (0x0600B6A4, 0x0601E830, "_hook_joined"),
     (0x060169A8, 0x06017A88, "_hook_screen"),
     (0x0603EC18, 0x0601D5C4, "_hook_result"),
+    (0x06032CB8, 0x06032780, "_hook_laps"),
+    (0x06033908, 0x06032780, "_hook_laps"),
+    (0x06033B30, 0x06032780, "_hook_laps"),
     (0x06033B14, 0x06033E94, "_hook_cursor"),
     (0x06033B4C, 0x06032996, "_hook_page"),
     (0x06033B44, 0x060344D2, "_hook_title"),
@@ -64,6 +67,7 @@ LITS = (
 # The race program's own online race (its lobby 0x06026CF0, its result 0x060284C0): reached with NET bit 0 down at the start, or
 # from the end of a race of type 12; no such start is left and race_out makes it type 10. The end's two pointers lead to 10's.
 DEAD, DEAD_ENDS, RESULT = (("_more", 0x06027B80, 0x06028D88), ("_tail", 0x06026CF0, 0x06027B34)), ((0x0600C878, 0x060284C0), (0x060167B8, 0x060284C0)), 0x0603E8F4
+TUNE_AT = 0x0600EEAA    # a car's step: which of the two cars' settings, by its address
 SAVED_FLAGS = 0x06038AFC    # the save's loader: and #0xDF (a bit that is never saved) becomes or #6, Lakeside and the Stratos
 START_LIT, START_NET, START_ALONE = 0x06009100, 0x0601B4F0, 0x0601B50C    # the start-up asks the old library how it was launched
 
@@ -91,6 +95,11 @@ def patch_exe(exe, text2, more, sym):
     if exe[off - 2:off + 4].hex() != "6010c9df2100":
         raise SystemExit("%08X is not the stock code" % SAVED_FLAGS)
     exe[off:off + 2] = bytes.fromhex("cb06")
+    off = TUNE_AT - EXE_BASE
+    if exe[off:off + 10].hex() != "d1233e108901913c301c":
+        raise SystemExit("%08X is not the stock code" % TUNE_AT)
+    exe[off:off + 6] = bytes.fromhex("d101410b0009")    # mov.l @(4,pc),r1; jsr @r1; nop; .long: it returns past the address
+    put32(exe, off + 6, sym["_more_tune"])
     onlinesave.rename(exe, SAVE_NAME_AT - EXE_BASE, RETAIL_SAVE, SAVE_NAME)
     return bytearray(text2.ljust(EXE_BASE - TEXT2, b"\0")) + exe
 

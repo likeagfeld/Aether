@@ -253,8 +253,8 @@ T2 static void cars_hud(void)
         W(LAPS_OF) = 0x2094, W(LAPS_OF + 0x80) = 0x2096;
 }
 
-static void third_new(void);
-static int third_meet(void);
+static void more_new(void);
+static int more_meet(void);
 
 /* The race's start, in place of a routine all race types call there (0x0600ACF0) after the players' cars are set. */
 T2 void hook_grid(long fade)
@@ -274,8 +274,8 @@ T2 void hook_grid(long fade)
             cars_new(B(0x060AA808), B(0x060AA80C) == 3, -1);
         cars_step();
     }
-    third_new();
-    hook_own_clock = A.on || S.seats == 3;
+    more_new();
+    hook_own_clock = A.on || S.seats > PLAYERS;
     ((void (*)(long))0x0600ACF0)(fade);
 }
 
@@ -284,7 +284,7 @@ T2 void hook_meet(void)
 {
     int i, k;
 
-    if (third_meet())
+    if (more_meet())
         return;
     if (C.on) {
         cars_step();

@@ -83,17 +83,17 @@ T2 static void arcade_clocks(void)
     }
 }
 
-/* In place of the battle's one clock (0x0601A190), which player 1's step moves; ARCADE and three people have their own. */
+/* In place of the battle's one clock (0x0601A190), which player 1's step moves; ARCADE and more than two people have their own. */
 unsigned char hook_own_clock;
 __asm__(".section .text2,\"ax\"\n.global _hook_clock\n"
         "_hook_clock: mov.l 1f,r0\n  mov.b @r0,r0\n  tst r0,r0\n  bf 3f\n  mov.l 2f,r0\n  jmp @r0\n  nop\n3: rts\n  nop\n"
         "  .align 2\n1: .long _hook_own_clock\n2: .long 0x0601A190\n.text\n");
 
 /* In place of the end's screen (0x06019490), which the first at the goal starts: here it waits for the other. */
-static int three_waits(void);
+static int many_waits(void);
 T2 void hook_goal(void)
 {
-    int on = three_waits() || (A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH));
+    int on = many_waits() || (A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH));
 
     car_call(on ? SCREEN : 0x06019490, CARS, 0, 0);
 }
@@ -146,13 +146,13 @@ T2 static int courses(int i)
 
 /* After a race, in place of the battle's result (0x0603E8F4): one player through is enough for the next course, Lakeside
    after a first place in the Mountain. The result is the last thing: a course a row, the total of all. */
-static void third_ends(void);
-static void third_page_over(void);
+static void more_ends(void);
+static void more_page_over(void);
 T2 void hook_next(void)
 {
     int i, k, through = 0, from = COMPUTERS;
 
-    third_ends();
+    more_ends();
     if (A.on) {
         A.on = 0;
         for (i = 0; i < PLAYERS; i++) {
@@ -192,5 +192,5 @@ T2 void hook_next(void)
         }
     }
     car_call(RESULT, 0, 0, 0);
-    third_page_over();
+    more_page_over();
 }

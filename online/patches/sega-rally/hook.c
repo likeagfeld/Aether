@@ -25,7 +25,7 @@
 #define PLAYERS 2
 #define T2 __attribute__((section(".text2")))  /* put before the race program on the disc (mkra.py) */
 
-#define LS_SEATS   3                    /* the third: three.h; PLAYERS is the cars the game has */
+#define LS_SEATS   4                    /* past PLAYERS, the cars the game has: more.h */
 #define LS_PADW    4
 #ifdef HARNESS
 #define LS_MB      0x26003E00
@@ -54,7 +54,7 @@ static struct {
 
 void game_pad(const struct rec *r, long pad);
 #include "cars.h"
-#include "three.h"
+#include "more.h"
 #include "page.h"
 
 static unsigned long ls_hash(void)
@@ -65,9 +65,9 @@ static unsigned long ls_hash(void)
 
     for (i = 0; i < 0xA8 / 4; i++)      /* the cars up to +AC, the first word that differs by whose view it is */
         v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
-    if (T.on && W(MODE) == ONLINE)
-        for (i = 0; i < 0xA8; i += 4)
-            v = (v << 1 | v >> 31) + L(CAR3 + i);
+    for (p = (const unsigned long *)CARN(2); W(MODE) == ONLINE && p < (const unsigned long *)CARN(T.n); p += CAR / 4)
+        for (i = 0; i < 0xA8 / 4; i++)
+            v = (v << 1 | v >> 31) + p[i];
     if (C.on)
         for (i = 0; i < C.n; i++)
             v = (v << 1 | v >> 31) + (L(OPP(i) + 0x18) ^ L(OPP(i) + 0x20) << 1);
@@ -120,7 +120,7 @@ void hook_pads(void)
 /* The online race draws the car NET bit 1 names; the car's mark +CE says it is the other one. */
 T3 static void show_car(void)
 {
-    third_shown();
+    more_shown();
     if (((B(NET) >> 1) & 1) == !!G.seat && B(CARS + CAR + 0xCE) == (G.seat != 1))
         return;
     B(NET) = (unsigned char)(0x11 | !!G.seat << 1);
@@ -132,11 +132,13 @@ T3 static void show_car(void)
    game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
 T3 static void pause(void)
 {
-    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6) + (T.on && B(CAR3 + 0xF5) == 6);
+    int k, racing = 0;
 
-    if (racing < (A.on || T.on ? 1 : 2))
+    for (k = 0; k < PLAYERS || k < T.n; k++)
+        racing += RACES(CARN(k));
+    if (racing < (A.on || T.n ? 1 : 2))
         return;
-    third_pause();
+    more_pause();
     B(0x060AA803) |= 0x40;
     if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
         B(STATE) = 2;
@@ -169,8 +171,8 @@ static void step(void)
         game_pad(&G.raw[i], PADS + 20 * i);
     }
     L(PADS + 40) = 0x00010001;
-    if (S.seats == 3)
-        third_pads();
+    if (S.seats > PLAYERS)
+        more_pads();
     if (W(MODE) == ONLINE) {
         if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
             G.seat = !G.seat;           /* his time was up: he sees the other drive on */
@@ -269,12 +271,14 @@ __asm__(".text\n.global _car_word\n"
         "  rts\n  mov.l @r15+,r10\n  .align 2\n1: .long 0x0600E320\n");
 T2 void hook_exchange(void)
 {
+    int k;
+
     if (!S.seats || W(MODE) != ONLINE)
         return;
     L(0x060B0114) = car_word(0x060B0000, PADS, 0x060AA00A, 0x060AA80F);
     L(0x060B0714) = car_word(0x060B0600, PADS + 20, 0x060AA00C, 0x060AA814);
-    if (T.on)
-        L(CAR3 + 0x114) = car_word(CAR3, (long)T.pad, (long)&T.last, 0x060AA814);
+    for (k = 2; k < T.n; k++)
+        L(CARN(k) + 0x114) = car_word(CARN(k), PAD(k), (long)&T.last[k - 2], 0x060AA814);
 }
 
 /* The session's save (patches/common/lssave.h): the switchboard stages the host's at SAVE_STAGE, hook_boot moves it here,

@@ -50,6 +50,8 @@ GAMES = {
                 save=0x002FC000, width=4),      # width 4: the button word, then a 3D pad's wheel and pedals
     "ral3": dict(dir="sega-rally", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkra.py", mb=0x06003E00,
                 save=0x002FC000, width=4),      # width 4: the button word, then a 3D pad's wheel and pedals
+    "ral4": dict(dir="sega-rally", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkra.py", mb=0x06003E00,
+                save=0x002FC000, width=4),      # width 4: the button word, then a 3D pad's wheel and pedals
     "day": dict(dir="daytona", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkday.py", mb=0x06003E00,
                 save=0x002FC000, width=4),
     "von": dict(dir="virtual-on", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkvon.py", mb=0x06003E00,
@@ -843,7 +845,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral3": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral3": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral4": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1165,10 +1167,14 @@ RAL_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B0C00)) + tuple(
 RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi in (     # drawn from the own view
     (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5C8),
     (0x130, 0x160)))    # a matrix: the goal's camera (0x06015150) leaves its own there, a step (0x0600D42C) starts it anew
-# Three cars (twocon.py ral3 --seats 3): the third at 0x060B0C00.
-RAL3_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B1200))
-RAL3_NOISE = RAL_NOISE + tuple((lo + 0x600, hi + 0x600) for lo, hi in RAL_NOISE[len(RAL_NOISE) // 2:]) + tuple(
-    (c + lo, c + hi) for c in (0x060B0000, 0x060B0600, 0x060B0C00) for lo, hi in ((0x500, 0x504), (0x528, 0x530), (0x564, 0x568)))    # the gap on the own screen
+# Three or four cars (twocon.py ral3 --seats 3, ral4 --seats 4): from 0x060B0C00 on. The gap is the one on the own screen.
+def ral_more(n):
+    cars = [0x060B0000 + 0x600 * i for i in range(n)]
+    return ((0x060AA990, 0x060AA9B8), (cars[0], cars[-1] + 0x600)), tuple(
+        (c + lo - 0x060B0000, c + hi - 0x060B0000) for c in cars for lo, hi in RAL_NOISE[:len(RAL_NOISE) // 2]) + tuple(
+        (c + lo, c + hi) for c in cars for lo, hi in ((0x500, 0x504), (0x528, 0x530), (0x564, 0x568)))
+
+
 # Daytona USA: both cars' state, but for the marks at +0x30 (a horse's hoofbeats near our camera) and +0x33, and each car's place
 # at +0x1CA: a console counts the computer's cars before its own car alone, and sets the other player's one before or behind.
 DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), tuple(
@@ -1227,7 +1233,7 @@ STRT_LOGIC, STRT_NOISE = ((0x060C5700, 0x060F5DA0),), tuple((x, x + n) for x, n 
 MANX_LOGIC, MANX_NOISE = ((0x0606B000, 0x06089FE0), ), (
     (0x0607C48C, 0x0607C4F4), (0x0607C540, 0x0607C548), (0x0607CA20, 0x0607CA24), (0x0607D630, 0x0607F214), (0x06087624, 0x06087628), (0x060894E4, 0x060894E8),
     (0x06089608, 0x06089610), (0x06089FD0, 0x06089FD4), (0x06080A18, 0x06080A1C), (0x06088C70, 0x06088C74), (0x0607F770, 0x0607F774), (0x060892B0, 0x060892B4), (0x06089B54, 0x06089B58), (0x0608967C, 0x06089680), (0x06089FA8, 0x06089FAC), (0x06089DEC, 0x06089DF0), (0x0607F214, 0x0607F230), (0x0607C488, 0x0607C48C), (0x06088AA4, 0x06088AA8), (0x0607C6E8, 0x0607C6F4), (0x0607FD34, 0x0607FD3C), (0x060701C4, 0x060701C8), (0x06084BD4, 0x06085E14), (0x06071240, 0x06071424), (0x06076824, 0x06077034), (0x06071670, 0x06071671), (0x0606F6E0, 0x0606F7A0), (0x0606FFD8, 0x0606FFDC), (0x060716A0, 0x060716A8), (0x0607C6FC, 0x0607C700), (0x0607C73C, 0x0607C8B0), (0x060803FC, 0x06080654), (0x06084BB8, 0x06084BBC), (0x06085E18, 0x06085E1C), (0x06085E2C, 0x06085E2D), (0x06085E54, 0x06085E55), (0x0607FD3C, 0x0607FD3D), (0x06080A30, 0x06080A34), (0x06080A30, 0x06080A34), (0x0607169C, 0x060716A0), (0x0606FF14, 0x0606FF18), (0x0608954C, 0x060895F8), (0x06071930, 0x060725A8), (0x0607C700, 0x0607C734), (0x0607C8B0, 0x0607C974), (0x0607C99C, 0x0607C9A8), (0x06088F24, 0x06088F28), (0x060739E4, 0x060739E8), (0x06089B58, 0x06089B5C), (0x06079174, 0x06079184), (0x06072730, 0x06072BF0))
-LOGIC = {"manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "ral3": (RAL3_LOGIC, RAL3_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+LOGIC = {"manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "ral3": ral_more(3), "ral4": ral_more(4), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
