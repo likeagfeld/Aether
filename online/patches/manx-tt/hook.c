@@ -16,6 +16,7 @@
 #define PAD_KIND   0x06080B38           /* 12 .l: 0 a digital pad, 6 a 3D pad, 8FFF none */
 #define PAD_COUNT  0x06085E5C           /* .l */
 #define PAD_THERE  0x060892D8           /* .l */
+#define STEPS      0x0606FFD4           /* .l */
 #define FIELDS     0x0606FFD8           /* .l: vblanks */
 #define PACE       0x0607169E           /* .w: vblanks a step takes at least */
 #define MODE       0x0607FD44           /* .b: 0 arcade, 1 Saturn, 2 time trial, 3 two players */
@@ -57,7 +58,13 @@ volatile unsigned long hook_fields;
 
 static unsigned long ls_hash(void)
 {
-    return 0;
+    const unsigned long *r = (const unsigned long *)RIDERS;
+    unsigned long v = L(0x0606FFDC) + L(STEPS);     /* the random number */
+    int i;
+
+    for (i = 0; i < 2 * 19; i++)
+        v = (v << 1 | v >> 31) ^ r[i];
+    return ls_fold(v);
 }
 
 /* What the drawing and a race's set-up read in place of VIEWS and MODE (mkmanx.py). */
