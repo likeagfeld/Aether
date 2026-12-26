@@ -11,6 +11,7 @@
 #define READ_PADS  0x06022948           /* in VBLANK_IN: SMPC's data into PADS, then TAKE_PADS */
 #define PARSE_PORT 0x06022A0E           /* (port, first record) */
 #define TAKE_PADS  0x06022818           /* (record of player 1, of player 2): held, pressed, the ramps of wheel and throttle */
+#define PRESSED    0x06074E74           /* 2 .l */
 #define PADS       0x06075080           /* 30 of 112 bytes: +51 the type (0x13 a wheel, 0xFF none), +52 data, +54 the wheel */
 #define PAD_LEN    112
 #define PAD2       15                   /* the second port's first record */
@@ -152,8 +153,13 @@ static void step(int own)
     sr = ls_mask_irq();
     unpack((volatile unsigned char *)PADS + 51, pad[0]);
     unpack((volatile unsigned char *)PADS + PAD2 * PAD_LEN + 51, pad[1]);
-    for (i = 0; i < n; i++)
+    FN(TAKE_PADS)(0, PAD2);
+    for (i = 0; i < 2; i++)
+        pad[i] = L(PRESSED + 4 * i);
+    for (i = 1; i < n; i++)
         FN(TAKE_PADS)(0, PAD2);
+    for (i = 0; i < 2; i++)
+        L(PRESSED + 4 * i) = pad[i];
     ls_unmask_irq(sr);
     clocks(n);
     LS_SNAP();
@@ -194,6 +200,14 @@ void hook_until(unsigned long n)
     while (NOW - from <= n)
         ;
     L(FIELDS_A) = n + 1;
+}
+
+/* In place of 0x06012D9C, which shows a menu's frame: its step. */
+void hook_swap(void)
+{
+    FN(0x06012D9C)();
+    if (S.seats)
+        step(NOW - G.last);
 }
 
 /* In place of 0x002169BC, at the top of a race's frame: its step. */
