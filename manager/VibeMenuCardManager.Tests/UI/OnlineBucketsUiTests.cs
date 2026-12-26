@@ -321,7 +321,7 @@ public class OnlineBucketsUiTests
             Assert.True(m.CheckNewButton.IsVisible);
             // switchboard's discs with no Aether patch yet: listed, coming soon, after the ones that can be made
             var shown = ((IEnumerable<Core.Online.OnlineGame>)m.Games.ItemsSource!).ToList();
-            var lb = shown.Single(g => g.MatchId == 0xEFE3800B);
+            var lb = shown.Single(g => g.MatchId == 0xAE90C495);
             Assert.True(lb.ComingSoon && lb.Patches.Count == 0);
             Assert.Equal("Virtual-On (Aether)", w.OnlineName(lb));
             Assert.True(shown.IndexOf(lb) > shown.FindLastIndex(g => g.Patches.Count > 0));
