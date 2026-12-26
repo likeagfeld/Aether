@@ -620,6 +620,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("SHADOWS OF THE TUSK", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
               ("SONIC R", 5, K_LOCKSTEP, 2, 6),
+              ("NIGHTS INTO DREAMS", 2, K_LOCKSTEP, 4, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -679,7 +680,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x116389BA: "DAYTONA USA CE", 0x9E374B4A: "DAYTONA USA CE",
                  0xAE90C495: "VIRTUAL-ON",
                  # new games, not in the feed yet
-                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R",
+                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x00000001: "NIGHTS INTO DREAMS",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",

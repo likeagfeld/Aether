@@ -115,6 +115,7 @@ DISPLAY_NAMES = {
     "SBASTAL": "Astal (Aether)",
     "SBDUKE": "Duke Nukem 3D (Aether)",
     "SBSONR": "Sonic R (Aether)",
+    "SBNIGHT": "NiGHTS into Dreams (Aether)",
 }
 NAME_RE = re.compile(r"^(?=\S)[^()]*[^()\s] \(Aether\)$")
 TAG_RE = re.compile(r"(?<![A-Za-z0-9])\d+\s?P(?![A-Za-z0-9])", re.I)

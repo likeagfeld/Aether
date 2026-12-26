@@ -45,6 +45,7 @@ HOOKS = {
                    ["local_pad"], "tab[0].id = 2; tab[0].data = (ddp_u16)~w; tab[15].id = 0xFF; S.local = local_pad();"),
     "duke-nukem-3d": ([], "static unsigned short pad1;\n#define W(a) pad1\n#define B(a) 0\n"
                       "static struct { unsigned char game; } G = {1};\n", ["own"], "pad1 = (unsigned short)~w;"),
+    "nights": ([], "static struct { unsigned long own; } G;\n", [], "G.own = w << 16;"),
     "sonic-r": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
     "fighting-vipers": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],
                         SGL + " S.local = local_pad();"),

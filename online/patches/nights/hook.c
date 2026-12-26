@@ -134,6 +134,8 @@ static const struct site sites[] = {
     {0x0602F464, 0x8B03, {0x8903, 0x8B03}}, {0x0602F466, 0xC43C, {0xE000, 0xE000}},     /* the other view's pass draws nothing */
     {0x0602F1E4, 0x060D, {0x060D, 0x060B}}, {0x0602F1E6, 0xC000, {0xC000, 0x0000}},     /* ours goes into the first list */
     {0x0602F1EC, 0x060B, {0x060B, 0x060D}}, {0x0602F1EE, 0x0000, {0x0000, 0xC000}},
+    {0x0602F5AE, 0xC43C, {0xE000, 0xE000}}, {0x0602F5B8, 0x890A, {0x8B0A, 0x890A}},     /* that pass hands no list over */
+    {0x0601B3B8, 0x0018, {0x0200, 0x0200}}, {0x0601B6A0, 0xC46E, {0xE000, 0xE000}},     /* no one-player clock (below the screen) and bar */
     {0x060C382C, 0xC43C, {0xE000, 0xE000}}, {0x060C39B8, 0xC43C, {0xE000, 0xE000}},     /* PRG4M: the floor and the sky */
     {0x060C3A10, 0xC43C, {0xE000, 0xE000}}, {0x060C3B66, 0xC43C, {0xE000, 0xE000}},
     {0x060C37E6, 0x8911, {0x8911, 0x8B11}},
@@ -270,13 +272,17 @@ void hook_movie(void)
     G.movie = G.skip = 0;
 }
 
-/* In place of the BIOS's interrupt mask call in the frame wait: its second one comes when the frame is over. */
-static void hook_mask(long keep, long set)
+/* In place of the BIOS's interrupt mask call in the frame wait: its second one comes when the frame is over. FROM is where the
+   wait was called: four loops wait for this console's own picture or clock (0x0602F116, 0x0604511C, 0x0604C89C, 0x0600563C),
+   and those waits are no steps. */
+void mask(long keep, long set, long from)
 {
     BIOS_MASK(keep, set);
-    if (keep == -9)
+    if (keep == -9 && from != 0x0602F122 && from != 0x06045128 && from != 0x0604C8AA && from != 0x0600563C)
         step();
 }
+__asm__(".text\n.global _hook_mask\n_hook_mask:\n  mov.l 1f,r0\n  jmp @r0\n  mov.l @(56,r15),r6\n  .align 2\n1: .long _mask\n");
+void hook_mask(void);
 const unsigned long hook_mask_ptr = (unsigned long)hook_mask;
 
 /* New diaries (0x0604A8EC): grade C everywhere opens all dreams and the match for two. */
