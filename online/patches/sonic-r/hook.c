@@ -228,6 +228,37 @@ T2 void hook_counts(long who, long line)
     FN(0x060281F4)(who, line);
 }
 
+/* A place in the list on the left (0x06008C28; at: 4 times the runner): a race for two has no others. */
+T2 void hook_place(long at, long place, long who, long how)
+{
+    if (at < 8 || !S.seats || !L(TWO))
+        FN(0x06008C28)(at, place, who, how);
+}
+
+/* One player's display (0x060279F8), for two in a session: without the places of three to five and the coins; in the
+   balloon game (0x0600B17C is 3) our own count. */
+T2 void hook_shown(void)
+{
+    unsigned long t = L(0x0600C9B8), i, n;
+
+    FN(0x060279F8)();
+    if (!S.seats || !L(TWO))
+        return;
+    for (i = 0x2580; i < 0x2A00; i += 0x80)
+        for (n = 6; n < 16; n += 2)
+            W(t + i + n) = 0x0200;
+    n = L(0x0600BD5C + 4 * G.seat) * 2;
+    if (L(0x0600B17C) == 3) {
+        L(t + 0x2C84) = 0xE25BE25C;
+        L(t + 0x2D04) = 0xE25DE25E;
+        W(t + 0x2C88) = 0xE22A + n;
+        W(t + 0x2D08) = 0xE22B + n;
+        return;
+    }
+    for (i = 0; i < 10; i += 2)
+        W(t + 0x2C84 + i) = W(t + 0x2D04 + i) = 0x0200;
+}
+
 /* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002A00
