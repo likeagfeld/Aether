@@ -43,7 +43,7 @@ mailbox 0x06003FF8/0x06003FFC.
 
 ## Runs (emulator, 2026-12-25)
 
-- Two consoles, one drive 300 ms slower, one line losing 5% of its packets: 18,000 steps, a wet first half with a goal and
+- Two consoles, one drive 300 ms slower, one console sent nothing in 5% of the fields: 18,000 steps, a wet first half with a goal and
   its replay, half-time and into the second half: random numbers and both pads equal at every check. 7,000 steps each with
   three other kinds of timing: equal. Before the two fixes for the second processor a wet match broke within a minute.
 - A room of three with the helper, 6,000 steps: the third console took seat 2 at step 3804, gave it back at 4201, took
