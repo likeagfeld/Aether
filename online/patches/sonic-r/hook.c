@@ -544,6 +544,25 @@ T2 void hook_page(long how)
     FN(0x0602B400)(how);
 }
 
+/* Whose cursor it is: player 1's picture, or player 2's with our digit over its 2 (4 by 5 dots of 2 by 2 in VDP1 memory). */
+T4 static void cursor(int who)
+{
+    static const unsigned short digit[] = {0xE2E8, 0xE262, 0xAAE2, 0xE8E2};     /* 2 to 5: rows 1-4, a bit a dot; row 5 below */
+    unsigned long at = 0x25C70000 + 0x4A0 + 4 + 20, v;
+    int x, y, m;
+
+    W(0x06009ACE) = who ? 0xE090 : 0xE000;
+    W(0x06009AD0) = who ? 0xE094 : 0xE004;
+    m = digit[who ? who - 1 : 0];
+    for (y = 0; y < 5; y++, at += 40) {
+        if (y == 4)
+            m = who == 3 ? 0x2000 : 0xE000;
+        for (v = 0, x = 0; x < 4; x++, m <<= 1)
+            v = v << 8 | (m & 0x8000 ? 0xDD : 0x11);
+        L(at) = L(at + 20) = v;
+    }
+}
+
 /* The menu's cursor (0x06019FAC, bit 0: it stands still). Characters for a Grand Prix: one seat after the other works player 1's
    cursor; one that is taken buzzes. B goes back to the one before. */
 long hook_cursor(void)
@@ -552,10 +571,13 @@ long hook_cursor(void)
     int c;
     long r;
 
-    if (!S.seats || L(SCREEN) != 2 || !G.prix) {
+    if (!S.seats)
+        return FN(0x06019FAC)();
+    if (L(SCREEN) != 2 || !G.prix) {
         if (!L(SCREEN))
             G.prix = !L(SCREEN + 0x14);
         G.picker = 0;
+        cursor(0);
         return FN(0x06019FAC)();
     }
     while (G.picker && G.picker + 1 < S.seats && !person(G.picker))
@@ -564,6 +586,7 @@ long hook_cursor(void)
     was = W(0x0600C9BE);
     W(0x0600C9BC) = pad;
     r = FN(0x06019FAC)();
+    cursor(G.picker);
     if (L(0x0600BD74) || L(0x0600BD34))
         return r;
     if (pad & ~was & 0x0100 && G.picker) {
