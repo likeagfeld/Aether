@@ -107,6 +107,21 @@ int main(void)
     prefs_due();
     is("at_start=1\npop_all=0\nret=0\ndte=8\nmodem=4\nati=00000000\n");
 
+    {   /* full: a call's own dte= is not saved and nothing is said; the player's change says it once */
+        static uint8_t rest[32768];
+        fake_bram_reset();
+        fake_bram_put(OM_KEEP_ONLINE, (const uint8_t *)old, 21, 1);
+        fake_bram_put("FILLER", rest, 509u * 58u - 4u, 1);
+        boot();
+        w = fake_bram_writes;
+        s_ini.dte = 4; s_prefs = 1; prefs_due(); CHECK_INT(s_said, 0);
+        s_u.modem = 4; s_prefs = 2; prefs_due(); CHECK_INT(s_said, 1);
+        s_u.modem = 8; s_prefs = 2; prefs_due(); CHECK_INT(s_said, 1);
+        CHECK_INT(fake_bram_writes, w);
+        is("at_start=1\npop_all=0\n");
+        s_said = 0;
+    }
+
     fake_bram_unformat = 1;                                /* never formatted; said for the player's change only */
     w = fake_bram_writes;
     boot();

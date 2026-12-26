@@ -124,7 +124,7 @@ M = [
  ("without a card Online's settings are not read back", "menu/app/onnet.c", "om_drive_now->can & OM_DRV_KEEPS ? om_keep_get(", "0 ? om_keep_get(", "test_inikeep"),
  ("without a card the record's at_start becomes the choice", "menu/app/onnet.c", "    if (s_u.at_start != OM_AT_ALWAYS) s_u.at_start = s_ini.at_start;", "    s_u.at_start = s_ini.at_start;", "test_inikeep"),
  ("the Modem speed is not kept", "menu/app/onnet.c", "    s_ini.modem = s_u.modem;\n    s_ini.ret = ret;", "    s_ini.ret = ret;", "test_inikeep"),
- ("a call's own save complains like the player's", "menu/app/onnet.c", "if (rc && s_prefs > 1)", "if (rc)", "test_inikeep"),
+ ("a call's own save complains like the player's", "menu/app/onnet.c", "rc && s_prefs > 1 ?", "rc ?", "test_inikeep"),
  ("without a card a change still waiting is lost on the way out", "menu/app/onnet.c", "    else if (s_prefs && !om_pop_active()) ini_save(0);\n", "", "test_inikeep"),
  ("the record written over an open box", "menu/app/onnet.c", "    else if (s_prefs && !om_pop_active()) ini_save(0);", "    else if (s_prefs) ini_save(0);", "test_inikeep"),
  ("no second HELLO at 14,400 after a kept call", "menu/app/onglue.c", "    if (!ok && g->reattach && !g->dte_try &&", "    if (0 && !ok && g->reattach && !g->dte_try &&", "test_onnet"),
@@ -140,6 +140,9 @@ M = [
  ("the latch is not asked for the call's speed", "menu/app/onnet.c", "io_init(held ? held : up ?", "io_init(up ?", "test_linkdrop"),
  ("dte= is not asked for a held call's speed", "menu/app/onnet.c", "up ? om_dte_reattach_div(&s_ini) : LINK_MODEM", "LINK_MODEM", "test_linkdrop"),
  ("only one speed is tried to hang up", "menu/app/onnet.c", "for (k = 0; k < 2 && s_io", "for (k = 0; k < 1 && s_io", "test_linkdrop"),
+ ("a record that does not fit is left to the BIOS", "menu/app/keep.c", "    if (om_pgs_blocks(len, 0) > m.freeblock + d.blocks) return OM_BUP_NOMEM;\n", "", "test_keep"),
+ ("the old record's blocks not counted: an ordinary save refused", "menu/app/keep.c", "m.freeblock + d.blocks", "m.freeblock", "test_keep"),
+ ("a full save memory said at every change", "menu/app/keep.c", "    said |= b;\n", "", "test_keep"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0

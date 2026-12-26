@@ -8,6 +8,6 @@
 #define OM_KEEP_ONLINE   "AETHER_ONL"        /* ONLINE.INI */
 /* g_bufs.work is overwritten. 0, OM_SD_NOFILE (no such record, or unformatted), else bupfile.h OM_BUP_* or an rc */
 int om_keep_get(const char *name, void *buf, uint32_t cap, uint32_t *len);
-int om_keep_put(const char *name, const void *data, uint32_t len);    /* written only if it differs; data 4-aligned */
-const char *om_keep_error(int rc);           /* what a status line says after a failed om_keep_put */
+int om_keep_put(const char *name, const void *data, uint32_t len);    /* written only if it differs and fits; data 4-aligned */
+const char *om_keep_error(int rc);           /* a failed om_keep_put's status line; 0: said since the start */
 #endif

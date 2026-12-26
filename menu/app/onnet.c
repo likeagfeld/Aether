@@ -1163,7 +1163,8 @@ static void ini_save(uint8_t ret)
     n = om_onini_compose(&s_ini, t);
     if (om_drive_now->can & OM_DRV_KEEPS) {
         int rc = om_keep_put(OM_KEEP_ONLINE, t, n);
-        if (rc && s_prefs > 1) om_folders_status_soft(om_keep_error(rc));   /* the player's change, not a call's dte */
+        const char *m = rc && s_prefs > 1 ? om_keep_error(rc) : 0;
+        if (m) om_folders_status_soft(m);   /* the player's change, not a call's dte */
         return;
     }
     om_sd_replace(OM_INI_PATH, t, n);
