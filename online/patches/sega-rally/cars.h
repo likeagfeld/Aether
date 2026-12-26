@@ -7,6 +7,7 @@
 #define HUD        (HUD_PLANE + 0x208)
 #define BGON       0x25F80020
 #define BGON_COPY  0x060AA8E6
+#define TIME_LAG   0x060AA80E       /* that battle's menu ends before our page */
 #define FAR_OFF    3                /* +102, +104: how finely a car is calculated, 0 near to 3 on its line */
 #define PATH       0x060B02B8       /* the course's line, 300 points; the game's own words, in player 1's car */
 #define SB(a)      (*(volatile signed char *)(a))
@@ -230,7 +231,7 @@ T2 void hook_grid(long fade)
 {
     unsigned long p;
 
-    C.on = S.seats && W(MODE) == ONLINE && C.want;
+    C.on = S.seats && W(MODE) == ONLINE && C.want && !B(TIME_LAG);
     if (C.on) {
         for (p = OPP(0); p < OPP(OPP_MAX); p += 4)
             L(p) = 0;

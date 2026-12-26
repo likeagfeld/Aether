@@ -57,7 +57,7 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 ## The computer's cars (cars.h, page.h)
 
 - COMPUTER CARS, OFF or ON, is the last page of the two player battle's menu, in a session only. OFF is what a session
-  starts with; the choice stays until it is changed. It is SLOWER CAR BOOST's page once more; its title is made from letters
+  starts with; the choice stays until it is changed. TIME LAG never has them: its menu ends before that page. It is SLOWER CAR BOOST's page once more; its title is made from letters
   of the menu's other titles, in the cells of DELAYED START, which gets its own back before it is shown again.
 - They are the arcade race's own cars, routines and speeds, by the course and the difficulty of the options: six ahead on
   the Desert and the Forest, three ahead and two behind in the Mountain, four behind on Lakeside. Six is the most that fits.
@@ -101,6 +101,8 @@ computer's cars on both consoles; pictures of both looked at):
 | Lakeside, 4 cars, player 2's laps set by hand: to the goal and YOU WIN / YOU LOSE, 1,800 held | 0 differences |
 | Lakeside: pause and go on, pause and RESTART (the cars start anew), pause and EXIT, 1,200 held | 0 differences |
 | Forest, 6 cars, 5 laps chosen: the first 1,100 steps of the race | 0 differences |
+| Desert, 6 cars, DELAYED START of 10 seconds for player 2: the first 800 steps of the race | 0 differences |
+| TIME LAG with the cars left on from before: it runs without them, 1,100 held | 0 differences |
 
 The rig leaves out +0x130 to +0x15F of the players' cars since: the first run with player 2 through first differed there at
 the goal, with and without the computer's cars. It is a matrix the goal's camera (0x06015150) writes for the own view and
@@ -109,5 +111,11 @@ the car's step (0x0600D42C) sets anew before it reads it.
 Time, by the SH-2's own timer (a step of two fields measured 957,320 clocks, which is 2 x 263 lines x 1,820): the first
 processor worked 45 % of a step in the plain battle (at most 67 %), 47 % with six cars (at most 74 %); 30 steps a second.
 
-Not done: a real Saturn (the time above all), the computer's cars with TIME LAG, a DELAYED START or other difficulties, the
+A third complete player car, physics only (a try, not in the hook): the second car's block copied to 0x060B1200 and taken
+through 0x0600C984 (engine, gears, tyres, ground), 0x0600DBC0 and 0x0600DA0C every step on the first processor, with
+player 2's pad. It costs 1.25 ms a step on average (35,900 clocks, 3.8 % of a step's 33.4 ms), 1.6 ms or less in 95 % of the
+steps, at most 2.1 ms; same timer. It was really driving: its position and engine speed stayed the same as the second car's
+over 4,160 steps on the Desert, player 1 standing still. Not measured: drawing it, hits with it, a real Saturn.
+
+Not done: a real Saturn (the time above all), the computer's cars at other difficulties, the
 RALLYPLUS save's records on screen, cars set up in CAR SETTINGS.
