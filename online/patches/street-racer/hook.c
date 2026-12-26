@@ -42,6 +42,10 @@
 #define PAUSE      0x060C787C           /* .w */
 #define CAR(i)     (0x060D5800 + 0x18C * (i))
 #define MOVIE      0x00214168
+#define COMPUTER(i) (CAR(i) + 0x110)    /* .b: 1 the computer drives it */
+#define FINISHED(i) (CAR(i) + 0x70)     /* .l: passes since it was through, 0 before */
+#define RUNNING    0x060F18BC           /* .w: the race has started */
+#define PAGE       0x060DA518           /* .l: the menu page's script */
 #define CLOCK      0x060D4ADC           /* .l: a race's time */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
@@ -69,6 +73,9 @@ static struct {
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself */
     unsigned char view;                 /* a race whose views each console shows one of: its own */
     unsigned short views;               /* VIEWS in it */
+    unsigned short idle[PLAYERS];       /* steps without a button in this menu page, race or pause (WHERE) */
+    unsigned char driven[PLAYERS];      /* the computer drives that player's car */
+    unsigned long where;
     unsigned char movie, skip;          /* one plays; somebody pressed START in it */
     unsigned long stepped;              /* hook_count at the last step */
     unsigned long fields, offered;      /* a movie's: its vblanks; the run whose pad went up, +1 */
@@ -145,10 +152,41 @@ static unsigned short own_pad(void)
     return 0;
 }
 
+/* A player who left has a pad nobody presses. After a while without a button the computer drives that car, until one is
+   pressed; in a menu, and in a pause, such a player presses what the first of the others does. */
+static void nobody(unsigned short *raw)
+{
+    unsigned long where = L(PAGE) + W(IN_MENU) + (W(PAUSE) ? 0x100 : 0);
+    int i, race = !W(IN_MENU) && !W(PAUSE), limit = W(IN_MENU) ? 1800 : 600;
+    unsigned short first = 0;
+
+    for (i = S.seats; i--; ) {
+        if (raw[i] || where != G.where)
+            G.idle[i] = 0;
+        else if (G.idle[i] < limit)
+            G.idle[i]++;
+        if (G.idle[i] < limit)
+            first = raw[i];
+    }
+    G.where = where;
+    for (i = 0; i < S.seats; i++) {
+        if (!race) {
+            if (G.idle[i] == limit)
+                raw[i] = first;
+        } else if (i <= W(LAST) && W(RUNNING) && !W(RUMBLE) && !W(DEMO) && !L(FINISHED(i))) {
+            if (G.idle[i] == limit)
+                B(COMPUTER(i)) = G.driven[i] = 1;
+            else if (G.driven[i])
+                B(COMPUTER(i)) = G.driven[i] = 0;
+        } else
+            G.driven[i] = 0;
+    }
+}
+
 /* A run's pads for the game; whether every console's movie is over: no pad says IN_MOVIE (a player who left has none). */
 static int take(void)
 {
-    unsigned short b;
+    unsigned short b, raw[PLAYERS];
     int i, over = 1;
 
     if (S.place >= 1 && S.place <= PLAYERS)
@@ -164,8 +202,12 @@ static int take(void)
             b &= ~LS_START;
         if (G.movie && b & LS_START)
             G.skip = 8;
+        raw[i] = b;
+    }
+    nobody(raw);
+    for (i = 0; i < PLAYERS; i++) {
         W(NOT_BEFORE + 2 * i) = ~G.pad[i];
-        W(HELD + 2 * i) = G.pad[i] = b >> 8 | b << 8;
+        W(HELD + 2 * i) = G.pad[i] = raw[i] >> 8 | raw[i] << 8;
         W(THERE + 2 * i) = i < S.seats;
     }
     W(PADS) = S.seats - 1;
