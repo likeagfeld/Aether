@@ -137,8 +137,17 @@ were added by hand**, alike on both consoles at a held step):
 | RESTART on the Desert: 60 seconds again; 3,300 held | 0 differences |
 | the plain battle once more, 3 laps, result, second race: 10,600 steps, 9,600 held; the race with computer cars, 4,000 held | 0 differences |
 
+2026-12-26, rooms of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), the watcher in for player 2 and back,
+all back in the room by A+B+C+Start in 9 to 14 s, 0 desyncs, equal digests, each console with the view of its seat:
+
+| Room | Steps |
+|---|---|
+| ARCADE on the Desert, both driving, a checkpoint's seconds for each, swaps at 2813 and 3618 | 5,000 |
+| ARCADE, both standing: time up, the menu, a second run; swaps at 3004 and 4000 | 6,500 |
+| the race with computer cars, both standing; swaps in the race | 5,000 |
+
 ARCADE, where it stands / next: done as asked. Not seen or tried: the result's four rows after Lakeside (the script pressed
-it away), 3 laps a course, other difficulties, RESTART after the first course, a room with live swaps, a real Saturn, the
+it away), 3 laps a course, other difficulties, RESTART after the first course, a real Saturn, the
 arcade race's voice at a checkpoint (left out).
 
 Time, by the SH-2's own timer (a step of two fields measured 957,320 clocks, which is 2 x 263 lines x 1,820): the first
