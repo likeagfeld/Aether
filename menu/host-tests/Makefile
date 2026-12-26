@@ -49,6 +49,8 @@ EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_c
 EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # no card: the settings in the save memory (app/keep.c)
 EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c fake_satiator.c
+# Online settings' record, on a card and in the save memory: onnet.c's own reader and writer
+EXTRA_test_inikeep := $(SDW) ../app/sd.c ../app/keep.c fake_bram.c fake_satiator.c
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
@@ -198,6 +200,10 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
+$(GEN)/onnet_ini.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n '/^static void ini_save(/,/^static int n_init(/{/^static int n_init(/!p;}' $< > $@
+$(GEN)/test_inikeep: $(GEN)/onnet_ini.inc
 $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	mkdir -p $(GEN)
 	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@

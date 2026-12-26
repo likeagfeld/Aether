@@ -120,6 +120,15 @@ M = [
  ("a poll holds the screen until its answer is in", "menu/app/onglue.c", "    sbc_nowait = true; ", "    sbc_nowait = false;", "test_onnet"),
  ("a silent helper's next poll waits half a second more", "menu/app/onglue.c", "sbc_error == SB_E_NO_ANSWER ? 1u : 30u", "30u", "test_onnet"),
  ("an answer in pieces is not read on", "online/sbc.c", "if (before(sbc_sent + g_fps)) { s_pend_out = true; return", "if (before(sbc_sent + g_fps)) { return", "test_onnet"),
+ ("without a card Online's settings go to a file that is not there", "menu/app/onnet.c", "    if (om_drive_now->can & OM_DRV_KEEPS) {\n        int rc", "    if (0) {\n        int rc", "test_inikeep"),
+ ("without a card Online's settings are not read back", "menu/app/onnet.c", "om_drive_now->can & OM_DRV_KEEPS ? om_keep_get(", "0 ? om_keep_get(", "test_inikeep"),
+ ("without a card the record's at_start becomes the choice", "menu/app/onnet.c", "    if (s_u.at_start != OM_AT_ALWAYS) s_u.at_start = s_ini.at_start;", "    s_u.at_start = s_ini.at_start;", "test_inikeep"),
+ ("the Modem speed is not kept", "menu/app/onnet.c", "    s_ini.modem = s_u.modem;\n    s_ini.ret = ret;", "    s_ini.ret = ret;", "test_inikeep"),
+ ("a call's own save complains like the player's", "menu/app/onnet.c", "if (rc && s_prefs > 1)", "if (rc)", "test_inikeep"),
+ ("without a card a change still waiting is lost on the way out", "menu/app/onnet.c", "    else if (s_prefs && !om_pop_active()) ini_save(0);\n", "", "test_inikeep"),
+ ("the record written over an open box", "menu/app/onnet.c", "    else if (s_prefs && !om_pop_active()) ini_save(0);", "    else if (s_prefs) ini_save(0);", "test_inikeep"),
+ ("no second HELLO at 14,400 after a kept call", "menu/app/onglue.c", "    if (!ok && g->reattach && !g->dte_try &&", "    if (0 && !ok && g->reattach && !g->dte_try &&", "test_onnet"),
+ ("the second HELLO goes out with no quiet before it", "menu/app/onglue.c", "        if (g->reattach != 1) g->next_poll = frame + 1u;", "        g->next_poll = frame + 1u;", "test_onnet"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0
