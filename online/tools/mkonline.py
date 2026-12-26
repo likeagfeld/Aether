@@ -186,6 +186,12 @@ GAMES = {
     "SBSONR": Game(DISPLAY_NAMES["SBSONR"], "Sonic R (USA, Brazil), Redump",
                    "8874c43a33afb9e6799b531a387c02f2", ("sonic-r/mksonr.py", "sonr", []),
                    SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None),
+    "SBNIGHT": Game(DISPLAY_NAMES["SBNIGHT"], "NiGHTS into Dreams (USA) (with 3D Control Pad), Redump",
+                    "fed63f3007dfb6c1777a5e52dcb1fc4a", ("nights/mknights.py", "nits", []),
+                    SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None, False),
+    "SBMANX": Game(DISPLAY_NAMES["SBMANX"], "Manx TT SuperBike (USA), Redump",
+                   "9cd6757b4d14a8009e7f60cb7b7749ea", ("manx-tt/mkmanx.py", "manx", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -212,7 +218,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
-          "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R"}
+          "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -296,7 +302,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {}
+NEXT_IDS = {"SBNIGHT": "1A85B79A", "SBMANX": "2396A42F"}     # new games, in no release yet
 
 
 def pinned_id(name):

@@ -179,7 +179,8 @@ def main():
         swaps, shot, end, last = [int(x) for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
         watch, n = cs[2] if len(cs) > 2 else None, 0        # who takes the seat: with three playing, seat 3's
         while rig["run"] < a.runs and time.monotonic() < end:
-            rig["run"] = max(rig["run"], rig["at"][0].run())
+            now = rig["at"][0].run()        # before the hook has cleared its memory: something else
+            rig["run"] = max(rig["run"], now) if now < rig["run"] + 2000 else rig["run"]
             if rig["run"] != last[0]:
                 last = rig["run"], time.monotonic()
             elif time.monotonic() - last[1] > 60:
@@ -232,7 +233,7 @@ def main():
                             ",".join(map(str, PORTS[c.k]))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             os.killpg(mm.pid, signal.SIGTERM)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):     # macOS: a group whose last process is gone
             pass
         (out / "report.json").write_text(json.dumps(rep, indent=1))
     say(json.dumps(rep)[:1500])
