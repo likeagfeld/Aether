@@ -66,6 +66,8 @@ GAMES = {
                  save=0x002FC000, width=4),
     "manx": dict(dir="manx-tt", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkmanx.py", mb=0x0600F000,
                  save=0x002FC000, width=4),
+    "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
+                 save=0x002FC000),
     "spf": dict(dir="puzzle-fighter", hook_base=0x0607E460, mailbox=0x06003FF8, boot=(), mk="mkspf.py", mb=0x06087800,
                 save=0x002FC000),
     "nits": dict(dir="nights", hook_base=0x06071580, mailbox=0x06003FF8, boot=(), mk="mknights.py", mb=0x06002800,
@@ -843,7 +845,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"sexy": (dec_local, dec_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1228,7 +1230,15 @@ SPF_LOGIC, SPF_NOISE = ((0x06053C00, 0x0607E454), (0x0600B800, 0x0600C000), (0x0
     # the vblank's counts and flags; the music from the disc, the libraries of drive, sound and pads
     (0x06060AE8, 0x06060B00), (0x06060BA0, 0x06060BB0), (0x0605CDA0, 0x0605CDF8), (0x0607A000, 0x0607E454),
     (0x0605D138, 0x0605D13C), (0x0605D3E4, 0x0605D3E8))        # a player's +1FC: 0x060380DC stores locals it never set; nobody reads it
-LOGIC = {"spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# Sexy Parodius: the program's variables, low RAM; 0x060D0000-0x060EFFFF holds the music on its way from the disc.
+SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0x060FC000, 0x060FC100), (0x00200000, 0x00300000)), (
+    # the libraries of sound, drive, pads and backup RAM: nothing else in the program names these
+    (0x060A8A8C, 0x060A9704), (0x060A973C, 0x060A984C), (0x060A9880, 0x060A9A74), (0x060A9A90, 0x060ABA90),
+    (0x060AC3F0, 0x060AD5A0), (0x060AD5B0, 0x060B11A4), (0x060CCBD4, 0x060CD128),
+    # the background read's server; the second processor's jobs and its busy word, which only waits read
+    (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6468, 0x060B646C), (0x060B12C8, 0x060B12CA),
+    (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
+LOGIC = {"sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
@@ -1436,7 +1446,7 @@ class Harness:
             self.rebuilt[frame - self.feed.delay] = pad
             me = self.as_seat
             probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
-            voice = pad & 7 if self.game == "ast" and pad < absent else 0     # ast_gate.h's answers: kept under a script
+            voice = pad & 7 if self.game in ("ast", "sexy") and pad < absent else 0     # ast_gate.h's answers: kept under a script
             if self.game == "br" and pad < absent and not probe:
                 voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
                 if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)
