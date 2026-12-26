@@ -71,18 +71,21 @@ though the game says it saved. A session's console is an American one for the me
 - A course's movie to its end with one drive 300 ms slower, and one ended by player 2's START: the race starts on both together.
 - Title, demos and rankings, 2,200 steps; ARCADE and PRACTICE for one player, a pause by either player.
 
+- One player gone (an idle pad) from the car menu on: the race ends, RESULT, names, ranking, his car menu and into the second race,
+  12,500 steps, no desync. In a menu, after 30 seconds without a button, his pad is the other player's (idle).
+- Random presses in the menus, three times 9,000 steps with one drive 150 ms slower: no desync, no stop.
+- Without a session: title, menus and an ARCADE race on one console, like the retail disc.
+- The finished disc in a room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), both driving on Amazon Falls,
+  6,600 steps: the watcher in for player 2 at step 4609 and back at 5409, with his car and place; 0 desyncs, equal digests, all back
+  in the room by A+B+C+Start in 9 to 14 s.
+
 ## Where it stands / next
 
-Done: the hook, the race in step, the own view, everything open, movies, a whole race and a second one, test_patch.py.
+**Open: one stop, not explained.** In the first room of the finished disc, one of three consoles (player 1's, the host) stood still
+for good in OPTIONS, some 40 steps after UP had moved the marker to RECORDS: no step, no vblank handler either (A+B+C+Start did
+nothing), the trophy not drawn yet. It didn't come back: in 14 more rooms, three of them with 80 such moves for each console, and
+in about 60 moves on two compared consoles. Read without a find: the vblank handler and the drive command it gives there
+(0x06029DD4). ~/sblab/vr/hunt.sh repeats a room and saves both players' stacks when no step comes for 40 seconds.
 
-Next, in this order:
-1. The disc without a session. Not checked: the one try (~/sblab/vr/one.sh ns plain/LSH.cue) stayed in the BIOS's CD player; not
-   looked into. The same tool with the retail disc says whether it is the script or the disc.
-2. RESULT's own best lap (hook_result, 0x0601A4BC) is built but not seen in a run.
-3. PRESS B FOR REPLAY after a race for two (~/sblab/vr/bot.py with KEY=0x01000000), drones in a race for two, a wheel, other
-   courses, a Grand Prix, records written and read again in the next session.
-4. A long run with a slower drive and the whole memory compared (VRAC_NOISE now leaves out the disc's library).
-5. The online disc is laid out by mkvr.py but has never been started; its root has two sectors.
-
-Open: if one player leaves, player 2's car menu waits for a START nobody presses. Not tried: a room of three, a live swap of
-seats, an uneven line, leaving with A+B+C+Start, a full memory, real Saturns.
+Not tried: PRESS B FOR REPLAY after a race for two, drones in a race for two, a wheel, other courses, a Grand Prix, records read
+again in the next session, seat 1 given up in play, an uneven line, a full memory, real Saturns.
