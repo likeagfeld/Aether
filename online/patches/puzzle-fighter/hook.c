@@ -40,6 +40,7 @@ const unsigned long MB_HARNESS = 0x06087800;
 static struct {
     unsigned char ports[4], pads[PLAYERS][4];   /* what the game's own pad code reads: two plain pads, one a port */
     unsigned short bupcfg[6];
+    unsigned short own;                 /* this console's pad */
     unsigned char rx;                   /* the step reads the FIFO itself */
 } G;
 
@@ -64,13 +65,17 @@ static unsigned short own(const unsigned char *p, const unsigned char *ports)
     return 0;
 }
 
-/* In place of the vblank-out handler. */
+/* In place of the vblank-out handler. While the step waits for the others, nobody else asks for the pads: we do. */
 void hook_vblank(void)
 {
+    unsigned long data, ports;
+
     VBLANK_OUT();
     if (!S.seats)
         return;
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    if (*(volatile unsigned char *)&G.rx && !PADS(&data, &ports))
+        G.own = own((const unsigned char *)data, (const unsigned char *)ports);
+    ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();
 }
@@ -89,7 +94,8 @@ long hook_pads(unsigned long *data, unsigned long *ports)
     if (!S.armed)
         ls_arm();
     if (!r)
-        S.local = own((const unsigned char *)*data, (const unsigned char *)*ports);
+        G.own = own((const unsigned char *)*data, (const unsigned char *)*ports);
+    S.local = G.own;
     now = W(FIELDS);
     *(volatile unsigned char *)&G.rx = 1;
     ls_next();
