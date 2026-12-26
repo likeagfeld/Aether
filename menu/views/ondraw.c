@@ -37,13 +37,16 @@ static const uint8_t k_order[K_N] = { K_T, K_M, K_S, K_W };
 #define NW 6
 #define NM 16
 #define NS 16
+#define NI 21                                           /* colour tables for the tags and the pings: what the pool has left */
 static om_ut s_t[NT], s_w[NW], s_m[NM], s_s[NS], s_bdg[7], s_dg[11];   /* s_dg: the ping's 0-9 and '-' */
 static om_ut *const k_cls[K_N] = { s_t, s_w, s_m, s_s };
 static const uint8_t k_n[K_N] = { NT, NW, NM, NS };
 static const uint8_t k_cap8[K_N] = { 224 / 8, 304 / 8, 120 / 8, 80 / 8 };   /* W: the bar; S: a seat's tag */
 #define SLOT(cap, h) (32u + (((cap) / 2u * (h) + 31u) & ~31u) + ((cap) >= 128u ? 96u : 0u))
 typedef char pool_fits[NT * SLOT(224u, 18u) + NW * SLOT(304u, 14u) + NM * SLOT(120u, 14u) + NS * SLOT(80u, 14u) +
-                       7u * SLOT(24u, 11u) + 11u * SLOT(8u, 14u) <= POOL1 - POOL0 ? 1 : -1];
+                       7u * SLOT(24u, 11u) + 11u * SLOT(8u, 14u) + NI * 32u <= POOL1 - POOL0 ? 1 : -1];
+static om_ut s_ink[NI];                                 /* only their LUTs */
+static uint8_t s_nink, s_tok;                           /* tables used this frame; the tags are in VRAM */
 static uint8_t s_next[K_N], s_alloc;         /* s_alloc: 1 the slots are made, 2 they did not fit */
 static const om_icon *s_bico[7];
 static uint32_t s_last;
@@ -100,12 +103,29 @@ static void box(int x0, int y0, int x1, int y1, uint16_t fill, uint16_t edge)
 }
 
 static void pen(uint16_t fg, uint16_t bg) { s_fg = fg; s_bg = bg; }
+static int sw(const char *s) { return om_uf_width(&om_face_small, s); }
+static int other(int k, const char *s, int clip, int track)
+{   /* a full class: a free slot of another one that holds the text, K_N if there is none */
+    if ((k == K_W || k == K_S) && s_next[K_M] < NM) return K_M;
+    return k == K_M && s_next[K_S] < NS && ((clip > 0 && clip <= 80) || sw(s) + (track ? (int)strlen(s) : 0) <= 80) ? K_S : K_N;
+}
+static uint32_t ink(uint16_t fg, uint16_t bg)
+{   /* a colour table of these two for this frame */
+    int i;
+    for (i = 0; i < s_nink; i++) if (s_ink[i].fg == fg && s_ink[i].bg == bg) return s_ink[i].lut;
+    if (s_nink < NI) s_nink++;
+    om_ut_colors(&s_ink[s_nink - 1], fg, bg, s_vis);
+    return s_ink[s_nink - 1].lut;
+}
+static void in_ink(om_ut t, int x, int base, uint32_t lut) { t.lut = lut; om_ut_draw_base(&t, x, base, 0, ZZ(ZO_TXT)); }
 static int tx_face(int k, int face, const char *s, int x, int base, int track)
 {
     om_ut *t;
     int clip = s_clip, al = s_al, mq = s_mq;
     s_clip = 0; s_al = 0; s_mq = 0;
-    if (!s || !*s || s_next[k] >= k_n[k]) return 0;
+    if (!s || !*s) return 0;
+    if (s_next[k] >= k_n[k]) k = other(k, s, clip, track);
+    if (k == K_N) return 0;
     t = &k_cls[k][s_next[k]++];
     if (mq && clip > 0 && !al && !track && s_fps) {     /* cut-off text scrolls, as the library's (marquee.c, uitext.h) */
         om_ut_text(t, face, s, t->cap);
@@ -128,7 +148,6 @@ static int caption(const char *s, int x, int base)
     s_fg = c[C_ACC2];
     return tx_face(K_M, OM_FACE_SMALL, s, x, base, 1);
 }
-static int sw(const char *s) { return om_uf_width(&om_face_small, s); }
 
 static char *cat(char *o, const char *s) { while (*s) *o++ = *s++; *o = 0; return o; }
 static char *catn(char *o, const char *s, uint32_t n)
@@ -410,7 +429,6 @@ static const om_odpeer *lobby_peer(const om_odlobby *l, int j)
 static int known(uint16_t ms) { return ms && ms != 0xFFFFu; }
 #define OM_WAY_GOOD 150                                 /* the whole way between two Saturns, their own lines too */
 #define OM_WAY_FAIR 250                                 /* two modems on a good line: some 230 ms */
-static int ks(void);
 static uint16_t way_ink(uint16_t ms) { return !known(ms) ? c[C_DIM] : ms <= OM_WAY_GOOD ? c[C_GRN] : ms <= OM_WAY_FAIR ? c[C_AMB] : c[C_RED]; }
 static void bars(int x, int yb, uint16_t ms)
 {
@@ -423,10 +441,30 @@ static void bars(int x, int yb, uint16_t ms)
 
 /* How a player is connected (sbc.h SB_CONN_*), a small framed tag that ends at x1: returns the px it takes, 0 for an unknown
  * one. k: the frame's and the text's colour. */
-static const char *conn_text(uint8_t v)
-{
-    static const char *const t[5] = { 0, "14k", "WiFi", "MSTR", "EMU" };
-    return v == 9u ? "28k" : v < 5u ? t[v] : 0;
+static const char *const k_conn[5] = { "28k", "14k", "WiFi", "MSTR", "EMU" };
+static const char *conn_text(uint8_t v) { return v == 9u ? k_conn[0] : v && v < 5u ? k_conn[v] : 0; }
+#define CONN_H 8
+typedef char conn_fits[OM_VRAM_CONN + 5u * 24u / 2u * CONN_H <= OM_VRAM_LOGO ? 1 : -1];
+static void conn_word(uint8_t v, int x, int base, uint16_t k, uint16_t bg)
+{   /* one texture a word, however many rows show it: they take no text slot */
+    om_ut t;
+    int i = v == 9u ? 0 : v;
+    if (!s_tok) {
+        uint8_t px[24 / 2 * CONN_H];
+        int j;
+        for (j = 0; j < 5; j++) {
+            int w = (sw(k_conn[j]) + 7) & ~7;
+            memset(px, 0, sizeof px);
+            om_uf_draw_tracked(&om_face_small, k_conn[j], px, w, w, CONN_H, 0, CONN_H, 0);
+            om_v1_write_bytes(OM_VRAM_CONN + 96u * (uint32_t)j, px, (uint32_t)(w / 2 * CONN_H));
+        }
+        s_tok = 1;
+    }
+    memset(&t, 0, sizeof t);
+    t.key = 1; t.tex = OM_VRAM_CONN + 96u * (uint32_t)i;
+    t.w = (uint16_t)sw(k_conn[i]); t.w8 = (uint16_t)((t.w + 7) & ~7);
+    t.h = t.asc = CONN_H;
+    in_ink(t, x, base, ink(k, bg));
 }
 static int conn_tag(uint8_t v, int x1, int base, uint16_t k, uint16_t bg)
 {
@@ -436,8 +474,7 @@ static int conn_tag(uint8_t v, int x1, int base, uint16_t k, uint16_t bg)
     w = sw(s) + 5;
     rect(x1 - w + 1, base - 9, x1, base + 2, mix(bg, k, 110), ZO_DECO);
     rect(x1 - w + 2, base - 8, x1 - 1, base + 1, bg, ZO_DECO);
-    pen(k, bg);
-    tx(ks(), s, x1 - w + 4, base);
+    conn_word(v, x1 - w + 4, base, k, bg);
     return w;
 }
 
@@ -655,15 +692,15 @@ static void digits(int xr, int base, uint16_t ms, uint16_t bg)
 {   /* ms right-aligned at xr, from the 0-9 and '-' glyphs (one texture each, rasterised once a screen) */
     char t[6];
     int i, n, x = xr;
+    uint32_t lut = ink(s_dig ? s_dig : c[C_DIM], bg);
     if (known(ms)) n = (int)(om_od_num(t, ms) - t);
     else { t[0] = t[1] = '-'; n = 2; }
     for (i = n - 1; i >= 0; i--) {
         om_ut *g = &s_dg[t[i] == '-' ? 10 : t[i] - '0'];
         char s[2] = { t[i], 0 };
         om_ut_text(g, OM_FACE_SMALL, s, 0);
-        om_ut_colors(g, s_dig ? s_dig : c[C_DIM], bg, s_vis);
         x -= g->w;
-        om_ut_draw_base(g, x, base, 0, ZZ(ZO_TXT));
+        in_ink(*g, x, base, lut);
     }
 }
 static void ping_col(int x1, int y0, int y1, uint16_t ms, uint16_t bg)
@@ -702,15 +739,14 @@ static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, i
     cat(cat(om_od_num(cat(p, "P"), (uint32_t)s), s < 10 ? "  " : " "), m < 0 ? "Open" : r->m[m].name);
     if (m >= 0 && two && conn_text(r->m[m].conn)) {      /* two columns: the text alone, in the way's colour, for the bars */
         tag = sw(conn_text(r->m[m].conn));
-        pen(sel ? c[C_TXT] : way_ink(r->m[m].ping), bg);
-        tx(ks(), conn_text(r->m[m].conn), x1 - 1 - tag, (y0 + y1) / 2 + 5);
+        conn_word(r->m[m].conn, x1 + 1 - tag, (y0 + y1) / 2 + 5, sel ? c[C_TXT] : way_ink(r->m[m].ping), bg);
     } else if (m >= 0) tag = conn_tag(r->m[m].conn, x1 - PING_W - 8, (y0 + y1) / 2 + 5, sel ? c[C_TXT] : c[C_DIM], bg);
-    right = two && tag ? x1 - 1 - tag - 2 : x1 - PING_W - 2;
-    i = right - 6 - x0 - 4 - (tag && !two ? tag + 3 : 0);            /* the name stops short of the dot, or of the tag */
+    right = two && tag ? x1 - 1 - tag : x1 - PING_W - 2;
+    i = two && tag ? right - 3 - (x0 + 3) : right - 6 - x0 - 4 - (tag ? tag + 3 : 0);  /* the name stops short of the dot, or of the tag */
     pen(m < 0 ? c[C_DIM] : !strcmp(r->m[m].name, u->me) && !sel ? c[C_PALE] : c[C_TXT], bg);
     s_clip = (int16_t)i;
     s_mq = (uint8_t)sel;
-    tx(K_M, p, x0 + 4, (y0 + y1) / 2 + 5);
+    tx(K_M, p, x0 + (two ? 3 : 4), (y0 + y1) / 2 + 5);
     if (m < 0) return;
     if ((dot = seat_dot(r, m)) != 0) rect(right - 3, (y0 + y1) / 2 - 2, right, (y0 + y1) / 2 + 1, dot,
                                           ZO_TXT);
@@ -779,9 +815,10 @@ static void lists_mask(int top, int bottom)
 static void setting(const om_onui *u, uint8_t row, const char *k, const char *v, int y)
 {
     uint16_t f;
-    if (u->is_host && u->sel == row) f = selbar(200, y, 308, y + 10);
+    int on = u->is_host && u->sel == row;
+    if (on) f = selbar(200, y, 308, y + 10);
     else rect(200, y, 308, y + 10, (f = mix(bgat(254, y + 7), BLACK, 120)), ZO_PANEL);
-    pen(c[C_ACC2], f);
+    pen(on ? c[C_TXT] : c[C_ACC2], f);
     tx(K_S, k, 204, y + 8);
     pen(c[C_TXT], f);
     s_al = 1;
@@ -1164,6 +1201,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
         for (i = 0; i < 7; i++) e |= om_ut_alloc(&s_bdg[i], 24, 11);
         for (i = 0; i < 11; i++) e |= om_ut_alloc(&s_dg[i], 8, hs);
         om_ut_pool_swap(&pool, &end);
+        for (i = 0; i < NI; i++) s_ink[i].lut = pool + 32u * (uint32_t)i;
         s_alloc = e ? 2 : 1;
     }
     if (s_alloc != 1) return;
@@ -1177,6 +1215,8 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
             for (i = 0; i < k_n[k]; i++) { k_cls[k][i].key = 0; k_cls[k][i].lut_ok = 0; }
         for (i = 0; i < 7; i++) { s_bico[i] = 0; s_bdg[i].lut_ok = 0; }
         for (i = 0; i < 11; i++) { s_dg[i].key = 0; s_dg[i].lut_ok = 0; }
+        for (i = 0; i < NI; i++) s_ink[i].lut_ok = 0;
+        s_tok = 0;
         s_gok = 0;                                     /* the name glyphs and their LUT again */
         bands();
     }
@@ -1184,6 +1224,7 @@ void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_
     s_frame = frame;
     if (((uint32_t)u->sc << 8 | u->sel) != s_mq_key) { s_mq_key = (uint32_t)u->sc << 8 | u->sel; s_mq_t0 = frame; }
     memset(s_next, 0, sizeof s_next);
+    s_nink = 0;
     s_zl = 0;
     c[C_TXT] = s->txt; c[C_ROW] = s->row; c[C_DIM] = s->dim; c[C_ACC] = s->acc; c[C_ACC2] = s->acc2;
     c[C_GRN] = RGB(0x45D483); c[C_AMB] = RGB(0xF5B942);

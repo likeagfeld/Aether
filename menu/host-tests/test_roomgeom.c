@@ -517,6 +517,47 @@ int main(void)
         CHECK_INT(bad, 0);
         CHECK(rows >= 4 * 2 * OM_DM_COUNT * 3);                             /* all three rows drawn in every case */
     }
+    {   /* two columns: six letters are whole beside every tag, with the dot, on the bar or not */
+        static const uint8_t kind[] = { 1, 2, 3, 4, 9 };
+        int k, conn, sel, i, seen = 0;
+        for (k = 0; k < 5; k++)
+            for (sel = 0; sel < 2; sel++) {
+                conn = kind[k];
+                room_case(10, 0, 0);
+                for (i = 0; i < u.room.n; i++) {
+                    strcpy(u.room.m[i].name, i & 1 ? "FARKUS" : "RUDGER");
+                    u.room.m[i].conn = (uint8_t)conn; u.room.m[i].st = OM_ST_READY; u.room.m[i].ping = 255;
+                }
+                u.sel = (uint8_t)sel;
+                s_nstr = 0;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                for (i = 0; i < s_nstr; i++)
+                    if (s_str[i][0] == 'P' && (strstr(s_str[i], "FARKUS") || strstr(s_str[i], "RUDGER"))) {
+                        seen++;
+                        if (s_cut[i]) printf("  cut beside kind %d: %s\n", conn, s_str[i]);
+                        CHECK(!s_cut[i]);
+                    }
+            }
+        CHECK_INT(seen, 5 * 2 * 10);
+    }
+    {   /* the text slots last for the fullest room, whatever its players' tags: every name and heading is there */
+        static const char *const want[] = { "PLAYERS 10 / 10", "NEXT UP 3", "WATCHING 3", "PING LIMIT" };
+        unsigned conn, i;
+        int j, n;
+        for (conn = 0; conn < 10; conn++) {
+            room_case(10, 3, 3);
+            for (j = 0; j < u.room.n; j++) { u.room.m[j].conn = (uint8_t)conn; u.room.m[j].ping = 120; }
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < sizeof want / sizeof want[0]; i++) {
+                for (n = j = 0; j < s_nstr; j++) n += !strcmp(s_str[j], want[i]);
+                if (!n) printf("  kind %u: no \"%s\"\n", conn, want[i]);
+                CHECK(n > 0);
+            }
+            for (n = j = 0; j < s_nstr; j++) n += s_str[j][0] == 'P' && s_str[j][1] >= '1' && s_str[j][1] <= '9' && s_str[j][2] != 0;
+            CHECK_INT(n, 10);
+        }
+    }
     {   /* a loading seat's dot is a playing one's, an away seat's is another, and the players list says why in words */
         static const uint8_t st[] = { OM_ST_NOT_READY, OM_ST_PLAYING, OM_ST_LOADING, OM_ST_OFFLINE, OM_ST_RECONNECTING };
         static const struct { uint8_t where; const char *line; } w[] = {

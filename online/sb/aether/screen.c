@@ -1271,9 +1271,10 @@ static void chiplet(const char* k, const char* v, int* x, int y)
 static void setting(const panel_lroom_t* r, int cur, const char* k, const char* v, int y)
 {
     uint32_t f;
-    if (r->is_host && r->cur == cur) f = selbar(200, y, 308, y + 10);
+    int on = r->is_host && r->cur == cur;
+    if (on) f = selbar(200, y, 308, y + 10);
     else rect(200, y, 308, y + 10, f = mixc(bgat(y + 7), BLACK, 120));
-    tx(F_SMALL, k, 204, y + 8, C_HI, f);
+    tx(F_SMALL, k, 204, y + 8, on ? C_TXT : C_HI, f);
     s_al = 1;
     tx(F_SMALL, v, 304, y + 8, C_TXT, f);
 }
