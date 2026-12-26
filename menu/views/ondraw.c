@@ -405,12 +405,14 @@ static const om_odpeer *lobby_peer(const om_odlobby *l, int j)
     return 0;
 }
 
-/* ping bars (the canvas's): 3 bars + "NN ms"; ours, not the boards': <= 50 ms 3 bars green, <= 120 ms 2 amber, else
+/* ping bars (the canvas's): 3 bars + "NN ms"; ours, not the boards': <= 150 ms 3 bars green, <= 250 ms 2 amber, else
  * 1 red; none drawn while unknown (0 or 0xFFFF) */
 static int known(uint16_t ms) { return ms && ms != 0xFFFFu; }
+#define OM_WAY_GOOD 150                                 /* the whole way between two Saturns, their own lines too */
+#define OM_WAY_FAIR 250                                 /* two modems on a good line: some 230 ms */
 static void bars(int x, int yb, uint16_t ms)
 {
-    int i, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int i, n = ms <= OM_WAY_GOOD ? 3 : ms <= OM_WAY_FAIR ? 2 : 1;
     uint16_t k = n == 3 ? c[C_GRN] : n == 2 ? c[C_AMB] : c[C_RED];
     if (!known(ms)) return;
     for (i = 0; i < 3; i++)

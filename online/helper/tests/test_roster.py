@@ -100,8 +100,9 @@ class Helper(Roster):
         h, _ = self.helper(a, AETHER | ROSTER, title=b"AETHER")
         self.assertTrue(a.pings_client and a.roster_client)
         pb = a.peers[b.hid]
+        a.line_ms = pb.line_ms = 4
         a.shown = lambda: [pb]                   # the INFO the simulated net carries does not move rtt from here on
-        pb.ping_step, pb.rtt = None, 0.040
+        pb.ping_step, pb.rtt = None, 0.032
 
         def ping(st):
             n, tr = trailer(st)
@@ -111,12 +112,12 @@ class Helper(Roster):
         st = self.poll(h, held=0)
         g = self.gen(st)
         self.assertEqual(ping(st), 50)
-        for ms in (0.058, 0.064, 0.036, 0.051):  # within 15 ms of the step's edges: the same step, the same gen
+        for ms in (0.050, 0.056, 0.028, 0.043):  # within 15 ms of the step's edges: the same step, the same gen
             pb.rtt = ms
             self.assertEqual(self.poll(h, held=g)[1], 0, ms)
-        pb.rtt = 0.066
+        pb.rtt = 0.058
         st = self.poll(h, held=g)
-        self.assertEqual((st[1], ping(st)), (1, 120))
+        self.assertEqual((st[1], ping(st)), (1, 100))
         self.assertNotEqual(self.gen(st), g)
         pb.rtt = None
         self.assertEqual(ping(self.poll(h, held=0)), 0xFFFF)

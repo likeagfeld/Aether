@@ -230,8 +230,8 @@ LAN_CAND_IP_MAX, LAN_CAND_MAX, LAN_CAND_WINDOW_S = len(LAN_PORTS), DH_GLOBAL_MAX
 REFUSED_LINES_MAX = DH_GLOBAL_MAX
 OLD_STATE_ROWS = 6          # STATE to a Saturn before version 5: one page, 6 x 20 bytes
 STATE_PAGE = 5              # rows per STATE page to a lobby Saturn, with the trailer
-PING_STEPS = (50, 120, 250, 500, 1000, 2000, 0xFFFE)    # a roster client's ping, ms: the step's top, held within
-PING_HOLD = 0.3                                         # 30% (15 ms at least) of a step's edges
+PING_STEPS = (50, 100, 150, 200, 250, 300, 400, 500, 1000, 2000, 0xFFFE)    # a roster client's ping, ms: the step's top, held within
+PING_HOLD = 0.1                                         # 10% (15 ms at least) of a step's edges
 STUN_MAGIC = 0x2112A442
 GO_RESEND_S = 0.5
 DATA_CHUNK = 240            # 5 x (6 + 240) + 4 stays under one 1472-byte UDP payload
@@ -959,7 +959,7 @@ class StuckReport:
         return only
 
 
-DTE_RE = re.compile(rb"SB(DTE|ATI) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
+DTE_RE = re.compile(rb"SB(DTE|ATI|RTT) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
 DTE_SRC = {"M": "the setting", "A": "the modem's ATI0", "D": "default", "L": "the UART's latch", "C": "the card",
            "H": "no HELLO at 28800"}
 MISTER_MODEM = "NetLink (MiSTer)"      # the MiSTer daemon's ATI0, the emulator kit's too
@@ -976,6 +976,7 @@ class DteDiag:
         self.buf = bytearray()
         self.bps = 0
         self.modem = ""                 # its modem's ATI0 text, from a dial
+        self.rtt = 0                    # its POLLs' round trip on its own line, ms (linkrtt.h)
 
     def feed(self, data):
         self.buf += data
@@ -990,6 +991,11 @@ class DteDiag:
                 out.append("modem: %r" % body)
                 continue
             f = body.split(" ")
+            if m.group(1) == b"RTT":
+                if body.isdigit():
+                    self.rtt = int(body)
+                    out.append("its line: %d ms there and back" % self.rtt)
+                continue
             if len(f) == 4 and f[0] in ("4", "8") and f[2].isdigit() and f[3].isdigit():
                 self.bps = DTE_CLOCK // int(f[0])
                 out.append("serial line: %d (%s), %s" % (
@@ -1217,6 +1223,7 @@ class Peer:
         self.partner = NO_HID
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
+        self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
         self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
@@ -1463,6 +1470,7 @@ class Links:
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.conn_set = CONN_UNKNOWN    # --connection: this helper's own word on its Saturn's link
+        self.line_ms = 0                # our Saturn's own line there and back, as it said on this call (0: it did not)
         self.modem = ""                 # our Saturn's modem's ATI0 text, as last said
         self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
@@ -1783,7 +1791,7 @@ class Links:
             (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
-        body += bytes([self.conn_of(self.hid)])
+        body += bytes([self.conn_of(self.hid), min(255, -(-self.line_ms // 4))])      # and its line, in 4 ms, up
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -1823,10 +1831,11 @@ class Links:
         return (int(now * 1000) & 0xFFFFFFFF) or 1
 
     def ping_ms(self, p):
-        """the round trip to a linked peer's helper in ms, 0xFFFF when unknown."""
-        if p is None or p.state != "linked" or p.rtt is None:
+        """The whole way from our Saturn to a linked peer's and back in ms: our line, the helpers' way, its line. 0xFFFF
+        while any of them is not known, so never too small a number."""
+        if p is None or p.state != "linked" or p.rtt is None or not self.line_ms or not p.line_ms:
             return 0xFFFF
-        return min(0xFFFE, int(round(p.rtt * 1000)))
+        return min(0xFFFE, self.line_ms + int(round(p.rtt * 1000)) + p.line_ms)
 
     def ping_stepped(self, p):
         """ping_ms as the top of its PING_STEPS step, which moves only once ping_ms leaves it by PING_HOLD."""
@@ -3038,6 +3047,7 @@ class Links:
             ext_port = struct.unpack(">H", body[at + 11:at + 13])[0] if at + 13 <= len(body) else 0
             p.ext_port = ext_port or p.ext_port
             p.conn = body[at + 13] if at + 14 <= len(body) else 0
+            p.line_ms = body[at + 14] * 4 if at + 15 <= len(body) else 0
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -3047,7 +3057,7 @@ class Links:
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
-            p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn = None, 0, ABSENT_NEVER, None, 0, 0
+            p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         if p.ask != self.hid:
@@ -16120,7 +16130,7 @@ class Server:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.ncall += 1
         if self.links:
-            self.links.dte_bps = 0
+            self.links.dte_bps = self.links.line_ms = 0
         call, mode, now = self.helper.new_call(), "control", self.clock()
         if self.links and self.links.patch and self.links.patch.active:
             call.update(resumed=True, relay_game=self.links.resume_patch())
@@ -16359,6 +16369,7 @@ class Server:
             if self.links:
                 self.links.dte_bps = c["dte"].bps
                 self.links.modem = c["dte"].modem or self.links.modem
+                self.links.line_ms = c["dte"].rtt
         if c["mode"] == "relay":
             self._relay_in(c, data)
         elif c["mode"] == "lockstep":

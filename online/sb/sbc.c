@@ -70,6 +70,12 @@ bool sbc_step;
 static uint8_t s_pend_type, s_pend_seq, s_pend_left, s_pend_n, s_pend_body[PEND_MAX];
 
 /* One request, resent with the same seq until answered; the helper's answer is idempotent. */
+#ifndef SB_NO_RTT                          /* the link test measures its line itself */
+#include "../linkrtt.h"
+static uint32_t     s_sent;                 /* when the last request went out */
+static link_rtt_t   s_rtt;
+#endif
+
 static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8_t* out, int max, int tries)
 {
     uint8_t seq;
@@ -82,6 +88,9 @@ static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8
     sb_dec_reset(&s_dec);
     while (tries--) {
         send_frame(type, seq, body, n);
+#ifndef SB_NO_RTT
+        s_sent = g_frames;
+#endif
         int r = await(seq, want, out, max, g_fps);
         if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
         if (sbc_step && tries && n <= PEND_MAX) {   /* one try a call: the menu draws in between */
@@ -167,6 +176,10 @@ bool hello(uint32_t caps, int tries, uint32_t game, const char* title, const uin
     s_roster = (caps & sbc_helper_caps & SB_CAP_ROSTER) != 0;
     s_room_status = (sbc_helper_caps & SB_CAP_ROOM_STATUS) != 0;
     if (!++s_hellos) s_hellos = 1;
+#ifndef SB_NO_RTT
+    s_rtt.n = 0;
+    s_rtt.said = 0;
+#endif
     s_pad_seq = -1;
     return true;
 }
@@ -238,6 +251,11 @@ int sbc_poll(sb_state_t* st, sb_start_t* start, uint8_t page, bool touched, uint
     uint8_t r[SB_MAX_BODY], b[3] = { page, touched ? 1 : 0, 0 };
     if (s_roster && !page && st->roster_hello == s_hellos) b[2] = st->roster_gen;
     int got = request(SB_T_POLL, b, s_roster ? 3 : 2, 0, r, sizeof(r), 2);
+#ifndef SB_NO_RTT
+    char line[LINK_RTT_MAX];
+    int n = got < 0 ? 0 : link_rtt(&s_rtt, line, g_frames - s_sent, g_fps);
+    if (n) saturn_io_write_raw((const uint8_t*)line, n);
+#endif
     if (got >= 22 && s_type == SB_T_START) {
         start->idx = r[0];
         start->game = get32(r + 1);

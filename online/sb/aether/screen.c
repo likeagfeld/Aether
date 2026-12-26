@@ -50,6 +50,9 @@
 #define C_PANEL 0x080C1Au
 #define C_DIM   0x8C98AFu
 #define C_LIT   0xC9D3EAu
+/* A ping is the whole way between two Saturns, their own lines too: two modems on a good line make some 230 ms. */
+#define WAY_GOOD 150
+#define WAY_FAIR 250
 #define C_GRN   0x45D483u                           /* the room's state dots and ping bars (Aether's ondraw.c) */
 #define C_AMB   0xF5B942u
 #define C_RED   0xFF7A6Bu
@@ -868,7 +871,7 @@ static void end_list(void)
 static int ping_w(uint16_t ms);
 static void ping_col(int x1, int y, uint16_t ms, uint32_t bg)
 {
-    int known = ms && ms != SB_PING_NONE, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1, xb = x1 - ping_w(ms) + 2, yb = y + 7;
+    int known = ms && ms != SB_PING_NONE, n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1, xb = x1 - ping_w(ms) + 2, yb = y + 7;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1159,7 +1162,7 @@ static void hintbar(const panel_hint_t* h, int n)
     }
 }
 
-/* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
+/* ping bars: <= 150 ms 3 green, <= 250 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
 #define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
 
@@ -1205,14 +1208,14 @@ static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, i
     if (!bare(r, c)) return 0;
     number(t, c->ping);
     s_al = 1;
-    tx(F_SMALL, t, x1 - 2, base, c->ping <= 120 ? C_AMB : C_RED, bg);
+    tx(F_SMALL, t, x1 - 2, base, c->ping <= WAY_GOOD ? C_GRN : c->ping <= WAY_FAIR ? C_AMB : C_RED, bg);
     return 1;
 }
 
 /* w: the column's width */
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
 {
-    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - w + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - w + 2, n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1602,7 +1605,7 @@ static void letter(const char* s, int x, int y, int d, uint32_t fill)
 /* ondraw.c bars: 3 bars, none while the ping is unknown */
 static void bars(int x, int yb, uint16_t ms, uint32_t bg)
 {
-    int n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     if (!known(ms)) return;
     for (int i = 0; i < 3; i++) rect(x + 3 * i, yb - 3 - 2 * i, x + 3 * i + 1, yb, i < n ? k : mixc(bg, C_DIM, 90));

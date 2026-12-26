@@ -160,6 +160,7 @@ class Lobby(unittest.TestCase):
         l = sb.Links(port=port, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
                      udp=sock, mm_sync=True, matchmaker=self.mm, stun=None)
         l.stun_host = None
+        l.line_ms = 100             # its Saturn has said how long its own line takes (linkrtt.h)
         if hid is not None:
             l.hid = hid if isinstance(hid, bytes) else bytes([hid]) * 8     # the lowest linked id is the door
         l.ext = (pub, sock.ext)
@@ -993,7 +994,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([m, f]), 40, "MISTER and FARKUS linked")
         self.advance(10)
         d = self.make("DREAMPI", hid=0x20, pub=self.HOME, lan="10.0.0.70", stagger=0)
-        d._send = (lambda send: lambda t, body, q: send(t, body[:-2] if t == sb.D_INFO else body, q))(d._send)
+        d._send = (lambda send: lambda t, body, q: send(t, body[:-4] if t == sb.D_INFO else body, q))(d._send)
         d._house_first = lambda now: False          # and, as an older helper, it announces before STUN answers
         with self.assertLogs("sbhelper", "INFO") as got:
             self.advance(sb.VOUCH_S + sb.MESH_RETRY_S + 10)     # an older DreamPi helper: its port never comes

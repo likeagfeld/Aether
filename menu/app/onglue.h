@@ -3,6 +3,7 @@
 #define OM_ONGLUE_H
 #include <stdint.h>
 #include "sbc.h"
+#include "linkrtt.h"
 #include "onui.h"
 #include "onstamp.h"
 
@@ -92,6 +93,7 @@ typedef struct {
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */
     uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
     uint8_t ngames;

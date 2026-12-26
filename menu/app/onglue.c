@@ -431,7 +431,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     sb_start_t start;
     sb_load_t load;
     uint8_t next = 0;
-    int r;
+    char r_t[LINK_RTT_MAX];
+    int r, r_n;
     if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)   /* one try before a new POLL
                                                             * (never between a POLL's own tries: sbc would forget the
                                                             * POLL's seq), and only while POLLs are answered: on a dead
@@ -448,6 +449,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
         g->next_poll = frame + (sbc_error == SB_E_NO_ANSWER ? 1u : 30u);   /* again soon; the tries took their time */
         return;
     }
+    if ((r_n = link_rtt(&g->line, r_t, g->rtt, g_fps)) != 0) saturn_io_write_raw((const uint8_t *)r_t, r_n);
     g->misses = 0;
     g->touched = 0;                                        /* the helper has it */
     g->page = next;
@@ -781,6 +783,7 @@ static void hello(om_glue *g, om_onui *u)
         g->st = OM_GS_MODEM;
         return;
     }
+    if (ok) { g->line.n = 0; g->line.said = 0; }
     if (ok) om_nh_report(g->reattach ? (uint8_t)(1u + g->dte_try) : 0u);
     else om_nh_silent();
     g->reattach = 0;

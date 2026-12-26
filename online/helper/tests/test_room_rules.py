@@ -252,7 +252,13 @@ class Pings(Aether):
         self.assertIsNotNone(pb.rtt)
         self.assertIsNotNone(pa.rtt)
         self.assertLess(a.ping_ms(pb), 0xFFFF)
-        self.assertEqual(a.ping_ms(pb), min(0xFFFE, int(round(pb.rtt * 1000))))
+        self.assertEqual(a.ping_ms(pb), 200 + int(round(pb.rtt * 1000)))
+        b.line_ms = 0                            # not measured yet: no number, never one too small
+        self.advance(3.0)
+        self.assertEqual((a.ping_ms(pb), b.ping_ms(pa)), (0xFFFF, 0xFFFF))
+        b.line_ms = 121                          # told in 4 ms, rounded up
+        self.advance(3.0)
+        self.assertEqual(a.ping_ms(pb), 224 + int(round(pb.rtt * 1000)))
 
     def test_an_older_helpers_info_has_no_stamp_and_its_ping_stays_unknown(self):
         a, b = self.group("ANNA", "BEN")
