@@ -1167,7 +1167,8 @@ RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi 
     (0x130, 0x160)))    # a matrix: the goal's camera (0x06015150) leaves its own there, a step (0x0600D42C) starts it anew
 # Three cars (twocon.py ral3 --seats 3): the third at 0x060B0C00.
 RAL3_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B1200))
-RAL3_NOISE = RAL_NOISE + tuple((lo + 0x600, hi + 0x600) for lo, hi in RAL_NOISE[len(RAL_NOISE) // 2:])
+RAL3_NOISE = RAL_NOISE + tuple((lo + 0x600, hi + 0x600) for lo, hi in RAL_NOISE[len(RAL_NOISE) // 2:]) + tuple(
+    (c + lo, c + hi) for c in (0x060B0000, 0x060B0600, 0x060B0C00) for lo, hi in ((0x500, 0x504), (0x528, 0x530), (0x564, 0x568)))    # the gap on the own screen
 # Daytona USA: both cars' state, but for the marks at +0x30 (a horse's hoofbeats near our camera) and +0x33, and each car's place
 # at +0x1CA: a console counts the computer's cars before its own car alone, and sets the other player's one before or behind.
 DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), tuple(

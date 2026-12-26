@@ -52,9 +52,10 @@ static struct {
     unsigned char seat;                 /* whose car this console shows: its own, a watcher's the one it showed last */
 } G;
 
+void game_pad(const struct rec *r, long pad);
 #include "cars.h"
-#include "page.h"
 #include "three.h"
+#include "page.h"
 
 static unsigned long ls_hash(void)
 {
@@ -76,7 +77,6 @@ static unsigned long ls_hash(void)
 }
 
 /* The game's own record routine (0x0600AFB8: r8 the library's record, r1 the game's pad). */
-void game_pad(const struct rec *r, long pad);
 __asm__(".text\n.global _game_pad\n"
         "_game_pad: mov.l r8,@-r15\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  mov r4,r8\n  jsr @r0\n  mov r5,r1\n"
         "  lds.l @r15+,pr\n  rts\n  mov.l @r15+,r8\n  .align 2\n1: .long 0x0600AFB8\n");
@@ -118,10 +118,9 @@ void hook_pads(void)
 }
 
 /* The online race draws the car NET bit 1 names; the car's mark +CE says it is the other one. */
-T2 static void show_car(void)
+T3 static void show_car(void)
 {
-    if (T.on)
-        B(CAR3 + 0xCE) = G.seat != 2;
+    third_shown();
     if (((B(NET) >> 1) & 1) == !!G.seat && B(CARS + CAR + 0xCE) == (G.seat != 1))
         return;
     B(NET) = (unsigned char)(0x11 | !!G.seat << 1);
@@ -131,12 +130,13 @@ T2 static void show_car(void)
 
 /* The split screen race's pause, which the online type leaves out: START of either player while both cars race. The
    game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
-T2 static void pause(void)
+T3 static void pause(void)
 {
-    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6);
+    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6) + (T.on && B(CAR3 + 0xF5) == 6);
 
-    if (racing < (A.on ? 1 : 2))
+    if (racing < (A.on || T.on ? 1 : 2))
         return;
+    third_pause();
     B(0x060AA803) |= 0x40;
     if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
         B(STATE) = 2;
@@ -169,10 +169,8 @@ static void step(void)
         game_pad(&G.raw[i], PADS + 20 * i);
     }
     L(PADS + 40) = 0x00010001;
-    if (S.seats == 3) {
-        unpack(&G.raw[2], ls_pad_of(2));
-        game_pad(&G.raw[2], (long)T.pad);
-    }
+    if (S.seats == 3)
+        third_pads();
     if (W(MODE) == ONLINE) {
         if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
             G.seat = !G.seat;           /* his time was up: he sees the other drive on */

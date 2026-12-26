@@ -25,6 +25,7 @@ static struct {
     unsigned short left[PLAYERS];   /* seconds kept from the last course */
     unsigned long time[PLAYERS][4]; /* each course's, NO_TIME if the time was up */
 } A;
+#define T2_DATA __attribute__((section(".text2.data")))
 #define NO_TIME 0x000CCCCC            /* dashes */
 
 T2 static int state_of(int i)
@@ -82,39 +83,56 @@ T2 static void arcade_clocks(void)
     }
 }
 
-/* In place of the battle's one clock (0x0601A190), which player 1's step moves. */
+/* In place of the battle's one clock (0x0601A190), which player 1's step moves; ARCADE and three people have their own. */
+unsigned char hook_own_clock;
 __asm__(".section .text2,\"ax\"\n.global _hook_clock\n"
         "_hook_clock: mov.l 1f,r0\n  mov.b @r0,r0\n  tst r0,r0\n  bf 3f\n  mov.l 2f,r0\n  jmp @r0\n  nop\n3: rts\n  nop\n"
-        "  .align 2\n1: .long _A\n2: .long 0x0601A190\n.text\n");
+        "  .align 2\n1: .long _hook_own_clock\n2: .long 0x0601A190\n.text\n");
 
 /* In place of the end's screen (0x06019490), which the first at the goal starts: here it waits for the other. */
+static int three_waits(void);
 T2 void hook_goal(void)
 {
-    car_call(A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH) ? SCREEN : 0x06019490, CARS, 0, 0);
+    int on = three_waits() || (A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH));
+
+    car_call(on ? SCREEN : 0x06019490, CARS, 0, 0);
 }
 
-T2 static int two(unsigned long v)
+/* A time of the game's (0, minutes, seconds, hundredths, two decimal digits each) in hundredths, and back. */
+T2 static unsigned long hundredths(unsigned long t)
 {
-    return (v >> 4 & 15) * 10 + (v & 15);
+    T2_DATA static const unsigned short digit[] = {60000, 6000, 1000, 100, 10, 1};
+    unsigned long n = 0;
+    int k;
+
+    for (k = 0; k < 6; k++, t <<= 4)
+        n += (t >> 20 & 15) * digit[k];
+    return n;
+}
+T2 static unsigned long game_time(unsigned long n)
+{
+    T2_DATA static const unsigned short digit[] = {60000, 6000, 1000, 100, 10, 1};
+    unsigned long v = 0;
+    int k;
+
+    for (k = 0; k < 6; k++)
+        for (v <<= 4; n >= digit[k]; n -= digit[k])
+            v++;
+    return v;
 }
 
 /* The sum of a player's courses; NO_TIME when one is missing. */
 T2 static unsigned long time_sum(int i)
 {
-    static const unsigned short digit[] = {60000, 6000, 1000, 100, 10, 1};
-    unsigned long n = 0, v = 0, t;
+    unsigned long n = 0;
     int k;
 
     for (k = 0; k <= A.leg; k++) {
-        t = A.time[i][k];
-        if (t == NO_TIME)
-            return t;
-        n += (two(t >> 16) * 60 + two(t >> 8)) * 100 + two(t);
+        if (A.time[i][k] == NO_TIME)
+            return NO_TIME;
+        n += hundredths(A.time[i][k]);
     }
-    for (k = 0; k < 6; k++)
-        for (v <<= 4; n >= digit[k]; n -= digit[k])
-            v++;
-    return v;
+    return game_time(n);
 }
 
 T2 static int courses(int i)
@@ -128,10 +146,13 @@ T2 static int courses(int i)
 
 /* After a race, in place of the battle's result (0x0603E8F4): one player through is enough for the next course, Lakeside
    after a first place in the Mountain. The result is the last thing: a course a row, the total of all. */
+static void third_ends(void);
+static void third_page_over(void);
 T2 void hook_next(void)
 {
     int i, k, through = 0, from = COMPUTERS;
 
+    third_ends();
     if (A.on) {
         A.on = 0;
         for (i = 0; i < PLAYERS; i++) {
@@ -170,5 +191,6 @@ T2 void hook_next(void)
             B(CARS + CAR + 0xB6) = 2 - i;
         }
     }
-    ((void (*)(void))RESULT)();
+    car_call(RESULT, 0, 0, 0);
+    third_page_over();
 }

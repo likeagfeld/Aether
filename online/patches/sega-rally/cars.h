@@ -215,35 +215,42 @@ T2 static void cars_places(void)
     }
 }
 
-/* POSITION and the place of all who race, under the time, in the tiles of the arcade race's own (0x060174E8, 0x060171C8). */
-T2 static void cars_hud(void)
+/* POSITION and the place of all who race, under the time, in the tiles of the arcade race's own (0x060174E8, 0x060171C8).
+   wide: there is room for two digits each. */
+T2 static void position(int n, int of, int wide)
 {
-    int i, n = C.place[G.seat], place = (n < 10 ? n : n - 10) * 12, all = (C.n + PLAYERS) * 4, at = HUD;
+    int i, at = HUD;
 
     if (W(BGON_COPY) == 0x11) {         /* the race is over, the game has switched this plane off: ours alone on it */
         for (i = 0; i < 28 * 0x80; i += 4)
             L(HUD_PLANE + i) = 0;
         W(BGON_COPY) = W(BGON) = 0x15;
     }
-    if (A.on) {                         /* two digits: 16 race */
-        all = (COMPUTERS + PLAYERS - 10) * 4;
+    if (wide) {                         /* 16 race */
         W(HUD + 0x10A) = 0x2094;
         W(HUD + 0x18A) = 0x2096;
         for (i = 0; i < 6; i++)
             W(HUD + 0x80 * (1 + i / 2) + 2 * (i & 1)) = n < 10 ? 0 : 0x200E + 2 * i;
         at += 4;
-        if (!B(OPT_LAPS) && W(BGON_COPY) != 0x15)                   /* the game has a 3 or a 5 for the laps, not a 1 */
-            W(LAPS_OF) = 0x2094, W(LAPS_OF + 0x80) = 0x2096;
+        n -= n < 10 ? 0 : 10;
+        of -= 10;
     }
     for (i = 0; i < 6; i++) {
         W(HUD + 2 * i) = 0x32F4 + 2 * i;
-        W(at + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + place + 2 * i;
+        W(at + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + n * 12 + 2 * i;
     }
     for (i = 0; i < 3; i++)
         W(at + 0x84 + 0x80 * i) = 0x207A + 2 * i;
-    at += A.on * 2;
-    W(at + 0x106) = 0x2090 + all;
-    W(at + 0x186) = 0x2092 + all;
+    at += wide * 2;
+    W(at + 0x106) = 0x2090 + of * 4;
+    W(at + 0x186) = 0x2092 + of * 4;
+}
+
+T2 static void cars_hud(void)
+{
+    position(C.place[G.seat], A.on ? COMPUTERS + PLAYERS : C.n + PLAYERS, A.on);
+    if (A.on && !B(OPT_LAPS) && W(BGON_COPY) != 0x15)   /* the game has a 3 or a 5 for the laps, not a 1 */
+        W(LAPS_OF) = 0x2094, W(LAPS_OF + 0x80) = 0x2096;
 }
 
 static void third_new(void);
@@ -268,6 +275,7 @@ T2 void hook_grid(long fade)
         cars_step();
     }
     third_new();
+    hook_own_clock = A.on || S.seats == 3;
     ((void (*)(long))0x0600ACF0)(fade);
 }
 
