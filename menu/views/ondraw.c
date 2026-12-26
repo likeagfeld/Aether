@@ -1056,7 +1056,7 @@ static void dialog(const om_onui *u, const om_odlobby *l)
     }
     case OM_DL_ROOM_ACT: {                              /* a room place's actions: a list, Up / Down, A takes one */
         s_zl = 6;
-        box(90, 57, 230, 57 + 26 + 16 * u->n_acts, f, edge);
+        box(90, 57, 230, 57 + 33 + 16 * u->n_acts, f, edge);
         pen(c[C_TXT], f);
         s_clip = 130;
         tx_face(K_T, OM_FACE_TITLE, ti, 100, y + 13, 0);

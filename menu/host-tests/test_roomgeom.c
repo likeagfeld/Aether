@@ -517,6 +517,22 @@ int main(void)
         CHECK_INT(bad, 0);
         CHECK(rows >= 4 * 2 * OM_DM_COUNT * 3);                             /* all three rows drawn in every case */
     }
+    {   /* a member's popup: its last row, highlighted, keeps 4 px from the box's lower edge */
+        int n, i, box1, bar1;
+        for (n = 2; n <= 4; n++) {
+            room_case(4, 0, 0);
+            u.dl = OM_DL_ROOM_ACT; u.dl_title = "FARKUS"; u.dl_line = "";
+            for (i = 0; i < n; i++) u.acts[i] = (uint8_t)(OM_RA_CARD - n + 1 + i);
+            u.n_acts = (uint8_t)n; u.dl_sel = (uint8_t)(n - 1);
+            s_nb = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (box1 = bar1 = i = 0; i < s_nb; i++) {
+                if (!s_b[i].txt && s_b[i].x0 == 90 && s_b[i].x1 == 230) box1 = s_b[i].y1;
+                if (!s_b[i].txt && s_b[i].x0 == 96 && s_b[i].x1 == 224) bar1 = s_b[i].y1;
+            }
+            CHECK(bar1 > 0 && bar1 + 4 <= box1);
+        }
+    }
     {   /* two columns: six letters are whole beside every tag, with the dot, on the bar or not */
         static const uint8_t kind[] = { 1, 2, 3, 4, 9 };
         int k, conn, sel, i, seen = 0;
