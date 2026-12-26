@@ -62,7 +62,8 @@ class Console(L.Harness):
         self.logic_of, self.split = {}, None
         self.help = a.ast_stage, a.ast_life
         self.silences, self.next_at = [], L.RX_NEXT[self.width]
-        self.keeps = [(int(p[0]), int(p[1]), int(p[2], 16), int(p[3], 0)) for p in (p.split(":") for p in a.keep or [])]
+        self.keeps = [(int(p[0]), int(p[1]), int(p[2], 16), int(p[3], 0), p[4:] and (int(p[4], 16), int(p[5], 16)))
+                      for p in (p.split(":") for p in a.keep or [])]
         self.adds = [(int(p[0]), int(p[1], 16), int(p[2], 0)) for p in (p.split(":") for p in a.add or [])
                      if len(p) < 4 or int(p[3]) == seat]
         self.fifo, self.line, self.dropped, self.drop_runs = a.fifo, collections.deque(), 0, []
@@ -228,8 +229,8 @@ class Console(L.Harness):
             if r == run:                    # at the held step, so at the same instruction on both consoles
                 self.s.poke(x, ((self.u32(x) + n) & 0xFFFFFFFF).to_bytes(4, "big"))
         self.adds = [p for p in self.adds if p[0] > run]
-        for lo, hi, x, v in self.keeps:
-            if lo <= run < hi:
+        for lo, hi, x, v, on in self.keeps:
+            if lo <= run < hi and (not on or self.u32(on[0]) == on[1]):
                 self.s.poke(x, v.to_bytes(2, "big"))
         if self.game == "ast":
             L.ast_help(self, *self.help)
@@ -443,8 +444,8 @@ def main():
     ap.add_argument("--hold-from", type=int, default=0)
     ap.add_argument("--add", action="append", help="RUN:ADDR:N[:SEAT]: N added to that word at that run on both consoles (a match clock near its end), "
                          "or on SEAT alone (a planted split)")
-    ap.add_argument("--keep", action="append", help="FROM:TO:ADDR:N: that 16-bit word is N at every held step of those runs on "
-                                                   "both consoles (lives); needs --hold")
+    ap.add_argument("--keep", action="append", help="FROM:TO:ADDR:N[:AT:V]: that 16-bit word is N at every held step of those "
+                                                   "runs (where the long at AT is V) on both consoles (lives); needs --hold")
     ap.add_argument("--after", type=int, default=0, help="runs to go on after the first difference")
     ap.add_argument("--stuck", type=int, default=1500)
     ap.add_argument("--shots", type=int, default=0)
