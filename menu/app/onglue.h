@@ -30,10 +30,15 @@
                                              * comes without a room, that room is not shown and never loaded, and the
                                              * LEAVE is sent again, one try before each POLL */
 
-int om_nh_modem(void);
+int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed */
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);
 void om_nh_hangup(void);
+int om_nh_redivide(uint8_t div);            /* the open UART at another speed, the call left up: 0 done */
+uint8_t om_nh_div(void);
+void om_nh_drop(void);                      /* a call nobody answered on: hung up at its speed, then at the other */
+void om_nh_silent(void);                    /* a call we dialled answered nothing: at 28800, the next are at 14400 */
+void om_nh_report(uint8_t tries);           /* after HELLO, for the helper's log; tries 0: dialled here */
 int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
 
 /* A line is a disc when its id and seats are not 0 and it has the tab */
@@ -77,6 +82,7 @@ enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAM
 typedef struct {
     uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
+    uint8_t dte_try;                        /* the re-attach is on its second try, at 14400 */
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
     uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */

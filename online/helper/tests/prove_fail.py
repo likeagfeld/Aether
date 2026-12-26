@@ -17,12 +17,17 @@ C = os.path.join(SB, "sbframe.c")
 SBC = os.path.join(SB, "sbc.c")
 LW = os.path.join(REPO, "helper", "labwire.py")
 NLC = os.path.join(SB, "nlc.c")
+SBDTE = os.path.join(SB, "sbdte.c")
+LINKSPEED = os.path.join(REPO, "linkspeed.c")
+LINKHELD = os.path.join(REPO, "linkheld.c")
 LTC = os.path.join(SB, "linktest", "lt.c")
 LAB = {n: os.path.join(SB, "linktest", n + ".c") for n in ("lab", "labsd", "labprobe", "labseat", "labwire")}
 SATRET = os.path.join(SB, "satret.c")
 IGRKEEP = os.path.join(SB, "igrkeep.c")
 LAUNCH = os.path.join(SB, "launch.c")
 BUPRAW = os.path.join(SB, "bupraw.c")
+SAVES = os.path.join(SB, "saves.c")
+SAVEPACK = os.path.join(SB, "savepack.c")
 CDREAD = os.path.join(SB, "cdread.c")
 CDWAIT = os.path.join(SB, "cdwait.h")
 SATBOOT = os.path.join(SB, "satboot.c")
@@ -32,6 +37,24 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
+    (LINKHELD, "dte: a latch with no call up is a speed", "    if (!(saturn_uart_reg_read(u, SATURN_UART_MSR) & SATURN_UART_MSR_DCD)) return 0;\n", ""),
+    (LINKHELD, "dte: any latch is a speed", "return v == LINK_28800 || v == LINK_14400 ? (uint8_t)v : 0;", "return (uint8_t)v;"),
+    (LINKHELD, "dte: the latch left in the data register's place", "(uint8_t)(lcr & 0x7Fu)", "(uint8_t)(lcr | 0x80u)"),
+    (LINKHELD, "dte: reading the latch writes it", "    if (div) {", "    if (1) {"),
+    (LINKSPEED, "dte: a name that starts like a NetLink's is one", "        if (strlen(k_modem[i].ati) == n && !memcmp(", "        if (n && !memcmp("),
+    (SBDTE, "dte: no second try at 14400", "        if (r < 0 || d->tries == 2) return false;", "        return false;"),
+    (SBDTE, "dte: the second try at the other speed", "        if (d->div != LINK_14400) redivide(d, LINK_14400);", "        redivide(d, link_other(d->div));"),
+    (SBDTE, "dte: hung up at one speed only", "        redivide(d, link_other(d->div));\n        hang_up();", "        redivide(d, link_other(d->div));"),
+    (SBDTE, "dte: a silent modem stays at 28800", "        if (!ok) {", "        if (0) {"),
+    (SBDTE, "dte: a dead call at 28800 is dialled so again", "        d->slow |= d->div == LINK_28800;", "        d->slow |= 0;"),
+    (SBDTE, "dte: slowed after any failed call", "        d->slow |= d->div == LINK_28800;", "        d->slow = 1;"),
+    (SBDTE, "dte: dialled fast although slowed", "    if (d->slow && div == LINK_28800) {", "    if (0) {"),
+    (PY, "serial line: no check sum", "            if sum(m.group(0)[:-5]) & 0xFF != int(m.group(3), 16):\n                continue\n            body", "            body"),
+    (PY, "serial line: not logged", "        for line in c.setdefault(\"dte\", DteDiag()).feed(data):", "        for line in ():"),
+    (PY, "serial line: the next call keeps the last one's", "            self.links.dte_bps = 0\n", "            pass\n"),
+    (PY, "serial line: every console at 14400", "                                        bps=self.L.dte_bps or DTE_BPS)", "                                        bps=DTE_BPS)"),
+    (PY, "serial line: the link test over 14400 on a guess", "        self.line_Bps = DTE_BPS / 10.0\n", "        self.line_Bps = (self.L and self.L.dte_bps or DTE_BPS) / 10.0\n"),
+    (PY, "serial line: a plus in garbage is not counted", "                self.plus_run = self.plus_run + 1 if b == PLUS else 0\n", "                self.plus_run = self.plus_run + 1\n"),
     (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
     (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
     (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
@@ -76,17 +99,68 @@ MUTATIONS = [
     (PY, "live status: its tick can end the helper", "            self._tick(\"live status\", self.live.tick, self.links)", "            self.live.tick(self.links)"),
     (PY, "live status: a stop does not close it", "        if self.live:\n            self.live.close()\n", ""),
     (PY, "live status: a stop does not wait for the gone", "            self.live.close(wait=True)", "            pass"),
-    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && (mine <= 0 || mine == got);"),
-    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine >= 0;"),
-    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got));", "    return own && mine > 0 && mine == got;"),
-    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got)", "(mine == got)"),
-    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got)", "(mine > 0 && mine <= got)"),
-    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got));", "    return !mine || (mine > 0 && mine == got);"),
+    (BUPRAW, "bupraw: an unreadable file is no file", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && (mine <= 0 || (mine == got && mine_crc == got_crc));"),
+    (BUPRAW, "bupraw: a file that did not come back is written", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && mine >= 0;"),
+    (BUPRAW, "bupraw: a host with no file makes none", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return own && mine > 0 && mine == got && mine_crc == got_crc;"),
+    (BUPRAW, "bupraw: unreadable here and lost on the way are the same file", "(mine > 0 && mine == got && ", "(mine == got && "),
+    (BUPRAW, "bupraw: a copy longer than the file is written", "(mine > 0 && mine == got && ", "(mine > 0 && mine <= got && "),
+    (BUPRAW, "bupraw: a guest writes", "    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));", "    return !mine || (mine > 0 && mine == got && mine_crc == got_crc);"),
+    (BUPRAW, "bupraw: another file of that length is written", " && mine_crc == got_crc));", "));"),
     (BUPRAW, "bupraw: an unformatted device has no such save", "            return -1;\n    for (uint32_t b = 2;",
      "            return 0;\n    for (uint32_t b = 2;"),
     (BUPRAW, "bupraw: a broken save is no save", "return s.bad ? -1 :", "return s.bad ? 0 :"),
     (BUPRAW, "bupraw: one too long is no save", "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return -1;",
      "        if (size > (uint32_t)(max - BUPRAW_DIR))\n            return 0;"),
+    (SBC, "saves: a refusal is no save", "        if (n < 5 || !r[0]) return SB_SAVE_FAILED;", "        if (n < 5 || !r[0]) return SB_SAVE_NONE;"),
+    (SBC, "saves: a session gone mid-way has no save", "if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;", "if (n >= 5 && !r[0]) return SB_SAVE_NONE;"),
+    (SBC, "saves: the helper's none is a failure", "if (n >= 5 && !r[0] && !off) return SB_SAVE_NONE;", ""),
+    (SAVES, "saves: a save that failed is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got > 0 && !n) return SAVES_FAILED;"),
+    (SAVES, "saves: another disc's save is none", "    if (got == SB_SAVE_FAILED || (got > 0 && !n)) return SAVES_FAILED;", "    if (got == SB_SAVE_FAILED) return SAVES_FAILED;"),
+    (SAVES, "saves: the host's file is read after the shared save came", "    if (mine > 0) mine_crc = sbc_disc_id(save, (uint32_t)mine);\n", "    if (mine > 0) mine_crc = 1;\n"),
+    (SAVES, "saves: the host's own file is taken unseen", "h.own && h.total == mine && h.crc == mine_crc", "h.own && h.total == mine"),
+    (SAVES, "saves: a guest's own file is taken as the host's", "h.own && h.total == mine && h.crc == mine_crc", "h.total == mine"),
+    (SAVES, "saves: the host reads its own save back", "    if (mine > 0) {", "    if (0) {"),
+    (SAVES, "saves: a head, then none, is no save", "return mine > 0 ? SB_SAVE_FAILED : got;", "return got;"),
+    (SAVES, "saves: the CRC is not looked at", "    if (got && *crc != h.crc) return SB_SAVE_FAILED;\n", ""),
+    (SAVES, "saves: a save that unpacks short is taken", "    if (got != h.total) return SB_SAVE_FAILED;", "    if (got < 0) return SB_SAVE_FAILED;"),
+    (SAVES, "saves: a packed save the helper refuses is not sent plain", "pack && i < SEND_TRIES - 1 ?", "pack ?"),
+    (SAVES, "saves: sent again though it is there", "    if (have) return have > 0;", "    if (have < 0) return false;"),
+    (SAVES, "saves: a helper without them gets the new messages", "(sbc_helper_caps & SB_CAP_SAVE_PACKED) != 0", "true"),
+    (SBC, "saves: pieces of two saves are one", "        if (off && memcmp(head, r, sizeof(head))) return SB_SAVE_FAILED;", "        if (0) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed piece from another place", "(r[9] << 8 | r[10]) != off) return SB_SAVE_FAILED;", "0) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed piece past the end", "        if (n > h->packed - off || (h->packed && !n)) return SB_SAVE_FAILED;", "        if (h->packed && !n) return SB_SAVE_FAILED;"),
+    (SBC, "saves: a packed save over the disc's size", "h->total > max || h->packed > h->total", "h->packed > h->total"),
+    (SBC, "saves: a packed save longer than plain", "h->total > max || h->packed > h->total", "h->total > max"),
+    (SAVEPACK, "saves: unpack: plain bytes past the buffer", "if (c > n - i || c > max - at) return -1;", "if (c > n - i) return -1;"),
+    (SAVEPACK, "saves: unpack: plain bytes past the input", "if (c > n - i || c > max - at) return -1;", "if (c > max - at) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy past the buffer", "if (n - i < 2 || c > max - at) return -1;", "if (n - i < 2) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy cut off", "if (n - i < 2 || c > max - at) return -1;", "if (c > max - at) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy from before the start", "if (!back || back > at) return -1;", "if (!back) return -1;"),
+    (SAVEPACK, "saves: unpack: a copy from itself", "if (!back || back > at) return -1;", "if (back > at) return -1;"),
+    (SAVEPACK, "saves: pack: plain bytes past the buffer", "            if (o + 1 + plain > max) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: a copy past the buffer", "            if (o + 3 > max) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: a save over the longest", "    if (n > SAVEPACK_MAX) return 0;\n", ""),
+    (SAVEPACK, "saves: pack: the last save's places are used", "    memset(w->head, 0, sizeof(w->head));\n", ""),
+    (PY, "saves: helper unpack: any length", "    return bytes(out) if len(out) == total else None", "    return bytes(out)"),
+    (PY, "saves: helper unpack: a copy from before the start", "            if not 0 < back <= len(out):", "            if not 0 < back:"),
+    (PY, "saves: helper unpack: a copy cut off", "            if at + 2 > n:\n                return None\n", ""),
+    (PY, "saves: helper unpack: plain bytes cut off", "            if at + c + 1 > n:\n                return None\n", ""),
+    (PY, "saves: helper: a save that is not what it said", "            if save is None or save_crc(save) != crc:", "            if save is None:"),
+    (PY, "saves: helper: an older save passes for the current one", "(len(save) != total or save_crc(save) != crc)", "len(save) != total"),
+    (PY, "saves: helper: a skipped upload holds the start", "        self._save_here(\"SAVE_HAVE\", save, packed)\n", ""),
+    (PY, "saves: helper: SAVE_ZQ of another session answered", "            log.info(\"SAVE_ZQ: refused,", "            pass\n        if False:\n            log.info(\"SAVE_ZQ: refused,"),
+    (PY, "saves: helper: SAVE_ZQ not counted by the start's window", "        off, size = struct.unpack(\">HB\", body[:3])\n        L = self.links\n        L.save_t = L.clock()\n",
+     "        off, size = struct.unpack(\">HB\", body[:3])\n        L = self.links\n"),
+    (PY, "saves: helper: SAVE_ZPUT not counted by it", "        buf[off:off + len(piece)] = piece\n        L.save_t = L.clock()\n", "        buf[off:off + len(piece)] = piece\n"),
+    (PY, "saves: helper: told to a client that does not know them", "            caps_out |= caps & CAP_SAVE_PACKED if self.links else 0\n", "            caps_out |= CAP_SAVE_PACKED\n"),
+    (PY, "saves: helper: every game's save kept", "SAVES_KEPT = 4 ", "SAVES_KEPT = 99 "),
+    (SAVES, "saves: a save is sent once", "#define SEND_TRIES 3", "#define SEND_TRIES 1"),
+    (PY, "saves: a helper still waiting says there is none", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return call.get(\"ls_offered\", ls.sid) == ls.sid"),
+    (PY, "saves: the next session takes the last one's GO", "        return not ls.save_wait and call.get(\"ls_offered\", ls.sid) == ls.sid", "        return not ls.save_wait"),
+    (PY, "saves: GO before the save is here", "                if not self._ls_offered(call) or not self.links.ls.go(game):", "                if not self.links.ls.go(game):"),
+    (PY, "saves: SAVE? of another session answered", "        if live and not self._ls_offered(call):\n            log.info(\"SAVE?:",
+     "        if False:\n            log.info(\"SAVE?:"),
+    (PY, "saves: a save too long is none", "                    self.save_buf, self.save_crc = bytearray(), None ", "                    pass "),
     (PY, "switch: no stop frame", "            self.relay.hold = f if self.relay.hold is None else min(self.relay.hold, f)\n",
      "            pass\n"),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
@@ -2380,15 +2454,72 @@ MUTATIONS = [
     (MKROOMS, "room list: a file that is not its sha256 passes", "        if hashlib.sha256(data).hexdigest() != p.get(\"sha256\"):", "        if False:"),
     (MKROOMS, "room list: a file whose CRC is not its id passes", "        if crc != pid:", "        if False:"),
     (MKROOMS, "room list: the CRC of the file as it is, not zero-filled", "data + bytes(-len(data) % 4)", "data"),
+    (PY, "room seats: every client's rows change",
+     "self.game_places(r) if self.L.seats_client else (len(r.seats), r.taken())",
+     "self.game_places(r)"),
+    (PY, "room seats: no client's rows change",
+     "self.game_places(r) if self.L.seats_client else (len(r.seats), r.taken())",
+     "(len(r.seats), r.taken())"),
+    (PY, "room seats: WELCOME says the bit to everyone",
+     "            if self.links and self.links.seats_client:\n                caps_out |= CAP_ROOM_SEATS",
+     "            if self.links:\n                caps_out |= CAP_ROOM_SEATS"),
+    (PY, "room seats: WELCOME never says it",
+     "                caps_out |= CAP_ROOM_SEATS",
+     "                pass"),
+    (PY, "room seats: one HELLO with it counts for good",
+     "                self.links.seats_client = bool(caps & CAP_ROOM_SEATS)",
+     "                self.links.seats_client = self.links.seats_client or bool(caps & CAP_ROOM_SEATS)"),
+    (PY, "room seats: a game nobody here knows has two seats",
+     "        if not r.game or (r.host != self.L.hid and not seats_known(r.title, r.game)):",
+     "        if not r.game:"),
+    (PY, "room seats: a room with no game has twelve",
+     "        if not r.game or (r.host != self.L.hid and not seats_known(r.title, r.game)):\n            return 0, 0",
+     "        if not r.game:\n            return len(r.seats), r.taken()\n        if r.host != self.L.hid and not seats_known(r.title, r.game):\n            return 0, 0"),
+    (PY, "room seats: our own room's game must be a known one",
+     "(r.host != self.L.hid and not seats_known(r.title, r.game))",
+     "not seats_known(r.title, r.game)"),
+    (PY, "room seats: who sits past the game's seats is counted",
+     "        return used, sum(1 for s in r.seats[:used] if s)",
+     "        return used, r.taken()"),
+    (PY, "room seats: a relay game is not known",
+     "    return _room_game(title, game) is not None or game in RELAY_GAME_IDS",
+     "    return _room_game(title, game) is not None"),
+    (PY, "room seats: an older client's refusal grows",
+     "            if err == E_NOT_IN_GAME and L.seats_client:",
+     "            if err == E_NOT_IN_GAME:"),
+    (PY, "room seats: every refused GAME grows",
+     "            if err == E_NOT_IN_GAME and L.seats_client:",
+     "            if err and L.seats_client:"),
+    (PY, "room seats: the refusal names nobody",
+     "                more = bytes([len(lack)] + lack)",
+     "                more = b\"\""),
+    (PY, "room seats: a list on its way is a missing game",
+     "if not self.has_game(h, game) and not self.L.list_due(h)]",
+     "if not self.has_game(h, game)]"),
+    (PY, "room seats: a silent card is a missing game",
+     "        lack = [h for h in self.counted(r) if not",
+     "        lack = [h for h in r.members if not"),
+    (PY, "room seats: the host is not named",
+     "        return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]",
+     "        return [x for x in map(self._idx, lack) if x][:ROOM_MEMBERS]"),
+    (PY, "room seats: places in the room, not peer idx",
+     "        return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]",
+     "        return [r.members.index(h) for h in lack][:ROOM_MEMBERS]"),
+    (PY, "room seats: a crowd overflows the frame",
+     "        return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]",
+     "        return [x for x in map(self._idx, lack) if x is not None]"),
 ]
 
-LAB_ENV = {LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
+LAB_ENV = {SBDTE: "SBDTE_UNDER_TEST", LINKSPEED: "LINKSPEED_UNDER_TEST", LINKHELD: "LINKHELD_UNDER_TEST",
+           LW: "LABWIRE_UNDER_TEST", NLC: "NLC_UNDER_TEST", LTC: "LTC_UNDER_TEST"}
 LAB_ENV.update({v: "LABC_UNDER_TEST" for v in LAB.values()})
 LAB_ENV[SATRET] = "SATRET_UNDER_TEST"
 LAB_ENV[MENU_SBC] = "MENU_SBC_UNDER_TEST"
 LAB_ENV[IGRKEEP] = "IGRKEEP_UNDER_TEST"
 LAB_ENV[LAUNCH] = "LAUNCH_UNDER_TEST"
 LAB_ENV[BUPRAW] = "BUPRAW_UNDER_TEST"
+LAB_ENV[SAVES] = "SAVES_UNDER_TEST"
+LAB_ENV[SAVEPACK] = "SAVEPACK_UNDER_TEST"
 LAB_ENV[CDREAD] = "CDREAD_UNDER_TEST"
 LAB_ENV[CDWAIT] = "CDWAIT_UNDER_TEST"
 LAB_ENV[CDBOOT] = "CDBOOT_UNDER_TEST"
@@ -2467,6 +2598,11 @@ def main():
                     C: ["test_sbhelper"], SBC: ["test_lobby.MenuClientC"]}.get(path, ["test_lab"])
             if what.startswith("active:"):
                 mods = ["test_agent_notes"] if "flag" in what else active_mods()
+            elif what.startswith("dte:"):
+                mods = ["test_dte"]
+            elif what.startswith("serial line:"):
+                mods = ["test_sbhelper.DteLines", "test_sbhelper.WrongRate", "test_edge.Delay", "test_linktest.SerialLine",
+                        "test_delay_live.PerPlayer"]
             elif what.startswith("switch:"):
                 mods = ["test_switch"]
             elif what.startswith("per player:"):
@@ -2514,6 +2650,8 @@ def main():
                 mods = ["test_lobby"]
             elif what.startswith("room versions:"):
                 mods = ["test_room_versions"]
+            elif what.startswith("room seats:"):
+                mods = ["test_room_seats"]
             elif what.startswith("room list:"):
                 mods = ["test_room_list"]
             elif what.startswith("needs:"):
@@ -2554,6 +2692,8 @@ def main():
                 mods = ["test_launch"]
             elif what.startswith("bupraw:"):
                 mods = ["test_bupraw", "test_save_trust"]
+            elif what.startswith("saves:"):
+                mods = ["test_saves"]
             elif what.startswith("satret:"):
                 mods = ["test_satret"]
             elif what.startswith("cdread:"):

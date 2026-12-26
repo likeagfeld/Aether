@@ -640,12 +640,13 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if (u->sel == 0) u->at_start ^= 1;
         else if (u->sel == 1 && om_sess_can_rename(&u->sess)) name_open(u, u->me);   /* F1.b7: from the name */
         else if (u->sel == 2) u->pop_all ^= 1;
-        else if (u->sel == 3) dialog(u, OM_DL_CONNTEST, "Connection test", "");
-        else if (u->sel == 4) to(u, OM_SC_TERMS, 0);
-        else if (u->sel == 5) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
+        else if (u->sel == 3) u->modem = u->modem == 0 ? 8 : u->modem == 8 ? 4 : 0;   /* Auto, 14400, 28800 */
+        else if (u->sel == 4) dialog(u, OM_DL_CONNTEST, "Connection test", "");
+        else if (u->sel == 5) to(u, OM_SC_TERMS, 0);
+        else if (u->sel == 6) dialog(u, OM_DL_DISCONNECT, "Disconnect?", "");
         return;
     case OM_SC_TERMS:
-        if (pk & OM_PK_B) to(u, OM_SC_SETTINGS, 4);
+        if (pk & OM_PK_B) to(u, OM_SC_SETTINGS, 5);
         return;
     case OM_SC_ROOM:
         press_room(u, pk);

@@ -22,8 +22,8 @@ int bupraw_share(uint8_t* save, int n, int max, const uint8_t* def, int deflen);
 int bupraw_session(const uint8_t* save, int got, const char* name, int max);
 
 /* Whether the game writes its save here: the session's save is this console's own (the helper's word), and its file is
- * the one that came (mine from bupraw_find now, got from the helper) or there is none to lose. */
-int bupraw_own(int mine, int got, int own);
+ * the one that came (mine from bupraw_find now, got from the helper, each with its CRC) or there is none to lose. */
+int bupraw_own(int mine, uint32_t mine_crc, int got, uint32_t got_crc, int own);
 
 /* The hook's block for a session (lssave.h's struct ls_save) at out: always the magic, then the data length, own,
  * and the n bytes bupraw_session passed. Returns its length. */

@@ -15,13 +15,15 @@ int main(void)
     CHECK(!sb_aether_look(SB_CAP_LAUNCH) && !sb_lite_return(IGR_WHY_NO_GUARD, SB_CAP_LAUNCH));   /* a MiSTer helper */
     CHECK(sb_aether_look(SB_CAP_ROOMS | SB_CAP_PINGS));
     /* the HELLO caps: Aether's room needs the pings and the Ready mask, guard or not; only the return differs */
-    CHECK(sb_hello_caps(1, 0, 0) & SB_CAP_PINGS);
-    CHECK(sb_hello_caps(0, 0, 0) & SB_CAP_PINGS);
-    CHECK(sb_hello_caps(0, 1, 1) & SB_CAP_PINGS);
-    CHECK(!(sb_hello_caps(1, 0, 0) & SB_CAP_MENU_RETURN) && (sb_hello_caps(0, 0, 0) & SB_CAP_MENU_RETURN));
-    CHECK(!(sb_hello_caps(1, 1, 0) & SB_CAP_LOADS_DISCS) && (sb_hello_caps(0, 1, 0) & SB_CAP_LOADS_DISCS) &&
-          !(sb_hello_caps(0, 0, 0) & SB_CAP_LOADS_DISCS));
-    CHECK((sb_hello_caps(1, 0, 1) & SB_CAP_SAVE) && (sb_hello_caps(0, 0, 1) & SB_CAP_SAVE) && !(sb_hello_caps(0, 0, 0) & SB_CAP_SAVE));
+    for (int i = 0; i < 4; i++) {
+        uint32_t c = sb_hello_caps(i & 1, i & 2);
+        CHECK(c & SB_CAP_PINGS);
+        CHECK(c & 0x800000u);           /* the rooms' own seats: every game disc asks */
+        CHECK(!(i & 1) == !!(c & SB_CAP_MENU_RETURN));
+        CHECK(!(c & SB_CAP_LOADS_DISCS));
+        CHECK((c & (SB_CAP_SAVE | SB_CAP_SAVE_PACKED)) == (i & 2 ? SB_CAP_SAVE | SB_CAP_SAVE_PACKED : 0));
+    }
+    CHECK(SB_CAP_ROOM_SEATS == 0x800000u && !(SB_CAPS & 0x800000u));    /* Aether's menu uses SB_CAPS too */
     printf("test_look: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

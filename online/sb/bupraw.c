@@ -97,9 +97,9 @@ int bupraw_session(const uint8_t* save, int got, const char* name, int max)
     return size == (uint32_t)(got - BUPRAW_DIR) ? got : 0;
 }
 
-int bupraw_own(int mine, int got, int own)
+int bupraw_own(int mine, uint32_t mine_crc, int got, uint32_t got_crc, int own)
 {
-    return own && (!mine || (mine > 0 && mine == got));
+    return own && (!mine || (mine > 0 && mine == got && mine_crc == got_crc));
 }
 
 int bupraw_block(uint8_t* out, const uint8_t* save, int n, int own)

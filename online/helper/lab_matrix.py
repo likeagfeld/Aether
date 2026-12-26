@@ -44,7 +44,7 @@ SETUPS = {
     "v32": ((0, 0, 2, 0), [], ["AT+MR=2", "AT+MS=V32"]),
     "v22b": ((0, 0, 1, 0), [], ["AT+MR=2", "AT+MS=V22B"]),
     # direct mode (\N1: no buffering, no error correction): the Saturn's \N1 is a DIAL command, sent after its
-    # modulation knob and before ATD; the serial speed is the disc's fixed 14400 (sbc.h SB_UART_DIVISOR)
+    # modulation knob and before ATD; the serial speed is the link test's own dial's, 14400
     "direct": ((0, 0, 0, 0), ["AT\\N1"], ["AT+MR=2", "AT\\N1"]),
     "direct_v32b": ((0, 0, 3, 0), ["AT\\N1"], ["AT+MR=2", "AT+MS=V32B", "AT\\N1"]),
     "direct_v32": ((0, 0, 2, 0), ["AT\\N1"], ["AT+MR=2", "AT+MS=V32", "AT\\N1"]),

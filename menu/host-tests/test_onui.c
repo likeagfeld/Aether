@@ -615,7 +615,12 @@ static void screens(void)
     CHECK(om_onui_term(&u) == 0);
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.at_start, 1);         /* Go online at start: On */
     u.sel = 2; om_onui_press(&u, OM_PK_A); CHECK_INT(u.pop_all, 0);   /* Invites pop up: in Online only */
-    u.sel = 3; om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_CONNTEST);   /* Connection test: its dialog */
+    CHECK_INT(OM_ONUI_SET_ROWS, 7);
+    u.sel = 3; CHECK_INT(u.modem, 0);                              /* Modem speed: Auto, 14400, 28800, Auto */
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.modem, 8);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.modem, 4);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.modem, 0); CHECK_INT(u.dl, OM_DL_NONE);
+    u.sel = 4; om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_CONNTEST);   /* Connection test: its dialog */
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_NONE);
     u.sel = 1; om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sc, OM_SC_NAME); CHECK_STR(u.edit, "WARY"); CHECK_INT(u.cur, 4);   /* renaming: from the name, at its end */
@@ -627,9 +632,9 @@ static void screens(void)
     CHECK_STR(u.me, "WARYA");
     om_onui_press(&u, OM_PK_A); presses(&u, OM_PK_B, 6);           /* B to empty, then once more: back too */
     CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_STR(u.me, "WARYA");
-    u.sel = 4; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_TERMS);
-    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 4);
-    u.sel = 5; om_onui_press(&u, OM_PK_A);
+    u.sel = 5; om_onui_press(&u, OM_PK_A); CHECK_INT(u.sc, OM_SC_TERMS);
+    om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_SETTINGS); CHECK_INT(u.sel, 5);
+    u.sel = 6; om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_DISCONNECT); CHECK_INT(u.dl_sel, 1);
     om_onui_press(&u, OM_PK_B); om_onui_press(&u, OM_PK_B); CHECK_INT(u.sc, OM_SC_LOBBY);
     /* the classic link: the library's Classic Online folder (no list of its own), still online */

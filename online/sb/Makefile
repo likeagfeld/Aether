@@ -23,11 +23,11 @@ CFLAGS = -m2 -O2 -fomit-frame-pointer -ffreestanding -ffunction-sections -fdata-
 
 LDFLAGS = -m2 -nostartfiles -T switchboard.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/$(NAME).map
 
-# The VDP1 text that draws the shared panel (lobby/screen.c): every screen of the switchboard and the lobby disc.
+# The VDP1 text aether/screen.c is built on: every screen of the switchboard and the lobby disc.
 VDP1_OBJS = $(addprefix $(BUILDDIR)/vdp1/,saturn_vdp1_core.o saturn_vdp1_hw.o saturn_vdp1_text.o saturn_vdp1_regs.o \
        font.o font_builtin_8x8.o)
 
-# The switchboard image draws Aether's status card (aether/, SB_FRONT_AETHER); the lobby and link test discs do not.
+# The switchboard image and the lobby disc draw Aether's screens (aether/, SB_FRONT_AETHER); the link test disc does not.
 FRONT_CFLAGS = -DSB_FRONT_AETHER
 # A page is written beside the one on the screen (aether/lists.h). TWO_LISTS=0: over it, in one list; empty is on.
 ifneq ($(strip $(TWO_LISTS)),0)
@@ -39,20 +39,25 @@ FRONT_SATCMD = $(F)/satcmd.o
 FRONT_PANEL = $(F)/panel.o
 FRONT_SCREEN = $(F)/screen.o $(F)/aether_mark.o $(F)/aether_icons.o $(F)/cover.o
 
+# The speed of the call (../linkspeed.h), for every disc's program.
+LINK_OBJS = $(addprefix $(BUILDDIR)/,sbdte.o linkspeed.o linkheld.o)
+
 OBJS = $(BUILDDIR)/crt0.o $(FRONT_MAIN) $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o \
-       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
+       $(BUILDDIR)/launch.o $(BUILDDIR)/cdread.o $(BUILDDIR)/launcher_blob.o $(LINK_OBJS) $(BUILDDIR)/igrkeep.o $(BUILDDIR)/bupraw.o $(BUILDDIR)/saves.o $(BUILDDIR)/savepack.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) \
        $(BUILDDIR)/satlaunch.o $(BUILDDIR)/satboot.o $(BUILDDIR)/net.o \
        $(FRONT_PANEL) $(FRONT_SCREEN) $(VDP1_OBJS)
 
-# The lobby disc's program (lobby/): the helper call and the shared panel, drawn with saturn-vdp1 text.
-LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o screen.o) $(BUILDDIR)/panel.o $(BUILDDIR)/satret.o \
-       $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
+# The lobby disc's program (lobby/): the helper call, the shared panel and Aether's screens with every game's rooms.
+# SB_LOBBY_DISC is for these objects alone: it adds lobby/rows.h to panel.c and lobby/pages.h to screen.c.
+LOBBY_CFLAGS = $(FRONT_CFLAGS) -DSB_LOBBY_DISC -DSB_TWO_LISTS -Wno-unused-function
+LOBBY_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/lobby/,main.o panel.o screen.o) $(F)/aether_mark.o $(F)/aether_icons.o \
+       $(F)/cover.o $(BUILDDIR)/satret.o $(FRONT_SATCMD) $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(LINK_OBJS) $(BUILDDIR)/net.o \
        $(VDP1_OBJS)
 
 # The link test disc's program (linktest/): the helper call as a measured link, on VDP2 text.
 LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o screen.o lab.o labclk.o labwire.o \
        labsd.o labprobe.o labseat.o) $(BUILDDIR)/satret.o \
-       $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o \
+       $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(addprefix $(BUILDDIR)/linktest/,nlc.o sbc.o) $(BUILDDIR)/sbframe.o $(LINK_OBJS) $(BUILDDIR)/net.o \
        $(BUILDDIR)/font_8x8.o
 
 .PHONY: all clean
@@ -61,19 +66,21 @@ all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUI
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
 
+$(BUILDDIR)/link%.o: ../link%.c ../linkspeed.h | $(BUILDDIR)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
+$(BUILDDIR)/sbdte.o: sbdte.c sbdte.h ../linkspeed.h nlc.h sbc.h | $(BUILDDIR)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h lobby/screen.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -fno-function-sections -fno-data-sections -fno-tree-loop-distribute-patterns \
 	    -fno-zero-initialized-in-bss -c $< -o $@
-$(BUILDDIR)/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
-	$(CC) $(CFLAGS) -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
 AETHER_HDRS = verline.h aether/screen.h aether/lists.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h nlc.h sbc.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h $(AETHER_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/aether/main.o: main.c padline.h dirhold.h launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h sbframe.h smpcpad.h satret.h satcmd.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
@@ -85,15 +92,26 @@ $(BUILDDIR)/aether/satcmd.o: satcmd.c satcmd.h aether/screen.h | $(BUILDDIR)
 $(BUILDDIR)/aether/%.o: aether/%.c $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -c $< -o $@
-$(BUILDDIR)/lobby/%.o: lobby/%.c lobby/screen.h panel/panel.h sbc.h nlc.h smpcpad.h | $(BUILDDIR)
+LOBBY_HDRS = $(AETHER_HDRS) sbdte.h ../linkspeed.h lobby/page.h lobby/rows.h lobby/pages.h
+$(BUILDDIR)/lobby/main.o: lobby/main.c lobby/pads.h dirhold.h nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
-LT_HDRS = $(wildcard linktest/*.h) sbc.h sbframe.h nlc.h smpcpad.h satret.h satcmd.h ../patches/common/lsnet.h
+	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
+$(BUILDDIR)/lobby/panel.o: panel/panel.c $(LOBBY_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -c $< -o $@
+$(BUILDDIR)/lobby/screen.o: aether/screen.c $(LOBBY_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -c $< -o $@
+LT_HDRS = $(wildcard linktest/*.h) sbc.h sbdte.h ../linkspeed.h sbframe.h nlc.h smpcpad.h satret.h satcmd.h ../patches/common/lsnet.h
 # Lab mode at the hooks' own flags (patches/common/hook.mk): labseat.c times lsnet.h as they build it.
 $(BUILDDIR)/linktest/lab%.o: linktest/lab%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LT_CFLAGS) -Os -fno-tree-loop-distribute-patterns -DLOBBY_VERSION='"$(LOBBY_VERSION)"' \
 	    -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@
+# The control channel and the modem commands, small: neither runs while the stream is timed.
+$(addprefix $(BUILDDIR)/linktest/,nlc.o sbc.o): $(BUILDDIR)/linktest/%.o: %.c $(LT_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Os -c $< -o $@
 $(BUILDDIR)/linktest/%.o: linktest/%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@
@@ -130,9 +148,12 @@ $(BUILDDIR)/linktest.bin: $(BUILDDIR)/linktest.elf
 	@end=$$($(NM) $< | awk '$$3 == "__bss_end" { print $$1 }'); \
 	  if [ $$((0x$$end)) -gt $$((0x06070000)) ]; then echo "linktest: RAM ends at 0x$$end, past 0x06070000" >&2; exit 1; fi
 
+# The same budget for the lobby disc.
 $(BUILDDIR)/lobby.bin: $(BUILDDIR)/lobby.elf
 	$(OBJCOPY) -O binary $< $@
 	$(NM) -n $< | grep -E ' (start|__bss_start|__bss_end)$$'
+	@end=$$($(NM) $< | awk '$$3 == "__bss_end" { print $$1 }'); \
+	  if [ $$((0x$$end)) -gt $$((0x06070000)) ]; then echo "lobby: RAM ends at 0x$$end, past 0x06070000" >&2; exit 1; fi
 
 $(BUILDDIR)/$(NAME).lst: $(BUILDDIR)/$(NAME).elf
 	$(OBJDUMP) -d $< > $@

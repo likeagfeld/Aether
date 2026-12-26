@@ -35,7 +35,22 @@ int saturn_io_read_raw(uint8_t *buf, int max)
 static int s_modem = 1, s_call = 1, s_dial_steps, s_hangups, s_dials;
 static int s_held;                                             /* a call a disc left up (DCD) when the modem is opened */
 static uint32_t s_modem_at;
-int om_nh_modem(void) { s_modem_at = g_frames; return !s_modem ? -1 : s_held ? 1 : 0; }
+/* the UART's divisor; a held call's (0: any rate gets through) and what its latch or ONLINE.INI says it is */
+static uint8_t s_div = 8, s_lock, s_hint;
+static int s_redivs, s_drops, s_reports, s_silents, s_report_tries = -1;
+static uint8_t s_redived[4];
+static uint32_t s_redived_at;
+int om_nh_modem(void)
+{
+    s_modem_at = g_frames;
+    s_div = s_held && s_hint == 4 ? 4 : 8;
+    return !s_modem ? -1 : s_held ? 1 : 0;
+}
+int om_nh_redivide(uint8_t d) { if (s_redivs < 4) s_redived[s_redivs] = d; s_redivs++; s_div = d; s_redived_at = g_frames; return 0; }
+uint8_t om_nh_div(void) { return s_div; }
+void om_nh_drop(void) { s_drops++; }
+void om_nh_silent(void) { s_silents++; }
+void om_nh_report(uint8_t tries) { s_reports++; s_report_tries = tries; }
 static int s_at_wait, s_at_waited;                             /* frames the modem takes to answer AT */
 int om_nh_dial_begin(void)
 {
@@ -44,7 +59,7 @@ int om_nh_dial_begin(void)
     return 1;
 }
 int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
-void om_nh_hangup(void) { s_hangups++; s_held = 0; }
+void om_nh_hangup(void) { s_hangups++; s_held = s_lock = 0; }
 static int s_handovers, s_loadings, s_loadings_at_handover;
 static uint8_t s_loading[5];                                  /* the last LOADING's body: the game, failed */
 int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; return 1; }
@@ -328,6 +343,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
 int saturn_io_write_raw(const uint8_t *buf, int len)
 {
     int i;
+    if (s_lock && s_div != s_lock) return len;                 /* the wrong rate: nothing the helper can read */
     for (i = 0; i < len; i++) {
         if (!s_hello_any && buf[i] == 0xA5u && !s_a5++) s_a5_at = g_frames;
         if (sb_dec_feed(&s_hd, buf[i])) helper(sb_type(&s_hd), sb_seq(&s_hd), sb_body(&s_hd), sb_body_len(&s_hd));
@@ -352,6 +368,7 @@ static void reset(const char *name)
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
+    s_div = 8; s_lock = s_hint = 0; s_redivs = s_drops = s_reports = s_silents = 0; s_report_tries = -1;
     s_caps = SB_CAPS | SB_CAP_MENU | SB_CAP_ROOMS | SB_CAP_ROOM_STATUS;
     s_nrows = s_last_rows = s_load_page1 = 0; s_rgen = 1; s_rgen_after_p0 = 0;
     s_drop_do = s_drop_room = s_leave_real = 0; s_drop_op = s_mute_do = s_refuse_op = 0; s_refuse = 0; s_note = 0; s_load_sticky = 0; s_phase = SB_PH_IDLE; s_ms = -1; s_dcd = 1;
@@ -650,6 +667,49 @@ static void reattach(void)
     s_silent = 0;
     frames(60);
     CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+}
+
+/* a call left up is re-attached at the speed read for it, then at 14400: never faster, the second try with its own quiet
+ * and marker; no second try once the call ended. A call we dialled that answers nothing is told to the dial (c) */
+static void reattach_divisor(void)
+{
+    int k;
+    reset("GARY");                                                 /* right: one try, no re-open */
+    s_held = 1; s_hint = 4; s_lock = 4;
+    go_online(); frames(100);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_redivs, 0); CHECK_INT(s_report_tries, 1); CHECK_INT(s_reports, 1);
+    CHECK_INT(s_dials, 0); CHECK_INT(s_hangups, 0); CHECK_INT(s_drops, 0);
+    reset("GARY");                                                 /* a stale 4 on a call at 8: try 2 at 8 */
+    s_held = 1; s_hint = 4; s_lock = 8;
+    go_online();
+    for (k = 0; k < 400 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_redivs, 1); CHECK_INT(s_redived[0], 8); CHECK_INT(s_report_tries, 2);
+    CHECK_INT(s_dials, 0); CHECK_INT(s_hangups, 0); CHECK_INT(s_drops, 0);
+    CHECK(s_a5 >= 8);                                              /* the marker again, at 8 */
+    CHECK((int)(s_a5_at - s_redived_at) >= (int)(g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u));
+    reset("GARY");                                                 /* 8 on a call at 4: never tried faster */
+    s_held = 1; s_hint = 8; s_lock = 4;
+    go_online();
+    for (k = 0; k < 400 && !s_hangups; k++) frames(1);
+    CHECK_INT(s_redivs, 0); CHECK_INT(s_drops, 1); CHECK_INT(s_hangups, 1); CHECK_INT(s_dials, 0);
+    frames(60);
+    CHECK_INT(s_dials, 1); CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_report_tries, 0);   /* dialled here */
+    reset("GARY");                                                 /* nobody answers at either: one re-open */
+    s_held = 1; s_hint = 4; s_silent = 1;
+    go_online();
+    for (k = 0; k < 600 && !s_hangups; k++) frames(1);
+    CHECK_INT(s_redivs, 1); CHECK_INT(s_drops, 1); CHECK_INT(s_hangups, 1); CHECK_INT(s_reports, 0);
+    CHECK_INT(s_silents, 0);
+    for (k = 0; k < 600 && !s_silents; k++) frames(1);             /* the dialled call answers nothing either */
+    CHECK_INT(s_dials, 1); CHECK_INT(s_silents, 1); CHECK_INT(s_reports, 0);
+    s_silent = 0;
+    reset("GARY");                                                 /* the call ended under the first try: no re-open */
+    s_held = 1; s_hint = 4; s_lock = 8;
+    go_online();
+    s_dcd = 0;
+    for (k = 0; k < 400 && !s_hangups; k++) frames(1);
+    CHECK_INT(s_redivs, 0); CHECK_INT(s_hangups, 1);
+    s_dcd = 1;
 }
 
 /* after a room's game (onnet.c sets back when Aether boots from it): Online opens on our room, not the lobby; not in a
@@ -2939,7 +2999,7 @@ static void browse_to(int i)
     if (i == 1 || i == 3) om_onui_press(&u, OM_PK_A);              /* 1: "Leave your room first" up */
     if (i == 2) om_onui_press(&u, OM_PK_X);
     if (i >= 4) om_onui_press(&u, OM_PK_ST);
-    if (i == 5) { u.sel = 4; om_onui_press(&u, OM_PK_A); }
+    if (i == 5) { u.sel = 5; om_onui_press(&u, OM_PK_A); }
     CHECK_INT(u.sc, sc[i]);
 }
 #define BROWSE_N 6
@@ -3611,6 +3671,7 @@ int main(void)
     stepping();
     prelaunch();
     reattach();
+    reattach_divisor();
     back_to_room();
     room_news();
     library_launch();

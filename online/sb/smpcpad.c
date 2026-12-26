@@ -9,6 +9,8 @@
 #endif
 
 bool g_pad_busy;
+uint8_t g_pad_id[PAD_IDS];
+int g_pad_ids;
 
 bool smpc_idle(void)
 {
@@ -25,6 +27,21 @@ void pad_begin(void)
     REG8(SMPC_IREG(2)) = 0xF0;
     REG8(SMPC_COMREG) = 0x10;    /* INTBACK */
     g_pad_busy = true;
+}
+
+void pad_ids_read(void)
+{
+    int n = 0;
+    for (int port = 0, o = 0; port < 2 && o < 32; port++) {
+        int k = REG8(SMPC_OREG(o++)) & 0x0F;
+        if (!k && n < PAD_IDS) g_pad_id[n++] = 0xFF;
+        for (; k && o < 32 && n < PAD_IDS; k--) {
+            uint8_t id = REG8(SMPC_OREG(o));
+            o += id == 0xFF ? 1 : 1 + (id & 0x0F);
+            g_pad_id[n++] = id;
+        }
+    }
+    g_pad_ids = n;
 }
 
 /* The bench's virtual pad may sit on port 2. */

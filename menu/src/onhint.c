@@ -73,7 +73,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_PLAYERS:
         return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");   /* F3.5 */
     case OM_SC_SETTINGS:                                   /* F1.b6; G.3 on a row that opens */
-        return bar(out, 0, u->sel == 3 || u->sel == 4 ? "AOpen\0BBack\0" : "AChange\0BBack\0");
+        return bar(out, 0, u->sel == 4 || u->sel == 5 ? "AOpen\0BBack\0" : "AChange\0BBack\0");
     case OM_SC_PLAYER: return bar(out, 0, "AOK\0BBack\0");   /* F2.3 */
     case OM_SC_TERMS: return bar(out, 0, "BBack\0");          /* G.4 */
     case OM_SC_CONNECT:

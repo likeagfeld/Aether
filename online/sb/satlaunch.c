@@ -16,13 +16,6 @@ static int api(void)
     return satc_api();
 }
 
-int sat_present(void)
-{
-    int ok = api();
-    if (ok) satc_cd_mode();
-    return ok;
-}
-
 /* ---- the SD card: one open directory at a time ---- */
 
 static uint32_t g_sec[512];              /* one 2048-byte sector, word aligned for buf_read */

@@ -808,7 +808,14 @@ class FeedV2(unittest.TestCase):
         self.assertGreater(self.read2_lost(0.9), 0)
 
     def test_ten_busy_seats_never_overrun_a_fifo_read_once_a_field_at_14400(self):
-        """The down stream through a 14400 modem (a byte every 10/14400 s, no flow control) into the hook's 16-byte FIFO,
+        self.ten_busy_seats(14400)
+
+    def test_nor_at_28800(self):
+        """The modem hands the Saturn twice as many bytes a field: what the window lets out is what keeps it at 16."""
+        self.assertLessEqual(self.ten_busy_seats(28800), sb.LS_FIFO)
+
+    def ten_busy_seats(self, bps):
+        """The down stream through a modem (a byte every 10/bps s, no flow control) into the hook's 16-byte FIFO,
         read once a field at any phase, the bytes up to 3 ms early or late on the way: no byte is lost, and every
         bundle still gets there."""
         clock = Clock()
@@ -830,7 +837,7 @@ class FeedV2(unittest.TestCase):
                 data = f.out()
                 if data:
                     sends.append((clock.t, data))
-        char = 10 / 14400.0
+        char, most = 10.0 / bps, 0
         arrive, nxt = [], 0.0
         for i, (t, data) in enumerate(sends):
             late = ((i * 7919) % 7 - 3) / 1000.0      # the DreamPi, its modem and the line: a few ms either way
@@ -844,17 +851,19 @@ class FeedV2(unittest.TestCase):
             while k < len(arrive):
                 read += sb.LS_FIELD_S
                 while k < len(arrive) and arrive[k][0] <= read:
-                    if len(fifo) >= 16:
+                    if len(fifo) >= 16:         # counted at the Saturn: the 17th byte between two of its reads
                         lost += 1
                     else:
                         fifo.append(arrive[k][1])
                     k += 1
+                most = max(most, len(fifo))
                 out += got.feed(bytes(fifo))
                 fifo = []
             self.assertEqual(lost, 0, "phase %d ms" % phase)
             self.assertEqual(got.bad, 0)
             self.assertEqual([r for _, r in out[:f.sent]], rows[:f.sent])
         self.assertGreaterEqual(f.sent, 390)
+        return most
 
     def test_seven_two_byte_pads_all_changing_never_overrun_a_fifo_read_once_a_field(self):
         """Death Tank's largest bundle is 18 bytes: whole, it reaches a 16-byte FIFO between two reads a quarter of the
