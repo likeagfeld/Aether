@@ -5,6 +5,7 @@
 #define OPP_MAX    6                /* 0x060B2600 is the menus' */
 #define HUD_PLANE  0x25E3A000
 #define HUD        (HUD_PLANE + 0x208)
+#define LAPS_OF    (HUD_PLANE + 0x450)
 #define BGON       0x25F80020
 #define BGON_COPY  0x060AA8E6
 #define TIME_LAG   0x060AA80E       /* that battle's menu ends before our page */
@@ -15,21 +16,23 @@
 #define SL(a)      (*(volatile long *)(a))
 
 static struct {
-    unsigned char want;             /* the menu's choice */
+    unsigned char want;             /* the menu's choice: 0 none, 1 the cars, 2 the arcade race's courses */
     unsigned char on;               /* this race has them */
     unsigned char n, base;          /* how many; the place of a player nobody is ahead of */
     long prog[PLAYERS];             /* each player's way so far, in sections (128 a lap) */
-    unsigned char place[PLAYERS];
+    unsigned char place[PLAYERS], ahead[PLAYERS];   /* ahead: the computer's cars alone */
 } C;
 
-/* A routine of the game's cars: r14 and gbr the car, r12 the other car, r4 the matrices, r5 0 (a drawing's kind). */
+/* A routine of the game's cars: r14 and gbr the car, r12 the other car, r4 the matrices, r5 0 (a drawing's kind), r2 0. */
 void car_call(unsigned long fn, unsigned long car, unsigned long other, unsigned long mat);
 __asm__(".section .text2,\"ax\"\n.global _car_call\n"
         "_car_call:\n  mov.l r8,@-r15\n  mov.l r9,@-r15\n  mov.l r10,@-r15\n  mov.l r11,@-r15\n  mov.l r12,@-r15\n"
         "  mov.l r13,@-r15\n  mov.l r14,@-r15\n  sts.l pr,@-r15\n  sts.l macl,@-r15\n  sts.l mach,@-r15\n  stc.l gbr,@-r15\n"
-        "  mov r4,r0\n  mov r5,r14\n  mov r6,r12\n  mov r7,r4\n  ldc r14,gbr\n  jsr @r0\n  mov #0,r5\n"
+        "  mov r4,r0\n  mov r5,r14\n  mov r6,r12\n  mov r7,r4\n  ldc r14,gbr\n  mov #0,r2\n  jsr @r0\n  mov #0,r5\n"
         "  ldc.l @r15+,gbr\n  lds.l @r15+,mach\n  lds.l @r15+,macl\n  lds.l @r15+,pr\n  mov.l @r15+,r14\n  mov.l @r15+,r13\n"
         "  mov.l @r15+,r12\n  mov.l @r15+,r11\n  mov.l @r15+,r10\n  mov.l @r15+,r9\n  rts\n  mov.l @r15+,r8\n.text\n");
+
+#include "arcade.h"
 
 /* The game's normalised vector (r4 its address: r0, r1, r2). */
 void vec_unit(long *v);
@@ -77,23 +80,28 @@ T2 static long player_at(int i)
     return SW(c + 0xCA) * 128 + SB(c + 0xF0);
 }
 
-/* The arcade race's cars for this course and difficulty (0x06012530): those ahead of the line, then those behind it. */
-T2 static void cars_new(void)
+/* The arcade race's cars for this course (0x06012530): those ahead of the line, then those behind it. from: how many there
+   are ahead in all, the rest further than this course goes; -1 no more than these. */
+T2 static void cars_new(int d, int hard, int from)
 {
-    int c = W(0x060AA87E), d = B(0x060AA808), hard = B(0x060AA80C) == 3, ahead, k;
+    int c = W(0x060AA87E), ahead, k;
     unsigned long t = L(0x060149EC + 4 * (d * 2 + hard)) + 8 * c;
     long gap = L(0x0601498C + 16 * (d + 3 * hard) + 4 * c), way;
     const short *e = (const short *)L(t), *b = (const short *)L(t + 4);
 
     C.n = 0;
-    C.base = 1;
     L(PATH) = L(0x060146E0 + 4 * c);
     for (ahead = 0; ahead < OPP_MAX && e[2 * ahead] >= 0; ahead++)
         ;
+    if (from < 0)
+        from = ahead;
+    else if (ahead > from)
+        ahead = from;
+    C.base = from - ahead + 1;
     for (k = 0, way = gap; k < ahead; k++, way += gap)
-        car_new(ahead - k, (way >> 16) + e[2 * k + 1], e[2 * k]);
-    for (k = 0, way = -gap; C.n < OPP_MAX && b[2 * k] >= 0; k++, way -= gap)
-        car_new(ahead + 1 + k, (way >> 16) + b[2 * k + 1], b[2 * k]);
+        car_new(from - k, (way >> 16) + e[2 * k + 1], e[2 * k]);
+    for (k = 0, way = -gap; C.n < OPP_MAX && from + k < COMPUTERS && b[2 * k] >= 0; k++, way -= gap)
+        car_new(from + 1 + k, (way >> 16) + b[2 * k + 1], b[2 * k]);
     for (k = 0; k < PLAYERS; k++)
         C.prog[k] = player_at(k);
 }
@@ -198,10 +206,11 @@ T2 static void cars_places(void)
 
         d = SB(c + 0xF0) - SB(c + 0xB7);        /* across the line the part's number starts again */
         C.prog[i] += d > 64 ? -1 : d < -64 ? 1 : d;
-        if (W(CARS + 0x0A) == 2 || W(CARS + CAR + 0x0A) == 2)
-            continue;                           /* one is through or the time is up, the race is over: the places stay */
+        if (A.on ? state_of(i) >= THROUGH : W(CARS + 0x0A) == 2 || W(CARS + CAR + 0x0A) == 2)
+            continue;                           /* through or the time is up, for one or in the battle for both: it stays */
         for (k = 0, n = C.base; k < C.n; k++)
             n += at[k] > C.prog[i] || (at[k] == C.prog[i] && further(OPP(k), c));
+        C.ahead[i] = n - 1;
         C.place[i] = n + (B(c + 0xB6) == 2);    /* the other player by the battle's own count */
     }
 }
@@ -209,21 +218,32 @@ T2 static void cars_places(void)
 /* POSITION and the place of all who race, under the time, in the tiles of the arcade race's own (0x060174E8, 0x060171C8). */
 T2 static void cars_hud(void)
 {
-    int i, place = C.place[G.seat] * 12, all = (C.n + PLAYERS) * 4;
+    int i, n = C.place[G.seat], place = (n < 10 ? n : n - 10) * 12, all = (C.n + PLAYERS) * 4, at = HUD;
 
     if (W(BGON_COPY) == 0x11) {         /* the race is over, the game has switched this plane off: ours alone on it */
         for (i = 0; i < 28 * 0x80; i += 4)
             L(HUD_PLANE + i) = 0;
         W(BGON_COPY) = W(BGON) = 0x15;
     }
+    if (A.on) {                         /* two digits: 16 race */
+        all = (COMPUTERS + PLAYERS - 10) * 4;
+        W(HUD + 0x10A) = 0x2094;
+        W(HUD + 0x18A) = 0x2096;
+        for (i = 0; i < 6; i++)
+            W(HUD + 0x80 * (1 + i / 2) + 2 * (i & 1)) = n < 10 ? 0 : 0x200E + 2 * i;
+        at += 4;
+        if (!B(OPT_LAPS) && W(BGON_COPY) != 0x15)                   /* the game has a 3 or a 5 for the laps, not a 1 */
+            W(LAPS_OF) = 0x2094, W(LAPS_OF + 0x80) = 0x2096;
+    }
     for (i = 0; i < 6; i++) {
         W(HUD + 2 * i) = 0x32F4 + 2 * i;
-        W(HUD + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + place + 2 * i;
+        W(at + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + place + 2 * i;
     }
     for (i = 0; i < 3; i++)
-        W(HUD + 0x84 + 0x80 * i) = 0x207A + 2 * i;
-    W(HUD + 0x106) = 0x2090 + all;
-    W(HUD + 0x186) = 0x2092 + all;
+        W(at + 0x84 + 0x80 * i) = 0x207A + 2 * i;
+    at += A.on * 2;
+    W(at + 0x106) = 0x2090 + all;
+    W(at + 0x186) = 0x2092 + all;
 }
 
 /* The race's start, in place of a routine all race types call there (0x0600ACF0) after the players' cars are set. */
@@ -232,10 +252,16 @@ T2 void hook_grid(long fade)
     unsigned long p;
 
     C.on = S.seats && W(MODE) == ONLINE && C.want && !B(TIME_LAG);
+    A.on = C.on && C.want == 2;
+    L(SHOWN_CLOCK) = 0x500;
     if (C.on) {
         for (p = OPP(0); p < OPP(OPP_MAX); p += 4)
             L(p) = 0;
-        cars_new();
+        if (A.on) {
+            arcade_new();
+            cars_new(B(OPT_LEVEL), B(OPT_LAPS), A.from);
+        } else
+            cars_new(B(0x060AA808), B(0x060AA80C) == 3, -1);
         cars_step();
     }
     ((void (*)(long))0x0600ACF0)(fade);
@@ -250,15 +276,20 @@ T2 void hook_meet(void)
         cars_step();
         cars_draw();
     }
-    car_call(0x060124F4, CARS, 0, 0);
+    if (!A.on || (state_of(0) < THROUGH && state_of(1) < THROUGH))
+        car_call(0x060124F4, CARS, 0, 0);
     if (!C.on)
         return;
+    if (A.on) {
+        arcade_clocks();
+        L(SHOWN_CLOCK) = 0x500 + G.seat * CAR;
+    }
     for (k = 0; k < C.n; k++)
         W(OPP(k) + 0x104) = fine(OPP(k));
     cars_order();
     for (i = 0; i < PLAYERS; i++)
         for (k = 0; k < C.n; k++)
-            if (near_by(CARS + CAR * i, OPP(k)))
+            if (near_by(CARS + CAR * i, OPP(k)) && !(A.on && state_of(i) >= THROUGH))
                 car_call(0x06012234, CARS + CAR * i, OPP(k), 0);    /* pushes the player's car alone, as in the arcade race */
     cars_places();
     cars_hud();

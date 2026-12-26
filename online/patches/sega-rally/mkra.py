@@ -5,7 +5,7 @@
 
 The retail disc's race program is a folder, RALLY/, beside its browser, network library and front end. The online disc
 names RALLY/ alone, as the game directory: the rest is in no directory any more, and nothing loads it. 0RALLY.DAT is
-rewritten after the last data sector with the hook's .text2 before it (loaded at 0x06007C00, the program at 0x06009000
+rewritten after the last data sector with the hook's .text2 before it (loaded at 0x06007400, the program at 0x06009000
 as ever); RALLY_IP.BIN grows to 0x2000 bytes with the hook in its tail and its last jump through hook_boot.
 --plain: the race program as the BIOS's own first file, the IP with the hook as the system IP (rig probes). Never writes
 to SRC."""
@@ -21,7 +21,7 @@ from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, par
                         put32, put_hook, records, symbols, u32)
 
 T1_MD5 = "cc19a4caafe2b731c9036bcf974ee6b0"
-EXE_BASE, IP_BASE, TEXT2 = 0x06009000, 0x06002000, 0x06007C00
+EXE_BASE, IP_BASE, TEXT2 = 0x06009000, 0x06002000, 0x06007400
 HOOK_BASE, MAILBOX, IP_SIZE = 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "RALLY", "RALINFO", "0RALLY.DAT", "RALLY_IP.BIN"
 GAME_ID, TITLE = 0x0052414C, "SEGA RALLY PLUS"
@@ -47,6 +47,9 @@ LITS = (
     (0x060167E4, 0x0601B958, "_hook_exchange"),
     (0x0600B6B8, 0x060124F4, "_hook_meet"),
     (0x0601655C, 0x0600ACF0, "_hook_grid"),
+    (0x0600BE00, 0x0601A190, "_hook_clock"),
+    (0x06017D80, 0x06019490, "_hook_goal"),
+    (0x0600C870, 0x0603E8F4, "_hook_next"),
     (0x06033B4C, 0x06032996, "_hook_page"),
     (0x06033B44, 0x060344D2, "_hook_title"),
     (0x06033B0C, 0x06034458, "_hook_delayed"),

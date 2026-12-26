@@ -66,6 +66,8 @@ static unsigned long ls_hash(void)
     if (C.on)
         for (i = 0; i < C.n; i++)
             v = (v << 1 | v >> 31) + (L(OPP(i) + 0x18) ^ L(OPP(i) + 0x20) << 1);
+    if (C.on && A.on)
+        v += L(CARS + CLOCK) ^ L(CARS + CAR + CLOCK) << 1;
     return ls_fold(v);
 }
 
@@ -125,7 +127,9 @@ T2 static void show_car(void)
    game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
 T2 static void pause(void)
 {
-    if (B(CARS + 0xF5) != 6 || B(CARS + CAR + 0xF5) != 6)
+    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6);
+
+    if (racing < (A.on ? 1 : 2))
         return;
     B(0x060AA803) |= 0x40;
     if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
@@ -217,6 +221,7 @@ T2 void race_out(void)
         W(MODE) = SPLIT;
         B(NET) = 0x01;
         C.on = 0;                       /* the menus use the memory again */
+        L(SHOWN_CLOCK) = 0x500;
     }
 }
 #define RACE_IN(name, on) \
