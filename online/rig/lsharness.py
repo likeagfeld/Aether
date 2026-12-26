@@ -1152,7 +1152,7 @@ DUKE_LOGIC = ((0x0607ECA0, 0x0607ED68), (0x0607FB00, 0x06088D40))
 DUKE_NOISE = ((0x0607ECA0, 0x0607ECA1), (0x0607ED04, 0x0607ED05)) + tuple((0x0607FB00 + 76 * i + 2, 0x0607FB00 + 76 * i + 4) for i in range(449))
 SONR_LOGIC = ((0x0600B100, 0x0600BDB0), (0x0600C908, 0x0600C98C), (0x0600D040, 0x0600D200), (0x060389E0, 0x0603C040),
               (0x0603C250, 0x0603C8A0))       # without what the picture leaves behind: each console's is of its own view
-SONR_NOISE = ((0x060389FB, 0x060389FC), (0x0600C92C, 0x0600C930), (0x0600C950, 0x0600C958), (0x0603C418, 0x0603C420)) + tuple(
+SONR_NOISE = ((0x0600BD2C, 0x0600BD30), (0x060389FB, 0x060389FC), (0x0600C92C, 0x0600C930), (0x0600C950, 0x0600C958), (0x0603C418, 0x0603C420)) + tuple(
     (0x0600B3D8 + a + 0x1D0 * i, 0x0600B3D8 + b + 0x1D0 * i) for i in range(5) for a, b in ((0x3C, 0x40), (0xDC, 0xE0), (0xE8, 0xEA)))
 # the pad library's counter; a runner's place on the screen, its shown count, and that it is in the picture
 LOGIC = {"sonr": (SONR_LOGIC, SONR_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),

@@ -259,6 +259,17 @@ T2 void hook_shown(void)
         W(t + 0x2C84 + i) = W(t + 0x2D04 + i) = 0x0200;
 }
 
+/* WIN and LOSE after a race for two (0x06028974), player 1's at the top left: ours alone, in the middle. */
+T2 void hook_label(unsigned long at, long tile, long wide, long high)
+{
+    if (S.seats) {
+        if ((at != 0x0600FC5E) != G.seat)
+            return;
+        at = 0x0600FC74;
+    }
+    FN(0x06028974)(at, tile, wide, high);
+}
+
 /* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002A00
