@@ -298,6 +298,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         default: break;
         }
         m->ping = w->ping;
+        m->conn = w->conn;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }
     for (i = 0; s->host != 0xFFu && i < s->n && i < SB_ROOM_ROWS; i++)

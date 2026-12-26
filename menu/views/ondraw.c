@@ -657,6 +657,12 @@ static uint16_t seat_dot(const om_room *r, int m)
            st == OM_ST_PLAYING || st == OM_ST_LOADING ? c[C_AMB] :
            st == OM_ST_LEFT || st == OM_ST_IDLE || st >= OM_ST_RETURNING ? c[C_DIM] : 0;
 }
+/* how a member's Saturn is connected (sbc.h SB_CONN_*), 0: not known */
+static const char *conn_name(uint8_t v)
+{
+    static const char *const k[6] = { 0, "Modem", "WiFi", "MiSTer", "Emulator", "Modem 28.8" };
+    return v == 9u ? k[5] : v < 5u ? k[v] : 0;
+}
 /* one seat: the bar when selected, "P1  NAME" (ours in the pale accent; sideways when selected and long), the state
  * dot, the ping column */
 static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, int sel)
@@ -665,6 +671,7 @@ static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, i
     int i, m = -1;
     uint16_t bg, dot;
     char p[24];
+    const char *cn = 0;
     for (i = 0; i < r->n; i++)
         if (r->m[i].role == OM_RM_PLAYER && ((r->m[i].seats >> (s - 1)) & 1u)) m = i;
     bg = mix(bgat(x0 + 30, y0 + 4), c[C_ACC2], m < 0 ? 10 : 34);
@@ -672,10 +679,19 @@ static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, i
     else rect(x0, y0, x1, y1, bg, ZO_DECO);
     cat(cat(om_od_num(cat(p, "P"), (uint32_t)s), s < 10 ? "  " : " "), m < 0 ? "Open" : r->m[m].name);
     pen(m < 0 ? c[C_DIM] : !strcmp(r->m[m].name, u->me) && !sel ? c[C_PALE] : c[C_TXT], bg);
-    s_clip = (int16_t)(x1 - x0 - 4 - PING_W - 8);        /* the name stops 1 px short of the dot */
+    i = x1 - x0 - 4 - PING_W - 8;                        /* the name stops 1 px short of the dot */
+    if (m >= 0 && (cn = conn_name(r->m[m].conn)) != 0) { /* the connection between them, where the whole name leaves room */
+        if (sw(p) + 6 + sw(cn) > i && r->m[m].conn == 9u) cn = conn_name(1);
+        if (sw(p) + 6 + sw(cn) > i) cn = 0;
+    }
+    s_clip = (int16_t)i;
     s_mq = (uint8_t)sel;
     tx(K_M, p, x0 + 4, (y0 + y1) / 2 + 5);
     if (m < 0) return;
+    if (cn) {
+        pen(c[C_DIM], bg);
+        tx(ks(), cn, x1 - PING_W - 9 - sw(cn), (y0 + y1) / 2 + 5);
+    }
     if ((dot = seat_dot(r, m)) != 0) rect(x1 - PING_W - 5, (y0 + y1) / 2 - 2, x1 - PING_W - 2, (y0 + y1) / 2 + 1, dot,
                                           ZO_TXT);
     ping_col(x1, y0, y1, r->m[m].ping, bg);
