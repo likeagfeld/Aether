@@ -6,7 +6,8 @@ ac13d7ce26fa486e5333247dacecd2ea) stays in memory; each stage's program (R11.BIN
 SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), match id 3B09E3F1
 (mkonline.py NEXT_IDS). In no release and not in the feed yet: `rebuild.py COMMIT OUT --only SBASTAL` builds and checks it.
 
-State: built; host tests pass. **No emulator or Saturn has run it.** Below, "read" is from the program alone.
+State: built; host tests pass; every stage and the ending ran on two emulated consoles (Open, below). **No Saturn has run it.**
+Below, "read" is from the program alone.
 
 The second player flies the bird, as on one console: any button on pad 2 takes it, and it needs no mode or menu.
 
@@ -88,7 +89,8 @@ once.
 
 - 0x06052A94 says who flies: 0-4 the computer, 5 the player. Any button of pad 2 (0x060CF594, 596, as the game maps them)
   sends the computer's bird back to Astal; when it holds nothing, the player has it (0x06039970).
-- In 1-1 it sits in a cage at the stage's end; from 1-2 on it is there from the start. 1-2's words: 0x4D0 further on.
+- In 1-1 it sits in a cage two thirds of the way in, and flies along once Astal has broken that; from 1-2 on it is there
+  from the start. 1-2's words: 0x4D0 further on.
 - 0x0603E9EC counts the passes the player gives no button, from 0 at each one; at 1800, 30 seconds, the computer has it
   again and its state starts from the beginning (0x0603EA78). The next button takes it as the first did.
 - 0x0600A6C8 counts to 180 instead, in one of Astal's own states (0x0600434A by the task's +104): past it player 1's pad
@@ -118,7 +120,8 @@ of the drive's flags and last status (0x060DFB50-0x060DFB5F, read by 0x060BF570-
 processor, whose division another job can interrupt; they only go to the picture), the frame wait
 (0x060F59AC, 0x060F5AEC), the records of the four tasks that follow the drive, ended tasks' records (a new task clears
 its own), the sound slot some tasks keep to stop their sound (AST_SLOTS, 1-1 and 1-2 only), and each program's own count
-of the bird's time (0x060530BC in 1-1, a debug picture's; the title's, 0x060406BC, stays behind shorter programs). While a load waits for its question, also the RAM it goes to;
+of the bird's time (0x060530BC in 1-1, a debug picture's; the title's, 0x060406BC, and the ending's,
+0x0603E950, stay behind shorter programs). While a load waits for its question, also the RAM it goes to;
 all of that is compared once the stage runs.
 
 ## Open
@@ -126,7 +129,11 @@ all of that is compared once the stage runs.
 - The free memory: no program names an address in 0x060F5BB0-0x060FFFFF, and a pattern there stayed whole in 1-1; the
   other stages have not been run with one.
 - Run on the emulator, not on a Saturn: some 3,000 runs of each stage, begun by the game's own stage choice with full
-  health; no stage was played to its end by design, nor the game's real ending. With nobody pressing, the title, the story
+  health; 1-1 was also played
+  to its own end: the cage, the bird along, the end, the load and 3,200 runs of 1-2 without a break, one drive 400 ms
+  late, equal throughout (14,000 runs). The last
+  stage was played to its end (the boss's health, 0x0604AF75 in R64.BIN, set to 0 on both at one run): the ending, the
+  whole staff roll, THE END, the title and a new game after it, one drive 400 ms late, equal throughout (36,500 runs). With nobody pressing, the title, the story
   and the movies between them stay equal (16,000 runs).
 - The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
   reading.
