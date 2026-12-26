@@ -207,14 +207,14 @@ long hook_pads(unsigned long *data, unsigned long *ports)
         G.pads[i][3] = (unsigned char)(~b | 7);
     }
     G.ports[1] = G.ports[3] = 1;
+    *data = (unsigned long)G.pads;
+    *ports = (unsigned long)G.ports;
     LS_SNAP();
     S.run++;
     G.fields = 1 + (S.run & 1);
     if (L(FIELDS) != now)               /* a late step: the scroll registers and the colours are written in a vblank */
         for (now = L(FIELDS); L(FIELDS) == now; )
             ;
-    *data = (unsigned long)G.pads;
-    *ports = (unsigned long)G.ports;
     return 0;
 }
 
