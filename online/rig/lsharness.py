@@ -1226,7 +1226,8 @@ MANX_LOGIC, MANX_NOISE = ((0x0606B000, 0x06089FE0), ), (
 # Puzzle Fighter: the program's variables, its tasks' memory, low RAM.
 SPF_LOGIC, SPF_NOISE = ((0x06053C00, 0x0607E454), (0x0600B800, 0x0600C000), (0x00200000, 0x00300000)), (
     # the vblank's counts and flags; the music from the disc, the libraries of drive, sound and pads
-    (0x06060AE8, 0x06060B00), (0x0605CDA0, 0x0605CDF8), (0x0607A000, 0x0607E454))
+    (0x06060AE8, 0x06060B00), (0x06060BA0, 0x06060BB0), (0x0605CDA0, 0x0605CDF8), (0x0607A000, 0x0607E454),
+    (0x0605D138, 0x0605D13C), (0x0605D3E4, 0x0605D3E8))        # a player's +1FC: 0x060380DC stores locals it never set; nobody reads it
 LOGIC = {"spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
