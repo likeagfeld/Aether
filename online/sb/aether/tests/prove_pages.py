@@ -24,6 +24,8 @@ MUTANTS = [
     ("... by its left edge", SCREEN, "    x0 += 4 - two;", "    x0 += 4 + 0 * two;"),
     ("a seat's name runs under the dot", SCREEN, "    s_clip = x1 - x0 - w - (near ? (conn_text(c->conn) ? 3 : 5) : 8)", "    s_clip = x1 - x0 - 2"),
     ("a dot under the bars", SCREEN, "rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1,", "rect(x1 - w + 2, mid - 2, x1 - w + 5, mid + 1,"),
+    ("the limit row on the delay's", SCREEN, '"PING LIMIT", ms, 87);', '"PING LIMIT", ms, 80);'),
+    ("the limit has no number", SCREEN, "if (r->ping_max) { number(ms, r->ping_max);", "if (0) { number(ms, r->ping_max);"),
     ("a count cut to one digit", PANEL, '"Wait, or start anyway?"', '"Wait, or start without them?"'),
     ("a guest's count cut", PANEL, '"Some players didn\'t load"', '"Some players did not load"'),
     ("the news loses its end", SCREEN, 'const char* end = strstr(s, " needs ");', "const char* end = 0;"),

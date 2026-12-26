@@ -477,11 +477,14 @@ static void rooms(void)
             world(t);
             people();
             room(k & 1, seats[i], seats[i], k < 2 || k > 5 ? k_fast : k_slow, k < 2 || k > 5 ? 4 : k < 4 ? 5 : 0, seats[i] == 10 ? 4 : 1);
+            if (k < 6) sbc_helper_caps |= SB_CAP_LINKS;
+            fake.room.ping_max = (uint16_t[]){ 0, 300, 150, 0, 200, 0, 0, 0 }[k];
             for (int m = 0; m < fake.room.n && k < 6; m++) fake.room.row[m].conn = (uint8_t[]){ 9, 2, 3, 4, 1 }[(m + k) % 5];
             online();
             if (!g_list && k < 6) {
                 panel_draw(&P, &screen_ops);
                 CHECK(says("28k") || says("14k") || says("WiFi") || says("MSTR"), "how the players are connected");
+                CHECK(says("PING LIMIT") && says((const char*[]){ "Off", "300 ms", "150 ms", "Off", "200 ms", "Off" }[k]), "the ping limit");
             }
             CHECK(P.screen == PANEL_S_ROOM, "our room: %d", P.screen);
             shot(t);

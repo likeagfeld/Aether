@@ -262,6 +262,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
     r->priv = (s->flags & SB_RF_PRIVATE) != 0;
     r->phase = s->phase == SB_PH_PLAYING ? OM_PH_PLAYING : OM_PH_ROOM;
     r->dmode = s->dmode < OM_DM_COUNT ? s->dmode : OM_DM_ADAPTIVE;   /* SB_DM_NONE (an older helper): adaptive */
+    r->ping_max = s->ping_max;
     for (i = 0; i < s->n && i < SB_ROOM_ROWS; i++) {
         const sb_member_t *w = &s->row[i];
         om_member *m;
@@ -695,6 +696,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 #endif
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
     case OM_LA_DELAY: sbc_room_do(SB_RO_DELAY, a.a, 0); break;
+    case OM_LA_PINGS: sbc_room_do(SB_RO_PINGS, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
                                                             * PLAYABLE every member's */
         sb_games_t gs;

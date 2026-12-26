@@ -481,15 +481,16 @@ int main(void)
         }
     }
     {   /* hardware 2026-12-07: Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM,
-         * SAVE and YOU beside them every head quad keeps 1 px apart and every word inside its quad */
+         * SAVE and YOU beside them every other head quad keeps 1 px apart and every word inside its quad */
         int sel, pv, dm, i, j, bad = 0, rows = 0;
-        for (sel = 0; sel < 3; sel++)
+        for (sel = 0; sel < 4; sel++)
             for (pv = 0; pv < 2; pv++)
                 for (dm = 0; dm < OM_DM_COUNT; dm++) {
                     room_case(10, 3, 3);
                     strcpy(u.me, k_s[0]); u.is_host = 1;
                     u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
-                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : 0;
+                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : sel == 2 ? OM_RROW_PING : 0;
+                    u.room.ping_max = om_onui_ping_step((unsigned)dm);
                     om_ondraw(&u, &l, &sty, 256, s_f++);
                     s_nb = 0;
                     om_ondraw(&u, &l, &sty, 256, s_f++);
@@ -497,11 +498,13 @@ int main(void)
                         const box_t *a = &s_b[i];
                         if (a->y0 < 63 || a->y0 >= 97 || a->x0 < 46) continue;
                         if (!a->txt && a->x0 == 200 && a->x1 == 308) rows++;
-                        if (a->x1 > 308 || a->y1 > 97) bad++;
+                        if (a->x1 > 308 || a->y1 > (a->txt ? 98 : 97)) bad++;   /* a text's box has a blank line below */
                         for (j = 0; j < s_nb; j++) {
                             const box_t *b = &s_b[j];
                             box_t in = *a;
                             if (j == i || b->txt || small(b) || b->y0 < 63 || b->y0 >= 97 || b->x0 < 46) continue;
+                            /* the three setting rows touch, but never overlap */
+                            if (!a->txt && a->x0 >= 200 && b->x0 >= 200 && (a->y1 < b->y0 || b->y1 < a->y0)) continue;
                             in.y0 += 2; in.y1 -= 2;
                             if (a->txt ? !apart(&in, b) && !nests(&in, b) : j > i && !apart(a, b) && !nests(a, b) && !nests(b, a)) {
                                 bad++;
@@ -512,7 +515,7 @@ int main(void)
                     }
                 }
         CHECK_INT(bad, 0);
-        CHECK(rows >= 3 * 2 * OM_DM_COUNT * 2);                             /* both rows drawn in every case */
+        CHECK(rows >= 4 * 2 * OM_DM_COUNT * 3);                             /* all three rows drawn in every case */
     }
     {   /* a loading seat's dot is a playing one's, an away seat's is another, and the players list says why in words */
         static const uint8_t st[] = { OM_ST_NOT_READY, OM_ST_PLAYING, OM_ST_LOADING, OM_ST_OFFLINE, OM_ST_RECONNECTING };

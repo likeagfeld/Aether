@@ -75,9 +75,12 @@ typedef struct om_onui {
  * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH, OM_RA_KICK, OM_RA_CARD };
 #define OM_ONUI_NOGAME 0xFFu
-#define OM_RROW_WAIT  0xFDu
-#define OM_RROW_PRIV  0xFEu
-#define OM_RROW_DELAY 0xFFu
+#define OM_RROW_WAIT  0xFCu
+#define OM_RROW_PRIV  0xFDu
+#define OM_RROW_DELAY 0xFEu
+#define OM_RROW_PING  0xFFu
+#define OM_PING_STEPS 4u                   /* off, 150, 200, 300 ms (the helper's PING_LIMITS) */
+uint16_t om_onui_ping_step(unsigned i);
 const char *om_onui_wait_label(const om_onui *u);   /* the waiting area's button, for where we are (NULL: not in the room) */
 uint8_t om_onui_room_rows(const om_onui *u);         /* the places: the seats, then the members not in one */
 uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk);   /* the cursor after an Up / Down / Left / Right */

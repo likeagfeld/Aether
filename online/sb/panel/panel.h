@@ -77,7 +77,7 @@ typedef struct { uint8_t key, tone; char label[20]; } panel_hint_t;
 #define PANEL_HINTS 7
 
 #define PANEL_LSEATS 12                /* Aether's OM_SEATS_MAX */
-enum { PANEL_LC_NONE, PANEL_LC_SEAT, PANEL_LC_WAIT, PANEL_LC_PLACE, PANEL_LC_PRIV, PANEL_LC_DELAY };   /* the cursor */
+enum { PANEL_LC_NONE, PANEL_LC_SEAT, PANEL_LC_WAIT, PANEL_LC_PLACE, PANEL_LC_PRIV, PANEL_LC_DELAY, PANEL_LC_PINGS };   /* the cursor */
 enum { PANEL_LG_NEXT, PANEL_LG_WATCH, PANEL_LG_INVITED };     /* a place's group: the wait line, watching, invited */
 enum { PANEL_LDL_NONE, PANEL_LDL_ACTS, PANEL_LDL_LEAVE, PANEL_LDL_COUNT };
 typedef struct { char name[13]; uint8_t taken, dot, mine, conn; uint16_t ping; } panel_lseat_t;   /* conn: SB_CONN_* */
@@ -85,7 +85,8 @@ typedef struct { char name[13]; uint8_t group, mine; uint16_t ping; } panel_lpla
 typedef struct {
     const char*    game;
     char           host[13], you[16], news[48];   /* news: the line under the chips ("" : the YOU chip there) */
-    uint8_t        in_room, players, seats, priv, dmode, is_host, n_place;
+    uint8_t        in_room, players, seats, priv, dmode, is_host, n_place, limits;   /* limits: ping_max is the room's */
+    uint16_t       ping_max;                       /* the host's ping limit in ms, 0: none */
     panel_lseat_t  seat[PANEL_LSEATS];
     panel_lplace_t place[SB_ROOM_ROWS];            /* the wait line in its order, then watching, then invited */
     const char*    wait;                           /* the waiting area's button; NULL: none */

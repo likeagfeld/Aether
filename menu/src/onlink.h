@@ -11,7 +11,7 @@ typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /*
 /* INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row. */
 enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_LEAVE,
        OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT, OM_LA_JOIN, OM_LA_MOVE, OM_LA_KICK,
-       OM_LA_CANCEL, OM_LA_PRIVATE, OM_LA_GAMES, OM_LA_SETGAME, OM_LA_ASKJOIN, OM_LA_DELAY };
+       OM_LA_CANCEL, OM_LA_PRIVATE, OM_LA_GAMES, OM_LA_SETGAME, OM_LA_ASKJOIN, OM_LA_DELAY, OM_LA_PINGS };
 /* PRIVATE: a 1 by invite only, 0 open (ROOM_DO 7) */
 /* MOVE: the host seats member b (the room's m[] index) at seat a (OM_LA_SEAT_NONE: watching); KICK: removes member b */
 /* SETGAME: a 0, b Change game's row (0: the room's own); a 1 (the host's yes to "Remove NAME and play it?"), b the

@@ -480,7 +480,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         tx(K_M, l->r[i - 1].game, 36, y + 11);
         *t = 0;
         room_line(&l->r[i - 1], t);
-        k = conn_tag(l->r[i - 1].conn, 174, y + 22, c[C_DIM], bg);           /* the host's */
+        k = conn_tag(l->r[i - 1].conn, 174, y + 22, sel ? c[C_TXT] : c[C_DIM], bg);           /* the host's */
         pen(sel ? c[C_LIT] : c[C_DIM], bg);
         s_clip = (int16_t)(k ? 174 - k - 3 - 36 : 136);
         tx(K_W, t, 36, y + 22);
@@ -496,7 +496,7 @@ static void lobby(const om_onui *u, const om_odlobby *l)
         bg = ps == j ? selbar(193, y, 306, y + 15) : c[C_BOX];
         letter(p->name, 197, y + 3, 10, c[C_ACC]);
         bars(294, y + 12, p->ping);
-        k = conn_tag(p->conn, 290, y + 12, c[C_DIM], bg);
+        k = conn_tag(p->conn, 290, y + 12, ps == j ? c[C_TXT] : c[C_DIM], bg);
         pen(ps == j ? c[C_TXT] : c[C_ROW], bg);
         s_clip = (int16_t)(290 - k - 3 - 212);
         tx(K_M, p->name, 212, y + 12);
@@ -650,6 +650,7 @@ static void head(const om_onui *u, const om_odlobby *l, const char *const *ch, i
 static const char *const k_grp[3] = { "NEXT UP", "WATCHING", "INVITED" };
 static int grp_of(const om_member *p) { return p->role == OM_RM_INVITED ? 2 : p->queue ? 0 : 1; }
 static int ks(void) { return s_next[K_S] < NS ? K_S : K_M; }
+static uint16_t s_dig;                                  /* the digits' ink, 0: dim */
 static void digits(int xr, int base, uint16_t ms, uint16_t bg)
 {   /* ms right-aligned at xr, from the 0-9 and '-' glyphs (one texture each, rasterised once a screen) */
     char t[6];
@@ -660,7 +661,7 @@ static void digits(int xr, int base, uint16_t ms, uint16_t bg)
         om_ut *g = &s_dg[t[i] == '-' ? 10 : t[i] - '0'];
         char s[2] = { t[i], 0 };
         om_ut_text(g, OM_FACE_SMALL, s, 0);
-        om_ut_colors(g, c[C_DIM], bg, s_vis);
+        om_ut_colors(g, s_dig ? s_dig : c[C_DIM], bg, s_vis);
         x -= g->w;
         om_ut_draw_base(g, x, base, 0, ZZ(ZO_TXT));
     }
@@ -701,9 +702,9 @@ static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, i
     cat(cat(om_od_num(cat(p, "P"), (uint32_t)s), s < 10 ? "  " : " "), m < 0 ? "Open" : r->m[m].name);
     if (m >= 0 && two && conn_text(r->m[m].conn)) {      /* two columns: the text alone, in the way's colour, for the bars */
         tag = sw(conn_text(r->m[m].conn));
-        pen(way_ink(r->m[m].ping), bg);
+        pen(sel ? c[C_TXT] : way_ink(r->m[m].ping), bg);
         tx(ks(), conn_text(r->m[m].conn), x1 - 1 - tag, (y0 + y1) / 2 + 5);
-    } else if (m >= 0) tag = conn_tag(r->m[m].conn, x1 - PING_W - 8, (y0 + y1) / 2 + 5, c[C_DIM], bg);
+    } else if (m >= 0) tag = conn_tag(r->m[m].conn, x1 - PING_W - 8, (y0 + y1) / 2 + 5, sel ? c[C_TXT] : c[C_DIM], bg);
     right = two && tag ? x1 - 1 - tag - 2 : x1 - PING_W - 2;
     i = right - 6 - x0 - 4 - (tag && !two ? tag + 3 : 0);            /* the name stops short of the dot, or of the tag */
     pen(m < 0 ? c[C_DIM] : !strcmp(r->m[m].name, u->me) && !sel ? c[C_PALE] : c[C_TXT], bg);
@@ -713,7 +714,9 @@ static void seat_cell(const om_onui *u, int s, int x0, int y0, int x1, int y1, i
     if (m < 0) return;
     if ((dot = seat_dot(r, m)) != 0) rect(right - 3, (y0 + y1) / 2 - 2, right, (y0 + y1) / 2 + 1, dot,
                                           ZO_TXT);
+    s_dig = sel ? c[C_TXT] : 0;                         /* dim is lost on the bar */
     if (!two || !tag) ping_col(x1, y0, y1, r->m[m].ping, bg);
+    s_dig = 0;
 }
 /* a member's row: "1   MAYU" in the line (its fill in the accent, the first brighter), an eye and the name watching */
 static void member_row(const om_room *r, int m, int k, int x, int y, int w, int sel)
@@ -776,13 +779,13 @@ static void lists_mask(int top, int bottom)
 static void setting(const om_onui *u, uint8_t row, const char *k, const char *v, int y)
 {
     uint16_t f;
-    if (u->is_host && u->sel == row) f = selbar(200, y, 308, y + 14);
-    else rect(200, y, 308, y + 14, (f = mix(bgat(254, y + 7), BLACK, 120)), ZO_PANEL);
+    if (u->is_host && u->sel == row) f = selbar(200, y, 308, y + 10);
+    else rect(200, y, 308, y + 10, (f = mix(bgat(254, y + 7), BLACK, 120)), ZO_PANEL);
     pen(c[C_ACC2], f);
-    tx(K_S, k, 204, y + 11);
+    tx(K_S, k, 204, y + 8);
     pen(c[C_TXT], f);
     s_al = 1;
-    tx(K_S, v, 304, y + 11);
+    tx(K_S, v, 304, y + 8);
 }
 
 /* the waiting area's button, on top of its panel as a seat is in its own: where A takes us (onui.c om_onui_wait_label) */
@@ -820,7 +823,7 @@ static void room(const om_onui *u, const om_odlobby *l)
 {
     const om_room *r = &u->room;
     const char *ch[4] = { "IN ROOM", 0, "SAVE", "Host's" };
-    char t[32], in[8];
+    char t[32], in[8], ping[10];
     _Static_assert(sizeof t >= sizeof PICK_SEAT + OM_NAME_MAX, "the longest name does not fit its line");
     int seats = r->g.seats > OM_SEATS_MAX ? OM_SEATS_MAX : r->g.seats, n[3] = { 0, 0, 0 }, y, g, k0, i;
     int cols = seats > 5 ? 2 : 1, rows = (seats + cols - 1) / cols, pitch = 79 / (rows ? rows : 1), cw, s, wr[3];
@@ -832,7 +835,9 @@ static void room(const om_onui *u, const om_odlobby *l)
     crumb("Online " ARR " ", t);
     head(u, l, ch, om_room_in_room(r) > 1 ? 2 : 1);       /* SAVE: with others in */
     setting(u, OM_RROW_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
-    setting(u, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(r->dmode), 81);
+    setting(u, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(r->dmode), 76);
+    if (r->ping_max) cat(om_od_num(ping, r->ping_max), " ms");
+    setting(u, OM_RROW_PING, "PING LIMIT", r->ping_max ? ping : "Off", 87);
     if (u->mv) {                                            /* the host's "Move to a seat": which seat */
         pen(c[C_AMB], bgat(80, 88));
         s_clip = 146;

@@ -22,7 +22,7 @@ typedef struct { char name[OM_NAME_MAX + 1]; uint8_t role, st; uint16_t seats, q
 /* dmode: the input delay mode (OM_DM_*, the helper's DM_ADAPTIVE / DM_FIXED / DM_BREAKS / DM_EDGE) */
 enum { OM_DM_ADAPTIVE, OM_DM_FIXED, OM_DM_BREAKS, OM_DM_EDGE, OM_DM_COUNT };
 typedef struct {
-    om_member m[OM_ROOM_SLOTS]; om_game_rules g; uint8_t n, host, priv, phase, dmode; uint16_t qseq;
+    om_member m[OM_ROOM_SLOTS]; om_game_rules g; uint8_t n, host, priv, phase, dmode; uint16_t qseq, ping_max;   /* ping_max: the host's limit in ms, 0: none */
 } om_room;
 
 void om_room_init(om_room *r, const char *host, const om_game_rules *g, uint8_t priv);

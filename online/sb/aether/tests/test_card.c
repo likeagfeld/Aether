@@ -334,6 +334,29 @@ static void test_lite_room(void)
     CHECK(hint_is(r, 0, PANEL_KEY_A, "OK") && r->n_hint == 1, "the dialog's hint");
     host.only_game = 0;
 
+    for (int i = 0; i < 4; i++) {
+        start("card: the host's ping limit");
+        sbc_helper_caps |= SB_CAP_LINKS;
+        static const uint16_t now[4] = { 0, 150, 200, 300 };
+        static const uint8_t want[4] = { 15, 20, 30, 0 };
+        char t[16];
+        lite_room(1);
+        fake.room.ping_max = now[i];
+        P.room.ping_max = now[i];
+        panel_input(&P, PANEL_UP);
+        panel_draw(&P, &with_card);
+        CHECK(r->limits && r->cur == PANEL_LC_PINGS && r->ping_max == now[i] && hint_is(r, 1, PANEL_KEY_A, "Change"),
+              "up from the seats, on PING LIMIT: %d %d", r->cur, r->ping_max);
+        fake.log[0] = '\0';
+        panel_input(&P, PANEL_A);
+        snprintf(t, sizeof(t), "do 23 %d 0", want[i]);
+        CHECK(strstr(fake.log, t) != 0, "the next limit, %s: %s", t, fake.log);
+        panel_input(&P, PANEL_UP);
+        panel_draw(&P, &with_card);
+        CHECK(r->cur == PANEL_LC_DELAY, "DELAY above it: %d", r->cur);
+    }
+    sbc_helper_caps &= ~SB_CAP_LINKS;
+
     start("card: the host's Lite room: its settings, a player's popup, a seat being picked, the countdown");
     lite_room(1);
     CHECK(r->is_host && !strcmp(r->you, "P1") && r->seat[0].mine, "ours, in P1");

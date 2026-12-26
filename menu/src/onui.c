@@ -489,12 +489,19 @@ static void room_act(om_onui *u, uint8_t ra)
     }
 }
 
+uint16_t om_onui_ping_step(unsigned i) { static const uint16_t k[OM_PING_STEPS] = { 0, 150, 200, 300 }; return k[i % OM_PING_STEPS]; }
+
 /* the host's settings rows: shown at once; the helper's ROOM then carries them */
 static void room_setting(om_onui *u, uint16_t pk)
 {
     if (u->sel == OM_RROW_PRIV) {
         u->room.priv ^= 1u;
         request(u, OM_LA_PRIVATE, u->room.priv, 0);
+    } else if (u->sel == OM_RROW_PING) {
+        unsigned i = 0;
+        while (i + 1u < OM_PING_STEPS && om_onui_ping_step(i) != u->room.ping_max) i++;
+        u->room.ping_max = om_onui_ping_step((i + ((pk & OM_PK_LEFT) ? OM_PING_STEPS - 1u : 1u)) % OM_PING_STEPS);
+        request(u, OM_LA_PINGS, (uint8_t)(u->room.ping_max / 10u), 0);
     } else {
         u->room.dmode = (uint8_t)((u->room.dmode + ((pk & OM_PK_LEFT) ? OM_DM_COUNT - 1u : 1u)) % OM_DM_COUNT);
         request(u, OM_LA_DELAY, u->room.dmode, 0);
@@ -507,11 +514,12 @@ uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk)
             n = om_onui_room_rows(u), last = st ? (uint8_t)(st - 1) : 0;
     if (x >= OM_RROW_PRIV && !u->is_host) return 0;
     if (x == OM_RROW_PRIV) return (pk & OM_PK_DOWN) ? OM_RROW_DELAY : x;
-    if (x == OM_RROW_DELAY) return (pk & OM_PK_UP) ? OM_RROW_PRIV : (pk & OM_PK_DOWN) ? 0 : x;
-    if (x == OM_RROW_WAIT) return (pk & OM_PK_UP) && u->is_host ? OM_RROW_DELAY : (pk & OM_PK_DOWN) && n > st ? st :
+    if (x == OM_RROW_DELAY) return (pk & OM_PK_UP) ? OM_RROW_PRIV : (pk & OM_PK_DOWN) ? OM_RROW_PING : x;
+    if (x == OM_RROW_PING) return (pk & OM_PK_UP) ? OM_RROW_DELAY : (pk & OM_PK_DOWN) ? 0 : x;
+    if (x == OM_RROW_WAIT) return (pk & OM_PK_UP) && u->is_host ? OM_RROW_PING : (pk & OM_PK_DOWN) && n > st ? st :
                                   (pk & OM_PK_LEFT) ? last : x;
     if (x < st) {
-        if (pk & OM_PK_UP) return x >= cols ? (uint8_t)(x - cols) : u->is_host ? OM_RROW_DELAY : x;
+        if (pk & OM_PK_UP) return x >= cols ? (uint8_t)(x - cols) : u->is_host ? OM_RROW_PING : x;
         if (pk & OM_PK_DOWN) return x + cols < st ? (uint8_t)(x + cols) : OM_RROW_WAIT;
         if ((pk & OM_PK_LEFT) && cols == 2 && (x & 1u)) return (uint8_t)(x - 1);
         if ((pk & OM_PK_RIGHT) && cols == 2 && !(x & 1u) && x + 1u < st) return (uint8_t)(x + 1);

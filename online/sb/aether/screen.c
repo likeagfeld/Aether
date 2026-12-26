@@ -1232,6 +1232,7 @@ static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, i
     return 1;
 }
 
+static uint32_t s_bar_ink;                               /* the number's ink on the cursor's bar, where dim is lost */
 /* w: the column's width */
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
 {
@@ -1253,7 +1254,7 @@ static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
     }
     t[len] = '\0';
     s_al = 1;
-    tx(F_SMALL, t, x1 - 2, (y0 + y1) / 2 + 5, C_DIM, bg);
+    tx(F_SMALL, t, x1 - 2, (y0 + y1) / 2 + 5, s_bar_ink ? s_bar_ink : C_DIM, bg);
 }
 
 static void chiplet(const char* k, const char* v, int* x, int y)
@@ -1270,11 +1271,11 @@ static void chiplet(const char* k, const char* v, int* x, int y)
 static void setting(const panel_lroom_t* r, int cur, const char* k, const char* v, int y)
 {
     uint32_t f;
-    if (r->is_host && r->cur == cur) f = selbar(200, y, 308, y + 14);
-    else rect(200, y, 308, y + 14, f = mixc(bgat(y + 7), BLACK, 120));
-    tx(F_SMALL, k, 204, y + 11, C_HI, f);
+    if (r->is_host && r->cur == cur) f = selbar(200, y, 308, y + 10);
+    else rect(200, y, 308, y + 10, f = mixc(bgat(y + 7), BLACK, 120));
+    tx(F_SMALL, k, 204, y + 8, C_HI, f);
     s_al = 1;
-    tx(F_SMALL, v, 304, y + 11, C_TXT, f);
+    tx(F_SMALL, v, 304, y + 8, C_TXT, f);
 }
 
 static const uint32_t k_dot[] = { 0, 0, C_GOLD, C_GRN, C_AMB, C_DIM };
@@ -1301,12 +1302,14 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1, k_dot[c->dot]);
     if (two && conn_text(c->conn)) {                     /* no room for a frame beside six letters */
         s_al = 1;
-        tx(F_SMALL, conn_text(c->conn), x1, mid + 5, way_ink(c->ping), bg);
+        tx(F_SMALL, conn_text(c->conn), x1, mid + 5, sel ? C_TXT : way_ink(c->ping), bg);
         return;
     }
-    if (!two) (void)conn_tag(c->conn, x1 - w - 8, mid + 5, C_DIM, bg);
+    if (!two) (void)conn_tag(c->conn, x1 - w - 8, mid + 5, sel ? C_TXT : C_DIM, bg);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
+    s_bar_ink = sel ? C_TXT : 0;
     ping_col2(x1, y0, y1, c->ping, bg, w);
+    s_bar_ink = 0;
 }
 
 static void eye(int x, int y, uint32_t f)
@@ -1496,7 +1499,12 @@ static void end_lroom(void)
     chiplet("IN ROOM", in, &cx, 65);
     if (r->in_room > 1) chiplet("SAVE", "Host's", &cx, 65);
     setting(r, PANEL_LC_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
-    if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
+    if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 76);
+    if (r->limits) {
+        char ms[12] = "Off";
+        if (r->ping_max) { number(ms, r->ping_max); strcat(ms, " ms"); }
+        setting(r, PANEL_LC_PINGS, "PING LIMIT", ms, 87);
+    }
     if (r->news[0]) {
         room_news(r->news);
     } else if (r->you[0]) {
@@ -1676,7 +1684,7 @@ static void end_llobby(void)
         game_mark(l->disc.game[i - 1], 18, y + 6, 13);
 #endif
         bars(164, y + 11, r->ping, bg);
-        int tag = conn_tag(r->conn, 174, y + 22, C_DIM, bg);                        /* the host's */
+        int tag = conn_tag(r->conn, 174, y + 22, on ? C_TXT : C_DIM, bg);                        /* the host's */
         s_clip = 120;
 #ifndef SB_LOBBY_DISC
         tx(F_BODY, l->game, 36, y + 11, on ? C_TXT : C_LIT, bg);

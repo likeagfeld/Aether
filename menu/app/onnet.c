@@ -1298,11 +1298,11 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
     {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
-        uint8_t at = s_u.at_start, pop = s_u.pop_all, md = s_u.modem, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1);
+        uint8_t at = s_u.at_start, pop = s_u.pop_all, md = s_u.modem, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1 | (s_u.room.ping_max / 50u) << 4);
         om_onui_press(&s_u, pk);
         if (md != s_u.modem) s_slow = 0;                   /* the player's new choice is tried */
         if (at != s_u.at_start || pop != s_u.pop_all || md != s_u.modem) s_prefs = 2;   /* (prefs_due: two tries) */
-        if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
+        if (rs != (uint8_t)(s_u.room.priv | s_u.room.dmode << 1 | (s_u.room.ping_max / 50u) << 4)) sfx = OM_ON_F_MOVE;   /* a room setting's Left / Right */
     }
     game_list();
     link_pressed(st0);

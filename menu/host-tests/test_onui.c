@@ -712,13 +712,18 @@ static void room_settings(void)
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM; u.is_host = 1;
     om_room_init(&u.room, "WARY", &g4, 0);
     u.sel = 0;
-    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);   /* up from the seats */
+    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_PING);    /* up from the seats */
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.ping_max, 150); CHECK_INT(u.act.kind, OM_LA_PINGS); CHECK_INT(u.act.a, 15);
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.ping_max, 300);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.ping_max, 0); CHECK_INT(u.act.a, 0); u.act.kind = OM_LA_NONE;
+    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);
     u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_PRIV);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_PRIV);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), OM_RROW_PRIV);    /* Left / Right change it, never move */
     u.sel = om_onui_room_nav(&u, OM_PK_DOWN); CHECK_INT(u.sel, OM_RROW_DELAY);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_DELAY);
-    CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 0);               /* down: P1 */
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), OM_RROW_PING);
+    u.sel = OM_RROW_PING; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 0);   /* down: P1 */
     u.sel = OM_RROW_PRIV;
     om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 1); CHECK_INT(u.dl, OM_DL_NONE);
     act_is(&u, OM_LA_PRIVATE, 1, 0);
@@ -738,7 +743,8 @@ static void room_settings(void)
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.n_acts, 1); act_is(&u, OM_LA_SEAT, OM_LA_SEAT_NONE, 0);
     CHECK_INT(u.room.m[om_room_find(&u.room, "WARY")].role, OM_RM_WATCHER);
     u.sel = 0; u.sel = om_onui_room_nav(&u, OM_PK_UP);            /* watching: the rows are still there */
-    CHECK_INT(u.sel, OM_RROW_DELAY);
+    CHECK_INT(u.sel, OM_RROW_PING);
+    u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);
     om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.dmode, OM_DM_FIXED); act_is(&u, OM_LA_DELAY, OM_DM_FIXED, 0);
     u.is_host = 0;                                                 /* a guest: read only, never reached */
     u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), 0);
@@ -753,13 +759,13 @@ static void room_settings(void)
     u.room.g = g10;
     u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 2);    /* 10 seats, two columns */
     u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), 1);
-    u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_DELAY);
+    u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_PING);
     u.sel = 10; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_WAIT);   /* the first after the seats: its button */
     u.sel = 10; CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), 9);
     u.sel = 1; CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_WAIT);
     u.sel = OM_RROW_WAIT;
     CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 10); CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), 9);
-    CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_DELAY);
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_PING);
     u.is_host = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_WAIT);
 }
 
