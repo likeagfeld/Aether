@@ -295,19 +295,36 @@ T2 long hook_text(long queue, long what, long value, long who, long how, long wh
     return FN(0x06014C30)(queue, what, value, who, how, whose);
 }
 
-/* A movie plays at its own drive's speed. The message to its task that it is over (0x0603EBA8, sent at every step from then on)
-   waits until all players' movies are. */
+/* A movie plays at its own drive's speed. It ends 20 pictures before its last (0x0603DFD6), or by a message to its task that no
+   more come (0x0603EBA8, sent at every step from then on): both wait until all players' movies are that far. */
 #define OVER 0x00040000                 /* of a pad on the line */
+T2 static int over(void)
+{
+    if (!S.seats)
+        return 1;
+    G.over = 2;
+    if (!G.all)
+        return 0;
+    G.over = G.all = 0;
+    G.still = S.run + 120;
+    return 1;
+}
+
 T2 long hook_over(long task, long what, long a, long b)
 {
-    if (S.seats && what == 9) {
-        G.over = 2;
-        if (!G.all)
-            return 0;
-        G.over = G.all = 0;
-        G.still = S.run + 120;
-    }
-    return FN(0x0603FA90)(task, what, a, b);
+    return what != 9 || over() ? FN(0x0603FA90)(task, what, a, b) : 0;
+}
+
+T2 long hook_shown(long task, long what, long a, long b)
+{
+    long r = FN(0x0603FA90)(task, what, a, b), last;
+
+    if (!S.seats || what != 0x40A)
+        return r;
+    last = FN(0x0603FA90)(task, 0x40B, 0, 0);
+    if (r <= last - 20 && !G.all)
+        return 0;
+    return over() ? last : 0;
 }
 
 /* New options and records (0x060153F8): the Super Bikes are open. */
@@ -376,8 +393,6 @@ void hook_step(void)
     }
     L(PAD_COUNT) = L(PAD_THERE) = PLAYERS;
     G.all = all && S.run >= G.still;
-    if (G.all)
-        B(0x0608956C) = 0;              /* a watcher's movie, still running */
     hook_fields += W(PACE);
     LS_SNAP();
     S.run++;

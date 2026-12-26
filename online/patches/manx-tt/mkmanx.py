@@ -37,7 +37,8 @@ TEXTS = (0x060395EC, 0x06039A98, 0x06039C80, 0x06039F30, 0x0603A084, 0x0603A20C,
          0x0603AD14, 0x0603AEA8, 0x0603B02C)
 LITS = tuple((a, 0x0606FFD8, "_hook_fields") for a in FIELDS) + tuple((a, 0x06000354, "_hook_bup_tbl") for a in BUP_TBL) + (
     (0x0604D05C, 0x06000358, "_hook_bup_init_ptr"), (0x06041520, 0x060472BC, "_hook_step"),
-    (0x0603EBC8, 0x0603FA90, "_hook_over"), (0x060148E8, 0x060153F8, "_hook_fresh"),
+    (0x0603EBC8, 0x0603FA90, "_hook_over"), (0x0603E0B4, 0x0603FA90, "_hook_shown"),
+    (0x060148E8, 0x060153F8, "_hook_fresh"),
     (0x06046A80, 0x06046D70, "_hook_vblank"), (0x060256C4, 0x060195A0, "_hook_setup"),
     (0x060259C8, 0x060274C4, "_hook_art"), (0x06027A0C, 0x06027474, "_hook_vri"), (0x06027A10, 0x0602749C, "_hook_rbh"),
     (0x06025BA8, 0x060412E8, "_hook_rect"), (0x06025ED0, 0x060412E8, "_hook_half"), (0x06025ED4, 0x06040C28, "_hook_port"),
