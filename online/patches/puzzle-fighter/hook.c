@@ -1,0 +1,119 @@
+/* Super Puzzle Fighter II Turbo (USA) V1.001: 2 players online (NOTES.md). The lockstep transport is
+ * patches/common/lsnet.h. */
+
+#define GAME_ENTRY ((void (*)(void))0x06010000)
+#define PADS       ((long (*)(unsigned long *, unsigned long *))0x060431C4)     /* SBL: the pads' data and the ports, 0 done */
+
+#define B(a) (*(volatile unsigned char *)(a))
+#define W(a) (*(volatile unsigned short *)(a))
+#define L(a) (*(volatile unsigned long *)(a))
+#define BLOCKS     0x06060DA4           /* a player's pad, 12 bytes: kind, size, port, -, held, before, pressed, released */
+#define DRAWING    0x06060AF8           /* .w: the last picture is still being drawn: this pass does nothing else */
+#define FIELDS     0x06060AE8           /* .w: vblanks */
+#define TVMD       0x25F80000           /* bit 15: the display is on; off, TVSTAT always says vblank */
+#define TVSTAT     0x25F80004           /* bit 3: in the vblank */
+#define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
+
+#define PLAYERS 2
+#define LS_SEATS   PLAYERS
+#define LS_PADW    2
+#ifdef HARNESS
+#define LS_MB      0x26087800
+#define LS_PADLOG
+const unsigned long MB_HARNESS = 0x06087800;
+#endif
+#define LS_NO_STUCK
+#ifndef HARNESS
+#define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
+#endif
+#include "lsnet.h"
+
+static struct {
+    unsigned long seed;
+    unsigned char ports[4], pads[PLAYERS][4];   /* what the game's own pad code reads: two plain pads, one a port */
+} G;
+
+static unsigned long ls_hash(void)
+{
+    return ls_fold(S.run ^ L(BLOCKS + 4) << 1 ^ L(BLOCKS + 16) << 2);
+}
+
+/* This console's first pad -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
+static unsigned short own(const unsigned char *p, const unsigned char *ports)
+{
+    unsigned short v;
+    int n = (ports[0] == 0xF0 ? 0 : ports[1]) + (ports[2] == 0xF0 ? 0 : ports[3]);
+
+    for (; n > 0; n--, p += 4)
+        if (p[0] == 0 || (p[0] & 0xF0) == 0x10) {
+            v = (unsigned short)~(p[2] << 8 | p[3]) & 0xFFF8;
+            if ((v & 0x3000) == 0x3000) /* U and D together: never a pad the helper reserves */
+                v &= ~0x2000;
+            return v;
+        }
+    return 0;
+}
+
+/* In place of the main loop's PER_GetPer, once a pass: a session's step. */
+long hook_pads(unsigned long *data, unsigned long *ports)
+{
+    unsigned short b, now;
+    long r = PADS(data, ports);
+    int i;
+
+    if (!S.seats)
+        return r;
+    if (S.armed && W(DRAWING))          /* that depends on this console: no step, and the pads stay */
+        goto pads;
+    if (!S.armed)
+        ls_arm();
+    if (!r)
+        S.local = own((const unsigned char *)*data, (const unsigned char *)*ports);
+    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    now = W(FIELDS);
+    ls_next();
+    for (i = 0; i < PLAYERS; i++) {
+        b = ls_pad_of(i);
+        if (b == LS_PAD_ABSENT || b == LS_PAD_SYNC || (b & LS_LEAVE) == LS_LEAVE)      /* the game's own reset */
+            b = 0;
+        G.pads[i][0] = 0;
+        G.pads[i][1] = 2;
+        G.pads[i][2] = (unsigned char)(~b >> 8);
+        G.pads[i][3] = (unsigned char)(~b | 7);
+    }
+    G.ports[1] = G.ports[3] = 1;
+    LS_SNAP();
+    S.run++;
+    if (W(FIELDS) != now) {             /* a late step: a pass that a vblank cuts in two never shows its picture */
+        for (now = W(FIELDS); W(FIELDS) == now; )
+            ;
+        while (W(TVMD) & 0x8000 && W(TVSTAT) & 8)
+            ;
+    }
+pads:
+    *data = (unsigned long)G.pads;
+    *ports = (unsigned long)G.ports;
+    return 0;
+}
+
+extern unsigned long bss_start[], bss_end[];
+
+/* In place of the IP's jump to the program. */
+void hook_boot(void)
+{
+    unsigned long *p;
+
+    for (p = bss_start; p < bss_end; p++)
+        *p = 0;
+    if (ls_take_seed(MAILBOX[1])) {
+        G.seed = MAILBOX[0];
+        for (p = (unsigned long *)0x06080000; p < (unsigned long *)0x06087800; p++)
+            *p = 0;
+        for (p = (unsigned long *)0x06088000; p < (unsigned long *)0x060FF000; p++)
+            *p = 0;
+        for (p = (unsigned long *)0x00200000; p < (unsigned long *)0x00300000; p++)
+            *p = 0;
+    }
+    MAILBOX[0] = MAILBOX[1] = 0;
+    GAME_ENTRY();
+}
