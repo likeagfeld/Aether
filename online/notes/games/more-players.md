@@ -1,5 +1,7 @@
 # More than two players in the racing games
 
+**Street Racer Extra has eight** (`claude/street-racer`): the retail game has them already, on a split screen. See [its page](../experiments/game-street-racer.md).
+
 **Question (the user, 2026-12-26):** can real people take the runners and cars the computer drives now? Read from the three programs, with two short tries of Sonic R and one arcade race of Sega Rally on the emulator. **Sonic R is built since: up to five people, `claude/sonic-r-five`; see its section.** The other two are not.
 
 | Game | Realistic | Hardest part | Next to its two-player version |
