@@ -1,7 +1,7 @@
 # Sexy Parodius: two players online
 
 Disc: Sexy Parodius (Japan) T-9514G V1.040, Redump, Track 01 md5 84dca55d9d6d3ce5a0e9855aa2d4fc96, one audio track (the warning).
-The online disc is SBPARO, match id 00000006.
+The online disc is SBPARO, match id C75951A2.
 
 ## What a session plays
 
