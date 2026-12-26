@@ -138,7 +138,8 @@ enum { SB_PH_IDLE = 0, SB_PH_LOADING = 1, SB_PH_WAITING = 2, SB_PH_PLAYING = 3 }
 enum { SB_RO_CREATE = 1, SB_RO_JOIN = 2, SB_RO_LEAVE = 3, SB_RO_INVITE = 4, SB_RO_ANSWER = 5, SB_RO_GAME = 6,
        SB_RO_PRIVATE = 7, SB_RO_SEAT = 8, SB_RO_REQUEST = 9, SB_RO_GRANT = 10, SB_RO_START = 11, SB_RO_DECIDE = 12,
        SB_RO_END = 13, SB_RO_KICK = 14, SB_RO_DELAY = 16, SB_RO_WAIT = 17, SB_RO_UNWAIT = 18,
-       SB_RO_READY = 19, SB_RO_UNREADY = 20 };   /* Ready only shows: Start does not wait for it */
+       SB_RO_READY = 19, SB_RO_UNREADY = 20,
+       SB_RO_PINGS = 23 };                       /* host: a: the ping limit in 10 ms: 0, 15, 20, 30. Ready only shows: Start does not wait for it */
 /* The room's input delay mode (ROOM's tail; SB_RO_DELAY's a). */
 enum { SB_DM_ADAPTIVE = 0, SB_DM_FIXED = 1, SB_DM_BREAKS = 2, SB_DM_EDGE = 3, SB_DM_COUNT = 4, SB_DM_NONE = 0xFF };
 /* SB_RO_DECIDE's a, while the start waits for consoles that did not load. */
@@ -180,6 +181,7 @@ typedef struct {
     uint8_t     news_seq;             /* what just happened in the room ("R11 left - BOT6 is host now"); 0: none */
     char        news[SB_NEWS_MAX + 1];
     uint8_t     next;                 /* the member who becomes host if the host leaves (peer idx; FF none) */
+    uint16_t    ping_max;             /* the host's ping limit in ms, 0: none */
     uint8_t     dmode;                /* the input delay mode (SB_DM_*; SB_DM_NONE: a helper without the setting) */
     uint8_t     n_ready;              /* the rows the ROOM tail gave a Ready bit (0: an older helper, or no CAP_PINGS) */
     uint32_t    game;

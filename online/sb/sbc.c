@@ -667,6 +667,7 @@ bool sbc_room(sb_room_t* out)
             out->news[0] = '\0';
             out->next = 0xFF;
             out->dmode = SB_DM_NONE;
+            out->ping_max = 0;
         }
         int off = 14, st = s_room_status ? 1 : 0;      /* a helper without it: no status byte */
         for (int i = 0; i < r[13]; i++) {
@@ -703,6 +704,7 @@ bool sbc_room(sb_room_t* out)
                     uint16_t mask = (uint16_t)(r[at + 1] << 8 | r[at + 2]);
                     n_ready = r[at] < 16 ? r[at] : 16;
                     for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);
+                    if (s_links && at + 6 <= got) out->ping_max = (uint16_t)(r[at + 5] * 10u);
                 }
             }
         }

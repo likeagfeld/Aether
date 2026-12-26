@@ -1993,6 +1993,43 @@ class RoomsC(Rooms):
         self.assertNotEqual(b.rooms.gens()[1], gen)                     # the Saturn reads the room again
         self.assertEqual(c("conns").split()[0], "A=%d" % sb.CONN_MODEM)
 
+    def test_the_hosts_ping_limit_keeps_a_far_player_out_of_the_seats_and_says_why(self):
+        a, b, d = self.group("A", "TWELVELETTER", "D")
+        ha, c = self.client(a)
+        self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_PINGS | sb.CAP_LINKS))[:4], "ok A")
+        a.line_ms, b.line_ms, d.line_ms = 4, 100, 4          # this net's own way: 250 ms
+        a.rooms.create()
+        a.rooms.set_game(DH)
+        self.advance(4.0)
+        self.assertEqual(c("limit"), "0")
+        self.assertEqual(c("do %d 25 0" % sb.RO_PINGS), "-1")           # not one of the steps
+        self.assertEqual(c("do %d 30 0" % sb.RO_PINGS), "30")
+        self.assertEqual(c("limit"), "300")
+        for l in (b, d):
+            l.rooms.join(a.rooms.room().rid)
+        self.until(lambda: len(a.rooms.room().members) == 3, 5, "both in the room")
+        self.advance(2.0)
+        r = a.rooms.room()
+        self.assertEqual(b.rooms.room().ping_max, 300)
+        self.assertGreater(b.ping_ms(b.peers[a.hid]), 300)
+        self.assertIn(r.seat_of(d.hid), range(a.rooms.used(r)))
+        self.assertNotIn(r.seat_of(b.hid), range(a.rooms.used(r)))      # it watches
+        self.assertEqual(d.rooms.leave()[0], 0)
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "a seat is open")
+        self.assertEqual(b.rooms.seat(b.hid, 1), (sb.E_DISC, 0))
+        self.assertRegex(b.rooms.news_now()[1], r"^Your ping is 3\d\d ms, the limit is 300$")
+        self.assertNotEqual(a.rooms.seat(b.hid, 1)[0], 0)
+        self.assertRegex(a.rooms.news_now(short=True)[1], r"^TWELVELETTER: 3\d\d ms, the limit is 300$")
+        self.assertEqual(b.rooms.set_ping_limit(0)[0], sb.E_NOT_HOST)
+        self.assertEqual(c("do %d 0 0" % sb.RO_PINGS), "0")
+        self.advance(3.0)
+        self.assertEqual(b.rooms.seat(b.hid, 1)[0], 0)
+        self.advance(3.0)
+        self.assertIn(a.rooms.room().seat_of(b.hid), range(a.rooms.used(r)))
+        self.assertEqual(c("do %d 15 0" % sb.RO_PINGS), "15")
+        self.advance(3.0)
+        self.assertIn(a.rooms.room().seat_of(b.hid), range(a.rooms.used(r)))    # the seated stay
+
     def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
         a, b = self.group("A", "B")
         ha, c = self.client(a)

@@ -180,6 +180,10 @@ int main(int argc, char** argv)
             static sb_room_t r;
             if (!sbc_room(&r)) { printf("fail %d\n", sbc_error); continue; }
             printf("%d\n", r.next);
+        } else if (strcmp(cmd, "limit") == 0) {
+            static sb_room_t r;
+            if (!sbc_room(&r)) { printf("fail %d\n", sbc_error); continue; }
+            printf("%d\n", r.ping_max);
         } else if (strcmp(cmd, "conns") == 0) {
             static sb_room_t r;
             if (!sbc_room(&r)) { printf("fail %d\n", sbc_error); continue; }

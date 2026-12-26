@@ -771,6 +771,8 @@ RO_SWITCH = 15              # b: the game everyone switches to (0: restart the r
 RO_DELAY = 16               # a: the input delay mode (DM_*)
 RO_WAIT, RO_UNWAIT = 17, 18  # a member not in a game seat joins / leaves the wait line
 RO_READY, RO_UNREADY = 19, 20   # a member says it is ready (or not) for the next game; it only shows
+RO_PINGS = 23               # a: the room's ping limit in 10 ms (PING_LIMITS), 0: none
+PING_LIMITS = (0, 150, 200, 300)   # ms, the whole way between a player's Saturn and the host's
 RO_DISC = 22                # a member's menu by itself, the room's game changed: its disc report (21: RO_DIAG elsewhere)
 # after ROOM_DO's first 6 bytes on RO_DISC and these: status u8, match id u32, the disc's 64-byte stamp (0s: not read)
 DISC_REPORT = 1 + 4 + 64
@@ -783,9 +785,10 @@ OLD_HOST_ROOMS, OLD_HOST_S = 3, 2 * ROOM_S     # a host whose D_ROOMs come this 
 PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
-# no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check
+# no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check;
+# over the room's ping limit
 (G_BEHIND, G_HOST_BEHIND, G_OTHER, G_BAD, G_NO_STAMP, G_NO_CARD, G_NO_GAME, G_CANT, G_SILENT, G_OLD, G_NO_HOST,
- G_OLD_HOST), G_WAIT = range(1, 13), -1
+ G_OLD_HOST, G_PING), G_WAIT = range(1, 14), -1
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
@@ -9425,6 +9428,8 @@ class RoomVersions:
 
     def gate(self, r, hid):
         """Why hid may not take a seat of the room's game (G_*): 0 when it may; G_WAIT: not known yet."""
+        if self.too_far(r, hid):
+            return G_PING
         if not self.rows(r.game):
             return 0
         why = self._own_fault(r, hid)
@@ -9440,6 +9445,16 @@ class RoomVersions:
         if a not in order or b not in order:
             return G_OTHER
         return G_BEHIND if order.index(a) < order.index(b) else G_HOST_BEHIND
+
+    def too_far(self, r, hid):
+        """The way between that player and the host in ms, when it is over the room's limit and the player has no seat in the game yet;
+        else 0. Only those two know it: for anyone else, and before it is measured, nobody is too far."""
+        seat = r.seat_of(hid)
+        if not r.ping_max or hid == r.host or self.L.hid not in (hid, r.host) or \
+                (seat is not None and seat < self.L.rooms.used(r)):
+            return 0
+        ms = self.L.ping_ms(self.L.peers.get(r.host if hid == self.L.hid else hid))
+        return ms if r.ping_max < ms < 0xFFFF else 0
 
     def host_too_old(self, r):
         """The room's host has a helper that checks nobody, and there is something to check. None: not known yet (one that
@@ -9522,6 +9537,7 @@ class RoomVersions:
             G_NO_GAME: ("You don't have " + t, "You don't have this game"),
             G_CANT: ("Update your card in the Card Manager",),
             G_NO_HOST: ("No answer from " + host,),
+            G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
@@ -9540,6 +9556,7 @@ class RoomVersions:
                 G_NO_GAME: ("%s doesn't have %s" % (n, t), "%s doesn't have it" % n),
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
+                G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
         return self._fit("; ".join(x for x, _ in said), "; ".join(x for _, x in said), "%d players can't play" % len(said))
 
@@ -9572,6 +9589,7 @@ class Room:
         self.private = self.playing = self.closed = False
         self.game, self.title = 0, ""
         self.dmode = DM_ADAPTIVE
+        self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
         self.names, self.mflags, self.pads = {}, {}, {}
@@ -9643,9 +9661,9 @@ def room_pack(r, now):
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
         _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
-        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt else b"") + \
-        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt else b"") + \
-        (struct.pack(">H", cnt) if cnt else b"")
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or r.ping_max else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or r.ping_max else b"") + \
+        (struct.pack(">H", cnt) if cnt or r.ping_max else b"") + (bytes([r.ping_max // 10]) if r.ping_max else b"")
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -9731,6 +9749,7 @@ def room_unpack(body, now):
                         if off + 2 <= len(body):    # then the Start countdown's ms
                             ms = struct.unpack(">H", body[off:off + 2])[0]
                             r.count_end = now + ms / 1000.0 if ms else None
+                            r.ping_max = body[off + 2] * 10 if off + 3 <= len(body) else 0
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r
@@ -11144,6 +11163,18 @@ class Rooms:
         self._changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
 
+    def set_ping_limit(self, tens):
+        """Host: who is further than that (10 ms) from the host's Saturn takes no seat from now on. The seated stay."""
+        r, err = self._host_room()
+        if err:
+            return err, 0
+        if tens * 10 not in PING_LIMITS:
+            return E_BAD_BODY, 0
+        if r.ping_max != tens * 10:
+            r.ping_max = tens * 10
+            self._changed(r, "ping limit %s" % (r.ping_max or "off"))
+        return 0, tens
+
     def set_delay_mode(self, mode):
         """Host: how the lockstep input delay moves (DM_*); the game's lockstep host acts on it, from now on."""
         r, err = self._host_room()
@@ -11712,7 +11743,8 @@ class Rooms:
         # then who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
-        return tail + bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
+        tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
+        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -14257,6 +14289,8 @@ class Helper:
             err, arg = R.switch(b)
         elif op == RO_DELAY:
             err, arg = R.set_delay_mode(a)
+        elif op == RO_PINGS:
+            err, arg = R.set_ping_limit(a)
         elif op in (RO_WAIT, RO_UNWAIT):
             err, arg = R.wait(op == RO_WAIT)
         elif op in (RO_READY, RO_UNREADY):
