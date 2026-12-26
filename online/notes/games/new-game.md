@@ -43,6 +43,7 @@ In this order. The first five are reading only, and any of them can end the idea
 23. **One play-through in step** on two emulated consoles: title, menus, a match, the result, a second match. [finding-a-split](finding-a-split.md)
 24. **A room of three** (`rig/swaproom.py`): two play, the third watches; swap the watcher in for each player during the match and back. All three stay in step. What a console draws as its own (its car, its side, its camera) follows the seat, not the console: `LS_PLACE` in `lsnet.h` tells the hook its seat, also after a swap. So does an analog pad, and a turn played without added delay.
 25. **Back in the room** with A+B+C+Start, each console.
+25b. **Line cut in play: back in the room.** `rig/swaproom.py ... --cut 2:RUN` takes console 2's call away in play. It must be back on its room screens by itself (`LS_DROP_RESETS` in the hook), and the others play on. Without it the game "plays on as the stock disc", and a game that needs a partner's pad stands still with the leave buttons dead (Virtual-On, Sega Rally, Puzzle Bobble 3, 2026-12-26).
 26. **None of the old network code**: `tools/rebuild.py` once (gates 1 and 3).
 27. `test_igr_ranges`, `test_leave_buttons` and the rest of `patches/common/tests`; the tests in `tools`; in `helper/tests` at least `test_games`, `test_lockstep`, `test_mkonline`, `test_manifest`, `test_aether_feed` (the whole folder takes over half an hour). Three tests of `test_aether_feed.Committed` fail for a game that is not in the feed yet; no others may.
 28. The other games' hooks are byte for byte the same as on the branch you started from.
@@ -60,6 +61,7 @@ Only when real Saturns show a fault: slower drives, poor lines, one late console
 - A disc remade after others have it: the old id goes to `RETIRED_IDS`.
 
 **Handing over**
+- In `NOTES.md` too: what of the disc's own network mode still runs (if it has one), and why the freeze reporter, a first-split recorder or a check of failed allocations is off.
 - `NOTES.md` of the game, its row in [the table](README.md), a page in the [experiment log](../experiments/README.md) with its row, the same day.
 - The last commit of a push to a new-game branch or to this log says `[skip ci]`.
 - One text for #15, posted by the coordinating session: branch, id, what a session plays, what was run, what was not tried.
