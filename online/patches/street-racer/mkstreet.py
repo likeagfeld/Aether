@@ -26,6 +26,11 @@ IP_SIZE, IP_JUMP_LIT = 0x2000, 0xEA8
 LITS = ((0x0600804C, 0x06010464, "_hook_boot"), (0x06026408, 0x06025724, "_hook_in"), (0x0602640C, 0x06025F90, "_hook_out"),
         (0x06021398, 0x060D64C4, "_hook_count"), (0x06021448, 0x060D64C4, "_hook_count"),
         (0x060107DC, 0x06020F94, "_hook_race"), (0x060107D8, 0x06022598, "_hook_draw"),
+        (0x060163B0, 0x06022598, "_hook_draw"), (0x060165D4, 0x06022598, "_hook_draw"),
+        (0x0601522C, 0x06018A88, "_hook_near"), (0x06018628, 0x06018A88, "_hook_near"),
+        (0x06011118, 0x002031F8, "_hook_speeds"), (0x06011504, 0x00200000, "_hook_course"), (0x060115B4, 0x00202E34, "_hook_screen"),
+        (0x060258EC, 0x060C7788, "_hook_views"), (0x06025B0C, 0x060C7788, "_hook_views"),
+        (0x06025F2C, 0x060C7788, "_hook_views"), (0x06026540, 0x060C7788, "_hook_views"),
         (0x060213B4, 0x00215074, "_hook_movie"), (0x06021464, 0x00215074, "_hook_movie"))
 MAPS_LITS = ((0x00214408, 0x060C7A08, "_hook_button"),)
 JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long

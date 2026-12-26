@@ -30,6 +30,14 @@
 #define LEVEL_B    0x060C8DA0
 #define STEP_A     0x060F195C
 #define STEP_B     0x060F1984
+#define LAST       0x060DFCC4           /* .w: players - 1 */
+#define VIEWS      0x060C7788           /* .w: views - 1: 0, 1, 2, 3, 5, 7 */
+#define ANGLES     0x060C76DC           /* .w: the row of camera settings, by the number of players */
+#define CAMERAS    0x060D49D0           /* .w: how many of that row's four are used, by 0x0021F520 */
+#define RUMBLE     0x060D4EEC           /* .w: the arena, one view for all */
+#define DEMO       0x060C7A04           /* .w */
+#define CAMERA(v)  (0x060F52F0 + 40 * (v))
+#define FOLLOWS    0x060C5744           /* .w a view: its car */
 #define CAR(i)     (0x060D5800 + 0x18C * (i))
 #define MOVIE      0x00215074
 #define CLOCK      0x060D4ADC           /* .l: a race's time */
@@ -57,11 +65,14 @@ const unsigned long MB_HARNESS = 0x06002800;
 static struct {
     unsigned short own, pad[PLAYERS];   /* own: wire form; pad: the game's */
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself */
+    unsigned char view;                 /* a race whose views each console shows one of: its own */
+    unsigned short views;               /* VIEWS in it */
     unsigned char movie, skip;          /* one plays; somebody pressed START in it */
     unsigned long stepped;              /* hook_count at the last step */
     unsigned long fields, offered;      /* a movie's: its vblanks; the run whose pad went up, +1 */
 } G;
 volatile unsigned short hook_button;     /* player 1's buttons as a movie reads them */
+volatile unsigned short hook_views;     /* VIEWS as the vblank-in and the line interrupt see it: how the screen is laid out */
 volatile unsigned long hook_count;      /* fields as COUNT has them on the retail disc */
 
 static unsigned long ls_hash(void)
@@ -96,6 +107,7 @@ void vblank_in(void)
 {
     unsigned long a, b, n;
 
+    hook_views = G.view && !W(IN_MENU) ? 0 : W(VIEWS);
     if (!W(IN_MENU))
         hook_count++;
     if (!S.seats || G.movie) {
@@ -248,17 +260,98 @@ void hook_race(void)
     picture(2);
 }
 
+static void swap(unsigned long a, unsigned long b, int words)
+{
+    unsigned short v;
+
+    for (; words--; a += 2, b += 2) {
+        v = W(a);
+        W(a) = W(b);
+        W(b) = v;
+    }
+}
+
+/* What each view has of its own, .w a view: its car, its camera's choice, how high that moves, whether it is free and where
+   it looks. */
+static const unsigned long of_view[] = {FOLLOWS, 0x060D441C, 0x060EBFE0, 0x060C781C, 0x060D47DC};
+
+/* Our own view in the place of the first and only one, then back. */
+static void own_view(int on)
+{
+    int i, j, v = G.seat <= G.views ? G.seat : 0;
+    unsigned long c;
+    unsigned char b;
+
+    if (!G.view)
+        return;
+    W(VIEWS) = on ? 0 : G.views;
+    if (!v)
+        return;
+    swap(CAMERA(0), CAMERA(v), 20);
+    for (i = 0; i < 5; i++)
+        swap(of_view[i], of_view[i] + 2 * v, 1);
+    for (i = 0; i < 8; i++) {
+        c = CAR(i);                     /* the car's picture as each view sees it */
+        swap(c + 0x7E, c + 0x7E + 2 * v, 1);
+        for (j = 0x124; j <= 0x164; j += 8) {
+            b = B(c + j);
+            B(c + j) = B(c + j + v);
+            B(c + j + v) = b;
+        }
+    }
+}
+
 /* A race's drawing (0x06022598): a session always takes the second pass after it, in which no button is new. */
 void hook_draw(void)
 {
     int i;
 
+    own_view(1);
     FN(0x06022598)();
+    own_view(0);
     if (!S.seats)
         return;
     W(LATE) = 1;
     for (i = 0; i < PLAYERS; i++)
         W(NOT_BEFORE + 2 * i) = ~G.pad[i];
+}
+
+/* The cars that are heard (0x06018A88): those near our own view. */
+void hook_near(void)
+{
+    own_view(1);
+    FN(0x06018A88)();
+    own_view(0);
+}
+
+/* A race's set-up: the cars' speeds (0x002031F8) as many players have them, the course (0x00200000) and the screen
+   (0x00202E34) as for one. */
+void hook_speeds(long how)
+{
+    G.views = W(VIEWS);
+    G.view = S.seats && G.views && !W(RUMBLE) && !W(DEMO);
+    if (G.view) {
+        W(ANGLES) = 0;
+        W(CAMERAS) = B(0x0021F520);
+    }
+    FN(0x002031F8)(how);
+}
+
+void hook_course(long which)
+{
+    unsigned short last = W(LAST);
+
+    if (G.view)
+        W(VIEWS) = W(LAST) = 0;
+    FN(0x00200000)(which);
+    W(LAST) = last;
+}
+
+void hook_screen(void)
+{
+    FN(0x00202E34)();
+    if (G.view)
+        W(VIEWS) = G.views;
 }
 
 /* Fades out and waits for the end (0x06020FDC), without a step. */
