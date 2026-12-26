@@ -39,7 +39,15 @@ LITS = tuple((a, 0x0601E728, "_hook_pads") for a in (0x0601ED5C, 0x0601EE40, 0x0
     (0x060276D8, 0x0600C98E, "_hook_turn"), (0x060276DC, 0x0600C98C, "_hook_tilt"), (0x06027BF8, 0x060281F4, "_hook_counts"),
     (0x06027C18, 0x06008C28, "_hook_place"), (0x0601EC74, 0x060279F8, "_hook_shown"),
     (0x06022388, 0x06028974, "_hook_label"), (0x06017C18, 0x06021B9C, "_hook_fresh"),
-    (0x0603657C, 0x06021D48, "_hook_erase")) + tuple((a, 0x0600B174, "_hook_two") for a in VIEW)
+    (0x0603657C, 0x06021D48, "_hook_erase"),
+    # the Grand Prix of people
+    (0x06020190, 0x0600BCF0, "_hook_me"), (0x060229DC, 0x0600BCF0, "_hook_me"), (0x060224A0, 0x0600BCE8, "_hook_me"),
+    (0x06024D00, 0x0600BCF0, "_hook_me"), (0x0601830C, 0x0600BCE8, "_hook_ender"), (0x060184A8, 0x0600BD6C, "_hook_thru"),
+    (0x06020184, 0x0600CC28, "_hook_lean"), (0x0601FA24, 0x06033798, "_hook_where"), (0x0601FA28, 0x06035274, "_hook_fast"),
+    (0x0601F664, 0x0602D5B8, "_hook_first"), (0x060201A4, 0x0601F838, "_hook_rest"), (0x06020134, 0x0602A7F0, "_hook_dust"),
+    (0x06017C74, 0x06024A8C, "_hook_race"), (0x06018070, 0x060221F0, "_hook_finish"), (0x0601806C, 0x06022C94, "_hook_duel"),
+    (0x0601818C, 0x0601C93C, "_hook_results"), (0x0601CBD0, 0x0601C434, "_hook_table"),
+    (0x0601D1E0, 0x0602B400, "_hook_page"), (0x0601AD08, 0x06019FAC, "_hook_cursor")) + tuple((a, 0x0600B174, "_hook_two") for a in VIEW)
 
 
 def main():
@@ -52,7 +60,8 @@ def main():
     n = sym["_hook_end"] - HOOK_BASE
     tail, more = hook[:n], hook[n:]
     rec, exe = disc.file(GAME_FILE)
-    if len(exe) != EXE_END - EXE_BASE or len(more) != sym["_text2_end"] - sym["_text2"] + \
+    if len(exe) != EXE_END - EXE_BASE or len(more) != sym["_more_end"] - sym["_more"] + \
+            sym["_text2_end"] - sym["_text2"] + \
             sym["_tail_end"] - sym["_tail"]:
         raise SystemExit("0.BIN or the hook is not the size expected")
     patch_lits(exe, EXE_BASE, LITS, sym)

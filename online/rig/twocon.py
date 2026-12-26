@@ -44,7 +44,7 @@ def per_seat(v, seat, cast=str, default=None):
 class Console(L.Harness):
     def __init__(self, a, seat, out, pipe):
         super().__init__(a.game, a.cue, out, a.delay, per_seat(a.jitter, seat, float, 0.0), a.window, a.rare,
-                         a.seed + seat, per_seat(a.cache, seat, str, "full"), 2, bdir=a.bdir)
+                         a.seed + seat, per_seat(a.cache, seat, str, "full"), a.seats, bdir=a.bdir)
         self.as_seat, self.pipe, self.latency = seat, pipe, a.latency
         self.relay.consoles = {0, 1}
         self.feed.place = seat
@@ -131,7 +131,7 @@ class Console(L.Harness):
                 data += self.up_q.popleft()[1]
         while self.shows and st["run"] >= self.shows[0][1]:
             self.feed.place = self.shows.pop(0)[2]
-            self.feed.place = self.feed.place if self.feed.place in (0, 1) else None
+            self.feed.place = self.feed.place if self.feed.place in range(self.seats) else None
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
@@ -142,6 +142,8 @@ class Console(L.Harness):
                 self.sync_at.append(frame)
             self.relay.put(self.as_seat, frame, pad)
             self.out_msgs.append(("pad", frame, pad))
+            for s in range(2, self.seats):          # nobody's console: the script's alone, alike on both
+                self.relay.put(s, frame, SCRIPT(frame - self.feed.delay, s))
         for frame, h in self.feed.hashes:
             self.hashlog[frame] = h
             self.relay.parts = self.relay.parts or self.feed.parts
@@ -416,6 +418,7 @@ def main():
     ap.add_argument("--lose", action="append", help="SEAT:RUN: what that console is next sent from RUN on is lost on the way")
     ap.add_argument("--skew", help="SEAT:N: that console's boot presses start N fields later")
     ap.add_argument("--window", type=int)
+    ap.add_argument("--seats", type=int, default=2, help="the session's seats: past 2 the script's, with no console")
     ap.add_argument("--rare", action="store_true")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
