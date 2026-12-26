@@ -12,7 +12,7 @@
 #define VBLANK_IN  0x06025724
 #define VBLANK_OUT 0x06025F90
 #define FRAME_CHANGE 0x06026944
-#define GET_PADS   0x06029024           /* SBL PER_GetPer; the pads' records, 17 bytes each: +1 the kind, +2 the buttons */
+#define GET_PADS   0x06029024           /* SBL PER_GetPer, which leaves two pointers: the pads, 17 bytes each (+1 the kind, +2 the buttons) */
 #define PAD_DATA   0x060C55F4           /* .l */
 #define PAD_INFO   0x060C55F8
 #define HELD       0x060C7A08           /* .w a player: B C A St U D L R, above them - - - L Z Y X R */
@@ -169,7 +169,7 @@ void vblank_out(void)
         hook_button = W(HELD);
     } else {
         FN(FRAME_CHANGE)();
-        FN(GET_PADS)(L(PAD_DATA), L(PAD_INFO));
+        FN(GET_PADS)(PAD_DATA, PAD_INFO);
         G.own = own_pad();
         ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
         G.fields++;
