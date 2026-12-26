@@ -72,7 +72,7 @@ def main():
     if u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
         raise SystemExit("the IP's first read or jump is not where this patch was written for")
     ip = bytes(sysip)
-    stock = disc.names()
+    stock = [n for n in disc.names() if n != GAME_FILE]     # the root's own "0" is our loader; the game's is in GAME_DIR alone
     disc.cut()
     disc.set_extent(rec, disc.append(exe), len(exe))
     disc.set_extent(maps_rec, disc.append(maps), len(maps))
@@ -85,10 +85,10 @@ def main():
         disc.write_ip(sysip)
         blobs = front.blobs(a)
         disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, ip, GAME_ID, TITLE, new_tables=True,
-                     order=lambda ours, stock: ["0"] + ours + stock)
+                     order=lambda ours, _: ["0"] + ours + stock)
         cue = disc.write(a.outdir, a.name)
         check = finish(a, cue, blobs, IP_FILE, ip, GAME_DIR, GAME_FILE)
-        assert check.names()[-len(stock):] == stock and check.file(GAME_FILE)[1] == exe, "verify failed (the root)"
+        assert check.names()[-len(stock):] == stock and check.file(GAME_FILE, GAME_DIR)[1] == exe, "verify failed (the root)"
     print_lits(GAME_FILE, LITS, sym)
     print_lits(MAPS_FILE, MAPS_LITS, sym)
     print("wrote        %s" % cue)
