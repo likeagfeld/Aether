@@ -1,14 +1,22 @@
 # Game: Sonic R
 
-**Question:** Can Sonic R's race for two be played online, each player with a full screen?
+**Question:** Can Sonic R be played online, each player with a full screen: the race for two, and the Grand Prix with up to five people?
 
-**Verdict:** Works on the emulator: menus, race, results and the next race; from a room and back, with players swapped in play.
+**Verdict:** Works on the emulator: menus, race, results and the next race; from a room and back, with players swapped in play. The Grand Prix with up to three consoles.
 
 **Setup:** The patch on `claude/sonic-r`, made from Sonic R (USA, Brazil). Two or three consoles with scripted presses, either compared step by step, or in a real room with their own helpers.
 
-**Read this first:** The retail game has no online play, only a race for two on a split screen. Both consoles calculate both runners from the same pads, and each draws only its own runner's view, the way the game draws a race for one. **Never done:** a real Saturn, a line slower than 15 ms, a race run to its real end.
+**Read this first:** The retail game has no online play, only a race for two on a split screen. Both consoles calculate both runners from the same pads, and each draws only its own runner's view, the way the game draws a race for one. **Never done:** a real Saturn, a line slower than 15 ms, more than three consoles.
 
 ## Runs, newest first
+
+### 2026-12-26: Can up to five people race in the Grand Prix, to its end and into the next race?
+
+- **Ran on:** Emulator. Two consoles compared step by step, up to three more seats by script; then rooms of three consoles, each playing, with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Compared: characters, race, finish and results 1,674 steps; the race after RETRY 1,600; five seats with one person standing still, over the 45 seconds after the first, 2,325; 1,050 on each of the four other courses; two seats nobody answers for and one that stops, 2,002; the race for two 2,902. All equal. The laps were set by hand in most of these. Four rooms, 4,200 to 13,800 steps: players who steer along a recorded line finished three real laps in two of them, the race ended 45 seconds after the first, each console showed its own results, and in one the race after RETRY ran. Two rooms had a swap of seats 2 and 3, the view went with the seat. 0 desyncs, all records of the pads equal, all back in the room after 9 to 14 s
+- **Seen on the way:** in one room console 3 waited briefly for the pads at about every third step from step 3,000 on (2,081 waits), in the others hardly ever; speed stayed at 30 steps a second
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/five`: summary.txt, roomA to roomD (log, report.json), keep; `claude/sonic-r-five` 1bbfb2fc, match id 97D81060
 
 ### 2026-12-26: Is everything open without a save, and does a race with it stay in step?
 

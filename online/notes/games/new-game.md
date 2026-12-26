@@ -29,6 +29,7 @@ In this order. The first five are reading only, and any of them can end the idea
 16. **Split screen?** Each player gets a full one. [own-view](own-view.md)
 17. Wait with interrupts on if at all possible. [late-frame](late-frame.md)
 18. Loads: signs of life (`LS_KEEPALIVE`) or silence the helper allows; leaving must work. [drive-waits](drive-waits.md)
+18b. **A player who leaves:** the helper goes on with an idle pad for them (0), not an absent one. Does anything wait for one certain player (a character, "ready", the last one through)? It needs a way on without them.
 19. A check word that covers the random state, a step count and the players, and nothing that belongs to one console's picture.
 
 **First runs**

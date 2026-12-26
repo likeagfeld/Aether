@@ -1,6 +1,6 @@
 # More than two players in the racing games
 
-**Question (the user, 2026-12-26):** can real people take the runners and cars the computer drives now? Read from the three programs, with two short tries of Sonic R and one arcade race of Sega Rally on the emulator. Nothing is built.
+**Question (the user, 2026-12-26):** can real people take the runners and cars the computer drives now? Read from the three programs, with two short tries of Sonic R and one arcade race of Sega Rally on the emulator. **Sonic R is built since: up to five people, `claude/sonic-r-five`; see its section.** The other two are not.
 
 | Game | Realistic | Hardest part | Next to its two-player version |
 | --- | --- | --- | --- |
@@ -8,7 +8,18 @@
 | **Sega Rally Plus** | 2 now, perhaps 3 to 5 | a third complete car: 51 routines name the second car by its address | two to three times as big, may still fail on speed |
 | **Daytona USA C.C.E.** | 2 now, 3 or 4 at best | real physics, laps and pads exist for two cars; all others are puppets on a line | four times or more; not advised |
 
-## Sonic R: yes
+## Sonic R: built (2026-12-26)
+
+Up to five people in the Grand Prix, on the emulator only. What it took, for the next game of this kind:
+- **Steering:** the computer's two routines are replaced by one that asks whose runner it is: the seat's pad, or the computer's way.
+- **Each console calculates one camera, its own.** So the camera, the floor search it makes, and the sounds differ between consoles and must not feed anything that counts.
+- **Random numbers:** the dust behind the player's runner draws from the same table as the computer's runners. It has to be made for every person on every console, or the race splits.
+- **The computer's values were prepared for its own runners only**, not for runner 1. Without them he stood at a wall once the computer had him.
+- **A player who leaves sends an idle pad, not an "absent" one** (only a seat empty from the start is absent). Anything that waits for one certain player waits for good. Here: 17 seconds of racing without a press make a runner the computer's until the next press; the character screen goes on after 15.
+- **The race's end, results and records knew player 1 only.** Each console puts its own runner's times in his place for the picture; the records are written with the real ones first.
+- **Code room** is used up: five seats and all this fill the hook, and 2,284 bytes behind the program are used as well (free on all five courses).
+
+What follows was written before.
 
 1. **Steering.** The game keeps a list of five runners (0x0603C280). In the Grand Prix the first gets the pad routine 0x0602D5B8 (runner, buttons), the four others get 0x06033798 (where to run) and 0x06035274 (how fast), one after the other in 0x0601F838. The pad routine takes any runner.
 2. **Physics.** After that all five go through the same movement, 0x060310D4: ground, slopes, water, loops. The computer's runners are not on rails.
