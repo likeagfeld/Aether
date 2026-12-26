@@ -3,6 +3,7 @@
 
 #define OPP(i)     (0x060B0C00 + 0x400 * (i))
 #define OPP_MAX    6                /* 0x060B2600 is the menus' */
+#define HUD        0x25E3A208
 #define FAR_OFF    3                /* +102, +104: how finely a car is calculated, 0 near to 3 on its line */
 #define PATH       0x060B02B8       /* the course's line, 300 points; the game's own words, in player 1's car */
 #define SB(a)      (*(volatile signed char *)(a))
@@ -193,15 +194,27 @@ T2 static void cars_places(void)
 
         d = SB(c + 0xF0) - SB(c + 0xB7);        /* across the line the part's number starts again */
         C.prog[i] += d > 64 ? -1 : d < -64 ? 1 : d;
-        if (B(c + 0xF5) == 8)
-            continue;                           /* he is through: his place stays */
+        if (B(CARS + 0xF5) == 8 || B(CARS + CAR + 0xF5) == 8)
+            continue;                           /* one is through, which ends the race: the places stay */
         for (k = 0, n = C.base; k < C.n; k++)
             n += at[k] > C.prog[i] || (at[k] == C.prog[i] && further(OPP(k), c));
-        C.place[i] = n;
+        C.place[i] = n + (B(c + 0xB6) == 2);    /* the other player by the battle's own count */
     }
-    for (i = 0; i < PLAYERS; i++)
-        if (B(CARS + CAR * i + 0xF5) != 8 && B(CARS + CAR * i + 0xB6) == 2)
-            C.place[i]++;                       /* the other player, by the battle's own count */
+}
+
+/* POSITION and the place of all who race, under the time, in the tiles of the arcade race's own (0x060174E8, 0x060171C8). */
+T2 static void cars_hud(void)
+{
+    int i, place = C.place[G.seat] * 12, all = (C.n + PLAYERS) * 4;
+
+    for (i = 0; i < 6; i++) {
+        W(HUD + 2 * i) = 0x32F4 + 2 * i;
+        W(HUD + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + place + 2 * i;
+    }
+    for (i = 0; i < 3; i++)
+        W(HUD + 0x84 + 0x80 * i) = 0x207A + 2 * i;
+    W(HUD + 0x106) = 0x2090 + all;
+    W(HUD + 0x186) = 0x2092 + all;
 }
 
 /* The race's start, in place of a routine all race types call there (0x0600ACF0) after the players' cars are set. */
@@ -239,4 +252,5 @@ T2 void hook_meet(void)
             if (near_by(CARS + CAR * i, OPP(k)))
                 car_call(0x06012234, CARS + CAR * i, OPP(k), 0);    /* pushes the player's car alone, as in the arcade race */
     cars_places();
+    cars_hud();
 }

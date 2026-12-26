@@ -53,6 +53,7 @@ static struct {
 } G;
 
 #include "cars.h"
+#include "page.h"
 
 static unsigned long ls_hash(void)
 {
