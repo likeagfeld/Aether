@@ -74,6 +74,8 @@ GAMES = {
                  save=0x002FC000),
     "sonr5": dict(dir="sonic-r", hook_base=0x06003480, mailbox=0x06003FF8, boot=(), mk="mksonr.py", mb=0x06002800,
                  save=0x002FC000),
+    "strt": dict(dir="street-racer", hook_base=0x0603FD18, mailbox=0x06003FF8, boot=(), mk="mkstreet.py", mb=0x06002800,
+                 save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -841,7 +843,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "vrac": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "vrac": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1205,6 +1207,17 @@ NITS_LOGIC, NITS_NOISE = ((0x060D0000, 0x060D9000), (0x060FFFA0, 0x060FFFE8), (0
     (0x060D002E + 0x60 * i, 0x060D002F + 0x60 * i) for i in range(384)) + (     # a sprite off the picture's edge flips that bit when drawn
     (0x060D07F0, 0x060D0840), (0x060FFC3E, 0x060FFC3F)) + tuple(        # the arena's floor; a list is ready for the picture
     (0x060D004C + 0x60 * i, 0x060D0050 + 0x60 * i) for i in range(384))     # Twin Seeds: some keep what a register held (0x060C06C2)
+# Street Racer Extra: all of the program's variables, less the CD and pad libraries' and what drawing a console's own view leaves
+# behind: scratch, matrices, the list of what is seen, the cars that are heard, the cameras, the objects' and cars' places on the screen.
+STRT_LOGIC, STRT_NOISE = ((0x060C5700, 0x060F5DA0),), tuple((x, x + n) for x, n in (
+    (0x060C5758, 4), (0x060C5784, 0x12), (0x060DB058, 0x10), (0x060C58E8, 0x20), (0x060C61C0, 0x10), (0x060C75E4, 0x10), (0x060C7B14, 0xE50),
+    (0x060C8970, 0x14), (0x060C8994, 0x18), (0x060C89C4, 4), (0x060C8CCC, 0x5C), (0x060DB270, 0x10), (0x060CE050, 4), (0x060D2E78, 0x18), (0x060D2F94, 4),
+    (0x060D2FCC, 4), (0x060D47F0, 4), (0x060D4AE4, 0x180), (0x060D4C64, 0x80), (0x060D4EF0, 0x90), (0x060D4FE8, 0x800), (0x060D64A8, 8),
+    (0x060D650C, 0xC), (0x060F1958, 2), (0x060DB2A8, 2), (0x060DA7E4, 4), (0x060DA80C, 4), (0x060EBD8C, 0x178), (0x060F1824, 0x90), (0x060F1908, 2), (0x060F1950, 2), (0x060F17E4, 4),
+    (0x060F198C, 0x3200), (0x060F4C00, 4), (0x060F52E4, 0x14C), (0x060C631C, 0x20), (0x060C65F0, 0x920))) + tuple(
+    (0x060EC650 + 32 * i + 8, 0x060EC650 + 32 * i + 0x14) for i in range(651)) + tuple(
+    (0x060D5800 + 0x18C * i + x, 0x060D5800 + 0x18C * i + x + n) for i in range(8) for x, n in (
+        (8, 8), (0x7E, 0x30), (0xF4, 4), (0x124, 0x48)))
 MANX_LOGIC, MANX_NOISE = ((0x0606B000, 0x06089FE0), ), (
     (0x0607C48C, 0x0607C4F4), (0x0607C540, 0x0607C548), (0x0607CA20, 0x0607CA24), (0x0607D630, 0x0607F214), (0x06087624, 0x06087628), (0x060894E4, 0x060894E8),
     (0x06089608, 0x06089610), (0x06089FD0, 0x06089FD4), (0x06080A18, 0x06080A1C), (0x06088C70, 0x06088C74), (0x0607F770, 0x0607F774), (0x060892B0, 0x060892B4), (0x06089B54, 0x06089B58), (0x0608967C, 0x06089680), (0x06089FA8, 0x06089FAC), (0x06089DEC, 0x06089DF0), (0x0607F214, 0x0607F230), (0x0607C488, 0x0607C48C), (0x06088AA4, 0x06088AA8), (0x0607C6E8, 0x0607C6F4), (0x0607FD34, 0x0607FD3C), (0x060701C4, 0x060701C8), (0x06084BD4, 0x06085E14), (0x06071240, 0x06071424), (0x06076824, 0x06077034), (0x06071670, 0x06071671), (0x0606F6E0, 0x0606F7A0), (0x0606FFD8, 0x0606FFDC), (0x060716A0, 0x060716A8), (0x0607C6FC, 0x0607C700), (0x0607C73C, 0x0607C8B0), (0x060803FC, 0x06080654), (0x06084BB8, 0x06084BBC), (0x06085E18, 0x06085E1C), (0x06085E2C, 0x06085E2D), (0x06085E54, 0x06085E55), (0x0607FD3C, 0x0607FD3D), (0x06080A30, 0x06080A34), (0x06080A30, 0x06080A34), (0x0607169C, 0x060716A0), (0x0606FF14, 0x0606FF18), (0x0608954C, 0x060895F8), (0x06071930, 0x060725A8), (0x0607C700, 0x0607C734), (0x0607C8B0, 0x0607C974), (0x0607C99C, 0x0607C9A8), (0x06088F24, 0x06088F28), (0x060739E4, 0x060739E8), (0x06089B58, 0x06089B5C), (0x06079174, 0x06079184), (0x06072730, 0x06072BF0))
@@ -1214,7 +1227,7 @@ VRAC_LOGIC, VRAC_NOISE = ((0x00200000, 0x002F0000), (0x0602C830, 0x0602D680), (0
     (0x002126C0, 0x002146C0), (0x00234000, 0x00238000), (0x00216D68, 0x00216DCC), (0x0604F2E8, 0x0604F2EC), (0x06071B60, 0x06071B64), (0x06071B70, 0x06071CA8), (0x06071CAC, 0x06071CB0), (0x06071CC0, 0x06071E98), (0x06072710, 0x06074C30), (0x06074E98, 0x06074E9A),   # the BIOS's library of saves; the sky; LOADING's letters; the disc's library;
     # the sprites' list, the scene's, the picture chip's registers, being drawn
     (0x06034968, 0x0603496C), (0x06034AB8, 0x06034ABC))     # a mark on each player's own car's model
-LOGIC = {"vrac": (VRAC_LOGIC, VRAC_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+LOGIC = {"strt": (STRT_LOGIC, STRT_NOISE), "vrac": (VRAC_LOGIC, VRAC_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
