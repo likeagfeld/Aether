@@ -1,0 +1,32 @@
+# Game: Sonic R
+
+**Question:** Can Sonic R's race for two be played online, each player with a full screen?
+
+**Verdict:** Works on the emulator: menus, race, results and the next race; from a room and back, with players swapped in play.
+
+**Setup:** The patch on `claude/sonic-r`, made from Sonic R (USA, Brazil). Two or three consoles with scripted presses, either compared step by step, or in a real room with their own helpers.
+
+**Read this first:** The retail game has no online play, only a race for two on a split screen. Both consoles calculate both runners from the same pads, and each draws only its own runner's view, the way the game draws a race for one. **Never done:** a real Saturn, a line slower than 15 ms, a race run to its real end, the fifth course and the hidden runners.
+
+## Runs, newest first
+
+### 2026-12-26: Three consoles in a room: does everyone stay in step when the watcher and a player trade places in a race?
+
+- **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** 5,400 steps, a race for two from step 1,700. The watcher took player 2's place and gave it back, then player 1's; the view went with the seat. 0 desyncs, every console's record of the pads equal. All three left with A+B+C+Start and were on their room screens after 13 to 15 s. The same run on an earlier build: equal. A room before those, 5,500 steps, ran the one-player time trial because a scripted press got lost: also equal
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/sonicr`: room3.log, room2.log, room1.log
+
+### 2026-12-25: Is the game equal on both consoles, and does the picture look like the game's own?
+
+- **Ran on:** Emulator, two consoles
+- **Result:** The race's memory compared at each of 2,400 steps: a race, its end (the lap set by hand), WIN on one and LOSE on the other, results, EXIT, menus, next race: equal. The runners' records every fourth step over 3,600 steps of one race, a RETRY, four courses and the balloon game: equal. The pictures look like the one-player race; 30 pictures a second, as there
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/sonicr`: summary.txt, b5, d1, d2, e1 to e4
+
+### 2026-12-25: What went wrong on the way to the full screen
+
+- **Ran on:** Emulator, two consoles
+- **Result:** Full height for both views locked the second processor up: its table of background lines has room for two half views only. Counting the game's turns twice a picture left player 1's place on the course standing still, so no scenery was drawn for them. Both fixed. The first online build also kept code and the save where Aether's own reset routine lives on a real Saturn, which the emulator can't show; the test for that caught it, and they moved
+- **Verdict:** fixed
+- **Raw data:** `~/sblab/sonicr`: b1 to b4

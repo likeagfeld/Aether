@@ -97,6 +97,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Sega Worldwide Soccer 98](game-worldwide-soccer-98.md) | Do two consoles stay in step through a match? | Works on the emulator: a match in a room, players swapped in play | 2026-12-25 |
 | [Shadows of the Tusk](game-shadows-of-the-tusk.md) | Can two consoles play its duels, and a watcher take over in one? | Works on the emulator: a duel in a room, players swapped in play | 2026-12-25 |
 | [Duke Nukem 3D](game-duke-nukem-3d.md) | Can DukeMatch and co-op be played without the web page and mouse? | Works on the emulator: co-op in a room, players swapped in play | 2026-12-25 |
+| [Sonic R](game-sonic-r.md) | Can the race for two be played online, each player with a full screen? | Works on the emulator: a race in a room, players swapped in play | 2026-12-26 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
