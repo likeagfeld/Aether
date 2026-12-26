@@ -14,6 +14,7 @@
 | `--press` | somebody joins, pauses, skips | menus |
 
 4. **Name the writer** of the first differing byte (`--watch-write`), then read that code. Don't add the byte to the list of harmless differences until its writer and every reader are known.
+   A game may store a local variable it never set: it holds what the last interrupt left on the stack, so two consoles differ there once in a while (Puzzle Fighter at step 14,438). Harmless only if nobody reads it.
 5. **Show that the test can fail:** the old hook must split where the new one doesn't.
 
 **What we compare:** each game's check word is listed in its notes. Weak spots: WarCraft II sends no check to the helper, Cho Aniki's sees only the players, Fighters Megamix' is blind in menus. A split there can go unseen.

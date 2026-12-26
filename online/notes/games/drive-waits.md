@@ -16,6 +16,7 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 | moves its objects or its clock in the vblank while it loads | the step does that work, a fixed amount each, with interrupts off; the vblank's own call does nothing | NiGHTS (`load_picture`) |
 | waits for the drive to stand still | **shared wait**: every pad message says "still" or "moving", and all go on at the step where somebody says still and nobody says moving | Radiant Silvergun, `rsg_gate.h` |
 | waits for a track to end | count its length in steps | Keriotosse |
+| waits until the music has begun | the question itself waits, inside the step, once a field | Puzzle Fighter (`hook_music`) |
 | waits for a voice or a scene's stream | take the end from the session, not from the drive | Burning Rangers (`hook_voice_now`) |
 | waits until a stream has loaded | the step says "ready" and waits for all | Saturn Bomberman |
 | **shows a loading screen that goes on drawing** and asks each picture "is it in?" | the simplest one: when the game asks, wait right there until it is in, without a step. Other consoles stand at the same step and wait for our message, so nobody gets ahead | Decathlete (`hook_reads`), Shadows of the Tusk (`hook_loaded`), Puzzle Bobble 3 and Puyo Puyo Sun (the loader draws without stepping), Worldwide Soccer 98 |

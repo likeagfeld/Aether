@@ -3,7 +3,7 @@
 In this order. The first five are reading only, and any of them can end the idea. Write the answers into [the table](README.md) as you go.
 
 **Before any code**
-0. **The source image must be the Redump one, first of all.** Compare Track 01's md5 with the Redump list (`~/sblab/newgame/tools/redump.sh "3_RACING/Game folder"`, list in `~/sblab/redump/saturn.dat`). Some images on the NAS had their boot area changed (JTUBKAEL); a disc made from one refuses a player's own image. Not in the list: find the right image before anything else.
+0. **The source image must be the Redump one, first of all.** Compare Track 01's md5 with the Redump list (`~/sblab/newgame/tools/redump.sh "3_RACING/Game folder"`, list in `~/sblab/redump/saturn.dat`). Some images on the NAS had their boot area changed (JTUBKAEL); a disc made from one refuses a player's own image. Not in the list: find the right image before anything else. The builder refuses images that are not in `online/tools/vanilla_md5.json`: add the new game's md5 there, with "- Redump list".
 1. **A mode of its own for two or more players.** We add none. Needs no memory cart: that slot holds the modem.
 2. **Has it been done already?** Look in the table, in all branches of both repositories, and in the [experiment log](../experiments/README.md).
 3. **The disc:** its md5 (step 0), and where the program and its parts load.
@@ -46,6 +46,8 @@ In this order. The first five are reading only, and any of them can end the idea
 26. **None of the old network code**: `tools/rebuild.py` once (gates 1 and 3).
 27. `test_igr_ranges`, `test_leave_buttons` and the rest of `patches/common/tests`; the tests in `tools`; in `helper/tests` at least `test_games`, `test_lockstep`, `test_mkonline`, `test_manifest`, `test_aether_feed` (the whole folder takes over half an hour). Three tests of `test_aether_feed.Committed` fail for a game that is not in the feed yet; no others may.
 28. The other games' hooks are byte for byte the same as on the branch you started from.
+
+**`twocon.py` puts its script's pads in the place of the console's own.** So it can't show that the hook reads the real pad wrongly: only the room does (Puzzle Fighter's never read it: its library calls a port with a pad straight in it `F0 01`, and the hook took `F0` for an empty one). In the room, check that a press arrives before you trust anything else.
 
 Look at the pictures of the room run: a script whose press got lost may have played another mode.
 

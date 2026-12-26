@@ -1,0 +1,25 @@
+# Game: Super Puzzle Fighter II Turbo
+
+**Question:** Can two people play each other online?
+
+**Verdict:** Works on the emulator: a whole match, and a room of three with a player swapped in play.
+
+**Setup:** The patch on `claude/puzzle-fighter`, made from Super Puzzle Fighter II Turbo (USA), the Redump image. Two or three consoles with scripted random play, either compared step by step, or in a real room with their own helpers.
+
+**Read this first:** Both players share the picture, as at home. **Never done:** a real Saturn, seat 1 given up in play, two people in ARCADE, a save read again in the next session.
+
+## Runs, newest first
+
+### 2026-12-26: Does a match run in a room, with a player swapped in play?
+
+- **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Title, VERSUS, player select and into a match, 6,000 steps. ROOMRESULT. The first room showed a real fault: the presses never arrived and nobody could leave. The hook took a port with a pad straight in it for an empty one; the step-by-step rig puts its own pads in and can't see that
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/spf/room1` (report.json), r.png; `claude/puzzle-fighter`, match id ROOMID
+
+### 2026-12-26: Do two consoles stay in step through a whole match?
+
+- **Ran on:** Emulator, two consoles compared step by step, one drive 300 ms slower, one console sent nothing in 5 % of the fields. No modem line model
+- **Result:** 32,000 steps: a match over three rounds, back to the title, demos and rankings, the program's memory equal at all 30,600 steps compared. Before the fixes a slower drive split them where a scene waits for its music, and with every step late the screen stayed black. Once, at step 14,438, one value differed for a moment: a local variable the game never set, which nobody reads; left out since. SAVE DATA in the BACKUP menu works
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/spf`: summary.txt (a5 to a7, sv), s7.png

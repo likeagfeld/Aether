@@ -9,6 +9,7 @@ If the hook waits for the other console with interrupts off, and the wait lasts 
 | Saturn Bomberman | the ground jumped at the beam's line | the waiting scroll request is kept and given back afterwards (`wait_run` and `hook_getper` in `hook.c`) |
 | Fire Pro Wrestling S | a picture shown a second time without fighters | the "picture due" flag is cleared before interrupts are let in |
 | The Legend of Oasis | the room moved | no scroll copy after a late wait (`commit_late`) |
+| Puzzle Fighter | a pass that a picture's end cuts in two never shows its picture: if every step came late, the screen stayed black while the game went on | after a late step, wait for the start of the next picture (`hook_pads`); while the display is off the status always says "between pictures", so look at that first |
 | Guardian Heroes | no fault seen; by reading, one jump is possible after an opening or attract movie | not tested |
 
 **No danger:** games that wait with interrupts on: Winter Heat, Fighters Megamix, Burning Rangers, Keriotosse.
