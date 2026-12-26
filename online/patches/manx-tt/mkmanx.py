@@ -27,8 +27,8 @@ IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT = 0x2000, 0xE0, 0xE68
 SAVES = ((0x060204C4, b"MANXTT__001", b"MANXTT_ON01"),) + tuple(
     (0x0601FEC0 - 12 * i, b"MANXTT__G0%d" % (i + 1), b"MANXTT_OG0%d" % (i + 1)) for i in range(4))
 # The count of vblanks, where it isn't the picture's own business: a session counts steps (hook_fields)
-FIELDS = (0x0601608C, 0x0601A29C, 0x0601C284, 0x0601C304, 0x06021E18, 0x06022FD8, 0x06024390, 0x060325CC, 0x0603C10C,
-          0x0603C340, 0x06041534)
+FIELDS = (0x06015560, 0x0601608C, 0x0601C924, 0x0601F8EC, 0x0601A29C, 0x0601C284, 0x0601C304, 0x06021E18,
+          0x06022FD8, 0x06024390, 0x060325CC, 0x0603C10C, 0x0603C340, 0x06041534)
 BUP_TBL = (0x0604D0DC, 0x0604D1A0, 0x0604D214, 0x0604D3B0, 0x0604D42C, 0x0604D4BC, 0x0604D52C)
 # A race's drawing and set-up ask for the views and the mode; a race for two shows each console's own player, full screen
 MODES = (0x06027DD8, 0x06027F7C, 0x060287C0, 0x0602882C, 0x0602898C, 0x06028A18, 0x06028A98, 0x06028BA8, 0x06028E68,
