@@ -20,6 +20,7 @@ the retail disc's own boot files.
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -373,8 +374,17 @@ def need(path, how):
     return md5(path)
 
 
+def known_image(md5):
+    """Whether md5 is the Track 01 of a dump players have: images.json's, taken from the Redump list. A copy somebody
+    changed (another area, another file) builds just as well, but every player's own image would then be refused."""
+    doc = json.loads((HERE / "images.json").read_text(encoding="utf-8"))
+    return md5 in doc["listed"] or md5 in doc["not_listed"]
+
+
 def make(name, cue, out, force=False):
     title, want_in, patch, args, want_out = GAMES[name][1:6]
+    if not known_image(want_in) and not force:
+        raise SystemExit("%s: Track 01 %s is in no list of real dumps (images.json): find the Redump image first" % (name, want_in))
     ref = need(IMAGE, "run ./build.sh") == REF_IMAGES["switchboard"] and not boot_args(name)
     if boot_args(name):
         need(LOADER, "run ./build.sh")
