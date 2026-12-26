@@ -123,7 +123,8 @@ class SingleFileCue(unittest.TestCase):
         image.write_bytes(b"SWITCHBOARD IMAGE".ljust(1024, b"\x5a"))
         game = mkonline.Game("Test Game (USA)", "Test Game (USA), test", self.t1_md5, None,
                              ["--dial", "#121#", "--wait", "#021#"], None)
-        for name, value in (("IMAGE", image), ("GAMES", {"SBTEST": game})):
+        for name, value in (("IMAGE", image), ("GAMES", {"SBTEST": game}),
+                            ("known_image", lambda md5: md5 == self.t1_md5)):
             old = getattr(mkonline, name)
             setattr(mkonline, name, value)
             self.addCleanup(setattr, mkonline, name, old)
