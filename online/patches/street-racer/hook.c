@@ -49,6 +49,7 @@
 #define MOVIE      0x00214168
 #define COMPUTER(i) (CAR(i) + 0x110)    /* .b: 1 the computer drives it */
 #define FINISHED(i) (CAR(i) + 0x70)     /* .l: passes since it was through, 0 before */
+#define PLAYED     0x060C79F0           /* .w a player: the buttons a race's last pass took, in a playback the recorded ones */
 #define RUNNING    0x060F18BC           /* .w: the race has started */
 #define PAGE       0x060DA518           /* .l: the menu page's script */
 #define CLOCK      0x060D4ADC           /* .l: a race's time */
@@ -165,7 +166,8 @@ static unsigned short own_pad(void)
 }
 
 /* A player who left has a pad nobody presses. After a while without a button the computer drives that car, until one is
-   pressed; in a menu, and in a pause, such a player presses what the first of the others does. */
+   pressed; in a menu, and in a pause, such a player presses what the first of the others does. A race goes by the pads it played,
+   so a playback of it comes out the same. */
 static void nobody(unsigned short *raw)
 {
     unsigned long where = L(PAGE) + W(IN_MENU) + (W(PAUSE) ? 0x100 : 0);
@@ -173,7 +175,7 @@ static void nobody(unsigned short *raw)
     unsigned short first = 0;
 
     for (i = S.seats; i--; ) {
-        if (raw[i] || where != G.where)
+        if ((race ? W(PLAYED + 2 * i) : raw[i]) || where != G.where)
             G.idle[i] = 0;
         else if (G.idle[i] < limit)
             G.idle[i]++;
@@ -223,8 +225,9 @@ static int take(void)
         W(THERE + 2 * i) = i < S.seats;
     }
     W(PADS) = S.seats - 1;
-    if (!G.movie)                       /* the rig's hold in the vblank would starve the movie */
+    if (!G.movie) {                     /* the rig's hold in the vblank would starve the movie */
         LS_SNAP();
+    }
     S.run++;
     return over;
 }
@@ -459,12 +462,11 @@ void hook_screen(void)
         W(VIEWS) = G.views;
 }
 
-/* Fades out and waits for the end (0x06020FDC), without a step. */
-void hook_fade_out(void)
+/* Waits for the end of a fade, without a step. */
+static void faded(void)
 {
     unsigned long now;
 
-    FN(0x06020FFC)();
     while (*(volatile unsigned long *)FADES)
         if (S.seats) {
             now = hook_count;
@@ -472,6 +474,22 @@ void hook_fade_out(void)
                 ;
             fade();
         }
+}
+
+/* Fades out (0x06020FDC). */
+void hook_fade_out(void)
+{
+    FN(0x06020FFC)();
+    faded();
+}
+
+/* A menu that leads to another (0x00207CAC) waits for a fade in a loop of its own, which hook_none ends at once. */
+const unsigned long hook_none = 0;
+
+void hook_page(void)
+{
+    faded();
+    FN(0x00203730)();
 }
 
 /* A movie's own loop (0x00214168): START of anyone ends it for all, and who is through waits for the others. */

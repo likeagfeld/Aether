@@ -37,7 +37,8 @@ BUP_TBL = (0x0020073C, 0x002007AC, 0x00200A38, 0x00200B1C, 0x00200C28, 0x00200D4
 MAPS_LITS = tuple((a, 0x06000354, "_hook_bup_tbl") for a in BUP_TBL) + (
     (0x002006B4, 0x06000358, "_hook_bup_init_ptr"), (0x00200D3C, 0x06000358, "_hook_bup_init_ptr"),
     (0x00214408, 0x060C7A08, "_hook_button"), (0x00214788, 0x00214168, "_hook_movie"),
-             (0x00211F98, 0x0602179C, "_hook_sign"))
+    (0x00207DEC, 0x060D47CC, "_hook_none"), (0x00207DF0, 0x00203730, "_hook_page"),
+    (0x00211F98, 0x0602179C, "_hook_sign"))
 JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
 RETAIL_SAVE, ONLINE_SAVE, NAMES = b"STREETRACER", b"STREET_R_ON", (0x002007B0, 0x00210974)
 ENTRIES = ((0x06020F94, "2f862f964f22d90bd40b6892", "_hook_frame"), (0x06020FDC, "4f22d105410b0009d2046122", "_hook_fade_out"))
