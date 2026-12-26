@@ -39,7 +39,7 @@
 #define CAMERA(v)  (0x060F52F0 + 40 * (v))
 #define FOLLOWS    0x060C5744           /* .w a view: its car */
 #define CAR(i)     (0x060D5800 + 0x18C * (i))
-#define MOVIE      0x00215074
+#define MOVIE      0x00214168
 #define CLOCK      0x060D4ADC           /* .l: a race's time */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
@@ -167,7 +167,8 @@ static int take(void)
         W(THERE + 2 * i) = i < S.seats;
     }
     W(PADS) = S.seats - 1;
-    LS_SNAP();
+    if (!G.movie)                       /* the rig's hold in the vblank would starve the movie */
+        LS_SNAP();
     S.run++;
     return over;
 }
@@ -369,9 +370,10 @@ void hook_fade_out(void)
         }
 }
 
-/* A movie (0x00215074): START of anyone ends it for all, and who is through waits for the others. */
-void hook_movie(long which)
+/* A movie's own loop (0x00214168): START of anyone ends it for all, and who is through waits for the others. */
+long hook_movie(long a, long b, long c, long d)
 {
+    long r;
     int over;
 
     if (S.seats && !S.armed)
@@ -379,10 +381,10 @@ void hook_movie(long which)
     hook_button = G.skip = 0;
     G.offered = 0;
     *(volatile unsigned char *)&G.movie = S.seats > 0;
-    FN(MOVIE)(which);
+    r = FN(MOVIE)(a, b, c, d);
     *(volatile unsigned char *)&G.movie = 0;
     if (!S.seats)
-        return;
+        return r;
     while (L(FADES))
         fade();
     *(volatile unsigned char *)&G.rx = 1;
@@ -392,6 +394,7 @@ void hook_movie(long which)
         over = take();
     } while (!over);
     *(volatile unsigned char *)&G.rx = 0;
+    return r;
 }
 
 extern unsigned long bss_start[], bss_end[], text2[], text2_end[], hook_load[];
