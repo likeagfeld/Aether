@@ -30,7 +30,7 @@ uint32_t sbc_helper_caps;
 int sbc_error;
 static int gos, launches, launched_len, launched_own, calls, takes, boxes, waited, checks, fails;
 static int take_says;                   /* what saves_take answers */
-static bool take_own, go_says, faded;   /* faded: since the last card */
+static bool take_own, go_says, faded;
 static char box[100], shown[100];
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("%s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -44,7 +44,7 @@ int saves_take(uint8_t (*rd)(uint32_t i), const char* name, uint8_t* save, int m
     *own = take_own && take_says != SAVES_FAILED;
     return take_says;
 }
-bool sbc_go(uint8_t idx, uint32_t game) { (void)idx; CHECK(game == BM && faded, "GO's game, the card on its way out"); gos++; return go_says; }
+bool sbc_go(uint8_t idx, uint32_t game) { (void)idx; CHECK(game == BM && !faded, "GO's game, the card still up"); gos++; return go_says; }
 static int  saturn_io_get_state(void) { return 0; }
 static void saturn_io_online(void) {}
 static agree_t agree(bool* m, bool d, uint32_t* s, char n[13]) { (void)m; (void)d; (void)s; (void)n; return AGREE_TIMEOUT; }
@@ -53,13 +53,15 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
 {
     (void)master; (void)number; (void)seed; (void)peer; (void)online; (void)keep;
     CHECK(lockstep && g_session_seed, "a lockstep launch");
+    CHECK(!faded && !strcmp(shown, "Starting with 2 PLAYERS"), "the card stands into the launch: '%s'", shown);
     launches++;
     launched_len = g_save_len;
     launched_own = g_save_own;
 }
 static bool helper_call(void) { calls++; g_helper = true; return true; }
 static void say(const char* c) { snprintf(shown, sizeof(shown), "%s", c); faded = false; }
-static void screen_fade_out(void) { faded = true; }
+void screen_fade_out(void);             /* a mutant's */
+void screen_fade_out(void) { faded = true; }
 static void wait_frames(uint32_t n) { waited += (int)n; }
 static void pn_online(void) {}
 void panel_busy(panel_t* p, const char* c) { (void)p; (void)c; }

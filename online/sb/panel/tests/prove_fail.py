@@ -351,6 +351,7 @@ MUTANTS = [
     ("main: every session's start is given up on", "return g_lost >= SAVE_OFFERS && g_lost_of == session_of(s);", "return session_of(s) && g_lost >= SAVE_OFFERS;"),
     ("main: a guarded disc says a second HELLO", "    memcpy(g_me, name, sizeof(name));\n", "    if (!no_guard() && !hello_here(name)) return false;\n    memcpy(g_me, name, sizeof(name));\n"),
     ("main: the card fades before the save is fetched", "    int save = start_save(s);", "    screen_fade_out();\n    int save = start_save(s);"),
+    ("main: the card fades over GO", "    if (save != START_OVER) return save;", "    if (save != START_OVER) return save;\n    screen_fade_out();"),
     ("main: a save that failed calls the helper again", "    if (save != START_OVER) return save;", "    if (save != START_OVER) { g_helper = false; (void)helper_call(); return save; }"),
     ("main: a disc whose start is offered again goes back", "((r == 2 && !again) || !g_helper)", "(r == 2 + (again && 0) || !g_helper)"),
     ("main: a disc whose call ended stays", "((r == 2 && !again) || !g_helper)", "(r == 2 && !again)"),

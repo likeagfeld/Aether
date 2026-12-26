@@ -1980,6 +1980,8 @@ MUTATIONS = [
     (LAUNCH, "launch: the Reset hook put back after the IP is entered",
      "    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);\n    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);   /* purge: the IP region held the front end's own IP */\n    enter_ip();\n",
      "    U8(CCR) = (uint8_t)(U8(CCR) | 0x10);\n    enter_ip();\n    launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);\n"),
+    (LAUNCH, "launch: the card goes before the files are read", "    s_gone = p->gone;\n", "    s_gone = p->gone;\n    s_gone();\n"),
+    (LAUNCH, "launch: a failed read leaves the card up", "if (r) { s_gone(); EXECDMP(); }", "if (r) EXECDMP();"),
     (LAUNCH, "launch: the ROM read through the cache", "BIOS_ROM         0x20000000u", "BIOS_ROM         0x00000000u"),
     (LAUNCH, "launch: the hook from the word before", "ROM_W(0x111Cu)", "ROM_W(0x1118u)"),
     (LAUNCH, "launch: the ROM's word at 0x344 not checked", "ROM_W(0x344u) == 0x238u", "1"),

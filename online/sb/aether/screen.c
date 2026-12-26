@@ -317,24 +317,31 @@ static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank 
 static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank = 1; switched(); }
 #endif
 
+/* The page and the gradient behind it to black at once; no colour offset left for the game. */
+static void lights_out(void)
+{
+    for (uint32_t i = 0xF0; i <= 0xF6; i += 2) VDP2_REG(i) = 0;
+    for (uint32_t i = 0; i < 224; i++) *(volatile uint16_t*)(VDP2_VRAM + BACK_TAB + 2u * i) = 0;
+    VDP2_REG(0x110) = 0;
+    VDP2_REG(0x114) = VDP2_REG(0x116) = VDP2_REG(0x118) = 0;
+}
+
 void screen_off(void)
 {
     s_on = 0;
     if (!s_blank) blank_list();
-    while (s_blank < 3u) {                               /* the changes still owed: at most two fields */
+    do {                                                 /* the changes still owed: at most two fields */
         uint32_t n = 0;
         while ((R16(0x25F80004u) & 8u) && ++n < 2000000u) {}
         n = 0;
         while (!(R16(0x25F80004u) & 8u) && ++n < 2000000u) {}
         s_blank++;
-    }
+        lights_out();                                    /* in the V-blank before an empty buffer is shown */
+    } while (s_blank < 3u);
 #ifdef SB_TWO_LISTS
     s_due = 0;
     head_closed();                                       /* a game finds the head it always did */
 #endif
-    for (uint32_t i = 0xF0; i <= 0xF6; i += 2) VDP2_REG(i) = 0;
-    VDP2_REG(0x110) = 0;                                 /* no colour offset left for the game */
-    VDP2_REG(0x114) = VDP2_REG(0x116) = VDP2_REG(0x118) = 0;
 }
 
 void screen_live(const char* game)
