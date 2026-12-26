@@ -2,25 +2,20 @@
 
 Disc: Manx TT SuperBike (USA) MK-81210 V1.001, Track 01 md5 9cd6757b4d14a8009e7f60cb7b7749ea, tracks 2 to 18 CD-DA.
 
-## Where it stands (2026-12-26) and what is next
+## What a session plays
 
-Done, on two emulated consoles only:
-- Title, menus, arcade race with its pause menu, opening movie: in step (hook of 07:50, 3,000 steps).
-- 2 PLAYER on Laxey, own view full screen. Two different riders by a bot (~/sblab/manx/bot.py, steers by the course's own
-  points): 2,200 steps, compared from 1,300 on, no difference in 0x0606B000-0x06089FDF but MANX_NOISE; pictures looked at.
+The normal game: title, menus, all modes, options, records. In 2 PLAYER both ride, each console shows its own player on a full
+screen where the retail game splits it, a watcher the one of the seat it watches. In the other modes player 1 rides and
+everybody sees it. A 3D pad steers with the stick, its right trigger is the throttle. The Super Bikes are open from the start.
 
-Half done or not looked at:
-- **Unlocks:** nothing changed yet. The Super Bikes are locked (four first places in SATURN). A published code for the Japanese
-  disc opens them at 0601C4C2 (E100), 0601CEC6 (E700) and 0601CF2A (E100), in the bike choice; find the same places here
-  (0x0601C09C, 0x0601D898) and the flag they read, then set it in the fresh save. Look for more that is locked.
-- **Save:** names are changed (MANXTT_ON01, ghosts MANXTT_OG01-04 kept out of a session) and all calls go through
-  lssave.h, but no save was ever made or read; its size is not known (LS_SAVE_MAX 0x1000 is a guess).
-- **Movies:** each console's movie ends by its own drive (0x0603EB90, byte +32 of 0x0608954C at 0). Equal with equal drives,
-  not safe with others. Idea: a free bit of the pad says "mine is over", all go on when everybody says so.
-- **A whole race, the result (WIN and LOSE as sprites 23 and 24 in the middle) and a second race:** never reached.
-- 3D pad: written (pads.h), never tried. Slower drive, uneven line, a retail race without a session: not tried.
-- Not started: the disc (SBMANX is not registered), a room of three, test_patch.py. mkmanx.py was only run with --plain.
-- A swap in play should work by itself (both passes run, G.seat follows LS_PLACE), not tried.
+## Build
+
+```sh
+./build.sh                                                            # build/hook.bin
+HARNESS=1 ./build.sh                                                  # the rig's (rig/twocon.py manx)
+/usr/bin/python3 -I mkmanx.py "SRC.cue" OUT
+/usr/bin/python3 -m unittest test_patch
+```
 
 ## Memory
 
@@ -35,9 +30,19 @@ Half done or not looked at:
   bytes at 0x06089B90, their kinds at 0x06080B38. Loads and fades draw by 0x06042EC8 and take no step.
 - 0x0606FFD4 counts steps, 0x0606FFD8 vblanks (a session's game reads hook_fields instead), 0x0607169E how many vblanks a step
   takes at least (2 in a race). No frame time enters the race: a late picture makes it slower.
-- Random number 0x0606FFDC (0x06041308), 0 at the start. Mode 0x0607FD44 (3: two players), course 0x06089510, number of
-  players and views 0x0606F2B8, riders 0x0606F39C (76 bytes), their physics 0x0607CA3C (0x178), race state 0x06088A74.
+- Random number 0x0606FFDC (0x06041308), 0 at the start: every session has the same. Mode 0x0607FD44 (3: two players), course
+  0x06089510, number of players and views 0x0606F2B8, riders 0x0606F39C (76 bytes), their physics 0x0607CA3C (0x178), race
+  state 0x06088A74, laps 0x06088ADC (200 bytes a player).
 - The race task's set-up is 0x0602542C; its memory 0x06088C74 holds the viewports (+12 texts, +16 dials, +20 and +24 the world).
+- Much of the code sits in switch tables that a listing by calls leaves out; search the bytes for an address, not the listing.
+
+## The hook
+
+- The step is the pad read. Own pads, the FIFO and A+B+C+Start are looked at every vblank (0x06046D70).
+- Movies run at their own drive's speed. The screen behind one ends it 20 pictures before its last (0x0603DFD6): it hears so
+  when every player's is that far, told by LS_PAD_SYNC in place of the pad (hook_shown, hook_over).
+- The save: MANXTT_ON01 (0x1414 bytes, the retail one is MANXTT__001), through patches/common/lssave.h. The ghosts (MANXTT_OG01
+  to 04, 30 KB each) stay out of a session: never there, and written nowhere. New records get 0x06089D98 = 1: the Super Bikes.
 
 ## The view
 
@@ -45,8 +50,16 @@ Both viewports stay, each over the whole screen with one player's lens: 0x06037D
 player rides into, by random numbers and by what is in view. So every console runs both passes in order; the other's draws no
 model (hook_model at 0x06045E58). The dials, the texts and the map are one player's; HUD_1's "/8" gets a 2.
 
-## More than two riders
+Each console's own, left out of the comparison (MANX_NOISE): what drawing leaves behind, the libraries of pad, disc, movie and
+sound, the sound task's channels, the counts of vblanks.
 
-The race itself has eight (two people and six more in no mode: with two players the computer's riders are left out, 0x060335E8).
-The players' records, physics and camera are arrays by player, but set-up, pads, laps (0x06088ADC, 200 bytes each), bikes' art
-and the finish are written for one or two. Read only so far as this; not measured.
+## Tried (2026-12-26, emulator only)
+
+- Two consoles, one drive 300 ms slower: the opening movie, the title and a demo, 3,200 steps equal.
+- Two whole laps and more on Laxey, own views, 9,000 steps equal with equal drives.
+- Sound settings changed and left: the save is written by the host's console alone, and both read it in the next session.
+- Player 1 with a 3D pad (stick, right trigger), player 2 with a digital one: 2,200 steps equal.
+- The disc without a session: the retail split screen, as before.
+
+Not tried: a room, a swap in play, leaving, an uneven line, the left trigger, courses other than Laxey, a whole race in the
+one-player modes, a full memory, real Saturns.
