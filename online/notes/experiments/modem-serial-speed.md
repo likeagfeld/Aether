@@ -10,6 +10,14 @@
 
 ## Runs, newest first
 
+### 2026-12-25: Can a console at 28800 and one at 14400 play in one room with the same discs?
+
+- **Ran on:** Emulator, two consoles from Aether, claude/link-speed; one modem answers ATI0 as a SEGA NetLink, the other as the MiSTer's daemon
+- **Result:** Dialled at 28800 and 14400 by themselves. Blast Chamber and Saturn Bomberman started, were played for 45 s and left; both consoles back in the room 20-21 s after the press on the same call, every program at its call's speed on the first try. A third game was not reached: the test script pressed the leave combination in Aether itself and hung up. No round trip was judged: this emulator has no real modem
+- **Verdict:** works (emulator only)
+- **Raw data:** \~/sblab/link-speed/emulator; claude/link-speed 5105e45d
+- **Source:** R11's own run
+
 ### 2026-12-17: Does the Diagnostics Tool run on two consoles at four serial speeds and show a result table?
 
 - **Ran on:** 2 consoles in Beetle emulator

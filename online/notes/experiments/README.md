@@ -18,7 +18,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | --- | --- | --- | --- |
 | [Compression off](modem-compression.md) | Does turning only compression off (error correction on) shorten the round trip? | A little on a line test (130 to 122 ms); never tried in a game | 2026-12-09 |
 | [Error correction off](modem-error-correction.md) | Is the call faster and still usable without error correction? | Doesn't: garbage or lost packets; closed, don't repeat | 2026-12-22 |
-| [Serial speed between Saturn and modem](modem-serial-speed.md) | Does a faster serial port between the Saturn and its modem shorten the round trip? | Works on a NetLink (84 ms instead of 95-121); unusable on the Japanese Saturn modem | 2026-12-17 |
+| [Serial speed between Saturn and modem](modem-serial-speed.md) | Does a faster serial port between the Saturn and its modem shorten the round trip? | Works on a NetLink (84 ms instead of 95-121); unusable on the Japanese Saturn modem; each console at its own speed works on the emulator | 2026-12-25 |
 | [Line speed and kind of line](modem-line-speed.md) | Is V.32bis better than V.34, and is 28800, 9600, 2400 or direct mode worth it? | V.32bis answer helps a little and is on; all others closed | 2026-12-22 |
 | [How long a round trip takes](modem-round-trip.md) | How long does one modem leg take, and where does the time go? | About 100-125 ms a leg, nearly all of it in the modems | 2026-12-24 |
 | [What happens when the Saturn reads too slowly](modem-full-buffer.md) | Does the modem drop or hold bytes when the Saturn's 16-byte buffer is full, and does reading twice a field help? | A real NetLink holds them; reading twice helps where there is room | 2026-12-09 |
