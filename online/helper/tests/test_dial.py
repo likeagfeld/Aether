@@ -13,8 +13,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("SB_REPO") or os.path.dirname(os.path.dirname(HERE))
 SB = os.path.join(REPO, "sb")                                   # the switchboard's code
 
-# (file, function): every place that dials SB_HELPER_CODE
-DIALS = (("main.c", "helper_dial"), ("lobby/main.c", "connect"), ("linktest/main.c", "dial"))
+# (file, function): every place that dials SB_HELPER_CODE itself, and those that dial through sbdte.c's dte_dial
+DIALS = (("linktest/main.c", "dial"),)
+DTE_DIALS = (("main.c", "helper_dial"), ("lobby/main.c", "connect"))
 
 
 def read(path):
@@ -24,7 +25,7 @@ def read(path):
 
 def body(path, name):
     src = read(path)
-    m = re.search(r"^static \w+ %s\(void\)\n\{\n(.*?)^\}\n" % name, src, re.M | re.S)
+    m = re.search(r"^(?:static )?(?:COLD )?\w+ %s\([^\n]*\)\n\{\n(.*?)^\}\n" % name, src, re.M | re.S)
     if not m:
         raise AssertionError("%s: no function %s" % (path, name))
     return m.group(1)
@@ -37,14 +38,21 @@ class Sequence(unittest.TestCase):
             self.assertIn("SB_HELPER_CODE", b, "%s %s" % (path, name))
             at = [b.find(s) for s in ("saturn_io_open()", "nlc_modem_reset(", "saturn_io_connect()")]
             self.assertTrue(-1 < at[0] < at[1] < at[2], "%s %s: open %d, reset %d, connect %d" % (path, name, *at))
+        for path, name in DTE_DIALS:        # dial_open opens the helper's line, dte_dial then resets the modem
+            b, o = body(path, name), body(path, "dial_open")
+            self.assertTrue("SB_HELPER_CODE" in o and "saturn_io_open()" in o, path)
+            self.assertTrue(-1 < b.find("dte_dial(&g_dte, dial_open)") < b.rfind("saturn_io_connect()"), path)
+        b = body("sbdte.c", "dte_dial")
+        self.assertTrue(-1 < b.find("open(") < b.find("nlc_modem_reset("), "dte_dial")
 
     def test_no_other_dial_of_the_helper(self):
         """A new 7926 dial must be added to DIALS (and so reset the modem)."""
         for path in ("main.c", "lobby/main.c", "linktest/main.c"):
             src = read(path)
-            funcs = re.findall(r"^static \w+ (\w+)\(void\)\n\{\n(.*?)^\}\n", src, re.M | re.S)
+            funcs = re.findall(r"^static (?:COLD )?\w+ (\w+)\(void\)\n\{\n(.*?)^\}\n", src, re.M | re.S)
             dialing = sorted(n for n, b in funcs if "saturn_io_connect()" in b and "SB_HELPER_CODE" in b)
             self.assertEqual(dialing, sorted(n for p, n in DIALS if p == path), path)
+            self.assertEqual([n for n, b in funcs if "dte_dial(" in b], [n for p, n in DTE_DIALS if p == path], path)
 
 
 class CReset(unittest.TestCase):
