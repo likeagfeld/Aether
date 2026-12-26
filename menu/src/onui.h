@@ -20,7 +20,8 @@ enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z
 /* the name keyboard (OM_SC_NAME): om_onui_keys' rows 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7 keys), then < > Delete Done */
 extern const char om_onui_keys[];
 enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
-#define OM_ONUI_SET_ROWS 6                 /* Online settings: at start, name, invites, connection test, terms, Disconnect */
+#define OM_ONUI_SET_ROWS 7                 /* Online settings: at start, name, invites, modem speed, connection test,
+                                            * terms, Disconnect */
 
 enum { OM_HL_NONE, OM_HL_CREATE, OM_HL_ROOM, OM_HL_PEER, OM_HL_CLASSIC };
 typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
@@ -50,6 +51,7 @@ typedef struct om_onui {
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
     uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
+    uint8_t modem;                         /* Modem speed: 0 Auto, else the UART divisor (8 14400, 4 28800) */
     uint8_t inv_after;
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */

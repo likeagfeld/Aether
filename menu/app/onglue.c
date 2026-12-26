@@ -1,6 +1,7 @@
 /* menu/app/onglue.c -- see onglue.h. BSD-3-Clause. */
 #include <string.h>
 #include "onglue.h"
+#include "linkspeed.h"
 #include "nlc.h"                           /* g_frames: the client's frame clock (the POLL's round trip) */
 #include <saturn_io/net.h>                 /* saturn_io_write_raw: the re-attach marker */
 
@@ -764,13 +765,22 @@ static void hello(om_glue *g, om_onui *u)
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */
+    if (!ok && g->reattach && !g->dte_try && sbc_error != SB_E_CALL_ENDED && om_nh_div() != LINK_14400 &&
+        om_nh_redivide(LINK_14400) == 0) {                 /* once more, never at a faster speed */
+        g->dte_try = g->reattach = 1;
+        g->next_poll = g_frames + g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u;
+        return;
+    }
     if (!ok && g->reattach) {
         g->reattach = 0;
         g->no_reattach = 1;
+        om_nh_drop();
         om_nh_hangup();
         g->st = OM_GS_MODEM;
         return;
     }
+    if (ok) om_nh_report(g->reattach ? (uint8_t)(1u + g->dte_try) : 0u);
+    else om_nh_silent();
     g->reattach = 0;
     if (!ok || !(sbc_helper_caps & SB_CAP_ROOMS)) {
         fail(g, u, OM_STEP_LOBBY);                         /* no answer, or a helper too old for rooms */
@@ -824,6 +834,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
         g->st = OM_GS_DIAL;
         if (r == 1 && !g->no_reattach) {
             g->reattach = 1;
+            g->dte_try = 0;
             g->next_poll = frame + g_fps * OM_GLUE_REATTACH_QUIET_MS / 1000u;   /* the quiet, then the marker */
             g->st = OM_GS_HELLO;
         }
@@ -846,7 +857,7 @@ void om_glue_step(om_glue *g, om_onui *u, uint32_t frame)
             g->reattach = 2;
         }
         hello(g, u);
-        g->next_poll = frame + 1u;                         /* the lobby at once */
+        if (g->reattach != 1) g->next_poll = frame + 1u;   /* the lobby at once */
         break;
     case OM_GS_NAME:
     case OM_GS_ONLINE:

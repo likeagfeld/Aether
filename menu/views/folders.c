@@ -13,6 +13,7 @@
 #include "fatal.h"
 #include "folders.h"
 #include "onboot.h"
+#include "onini.h"
 #include "fwcheck.h"
 #include "menuimg.h"
 #include "idle.h"
@@ -2478,7 +2479,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
 
 
 static int8_t s_boot_ob = -1;              /* the boot's Online start (onboot.h), read once: -1 not yet */
-static char s_boot_ini[32];                /* ONLINE.INI as om_folders_boot_back read it */
+static char s_boot_ini[OM_INI_MAX];                /* ONLINE.INI as om_folders_boot_back read it */
 static uint32_t s_boot_ini_n;
 static uint8_t s_boot_ini_have;
 OM_COLD int om_folders_boot_back(void)
@@ -2580,13 +2581,13 @@ static OM_COLD void on_pending(om_card *c, const om_tree *t, const om_card_bufs 
  * after the game goes online at once and opens on the room (om_folders_run, OM_ON_KEY_BACK). */
 static OM_COLD void online_ret(void)
 {
-    char b[32] = "at_start=0\npop_all=0\nret=1\n", o[32];
+    char t[OM_INI_MAX];
     uint32_t n;
-    if (!om_sd_read_all("/aether/ONLINE.INI", o, sizeof o, &n) && n >= 20) {
-        b[9] = o[9];
-        b[19] = o[19];
-    }
-    om_sd_replace("/aether/ONLINE.INI", b, 27);
+    om_onini i;
+    om_onini_defaults(&i);
+    if (!om_sd_read_all(OM_INI_PATH, t, sizeof t, &n)) om_onini_parse(&i, t, n);
+    i.ret = 1;
+    om_sd_replace(OM_INI_PATH, t, om_onini_compose(&i, t));
 }
 
 static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)

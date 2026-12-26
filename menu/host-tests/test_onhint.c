@@ -83,6 +83,10 @@ int main(void)
     bar(&u, "A OK|B Back");                                  /* F2.3 */
     u.sc = OM_SC_SETTINGS; u.sel = 1;
     bar(&u, "A Change|B Back");                              /* F1.b6 */
+    u.sel = 3;
+    bar(&u, "A Change|B Back");                              /* Modem speed */
+    u.sel = 5;
+    bar(&u, "A Open|B Back");
     u.sel = 4;
     bar(&u, "A Open|B Back");                                /* G.3 */
     u.sc = OM_SC_TERMS;

@@ -6,11 +6,11 @@ SRC     := ../src
 # "AddressSanitizer:DEADLYSIGNAL" loop (measured while writing this plan: test_artpak and test_tree; the same
 # sources pass without ASan; setarch -R is refused in the container). UBSan stays on and aborts on error.
 CFLAGS  := -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=undefined \
-           -I$(SRC) -I$(GEN) -I. -I../lib/satiator -I../launcher -I../app
+           -I$(SRC) -I$(GEN) -I. -I../lib/satiator -I../launcher -I../app -I../../online
 TESTS   := $(basename $(wildcard test_*.c))
 # sdwrite.c calls libsatiator, so it links only into the tests that bring a satiator fake
 # savegen.c (the save folders' reader rule) calls libsatiator too
-SRCS    := $(filter-out $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c,$(wildcard $(SRC)/*.c))
+SRCS    := $(filter-out $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c,$(wildcard $(SRC)/*.c)) ../../online/linkspeed.c
 SDW     := $(SRC)/sdwrite.c $(SRC)/savegen.c $(SRC)/impscan.c $(SRC)/cheatfile.c
 EXTRA_test_desc := ../launcher/cdparse.c ../launcher/cue2desc.c
 # upstream MPL code (Task 17) is compiled as-is: its warnings are reported but not fatal
@@ -145,7 +145,7 @@ CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
-EXTRA_test_onmodem := ../lib/saturn-io/src/net.c
+EXTRA_test_onmodem := ../lib/saturn-io/src/net.c ../../online/linkheld.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
 EXTRA_test_chipvram := $(PGEOM) ../views/ondraw.c
