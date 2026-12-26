@@ -54,6 +54,6 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - A room of three with the helper, 7,000 steps: in a Versus duel the third console took seat 2 at step 3908, gave it
   back at 4304, took seat 1 at 4700, gave it back at 5104. No difference on any console, and all three came back to the room
   by A+B+C+Start.
-- One field differs, harmless: the menus copy it from the stack into a list and never read it (0x060BF974, step 2,212 on;
-  still the only one after 12,000).
+- One field differs when the host writes the save: the menus copy it from unset stack memory into a list (0x060BF974, from
+  step 2,212). Nothing else had followed from it 10,000 steps later, into the duel.
 - Not tried: a real Saturn; a duel to a leader's death; the story past its first duel; Ante.
