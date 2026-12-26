@@ -4866,6 +4866,7 @@ class LsFeed:
         self.burst = max(LS_BURST, 4 + (seats > 8) + seats * width)
         self.burst_max = max(LS_BURST_MAX, self.burst)
         self.tail = b""                # the rest of a packet the FIFO window cut (A6, A4): sent before anything else
+        self.cut = (0, 0)               # ... the bundles in it
         self.win = collections.deque()  # (time, bytes) sent to an A6/A4 hook within the last LS_FIFO_WIN_S
         self.win_bytes = 0
         self.stalled = False            # its last packet said it waits for a bundle
@@ -5400,6 +5401,9 @@ class LsFeed:
             if self.tail:
                 self.down_bytes += n
                 return data
+            if now - self.sent_at.get(self.cut[0], now) > LS_LOAD_S:    # a load kept it: it is on its way only now
+                for fr in range(*self.cut):
+                    self.sent_at[fr] = now
         if not self.v2 and (self.probe_t is None or now - self.probe_t >= LS_PROBE_S):
             self.probe_t = now
             data += ls_pad_reset(ls_span(self.sent, 0))
@@ -5444,7 +5448,7 @@ class LsFeed:
             if len(pkt) > room and not (self.v2 and room > 0 and (len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)):
                 break
             if len(pkt) > room:
-                pkt, self.tail = pkt[:room], pkt[room:]
+                pkt, self.tail, self.cut = pkt[:room], pkt[room:], (self.sent, self.sent + n)
             data += pkt
             self._spend(now, len(pkt))
             for fr in range(self.sent, self.sent + n):

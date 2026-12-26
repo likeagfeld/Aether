@@ -1778,6 +1778,7 @@ MUTATIONS = [
     (PY, 'ls: delay: no hysteresis on a faster console', '(LS_PACE_LAST_KEEP if s in was else LS_PACE_LAST)', 'LS_PACE_LAST'),
     (PY, 'ls: delay: faster with nobody setting the pace', 'fast = [s for s in consoles if pace and share[s]', 'fast = [s for s in consoles if share[s]'),
     (PY, "ls: delay: only a faster console's ask is a floor", 'for s in consoles if self.need_hist[s]])', 'for s in consoles if self.need_hist[s] and s not in judged])'),
+    (PY, "ls: a packet a load cut in two is as old as its first bytes", "            if now - self.sent_at.get(self.cut[0], now) > LS_LOAD_S: ", "            if False: "),
     (PY, "ls: delay: a faster console's floor less the margin", '                a = self._need(links[s], True, rate)', '                a = self._need(links[s], s in judged, rate)'),
     (PY, 'ls: delay: every floor less the margin', '                a = self._need(links[s], True, rate)', '                a = self._need(links[s], False, rate)'),
     (PY, 'ls: margin: three runs at any rate', '+ ls_margin(self.fps) + (LS_UPK - 1) * rare', '+ LS_DELAY_MARGIN + (LS_UPK - 1) * rare'),

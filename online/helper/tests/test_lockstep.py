@@ -1027,6 +1027,39 @@ class FeedV3(unittest.TestCase):
         self.assertGreater(hook.next, 0)
         self.assertEqual(hook.resets, 0)
 
+    def test_a_packet_a_load_cut_in_two_is_on_its_way_only_once_the_load_is_over(self):
+        clock = Clock()
+        f = sb.LsFeed(0, 1, 2, clock)
+        f.rate_t = clock.t + 100
+        for r in range(3):
+            clock.t += 1 / 30.0
+            for fr in range(f.have, r + 3):
+                f.add(fr, bytes([fr]))
+            self.feed(f, r, every=True)
+            f.out()
+        clock.t += 0.5                                  # it loads: 2 bytes of its FIFO are left
+        f.room(clock.t)
+        f.since_step = sb.LS_FIFO - 2
+        for fr in range(5, 12):
+            f.add(fr, bytes([4]))
+        self.assertEqual((len(f.out()), f.sent), (2, 12))
+        clock.t += 1.5
+        self.feed(f, 3, every=True)
+        self.assertEqual(len(f.out()), 2)               # the rest of the span
+        for r in (4, 5):
+            clock.t += 1 / 60.0
+            self.feed(f, r, info=sb.LS_STALL if r == 5 else 0, every=True)
+        clock.t += 0.01
+        self.feed(f, 5, info=sb.LS_STALL, every=True)   # (a wait says so again)
+        self.assertEqual((f.naks, f.sent), (0, 12))     # late, not lost: no go-back
+        clock.t += 0.05
+        self.feed(f, 5, info=0, every=True)
+        self.assertLess(f.rtt or 0.0, 0.1)              # ... and no round trip of 2 s
+        self.feed(f, 6, info=sb.LS_STALL, every=True)
+        clock.t += sb.LS_NAK_S
+        self.feed(f, 6, info=sb.LS_STALL, every=True)
+        self.assertEqual(f.naks, 1)                     # one that never comes is asked for again
+
     def test_the_parser_loses_the_sync_after_a_stray_a9_as_the_hooks_do(self):
         p = sb.LsDownParser(1)
         self.assertEqual(p.feed(bytes([0x11, sb.LS_RESET]) + sb.ls_down(0, b"\0", b"\x07")), [])
