@@ -33,8 +33,11 @@ class Dte(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(cls.tmp.cleanup)
         cls.exe = build(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
 
     def run_(self, *args):
         return subprocess.run([self.exe] + [str(a) for a in args], stdout=subprocess.PIPE, check=True, timeout=60
