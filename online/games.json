@@ -1,8 +1,8 @@
 {
   "schema": 2,
   "switchboard": {
-    "version": "261225",
-    "commit": "44b2615"
+    "version": "261226",
+    "commit": "5f19d34"
   },
   "discs": [
     {
@@ -33,7 +33,7 @@
         "image": "Daytona USA C.C.E. NetLink Edition (USA), Redump",
         "track01_md5": "ea3f30ab46d65ec95d7932370675a93d"
       },
-      "track01_md5": "c164f5d1677901461d488b2661c8dffd"
+      "track01_md5": "33200fe0f22816dd0e8b20ca0855fa9a"
     },
     {
       "disc": "SBPB3",
@@ -93,7 +93,7 @@
         "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
         "track01_md5": "cc19a4caafe2b731c9036bcf974ee6b0"
       },
-      "track01_md5": "56047cffb1ebd27cfa93a95899630c12"
+      "track01_md5": "ea9a6a93d40c1f956a75b516d4d7cfdd"
     },
     {
       "disc": "SBVFR",
@@ -123,7 +123,7 @@
         "image": "DecAthlete (USA), Redump",
         "track01_md5": "184a84079bb2fbca2f8486d32c313563"
       },
-      "track01_md5": "55f40dfdb6a5f605d6573cedd593da18"
+      "track01_md5": "6c682be9829d4871f1db4d11f92526f3"
     },
     {
       "disc": "SBPUYO",
@@ -153,7 +153,7 @@
         "image": "Saturn Bomberman (USA) (1S), Redump",
         "track01_md5": "b0911243c1b96bdab6ecb5a641e81b4b"
       },
-      "track01_md5": "29d7b9e9af02c00552abcd517b5ff5ac"
+      "track01_md5": "6369ca6df7f89629e5c08982dfd47d35"
     },
     {
       "disc": "SBGH",
@@ -168,7 +168,7 @@
         "image": "Guardian Heroes (USA), Redump",
         "track01_md5": "bfd0671f56d4580627f3a607cf1044a8"
       },
-      "track01_md5": "5eb3a6f64cee81610e22c5dd32deed94"
+      "track01_md5": "9d21a405a629fadc4cd3b04ecbe10bbe"
     },
     {
       "disc": "SBMEGA",
@@ -183,7 +183,7 @@
         "image": "Fighters Megamix (USA) (RE), Redump",
         "track01_md5": "ce4bfcd83a6efdba045d0ced146b9fa4"
       },
-      "track01_md5": "ba468fd89f4985559361307de75b3079"
+      "track01_md5": "4b1dbe8917e7bb07fcb0dc1d827e689d"
     },
     {
       "disc": "SBDHL",
@@ -198,7 +198,7 @@
         "image": "Die Hard Arcade (USA), retail",
         "track01_md5": "cf92e7e4283e4b00a74855d5ec98a35f"
       },
-      "track01_md5": "fbc737360da479d07a6bce46463d511d"
+      "track01_md5": "8415af1c0590f50f02ad7c4622bd4f3a"
     },
     {
       "disc": "SBTANK",
@@ -213,7 +213,7 @@
         "image": "Duke Nukem 3D (USA) (Death Tank Zwei)",
         "track01_md5": "653f4d65c053e2f5b44ab1bd09ceb69a"
       },
-      "track01_md5": "794133fe7bc9e1e9380fc52074328087"
+      "track01_md5": "2848397bf187e227a053d22f09e6bb8f"
     },
     {
       "disc": "SBRSG",
@@ -228,7 +228,7 @@
         "image": "Radiant Silvergun (Japan), retail",
         "track01_md5": "86a11ab20e5f78ee4244cadda558cc25"
       },
-      "track01_md5": "a02c2591eceb6f57c38e360b4241d0ab"
+      "track01_md5": "223b0e9c25e761cdb855fdef0db8cc25"
     },
     {
       "disc": "SBWH4",
@@ -243,7 +243,7 @@
         "image": "Winter Heat (USA), retail",
         "track01_md5": "3a10f37b8fec880a0981868242809b28"
       },
-      "track01_md5": "5f205ec617a70d4d87de08d9197b2758"
+      "track01_md5": "781608fd703bd3f2456a43f637d8bf0d"
     },
     {
       "disc": "SBKER4",
@@ -258,7 +258,7 @@
         "image": "Keriotosse! (Japan), Redump",
         "track01_md5": "dbad4a2f0025e096b9b1033c0fe44d8e"
       },
-      "track01_md5": "58fb9d44c6a5174792a64551571cd60d"
+      "track01_md5": "842b82940293422f84985272a800c169"
     },
     {
       "disc": "SBGAREG",
@@ -273,7 +273,7 @@
         "image": "Battle Garegga (Japan), Redump",
         "track01_md5": "b0c6d96fe425ac8468f9ea0eff44143d"
       },
-      "track01_md5": "b1a3fde4ac493120942ca4fc1af99218"
+      "track01_md5": "ca7fbb64f0d575560f009aceabfd430c"
     },
     {
       "disc": "SBGFORCE",
@@ -288,7 +288,7 @@
         "image": "Guardian Force (Japan), Redump",
         "track01_md5": "bcfc800d2697f324f4092d0f3c0b1286"
       },
-      "track01_md5": "74fd45b4072798f9b510f312cf1ed00b"
+      "track01_md5": "6cfa625d6bbce2b96d3ba11518b52426"
     },
     {
       "disc": "SBDDP",
@@ -303,7 +303,7 @@
         "image": "DoDonPachi (Japan), Redump",
         "track01_md5": "52a1db1f0a2f60b8dc19e96a0ef39203"
       },
-      "track01_md5": "9bfd94ede7fbfb11d4c94c36907bc02a"
+      "track01_md5": "444cbbb643f7255151f7ec30551808e3"
     },
     {
       "disc": "SBFV",
@@ -318,7 +318,7 @@
         "image": "Fighting Vipers (USA) (6S), Redump",
         "track01_md5": "34aa336b0a11b0b29c54ef4e9573c814"
       },
-      "track01_md5": "d65850167aed1c380d1fbb9b16d5dffa"
+      "track01_md5": "0286010489b72dbf569734486e04aaeb"
     },
     {
       "disc": "SBVF2",
@@ -333,7 +333,7 @@
         "image": "Virtua Fighter 2 (USA) (RE), Redump",
         "track01_md5": "59931fdb3d121315268ca2a6348ad8d6"
       },
-      "track01_md5": "5c7143f7814f00a63b38144f3c992e07"
+      "track01_md5": "2ac83fb221fa589baaf2ec6a385602a9"
     },
     {
       "disc": "SBFPS",
@@ -348,7 +348,7 @@
         "image": "Fire Prowrestling S - 6Men Scramble (Japan) (2M), Redump",
         "track01_md5": "737e83c03bb52f42a2d1e734cda1117b"
       },
-      "track01_md5": "5d52cab4bc851091d4b949918f0a3eb8"
+      "track01_md5": "5192a5762f2191910b1da2e4510947f0"
     },
     {
       "disc": "SBTDD3",
@@ -363,7 +363,7 @@
         "image": "Three Dirty Dwarves (USA), Redump",
         "track01_md5": "14aad12cee42a5d1119cf3c8560e7d3a"
       },
-      "track01_md5": "52efea900aa0a55e5f700c004c044d6d"
+      "track01_md5": "ac8df022592f3a14b1d4a1942df58e9c"
     },
     {
       "disc": "SBOASIS",
@@ -378,7 +378,7 @@
         "image": "Legend of Oasis, The (USA), Redump",
         "track01_md5": "eb0ba70a984d74fceec62f35b26e999d"
       },
-      "track01_md5": "a4a4c4472491c3df353aeee0c4ee6de6"
+      "track01_md5": "e07c0d87766a9c2b324cb2f6bab9654b"
     },
     {
       "disc": "SBCHO",
@@ -393,7 +393,7 @@
         "image": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan), Redump",
         "track01_md5": "4cfc765d24e06db5872f599c05d7d7bd"
       },
-      "track01_md5": "bbe9849123494675e9f7bd4073a1e2f7"
+      "track01_md5": "252d1ac9bf70f06e297bae0b9ddb0c26"
     },
     {
       "disc": "SBCOTTON",
@@ -408,7 +408,7 @@
         "image": "Magical Night Dreams - Cotton Boomerang (Japan), Redump",
         "track01_md5": "b84b0a35d3e4dec786862cb12e7a36bd"
       },
-      "track01_md5": "cf4f6ad6028326febb4d9fbb2ed4e935"
+      "track01_md5": "1067b6c856ea1aeeb2de252d8e58e5ee"
     },
     {
       "disc": "SBSFA",
@@ -423,7 +423,7 @@
         "image": "Street Fighter Alpha - Warriors' Dreams (USA), Redump",
         "track01_md5": "bdc3ac318f0b249b07399d7a7c4eeea4"
       },
-      "track01_md5": "85f5c94a1af4ae4e359ac087175d75ff"
+      "track01_md5": "adcc344609f4d8547dbedaccd548dc26"
     },
     {
       "disc": "SBBLAST",
@@ -438,7 +438,7 @@
         "image": "Blast Chamber (USA), Redump",
         "track01_md5": "7491d990e6160c58d076c9c248aa9214"
       },
-      "track01_md5": "539a5f31a76e1450bb612b0f540c85c0"
+      "track01_md5": "2ca0fa6a5324ec799ef39943ee5680d3"
     },
     {
       "disc": "SBBR",
@@ -453,7 +453,7 @@
         "image": "Burning Rangers (USA), Redump",
         "track01_md5": "5342ca09437538bcbabf224df5a856d4"
       },
-      "track01_md5": "571ad6d2134b6a77567f295a845f46cf"
+      "track01_md5": "e8013c3ead7490c127d744ef3858fc8b"
     },
     {
       "disc": "SBWC2",
@@ -468,7 +468,7 @@
         "image": "WarCraft II - The Dark Saga (USA), Redump",
         "track01_md5": "634edb3622c00b75f55bbcf8d377420e"
       },
-      "track01_md5": "497e28f8c61419705a3d94e2db8aadfb"
+      "track01_md5": "1484b33567f298642f1164d711ebf536"
     },
     {
       "disc": "SBLOBBY",
@@ -480,7 +480,7 @@
       "min_players": null,
       "players_per_saturn": null,
       "source": null,
-      "track01_md5": "3d9b93e5bd67c730e8e141c5fbe667df"
+      "track01_md5": "3284e90b366060c2c990352b7876be8c"
     },
     {
       "disc": "SBLINK",
@@ -492,7 +492,7 @@
       "min_players": null,
       "players_per_saturn": null,
       "source": null,
-      "track01_md5": "65d3add9930f10bd6f9a74535af4c40a"
+      "track01_md5": "a38fadf82fe1a351f3257f79609d63aa"
     }
   ]
 }

@@ -17,7 +17,7 @@ def test_the_kit_builds_with_the_pinned_games_jsons_version_and_commit(tmp_path)
     """build.sh's git defaults would read this checkout (the kit's copy is inside it): SBLINK would carry Aether's commit."""
     env = sbdiscs._env(tmp_path, None)
     sb = sbdiscs.manifest()["switchboard"]
-    assert (env["LOBBY_VERSION"], env["LT_COMMIT"]) == (sb["version"], sb["commit"]) == ("261225", "44b2615")
+    assert (env["LOBBY_VERSION"], env["LT_COMMIT"]) == (sb["version"], sb["commit"]) == ("261226", "5f19d34")
 
 
 def test_make_reads_each_disc_where_mkonline_writes_it_with_mkmanifests_own_reader(tmp_path, monkeypatch):
