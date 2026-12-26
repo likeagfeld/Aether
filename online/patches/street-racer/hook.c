@@ -38,6 +38,8 @@
 #define DEMO       0x060C7A04           /* .w */
 #define CAMERA(v)  (0x060F52F0 + 40 * (v))
 #define FOLLOWS    0x060C5744           /* .w a view: its car */
+#define PLACES     0x060F18C4           /* .w a car: its place at the end, -1 before */
+#define PAUSE      0x060C787C           /* .w */
 #define CAR(i)     (0x060D5800 + 0x18C * (i))
 #define MOVIE      0x00214168
 #define CLOCK      0x060D4ADC           /* .l: a race's time */
@@ -315,6 +317,35 @@ void hook_draw(void)
     W(LATE) = 1;
     for (i = 0; i < PLAYERS; i++)
         W(NOT_BEFORE + 2 * i) = ~G.pad[i];
+}
+
+/* The notes on the screen (0x00211924: the countdown, the wrong way, the place at the end) take car I for view I: ours stands
+   first meanwhile, but not in a pause, which names players. */
+void hook_notes(void)
+{
+    int v = G.view && !W(PAUSE) && G.seat <= G.views ? G.seat : 0;
+    unsigned short car = W(FOLLOWS);
+
+    if (v) {
+        swap(CAR(0), CAR(v), 0x18C / 2);
+        swap(PLACES, PLACES + 2 * v, 1);
+        if (car == v)
+            W(FOLLOWS) = 0;
+    }
+    FN(0x00211924)();
+    if (v) {
+        swap(CAR(0), CAR(v), 0x18C / 2);
+        swap(PLACES, PLACES + 2 * v, 1);
+        W(FOLLOWS) = car;
+    }
+}
+
+/* How it puts a sign there (0x0602179C): the number after PLAYER, put from 0x00212344, is our seat's. */
+void hook_sign(long tile, long x, long y, long colour)
+{
+    if (G.view && (unsigned long)__builtin_return_address(0) == 0x00212348)
+        tile += G.seat;
+    FN(0x0602179C)(tile, x, y, colour);
 }
 
 /* The cars that are heard (0x06018A88): those near our own view. */
