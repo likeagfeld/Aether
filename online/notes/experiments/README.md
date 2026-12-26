@@ -33,7 +33,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Adaptive, Fixed, At breaks, Per player](delay-methods.md) | Which way of choosing the input delay is smoothest? | Adaptive is the safe one; Per player equal or better in some runs, unsettled | 2026-12-23 |
 | [Per player in real games](per-player-delay.md) | How does Per player behave with 2 to 4 consoles, and is it ready to be the default? | Smooth with 2, and with 4 in one short game since the fixes, but more short waits than Adaptive on real Saturns; a rerun decides; leaving with 4 not tried again | 2026-12-25 |
 | [Per player in the simulator](per-player-simulation.md) | Does deciding each player's input at their own helper cut the pauses for up to 10 players? | Works in simulation; never proven with 10 real consoles | 2026-12-10 |
-| [How much to ask for](delay-rule.md) | How should the helper size the delay, and how fast may it come down? | Today's rule stays; a smaller margin only adds waits | 2026-12-24 |
+| [How much to ask for](delay-rule.md) | How should the helper size the delay, and how fast may it come down? | Today's rule stays; a smaller margin only adds waits | 2026-12-26 |
 | [Counted in time instead of game steps](delay-as-time.md) | Do games that run at 15-30 steps a second feel quicker when the delay is counted in time? | Works: about half the added delay early in Burning Rangers | 2026-12-22 |
 | [The player whose turn it is (Winter Heat)](winter-heat-own-turn.md) | Can the console whose turn it is play without waiting for the line? | Works on the emulator (277 to 44 ms); not yet judged on hardware here | 2026-12-23 |
 | [What a patched game adds to a press](press-to-reaction.md) | How many frames lie between a press and the game's reaction, offline and online? | Retail plus the session's delay; one extra frame found and removed | 2026-12-22 |
@@ -72,7 +72,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Coming back to Aether after a game](return-to-aether.md) | Does leaving a game bring the console back, and how fast? | Works, about 10-18 s; early hangs explained in part | 2026-12-26 |
 | [Keeping the call up](keep-the-call.md) | Does the phone call survive a launch and a return? | Launch yes; return yes since the return without a reset | 2026-12-11 |
 | [The Reset button](reset-button.md) | Does the console's Reset button still work after a direct start? | Froze; fixed on the emulator, where it now also leads back to the room; not tried on hardware | 2026-12-24 |
-| [A new room program in a made disc](room-program-update.md) | Does a made disc work after only its room program is replaced? | Works on the emulator; not tried on hardware | 2026-12-24 |
+| [A new room program in a made disc](room-program-update.md) | Does a made disc work after only its room program is replaced? | Works on the emulator; not tried on hardware | 2026-12-26 |
 | [The start sound on hardware](launch-sound.md) | Is the start sound missing on real Saturns? | Unclear | 2026-12-21 |
 
 ## Games

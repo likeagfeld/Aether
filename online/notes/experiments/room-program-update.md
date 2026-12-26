@@ -8,6 +8,14 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does the "Starting" card stand until SEGA's licence screen, with no blue screen between?
+
+- **Ran on:** Emulator, one console from an Aether room, room program of claude/room-labels a74ca31b
+- **Result:** Yes in Saturn Bomberman, Street Fighter Alpha and Three Dirty Dwarves; the last did not show our picture during its own load. The question "1 player did not load" has Aether's look. First try of Three Dirty Dwarves waited for the second player: the helper did not know the disc's new id
+- **Verdict:** works (emulator only)
+- **Raw data:** \~/sblab/room-labels/p1-out, tdd-out
+- **Source:** R11's own run
+
 ### 2026-12-24: Do discs with the first new room program start, play and come back?
 
 - **Ran on:** Emulator, discs updated with the 176,220-byte room program of claude/room-screens

@@ -10,6 +10,14 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Can Adaptive raise the delay before the game has gone from 30 to 60 steps a second?
+
+- **Ran on:** Simulation on recorded real modem lines, whole games of 205 s with Bomberman's steps, the same seeds before and after
+- **Result:** Waited a console in the first 60 s, then a minute after them: Bomberman with 2 consoles 615 -> 358 ms, 140 -> 139 (24 seeds); with 4 634 -> 409, 267 -> 269 (standard error 1.9, 104 seeds); a game going back and forth between 30 and 60, 2 consoles 723 -> 396, 273 -> 102; 4 on modems 847 -> 518, 300 -> 294; games at 20 or 30 throughout within 3 ms either way. Per player already did this and is unchanged. Left at the start: the time until 30 round trips are known, and waiting for another console's load
+- **Verdict:** works (simulation only)
+- **Raw data:** \~/sblab/room-labels/start; claude/room-labels b3b1de5e
+- **Source:** R11's own run
+
 ### 2026-12-24: What would fixing the tunnel queue and other delay rules save in a simulated game?
 
 - **Ran on:** Simulation (bud.py, run1.py, run2.py), recorded real-Saturn leg timings, 2 and 4 seats at 60/30/20 runs/s, lines clean, +60/2%, jitter
