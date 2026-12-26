@@ -1,0 +1,177 @@
+/* Sonic R (USA, Brazil) V1.000: 2 players online (NOTES.md). The lockstep transport is patches/common/lsnet.h. */
+
+#define GAME_ENTRY ((void (*)(void))0x06004000)
+#define READ_PADS  ((void (*)(void))0x0601E728)     /* every vblank-out: both ports into HELD, a stick as directions */
+#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
+#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
+
+#define B(a) (*(volatile unsigned char *)(a))
+#define W(a) (*(volatile unsigned short *)(a))
+#define L(a) (*(volatile unsigned long *)(a))
+#define HELD       0x060389EC           /* player 1's buttons, active high; player 2's 4 bytes on */
+#define THERE      0x0603C374           /* .l: player 1 has a pad; player 2's 4 bytes on */
+#define RUNNER     0x0600BCE8           /* .l: player 1's record; player 2's 4 bytes on */
+#define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
+
+#define PLAYERS 2
+#define T2 __attribute__((section(".text2")))  /* on the disc behind the program, copied to 0x06002100 (hook_boot) */
+
+#define LS_SEATS   PLAYERS
+#define LS_PADW    2
+#define LS_READ2                        /* says LS_CAP_READ2: hook_pads reads the FIFO at every vblank (no ls_read2 call) */
+#ifdef HARNESS
+#define LS_MB      0x26002800
+#define LS_PADLOG
+const unsigned long MB_HARNESS = 0x06002800;
+#endif
+#define LS_NO_STUCK
+#define LS_PLACE
+#ifndef HARNESS
+#define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
+#endif
+#include "lsnet.h"
+
+static struct {
+    unsigned long seed;
+    unsigned short bupcfg[6];
+    unsigned short own, pad[PLAYERS];
+    unsigned char rx, seat;             /* rx: the step reads the FIFO itself; seat: whose view, a watcher's the last */
+} G;
+
+static unsigned long ls_hash(void)
+{
+    unsigned long v = 0, p;
+    int i, j;
+
+    for (i = 0; i < PLAYERS; i++) {
+        p = L(RUNNER + 4 * i);
+        if (p >> 20 == 0x060 && !(p & 3))
+            for (j = 0; j < 64; j += 4)
+                v = (v << 1 | v >> 31) ^ L(p + j);
+    }
+    return ls_fold(v);
+}
+
+/* In place of the pad read at every vblank-out: a session's game sees the step's pads and both players there. */
+T2 void hook_pads(void)
+{
+    unsigned short v;
+    int i;
+
+    READ_PADS();
+    if (!S.seats)
+        return;
+    v = W(HELD) & 0xFFF8;
+    if ((v & 0x3000) == 0x3000)         /* U and D together: never a pad the helper reserves */
+        v &= ~0x2000;
+    G.own = v;
+    for (i = 0; i < PLAYERS; i++) {
+        W(HELD + 4 * i) = G.pad[i];
+        L(THERE + 4 * i) = 1;
+    }
+    ls_leave_watch((v & LS_LEAVE) == LS_LEAVE);
+    if (S.armed && !*(volatile unsigned char *)&G.rx)
+        ls_rx();
+}
+
+/* The end of a pass of any of the game's loops (0x060184E4): a session's step. */
+void loop_step(void)
+{
+    unsigned short b;
+    int i;
+
+    if (!S.seats)
+        return;
+    if (!S.armed)
+        ls_arm();
+    S.local = G.own;
+    *(volatile unsigned char *)&G.rx = 1;
+    ls_next();
+    *(volatile unsigned char *)&G.rx = 0;
+    if (S.place == 1 || S.place == 2)
+        G.seat = S.place - 1;
+    for (i = 0; i < PLAYERS; i++) {
+        b = S.seats ? ls_pad_of(i) : 0;
+        if (b == LS_PAD_ABSENT || b == LS_PAD_SYNC)
+            b = 0;
+        if ((b & 0x0F00) == 0x0F00)     /* the leaving player's A+B+C+Start would reset every console's game */
+            b &= ~0x0800;
+        G.pad[i] = b;
+        W(HELD + 4 * i) = b;
+    }
+    LS_SNAP();
+    S.run++;
+}
+/* In place of its first 12 bytes (mksonr.py), which come after the step. */
+__asm__(".text\n.global _hook_loop\n_hook_loop:\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  jsr @r0\n  nop\n  lds.l @r15+,pr\n"
+        "  mov.l r14,@-r15\n  sts.l pr,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  mov r15,r14\n  mov.l 3f,r1\n  jmp @r1\n"
+        "  and #32,r0\n  .align 2\n1: .long _loop_step\n2: .long 0x06036944\n3: .long 0x060184F0\n");
+
+/* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
+typedef long (*bup4)(long, long, long, long);
+#define LS_SAVE_AT   0x06002A00
+#define LS_SAVE_MAX  0x0800
+#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
+#include "lssave.h"
+
+extern const unsigned long bup_fake[11];
+/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
+__asm__(".text\n"
+        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
+        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
+        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
+        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n2: .long _ls_bup\n"
+        ".global _bup_fake\n"
+        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
+
+unsigned long hook_bup_tbl;
+
+/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
+static void hook_bup_init(long lib, long work, long cfg)
+{
+    int i;
+
+    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
+    hook_bup_tbl = BIOS_BUP_TBL;
+    if (LS_SAVE_ON()) {
+        hook_bup_tbl = (unsigned long)bup_fake;
+        for (i = 0; i < 6; i++)
+            ((volatile unsigned short *)cfg)[i] = i < 2;
+    }
+}
+const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+
+extern unsigned long bss_start[], bss_end[], text2[], text2_end[];
+
+static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
+{
+    for (; p < end; p++)
+        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
+            *p = 0;
+}
+
+/* In place of the IP's end. */
+void hook_boot(void)
+{
+    const unsigned long *from = (const unsigned long *)0x0603C898;      /* the program's end: .text2 behind it (mksonr.py) */
+    unsigned long *p, sp;
+
+    __asm__ volatile("mov r15,%0" : "=r"(sp));
+    zero(bss_start, bss_end, sp);
+    for (p = text2; p < text2_end; )
+        *p++ = *from++;
+#ifdef HARNESS
+    zero((unsigned long *)0x06002800, (unsigned long *)0x06002A00, 0);
+#endif
+    LS_SAVE->magic = 0;
+    if (ls_take_seed(MAILBOX[1])) {
+        G.seed = MAILBOX[0];
+        LS_SAVE->magic = LS_SAVE_MAGIC;
+        LS_SAVE->len = LS_SAVE->own = 0;
+        zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
+    }
+    zero((unsigned long *)0x0603C898, (unsigned long *)0x06100000, sp);
+    MAILBOX[0] = MAILBOX[1] = 0;
+    GAME_ENTRY();
+}
