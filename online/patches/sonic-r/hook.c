@@ -11,6 +11,13 @@
 #define HELD       0x060389EC           /* player 1's buttons, active high; player 2's 4 bytes on */
 #define THERE      0x0603C374           /* .l: player 1 has a pad; player 2's 4 bytes on */
 #define RUNNER     0x0600BCE8           /* .l: player 1's record; player 2's 4 bytes on */
+#define TWO        0x0600B174           /* .l: a race for two (06024A8C, at its start) */
+#define CAMERA     0x0600C95C           /* view 1's: place, angles; view 2's 24 bytes on */
+#define NODE       0x0600C398           /* .l: where on the course view 1 is; view 2's 4 bytes on */
+#define SPRITES    0x0600C9D8           /* .l: the next VDP1 command, going up from LIST; at +4 the ones going down from it */
+#define LIST       0x060EB1BC
+#define SECOND     0x2600C900           /* .l: the second processor's work, 0 when done */
+#define FN(a)      ((unsigned long (*)())(a))
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
 #define PLAYERS 2
@@ -38,6 +45,9 @@ static struct {
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself; seat: whose view, a watcher's the last */
 } G;
 
+/* What the drawing and a race's set-up read in place of TWO (mksonr.py): a session's console shows one view, full screen. */
+unsigned long hook_two;
+
 static unsigned long ls_hash(void)
 {
     unsigned long v = 0, p;
@@ -59,6 +69,7 @@ T2 void hook_pads(void)
     int i;
 
     READ_PADS();
+    hook_two = S.seats ? 0 : L(TWO);
     if (!S.seats)
         return;
     v = W(HELD) & 0xFFF8;
@@ -106,6 +117,102 @@ void loop_step(void)
 __asm__(".text\n.global _hook_loop\n_hook_loop:\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  jsr @r0\n  nop\n  lds.l @r15+,pr\n"
         "  mov.l r14,@-r15\n  sts.l pr,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  mov r15,r14\n  mov.l 3f,r1\n  jmp @r1\n"
         "  and #32,r0\n  .align 2\n1: .long _loop_step\n2: .long 0x06036944\n3: .long 0x060184F0\n");
+
+T2 static void second(unsigned long work)
+{
+    while (L(SECOND))
+        ;
+    L(SECOND) = work;
+    W(0x21000000) = 0xFFFF;             /* wakes it */
+}
+
+T2 static void look(int view)
+{
+    FN(0x06018608)(0x0600BDD4, 0x0600BE04, 0x0600BE34, 0x0600BE64, CAMERA + 24 * view);
+}
+
+/* The view's height as 0x060234E0 sets it: whole for ours, half for the pass whose picture is dropped. */
+T2 static void tall(int whole)
+{
+    L(0x0600C2B4) = whole ? 224 : 112;
+    L(0x0600C2B8) = whole ? 0x00E00000 : 0x00700000;
+    L(0x0600C9AC) = whole ? 0x100 : 0xA0;
+}
+
+/* A race's picture for two (0x06018AFC up to 0x06018D3C) with our own player's view alone, as the game draws one player's. The
+   second view's pass stays, as the second processor takes the pads and moves the cameras in it; what it drew is dropped. */
+T2 void draw(void)
+{
+    unsigned long up, down;
+    int v = G.seat;
+
+    look(v);
+    tall(1);
+    L(NODE - 8) = L(NODE + 4 * v);
+    L(NODE - 4) = L(NODE + 4 * !v);
+    FN(0x06008ADC)();
+    second(L(0x0600C904));
+    if (L(0x0600B16C) <= 5)
+        FN(0x06028A5C)();
+    FN(0x060189F8)(0);
+    FN(0x0602792C)();
+    while (!W(0x2600C954))
+        ;
+    W(0x2600C954) = 0;
+    L(SPRITES) = LIST;
+    if (L(0x0600C36C))
+        L(SPRITES) = FN(0x060040E4)(LIST, L(0x0600C370), 0);
+    while (W(0x2600C8F4) == 32) {
+        FN(0x06008B2A)();
+        L(SPRITES) = FN(0x06004C5C)(L(SPRITES));
+    }
+    while (L(SECOND))
+        ;
+    FN(0x06008ADC)();
+    FN(0x0602A3B0)();
+    up = L(SPRITES);
+    down = L(SPRITES + 4);
+    look(!v);
+    tall(0);
+    FN(0x06008ADC)();
+    second(0x06020F5C);
+    while (L(SECOND))
+        ;
+    FN(0x06008ADC)();
+    tall(1);
+    L(SPRITES) = up;
+    L(SPRITES + 4) = down;
+    FN(0x06008C04)(down - 0xC0, 0x06009888, 0xC0);      /* the list's first six commands, which that pass put before its own */
+}
+/* In place of the race's call of 0x06018AFC: its own start, then draw, and its end from 0x06018D3C. */
+__asm__(".section .text2,\"ax\"\n.global _hook_draw\n_hook_draw:\n"
+        "  mov.l 1f,r1\n  mov.l @r1,r1\n  tst r1,r1\n  bf 9f\n  mov.l 2f,r1\n  mov.l @r1,r1\n  tst r1,r1\n  bt 9f\n"
+        "  mov.l r8,@-r15\n  mov.l r9,@-r15\n  mov.l r10,@-r15\n  mov.l r11,@-r15\n  mov.l r12,@-r15\n  mov.l r14,@-r15\n"
+        "  sts.l pr,@-r15\n  mov r15,r14\n  mov.l 3f,r0\n  jsr @r0\n  nop\n  mov.l 4f,r1\n  jmp @r1\n  nop\n"
+        "9: mov.l 5f,r1\n  jmp @r1\n  nop\n"
+        "  .align 2\n1: .long _hook_two\n2: .long 0x0600B174\n3: .long _draw\n4: .long 0x06018D3C\n5: .long 0x06018AFC\n");
+
+/* After the background of both views (0x06020B5C, in place of its call of 0x0602BEE0): ours, as for one player (0x06020560). */
+T2 unsigned long hook_back(void)
+{
+    unsigned long at = 0x0600C98C + 16 * G.seat;        /* where the last picture's camera was: two angles, then x, y, z */
+    long depth = (long)L(0x0600C9C4) >> 4;
+
+    if (S.seats) {
+        L(0x0600CA28) = (L(0x0600C9C8) - ((long)L(at + 4) >> 4)) * depth;
+        L(0x0600CA2C) = (((long)L(at + 12) >> 4) + L(0x0600C9CC)) * depth;
+        L(0x0600CC24) = (L(at + 8) << 11) - (L(0x0600C9AC) << 16);
+        FN(0x0602139C)(-(W(at) + 0x400) & 0xFFF, (long)(short)W(at + 2), 0);
+    }
+    return FN(0x0602BEE0)();
+}
+
+/* The background's table of lines for each view, before hook_back: none in a session, two of whole height run over. */
+T2 void hook_lines(long x, long y, long view)
+{
+    if (!S.seats)
+        FN(0x0602139C)(x, y, view);
+}
 
 /* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
 typedef long (*bup4)(long, long, long, long);

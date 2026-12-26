@@ -22,9 +22,15 @@ GAME_FILE = "0.BIN"
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT = 0x2000, 0xE0, 0xFE0
 LOOP, LOOP_STOCK = 0x060184E4, bytes.fromhex("2fe64f22")
 JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
+# "Is the race for two?", asked by what draws and by what sets a race's screen up; the race's rules keep the game's own answer
+VIEW = (0x06004C4C, 0x06005858, 0x06005DDC, 0x06005E0C, 0x06008AF8, 0x060094B8, 0x06018F50, 0x060191E0, 0x060196F8,
+        0x0601EC70, 0x0601F1C4, 0x060212B4, 0x06023A6C, 0x06023D34, 0x06023ECC, 0x06024068, 0x06024204,
+        0x060243D0, 0x06025CB4, 0x060274D8, 0x060275C0, 0x060276EC)
+BACK = 0x06020DAC
 LITS = tuple((a, 0x0601E728, "_hook_pads") for a in (0x0601ED5C, 0x0601EE40, 0x0601EE80, 0x0601EEC0)) + tuple(
     (a, 0x06000354, "_hook_bup_tbl") for a in (0x060363BC, 0x06036464)) + (
-    (0x06036180, 0x06000358, "_hook_bup_init_ptr"),)
+    (0x06036180, 0x06000358, "_hook_bup_init_ptr"), (0x06018330, 0x06018AFC, "_hook_draw"),
+    (BACK, 0x0602BEE0, "_hook_back"), (0x06020D80, 0x0602139C, "_hook_lines")) + tuple((a, 0x0600B174, "_hook_two") for a in VIEW)
 
 
 def main():
