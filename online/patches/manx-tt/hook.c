@@ -39,6 +39,7 @@ const unsigned long MB_HARNESS = 0x0600F000;
 #endif
 #define LS_NO_STUCK
 #define LS_PLACE
+#define LS_SENDS_SYNC                   /* a console whose movie is over says so with LS_PAD_SYNC */
 #ifndef HARNESS
 #define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #endif
@@ -297,7 +298,6 @@ T2 long hook_text(long queue, long what, long value, long who, long how, long wh
 
 /* A movie plays at its own drive's speed. It ends 20 pictures before its last (0x0603DFD6), or by a message to its task that no
    more come (0x0603EBA8, sent at every step from then on): both wait until all players' movies are that far. */
-#define OVER 0x00040000                 /* of a pad on the line */
 T2 static int over(void)
 {
     if (!S.seats)
@@ -371,7 +371,7 @@ void hook_step(void)
     if (!S.armed)
         ls_arm();
     *(volatile unsigned char *)&G.rx = 1;
-    S.local = G.own | (G.over ? OVER : 0);
+    S.local = G.over ? LS_PAD_SYNC : G.own;
     if (G.over)
         G.over--;
     ls_next();
@@ -384,7 +384,7 @@ void hook_step(void)
         v = ls_pad_of(i);
         if (v >= LS_PAD_ABSENT)
             v = 0;
-        else if (!(v & OVER))
+        else
             all = 0;
         if ((v & LS_ABCS) == LS_ABCS)   /* the leaving player's A+B+C+Start would reset every console's game */
             v &= ~LS_START;
