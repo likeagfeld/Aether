@@ -4,9 +4,9 @@
   mkvr.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBVRACE] [--plain]
 
 0 (the first program) and VRSRCDIR/VRCODELO (the second, at 0x00200000) are changed in place at their own sectors: LITS,
-CODE and the waits for a vblank (WAITS). The hook's .more goes behind 0, in its last sector. The game's IP grows to 0x2000
-bytes with the rest of the hook in its tail and its last jump through hook_boot: VRIP.BIN on the online disc. --plain: the
-stock layout, the hook in the system IP (rig probes). Never writes to SRC."""
+CODE and the waits for a vblank (WAITS). The game's IP grows to 0x2000 bytes with the hook in its tail and its last jump
+through hook_boot: VRIP.BIN on the online disc. The hook's .late goes over VRSRCDIR/CARS0000/TEMPTITL, a picture nothing
+reads. --plain: the stock layout, the hook in the system IP (rig probes). Never writes to SRC."""
 
 import sys
 from pathlib import Path
@@ -15,13 +15,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
 import onlinesave  # noqa: E402
-from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, rewrite_file, symbols, u32)
 
 T1_MD5 = "3879222252c6cd12c5311ef9e05ec9e3"
 EXE_BASE, EXE_SIZE, LO_BASE, LO_SIZE = 0x06010000, 116784, 0x00200000, 122756
 IP_BASE, HOOK_BASE = 0x06002000, 0x06003000
 GAME_FILE, LO_FILE, LO_DIR, GAME_DIR, INFO_DIR, IP_FILE = "0", "VRCODELO", "VRSRCDIR", "VRACE", "VRINFO", "VRIP.BIN"
+LATE_FILE = ("TEMPTITL", "VRSRCDIR/CARS0000")
 GAME_ID, TITLE = 0x00565243, "VIRTUA RACING"
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT = 0x2000, 0xE0, 0xF08
 # mov.w @rN,r1; tst r1,r1; bf back: who waits until a vblank clears 0x06074E96. A trapa #34 comes first in place of the branch
@@ -41,7 +42,8 @@ LITS += ((0x06013198, 0x0601A078, "_hook_go"), (0x060131B0, 0x06019C5C, "_hook_r
 LITS += tuple((a, 0x0021625C, "_hook_says") for a in (0x06020F0C, 0x06020FE0, 0x06021148, 0x060211C4))
 SWAPS = (0x0020154C, 0x00204164, 0x00204418, 0x00205FD4, 0x00207CDC, 0x00207E0C, 0x00208380, 0x00208EF4, 0x0020BA80, 0x0020D220,
          0x0020D380, 0x0020F3F8, 0x0020F8BC, 0x0021501C, 0x00215120)
-LITS_LO = tuple((a, 0x06012D9C, "_hook_swap") for a in SWAPS) + ((0x0021825C, 0x06021C10, "_hook_texts"),)
+LITS_LO = tuple((a, 0x06012D9C, "_hook_swap") for a in SWAPS) + ((0x0021825C, 0x06021C10, "_hook_texts"),
+     (0x00219D24, 0x0601E3BA, "_hook_film"), (0x0020931C, 0x002122F2, "_hook_records"))
 CODE = ()
 CODE_LO = ()
 
@@ -69,21 +71,18 @@ def main():
     disc.check_ecc(16)
     hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
     n = sym["_hook_end"] - HOOK_BASE
-    tail, more = hook[:n], hook[n:]
+    tail, late = hook[:n], hook[n:]
     rec, exe = disc.file(GAME_FILE)
     lorec, lo = disc.file(LO_FILE, LO_DIR)
-    if (len(exe), len(lo)) != (EXE_SIZE, LO_SIZE) or len(more) != sym["_more_end"] - sym["_more"] or \
+    if (len(exe), len(lo)) != (EXE_SIZE, LO_SIZE) or len(late) != sym["_text2_end"] - sym["_text2"] or \
             sym["_hook_start"] != HOOK_BASE:
         raise SystemExit("0, VRCODELO or the hook is not the size expected")
-    if len(more) > -EXE_SIZE % USER:
-        raise SystemExit("the hook does not fit behind the program")
     patch_lits(exe, EXE_BASE, LITS, sym)
     patch_lits(lo, LO_BASE, LITS_LO, sym)
     waits(exe, EXE_BASE, WAITS)
     waits(lo, LO_BASE, WAITS_LO)
     onlinesave.poke(exe, edits(EXE_BASE, CODE))
     onlinesave.poke(lo, edits(LO_BASE, CODE_LO))
-    exe += more
     sysip = disc.ip(IP_SIZE)
     if u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
         raise SystemExit("the IP's first read or jump is not where this patch was written for")
@@ -93,6 +92,7 @@ def main():
     put32(ip, IP_SIZE_FIELD, IP_SIZE)
     rewrite_file(disc.t1, rec, exe)
     rewrite_file(disc.t1, lorec, lo)
+    rewrite_file(disc.t1, disc.file(*LATE_FILE)[0], late)
     if a.plain:
         disc.write_ip(ip)
         cue = disc.write(a.outdir, a.name)

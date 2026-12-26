@@ -21,6 +21,7 @@
 #define FIELDS_A   0x0601D4BC           /* .l: vblanks */
 #define FIELDS_B   0x0604F338           /* .l: vblanks since the race's last frame */
 #define RANDOM     0x0602C82C           /* .l */
+#define CARS       0x0604E5C0           /* 204 bytes each: x, y, z, the turns ... */
 #define TWO        0x0601D06C           /* .w: a race for two */
 #define ENTRY      0x0602F040           /* a player's 64 bytes: +0 .w the camera, +4 his car, +8 his view, +52 what he does */
 #define CUR        0x06034398           /* .l: the one looked at */
@@ -31,7 +32,8 @@
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
 
 #define PLAYERS    2
-#define T2 __attribute__((section(".more")))    /* on the disc behind the program, copied to 0x06004000 (hook_boot) */
+#define T2 __attribute__((section(".late")))    /* a file of its own, loaded by hook_loaded: nothing before that calls it */
+#define TC __attribute__((section(".late.const")))
 #define LS_SEATS   PLAYERS
 #define LS_PADW    4
 #define LS_READ2                        /* says LS_CAP_READ2: hook_vblank reads the FIFO at every one (no ls_read2 call) */
@@ -41,6 +43,7 @@
 const unsigned long MB_HARNESS = 0x0600F000;
 #endif
 #define LS_NO_STUCK
+#define LS_MOVIE
 #define LS_PLACE
 #ifndef HARNESS
 #define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
@@ -50,8 +53,10 @@ const unsigned long MB_HARNESS = 0x0600F000;
 #include "pads.h"
 
 static struct {
-    unsigned long seed, own, fields, last;      /* fields: vblanks; last: at the end of the step before */
+    unsigned long own, fields, last;      /* fields: vblanks; last: at the end of the step before */
     unsigned long keep[6];
+    unsigned short bupcfg[6];
+    unsigned char asked, over, done;    /* a movie: our pad is out; ours is over; everybody's is */
     unsigned char rx, seen, seat;       /* rx: the step reads the FIFO itself; seen: a vblank came since WAITING was set */
 } G;
 #define NOW (*(volatile unsigned long *)&G.fields)
@@ -59,11 +64,17 @@ static struct {
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(L(RANDOM) + L(FIELDS_A) * 7 + L(0x06074EF0) + L(0x06074F7C));
+    const unsigned long *r = (const unsigned long *)CARS;
+    unsigned long v = L(RANDOM) + L(FIELDS_A) + L(0x06074F7C);
+    int i;
+
+    for (i = 0; i < 24; i++)
+        v = (v << 1 | v >> 31) ^ r[i < 12 ? i : i + 39];
+    return ls_fold(v);
 }
 
 /* In place of READ_PADS, in the vblank interrupt. */
-T2 void hook_pads(void)
+void hook_pads(void)
 {
     const unsigned char *p = (const unsigned char *)PADS;
     int i;
@@ -83,7 +94,7 @@ T2 void hook_pads(void)
 
 /* The times a vblank moves (VBLANK_IN), by n of them: in a session with the steps. */
 static const unsigned long clock_at[4] = { 0x06074EF0, 0x06074F7C, 0x06074EE8, 0x06074EEC };
-T2 static void clocks(int n)
+static void clocks(int n)
 {
     long on = (short)W(CLOCK_ON), d = n * FIELD;
 
@@ -100,7 +111,7 @@ T2 static void clocks(int n)
 }
 
 /* In place of VBLANK_IN. */
-T2 void hook_vblank(void)
+void hook_vblank(void)
 {
     unsigned long t[4], a, b, r;
     unsigned short wait;
@@ -228,28 +239,56 @@ void hook_frame(void)
    run, as the game's own rules read what it leaves behind, and draws as little as a half did. */
 volatile unsigned short hook_two, hook_pass;
 #define P(a) (unsigned short)(((a) & 0xFFFFF) >> 2)
-static const unsigned short two_hi[] = {
+static const unsigned short two_hi[] TC = {
     P(0x06011DEC), P(0x060131BC), P(0x0601323C), P(0x0601814C), P(0x06018290), P(0x060189F0), P(0x06019290), P(0x060197D8),
     P(0x060199AC), P(0x06019D60), P(0x06019F30), P(0x0601A1E8), P(0x0601A4B8), P(0x0601BE24), P(0x0601DFB4), P(0x06021DD8),
     P(0x06022090), P(0x060221DC), P(0x060222D8), P(0x0602245C), P(0x060224E8), 0 };
-static const unsigned short two_lo[] = {
+static const unsigned short two_lo[] TC = {
     P(0x0021531C), P(0x0021544C), P(0x00215884), P(0x002159E0), P(0x00215D94), P(0x00215F90), P(0x00217480), P(0x00217640),
     P(0x00217B94), P(0x00218130), P(0x0021D1D8), 0 };
 
-T2 static void views(unsigned long base, const unsigned short *p)
+T2 static void point(unsigned long base, const unsigned short *p, const volatile void *to)
 {
     for (; *p; p++)
-        L(base + 4 * *p) = (unsigned long)&hook_two;
+        L(base + 4 * *p) = (unsigned long)to;
 }
 
-/* In place of 0x00216BFE, right after the second program is loaded. */
-T2 long hook_loaded(void)
+/* In place of 0x00216BFE, right after the second program is loaded: the rest of the hook, and in a session what it changes. */
+/* Which country's console it is (SMPC's answer, 0x06074FA9): America's, for everybody. The BIOS's save calls. */
+static const unsigned char area TC = 4;
+static const unsigned short areas[] TC = { P(0x00209064), P(0x002123FC), 0 };
+static const unsigned short tables[] TC = {
+    P(0x0020F06C), P(0x002117F8), P(0x00211A4C), P(0x00211B1C), P(0x00211B98), P(0x00211CE8), P(0x00212074), P(0x00212170), 0 };
+static const unsigned long names[4] TC = { 0x00200708, 0x00207660, 0x00212204, 0x0020EF10 };   /* VRRECORD_00, and _01 */
+extern unsigned long hook_bup_tbl;
+extern const unsigned long hook_bup_init_ptr;
+
+T2 static void loaded(void)
 {
-    if (S.seats) {
-        views(0x06000000, two_hi);
-        views(0x00200000, two_lo);
-        L(0x0601B49C) = L(0x0601B624) = (unsigned long)&hook_pass;
-    }
+    int i, j;
+
+    point(0x06000000, two_hi, &hook_two);
+    point(0x00200000, two_lo, &hook_two);
+    point(0x00200000, areas, &area);
+    point(0x00200000, tables, &hook_bup_tbl);
+    L(0x00211A3C) = (unsigned long)&hook_bup_init_ptr;
+    for (i = 0; i < 4; i++)
+        for (j = 0; j < 6; j++)
+            B(names[i] + 2 + j) = "ONLINE"[j];
+    L(0x0601B49C) = L(0x0601B624) = (unsigned long)&hook_pass;
+}
+
+extern unsigned long text2[];
+#define LATE_MARK 0x56524C54            /* "VRLT" */
+static const unsigned long late_mark __attribute__((section(".late_mark"), used)) = LATE_MARK;    /* the first of .late (hook.ld) */
+
+long hook_loaded(void)
+{
+    do
+        FN(0x06010118)("/VRSRCDIR/CARS0000/", "TEMPTITL", text2);
+    while (text2[0] != LATE_MARK);
+    if (S.seats)
+        loaded();
     return FN(0x00216BFE)();
 }
 
@@ -275,7 +314,7 @@ T2 long hook_camera(void)
 
 T2 static void keep(int back)
 {
-    static const unsigned long at[6] = { LIST, 0x06071CD4, 0x06071D60, LIGHT, LIGHT + 4, LIGHT + 8 };
+    static const unsigned long at[6] TC = { LIST, 0x06071CD4, 0x06071D60, LIGHT, LIGHT + 4, LIGHT + 8 };
     int i;
 
     for (i = 0; i < 6; i++) {
@@ -334,7 +373,7 @@ T2 long hook_revs(long a)   { return over(0x060190AC, a); }
 /* The same for the texts (0x06021C10), with the times and laps they show. */
 T2 static void times(void)
 {
-    static const unsigned short at[][3] = { {0x4EE8, 0x4EEC, 2}, {0x4ED4, 0x4ED6, 1}, {0x4ED8, 0x4EDC, 2}, {0x4F10, 0x4F14, 2},
+    static const unsigned short at[][3] TC = { {0x4EE8, 0x4EEC, 2}, {0x4ED4, 0x4ED6, 1}, {0x4ED8, 0x4EDC, 2}, {0x4F10, 0x4F14, 2},
         {0x4EF8, 0x4EFC, 2}, {0x4ED0, 0x4F6C, 1}, {0x4EF4, 0x4EE0, 1}, {0x4F60, 0x4F68, 1}, {0x4F70, 0x4F74, 2} };
     int i;
 
@@ -401,23 +440,172 @@ T2 long hook_sky(long a, long b)
     return r;
 }
 
-extern unsigned long bss_start[], bss_end[], more[], more_end[];
-#define MORE_AT ((unsigned long *)0x0602C830)   /* .more as loaded, behind the program (mkvr.py) */
+/* The records and options (0x002122F2 reads them, or the disc's first ones). A session's first ones have everything open:
+   all courses in ARCADE, the car a Grand Prix gives, driving a course the other way round. */
+T2 long hook_records(long a)
+{
+    long r = FN(0x002122F2)(a);
+
+    if (S.seats)
+        B(0x00202948) = B(0x0020297B) = B(0x0020297C) = 1;
+    return r;
+}
+
+/* A movie is a program of its own (0x06078000), with its own vblank and pads, and plays at its own drive's speed. It
+   takes steps, but waits for none: it ends at the step where a player's START or everybody's end comes round. */
+#define FILM_PADS  0x0608FB24           /* .l pad 1, held as in the game; +8 pad 2 */
+#define FILM_SKIP  0x06078088           /* .w: START may end it */
+#define FILM_ENDED 0x0607808A           /* .w */
+#define LS_OVER    0x10
+static const unsigned long film_none[1] TC = {0};
+
+T2 void hook_film_vblank(void)
+{
+    unsigned long v;
+
+    FN(0x060780B6)();
+    v = L(FILM_PADS) | L(FILM_PADS + 8);
+    G.own = (v & 0xFF) << 24 | (v & 0xF800) << 8;
+    NOW++;
+    ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
+    if (S.armed && !*(volatile unsigned char *)&G.rx)
+        ls_rx();
+}
+
+T2 long hook_film_task(long h)
+{
+    unsigned long v;
+    long r = FN(0x06079010)(h);
+    int i, all = 1, start = 0;
+
+    if (!S.seats || G.done || G.last == NOW)
+        return r;
+    if (!S.armed)
+        ls_arm();
+    *(volatile unsigned char *)&G.rx = 1;
+    ls_poll();
+    if (!G.asked) {
+        S.local = G.own | (G.over ? LS_OVER : 0);
+        ls_offer();
+        G.asked = 1;
+    }
+    if (ls_ask(NOW)) {
+        for (i = 0; i < PLAYERS; i++) {
+            v = ls_pad_of(i);
+            if (v >= LS_PAD_ABSENT)
+                continue;
+            if (!(v & LS_OVER))
+                all = 0;
+            if (v & LS_START && (v & LS_ABCS) != LS_ABCS)
+                start = 1;
+        }
+        LS_SNAP();
+        S.run++;
+        G.last = NOW;
+        G.asked = 0;
+        if (start && W(FILM_SKIP))
+            G.done = W(FILM_ENDED) = 1;
+        else
+            G.done = all;
+    } else if (G.over && !(ls_rd(LS_MSR) & 0x80)) {
+        S.seats = 0;
+    }
+    *(volatile unsigned char *)&G.rx = 0;
+    return r;
+}
+
+T2 long hook_film_state(long h)
+{
+    long r = FN(0x06079378)(h);
+
+    if (!S.seats)
+        return r;
+    if (r == 5)
+        G.over = 1;
+    return G.done ? 5 : r == 5 ? 0 : r;
+}
+
+/* In place of 0x0601E3BA, once a movie's program is loaded. */
+T2 long hook_film(void)
+{
+    if (S.seats) {
+        L(0x06078448) = (unsigned long)hook_film_vblank;
+        L(0x060782FC) = (unsigned long)hook_film_task;
+        L(0x06078368) = (unsigned long)hook_film_state;
+        L(0x06078314) = L(0x06078318) = (unsigned long)film_none;
+        G.asked = G.over = G.done = 0;
+    }
+    return FN(0x0601E3BA)();
+}
+
+/* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
+#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
+#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
+typedef long (*bup4)(long, long, long, long);
+#define LS_SAVE_AT   0x06007000
+#define LS_SAVE_MAX  0x950
+#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
+#define LS_SAVE_ATTR T2
+#include "lssave.h"
+#define SAVE_STAGE ((struct ls_save *)0x002FC000)
+
+/* The five saves of a Grand Prix (VRRECORD_01 to 05) stay out of a session: never there, and written nowhere. */
+T2 long hook_bup(long a, long b, long c, long d, long op)
+{
+    if (!LS_SAVE_ON() || op < LS_B_WRITE || op > LS_B_DIR || B(b + 10) == '0')
+        return ls_bup(a, b, c, d, op);
+    return op == LS_B_DIR || op == LS_B_WRITE ? 0 : LS_BUP_NOT_FOUND;
+}
+
+extern const unsigned long bup_fake[11];
+/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to hook_bup as a fifth argument. */
+__asm__(".section .late.bup,\"ax\"\n"
+        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
+        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
+        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
+        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n2: .long _hook_bup\n"
+        ".global _bup_fake\n"
+        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n.text\n");
+
+unsigned long hook_bup_tbl;
+
+/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
+T2 static void hook_bup_init(long lib, long work, long cfg)
+{
+    int i;
+
+    BIOS_BUP_INIT(lib, work, (long)G.bupcfg);
+    hook_bup_tbl = (unsigned long)bup_fake;
+    for (i = 0; i < 6; i++)
+        ((volatile unsigned short *)cfg)[i] = i < 2;
+}
+const unsigned long hook_bup_init_ptr TC = (unsigned long)hook_bup_init;
+
+extern unsigned long bss_start[], bss_end[];
+#define GAME_END 0x0602C830            /* the first program's, on the disc */
 
 /* In place of the IP's end. */
 void hook_boot(void)
 {
-    unsigned long *from = MORE_AT, *p;
+    unsigned long *p;
 
     for (p = bss_start; p < bss_end; p++)
         *p = 0;
-    for (p = more; p < more_end; from++) {
-        *p++ = *from;
-        *from = 0;
-    }
     L(TRAP_VEC) = (unsigned long)hook_trap;
-    if (ls_take_seed(MAILBOX[1]))
-        G.seed = MAILBOX[0];
+    LS_SAVE->magic = 0;
+    if (ls_take_seed(MAILBOX[1])) {
+        LS_SAVE->len = LS_SAVE->own = 0;
+        if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
+            for (p = (unsigned long *)LS_SAVE; p < (unsigned long *)(LS_SAVE + 1); p++)
+                *p = p[((long)SAVE_STAGE - (long)LS_SAVE) / 4];
+        LS_SAVE->magic = LS_SAVE_MAGIC;
+        L(RANDOM) = MAILBOX[0];
+        for (p = (unsigned long *)GAME_END; p < (unsigned long *)0x060FF000; p++)
+            *p = 0;                             /* whatever was here before: the same on every console */
+        for (p = (unsigned long *)0x00200000; p < (unsigned long *)0x00300000; p++)
+            *p = 0;
+    }
     MAILBOX[0] = MAILBOX[1] = 0;
     GAME_ENTRY();
 }
