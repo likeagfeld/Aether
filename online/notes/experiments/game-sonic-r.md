@@ -6,9 +6,16 @@
 
 **Setup:** The patch on `claude/sonic-r`, made from Sonic R (USA, Brazil). Two or three consoles with scripted presses, either compared step by step, or in a real room with their own helpers.
 
-**Read this first:** The retail game has no online play, only a race for two on a split screen. Both consoles calculate both runners from the same pads, and each draws only its own runner's view, the way the game draws a race for one. **Never done:** a real Saturn, a line slower than 15 ms, a race run to its real end, the fifth course and the hidden runners.
+**Read this first:** The retail game has no online play, only a race for two on a split screen. Both consoles calculate both runners from the same pads, and each draws only its own runner's view, the way the game draws a race for one. **Never done:** a real Saturn, a line slower than 15 ms, a race run to its real end.
 
 ## Runs, newest first
+
+### 2026-12-26: Is everything open without a save, and does a race with it stay in step?
+
+- **Ran on:** Emulator, two consoles, no save on either; one console for erasing a save file. No modem line model
+- **Result:** All nine runners and all five courses are on the menus. Metal Sonic against Egg Robo on the fifth course, not run to its end: 5,002 steps compared from the character select on, no difference in what the race counts. Two more places differ by view and are left out of the comparison: how long GO stays on the screen, and how loud each sound is. A file erased in LOAD DATA keeps everything open
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/unlocks/sonicr`: summary.txt, k3; `claude/unlocks` 8f0f8b6d, match id 168AF5D0
 
 ### 2026-12-26: Can a person take a computer runner's place in the Grand Prix?
 

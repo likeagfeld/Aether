@@ -5,7 +5,7 @@ A save holds options, records and unlocked characters. If two consoles load diff
 **What we do about it**
 - The online disc has a **save name of its own** (`common/onlinesave.py`), so the player's retail save is never touched.
 - The host's online save goes to everybody before the game starts. `common/lssave.h` answers the game's save calls from memory; only the host's console writes it back.
-- Unlocks come from the game's own new save, changed when the disc is built.
+- Everything is open in the game's own new save, changed when the disc is built: [unlocks](unlocks.md).
 
 **What the game does when it starts**
 | Behaviour | Games |

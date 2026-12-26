@@ -12,7 +12,7 @@ In this order. The first five are reading only, and any of them can end the idea
 7. **Second processor:** what does it do, what does it share? [second-processor](second-processor.md)
 8. **Drive and music:** who asks the drive, a track, a voice? [drive-waits](drive-waits.md)
 9. **Clocks:** who reads the field count or the clock? [own-clock](own-clock.md)
-10. **Saves:** what happens at the start with empty and with full memory? [save-at-start](save-at-start.md)
+10. **Saves:** what happens at the start with empty and with full memory? What is locked in a fresh one? [save-at-start](save-at-start.md), [unlocks](unlocks.md)
 11. **Movies:** where, with which loop? [movies-together](movies-together.md)
 
 **Building**
@@ -23,6 +23,7 @@ In this order. The first five are reading only, and any of them can end the idea
     - **The step**, at one place every loop passes: `ls_arm()` once, own pad into `S.local`, `ls_next()` (waits for everybody's pads), `ls_pad_of(i)` into the game's pad records, `LS_SNAP()`, `S.run++`. The game's own pad reading stays, but what it reads is only our own pad.
     - A+B+C+Start in every picture interrupt (`ls_leave_watch`), and never let the game see the four buttons itself: many reset on them.
     - The save calls through `lssave.h`: the host's save on every console, under a name of its own.
+    - A fresh save has everything open. [unlocks](unlocks.md)
     - The game's address constants are pointed at our functions by a list in `mk<xx>.py` (`LITS`: where, old value, our symbol). The old value is checked, so a wrong disc is refused.
 15. **Memory:** never 0x06002800 to 0x06002D47 (Aether's return code). [leaving](leaving.md)
 16. **Split screen?** Each player gets a full one. [own-view](own-view.md)
@@ -58,4 +59,6 @@ Only when real Saturns show a fault: slower drives, poor lines, one late console
 - One text for #15, posted by the coordinating session: branch, id, what a session plays, what was run, what was not tried.
 - Delete the copies of the disc.
 
-**On the Mac this is done on**, `~/sblab/newgame` has all of it as scripts: `tools/listing.sh` (a program of the disc as a readable listing), `tools/f.py`, `who.py`, `lind.py` (a routine, who uses an address, exact instructions), `tools/try.sh` and `two.sh` (two consoles, with a time limit), `tools/diff.sh` (first difference), `tools/sheet.py` (pictures on one sheet), `final-new.sh` (id and disc), `gate.sh`, `samehooks.sh`, `room.sh` (three consoles). Each says at its top what it wants. The original discs are on the NAS, read only.
+**On the Mac this is done on**, `~/sblab/newgame` has all of it as scripts: `tools/listing.sh` (a program of the disc as a readable listing), `tools/f.py`, `who.py`, `lind.py` (a routine, who uses an address, exact instructions), `tools/try.sh` and `two.sh` (two consoles, with a time limit), `tools/diff.sh` (first difference), `tools/sheet.py` (pictures on one sheet), `final-new.sh` (id and disc), `gate.sh`, `samehooks.sh`, `room.sh` (three consoles). Each says at its top what it wants. The original discs are on the NAS, read only: `tools/nas.sh "3_RACING/Sonic R" OUT` copies one (its scp and rsync refuse the path).
+
+**A new worktree has no builds.** Before `final-new.sh` the room program must be there: `online/sb/build.sh`, or a copy of `sb/build` from a worktree with the same `online/sb`. `test_igr_ranges` fails for every hook that hasn't been built; look for the game's own name in what fails.
