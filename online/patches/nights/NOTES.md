@@ -1,7 +1,7 @@
 # NiGHTS into Dreams: NiGHTS against Reala online, each player with a full screen
 
 Disc: NiGHTS into Dreams... (USA) (with 3D Control Pad) MK-81020 V1.000, Redump, Track 01 md5
-fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id 00000001.
+fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id 2A7CC012.
 
 ## What a session plays
 
@@ -67,3 +67,14 @@ The second processor purges its cache when the code has changed (hook_second).
 
 Each console's own, left out of the comparison: a sprite off the picture's edge flips bit 0 of its object's +30 when it is
 drawn; the floor's object; the drawing lists.
+
+## Runs (emulator, 2026-12-26)
+
+- Two consoles, every step compared: title, new diary, 2P VS, a whole match to NiGHTS WIN, CONTINUE and into a second match with
+  the pause in it, 7,305 steps, no difference. With a 3D pad's stick for player 1: 1,305 steps, no difference.
+- One-player: Spring Valley with pauses, from the title on, 2,400 steps, no difference.
+- A room of three with the helper, a 14400 line at 15 ms, Adaptive: a match to its result, 5,000 steps; the third console took
+  seat 2 from the watcher's place at step 2013 and gave it back at 3212. Digests equal on all three, 0 desyncs, each showed the
+  player of the seat it held, and all came back to the room by A+B+C+Start.
+- Not tried: a real Saturn; seat 1 given up in play; the other dreams, movies in and after them, the credits; a save shared in
+  a room; drives of different speed.
