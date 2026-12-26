@@ -86,7 +86,7 @@ GAMES = {
                   SB + ["--mailbox", "06003FFC"], None),
     "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan), T-14319G",
                   "f474b0c3418a7516a77ad05ab7ee6ba2", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
-                  SB + ["--mailbox", "06003FFC"], None),
+                  SB + ["--mailbox", "06003FFC", "--save", "TUSK_ONLINE:002FC000:A20"], None),
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
                    "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
@@ -195,7 +195,7 @@ MATCH_IDS = {"SBBOMB": "3BA70E21", "SBGH": "C3E6AFEA", "SBMEGA": "39CE2DDA", "SB
              "SBVFR": "85EC2AEC",
              "SBPUYO": "14EC1AFB",
              "SBWWS": "835BB211",
-             "SBTUSK": "36E81D84"}
+             "SBTUSK": "4C1BBFE7"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.

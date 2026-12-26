@@ -1139,9 +1139,10 @@ WWS_LOGIC = ((0x06010AF0, 0x0601B3FC), (0x06020000, 0x060FF000), (0x00200000, 0x
 WWS_NOISE = ((0x06010C14, 0x06010CB0), (0x06010D34, 0x06010D74), (0x06010DC8, 0x06010EBC), (0x060116EC, 0x060116F0),
              (0x06012F54, 0x06012F58), (0x06012F60, 0x06018EC8))
 TUSK_LOGIC = ((0x0601C400, 0x0601F000), (0x06070000, 0x060FF000), (0x00200000, 0x00300000))
-# TUSK_NOISE: the count of the vblanks, the file library's work area and the drive library's, in the menus and in the duel.
-TUSK_NOISE = ((0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC),
-              (0x060777F4, 0x060777F8), (0x060929B8, 0x06093CA8), (0x060999B0, 0x060999CC))
+# TUSK_NOISE: the count of the vblanks, the file library's work area, the drive library's and the backup library's (the
+# host alone writes the save), in the menus and in the duel.
+TUSK_NOISE = ((0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC), (0x0609B740, 0x0609D7B8),
+              (0x060777F4, 0x060777F8), (0x060929B8, 0x06093CA8), (0x060999B0, 0x060999CC), (0x0609FF50, 0x060A1FC8))
 LOGIC = {"tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),

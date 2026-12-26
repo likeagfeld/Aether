@@ -1,17 +1,17 @@
 # Shadows of the Tusk: two players online, the whole game
 
 Disc: Shadows of the Tusk (Japan) T-14319G V1.001, Track 01 md5 f474b0c3418a7516a77ad05ab7ee6ba2, 1 CD-DA track. The
-online disc is SBTUSK, match id 36E81D84; it replaces the one that played over the disc's own online mode. None of the
+online disc is SBTUSK, match id 4C1BBFE7; it replaces the one that played over the disc's own online mode. None of the
 retail network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook. The item for it in the Duel menu stays grey.
 
 ## What a session plays
 
 The normal game from its first menu on (a session skips the title, as the game's own network play does): players and
-decks, edit, profiles, the story, practice, and Duel > Versus. In Versus pad 1 picks its ante, then pad 2 its own player,
-deck and ante; the game refuses the same deck twice, so make two players first (New Player, a name, B, B), which pad 1
-does. Both players see the whole board and every menu, as at home. Everything but Versus is played with pad 1, or with
-the pad the game's own Environment > Player names.
+decks, edit, profiles, the story, practice, and Duel > Versus. In Versus pad 1 picks its ante, then pad 2 its player,
+deck and ante. The game refuses the same deck twice, so the save needs two players (New Player, a name, B, B); pad 1 makes
+them the first time. Both players see the whole board and every menu, as at home. Everything but Versus is played with
+pad 1, or with the pad the game's own Environment > Player names.
 
 ## Build
 
@@ -23,7 +23,7 @@ HARNESS=1 ./build.sh                                                  # the rig'
 
 ## Memory
 
-Hook 0x06003000-0x06003FF7, bss from 0x06004000, the session's empty backup RAM 0x06004800-0x0600524B: the network
+Hook 0x06003000-0x06003FF7, bss from 0x06004000, the session's save 0x06004800-0x0600524B: the network
 library's place, free up to 0.BIN (0x06006000), which stays in memory and loads the programs (0x06020000) one at a time:
 TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel). The library's table of calls is at
 0x06002F80, mailbox 0x06003FF8/0x06003FFC. The rig's mailbox is at 0x06005800.
@@ -41,15 +41,19 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - The library's call in every vblank (0x06002FDC) watches for A+B+C+Start and reads the line. The menus and the duel make
   it only with a call up: game_vblank (0x0602B3A8) is in place always. While 0.BIN loads, hook_pads_load makes it.
 - A+B+C+Start takes the game back to its title: in a session no program sees Start with A, B and C.
-- A session starts with no players: its backup RAM is an empty one in memory (patches/common/lssave.h), one file of 2,592
-  bytes, and nothing is written to the console's own.
+- The save, TUSK_ONLINE (2,592 bytes, players and decks; the retail game's is TUSK_BACKUP): the host's goes to every
+  console before the start, and every console sees that one (patches/common/lssave.h). What a session writes, new
+  players and characters won included, goes to the host's own backup RAM and to nobody else's.
 
 ## Runs (emulator, 2026-12-25)
 
 - Two consoles, one drive 300 ms slower, memory compared at every step: 20,000 steps of the story and its first duel,
   9,000 of two new players and a Versus duel, 9,000 of the profiles: equal. 24,000 steps with random buttons, a Versus
   duel given up, a summoning and a duel against the computer among them: random numbers and pads equal at every check.
-- A room of three with the helper, 7,000 steps: in a Versus duel the third console took seat 2 at step 3904, gave it back
-  at 4302, took seat 1 at 4700, gave it back at 5101. No difference on any console, and all three came back to the room
+- A host's save with two players: both are in the menu on both consoles, and a Versus duel starts from them.
+- A room of three with the helper, 7,000 steps: in a Versus duel the third console took seat 2 at step 3908, gave it
+  back at 4304, took seat 1 at 4700, gave it back at 5104. No difference on any console, and all three came back to the room
   by A+B+C+Start.
+- One field differs, harmless: the menus copy it from the stack into a list and never read it (0x060BF974, step 2,212 on;
+  still the only one after 12,000).
 - Not tried: a real Saturn; a duel to a leader's death; the story past its first duel; Ante.

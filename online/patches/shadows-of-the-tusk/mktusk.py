@@ -6,9 +6,9 @@
 The game is a folder of the retail disc, TUSK/ with three folders of its own, beside its network library, front end and
 launcher. The online disc names TUSK/ alone, as the game directory: the rest is in no directory any more, and nothing
 loads it. 0.BIN, which stays in memory and loads the others, and five of the six programs it loads are changed in place
-(LITS, OVERLAYS); a session never sees the sixth, the title. TUSKIP.BIN grows to 0x2000 bytes with the hook in its tail
-and its last jump through hook_boot. --plain: 0.BIN as the BIOS's own first file, the IP with the hook as the system IP
-(rig probes). Never writes to SRC."""
+(LITS, OVERLAYS); a session never sees the sixth, the title. The save has a name of its own (SAVE_NAME). TUSKIP.BIN
+grows to 0x2000 bytes with the hook in its tail and its last jump through hook_boot. --plain: 0.BIN as the BIOS's own
+first file, the IP with the hook as the system IP (rig probes). Never writes to SRC."""
 
 import sys
 from pathlib import Path
@@ -16,6 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
@@ -25,6 +26,8 @@ HOOK_BASE, MAILBOX = 0x06003000, 0x06003FF8
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "TUSK", "TUSKINFO", "0.BIN", "TUSKIP.BIN"
 GAME_VBLANK = 0x0602B3A8                        # ED.BIN, SL.BIN: the vblank code that also calls the library
 GAME_ID, TITLE = 0x00545553, "SHADOWS OF THE TUSK"
+RETAIL_SAVE, SAVE_NAME = b"TUSK_BACKUP", b"TUSK_ONLINE"
+SAVE_NAMES = {"ED.BIN": 0x0604976C, "SL.BIN": 0x060514C8}
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE28, 0x00280000, 0xF08
 LITS = (                                        # 0.BIN: (literal, its stock value, hook symbol)
     (0x0600682C, 0x06006B20, "_hook_mode"), (0x06006620, 0x06006BD4, "_hook_pads_load"),
@@ -34,7 +37,7 @@ BUP = ((0x06020CA0, 0x06000358, "_hook_bup_init_ptr"),) + tuple((a, 0x06000354, 
 
 
 def sgl(pads, smpc, loaded):
-    """The menus and the duel: the vblank code, the call of the pad code, SGL's Smpc_Peripheral and its two counts there."""
+    """The menus and the duel: the vblank code, the pad code's call, SGL's Smpc_Peripheral and its two counts."""
     return ((0x06021E1C, 0x06021DF4, "game_vblank"), (0x060232E4, 0x060212C0, pads), (0x060213B8, smpc, "_hook_table"),
             (0x060212B8, smpc + 6, "_hook_port1"), (0x060213AC, smpc + 6, "_hook_port1"),
             (0x060212BC, smpc + 7, "_hook_port2"), (0x060213B4, smpc + 7, "_hook_port2")) + BUP + tuple(
@@ -95,6 +98,8 @@ def main():
     for name, lits in OVERLAYS.items():
         rec, prg = disc.file(name, GAME_DIR)
         patch_lits(prg, OVERLAY_BASE, lits, sym)
+        if name in SAVE_NAMES:
+            onlinesave.rename(prg, SAVE_NAMES[name] - OVERLAY_BASE, RETAIL_SAVE, SAVE_NAME)
         rewrite_file(disc.t1, rec, prg)
     ip = disc.file(IP_FILE)[1]
     if u32(ip, IP_JUMP_LIT) != ENTRY or u32(ip, IP_FIRST_READ) != ENTRY:

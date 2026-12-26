@@ -237,12 +237,14 @@ void hook_wait(unsigned long pictures)
     }
 }
 
-/* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
+/* The session's save (patches/common/lssave.h), the host's players and decks: the switchboard stages it at SAVE_STAGE,
+   hook_boot moves it here. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06004800
 #define LS_SAVE_MAX  0x0A20
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
+#define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
 extern const unsigned long bup_fake[11];
 /* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
@@ -297,8 +299,11 @@ void hook_boot(void)
     LS_SAVE->magic = 0;
     if (ls_take_seed(MAILBOX[1])) {
         G.seed = MAILBOX[0];
-        LS_SAVE->magic = LS_SAVE_MAGIC;
         LS_SAVE->len = LS_SAVE->own = 0;
+        if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
+            ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE,
+                         8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
+        LS_SAVE->magic = LS_SAVE_MAGIC;
         zero((unsigned long *)0x06014000, (unsigned long *)0x06100000, sp);
         zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
     }
