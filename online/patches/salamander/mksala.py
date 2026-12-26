@@ -34,7 +34,7 @@ PROGRAMS = {
     "A.BIN": (MENU_BASE, 819744, (
         (0x00200010, 0x00203B9C, "_hook_start_menu"), (0x00200590, 0x0020D7D4, "_hook_pads"), (0x002001E0, 0x00202A74, "_hook_drawn"),
         (0x00200A10, 0x0020028C, "_hook_vblank"), (0x00204074, 0x0020028C, "_hook_vblank"), (0x002002E0, 0x00200404, "_hook_logo_pads"),
-        (0x002002E4, 0x00202960, "_hook_logo_skip")) +
+        (0x002002E4, 0x00202960, "_hook_logo_skip"), (0x002058D0, 0x002006C4, "_hook_load"), (0x00205A1C, 0x002007B4, "_hook_loaded")) +
         bup((0x002032C0, 0x002034EC, 0x00203610, 0x00205B84, 0x00205C94), (0x002032B8, 0x002034E4, 0x00205B78, 0x00205C88)),
         0x00203184, ((0x00202938, 0x00283B5C), (0x002009F8, 0x002CF0C0))),
     "OPDEMO.BIN": (0x06002000, 71240, ((0x06002024, 0x06002050, "_hook_film"), (0x0600395C, 0x00200404, "_hook_film_pads")), None, ()),

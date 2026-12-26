@@ -13,4 +13,4 @@ SECTIONS
     /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
 _hook_max = 0x06006000;
-ASSERT(_bss_end <= 0x002FFC00, "the hook runs into the rig's mailbox")
+ASSERT(_bss_end <= (DEFINED(_MB_HARNESS) ? 0x002FFD00 : 0x00300000), "the hook runs into the rig's mailbox, or past low RAM")

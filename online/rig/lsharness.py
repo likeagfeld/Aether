@@ -1261,24 +1261,26 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6464, 0x060B646C), (0x060B12C8, 0x060B12CA),
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
 # Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
-SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D1000), (0x00200000, 0x002FDC00)), ()
+SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D0000), (0x00200000, 0x002FDC00)), ()
 LOGIC = {"sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
          "ast": (AST_LOGIC, AST_NOISE)}
-SALA_NOISES = (     # the menu first, it loads a game while it runs; a program by its save's name; its libraries of sound, drive, pads and backup RAM, the vblanks since the last pass
-    (0x00203184, ((0x002C7AE0, 0x002C8220), (0x002C8698, 0x002C87A4), (0x002CB780, 0x002CB974), (0x002CC120, 0x002CD030), (0x002CD040, 0x002CF040), (0x002CF088, 0x002CF4E4),
-                  (0x002195D0, 0x002195D4))),
-    (0x06015444, ((0x060AC608, 0x060AD3B0), (0x060AD3C0, 0x060AF3C0), (0x060B1760, 0x060B395C), (0x060C5F84, 0x060C64D4), (0x06080000, 0x06083990))),
-    (0x060149DC, ((0x060AA4B8, 0x060AB260), (0x060AB270, 0x060AD270), (0x060AF610, 0x060B180C), (0x060C3E34, 0x060C4384), (0x06080000, 0x06082AB4))),
-    (0x06007F00, ((0x060AC248, 0x060AC380), )))
+SALA_NOISES = (     # the menu first, it loads a game while it runs; a program by its save's name; its libraries of sound, drive, pads and backup RAM, the vblanks since the last pass,
+    # a word that only the vblank-out reads; Salamander 2's background read and second processor
+    (0x00203184, ((0x06002000, 0x06100000), (0x002C7AE0, 0x002C8220), (0x002C8698, 0x002C87A4), (0x002CB780, 0x002CB974), (0x002CC120, 0x002CD030), (0x002CD040, 0x002CF040), (0x002CF088, 0x002CF4E4),
+                  (0x002195D0, 0x002195D4), (0x00283B5C, 0x00283B60), (0x002CB5D0, 0x002CB5D2))),
+    (0x06015444, ((0x060AC608, 0x060AD3B0), (0x060AD3C0, 0x060B14A4), (0x060B1760, 0x060B395C), (0x060C5F84, 0x060C64D4), (0x06080000, 0x06083990), (0x060B5FD0, 0x060B5FD2))),
+    (0x060149DC, ((0x060AA4B8, 0x060AB260), (0x060AB270, 0x060AF354), (0x060AF610, 0x060B180C), (0x060C3E34, 0x060C4384), (0x06080000, 0x06082AB4), (0x060B3E80, 0x060B3E82))),
+    (0x06007F00, ((0x060AAF7C, 0x060ABD60), (0x060AC248, 0x060AC380), (0x060AC390, 0x060AC584),
+                  (0x060AC5A0, 0x060AC6A0), (0x060AC6B0, 0x060B3940), (0x060BAA46, 0x060BAA58), (0x060BA910, 0x060BA912))))
 
 
 def sala_noise(peek):
     for at, noise in SALA_NOISES:
         if peek(at, 11) == b"SALAMAND_ON":
-            return noise
+            return noise + (((0x00200000, 0x00300000), ) if at == 0x06007F00 and any(peek(0x002FFE58, 1)) else ())
     return ((0x00200000, 0x00300000), (0x06000000, 0x06100000))
 
 

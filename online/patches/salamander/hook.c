@@ -19,6 +19,8 @@
 #define FILM       12                   /* the same; OPDEMO.BIN runs inside it */
 #define MENU_PADS  ((void (*)(void))0x00200404)
 #define LOGO_SKIP  ((void (*)(void))0x00202960)     /* remembers a START */
+#define LOAD       ((void (*)(long))0x002006C4)     /* a game, read while the menu fades */
+#define LOADED     ((long (*)(void))0x002007B4)     /* asked once a pass: 1 once it is there */
 #define FILM_PADS  0x002CB974           /* .w: both players' buttons, held; the film looks at them */
 #define FILM_SKIPS 0x0F70
 #define FILM_MAIN  ((void (*)(void))0x06002050)     /* OPDEMO.BIN's */
@@ -42,7 +44,7 @@
 #define LS_PADLOG
 const unsigned long MB_HARNESS = 0x002FFD00;
 #endif
-#define LS_NO_STUCK
+#define LS_DROP_RESETS                  /* a lost call: back to the room */
 #ifndef HARNESS
 #define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #endif
@@ -94,10 +96,12 @@ static struct {
     unsigned char prog, rx;             /* rx: the step reads the FIFO itself */
     unsigned char given;                /* the pads are this pass's already */
     unsigned char seq, busy, quiet[PLAYERS];
+    unsigned char loaded;               /* the menu's own LOADED */
     unsigned char back[PLAYERS];        /* X+Y+Z+Start: 1 the game sees A+B+C, 2 START as well */
     unsigned char film, asked;          /* film: OPDEMO.BIN plays; asked: fields, ls_ask's clock */
     unsigned short skip;
-    unsigned long offered;
+    unsigned long offered, still;       /* still: the step at the last vblank, quietly: fields since */
+    unsigned char quietly, low;         /* low: the film's looks at a line that is gone */
     /* the programs ask these in a session (hook_start) */
     unsigned long logo, timer, date, system[4];
     unsigned char clock[8];
@@ -140,6 +144,8 @@ static void look(void)
 /* In place of the vblank-out handler. While the step waits for the others, nobody else asks for the pads: we do. */
 void hook_vblank(void)
 {
+    unsigned int *v;
+
     G.p->vblank();
     if (!S.seats)
         return;
@@ -148,9 +154,44 @@ void hook_vblank(void)
     ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
         ls_rx();
+    if (G.still != S.run) {
+        G.still = S.run;
+        G.quietly = 0;
+    } else if (S.armed && ++G.quietly > 60) {
+        G.quietly = 61;
+        v = ls_stuck();
+        if (v) {                        /* no pc, sr and pr here: the program, its last read and its scene */
+            v[0] = G.prog;
+            v[1] = G.busy << 8 | G.loaded;
+            v[2] = 0;
+            v[3] = (unsigned int)L(G.p->state);
+        }
+    }
 }
 
-/* Salamander 2: a read has begun, at the same step everywhere: the game hears that it is done at the step whose pads all say so. */
+/* A read has begun, at the same step everywhere: the game hears that it is done at the step whose pads all say so. */
+static void begun(void)
+{
+    G.seq = G.seq >= 6 ? 1 : G.seq + 1;
+    G.busy = S.seats != 0;
+    G.quiet[0] = G.quiet[1] = 0;
+}
+
+void hook_load(long game)
+{
+    LOAD(game);
+    G.loaded = 0;
+    begun();
+}
+
+long hook_loaded(void)
+{
+    if (!G.loaded)
+        G.loaded = LOADED() != 0;
+    return G.loaded && !(S.seats && G.busy);
+}
+
+/* Salamander 2's */
 long hook_request(long file)
 {
     long r;
@@ -158,11 +199,8 @@ long hook_request(long file)
     if (S.seats && G.busy)
         return -1;
     r = REQUEST(file);
-    if (S.seats && W(READING)) {
-        G.seq = G.seq >= 6 ? 1 : G.seq + 1;
-        G.busy = 1;
-        G.quiet[0] = G.quiet[1] = 0;
-    }
+    if (W(READING))
+        begun();
     return r;
 }
 
@@ -212,7 +250,7 @@ static void sample(void)
 {
     S.local = G.own;
     if (G.busy)
-        S.local |= W(READING) ? NOT_YET : G.seq;
+        S.local |= (G.prog == MENU ? !G.loaded : W(READING)) ? NOT_YET : G.seq;
 }
 
 /* A player's pad as the game sees it. A+B+C+Start is ours; X+Y+Z+Start is the game's own way back to its title and to the
@@ -256,6 +294,9 @@ static void step(void)
         G.pads[i][3] = (unsigned char)(~b | 7);
     }
     G.ports[1] = G.ports[3] = 1;
+#ifdef HARNESS
+    LS_MBP[0x158] = G.busy;             /* rig/lsharness.py: a file is on its way */
+#endif
     LS_SNAP();
     S.run++;
     G.logo += 1 + (S.run & 1);          /* the KONAMI logo goes by fields */
@@ -284,7 +325,6 @@ void hook_drawn(void)
         *(volatile unsigned char *)&G.rx = 0;
     }
     if (G.prog == MENU && (W(SCENE) == LOGO || W(SCENE) == FILM)) {
-        look();
         step();
         G.given = 1;
         MENU_PADS();
@@ -297,22 +337,19 @@ void hook_drawn(void)
 long hook_pads(unsigned long *data, unsigned long *ports)
 {
     unsigned long now, f = G.p->fields;
-    long r;
 
     if (!S.seats)
         return G.p->pads(data, ports);
-    if (!G.given) {
-        r = G.p->pads(data, ports);
-        if (!r)
-            G.own = own((const unsigned char *)*data, (const unsigned char *)*ports);
-        now = L(f);
-        step();
-        if (L(f) != now)                /* the first step: the scroll registers and the colours are written in a vblank */
-            for (now = L(f); L(f) == now; )
-                ;
-    }
+    look();
     *data = (unsigned long)G.pads;
     *ports = (unsigned long)G.ports;
+    if (G.given)
+        return 0;
+    now = L(f);
+    step();
+    if (L(f) != now)                    /* the first step: the scroll registers and the colours are written in a vblank */
+        for (now = L(f); L(f) == now; )
+            ;
     return 0;
 }
 
@@ -349,8 +386,12 @@ void hook_film_pads(void)
         ls_offer();
         G.offered = S.run + 1;
     }
-    if (!ls_ask(++G.asked))
+    if (!ls_ask(++G.asked)) {
+        G.low = ls_rd(LS_MSR) & 0x80 ? 0 : G.low + 1;
+        if (G.low == 2)
+            ls_sysres();
         return;
+    }
     v = seen(0) | seen(1);
     S.run++;
     G.skip |= v & FILM_SKIPS;
