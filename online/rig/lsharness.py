@@ -209,6 +209,26 @@ def dec_bits(run, seat):
     return 0
 
 
+SEXY_MENU = {0: ((700, 0x0800), (780, 0x2000), (840, 0x0800), (960, 0x8000), (1300, 0x0800), (1500, 0x8000), (1560, 0x0800)), 1: ()}
+
+
+def sexy_bits(run, seat=1):
+    """Sexy Parodius, both seats by run (2-byte pad): OPTION, a life more for player 1, out, 2 PLAYERS; then A picks and shoots."""
+    for r, b in SEXY_MENU[seat]:
+        if r <= run < r + 5:
+            return b
+    if run < 1700:
+        return 0
+    if run < 2600:
+        return 0x0400 if (run + 20 * seat) % 80 < 5 else 0
+    return (0x1000, 0x2000, 0x8000, 0, 0x4000, 0)[(run + 37 * seat) // 40 % 6] | (0x0400 if run % 24 < 16 else 0)
+
+
+def sexy_local(run):
+    v = sexy_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
 def dec_local(run):
     v = dec_bits(run, 0)
     return [n for n, b in PAD_BITS.items() if v & b]
@@ -845,7 +865,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"sexy": (dec_local, dec_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
