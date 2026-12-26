@@ -54,6 +54,11 @@ frame 0x06012F52). The pads are read at every vblank-out (0x060072F4) into two r
 - Save: DAYTONA97ON (0xFC1 bytes, the retail one is DAYTONA97_0), through patches/common/lssave.h; the built-in device
   alone, so no ghost car on a cartridge.
 - hook_boot clears the drive's "disc changed" flag, still up after our loader: the vblank-in leaves for the BIOS on it.
+- Every car from the start: the car screen (SLCT.BIN 0x0602ECBC) has cars 0 to 7 and as many more as 0x002FC08A says, 1 to 3
+  once won or by the game's button codes, and in the save. hook_scene sets it to 3 before every program: Daytona, Uma, Uma 2.
+- Each console works out both players' places (car +0x1CA) from its own car: the computer's cars before it, then who of the
+  two leads. With one of those cars between the players the numbers differ. They go into a sound, the list on the screen and
+  the slow car's help, which compares the two players only.
 - The check: the frame count, the pads, and in a race the first 0x80 bytes of both cars (0x06052290, 0x1D8 bytes a car)
   but the word at +0x30, whose last byte is marked now and then for the car shown.
 
@@ -67,6 +72,8 @@ rig/twocon.py: two consoles, every step held, both cars and both pads compared (
 | a whole 8 lap race, the result, the menus, a second race, 21,002 steps (the check on the wire) | 0 of 5,250 differ |
 | the two kinds of pad trade seats in a race, 3,699 steps | 0 differences |
 | EXIT from the pause menu, the menus, another race, 4,302 steps (the check on the wire) | 0 of 1,075 differ |
+
+2026-12-26, all cars open: Uma 2 against Daytona from the car screen into the second lap, 4,650 steps, 0 differences.
 
 rig/swaproom.py: a room of three, each with its own helper, modelled 14400 line at 15 ms, Adaptive: 18,500 steps, a whole
 race, the result, a second race; the watcher in for player 2 and back, for player 1 and back; 0 desyncs, all digests
