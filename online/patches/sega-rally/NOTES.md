@@ -89,6 +89,48 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
   made more courses, then the shorter total. The game's own credits and record page don't come.
 - RESTART starts the course again with the seconds it began with; EXIT leaves the run.
 
+## Three people (three.h, a try: branch claude/sega-rally-three)
+
+In a session of three the plain battle has a third complete car at 0x060B0C00. How it is done stands in three.h and in its
+commit: the game names two cars by address, so the console that shows the third exchanges its block with the second's while
+it draws (four times a step), and back before anything counts. Hits go pair by pair through 0x06012064. Two people: none of
+it runs; cars, pads and marks (0x060AA000-0x060B25FF) equal the build before after 2,900 steps of one script, but for two
+bytes of the pad library's own address.
+
+| Run (emulator, two consoles, one shows seat 1, the other seat 3, every step held) | Result |
+|---|---|
+| Desert, all three driven by the script, 2,500 steps | 0 differences |
+| the first or second car put before the third by hand every 60 steps: 71 steps with a hit of 1 and 3, 97 of 2 and 3 | 0 differences |
+
+Work of a step with everyone within 20 units (put together by hand every 60 steps), in percent of a step of two fields; by
+each SH-2's own timer, two fields measured 29,916 ticks of 32 clocks, which is 2 x 263 lines x 1,820 clocks:
+
+| | average | 95 % of steps under | most |
+|---|---|---|---|
+| two cars, first processor (console 1 / 2) | 42 / 47 | 58 / 63 | 63 / 68 |
+| three cars, first processor, seat 1's console | 48 | 67 | 76 |
+| three cars, first processor, seat 3's console | 63 | 80 | 86 |
+| three cars, second processor (seat 1's / 3's) | 33 / 36 | 52 / 51 | 62 / 56 |
+
+Not held it stays at 30 steps a second (630 steps, two fields each). About 15 points of seat 3's are the exchange, written the
+simple way, past the cache.
+
+What is left, small (S, under an hour), medium (M), large (L, a day's part):
+- places of three, the boost by them: S. The gap (0x0601AF54 and its two screens know 1 and 2; seat 3 sees that of 1 and 2 now):
+  hide S, to the car ahead M. Laps count (its own block), not seen past the first.
+- the goal and the end: it is over when 1 or 2 is through, the third's goal has never run: M. The result page has two
+  halves: M to L. Pause by seat 3: S.
+- which car the third has: it is always the second's. The car select has two halves (it could come twice, as COMPUTER CARS
+  does), and the tuned values lie in two tables (0x060A9000, 0x060A90D0) picked by the car's address: M to L.
+- DELAYED START for three: S to M. TIME LAG: leave out.
+- computer cars and ARCADE with three: cars.h and arcade.h count to PLAYERS, room for five cars instead of six: M; first the
+  exchange has to get cheaper.
+- sound: the own car's is heard through the exchange, not listened to.
+- room for code: 500 bytes are free, 3 to 4 KB are needed. The disc's old network routines (0x0601B51C-0x0601B958, never run
+  here) give about 1 KB; the rest has to be found. This is the open question.
+Four would work the same way (block at 0x060B1200), without computer cars and if the cars' steps go to the second processor;
+five would be over a step's time on the first processor as it is now, by the numbers above.
+
 ## Runs (emulator)
 
 rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py RAL_LOGIC less what is drawn
