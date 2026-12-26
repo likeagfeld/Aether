@@ -229,7 +229,7 @@ T2 void race_in(void)
 }
 T2 void race_out(void)
 {
-    if (S.seats && W(MODE) == ONLINE) {
+    if (W(MODE) == ONLINE) {            /* also when the session ended in the race: type 12's own end is gone */
         W(MODE) = SPLIT;
         B(NET) = 0x01;
         C.on = 0;                       /* the menus use the memory again */

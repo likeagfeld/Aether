@@ -1,6 +1,7 @@
 /* A third complete car, for a session of three (a try, NOTES.md). The game's view, screen and sound name two cars by their
  * address, so a console that shows the third has it in the second car's place while it draws; the race knows no swap. */
 
+#define T3 __attribute__((section(".text3")))      /* over the program's own online result (hook.ld) */
 #define CAR3       (CARS + 2 * CAR)
 #define LINES      0x060AA538       /* the second car's checkpoint times, 0x138 bytes, at which +0x548 to +0x56C point */
 #define UNCACHED   0x20000000
@@ -18,7 +19,7 @@ static struct {
 /* What the game's start, screen and end change in the second place is meant for the second car: its routine, whether it
    races, its state. The place's drawing routine (+4) and
    the gap between the first two (+0x500, +0x528, +0x564) stay. The slave has written there too: read past the cache. */
-T2 static void third_swap(void)
+T3 static void third_swap(void)
 {
     unsigned long *a = (unsigned long *)(CARS + CAR), v;
     int i;
@@ -49,7 +50,7 @@ T2 static void third_swap(void)
 }
 
 /* At the start (hook_grid): a copy of the second car, behind the first two. */
-T2 static void third_new(void)
+T3 static void third_new(void)
 {
     unsigned long p = L(0x060146E0 + 4 * W(0x060AA87E));
     int i;
@@ -71,7 +72,7 @@ T2 static void third_new(void)
 }
 
 /* Its step, after the two others': the second car's routine; the marks it leaves for the second car's screen are undone. */
-T2 static void third_step(void)
+T3 static void third_step(void)
 {
     unsigned char m[4];
     int i;
@@ -91,7 +92,7 @@ T2 static void third_step(void)
 }
 
 /* In place of the race step's two waits for the slave (0x0601E830): the first is after the cars' steps, before the view. */
-T2 long hook_joined(void)
+T3 long hook_joined(void)
 {
     long r = ((long (*)(void))0x0601E830)();
 
@@ -105,7 +106,7 @@ T2 long hook_joined(void)
 }
 
 /* The race's screen (0x06017A88), drawn at the start of a step. */
-T2 void hook_screen(void)
+T3 void hook_screen(void)
 {
     T.joined = 0;
     if (T.on && G.seat == 2 && W(MODE) == ONLINE) {
@@ -117,7 +118,7 @@ T2 void hook_screen(void)
 }
 
 /* Two cars that touch push each other (0x060124F4), here for each pair of three. */
-T2 static void meet_three(void)
+T3 static void meet_three(void)
 {
     long push[3][3], v;
     int a, b, k;
@@ -144,7 +145,7 @@ T2 static void meet_three(void)
 }
 
 /* After all three are moved: the one in the third place is drawn here, the others the game's way. */
-T2 static int third_meet(void)
+T3 static int third_meet(void)
 {
     if (!T.on || W(MODE) != ONLINE)
         return 0;

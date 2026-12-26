@@ -56,11 +56,14 @@ LITS = (
     (0x06033B44, 0x060344D2, "_hook_title"),
     (0x06033B0C, 0x06034458, "_hook_delayed"),
 )
+# The race program's own online race (its lobby 0x06026CF0, its result 0x060284C0): reached with NET bit 0 down at the start, or
+# from the end of a race of type 12; no such start is left and race_out makes it type 10. The end's two pointers lead to 10's.
+DEAD, DEAD_ENDS, RESULT = (0x06027B80, 0x06028D88), ((0x0600C878, 0x060284C0), (0x060167B8, 0x060284C0)), 0x0603E8F4
 SAVED_FLAGS = 0x06038AFC    # the save's loader: and #0xDF (a bit that is never saved) becomes or #6, Lakeside and the Stratos
 START_LIT, START_NET, START_ALONE = 0x06009100, 0x0601B4F0, 0x0601B50C    # the start-up asks the old library how it was launched
 
 
-def patch_exe(exe, text2, sym):
+def patch_exe(exe, text2, more, sym):
     """0RALLY.DAT with .text2 before it."""
     patch_lits(exe, EXE_BASE, LITS, sym)
     if u32(exe, START_LIT - EXE_BASE) != START_NET:
@@ -73,6 +76,11 @@ def patch_exe(exe, text2, sym):
             raise SystemExit("%08X is not the stock code: %s" % (addr, exe[off:off + 12].hex()))
         exe[off:off + len(jump)] = jump
         put32(exe, off + len(jump), sym[name])
+    for addr, stock in DEAD_ENDS:
+        if u32(exe, addr - EXE_BASE) != stock:
+            raise SystemExit("%08X is not the stock pointer" % addr)
+        put32(exe, addr - EXE_BASE, RESULT)
+    exe[DEAD[0] - EXE_BASE:DEAD[0] - EXE_BASE + len(more)] = more
     off = SAVED_FLAGS - EXE_BASE
     if exe[off - 2:off + 4].hex() != "6010c9df2100":
         raise SystemExit("%08X is not the stock code" % SAVED_FLAGS)
@@ -89,10 +97,12 @@ def main():
     disc.check_ecc(16)
     hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
     tail = hook[:sym["_hook_end"] - HOOK_BASE]
-    text2 = hook[len(tail):]
+    text2, more = hook[len(tail):][:sym["_text2_end"] - TEXT2], hook[len(tail) + sym["_text2_end"] - TEXT2:]
+    if sym["_more"] != DEAD[0] or len(more) != sym["_more_end"] - DEAD[0] or sym["_more_end"] > DEAD[1]:
+        raise SystemExit("hook .text3 does not fit where the race program's online result was")
     if sym["_text2"] != TEXT2 or len(text2) != sym["_text2_end"] - TEXT2 or sym["_text2_end"] > EXE_BASE:
         raise SystemExit("hook .text2 does not fit before the race program")
-    exe = patch_exe(disc.file(GAME_FILE, GAME_DIR)[1], text2, sym)
+    exe = patch_exe(disc.file(GAME_FILE, GAME_DIR)[1], text2, more, sym)
     ip = disc.file(IP_FILE)[1]
     if u32(ip, IP_JUMP_LIT) != EXE_BASE or u32(ip, IP_FIRST_READ) != EXE_BASE:
         raise SystemExit("RALLY_IP.BIN's first read or jump is not where this patch was written for")
