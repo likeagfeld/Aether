@@ -129,6 +129,8 @@ M = [
  ("the record written over an open box", "menu/app/onnet.c", "    else if (s_prefs && !om_pop_active()) ini_save(0);", "    else if (s_prefs) ini_save(0);", "test_inikeep"),
  ("no second HELLO at 14,400 after a kept call", "menu/app/onglue.c", "    if (!ok && g->reattach && !g->dte_try &&", "    if (0 && !ok && g->reattach && !g->dte_try &&", "test_onnet"),
  ("the second HELLO goes out with no quiet before it", "menu/app/onglue.c", "        if (g->reattach != 1) g->next_poll = frame + 1u;", "        g->next_poll = frame + 1u;", "test_onnet"),
+ ("a Satiator that misses the first question is no Satiator", "menu/app/drive.c", "    if (rc == OM_DRV_NONE && s_diag.tmo == t) rc = om_drive_now->find();", "    if (0) rc = om_drive_now->find();", "test_drive"),
+ ("a Satiator silent at the second question is no Satiator", "menu/app/drive.c", "    if (rc == OM_DRV_NONE && s_diag.tmo == t) {", "    if (rc) {", "test_drive"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0

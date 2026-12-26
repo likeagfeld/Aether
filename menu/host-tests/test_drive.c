@@ -20,7 +20,8 @@ void om_launch_jump(void) {}
 
 /* ---- the CD block --------------------------------------------------------------------------------------------- */
 enum { SATIATOR, CD_DRIVE, SILENT, HALF };        /* HALF: E000 is answered, then nothing */
-static int g_kind;
+static int g_kind, g_miss, g_mute_at;             /* the first g_miss E000s find no Satiator; from the g_mute_at'th on, silence */
+static int g_e0;
 typedef struct { const char *path; uint8_t *data; uint32_t len; } mfile;
 static mfile g_files[8];
 static int g_nfiles, g_nfd;
@@ -74,9 +75,11 @@ static void command(void)
     snprintf(line, sizeof line, "%04X %04X %04X %04X %s\n", g_cr[0], g_cr[1], g_cr[2], g_cr[3], path);
     note(line);
     g_cr[0] = 0x00FF;                             /* taken off the register */
+    if (op == 0xE0) g_e0++;
+    if (g_mute_at && g_e0 >= g_mute_at) return;
     if (g_kind == SILENT || (g_kind == HALF && op != 0xE0)) return;
     if (op == 0xE0) { g_true |= 0x0201; return; }
-    if (op == 0x01) { g_cr[2] = g_kind == SATIATOR ? 2 : 1; g_true |= 1; return; }
+    if (op == 0x01) { g_cr[2] = g_kind == SATIATOR && g_e0 > g_miss ? 2 : 1; g_true |= 1; return; }
     if (op == 0x04) { g_true |= 1; return; }
     if (g_kind != SATIATOR) return;
     for (i = 0; i < (uint32_t)g_nfiles; i++) if (!strcmp(path, g_files[i].path)) f = &g_files[i];
@@ -146,6 +149,7 @@ static void power_on(int kind, trace *log)
     memset(g_cr, 0, sizeof g_cr);
     memset(g_fd, 0, sizeof g_fd);
     memset((void *)&s_diag, 0, sizeof s_diag);
+    g_miss = g_mute_at = g_e0 = 0;
     g_ncmd = 0; g_nfd = 0; g_xfer = 0; g_up_pending = 0; g_dir_i = 99;
     s_absent = 0;
     om_drive_now = &om_drive_sat;
@@ -256,12 +260,12 @@ int main(void)
     CHECK(g_ncmd > 30u);
     CHECK_STR(g_a.s, g_b.s);
 
-    /* an ordinary CD drive: found out in two commands, none after */
+    /* an ordinary CD drive: found out in two commands, asked twice, none after */
     memset(&c, 0xA5, sizeof c);
     power_on(CD_DRIVE, NULL);
     CHECK_INT(om_drive_find(), OM_DRV_NONE);
     CHECK(om_drive_now == &om_drive_none);
-    CHECK_INT(g_ncmd, 2);
+    CHECK_INT(g_ncmd, 4);
     CHECK_INT(om_drive_now->can, OM_DRV_KEEPS);
     CHECK_INT(om_sd_trip_probe(), 0);
     CHECK_INT(om_drive_now->games(&c, &bufs, st, NULL), OM_OK);
@@ -314,7 +318,7 @@ int main(void)
     CHECK(!c.vrt);
     lists();
     CHECK_INT(g_own_reads, 8);
-    CHECK_INT(g_ncmd, 2);
+    CHECK_INT(g_ncmd, 4);
     CHECK_INT(s_diag.tmo, 0);
 
     /* a Satiator that does not answer, at once or half way, is still the Satiator; the error's words and code are what
@@ -328,5 +332,25 @@ int main(void)
     power_on(HALF, NULL);
     CHECK_INT(om_drive_find(), -1);
     CHECK(om_drive_now == &om_drive_sat && !s_absent);
+
+    /* a Satiator that misses the first question is still found, by a second one that reaches the hardware */
+    power_on(SATIATOR, NULL);
+    g_miss = 1;
+    CHECK_INT(om_drive_find(), 0);
+    CHECK_INT(g_e0, 2);
+    CHECK(om_drive_now == &om_drive_sat && !s_absent);
+    CHECK_INT(s_get_fw_version(fw, 33), 14);
+    power_on(SATIATOR, NULL);                     /* misses both: no Satiator */
+    g_miss = 2;
+    CHECK_INT(om_drive_find(), OM_DRV_NONE);
+    CHECK_INT(g_e0, 2);
+    CHECK(om_drive_now == &om_drive_none && s_absent);
+    power_on(SATIATOR, NULL);                     /* silent at the second: the error screen */
+    g_miss = 1; g_mute_at = 2;
+    CHECK_INT(om_drive_find(), SAT_ETIMEDOUT);
+    CHECK(om_drive_now == &om_drive_sat && !s_absent);
+    power_on(SATIATOR, NULL);                     /* found at once: asked once */
+    CHECK_INT(om_drive_find(), 0);
+    CHECK_INT(g_e0, 1);
     return th_done("test_drive");
 }
