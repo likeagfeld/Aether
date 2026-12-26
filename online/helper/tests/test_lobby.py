@@ -1166,6 +1166,52 @@ class OneNat(Lobby):
         self.assertIn(sorted(names), [["MISTER-01", "MISTER-0101"], ["MISTER-01", "MISTER-0120"]])
         self.assertEqual(self.rows_of(d).count("MISTER-01"), 1)    # beside our own name one byte is enough
 
+    def cut(self, a, b, last):
+        """a's datagrams to b are lost from a's link to b on, for last seconds."""
+        plain, began = self.net.deliver, []
+
+        def deliver(src, data, dst):
+            if src is a.sock and dst[0] == b.sock.pub and (began or b.hid in a.peers):
+                began.append(self.clock.t)
+                if self.clock.t - began[0] < last:
+                    return
+            plain(src, data, dst)
+        self.net.deliver = deliver
+        return began
+
+    def test_a_lost_last_hello_is_sent_again(self):
+        a = self.make("A", hid=0x20)
+        b = self.make("B", hid=0x30, stagger=0)
+        began = self.cut(a, b, 3.0)
+        self.until(lambda: self.meshed([a, b]), 30, "linked")
+        self.assertTrue(began)
+        self.assertLess(self.clock.t - began[0], 5.0)
+        self.assertEqual(a.peers[b.hid].sess, b.peers[a.hid].sess)
+
+    def test_a_peer_that_never_had_our_token_links_by_an_introduction(self):
+        c = self.make("C", hid=0x20)
+        a = self.make("A", hid=0x30)
+        self.until(lambda: self.meshed([c, a]), 60, "C and A")
+        b = self.make("B", hid=0x40, stagger=0)
+        began = self.cut(a, b, 100.0)
+        self.advance(100)
+        self.assertTrue(began)
+        self.assertFalse(self.meshed([c, a, b]))
+        self.until(lambda: self.meshed([c, a, b]), 60, "everyone")
+
+    def test_an_introduction_does_not_replace_a_recent_token_from_another_address(self):
+        a = self.make("A", hid=0x20)
+        a.recent[b"R" * 8] = {"addr": ("198.51.100.9", 20011), "name": "R", "seen": self.wall(), "token": b"k" * 32,
+                              "played": True, "ext_port": 20012}
+        for addr, ok in ((("198.51.100.8", 20011), False), (("198.51.100.9", 20013), False),
+                         (("198.51.100.9", 20011), True), (("198.51.100.9", 20012), True)):
+            a.hs.clear()
+            a.vouched = [sb.Vouch(b"t" * 32, addr, "R", b"I" * 8, self.clock.t)]
+            head = struct.pack(">BBHH", sb.VERSION, 0, 0, addr[1]) + b"n" * 8 + sb.NO_NONCE
+            a._on_hello(b"R" * 8, addr, head + sb._mac(b"t" * 32, b"hello", b"R" * 8, head)[:sb.HELLO_MAC], self.clock.t)
+            self.assertEqual(b"R" * 8 in a.hs, ok, addr)
+            self.assertEqual(a.recent[b"R" * 8]["token"], b"k" * 32)
+
     def test_an_introduction_carries_the_shown_name(self):
         h = self.make("HUB", hid=1, pub=self.HOME, lan="10.0.0.60")
         b = self.make("SAM", hid=0x20, pub=self.HOME, lan="10.0.0.70")
