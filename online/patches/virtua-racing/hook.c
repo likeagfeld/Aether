@@ -56,6 +56,7 @@ static struct {
     unsigned long own, fields, last;      /* fields: vblanks; last: at the end of the step before */
     unsigned long keep[6];
     unsigned short bupcfg[6];
+    unsigned char on;                   /* a session, also past a lost call */
     unsigned char asked, over, done;    /* a movie: our pad is out; ours is over; everybody's is */
     unsigned char rx, seen, seat;       /* rx: the step reads the FIFO itself; seen: a vblank came since WAITING was set */
 } G;
@@ -253,7 +254,6 @@ T2 static void point(unsigned long base, const unsigned short *p, const volatile
         L(base + 4 * *p) = (unsigned long)to;
 }
 
-/* In place of 0x00216BFE, right after the second program is loaded: the rest of the hook, and in a session what it changes. */
 /* Which country's console it is (SMPC's answer, 0x06074FA9): America's, for everybody. The BIOS's save calls. */
 static const unsigned char area TC = 4;
 static const unsigned short areas[] TC = { P(0x00209064), P(0x002123FC), 0 };
@@ -263,10 +263,12 @@ static const unsigned long names[4] TC = { 0x00200708, 0x00207660, 0x00212204, 0
 extern unsigned long hook_bup_tbl;
 extern const unsigned long hook_bup_init_ptr;
 
+/* What a session changes in the two programs. */
 T2 static void loaded(void)
 {
     int i, j;
 
+    G.on = 1;
     point(0x06000000, two_hi, &hook_two);
     point(0x00200000, two_lo, &hook_two);
     point(0x00200000, areas, &area);
@@ -282,6 +284,7 @@ extern unsigned long text2[];
 #define LATE_MARK 0x56524C54            /* "VRLT" */
 static const unsigned long late_mark __attribute__((section(".late_mark"), used)) = LATE_MARK;    /* the first of .late (hook.ld) */
 
+/* In place of 0x00216BFE, right after the second program is loaded: the rest of the hook. */
 long hook_loaded(void)
 {
     do
@@ -294,7 +297,7 @@ long hook_loaded(void)
 
 static int view(void)
 {
-    return S.seats && W(TWO);
+    return G.on && W(TWO);
 }
 
 /* A player's camera (0x06018074). The one inside the car stands where his kind of car has it: one place for both. */
