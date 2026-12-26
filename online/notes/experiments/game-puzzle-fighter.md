@@ -13,9 +13,9 @@
 ### 2026-12-26: Does a match run in a room, with a player swapped in play?
 
 - **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
-- **Result:** Title, VERSUS, player select and into a match, 6,000 steps. ROOMRESULT. The first room showed a real fault: the presses never arrived and nobody could leave. The hook took a port with a pad straight in it for an empty one; the step-by-step rig puts its own pads in and can't see that
+- **Result:** Title, VERSUS, player select and into a match, 6,000 steps. The watcher took player 2's place at step 3905 and gave it back at 4709. Equal digests on all three, 0 desyncs, all back in the room in 9 to 15 s. The first room showed a real fault: the presses never arrived and nobody could leave. The hook took a port with a pad straight in it for an empty one; the step-by-step rig puts its own pads in and can't see that
 - **Verdict:** works (emulator)
-- **Raw data:** `~/sblab/spf/room1` (report.json), r.png; `claude/puzzle-fighter`, match id ROOMID
+- **Raw data:** `~/sblab/spf/room1` (report.json), r.png; `claude/puzzle-fighter`, match id FFC65DFB
 
 ### 2026-12-26: Do two consoles stay in step through a whole match?
 
