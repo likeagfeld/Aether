@@ -136,6 +136,10 @@ M = [
  ("a new call goes on waiting", "online/sbc.c", "    if (type == SB_T_HELLO) s_waits = false;\n", "", "test_onnet"),
  ("a silent helper makes the polls wait", "online/sbc.c", "            s_waits = s_part; ", "            s_waits = true; ", "test_onnet"),
  ("a waited POLL's round trip counted from an earlier one", "online/sbc.c", "        send_frame(type, seq, body, n);\n        sbc_sent = g_frames;", "        send_frame(type, seq, body, n);", "test_onnet"),
+ ("a call a failed launch left up is dropped at 14,400 whatever its speed", "menu/app/onnet.c", "if (om_nh_modem() == 1) om_nh_drop(); om_nh_hangup();", "if (io_init(LINK_MODEM) == 0) om_nh_hangup();", "test_linkdrop"),
+ ("the latch is not asked for the call's speed", "menu/app/onnet.c", "io_init(held ? held : up ?", "io_init(up ?", "test_linkdrop"),
+ ("dte= is not asked for a held call's speed", "menu/app/onnet.c", "up ? om_dte_reattach_div(&s_ini) : LINK_MODEM", "LINK_MODEM", "test_linkdrop"),
+ ("only one speed is tried to hang up", "menu/app/onnet.c", "for (k = 0; k < 2 && s_io", "for (k = 0; k < 1 && s_io", "test_linkdrop"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0

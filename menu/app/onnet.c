@@ -1042,7 +1042,7 @@ static void game_list(void)
 static uint8_t link_prelaunch(uint32_t *game) { return (uint8_t)om_glue_prelaunch(&s_g, game); }
 /* a launch that failed or was canceled left the call up (om_online_keep): it is dropped (the modem off), a known state;
  * going back to the room after a game is the next step's */
-static void link_drop(void) { if (io_init(LINK_MODEM) == 0) om_nh_hangup(); }
+static void link_drop(void) { if (om_nh_modem() == 1) om_nh_drop(); om_nh_hangup(); }   /* at the call's own speed */
 static void online_ret_mark(void);
 static void link_exit(void)
 {
