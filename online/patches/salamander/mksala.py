@@ -25,6 +25,14 @@ MENU_BASE, MENU_FIRST = 0x00200000, 0x06010000
 SAVE = b"SALAMANDER_", b"SALAMAND_ON"
 
 
+# A fresh save's loops: LOOP 02 is on each game's title, as after its ending; Salamander 2's sound test has all its tunes
+UNLOCK = {
+    "SALA/S_SALA1.BIN": ((0x06015916, bytes.fromhex("2211"), bytes.fromhex("2231")), ),
+    "SALA/S_LIFE.BIN": ((0x06014EAE, bytes.fromhex("2211"), bytes.fromhex("2231")), ),
+    "SALA2/SALA2.BIN": ((0x060067B6, bytes.fromhex("2171"), bytes.fromhex("2131")), ),
+}
+
+
 def bup(tables, inits):
     return tuple((a, 0x06000354, "_hook_bup_tbl") for a in tables) + tuple((a, 0x06000358, "_hook_bup_init_ptr") for a in inits)
 
@@ -56,11 +64,12 @@ PROGRAMS = {
 }
 
 
-def change(blob, program, sym):
+def change(blob, program, sym, unlock=()):
     base, size, lits, name, session = program
     if len(blob) != size or any(u32(blob, a - base) != v for a, v in session):
         raise SystemExit("a program is not the one this patch was written for")
     patch_lits(blob, base, lits, sym)
+    onlinesave.poke(blob, [(a - base, old, new) for a, old, new in unlock])
     if name:
         onlinesave.rename(blob, name - base, *SAVE)
 
@@ -76,7 +85,7 @@ def main():
         raise SystemExit("the hook is not the size expected")
     for name, program in PROGRAMS.items():
         rec, blob = disc.file(name)
-        change(blob, program, sym)
+        change(blob, program, sym, UNLOCK.get(name, ()))
         rewrite_file(disc.t1, rec, blob)
     sysip = disc.ip(0x2000)
     if u32(sysip, IP_JUMP_LIT) != MENU_BASE or u32(sysip, IP_FIRST_READ) != MENU_BASE or any(sysip[IP_STOCK:]):
