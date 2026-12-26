@@ -1,4 +1,4 @@
-/* Sega Worldwide Soccer 98 (Japan) V1.002: 2 players online (NOTES.md). The lockstep transport is
+/* Sega Worldwide Soccer 98 (Japan) V1.002: 2 to 4 players online (NOTES.md). The lockstep transport is
  * patches/common/lsnet.h. */
 
 #define GAME_ENTRY ((void (*)(void))0x0600E1F4)
@@ -19,12 +19,12 @@
 #define PORTS      0x060116EC           /* the address of the two ports: type, how many pads */
 #define RAW        0x06010DCC           /* 30 pads of 8 bytes: kind (0xF0 none), size, buttons ... */
 #define PORT2      15                   /* the kernel's number of the second port's first pad */
-#define RECORDS    0x0601222E           /* the game's: player 1's held, pressed, repeated; player 2's */
+#define RECORDS    0x0601222E           /* the game's: held, pressed, repeated, for each player */
 #define GAME_RAND  0x06012F24
 #define NETLIB     0x06002F80           /* the network library's calls */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
 
-#define PLAYERS 2
+#define PLAYERS 4                       /* 1P+2P against 3P+4P */
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
 #define LS_READ2                        /* says LS_CAP_READ2: field reads the FIFO at every vblank (no ls_read2 call) */
@@ -47,7 +47,7 @@ static struct {
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(L(GAME_RAND) ^ L(RECORDS) << 1 ^ L(RECORDS + 6) << 2);
+    return ls_fold(L(GAME_RAND) ^ L(RECORDS) << 1 ^ L(RECORDS + 6) << 2 ^ L(RECORDS + 12) << 3 ^ L(RECORDS + 18) << 4);
 }
 
 /* This console's first pad -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
@@ -69,7 +69,7 @@ static unsigned long splash_rand;
 /* What the kernel's pad code reads in place of its own (mkwws.py). */
 unsigned char hook_raw[30 * 8];
 unsigned long hook_ports, hook_ready;
-static const unsigned char two_pads[4] = {0, 1, 0, 1};
+static unsigned char ports[4] = {0, 1, 0, 1};       /* the last seat's pad is port 2, all others are on port 1 */
 
 /* In place of the kernel's pads (0x0600DE48), once for every pass of its main loop: a session's step. */
 void hook_pads(void)
@@ -95,13 +95,14 @@ void hook_pads(void)
             if (b == LS_PAD_ABSENT || b == LS_PAD_SYNC)
                 b = 0;
             b = (unsigned short)~(b & 0xFFF8);
-            p = &hook_raw[i * PORT2 * 8];
+            p = &hook_raw[(i == S.seats - 1 ? PORT2 : i) * 8];
             p[0] = 0;
             p[1] = 2;
             p[2] = (unsigned char)(b >> 8);
             p[3] = (unsigned char)b;
         }
-        hook_ports = (unsigned long)two_pads;
+        ports[1] = (unsigned char)(S.seats - 1);
+        hook_ports = (unsigned long)ports;
         hook_ready = 1;
     }
     PADS();

@@ -1,14 +1,17 @@
-# Sega Worldwide Soccer 98: two players online, the whole game
+# Sega Worldwide Soccer 98: two to four players online, the whole game
 
 Disc: Sega Worldwide Soccer 98 (Japan) GS-9187 V1.002, Track 01 md5 764ac185df0074cf9e38235f1a0d7505, 5 CD-DA tracks. The
-online disc is SBWWS, match id 835BB211; it replaces the one that played over the disc's own online mode. None of Sega's
+online disc is SBWWS, match id C3199A15 (two players only: 835BB211); it replaces the one that played over the disc's own online mode. None of Sega's
 network code runs: the disc's network library, browser and front end are in no directory of the online disc, and the
 game's calls of the library go to the hook.
 
 ## What a session plays
 
 The normal game, as with no call up: friendly match (1P against 2P, both together against the computer), club
-exhibition, cup, league, penalties, player edit, options. Both players share the picture, as at home.
+exhibition, cup, league, penalties, player edit, options. All players share the picture, as at home. With three or four in
+the session the friendly match's list is the one the game shows with a multitap: 1P+2P against 3P, 1P against 2P+3P, 1P+2P
+against 3P+4P. The game packs the connected pads into its records in order, so the hook gives it as many as there are
+seats.
 
 ## Build
 
@@ -28,7 +31,8 @@ mailbox 0x06003FF8/0x06003FFC.
 ## The hook
 
 - The step is hook_pads, in place of the kernel's pad code (0x0600DE48), once a pass of its main loop, 60 a second in the
-  menus and 30 in a match. That code then reads two plain pads the hook made: numbers 0 and 15 of the kernel's 30.
+  menus and 30 in a match. That code then reads plain pads the hook made, one a seat: the last seat's is
+  number 15 of the kernel's 30 (port 2), the others 0 to 2 (port 1).
 - "Is the file in?" (0x0600ED2C) is asked once a picture, and the game goes on when it is: in a session hook_loaded waits
   there, so no step depends on a drive.
 - The library's call in every vblank (0x06002FDC) watches for A+B+C+Start and reads the line. The kernel makes it only
@@ -49,4 +53,8 @@ mailbox 0x06003FF8/0x06003FFC.
 - A room of three with the helper, 6,000 steps: the third console took seat 2 at step 3804, gave it back at 4201, took
   seat 1 at 4603, gave it back at 5001, all in the first half. No difference on any console, and all three came back to
   the room by A+B+C+Start.
-- Not tried: a real Saturn; cup, league, penalties, player edit; a second half to its end.
+- 2026-12-26, four seats on two consoles, one drive 300 ms slower, one console sent nothing in 5% of the fields: 1P+2P
+  against 3P+4P, 9,000 steps, a goal in the first half: random numbers and all four pads equal at 2,250 checks.
+- A room of three with the helper, all playing, 14400 line at 15 ms, Adaptive: 1P+2P against 3P, 6,000 steps; seats 2 and 3
+  trade places at step 3809 and back at 4401. Digests equal, 0 desyncs, all back in the room by A+B+C+Start.
+- Not tried: a real Saturn; four real consoles; cup, league, penalties, player edit; a second half to its end.
