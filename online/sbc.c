@@ -22,6 +22,7 @@ static uint16_t     s_pad;
 static uint32_t     s_pad_until;
 static sb_decoder_t s_dec;
 static int          s_nc;                    /* of "NO CARRIER", between a sbc_nowait request's reads */
+static bool         s_part, s_waits;         /* something of its answer came; this call's answers get cut: wait for them */
 
 static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
 {
@@ -41,6 +42,7 @@ static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t fram
     do {
         tick_quiet();
         got = saturn_io_read_raw(buf, sizeof(buf));
+        s_part |= got > 0;
         for (int i = 0; i < got; i++) {
             nc = buf[i] == (uint8_t)"NO CARRIER"[nc] ? nc + 1 : buf[i] == 'N';
             if (nc == 10) { sbc_error = SB_E_CALL_ENDED; return -1; }
@@ -100,11 +102,13 @@ static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8
     }
     s_pend_left = 0;
     s_pend_out = false;
-    if (sbc_nowait && n <= PEND_MAX) {
+    if (type == SB_T_HELLO) s_waits = false;
+    if (sbc_nowait && !s_waits && n <= PEND_MAX) {
         for (;;) {
             if (!out_now) {
                 sb_dec_reset(&s_dec);
                 s_nc = 0;
+                s_part = false;
                 send_frame(type, seq, body, n);
                 sbc_sent = g_frames;
                 tries--;
@@ -113,13 +117,16 @@ static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8
             if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
             if (saturn_io_modem_dcd() == 0) { sbc_error = SB_E_CALL_ENDED; return -1; }
             if (before(sbc_sent + g_fps)) { s_pend_out = true; return pend(type, seq, tries, body, n); }
+            s_waits = s_part;                /* one read a frame lost the rest: a modem that does not hold its bytes */
             if (!tries) { sbc_error = SB_E_NO_ANSWER; return -1; }
+            if (s_waits) break;
             out_now = false;
         }
     }
     sb_dec_reset(&s_dec);
     while (tries--) {
         send_frame(type, seq, body, n);
+        sbc_sent = g_frames;
         int r = await(seq, want, out, max, g_fps);
         if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
         if (sbc_step && tries && n <= PEND_MAX)     /* (Aether) one try a call: the menu draws in between */

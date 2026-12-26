@@ -131,6 +131,11 @@ M = [
  ("the second HELLO goes out with no quiet before it", "menu/app/onglue.c", "        if (g->reattach != 1) g->next_poll = frame + 1u;", "        g->next_poll = frame + 1u;", "test_onnet"),
  ("a Satiator that misses the first question is no Satiator", "menu/app/drive.c", "    if (rc == OM_DRV_NONE && s_diag.tmo == t) rc = om_drive_now->find();", "    if (0) rc = om_drive_now->find();", "test_drive"),
  ("a Satiator silent at the second question is no Satiator", "menu/app/drive.c", "    if (rc == OM_DRV_NONE && s_diag.tmo == t) {", "    if (rc) {", "test_drive"),
+ ("a cut answer never makes the polls wait", "online/sbc.c", "            s_waits = s_part; ", "            s_waits = false; ", "test_onnet"),
+ ("only the try after a cut answer waits", "online/sbc.c", "sbc_nowait && !s_waits && n", "sbc_nowait && n", "test_onnet"),
+ ("a new call goes on waiting", "online/sbc.c", "    if (type == SB_T_HELLO) s_waits = false;\n", "", "test_onnet"),
+ ("a silent helper makes the polls wait", "online/sbc.c", "            s_waits = s_part; ", "            s_waits = true; ", "test_onnet"),
+ ("a waited POLL's round trip counted from an earlier one", "online/sbc.c", "        send_frame(type, seq, body, n);\n        sbc_sent = g_frames;", "        send_frame(type, seq, body, n);", "test_onnet"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
 bad = 0

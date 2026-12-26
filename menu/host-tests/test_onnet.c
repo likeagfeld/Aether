@@ -26,6 +26,9 @@ static int s_dcd = 1;
 int saturn_io_modem_dcd(void) { return s_dcd; }
 static uint32_t s_lag, s_lag_from, s_lag_got;                  /* a real line: an answer this many frames away, then at most
                                                                 * 16 bytes (the UART's) a frame. 0: at once */
+static int s_cut, s_cuts;                                      /* a modem that sends on while the FIFO is full: the step's
+                                                                * first read finds 16 bytes of an answer, the rest is gone */
+static uint32_t s_step_at;
 int saturn_io_read_raw(uint8_t *buf, int max)
 {
     int n = s_rx_n - s_rx_at < max ? s_rx_n - s_rx_at : max;
@@ -34,6 +37,11 @@ int saturn_io_read_raw(uint8_t *buf, int max)
         if (g_frames < s_lag_from + s_lag || g_frames == s_lag_got) return 0;
         s_lag_got = g_frames;
         if (n > 16) n = 16;
+        if (s_cut && g_frames <= s_step_at + 1u && s_rx_n - s_rx_at > 16) {
+            memcpy(buf, s_rx + s_rx_at, 16);
+            s_rx_at = s_rx_n = 0; s_lag_from = 0; s_cuts++;
+            return 16;
+        }
         if (s_rx_at + n == s_rx_n) s_lag_from = 0;
     }
     memcpy(buf, s_rx + s_rx_at, (size_t)n);
@@ -369,7 +377,7 @@ static om_onui u;
 static int s_connects;                         /* frames that began with onui's CONNECT request (a player's press) */
 static void frames(int n)
 {
-    while (n-- > 0) { g_frames++; s_connects += u.act.kind == OM_LA_CONNECT; om_glue_step(&g, &u, g_frames); }
+    while (n-- > 0) { s_step_at = ++g_frames; s_connects += u.act.kind == OM_LA_CONNECT; om_glue_step(&g, &u, g_frames); }
 }
 
 static void reset(const char *name)
@@ -2603,6 +2611,39 @@ static void poll_never_waits(void)
     s_lag = s_lag_from = 0;
 }
 
+/* A modem that sends on while the UART's FIFO is full: an answer read once a frame loses all but 16 bytes. The next try
+ * waits for it, and so does every later POLL of that call; a new call starts without waiting again */
+static void cut_answers(void)
+{
+    int k, n, worst, polls, cuts;
+    reset("WARY");
+    go_online();
+    frames(200);
+    s_lag = 15; s_cut = 1; s_cuts = 0;
+    polls = s_polls;
+    for (k = 0; k < 300 && s_polls < polls + 2; k++) frames(1);
+    CHECK_INT(s_cuts, 1);
+    CHECK_INT(g.misses, 0); CHECK_INT(g.st, OM_GS_ONLINE);
+    CHECK(g.rtt >= 15 && g.rtt < 40);                              /* from the try that was answered */
+    cuts = s_cuts; polls = s_polls;
+    for (worst = k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(s_polls - polls >= 4);
+    CHECK_INT(s_cuts, cuts);                                       /* no answer cut again */
+    CHECK(worst >= 15 && worst < 40);                              /* they wait */
+    CHECK_INT(g.misses, 0); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    s_cut = 0; s_lag = s_lag_from = 0;
+    s_silent = 1;
+    for (k = 0; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0;
+    for (k = 0; k < 3000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(200);
+    s_lag = 15;
+    for (worst = k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(worst <= 3);
+    s_lag = s_lag_from = 0;
+}
+
 /* The line dies as Leave is pressed: nothing is answered from then on. From the press to giving the call up (the
  * redial) takes what it took before the LEAVE was sent again -- 549 frames; RED: 666, a LEAVE try (1 s) before each
  * of the POLLs that count the misses. It is sent again only while POLLs are answered; and on the new call at once,
@@ -3843,6 +3884,7 @@ int main(void)
     join_unanswered();
     rejoin_within_window();
     poll_never_waits();
+    cut_answers();
     dead_line_redial();
     ordinary_traffic();
     load_without_room();
