@@ -429,6 +429,12 @@ T2 long hook_lap(long x, long y, long s, long font)
     return FN(0x002161BE)(x, view() && x == 30 ? 2 : y, s, font);
 }
 
+/* The time and best lap under RESULT (0x00201D2A), of player who. */
+T2 long hook_result(long who, long y)
+{
+    return FN(0x00201D2A)(view() ? G.seat : who, y);
+}
+
 /* The sky (0x00215E60) turns with player 1's view. */
 T2 long hook_sky(long a, long b)
 {
