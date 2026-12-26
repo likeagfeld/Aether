@@ -189,13 +189,13 @@ GAMES = {
                    SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None),
     "SBNIGHT": Game(DISPLAY_NAMES["SBNIGHT"], "NiGHTS into Dreams (USA) (with 3D Control Pad), Redump",
                     "fed63f3007dfb6c1777a5e52dcb1fc4a", ("nights/mknights.py", "nits", []),
-                    SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None, False),
+                    SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None),
     "SBMANX": Game(DISPLAY_NAMES["SBMANX"], "Manx TT SuperBike (USA), Redump",
                    "9cd6757b4d14a8009e7f60cb7b7749ea", ("manx-tt/mkmanx.py", "manx", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None),
     "SBSTREET": Game(DISPLAY_NAMES["SBSTREET"], "Street Racer Extra (Japan), Redump",
                      "c443dbeb05cee26a07dc177e89ff86ef", ("street-racer/mkstreet.py", "strt", []),
-                     SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None, False),
+                     SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -206,9 +206,10 @@ MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SB
              "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "9E1A2E02",
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
              "SBBLAST": "51C94A11", "SBBR": "C0392131", "SBDEC": "8008874B",
-             "SBRALJ": "19DA08F9", "SBDAY": "9E374B4A", "SBVON": "AE90C495", "SBPB3": "61B4B7F1",
-             "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "835BB211", "SBTUSK": "1FBA7B8E",
-             "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060"}
+             "SBRALJ": "9EE6F8F9", "SBDAY": "9E374B4A", "SBVON": "AE90C495", "SBPB3": "61B4B7F1",
+             "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "C3199A15", "SBTUSK": "1FBA7B8E",
+             "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060",
+             "SBNIGHT": "1A85B79A", "SBMANX": "2396A42F", "SBSTREET": "ACC84B4C"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -269,7 +270,8 @@ def rename_disc(cue, stem):
 UNBUILT = {d: "no image that Redump lists is here yet" for d in ("SBDAY", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "SBASTAL", "SBDUKE", "SBSONR")
+FIRST_IDS = ("SBDEC", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "SBASTAL", "SBDUKE", "SBSONR",
+             "SBNIGHT", "SBMANX", "SBSTREET")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
 # a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
@@ -302,13 +304,13 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBPUYO relay": "871472C4", "SBWWS relay": "A456ABB8", "SBTUSK relay": "708F32FA",
                "SBBOMB v0.21": "3BA70E21", "SBDDP v0.10": "59DAEF15", "SBFV v0.11": "3A4F6FA5",
                "SBGH v0.13": "C3E6AFEA", "SBMEGA v0.12": "39CE2DDA", "SBVF2 v0.10": "D919D43A",
-               "SBBR v0.9": "12799C81", "SBDAY v0.9": "116389BA", "SBRALJ v0.9": "F9CEEDE8", "SBTDD3 v0.12": "743F4586"}
+               "SBBR v0.9": "12799C81", "SBDAY v0.9": "116389BA", "SBRALJ v0.9": "F9CEEDE8", "SBTDD3 v0.12": "743F4586",
+               "SBRALJ test build": "19DA08F9", "SBWWS test build": "835BB211"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBNIGHT": "1A85B79A", "SBMANX": "2396A42F", "SBSTREET": "ACC84B4C",     # new games, in no release yet
-            "SBWWS": "C3199A15", "SBRALJ": "9EE6F8F9"}
+NEXT_IDS = {}
 
 
 def pinned_id(name):
