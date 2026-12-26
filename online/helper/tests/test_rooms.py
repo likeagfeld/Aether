@@ -1969,6 +1969,47 @@ class RoomsC(Rooms):
         self.assertEqual(c("poll")[0], "1")
         self.assertEqual(c("dmode"), str(sb.DM_EDGE))
 
+    def test_each_players_connection_reaches_the_saturn(self):
+        a, b, d = self.group("A", "B", "D")
+        a.modem, a.dte_bps = "SEGA NetLink Adapter MP1.00", 28800
+        b.modem = sb.MISTER_MODEM                                       # no card of a MiSTer's here: the emulator
+        d.conn_set = sb.CONN_WIFI
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        self.advance(2.5)
+        hb, c = self.client(b)
+        b.pings_client = True
+        self.assertEqual(c("poll")[0], "1")
+        self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
+        d.rooms.join(a.rooms.room().rid)
+        self.until(lambda: len(b.rooms.room().members if b.rooms.room() else ()) == 3, 5, "all in")
+        self.advance(1.0)
+        self.assertEqual(c("conns").split(), ["A=%d" % (sb.CONN_MODEM | sb.CONN_FAST), "B=%d" % sb.CONN_EMULATOR,
+                                              "D=%d" % sb.CONN_WIFI])
+        gen = b.rooms.gens()[1]
+        a.dte_bps = 14400
+        self.advance(3.0)
+        self.assertNotEqual(b.rooms.gens()[1], gen)                     # the Saturn reads the room again
+        self.assertEqual(c("conns").split()[0], "A=%d" % sb.CONN_MODEM)
+
+    def test_the_connections_never_cost_the_room_page_its_first_row(self):
+        a, b = self.group("A", "B")
+        a.rooms.create()
+        a.rooms.set_game(BM)
+        r = a.rooms.room()
+        for i in range(15):
+            h = bytes([0xEE, i]) + bytes(6)
+            r.members.append(h)
+            r.names[h] = "TWELVELETTR%x" % i
+            r.mflags[h] = 0
+        a.pings_client = a.status_client = True
+        a.modem = "SEGA NetLink Adapter MP1.00"
+        a.rooms._fill(r)
+        a.rooms._tell("X" * sb.NEWS_MAX)
+        body = a.rooms.room_body(0)
+        self.assertLessEqual(len(body), sb.MAX_LEN - 2)
+        self.assertGreaterEqual(body[13], 1)
+
     def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
         a, b = self.group("A", "B")
         ha, c = self.client(a)

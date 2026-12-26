@@ -612,7 +612,7 @@ bool sbc_room(sb_room_t* out)
 {
     uint8_t r[SB_MAX_BODY], places[SB_ROOM_ROWS];
     uint16_t pings[SB_ROOM_ROWS];
-    uint8_t ready[SB_ROOM_ROWS];
+    uint8_t ready[SB_ROOM_ROWS], conn[SB_ROOM_ROWS] = { 0 };
     int n_places = 0, n_pings = 0, n_ready = 0;
     out->n = 0;
     for (int start = 0; start < 255;) {
@@ -670,6 +670,8 @@ bool sbc_room(sb_room_t* out)
                     uint16_t mask = (uint16_t)(r[at + 1] << 8 | r[at + 2]);
                     n_ready = r[at] < 16 ? r[at] : 16;
                     for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);
+                    for (int i = 0; i < n_pings && at + 5 + i / 2 < got; i++)    /* past the start's ms: SB_CONN_* */
+                        conn[i] = i & 1 ? r[at + 5 + i / 2] & 15u : r[at + 5 + i / 2] >> 4;
                 }
             }
         }
@@ -677,6 +679,7 @@ bool sbc_room(sb_room_t* out)
             out->row[i].line = i < n_places ? places[i] : 0;
             out->row[i].ping = i < n_pings ? pings[i] : SB_PING_NONE;
             out->row[i].ready = i < n_ready ? ready[i] : 0;
+            out->row[i].conn = conn[i];
         }
         if (start == 0) out->n_ready = (uint8_t)n_ready;
         start += r[13];

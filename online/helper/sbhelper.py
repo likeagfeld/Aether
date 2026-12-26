@@ -160,6 +160,10 @@ X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host sea
 X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
 X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
+# INFO's byte after our outside port, and a nibble a member in ROOM: how that player is connected
+CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
+CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
+CONN_FAST = 0x08            # ... with CONN_MODEM: its serial line runs at 28,800
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -958,6 +962,8 @@ class StuckReport:
 DTE_RE = re.compile(rb"SB(DTE|ATI) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
 DTE_SRC = {"M": "the setting", "A": "the modem's ATI0", "D": "default", "L": "the UART's latch", "C": "the card",
            "H": "no HELLO at 28800"}
+MISTER_MODEM = "NetLink (MiSTer)"      # the MiSTer daemon's ATI0, the emulator kit's too
+MISTER_CARD = "/media/fat"
 DTE_BPS = 14400             # the serial line from a Saturn's modem while its console has not said (linkspeed.h)
 DTE_CLOCK = 115200          # ... and what it says divides
 
@@ -969,6 +975,7 @@ class DteDiag:
     def __init__(self):
         self.buf = bytearray()
         self.bps = 0
+        self.modem = ""                 # its modem's ATI0 text, from a dial
 
     def feed(self, data):
         self.buf += data
@@ -979,6 +986,7 @@ class DteDiag:
                 continue
             body = m.group(2).decode("ascii")
             if m.group(1) == b"ATI":
+                self.modem = body
                 out.append("modem: %r" % body)
                 continue
             f = body.split(" ")
@@ -1209,6 +1217,7 @@ class Peer:
         self.partner = NO_HID
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
+        self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
         self.ext_ip = None              # its public address as its STUN saw it: equal to ours is one household
@@ -1453,6 +1462,8 @@ class Links:
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
+        self.conn_set = CONN_UNKNOWN    # --connection: this helper's own word on its Saturn's link
+        self.modem = ""                 # our Saturn's modem's ATI0 text, as last said
         self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
@@ -1772,6 +1783,7 @@ class Links:
             (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
+        body += bytes([self.conn_of(self.hid)])
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -2011,6 +2023,17 @@ class Links:
         here[self.hid] = self.present
         self.listless = {h: self.listless.get(h, now) for h in here
                          if (here[h] or h in self.listless) and self._no_list(h)}
+
+    def conn_of(self, hid):
+        """How that player's Saturn is connected: CONN_*, with CONN_FAST. Ours: --connection, else what its modem said."""
+        if hid != self.hid:
+            p = self.peers.get(hid)
+            return p.conn if p is not None else CONN_UNKNOWN
+        kind = self.conn_set
+        if not kind and self.modem:
+            kind = (CONN_MODEM if self.modem != MISTER_MODEM else
+                    CONN_MISTER if os.path.isdir(MISTER_CARD) else CONN_EMULATOR)
+        return kind | (CONN_FAST if kind == CONN_MODEM and self.dte_bps == 28800 else 0)
 
     def _menu_flags(self):
         return (X_SENDS_LIST if self.menu_ver >= STATUS_SATURN_VERSION else 0) | (X_NO_CARD if self.card_unread else 0)
@@ -3014,6 +3037,7 @@ class Links:
             p.xflags = body[at + 10] if at + 11 <= len(body) else 0
             ext_port = struct.unpack(">H", body[at + 11:at + 13])[0] if at + 13 <= len(body) else 0
             p.ext_port = ext_port or p.ext_port
+            p.conn = body[at + 13] if at + 14 <= len(body) else 0
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -3023,7 +3047,7 @@ class Links:
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
-            p.members, p.lflags, p.absent, p.ext_ip, p.xflags = None, 0, ABSENT_NEVER, None, 0
+            p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn = None, 0, ABSENT_NEVER, None, 0, 0
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         if p.ask != self.hid:
@@ -11674,11 +11698,20 @@ class Rooms:
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         return tail + bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
 
+    def room_conns(self):
+        """The end of the tail, for a client of the pings: how each member they name is connected, a nibble each."""
+        r = self.room()
+        if r is None or not self.L.pings_client:
+            return b""
+        rows = [s[0] for s in r.seats if s] + [h for h in r.members if r.seat_of(h) is None]
+        c = [self.L.conn_of(h) & 15 for h in rows[:ROOM_PINGS]]
+        return bytes(a << 4 | b for a, b in zip(c[::2], c[1::2] + [0])) if any(c) else b""
+
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
         rows = self.room_rows()
-        head, tail = self.room_head(), self.room_tail()
-        gen = self.gen("room", (head, rows, tail))
+        head, tail, conns = self.room_head(), self.room_tail(), self.room_conns()
+        gen = self.gen("room", (head, rows, tail, conns))
         self.news_held = False
         if self.news[2] == float("inf"):
             self.news = self.news[:2] + (self.L.clock() + NEWS_S,) + self.news[3:]
@@ -11687,6 +11720,8 @@ class Rooms:
         if start:
             tail = tail[:2]
         room = MAX_LEN - 2 - 1 - len(head) - 3 - len(tail)
+        if not start and rows and room - len(conns) >= len(rows[0]):    # a long news line leaves them out
+            tail, room = tail + conns, room - len(conns)
         page = []
         for row in rows[start:start + ROOM_PAGE]:
             if len(row) > room and page:
@@ -11696,7 +11731,8 @@ class Rooms:
         return bytes([gen]) + head + bytes([min(len(rows), 255), start, len(page)]) + b"".join(page) + tail
 
     def gens(self):
-        return self.gen("rooms", self.rooms_rows()), self.gen("room", (self.room_head(), self.room_rows(), self.room_tail()))
+        return (self.gen("rooms", self.rooms_rows()),
+                self.gen("room", (self.room_head(), self.room_rows(), self.room_tail(), self.room_conns())))
 
 
 def parse_ports(text):
@@ -16322,6 +16358,7 @@ class Server:
             log.info("call %d: %s", c["n"], line)
             if self.links:
                 self.links.dte_bps = c["dte"].bps
+                self.links.modem = c["dte"].modem or self.links.modem
         if c["mode"] == "relay":
             self._relay_in(c, data)
         elif c["mode"] == "lockstep":
@@ -16657,6 +16694,8 @@ def build_parser():
     ap.add_argument("--page-theme", metavar="NAME", default=os.environ.get("SBHELPER_PAGE_THEME") or None,
                     help="the companion page's look: themes/NAME.json beside this script (default: the theme named "
                          "like this Saturn's menu, e.g. AETHER: aether.json, when there is one; else switchboard's)")
+    ap.add_argument("--connection", choices=sorted(CONN_NAMES), default=os.environ.get("SBHELPER_CONNECTION") or None,
+                    help="how this helper's Saturn is connected, shown to the other players (default: from its modem's name)")
     ap.add_argument("--keep-line", type=float, metavar="SECS", default=float(os.environ.get("SBHELPER_KEEP_LINE", "0")),
                     help="hardware probe: after LOADING keep the call up to SECS for the booted disc to reattach, "
                          "instead of hanging up after %.0f s of silence; likewise for the menu after a disc's return "
@@ -16770,6 +16809,7 @@ def main(argv=None):
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
                      " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
+        links.conn_set = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
         if a.allow_unknown_disc:
             links.versions.allow_unknown = True
             log.warning("--allow-unknown-disc: on: a player whose disc is not known may take a seat")

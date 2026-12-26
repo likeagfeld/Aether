@@ -146,6 +146,8 @@ enum { SB_DEC_GO = 1, SB_DEC_WAIT = 2, SB_DEC_CANCEL = 3 };
 #define SB_ROOM_IDX  16
 #define SB_ROOM_ROWS 24
 #define SB_NEWS_MAX  40
+enum { SB_CONN_UNKNOWN = 0, SB_CONN_MODEM = 1, SB_CONN_WIFI = 2, SB_CONN_MISTER = 3, SB_CONN_EMULATOR = 4 };
+#define SB_CONN_FAST 8u       /* with SB_CONN_MODEM: its serial line runs at 28,800 */
 
 typedef struct {
     uint8_t  handle, flags, seats, taken, members, host, n_idx;   /* host: its peer idx, 0 = us */
@@ -167,6 +169,7 @@ typedef struct {
     char    name[13];
     uint16_t ping;                    /* ms, SB_PING_NONE: unknown (ours, the invited, a helper that sends none) */
     uint8_t ready;                    /* 1: Ready (SB_RO_READY); sb_room_t.n_ready 0: a helper without it */
+    uint8_t conn;                     /* SB_CONN_*: how it is connected, 0 from an older helper */
 } sb_member_t;
 
 typedef struct {
