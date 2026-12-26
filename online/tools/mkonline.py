@@ -303,7 +303,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
 NEXT_IDS = {"SBNIGHT": "1A85B79A", "SBMANX": "2396A42F",     # new games, in no release yet
-            "SBWWS": "C3199A15"}
+            "SBWWS": "C3199A15", "SBRALJ": "9EE6F8F9"}
 
 
 def pinned_id(name):

@@ -52,6 +52,9 @@ static struct {
     unsigned char seat;                 /* whose car this console shows: its own, a watcher's the one it showed last */
 } G;
 
+#include "cars.h"
+#include "page.h"
+
 static unsigned long ls_hash(void)
 {
     const unsigned long *p = (const unsigned long *)CARS, *q = (const unsigned long *)(CARS + CAR);
@@ -60,6 +63,11 @@ static unsigned long ls_hash(void)
 
     for (i = 0; i < 0xA8 / 4; i++)      /* the cars up to +AC, the first word that differs by whose view it is */
         v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
+    if (C.on)
+        for (i = 0; i < C.n; i++)
+            v = (v << 1 | v >> 31) + (L(OPP(i) + 0x18) ^ L(OPP(i) + 0x20) << 1);
+    if (C.on && A.on)
+        v += L(CARS + CLOCK) ^ L(CARS + CAR + CLOCK) << 1;
     return ls_fold(v);
 }
 
@@ -119,7 +127,9 @@ T2 static void show_car(void)
    game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
 T2 static void pause(void)
 {
-    if (B(CARS + 0xF5) != 6 || B(CARS + CAR + 0xF5) != 6)
+    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6);
+
+    if (racing < (A.on ? 1 : 2))
         return;
     B(0x060AA803) |= 0x40;
     if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
@@ -154,6 +164,8 @@ static void step(void)
     }
     L(PADS + 40) = 0x00010001;
     if (W(MODE) == ONLINE) {
+        if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
+            G.seat = !G.seat;           /* his time was up: he sees the other drive on */
         show_car();
         pause();
     }
@@ -210,6 +222,8 @@ T2 void race_out(void)
     if (S.seats && W(MODE) == ONLINE) {
         W(MODE) = SPLIT;
         B(NET) = 0x01;
+        C.on = 0;                       /* the menus use the memory again */
+        L(SHOWN_CLOCK) = 0x500;
     }
 }
 #define RACE_IN(name, on) \
