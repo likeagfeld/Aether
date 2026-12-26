@@ -63,8 +63,26 @@ though the game says it saved. A session's console is an American one for the me
 
 ## Tried (2026-12-26, emulator only)
 
-TRIED
+- Two consoles, one drive 300 ms slower, 19,000 steps: a race for two on Amazon Falls (four laps, both cars driven by the game's
+  own driver from the start lights on), RESULT 1st on one console and 2nd on the other, names, ranking, the menus and a second
+  whole race: no desync. Only the hook's check, 6 bits every fourth step, covers that run to its end.
+- The same up to the second race's car menu without a delay, 10,800 steps: the memory of players, cars, times, records and
+  menus equal at each, but for the picture chip's registers (left out since).
+- A course's movie to its end with one drive 300 ms slower, and one ended by player 2's START: the race starts on both together.
+- Title, demos and rankings, 2,200 steps; ARCADE and PRACTICE for one player, a pause by either player.
 
 ## Where it stands / next
 
-NEXT
+Done: the hook, the race in step, the own view, everything open, movies, a whole race and a second one, test_patch.py.
+
+Next, in this order:
+1. The disc without a session. Not checked: the one try (~/sblab/vr/one.sh ns plain/LSH.cue) stayed in the BIOS's CD player; not
+   looked into. The same tool with the retail disc says whether it is the script or the disc.
+2. RESULT's own best lap (hook_result, 0x0601A4BC) is built but not seen in a run.
+3. PRESS B FOR REPLAY after a race for two (~/sblab/vr/bot.py with KEY=0x01000000), drones in a race for two, a wheel, other
+   courses, a Grand Prix, records written and read again in the next session.
+4. A long run with a slower drive and the whole memory compared (VRAC_NOISE now leaves out the disc's library).
+5. The online disc is laid out by mkvr.py but has never been started; its root has two sectors.
+
+Open: if one player leaves, player 2's car menu waits for a START nobody presses. Not tried: a room of three, a live swap of
+seats, an uneven line, leaving with A+B+C+Start, a full memory, real Saturns.
