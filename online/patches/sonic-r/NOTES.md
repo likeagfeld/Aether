@@ -1,7 +1,7 @@
 # Sonic R: races for two online, each player with a full screen
 
 Disc: Sonic R (USA, Brazil) MK-81800 V1.000, Redump, Track 01 md5 8874c43a33afb9e6799b531a387c02f2, with CD-DA tracks.
-The online disc is SBSONR, match id 6586D11A, a new game: the retail one has no online play, only a race for two on a
+The online disc is SBSONR, match id 168AF5D0, a new game: the retail one has no online play, only a race for two on a
 split screen.
 
 ## What a session plays
@@ -40,6 +40,9 @@ the rig's 0x06002800.
 - 0x0602A3B0 counts turns and timers and belongs in the second pass alone.
 - The display (0x060279F8) counts in each runner's record, so both runners are shown each time, ours last.
 - The save (336 bytes: characters, courses, records) is the host's in a session, under a name of its own.
+- A fresh save, and a file erased in LOAD DATA, starts with the five hidden runners, Super Sonic and the fifth course
+  open (hook_fresh, hook_erase): byte 1 of a file is the runners (0x3F), byte 3 the courses won (0x0F opens the fifth). The
+  emeralds are still to be collected. A save made before keeps what it has.
 
 ## Runs (emulator, 2026-12-26)
 
@@ -50,4 +53,6 @@ the rig's 0x06002800.
 - A room of three with the helper, 5,400 steps, a race for two from step 1,700: the third console took seat 2 at step
   2607, gave it back at 3200, took seat 1 at 3803, gave it back at 4401, the view with the seat. No difference on any
   console, and all three came back to the room by A+B+C+Start.
-- Not tried: a real Saturn; a race run to its real end; the fifth course and the hidden runners, which a save must open.
+- Two consoles without a save: Metal Sonic against Egg Robo on the fifth course, 5,000 steps compared from the character
+  select on: no difference.
+- Not tried: a real Saturn; a race run to its real end.

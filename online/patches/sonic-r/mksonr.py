@@ -38,7 +38,8 @@ LITS = tuple((a, 0x0601E728, "_hook_pads") for a in (0x0601ED5C, 0x0601EE40, 0x0
     (BACK, 0x0602BEE0, "_hook_back"), (0x06020D80, 0x0602139C, "_hook_lines"), (0x060275A8, 0x0600C98E, "_hook_turn"),
     (0x060276D8, 0x0600C98E, "_hook_turn"), (0x060276DC, 0x0600C98C, "_hook_tilt"), (0x06027BF8, 0x060281F4, "_hook_counts"),
     (0x06027C18, 0x06008C28, "_hook_place"), (0x0601EC74, 0x060279F8, "_hook_shown"),
-    (0x06022388, 0x06028974, "_hook_label")) + tuple((a, 0x0600B174, "_hook_two") for a in VIEW)
+    (0x06022388, 0x06028974, "_hook_label"), (0x06017C18, 0x06021B9C, "_hook_fresh"),
+    (0x0603657C, 0x06021D48, "_hook_erase")) + tuple((a, 0x0600B174, "_hook_two") for a in VIEW)
 
 
 def main():

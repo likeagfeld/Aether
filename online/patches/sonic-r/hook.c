@@ -271,6 +271,25 @@ T2 void hook_label(unsigned long at, long tile, long wide, long high)
     FN(0x06028974)(at, tile, wide, high);
 }
 
+/* A fresh save, at the start and where a file is erased (06021B9C, 06021D48): the hidden runners and the fifth course open. */
+T3 static void open_all(volatile unsigned char *save)
+{
+    save[1] = 0x3F;     /* runners: five hidden ones, Super Sonic */
+    save[3] = 0x0F;     /* courses won: the first four open the fifth */
+}
+
+T3 void hook_fresh(void)
+{
+    FN(0x06021B9C)();
+    open_all((volatile unsigned char *)0x0600B1C0);
+}
+
+T3 void hook_erase(unsigned char *save)
+{
+    FN(0x06021D48)(save);
+    open_all(save);
+}
+
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002D48

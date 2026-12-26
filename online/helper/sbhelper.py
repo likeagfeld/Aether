@@ -679,7 +679,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x116389BA: "DAYTONA USA CE",
                  0xAE90C495: "VIRTUAL-ON",
                  # new games, not in the feed yet
-                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x6586D11A: "SONIC R",
+                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x168AF5D0: "SONIC R",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",
