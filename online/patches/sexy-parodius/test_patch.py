@@ -27,6 +27,11 @@ class Patch(unittest.TestCase):
         named = {int(x, 16) for x in re.findall(r"0x060[0-2][0-9A-F]{4}|0x0605[0-9A-F]{4}|0x06062[0-9A-F]{3}", boot)}
         self.assertEqual(named, checked)
 
+    def test_the_fresh_save_is_open(self):
+        for off, old, new in mksexy.UNLOCK:
+            self.assertEqual(len(old), len(new))
+            self.assertFalse(any(off <= a - mksexy.EXE_BASE < off + len(old) for a, _, _ in mksexy.LITS))
+
     def test_nothing_lies_where_aethers_return_code_is(self):
         self.assertGreater(mksexy.HOOK_BASE, 0x06002D48)
 

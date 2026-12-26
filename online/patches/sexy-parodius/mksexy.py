@@ -30,6 +30,8 @@ LITS = ((0x0601E068, 0x0606E328, "_hook_pads"), (0x060217CC, 0x06021800, "_hook_
 SESSION = ((0x0600942C, 0x06082DE8), (0x0600947C, 0x06082DE8), (0x06009600, 0x06082DE8), (0x0600ACCC, 0x06082DE8),
            (0x060281E8, 0x06082DE8), (0x06028F84, 0x06082DE8), (0x060220CC, 0x0607F888), (0x060214B4, 0x060CCCF0))
 SESSION_W = (0x0600C480, 0x06028F6C, 0x0605FF94, 0x06062392)       # what hook_boot changes in a session: long, or the word 52B0
+# A fresh save's +0xB (060B11F6): 3, SPECIAL is on the title and all of it is open, as after the special stage
+UNLOCK = ((0x060212A8 - EXE_BASE, bytes.fromhex("6183710b2120"), bytes.fromhex("7109e3032130")), )
 SAVE = (0x0601E164, b"SEXY_PARO__", b"SEXYPARO_ON")
 
 
@@ -46,6 +48,7 @@ def main():
     patch_lits(exe, EXE_BASE, LITS, sym)
     if any(u32(exe, a - EXE_BASE) != v for a, v in SESSION) or any(exe[a - EXE_BASE:][:2] != b"\x52\xb0" for a in SESSION_W):
         raise SystemExit("A.BIN is not the one hook_boot was written for")
+    onlinesave.poke(exe, UNLOCK)
     onlinesave.rename(exe, SAVE[0] - EXE_BASE, SAVE[1], SAVE[2])
     exe = exe.ljust(HOOK_BASE - EXE_BASE, b"\0") + hook
     sysip = disc.ip(IP_SIZE)

@@ -5,7 +5,8 @@ Disc: Sexy Parodius (Japan) T-9514G V1.040, Redump, Track 01 md5 84dca55d9d6d3ce
 ## What a session plays
 
 The normal game: 1 PLAYER (a second one joins with START), 2 PLAYERS, OPTION. Both ships are in play at the same time and share the
-picture, as at home. Nothing is locked: the save holds options, buttons and ten scores.
+picture, as at home. SPECIAL on the title (the special stage, one player starts, the other joins with START), which the retail game
+opens after all missions, is there from the start. Nothing else is locked.
 
 ## Build
 
@@ -48,7 +49,8 @@ HARNESS=1 ./build.sh                                                  # the rig'
 
 ## Saves
 
-SEXYPARO_ON, 160 bytes (the retail one is SEXY_PARO__), through patches/common/lssave.h.
+SEXYPARO_ON, 160 bytes (the retail one is SEXY_PARO__), through patches/common/lssave.h: options, buttons, ten scores, and at +0xB
+(0x060B11F6 in play) 1 after all missions (0x0600ABFA), 3 after the special stage (0x0600AFE2). A fresh one starts at 3 (UNLOCK).
 
 ## Runs (emulator, 2026-12-26)
 
@@ -58,7 +60,10 @@ out: the libraries, the read's server, the second processor's job list; and low 
 - 13,000 steps: both dead in mission 1, CONTINUE runs out, THANK YOU, the opening, the title, a second game.
 - 30,000 steps: every stage for about 2,000 steps (its end called for by the rig), the last mission, TIME OVER, ending, both names,
   logo, opening, title.
-- 23,300 steps with the drive 600 ms slower and 10% of the fields empty on both: 9,000 of them in the special stage.
+- 24,300 steps with the other drive 600 ms slower and 10% of the fields empty on both: all missions called done by the rig, the
+  special stage to its end with its boss, bonus, last picture, opening, title with SPECIAL.
+- 9,000 steps with nobody pressing: opening, title, the demo, the ranking, the opening again.
+- 3,600 steps: a fresh save, SPECIAL chosen on the title.
 - One console: its own pad reaches the game (3,998 steps); the save is written to the host's backup RAM and read again in a second session
   on both; A+B+C+Start leaves in play, in a read and with a very uneven line; without a session the disc plays as retail.
 
