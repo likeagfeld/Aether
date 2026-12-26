@@ -15,7 +15,7 @@ SRC = """typedef unsigned int ls_pad;
 #define LS_PAD_ABSENT 0xFFFFFFFEu
 #include "%s"
 unsigned int up(int id, int hi, int lo, int x, int r, int l)
-{ unsigned char p[8] = {0, id, hi, lo, x, 128, r, l}; return pack(p); }
+{ unsigned char p[8] = {id & 0xF0, id & 0x0F, hi, lo, x, 128, r, l}; return pack(p); }
 int down(unsigned int v, unsigned long *q) { return unpack(q, v); }
 """
 
