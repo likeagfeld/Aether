@@ -12,6 +12,7 @@ import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import per_player_sim as pp  # noqa: E402
 import test_web  # noqa: E402
 
 sb = test_web.sb
@@ -184,6 +185,104 @@ class Session:
 
     def since(self, t0, t1=None):
         return [x for x in self.log if t0 <= x[0] and (t1 is None or x[0] < t1)]
+
+
+class FasterScreen(unittest.TestCase):
+    """Adaptive's host raises the delay at a rate jump at once: while a load is on, or in the new screen's first runs."""
+
+    def game(self, shape, **kw):
+        return pp.Sim(shape=shape, adaptive=True, apart=(0.0, 0.0, 0.0, 0.0), **kw).play()
+
+    def runs(self, s, a, b):
+        """The delays held from run a to run b of the host's console."""
+        c = s.cons[0]
+        t0, t1 = c.stepped[a], c.stepped[b]
+        before = [d[0] for t, d in s.delays if t <= t0]
+        return before[-1:] + [d[0] for t, d in s.delays if t0 < t <= t1]
+
+    def test_the_delay_for_a_faster_screen_is_there_when_its_load_ends(self):
+        s = self.game([("run", 600, 30.0), ("load", 2.0), ("run", 900, 60.0)])
+        slow, fast = self.runs(s, 500, 580)[-1], self.runs(s, 602, 610)[0]
+        self.assertGreaterEqual(fast, 2 * slow - 2)
+        self.assertEqual(sum(1 for c in s.cons for w in c.waits if 605 < w[2] < 900), 0)
+        self.assertTrue(s.same()[1])
+
+    def test_a_faster_screen_with_no_load_before_it_is_seen_in_its_first_runs(self):
+        s = self.game([("run", 600, 30.0), ("run", 900, 60.0)])
+        slow, fast = self.runs(s, 500, 580)[-1], self.runs(s, 620, 640)[-1]
+        self.assertGreaterEqual(fast, 2 * slow - 2)
+        self.assertTrue(s.same()[1])
+
+    def test_a_game_that_stays_slow_gets_its_delay_back_and_no_second_guess(self):
+        s = self.game([("run", 600, 30.0), ("load", 2.0), ("run", 300, 30.0), ("load", 2.0), ("run", 300, 30.0)])
+        was = self.runs(s, 500, 580)[-1]
+        self.assertGreater(max(self.runs(s, 599, 602)), was)
+        self.assertLessEqual(max(self.runs(s, 660, 890)), was + 1)
+        self.assertLessEqual(max(self.runs(s, 890, 1190)), was + 1)      # the next load: nothing raised
+        self.assertTrue(s.same()[1])
+
+    def test_after_a_wrong_guess_a_faster_screen_is_still_seen(self):
+        s = self.game([("run", 600, 30.0), ("load", 2.0), ("run", 300, 30.0), ("load", 2.0), ("run", 600, 60.0)])
+        slow = self.runs(s, 700, 890)[-1]
+        self.assertGreaterEqual(self.runs(s, 922, 940)[-1], 2 * slow - 2)
+
+    def test_a_game_that_says_its_speed_is_not_guessed_at(self):
+        p = sb.RunPace()
+        for k in range(40):
+            p.ran(100.0 + k / 30.0)
+        self.assertEqual((p.fast(101.31, 30.0, 30.0), p.fast(102.0, 30.0, 30.0), p.fast(102.0, 30.0, None)), (30.0, 30.0, 60.0))
+
+    def lending(self, ask=0.150):
+        """A host at 30 runs a second and 6 runs, its console in a load: what the faster screen needs is lent."""
+        s = Session(6)
+        ls, r = s.ls, s.ls.relay
+        ls.feed = types.SimpleNamespace(rate=30.0, fps=30.0, cap=None, link=s.feeds[0].link)
+        ls.src, ls.lent, ls.host_pace = None, None, sb.RunPace()
+        ls.links_of = {k: dict(self.link(1, 1), ask=ask) for k in (0, 1)}
+        for k in range(40):
+            s.t += 1 / 30.0
+            ls.host_pace.ran(s.t)
+        ls._adapt_delay()
+        self.made(r)
+        s.t += 0.5
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 12)
+        self.made(r)
+        return s, ls, r
+
+    def link(self, need, waits):
+        return dict(queue=sb.LS_QUEUE2, need=need, waits=waits, wait_run=0, held=None, held_from=0)
+
+    def made(self, r):
+        r.shift, r.repeat, r.lower = r.shift + r.repeat - r.lower, 0, 0
+
+    def test_what_was_lent_is_kept_when_the_rate_follows_and_not_doubled(self):
+        s, ls, r = self.lending()
+        ls.feed.rate = 60.0
+        ls._adapt_delay()
+        self.assertEqual((r.delay_now(), ls.lent), (12, None))
+
+    def test_a_change_of_method_keeps_the_delay_and_ends_the_loan(self):
+        s, ls, r = self.lending()
+        ls.live = dict(mode=sb.DM_FIXED, n=10)
+        ls._adapt_delay()
+        self.made(r)
+        ls.live = dict(mode=sb.DM_ADAPTIVE, n=None)
+        for _ in range(3):
+            s.t += 0.02
+            ls._adapt_delay()
+        self.assertIsNotNone(ls.delay_time)
+
+    def test_a_wait_while_lent_still_counts_once_it_is_given_back(self):
+        s, ls, r = self.lending()
+        ls.links_of[1] = dict(self.link(1, 2), ask=0.250)
+        ls._adapt_delay()
+        self.assertEqual(r.delay_now(), 12)
+        for k in range(40):
+            s.t += 1 / 30.0
+            ls.host_pace.ran(s.t)
+        ls._adapt_delay()
+        self.assertEqual((r.delay_now(), ls.lent), (9, None))           # 250 + 50 ms at 30 a second
 
 
 class DelayAsTime(unittest.TestCase):

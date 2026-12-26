@@ -6358,23 +6358,14 @@ class LagProbe:
             d["game"], one(d["own"]), one(d["peer"]), d["unmoved"], d["resolved"], d.get("pauses_per_min", "unknown"))
 
 
-class EdgeOwn:
-    """Per player: what a seat's own helper asks of its delay on top of the host's schedule. It alone decides its pads
-    and every other helper plays what it sends, so a raise here counts from its next frame (the last pad again), with no
-    word to anyone; the schedule's lands EDGE_AHEAD runs later. Pure."""
+class RunPace:
+    """The step rate our own console may be at already, before two whole seconds have agreed on it. Pure."""
 
-    def __init__(self, last=None):
-        self.last = last                    # its path in its last game (s), or None
+    def __init__(self):
         self.runs = collections.deque(maxlen=EDGE_FAST_RUNS + 1)
         self.since, self.pause_t = 0, None  # runs since the last pause, and when that ended
         self.seen = 0.0, -1e9               # the faster screen last seen, and until when that holds
-        self.waits = collections.deque()    # (when, how long) of the last EDGE_BACK_S
-        self.now = self.rate = None         # the delay it last asked with the schedule's, and the runs a second then
-        self.up_t = -1e9                    # when it last went up
-        self.low_t = None                   # when it last came down
-        self.back = None                    # (the delay a lowering was taken back to; until)
-        self.back_s, self.more_s = EDGE_BACK_HOLD_S[0], EDGE_MORE_HOLD_S[0]
-        self.more, self.more_t = 0, -1e9    # runs over its path, and when that last changed
+        self.wrong = False                  # Adaptive: after the last pause no faster screen came
 
     def ran(self, now):
         if not self.runs or now - self.runs[-1] > EDGE_PAUSE_S:
@@ -6382,6 +6373,36 @@ class EdgeOwn:
             self.since, self.pause_t = 0, now
         self.runs.append(now)
         self.since += 1
+
+    def paused(self, now):
+        return self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S
+
+    def fast(self, now, rate, cap):
+        """The runs a second its delay must do for: a screen just come up may be the fastest there is."""
+        top = cap or 60.0
+        if self.paused(now):
+            return max(rate, top)
+        fps = EDGE_FAST_RUNS / max(self.runs[-1] - self.runs[0], 1e-3)
+        if fps > 1.4 * rate:
+            self.seen = min(top, ls_rate_up(fps)), now + 1.0    # held: a speed between two screens goes back and forth
+        return max(rate, self.seen[0] if now < self.seen[1] else rate)
+
+
+class EdgeOwn(RunPace):
+    """Per player: what a seat's own helper asks of its delay on top of the host's schedule. It alone decides its pads
+    and every other helper plays what it sends, so a raise here counts from its next frame (the last pad again), with no
+    word to anyone; the schedule's lands EDGE_AHEAD runs later. Pure."""
+
+    def __init__(self, last=None):
+        super().__init__()
+        self.last = last                    # its path in its last game (s), or None
+        self.waits = collections.deque()    # (when, how long) of the last EDGE_BACK_S
+        self.now = self.rate = None         # the delay it last asked with the schedule's, and the runs a second then
+        self.up_t = -1e9                    # when it last went up
+        self.low_t = None                   # when it last came down
+        self.back = None                    # (the delay a lowering was taken back to; until)
+        self.back_s, self.more_s = EDGE_BACK_HOLD_S[0], EDGE_MORE_HOLD_S[0]
+        self.more, self.more_t = 0, -1e9    # runs over its path, and when that last changed
 
     def waited(self, now, secs):
         """Our console waited; not for another one's load or after our own."""
@@ -6404,16 +6425,6 @@ class EdgeOwn:
     def filling(self, now):
         """A raise's frames go out at once: they queue for the FIFO, and nobody waits for them yet."""
         return self.since <= EDGE_FAST_RUNS or now - self.up_t < 1.0
-
-    def fast(self, now, rate, cap):
-        """The runs a second its delay must do for: a screen just come up may be the fastest there is."""
-        top = cap or 60.0
-        if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:
-            return max(rate, top)
-        fps = EDGE_FAST_RUNS / max(self.runs[-1] - self.runs[0], 1e-3)
-        if fps > 1.4 * rate:
-            self.seen = min(top, ls_rate_up(fps)), now + 1.0    # held: a speed between two screens goes back and forth
-        return max(rate, self.seen[0] if now < self.seen[1] else rate)
 
     def delay(self, now, path, known, rate, cap, sched):
         """The runs our seat's delay is at least. path: its budget (s, None: unknown); known: from a full window."""
@@ -6573,6 +6584,8 @@ class Lockstep:
         self.far_t = {}                 # ... a watcher too far behind -> when it was last sent back to the room
         self.edge_own = None            # ... Per player: our seat's own word on its delay (EdgeOwn), and when last asked
         self.edge_own_t = 0.0
+        self.host_pace = None           # Adaptive's host: how fast our own console runs right now (RunPace)
+        self.lent = None                # ... and (the faster rate it lends the delay for, each console's waits then)
         self.edge_via = None            # ... the host's pads for helpers with no link to each other (EdgeVia)
         self.edge_budget_t = 0.0
         self.own_delay = None           # ... a seat: its delay as last logged
@@ -6838,6 +6851,7 @@ class Lockstep:
         if self.L.lag_probe:
             self.probe = LagProbe(self.L.lag_probe, width)
         self.relay = LsRelay(seats, delay, self.L.clock, width, len(self.srcs)) if self.host else None
+        self.host_pace = RunPace() if self.host and not edge else None
         if edge:
             now = self.L.clock()
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
@@ -7325,6 +7339,7 @@ class Lockstep:
             return                      # tick(), later in this pass of the main loop, sends, releases and pumps
         elif self.host:
             for frame, pad in new:
+                self.host_pace.ran(self.L.clock())
                 self.relay.put(self.src, frame, pad)
             if f.turn is not None:
                 self.turns[self.src] = f.turn
@@ -8279,12 +8294,18 @@ class Lockstep:
         r = self.relay
         rate, have = self._step_rate(), r.delay_now()
         rate0, runs0, secs = getattr(self, "delay_time", None) or (rate, have, have / rate)
-        if have != runs0:
+        lent = getattr(self, "lent", None)      # lab_seats' HostModel has none
+        if lent and rate == rate0:
+            return                      # the runs lent are no part of the time held
+        if have != runs0 and not lent:
             secs = have / rate0
         if rate != rate0:
             ask = max(self._need(links[s]) for s in consoles) if all(links[s].get("ask") is not None
                                                                      for s in consoles) else None
             want = ls_hold_runs(secs, rate, rate0, ask, cap)
+            if lent:
+                want, self.lent = max(want, have) if rate >= lent[0] else want, None
+                self.host_pace.wrong = False
             log.info("lockstep %08X: %.0f runs/s -> %.0f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
                      rate0, rate, have, want, r.next, want * 1000.0 / rate)
             if want != have:
@@ -8301,6 +8322,32 @@ class Lockstep:
             have = want
         self.delay_time = (rate, have, secs)
 
+    def _lend(self, now, cap, consoles, links):
+        """Host: a faster screen may be up (RunPace): the delay is what its time will be there before the rate has
+        followed, two seconds on; back if it does not follow. In the bundles, as every change."""
+        r = self.relay
+        rate, held, secs = self.delay_time
+        fast, have = self.host_pace.fast(now, rate, self.feed.cap), r.delay_now()
+        known = all(links[s].get("ask") is not None for s in consoles)
+        if not self.lent and self.host_pace.wrong and self.host_pace.paused(now):
+            return                      # its loads bring no faster screen: only runs that are faster count
+        if fast > rate and not self.lent and not r.lower:
+            want = ls_hold_runs(secs, fast, rate, max(self._need(links[s], True, fast) for s in consoles) if known
+                                else None, cap)
+            if want > have:
+                self.lent, self.lowered = (fast, {s: links[s]["waits"] for s in consoles}), None
+                r.add_delay(want - have)
+                log.info("lockstep %08X: maybe %.0f runs/s, not %.0f: input delay %d -> %d frames at frame %d", self.sid,
+                         fast, rate, have, want, r.next)
+        elif fast <= rate and self.lent:
+            want = held                 # a console that waited meanwhile gets its ask, counted at this rate
+            if known and any(links[s]["waits"] != self.lent[1].get(s) for s in consoles):
+                want = max(held, min(cap, max(self._need(links[s]) for s in consoles)))
+            self.lent, r.changed, self.host_pace.wrong = None, r.next, True
+            r.add_delay(min(want, have) - have)
+            log.info("lockstep %08X: still %.0f runs/s: input delay %d -> %d frames from frame %d", self.sid, rate, have,
+                     min(want, have), r.next)
+
     def _adapt_delay(self, rate_only=False):
         """Host: the input delay every console needs. Raised to the largest new ask (a console waited: its round trip
         in frames and a margin), within what every console's hook holds; put back after a lowering that a console
@@ -8316,7 +8363,7 @@ class Lockstep:
         if mode != self.dmode:
             log.info("lockstep %08X: input delay mode %s -> %s at frame %d", self.sid, DELAY_MODES[self.dmode],
                      DELAY_MODES[mode], r.next)
-            self.dmode = mode
+            self.dmode, self.lent = mode, None
             if mode != DM_FIXED:
                 self.fixed = None
         r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
@@ -8338,6 +8385,8 @@ class Lockstep:
             for s in consoles:
                 self.asked[s] = links[s]["waits"]   # a wait while frozen asks for nothing, now or later
             return
+        if mode == DM_ADAPTIVE and getattr(self, "host_pace", None) is not None:
+            self._lend(now, cap, consoles, links)
         void = getattr(self, "loc_void", 0)     # lab_seats' HostModel has no stretches
         for s in consoles:
             if links[s]["waits"] is not None and links[s]["wait_run"] < void:
@@ -8422,7 +8471,7 @@ class Lockstep:
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (asks: %s)", self.sid, have, want, r.next,
                      asks())
             return
-        if r.repeat or r.lower or now < self.lower_after:
+        if r.repeat or r.lower or now < self.lower_after or getattr(self, "lent", None):
             return
         held = [links[s]["held"] for s in judged]
         if any(h is None for h in held) or any(links[s]["held_from"] < r.changed + LS_QUEUE2 for s in judged):

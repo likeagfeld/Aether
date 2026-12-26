@@ -373,6 +373,7 @@ class CheckParts(unittest.TestCase):
         ls.relay.parts = False
         ls.host, ls.src, ls.left, ls.stats, ls.inputs = True, 0, False, {}, {}
         ls.L, ls.end_after = types.SimpleNamespace(clock=Clock()), None    # from_saturn's on_release reads L.clock()
+        ls.host_pace = sb.RunPace()
         ls.pump = ls._emit = lambda: None
         ls.from_saturn(sb.ls_up(0, 0, sb.LS_STALL | sb.LS_CAP_PARTS, 2, True, sb.LS_LEAD_NONE))
         self.assertTrue(ls.relay.parts)
