@@ -16,6 +16,7 @@
 #define NODE       0x0600C398           /* .l: where on the course view 1 is; view 2's 4 bytes on */
 #define SPRITES    0x0600C9D8           /* .l: the next VDP1 command, going up from LIST; at +4 the ones going down from it */
 #define LIST       0x060EB1BC
+#define LOOKED     0x0600C98C           /* where each view's last camera was, 16 bytes: two angles, then x, y, z */
 #define SECOND     0x2600C900           /* .l: the second processor's work, 0 when done */
 #define FN(a)      ((unsigned long (*)())(a))
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
@@ -47,6 +48,8 @@ static struct {
 
 /* What the drawing and a race's set-up read in place of TWO (mksonr.py): a session's console shows one view, full screen. */
 unsigned long hook_two;
+/* The sky's camera (0x060274EC, 0x060275CC), our own view's: its two angles. */
+unsigned short hook_tilt, hook_turn;
 
 static unsigned long ls_hash(void)
 {
@@ -56,7 +59,7 @@ static unsigned long ls_hash(void)
     for (i = 0; i < PLAYERS; i++) {
         p = L(RUNNER + 4 * i);
         if (p >> 20 == 0x060 && !(p & 3))
-            for (j = 0; j < 64; j += 4)
+            for (j = 0; j < 60; j += 4)      /* on: where it is on the screen */
                 v = (v << 1 | v >> 31) ^ L(p + j);
     }
     return ls_fold(v);
@@ -70,6 +73,8 @@ T2 void hook_pads(void)
 
     READ_PADS();
     hook_two = S.seats ? 0 : L(TWO);
+    hook_tilt = W(LOOKED + 16 * (S.seats ? G.seat : 0));
+    hook_turn = W(LOOKED + 2 + 16 * (S.seats ? G.seat : 0));
     if (!S.seats)
         return;
     v = W(HELD) & 0xFFF8;
@@ -195,7 +200,7 @@ __asm__(".section .text2,\"ax\"\n.global _hook_draw\n_hook_draw:\n"
 /* After the background of both views (0x06020B5C, in place of its call of 0x0602BEE0): ours, as for one player (0x06020560). */
 T2 unsigned long hook_back(void)
 {
-    unsigned long at = 0x0600C98C + 16 * G.seat;        /* where the last picture's camera was: two angles, then x, y, z */
+    unsigned long at = LOOKED + 16 * G.seat;
     long depth = (long)L(0x0600C9C4) >> 4;
 
     if (S.seats) {
@@ -212,6 +217,16 @@ T2 void hook_lines(long x, long y, long view)
 {
     if (!S.seats)
         FN(0x0602139C)(x, y, view);
+}
+
+/* The rings and times of one runner (0x060281F4): it counts in the runner's record, so both, ours last. */
+T2 void hook_counts(long who, long line)
+{
+    if (S.seats) {
+        FN(0x060281F4)(L(RUNNER + 4 * !G.seat), line);
+        who = L(RUNNER + 4 * G.seat);
+    }
+    FN(0x060281F4)(who, line);
 }
 
 /* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
