@@ -1179,7 +1179,7 @@ WWS_NOISE = ((0x06010C14, 0x06010CB0), (0x06010D34, 0x06010D74), (0x06010DC8, 0x
 TUSK_LOGIC = ((0x0601C400, 0x0601F000), (0x06070000, 0x060FF000), (0x00200000, 0x00300000))
 # TUSK_NOISE: the count of the vblanks, the file library's work area, the drive library's and the backup library's (the
 # host alone writes the save), in the menus and in the duel.
-TUSK_NOISE = ((0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC), (0x0609B740, 0x0609D7B8),
+TUSK_NOISE = ((0x060C4180, 0x060C4240), (0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC), (0x0609B740, 0x0609D7B8),
               (0x060777F4, 0x060777F8), (0x060929B8, 0x06093CA8), (0x060999B0, 0x060999CC), (0x0609FF50, 0x060A1FC8))
 DUKE_LOGIC = ((0x0607ECA0, 0x0607ED68), (0x0607FB00, 0x06088D40))
 # DUKE_NOISE: the mark of the player shown; bytes 2 and 3 of every object, the picture it was last drawn with.

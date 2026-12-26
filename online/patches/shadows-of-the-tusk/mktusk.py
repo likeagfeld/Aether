@@ -28,6 +28,12 @@ GAME_VBLANK = 0x0602B3A8                        # ED.BIN, SL.BIN: the vblank cod
 GAME_ID, TITLE = 0x00545553, "SHADOWS OF THE TUSK"
 RETAIL_SAVE, SAVE_NAME = b"TUSK_BACKUP", b"TUSK_ONLINE"
 SAVE_NAMES = {"ED.BIN": 0x0604976C, "SL.BIN": 0x060514C8}
+# ED.BIN makes a new player here, and further down one with 99 of all 40 characters, for whoever knows the game's own cheat:
+# `mov.l; jsr` of its first condition become `bra 06049EBC; mov #0,r2`, so everybody is one. The cheat's story is done (8
+# stages), and could only be played from its last stage: 0 instead, and Ante, which asks for the 8 in its menu, does not.
+ALL_OPEN = ((0x06049E1A - 0x06020000, bytes.fromhex("d05c400b"), bytes.fromhex("a04fe200")),
+            (0x06049EEC - 0x06020000, bytes.fromhex("e108"), bytes.fromhex("e100")),
+            (0x0604A0E2 - 0x06020000, bytes.fromhex("8b00"), bytes.fromhex("0009")))
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE28, 0x00280000, 0xF08
 LITS = (                                        # 0.BIN: (literal, its stock value, hook symbol)
     (0x0600682C, 0x06006B20, "_hook_mode"), (0x06006620, 0x06006BD4, "_hook_pads_load"),
@@ -100,6 +106,8 @@ def main():
         patch_lits(prg, OVERLAY_BASE, lits, sym)
         if name in SAVE_NAMES:
             onlinesave.rename(prg, SAVE_NAMES[name] - OVERLAY_BASE, RETAIL_SAVE, SAVE_NAME)
+        if name == "ED.BIN":
+            onlinesave.poke(prg, ALL_OPEN)
         rewrite_file(disc.t1, rec, prg)
     ip = disc.file(IP_FILE)[1]
     if u32(ip, IP_JUMP_LIT) != ENTRY or u32(ip, IP_FIRST_READ) != ENTRY:

@@ -201,7 +201,7 @@ MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SB
              "SBVFR": "85EC2AEC",
              "SBPUYO": "14EC1AFB",
              "SBWWS": "835BB211",
-             "SBTUSK": "4C1BBFE7"}
+             "SBTUSK": "1FBA7B8E"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.

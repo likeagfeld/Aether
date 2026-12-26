@@ -1,7 +1,7 @@
 # Shadows of the Tusk: two players online, the whole game
 
 Disc: Shadows of the Tusk (Japan) T-14319G V1.001, Track 01 md5 f474b0c3418a7516a77ad05ab7ee6ba2, 1 CD-DA track. The
-online disc is SBTUSK, match id 4C1BBFE7; it replaces the one that played over the disc's own online mode. None of the
+online disc is SBTUSK, match id 1FBA7B8E; it replaces the one that played over the disc's own online mode. None of the
 retail network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook. The item for it in the Duel menu stays grey.
 
@@ -10,7 +10,7 @@ the game's calls of the library go to the hook. The item for it in the Duel menu
 The normal game from its first menu on (a session skips the title, as the game's own network play does): players and
 decks, edit, profiles, the story, practice, and Duel > Versus. In Versus pad 1 picks its ante, then pad 2 its player,
 deck and ante. The game refuses the same deck twice, so the save needs two players (New Player, a name, B, B); pad 1 makes
-them the first time. Both players see the whole board and every menu, as at home. Everything but Versus is played with
+them the first time. A new player has 99 of each of the 40 characters, and Ante is open; the story starts at its beginning. Both players see the whole board and every menu, as at home. Everything but Versus is played with
 pad 1, or with the pad the game's own Environment > Player names.
 
 ## Build
@@ -44,6 +44,10 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - The save, TUSK_ONLINE (2,592 bytes, players and decks; the retail game's is TUSK_BACKUP): the host's goes to every
   console before the start, and every console sees that one (patches/common/lssave.h). What a session writes, new
   players and characters won included, goes to the host's own backup RAM and to nobody else's.
+- Eight players of 312 bytes: at +13 the characters, 40 times a number and a count; +0x5D eight decks of 25 bytes; +0x128 the
+  story's stages done. ED.BIN's own cheat makes a player with everything, right behind the one that makes a new player:
+  ALL_OPEN in mktusk.py skips its conditions. With 8 stages done the story could be played from its last stage alone, so
+  that stays 0, and the menu's question for the 8 before Ante is taken out. A player made before keeps what they have.
 
 ## Runs (emulator, 2026-12-25)
 
@@ -54,6 +58,9 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - A room of three with the helper, 7,000 steps: in a Versus duel the third console took seat 2 at step 3908, gave it
   back at 4304, took seat 1 at 4700, gave it back at 5104. No difference on any console, and all three came back to the room
   by A+B+C+Start.
+- 2026-12-26, everything open: a new player's 40 characters at 99 in the deck editor, the story from its prologue, Ante into a
+  duel (one console); two new players and a Versus duel on two consoles, 8,700 steps equal. The duel's search list
+  (0x060C4180) copies unset stack memory, as the field below does, and is left out.
 - One field differs when the host writes the save: the menus copy it from unset stack memory into a list (0x060BF974, from
   step 2,212). Nothing else had followed from it 10,000 steps later, into the duel.
 - Not tried: a real Saturn; a duel to a leader's death; the story past its first duel; Ante.
