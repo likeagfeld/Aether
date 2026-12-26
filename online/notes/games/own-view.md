@@ -20,6 +20,8 @@ Most games for two draw both players on one screen, split in two. Online each pl
 | The display counts while it draws (rings, 100 rings) | consoles differ in the players' records | run it for both players, the own one last |
 | What the split screen hid below its edge comes into view | the one-player clock and dash bar in player 2's picture (NiGHTS) | put them below the whole screen |
 | The own list is handed over in the middle of its making | nearly everything missing for one picture after a hiccup | only the finished own pass says "ready" |
+| The other view's drawing also moves things the player rides into, by random numbers | the consoles part when one leaves that pass out | run both passes in order on every console, the other one without drawing a model (Manx TT, `pass`) |
+| A number is only drawn when it changes | after a live swap the console shows the old player's place | start the game's own redraw when the seat changes (Manx TT, `PLACE_SHOWN`) |
 | Code changed in memory stays old in a processor's cache | the change works on one of the two processors | purge both: the second one in its first job of the next picture |
 | The two labels WIN and LOSE sit in the two halves | both on each console | draw the own one, in the middle |
 

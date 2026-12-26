@@ -99,6 +99,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Duke Nukem 3D](game-duke-nukem-3d.md) | Can DukeMatch and co-op be played without the web page and mouse? | Works on the emulator: co-op in a room, players swapped in play | 2026-12-25 |
 | [Sonic R](game-sonic-r.md) | Can it be played online with a full screen each: the race for two, the Grand Prix with up to five people? | Works on the emulator: races in a room of three to the end and on, players swapped in play | 2026-12-26 |
 | [NiGHTS into Dreams](game-nights.md) | Can two people play NiGHTS against Reala, each with a full screen? | Works on the emulator: whole matches, the stick, a room of three with a player swapped in play | 2026-12-26 |
+| [Manx TT SuperBike](game-manx-tt.md) | Can two people race online, each with a full screen? | Works on the emulator: a whole race and the next one, a room of three with a player swapped in play | 2026-12-26 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
