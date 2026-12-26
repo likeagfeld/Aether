@@ -23,6 +23,7 @@ T1_MD5 = "f474b0c3418a7516a77ad05ab7ee6ba2"
 ENTRY, OVERLAY_BASE, IP_BASE = 0x06006000, 0x06020000, 0x06002000
 HOOK_BASE, MAILBOX = 0x06003000, 0x06003FF8
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "TUSK", "TUSKINFO", "0.BIN", "TUSKIP.BIN"
+GAME_VBLANK = 0x0602B3A8                        # ED.BIN, SL.BIN: the vblank code that also calls the library
 GAME_ID, TITLE = 0x00545553, "SHADOWS OF THE TUSK"
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE28, 0x00280000, 0xF08
 LITS = (                                        # 0.BIN: (literal, its stock value, hook symbol)
@@ -33,8 +34,8 @@ BUP = ((0x06020CA0, 0x06000358, "_hook_bup_init_ptr"),) + tuple((a, 0x06000354, 
 
 
 def sgl(pads, smpc, loaded):
-    """The menus' and the duel's pads: the call, then SGL's Smpc_Peripheral and its two counts in the code it calls."""
-    return ((0x060232E4, 0x060212C0, pads), (0x060213B8, smpc, "_hook_table"),
+    """The menus and the duel: the vblank code, the call of the pad code, SGL's Smpc_Peripheral and its two counts there."""
+    return ((0x06021E1C, 0x06021DF4, "game_vblank"), (0x060232E4, 0x060212C0, pads), (0x060213B8, smpc, "_hook_table"),
             (0x060212B8, smpc + 6, "_hook_port1"), (0x060213AC, smpc + 6, "_hook_port1"),
             (0x060212BC, smpc + 7, "_hook_port2"), (0x060213B4, smpc + 7, "_hook_port2")) + BUP + tuple(
                 (a, 0x06021A00, "_hook_loaded") for a in loaded)
@@ -87,6 +88,7 @@ def main():
         raise SystemExit("Track 01 is not the Japanese one this patch was written for")
     disc.check_ecc(16)
     hook, sym = Path(a.hook).read_bytes(), symbols(Path(a.hook).with_suffix(".sym"))
+    sym["game_vblank"] = GAME_VBLANK
     rec, exe = disc.file(GAME_FILE, GAME_DIR)
     patch_lits(exe, ENTRY, LITS, sym)
     rewrite_file(disc.t1, rec, exe)

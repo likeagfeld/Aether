@@ -145,10 +145,23 @@ long hook_loaded(void)
     return r;
 }
 
-/* A program takes as long to load as the drive takes: no steps, and no pads. */
+/* The library's call in every vblank (0x06002FDC): the menus' and the duel's vblank code that makes it is in place always
+   (mktusk.py), not only with a call up. */
+static long field(void)
+{
+    ls_leave_watch((own() & LS_LEAVE) == LS_LEAVE);
+    if (S.armed && !*(volatile unsigned char *)&G.rx)
+        ls_rx();
+    return 0;
+}
+
+/* A program takes as long to load as the drive takes: no steps, and no pads.
+   Its loader has no code in the vblank. */
 void hook_pads_load(void)
 {
-    if (!S.seats)
+    if (S.seats)
+        field();
+    else
         PADS_LOAD();
 }
 
@@ -161,15 +174,6 @@ void hook_mode(void)
     G.mine = 0;
     if (S.seats && L(MODE) < 2)
         L(MODE) = 2;
-}
-
-/* The library's call in every vblank (0x06002FDC). */
-static long field(void)
-{
-    ls_leave_watch((own() & LS_LEAVE) == LS_LEAVE);
-    if (S.armed && !*(volatile unsigned char *)&G.rx)
-        ls_rx();
-    return 0;
 }
 
 /* The story's scenes, profiles and summonings are programs of their own, with one pad and SBL. What they do in the vblank
