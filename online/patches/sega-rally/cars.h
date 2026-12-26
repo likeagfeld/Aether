@@ -3,7 +3,10 @@
 
 #define OPP(i)     (0x060B0C00 + 0x400 * (i))
 #define OPP_MAX    6                /* 0x060B2600 is the menus' */
-#define HUD        0x25E3A208
+#define HUD_PLANE  0x25E3A000
+#define HUD        (HUD_PLANE + 0x208)
+#define BGON       0x25F80020
+#define BGON_COPY  0x060AA8E6
 #define FAR_OFF    3                /* +102, +104: how finely a car is calculated, 0 near to 3 on its line */
 #define PATH       0x060B02B8       /* the course's line, 300 points; the game's own words, in player 1's car */
 #define SB(a)      (*(volatile signed char *)(a))
@@ -194,8 +197,8 @@ T2 static void cars_places(void)
 
         d = SB(c + 0xF0) - SB(c + 0xB7);        /* across the line the part's number starts again */
         C.prog[i] += d > 64 ? -1 : d < -64 ? 1 : d;
-        if (B(CARS + 0xF5) == 8 || B(CARS + CAR + 0xF5) == 8)
-            continue;                           /* one is through, which ends the race: the places stay */
+        if (W(CARS + 0x0A) == 2 || W(CARS + CAR + 0x0A) == 2)
+            continue;                           /* one is through or the time is up, the race is over: the places stay */
         for (k = 0, n = C.base; k < C.n; k++)
             n += at[k] > C.prog[i] || (at[k] == C.prog[i] && further(OPP(k), c));
         C.place[i] = n + (B(c + 0xB6) == 2);    /* the other player by the battle's own count */
@@ -207,6 +210,11 @@ T2 static void cars_hud(void)
 {
     int i, place = C.place[G.seat] * 12, all = (C.n + PLAYERS) * 4;
 
+    if (W(BGON_COPY) == 0x11) {         /* the race is over, the game has switched this plane off: ours alone on it */
+        for (i = 0; i < 28 * 0x80; i += 4)
+            L(HUD_PLANE + i) = 0;
+        W(BGON_COPY) = W(BGON) = 0x15;
+    }
     for (i = 0; i < 6; i++) {
         W(HUD + 2 * i) = 0x32F4 + 2 * i;
         W(HUD + 0x80 * (1 + i / 2) + 2 * (i & 1)) = 0x2002 + place + 2 * i;

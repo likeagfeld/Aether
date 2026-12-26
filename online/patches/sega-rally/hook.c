@@ -216,6 +216,7 @@ T2 void race_out(void)
     if (S.seats && W(MODE) == ONLINE) {
         W(MODE) = SPLIT;
         B(NET) = 0x01;
+        C.on = 0;                       /* the menus use the memory again */
     }
 }
 #define RACE_IN(name, on) \

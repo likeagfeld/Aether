@@ -19,13 +19,13 @@ HARNESS=1 ./build.sh                                                  # the rig'
 The retail root is the browser's; the race program is a folder of it, RALLY/ (198 files), started through RALLY_IP.BIN.
 The online root names RALLY/ and our own entries alone. The program finds its files by the boot directory (0x06000CCC
 byte 1, 0x06000CCE the folder's record number), which our launcher sets. 0RALLY.DAT goes to new sectors with the hook's
-.text2 before it, so it loads at 0x06008000 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
+.text2 before it, so it loads at 0x06007C00 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
 bytes, the hook in its tail; its last jump (a literal at 0xE28) goes to hook_boot.
 
 ## Memory
 
 Nothing in the race program refers to 0x06003000-0x06008FFF (the network library's place). Hook 0x06003000-0x06003FF7 and
-0x06008000-0x06008FFF, bss 0x06004000, the shared save 0x06006000-0x060073EB, mailbox 0x06003FF8/0x06003FFC.
+0x06007C00-0x06008FFF, bss 0x06004000, the shared save 0x06006000-0x060073EB, mailbox 0x06003FF8/0x06003FFC.
 0x06002800-0x06002D47 is Aether's stub.
 
 ## The hook
@@ -54,6 +54,24 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 - The check: the cars' first 0xA8 bytes (position, speed, state), both pads and the race's frame count. From +0xAC on the
   car blocks (0x060B0000, 0x060B0600) also hold what is drawn from the own view.
 
+## The computer's cars (cars.h, page.h)
+
+- COMPUTER CARS, OFF or ON, is the last page of the two player battle's menu, in a session only. OFF is what a session
+  starts with; the choice stays until it is changed. It is SLOWER CAR BOOST's page once more; its title is made from letters
+  of the menu's other titles, in the cells of DELAYED START, which gets its own back before it is shown again.
+- They are the arcade race's own cars, routines and speeds, by the course and the difficulty of the options: six ahead on
+  the Desert and the Forest, three ahead and two behind in the Mountain, four behind on Lakeside. Six is the most that fits.
+- They live at 0x060B0C00-0x060B23FF, 0x400 bytes each, free in a race for two. A step (0x0600FCC8) reads the car's own
+  block, the course's line (its address at 0x060B02B8), the two cars next to it (+0x154, +0x158) and whether player 1 has
+  started (0x060B000A): no random numbers, no clock, no view. It has four ways to calculate a car, by how near it
+  is (+0x104); the arcade race goes by the own view there, here the nearer of the two players decides.
+- The arcade race does the rest for player 1 alone, with lists in the second car's memory (0x06012530, 0x0601299C). cars.h
+  does it for both: the start, the order on the course, hits between two of them, places. A hit pushes the player's car
+  (0x06012234), not the computer's, as in the arcade race.
+- What is drawn from the own view only touches +0x194 and on in a car's block; the rig compares what is before.
+- POSITION: 1 + the computer's cars ahead + the other player if he is ahead. The race is over when the first of the two is
+  through, as in the plain battle; both places stay on the screen until the result, which names winner and loser of the two.
+
 ## Runs (emulator)
 
 rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py RAL_LOGIC less what is drawn
@@ -72,4 +90,24 @@ Everyone back on the room screens 9 to 14 s after A+B+C+Start.
 2026-12-26, all open: Stratos against Delta on Lakeside from the car select over the whole race to the result, 12,000 steps,
 0 differences. The rig now leaves out a car's +0x5A8 to +0x5C7 too: the digits of the lap gap on the own screen.
 
-Not done: a real Saturn, the RALLYPLUS save's records on screen, cars set up in CAR SETTINGS, the other courses.
+2026-12-26, the computer's cars (rig/twocon.py --hold: every held step both cars, both pads and 0x194 bytes of each of the
+computer's cars on both consoles; pictures of both looked at):
+
+| Run | Result |
+|---|---|
+| Desert, 6 cars: the menu, 3 laps, player 2 wins, result, menus, a second race into lap 2, 14,500 steps, 13,500 held | 0 differences |
+| the same with COMPUTER CARS off: 12,500 steps, 11,500 held | 0 differences |
+| Mountain, 5 cars: until TIME IS UP in lap 3, and the car select after it, 15,390 steps, 14,390 held | 0 differences |
+| Lakeside, 4 cars, player 2's laps set by hand: to the goal and YOU WIN / YOU LOSE, 1,800 held | 0 differences |
+| Lakeside: pause and go on, pause and RESTART (the cars start anew), pause and EXIT, 1,200 held | 0 differences |
+| Forest, 6 cars, 5 laps chosen: the first 1,100 steps of the race | 0 differences |
+
+The rig leaves out +0x130 to +0x15F of the players' cars since: the first run with player 2 through first differed there at
+the goal, with and without the computer's cars. It is a matrix the goal's camera (0x06015150) writes for the own view and
+the car's step (0x0600D42C) sets anew before it reads it.
+
+Time, by the SH-2's own timer (a step of two fields measured 957,320 clocks, which is 2 x 263 lines x 1,820): the first
+processor worked 45 % of a step in the plain battle (at most 67 %), 47 % with six cars (at most 74 %); 30 steps a second.
+
+Not done: a real Saturn (the time above all), the computer's cars with TIME LAG, a DELAYED START or other difficulties, the
+RALLYPLUS save's records on screen, cars set up in CAR SETTINGS.
