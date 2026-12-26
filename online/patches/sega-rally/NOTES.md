@@ -19,13 +19,13 @@ HARNESS=1 ./build.sh                                                  # the rig'
 The retail root is the browser's; the race program is a folder of it, RALLY/ (198 files), started through RALLY_IP.BIN.
 The online root names RALLY/ and our own entries alone. The program finds its files by the boot directory (0x06000CCC
 byte 1, 0x06000CCE the folder's record number), which our launcher sets. 0RALLY.DAT goes to new sectors with the hook's
-.text2 before it, so it loads at 0x06007C00 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
+.text2 before it, so it loads at 0x06007400 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
 bytes, the hook in its tail; its last jump (a literal at 0xE28) goes to hook_boot.
 
 ## Memory
 
 Nothing in the race program refers to 0x06003000-0x06008FFF (the network library's place). Hook 0x06003000-0x06003FF7 and
-0x06007C00-0x06008FFF, bss 0x06004000, the shared save 0x06006000-0x060073EB, mailbox 0x06003FF8/0x06003FFC.
+0x06007400-0x06008FFF, bss 0x06004000, the shared save 0x06006000-0x060073EB, mailbox 0x06003FF8/0x06003FFC.
 0x06002800-0x06002D47 is Aether's stub.
 
 ## The hook
@@ -56,7 +56,7 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 
 ## The computer's cars (cars.h, page.h)
 
-- COMPUTER CARS, OFF or ON, is the last page of the two player battle's menu, in a session only. OFF is what a session
+- COMPUTER CARS, OFF, ON or ARCADE (below), is the last page of the two player battle's menu, in a session only. OFF is what a session
   starts with; the choice stays until it is changed. TIME LAG never has them: its menu ends before that page. It is SLOWER CAR BOOST's page once more; its title is made from letters
   of the menu's other titles, in the cells of DELAYED START, which gets its own back before it is shown again.
 - They are the arcade race's own cars, routines and speeds, by the course and the difficulty of the options: six ahead on
@@ -71,6 +71,23 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 - What is drawn from the own view only touches +0x194 and on in a car's block; the rig compares what is before.
 - POSITION: 1 + the computer's cars ahead + the other player if he is ahead. The race is over when the first of the two is
   through, as in the plain battle; both places stay on the screen until the result, which names winner and loser of the two.
+
+## ARCADE (arcade.h)
+
+- The third choice on COMPUTER CARS: Desert, Forest, Mountain, and Lakeside after a first place in the Mountain, one lap or
+  three each as in the options (0x060C4A3B), whatever course and laps the menu was left on. DELAYED START does not count.
+- Each race is the battle's, with the arcade race's clock for each player at his car's +0x534 (seconds << 8 | steps; the
+  battle's one clock 0x0601A190 is off): the seconds of the start, a lap and a checkpoint from the game's table (0x002995C0,
+  by the difficulty in the options, 0x060C4A3A). At 0 the engine stops; a car that still rolls over a checkpoint or the goal
+  goes on, as in the arcade race.
+- The battle ends for both when the first is through. Here the end's screen (0x06019490) waits until each is through or has
+  come to a stop (+0xF5 8 or 10): the first one sees his car at the goal, one whose time was up sees the other drive. The two don't touch then.
+- One of them through is enough: hook_next stands in place of the battle's result (0x0603E8F4, the pointer at 0x0600C870),
+  counts the course up and starts the scene that loads a race. The seconds left go over for the one who is through; the
+  other starts with the new course's alone. Both start from the place of the better one of those who are through, 16 race.
+- After the last course the battle's result: a course a row (dashes for one that was not made) and the total, winner is who
+  made more courses, then the shorter total. The game's own credits and record page don't come.
+- RESTART starts the course again with the seconds it began with; EXIT leaves the run.
 
 ## Runs (emulator)
 
@@ -107,6 +124,22 @@ computer's cars on both consoles; pictures of both looked at):
 The rig leaves out +0x130 to +0x15F of the players' cars since: the first run with player 2 through first differed there at
 the goal, with and without the computer's cars. It is a matrix the goal's camera (0x06015150) writes for the own view and
 the car's step (0x0600D42C) sets anew before it reads it.
+
+2026-12-26, ARCADE (as above, plus both clocks; the scripted driver is too slow for the arcade race's times, so **seconds
+were added by hand**, alike on both consoles at a held step):
+
+| Run | Result |
+|---|---|
+| all four courses from the menu to the result and back in the menu, 18,600 steps, 17,600 held; 100 s added a course, the places behind the start's six cars taken away and the Mountain's cars slowed down to come in first there | 0 differences |
+| Desert: player 1 (100 s added) through, player 2 (20 s taken away) not; both on Forest, player 2 with its 20 s; 9,400 steps, 8,400 held | 0 differences |
+| time up for both on the Desert, nothing changed by hand: TIME IS UP, the menu, a second run; 6,000 steps, 5,000 held | 0 differences |
+| time up for both in Forest (seconds set by hand): the result with one course and dashes; 4,100 held | 0 differences |
+| RESTART on the Desert: 60 seconds again; 3,300 held | 0 differences |
+| the plain battle once more, 3 laps, result, second race: 10,600 steps, 9,600 held; the race with computer cars, 4,000 held | 0 differences |
+
+ARCADE, where it stands / next: done as asked. Not seen or tried: the result's four rows after Lakeside (the script pressed
+it away), 3 laps a course, other difficulties, RESTART after the first course, a room with live swaps, a real Saturn, the
+arcade race's voice at a checkpoint (left out).
 
 Time, by the SH-2's own timer (a step of two fields measured 957,320 clocks, which is 2 x 263 lines x 1,820): the first
 processor worked 45 % of a step in the plain battle (at most 67 %), 47 % with six cars (at most 74 %); 30 steps a second.

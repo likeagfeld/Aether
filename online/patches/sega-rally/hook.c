@@ -164,6 +164,8 @@ static void step(void)
     }
     L(PADS + 40) = 0x00010001;
     if (W(MODE) == ONLINE) {
+        if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
+            G.seat = !G.seat;           /* his time was up: he sees the other drive on */
         show_car();
         pause();
     }
