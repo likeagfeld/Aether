@@ -1,7 +1,7 @@
 # Virtua Racing for two online, each player with a full screen
 
 Disc: Time Warner Interactive's Virtua Racing (USA) T-4801H V1.000, Track 01 md5 3879222252c6cd12c5311ef9e05ec9e3, tracks 2 to
-41 CD-DA. The online disc is SBVRACE, match id 00000004.
+41 CD-DA. The online disc is SBVRACE, match id 5C86C883.
 
 ## What a session plays
 
