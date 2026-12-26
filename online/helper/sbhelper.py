@@ -681,7 +681,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x116389BA: "DAYTONA USA CE", 0x9E374B4A: "DAYTONA USA CE",
                  0xAE90C495: "VIRTUAL-ON",
                  # new games, not in the feed yet
-                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0xFDB9FAED: "MANX TT SUPERBIKE",
+                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0x2396A42F: "MANX TT SUPERBIKE",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",
@@ -1055,7 +1055,7 @@ def _global(ip):
 
 
 def ip12(ip):
-    """The matchmaker's address form: 10.0.0.22 -> 010FDB9FAED2."""
+    """The matchmaker's address form: 10.0.0.22 -> 0102396A42F2."""
     return "".join(x.zfill(3) for x in ip.split("."))
 
 

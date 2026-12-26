@@ -22,6 +22,7 @@
 #define MODE       0x0607FD44           /* .b: 0 arcade, 1 Saturn, 2 time trial, 3 two players */
 #define VIEWS      0x0606F2B8           /* .l: how many players, and views */
 #define COURSE     0x06089510           /* .b: 1 the TT course, 2 mirrored */
+#define PLACE_SHOWN 0x0607C540   /* for a player: steps left in which his place is drawn, 30 when it changes */
 #define RIDERS     0x0606F39C           /* 76 bytes each: x, y, z, the turn ... */
 #define STATE      0x06088A74           /* .l: the race's; 6 and 7 its end */
 #define RACE       0x06088C74           /* the race task's own memory: 0x0C, 0x10, 0x14 its viewports, 0x134 its sprites */
@@ -376,8 +377,11 @@ void hook_step(void)
         G.over--;
     ls_next();
     *(volatile unsigned char *)&G.rx = 0;
-    if (S.place == 1 || S.place == 2)
+    if ((S.place == 1 || S.place == 2) && G.seat != S.place - 1) {
         G.seat = S.place - 1;
+        if (G.view)
+            L(PLACE_SHOWN + 4 * G.seat) = 30;
+    }
     for (i = 0; i < 12; i++)
         L(PAD_KIND + 4 * i) = 0x8FFF;
     for (i = 0; i < PLAYERS; i++) {
