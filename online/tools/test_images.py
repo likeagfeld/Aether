@@ -1,10 +1,13 @@
-"""online/tools/test_images.py -- every disc is made from a dump players have (images.json), and mkonline.py refuses another."""
+"""online/tools/test_images.py -- every disc is made from a dump players have (vanilla_md5.json), mkonline.py refuses another,
+and no offered feed row demands one (that test and the list's form are likeagfeld's)."""
+import json
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import mkonline  # noqa: E402
 
 
@@ -21,6 +24,20 @@ class Images(unittest.TestCase):
         with mock.patch.object(mkonline, "GAMES", games), self.assertRaises(SystemExit) as stop:
             mkonline.make("SBRALJ", "no such.cue", "nowhere")
         self.assertIn("Redump", str(stop.exception))
+
+    def test_the_two_lists_share_no_md5_and_every_md5_is_one(self):
+        doc = json.loads((HERE / "vanilla_md5.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(doc["vanilla"]) & set(doc["not_vanilla"]), set())
+        for m in list(doc["vanilla"]) + list(doc["not_vanilla"]):
+            self.assertRegex(m, r"^[0-9a-f]{32}$")
+
+    def test_every_offered_row_demands_a_listed_vanilla_track_01(self):
+        doc, wrong = json.loads((HERE / "vanilla_md5.json").read_text(encoding="utf-8")), []
+        for r in json.loads((HERE.parent / "aether" / "games.json").read_text(encoding="utf-8"))["games"]:
+            m, = [t["md5"].lower() for t in r["source"]["tracks"] if t["track"] == 1]
+            if r.get("aether_ready") is True and m not in doc["vanilla"]:
+                wrong.append("%s: %s (%s)" % (r["display_name"], m, doc["not_vanilla"].get(m, "in neither list")))
+        self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":
