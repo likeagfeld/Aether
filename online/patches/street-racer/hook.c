@@ -34,11 +34,16 @@
 #define VIEWS      0x060C7788           /* .w: views - 1: 0, 1, 2, 3, 5, 7 */
 #define ANGLES     0x060C76DC           /* .w: the row of camera settings, by the number of players */
 #define CAMERAS    0x060D49D0           /* .w: how many of that row's four are used, by 0x0021F520 */
-#define RUMBLE     0x060D4EEC           /* .w: the arena, one view for all */
-#define DEMO       0x060C7A04           /* .w */
+#define SHARED     0x060D4EEC           /* .w: one view for all */
+#define RUMBLE     0x060C7A04           /* .w: the arena */
 #define CAMERA(v)  (0x060F52F0 + 40 * (v))
 #define FOLLOWS    0x060C5744           /* .w a view: its car */
 #define PLACES     0x060F18C4           /* .w a car: its place at the end, -1 before */
+#define RACERS     0x060C7864           /* .w a car: its driver; the vblank-in goes by it when COLOURS says so */
+#define COLOURS    0x060C7774           /* .w */
+#define ORDER      0x060C7A58           /* .w a place: its car */
+#define OUT        0x060D4ACC           /* .w: the arena: the car that is just out, -1 */
+#define LAST_CAR   0x060C5824           /* .w */
 #define PAUSE      0x060C787C           /* .w */
 #define CAR(i)     (0x060D5800 + 0x18C * (i))
 #define MOVIE      0x00214168
@@ -71,6 +76,7 @@ const unsigned long MB_HARNESS = 0x06002800;
 static struct {
     unsigned short own, pad[PLAYERS];   /* own: wire form; pad: the game's */
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself */
+    unsigned char turned;               /* the cars stand in another order (hook_notes) */
     unsigned char view;                 /* a race whose views each console shows one of: its own */
     unsigned short views;               /* VIEWS in it */
     unsigned short idle[PLAYERS];       /* steps without a button in this menu page, race or pause (WHERE) */
@@ -115,6 +121,7 @@ static void fade(void)
 void vblank_in(void)
 {
     unsigned long a, b, n;
+    unsigned short colours;
 
     hook_views = G.view && !W(IN_MENU) ? 0 : W(VIEWS);
     if (!W(IN_MENU))
@@ -126,6 +133,9 @@ void vblank_in(void)
     a = L(FADE_A);
     b = L(FADE_B);
     n = L(FADES);
+    colours = W(COLOURS);
+    if (G.turned)
+        W(COLOURS) = 0;
     L(FADE_A) = L(FADE_B) = 0;
     if (!W(IN_MENU))
         L(COUNT)--;                     /* it counts one up */
@@ -133,6 +143,8 @@ void vblank_in(void)
     L(FADE_A) = a;
     L(FADE_B) = b;
     L(FADES) = n;
+    if (G.turned)
+        W(COLOURS) = colours;
 }
 
 /* This console's first pad, as it goes on the line. */
@@ -173,7 +185,7 @@ static void nobody(unsigned short *raw)
         if (!race) {
             if (G.idle[i] == limit)
                 raw[i] = first;
-        } else if (i <= W(LAST) && W(RUNNING) && !W(RUMBLE) && !W(DEMO) && !L(FINISHED(i))) {
+        } else if (i <= W(LAST) && W(RUNNING) && !W(RUMBLE) && !L(FINISHED(i))) {
             if (G.idle[i] == limit)
                 B(COMPUTER(i)) = G.driven[i] = 1;
             else if (G.driven[i])
@@ -352,6 +364,8 @@ void hook_draw(void)
     int i;
 
     own_view(1);
+    if (G.view && W(RUMBLE) && !W(PAUSE))
+        FN(0x06024B5C)();               /* who is out sees the arena from above: the game asks for more than one view */
     FN(0x06022598)();
     own_view(0);
     if (!S.seats)
@@ -361,24 +375,41 @@ void hook_draw(void)
         W(NOT_BEFORE + 2 * i) = ~G.pad[i];
 }
 
-/* The notes on the screen (0x00211924: the countdown, the wrong way, the place at the end) take car I for view I: ours stands
-   first meanwhile, but not in a pause, which names players. */
+/* A car's number while ours, V, stands first. */
+static int turned(int car, int v)
+{
+    return car == 0 ? v : car == v ? 0 : car;
+}
+
+/* The notes on the screen (0x00211924: the countdown, the wrong way, who is out, the place at the end) take car I for view I:
+   ours stands first meanwhile, but not in a pause, which names players. */
 void hook_notes(void)
 {
-    int v = G.view && !W(PAUSE) && G.seat <= G.views ? G.seat : 0;
-    unsigned short car = W(FOLLOWS);
+    int i, v = G.view && !W(PAUSE) && G.seat <= G.views ? G.seat : 0;
+    unsigned short car = W(FOLLOWS), out, first = W(ORDER);
 
     if (v) {
+        for (i = 0; W(RUMBLE) && W(OUT) == 0xFFFF && i <= W(LAST_CAR); i++)     /* as it does: the game goes by OUT */
+            if (W(CAR(i) + 0xDE))
+                W(OUT) = i;
+        out = W(OUT);
+        *(volatile unsigned char *)&G.turned = 1;
         swap(CAR(0), CAR(v), 0x18C / 2);
         swap(PLACES, PLACES + 2 * v, 1);
-        if (car == v)
-            W(FOLLOWS) = 0;
+        swap(RACERS, RACERS + 2 * v, 1);
+        W(FOLLOWS) = turned(car, v);
+        W(ORDER) = turned(first, v);
+        W(OUT) = turned(out, v);
     }
     FN(0x00211924)();
     if (v) {
         swap(CAR(0), CAR(v), 0x18C / 2);
         swap(PLACES, PLACES + 2 * v, 1);
+        swap(RACERS, RACERS + 2 * v, 1);
         W(FOLLOWS) = car;
+        W(ORDER) = first;
+        W(OUT) = out;
+        *(volatile unsigned char *)&G.turned = 0;
     }
 }
 
@@ -403,7 +434,7 @@ void hook_near(void)
 void hook_speeds(long how)
 {
     G.views = W(VIEWS);
-    G.view = S.seats && G.views && !W(RUMBLE) && !W(DEMO);
+    G.view = S.seats && G.views && !W(SHARED);
     if (G.view) {
         W(ANGLES) = 0;
         W(CAMERAS) = B(0x0021F520);
