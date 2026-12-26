@@ -232,7 +232,7 @@ def main():
                             ",".join(map(str, PORTS[c.k]))], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             os.killpg(mm.pid, signal.SIGTERM)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):     # macOS: a group whose last process is gone
             pass
         (out / "report.json").write_text(json.dumps(rep, indent=1))
     say(json.dumps(rep)[:1500])
