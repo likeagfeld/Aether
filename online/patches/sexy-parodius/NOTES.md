@@ -58,6 +58,8 @@ SEXYPARO_ON, 160 bytes (the retail one is SEXY_PARO__), through patches/common/l
 Two consoles, one drive slower, uneven line; the program's variables and low RAM equal at every held step (SEXY_NOISE says what is left
 out: the libraries, the read's server, the second processor's job list; and low RAM while a file is on its way there).
 - 37,900 steps: OPTION, 2 PLAYERS, missions 1 and 2 with their bosses, into mission 3, pauses, continue, game over, the logo.
+- A room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 2 PLAYERS, 6,500 steps: the watcher in for player 2 at
+  step 3600 and back at 4610; 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 15 s.
 - 13,000 steps: both dead in mission 1, CONTINUE runs out, THANK YOU, the opening, the title, a second game.
 - 30,000 steps: every stage for about 2,000 steps (its end called for by the rig), the last mission, TIME OVER, ending, both names,
   logo, opening, title.
