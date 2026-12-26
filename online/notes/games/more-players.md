@@ -27,6 +27,15 @@
 
 **What is left to do:** seats 2 to 5 in the room and the hook (`LS_SEATS`; Saturn Bomberman and Death Tank Zwei have more already), free seats run by the computer, everybody picks a character (one after the other with player 1's cursor would do), the end of the race, a results screen that names all, balloons for more than two or left out. The pads are 10 bytes a step at 30 steps a second, less than Saturn Bomberman sends.
 
+**How a race ends, and the next one (read, and one Grand Prix seen on the emulator with the laps set by hand, 2026-12-26):**
+- Every runner's laps, lap times and place are counted for all five (0x060299B8, 0x0602A310). After the third lap a runner's place is fixed in the order of arrival and a count of those who are through goes up (0x0600BD6C). He is not taken out of the race.
+- The race is over when player 1 is through, **or when four of the five are** (0x060181A0). So only the first condition has to change.
+- Then 8 seconds of all five at the finish: the five faces in order with 1st to 5th, and one's own place in big letters. Both follow a runner pointer, so each console can show its own player's.
+- Then a page for one player: place, three lap times, records, REPLAY, RETRY, EXIT, worked by player 1's pad. RETRY is the same race again, EXIT leads to the menus. Its place and times are read from runner 1's record.
+- **There is no points table.** Each Grand Prix race stands alone.
+- After five coins on a course the game puts a duel against a hidden runner in between (0x06022C94), and after a win on the fifth course the credits (0x0602C9F4). Both know player 1 only.
+- The character screen of the Grand Prix has one cursor and returns one runner (0x0600B1A0); the four others are filled in from a table (0x06038890) and can be set.
+
 ## Sega Rally Championship Plus: perhaps
 
 1. **Steering.** A car is a block of memory with the address of its own step routine at +0 and of its drawing at +4. The player's step (0x0600BBF8) reads four input bytes in the block (+0x114), which our patch fills already. An opponent's step (0x0600FCC8) reads none: it follows a stored line and speed.
