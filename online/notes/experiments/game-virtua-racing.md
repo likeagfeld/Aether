@@ -2,13 +2,20 @@
 
 **Question:** Can two people race each other online, each with a full screen?
 
-**Verdict:** In work. The race for two runs in step on the emulator with a full screen each; the finished disc has not been started yet.
+**Verdict:** Works on the emulator: whole races and a room of three with a player swapped in play. One stop in the options menu is not explained.
 
-**Setup:** The patch on `claude/virtua-racing` (not pushed), made from Virtua Racing (USA). Two consoles with scripted presses, compared step by step.
+**Setup:** The patch on `claude/virtua-racing` made from Virtua Racing (USA). Two consoles with scripted presses, compared step by step.
 
-**Read this first:** **Open:** the disc without a session stayed in the console's CD player in one try, not looked into; the online disc, a room, a swap in play, leaving, Grand Prix, courses other than the first, real Saturns. If a player leaves, player 2's car menu waits for a START nobody presses.
+**Read this first:** **Open:** in the first of 15 rooms one console stood still for good in OPTIONS when the marker had just moved to RECORDS, and A+B+C+Start did nothing. It did not come back. **Never done:** a real Saturn, courses other than Amazon Falls for two, Grand Prix, seat 1 given up in play.
 
 ## Runs, newest first
+
+### 2026-12-26: Does the finished disc run in a room, with a player swapped in play? And what stopped the first one?
+
+- **Ran on:** Emulator, rooms of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Both driving on Amazon Falls, 6,600 steps: the watcher took player 2's car at step 4609 and gave it back at 5409, each console showed the car and place of its seat, equal digests, 0 desyncs, all back in the room in 9 to 14 s. **The first room stopped:** the host's console stood still at step 2107 in OPTIONS, about 40 steps after UP had moved the marker to RECORDS. Looked for in 14 more rooms (three with 80 such moves each) and on two compared consoles (about 60 moves, and 27,000 steps of random presses): no other stop. Cause unknown
+- **Verdict:** works (emulator), with one stop not explained
+- **Raw data:** `~/sblab/vr`: room1 (report.json), r.png, hunt.sh; `claude/virtua-racing`, match id 5C86C883
 
 ### 2026-12-26: Do two consoles stay in step through a race for two?
 

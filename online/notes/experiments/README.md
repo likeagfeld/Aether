@@ -102,7 +102,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [NiGHTS into Dreams](game-nights.md) | Can two people play NiGHTS against Reala, each with a full screen? | Works on the emulator: whole matches, the stick, a room of three with a player swapped in play | 2026-12-26 |
 | [Manx TT SuperBike](game-manx-tt.md) | Can two people race online, each with a full screen? | Works on the emulator: a whole race and the next one, a room of three with a player swapped in play | 2026-12-26 |
 | [Street Racer Extra](game-street-racer.md) | Can up to eight people race online, each with a full screen? | Works on the emulator: whole races for two and eight, a room of three with seats traded in play | 2026-12-26 |
-| [Virtua Racing](game-virtua-racing.md) | Can two people race online, each with a full screen? | In work: the race for two runs in step; the finished disc has not been started yet | 2026-12-26 |
+| [Virtua Racing](game-virtua-racing.md) | Can two people race online, each with a full screen? | Works on the emulator: whole races, a room of three with a player swapped in play. One console stopped once in OPTIONS, not explained | 2026-12-26 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
