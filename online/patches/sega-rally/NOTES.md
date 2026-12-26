@@ -56,7 +56,7 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
 
 ## The computer's cars (cars.h, page.h)
 
-- COMPUTER CARS, OFF, ON or ARCADE (below), is the last page of the two player battle's menu, in a session only. OFF is what a session
+- COMPUTER CARS, OFF, ON or ARCADE (below), is the last page of the battle's menu for two or three, in a session only. OFF is what a session
   starts with; the choice stays until it is changed. TIME LAG never has them: its menu ends before that page. It is SLOWER CAR BOOST's page once more; its title is made from letters
   of the menu's other titles, in the cells of DELAYED START, which gets its own back before it is shown again.
 - They are the arcade race's own cars, routines and speeds, by the course and the difficulty of the options: six ahead on
@@ -89,47 +89,27 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
   made more courses, then the shorter total. The game's own credits and record page don't come.
 - RESTART starts the course again with the seconds it began with; EXIT leaves the run.
 
-## Three people (three.h, a try: branch claude/sega-rally-three)
+## Three and four people (more.h)
 
-In a session of three the plain battle has a third complete car at 0x060B0C00. How it is done stands in three.h and in its
-commit: the game names two cars by address, so the console that shows the third exchanges its block with the second's while
-it draws (four times a step), and back before anything counts. Hits go pair by pair through 0x06012064. Two people: none of
-it runs; cars, pads and marks (0x060AA000-0x060B25FF) equal the build before after 2,900 steps of one script, but for two
-bytes of the pad library's own address.
+An extra: with two in the session none of it runs. All of it goes over loops, T.n cars.
 
-| Run (emulator, two consoles, one shows seat 1, the other seat 3, every step held) | Result |
-|---|---|
-| Desert, all three driven by the script, 2,500 steps | 0 differences |
-| the first or second car put before the third by hand every 60 steps: 71 steps with a hit of 1 and 3, 97 of 2 and 3 | 0 differences |
-
-Work of a step with everyone within 20 units (put together by hand every 60 steps), in percent of a step of two fields; by
-each SH-2's own timer, two fields measured 29,916 ticks of 32 clocks, which is 2 x 263 lines x 1,820 clocks:
-
-| | average | 95 % of steps under | most |
-|---|---|---|---|
-| two cars, first processor (console 1 / 2) | 42 / 47 | 58 / 63 | 63 / 68 |
-| three cars, first processor, seat 1's console | 48 | 67 | 76 |
-| three cars, first processor, seat 3's console | 63 | 80 | 86 |
-| three cars, second processor (seat 1's / 3's) | 33 / 36 | 52 / 51 | 62 / 56 |
-
-Not held it stays at 30 steps a second (630 steps, two fields each). About 15 points of seat 3's are the exchange, written the
-simple way, past the cache.
-
-What is left, small (S, under an hour), medium (M), large (L, a day's part):
-- places of three, the boost by them: S. The gap (0x0601AF54 and its two screens know 1 and 2; seat 3 sees that of 1 and 2 now):
-  hide S, to the car ahead M. Laps count (its own block), not seen past the first.
-- the goal and the end: it is over when 1 or 2 is through, the third's goal has never run: M. The result page has two
-  halves: M to L. Pause by seat 3: S.
-- which car the third has: it is always the second's. The car select has two halves (it could come twice, as COMPUTER CARS
-  does), and the tuned values lie in two tables (0x060A9000, 0x060A90D0) picked by the car's address: M to L.
-- DELAYED START for three: S to M. TIME LAG: leave out.
-- computer cars and ARCADE with three: cars.h and arcade.h count to PLAYERS, room for five cars instead of six: M; first the
-  exchange has to get cheaper.
-- sound: the own car's is heard through the exchange, not listened to.
-- room for code: 500 bytes are free, 3 to 4 KB are needed. The disc's old network routines (0x0601B51C-0x0601B958, never run
-  here) give about 1 KB; the rest has to be found. This is the open question.
-Four would work the same way (block at 0x060B1200), without computer cars and if the cars' steps go to the second processor;
-five would be over a step's time on the first processor as it is now, by the numbers above.
+- **Cars.** The third and fourth are complete cars of the game at 0x060B0C00 and 0x060B1200. At the start the game sets up its
+  second car once more for each, with that player's choice. A step reads its settings by the car's address (0x0600EEAA,
+  more_tune); they lie at 0x060A91A0 on, the times at the lines from 0x060A9340 on (LINES).
+- **View.** View, screen and sound name two cars by address (113 routines). A console that shows the third or the fourth puts
+  that block in the second place while it draws and back before anything counts (place2). What the start and the end change in
+  the second place (routine, +0x0A, +0xF5) goes to the real second car.
+- **Race.** Steps after the two others' (hook_joined), hits pair by pair (0x06012064), places by lap, part and way, boost by the
+  distance to the first, the gap to the car next to one's own at the same line. The battle ends when all but one are through or
+  the time is up, ARCADE when nobody drives any more. One at the goal is in nobody's way.
+- **Menu.** After SLOWER CAR BOOST each further player picks car and gears with his own pad (PLAYER 3, PLAYER 4), then with three
+  COMPUTER CARS. DELAYED START is left out and the cursor goes past TIME LAG: both know two players. Four have no COMPUTER
+  CARS: there is no room for them.
+- **Nobody waits for one who left:** in a menu or a pause the others' pads count for one who has not pressed for 900 steps.
+- **Result.** The third's and fourth's times stand beside the first two's, 1st to 4th over each; WINNER and LOSER are the first
+  two's.
+- **Room for code.** .text3 (0x06027B80) and .text4 (0x06026CF0) lie over the program's own online result and lobby; why nobody
+  reaches them is in the commit "4.6 KB of room". The save moved to 0x06005C00.
 
 ## Runs (emulator)
 
@@ -148,6 +128,46 @@ Everyone back on the room screens 9 to 14 s after A+B+C+Start.
 
 2026-12-26, all open: Stratos against Delta on Lakeside from the car select over the whole race to the result, 12,000 steps,
 0 differences. The rig now leaves out a car's +0x5A8 to +0x5C7 too: the digits of the lap gap on the own screen.
+
+2026-12-26, three and four people (rig/twocon.py ral3 --seats 3, ral4 --seats 4; every held step all cars, pads and the
+computer's cars, pictures of both consoles; the further players driven by a script. By hand, alike on both consoles: laps or
+seconds added, a car that got stuck put back on the road):
+
+| Run | Result |
+|---|---|
+| three, seats 2 and 3 shown, one drive 300 ms slower: menu, race, result, menu, into the second race, 6,500 held | 0 differences |
+| four, seats 1 and 4 shown, the same, 6,900 held; seats 2 and 3 shown, one drive 300 ms slower, 6,700 held | 0 differences |
+| three: pause and go on, RESTART by the third, EXIT by the second, 2,000 held | 0 differences |
+| three, the third never presses a button: the menu goes on without him, 2,300 held | 0 differences |
+| three with the computer's cars, seats 2 and 3 shown: race, result, menu, 5,900 held | 0 differences |
+| three in ARCADE, one drive 300 ms slower, Desert (a player without time to spare) and Forest, 9,100 held | 0 differences |
+| three, the third first: YOU WIN on his console, YOU LOSE on the first's, the result, 5,400 held; four, the second first, the time up after him, 2,600 held | 0 differences |
+| three in ARCADE to TIME IS UP in Forest, the result with three columns, the menu, 6,700 held | 0 differences |
+
+The race for two on this build against the one before (47226970), the same script, 24, 24 and 38 dumps of 0x060AA000 to
+0x060B25FF (cars, pads, marks, the computer's cars) at the same held steps: battle to the result and the menu, 5,100 held;
+computer cars the same, 5,100; ARCADE over Desert and Forest to TIME IS UP in the Mountain, 9,100. Equal but for two bytes of
+the pad library's own address (0x060AA98B, 0x060AA98F; which of its two buffers it is in) and, in four dumps, bytes of the
+sound's queue (0x060AAA35-0x060AAA66).
+
+Work of a step with everyone within 20 units, in percent of two fields, by each SH-2's timer (two fields measured 29,910 of
+29,916 ticks), the first processor's average / 95 % / most, then the second's:
+
+| | first | second |
+|---|---|---|
+| two, seat 1 / 2 | 42, 58, 63 / 47, 64, 69 | 30, 46, 50 / 33, 48, 52 |
+| three, seat 1 / 3 | 48, 70, 79 / 53, 69, 81 | 27, 47, 49 / 27, 45, 48 |
+| three with five computer cars, seat 1 / 3 | 51, 67, 74 / 60, 77, 81 | 33, 52, 59 / 36, 50, 55 |
+| four, seat 1 / 2 | 54, 70, 80 / 50, 64, 69 | 34, 51, 58 / 34, 48, 52 |
+| four, seat 3 / 4 (4 sees the other three before him) | 41, 69, 72 / 61, 81, 88 | 18, 44, 48 / 34, 52, 56 |
+
+Four hold 30 pictures a second on the emulator: 430 steps not held, each two fields.
+
+YOU WIN and YOU LOSE are drawn at the race's start for the seat shown then. With more than two T.words remembers which. With
+two, after a live swap in the race, each console shows the other's word: seen on this build and on the one before, left as it is.
+
+Not done with more than two: a real Saturn (the time above all), a room with live swaps, courses other than Desert and Forest,
+5 laps, Lakeside in ARCADE, the sound (not listened to), a player who leaves in the race (his car stands, the time ends it).
 
 2026-12-26, the computer's cars (rig/twocon.py --hold: every held step both cars, both pads and 0x194 bytes of each of the
 computer's cars on both consoles; pictures of both looked at):

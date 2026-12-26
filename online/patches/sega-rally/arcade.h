@@ -96,6 +96,7 @@ T2 void hook_goal(void)
     int on = many_waits() || (A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH));
 
     car_call(on ? SCREEN : 0x06019490, CARS, 0, 0);
+    many_waits();                       /* the word it has just set */
 }
 
 /* A time of the game's (0, minutes, seconds, hundredths, two decimal digits each) in hundredths, and back. */

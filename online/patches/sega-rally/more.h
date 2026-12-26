@@ -30,6 +30,7 @@ static struct {
     unsigned char type[MOST - 2], gear[MOST - 2];       /* their cars, as the game counts them; 1 gears by hand */
     unsigned char pauser;               /* who has paused: his pad is the second's meanwhile; 0 the first or the second */
     unsigned char result;               /* the result page shows so many */
+    unsigned char words;                /* YOU WIN and YOU LOSE were drawn at the start for: 0 the first place, 1 the second */
     unsigned char view, shown;          /* the own camera (GOAL_VIEW), and whose car the camera was last set for */
     unsigned char place[MOST];
     unsigned char through, done[MOST];  /* how many are through the goal, and which */
@@ -166,6 +167,7 @@ T3 static void more_new(void)
     for (i = 0; i < MOST; i++)
         T.done[i] = T.lines_passed[i] = T.place[i] = 0;
     T.shown = G.seat;
+    T.words = net >> 1 & 1;
 }
 
 /* A further car's step, after the two others': the second car's routine. The marks it leaves for the second car's screen
@@ -376,7 +378,7 @@ T3 static int many_waits(void)
     if (!many_over())
         return 1;
     if (W(ENDING) == 0x100 || W(ENDING) == 0x200)
-        W(ENDING) = ((T.shown != 0) ^ (B(CARN(T.shown) + 0xB6) != 1)) ? 0x200 : 0x100;
+        W(ENDING) = T.words ^ (T.place[T.shown] != 1) ? 0x200 : 0x100;
     return 0;
 }
 
