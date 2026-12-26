@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Can a person take a computer runner's place in the Grand Prix?
+
+- **Ran on:** Emulator, two consoles, a trial build that is in no branch
+- **Result:** Yes. Runner 2 given the pad routine with console 2's buttons: without buttons he stood at the line for 700 steps, with buttons he ran, turned and stopped by them. With console 2's camera set to him, console 1 showed Sonic and console 2 Tails, each full screen, all five runners in the race. 0 differences in 550 and 500 checks. What five players would still need: [more-players](../games/more-players.md)
+- **Verdict:** works (emulator), nothing built
+- **Raw data:** `~/sblab/more-players`: g1, g2, g3
+
 ### 2026-12-26: Three consoles in a room: does everyone stay in step when the watcher and a player trade places in a race?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

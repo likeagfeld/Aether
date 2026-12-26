@@ -16,12 +16,18 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 | waits for a track to end | count its length in steps | Keriotosse |
 | waits for a voice or a scene's stream | take the end from the session, not from the drive | Burning Rangers (`hook_voice_now`) |
 | waits until a stream has loaded | the step says "ready" and waits for all | Saturn Bomberman |
+| **shows a loading screen that goes on drawing** and asks each picture "is it in?" | the simplest one: when the game asks, wait right there until it is in, without a step. Other consoles stand at the same step and wait for our message, so nobody gets ahead | Decathlete (`hook_reads`), Shadows of the Tusk (`hook_loaded`), Puzzle Bobble 3 and Puyo Puyo Sun (the loader draws without stepping), Worldwide Soccer 98 |
+
+**Loading screens, in short.** Never let a loop that waits for this console's own drive take steps. Either it takes none (above), or every step in it carries a "still loading" bit and all leave together (shared wait). While it takes none: the helper must hear signs of life or know the silence is allowed, A+B+C+Start must still work, and a random number drawn at every picture must not move on (put the last step's number back, as in Shadows of the Tusk).
 
 The shared wait needs bits in the pad that no button uses. A console that left says nothing and holds nobody.
 
+**Solved in batch 1** (`claude/next-helper`, emulator only, comes with the next update)
+- Guardian Heroes, story: our own `hook_nwfread` counted a background read as done when its bytes were in, while the library still said "busy" until the drive reported the end. With a report 1 to 3 fields late that console stopped for good (ST021).
+- Saturn Bomberman, story for two: the last boss (0x06090068), the boss before him (0x0608C018) and the end of the credits (0x0606492C) split with a slower drive. The last boss also split on [what a movie leaves in memory](movies-together.md).
+- DoDonPachi: the check's false alarm with a slower drive.
+
 **Open**
-- Guardian Heroes, story: our own `hook_nwfread` counts a background read as done when its bytes are in, but the library may still say "busy" until the drive reports the end. Shown on the emulator in ST021: with a report 1 to 3 fields late that console stops for good. Fixed on `claude/gh-background-read`, not in the release yet.
-- Saturn Bomberman, story for two: the last boss (0x06090068), the boss before him (0x0608C018) and the end of the credits (0x0606492C) split with a slower drive on the emulator; fixed on `claude/bomberman-drive-waits`, holds on the emulator. It also clears what a movie leaves in memory: the game builds its objects there without clearing, and the last boss split on it. The results screen's two questions (0x06056830, 0x0605689A) are harmless by reading.
 - Guardian Force: the ending waits for the music's end; equal on the emulator with a slower drive and with an uneven line.
 - Cotton Boomerang: waits in loads and fades count each console's own fields.
 - Burning Rangers: other callers of the stream's status.
@@ -33,7 +39,7 @@ Emulator, two consoles, one drive 400 to 600 ms slower unless noted. "Equal" onl
 
 | Game | Played up to | Result |
 | --- | --- | --- |
-| Saturn Bomberman | bosses of worlds 1 to 5, credits; with the fix also most stages of worlds 1 to 5 | release splits at the last two bosses and in the credits; equal with the fix. **Wanted: a real playthrough of world 4.** The game, retail disc too, crashes when a script marks stage 4-3 as cleared; whether it also does when players clear it is not known |
+| Saturn Bomberman | bosses of worlds 1 to 5, credits; with the fix also most stages of worlds 1 to 5 | release 0.3b7 splits at the last two bosses and in the credits; equal with batch 1. **Wanted: a real playthrough of world 4.** The game, retail disc too, crashes when a script marks stage 4-3 as cleared; whether it also does when players clear it is not known |
 | Radiant Silvergun | past several bosses in Saturn mode | equal |
 | Cho Aniki | stage 1 boss, movies, continue, game over | equal |
 | Street Fighter Alpha | two versus matches | equal |
@@ -43,15 +49,15 @@ Emulator, two consoles, one drive 400 to 600 ms slower unless noted. "Equal" onl
 | Guardian Force | stage 1; ending, credits, ranking | equal |
 | Winter Heat | speed skiing, ski jumping, start of the downhill | equal |
 | Battle Garegga | stage 2, game over | equal |
-| DoDonPachi | first boss, game over, demo | equal; the release's check gives a false alarm |
+| DoDonPachi | first boss, game over, demo | equal; the check's false alarm is fixed in batch 1 |
 | Cotton Boomerang | first boss, stage 2, game over | equal by its checks |
 | Blast Chamber | whole matches, 300 to 800 ms | equal |
 | Keriotosse | level select and a match, 150 to 250 ms; how slow in the level select is not noted | equal |
-| Guardian Heroes | story stage ST021, with late reports instead of slow seeks | release stops; fixed on a branch |
+| Guardian Heroes | story stage ST021, with late reports instead of slow seeks | release 0.3b7 stops; fixed in batch 1 |
 | Fighters Megamix, Fighting Vipers, Virtua Fighter 2 | not run with a slower drive | by reading: loads take no steps |
 | The Legend of Oasis | house and village, no fight | equal |
 | Three Dirty Dwarves | stage 1, game over, back to the room | equal |
 | Fire Pro Wrestling S | one whole match, half of a second | equal |
 | WarCraft II | not run: needs two consoles in a room in real time | open |
 
-Astal will need the shared wait in at least three places.
+Astal has the shared wait in five places (`ast_gate.h`): the pad's three free bits say yes or not yet, and a question opens at the step where everybody has said yes.

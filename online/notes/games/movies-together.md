@@ -9,9 +9,13 @@ Openings, cut scenes and endings run in a loop of their own, at each drive's spe
 
 A movie is never skipped by us: online plays like the normal game.
 
+**What a skipped movie leaves behind.** Each console skips at a slightly different point of its own movie, so the memory the movie used differs afterwards. Most games clear it; some build new objects there *without* clearing and then read what was left. The split comes much later, far from the movie: in Saturn Bomberman at the last boss.
+- Look for it when two consoles split after a movie and the differing bytes lie in the movie's buffers: run once with the movie skipped on both and once with it played to the end, and compare the memory right behind it (`twocon.py --hold --hold-from`).
+- The fix: at the first step after the movie, zero what it used, on every console. Saturn Bomberman's tables (e319f747), Astal's `movie_sweep`. Only what the next program does not already need.
+
 | State | Games |
 | --- | --- |
-| Done this way | Saturn Bomberman, Blast Chamber, Burning Rangers, Cho Aniki, Guardian Heroes, Keriotosse, The Legend of Oasis (attract) |
+| Done this way | Astal, Saturn Bomberman, Blast Chamber, Burning Rangers, Cho Aniki, Guardian Heroes, Keriotosse, The Legend of Oasis (attract) |
 | Same result with their own code | Radiant Silvergun, Three Dirty Dwarves |
 | Ends together, can't be skipped | Fire Pro Wrestling S (skipping left the title black) |
 | Runs before the session | DoDonPachi's company movie |
