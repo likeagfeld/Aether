@@ -40,6 +40,12 @@
 #define T4 __attribute__((section(".more")))   /* the same, and stays there (0x0603C898) */
 #define T3 __attribute__((section(".tail")))   /* the same, behind the hook's variables */
 
+#ifdef HARNESS
+#define T5                              /* the rig's step is longer: this goes to its .text */
+#else
+#define T5 T4
+#endif
+
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
 #define LS_READ2                        /* says LS_CAP_READ2: hook_pads reads the FIFO at every vblank (no ls_read2 call) */
@@ -60,7 +66,8 @@ static struct {
     unsigned short bupcfg[6];
     unsigned short own, pad[PLAYERS];
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself; seat: whose view, a watcher's the last */
-    unsigned char here[PLAYERS], picker; /* here: somebody is in that seat; picker: who chooses now */
+    unsigned char here[PLAYERS], picker; /* here: 0 nobody in that seat, or a pad left alone for 510 steps of a race (the helper's
+                                           for a player who left); picker: who chooses now */
     unsigned char prix, on, mine;       /* prix: the menu's cursor was on the Grand Prix; on: we are in one; mine: the results are our own */
     unsigned char pick[RUNNERS], won;
     unsigned short late, lean;
@@ -97,6 +104,17 @@ T4 static int prix(void)
 T4 static int person(int i)
 {
     return i < S.seats && G.here[i];
+}
+
+/* Which seat's pad drives that runner now: 1 and up, 0 none. */
+T4 static int racing(unsigned long who)
+{
+    int i;
+
+    for (i = 0; i < PLAYERS; i++)
+        if (who == (unsigned long)REC(i))
+            return prix() && person(i) && LAPS(who) <= 2 ? i + 1 : 0;
+    return 0;
 }
 
 /* Which of the two views of a race for two is ours. */
@@ -193,12 +211,14 @@ T4 void loop_step(void)
         G.seat = S.place - 1;
     for (i = 0; i < PLAYERS; i++) {
         b = i < S.seats ? ls_pad_of(i) : LS_PAD_ABSENT;
-        if (b == LS_PAD_ABSENT)
-            G.here[i] = 0;
-        else if (b != LS_PAD_SYNC)
-            G.here[i] = 1;
-        if (b == LS_PAD_ABSENT || b == LS_PAD_SYNC)
+        if (b >= LS_PAD_ABSENT) {       /* or LS_PAD_SYNC */
+            if (b == LS_PAD_ABSENT)
+                G.here[i] = 0;
             b = 0;
+        } else if (b || !S.run)
+            G.here[i] = 255;
+        else if (S.run & 1 && !L(STARTING) && racing(REC(i)))
+            G.here[i]--;
         if ((b & 0x0F00) == 0x0F00)     /* the leaving player's A+B+C+Start would reset every console's game */
             b &= ~0x0800;
         G.pad[i] = b;
@@ -364,22 +384,10 @@ T2 void hook_label(unsigned long at, long tile, long wide, long high)
     FN(0x06028974)(at, tile, wide, high);
 }
 
-/* The computer's two routines for runners 2 to 5 (0x06033798 where to, 0x06035274 how fast) and the pad's for runner 1
-   (0x0602D5B8): a person's runner goes by its seat's pad until it is through, then the computer's way. */
-T4 static int racing(unsigned long who)
+/* The computer's two routines for runners 2 to 5 (0x06033798 where to, 0x06035274 how fast, both in the second's place) and
+   the pad's for runner 1 (0x0602D5B8): a person's runner goes by its seat's pad until it is through, then the computer's way. */
+T4 void hook_where(void)
 {
-    int i;
-
-    for (i = 0; i < PLAYERS; i++)
-        if (who == (unsigned long)REC(i))
-            return prix() && person(i) && LAPS(who) <= 2 ? i + 1 : 0;
-    return 0;
-}
-
-T4 void hook_where(unsigned long who)
-{
-    if (!racing(who))
-        FN(0x06033798)(who);
 }
 
 T4 void hook_fast(unsigned long who)
@@ -388,17 +396,18 @@ T4 void hook_fast(unsigned long who)
 
     if (i)
         FN(0x0602D5B8)(who, G.pad[i - 1]);
-    else
+    else {
+        FN(0x06033798)(who);
         FN(0x06035274)(who);
+    }
 }
 
 T4 void hook_first(unsigned long who, long pad)
 {
-    if (prix() && !racing(who) && !L(STARTING)) {
-        FN(0x06033798)(who);
-        FN(0x06035274)(who);
-    } else
+    if (!prix() || L(STARTING))
         FN(0x0602D5B8)(who, pad);
+    else
+        hook_fast(who);
 }
 
 /* The other runners' step (0x0601F838), which does nothing before GO: the people's take their pads there as runner 1 does. */
@@ -484,7 +493,7 @@ T4 void hook_finish(void)
         LAPS(REC(2 + i)) = G.pad[2 + i];
 }
 
-T4 void hook_duel(void)
+T2 void hook_duel(void)
 {
     if (prix())
         hook_finish();
@@ -513,7 +522,7 @@ T3 long hook_results(long how)
 }
 
 /* Its times (0x0601C434), which it also takes into the records: once with runner 1's, then ours for the picture alone. */
-T4 void hook_table(long how, unsigned long to)
+T5 void hook_table(long how, unsigned long to)
 {
     unsigned long own[4], keep[47], best[2], who;
 
@@ -564,11 +573,12 @@ T4 static void cursor(int who)
 }
 
 /* The menu's cursor (0x06019FAC, bit 0: it stands still). Characters for a Grand Prix: one seat after the other works player 1's
-   cursor; one that is taken buzzes. B goes back to the one before. */
+   cursor; one that is taken buzzes. B goes back to the one before. Who is gone, or presses
+   nothing for 450 steps, gets the first one free; after 900 the game itself goes back to its title. */
 long hook_cursor(void)
 {
     unsigned short pad, was;
-    int c;
+    int c, alone;
     long r;
 
     if (!S.seats)
@@ -576,19 +586,25 @@ long hook_cursor(void)
     if (L(SCREEN) != 2 || !G.prix) {
         if (!L(SCREEN))
             G.prix = !L(SCREEN + 0x14);
-        G.picker = 0;
+        G.picker = G.late = 0;
         cursor(0);
         return FN(0x06019FAC)();
     }
-    while (G.picker && G.picker + 1 < S.seats && !person(G.picker))
-        G.picker++;
     pad = G.pad[G.picker];
+    if (pad)
+        G.late = 0;
+    alone = G.picker && (!person(G.picker) || ++G.late > 450);
+    if (alone)
+        pad = 0x0400;
+    if (alone)
+        W(0x0600C9BE) = 0;
     was = W(0x0600C9BE);
     W(0x0600C9BC) = pad;
     r = FN(0x06019FAC)();
     cursor(G.picker);
     if (L(0x0600BD74) || L(0x0600BD34))
         return r;
+    r |= alone;
     if (pad & ~was & 0x0100 && G.picker) {
         G.picker--;
         W(0x0600C9BC) = W(0x0600C9BE) = 0xFFFF;
@@ -596,6 +612,9 @@ long hook_cursor(void)
         c = L(SCREEN + 0x14);
         if (!c && B(RECORDS + 2) & 0x20)
             c = 9;                      /* Super Sonic stands in Sonic's place */
+        if (alone)
+            for (c = 0; taken(c, G.picker); c++)
+                ;
         if (taken(c, G.picker)) {
             FN(0x0602A488)(25, 0, 0, 0);
             W(0x0600C9BE) = pad;
@@ -604,6 +623,7 @@ long hook_cursor(void)
         G.pick[G.picker] = c;
         if (G.picker + 1 < S.seats) {
             G.picker++;
+            G.late = 0;
             FN(0x0602A488)(2, 0, 0, 0);
             W(0x0600C9BC) = W(0x0600C9BE) = 0xFFFF;
         }
@@ -669,7 +689,7 @@ const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
 
 extern unsigned long bss_start[], bss_end[], more_end[], text2[], text2_end[], tail[], tail_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
+T4 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
 {
     for (; p < end; p++)
         if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)

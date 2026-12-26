@@ -1,7 +1,7 @@
 # Sonic R: races for two to five online, each player with a full screen
 
 Disc: Sonic R (USA, Brazil) MK-81800 V1.000, Redump, Track 01 md5 8874c43a33afb9e6799b531a387c02f2, with CD-DA tracks.
-The online disc is SBSONR, match id 6652F632, a new game: the retail one has no online play, only a race for two on a
+The online disc is SBSONR, match id 97D81060, a new game: the retail one has no online play, only a race for two on a
 split screen.
 
 ## What a session plays
@@ -9,8 +9,10 @@ split screen.
 The whole game from its title on. Each console shows its own runner on a full screen, as the game draws a race for one, with
 the map, the places, its own rings and times.
 
-GRAND PRIX is the race for two to five: each seat has a runner, the computer the free ones, also that of a player who left.
+GRAND PRIX is the race for two to five: each seat has a runner, the computer the free ones, also one whose player left or
+pressed nothing for 17 seconds of the race, until they press something.
 - Characters: one seat after the other works the cursor, which shows its number; one that is taken buzzes, B goes back one.
+  After 15 seconds without a press the seat gets the first free character.
 - The race ends when every person is through, at the latest 45 seconds after the first (LATE in hook.c). Who is through sees
   the next person still racing, and the computer runs their runner on.
 - All five at the finish with their places, then each console its own times. Player 1 chooses RETRY or EXIT; REPLAY can't be
@@ -75,9 +77,10 @@ the rig's 0x06002800.
   select on: no difference.
 - Grand Prix, two consoles, more seats by script, compared at every step: three people from the character select over the race
   and the finish to the results, 1,674 steps; the race after RETRY, 1,600; five seats, one person through and one standing at
-  the start, over the 45 seconds to the results, 2,325. No difference. The race for two again: 2,902.
+  the start, over the 45 seconds to the results, 2,325; 1,050 steps on each of the four other courses; two seats nobody
+  answers for and one whose player stops, 2,002. No difference. The race for two again: 2,902.
 - What differs there: each console's camera, the floor search it makes, the sounds it hears, and the results page.
-- A room of three with the helper, modelled 14400 line at 15 ms, Adaptive, each console playing: 9,624 steps, a Grand Prix with
-  three real laps, the end 45 seconds after the first person, everybody's own results; seats 2 and 3 traded places at step
-  3001, the view with the seat. No difference on any console; all three came back to the room.
-- Not tried: a real Saturn; the Grand Prix on the four other courses; more than three consoles.
+- Three rooms of three with the helper, modelled 14400 line at 15 ms, Adaptive, each console playing: 9,600, 11,400 and 13,800
+  steps, two of them a Grand Prix of three real laps to its end, one on into the race after RETRY; seats 2 and 3 traded places
+  in the first. The final code once more, 4,200 steps with a swap. No difference on any console; all came back to the room.
+- Not tried: a real Saturn; more than three consoles; a Grand Prix to its end on another course than the first.
