@@ -47,6 +47,7 @@ HOOKS = {
                       "static struct { unsigned char game; } G = {1};\n", ["own"], "pad1 = (unsigned short)~w;"),
     "nights": ([], "static struct { unsigned long own; } G;\n", [], "G.own = w << 16;"),
     "manx-tt": ([], "static unsigned long own;\n", [], "own = w << 16;"),
+    "street-racer": ([], "static struct { unsigned short own; } G;\n", [], "G.own = (unsigned short)w;"),
     "sonic-r": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
     "fighting-vipers": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],
                         SGL + " S.local = local_pad();"),
