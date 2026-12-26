@@ -131,6 +131,11 @@ retail cue).
   clamps against this console's own pad count (0x0605872E): the user's val6 hardware desync H3. So an online Read gives
   PLAYERS (rec[2] bits 7-6) as the defaults' 1 on every console (`t3_rec_online`, case recfix); `players_auto` sets the
   players from the exchanged count at every step, as before.
+- **Every level from the start:** the record keeps, for easy, normal and hard, the highest level reached (rec[3 + 2k] bits
+  7-4) and the one START GAME starts with (bits 3-0). OPTIONS lets a player choose up to the first. The fresh record
+  (0x06062FA8) now has 14 there, so all 15 are offered, on easy all 7 (the game's own limit); START GAME still begins at
+  level 1. CHEAT MODE would open them too, but the game never saves with it on. One Beetle console, 2026-12-26: the
+  options list stepped through on both difficulties, and the unchanged disc beside it, which stays at level 1.
 - **Allocation guard (the user's fix round 2, restored; offline and online):** DUKSEGA's malloc wrapper 0x06061830
   (kind in r5) and calloc wrapper 0x06061860 (kind in r6) call MEM_Malloc through 0x06061858 / 0x060618A0, which point
   at `tdd_duk_malloc` / `tdd_duk_calloc`: a NULL stops the console with `D6013DD5` (DETAIL = size) or, for kind 2

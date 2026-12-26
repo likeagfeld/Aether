@@ -459,7 +459,7 @@ class Retail(unittest.TestCase):
             want = old if f in mk.RAM_FILES or what is None else sym[what] if isinstance(what, str) else what
             self.assertEqual(got, want, "%s %08X" % (f, site))
             written += got != old
-        self.assertEqual(written, 15)       # LOGO.OVL 10, STAGE2/7/10/13/14.OVL 5: the 24 others are put in RAM
+        self.assertEqual(written, 16)       # LOGO.OVL 11, STAGE2/7/10/13/14.OVL 5: the 24 others are put in RAM
         self.assertEqual(mk.RAM_FILES, ("0BOOT.DAT", "DUKSEGA.BIN"))
         for f in mk.RAM_FILES:                                  # files the old-bytes scanner flags: never written
             self.assertEqual(new[f], files[f], f)
@@ -648,7 +648,7 @@ class Save(unittest.TestCase):
         self.assertEqual(SAVE_KEEP, (mk.SAVE_ADDR, mk.SAVE_ADDR + 8 + 36 + mk.SAVE_MAX + 4))  # 60 B, kept to 64
         self.assertLessEqual(SAVE_KEEP[1], MAILBOX_KEEP[0])
         self.assertGreaterEqual(mk.SAVE_ADDR, 0x060FC000)       # past every heap's end (the carve, SITES)
-        carve = [e[3] for e in mk.SITES if isinstance(e[3], int)]
+        carve = [e[3] for e in mk.SITES if isinstance(e[3], int) and e[3] >> 24 == 6]
         self.assertEqual(sorted(carve), [0x060FBFFC, 0x060FBFFC, 0x060FC000])
 
     def test_a_session_plays_the_shared_save(self):
@@ -684,7 +684,7 @@ class Customisations(unittest.TestCase):
                   "_tdd_softreset_vec", "_tdd_bup_vec", "_tdd_duk_vbl", "_tdd_duk_malloc", "_tdd_duk_calloc",
                   "_tdd_cdstat"):
             self.assertIn(n, names)
-        self.assertEqual(len(mk.SITES), 47)
+        self.assertEqual(len(mk.SITES), 48)
         t = {(e[0], e[1]): e[2:] for e in mk.SITES}
         self.assertEqual(t[("DUKSEGA.BIN", 0x06061858)], (0x06041F84, "_tdd_duk_malloc"))
         self.assertEqual(t[("DUKSEGA.BIN", 0x060618A0)], (0x06041F84, "_tdd_duk_calloc"))
