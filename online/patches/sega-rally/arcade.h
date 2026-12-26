@@ -1,4 +1,4 @@
-/* ARCADE on the page COMPUTER CARS (NOTES.md): two people through the arcade race's courses. The clocks, what goes over to
+/* ARCADE on the page COMPUTER CARS (NOTES.md): two or three people through the arcade race's courses. The clocks, what goes over to
  * the next course and who goes on are the arcade race's, for each player; the races are the battle's. */
 
 #define CLOCK      0x534            /* a car's: seconds left << 8 | 0 to 29 steps, over at 28 */
@@ -20,10 +20,10 @@ static struct {
     unsigned char on;               /* this race is one of them */
     unsigned char leg;              /* 0 Desert to 3 Lakeside */
     unsigned char from;             /* the computer's cars ahead of the better player at the start */
-    unsigned char lap[PLAYERS];
-    short part[PLAYERS];            /* the furthest part of the lap reached, as the car had it a step ago */
-    unsigned short left[PLAYERS];   /* seconds kept from the last course */
-    unsigned long time[PLAYERS][4]; /* each course's, NO_TIME if the time was up */
+    unsigned char lap[WITH_CARS];
+    short part[WITH_CARS];            /* the furthest part of the lap reached, as the car had it a step ago */
+    unsigned short left[WITH_CARS];   /* seconds kept from the last course */
+    unsigned long time[WITH_CARS][4]; /* each course's, NO_TIME if the time was up */
 } A;
 #define T2_DATA __attribute__((section(".text2.data")))
 #define NO_TIME 0x000CCCCC            /* dashes */
@@ -44,7 +44,7 @@ T2 static void arcade_new(void)
     int i;
 
     W(0x060AA006) = 2 * B(OPT_LAPS) + 1;
-    for (i = 0; i < PLAYERS; i++) {
+    for (i = 0; i < C.racers; i++) {
         L(CARS + CAR * i + CLOCK) = (A.leg ? (long)A.left[i] << 8 : 0) + 29 + extra(0, 0);
         A.lap[i] = 0;
         A.part[i] = 0;
@@ -57,7 +57,7 @@ T2 static void arcade_clocks(void)
 {
     int i;
 
-    for (i = 0; i < PLAYERS; i++) {
+    for (i = 0; i < C.racers; i++) {
         unsigned long c = CARS + CAR * i;
         long t = SL(c + CLOCK);
 
@@ -147,15 +147,16 @@ T2 static int courses(int i)
 /* After a race, in place of the battle's result (0x0603E8F4): one player through is enough for the next course, Lakeside
    after a first place in the Mountain. The result is the last thing: a course a row, the total of all. */
 static void more_ends(void);
+static void more_goes_on(void);
+static void more_result(int i, int place);
 static void more_page_over(void);
 T2 void hook_next(void)
 {
     int i, k, through = 0, from = COMPUTERS;
 
-    more_ends();
     if (A.on) {
         A.on = 0;
-        for (i = 0; i < PLAYERS; i++) {
+        for (i = 0; i < C.racers; i++) {
             unsigned long c = CARS + CAR * i;
 
             A.time[i][A.leg] = NO_TIME;
@@ -172,12 +173,13 @@ T2 void hook_next(void)
             A.from = from;
             W(COURSE) = ++A.leg;
             L(SCENE) = LOAD_RACE;
+            more_goes_on();
             return;
         }
         if (through || A.leg) {
-            unsigned long sum[PLAYERS];
+            unsigned long sum[WITH_CARS];
 
-            for (i = 0; i < PLAYERS; i++) {
+            for (i = 0; i < C.racers; i++) {
                 sum[i] = time_sum(i);
                 L(CARS + CAR * i + RACE_TIME) = sum[i];
                 for (k = 0; k < 4; k++)
@@ -185,12 +187,19 @@ T2 void hook_next(void)
                 W(CARS + CAR * i + 0xC8) = 4;
             }
             W(0x060AA006) = A.leg == 3 ? 4 : 3;
-            i = courses(1) - courses(0);
-            i = i > 0 || (!i && sum[1] < sum[0]);
-            B(CARS + 0xB6) = i + 1;
-            B(CARS + CAR + 0xB6) = 2 - i;
+            for (i = 0; i < C.racers; i++) {
+                int place = 1, by;
+
+                for (k = 0; k < C.racers; k++) {
+                    by = courses(k) - courses(i);
+                    place += k != i && (by > 0 || (!by && (sum[k] < sum[i] || (sum[k] == sum[i] && k < i))));
+                }
+                B(CARS + CAR * i + 0xB6) = place;
+                more_result(i, place);
+            }
         }
     }
+    more_ends();
     car_call(RESULT, 0, 0, 0);
     more_page_over();
 }

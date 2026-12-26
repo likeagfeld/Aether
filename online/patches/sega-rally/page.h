@@ -211,9 +211,11 @@ T2 void hook_page(void)
     L(PAGE) = BOOST_IN;
     sound(picked == 1 ? 73 : 77);
     if (picked == 2)
-        P.page = page > 2 ? page - 1 : 0;
+        P.page = page > 2 ? page - 1 : page == 1 && S.seats > PLAYERS ? 2 * S.seats - 3 : 0;
     else if (page > 1 && page < 2 * S.seats - 3)
         P.page = page + 1;
+    else if (page > 1 && S.seats <= WITH_CARS)
+        P.page = 1;
     else {
         P.page = 0;
         B(SOUNDS + B(SOUNDS)) = 78;

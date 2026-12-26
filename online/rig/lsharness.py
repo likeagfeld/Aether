@@ -1170,7 +1170,8 @@ RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi 
 # Three or four cars (twocon.py ral3 --seats 3, ral4 --seats 4): from 0x060B0C00 on. The gap is the one on the own screen.
 def ral_more(n):
     cars = [0x060B0000 + 0x600 * i for i in range(n)]
-    return ((0x060AA990, 0x060AA9B8), (cars[0], cars[-1] + 0x600)), tuple(
+    computers = tuple((c, c + 0x194) for c in range(0x060B1200, 0x060B2600, 0x400)) if n == 3 else ()
+    return ((0x060AA990, 0x060AA9B8), (cars[0], cars[-1] + 0x600)) + computers, tuple(
         (c + lo - 0x060B0000, c + hi - 0x060B0000) for c in cars for lo, hi in RAL_NOISE[:len(RAL_NOISE) // 2]) + tuple(
         (c + lo, c + hi) for c in cars for lo, hi in ((0x500, 0x504), (0x528, 0x530), (0x564, 0x568)))
 

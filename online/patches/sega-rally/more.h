@@ -164,7 +164,7 @@ T3 static void more_new(void)
     B(CARN(1) + 0xCE) = 0xFF;           /* show_car sets all */
     T.swapped = T.joined = T.pauser = T.through = 0;
     for (i = 0; i < MOST; i++)
-        T.done[i] = T.lines_passed[i] = 0;
+        T.done[i] = T.lines_passed[i] = T.place[i] = 0;
     T.shown = G.seat;
 }
 
@@ -253,12 +253,12 @@ T3 static void meet_many(void)
             L(CARN(a) + 0x64 + 4 * k) = push[a][k];
 }
 
-/* The race ends when all but one are through, or nobody races any more. */
+/* The race ends when all but one are through, or nobody races any more; one of ARCADE's only then: each has his time. */
 T3 static int many_over(void)
 {
     int i;
 
-    for (i = 0; T.through < T.n - 1 && i < T.n; i++)
+    for (i = 0; (A.on || T.through < T.n - 1) && i < T.n; i++)
         if (state_of(i) < THROUGH)
             return 0;
     return 1;
@@ -298,7 +298,8 @@ T3 static int more_meet(void)
         if (state_of(1) < THROUGH && state_of(k) < THROUGH)
             L(CARN(k) + 4) = L(CARN(1) + 4);
     meet_many();
-    many_clock();
+    if (!A.on)
+        many_clock();
     return 1;
 }
 
@@ -326,7 +327,7 @@ T3 void hook_places(void)
             T.done[i] = 1;
             T.place[i] = ++T.through;
         }
-    over = SL(CARS + CLOCK) == 28 || many_over();
+    over = !A.on && (SL(CARS + CLOCK) == 28 || many_over());
     for (i = 0; i < T.n; i++) {
         if (!T.done[i]) {
             for (k = 0, n = T.through + 1; k < T.n; k++)
@@ -337,7 +338,8 @@ T3 void hook_places(void)
         if (over && RACES(CARN(i)))     /* the end's screen would stop them, but on each console another car */
             W(CARN(i) + 0x0A) = 2;
     }
-    position(T.place[G.seat], T.n, 0);
+    if (!C.on)
+        position(T.place[G.seat], T.n, 0);
 }
 
 #define BOOST      0x060AA826       /* the menu's choice: 1 on */
@@ -568,4 +570,20 @@ T4 static void more_page_over(void)
     if (T.result)
         L(WINNERS) = 0x060506D8;
     T.result = 0;
+}
+
+/* ARCADE of three (hook_next): on to the next course, and who came in where over all of them. */
+T4 static void more_goes_on(void)
+{
+    T.n = 0;
+}
+T4 static void more_result(int i, int place)
+{
+    T.place[i] = place;
+}
+
+/* The people ahead of a player, by the last step's places (cars_places). */
+T4 static int other_people_ahead(int i)
+{
+    return T.n ? T.place[i] - !!T.place[i] : B(CARN(i) + 0xB6) == 2;
 }

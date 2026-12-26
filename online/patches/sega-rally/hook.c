@@ -174,8 +174,9 @@ static void step(void)
     if (S.seats > PLAYERS)
         more_pads();
     if (W(MODE) == ONLINE) {
-        if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
-            G.seat = !G.seat;           /* his time was up: he sees the other drive on */
+        for (i = 0; A.on && state_of(G.seat) == 10 && i < C.racers; i++)
+            if (state_of(i) == 6)
+                G.seat = i;             /* his time was up: he sees another drive on */
         show_car();
         pause();
     }
