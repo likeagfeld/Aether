@@ -2188,7 +2188,16 @@ MUTATIONS = [
     (PY, "edge watch: ... on every pass", " and now - self.apart.get(s, -1e9) >= LS_RESEND_S:", ":"),
     (PY, "edge watch: ... for ever", "if s not in near and not self.too_far(s) and", "if s not in near and"),
     (PY, "edge watch: its pads are kept for ever", "[s for s in self._live(self.sent_t) if not self.too_far(s)]", "self._live(self.sent_t)"),
-    (PY, "edge watch: it is never told to go back", "                self._edge_watch_far(s, now)\n", "                pass\n"),
+    (PY, "edge watch: it is never told to go back",
+     "                self._watch_far(s, now, \"is more than %d frames behind the game\" % EDGE_WATCH_FAR)\n", "                pass\n"),
+    (PY, "handover: a watcher that lost a bundle for good stays", "                        self.relay.next - self.have[hid] > LS_FAR:\n",
+     "                        False:\n"),
+    (PY, "handover: a console given up on waits for good", "        if not edge and seat in self.relay.dead:\n", "        if False:\n"),
+    (PY, "handover: any console gets a port", "                why = ls.port_wait(h)\n", "                why = None\n"),
+    (PY, "handover: far behind is up to date",
+     "        return \"too far behind\" if r.frame_now() - run > LS_BEHIND_S * self._step_rate() else None\n", "        return None\n"),
+    (PY, "handover: the room's host's order does not wait", "        if not wait:\n            self.seat_due = None\n",
+     "        if True:\n            self.seat_due = None\n"),
     (PY, "edge watch: a player is taken for one", "return s in self.peer_have and self._waits_for_none(s) and", "return s in self.peer_have and"),
     (PY, "edge own: the budget is the path alone", "                e.budget += EDGE_MARGIN_S ", "                pass "),
     (PY, "edge own: ... the margin counts for the start twice", "self.last or EDGE_START_S + EDGE_MARGIN_S)", "(self.last or EDGE_START_S) + 2 * EDGE_MARGIN_S)"),
@@ -2285,7 +2294,8 @@ MUTATIONS = [
     (PY, "edge checks: ... a watcher's missing link too", "self._apart(players + watchers, lshost)", "self._apart(players, lshost)"),
     (PY, "edge checks: ... a link one of them has said is none", "if b.hid not in a.members and a.hid not in b.members and\n",
      "if (b.hid not in a.members or a.hid not in b.members) and\n"),
-    (PY, "web: a start refused for helpers not linked says no reason", "in (E_OLD_HELPER, E_NOT_LINKED) else", "in (E_OLD_HELPER,) else"),
+    (PY, "web: a start refused for helpers not linked says no reason", "in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY) else",
+     "in (E_OLD_HELPER, E_NOT_READY) else"),
     (PY, "edge checks: the refusal in every mode", "        if kind == K_LOCKSTEP and r.dmode == DM_EDGE:\n            old",
      "        if kind == K_LOCKSTEP:\n            old"),
     (PY, "edge checks: a dropped seat waits for ever", "                elif self.active and self.edge.cut_off(now):", "                elif False:"),
@@ -2630,6 +2640,8 @@ def main():
                 mods = ["test_edge_pass"]
             elif what.startswith("edge watch:"):
                 mods = ["test_edge_watch"]
+            elif what.startswith("handover:"):
+                mods = ["test_handover"]
             elif what.startswith("edge own:"):
                 mods = ["test_edge_own", "test_per_player.Start"]
             elif what.startswith("edge via:"):
