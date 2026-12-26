@@ -63,5 +63,11 @@ sound, the sound task's channels, the counts of vblanks.
 - Player 1 with a 3D pad (stick, right trigger), player 2 with a digital one: 2,200 steps equal.
 - The disc without a session: the retail split screen, as before.
 
-Not tried: a room, a swap in play, leaving, an uneven line, the left trigger, courses other than Laxey, a whole race in the
+- A room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), both riding on Laxey, 5,000 steps: the watcher in
+  for player 2 at step 2817 and back at 3800, with that player's view, dials and place; 0 desyncs, equal digests, all back in
+  the room by A+B+C+Start in 9 to 14 s.
+
+A console that changes seats keeps the best time and the finished laps of the player before on the screen until the next ones.
+
+Not tried: seat 1 given up in play, an uneven line, the left trigger, courses other than Laxey, a whole race in the
 one-player modes, a full memory, real Saturns.
