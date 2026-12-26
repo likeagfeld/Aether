@@ -66,6 +66,8 @@ GAMES = {
                  save=0x002FC000, width=4),
     "sonr": dict(dir="sonic-r", hook_base=0x06003480, mailbox=0x06003FF8, boot=(), mk="mksonr.py", mb=0x06002800,
                  save=0x002FC000),
+    "sonr5": dict(dir="sonic-r", hook_base=0x06003480, mailbox=0x06003FF8, boot=(), mk="mksonr.py", mb=0x06002800,
+                 save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -1187,7 +1189,9 @@ SONR_LOGIC = ((0x0600B100, 0x0600BDB0), (0x0600C908, 0x0600C98C), (0x0600D040, 0
 SONR_NOISE = ((0x0600BD2C, 0x0600BD30), (0x0600BDA8, 0x0600BDAC), (0x0603BDE0, 0x0603BFD4), (0x060389FB, 0x060389FC), (0x0600C92C, 0x0600C930), (0x0600C950, 0x0600C958), (0x0603C418, 0x0603C420)) + tuple(
     (0x0600B3D8 + a + 0x1D0 * i, 0x0600B3D8 + b + 0x1D0 * i) for i in range(5) for a, b in ((0x3C, 0x40), (0xDC, 0xE0), (0xE8, 0xEA)))
 # the pad library's counter; how long GO stays on the screen; the sounds, as loud as they are near; a runner's place on the screen, its shown count, and that it is in the picture
-LOGIC = {"sonr": (SONR_LOGIC, SONR_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# the Grand Prix of people ("sonr5"): each console has a camera of its own, and with it who is heard and seen
+SONR5_NOISE = SONR_NOISE + ((0x0600B188, 0x0600B19C), (0x0603C258, 0x0603C25C), (0x0603C268, 0x0603C26C), (0x0600BD9C, 0x0600BDA0), (0x0600C95C, 0x0600C9AC), (0x0603B39C, 0x0603B3B0), (0x0603BDDC, 0x0603C044)) + tuple((0x0600B4BE + 0x1D0 * i, 0x0600B4C2 + 0x1D0 * i) for i in range(5))
+LOGIC = {"sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),

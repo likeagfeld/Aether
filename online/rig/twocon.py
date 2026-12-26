@@ -214,6 +214,9 @@ class Console(L.Harness):
             return
         run = self.state()["run"]
         if run < self.hold_from and not any(r - 3 <= run <= r for r, _, _ in self.adds):
+            if self.s.peek(L.MB + 0x151, 1) == b"\x01":        # held for an --add, not held yet for good
+                self.s.poke(L.MB + 0x151, b"\x00")
+                self.s.poke(L.MB + 0x150, b"\x00")
             return
         if self.s.peek(L.MB + 0x151, 1) != b"\x01":
             self.s.poke(L.MB + 0x151, b"\x01")

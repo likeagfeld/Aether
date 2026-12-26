@@ -30,7 +30,7 @@
 #define MODE       0x0600B178           /* .l: 0 the Grand Prix, 1 a race for two, 2 the time attack; a menu's from 100 on */
 #define DEMO       0x0600B15C           /* .l: 1 the title's demo, 2 a replay */
 #define CHOSEN     0x0600B1A0           /* .l: each runner's character */
-#define RECORDS    0x0600B1C0           /* the save file in use: 112 bytes, 1 the open runners, 3 the courses won */
+#define RECORDS    0x0600B1C0           /* the save file in use, 112 bytes: 1 the open runners, 3 the courses won; more records up to 0x0600B27B */
 #define STARTING   0x0600BDA4           /* .l: counts down to GO */
 #define AFTER      0x0600BD70           /* .l: counts up once a race is over */
 #define THROUGH    0x0600BD6C           /* .l: how many runners have done three laps */
@@ -504,7 +504,7 @@ T3 long hook_results(long how)
 /* Its times (0x0601C434), which it also takes into the records: once with runner 1's, then ours for the picture alone. */
 T4 void hook_table(long how, unsigned long to)
 {
-    unsigned long own[4], keep[28], best[2], who;
+    unsigned long own[4], keep[47], best[2], who;
 
     if (G.mine) {
         copy(own, (unsigned long *)TIMES(REC(0)), 4);
@@ -513,14 +513,14 @@ T4 void hook_table(long how, unsigned long to)
         L(CHOSEN) = G.pick[0];
         B(RECORDS + 3) = G.won;
         FN(0x0601C434)(how, to);
-        copy(keep, (unsigned long *)RECORDS, 28);
+        copy(keep, (unsigned long *)RECORDS, 47);
         copy(best, (unsigned long *)0x0600B164, 2);
         copy((unsigned long *)TIMES(REC(0)), own, 4);
         L(CHOSEN) = who;
     }
     FN(0x0601C434)(how, to);
     if (G.mine) {
-        copy((unsigned long *)RECORDS, keep, 28);
+        copy((unsigned long *)RECORDS, keep, 47);
         copy((unsigned long *)0x0600B164, best, 2);
     }
 }
