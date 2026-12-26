@@ -21,7 +21,12 @@
 #define FIELDS_A   0x0601D4BC           /* .l: vblanks */
 #define FIELDS_B   0x0604F338           /* .l: vblanks since the race's last frame */
 #define RANDOM     0x0602C82C           /* .l */
-#define RIDERS     0x0602F044
+#define TWO        0x0601D06C           /* .w: a race for two */
+#define ENTRY      0x0602F040           /* a player's 64 bytes: +0 .w the camera, +4 his car, +8 his view, +52 what he does */
+#define CUR        0x06034398           /* .l: the one looked at */
+#define LIST       0x0601D024           /* .l: where the scene's list ends; 0x06071CD4 how many, 0x06071D60 a gap due */
+#define LIGHT      0x0601D030           /* 3 .l, by a view's pass */
+#define SECOND     0x06034840           /* .l: 1 as the second view's part of the list begins */
 #define TRAP_VEC   0x06000088           /* trapa #34 (mkvr.py WAITS) */
 #define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 04 */
 
@@ -46,6 +51,7 @@ const unsigned long MB_HARNESS = 0x0600F000;
 
 static struct {
     unsigned long seed, own, fields, last;      /* fields: vblanks; last: at the end of the step before */
+    unsigned long keep[6];
     unsigned char rx, seen, seat;       /* rx: the step reads the FIFO itself; seen: a vblank came since WAITING was set */
 } G;
 #define NOW (*(volatile unsigned long *)&G.fields)
@@ -216,6 +222,183 @@ void hook_frame(void)
     if (S.seats)
         step(NOW - G.last);
     FN(0x002169BC)();
+}
+
+/* What draws a race and sets it up asks these for TWO in a session (views): one screen. The other player's pass is still
+   run, as the game's own rules read what it leaves behind, and draws as little as a half did. */
+volatile unsigned short hook_two, hook_pass;
+#define P(a) (unsigned short)(((a) & 0xFFFFF) >> 2)
+static const unsigned short two_hi[] = {
+    P(0x06011DEC), P(0x060131BC), P(0x0601323C), P(0x0601814C), P(0x06018290), P(0x060189F0), P(0x06019290), P(0x060197D8),
+    P(0x060199AC), P(0x06019D60), P(0x06019F30), P(0x0601A1E8), P(0x0601A4B8), P(0x0601BE24), P(0x0601DFB4), P(0x06021DD8),
+    P(0x06022090), P(0x060221DC), P(0x060222D8), P(0x0602245C), P(0x060224E8), 0 };
+static const unsigned short two_lo[] = {
+    P(0x0021531C), P(0x0021544C), P(0x00215884), P(0x002159E0), P(0x00215D94), P(0x00215F90), P(0x00217480), P(0x00217640),
+    P(0x00217B94), P(0x00218130), P(0x0021D1D8), 0 };
+
+T2 static void views(unsigned long base, const unsigned short *p)
+{
+    for (; *p; p++)
+        L(base + 4 * *p) = (unsigned long)&hook_two;
+}
+
+/* In place of 0x00216BFE, right after the second program is loaded. */
+T2 long hook_loaded(void)
+{
+    if (S.seats) {
+        views(0x06000000, two_hi);
+        views(0x00200000, two_lo);
+        L(0x0601B49C) = L(0x0601B624) = (unsigned long)&hook_pass;
+    }
+    return FN(0x00216BFE)();
+}
+
+static int view(void)
+{
+    return S.seats && W(TWO);
+}
+
+/* A player's camera (0x06018074). The one inside the car stands where his kind of car has it: one place for both. */
+T2 long hook_camera(void)
+{
+    const long *from;
+    int i;
+
+    if (view()) {
+        L(SECOND) = 0;
+        from = (const long *)(0x0021D444 + 12 * W(L(L(CUR) + 4) + 104));
+        for (i = 0; i < 3; i++)
+            ((long *)0x0021D48C)[i] = from[i];
+    }
+    return FN(0x06018074)();
+}
+
+T2 static void keep(int back)
+{
+    static const unsigned long at[6] = { LIST, 0x06071CD4, 0x06071D60, LIGHT, LIGHT + 4, LIGHT + 8 };
+    int i;
+
+    for (i = 0; i < 6; i++) {
+        if (back)
+            L(at[i]) = G.keep[i];
+        else
+            G.keep[i] = L(at[i]);
+    }
+}
+
+/* A player's pass over the scene (0x0601B124): the other one's leaves the list as it was. */
+T2 long hook_scene(long a)
+{
+    long r;
+
+    if (!view() || (L(CUR) != ENTRY) == G.seat)
+        return FN(0x0601B124)(a);
+    keep(0);
+    hook_pass = 1;
+    r = FN(0x0601B124)(a);
+    hook_pass = 0;
+    keep(1);
+    return r;
+}
+
+T2 static void swap(unsigned long a, unsigned long b, int words)
+{
+    unsigned short t;
+
+    for (; words; words--, a += 2, b += 2) {
+        t = W(a);
+        W(a) = W(b);
+        W(b) = t;
+    }
+}
+
+/* What is drawn over the scene for one player is player 1's: ours stands in his place meanwhile. */
+T2 static long over(unsigned long f, long a)
+{
+    int own = view() && G.seat;
+    long r;
+
+    if (own)
+        swap(ENTRY, ENTRY + 64, 32);
+    r = FN(f)(a);
+    if (own)
+        swap(ENTRY, ENTRY + 64, 32);
+    return r;
+}
+
+T2 long hook_go(long a)     { return over(0x0601A078, a); }
+T2 long hook_radar(long a)  { return over(0x06019C5C, a); }
+T2 long hook_radar2(long a) { return over(0x06019744, a); }
+T2 long hook_revs(long a)   { return over(0x060190AC, a); }
+
+/* The same for the texts (0x06021C10), with the times and laps they show. */
+T2 static void times(void)
+{
+    static const unsigned short at[][3] = { {0x4EE8, 0x4EEC, 2}, {0x4ED4, 0x4ED6, 1}, {0x4ED8, 0x4EDC, 2}, {0x4F10, 0x4F14, 2},
+        {0x4EF8, 0x4EFC, 2}, {0x4ED0, 0x4F6C, 1}, {0x4EF4, 0x4EE0, 1}, {0x4F60, 0x4F68, 1}, {0x4F70, 0x4F74, 2} };
+    int i;
+
+    swap(ENTRY, ENTRY + 64, 32);
+    for (i = 0; i < 9; i++)
+        swap(0x06070000 | at[i][0], 0x06070000 | at[i][1], at[i][2]);
+}
+
+T2 long hook_texts(void)
+{
+    int own = view() && G.seat, was = (short)W(0x06074F00);
+    long r;
+
+    if (own)
+        times();
+    r = FN(0x06021C10)();
+    if (own) {
+        times();
+        if (!was && W(0x06074F00))              /* it ended the race: with player 1's lap */
+            B(0x06074F78) = B(L(ENTRY + 4) + 103);
+    }
+    return r;
+}
+
+/* Messages of 0x06020DD8 (0x0021625C), player 1's in the upper half and 2's in the lower one; best laps of 0x060211E8. */
+T2 long hook_says(long x, long y, long s, long font)
+{
+    if (view()) {
+        if (y > 14)
+            return 0;
+        if (y < 5)
+            y += 5;
+    }
+    return FN(0x0021625C)(x, y, s, font);
+}
+
+T2 long hook_best(long x, long y, long s, long font)
+{
+    if (view()) {
+        if ((y > 14) != G.seat)
+            return 0;
+        y = 4;
+    }
+    return FN(0x002161BE)(x, y, s, font);
+}
+
+/* The lap's time, a line lower each lap: our own best is under it instead. */
+T2 long hook_lap(long x, long y, long s, long font)
+{
+    return FN(0x002161BE)(x, view() && x == 30 ? 2 : y, s, font);
+}
+
+/* The sky (0x00215E60) turns with player 1's view. */
+T2 long hook_sky(long a, long b)
+{
+    unsigned long tilt = L(0x0604F2BC);
+    long r;
+
+    if (!view() || !G.seat)
+        return FN(0x00215E60)(a, b);
+    L(0x0604F2BC) = L(0x0602EE4C);
+    r = FN(0x00215E60)(b, b);
+    L(0x0604F2BC) = tilt;
+    return r;
 }
 
 extern unsigned long bss_start[], bss_end[], more[], more_end[];

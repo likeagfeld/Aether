@@ -33,10 +33,15 @@ WAITS_LO = (0x00200FA2, 0x00200FD4, 0x00201090, 0x00203796, 0x00203C26, 0x002058
          0x0020F864, 0x0021128C, 0x002124D2, 0x00215C7E, 0x00215D1A, 0x002169F8, 0x00216BC8, 0x00216C2C, 0x0021AF6A)
 TRAP = bytes.fromhex("c322")
 LITS = ((0x06010310, 0x0601DEB0, "_hook_vblank"), (0x0601DF84, 0x06022948, "_hook_pads"), (0x060125B0, 0x002169BC, "_hook_frame"),
-        (0x06012E84, 0x0601D41C, "_hook_until"))
+        (0x06012E84, 0x0601D41C, "_hook_until"), (0x0601010C, 0x00216BFE, "_hook_loaded"), (0x06012AFC, 0x06018074, "_hook_camera"),
+        (0x06012B00, 0x0601B124, "_hook_scene"), (0x06012CD0, 0x06021C10, "_hook_texts"),
+        (0x06012E20, 0x00215E60, "_hook_sky"))
+LITS += ((0x06013198, 0x0601A078, "_hook_go"), (0x060131B0, 0x06019C5C, "_hook_radar"), (0x060131B4, 0x06019744, "_hook_radar2"),
+         (0x060131B8, 0x060190AC, "_hook_revs"), (0x06021340, 0x002161BE, "_hook_best"), (0x060221CC, 0x002161BE, "_hook_lap"))
+LITS += tuple((a, 0x0021625C, "_hook_says") for a in (0x06020F0C, 0x06020FE0, 0x06021148, 0x060211C4))
 SWAPS = (0x0020154C, 0x00204164, 0x00204418, 0x00205FD4, 0x00207CDC, 0x00207E0C, 0x00208380, 0x00208EF4, 0x0020BA80, 0x0020D220,
          0x0020D380, 0x0020F3F8, 0x0020F8BC, 0x0021501C, 0x00215120)
-LITS_LO = tuple((a, 0x06012D9C, "_hook_swap") for a in SWAPS)
+LITS_LO = tuple((a, 0x06012D9C, "_hook_swap") for a in SWAPS) + ((0x0021825C, 0x06021C10, "_hook_texts"),)
 CODE = ()
 CODE_LO = ()
 
