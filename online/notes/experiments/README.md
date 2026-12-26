@@ -60,6 +60,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Two helpers finding each other](linking-and-matchmaker.md) | Do helpers find each other through the matchmaker, in one house and across the internet? | Works; two in one house need the newer helper | 2026-12-23 |
 | [Everyone ends up in one group](lobby-merging.md) | Do up to 21 helpers always end up in one lobby? | Works; a rare late link remains | 2026-12-24 |
 | [Leaving, dropping and coming back](leaving-and-rooms.md) | How long do the others wait when somebody leaves or drops, and does the leaver get back to the room? | 2-3 s now instead of 8-16 s; Per player still stood still longer | 2026-12-23 |
+| [Connection tags and the ping limit](room-ping-limit.md) | Does a room show how each player is connected, and does the host's ping limit keep a too distant player out of the seats? | Works in the emulator with the menu; not tried on hardware | 2026-12-26 |
 | [A host who only watches](watching-host.md) | What happens when the host watches and every player leaves? | The helper hung; fixed, tested in the helper only | 2026-12-23 |
 
 ## Starting a game and coming back
