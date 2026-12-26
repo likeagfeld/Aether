@@ -72,6 +72,7 @@ static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t fram
 /* (Aether) sbc_step's request left unanswered: resent with its seq when the same one is made next (sbc.h) */
 bool sbc_step, sbc_nowait;
 uint32_t sbc_sent;
+bool sbc_waits(void) { return s_waits; }
 #define PEND_MAX 40
 static uint8_t s_pend_type, s_pend_seq, s_pend_left, s_pend_n, s_pend_body[PEND_MAX];
 static bool s_pend_out;                      /* (Aether) sbc_nowait's: sent, its answer not in yet; s_pend_left more tries */

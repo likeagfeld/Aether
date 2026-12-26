@@ -205,6 +205,7 @@ extern bool sbc_step;
  * answers as without it (a modem that sends on while the FIFO is full). sbc_sent: when it was sent. */
 extern bool sbc_nowait;
 extern uint32_t sbc_sent;
+bool sbc_waits(void);                        /* an answer came cut: this call's sbc_nowait requests wait */
 
 /* Why the last request failed: an SB_E_* (helper ERROR code, no answer, or the call ended). */
 extern int sbc_error;

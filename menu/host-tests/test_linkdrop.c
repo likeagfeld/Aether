@@ -1,5 +1,4 @@
-/* menu/host-tests/test_linkdrop.c -- a launch that failed or was cancelled left the call up: onnet.c's link_drop hangs it
- * up at the call's own speed. onnet.c's functions cut by the Makefile (onnet_drop.inc), over the real net.c, linkheld.c and
+/* menu/host-tests/test_linkdrop.c -- a call left up that nobody answers on is hung up at its own speed (om_nh_drop). onnet.c's functions cut by the Makefile (onnet_drop.inc), over the real net.c, linkheld.c and
  * nlc.c; the modem on the fake A-bus reads and answers only at its speed. BSD-3-Clause. */
 #include <stdbool.h>
 #include <string.h>
@@ -58,8 +57,9 @@ void saturn_uart_bus_write(uint32_t a, uint8_t v)
 static om_onini s_ini;
 static uint8_t s_io, s_ats_on;
 #include "onnet_drop.inc"
+static void link_drop(void) { if (om_nh_modem() == 1) om_nh_drop(); om_nh_hangup(); }
 
-/* the launch's overlay read again: the latch as the call left it, the setting read, nothing open */
+/* the latch as the call left it, the setting read, nothing open */
 static void drop(uint8_t speed, uint8_t fixed, uint8_t dte)
 {
     uint32_t f0 = g_frames;

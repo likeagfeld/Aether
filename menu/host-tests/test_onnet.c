@@ -2618,11 +2618,12 @@ static void cut_answers(void)
     int k, n, worst, polls, cuts;
     reset("WARY");
     go_online();
+    CHECK(!sbc_waits());
     frames(200);
     s_lag = 15; s_cut = 1; s_cuts = 0;
     polls = s_polls;
     for (k = 0; k < 300 && s_polls < polls + 2; k++) frames(1);
-    CHECK_INT(s_cuts, 1);
+    CHECK_INT(s_cuts, 1); CHECK(sbc_waits());                      /* Connection test says so */
     CHECK_INT(g.misses, 0); CHECK_INT(g.st, OM_GS_ONLINE);
     CHECK(g.rtt >= 15 && g.rtt < 40);                              /* from the try that was answered */
     cuts = s_cuts; polls = s_polls;
