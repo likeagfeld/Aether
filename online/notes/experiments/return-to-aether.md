@@ -8,6 +8,14 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does the new menu play a room's game and come back, with a Satiator card and without one?
+
+- **Ran on:** Emulator, one console and a scripted second player, menu of claude/next-menu 15eeff9a, Blast Chamber with the new room program
+- **Result:** With a card: GO, Aether's HELLO 9.1 s and the room 10.4 s after the leave. Without a card (the helper loads the discs, as on a MiSTer): back 29.9 s after the leave. Both on the call they had. Modem speed 28800 set by pad was kept over a power-off on the card and in the save memory, and used by the next dial. Frames missed while online: 0 of 300 again and again, in the lobby and in a room; 15 once, when a room opens. Before this, four tries stopped on the test itself: the scripted player had no game list, did not say its disc's version (the new room rule refuses that), and the menu files lacked their record
+- **Verdict:** works (emulator only)
+- **Raw data:** \~/sblab/next-menu/emulator
+- **Source:** R11's own run
+
 ### 2026-12-23: Does launch-return-speed work on an emulator (Reset, returns, warm entry)?
 
 - **Ran on:** Emulator (Beetle), not a Saturn
