@@ -51,6 +51,8 @@ static struct {
     unsigned char view;                 /* this race shows one player, full screen */
     unsigned short bupcfg[6];
     unsigned char rx, seat;             /* rx: the step reads the FIFO itself */
+    unsigned char over, all;            /* our movie is over; everybody's is */
+    unsigned long still;                /* the run from which the next movie can be over */
 } G;
 
 /* What the game counts time by where it isn't the picture's own business (mkmanx.py): in a session, by steps. */
@@ -293,6 +295,28 @@ T2 long hook_text(long queue, long what, long value, long who, long how, long wh
     return FN(0x06014C30)(queue, what, value, who, how, whose);
 }
 
+/* A movie plays at its own drive's speed. The message to its task that it is over (0x0603EBA8, sent at every step from then on)
+   waits until all players' movies are. */
+#define OVER 0x00040000                 /* of a pad on the line */
+T2 long hook_over(long task, long what, long a, long b)
+{
+    if (S.seats && what == 9) {
+        G.over = 2;
+        if (!G.all)
+            return 0;
+        G.over = G.all = 0;
+        G.still = S.run + 120;
+    }
+    return FN(0x0603FA90)(task, what, a, b);
+}
+
+/* New options and records (0x060153F8): the Super Bikes are open. */
+T2 void hook_fresh(void)
+{
+    FN(0x060153F8)();
+    B(0x06089D98) = 1;
+}
+
 /* In place of VBLANK_OUT, in an interrupt: our own pad for the next step. */
 void hook_vblank(void)
 {
@@ -320,7 +344,7 @@ void hook_vblank(void)
 void hook_step(void)
 {
     unsigned long v;
-    int i;
+    int i, all = 1;
 
     follow();
     if (!S.seats) {
@@ -330,7 +354,9 @@ void hook_step(void)
     if (!S.armed)
         ls_arm();
     *(volatile unsigned char *)&G.rx = 1;
-    S.local = G.own;
+    S.local = G.own | (G.over ? OVER : 0);
+    if (G.over)
+        G.over--;
     ls_next();
     *(volatile unsigned char *)&G.rx = 0;
     if (S.place == 1 || S.place == 2)
@@ -341,12 +367,17 @@ void hook_step(void)
         v = ls_pad_of(i);
         if (v >= LS_PAD_ABSENT)
             v = 0;
+        else if (!(v & OVER))
+            all = 0;
         if ((v & LS_ABCS) == LS_ABCS)   /* the leaving player's A+B+C+Start would reset every console's game */
             v &= ~LS_START;
         G.pad[i] = v;
         L(PAD_KIND + 4 * i) = unpack((volatile unsigned long *)(PADS + 24 * i), v);
     }
     L(PAD_COUNT) = L(PAD_THERE) = PLAYERS;
+    G.all = all && S.run >= G.still;
+    if (G.all)
+        B(0x0608956C) = 0;              /* a watcher's movie, still running */
     hook_fields += W(PACE);
     LS_SNAP();
     S.run++;
@@ -355,7 +386,7 @@ void hook_step(void)
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06007000
-#define LS_SAVE_MAX  0x1000
+#define LS_SAVE_MAX  0x1414
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #define LS_SAVE_ATTR T2
 #include "lssave.h"
