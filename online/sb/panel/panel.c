@@ -2820,6 +2820,7 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
         v->seat[i].dot = mdot(p, m, i >= used_seats(p));
         v->seat[i].mine = m->idx == 0;
         v->seat[i].ping = m->ping;
+        v->seat[i].conn = m->conn;
     }
     for (int k = 0; k < n; k++) {
         panel_lplace_t* q = &v->place[v->n_place++];

@@ -80,7 +80,7 @@ typedef struct { uint8_t key, tone; char label[20]; } panel_hint_t;
 enum { PANEL_LC_NONE, PANEL_LC_SEAT, PANEL_LC_WAIT, PANEL_LC_PLACE, PANEL_LC_PRIV, PANEL_LC_DELAY };   /* the cursor */
 enum { PANEL_LG_NEXT, PANEL_LG_WATCH, PANEL_LG_INVITED };     /* a place's group: the wait line, watching, invited */
 enum { PANEL_LDL_NONE, PANEL_LDL_ACTS, PANEL_LDL_LEAVE, PANEL_LDL_COUNT };
-typedef struct { char name[13]; uint8_t taken, dot, mine; uint16_t ping; } panel_lseat_t;
+typedef struct { char name[13]; uint8_t taken, dot, mine, conn; uint16_t ping; } panel_lseat_t;   /* conn: SB_CONN_* */
 typedef struct { char name[13]; uint8_t group, mine; uint16_t ping; } panel_lplace_t;
 typedef struct {
     const char*    game;

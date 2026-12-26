@@ -477,7 +477,12 @@ static void rooms(void)
             world(t);
             people();
             room(k & 1, seats[i], seats[i], k < 2 ? k_fast : k_slow, k < 2 ? 4 : k < 4 ? 5 : 0, seats[i] == 10 ? 4 : 1);
+            for (int m = 0; m < fake.room.n; m++) fake.room.row[m].conn = (uint8_t[]){ 9, 2, 3, 4, 1 }[(m + k) % 5];
             online();
+            if (!g_list && !g_wide && seats[i] < 6) {
+                panel_draw(&P, &screen_ops);
+                CHECK(says("Modem") || says("WiFi") || says("MiSTer"), "how the players are connected");
+            }
             CHECK(P.screen == PANEL_S_ROOM, "our room: %d", P.screen);
             shot(t);
             CHECK(g_list || (!g_px[70][198].group && !g_px[70][199].group && g_px[70][200].group), "SAVE keeps clear of ROOM");

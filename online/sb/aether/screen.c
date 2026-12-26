@@ -1256,6 +1256,15 @@ static void setting(const panel_lroom_t* r, int cur, const char* k, const char* 
 
 static const uint32_t k_dot[] = { 0, 0, C_GOLD, C_GRN, C_AMB, C_DIM };
 
+/* How a player is connected (SB_CONN_*), in at most `room` px; 0: not known, or no room. */
+static const char* conn_text(uint8_t conn, int room)
+{
+    static const char* const k_conn[] = { 0, "Modem", "WiFi", "MiSTer", "Emulator" };
+    const char* t = (conn & 7u) < 5u ? k_conn[conn & 7u] : 0;
+    if (conn == (SB_CONN_MODEM | SB_CONN_FAST) && tw(F_SMALL, "Modem 28.8", 0) <= room) t = "Modem 28.8";
+    return t && tw(F_SMALL, t, 0) <= room ? t : 0;
+}
+
 static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int y1, int sel)
 {
     const panel_lseat_t* c = &r->seat[s - 1];
@@ -1275,6 +1284,8 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     s_clip = x1 - x0 - w - (near ? 5 : 8);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
     tx(F_SMALL, p, x0, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
+    const char* conn = two ? 0 : conn_text(c->conn, x1 - x0 - w - 8 - 6 - tw(F_SMALL, p, 0));   /* the name goes first */
+    if (conn) { s_al = 1; tx(F_SMALL, conn, x1 - w - 9, mid + 5, C_DIM, bg); }
     if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1, k_dot[c->dot]);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
     ping_col2(x1, y0, y1, c->ping, bg, w);
