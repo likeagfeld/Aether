@@ -174,7 +174,6 @@ T2 void draw(void)
     while (L(SECOND))
         ;
     FN(0x06008ADC)();
-    FN(0x0602A3B0)();
     up = L(SPRITES);
     down = L(SPRITES + 4);
     look(!v);
