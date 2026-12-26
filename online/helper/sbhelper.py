@@ -619,7 +619,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("SEGA WORLDWIDE SOCCER 98", 2, K_LOCKSTEP, 2, 6),
               ("SHADOWS OF THE TUSK", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
-              ("SONIC R", 2, K_LOCKSTEP, 2, 6),
+              ("SONIC R", 5, K_LOCKSTEP, 2, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -663,9 +663,9 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xD02A72D3: "KERIOTOSSE", 0xAA8B266E: "WARCRAFT II", 0xFB60C5EE: "BATTLE GAREGGA",
                  0x3B4B7757: "GUARDIAN FORCE", 0x59DAEF15: "DODONPACHI", 0x3A4F6FA5: "FIGHTING VIPERS",
                  0xD919D43A: "VIRTUA FIGHTER 2", 0x22AE9B9A: "RADIANT SILVERGUN", 0x515AC1B2: "FIRE PRO WRESTLING S",
-                 0x743F4586: "THREE DIRTY DWARVES", 0x53E27A7C: "THE LEGEND OF OASIS", 0x495F9E49: "CHO ANIKI",
+                 0x743F4586: "THREE DIRTY DWARVES", 0x9E1A2E02: "THREE DIRTY DWARVES", 0x53E27A7C: "THE LEGEND OF OASIS", 0x495F9E49: "CHO ANIKI",
                  0x89005BE5: "COTTON BOOMERANG", 0x651F877C: "STREET FIGHTER ALPHA", 0x36C0EFDC: "BLAST CHAMBER",
-                 0x12799C81: "BURNING RANGERS",
+                 0x12799C81: "BURNING RANGERS", 0xC0392131: "BURNING RANGERS",
                  # the games whose hook changed after that
                  0x3BA70E21: "SATURN BOMBERMAN", 0xB6B75AE1: "STREET FIGHTER ALPHA",
                  0x0CF41175: "THE LEGEND OF OASIS", 0xE80DA35D: "FIRE PRO WRESTLING S",
@@ -675,20 +675,20 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xFD74A9D3: "FIGHTERS MEGAMIX", 0x56E4E852: "FIGHTING VIPERS", 0x991AD689: "VIRTUA FIGHTER 2",
                  0x3FCA5FFB: "GUARDIAN HEROES", 0xFB760DF2: "DODONPACHI",
                  0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE",
-                 0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS",
-                 0x116389BA: "DAYTONA USA CE",
+                 0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS", 0x19DA08F9: "SEGA RALLY CHAMP. PLUS",
+                 0x116389BA: "DAYTONA USA CE", 0x9E374B4A: "DAYTONA USA CE",
                  0xAE90C495: "VIRTUAL-ON",
                  # new games, not in the feed yet
-                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x6586D11A: "SONIC R",
+                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",
                  0x835BB211: "SEGA WORLDWIDE SOCCER 98",
-                 0x4C1BBFE7: "SHADOWS OF THE TUSK"}
+                 0x1FBA7B8E: "SHADOWS OF THE TUSK"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
-# boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
-ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
+# boot chain), FAEFA57E (v0.6) and 12799C81 and C0392131 (its next two); F1B4D0BA, the disc before them, keeps its row's 2 bytes
+ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xC0392131: 4}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX", "PUYO PUYO SUN", "SEGA WORLDWIDE SOCCER 98", "SHADOWS OF THE TUSK")

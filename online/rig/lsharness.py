@@ -66,6 +66,8 @@ GAMES = {
                  save=0x002FC000, width=4),
     "sonr": dict(dir="sonic-r", hook_base=0x06003480, mailbox=0x06003FF8, boot=(), mk="mksonr.py", mb=0x06002800,
                  save=0x002FC000),
+    "sonr5": dict(dir="sonic-r", hook_base=0x06003480, mailbox=0x06003FF8, boot=(), mk="mksonr.py", mb=0x06002800,
+                 save=0x002FC000),
     "bgg": dict(dir="battle-garegga", hook_base=0x06003200, mailbox=0x06003FF8, boot=("start",), mk="mkbgg.py",
                 save=0x002FC000),     # hook_base: the image; the body runs from 0x002FE000
     "gf": dict(dir="guardian-force", hook_base=0x06003310, mailbox=0x06003FF8, boot=("start",), mk="mkgf.py",
@@ -1152,10 +1154,11 @@ FPS_LOGIC = ((0x06056250, 0x06056254), (0x0605E538, 0x0605E53C))
 # Sega Rally: both cars.
 RAL_LOGIC = ((0x060AA990, 0x060AA9B8), (0x060B0000, 0x060B0C00))
 RAL_NOISE = tuple((c + lo, c + hi) for c in (0x060B0000, 0x060B0600) for lo, hi in (     # drawn from the own view
-    (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5A8)))
-# Daytona USA: both cars' state.
-DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), \
-    ((0x060522C3, 0x060522C4), (0x0605249B, 0x0605249C))
+    (0xAC, 0xB0), (0xC6, 0xC8), (0xCE, 0xCF), (0xF2, 0xF4), (0x3C0, 0x3E4), (0x57C, 0x5C8)))
+# Daytona USA: both cars' state, but for the marks at +0x30 (a horse's hoofbeats near our camera) and +0x33, and each car's place
+# at +0x1CA: a console counts the computer's cars before its own car alone, and sets the other player's one before or behind.
+DAY_LOGIC, DAY_NOISE = ((0x060081BC, 0x060081D4), (0x06052290, 0x06052640)), tuple(
+    (0x06052290 + 0x1D8 * i + a, 0x06052291 + 0x1D8 * i + a) for i in (0, 1) for a in (0x30, 0x33, 0x1CA))
 # Virtual-On (the network game): its block, with both robots' records.
 VON_LOGIC, VON_NOISE = ((0x0603E000, 0x0603E800),), ()
 # Puzzle Bobble 3: the main program's bss, low RAM, slRandom. PB3_NOISE: the drive's state, the disc library's work area, the title's "PLAYER n SIDE".
@@ -1177,17 +1180,19 @@ WWS_NOISE = ((0x06010C14, 0x06010CB0), (0x06010D34, 0x06010D74), (0x06010DC8, 0x
 TUSK_LOGIC = ((0x0601C400, 0x0601F000), (0x06070000, 0x060FF000), (0x00200000, 0x00300000))
 # TUSK_NOISE: the count of the vblanks, the file library's work area, the drive library's and the backup library's (the
 # host alone writes the save), in the menus and in the duel.
-TUSK_NOISE = ((0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC), (0x0609B740, 0x0609D7B8),
+TUSK_NOISE = ((0x060C4180, 0x060C4240), (0x060709C4, 0x060709C8), (0x06086E48, 0x06088138), (0x060951A0, 0x060951BC), (0x0609B740, 0x0609D7B8),
               (0x060777F4, 0x060777F8), (0x060929B8, 0x06093CA8), (0x060999B0, 0x060999CC), (0x0609FF50, 0x060A1FC8))
 DUKE_LOGIC = ((0x0607ECA0, 0x0607ED68), (0x0607FB00, 0x06088D40))
 # DUKE_NOISE: the mark of the player shown; bytes 2 and 3 of every object, the picture it was last drawn with.
 DUKE_NOISE = ((0x0607ECA0, 0x0607ECA1), (0x0607ED04, 0x0607ED05)) + tuple((0x0607FB00 + 76 * i + 2, 0x0607FB00 + 76 * i + 4) for i in range(449))
 SONR_LOGIC = ((0x0600B100, 0x0600BDB0), (0x0600C908, 0x0600C98C), (0x0600D040, 0x0600D200), (0x060389E0, 0x0603C040),
               (0x0603C250, 0x0603C8A0))       # without what the picture leaves behind: each console's is of its own view
-SONR_NOISE = ((0x0600BD2C, 0x0600BD30), (0x060389FB, 0x060389FC), (0x0600C92C, 0x0600C930), (0x0600C950, 0x0600C958), (0x0603C418, 0x0603C420)) + tuple(
+SONR_NOISE = ((0x0600BD2C, 0x0600BD30), (0x0600BDA8, 0x0600BDAC), (0x0603BDE0, 0x0603BFD4), (0x060389FB, 0x060389FC), (0x0600C92C, 0x0600C930), (0x0600C950, 0x0600C958), (0x0603C418, 0x0603C420)) + tuple(
     (0x0600B3D8 + a + 0x1D0 * i, 0x0600B3D8 + b + 0x1D0 * i) for i in range(5) for a, b in ((0x3C, 0x40), (0xDC, 0xE0), (0xE8, 0xEA)))
-# the pad library's counter; a runner's place on the screen, its shown count, and that it is in the picture
-LOGIC = {"sonr": (SONR_LOGIC, SONR_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# the pad library's counter; how long GO stays on the screen; the sounds, as loud as they are near; a runner's place on the screen, its shown count, and that it is in the picture
+# the Grand Prix of people ("sonr5"): each console has a camera of its own, and with it who is heard and seen
+SONR5_NOISE = SONR_NOISE + ((0x0600B188, 0x0600B19C), (0x0603C258, 0x0603C25C), (0x0603C268, 0x0603C26C), (0x0600BD9C, 0x0600BDA0), (0x0600C95C, 0x0600C9AC), (0x0603B39C, 0x0603B3B0), (0x0603BDDC, 0x0603C044)) + tuple((0x0600B4BE + 0x1D0 * i, 0x0600B4C2 + 0x1D0 * i) for i in range(5))
+LOGIC = {"sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),

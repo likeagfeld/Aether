@@ -48,6 +48,8 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
   other read is waited for without a step.
 - Save: RALLYPLS_ON (0x13C0 bytes, the retail one is RALLYPLUS_0), through patches/common/lssave.h. In a session the game
   sees the built-in device alone and no other save, so no replays on a cartridge.
+- Lakeside and the Stratos are open from the start: bits 1 and 2 of 0x060C2062, which the save keeps. The save's loader
+  (0x06038A60) sets both, so a save made before has them too.
 - hook_boot clears the drive's "disc changed" flag, still up after our loader: the game would leave for the BIOS.
 - The check: the cars' first 0xA8 bytes (position, speed, state), both pads and the race's frame count. From +0xAC on the
   car blocks (0x060B0000, 0x060B0600) also hold what is drawn from the own view.
@@ -66,5 +68,8 @@ from the own view):
 rig/swaproom.py: a room of three, each with its own helper, modelled 14400 line at 15 ms, Adaptive: 12,002 steps, a whole
 race, result, second race; the watcher in for player 2 and back, for player 1 and back; 0 desyncs, all digests equal.
 Everyone back on the room screens 9 to 14 s after A+B+C+Start.
+
+2026-12-26, all open: Stratos against Delta on Lakeside from the car select over the whole race to the result, 12,000 steps,
+0 differences. The rig now leaves out a car's +0x5A8 to +0x5C7 too: the digits of the lap gap on the own screen.
 
 Not done: a real Saturn, the RALLYPLUS save's records on screen, cars set up in CAR SETTINGS, the other courses.

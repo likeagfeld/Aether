@@ -201,7 +201,7 @@ MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SB
              "SBVFR": "85EC2AEC",
              "SBPUYO": "14EC1AFB",
              "SBWWS": "835BB211",
-             "SBTUSK": "4C1BBFE7"}
+             "SBTUSK": "1FBA7B8E"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -298,7 +298,8 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "6586D11A"}     # new games, in no release yet
+NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060", "SBBR": "C0392131", "SBDAY": "9E374B4A", "SBRALJ": "19DA08F9", "SBTDD3": "9E1A2E02"}
+# the first three are new games, in no release yet
 
 
 def pinned_id(name):
