@@ -4,6 +4,7 @@
 #define GAME_ENTRY ((void (*)(void))0x06010000)
 #define PADS       ((long (*)(unsigned long *, unsigned long *))0x060431C4)     /* SBL: the pads' data and the ports, 0 done */
 
+#define VBLANK_OUT ((void (*)(void))0x0601122C)
 #define MUSIC      ((long (*)(void))0x0601B3B4)     /* 1: the music from the disc has begun; the vblank reads it */
 
 #define B(a) (*(volatile unsigned char *)(a))
@@ -19,6 +20,7 @@
 #define PLAYERS 2
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
+#define LS_READ2                        /* says LS_CAP_READ2: hook_vblank reads the FIFO at every vblank (no ls_read2 call) */
 #ifdef HARNESS
 #define LS_MB      0x26087800
 #define LS_PADLOG
@@ -33,6 +35,7 @@ const unsigned long MB_HARNESS = 0x06087800;
 static struct {
     unsigned long seed;
     unsigned char ports[4], pads[PLAYERS][4];   /* what the game's own pad code reads: two plain pads, one a port */
+    unsigned char rx;                   /* the step reads the FIFO itself */
 } G;
 
 static unsigned long ls_hash(void)
@@ -56,6 +59,17 @@ static unsigned short own(const unsigned char *p, const unsigned char *ports)
     return 0;
 }
 
+/* In place of the vblank-out handler. */
+void hook_vblank(void)
+{
+    VBLANK_OUT();
+    if (!S.seats)
+        return;
+    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
+    if (S.armed && !*(volatile unsigned char *)&G.rx)
+        ls_rx();
+}
+
 /* In place of the main loop's PER_GetPer, once a pass: a session's step. */
 long hook_pads(unsigned long *data, unsigned long *ports)
 {
@@ -71,9 +85,10 @@ long hook_pads(unsigned long *data, unsigned long *ports)
         ls_arm();
     if (!r)
         S.local = own((const unsigned char *)*data, (const unsigned char *)*ports);
-    ls_leave_watch((S.local & LS_LEAVE) == LS_LEAVE);
     now = W(FIELDS);
+    *(volatile unsigned char *)&G.rx = 1;
     ls_next();
+    *(volatile unsigned char *)&G.rx = 0;
     for (i = 0; i < PLAYERS; i++) {
         b = ls_pad_of(i);
         if (b == LS_PAD_ABSENT || b == LS_PAD_SYNC || (b & LS_LEAVE) == LS_LEAVE)      /* the game's own reset */
