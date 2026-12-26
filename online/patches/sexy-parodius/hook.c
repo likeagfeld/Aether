@@ -4,6 +4,7 @@
 #define PADS       ((long (*)(unsigned long *, unsigned long *))0x0606E328)     /* SBL: the pads' data and the ports, 0 done */
 
 #define VBLANK_OUT ((void (*)(void))0x06021800)
+#define DRAWN      ((void (*)(void))0x06021850)     /* waits until the sprites are drawn */
 #define REQUEST    ((long (*)(long))0x0601EA9C)     /* a file, read in the background; -1: one is on its way */
 #define BANK       ((void (*)(long))0x06025F88)     /* a bank of sounds, read by the vblank */
 #define SOUND      ((void (*)(long))0x06024810)
@@ -32,6 +33,7 @@
 #define LS_SEATS   PLAYERS
 #define LS_PADW    2
 #define LS_READ2                        /* says LS_CAP_READ2: hook_vblank reads the FIFO at every vblank (no ls_read2 call) */
+#define LS_EARLY_WAIT                   /* hook_drawn waits before the step */
 #ifdef HARNESS
 #define LS_MB      0x260CD800
 #define LS_PADLOG
@@ -168,6 +170,34 @@ static void unpacked(void)
         i = W(JOB_BUSY) || W(JOBS + 8 * i) ? 0 : i + 1;
 }
 
+/* This console's pad for the step to come, and its answer while a read is out. */
+static void sample(void)
+{
+    S.local = G.own;
+    if (G.busy)
+        S.local |= W(READING) || L(BANKING) ? NOT_YET : G.seq;
+}
+
+/* In place of the wait for the sprites at the end of a pass. The next picture is shown at the first vblank after it, its scroll
+   and colours at the step: a late step is waited for here, so both stay together. */
+void hook_drawn(void)
+{
+    unsigned long now;
+
+    DRAWN();
+    if (!S.seats || !S.armed)
+        return;
+    unpacked();
+    *(volatile unsigned char *)&G.rx = 1;
+    for (now = L(FIELDS); !ls_have() && L(FIELDS) == now; )
+        ls_rx();
+    if (!ls_have()) {
+        sample();
+        ls_wait();
+    }
+    *(volatile unsigned char *)&G.rx = 0;
+}
+
 /* In place of the main loop's PER_GetPer, once a pass: a session's step. */
 long hook_pads(unsigned long *data, unsigned long *ports)
 {
@@ -188,11 +218,8 @@ long hook_pads(unsigned long *data, unsigned long *ports)
         ls_arm();
     if (!r)
         G.own = own((const unsigned char *)*data, (const unsigned char *)*ports);
-    S.local = G.own;
-    if (G.busy)
-        S.local |= W(READING) || L(BANKING) ? NOT_YET : G.seq;
+    sample();
     now = L(FIELDS);
-    unpacked();
     *(volatile unsigned char *)&G.rx = 1;
     ls_next();
     *(volatile unsigned char *)&G.rx = 0;
@@ -212,7 +239,7 @@ long hook_pads(unsigned long *data, unsigned long *ports)
     LS_SNAP();
     S.run++;
     G.fields = 1 + (S.run & 1);
-    if (L(FIELDS) != now)               /* a late step: the scroll registers and the colours are written in a vblank */
+    if (L(FIELDS) != now)               /* the first step: the scroll registers and the colours are written in a vblank */
         for (now = L(FIELDS); L(FIELDS) == now; )
             ;
     return 0;

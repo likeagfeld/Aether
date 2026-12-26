@@ -22,7 +22,8 @@ EXE_BASE, EXE_SIZE, HOOK_BASE = 0x06004000, 672884, 0x060CE000
 GAME_FILE, GAME_DIR, INFO_DIR, IP_FILE = "A.BIN", "SEXY", "SEXYINFO", "SEXYIP.BIN"
 GAME_ID, TITLE = 0x53455859, "SEXY PARODIUS"
 IP_SIZE, IP_SIZE_FIELD, IP_STOCK, IP_JUMP_LIT = 0x2000, 0xE0, 0x1800, 0xFD4
-LITS = ((0x0601E068, 0x0606E328, "_hook_pads"), (0x060217CC, 0x06021800, "_hook_vblank"), (0x0602406C, 0x06025F88, "_hook_bank")) + tuple(
+LITS = ((0x0601E068, 0x0606E328, "_hook_pads"), (0x060217CC, 0x06021800, "_hook_vblank"), (0x0602406C, 0x06025F88, "_hook_bank"),
+        (0x0601D7F8, 0x06021850, "_hook_drawn")) + tuple(
     (a, 0x0601EA9C, "_hook_request") for a in (0x0601CD84, 0x0605FDE8, 0x06062434)) + tuple(
     (a, 0x06000354, "_hook_bup_tbl") for a in (0x0601E24C, 0x0601E424, 0x0601E4A8, 0x0601E570, 0x0601E630)) + tuple(
     (a, 0x06000358, "_hook_bup_init_ptr") for a in (0x0601E244, 0x0601E41C, 0x0601E564, 0x0601E624))

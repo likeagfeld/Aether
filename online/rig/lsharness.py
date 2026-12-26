@@ -1236,14 +1236,19 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     (0x060A8A8C, 0x060A9704), (0x060A973C, 0x060A984C), (0x060A9880, 0x060A9A74), (0x060A9A90, 0x060ABA90),
     (0x060AC3F0, 0x060AD5A0), (0x060AD5B0, 0x060B11A4), (0x060CCBD4, 0x060CD128),
     # the background read's server; the second processor's jobs and its busy word, which only waits read
-    (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6468, 0x060B646C), (0x060B12C8, 0x060B12CA),
+    (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6464, 0x060B646C), (0x060B12C8, 0x060B12CA),
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
 LOGIC = {"sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
          "ast": (AST_LOGIC, AST_NOISE)}
-DYN_NOISE = {"dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
+def sexy_noise(peek):
+    """Sexy Parodius: where files go and are unpacked to, while one is on its way (the hook's GATE, the same step on every console)."""
+    return ((0x00200000, 0x00300000), (0x060F0000, 0x060F8000)) if any(peek(0x060B6462, 2)) else ()
+
+
+DYN_NOISE = {"sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 
