@@ -294,9 +294,9 @@ T3 static int more_meet(void)
         ((void (*)(void))0x0601E830)();
         place2(T.swapped);
     }
-    for (k = 1; k < T.n; k++)           /* the start changes the drawing of the one in the second place */
-        if (state_of(k) < THROUGH)
-            L(CARN(k) + 4) = 0x0600C4F9;
+    for (k = 2; k < T.n; k++)           /* the second place's drawing also runs the start: when that is over it is for all */
+        if (state_of(1) < THROUGH && state_of(k) < THROUGH)
+            L(CARN(k) + 4) = L(CARN(1) + 4);
     meet_many();
     many_clock();
     return 1;
@@ -508,7 +508,7 @@ T4 static int time_digit(unsigned long t)
 /* In place of a call in the page's loop (0x0601D5C4). */
 T4 void hook_result(void)
 {
-    static const unsigned char first[MOST] = {8, 29, 17, 36};
+    static const unsigned char first[MOST] = {8, 29, 17, 37};
     int i, k, x, rows = W(0x060AA006), top = rows == 3 ? 10 : 8;
 
     for (i = 0; i < T.result; i++) {
@@ -519,8 +519,8 @@ T4 void hook_result(void)
         if (i < 2)
             continue;
         for (k = 0; k < 8; k++)
-            cell2(x - 4 + 2 * (i == 3) + k, top - 2, 0x2000 | W(PLAYER_1 + 4 + 2 * k), 0x2000 | W(PLAYER_1 + 24 + 2 * k));
-        digit(x + 4 + 2 * (i == 3), top - 2, i + 1);
+            cell2(x - 4 + (i == 3) + k, top - 2, 0x2000 | W(PLAYER_1 + 4 + 2 * k), 0x2000 | W(PLAYER_1 + 24 + 2 * k));
+        digit(x + 4 + (i == 3), top - 2, i + 1);
         for (k = 0; k < rows; k++) {
             unsigned long t = L(CARN(i) + LAP_TIME + 4 * k);
             int row = top + 2 + 2 * k;

@@ -9,6 +9,7 @@
 #define LAPS_CURSOR 0x060C203A
 #define DELAYS     0x060AA8E2       /* DELAYED START's: two words */
 #define BOOST_IN   0x06032BE4
+#define LAPS_IN    0x06032BD0
 #define MENU_DONE  0x06032C34
 #define SOUNDS     0x060AAA34       /* how many are asked for this step, then their numbers */
 #define TITLES     0x002A7E00       /* the menu's words as cells: width, height, then a word each */
@@ -170,6 +171,10 @@ T2 void hook_page(void)
 
     if (!page) {
         car_call(0x06032996, 0, 0, 0);
+        if (S.seats > PLAYERS && W(PICKED) > 1) {
+            W(0x060A88A4) = B(LAPS_CURSOR);
+            L(PAGE) = LAPS_IN;
+        }
         if (W(PICKED) != 1 || !S.seats)
             return;
         P.page = S.seats > PLAYERS ? 2 : 1;
@@ -224,7 +229,8 @@ T2 void hook_page(void)
     }
 }
 
-/* The page of laps (0x06032780): TIME LAG stays for two, with more people the cursor goes past it. */
+/* The page of laps (0x06032780): TIME LAG stays for two, with more people the cursor goes past it. DELAYED START, the next
+   page, knows two; with more it is left out both ways. */
 T3 static void laps_only(int from)
 {
     if (S.seats <= PLAYERS || B(LAPS_CURSOR) != 2)
@@ -240,4 +246,8 @@ T3 void hook_laps(void)
     laps_only(1);
     car_call(0x06032780, 0, 0, 0);
     laps_only(from);
+    if (S.seats > PLAYERS && W(PICKED) == 1) {
+        L(DELAYS) = 0;
+        L(PAGE) = BOOST_IN;
+    }
 }
