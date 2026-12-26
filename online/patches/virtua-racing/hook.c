@@ -58,6 +58,7 @@ static struct {
     unsigned short bupcfg[6];
     unsigned char on;                   /* a session, also past a lost call */
     unsigned char asked, over, done;    /* a movie: our pad is out; ours is over; everybody's is */
+    unsigned short idle[PLAYERS];       /* fields without a button in a menu */
     unsigned char rx, seen, seat;       /* rx: the step reads the FIFO itself; seen: a vblank came since WAITING was set */
 } G;
 #define NOW (*(volatile unsigned long *)&G.fields)
@@ -144,8 +145,21 @@ void hook_vblank(void)
         ls_rx();
 }
 
+/* In a menu a player who left would keep the others waiting: after 30 seconds without a button his pad is the other's. */
+#define IDLE 1800
+T2 static void idle(unsigned long *pad, int n)
+{
+    int i;
+
+    for (i = 0; i < PLAYERS; i++)
+        G.idle[i] = !n || pad[i] >> 16 ? 0 : G.idle[i] < IDLE ? G.idle[i] + n : IDLE;
+    for (i = 0; i < PLAYERS; i++)
+        if (G.idle[i] == IDLE && !G.idle[!i])
+            pad[i] = pad[!i];
+}
+
 /* A step of a session: everybody's pads, and as many vblanks as the slowest console's work took. */
-static void step(int own)
+static void step(int own, int menu)
 {
     unsigned long v, sr, pad[PLAYERS];
     int i, n = 1;
@@ -168,6 +182,8 @@ static void step(int own)
             n = v >> 1 & 7;
         pad[i] = v;
     }
+    if (S.run > 600)                    /* .late is loaded */
+        idle(pad, menu ? n : 0);
     sr = ls_mask_irq();
     unpack((volatile unsigned char *)PADS + 51, pad[0]);
     unpack((volatile unsigned char *)PADS + PAD2 * PAD_LEN + 51, pad[1]);
@@ -195,7 +211,7 @@ void hook_wait(void)
     }
     while (!SEEN)
         ;
-    step(1);
+    step(1, 1);
     SEEN = 0;
     W(WAITING) = 0;
 }
@@ -221,18 +237,18 @@ void hook_until(unsigned long n)
 }
 
 /* In place of 0x06012D9C, which shows a menu's frame: its step. */
-void hook_swap(void)
+T2 void hook_swap(void)
 {
     FN(0x06012D9C)();
     if (S.seats)
-        step(NOW - G.last);
+        step(NOW - G.last, 1);
 }
 
 /* In place of 0x002169BC, at the top of a race's frame: its step. */
-void hook_frame(void)
+T2 void hook_frame(void)
 {
     if (S.seats)
-        step(NOW - G.last);
+        step(NOW - G.last, 0);
     FN(0x002169BC)();
 }
 
