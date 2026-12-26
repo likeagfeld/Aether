@@ -9,7 +9,7 @@ SECTIONS
     .data : { *(.data*) }
     _hook_end = .;
     .text2 0x06002100 : { _text2 = .; *(.text2*) . = ALIGN(4); _text2_end = .; }
-    .bss 0x06002A00 (NOLOAD) : { _save = .; . += 0x830; _bss_start = .; *(.bss.S) *(.bss*) *(COMMON) . = ALIGN(4); _bss_end = .; }
+    .bss 0x06002A00 (NOLOAD) : { _save = .; . += 0x17C; _bss_start = .; *(.bss.S) *(.bss*) *(COMMON) . = ALIGN(4); _bss_end = .; }
     /DISCARD/ : { *(.comment) *(.eh_frame*) }
 }
 _hook_max = 0x06003FF8;

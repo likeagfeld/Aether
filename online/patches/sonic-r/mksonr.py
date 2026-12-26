@@ -5,20 +5,25 @@
 
 0.BIN, the whole game, is changed in place (LITS, the end of its loops) and grows by the hook's .text2, which hook_boot
 copies into place. The game's IP grows to 0x2000 bytes with the rest of the hook in its tail and its last jump through
-hook_boot. --plain: 0.BIN as it stands, the IP with the hook as the system IP (rig probes). Never writes to SRC."""
+hook_boot: SONRIP.BIN on the online disc, whose root lists the retail files too, as the game finds its folders there. The
+save has a name of its own (SAVE_NAME). --plain: the stock layout, the hook in the system IP (rig probes). Never writes
+to SRC."""
 
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
-import front  # noqa: E402,F401
-from disclayout import (IP_FIRST_READ, USER, Disc, md5, parse_args, patch_lits, print_lits, put32, put_hook,  # noqa: E402
-                        rewrite_file, sectors, symbols, u32)
+import front  # noqa: E402
+import onlinesave  # noqa: E402
+from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
+                        put32, put_hook, sectors, symbols, u32)
 
 T1_MD5 = "8874c43a33afb9e6799b531a387c02f2"
 EXE_BASE, EXE_END, IP_BASE, HOOK_BASE = 0x06004000, 0x0603C898, 0x06002000, 0x06003480
-GAME_FILE = "0.BIN"
+GAME_FILE, GAME_DIR, INFO_DIR, IP_FILE = "0.BIN", "SONICR", "SONRINFO", "SONRIP.BIN"
+GAME_ID, TITLE = 0x00534E52, "SONIC R"
+RETAIL_SAVE, SAVE_NAME, SAVE_NAME_AT = b"SONICR___01", b"SONIC_R__ON", 0x0603B9C4
 IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT = 0x2000, 0xE0, 0xFE0
 LOOP, LOOP_STOCK = 0x060184E4, bytes.fromhex("2fe64f22")
 JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
@@ -54,23 +59,38 @@ def main():
         raise SystemExit("%08X is not the stock code" % LOOP)
     exe[at:at + 12] = JUMP + sym["_hook_loop"].to_bytes(4, "big")
     exe += text2
-    ip = disc.ip(IP_SIZE)
-    if u32(ip, IP_JUMP_LIT) != EXE_BASE or u32(ip, IP_FIRST_READ) != EXE_BASE:
+    onlinesave.rename(exe, SAVE_NAME_AT - EXE_BASE, RETAIL_SAVE, SAVE_NAME)
+    sysip = disc.ip(IP_SIZE)
+    if u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
         raise SystemExit("the IP's first read or jump is not where this patch was written for")
+    ip = bytearray(sysip)
     put_hook(ip, HOOK_BASE - IP_BASE, tail)
     put32(ip, IP_JUMP_LIT, sym["_hook_boot"])
     put32(ip, IP_SIZE_FIELD, IP_SIZE)
-    if not a.plain:
-        raise SystemExit("only --plain so far")
-    if sectors(len(exe)) > 142 - rec[2]:        # IP.BIN is the next file
-        raise SystemExit("0.BIN with .text2 runs into the next file")
-    disc.write_ip(ip)
-    for i in range(0, len(exe), USER):
-        disc.t1.write_user(rec[2] + i // USER, bytes(exe[i:i + USER]).ljust(USER, b"\0"))
-    disc.set_extent(rec, rec[2], len(exe))
-    cue = disc.write(a.outdir, a.name)
+    if a.plain:
+        if sectors(len(exe)) != sectors(rec[3]):
+            raise SystemExit("0.BIN with .text2 runs into the next file")
+        for i in range(0, len(exe), USER):
+            disc.t1.write_user(rec[2] + i // USER, bytes(exe[i:i + USER]).ljust(USER, b"\0"))
+        disc.set_extent(rec, rec[2], len(exe))
+        disc.write_ip(ip)
+        cue = disc.write(a.outdir, a.name)
+    else:
+        put32(sysip, IP_FIRST_READ, LOADER_ADDR)
+        put32(sysip, IP_JUMP_LIT, LOADER_ADDR)
+        disc.write_ip(sysip)
+        stock = disc.names()
+        disc.cut()
+        disc.set_extent(rec, disc.append(exe), len(exe))
+        blobs = front.blobs(a)
+        disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_FILE, bytes(ip), GAME_ID, TITLE, new_tables=True,
+                     order=lambda ours, stock: ["0"] + ours + stock)
+        cue = disc.write(a.outdir, a.name)
+        check = finish(a, cue, blobs, IP_FILE, bytes(ip), GAME_DIR, GAME_FILE)
+        assert check.names()[-len(stock):] == stock and check.file(GAME_FILE)[1] == exe, "verify failed (the root)"
     print_lits("0.BIN", LITS, sym)
     print("wrote        %s" % cue)
+    print("track01      md5 %s" % md5(disc.t1.data))
 
 
 if __name__ == "__main__":

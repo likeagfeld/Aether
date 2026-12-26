@@ -270,12 +270,16 @@ T2 void hook_label(unsigned long at, long tile, long wide, long high)
     FN(0x06028974)(at, tile, wide, high);
 }
 
-/* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
+/* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
 typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002A00
-#define LS_SAVE_MAX  0x0800
+#define LS_SAVE_MAX  0x0150
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
+#ifndef HARNESS
+#define LS_SAVE_ATTR T2     /* its room is the rig's mailbox in the other build */
+#endif
 #include "lssave.h"
+#define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
 extern const unsigned long bup_fake[11];
 /* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
@@ -291,7 +295,7 @@ __asm__(".text\n"
 unsigned long hook_bup_tbl;
 
 /* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
-static void hook_bup_init(long lib, long work, long cfg)
+T2 static void hook_bup_init(long lib, long work, long cfg)
 {
     int i;
 
@@ -330,8 +334,11 @@ void hook_boot(void)
     LS_SAVE->magic = 0;
     if (ls_take_seed(MAILBOX[1])) {
         G.seed = MAILBOX[0];
-        LS_SAVE->magic = LS_SAVE_MAGIC;
         LS_SAVE->len = LS_SAVE->own = 0;
+        if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
+            ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE,
+                         8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
+        LS_SAVE->magic = LS_SAVE_MAGIC;
         zero((unsigned long *)0x00200000, (unsigned long *)0x00300000, sp);
     }
     zero((unsigned long *)0x0603C898, (unsigned long *)0x06100000, sp);
