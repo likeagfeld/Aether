@@ -285,6 +285,7 @@ def console(a, seat, pipe, q):
 
 def run_console(a, seat, pipe, q):
     global SCRIPT
+    bind = None
     SCRIPT = {"bc": L.bc_bits, "ast": L.ast_bits}.get(a.game) or (lambda r, s: 0)
     L.AST["play"] = a.ast_play
     if a.ast_skip:
@@ -292,9 +293,11 @@ def run_console(a, seat, pipe, q):
     if a.script:
         ns = {}
         exec(Path(a.script).read_text(), ns)
-        SCRIPT = ns["bits"]
+        SCRIPT, bind = ns["bits"], ns.get("bind")
     out = Path(a.out) / ("seat%d" % seat)
     h = Console(a, seat, out, pipe)
+    if bind:
+        bind(h)                                 # a script that looks: h.u32(address) of its own console
     if a.cd_delay and per_seat(a.cd_delay, seat):
         L.cd_delay(h.s, per_seat(a.cd_delay, seat))
     skew = per_seat(a.skew, seat, int, 0)
