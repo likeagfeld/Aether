@@ -25,6 +25,7 @@
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
+#define SB_CAP_LINKS   0x02000000u    /* STATE and ROOM pings carry SB_CONN_* in their top four bits; WELCOME: only when HELLO said it */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 #define SB_CAP_ROOM_SEATS 0x00800000u /* ROOMS: the game's own seats (0: no number); client: it asks, never in SB_CAPS */
 #define SB_CAP_SAVE_PACKED 0x01000000u /* SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ beside CAP_SAVE's; WELCOME: only when HELLO said it */
@@ -80,6 +81,7 @@ typedef struct {
     uint8_t  i_ready, they_ready;    /* we chose to start this game with them / they chose us */
     char     name[13];
     uint16_t ping;                   /* the round trip to its helper, ms; SB_PING_NONE: unknown */
+    uint8_t conn;                    /* SB_CONN_*: how it is connected, 0: not known */
 } sb_peer_t;
 #define SB_PING_NONE 0xFFFFu
 

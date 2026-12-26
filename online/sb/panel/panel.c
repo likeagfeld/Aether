@@ -2750,11 +2750,13 @@ static void llobby_view(panel_t* p, panel_llobby_t* v)
             r->playing = (e->flags & SB_RF_PLAYING) != 0;
             r->mine = (e->flags & SB_RF_MINE) != 0;
             r->ping = h ? h->ping : SB_PING_NONE;
+            r->conn = h ? h->conn : 0;
         }
     for (int i = 0; p->have_st && i < p->st.n && v->np < PANEL_LL_PEERS; i++) {
         const sb_peer_t* q = &p->st.peer[i];
         if (!listed(q) || in_a_room(p, q->idx)) continue;
         set_text(v->peer[v->np].name, sizeof(v->peer[v->np].name), pname(q), 0);
+        v->peer[v->np].conn = q->conn;
         v->peer[v->np++].ping = q->ping;
     }
     int more = find_row(p, R_MORE);

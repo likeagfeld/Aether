@@ -16,6 +16,7 @@ uint8_t  sbc_rooms_gen, sbc_room_gen, sbc_room_secs = 0xFF;
 static uint8_t      s_seq, s_type;
 static uint8_t      s_hellos;       /* HELLOs answered: a gen held from an earlier call is not offered */
 static bool         s_roster;       /* SB_CAP_ROSTER in our HELLO and its WELCOME */
+static bool         s_links;        /* SB_CAP_LINKS in its WELCOME: a ping's top four bits are SB_CONN_* */
 static bool         s_room_status;  /* SB_CAP_ROOM_STATUS in its WELCOME */
 static int          s_pad_seq = -1;
 static uint16_t     s_pad;
@@ -23,6 +24,16 @@ static uint32_t     s_pad_until;
 static sb_decoder_t s_dec;
 static int          s_nc;                    /* of "NO CARRIER", between a sbc_nowait request's reads */
 static bool         s_part, s_waits;         /* something of its answer came; this call's answers get cut: wait for them */
+
+/* A row's ping on the wire, and how that player is connected. */
+static uint16_t way(const uint8_t* p, uint8_t* conn)
+{
+    uint16_t v = (uint16_t)(p[0] << 8 | p[1]);
+    if (!s_links) return v;
+    *conn = (uint8_t)(v >> 12);
+    v &= 0xFFFu;
+    return v == 0xFFFu ? SB_PING_NONE : v;
+}
 
 static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
 {
@@ -186,6 +197,7 @@ bool hello(uint32_t caps, int tries, uint32_t game, const char* title, char name
     sbc_helper_caps = (uint32_t)r[1] << 24 | (uint32_t)r[2] << 16 | (uint32_t)r[3] << 8 | r[4];
     s_roster = (caps & sbc_helper_caps & SB_CAP_ROSTER) != 0;
     s_room_status = (sbc_helper_caps & SB_CAP_ROOM_STATUS) != 0;
+    s_links = (sbc_helper_caps & SB_CAP_LINKS) != 0;
     if (!++s_hellos) s_hellos = 1;
     s_pad_seq = -1;
     return true;
@@ -306,8 +318,11 @@ int sbc_poll_menu(sb_state_t* st, sb_start_t* start, sb_load_t* load, uint8_t pa
         int at = 2 + 20 * p[1] + 13, first = p[2 + 20 * p[1] + 1];
         int n = s_roster ? (got >= at + 1 + 2 * p[1] ? p[1] : 0) : at < got ? p[at] : 0;
         for (int i = 0; i < p[1] && first + i < SB_MAX_PEERS; i++)
-            st->peer[first + i].ping = i < n && at + 3 + 2 * i <= got
-                                       ? (uint16_t)(p[at + 1 + 2 * i] << 8 | p[at + 2 + 2 * i]) : SB_PING_NONE;
+        {
+            sb_peer_t* q = &st->peer[first + i];
+            q->conn = 0;
+            q->ping = i < n && at + 3 + 2 * i <= got ? way(p + at + 1 + 2 * i, &q->conn) : SB_PING_NONE;
+        }
     }
     if (r || s_type != SB_T_LOAD) return r;
     if (got < 6) { sbc_error = SB_E_BAD_BODY; return 0; }
@@ -611,15 +626,13 @@ bool sbc_room(sb_room_t* out)
             if (n_places && at < got) {
                 n_pings = r[at] < SB_ROOM_ROWS ? r[at] : SB_ROOM_ROWS;
                 if (at + 1 + 2 * n_pings > got) n_pings = 0;
-                for (int i = 0; i < n_pings; i++) pings[i] = (uint16_t)(r[at + 1 + 2 * i] << 8 | r[at + 2 + 2 * i]);
+                for (int i = 0; i < n_pings; i++) pings[i] = way(r + at + 1 + 2 * i, &conn[i]);
                 at += 1 + 2 * r[at];             /* (Aether) then the member rows' Ready: a count (16 at most),
                                                   * a big-endian mask, row 0 the lowest bit */
                 if (at + 3 <= got) {
                     uint16_t mask = (uint16_t)(r[at + 1] << 8 | r[at + 2]);
                     n_ready = r[at] < 16 ? r[at] : 16;
                     for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);
-                    for (int i = 0; i < n_pings && at + 5 + i / 2 < got; i++)    /* past the start's ms: SB_CONN_* */
-                        conn[i] = i & 1 ? r[at + 5 + i / 2] & 15u : r[at + 5 + i / 2] >> 4;
                     if (at + 5 <= got)           /* (Aether, 75830ff) then the ms the host's Start countdown has
                                                   * left (0 none, 1 due) */
                         out->start_ms = (uint16_t)(r[at + 3] << 8 | r[at + 4]), out->has_start_ms = 1;

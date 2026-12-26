@@ -893,9 +893,10 @@ static void lobby_of(void)
         r->seats = sbc_helper_caps & OM_GLUE_CAP_SEATS ? e->seats : 0;   /* the game's, when the helper tells them: else
                                                             * its own 12 places for every room -- not shown */
         r->taken = r->seats ? e->taken : 0;
+        r->conn = 0;
         r->ping = 0xFFFF;                                  /* its host's (host 0: us) */
         for (k = 0; k < SB_MAX_PEERS && e->host; k++)
-            if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping;
+            if (s_g.state.peer[k].idx == e->host) r->ping = s_g.state.peer[k].ping, r->conn = s_g.state.peer[k].conn;
         r->flags = (uint8_t)((e->flags & SB_RF_PLAYING ? OM_ODR_PLAYING : 0) |
                              (e->flags & SB_RF_PRIVATE ? OM_ODR_PRIVATE : 0) | (e->flags & SB_RF_MINE ? OM_ODR_MINE : 0));
     }
@@ -908,6 +909,7 @@ static void lobby_of(void)
         if (o->what && !*o->what) o->what = 0;
         o->idx = w.idx;
         o->ping = w.ping;
+        o->conn = w.conn;
         o->where = w.where;                                 /* OM_HLP_* and OM_ODP_* agree (onui.h) */
         o->host = w.host;
         s_l.np++;

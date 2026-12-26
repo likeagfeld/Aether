@@ -181,6 +181,7 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
+        r->conn = p->conn;
         switch (p->where) {                    /* the helper's status_of: one place each */
         case SB_W_IN_ROOM:
             r->where = OM_HLP_ROOM; r->host = room_host(g, p->game); r->game = 0; break;   /* game: the handle */

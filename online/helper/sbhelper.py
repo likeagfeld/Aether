@@ -74,6 +74,7 @@ CAP_ROOM_STATUS = 0x200000  # WELCOME only: ROOM rows carry the status byte to a
 CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report (DISC_REPORT bytes) and RO_DISC
 CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
+CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -160,7 +161,7 @@ X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host sea
 X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
 X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
-# INFO's byte after our outside port, and a nibble a member in ROOM: how that player is connected
+# INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected
 CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
 CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
 CONN_FAST = 0x08            # ... with CONN_MODEM: its serial line runs at 28,800
@@ -1486,6 +1487,7 @@ class Links:
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.seats_client = False       # our Saturn says CAP_ROOM_SEATS
+        self.links_client = False       # ... CAP_LINKS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
@@ -1837,6 +1839,10 @@ class Links:
             return 0xFFFF
         return min(0xFFFE, self.line_ms + int(round(p.rtt * 1000)) + p.line_ms)
 
+    def with_conn(self, ms, hid):
+        """A ping as our Saturn reads it: with CAP_LINKS how that player is connected in the top four bits, ms below."""
+        return (self.conn_of(hid) & 15) << 12 | min(ms, 0xFFE if ms < 0xFFFF else 0xFFF) if self.links_client else ms
+
     def ping_stepped(self, p):
         """ping_ms as the top of its PING_STEPS step, which moves only once ping_ms leaves it by PING_HOLD."""
         ms = self.ping_ms(p)
@@ -1984,7 +1990,7 @@ class Links:
         now = self.clock()
         if roster:
             rows = [self._state_row(p, switching, lobby, partner, now, ver) for p in everyone]
-            pings = [self.ping_stepped(p) for p in everyone] if self.pings_client else []
+            pings = [self.with_conn(self.ping_stepped(p), p.hid) for p in everyone] if self.pings_client else []
             gen = self.roster_gens("roster", (tuple(rows), tuple(pings)))
             if start == 0 and held == gen:
                 start = len(everyone)        # no rows: the client's stand
@@ -2009,7 +2015,7 @@ class Links:
             return body + bytes([gen]) + b"".join(struct.pack(">H", v) for v in pings[start:start + len(shown)])
         if lobby and self.pings_client:
             # then this page's rows' pings (ms, 0xFFFF unknown): five fill the 126-byte body exactly
-            body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.ping_ms(p)) for p in shown)
+            body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.with_conn(self.ping_ms(p), p.hid)) for p in shown)
         return body
 
     def peer_games(self, p):
@@ -11701,27 +11707,18 @@ class Rooms:
             return tail
         # then, for Aether's menu, each member's ping (ms, 0xFFFF unknown, ours too): at most ROOM_PINGS
         held = rows[:ROOM_PINGS]
-        pings = [0xFFFF if h == self.L.hid else self.L.ping_ms(self.L.peers.get(h)) for h in held]
+        pings = [self.L.with_conn(0xFFFF if h == self.L.hid else self.L.ping_ms(self.L.peers.get(h)), h) for h in held]
         tail += bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings)
         # then who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
         return tail + bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
 
-    def room_conns(self):
-        """The end of the tail, for a client of the pings: how each member they name is connected, a nibble each."""
-        r = self.room()
-        if r is None or not self.L.pings_client:
-            return b""
-        rows = [s[0] for s in r.seats if s] + [h for h in r.members if r.seat_of(h) is None]
-        c = [self.L.conn_of(h) & 15 for h in rows[:ROOM_PINGS]]
-        return bytes(a << 4 | b for a, b in zip(c[::2], c[1::2] + [0])) if any(c) else b""
-
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
         rows = self.room_rows()
-        head, tail, conns = self.room_head(), self.room_tail(), self.room_conns()
-        gen = self.gen("room", (head, rows, tail, conns))
+        head, tail = self.room_head(), self.room_tail()
+        gen = self.gen("room", (head, rows, tail))
         self.news_held = False
         if self.news[2] == float("inf"):
             self.news = self.news[:2] + (self.L.clock() + NEWS_S,) + self.news[3:]
@@ -11730,8 +11727,6 @@ class Rooms:
         if start:
             tail = tail[:2]
         room = MAX_LEN - 2 - 1 - len(head) - 3 - len(tail)
-        if not start and rows and room - len(conns) >= len(rows[0]):    # a long news line leaves them out
-            tail, room = tail + conns, room - len(conns)
         page = []
         for row in rows[start:start + ROOM_PAGE]:
             if len(row) > room and page:
@@ -11741,8 +11736,7 @@ class Rooms:
         return bytes([gen]) + head + bytes([min(len(rows), 255), start, len(page)]) + b"".join(page) + tail
 
     def gens(self):
-        return (self.gen("rooms", self.rooms_rows()),
-                self.gen("room", (self.room_head(), self.room_rows(), self.room_tail(), self.room_conns())))
+        return self.gen("rooms", self.rooms_rows()), self.gen("room", (self.room_head(), self.room_rows(), self.room_tail()))
 
 
 def parse_ports(text):
@@ -13963,6 +13957,7 @@ class Helper:
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
                 self.links.seats_client = bool(caps & CAP_ROOM_SEATS)
+                self.links.links_client = bool(caps & CAP_LINKS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
                 self.links.menu_ver = ver if caps & CAP_LOADS_DISCS and not self.game else 0
                 self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
@@ -14020,7 +14015,7 @@ class Helper:
                 caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
             if self.links and self.links.seats_client:
                 caps_out |= CAP_ROOM_SEATS
-            caps_out |= caps & CAP_SAVE_PACKED if self.links else 0
+            caps_out |= caps & (CAP_SAVE_PACKED | CAP_LINKS) if self.links else 0
             if self.launcher and self.launcher.available():
                 caps_out |= CAP_LAUNCH
             if self.lobby_disc_here():

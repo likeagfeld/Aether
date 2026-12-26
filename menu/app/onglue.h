@@ -8,7 +8,7 @@
 #include "onstamp.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
-#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x8435F: a menu client that
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS | SB_CAP_LINKS)   /* 0x208435F: a menu client that
                                              * shows rooms, ROOM with pings, Ready and the start's ms, and is sent
                                              * the lobby's rows only when they change */
 #define OM_GLUE_TITLE  "AETHER"
@@ -156,7 +156,7 @@ void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
-typedef struct { const char *name, *host; uint8_t where, idx; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
+typedef struct { const char *name, *host; uint8_t where, idx, conn; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);

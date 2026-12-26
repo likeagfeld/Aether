@@ -409,12 +409,12 @@ static void go_online(void)
 
 static void connect(void)
 {
-    static const uint8_t hello[] = { SB_VERSION, 0, 0x08, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
+    static const uint8_t hello[] = { SB_VERSION, 0x02, 0x08, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
     reset("WARY");
     go_online();
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1);
-    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x8435F (PINGS, ROSTER), AETHER */
+    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x208435F (PINGS, ROSTER, LINKS), AETHER */
     CHECK_INT(s_name_n, 5); CHECK(!memcmp(s_name, "\x04WARY", 5));
     CHECK_INT(om_glue_players(&g), 4);                            /* the 3 others in STATE, and us */
     {   /* a POLL at least every 2 s (120 frames at 60 Hz) */
@@ -2097,7 +2097,7 @@ static void redial_while_the_room_loads(void)
 }
 
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
- * fields in SGL's bit order. Without it: caps 0x8435F, and the first failure ends the connect */
+ * fields in SGL's bit order. Without it: caps 0x208435F, and the first failure ends the connect */
 static void debug_mode(void)
 {
     int k;

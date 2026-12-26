@@ -1187,16 +1187,36 @@ static void number(char* o, uint16_t ms) { o[0] = '\0'; num(o, ms > 9999u ? 9999
 
 static int two_columns(const panel_lroom_t* r) { return r->seats > 5; }
 
+/* How a player is connected (SB_CONN_*), a small framed tag that ends at x1: the px it takes, 0 for an unknown one. */
+static const char* conn_text(uint8_t v)
+{
+    static const char* const k_conn[] = { 0, "14k", "WiFi", "MSTR", "EMU" };
+    return v == (SB_CONN_MODEM | SB_CONN_FAST) ? "28k" : v < 5u ? k_conn[v] : 0;
+}
+static int conn_w(uint8_t v) { return conn_text(v) ? tw(F_SMALL, conn_text(v), 0) + 5 : 0; }
+static int conn_tag(uint8_t v, int x1, int base, uint32_t k, uint32_t bg)
+{
+    int w = conn_w(v);
+    if (!w) return 0;
+    rect(x1 - w + 1, base - 9, x1, base + 2, mixc(bg, k, 110));
+    rect(x1 - w + 2, base - 8, x1 - 1, base + 1, bg);
+    s_al = 1;
+    tx(F_SMALL, conn_text(v), x1 - 2, base, k, bg);
+    return w;
+}
+static uint32_t way_ink(uint16_t ms) { return !known(ms) ? C_DIM : ms <= WAY_GOOD ? C_GRN : ms <= WAY_FAIR ? C_AMB : C_RED; }
+
 /* A seat of two columns from 100 ms on: the number alone, in its bars' colour, and the name has the bars' place. */
 static int bare(const panel_lroom_t* r, const panel_lseat_t* c)
 {
-    return two_columns(r) && c->taken && known(c->ping) && c->ping >= 100;
+    return two_columns(r) && c->taken && !conn_text(c->conn) && known(c->ping) && c->ping >= 100;
 }
 
 /* A seat's column at its right end; the dot's place is before it, with a dot or not. */
 static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c)
 {
     char t[8];
+    if (two_columns(r) && c->taken && conn_text(c->conn)) return conn_w(c->conn) - 5;    /* its text, in the way's colour */
     if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE) - (two_columns(r) ? 2 : 0);
     number(t, c->ping);
     return tw(F_SMALL, t, 0) + 2;
@@ -1259,15 +1279,6 @@ static void setting(const panel_lroom_t* r, int cur, const char* k, const char* 
 
 static const uint32_t k_dot[] = { 0, 0, C_GOLD, C_GRN, C_AMB, C_DIM };
 
-/* How a player is connected (SB_CONN_*), in at most `room` px; 0: not known, or no room. */
-static const char* conn_text(uint8_t conn, int room)
-{
-    static const char* const k_conn[] = { 0, "Modem", "WiFi", "MiSTer", "Emulator" };
-    const char* t = (conn & 7u) < 5u ? k_conn[conn & 7u] : 0;
-    if (conn == (SB_CONN_MODEM | SB_CONN_FAST) && tw(F_SMALL, "Modem 28.8", 0) <= room) t = "Modem 28.8";
-    return t && tw(F_SMALL, t, 0) <= room ? t : 0;
-}
-
 static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int y1, int sel)
 {
     const panel_lseat_t* c = &r->seat[s - 1];
@@ -1284,12 +1295,16 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
     x0 += 4 - two;
-    s_clip = x1 - x0 - w - (near ? 5 : 8);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
+    s_clip = x1 - x0 - w - (near ? (conn_text(c->conn) ? 3 : 5) : 8) - (!two && conn_w(c->conn) ? conn_w(c->conn) + 3 : 0);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
     tx(F_SMALL, p, x0, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
-    const char* conn = two ? 0 : conn_text(c->conn, x1 - x0 - w - 8 - 6 - tw(F_SMALL, p, 0));   /* the name goes first */
-    if (conn) { s_al = 1; tx(F_SMALL, conn, x1 - w - 9, mid + 5, C_DIM, bg); }
     if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1, k_dot[c->dot]);
+    if (two && conn_text(c->conn)) {                     /* no room for a frame beside six letters */
+        s_al = 1;
+        tx(F_SMALL, conn_text(c->conn), x1, mid + 5, way_ink(c->ping), bg);
+        return;
+    }
+    if (!two) (void)conn_tag(c->conn, x1 - w - 8, mid + 5, C_DIM, bg);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
     ping_col2(x1, y0, y1, c->ping, bg, w);
 }
@@ -1660,7 +1675,8 @@ static void end_llobby(void)
 #else
         game_mark(l->disc.game[i - 1], 18, y + 6, 13);
 #endif
-        bars(164, y + 15, r->ping, bg);
+        bars(164, y + 11, r->ping, bg);
+        int tag = conn_tag(r->conn, 174, y + 22, C_DIM, bg);                        /* the host's */
         s_clip = 120;
 #ifndef SB_LOBBY_DISC
         tx(F_BODY, l->game, 36, y + 11, on ? C_TXT : C_LIT, bg);
@@ -1673,14 +1689,15 @@ static void end_llobby(void)
         if (r->seats) { strcat(t, "/"); num(t, r->seats); }
         else strcat(t, " in room");
         if (r->playing) strcat(t, " \x7F playing");
-        s_clip = 136;
+        s_clip = tag ? 174 - tag - 3 - 36 : 136;
         tx(F_SMALL, t, 36, y + 22, on ? C_LIT : C_DIM, bg);
     }
     for (int j = 0; j < l->np && j < 6; j++) {
         int y = 63 + 17 * j;
         letter(l->peer[j].name, 197, y + 3, 10, C_ACC);
         bars(294, y + 12, l->peer[j].ping, c_box());
-        s_clip = 76;
+        int tag = conn_tag(l->peer[j].conn, 290, y + 12, C_DIM, c_box());
+        s_clip = tag ? 290 - tag - 3 - 212 : 76;
         tx(F_BODY, l->peer[j].name, 212, y + 12, C_LIT, c_box());
     }
     if (l->more[0]) {   /* the classic link's bar: the panel's More row */

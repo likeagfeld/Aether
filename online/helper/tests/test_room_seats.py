@@ -23,7 +23,7 @@ GAMES = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN", WH4: "WINTER HEAT", DAY:
 MENU = 0x8435F              # Aether's menu (onglue.h OM_GLUE_CAPS)
 LITE = test_lobby_people.LITE
 CLIENTS = ((5, 0x35F, 0, b"AETHER"), (6, MENU, 0, b"AETHER"), (6, LITE, BM, b"SATURN BOMBERMAN"),
-           (6, 0xFFFFFFFF & ~(SEATS | sb.CAP_LOADS_DISCS), 0, b"SATURN ONLINE"))
+           (6, 0xFFFFFFFF & ~(SEATS | sb.CAP_LINKS | sb.CAP_LOADS_DISCS), 0, b"SATURN ONLINE"))
 BYTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "older_rooms_bytes.txt")
 
 

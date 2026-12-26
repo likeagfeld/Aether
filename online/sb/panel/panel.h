@@ -105,11 +105,11 @@ typedef struct {
 #define PANEL_LL_PEERS 12
 enum { PANEL_LL_NONE, PANEL_LL_NEW, PANEL_LL_ROOM, PANEL_LL_PLAYERS, PANEL_LL_MORE };   /* the cursor */
 /* n: the players in its game's seats; seats 0, no number: everyone in the room */
-typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine; uint16_t ping; } panel_llroom_t;
+typedef struct { char host[13]; uint8_t n, seats, priv, playing, mine, conn; uint16_t ping; } panel_llroom_t;
 #ifdef SB_LOBBY_DISC
 #include "../lobby/page.h"
 #endif
-typedef struct { char name[13]; uint16_t ping; } panel_llpeer_t;
+typedef struct { char name[13]; uint8_t conn; uint16_t ping; } panel_llpeer_t;
 typedef struct {
     const char*    game;
     char           status[48];                     /* the room's news or the lobby's line */

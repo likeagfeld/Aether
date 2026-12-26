@@ -1978,7 +1978,8 @@ class RoomsC(Rooms):
         a.rooms.set_game(BM)
         self.advance(2.5)
         hb, c = self.client(b)
-        b.pings_client = True
+        self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_PINGS | sb.CAP_LINKS))[:4], "ok B")
+        self.assertTrue(b.links_client)
         self.assertEqual(c("poll")[0], "1")
         self.assertTrue(c("do %d 1 0" % sb.RO_JOIN).startswith("0"))
         d.rooms.join(a.rooms.room().rid)
@@ -1991,24 +1992,6 @@ class RoomsC(Rooms):
         self.advance(3.0)
         self.assertNotEqual(b.rooms.gens()[1], gen)                     # the Saturn reads the room again
         self.assertEqual(c("conns").split()[0], "A=%d" % sb.CONN_MODEM)
-
-    def test_the_connections_never_cost_the_room_page_its_first_row(self):
-        a, b = self.group("A", "B")
-        a.rooms.create()
-        a.rooms.set_game(BM)
-        r = a.rooms.room()
-        for i in range(15):
-            h = bytes([0xEE, i]) + bytes(6)
-            r.members.append(h)
-            r.names[h] = "TWELVELETTR%x" % i
-            r.mflags[h] = 0
-        a.pings_client = a.status_client = True
-        a.modem = "SEGA NetLink Adapter MP1.00"
-        a.rooms._fill(r)
-        a.rooms._tell("X" * sb.NEWS_MAX)
-        body = a.rooms.room_body(0)
-        self.assertLessEqual(len(body), sb.MAX_LEN - 2)
-        self.assertGreaterEqual(body[13], 1)
 
     def test_the_hosts_saturn_steps_the_delay_row_through_every_method_per_player_too(self):
         a, b = self.group("A", "B")

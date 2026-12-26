@@ -24,6 +24,7 @@
 #define SB_CAP_KEEP_LINE 0x00020000u  /* helper: sbc_bye(SB_BYE_KEEP) keeps the call for the menu: send no ATH0 */
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
+#define SB_CAP_LINKS   0x02000000u    /* STATE and ROOM pings carry SB_CONN_* in their top four bits; WELCOME: only when HELLO said it */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 /* 0x00800000 is taken: ROOMS says the game's own seats, asked for by the discs (sb/sbc.h) */
 /* 0x01000000 and the types 0x48-0x4B are taken: the discs' packed shared save (sb/sbc.h) */
@@ -82,6 +83,7 @@ typedef struct {
     uint32_t game;                   /* (Aether: after the bytes, no padding: 24 B a peer) */
     char     name[13];
     uint16_t ping;                   /* (Aether) the round trip to its helper, ms; SB_PING_NONE: unknown */
+    uint8_t conn;                    /* SB_CONN_*: how it is connected, 0: not known */
 } sb_peer_t;
 #define SB_PING_NONE 0xFFFFu
 

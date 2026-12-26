@@ -43,8 +43,8 @@ MUTANTS = [
     ("the pad line over the keys", SCREEN, "up = s_note ? 6 : 0; ", "up = 0; "),
     ("the pad line over the More row", SCREEN, "        int base = s_note ? 183 : 188; ", "        int base = 188; "),
     ("the pad line over the More bar", SCREEN, "box(12, s_note ? 172 : 175, 308, s_note ? 185 : 194,", "box(12, 175, 308, 194,"),
-    ("a player's connection covers the name", "aether/screen.c", "conn_text(c->conn, x1 - x0 - w - 8 - 6 - tw(F_SMALL, p, 0))", "conn_text(c->conn, x1 - x0 - w - 8)"),
-    ("nobody's connection is shown", "aether/screen.c", "const char* conn = two ? 0 :", "const char* conn = 1 ? 0 :"),
+    ("a player's connection covers the name", "aether/screen.c", "- (!two && conn_w(c->conn) ? conn_w(c->conn) + 3 : 0)", ""),
+    ("nobody's connection is shown", "aether/screen.c", "    if (!w) return 0;\n    rect(x1 - w + 1", "    return 0;\n    rect(x1 - w + 1"),
     ("the pad line comes with the next page", PANEL, "    p->pad_line = on != 0;\n    p->dirty = 1;", "    p->pad_line = on != 0;"),
 ]
 
