@@ -19,13 +19,13 @@ HARNESS=1 ./build.sh                                                  # the rig'
 The retail root is the browser's; the race program is a folder of it, RALLY/ (198 files), started through RALLY_IP.BIN.
 The online root names RALLY/ and our own entries alone. The program finds its files by the boot directory (0x06000CCC
 byte 1, 0x06000CCE the folder's record number), which our launcher sets. 0RALLY.DAT goes to new sectors with the hook's
-.text2 before it, so it loads at 0x06007400 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
+.text2 before it, so it loads at 0x06007000 and starts at 0x06009000 as ever. RALLY_IP.BIN grows from 0xF00 to 0x2000
 bytes, the hook in its tail; its last jump (a literal at 0xE28) goes to hook_boot.
 
 ## Memory
 
 Nothing in the race program refers to 0x06003000-0x06008FFF (the network library's place). Hook 0x06003000-0x06003FF7 and
-0x06007400-0x06008FFF, bss 0x06004000, the shared save 0x06006000-0x060073EB, mailbox 0x06003FF8/0x06003FFC.
+0x06007000-0x06008FFF, bss 0x06004000, the shared save 0x06005C00-0x06006FEB, mailbox 0x06003FF8/0x06003FFC.
 0x06002800-0x06002D47 is Aether's stub.
 
 ## The hook

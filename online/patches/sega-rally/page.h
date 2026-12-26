@@ -135,7 +135,7 @@ T2 void hook_page(void)
 {
     if (!P.page) {
         car_call(0x06032996, 0, 0, 0);
-        if (W(PICKED) != 1 || !S.seats)
+        if (W(PICKED) != 1 || S.seats != PLAYERS)
             return;
         P.page = 1;
         P.boost = B(BOOST);

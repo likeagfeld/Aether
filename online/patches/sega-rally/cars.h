@@ -246,12 +246,15 @@ T2 static void cars_hud(void)
     W(at + 0x186) = 0x2092 + all;
 }
 
+static void third_new(void);
+static int third_meet(void);
+
 /* The race's start, in place of a routine all race types call there (0x0600ACF0) after the players' cars are set. */
 T2 void hook_grid(long fade)
 {
     unsigned long p;
 
-    C.on = S.seats && W(MODE) == ONLINE && C.want && !B(TIME_LAG);
+    C.on = S.seats == PLAYERS && W(MODE) == ONLINE && C.want && !B(TIME_LAG);
     A.on = C.on && C.want == 2;
     L(SHOWN_CLOCK) = 0x500;
     if (C.on) {
@@ -264,6 +267,7 @@ T2 void hook_grid(long fade)
             cars_new(B(0x060AA808), B(0x060AA80C) == 3, -1);
         cars_step();
     }
+    third_new();
     ((void (*)(long))0x0600ACF0)(fade);
 }
 
@@ -272,6 +276,8 @@ T2 void hook_meet(void)
 {
     int i, k;
 
+    if (third_meet())
+        return;
     if (C.on) {
         cars_step();
         cars_draw();
