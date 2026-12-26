@@ -189,6 +189,12 @@ GAMES = {
     "SBNIGHT": Game(DISPLAY_NAMES["SBNIGHT"], "NiGHTS into Dreams (USA) (with 3D Control Pad), Redump",
                     "fed63f3007dfb6c1777a5e52dcb1fc4a", ("nights/mknights.py", "nits", []),
                     SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None, False),
+    "SBMANX": Game(DISPLAY_NAMES["SBMANX"], "Manx TT SuperBike (USA), Redump",
+                   "9cd6757b4d14a8009e7f60cb7b7749ea", ("manx-tt/mkmanx.py", "manx", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None, False),
+    "SBSTREET": Game(DISPLAY_NAMES["SBSTREET"], "Street Racer Extra (Japan), Redump",
+                     "c443dbeb05cee26a07dc177e89ff86ef", ("street-racer/mkstreet.py", "strt", []),
+                     SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -218,7 +224,8 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBFPS": "FIRE PRO WRESTLING S", "SBTDD3": "THREE DIRTY DWARVES",
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
-          "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS"}
+          "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
+          "SBSTREET": "STREET RACER EXTRA"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -302,7 +309,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
 NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060", "SBBR": "C0392131", "SBDAY": "9E374B4A", "SBRALJ": "19DA08F9", "SBTDD3": "9E1A2E02",
-            "SBNIGHT": "1A85B79A"}
+            "SBNIGHT": "1A85B79A", "SBMANX": "2396A42F", "SBSTREET": "ACC84B4C"}
 # the first three and the last are new games, in no release yet
 
 

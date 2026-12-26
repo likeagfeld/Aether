@@ -1,7 +1,7 @@
 # Street Racer Extra: up to eight players online, each with a full screen
 
 Disc: Street Racer Extra (Japan) T-17702G V1.000, Redump, Track 01 md5 c443dbeb05cee26a07dc177e89ff86ef, 12 CD-DA tracks. The
-online disc is meant to be SBSTREET; it is not registered yet.
+online disc is SBSTREET, match id ACC84B4C.
 
 ## What a session plays
 
