@@ -135,7 +135,7 @@ class Console(L.Harness):
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
-                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "duke": 0x7FFFF, "rsg": 7, "br": 7 << 16}.get(self.game, 0)
+                pad = self.pad_at(frame - self.feed.delay) | pad & {"ast": 7, "duke": 0x7FFFF, "rsg": 7, "br": 7 << 16, "strt": 1}.get(self.game, 0)
                 # ast, rsg, br: the hook's own answers to the others; duke: the rest of the game's own packet
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1

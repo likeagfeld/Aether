@@ -1,0 +1,331 @@
+/* Street Racer Extra (Japan): 2 to 8 players online (NOTES.md). The lockstep transport is patches/common/lsnet.h. */
+
+#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
+#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
+
+#define B(a) (*(volatile unsigned char *)(a))
+#define W(a) (*(volatile unsigned short *)(a))
+#define L(a) (*(volatile unsigned long *)(a))
+#define FN(a) ((unsigned long (*)())(a))
+
+#define GAME_MAIN  0x06010464
+#define VBLANK_IN  0x06025724
+#define VBLANK_OUT 0x06025F90
+#define FRAME_CHANGE 0x06026944
+#define GET_PADS   0x06029024           /* SBL PER_GetPer; the pads' records, 17 bytes each: +1 the kind, +2 the buttons */
+#define PAD_DATA   0x060C55F4           /* .l */
+#define PAD_INFO   0x060C55F8
+#define HELD       0x060C7A08           /* .w a player: B C A St U D L R, above them - - - L Z Y X R */
+#define NOT_BEFORE 0x060C590C           /* .w a player: the inverse of HELD a field ago */
+#define THERE      0x060C583C           /* .w a player: has a pad */
+#define PADS       0x060D4EE8           /* .w: pads found - 1 */
+#define COUNT      0x060D64C4           /* .l: fields; waits, blinking and cursors go by it */
+#define IN_MENU    0x060F18B8           /* .w: 0 a race: COUNT goes up in the vblank-in, else in the vblank-out */
+#define DRAWING    0x060DB030           /* .w: 1 a race's picture is being made: the vblank-in sends none */
+#define LATE       0x060C5794           /* .w: fields since a race's picture began; if any, the race takes a second pass */
+#define FADES      0x060D47CC           /* .l: FADE_A + FADE_B */
+#define FADE_A     0x060EBFAC           /* .l: fields still to fade; LEVEL_A goes up by STEP_A at each */
+#define FADE_B     0x060EBFD4
+#define LEVEL_A    0x060C8D98
+#define LEVEL_B    0x060C8DA0
+#define STEP_A     0x060F195C
+#define STEP_B     0x060F1984
+#define CAR(i)     (0x060D5800 + 0x18C * (i))
+#define MOVIE      0x00215074
+#define CLOCK      0x060D4ADC           /* .l: a race's time */
+#define MAILBOX    ((volatile unsigned long *)0x06003FF8)      /* [0] session seed, [1] START seed 4C53 <seats> 02 */
+
+#define IN_MOVIE   1                    /* a spare bit of the pad on the line: a movie plays on that console */
+#define PLAYERS    8
+#define LS_SEATS   PLAYERS
+#define LS_PADW    2
+#define LS_READ2                        /* says LS_CAP_READ2: the vblank-out reads the FIFO (no ls_read2 call) */
+#ifdef HARNESS
+#define LS_MB      0x26002800
+#define LS_PADLOG
+const unsigned long MB_HARNESS = 0x06002800;
+#endif
+#define LS_NO_STUCK
+#define LS_PLACE
+#define LS_MOVIE
+#define LS_SENDS_SYNC                   /* a console whose movie is over waits for the others' with LS_PAD_SYNC */
+#ifndef HARNESS
+#define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
+#endif
+#include "lsnet.h"
+
+static struct {
+    unsigned short own, pad[PLAYERS];   /* own: wire form; pad: the game's */
+    unsigned char rx, seat;             /* rx: the step reads the FIFO itself */
+    unsigned char movie, skip;          /* one plays; somebody pressed START in it */
+    unsigned long stepped;              /* hook_count at the last step */
+    unsigned long fields, offered;      /* a movie's: its vblanks; the run whose pad went up, +1 */
+} G;
+volatile unsigned short hook_button;     /* player 1's buttons as a movie reads them */
+volatile unsigned long hook_count;      /* fields as COUNT has them on the retail disc */
+
+static unsigned long ls_hash(void)
+{
+    unsigned long v = L(CLOCK), p;
+    int i;
+
+    for (i = 0; i < PLAYERS; i++) {
+        p = CAR(i);
+        v = (v << 1 | v >> 31) ^ L(p) ^ L(p + 4);
+    }
+    return ls_fold(v);
+}
+
+static void fade(void)
+{
+    unsigned long a = L(FADE_A), b = L(FADE_B);
+
+    if (a) {
+        L(LEVEL_A) += L(STEP_A);
+        L(FADE_A) = --a;
+    }
+    if (b) {
+        L(LEVEL_B) += L(STEP_B);
+        L(FADE_B) = --b;
+    }
+    L(FADES) = a + b;
+}
+
+/* The game's vblank-in; a session's fades go by steps but in a movie. */
+void vblank_in(void)
+{
+    unsigned long a, b, n;
+
+    if (!W(IN_MENU))
+        hook_count++;
+    if (!S.seats || G.movie) {
+        FN(VBLANK_IN)();
+        return;
+    }
+    a = L(FADE_A);
+    b = L(FADE_B);
+    n = L(FADES);
+    L(FADE_A) = L(FADE_B) = 0;
+    if (!W(IN_MENU))
+        L(COUNT)--;                     /* it counts one up */
+    FN(VBLANK_IN)();
+    L(FADE_A) = a;
+    L(FADE_B) = b;
+    L(FADES) = n;
+}
+
+/* This console's first pad, as it goes on the line. */
+static unsigned short own_pad(void)
+{
+    const volatile unsigned char *p = (const volatile unsigned char *)L(PAD_DATA);
+    unsigned short v;
+    int i;
+
+    for (i = 0; i < 12; i++, p += 17)
+        if (p[1] == 0x02 || p[1] == 0x16) {
+            v = ~(p[2] << 8 | p[3]) & 0xFFF8;
+            if ((v & 0x3000) == 0x3000)     /* U and D together: never a pad the helper reserves */
+                v &= ~0x2000;
+            return v;
+        }
+    return 0;
+}
+
+/* A run's pads for the game; whether every console's movie is over: no pad says IN_MOVIE (a player who left has none). */
+static int take(void)
+{
+    unsigned short b;
+    int i, over = 1;
+
+    if (S.place >= 1 && S.place <= PLAYERS)
+        G.seat = S.place - 1;
+    for (i = 0; i < PLAYERS; i++) {
+        b = i < S.seats ? ls_pad_of(i) : LS_PAD_ABSENT;
+        if (b >= LS_PAD_ABSENT)         /* or LS_PAD_SYNC */
+            b = 0;
+        if (b & IN_MOVIE)
+            over = 0;
+        b &= ~IN_MOVIE;
+        if ((b & LS_ABCS) == LS_ABCS)   /* the leaving player's A+B+C+Start would reset every console's game */
+            b &= ~LS_START;
+        if (G.movie && b & LS_START)
+            G.skip = 8;
+        W(NOT_BEFORE + 2 * i) = ~G.pad[i];
+        W(HELD + 2 * i) = G.pad[i] = b >> 8 | b << 8;
+        W(THERE + 2 * i) = i < S.seats;
+    }
+    W(PADS) = S.seats - 1;
+    LS_SNAP();
+    S.run++;
+    return over;
+}
+
+/* The game's vblank-out, which reads the pads into its tables; in a session the step does that. While a movie plays there is no
+   step: at most one run a field is taken here, and only when its bundle is in, so the movie goes on at its own speed. */
+void vblank_out(void)
+{
+    if (!S.seats) {
+        FN(VBLANK_OUT)();
+        hook_button = W(HELD);
+    } else {
+        FN(FRAME_CHANGE)();
+        FN(GET_PADS)(L(PAD_DATA), L(PAD_INFO));
+        G.own = own_pad();
+        ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
+        G.fields++;
+        if (G.movie) {
+            ls_poll();
+            if (G.offered != S.run + 1) {
+                S.local = G.own | IN_MOVIE;
+                ls_offer();
+                G.offered = S.run + 1;
+            }
+            if (ls_ask(G.fields))
+                take();
+            hook_button = G.skip;
+        } else if (S.armed && !*(volatile unsigned char *)&G.rx)
+            ls_rx();
+    }
+    if (W(IN_MENU))
+        hook_count++;
+}
+/* Both keep every register as the game's handlers do. */
+__asm__(".text\n.global _hook_in\n_hook_in:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 1f,r0\n  bra 9f\n  mov.l r0,@-r15\n"
+        ".global _hook_out\n_hook_out:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  mov.l r0,@-r15\n"
+        "9: mov.l r1,@-r15\n  mov.l r2,@-r15\n  mov.l r3,@-r15\n  mov.l r4,@-r15\n  mov.l r5,@-r15\n  mov.l r6,@-r15\n"
+        "  mov.l r7,@-r15\n  sts.l mach,@-r15\n  sts.l macl,@-r15\n  mov.l @(36,r15),r0\n  jsr @r0\n  nop\n"
+        "  lds.l @r15+,macl\n  lds.l @r15+,mach\n  mov.l @r15+,r7\n  mov.l @r15+,r6\n  mov.l @r15+,r5\n  mov.l @r15+,r4\n"
+        "  mov.l @r15+,r3\n  mov.l @r15+,r2\n  mov.l @r15+,r1\n  add #4,r15\n  mov.l @r15+,r0\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n1: .long _vblank_in\n2: .long _vblank_out\n");
+
+/* A session's step: FIELDS is how many of the retail disc's it stands for. */
+static void step(int fields)
+{
+    int i;
+
+    if (!S.armed)
+        ls_arm();
+    S.local = G.own;
+    *(volatile unsigned char *)&G.rx = 1;
+    ls_next();
+    *(volatile unsigned char *)&G.rx = 0;
+    for (i = 0; i < fields; i++)
+        fade();
+    L(COUNT) += fields;
+    take();
+}
+
+/* The end of a picture (0x06020F94), of the menus and all else (hook_frame) or of a race (hook_race). */
+static void picture(int fields)
+{
+    unsigned long now = hook_count;
+    unsigned short drawing;
+
+    FN(0x0602BB98)(0x060D650C);         /* the drive: its lid, the music */
+    FN(0x06021508)();
+    FN(0x06012EF0)();
+    if (!S.seats) {
+        while (hook_count == now)
+            ;
+        return;
+    }
+    while (hook_count == now || hook_count - G.stepped < (unsigned long)fields)
+        ;
+    drawing = W(DRAWING);
+    W(DRAWING) = 1;                     /* the vblank sends the picture once: it adds 32 bytes to the list each time */
+    step(fields);
+    W(DRAWING) = drawing;
+    G.stepped = hook_count;
+}
+
+void hook_frame(void)
+{
+    picture(1);
+}
+
+void hook_race(void)
+{
+    picture(2);
+}
+
+/* A race's drawing (0x06022598): a session always takes the second pass after it, in which no button is new. */
+void hook_draw(void)
+{
+    int i;
+
+    FN(0x06022598)();
+    if (!S.seats)
+        return;
+    W(LATE) = 1;
+    for (i = 0; i < PLAYERS; i++)
+        W(NOT_BEFORE + 2 * i) = ~G.pad[i];
+}
+
+/* Fades out and waits for the end (0x06020FDC), without a step. */
+void hook_fade_out(void)
+{
+    unsigned long now;
+
+    FN(0x06020FFC)();
+    while (*(volatile unsigned long *)FADES)
+        if (S.seats) {
+            now = hook_count;
+            while (hook_count == now)
+                ;
+            fade();
+        }
+}
+
+/* A movie (0x00215074): START of anyone ends it for all, and who is through waits for the others. */
+void hook_movie(long which)
+{
+    int over;
+
+    if (S.seats && !S.armed)
+        ls_arm();
+    hook_button = G.skip = 0;
+    G.offered = 0;
+    *(volatile unsigned char *)&G.movie = S.seats > 0;
+    FN(MOVIE)(which);
+    *(volatile unsigned char *)&G.movie = 0;
+    if (!S.seats)
+        return;
+    while (L(FADES))
+        fade();
+    *(volatile unsigned char *)&G.rx = 1;
+    do {
+        S.local = LS_PAD_SYNC;
+        ls_next();
+        over = take();
+    } while (!over);
+    *(volatile unsigned char *)&G.rx = 0;
+}
+
+extern unsigned long bss_start[], bss_end[], text2[], text2_end[], hook_load[];
+
+static void boot(void)
+{
+#ifdef HARNESS
+    int i;
+
+    for (i = 0; i < 0x200; i += 4)
+        L(0x06002800 + i) = 0;
+#endif
+    ls_take_seed(MAILBOX[1]);
+    MAILBOX[0] = MAILBOX[1] = 0;
+    FN(GAME_MAIN)();
+}
+void (*const hook_main)(void) = boot;
+
+/* In place of the game's main program, called by its start code. */
+__attribute__((section(".boot"))) void hook_boot(void)
+{
+    const unsigned long *from = hook_load;
+    unsigned long *p;
+
+    for (p = text2; p < text2_end; )
+        *p++ = *from++;
+    for (p = bss_start; p < bss_end; p++)
+        *p = 0;
+    (*(void (*const volatile *)(void))&hook_main)();
+}
