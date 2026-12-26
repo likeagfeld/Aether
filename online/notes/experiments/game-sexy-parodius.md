@@ -1,0 +1,25 @@
+# Game: Sexy Parodius
+
+**Question:** Can two people play it together online?
+
+**Verdict:** Works on the emulator: all stages and the ending, and a room of three with a player swapped in play.
+
+**Setup:** The patch on `claude/sexy-parodius`, made from Sexy Parodius (Japan), the Redump image. Two or three consoles with scripted play, either compared step by step, or in a real room with their own helpers.
+
+**Read this first:** Both ships share the picture, as at home. In the long runs the rig held the lives, called stage ends early and marked all missions done, so the bosses of stages 3 to 7 were not played. **Never done:** a real Saturn, seat 1 given up in play, a 3D pad in analog mode, a full memory.
+
+## Runs, newest first
+
+### 2026-12-26: Does it run in a room, with a player swapped in play?
+
+- **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Title, OPTION, 2 PLAYERS and into the first stage to CONTINUE, 6,500 steps. The watcher took player 2's ship at step 3600 and gave it back at 4610. Equal digests on all three, 0 desyncs, all back in the room in 9 to 15 s
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/shooter/room1` (report.json), r.png; `claude/sexy-parodius`, match id C75951A2
+
+### 2026-12-26: Do two consoles stay in step through the whole game?
+
+- **Ran on:** Emulator, two consoles compared at every held step, one drive 300 or 600 ms slower, 5 to 10 % of the fields empty on one. No modem line model
+- **Result:** No difference in five runs: missions 1 and 2 with their bosses and into 3 (37,900 steps); game over and a second game (13,000); every stage for about 2,000 steps, the last mission, ending and name entry (30,000); the special stage with its boss (24,300); demo and ranking (9,000). Before the shared wait a file read in the background split them
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/shooter`: summary.txt; the patch's NOTES.md

@@ -16,6 +16,7 @@ Two consoles never finish reading, playing or speaking at the same moment: other
 | moves its objects or its clock in the vblank while it loads | the step does that work, a fixed amount each, with interrupts off; the vblank's own call does nothing | NiGHTS (`load_picture`) |
 | waits for the drive to stand still | **shared wait**: every pad message says "still" or "moving", and all go on at the step where somebody says still and nobody says moving | Radiant Silvergun, `rsg_gate.h` |
 | waits for a track to end | count its length in steps | Keriotosse |
+| reads files and sound banks in the background while two play | shared wait: a pad's free bits say which read is done here; at the step where everybody says so, all go on. A seat silent for 120 steps has left | Sexy Parodius (`GATE`) |
 | waits until the music has begun | the question itself waits, inside the step, once a field | Puzzle Fighter (`hook_music`) |
 | waits for a voice or a scene's stream | take the end from the session, not from the drive | Burning Rangers (`hook_voice_now`) |
 | waits until a stream has loaded | the step says "ready" and waits for all | Saturn Bomberman |
