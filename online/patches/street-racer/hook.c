@@ -428,6 +428,66 @@ long hook_movie(long a, long b, long c, long d)
     return r;
 }
 
+/* The title (0x0020F62C): in a session all is open, as the end of the last cup leaves it (0x00208AB0): the cups, the courses, the
+   ninth racer. Not before it: the company logos load the menus' pictures only while nothing is won. */
+void hook_title(void)
+{
+    static const struct { unsigned long at, v; } menu[] = {
+        {0x002255B4, 0x0007FF62}, {0x002255C8, 0x0007FF62}, {0x002255DC, 0x0007FF62}, {0x002255E0, 0x002212EC},
+        {0x002255EC, 60}, {0x00225600, 80}, {0x00225690, 80}, {0x00225694, 1}, {0x00225698, 1}};
+    static const unsigned long won[] = {0x060C8974, 0x060EC028, 0x060DB280, 0x060EBFA0, 0x060D2FC8};
+    int i;
+
+    if (S.seats) {
+        for (i = 0; i < 5; i++)
+            W(won[i]) = 1;
+        W(0x060DB05C) = 80;
+        B(0x00221AFC + 8) = 'T';
+        B(0x00221AFC + 104) = 'Y';
+        for (i = 0; i < 9; i++)
+            L(menu[i].at) = menu[i].v;
+    }
+    FN(0x0020F62C)();
+}
+
+/* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
+typedef long (*bup4)(long, long, long, long);
+static unsigned long save[(8 + 36 + 0x400) / 4];
+#define LS_SAVE_AT   save
+#define LS_SAVE_MAX  0x0400
+#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
+#include "lssave.h"
+#define SAVE_STAGE ((struct ls_save *)0x002FC000)
+
+extern const unsigned long bup_fake[11];
+/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
+__asm__(".text\n"
+        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
+        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
+        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
+        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n2: .long _ls_bup\n"
+        ".global _bup_fake\n"
+        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
+
+unsigned long hook_bup_tbl;
+
+/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
+static void hook_bup_init(long lib, long work, long cfg)
+{
+    static unsigned short own[6];
+    int i;
+
+    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)own : cfg);
+    hook_bup_tbl = BIOS_BUP_TBL;
+    if (LS_SAVE_ON()) {
+        hook_bup_tbl = (unsigned long)bup_fake;
+        for (i = 0; i < 6; i++)
+            ((volatile unsigned short *)cfg)[i] = i < 2;
+    }
+}
+const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+
 extern unsigned long bss_start[], bss_end[], text2[], text2_end[], hook_load[];
 
 static void boot(void)
@@ -438,7 +498,12 @@ static void boot(void)
     for (i = 0; i < 0x200; i += 4)
         L(0x06002800 + i) = 0;
 #endif
-    ls_take_seed(MAILBOX[1]);
+    if (ls_take_seed(MAILBOX[1])) {
+        if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
+            ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE,
+                         8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
+        LS_SAVE->magic = LS_SAVE_MAGIC;
+    }
     MAILBOX[0] = MAILBOX[1] = 0;
     FN(GAME_MAIN)();
 }

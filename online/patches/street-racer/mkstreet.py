@@ -4,7 +4,7 @@
   mkstreet.py SRC.cue OUTDIR [--hook build/hook.bin] [--name SBSTREET] [--plain]
 
 "0", the resident program, and MAPS/SRMJAP.BIN, the menus' program, are changed in place (LITS, MAPS_LITS, ENTRIES); "0" grows by
-the hook, which its start code calls. The game's IP stays the retail one: STRTIP.BIN on the online disc, whose root lists the
+the hook, which its start code calls. The save has a name of its own (NAMES). The game's IP stays the retail one: STRTIP.BIN on the online disc, whose root lists the
 retail files too, as the game finds them there. --plain: the stock layout (rig probes). Never writes to SRC."""
 
 import sys
@@ -13,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, symbols, u32)
 
@@ -23,7 +24,8 @@ GAME_FILE, GAME_DIR, INFO_DIR, IP_FILE = "0", "STREET", "STRTINFO", "STRTIP.BIN"
 MAPS_FILE, MAPS_DIR = "SRMJAP.BIN", "MAPS"
 GAME_ID, TITLE = 0x00535452, "STREET RACER EXTRA"
 IP_SIZE, IP_JUMP_LIT = 0x2000, 0xEA8
-LITS = ((0x0600804C, 0x06010464, "_hook_boot"), (0x06026408, 0x06025724, "_hook_in"), (0x0602640C, 0x06025F90, "_hook_out"),
+LITS = ((0x0600804C, 0x06010464, "_hook_boot"), (0x060105B4, 0x0020F62C, "_hook_title"),
+        (0x06026408, 0x06025724, "_hook_in"), (0x0602640C, 0x06025F90, "_hook_out"),
         (0x06021398, 0x060D64C4, "_hook_count"), (0x06021448, 0x060D64C4, "_hook_count"),
         (0x060107DC, 0x06020F94, "_hook_race"), (0x060107D8, 0x06022598, "_hook_draw"),
         (0x060163B0, 0x06022598, "_hook_draw"), (0x060165D4, 0x06022598, "_hook_draw"),
@@ -31,9 +33,13 @@ LITS = ((0x0600804C, 0x06010464, "_hook_boot"), (0x06026408, 0x06025724, "_hook_
         (0x060227D4, 0x00211924, "_hook_notes"), (0x06011118, 0x002031F8, "_hook_speeds"), (0x06011504, 0x00200000, "_hook_course"), (0x060115B4, 0x00202E34, "_hook_screen"),
         (0x060258EC, 0x060C7788, "_hook_views"), (0x06025B0C, 0x060C7788, "_hook_views"),
         (0x06025F2C, 0x060C7788, "_hook_views"), (0x06026540, 0x060C7788, "_hook_views"))
-MAPS_LITS = ((0x00214408, 0x060C7A08, "_hook_button"), (0x00214788, 0x00214168, "_hook_movie"),
+BUP_TBL = (0x0020073C, 0x002007AC, 0x00200A38, 0x00200B1C, 0x00200C28, 0x00200D48, 0x00200E2C, 0x002010D8)
+MAPS_LITS = tuple((a, 0x06000354, "_hook_bup_tbl") for a in BUP_TBL) + (
+    (0x002006B4, 0x06000358, "_hook_bup_init_ptr"), (0x00200D3C, 0x06000358, "_hook_bup_init_ptr"),
+    (0x00214408, 0x060C7A08, "_hook_button"), (0x00214788, 0x00214168, "_hook_movie"),
              (0x00211F98, 0x0602179C, "_hook_sign"))
 JUMP = bytes.fromhex("d001402b00090009")        # mov.l @(4,pc),r0; jmp @r0; nop; nop; .long
+RETAIL_SAVE, ONLINE_SAVE, NAMES = b"STREETRACER", b"STREET_R_ON", (0x002007B0, 0x00210974)
 ENTRIES = ((0x06020F94, "2f862f964f22d90bd40b6892", "_hook_frame"), (0x06020FDC, "4f22d105410b0009d2046122", "_hook_fade_out"))
 
 
@@ -58,6 +64,8 @@ def main():
     patch_lits(exe, EXE_BASE, LITS, sym)
     patch_entries(exe, EXE_BASE, ENTRIES, sym)
     patch_lits(maps, MAPS_BASE, MAPS_LITS, sym)
+    for at in NAMES:
+        onlinesave.rename(maps, at - MAPS_BASE, RETAIL_SAVE, ONLINE_SAVE)
     exe += hook
     sysip = disc.ip(IP_SIZE)
     if u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
