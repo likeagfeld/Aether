@@ -306,6 +306,41 @@ class Lead(unittest.TestCase):
         self.assertGreaterEqual(min(x), self.DOWN + self.UP - 1e-9)
         self.assertLessEqual(max(x), self.DOWN + self.UP + self.F + 0.005)
 
+    def test_a_bundle_held_over_a_load_nobody_had_noticed_yet_is_no_fifo_wait(self):
+        """More bundles come right after the console's last packet than its FIFO takes before the load shows: what is left
+        waits for the first packet after it."""
+        clock = Clock()
+        f = sb.LsFeed(0, 4, 8, clock)
+        f.queue = 32
+        row = lambda r: bytes((r * 7 + s) & 0x3F for s in range(4))        # noqa: E731
+
+        def pads(r):
+            f.feed(sb.ls_up(r, 0, 0, v2=True, lead=8 | sb.LS_LEAD_EVERY))
+
+        def pump(secs):
+            for _ in range(int(secs / 0.004)):
+                clock.t += 0.004
+                f.out()
+        for r in range(8):
+            f.add(r, row(r))
+        for r in range(60):
+            pads(r)
+            f.add(r + 8, row(r + 8))
+            pump(self.F)
+        f.fifo_samples.clear()
+        pads(60)
+        clock.t += 0.004
+        for r in range(68, 68 + 20):
+            f.add(r, row(r))
+        pump(5.0)
+        self.assertTrue(f.loading)
+        self.assertLess(f.sent, f.have)                 # some were held through all of it
+        for r in range(61, 90):
+            pads(r)
+            pump(self.F)
+        self.assertEqual(f.sent, f.have)
+        self.assertLess(max(x for _, x in f.fifo_samples), 1.0)
+
     def test_a_bundle_that_sat_out_a_console_pause_is_no_sample(self):
         f, x, _ = self.run_line(pause=(300, 5))
         self.assertGreater(len(x), 200)
@@ -453,12 +488,12 @@ class Seen(dict):
 
 
 class LongGame(unittest.TestCase):
-    def step(self, frame, others, silent=()):
+    def step(self, frame, others, silent=(), heard=0.0):
         """The host's step for its console's next run at `frame`, the seats not in `silent` having been dropped and the
-        rest not heard for a while: (frames looked at in its pads, bytes sent)."""
+        rest not heard for a while (since `heard`): (frames looked at in its pads, bytes sent)."""
         e = sb.EdgeSession(0, 2, 8, host=True, nsrc=1 + others)
         for s in range(1, 1 + others):
-            e.heard[s], e.peer_have[s] = 0.0, [40] * e.nsrc
+            e.heard[s], e.peer_have[s] = heard, [40] * e.nsrc
         e.own(0, 1)
         for s in range(1, 2):
             for f in range(48):
@@ -485,6 +520,11 @@ class LongGame(unittest.TestCase):
                 self.assertLess(late[0], 40)
                 self.assertEqual(late[1], early[1])
                 self.assertLess(late[1], 60)
+
+    def test_a_step_costs_no_more_for_the_pads_kept_for_a_watcher_far_behind(self):
+        """Its helper is heard and holds little: every pad since is kept for it, up to EDGE_WATCH_FAR, and none looked at."""
+        early, late = (self.step(f, 2, heard=10.0) for f in (400, sb.EDGE_WATCH_FAR - 100))
+        self.assertLessEqual(late[0], early[0] + 4, (early, late))
 
     def test_the_run_a_frame_plays_is_the_old_loops_however_often_the_delay_changed(self):
         rng = random.Random(4)

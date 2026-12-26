@@ -37,6 +37,15 @@ class Broken(unittest.TestCase):
         self.assertLess(self.waited(s, 12, 25), 1.0)
         self.assertLess(self.waited(s, 25), 0.05)
 
+    def test_the_way_round_is_in_the_delays_at_once(self):
+        """Not only some 10 s later, when the delays rise without it too."""
+        s = self.play(between(1, 2, lambda t: t > 12), secs=20, net=0.060)
+        before = [d for t, d in s.delays if t < s.t0 + 12][-1]
+        soon = [d for t, d in s.delays if t < s.t0 + 16][-1]
+        self.assertEqual(soon[0], before[0])
+        for x in (1, 2):
+            self.assertIn(soon[x] - before[x], (4, 5, 6), (before, soon))
+
     def test_from_the_first_frame_with_loss_and_between_more_than_two(self):
         self.assertLess(self.waited(self.play(between(1, 2, lambda t: True)), 12), 0.1)
         self.play(between(1, 2, lambda t: t > 10), loss=0.03)
