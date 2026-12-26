@@ -27,9 +27,9 @@ public class LiveFeedTests
     {
         string u = r.RequestUri!.ToString();
         if (u == AetherFeed.Url) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(FeedFile)) };
-        if (u.StartsWith(AetherFeed.Base + "patches/", StringComparison.Ordinal))
+        if (u.StartsWith(AetherFeed.Base + "patches/", StringComparison.Ordinal) || u.StartsWith(AetherFeed.Base + "rooms/", StringComparison.Ordinal))
         {
-            string f = Repo.P("online/aether/patches/" + u[(AetherFeed.Base.Length + "patches/".Length)..]);
+            string f = Repo.P("online/aether/" + u[AetherFeed.Base.Length..]);
             if (File.Exists(f)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(f)) };
         }
         return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -130,7 +130,7 @@ public class LiveFeedTests
         var m = e with { Discs = [.. e.Discs.Select(d => d.Disc == "SBGH" ? d with { Track01Md5 = md5 } : d)] };
         var data = OnlineManifest.Build(root, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), m, "0.3-beta1-abc1234")!;
         using var head = JsonDocument.Parse(data.AsMemory(0, OnlineManifest.Head));
-        Assert.Equal("44b2615", head.RootElement.GetProperty("switchboard_commit").GetString());
+        Assert.Equal("5f19d34", head.RootElement.GetProperty("switchboard_commit").GetString());
         var d = Assert.Single(OnlineManifest.Records(data)!);
         Assert.Equal(new OnlineManifest.Record("SBGH", "3FCA5FFB", "/AetherOnlineGames/Guardian Heroes (Aether)/Guardian Heroes (Aether) (Track 01).bin", md5), d);
     }
@@ -156,6 +156,35 @@ public class LiveFeedTests
             string t1 = Path.Combine(card, "AetherOnlineGames", name, name + " (Track 01).bin");
             using var s = File.OpenRead(t1);
             Assert.Equal(f.Game.TargetMd5, Convert.ToHexStringLower(MD5.HashData(s)));
+        }
+    }
+
+    // The real thing, when a folder of discs made from an earlier feed is named: on a card each takes the newest room
+    // program in place, is then the feed's disc byte for byte, and has no update left.
+    [Fact]
+    public async Task Real_older_discs_take_the_newest_room_program_in_place()
+    {
+        string? dir = Environment.GetEnvironmentVariable("AETHER_OLDER_DISCS");
+        if (dir == null || !Directory.Exists(dir)) return;
+        using var t = new TempCard();
+        var feed = await AetherFeed.LoadAsync(new HttpClient(Web()), Path.Combine(t.Dir, "app"));
+        var discs = Directory.GetDirectories(dir).Where(d => feed.Games.Any(g => OnlineNames.For(g) == Path.GetFileName(d))).ToList();
+        Assert.NotEmpty(discs);
+        foreach (var disc in discs)
+        {
+            using var c = new TempCard();
+            string name = Path.GetFileName(disc), root = OnlineRenameTests.NewCard(c), to = Path.Combine(root, "AetherOnlineGames", name);
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(disc)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+            OnlineManifest.Write(root, rooms: feed.RoomGames);
+            var u = Assert.Single(RoomUpdates.Find(feed, root));
+            Assert.True(RoomUpdates.Update(new CardFs(root), u, File.ReadAllBytes(Repo.P("online/aether/" + u.Program.File))));
+            string t1 = Directory.GetFiles(to, "*(Track *1).bin").Order().First();
+            using (var s = File.OpenRead(t1))
+                Assert.Equal(feed.Games.Single(g => OnlineNames.For(g) == name).TargetMd5, Convert.ToHexStringLower(MD5.HashData(s)));
+            Assert.Empty(RoomUpdates.Find(feed, root));
+            OnlineManifest.Write(root, rooms: feed.RoomGames);
+            Assert.Empty(OnlineUpdates.Find(feed, root));
         }
     }
 }

@@ -5,6 +5,7 @@ be retired.  /usr/bin/python3 -m unittest -v test_room_list"""
 import copy
 import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import tempfile
@@ -27,8 +28,14 @@ class Committed(unittest.TestCase):
     def test_the_helpers_table_is_the_feeds(self):
         self.assertEqual(mk.problems(helper=test_lobby.SUT), [])
 
-    def test_it_is_empty_until_the_rebuilt_games_have_their_ids(self):
-        self.assertEqual(sb.ROOM_PROGRAMS, {})
+    def test_every_offered_game_has_the_disc_before_and_the_newest(self):
+        with open(os.path.join(REPO, "aether", "games.json"), encoding="utf-8") as f:
+            ids = sorted(int(e["match_id"], 16) for e in json.load(f)["games"] if e["aether_ready"])
+        self.assertEqual(sorted(sb.ROOM_PROGRAMS), ids)
+        for game, rows in sb.ROOM_PROGRAMS.items():
+            self.assertEqual([r[3] for r in rows], ["fine", "newest"], "%08X" % game)
+            self.assertEqual(len({r[0] for r in rows}), 1)                              # the same game data
+        self.assertEqual(len({r[-1][2] for r in sb.ROOM_PROGRAMS.values()}), 1)         # one newest room program for all
 
 
 class Tool(unittest.TestCase):

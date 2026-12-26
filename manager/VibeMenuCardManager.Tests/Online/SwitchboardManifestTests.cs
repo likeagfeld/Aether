@@ -79,7 +79,7 @@ public class SwitchboardManifestTests
         // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("44b2615", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("5f19d34", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
         Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/games.json")));
     }
