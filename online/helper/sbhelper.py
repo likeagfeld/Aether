@@ -1545,6 +1545,11 @@ class Links:
         r = self.recent.get(hid)
         return r is not None and self.wall() - r["seen"] < RECENT_S
 
+    def _recent_at(self, hid, addr):
+        """addr is where the recent peer hid was last linked (or its forwarded port there)."""
+        r = self.recent.get(hid)
+        return r is not None and addr[0] == r["addr"][0] and addr[1] in (r["addr"][1], r.get("ext_port"))
+
     def _forget_recent(self, hid):
         self.hs.pop(hid, None)
         if self.recent.pop(hid, None) is not None:
@@ -2650,7 +2655,8 @@ class Links:
                 return
         elif not authed:
             was = h.vouch if h is not None and live is None else None
-            v = self._vouch_for(hid, head, mac) if key is None or was is not None else None
+            alone = live is None and was is None and self._recent_at(hid, addr)     # it may not have our token
+            v = self._vouch_for(hid, head, mac) if key is None or was is not None or alone else None
             if was is not None and v is not None and v.addr != was.addr:
                 v = None                    # not another introduction of the same helper
             if v is None:
@@ -3342,6 +3348,8 @@ class Links:
                 del self.peers[p.hid]
                 continue
             if p.state != "gone" and now >= p.next_info:
+                if p.state == "linked" and not p.rx_max and p.sess_nonces:      # our last HELLO may be lost: again
+                    self._hello(p.addr, p.sess_nonces[1], p.sess_nonces[0], p.token, reply=True)
                 self._info(p)
         pt = self.patch
         if pt and pt.held_since is not None and now - pt.held_since > HELD_S:
@@ -3419,6 +3427,8 @@ class Links:
             fast = now - self.started < RELINK_FAST_FOR or (p is not None and now - p.since < RELINK_FAST_FOR)
             self.relink_next[hid] = now + (RELINK_FAST_S if fast else RELINK_SLOW_S)
             h = self.hs.get(hid)
+            if h is not None and h.vouch is not None:
+                continue                    # an introduction's exchange with it is under way
             if h is None or h.key != r["token"]:
                 h = self.hs[hid] = Handshake(r["token"])
             if (_lan(addr[0]) and self.house_mode() == "auto" and self._house_ip() is None and self.stun_host and
