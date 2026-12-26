@@ -109,7 +109,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
 | [The host's save shared with the room](shared-saves.md) | Does sending the save work, and how long does it take? | Works; large saves are slow (Virtua Fighter 2 about 50-70 s to GO); packed saves work on the emulator | 2026-12-24 |
-| [Swapping players while a game runs](swap-players.md) | Does changing who is player 1 from the host's page take effect at once? | Doesn't in Virtua Fighter 2 and Oasis | 2026-12-18 |
+| [Swapping players while a game runs](swap-players.md) | Does changing who is player 1 from the host's page take effect at once? | Doesn't in Virtua Fighter 2 and Oasis; works in Sega Rally | 2026-12-26 |
 | [Room for our code in each disc](room-in-the-discs.md) | How many bytes are left in each game's patch? | Tight in Blast Chamber, Cho Aniki, Guardian Heroes, Megamix, Oasis | 2026-12-23 |
 
 ## Pictures and pages

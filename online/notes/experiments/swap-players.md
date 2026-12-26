@@ -8,6 +8,14 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does a swap still work once a port only goes to a console that is up to date?
+
+- **Ran on:** Emulator, a room of three with our Sega Rally disc, Adaptive, line model 14400,15; helper of `claude/port-handover` 287ecf5fa
+- **Result:** The watcher took seat 2 in the race at frame 1314. All three consoles got the same bundles (four digests), 0 splits over 709 compared checks; both leavers were back in the room after 14 s. The refusals themselves (still starting, too far behind, back to the room) ran in helper tests only.
+- **Verdict:** works
+- **Raw data:** `~/sblab/all34/room-handover` on R11's Mac
+- **Source:** this run
+
 ### 2026-12-18: Does swapping who is player 1 from the host's web page take effect mid-game?
 
 - **Ran on:** 2 real Saturns, NetLink, Per player delay room
