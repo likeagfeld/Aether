@@ -7,9 +7,14 @@
 #define VBLANK_OUT ((void (*)(void))0x0601122C)
 #define MUSIC      ((long (*)(void))0x0601B3B4)     /* 1: the music from the disc has begun; the vblank reads it */
 
+#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
+#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
+
 #define B(a) (*(volatile unsigned char *)(a))
 #define W(a) (*(volatile unsigned short *)(a))
 #define L(a) (*(volatile unsigned long *)(a))
+#define PRIZES     0x06055D38           /* Street Puzzle's: five words, a bit for each of 11 characters, then nine flags */
+#define RANDOM     0x0605CE28           /* .w */
 #define BLOCKS     0x06060DA4           /* a player's pad, 12 bytes: kind, size, port, -, held, before, pressed, released */
 #define DRAWING    0x06060AF8           /* .w: the last picture is still being drawn: this pass does nothing else */
 #define FIELDS     0x06060AE8           /* .w: vblanks */
@@ -33,14 +38,14 @@ const unsigned long MB_HARNESS = 0x06087800;
 #include "lsnet.h"
 
 static struct {
-    unsigned long seed;
     unsigned char ports[4], pads[PLAYERS][4];   /* what the game's own pad code reads: two plain pads, one a port */
+    unsigned short bupcfg[6];
     unsigned char rx;                   /* the step reads the FIFO itself */
 } G;
 
 static unsigned long ls_hash(void)
 {
-    return ls_fold(S.run ^ L(BLOCKS + 4) << 1 ^ L(BLOCKS + 16) << 2);
+    return ls_fold(W(RANDOM) ^ L(BLOCKS + 4) << 1 ^ L(BLOCKS + 16) << 2);
 }
 
 /* This console's first pad -> R L D U St A C B | R X Y Z L 0 0 0, active high; 0 if none. */
@@ -126,19 +131,65 @@ long hook_music(void)
     return r;
 }
 
+/* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
+typedef long (*bup4)(long, long, long, long);
+#define LS_SAVE_AT   0x06086000
+#define LS_SAVE_MAX  0x01E0
+#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
+#include "lssave.h"
+#define SAVE_STAGE ((struct ls_save *)0x002FC000)
+
+extern const unsigned long bup_fake[11];
+/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
+__asm__(".text\n"
+        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
+        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
+        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
+        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
+        "  .align 2\n2: .long _ls_bup\n"
+        ".global _bup_fake\n"
+        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
+
+unsigned long hook_bup_tbl;
+
+/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
+static void hook_bup_init(long lib, long work, long cfg)
+{
+    int i;
+
+    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
+    hook_bup_tbl = BIOS_BUP_TBL;
+    if (LS_SAVE_ON()) {
+        hook_bup_tbl = (unsigned long)bup_fake;
+        for (i = 0; i < 6; i++)
+            ((volatile unsigned short *)cfg)[i] = i < 2;
+    }
+}
+const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+
 extern unsigned long bss_start[], bss_end[];
 
 /* In place of the IP's jump to the program. */
 void hook_boot(void)
 {
     unsigned long *p;
+    int i;
 
     for (p = bss_start; p < bss_end; p++)
         *p = 0;
+    for (i = 0; i < 5; i++)             /* everything won, until a save says otherwise */
+        L(PRIZES + 4 * i) = 0x7FF;
+    for (i = 0; i < 9; i++)
+        B(PRIZES + 20 + i) = 1;
+    LS_SAVE->magic = 0;
     if (ls_take_seed(MAILBOX[1])) {
-        G.seed = MAILBOX[0];
         for (p = (unsigned long *)0x06080000; p < (unsigned long *)0x06087800; p++)
             *p = 0;
+        if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
+            ls_save_copy((volatile unsigned char *)LS_SAVE, (const volatile unsigned char *)SAVE_STAGE,
+                         8 + (SAVE_STAGE->len ? 36 + SAVE_STAGE->len : 0));
+        else
+            LS_SAVE->magic = LS_SAVE_MAGIC;
         for (p = (unsigned long *)0x06088000; p < (unsigned long *)0x060FF000; p++)
             *p = 0;
         for (p = (unsigned long *)0x00200000; p < (unsigned long *)0x00300000; p++)

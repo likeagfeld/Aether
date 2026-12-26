@@ -13,8 +13,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
-                        put32, sectors, symbols, u32, write_at)
+                        put32, rewrite_file, symbols, u32)
 
 T1_MD5 = "b1e230ce20706615af0f1edaf2291345"
 EXE_BASE, EXE_SIZE, HOOK_BASE = 0x06010000, 451668, 0x0607E460
@@ -25,6 +26,13 @@ IP_SIZE, IP_SIZE_FIELD, IP_STOCK, IP_JUMP_LIT = 0x2000, 0xE0, 0x1800, 0xF78
 LITS = ((0x060104EC, 0x060431C4, "_hook_pads"), (0x060107E4, 0x0601122C, "_hook_vblank"), (0x0601D2AC, 0x06005000, "_buffer_2")) + tuple(
     (a, 0x06002000, "_buffer_1") for a in (0x0601D1F0, 0x0601D2C4, 0x0601D81C, 0x0601D9A4, 0x0601DD04, 0x0601DEB0)) + tuple(
     (a, 0x0601B3B4, "_hook_music") for a in (0x0602DD5C, 0x0602F5C4, 0x060323C4, 0x0603F578))
+
+MAIN_FILE, MAIN_BASE = "PZL_L.X", 0x00220000        # the menus and the save, loaded to low RAM
+MAIN_LITS = tuple((a, 0x06000354, "_hook_bup_tbl") for a in (0x002207AC, 0x00220968, 0x00221994, 0x00221A40, 0x00221AE0)) + tuple(
+    (a, 0x06000358, "_hook_bup_init_ptr") for a in (0x00220624, 0x00220958)) + tuple(       # the BIOS's save library and its work
+    (a, 0x06002000, "_buffer_1") for a in (0x00220630, 0x00220964)) + tuple(
+    (a, 0x06006000, "_save_work") for a in (0x0022062C, 0x00220960))
+SAVE = (0x0023668C, b"PZL_F_TURBO", b"PZL_F_ON_01")
 
 
 def main():
@@ -38,6 +46,10 @@ def main():
     if len(exe) != EXE_SIZE or len(hook) != sym["_hook_end"] - HOOK_BASE or sym["_hook_start"] != HOOK_BASE:
         raise SystemExit("1STREAD.PRG or the hook is not the size expected")
     patch_lits(exe, EXE_BASE, LITS, sym)
+    main_rec, main_file = disc.file(MAIN_FILE)
+    patch_lits(main_file, MAIN_BASE, MAIN_LITS, sym)
+    onlinesave.rename(main_file, SAVE[0] - MAIN_BASE, SAVE[1], SAVE[2])
+    rewrite_file(disc.t1, main_rec, main_file)
     exe = exe.ljust(HOOK_BASE - EXE_BASE, b"\0") + hook
     sysip = disc.ip(IP_SIZE)
     if u32(sysip, IP_JUMP_LIT) != EXE_BASE or u32(sysip, IP_FIRST_READ) != EXE_BASE:
