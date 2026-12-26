@@ -616,7 +616,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("PUZZLE BOBBLE 3", 2, K_LOCKSTEP, 2, 6),
               ("VIRTUA FIGHTER REMIX", 2, K_LOCKSTEP, 2, 6),
               ("PUYO PUYO SUN", 2, K_LOCKSTEP, 2, 6),
-              ("SEGA WORLDWIDE SOCCER 98", 2, K_LOCKSTEP, 2, 6),
+              ("SEGA WORLDWIDE SOCCER 98", 4, K_LOCKSTEP, 2, 6),
               ("SHADOWS OF THE TUSK", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
               ("SONIC R", 5, K_LOCKSTEP, 2, 6),

@@ -1,4 +1,4 @@
-# Sega Worldwide Soccer 98: two players online, the whole game
+# Sega Worldwide Soccer 98: two to four players online, the whole game
 
 Disc: Sega Worldwide Soccer 98 (Japan) GS-9187 V1.002, Track 01 md5 764ac185df0074cf9e38235f1a0d7505, 5 CD-DA tracks. The
 online disc is SBWWS, match id 835BB211; it replaces the one that played over the disc's own online mode. None of Sega's
@@ -8,7 +8,10 @@ game's calls of the library go to the hook.
 ## What a session plays
 
 The normal game, as with no call up: friendly match (1P against 2P, both together against the computer), club
-exhibition, cup, league, penalties, player edit, options. Both players share the picture, as at home.
+exhibition, cup, league, penalties, player edit, options. All players share the picture, as at home. With three or four in
+the session the friendly match's list is the one the game shows with a multitap: 1P+2P against 3P, 1P against 2P+3P, 1P+2P
+against 3P+4P. The game packs the connected pads into its records in order, so the hook gives it as many as there are
+seats.
 
 ## Build
 
