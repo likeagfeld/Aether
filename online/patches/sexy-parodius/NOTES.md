@@ -72,6 +72,5 @@ out: the libraries, the read's server, the second processor's job list; and low 
 
 ## Where it stands / next
 
-- Not registered: tools/mkaether.py, tools/mkonline.py (`--save SEXYPARO_ON:002FC000:A0`), helper/sbhelper.py, the id.
-- To run: a room of three (rig/swaproom.py), a watcher swapped in, back in the room, a real Saturn.
+- To run: a real Saturn.
 - Not tried: the 3D pad in analog mode (sent as a plain pad by reading), a full backup RAM on the host, a call lost in play.
