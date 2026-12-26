@@ -258,6 +258,7 @@ T2 static void cars_hud(void)
         W(LAPS_OF) = 0x2094, W(LAPS_OF + 0x80) = 0x2096;
 }
 
+static void words_drawn(void);
 static void more_new(void);
 static int more_meet(void);
 
@@ -267,6 +268,7 @@ T2 void hook_grid(long fade)
     unsigned long p;
 
     C.racers = S.seats > PLAYERS ? S.seats : PLAYERS;
+    words_drawn();
     more_new();
     C.on = S.seats >= PLAYERS && S.seats <= WITH_CARS && W(MODE) == ONLINE && C.want && !B(TIME_LAG);
     A.on = C.on && C.want == 2;

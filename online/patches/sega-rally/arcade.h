@@ -91,12 +91,14 @@ __asm__(".section .text2,\"ax\"\n.global _hook_clock\n"
 
 /* In place of the end's screen (0x06019490), which the first at the goal starts: here it waits for the other. */
 static int many_waits(void);
+static void own_word(int own);
 T2 void hook_goal(void)
 {
     int on = many_waits() || (A.on && (state_of(0) < THROUGH || state_of(1) < THROUGH));
 
     car_call(on ? SCREEN : 0x06019490, CARS, 0, 0);
     many_waits();                       /* the word it has just set */
+    own_word(1);
 }
 
 /* A time of the game's (0, minutes, seconds, hundredths, two decimal digits each) in hundredths, and back. */

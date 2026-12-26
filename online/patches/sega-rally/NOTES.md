@@ -163,8 +163,15 @@ Work of a step with everyone within 20 units, in percent of two fields, by each 
 
 Four hold 30 pictures a second on the emulator: 430 steps not held, each two fields.
 
-YOU WIN and YOU LOSE are drawn at the race's start for the seat shown then. With more than two T.words remembers which. With
-two, after a live swap in the race, each console shows the other's word: seen on this build and on the one before, left as it is.
+YOU WIN and YOU LOSE are drawn at the race's start for the seat shown then (T.words remembers which). After a live swap in the
+race the word is picked for the seat shown at the end; race_out sets the game's own value back, the result reads the winner
+from it.
+
+Battle for two to the result and the menu, the seats traded at step 2,300: 4,000 held steps, 0 differences between the
+consoles; against 47226970 the same but for the word (0x060AA868) and the pad library's address in 25 dumps.
+
+A call lost while a step waits takes the console back to the room (LS_DROP_RESETS): before, its car kept the last buttons. No
+code here waits for the line outside ls_wait; the two waits in more.h are the game's own for the second processor.
 
 Not done with more than two: a real Saturn (the time above all), a room with live swaps, courses other than Desert and Forest,
 5 laps, Lakeside in ARCADE, the sound (not listened to), a player who leaves in the race (his car stands, the time ends it).

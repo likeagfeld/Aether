@@ -16,6 +16,7 @@
 #define RACES(c)   (B((c) + 0xF5) == 6)
 #define IDLE       900              /* steps without a press after which the others' pads count for a player in a menu */
 #define ENDING     0x060AA868       /* the end's words: 0x100 the first place wins, 0x200 the second, 0x300 time is up */
+#define WINNER_IS  0x060AA30B       /* 1 or 2, set with ENDING */
 #define PAD(i)     pad_of(i)        /* a player's pad as the game keeps it */
 
 static struct {
@@ -167,7 +168,6 @@ T3 static void more_new(void)
     for (i = 0; i < MOST; i++)
         T.done[i] = T.lines_passed[i] = T.place[i] = 0;
     T.shown = G.seat;
-    T.words = net >> 1 & 1;
 }
 
 /* A further car's step, after the two others': the second car's routine. The marks it leaves for the second car's screen
@@ -588,4 +588,18 @@ T4 static void more_result(int i, int place)
 T4 static int other_people_ahead(int i)
 {
     return T.n ? T.place[i] - !!T.place[i] : B(CARN(i) + 0xB6) == 2;
+}
+
+/* At the start of any race, before its screen is drawn. */
+T4 static void words_drawn(void)
+{
+    T.words = B(NET) >> 1 & 1;
+}
+
+/* Two people: WINNER_IS says who has won; the word is picked by it and by the seat whose words were drawn at the start, so
+   after a live swap in the race it is the other one. own 0: as the game had it. */
+T4 static void own_word(int own)
+{
+    if (!T.n && (W(ENDING) == 0x100 || W(ENDING) == 0x200))
+        W(ENDING) = (B(WINNER_IS) == 1) ^ (own && T.words != !!G.seat) ? 0x100 : 0x200;
 }
