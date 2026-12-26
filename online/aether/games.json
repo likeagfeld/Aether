@@ -2,6 +2,53 @@
  "format": 1,
  "games": [
   {
+   "disc": "SBASTAL",
+   "title": "ASTAL",
+   "display_name": "Astal (Aether)",
+   "match_id": "3B09E3F1",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Astal (USA)",
+    "product": "MK-81019",
+    "region": "UT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b89c9cc616ea75adb44314bdd74e2121",
+      "size": 615464304
+     },
+     {
+      "track": 2,
+      "md5": "108df46aa0a263084446aca0daf907ed",
+      "size": 21344400
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "aa092068e94334497b8c3bd04326f139",
+    "bps": "patches/SBASTAL.bps",
+    "bps_sha256": "cc8298a036677c5b25e9406fdc426595d9f4745c188ca5782e6e3ce09a0101bf"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "EFDFC00F",
+     "build": "4D4D76EA",
+     "body": "7e2fbd0b95df85bf695a85adc5db3a9b",
+     "state": "newest"
+    }
+   ]
+  },
+  {
    "disc": "SBBLAST",
    "title": "BLAST CHAMBER",
    "display_name": "Blast Chamber (Aether)",
@@ -136,19 +183,27 @@
     ]
    },
    "target": {
-    "track01_md5": "539a5f31a76e1450bb612b0f540c85c0",
+    "track01_md5": "ce599102dacab311a94ceb8167a745fb",
     "bps": "patches/SBBLAST.bps",
-    "bps_sha256": "128763671cf327cb99261ce06f5565472e311a96e1c1446e980a498624e456d0"
+    "bps_sha256": "6a58540c37b733350762d9b7eb1d33db8998ab19224e9b9e7d5409de422568f5"
    },
    "hardware": "untested",
-   "version": "v0.3",
-   "changes": "Needed to play online now. Any player's Start skips the intro movies.",
+   "version": "v0.4",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.3",
      "data": "285EBC9A",
      "build": "39296A45",
+     "body": "787610291c7f2f311b84c1dbe49dd195",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.4",
+     "data": "285EBC9A",
+     "build": "B025FA26",
      "body": "787610291c7f2f311b84c1dbe49dd195",
      "state": "newest"
     }
@@ -324,19 +379,27 @@
     ]
    },
    "target": {
-    "track01_md5": "29d7b9e9af02c00552abcd517b5ff5ac",
+    "track01_md5": "8ce6faac6b0209a7d31686a43c5c4dd4",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "91d4d5dfe609b9499e6232fb0ab747b980d9f593cdb5b25fdd3580b33c0f97ac"
+    "bps_sha256": "6c7828554de19a041e6e5eb038f38e6b29e2e18966bd4918c66f88bff707a2eb"
    },
    "hardware": "untested",
-   "version": "v0.22",
-   "changes": "Needed to play online now. Every Saturn stays in step at two bosses.",
+   "version": "v0.23",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.22",
      "data": "F6FCD440",
      "build": "E78B029F",
+     "body": "8ae0996c0fb90ba7a3f3e6241b816456",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.23",
+     "data": "F6FCD440",
+     "build": "6E8792FC",
      "body": "8ae0996c0fb90ba7a3f3e6241b816456",
      "state": "newest"
     }
@@ -346,7 +409,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "12799C81",
+   "match_id": "C0392131",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -372,13 +435,23 @@
     ]
    },
    "target": {
-    "track01_md5": "571ad6d2134b6a77567f295a845f46cf",
+    "track01_md5": "cc1dc333c8adf02adfc579f3e54cebd2",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "7a5fdecc7bd383eb51717656b598efd751dbf56426d9a7978ad0499ae4a92763"
+    "bps_sha256": "dcb02693001c28daf25361eb0c26925232c3f6a32e20538baba7be89252b63ed"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. Either player's Start skips the intro."
+   "version": "v0.10",
+   "changes": "Needed to play online now. A new save has every mission open.",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.10",
+     "data": "E7D903D1",
+     "build": "7FA2456D",
+     "body": "e827b4350970aa36a7b665efee8b3954",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBCHO",
@@ -510,19 +583,27 @@
     ]
    },
    "target": {
-    "track01_md5": "bbe9849123494675e9f7bd4073a1e2f7",
+    "track01_md5": "d752f0ecd6f36db3c10f7144caa53c80",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "925db243507ca4f758403b87070b2d69b267391ede2fd2cb4b25ef1abfb65bee"
+    "bps_sha256": "a8b4f93ca9615aaa6b5294ce1282a6d852e33346c1ff3ca825a2d28e5dc343c3"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.10",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.9",
      "data": "9AC7F892",
      "build": "326ED486",
+     "body": "d9d0359b0f6e149217ac42902ccc9647",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.10",
+     "data": "9AC7F892",
+     "build": "38554E77",
      "body": "d9d0359b0f6e149217ac42902ccc9647",
      "state": "newest"
     }
@@ -557,19 +638,27 @@
     ]
    },
    "target": {
-    "track01_md5": "cf4f6ad6028326febb4d9fbb2ed4e935",
+    "track01_md5": "07bbcd21183e4a4de60245dcbc292eb2",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "999f2aa051790f8b3b52aaa727c1becfb308bbece966fe0fcdba4143b546e753"
+    "bps_sha256": "39185933bceb48b284250400fd3ce50b4e6a9ce3e8a4e7d7353b74eaf8e83802"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. A+B+C+Start also leaves during loading.",
+   "version": "v0.10",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.9",
      "data": "2C2E3D56",
      "build": "3D59EB89",
+     "body": "7ca51a4a80b4f59bbaa8fed45af3f7b6",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.10",
+     "data": "2C2E3D56",
+     "build": "B4557BEA",
      "body": "7ca51a4a80b4f59bbaa8fed45af3f7b6",
      "state": "newest"
     }
@@ -659,19 +748,27 @@
     ]
    },
    "target": {
-    "track01_md5": "9bfd94ede7fbfb11d4c94c36907bc02a",
+    "track01_md5": "03e307d8a014a02357ef8e289255d68d",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "1365b0d280f16540c366143faa48961b10eb4430fe7eeb5ed988c5fdbb33d7cf"
+    "bps_sha256": "b9d78e9698f2083c84f6c081a2021303e2c91855c61747cca1ca5f464a0a7819"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Needed to play online now. No more false reports of a split.",
+   "version": "v0.12",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.11",
      "data": "BC529135",
      "build": "AD2547EA",
+     "body": "0c2ca860e666b8b18d0d32362076b2cd",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.12",
+     "data": "BC529135",
+     "build": "2429D789",
      "body": "0c2ca860e666b8b18d0d32362076b2cd",
      "state": "newest"
     }
@@ -751,19 +848,27 @@
     ]
    },
    "target": {
-    "track01_md5": "55f40dfdb6a5f605d6573cedd593da18",
+    "track01_md5": "e1675947e48fac7c02dd51f3f890be11",
     "bps": "patches/SBDEC.bps",
-    "bps_sha256": "80a7d19a2d72e75c76d497fd51de02a1cae47d7ebee73fc72880f36bd3c2f71b"
+    "bps_sha256": "36384bdca6279dfe7043b230113e8b5b93cb408309fff87ba816a52fe9fcae3b"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. Made new, with our own networking.",
+   "version": "v0.10",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.9",
      "data": "444DE94C",
      "build": "553A3F93",
+     "body": "ed22a5a73b012b10d1011463c3cb7e3e",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.10",
+     "data": "444DE94C",
+     "build": "DC36AFF0",
      "body": "ed22a5a73b012b10d1011463c3cb7e3e",
      "state": "newest"
     }
@@ -1004,13 +1109,13 @@
     ]
    },
    "target": {
-    "track01_md5": "fbc737360da479d07a6bce46463d511d",
+    "track01_md5": "364412a0867ab71f339971bfbb51fce4",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "e432e5fbd99425657bf6d9edb2f924369fe2aa093e84dea889fd6a3300c22334"
+    "bps_sha256": "144faeb64b1bf59229b2eba450852f5e1be8c16daaf7a31b4e0eacfc269eb3c7"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.14",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
@@ -1018,6 +1123,166 @@
      "data": "636C0DF6",
      "build": "CBC521E2",
      "body": "1a78c03056e67146fb106359de1ad971",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.14",
+     "data": "636C0DF6",
+     "build": "C1FEBB13",
+     "body": "1a78c03056e67146fb106359de1ad971",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBDUKE",
+   "title": "DUKE NUKEM 3D",
+   "display_name": "Duke Nukem 3D (Aether)",
+   "match_id": "3155C7D5",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Duke Nukem 3D (USA)",
+    "product": "MK-81071",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "653f4d65c053e2f5b44ab1bd09ceb69a",
+      "size": 70153104
+     },
+     {
+      "track": 2,
+      "md5": "a63c5fac1d54338a6096faac064ca451",
+      "size": 1105440
+     },
+     {
+      "track": 3,
+      "md5": "991e447203c1e56dc18150b83c3040ae",
+      "size": 1058400
+     },
+     {
+      "track": 4,
+      "md5": "1f0732bc7a5bebfb2b9c33fb4339ae08",
+      "size": 1058400
+     },
+     {
+      "track": 5,
+      "md5": "1e27c041004893ae69c5f298c248ee70",
+      "size": 1185408
+     },
+     {
+      "track": 6,
+      "md5": "b664f72c076a161f49f9bf9c266405ae",
+      "size": 1152480
+     },
+     {
+      "track": 7,
+      "md5": "93dc624d7cffecbd0880ba78a5118e98",
+      "size": 22167600
+     },
+     {
+      "track": 8,
+      "md5": "a7e96f95d2581886a6a2184e7a04d45a",
+      "size": 29315328
+     },
+     {
+      "track": 9,
+      "md5": "632f939db1b45ab250ef34c483d3df11",
+      "size": 46292064
+     },
+     {
+      "track": 10,
+      "md5": "b2d3f29bab7472c69766f7cdbe819f6b",
+      "size": 37236864
+     },
+     {
+      "track": 11,
+      "md5": "e171cebd19781d82ed5c4ef1bf572dd9",
+      "size": 36996960
+     },
+     {
+      "track": 12,
+      "md5": "145e8e9cb7082500290f3168b7a99475",
+      "size": 49961184
+     },
+     {
+      "track": 13,
+      "md5": "ebc7353d6ce3c82a9e890f54fe73eec7",
+      "size": 16783872
+     },
+     {
+      "track": 14,
+      "md5": "680495c688f8934a0b326e9483511210",
+      "size": 31450944
+     },
+     {
+      "track": 15,
+      "md5": "1e20c37dbab6e3490c1a6c3e3772b7c9",
+      "size": 26532912
+     },
+     {
+      "track": 16,
+      "md5": "8e9bed84973225c6588c1a6edad02850",
+      "size": 28214592
+     },
+     {
+      "track": 17,
+      "md5": "f9e2552d91c4ccd188c03cbd0f58fdf4",
+      "size": 38676288
+     },
+     {
+      "track": 18,
+      "md5": "8300664521d2f92f4dd4339b49d7dda4",
+      "size": 39271344
+     },
+     {
+      "track": 19,
+      "md5": "3ab1b84634cf110803cda204cd310cd7",
+      "size": 32650464
+     },
+     {
+      "track": 20,
+      "md5": "5f6b74f692d235058c2918754f2ade37",
+      "size": 46484928
+     },
+     {
+      "track": 21,
+      "md5": "da0bdb55f6c916032c629d53f077d5b7",
+      "size": 1832208
+     },
+     {
+      "track": 22,
+      "md5": "b25fcb487235f5e21787ed1684eaea0f",
+      "size": 1768704
+     },
+     {
+      "track": 23,
+      "md5": "30dfb49edecca0409b10cca14cb715c1",
+      "size": 2991744
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "194123a6bf81de2323e45a011bed280f",
+    "bps": "patches/SBDUKE.bps",
+    "bps_sha256": "5c8e7395941412be81e6961d41b2b1254162030282c96488877072f0d298ef95"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "BCC9343A",
+     "build": "1E5B82DF",
+     "body": "a57a5c66dcb9444c11141c69aadaade9",
      "state": "newest"
     }
    ]
@@ -1052,19 +1317,27 @@
     ]
    },
    "target": {
-    "track01_md5": "5d52cab4bc851091d4b949918f0a3eb8",
+    "track01_md5": "ec1d5fbb18d3436c57f8e975c739bc21",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "b8ec44eadd83e8e86fd4a1e6cdb438577de094b31f44be03588ff199578cc505"
+    "bps_sha256": "f3ad7afc4f0fa39c4b84a39f3c5aea85c4605ec910a99bdfd9caddbd7278f779"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.11",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.10",
      "data": "9987BC53",
      "build": "312E9047",
+     "body": "d65afdf01fb0467eabe1ee97cb423674",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.11",
+     "data": "9987BC53",
+     "build": "3B150AB6",
      "body": "d65afdf01fb0467eabe1ee97cb423674",
      "state": "newest"
     }
@@ -1174,19 +1447,27 @@
     ]
    },
    "target": {
-    "track01_md5": "d65850167aed1c380d1fbb9b16d5dffa",
+    "track01_md5": "d27cf83b65fd58000cf1e7e22eac886f",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "570ac1a7358cf84ae5bb4b657ab65f7ce26bb6c8a17d0d6145f037d6584a43f3"
+    "bps_sha256": "1b7ce152101d06f4e437f7a529246911f417dcb43e2fcf2831fdfccaead706ec"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Needed to play online now. Both Saturns stay in step in more fights.",
+   "version": "v0.13",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.12",
      "data": "F1DC5689",
      "build": "E0AB8056",
+     "body": "97c44f9ba5bf9e6c1b39f4134277a90d",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.13",
+     "data": "F1DC5689",
+     "build": "69A71035",
      "body": "97c44f9ba5bf9e6c1b39f4134277a90d",
      "state": "newest"
     }
@@ -1376,19 +1657,27 @@
     ]
    },
    "target": {
-    "track01_md5": "b1a3fde4ac493120942ca4fc1af99218",
+    "track01_md5": "1acc9069e1b84e2b6b7363d6cbd0e4ca",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "9353ff3a3273f47bee5fa6cef528b1f862b7314c6e2b4fc724c6562c839dddec"
+    "bps_sha256": "6bd70548e2ec921488744e7d9c8bdc8d63e56e033ff0fcf9efd7dee708e47b1b"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.13",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.12",
      "data": "6CFC6239",
      "build": "7D8BB4E6",
+     "body": "151c856f44052f3a1011f6c4c842349f",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.13",
+     "data": "6CFC6239",
+     "build": "F4872485",
      "body": "151c856f44052f3a1011f6c4c842349f",
      "state": "newest"
     }
@@ -1423,19 +1712,27 @@
     ]
    },
    "target": {
-    "track01_md5": "74fd45b4072798f9b510f312cf1ed00b",
+    "track01_md5": "371898afc7fb353650709efeb77687bc",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "1c1286f1c6d7b619c57eedc7997ba3681e5899971e5833162be550ccc4b65e9a"
+    "bps_sha256": "6a0ae810dcc4d670552ed22830e1ace071a075d3398e6c69f15028a89155493a"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.11",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.10",
      "data": "E025B643",
      "build": "F152609C",
+     "body": "7a8849c3f798237c7a860b95deca8e92",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.11",
+     "data": "E025B643",
+     "build": "785EF0FF",
      "body": "7a8849c3f798237c7a860b95deca8e92",
      "state": "newest"
     }
@@ -1581,19 +1878,27 @@
     ]
    },
    "target": {
-    "track01_md5": "5eb3a6f64cee81610e22c5dd32deed94",
+    "track01_md5": "1da018c4ad421162366b2661cf5d2f7a",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "8cd5b24b1a0dfa8f900fe6c3a5a093001b2bd95b94afa601167b857e66881814"
+    "bps_sha256": "8f2ef2f2ebf5756376009e57db3dc698d01a8fc456ae8f313eca204032ca532b"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "Needed to play online now. Every Saturn stays in step while it loads.",
+   "version": "v0.15",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.14",
      "data": "9513C6F6",
      "build": "84641029",
+     "body": "bf80cd223cc497b318b88cd6da51b93b",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.15",
+     "data": "9513C6F6",
+     "build": "0D68804A",
      "body": "bf80cd223cc497b318b88cd6da51b93b",
      "state": "newest"
     }
@@ -1999,13 +2304,13 @@
     ]
    },
    "target": {
-    "track01_md5": "58fb9d44c6a5174792a64551571cd60d",
+    "track01_md5": "249eca6088a32cb92e0a5a1c1c63f41f",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "8a4c7ad8d3825283b396c0bbf9b2561017c4d4bf1ba2e7f998eec32f083ad5e9"
+    "bps_sha256": "109bdd6c70ee409f72372d2f1f7ab2b5076924bafa2a5ab35e6730edcec0a2ae"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online. Start skips the intro; all stages have pictures.",
+   "version": "v0.14",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
@@ -2013,6 +2318,141 @@
      "data": "6655E1BE",
      "build": "77223761",
      "body": "d1438603bdac039decb64f6f82302a95",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.14",
+     "data": "6655E1BE",
+     "build": "FE2EA702",
+     "body": "d1438603bdac039decb64f6f82302a95",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBMANX",
+   "title": "MANX TT SUPERBIKE",
+   "display_name": "Manx TT SuperBike (Aether)",
+   "match_id": "2396A42F",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Manx TT SuperBike (USA)",
+    "product": "MK-81210",
+    "region": "UJT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "9cd6757b4d14a8009e7f60cb7b7749ea",
+      "size": 90020448
+     },
+     {
+      "track": 2,
+      "md5": "f83309c52ff3a1bac6888f13f7f31e18",
+      "size": 6592656
+     },
+     {
+      "track": 3,
+      "md5": "4b7a976016e46906dc70c4069a9aba29",
+      "size": 5870592
+     },
+     {
+      "track": 4,
+      "md5": "b1c56b356ad57b892d8ec1a2708c551d",
+      "size": 1467648
+     },
+     {
+      "track": 5,
+      "md5": "88acf8e37cabc645dc387038d9860a11",
+      "size": 17369520
+     },
+     {
+      "track": 6,
+      "md5": "054f39648f7566e484234bfea3e2a09d",
+      "size": 19794432
+     },
+     {
+      "track": 7,
+      "md5": "bab314a2ad9db1c0d697cfb712035c68",
+      "size": 15024576
+     },
+     {
+      "track": 8,
+      "md5": "a3c5126c2793aa25d20cef03e1fafd80",
+      "size": 15217440
+     },
+     {
+      "track": 9,
+      "md5": "fab3ba278140b612ec5a2974296d065b",
+      "size": 22416912
+     },
+     {
+      "track": 10,
+      "md5": "db43608e72779a9ee8689ed4bf219540",
+      "size": 17844624
+     },
+     {
+      "track": 11,
+      "md5": "d67cb1e3a906c9bc42dc0fa6b250a03b",
+      "size": 16539264
+     },
+     {
+      "track": 12,
+      "md5": "07a53504e7fed7f36358a16f253b30d2",
+      "size": 7140672
+     },
+     {
+      "track": 13,
+      "md5": "2f5b7ac53aaad658d5b92f47a5b6b854",
+      "size": 5818848
+     },
+     {
+      "track": 14,
+      "md5": "859ca5d8999e017b76a6c53938a65f4c",
+      "size": 10807440
+     },
+     {
+      "track": 15,
+      "md5": "aaf366a8b36630f656d1ad0add290822",
+      "size": 9271584
+     },
+     {
+      "track": 16,
+      "md5": "00e0f6a2a0b36cd80445fb0537157ef9",
+      "size": 7117152
+     },
+     {
+      "track": 17,
+      "md5": "d02e132ddf5e222d848c72b20f730738",
+      "size": 9212784
+     },
+     {
+      "track": 18,
+      "md5": "26ef88ba7f4bc39e458d93c437d126f5",
+      "size": 1451184
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "92cc49a1c2e8ca18890ea124449a2ee8",
+    "bps": "patches/SBMANX.bps",
+    "bps_sha256": "205a26d5154ddf2c92b29916fc0443e03ed66a478c94086c81eb71a3dd41489f"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "AA24C6BD",
+     "build": "325F8001",
+     "body": "eaa67e61c0fb740ce1a4e0069ced1f52",
      "state": "newest"
     }
    ]
@@ -2247,13 +2687,13 @@
     ]
    },
    "target": {
-    "track01_md5": "ba468fd89f4985559361307de75b3079",
+    "track01_md5": "3daf07fafd08bfecc6c5ad10e94e5009",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "b7226af6995ecd08ec8085b5b450c767f7dfa118fd25e6b8726f8a9aacc6c112"
+    "bps_sha256": "ef6b8bc29415989a4691694cbddee3b710685bf315de45bdbd4eb6e687d3ae07"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online now. Both Saturns stay in step in more fights.",
+   "version": "v0.14",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
@@ -2261,6 +2701,156 @@
      "data": "0D1E4195",
      "build": "1C69974A",
      "body": "633ca2ae20ae4cc52bcac0a80f1423b0",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.14",
+     "data": "0D1E4195",
+     "build": "95650729",
+     "body": "633ca2ae20ae4cc52bcac0a80f1423b0",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBNIGHT",
+   "title": "NIGHTS INTO DREAMS",
+   "display_name": "NiGHTS into Dreams (Aether)",
+   "match_id": "1A85B79A",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "NiGHTS into Dreams (USA) (with 3D Control Pad)",
+    "product": "MK-81020",
+    "region": "JTU",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "fed63f3007dfb6c1777a5e52dcb1fc4a",
+      "size": 46005120
+     },
+     {
+      "track": 2,
+      "md5": "42b68bf46df296cdb88fd7fa863475ca",
+      "size": 184413264
+     },
+     {
+      "track": 3,
+      "md5": "4c02c74fdaec22d5ce3f94cd3064a21c",
+      "size": 2128560
+     },
+     {
+      "track": 4,
+      "md5": "44797acd72ef75a6b83bea4648f81100",
+      "size": 2121504
+     },
+     {
+      "track": 5,
+      "md5": "d2770a762d9337608bb91ed18a6c34ca",
+      "size": 1994496
+     },
+     {
+      "track": 6,
+      "md5": "16e74ade9326bd218d5bb1868e473640",
+      "size": 2530752
+     },
+     {
+      "track": 7,
+      "md5": "70905c3d1c6e0664a03c5c62a77b61fc",
+      "size": 2669520
+     },
+     {
+      "track": 8,
+      "md5": "6e53b248f5a4031d279c3c6e0d81ad4a",
+      "size": 22579200
+     },
+     {
+      "track": 9,
+      "md5": "f1b3e66932c7732f26141ef4399197e3",
+      "size": 22579200
+     },
+     {
+      "track": 10,
+      "md5": "e7dd8676af09bc3cb6695a51223f710b",
+      "size": 22579200
+     },
+     {
+      "track": 11,
+      "md5": "609837afd21e2d3ea98ee68ab07693b4",
+      "size": 22579200
+     },
+     {
+      "track": 12,
+      "md5": "d25645cf4f0594b0f5b01848fda9c460",
+      "size": 22579200
+     },
+     {
+      "track": 13,
+      "md5": "f304f4f412ae48285d4c96a0cc4e8cc1",
+      "size": 22579200
+     },
+     {
+      "track": 14,
+      "md5": "0943de48217034384317ff20401c70c6",
+      "size": 21520800
+     },
+     {
+      "track": 15,
+      "md5": "062a989629617b4e4338e0f9fc5b53d8",
+      "size": 6009360
+     },
+     {
+      "track": 16,
+      "md5": "862e05eadb11338e607d53fbda420e6c",
+      "size": 21774816
+     },
+     {
+      "track": 17,
+      "md5": "caa1e8b41202b9ec0db1a2d901de8bda",
+      "size": 15593760
+     },
+     {
+      "track": 18,
+      "md5": "abdcb8977eb9c025bd743135fbf48d04",
+      "size": 15699600
+     },
+     {
+      "track": 19,
+      "md5": "f476c9f3c11979e95668bcbfc5f62b59",
+      "size": 15701952
+     },
+     {
+      "track": 20,
+      "md5": "828f2c1cdf2360b34dfc0bf4db3fd253",
+      "size": 15697248
+     },
+     {
+      "track": 21,
+      "md5": "664464c4634c286dc7597acf6cbde4c5",
+      "size": 60168864
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "6ff05ecca06d1dbbf6b546d6afd84f7e",
+    "bps": "patches/SBNIGHT.bps",
+    "bps_sha256": "9183c9cab4b45aae8fde90cb840310185fcb3899c0079e1d42497012e728f212"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "9E7A102F",
+     "build": "06015693",
+     "body": "530e587e7202197c257ebfaf926a27f3",
      "state": "newest"
     }
    ]
@@ -2295,19 +2885,27 @@
     ]
    },
    "target": {
-    "track01_md5": "a4a4c4472491c3df353aeee0c4ee6de6",
+    "track01_md5": "5aaeafa3278f48ce38bd6f3f1d96bf8c",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "49761395fa79592ce8683423ae792e4246368ae62e1a3acc45d06082859e720b"
+    "bps_sha256": "f3197378162e3d08057457aeab23f847f3c0a9bc4f1d22c8b2749447d0dc265e"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.12",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.11",
      "data": "B9B843E2",
      "build": "A8CF953D",
+     "body": "894abd1e67872e00b8a4f26b0484ff97",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.12",
+     "data": "B9B843E2",
+     "build": "21C3055E",
      "body": "894abd1e67872e00b8a4f26b0484ff97",
      "state": "newest"
     }
@@ -2317,7 +2915,7 @@
    "disc": "SBRALJ",
    "title": "SEGA RALLY CHAMP. PLUS",
    "display_name": "Sega Rally Championship Plus (Aether)",
-   "match_id": "F9CEEDE8",
+   "match_id": "9EE6F8F9",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2417,13 +3015,23 @@
     ]
    },
    "target": {
-    "track01_md5": "d0ac8a2232710f59dce143b42644fabb",
+    "track01_md5": "7bf05b60451f7e6d299817392ee5bc55",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "d6b135710fefedf3046a8f6dade895941533f21b190b31f365238747458b9abd"
+    "bps_sha256": "a8965bb2310e432907ba6aaec4fecfd15b0ea4e984ce502ec52fe39d65b65b59"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Made from the original NetLink Edition disc (Redump)."
+   "version": "v0.11",
+   "changes": "Needed to play online now. ARCADE for two, and computer cars.",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.11",
+     "data": "35A0A481",
+     "build": "ADDBE23D",
+     "body": "187e6d1ff67f2b0a2b97b99a5c411efb",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBRSG",
@@ -2540,19 +3148,27 @@
     ]
    },
    "target": {
-    "track01_md5": "a02c2591eceb6f57c38e360b4241d0ab",
+    "track01_md5": "2f25c59f3dd35e3b3883a9a9c15fb042",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "0620bfd23a2a262742f81b71602141ae155ab773942e3edbc634f45ca4274138"
+    "bps_sha256": "1cff2ab99b89b89c96189cf3b49d77fcf1daf413f8bee09898b9cef2d42c75e0"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.15",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.14",
      "data": "3AFE7886",
      "build": "2B89AE59",
+     "body": "d82d8f7229be5effd3cc85bdad99ced9",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.15",
+     "data": "3AFE7886",
+     "build": "A2853E3A",
      "body": "d82d8f7229be5effd3cc85bdad99ced9",
      "state": "newest"
     }
@@ -2827,13 +3443,13 @@
     ]
    },
    "target": {
-    "track01_md5": "85f5c94a1af4ae4e359ac087175d75ff",
+    "track01_md5": "611843dba8b58b918594fa070176d62c",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "3bceb6c7ef5fc40aea0bb7da2aef7f87950f1cd42f37ca49f4b4ad3a7067a923"
+    "bps_sha256": "fe2b480a5b683d76a89820707d7e75ab98f87c48ecff4233409f3bdfa22821c8"
    },
    "hardware": "untested",
-   "version": "v0.9",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.10",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
@@ -2841,6 +3457,258 @@
      "data": "6C8135E6",
      "build": "7DF6E339",
      "body": "bc9c3bd5780e175407fdb4c83825b7bd",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.10",
+     "data": "6C8135E6",
+     "build": "F4FA735A",
+     "body": "bc9c3bd5780e175407fdb4c83825b7bd",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBSONR",
+   "title": "SONIC R",
+   "display_name": "Sonic R (Aether)",
+   "match_id": "97D81060",
+   "seats": 5,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Sonic R (USA, Brazil)",
+    "product": "MK-81800",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "8874c43a33afb9e6799b531a387c02f2",
+      "size": 16217040
+     },
+     {
+      "track": 2,
+      "md5": "e64abbee2f4a9fd0633805fc9647597f",
+      "size": 7975632
+     },
+     {
+      "track": 3,
+      "md5": "13ac9fb85bfae1705650ca20dfff7431",
+      "size": 1587600
+     },
+     {
+      "track": 4,
+      "md5": "f889b334dd75d744b334965f01c40972",
+      "size": 2147376
+     },
+     {
+      "track": 5,
+      "md5": "fcb0447148f3c24432c9c8e4c3f91977",
+      "size": 10066560
+     },
+     {
+      "track": 6,
+      "md5": "41b68a2f71c3ada93afd1240a3ef0156",
+      "size": 54208896
+     },
+     {
+      "track": 7,
+      "md5": "dbaef6e27ce1800ccdfba21d38390606",
+      "size": 50433936
+     },
+     {
+      "track": 8,
+      "md5": "0fb9eb78d643c85333c5568695977a29",
+      "size": 48065472
+     },
+     {
+      "track": 9,
+      "md5": "f792e1a25a5600170edde463ee779a4e",
+      "size": 49347312
+     },
+     {
+      "track": 10,
+      "md5": "fd7154daecc7e459d689848bdf773de3",
+      "size": 52411968
+     },
+     {
+      "track": 11,
+      "md5": "d86bec376c5e563ae91aaf7f6d6ef963",
+      "size": 43029840
+     },
+     {
+      "track": 12,
+      "md5": "33ca094b7352a1ea722e2052594ab647",
+      "size": 47950224
+     },
+     {
+      "track": 13,
+      "md5": "7644889bff81ca5f19a4ead93872bf8c",
+      "size": 42660576
+     },
+     {
+      "track": 14,
+      "md5": "c0b71d966fc17bd48cd5695d41e2aeab",
+      "size": 47992560
+     },
+     {
+      "track": 15,
+      "md5": "4725440907a854b297c31d7993f7f19a",
+      "size": 48709920
+     },
+     {
+      "track": 16,
+      "md5": "810d1f924fdd1daddffae8f74e22c167",
+      "size": 45875760
+     },
+     {
+      "track": 17,
+      "md5": "5a1bf2e1cdc7606b769ce5f1883d1541",
+      "size": 37403856
+     },
+     {
+      "track": 18,
+      "md5": "6a76c92de52b0a62a44b2bd6d432f344",
+      "size": 42361872
+     },
+     {
+      "track": 19,
+      "md5": "5487729eb0b6343e6bfa6c607c1d36ba",
+      "size": 1058400
+     },
+     {
+      "track": 20,
+      "md5": "4232cd5c9fd1ae01ac358f8adb8ad038",
+      "size": 1491168
+     },
+     {
+      "track": 21,
+      "md5": "d38a0f26b0b0b9ff9707ff16ba8ddb90",
+      "size": 1244208
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "75fdf297d4f205c9d25414f6ba39e901",
+    "bps": "patches/SBSONR.bps",
+    "bps_sha256": "cc523ad2f4b190495224e3c8de0a8e78fc1f2d7d8c177979fb3145285af7d9f0"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "8094D0B1",
+     "build": "18EF960D",
+     "body": "fc6955c08c0c912e553a5427b3689d21",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBSTREET",
+   "title": "STREET RACER EXTRA",
+   "display_name": "Street Racer Extra (Aether)",
+   "match_id": "ACC84B4C",
+   "seats": 8,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Street Racer Extra (Japan)",
+    "product": "T-17702G",
+    "region": "J",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "c443dbeb05cee26a07dc177e89ff86ef",
+      "size": 29592864
+     },
+     {
+      "track": 2,
+      "md5": "74f8176d6ea445ba97e6047e9adbc1f1",
+      "size": 36613584
+     },
+     {
+      "track": 3,
+      "md5": "45328d2b9754c937e84bb9a9d99abdf0",
+      "size": 33638304
+     },
+     {
+      "track": 4,
+      "md5": "d76e5cde0386c89ccbc26f3927f59588",
+      "size": 38419920
+     },
+     {
+      "track": 5,
+      "md5": "2589731350adbd1f7b5d849192728d58",
+      "size": 39064368
+     },
+     {
+      "track": 6,
+      "md5": "ca0fc2338c0831e9b954245b965ea41c",
+      "size": 37279200
+     },
+     {
+      "track": 7,
+      "md5": "f18f492c6ed555a0ad3cc2eeffe76b0d",
+      "size": 31679088
+     },
+     {
+      "track": 8,
+      "md5": "0a0aec429a4abf864087db0dbee8e9f9",
+      "size": 35856240
+     },
+     {
+      "track": 9,
+      "md5": "051aca451c056501296df40b79356723",
+      "size": 39306624
+     },
+     {
+      "track": 10,
+      "md5": "2a70d59bf3a633ac52fe1388700bfd12",
+      "size": 35174160
+     },
+     {
+      "track": 11,
+      "md5": "10373190824c84b2414457b770e01e50",
+      "size": 29745744
+     },
+     {
+      "track": 12,
+      "md5": "9a8672ee3548cbe50d9ff4ac01a4e371",
+      "size": 29472912
+     },
+     {
+      "track": 13,
+      "md5": "7d4c6c6573289dc4c9333fee34038227",
+      "size": 23249520
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "ce79ec47d64cb4a6c5f23d76636ad70a",
+    "bps": "patches/SBSTREET.bps",
+    "bps_sha256": "9b0bd8a364e01aa64ffafa371e26b0278af8e3a41c6c4fc24848a5d9bd9df1ca"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.1",
+     "data": "655152E8",
+     "build": "FD2A1454",
+     "body": "eadb4cb2522416f64f4187be22338b34",
      "state": "newest"
     }
    ]
@@ -2980,19 +3848,27 @@
     ]
    },
    "target": {
-    "track01_md5": "794133fe7bc9e1e9380fc52074328087",
+    "track01_md5": "ae65f3f5c60366834711f8a12e931d5e",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "218270431f3315bebcc91768417dea122a7364a7b15cb6e4017c004d3e26be95"
+    "bps_sha256": "52a04c38c22752293f7ef1ec75a5e9738fbec13529de873f8ce44408b9270357"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.14",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.13",
      "data": "0C8743C2",
      "build": "1DF0951D",
+     "body": "5e6333d1734d85b7e2d9d41341c3340e",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.14",
+     "data": "0C8743C2",
+     "build": "94FC057E",
      "body": "5e6333d1734d85b7e2d9d41341c3340e",
      "state": "newest"
     }
@@ -3002,7 +3878,7 @@
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "743F4586",
+   "match_id": "9E1A2E02",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3063,13 +3939,23 @@
     ]
    },
    "target": {
-    "track01_md5": "52efea900aa0a55e5f700c004c044d6d",
+    "track01_md5": "19d591471caf49b6dcbf39c9aca26a17",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "a8bdfbec3adc79a57893bbc690da1de2ce868099e8cb8d14e41709f1c2809257"
+    "bps_sha256": "0d70b9cfe004ee16bc00c1c117b35e9b59cfe1f5b19d4fb08504e3037394eb12"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game."
+   "version": "v0.13",
+   "changes": "Needed to play online now. Every level can be chosen.",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.13",
+     "data": "DC541FA7",
+     "build": "442F591B",
+     "body": "c0782d8deadd15efe24d740d2472e109",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBVF2",
@@ -3260,19 +4146,27 @@
     ]
    },
    "target": {
-    "track01_md5": "5c7143f7814f00a63b38144f3c992e07",
+    "track01_md5": "19ac1ac3788fcda647409b7c4131d8c6",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "8961bcc1d9ef617a265eb9d1a1abb2f103bad54176835a137bb8be8eaa97294b"
+    "bps_sha256": "2251af03156587bbb9208b48e02c5adc71101efa2ddac89e8e6a3ee4cd03c418"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Needed to play online now. Both Saturns stay in step in more fights.",
+   "version": "v0.12",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.11",
      "data": "871CAF22",
      "build": "966B79FD",
+     "body": "c5f0f0ef69673b9a48942d047f27e2c5",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.12",
+     "data": "871CAF22",
+     "build": "1F67E99E",
      "body": "c5f0f0ef69673b9a48942d047f27e2c5",
      "state": "newest"
     }
@@ -3282,163 +4176,173 @@
    "disc": "SBVON",
    "title": "VIRTUAL-ON",
    "display_name": "Virtual-On (Aether)",
-   "match_id": "EFE3800B",
+   "match_id": "AE90C495",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Virtual-On for SegaNet (Japan)",
-    "product": "GS-7106",
-    "region": "JTUBKAEL",
+    "release": "Virtual-On NetLink Edition (USA)",
+    "product": "MK-81072",
+    "region": "U",
     "tracks": [
      {
       "track": 1,
-      "md5": "9a7754533f9ff9fe8715b0e57655a04e",
-      "size": 41345808
+      "md5": "66469c33475be07f8d905c79aff49df9",
+      "size": 101606400
      },
      {
       "track": 2,
-      "md5": "a26c1038873da39b1a78ad026f824e67",
-      "size": 21523152
+      "md5": "43c225de09c432b81234b945f6a127f1",
+      "size": 21878304
      },
      {
       "track": 3,
-      "md5": "544832947dc5953c1e9b74688a1e75f8",
-      "size": 21523152
+      "md5": "300c619c633d1b583cb4e1a998f24269",
+      "size": 21878304
      },
      {
       "track": 4,
-      "md5": "cae9a099fc351a625e17d1cf97549a30",
-      "size": 21523152
+      "md5": "c698a1e49e8a2d34676d0fec926c7ff5",
+      "size": 21878304
      },
      {
       "track": 5,
-      "md5": "d4f10cfb647ac2485ffbb091ecc1d105",
-      "size": 21523152
+      "md5": "807a9e4e8b1ac26f3964cdd976e8039e",
+      "size": 21878304
      },
      {
       "track": 6,
-      "md5": "8653b51f8d8b4e9f11077ba6d8352462",
-      "size": 21523152
+      "md5": "0e271bc5c31dff915496a031f731ff76",
+      "size": 21878304
      },
      {
       "track": 7,
-      "md5": "9c5620755f37a07d760ab39457dbdb02",
-      "size": 21523152
+      "md5": "c7cf3814a16cea9e6568f038a6ebe303",
+      "size": 21878304
      },
      {
       "track": 8,
-      "md5": "ad27084b3ba6d339ac9a24af8eb2b023",
-      "size": 21523152
+      "md5": "bbb832b110f2339cd8ed4666b4c88c7c",
+      "size": 21878304
      },
      {
       "track": 9,
-      "md5": "b4d54ea134ffd347ac2ff82fa8fb93d3",
-      "size": 21523152
+      "md5": "434c99e7ade7fd2d69bc904a6a769aa8",
+      "size": 21878304
      },
      {
       "track": 10,
-      "md5": "f2a4de54a1b66705b98b194fa2d6c9f0",
-      "size": 21523152
+      "md5": "68a6f6a931f89a1eeb47192dcb99deed",
+      "size": 21878304
      },
      {
       "track": 11,
-      "md5": "9db0d93a3580b0277a37bd3dcbf3d677",
-      "size": 21523152
+      "md5": "00b9a2f25389e1c5f9da0621df267b90",
+      "size": 21878304
      },
      {
       "track": 12,
-      "md5": "f857858e3220366b7bb418629d67f010",
-      "size": 1058400
+      "md5": "ff5c5c988ba4fe945882d0ded0ec6bd0",
+      "size": 1413552
      },
      {
       "track": 13,
-      "md5": "e89e80d2539b2eb0b270def168fc7f51",
-      "size": 1060752
+      "md5": "0c9e4cb8156cd6d43659d614e83f0d4a",
+      "size": 1415904
      },
      {
       "track": 14,
-      "md5": "a180cd00e2e50038b8a53635ec3e0654",
-      "size": 1060752
+      "md5": "b19b8e06e4a2d3f19a23a012cbf075af",
+      "size": 1415904
      },
      {
       "track": 15,
-      "md5": "c53f02d9aa0e737d98334e2b4ff4357e",
-      "size": 10057152
+      "md5": "88c7c190d252cff8ef55304d7245816b",
+      "size": 10412304
      },
      {
       "track": 16,
-      "md5": "4167572e29f07c44c66e8aab7c94e869",
-      "size": 15701952
+      "md5": "c4a66f6a363f2021d7269ef7130e6086",
+      "size": 16057104
      },
      {
       "track": 17,
-      "md5": "66dc84b44013b80a5c7225e75b32a122",
-      "size": 16760352
+      "md5": "3b8a332539374af9257423fc2e09d547",
+      "size": 17115504
      },
      {
       "track": 18,
-      "md5": "bf623831e2e5ebfc9adf2f95e51b9d35",
-      "size": 16583952
+      "md5": "4e9cb4bbfe38272d3bfe63f9559ffd0f",
+      "size": 16939104
      },
      {
       "track": 19,
-      "md5": "6e7a53e13d9e7d96efe4b3f0ddceb84a",
-      "size": 4412352
+      "md5": "e7dd47ef4915e9edcf4a29a7331a6c43",
+      "size": 4767504
      },
      {
       "track": 20,
-      "md5": "cb718acea4f43bdf1bbffc2a0ef83245",
-      "size": 8293152
+      "md5": "d0c7855412b5ff7e02ecc6b08bb38b0a",
+      "size": 8648304
      },
      {
       "track": 21,
-      "md5": "5246d392b899817673391f868b12f228",
-      "size": 4059552
+      "md5": "953a9e617772e14ca1126cf282e2b0dc",
+      "size": 4414704
      },
      {
       "track": 22,
-      "md5": "9ede777e68119b45a9cd85b293d183f4",
-      "size": 4765152
+      "md5": "a3513abe821ac52b890556ee6acf648f",
+      "size": 5120304
      },
      {
       "track": 23,
-      "md5": "2cf3a6e4bfe93593a30a9c5b747fd2c3",
-      "size": 1766352
+      "md5": "eef8001856c70678641e0bc54ff0aea6",
+      "size": 2121504
      },
      {
       "track": 24,
-      "md5": "b6f5fa8998da9de3007143620b510ed2",
-      "size": 5470752
+      "md5": "8d5ade87cb1d04833b6d7246eab50422",
+      "size": 5825904
      },
      {
       "track": 25,
-      "md5": "211b3a1a13b01aa20677d87eafa21dc7",
-      "size": 9175152
+      "md5": "979b4370ca4ddd1bcd5e7513c82049c0",
+      "size": 9530304
      },
      {
       "track": 26,
-      "md5": "777af65d8b9ac07155338036775d3eeb",
-      "size": 1237152
+      "md5": "352eaf07cf9a1ac42cac1113bfc4d5a7",
+      "size": 1592304
      },
      {
       "track": 27,
-      "md5": "35aa3d10d1bbd43545055dc43422c35a",
-      "size": 1237152
+      "md5": "75b805fc4bfa74e2a87c987eca682618",
+      "size": 1239504
      }
     ]
    },
    "target": {
-    "track01_md5": "cc04acdd12164262e623cfdae4f14319",
+    "track01_md5": "9abe0992da0a8aaafca1cf75bc5f63ba",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "eccc71be4c00d32e4676e3e54d894f0251efe636aa9e57ef741c7f139cd8db87"
+    "bps_sha256": "603820df761c96fccad47ddbe45625ebc27ff600160bba1b7f5033f2a96ff3a1"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new, from the NetLink Edition.",
+   "rooms": [
+    {
+     "id": "94E2B7C8",
+     "game": "v0.12",
+     "data": "8BF25BED",
+     "build": "2960ED08",
+     "body": "ba1ecee08df2adfc6d546af154f691d7",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBWC2",
@@ -3469,19 +4373,27 @@
     ]
    },
    "target": {
-    "track01_md5": "497e28f8c61419705a3d94e2db8aadfb",
+    "track01_md5": "7679386f9bc13b7569c9a3cf0b55a01f",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "96622ff9a68418f1b42061dd33e4f367b71d29433a45a5a6cea9b2765a271f10"
+    "bps_sha256": "174e8c46845769fa2eb147f5c10814fbc2f0d9bb85ee44be887fc65ddf83d15e"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.12",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.11",
      "data": "3C682D4A",
      "build": "94C1015E",
+     "body": "2b7c52f86ffa7b6a8b33162706b284af",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.12",
+     "data": "3C682D4A",
+     "build": "9EFA9BAF",
      "body": "2b7c52f86ffa7b6a8b33162706b284af",
      "state": "newest"
     }
@@ -3662,19 +4574,27 @@
     ]
    },
    "target": {
-    "track01_md5": "5f205ec617a70d4d87de08d9197b2758",
+    "track01_md5": "29b55a39f554010b7edfa8c839a7f4e5",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "2b880908cd502ca5d52f8918cacfe2b128874513bf05dc1c7b56b40151132837"
+    "bps_sha256": "2e50082decb74317f7bb2be39c727eb248fc68b0622653e56aae6cff664ea5b9"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online now. A+B+C+Start leaves the game.",
+   "version": "v0.14",
+   "changes": "New room screens. Save changes updates a disc you have.",
    "rooms": [
     {
      "id": "4B52C71D",
      "game": "v0.13",
      "data": "8B326CAE",
      "build": "9A45BA71",
+     "body": "6f4440018fcec94cb510dd9623aa9b7a",
+     "state": "fine"
+    },
+    {
+     "id": "94E2B7C8",
+     "game": "v0.14",
+     "data": "8B326CAE",
+     "build": "13492A12",
      "body": "6f4440018fcec94cb510dd9623aa9b7a",
      "state": "newest"
     }
@@ -3688,6 +4608,12 @@
    "version": "1.0",
    "file": "rooms/4B52C71D.bin",
    "sha256": "e3508e7ad72c59c13c44fbaec121868d948cf8ee3dc0b914aef4195b384df8ed"
+  },
+  {
+   "id": "94E2B7C8",
+   "version": "1.1",
+   "file": "rooms/94E2B7C8.bin",
+   "sha256": "87ec8abd2c577938175bda593ec005d353be7a45c923a8c9bbf1ff6873134356"
   }
  ]
 }

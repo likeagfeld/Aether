@@ -20,9 +20,9 @@ namespace VibeMenuCardManager.Tests.Online;
 public class LiveFeedTests
 {
     static readonly string FeedFile = Repo.P("online/aether/games.json");
-    static readonly string[] Ready = ["SBASTAL", "SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDAY", "SBDDP", "SBDEC", "SBDHL", "SBDUKE", "SBFPS",
-                                             "SBFV", "SBGAREG", "SBGFORCE", "SBGH", "SBKER4", "SBMEGA", "SBOASIS", "SBPB3", "SBPUYO", "SBRALJ", "SBRSG", "SBSFA",
-                                             "SBSONR", "SBTANK", "SBTDD3", "SBTUSK", "SBVF2", "SBVFR", "SBVON", "SBWC2", "SBWH4", "SBWWS"];
+    static readonly string[] Ready = ["SBASTAL", "SBBLAST", "SBBOMB", "SBBR", "SBCHO", "SBCOTTON", "SBDDP", "SBDEC", "SBDHL", "SBDUKE", "SBFPS", "SBFV",
+                                             "SBGAREG", "SBGFORCE", "SBGH", "SBKER4", "SBMANX", "SBMEGA", "SBNIGHT", "SBOASIS", "SBRALJ", "SBRSG", "SBSFA", "SBSONR",
+                                             "SBSTREET", "SBTANK", "SBTDD3", "SBVF2", "SBVON", "SBWC2", "SBWH4"];
 
     static FakeHttp Web() => new(r =>
     {
@@ -48,7 +48,7 @@ public class LiveFeedTests
         var list = AetherFeed.Parse(File.ReadAllText(FeedFile))!;
         Assert.NotNull(list);
         var all = Entries();
-        Assert.Equal(34, all.Length);
+        Assert.Equal(31, all.Length);
         Assert.Equal(Ready, list.Offered.Select(g => g.Disc).Order(StringComparer.Ordinal));
         // the rest are left out only for not being ready: none fails to read
         Assert.Equal(all.Length - Ready.Length, list.Notes.Count);
@@ -131,7 +131,7 @@ public class LiveFeedTests
         var m = e with { Discs = [.. e.Discs.Select(d => d.Disc == "SBGH" ? d with { Track01Md5 = md5 } : d)] };
         var data = OnlineManifest.Build(root, new DateTime(2026, 12, 14, 12, 0, 0, DateTimeKind.Utc), m, "0.3-beta1-abc1234")!;
         using var head = JsonDocument.Parse(data.AsMemory(0, OnlineManifest.Head));
-        Assert.Equal("5f19d34", head.RootElement.GetProperty("switchboard_commit").GetString());
+        Assert.Equal("807eea8", head.RootElement.GetProperty("switchboard_commit").GetString());
         var d = Assert.Single(OnlineManifest.Records(data)!);
         Assert.Equal(new OnlineManifest.Record("SBGH", "3FCA5FFB", "/AetherOnlineGames/Guardian Heroes (Aether)/Guardian Heroes (Aether) (Track 01).bin", md5), d);
     }

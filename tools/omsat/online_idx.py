@@ -54,6 +54,7 @@ RULES = {
     "BLAST CHAMBER": (4, 2, 1),
     "FIRE PRO WRESTLING S": (6, 2, 1),
     "SONIC R": (5, 2, 1),
+    "STREET RACER EXTRA": (8, 2, 1),
     "KERIOTOSSE": (4, 2, 1),
     "THREE DIRTY DWARVES": (3, 2, 1),
     "THREE DIRTY DWARVES 3P": (3, 2, 1),   # the 3-console port, one player each

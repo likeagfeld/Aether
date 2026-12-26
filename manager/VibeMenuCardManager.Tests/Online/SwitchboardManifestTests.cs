@@ -18,8 +18,8 @@ public class SwitchboardManifestTests
         var m = SwitchboardManifest.Embedded;
         var file = SwitchboardManifest.Parse(File.ReadAllText(Repo.P("online/games.json")))!;
         Assert.Equal(file.Discs, m.Discs);
-        Assert.Equal(35, m.Discs.Count);                                                  // 33 in the file: SBLOBBY has no match id
-        Assert.Equal(34, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
+        Assert.Equal(32, m.Discs.Count);                                                  // 33 in the file: SBLOBBY has no match id
+        Assert.Equal(31, m.Playable().Count);                                             // SBLOBBY and SBLINK are not games
         Assert.Equal(file.BuiltFrom, m.BuiltFrom);
         Assert.Null(typeof(SwitchboardManifest).GetField("Commit"));                        // no pin: the build's own games.json
         Assert.Null(typeof(SwitchboardManifest).GetField("Url"));
@@ -41,7 +41,7 @@ public class SwitchboardManifestTests
         var joined = feed.WithSwitchboard();
         var bm = joined.Games.Single(g => g.Title == "SATURN BOMBERMAN");
         Assert.Equal((10, 2, 1), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // one a Saturn (the user, 2026-12-11)
-        Assert.Equal(feed.Games.Count + 34 - 3, joined.Games.Count);                    // the 3 are in the manifest
+        Assert.Equal(feed.Games.Count + 31 - 3, joined.Games.Count);                    // the 3 are in the manifest
         Assert.Equal(feed.Games.Select(g => g.Title), joined.Games.Take(feed.Games.Count).Select(g => g.Title));   // ours first, in order
         var lb = joined.Games.Single(g => g.MatchId == 0xAE90C495);
         Assert.True(lb.ComingSoon);
@@ -79,7 +79,7 @@ public class SwitchboardManifestTests
         // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("5f19d34", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("807eea8", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
         Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/games.json")));
     }
