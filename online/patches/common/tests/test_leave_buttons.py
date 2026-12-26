@@ -48,7 +48,7 @@ HOOKS = {
     "nights": ([], "static struct { unsigned long own; } G;\n", [], "G.own = w << 16;"),
     "manx-tt": ([], "static unsigned long own;\n", [], "own = w << 16;"),
     "street-racer": ([], "static struct { unsigned short own; } G;\n", [], "G.own = (unsigned short)w;"),
-    "puzzle-fighter": ([], "static unsigned char ports_[4] = {0, 1, 0xF0, 0}, rec_[4] = {0, 2};\\n", ["own"],
+    "puzzle-fighter": ([], "static unsigned char ports_[4] = {0xF0, 1, 0xF0, 0}, rec_[4] = {0, 2};\n", ["own"],
                        "rec_[2] = (unsigned char)(~w >> 8); rec_[3] = (unsigned char)~w; S.local = own(rec_, ports_);"),
     "sonic-r": ([], "static unsigned short v;\n", [], "v = (unsigned short)w & 0xFFF8;"),
     "fighting-vipers": ([], REC + "#define SGL_PER rec\n#define SLOW 0\nstatic struct { int edsr_local; } G;\n", ["local_pad"],

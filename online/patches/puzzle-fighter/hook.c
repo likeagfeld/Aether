@@ -52,7 +52,7 @@ static unsigned long ls_hash(void)
 static unsigned short own(const unsigned char *p, const unsigned char *ports)
 {
     unsigned short v;
-    int n = (ports[0] == 0xF0 ? 0 : ports[1]) + (ports[2] == 0xF0 ? 0 : ports[3]);
+    int n = ports[1] + ports[3];        /* a port's kind is F0 with a pad straight in it, too */
 
     for (; n > 0; n--, p += 4)
         if (p[0] == 0 || (p[0] & 0xF0) == 0x10) {
