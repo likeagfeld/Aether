@@ -1,7 +1,7 @@
 # Daytona USA C.C.E.: two players online, each with a full screen
 
 Disc: Daytona USA C.C.E. NetLink Edition (USA) MK-81218 V1.000, Track 01 md5 ea3f30ab46d65ec95d7932370675a93d, 26 CD-DA
-tracks. The online disc is SBDAY, match id 116389BA; it replaces the one made from Daytona USA Circuit Edition (Japan),
+tracks. The online disc is SBDAY, match id 9E374B4A; it replaces the one made from Daytona USA Circuit Edition (Japan),
 which played over that disc's own online mode. None of Sega's network code runs: the disc's network library, browser and
 front end are in no directory of the online disc, and every call the game would make to the library answers "none".
 

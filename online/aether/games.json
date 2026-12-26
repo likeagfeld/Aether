@@ -2,6 +2,53 @@
  "format": 1,
  "games": [
   {
+   "disc": "SBASTAL",
+   "title": "ASTAL",
+   "display_name": "Astal (Aether)",
+   "match_id": "3B09E3F1",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Astal (USA)",
+    "product": "MK-81019",
+    "region": "UT",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "b89c9cc616ea75adb44314bdd74e2121",
+      "size": 615464304
+     },
+     {
+      "track": 2,
+      "md5": "108df46aa0a263084446aca0daf907ed",
+      "size": 21344400
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "1e5cc10ca2d6b877affb50b0a34ba9a2",
+    "bps": "patches/SBASTAL.bps",
+    "bps_sha256": "d900aa856e06ca0cd08b9589a53d397c124f3278e4c1b968d1d52aa31a34c552"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.1",
+     "data": "EFDFC00F",
+     "build": "FDDB1A0B",
+     "body": "7e2fbd0b95df85bf695a85adc5db3a9b",
+     "state": "newest"
+    }
+   ]
+  },
+  {
    "disc": "SBBLAST",
    "title": "BLAST CHAMBER",
    "display_name": "Blast Chamber (Aether)",
@@ -362,7 +409,7 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "12799C81",
+   "match_id": "C0392131",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -388,28 +435,20 @@
     ]
    },
    "target": {
-    "track01_md5": "e8013c3ead7490c127d744ef3858fc8b",
+    "track01_md5": "43f035ce7485c1d0f80efd6a0004a621",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "4d281d666a13d26ee662cd9ed3d7c0868a05d2fab91071129a9463c005c0d3da"
+    "bps_sha256": "0a60ab2759d25c3826c7c8b48118079864ceefce914ad2013928fea2945a7b37"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. A new save has every mission open.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "BBFC0273",
-     "build": "AA8BD4AC",
-     "body": "ac6eee595651740b82a08e4d661b2b9f",
-     "state": "fine"
-    },
-    {
      "id": "3351C96A",
-     "game": "v0.10",
-     "data": "BBFC0273",
-     "build": "849A2390",
-     "body": "ac6eee595651740b82a08e4d661b2b9f",
+     "game": "v0.11",
+     "data": "E7D903D1",
+     "build": "D8BF2232",
+     "body": "e827b4350970aa36a7b665efee8b3954",
      "state": "newest"
     }
    ]
@@ -629,7 +668,7 @@
    "disc": "SBDAY",
    "title": "DAYTONA USA CE",
    "display_name": "Daytona USA Circuit Edition (Aether)",
-   "match_id": "116389BA",
+   "match_id": "9E374B4A",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -779,28 +818,20 @@
     ]
    },
    "target": {
-    "track01_md5": "33200fe0f22816dd0e8b20ca0855fa9a",
+    "track01_md5": "81e50bc9c2ac6ecba789d579f4eb86fd",
     "bps": "patches/SBDAY.bps",
-    "bps_sha256": "fdc29986ab96af8b222ca49065fb4aaabb91918f8b057ab42bc2ff56d007352b"
+    "bps_sha256": "ac0eeea332506ab3abebc6e0846b7021901ca72f8a4e9890dc1feb2c0c1c13ae"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. The super car and both horses are open.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "3113EF0F",
-     "build": "206439D0",
-     "body": "0784ca5825ccb7690b1017e0dc37f766",
-     "state": "fine"
-    },
-    {
      "id": "3351C96A",
-     "game": "v0.10",
-     "data": "3113EF0F",
-     "build": "0E75CEEC",
-     "body": "0784ca5825ccb7690b1017e0dc37f766",
+     "game": "v0.11",
+     "data": "0F9850FC",
+     "build": "30FE711F",
+     "body": "70ba610bb613771b7a8cf8294c5b8b8e",
      "state": "newest"
     }
    ]
@@ -1272,6 +1303,158 @@
      "data": "636C0DF6",
      "build": "7168D7F2",
      "body": "1a78c03056e67146fb106359de1ad971",
+     "state": "newest"
+    }
+   ]
+  },
+  {
+   "disc": "SBDUKE",
+   "title": "DUKE NUKEM 3D",
+   "display_name": "Duke Nukem 3D (Aether)",
+   "match_id": "3155C7D5",
+   "seats": 2,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Duke Nukem 3D (USA)",
+    "product": "MK-81071",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "653f4d65c053e2f5b44ab1bd09ceb69a",
+      "size": 70153104
+     },
+     {
+      "track": 2,
+      "md5": "a63c5fac1d54338a6096faac064ca451",
+      "size": 1105440
+     },
+     {
+      "track": 3,
+      "md5": "991e447203c1e56dc18150b83c3040ae",
+      "size": 1058400
+     },
+     {
+      "track": 4,
+      "md5": "1f0732bc7a5bebfb2b9c33fb4339ae08",
+      "size": 1058400
+     },
+     {
+      "track": 5,
+      "md5": "1e27c041004893ae69c5f298c248ee70",
+      "size": 1185408
+     },
+     {
+      "track": 6,
+      "md5": "b664f72c076a161f49f9bf9c266405ae",
+      "size": 1152480
+     },
+     {
+      "track": 7,
+      "md5": "93dc624d7cffecbd0880ba78a5118e98",
+      "size": 22167600
+     },
+     {
+      "track": 8,
+      "md5": "a7e96f95d2581886a6a2184e7a04d45a",
+      "size": 29315328
+     },
+     {
+      "track": 9,
+      "md5": "632f939db1b45ab250ef34c483d3df11",
+      "size": 46292064
+     },
+     {
+      "track": 10,
+      "md5": "b2d3f29bab7472c69766f7cdbe819f6b",
+      "size": 37236864
+     },
+     {
+      "track": 11,
+      "md5": "e171cebd19781d82ed5c4ef1bf572dd9",
+      "size": 36996960
+     },
+     {
+      "track": 12,
+      "md5": "145e8e9cb7082500290f3168b7a99475",
+      "size": 49961184
+     },
+     {
+      "track": 13,
+      "md5": "ebc7353d6ce3c82a9e890f54fe73eec7",
+      "size": 16783872
+     },
+     {
+      "track": 14,
+      "md5": "680495c688f8934a0b326e9483511210",
+      "size": 31450944
+     },
+     {
+      "track": 15,
+      "md5": "1e20c37dbab6e3490c1a6c3e3772b7c9",
+      "size": 26532912
+     },
+     {
+      "track": 16,
+      "md5": "8e9bed84973225c6588c1a6edad02850",
+      "size": 28214592
+     },
+     {
+      "track": 17,
+      "md5": "f9e2552d91c4ccd188c03cbd0f58fdf4",
+      "size": 38676288
+     },
+     {
+      "track": 18,
+      "md5": "8300664521d2f92f4dd4339b49d7dda4",
+      "size": 39271344
+     },
+     {
+      "track": 19,
+      "md5": "3ab1b84634cf110803cda204cd310cd7",
+      "size": 32650464
+     },
+     {
+      "track": 20,
+      "md5": "5f6b74f692d235058c2918754f2ade37",
+      "size": 46484928
+     },
+     {
+      "track": 21,
+      "md5": "da0bdb55f6c916032c629d53f077d5b7",
+      "size": 1832208
+     },
+     {
+      "track": 22,
+      "md5": "b25fcb487235f5e21787ed1684eaea0f",
+      "size": 1768704
+     },
+     {
+      "track": 23,
+      "md5": "30dfb49edecca0409b10cca14cb715c1",
+      "size": 2991744
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "a46ee20c67a1db24e811d0f5db52915b",
+    "bps": "patches/SBDUKE.bps",
+    "bps_sha256": "a414c15ec764a883f3c6d0d1f13ca2844c43094f48fa167b3af3d4f1c1288a83"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.1",
+     "data": "BCC9343A",
+     "build": "AECDEE3E",
+     "body": "a57a5c66dcb9444c11141c69aadaade9",
      "state": "newest"
     }
    ]
@@ -2635,15 +2818,15 @@
    "disc": "SBPB3",
    "title": "PUZZLE BOBBLE 3",
    "display_name": "Puzzle Bobble 3 (Aether)",
-   "match_id": "F32C55BD",
+   "match_id": "61B4B7F1",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Puzzle Bobble 3 for SegaNet (Japan)",
+    "release": "Puzzle Bobble 3 for SegaNet (Japan), GS-7113",
     "product": "GS-7113",
     "region": "JTUBKAEL",
     "tracks": [
@@ -2730,27 +2913,37 @@
     ]
    },
    "target": {
-    "track01_md5": "937b504585ef37e77914aa216247327a",
+    "track01_md5": "c09a9b97f1052de8b92410f2f58bad22",
     "bps": "patches/SBPB3.bps",
-    "bps_sha256": "55571a1ea47e5535010e81c5cbc3187d604876d0d0978111636230ca7659b40f"
+    "bps_sha256": "667e9e63bb8bc0d47e9986fc7f9e6bd83459a77c3bc6147b8e5616a3b5b0f13c"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new, with our own networking.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.12",
+     "data": "442B7727",
+     "build": "562FAD23",
+     "body": "e55642b1f6399477fd01fe186dd5227d",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBPUYO",
    "title": "PUYO PUYO SUN",
    "display_name": "Puyo Puyo Sun (Aether)",
-   "match_id": "871472C4",
+   "match_id": "14EC1AFB",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Puyo Puyo Sun for SegaNet (Japan)",
+    "release": "Puyo Puyo Sun for SegaNet (Japan), GS-7111",
     "product": "GS-7111",
     "region": "J",
     "tracks": [
@@ -2767,19 +2960,29 @@
     ]
    },
    "target": {
-    "track01_md5": "1b48664981b7173a0f1d5c53e5822dad",
+    "track01_md5": "790be50dedd2e2e3ff6ed598a76cb4b9",
     "bps": "patches/SBPUYO.bps",
-    "bps_sha256": "f9543f2b0e1011be322d392c906fbb630abb72b7bb2611ed429cc2430ff4cdb6"
+    "bps_sha256": "88483a230cc59ab490b6ad2d02d2464f7adb12d9c7121d917aee648cc8fc3ac2"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new, with our own networking.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.12",
+     "data": "14F704E2",
+     "build": "06F3DEE6",
+     "body": "0f728bfca184f9dc6b03e9166a1210fa",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBRALJ",
    "title": "SEGA RALLY CHAMP. PLUS",
    "display_name": "Sega Rally Championship Plus (Aether)",
-   "match_id": "F9CEEDE8",
+   "match_id": "19DA08F9",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -2879,28 +3082,20 @@
     ]
    },
    "target": {
-    "track01_md5": "ea9a6a93d40c1f956a75b516d4d7cfdd",
+    "track01_md5": "7ea0809d508f9bb335e52360ecd6d76c",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "270f2233d6cc4f7100498dbf2c8c88e5050117c5478825658041e4b0bc231490"
+    "bps_sha256": "9dfbf72e77da9d35b1d7a324d3a728be658806248752c66824b9004abd9ed15e"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Lakeside and the Stratos are open.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "582582C0",
-     "build": "4952541F",
-     "body": "2a4ac9f6c61c67e462d9eebdb457a18c",
-     "state": "fine"
-    },
-    {
      "id": "3351C96A",
-     "game": "v0.10",
-     "data": "582582C0",
-     "build": "6743A323",
-     "body": "2a4ac9f6c61c67e462d9eebdb457a18c",
+     "game": "v0.11",
+     "data": "8670EC67",
+     "build": "B916CD84",
+     "body": "a57dc04447528020620c5fd838f4f004",
      "state": "newest"
     }
    ]
@@ -3342,6 +3537,148 @@
    ]
   },
   {
+   "disc": "SBSONR",
+   "title": "SONIC R",
+   "display_name": "Sonic R (Aether)",
+   "match_id": "97D81060",
+   "seats": 5,
+   "min_players": 2,
+   "players_per_saturn": 1,
+   "aether_ready": true,
+   "lite": false,
+   "aether_compat": 2,
+   "source": {
+    "release": "Sonic R (USA, Brazil)",
+    "product": "MK-81800",
+    "region": "U",
+    "tracks": [
+     {
+      "track": 1,
+      "md5": "8874c43a33afb9e6799b531a387c02f2",
+      "size": 16217040
+     },
+     {
+      "track": 2,
+      "md5": "e64abbee2f4a9fd0633805fc9647597f",
+      "size": 7975632
+     },
+     {
+      "track": 3,
+      "md5": "13ac9fb85bfae1705650ca20dfff7431",
+      "size": 1587600
+     },
+     {
+      "track": 4,
+      "md5": "f889b334dd75d744b334965f01c40972",
+      "size": 2147376
+     },
+     {
+      "track": 5,
+      "md5": "fcb0447148f3c24432c9c8e4c3f91977",
+      "size": 10066560
+     },
+     {
+      "track": 6,
+      "md5": "41b68a2f71c3ada93afd1240a3ef0156",
+      "size": 54208896
+     },
+     {
+      "track": 7,
+      "md5": "dbaef6e27ce1800ccdfba21d38390606",
+      "size": 50433936
+     },
+     {
+      "track": 8,
+      "md5": "0fb9eb78d643c85333c5568695977a29",
+      "size": 48065472
+     },
+     {
+      "track": 9,
+      "md5": "f792e1a25a5600170edde463ee779a4e",
+      "size": 49347312
+     },
+     {
+      "track": 10,
+      "md5": "fd7154daecc7e459d689848bdf773de3",
+      "size": 52411968
+     },
+     {
+      "track": 11,
+      "md5": "d86bec376c5e563ae91aaf7f6d6ef963",
+      "size": 43029840
+     },
+     {
+      "track": 12,
+      "md5": "33ca094b7352a1ea722e2052594ab647",
+      "size": 47950224
+     },
+     {
+      "track": 13,
+      "md5": "7644889bff81ca5f19a4ead93872bf8c",
+      "size": 42660576
+     },
+     {
+      "track": 14,
+      "md5": "c0b71d966fc17bd48cd5695d41e2aeab",
+      "size": 47992560
+     },
+     {
+      "track": 15,
+      "md5": "4725440907a854b297c31d7993f7f19a",
+      "size": 48709920
+     },
+     {
+      "track": 16,
+      "md5": "810d1f924fdd1daddffae8f74e22c167",
+      "size": 45875760
+     },
+     {
+      "track": 17,
+      "md5": "5a1bf2e1cdc7606b769ce5f1883d1541",
+      "size": 37403856
+     },
+     {
+      "track": 18,
+      "md5": "6a76c92de52b0a62a44b2bd6d432f344",
+      "size": 42361872
+     },
+     {
+      "track": 19,
+      "md5": "5487729eb0b6343e6bfa6c607c1d36ba",
+      "size": 1058400
+     },
+     {
+      "track": 20,
+      "md5": "4232cd5c9fd1ae01ac358f8adb8ad038",
+      "size": 1491168
+     },
+     {
+      "track": 21,
+      "md5": "d38a0f26b0b0b9ff9707ff16ba8ddb90",
+      "size": 1244208
+     }
+    ]
+   },
+   "target": {
+    "track01_md5": "ff5b7fea5017b4aa89b50030145ab40d",
+    "bps": "patches/SBSONR.bps",
+    "bps_sha256": "85dc32995e14fe0510cd9a287d0a6df9264ad5009806811095d8aaa0ade783f0"
+   },
+   "hardware": "untested",
+   "version": "v0.1",
+   "changes": "Initial Release",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.1",
+     "data": "8094D0B1",
+     "build": "BFF2F152",
+     "body": "fc6955c08c0c912e553a5427b3689d21",
+     "state": "newest"
+    }
+   ]
+  },
+  {
    "disc": "SBTANK",
    "title": "DEATH TANK ZWEI",
    "display_name": "Death Tank Zwei (Aether)",
@@ -3506,7 +3843,7 @@
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "743F4586",
+   "match_id": "9E1A2E02",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
@@ -3567,28 +3904,20 @@
     ]
    },
    "target": {
-    "track01_md5": "ac8df022592f3a14b1d4a1942df58e9c",
+    "track01_md5": "39726482580b3bec928281ae61f9a9fd",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "6600f713d9fea3e270bb100f15e42c550fff3aefa5237d9197ab56b488bc17ca"
+    "bps_sha256": "b248c41a8ef73bfd39c5a28d9c52eba760e4431e3582ae99b8f017e65df23e23"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.14",
+   "changes": "Needed to play online now. Every level can be chosen.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.12",
-     "data": "AC0D6043",
-     "build": "BD7AB69C",
-     "body": "5425d359753ebf4f25cf93ba5d01f41b",
-     "state": "fine"
-    },
-    {
      "id": "3351C96A",
-     "game": "v0.13",
-     "data": "AC0D6043",
-     "build": "936B41A0",
-     "body": "5425d359753ebf4f25cf93ba5d01f41b",
+     "game": "v0.14",
+     "data": "DC541FA7",
+     "build": "E3323E44",
+     "body": "c0782d8deadd15efe24d740d2472e109",
      "state": "newest"
     }
    ]
@@ -3597,15 +3926,15 @@
    "disc": "SBTUSK",
    "title": "SHADOWS OF THE TUSK",
    "display_name": "Shadows of the Tusk (Aether)",
-   "match_id": "708F32FA",
+   "match_id": "1FBA7B8E",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Shadows of the Tusk (Japan)",
+    "release": "Shadows of the Tusk (Japan), T-14319G",
     "product": "T-14319G",
     "region": "JTUBKAEL",
     "tracks": [
@@ -3622,13 +3951,23 @@
     ]
    },
    "target": {
-    "track01_md5": "379e8df06f1e2ddf26a2e85320bf2784",
+    "track01_md5": "3684916ee49c874b3c2a08a1e14d586a",
     "bps": "patches/SBTUSK.bps",
-    "bps_sha256": "28d5c11d035cdbc880efcea5ef5c9ce623786cfcc271ae9827025d7076c0096b"
+    "bps_sha256": "8c70605c2cae3be12ca028ed18cc9c3de47c6ba27401e1d615c2f8afa4f5f6c1"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new. Every character is open.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.12",
+     "data": "1D92E9D7",
+     "build": "22F4C834",
+     "body": "04aa029a3ca104f6fc719ffabcc4f6bd",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBVF2",
@@ -3849,21 +4188,21 @@
    "disc": "SBVFR",
    "title": "VIRTUA FIGHTER REMIX",
    "display_name": "Virtua Fighter Remix (Aether)",
-   "match_id": "267FF9B3",
+   "match_id": "85EC2AEC",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Virtua Fighter Remix for SegaNet (Japan)",
+    "release": "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
     "product": "SG-7103",
-    "region": "JT",
+    "region": "JTUBKAEL",
     "tracks": [
      {
       "track": 1,
-      "md5": "f205e50169703a8a00adc8d54717f73c",
+      "md5": "920fc682e992e596acdc7c0baa7cece3",
       "size": 16097088
      },
      {
@@ -3959,175 +4298,195 @@
     ]
    },
    "target": {
-    "track01_md5": "df21e54fe93d6dd11ad2dbebe52cc70e",
+    "track01_md5": "06d1ac416611e1ddc2f6da8240eabde4",
     "bps": "patches/SBVFR.bps",
-    "bps_sha256": "7faacdb1c333fbc478b8b3ecff8e6545c0fbb58994384484229347efec2281e2"
+    "bps_sha256": "c6e7efcbc1b11c8a54cad9b0d427d8f00d5f91a330af224e32b46f3aec710573"
    },
    "hardware": "untested",
-   "version": "v0.8",
-   "changes": "A disc launched from Aether shows Aether's screens too."
+   "version": "v0.9",
+   "changes": "Needed to play online now. Made new, with our own networking.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.9",
+     "data": "5812BF24",
+     "build": "4A166520",
+     "body": "cfca0bf9f5870271c0c866adf10a5f5f",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBVON",
    "title": "VIRTUAL-ON",
    "display_name": "Virtual-On (Aether)",
-   "match_id": "EFE3800B",
+   "match_id": "AE90C495",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Virtual-On for SegaNet (Japan)",
-    "product": "GS-7106",
+    "release": "Virtual-On NetLink Edition (USA)",
+    "product": "MK-81072",
     "region": "JTUBKAEL",
     "tracks": [
      {
       "track": 1,
-      "md5": "9a7754533f9ff9fe8715b0e57655a04e",
-      "size": 41345808
+      "md5": "af6ff757d9fb896a8971d2a1824487bc",
+      "size": 101606400
      },
      {
       "track": 2,
-      "md5": "a26c1038873da39b1a78ad026f824e67",
-      "size": 21523152
+      "md5": "bfbaba43f8586127f1465f1afa89e07c",
+      "size": 22231104
      },
      {
       "track": 3,
-      "md5": "544832947dc5953c1e9b74688a1e75f8",
-      "size": 21523152
+      "md5": "29404af36049bc49fbb6170d28933e1f",
+      "size": 22231104
      },
      {
       "track": 4,
-      "md5": "cae9a099fc351a625e17d1cf97549a30",
-      "size": 21523152
+      "md5": "a5f0873977ab422ae2ce8fdb096b34fe",
+      "size": 22231104
      },
      {
       "track": 5,
-      "md5": "d4f10cfb647ac2485ffbb091ecc1d105",
-      "size": 21523152
+      "md5": "24a1fe3bd2dfaa9fdeaeef75e05dd858",
+      "size": 22231104
      },
      {
       "track": 6,
-      "md5": "8653b51f8d8b4e9f11077ba6d8352462",
-      "size": 21523152
+      "md5": "7b70fc0a84f0f523d8fa6c35a0fd4a84",
+      "size": 22231104
      },
      {
       "track": 7,
-      "md5": "9c5620755f37a07d760ab39457dbdb02",
-      "size": 21523152
+      "md5": "0442c5ebe2bcb0b29208373d09b46862",
+      "size": 22231104
      },
      {
       "track": 8,
-      "md5": "ad27084b3ba6d339ac9a24af8eb2b023",
-      "size": 21523152
+      "md5": "dc6bbdcd2ba48e267d4d404903484d85",
+      "size": 22231104
      },
      {
       "track": 9,
-      "md5": "b4d54ea134ffd347ac2ff82fa8fb93d3",
-      "size": 21523152
+      "md5": "dbf92ab45c051c643ead13045de864c0",
+      "size": 22231104
      },
      {
       "track": 10,
-      "md5": "f2a4de54a1b66705b98b194fa2d6c9f0",
-      "size": 21523152
+      "md5": "9cfae12981c03bc3ba289ebf3d9e4aa5",
+      "size": 22231104
      },
      {
       "track": 11,
-      "md5": "9db0d93a3580b0277a37bd3dcbf3d677",
-      "size": 21523152
+      "md5": "1fc5411caea4593b560110c25b9e81a4",
+      "size": 22231104
      },
      {
       "track": 12,
-      "md5": "f857858e3220366b7bb418629d67f010",
-      "size": 1058400
-     },
-     {
-      "track": 13,
-      "md5": "e89e80d2539b2eb0b270def168fc7f51",
-      "size": 1060752
-     },
-     {
-      "track": 14,
-      "md5": "a180cd00e2e50038b8a53635ec3e0654",
-      "size": 1060752
-     },
-     {
-      "track": 15,
-      "md5": "c53f02d9aa0e737d98334e2b4ff4357e",
-      "size": 10057152
-     },
-     {
-      "track": 16,
-      "md5": "4167572e29f07c44c66e8aab7c94e869",
-      "size": 15701952
-     },
-     {
-      "track": 17,
-      "md5": "66dc84b44013b80a5c7225e75b32a122",
-      "size": 16760352
-     },
-     {
-      "track": 18,
-      "md5": "bf623831e2e5ebfc9adf2f95e51b9d35",
-      "size": 16583952
-     },
-     {
-      "track": 19,
-      "md5": "6e7a53e13d9e7d96efe4b3f0ddceb84a",
-      "size": 4412352
-     },
-     {
-      "track": 20,
-      "md5": "cb718acea4f43bdf1bbffc2a0ef83245",
-      "size": 8293152
-     },
-     {
-      "track": 21,
-      "md5": "5246d392b899817673391f868b12f228",
-      "size": 4059552
-     },
-     {
-      "track": 22,
-      "md5": "9ede777e68119b45a9cd85b293d183f4",
-      "size": 4765152
-     },
-     {
-      "track": 23,
-      "md5": "2cf3a6e4bfe93593a30a9c5b747fd2c3",
+      "md5": "51f131118bc51f2ae180044e6f1e5ab8",
       "size": 1766352
      },
      {
+      "track": 13,
+      "md5": "6cca1d18b447d3531ad17c9b258b0eb3",
+      "size": 1768704
+     },
+     {
+      "track": 14,
+      "md5": "cd1ac1781d52b7119deb4e8a887a84a9",
+      "size": 1768704
+     },
+     {
+      "track": 15,
+      "md5": "dad618c0b1cb0ffbf8bcd26a315b0a13",
+      "size": 10765104
+     },
+     {
+      "track": 16,
+      "md5": "9a6d657049b5119aa3909ce339b8b04b",
+      "size": 16409904
+     },
+     {
+      "track": 17,
+      "md5": "9ca986c66692504b076e96d918353622",
+      "size": 17821104
+     },
+     {
+      "track": 18,
+      "md5": "eb1c58e4b3e779f6179c1b047c013c17",
+      "size": 17291904
+     },
+     {
+      "track": 19,
+      "md5": "7bf7348236cb0cb027e5749c1aedc210",
+      "size": 5120304
+     },
+     {
+      "track": 20,
+      "md5": "6747b8db5056ab5cc7a1ff987377621c",
+      "size": 9001104
+     },
+     {
+      "track": 21,
+      "md5": "c7ffba4609a951800f9ec2f4e74c153f",
+      "size": 4767504
+     },
+     {
+      "track": 22,
+      "md5": "129abe259e8cb16b56c3608ad07f28bc",
+      "size": 5473104
+     },
+     {
+      "track": 23,
+      "md5": "b123a9cceaec51e40c85e54b1be169b1",
+      "size": 2474304
+     },
+     {
       "track": 24,
-      "md5": "b6f5fa8998da9de3007143620b510ed2",
-      "size": 5470752
+      "md5": "4a0c595204a23cf12ea06ebfed90c77a",
+      "size": 6178704
      },
      {
       "track": 25,
-      "md5": "211b3a1a13b01aa20677d87eafa21dc7",
-      "size": 9175152
+      "md5": "c7c53a6a84ca33ef062ddc5a6af75c66",
+      "size": 9883104
      },
      {
       "track": 26,
-      "md5": "777af65d8b9ac07155338036775d3eeb",
-      "size": 1237152
+      "md5": "04f0607a2aaa9eaed6119f0ab0ef9290",
+      "size": 1945104
      },
      {
       "track": 27,
-      "md5": "35aa3d10d1bbd43545055dc43422c35a",
-      "size": 1237152
+      "md5": "ed0a9a3781a5e4f101e9dd84d0fe9491",
+      "size": 1248912
      }
     ]
    },
    "target": {
-    "track01_md5": "cc04acdd12164262e623cfdae4f14319",
+    "track01_md5": "563d3a2a34fe2d9845be55bd8c5eb1ef",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "eccc71be4c00d32e4676e3e54d894f0251efe636aa9e57ef741c7f139cd8db87"
+    "bps_sha256": "2d50e975664de3895faca386571e46f4e531fbf4d121da8ff7c0d7c6ee99b89a"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new, from the NetLink Edition.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.12",
+     "data": "1A683C88",
+     "build": "086CE68C",
+     "body": "8dca995cd54883ae65eadcffcaff8f42",
+     "state": "newest"
+    }
+   ]
   },
   {
    "disc": "SBWC2",
@@ -4389,15 +4748,15 @@
    "disc": "SBWWS",
    "title": "SEGA WORLDWIDE SOCCER 98",
    "display_name": "Sega Worldwide Soccer 98 (Aether)",
-   "match_id": "A456ABB8",
+   "match_id": "835BB211",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
-   "aether_ready": false,
+   "aether_ready": true,
    "lite": false,
-   "aether_compat": 1,
+   "aether_compat": 2,
    "source": {
-    "release": "Sega Worldwide Soccer 98 (Japan)",
+    "release": "Sega Worldwide Soccer 98 (Japan), GS-9187",
     "product": "GS-9187",
     "region": "JTUBKAEL",
     "tracks": [
@@ -4434,13 +4793,23 @@
     ]
    },
    "target": {
-    "track01_md5": "7437006df955c8f7e9229e89d5a92b68",
+    "track01_md5": "2cf48bd4da02fec0dc2bda0c2c877943",
     "bps": "patches/SBWWS.bps",
-    "bps_sha256": "407d823866d790ccf0618ca3b3b6f8c183903f9f3dc1e882a5e300abafe66690"
+    "bps_sha256": "1cc6af604c6f27f0b62a4cb3738a93c824928f0e548d6c2d1e6677c3d71aa7d7"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Rebuilt on Aether's own boot chain."
+   "version": "v0.12",
+   "changes": "Needed to play online now. Made new, with our own networking.",
+   "rooms": [
+    {
+     "id": "3351C96A",
+     "game": "v0.12",
+     "data": "1A3AA48E",
+     "build": "083E7E8A",
+     "body": "8b3574bcafe4cd96e67ebef4899cbf6a",
+     "state": "newest"
+    }
+   ]
   }
  ],
  "min_card_manager": 2,

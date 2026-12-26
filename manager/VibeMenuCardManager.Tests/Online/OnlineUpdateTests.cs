@@ -818,7 +818,7 @@ public class OnlineUpdateTests
             "SBTANK F3088D4F", "SBTDD3 9CC23CB8", "SBTDD3 A9F6DEF5", "SBVF2 6D6A0788", "SBWC2 0B92CDD7", "SBWC2 8548D934",
             "SBWH4 5AD43FB7", "SBWH4 06AAC79E"];
         Assert.Empty(always.Except(Flat(OnlineRetired.Table)));
-        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E], OnlineRetired.Table["SBBR"]);       // oldest first
+        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E, 0x12799C81], OnlineRetired.Table["SBBR"]);       // oldest first
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }
@@ -841,7 +841,11 @@ public class OnlineUpdateTests
         "SBTDD3 743F4586", "SBVF2 D919D43A", "SBWC2 AA8B266E", "SBWH4 C8377E6E",
         // the feed after it (2026-12-25)
         "SBBOMB 36E71D08", "SBDAY 116389BA", "SBDDP FB760DF2", "SBDEC 8008874B", "SBFV 56E4E852", "SBGH 3FCA5FFB",
-        "SBMEGA FD74A9D3", "SBRALJ F9CEEDE8", "SBVF2 991AD689"];
+        "SBMEGA FD74A9D3", "SBRALJ F9CEEDE8", "SBVF2 991AD689",
+        // the feed with every new game (2026-12-26)
+        "SBASTAL 3B09E3F1", "SBBR C0392131", "SBDAY 9E374B4A", "SBDUKE 3155C7D5", "SBPB3 61B4B7F1", "SBPUYO 14EC1AFB",
+        "SBRALJ 19DA08F9", "SBSONR 97D81060", "SBTDD3 9E1A2E02", "SBTUSK 1FBA7B8E", "SBVFR 85EC2AEC", "SBVON AE90C495",
+        "SBWWS 835BB211"];
 
     static string[] NotKnown(IEnumerable<string> published) =>
         [.. published.Where(p => p.Split(' ') is var x && Convert.ToUInt32(x[1], 16) is var id

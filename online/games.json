@@ -18,11 +18,11 @@
         "image": "Virtual-On NetLink Edition (USA), Redump",
         "track01_md5": "af6ff757d9fb896a8971d2a1824487bc"
       },
-      "track01_md5": "ad282a0d93bcf3bd82de1f6e5f64f652"
+      "track01_md5": "563d3a2a34fe2d9845be55bd8c5eb1ef"
     },
     {
       "disc": "SBDAY",
-      "match_id": "116389BA",
+      "match_id": "9E374B4A",
       "name": "Daytona USA Circuit Edition (Aether)",
       "disc_title": "DAYTONA USA CE",
       "method": "lockstep",
@@ -33,7 +33,7 @@
         "image": "Daytona USA C.C.E. NetLink Edition (USA), Redump",
         "track01_md5": "ea3f30ab46d65ec95d7932370675a93d"
       },
-      "track01_md5": "33200fe0f22816dd0e8b20ca0855fa9a"
+      "track01_md5": "81e50bc9c2ac6ecba789d579f4eb86fd"
     },
     {
       "disc": "SBPB3",
@@ -48,7 +48,7 @@
         "image": "Puzzle Bobble 3 for SegaNet (Japan), GS-7113",
         "track01_md5": "bcb5eaa2fa33c83582e711bb05f67b14"
       },
-      "track01_md5": "b02d13ffab532296f773ded5932ed1d7"
+      "track01_md5": "c09a9b97f1052de8b92410f2f58bad22"
     },
     {
       "disc": "SBWWS",
@@ -63,7 +63,7 @@
         "image": "Sega Worldwide Soccer 98 (Japan), GS-9187",
         "track01_md5": "764ac185df0074cf9e38235f1a0d7505"
       },
-      "track01_md5": "65ede9c325a1abe0e9773d662b178907"
+      "track01_md5": "2cf48bd4da02fec0dc2bda0c2c877943"
     },
     {
       "disc": "SBTUSK",
@@ -82,7 +82,7 @@
     },
     {
       "disc": "SBRALJ",
-      "match_id": "F9CEEDE8",
+      "match_id": "19DA08F9",
       "name": "Sega Rally Championship Plus (Aether)",
       "disc_title": "SEGA RALLY CHAMP. PLUS",
       "method": "lockstep",
@@ -93,7 +93,7 @@
         "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
         "track01_md5": "cc19a4caafe2b731c9036bcf974ee6b0"
       },
-      "track01_md5": "ea9a6a93d40c1f956a75b516d4d7cfdd"
+      "track01_md5": "7ea0809d508f9bb335e52360ecd6d76c"
     },
     {
       "disc": "SBVFR",
@@ -108,7 +108,7 @@
         "image": "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
         "track01_md5": "920fc682e992e596acdc7c0baa7cece3"
       },
-      "track01_md5": "c4a08e2a6ce964f1e7bb263940baaeb2"
+      "track01_md5": "06d1ac416611e1ddc2f6da8240eabde4"
     },
     {
       "disc": "SBDEC",
@@ -138,7 +138,7 @@
         "image": "Puyo Puyo Sun for SegaNet (Japan), GS-7111",
         "track01_md5": "9e6bf1712a802ead8d2d1d87cbe37a5d"
       },
-      "track01_md5": "4d587e514769af64492cf8d270a6cbc9"
+      "track01_md5": "790be50dedd2e2e3ff6ed598a76cb4b9"
     },
     {
       "disc": "SBBOMB",
@@ -352,7 +352,7 @@
     },
     {
       "disc": "SBTDD3",
-      "match_id": "743F4586",
+      "match_id": "9E1A2E02",
       "name": "Three Dirty Dwarves (Aether)",
       "disc_title": "THREE DIRTY DWARVES",
       "method": "lockstep",
@@ -363,7 +363,7 @@
         "image": "Three Dirty Dwarves (USA), Redump",
         "track01_md5": "14aad12cee42a5d1119cf3c8560e7d3a"
       },
-      "track01_md5": "ac8df022592f3a14b1d4a1942df58e9c"
+      "track01_md5": "39726482580b3bec928281ae61f9a9fd"
     },
     {
       "disc": "SBOASIS",
@@ -442,7 +442,7 @@
     },
     {
       "disc": "SBBR",
-      "match_id": "12799C81",
+      "match_id": "C0392131",
       "name": "Burning Rangers (Aether)",
       "disc_title": "BURNING RANGERS",
       "method": "lockstep",
@@ -453,7 +453,7 @@
         "image": "Burning Rangers (USA), Redump",
         "track01_md5": "5342ca09437538bcbabf224df5a856d4"
       },
-      "track01_md5": "e8013c3ead7490c127d744ef3858fc8b"
+      "track01_md5": "43f035ce7485c1d0f80efd6a0004a621"
     },
     {
       "disc": "SBWC2",
@@ -469,6 +469,51 @@
         "track01_md5": "634edb3622c00b75f55bbcf8d377420e"
       },
       "track01_md5": "1484b33567f298642f1164d711ebf536"
+    },
+    {
+      "disc": "SBASTAL",
+      "match_id": "3B09E3F1",
+      "name": "Astal (Aether)",
+      "disc_title": "ASTAL",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Astal (USA), Redump",
+        "track01_md5": "b89c9cc616ea75adb44314bdd74e2121"
+      },
+      "track01_md5": "1e5cc10ca2d6b877affb50b0a34ba9a2"
+    },
+    {
+      "disc": "SBDUKE",
+      "match_id": "3155C7D5",
+      "name": "Duke Nukem 3D (Aether)",
+      "disc_title": "DUKE NUKEM 3D",
+      "method": "lockstep",
+      "seats": 2,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Duke Nukem 3D (USA), Redump",
+        "track01_md5": "653f4d65c053e2f5b44ab1bd09ceb69a"
+      },
+      "track01_md5": "a46ee20c67a1db24e811d0f5db52915b"
+    },
+    {
+      "disc": "SBSONR",
+      "match_id": "97D81060",
+      "name": "Sonic R (Aether)",
+      "disc_title": "SONIC R",
+      "method": "lockstep",
+      "seats": 5,
+      "min_players": 2,
+      "players_per_saturn": 1,
+      "source": {
+        "image": "Sonic R (USA, Brazil), Redump",
+        "track01_md5": "8874c43a33afb9e6799b531a387c02f2"
+      },
+      "track01_md5": "ff5b7fea5017b4aa89b50030145ab40d"
     },
     {
       "disc": "SBLOBBY",
