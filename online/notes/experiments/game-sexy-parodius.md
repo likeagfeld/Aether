@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does a console whose line is cut in play come back to the room by itself?
+
+- **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Player 2's line cut in stage 1 at step 3002: back on its room screens after 14 s, no button pressed. The other two played on, 0 desyncs
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/lost-call/SBPARO`; `claude/sexy-parodius`, match id 75161DBC
+
 ### 2026-12-26: Does it run in a room, with a player swapped in play?
 
 - **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

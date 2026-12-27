@@ -2,12 +2,12 @@
 
 **Street Racer Extra has eight** (`claude/street-racer`): the retail game has them already, on a split screen. See [its page](../experiments/game-street-racer.md).
 
-**Question (the user, 2026-12-26):** can real people take the runners and cars the computer drives now? Read from the three programs, with two short tries of Sonic R and one arcade race of Sega Rally on the emulator. **Sonic R is built since: up to five people, `claude/sonic-r-five`; see its section.** The other two are not.
+**Question (the user, 2026-12-26):** can real people take the runners and cars the computer drives now? Read from the three programs, with two short tries of Sonic R and one arcade race of Sega Rally on the emulator. **Sonic R is built since: up to five people, `claude/sonic-r-five`; see its section.** **Sega Rally too: up to four, `claude/sega-rally-three`.** Daytona is not.
 
 | Game | Realistic | Hardest part | Next to its two-player version |
 | --- | --- | --- | --- |
 | **Sonic R** | **2 to 5**, the computer keeps the places nobody takes | the character choice, the end and the results for more than one player | about the same again; the core already ran in a try |
-| **Sega Rally Plus** | 2 now, perhaps 3 to 5 | a third complete car: 51 routines name the second car by its address | two to three times as big, may still fail on speed |
+| **Sega Rally Plus** | **2 to 4** (built), 3 with computer cars | a third complete car: 51 routines name the second car by its address | fast enough: the first processor at 88 % of a step at most with four |
 | **Daytona USA C.C.E.** | 2 now, 3 or 4 at best | real physics, laps and pads exist for two cars; all others are puppets on a line | four times or more; not advised |
 
 ## Sonic R: built (2026-12-26)
@@ -49,7 +49,9 @@ What follows was written before.
 - After five coins on a course the game puts a duel against a hidden runner in between (0x06022C94), and after a win on the fifth course the credits (0x0602C9F4). Both know player 1 only.
 - The character screen of the Grand Prix has one cursor and returns one runner (0x0600B1A0); the four others are filled in from a table (0x06038890) and can be set.
 
-## Sega Rally Championship Plus: perhaps
+## Sega Rally Championship Plus: built for up to four (2026-12-26)
+
+How it was done is in the patch's NOTES.md ("Three and four people", `more.h`). What was read before:
 
 1. **Steering.** A car is a block of memory with the address of its own step routine at +0 and of its drawing at +4. The player's step (0x0600BBF8) reads four input bytes in the block (+0x114), which our patch fills already. An opponent's step (0x0600FCC8) reads none: it follows a stored line and speed.
 2. **Physics.** Different. The player's goes through engine, gears, tyres and ground; an opponent moves along its line and only gets pushed off it for a moment by a hit.
@@ -71,4 +73,4 @@ What follows was written before.
 
 ## Advice
 
-Sonic R first: it is the only one where the game itself is built for five equal runners. For Rally, one short try (a third car's physics, time measured) decides whether to go on. Daytona: leave it at two, look into the computer's cars instead.
+Sonic R first: it is the only one where the game itself is built for five equal runners. Rally followed: a short try (a third car's physics, time measured) showed that it fits. Daytona: leave it at two, look into the computer's cars instead.

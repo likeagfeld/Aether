@@ -1,14 +1,21 @@
 # Game: Sega Rally Championship Plus
 
-**Question:** Does the NetLink Edition's race for two consoles, each with a full screen, run with our own networking instead of Sega's?
+**Question:** Does the NetLink Edition's race for two to four consoles, each with a full screen, run with our own networking instead of Sega's?
 
 **Verdict:** Works on the emulator: whole races from a room and back, with players swapped in the middle of a race.
 
-**Setup:** The patch on `claude/sega-rally`, made from the NetLink Edition (USA). Two or three consoles with scripted presses, either compared step by step, or in a real room with their own helpers.
+**Setup:** The patch on `claude/sega-rally-three` (for two only: `claude/sega-rally-cars`), made from the NetLink Edition (USA). Two or three consoles with scripted presses, either compared step by step, or in a real room with their own helpers.
 
-**Read this first:** **Never done:** a real Saturn, a line slower than 15 ms, the courses besides Desert, car settings, records.
+**Read this first:** **Never done:** a room of four, a real Saturn, a line slower than 15 ms, the courses besides Desert, car settings, records.
 
 ## Runs, newest first
+
+### 2026-12-26: Can three or four people race each other, and is the race for two still the same?
+
+- **Ran on:** Emulator. Three or four consoles compared at every held step; rooms of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Everyone picks a car and has it full screen; race, result and into a second race with three and with four: no difference. COMPUTER CARS and ARCADE with three: the same. With four the menu leaves that page out. The first processor is busy for 41 to 61 % of a step on average with four, 88 % at most (the emulated SH-2's own timer): 30 pictures a second. The race for two was compared with the build before and is the same. Rooms: three playing with computer cars, seats 2 and 3 trading places at steps 3014 and 4014; two playing and a watcher, swaps at 2406 and 3207. 0 desyncs, equal digests, all back in the room in 9 to 14 s. **A room "of three" before that was none:** a wrong entry held the new id to two seats, so the third only watched, and everything still looked fine. The room rig now stops when the session's seats are not the ones asked for
+- **Verdict:** works (emulator). Not tried: a room of four, a real Saturn
+- **Raw data:** `~/sblab/rally-cars`: five3, five2; `claude/sega-rally-three`, match id 6001E306
 
 ### 2026-12-26: Can two play against the computer's cars, and the arcade race together?
 

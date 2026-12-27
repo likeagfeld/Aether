@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-26: Does a console whose line is cut in play come back to the room by itself?
+
+- **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Player 2's line cut in a race for two at step 3600, and in another room in OPTIONS at RECORDS: back on its room screens after 15 s, no button pressed. The other two played on, 0 desyncs
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/lost-call/SBVRACE`; `claude/virtua-racing`, match id 54511DA7
+
 ### 2026-12-26: Does the finished disc run in a room, with a player swapped in play? And what stopped the first one?
 
 - **Ran on:** Emulator, rooms of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
