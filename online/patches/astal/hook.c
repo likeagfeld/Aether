@@ -202,12 +202,7 @@ void hook_per(const unsigned char **data, const unsigned char **info)
     *info = G.info;
 }
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* Once the opening movie's program is done: each console's had come to its own picture there, and the title, shorter than
    that, would leave the rest to the first stage. */

@@ -22,9 +22,6 @@
 #define ARC_RAM    0x060B0000                       /* the arcade program's work RAM */
 #define ARC_SCENE  0x060B13AE
 
-#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
-#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
-
 #define START 0x0080                                /* in the game's layout */
 
 #define SMPC_INT 0x80UL
@@ -230,6 +227,7 @@ void hook_arcade(void)
 }
 
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
+#define BIOS_BUP_TBL (*(unsigned long *)0x06000354)
 typedef long (*bup4)(long, long, long, long);
 T2 static long bup_real(long op, long a, long b, long c, long d)
 {
@@ -248,18 +246,9 @@ static unsigned long save_at[(44 + 0x2D0) / 4];
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
-extern const unsigned long bup_fake[11];
-/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
-__asm__(".section .text2,\"ax\"\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
-        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
-        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
-        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
-        "  .align 2\n2: .long _ls_bup\n"
-        ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n.text\n");
-
-unsigned long hook_bup_tbl;
+#define LS_BUP_SECTION ".text2"
+#define LS_BUP_OWN_INIT
+#include "bupfake.h"
 
 /* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
 T2 static void hook_bup_init(long lib, long work, long cfg)

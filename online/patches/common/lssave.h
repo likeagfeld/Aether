@@ -1,6 +1,12 @@
 /* A session's save in RAM (notes/design.md, Online saves). The hook defines LS_SAVE_AT, LS_SAVE_MAX,
- * LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call), as needed LS_SAVE_ON(), LS_SAVE_ATTR and LS_B_* (its op
- * numbers, the BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
+ * as needed LS_SAVE_REAL(op, a, b, c, d) (the console's own BUP call, the BIOS table's by default), LS_SAVE_ON(),
+ * LS_SAVE_ATTR and LS_B_* (its op numbers, the BIOS table's by default), and routes the game's BUP calls to ls_bup(). */
+
+#ifndef LS_SAVE_REAL
+#define BIOS_BUP_TBL (*(unsigned long *)0x06000354)
+#define LS_SAVE_REAL(op, a, b, c, d) \
+    (((long (**)(long, long, long, long))BIOS_BUP_TBL)[op])(a, b, c, d)
+#endif
 
 #define LS_SAVE_MAGIC 0x53415631    /* "SAV1", the switchboard's (launch.c) */
 struct ls_save {

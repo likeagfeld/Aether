@@ -2,8 +2,6 @@
  * patches/common/lsnet.h. */
 
 #define GAME_ENTRY ((void (*)(void))0x06006800)
-#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
-#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
 
 #define B(a) (*(volatile unsigned char *)(a))
 #define W(a) (*(volatile unsigned short *)(a))
@@ -106,39 +104,11 @@ static long field(void)
 }
 
 /* The save: a session's consoles see an empty built-in backup RAM, whatever each has (patches/common/lssave.h). */
-typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06004800
 #define LS_SAVE_MAX  0x1800
-#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 
-extern const unsigned long bup_fake[11];
-/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
-__asm__(".text\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
-        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
-        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
-        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
-        "  .align 2\n2: .long _ls_bup\n"
-        ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
-
-unsigned long hook_bup_tbl;
-
-/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
-static void hook_bup_init(long lib, long work, long cfg)
-{
-    int i;
-
-    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
-    hook_bup_tbl = BIOS_BUP_TBL;
-    if (LS_SAVE_ON()) {
-        hook_bup_tbl = (unsigned long)bup_fake;
-        for (i = 0; i < 6; i++)
-            ((volatile unsigned short *)cfg)[i] = i < 2;
-    }
-}
-const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+#include "bupfake.h"
 
 static long nothing(void)
 {
@@ -152,12 +122,7 @@ static long alone(void)                 /* 1: no call, and none expected (0 leav
 
 extern unsigned long bss_start[], bss_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* In place of the IP's end. */
 void hook_boot(void)

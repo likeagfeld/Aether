@@ -342,12 +342,7 @@ const unsigned long hook_reset_ptr = (unsigned long)hook_reset;
 
 extern unsigned long bss_start[], bss_end[], text2[], text2_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* The session's save (patches/common/lssave.h): the switchboard leaves the host's BLASTCH_ON at SAVE_FROM and
    hook_boot moves it into the IP's dead code; the game's BUP calls reach ls_bup through bup_fake. */

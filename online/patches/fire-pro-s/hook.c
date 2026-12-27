@@ -170,12 +170,7 @@ int hook_getper(unsigned char **recs, unsigned char **ports)
 
 extern unsigned long bss_start[], bss_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* In place of the IP's jmp to 1ST.BIN (FPSIP.BIN's literal 0xE28): zero what the switchboard and the online-disc boot left
    above 1ST.BIN and in LWRAM, as a cold boot leaves it, and the match monitor (the hook's bss); take START's seed. */

@@ -197,12 +197,7 @@ static void arm(void)
 
 extern unsigned long bss_start[], bss_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* In place of the IP's jsr to 0.BIN: zero the RAM the switchboard and the online-disc boot left, as a cold boot does, and
    take START's seed from the mailbox. */

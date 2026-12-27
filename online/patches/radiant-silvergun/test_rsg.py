@@ -336,15 +336,8 @@ class Source(unittest.TestCase):
         self.assertIn("zero((unsigned long *)((unsigned long)SAVE_STAGE + keep), (unsigned long *)0x00300000, sp);", boot)
         self.assertNotIn("0x00300000, sp);\n    zero((unsigned long *)0x00200000", boot)
 
-    def test_the_table_hands_each_bios_entry_its_own_op(self):
-        m = re.search(r"_bup_fake: \.long ([^\\]+)\\n", src("hook.c"))
-        entries = [e.strip() for e in m.group(1).split(",")]
-        self.assertEqual(len(entries), 11)
-        self.assertEqual([i for i, e in enumerate(entries) if e != "_bup_e0"], [3, 4, 5, 6, 7, 10])
-        for i in (3, 4, 5, 6, 7, 10):
-            self.assertEqual(entries[i], "_bup_e%d" % i)
-            self.assertRegex(src("hook.c"), r"_bup_e%d: (bra 1f\\n )?mov #%d,r0" % (i, i))
-        self.assertIn(".long _hook_bup", src("hook.c"))               # the entries reach the dropping wrapper
+    def test_the_table_calls_the_hooks_own_function(self):
+        self.assertIn('#define LS_BUP_TO "_hook_bup"\n#define LS_BUP_CFG_ASIDE\n', src("hook.c"))
 
     def test_the_stage_name_and_size_agree_everywhere(self):
         entry = re.search(r'"SBRSG": Game\(.*?\n    "SB', (SWB / "tools" / "mkonline.py").read_text(), re.S).group(0)

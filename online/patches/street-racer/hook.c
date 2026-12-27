@@ -1,8 +1,5 @@
 /* Street Racer Extra (Japan): 2 to 8 players online (NOTES.md). The lockstep transport is patches/common/lsnet.h. */
 
-#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
-#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
-
 #define B(a) (*(volatile unsigned char *)(a))
 #define W(a) (*(volatile unsigned short *)(a))
 #define L(a) (*(volatile unsigned long *)(a))
@@ -543,26 +540,14 @@ void hook_title(void)
 }
 
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
-typedef long (*bup4)(long, long, long, long);
 static unsigned long save[(8 + 36 + 0x400) / 4];
 #define LS_SAVE_AT   save
 #define LS_SAVE_MAX  0x0400
-#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
-extern const unsigned long bup_fake[11];
-/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
-__asm__(".text\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
-        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
-        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
-        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
-        "  .align 2\n2: .long _ls_bup\n"
-        ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n");
-
-unsigned long hook_bup_tbl;
+#define LS_BUP_OWN_INIT
+#include "bupfake.h"
 
 /* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
 static void hook_bup_init(long lib, long work, long cfg)

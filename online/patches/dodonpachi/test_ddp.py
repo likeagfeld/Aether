@@ -281,7 +281,7 @@ def source_failures(src, mk=None, ld=None, online=None):
     if lits.get("_hook_main") != define(src, "GAME_MAIN") or lits.get("_hook_step") != define(src, "FRAME_FN") or \
             lits.get("_hook_poll") != define(src, "POLL_FN"):
         bad.append(("addresses", "mkddp.py LITS's stock targets are not hook.c's GAME_MAIN, FRAME_FN and POLL_FN"))
-    if "_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e8,_bup_e0,_bup_e10" not in src:
+    if "#define LS_BUP_VERIFY\n" not in src:
         bad.append(("bup_table", "the fake BUP table does not give Verify (8) its own entry"))
     m = re.search(r"SAVE_ADDR, SAVE_MAX = (0x[0-9A-F]+), (0x[0-9A-F]+)", mk)
     st = re.search(r"^SAVE_STAGE = (0x[0-9A-F]+)", mk, re.M)

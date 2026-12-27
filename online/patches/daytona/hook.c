@@ -1,8 +1,6 @@
 /* Daytona USA C.C.E., NetLink Edition (USA) V1.000: 2 players online (NOTES.md). The lockstep transport is
  * patches/common/lsnet.h. */
 
-#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
-#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
 #define GAME_ENTRY ((void (*)(void))0x06006100)
 #define READ_PADS  ((void (*)(void))0x060072F4)             /* the vblank-out's: every pad into PADS, with its edges */
 #define EDGES      ((void (*)(struct rec *, long, long))0x06007542)    /* a record's edges, its repeat counts, its rate */
@@ -177,42 +175,15 @@ void hook_step(void)
 
 /* The session's save (patches/common/lssave.h): the switchboard stages the host's at SAVE_STAGE, hook_boot moves it here,
    and the game's BUP calls reach ls_bup through bup_fake. */
-typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06004800
 #define LS_SAVE_MAX  0xFC4
 #define LS_SAVE_ATTR T2
-#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
-extern const unsigned long bup_fake[11];
-/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
-__asm__(".section .text2,\"ax\"\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
-        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
-        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
-        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
-        "  .align 2\n2: .long _ls_bup\n"
-        ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n"
-        ".text\n");
-
-unsigned long hook_bup_tbl;
-
-/* BUP_Init: in a session the game sees the built-in device alone, whatever this console has. */
-T2 static void hook_bup_init(long lib, long work, long cfg)
-{
-    int i;
-
-    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
-    hook_bup_tbl = BIOS_BUP_TBL;
-    if (LS_SAVE_ON()) {
-        hook_bup_tbl = (unsigned long)bup_fake;
-        for (i = 0; i < 6; i++)
-            ((volatile unsigned short *)cfg)[i] = i < 2;
-    }
-}
-const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+#define LS_BUP_SECTION ".text2"
+#define LS_BUP_ATTR T2
+#include "bupfake.h"
 
 T2 static long nothing(void)
 {
@@ -221,12 +192,8 @@ T2 static long nothing(void)
 
 extern unsigned long bss_start[], bss_end[];
 
-T2 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#define ZERO_ATTR T2
+#include "zero.h"
 
 /* In place of the IP's jump to the main program. */
 T2 void hook_boot(void)

@@ -196,12 +196,7 @@ static long linked(void)            /* 2: the game goes to its versus mode for t
 
 extern unsigned long bss_start[], bss_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* In place of the IP's end. */
 void hook_boot(void)

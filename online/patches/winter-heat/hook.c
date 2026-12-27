@@ -10,8 +10,6 @@
 #define FW_WIPE    ((void (*)(void))0x06026AA4)     /* the line window wipe, */
 #define FW_TABLE   ((void (*)(void))0x0602DB24)     /* a flagged table fill, */
 #define FW_PADS    ((void (*)(void))0x06042C42)     /* and the pad tables 0x06062D5C- */
-#define BIOS_BUP_INIT (*(void (**)(long, long, long))0x06000358)
-#define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
 
 #define B(a) (*(volatile unsigned char *)(a))
 #define W(a) (*(volatile unsigned short *)(a))
@@ -264,47 +262,21 @@ void hook_vbl(void)
 
 /* The session's save (patches/common/lssave.h): the switchboard stages the host's at SAVE_STAGE, hook_boot moves it
    past Aether's stub (mkwh.py SAVE_ADDR), and the game's BUP calls reach ls_bup through bup_fake. */
-typedef long (*bup4)(long, long, long, long);
 #define LS_SAVE_AT   0x06002D48
 #define LS_SAVE_MAX  0x8C8
 #define LS_SAVE_ATTR T2
-#define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)
 #include "lssave.h"
 #define SAVE_STAGE ((struct ls_save *)0x002FC000)
 
-extern const unsigned long bup_fake[11];
-
-/* The BIOS's table (*0x06000354), entries 0-10, each passing its index to ls_bup as a fifth argument. */
-__asm__(".section .text2,\"ax\"\n"
-        "_bup_e0: bra 1f\n mov #0,r0\n_bup_e3: bra 1f\n mov #3,r0\n_bup_e4: bra 1f\n mov #4,r0\n"
-        "_bup_e5: bra 1f\n mov #5,r0\n_bup_e6: bra 1f\n mov #6,r0\n_bup_e7: bra 1f\n mov #7,r0\n_bup_e10: mov #10,r0\n"
-        "1:\n  sts.l pr,@-r15\n  mov.l r0,@-r15\n  mov.l 2f,r0\n  jsr @r0\n  nop\n"
-        "  add #4,r15\n  lds.l @r15+,pr\n  rts\n  nop\n"
-        "  .align 2\n2: .long _ls_bup\n"
-        ".global _bup_fake\n"
-        "_bup_fake: .long _bup_e0,_bup_e0,_bup_e0,_bup_e3,_bup_e4,_bup_e5,_bup_e6,_bup_e7,_bup_e0,_bup_e0,_bup_e10\n"
-        ".text\n");
-
-unsigned long hook_bup_tbl;
-
-/* The BIOS's own BUP_Init runs in a session too (its table serves the host's write-back), reporting this console's
-   devices to G.bupcfg only: the game's wrappers then reach bup_fake. */
-T2 static void hook_bup_init(long lib, long work, long cfg)
-{
-    BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
-    hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
-}
-
-const unsigned long hook_bup_init_ptr = (unsigned long)hook_bup_init;
+#define LS_BUP_SECTION ".text2"
+#define LS_BUP_CFG_ASIDE
+#define LS_BUP_ATTR T2
+#include "bupfake.h"
 
 extern unsigned long bss_start[], bss_end[];
 
-T2 static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#define ZERO_ATTR T2
+#include "zero.h"
 
 /* In place of the AIP's jsr to 00EXEC.EXE: take START's seed, move the shared save out of low RAM, zero the RAM the
    switchboard and the online-disc boot left (the game clears none of it), enter the game. */

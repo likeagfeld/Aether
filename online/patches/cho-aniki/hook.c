@@ -220,12 +220,7 @@ void hook_pad(void)
 
 extern unsigned long bss_start[], bss_end[];
 
-static void zero(unsigned long *p, unsigned long *end, unsigned long sp)
-{
-    for (; p < end; p++)
-        if ((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100)
-            *p = 0;
-}
+#include "zero.h"
 
 /* In place of the IP's jmp to 0KRNL.BIN: take START's seed; in a session patch the game; zero the RAM the switchboard
    and the boot left (as a cold boot finds it); enter the game. Offline the game runs byte for byte stock. */

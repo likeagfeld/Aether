@@ -58,7 +58,7 @@ SOURCE_MUTATIONS = [
     ("main_zero", "    if (S.seats) {\n        zero((unsigned long *)GAME_BSS_END", "    {\n        zero((unsigned long *)GAME_BSS_END"),
     ("addresses", "#define FRAME_FN   ((void (*)(void))0x0601F9B0)", "#define FRAME_FN   ((void (*)(void))0x0601F9B4)"),
     ("addresses", "#define POLL_FN    ((void (*)(void))0x06023F74)", "#define POLL_FN    ((void (*)(void))0x06023F44)"),
-    ("bup_table", "_bup_e7,_bup_e8,_bup_e0,_bup_e10", "_bup_e7,_bup_e0,_bup_e0,_bup_e10"),
+    ("bup_table", "#define LS_BUP_VERIFY\n", ""),
     ("save_layout", "#define LS_SAVE_AT   0x06002300", "#define LS_SAVE_AT   0x06002400"),
     ("save_layout", "#define SAVE_STAGE ((struct ls_save *)0x002FC000)", "#define SAVE_STAGE ((struct ls_save *)0x002FD000)"),
 ]

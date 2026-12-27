@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Break patches/common/lsnet.h (lssave.h) one way at a time and check test_lsnet.py (test_lssave.py) fails each time
-(about 20 s)."""
+"""Break patches/common/lsnet.h (lssave.h, bupfake.h) one way at a time and check test_lsnet.py (test_lssave.py,
+test_bupfake.py) fails each time (about 20 s)."""
 
 import os
 import shutil
@@ -11,6 +11,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 HEADER = os.path.join(os.path.dirname(HERE), "lsnet.h")
 SAVE_HEADER = os.path.join(os.path.dirname(HERE), "lssave.h")
+FAKE_HEADER = os.path.join(os.path.dirname(HERE), "bupfake.h")
 
 MUTATIONS = [
     ("no second mask byte past 8 seats", "            if (S.seats > 8) {", "            if (0) {"),
@@ -163,6 +164,16 @@ SAVE_MUTATIONS = [
 ]
 
 
+FAKE_MUTATIONS = [
+    ("bupfake: an entry with another's number", "_bup_e5: bra 1f\\n mov #5,r0", "_bup_e5: bra 1f\\n mov #4,r0"),
+    ("bupfake: two entries the same", "_bup_e4,_bup_e5,_bup_e6", "_bup_e4,_bup_e4,_bup_e6"),
+    ("bupfake: the last entry's number", "_bup_e10: mov #10,r0", "_bup_e10: mov #0,r0"),
+    ("bupfake: Verify not handed on", '#define LS_BUP_8  "_bup_e8"', '#define LS_BUP_8  "_bup_e0"'),
+    ("bupfake: the hook's function not called", '2: .long " LS_BUP_TO "', '2: .long _ls_bup" "'),
+    ("bupfake: the next function in the table's section", '        ".text\\n");', '        "");'),
+]
+
+
 # test_clock352: lsnet.h's call of LS_LITE_PREP, then each 352 game's own line (game, old, new)
 CLOCK_MUTATIONS = [
     ("clock 352: the call dropped", "#ifdef LS_LITE_PREP\n        LS_LITE_PREP();", "#ifdef LS_LITE_PREP\n        ;"),
@@ -196,7 +207,7 @@ def prove(header, mutations, test, only, survived, games=()):
         tmp = tempfile.mkdtemp()
         try:
             shutil.copytree(HERE, os.path.join(tmp, "tests"))
-            for h in ("igrdiag.h", "lsnet.h", "lssave.h"):
+            for h in ("igrdiag.h", "lsnet.h", "lssave.h", "bupfake.h"):
                 shutil.copy(os.path.join(os.path.dirname(HERE), h), tmp)
             for g in games:
                 os.makedirs(os.path.join(tmp, "p", g))
@@ -226,6 +237,7 @@ def main():
     only = os.environ.get("PROVE_ONLY")          # e.g. PROVE_ONLY="leave,LEAD" to rerun a few
     prove(HEADER, MUTATIONS, "test_lsnet", only, survived)
     prove(SAVE_HEADER, SAVE_MUTATIONS, "test_lssave", only, survived)
+    prove(FAKE_HEADER, FAKE_MUTATIONS, "test_bupfake", only, survived)
     prove(HEADER, CLOCK_MUTATIONS + CLOCK_GAME_MUTATIONS, "test_clock352", only, survived, CLOCK_GAMES)
     sys.exit(1 if survived else 0)
 
