@@ -174,6 +174,5 @@ RALLYPLUS save's records on screen, cars set up in CAR SETTINGS.
 
 The console goes back to its room screens by itself (LS_DROP_RESETS): what would play on is a race whose cars get no pads any more. Seen on the disc before (9EE6F8F9, line cut in an
 ARCADE race): the car kept its last buttons, only START's EXIT menu came, A+B+C+Start did nothing.
-Tried 2026-12-26 with the fix (id 4B57DD4E, rig/swaproom.py --cut) in a race of the plain battle, on the COMPUTER CARS
-page and in the main menu: in the room program within 10 s, the others play on. Not cut with the fix: a race with COMPUTER CARS and an
-ARCADE race; all races take their steps through the same wait_frame.
+Tried 2026-12-26 with the fix (id 4B57DD4E, rig/swaproom.py --cut) in a race of the plain battle, in one with
+COMPUTER CARS and in an ARCADE race: in the room program within 10 s, the other player drives on.
