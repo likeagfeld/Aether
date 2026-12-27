@@ -19,6 +19,7 @@ New game? Go through [the checklist](new-game.md). Problems and their fixes, one
 | [leaving](leaving.md) | A+B+C+Start and the way back to Aether |
 | [finding-a-split](finding-a-split.md) | How to find out why two consoles differ |
 | [more-players](more-players.md) | More than two people: Sonic R and Sega Rally have it, how; Daytona? |
+| [players-per-saturn](../players-per-saturn.md) | Plan, not built: several players on one Saturn |
 | [sega-online-versions](sega-online-versions.md) | How Sega's own online Decathlete and Sega Rally work, and what to learn from them |
 
 ## Games played step by step
