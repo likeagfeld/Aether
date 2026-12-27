@@ -630,6 +630,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("STREET RACER EXTRA", 8, K_LOCKSTEP, 2, 6),    # one player per console, each with a full screen
               ("SUPER PUZZLE FIGHTER II", 2, K_LOCKSTEP, 2, 6),
               ("SEXY PARODIUS", 2, K_LOCKSTEP, 2, 6),
+              ("SALAMANDER DELUXE PACK", 2, K_LOCKSTEP, 2, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -693,6 +694,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x3B09E3F1: "ASTAL", 0xE793BA00: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0xAF9B9A41: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x824C4DCA: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0xF64DBC6E: "NIGHTS INTO DREAMS", 0x2396A42F: "MANX TT SUPERBIKE", 0x8F7C4442: "MANX TT SUPERBIKE", 0xACC84B4C: "STREET RACER EXTRA", 0xC38E1058: "STREET RACER EXTRA",
                  0x4E1F8A33: "SUPER PUZZLE FIGHTER II",
                  0x75161DBC: "SEXY PARODIUS",
+                 0x5A1A0001: "SALAMANDER DELUXE PACK",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",

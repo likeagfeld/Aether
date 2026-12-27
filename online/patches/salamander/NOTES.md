@@ -1,6 +1,7 @@
 # Salamander Deluxe Pack Plus: three games for two players online
 
 Disc: Salamander Deluxe Pack Plus (Japan) T-9520G V1.010, Redump, Track 01 md5 169d675542c5515e1a04241419cf4d73, two audio tracks.
+The online disc is SBSALA, match id 5A1A0001.
 
 ## What a session plays
 
