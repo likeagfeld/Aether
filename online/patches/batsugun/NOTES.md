@@ -1,9 +1,9 @@
 # Batsugun: two players online
 
-Disc: Batsugun (Japan) T-20605G V1.001, Redump, Track 01 md5 f926cebcc89bc05f85133987c2dde2da, 33 audio tracks. The online disc will
-be SBBATS, match id 05BBECC6.
+Disc: Batsugun (Japan) T-20605G V1.001, Redump, Track 01 md5 f926cebcc89bc05f85133987c2dde2da, 33 audio tracks. The online disc is
+SBBATS, match id 05BBECC6.
 
-**State: plays in step on two emulated consoles (Runs, below). The online disc has not been through a room yet.**
+**State: plays in step on emulated consoles, also the online disc in a room (Runs, below). No real Saturn yet.**
 
 ## What a session plays
 
@@ -109,10 +109,13 @@ say what an interrupt does at that moment. A byte changed on one console at step
   steps, a game over and then nobody pressing: title, rankings, demos.
 - One console with its own pad: 2,200 steps from the title into play, every pad that went up the one pressed. A+B+C+START leaves in play
   after 8 fields; pressed and let go during a stage's load, after 70 (no packet can say it there).
+- The online disc (05BBECC6) in a room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 3,800 steps into stage 1: it
+  starts and plays, where the patch of 2026-12-13 hung. The watcher in for player 2 at 2310 and back at 3111; then player 2's line cut at
+  3811: by itself on the room screens within 10 s, back in the room after 45 (the first redial rings 30 s, the helper's matter). 0
+  desyncs, equal digests, the others back in the room by A+B+C+Start in 9 to 14 s.
 
 ## Where it stands / next
 
-- The online disc through a room: that is where the old patch hung. The plain disc cannot show it.
 - Not run: without a session, screen modes, arranged music, name entry, later stages and the ending in play, X+Y+Z+START, the pause ended
   by the other player (that one on the host only), a real Saturn.
 - In the option menu only the player who chose it moves the cursor, as at home. If that one leaves, X+Y+Z+START goes back to the title.
