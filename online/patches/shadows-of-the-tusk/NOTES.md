@@ -64,3 +64,8 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - One field differs when the host writes the save: the menus copy it from unset stack memory into a list (0x060BF974, from
   step 2,212). Nothing else had followed from it 10,000 steps later, into the duel.
 - Not tried: a real Saturn; a duel to a leader's death; the story past its first duel; Ante.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

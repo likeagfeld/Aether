@@ -39,6 +39,7 @@
 const unsigned long MB_HARNESS = 0x0600F000;
 #endif
 #define LS_NO_STUCK
+#define LS_DROP_RESETS                  /* a lost call goes back to the room */
 #define LS_PLACE
 #define LS_SENDS_SYNC                   /* a console whose movie is over says so with LS_PAD_SYNC */
 #ifndef HARNESS

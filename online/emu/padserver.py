@@ -205,6 +205,8 @@ def handle(pad, w, ds):
         req = [["%s" % w[i], w[i], int(w[i + 1])] for i in range(1, len(w) - 1, 2)]
         r = pad.do(dict(raw=dict(peek=req)))
         return json.dumps(dict(mem=r.get("mem"), cpu=r.get("cpu"), registers=r.get("registers"), error=r.get("error")))
+    if w[0] == "cut":                   # the call is lost in play
+        return "cut" if pad.must(dict(cut="asked")).get("cut") else "no line to cut"
     if w[0] == "discs":
         return " ".join("%d:%s" % (i, disc_name(d)) for i, d in enumerate(ds))
     return "unknown: %s" % " ".join(w)
