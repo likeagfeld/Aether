@@ -17,4 +17,18 @@ A+B+C+Start leaves in every game today (`LS_LEAVE_SET` in `common/lsnet.h`), hel
 | A+B+C is a move and Start pauses | Radiant Silvergun, Death Tank Zwei | two fields held; another set of buttons is prepared (`LS_ABCS_PLAY`) |
 | The hook watched the wrong bits | Three Dirty Dwarves | its pads have a format of their own |
 
+**When the call drops in play (2026-12-26)**
+
+`LS_DROP_RESETS` takes the console back to the room program by itself. In the discs of `claude/lost-call` and the three newer games it was tried in a room with the line cut. The older discs below were only read, not tried:
+
+| What happens now | Games |
+| --- | --- |
+| Back to the room program by itself | Bomberman, Keriotosse, Fire Pro, The Legend of Oasis, Cho Aniki, Cotton Boomerang, Street Fighter Alpha, Three Dirty Dwarves |
+| Plays on alone, not stuck; A+B+C+Start is the game's own reset to its title, not the way to the room | Fighters Megamix, Fighting Vipers, Virtua Fighter 2, Guardian Heroes, Guardian Force, Battle Garegga, DoDonPachi, Burning Rangers, Winter Heat |
+| Plays on alone; what A+B+C+Start does then is not known | Radiant Silvergun, Blast Chamber, Death Tank Zwei |
+| Plays on alone, no reset of its own | Die Hard Arcade |
+| Its own way: A+B+C+Start leaves within 12 s; by itself: not known | WarCraft II |
+
+**Rule:** nobody is stuck in the 13 that play on, so their discs stay as they are. Put `LS_DROP_RESETS` in whenever one of them changes anyway, and try it with `--cut` (step 25b in new-game.md).
+
 **Open:** Street Fighter Alpha can't leave during a load. In The Legend of Oasis and Guardian Heroes a wait can't be left while the picture is off. On real Saturns all 22 came back from an idle game on 2026-12-23; leaving in the middle of a load was not tried there.
