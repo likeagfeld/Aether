@@ -6,7 +6,7 @@ a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in pla
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa|ast PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|bats|gf|ddp|fv|vf2|cb|sfa|ast PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
@@ -67,6 +67,8 @@ GAMES = {
     "manx": dict(dir="manx-tt", hook_base=0x06003000, mailbox=0x06003FF8, boot=(), mk="mkmanx.py", mb=0x0600F000,
                  save=0x002FC000, width=4),
     "sala": dict(dir="salamander", hook_base=0x06004000, mailbox=0x06003FF8, boot=(), mk="mksala.py", mb=0x002FFD00,
+                 save=0x002FC000),
+    "bats": dict(dir="batsugun", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkbats.py", mb=0x06002800,
                  save=0x002FC000),
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
@@ -885,7 +887,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"bats": (dec_local, dec_bits), "sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1280,7 +1282,10 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
 # Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
 SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D0000), (0x00200000, 0x002FDC00)), ()
-LOGIC = {"sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# Batsugun: the shell's variables, the recompiled program's 68000 registers and work RAM, the save's picture, low RAM.
+BATS_LOGIC, BATS_NOISE = ((0x06020B90, 0x06020E00), (0x0602A088, 0x0602A0A8), (0x060B0000, 0x060C0000), (0x060C6000, 0x060C62D0),
+                          (0x00200000, 0x00300000)), ()
+LOGIC = {"bats": (BATS_LOGIC, BATS_NOISE), "sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),

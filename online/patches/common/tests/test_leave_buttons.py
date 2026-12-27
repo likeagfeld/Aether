@@ -22,6 +22,7 @@ HOOKS = {
     "astal": (["ast_logic.h"], REC + "static unsigned char info_[4] = {0xF1, 1, 0xF0, 0};\nstatic struct { unsigned short mine; } G;\n"
               "static void PER_GET(const unsigned char **d, const unsigned char **i) { *d = rec; *i = info_; }\n", ["look"],
               "rec[0] = 0; rec[1] = 2; rec[2] = (unsigned char)(~w >> 8); rec[3] = (unsigned char)~w; ls_lq = LS_LEAVE_QUIET;"),
+    "batsugun": ([], REC + "static struct { unsigned short own; } G;\n", ["own"], SGL + " G.own = own(rec);"),
     "battle-garegga": (["bgg_logic.h"], REC + "#define P1_OFF 0\n#define SGL_PER 1\n#define L(a) ((a) ? (long)rec : 0)\n",
                        ["local_pad"], SGL + " S.local = local_pad();"),
     "blast-chamber": (["bc_logic.h"], REC + "static unsigned char *recp = rec;\n#define SGL_PER (&recp)\n", ["local_pad"], SGL),
