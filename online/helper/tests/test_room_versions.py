@@ -521,6 +521,56 @@ class Seat(Versions):
         self.assertIn("BEN", self.seats(a)[:2])
 
 
+class HostsFault(Versions):
+    """The host's disc is what keeps the others from a seat: the room still changes for them, and every line has words."""
+    LIST = TWO
+
+    def room(self, why):
+        a, b, c = self.people("A", "B", "C")
+        self.host(a)
+        self.join(b, a)
+        if why == sb.G_NO_HOST:
+            self.do(a, sb.RO_DISC, b=BM, disc=report(sb.PK_NO_CARD))
+        else:                                                                   # as with a helper from before the picks
+            for l in (b, c):
+                real = l.versions._own_fault
+                l.versions._own_fault = lambda r, h, real=real: sb.G_OLD if h == r.host else real(r, h)
+        self.advance(2.5)
+        self.assertEqual(b.versions.gate(b.rooms.room(), b.hid), why)
+        return a, b, c
+
+    def test_the_room_goes_on_changing_for_a_guest(self):
+        for why, words in ((sb.G_NO_HOST, "No answer from A"), (sb.G_OLD_HOST, "A's DreamPi or PC is out of date")):
+            a, b, c = self.room(why)
+            self.join(c, a)
+            self.advance(1.0)
+            r = b.rooms.room()
+            self.assertIn(c.hid, r.members, why)
+            self.assertEqual(self.news(b), ("C joined the room",) * 2)
+            for h in (b.hid, c.hid):                                            # on the page: about itself, and about C
+                self.assertTrue(b.versions.member_line(r, h).endswith(words), (why, b.versions.member_line(r, h)))
+            self.fresh()
+
+    def test_the_host_reads_that_it_is_its_own_card(self):
+        a, b, c = self.room(sb.G_NO_HOST)
+        out = a.rooms.used(a.rooms.room()) + 1
+        a.rooms._move(a.rooms.room(), b.hid, out)
+        self.assertEqual(a.rooms.seat(b.hid, 1), (sb.E_DISC, 0))
+        self.assertEqual(self.news(a)[1], "Your card did not answer")
+        self.assertEqual(a.rooms.room().news[1], "No answer from A")
+        self.assertEqual(b.versions.line(b.rooms.room(), {b.hid: sb.G_NO_HOST, c.hid: sb.G_NO_HOST}, False)[0], "No answer from A")
+
+    def test_every_reason_has_words_that_fit(self):
+        a, b, c = self.room(sb.G_NO_HOST)
+        for l in (a, b):
+            r = l.rooms.room()
+            l.rooms.name_of = lambda h, r=None: "N" * 12
+            for why in [sb.G_WAIT] + list(range(sb.G_BEHIND, sb.G_PING + 1)):
+                for line in (l.versions.own_line(r, why), l.versions.line(r, {b.hid: why}, True),
+                             l.versions.line(r, {b.hid: why, c.hid: why}, False)):
+                    self.assertTrue(line[0] and 0 < len(line[1]) <= sb.NEWS_MAX, (why, line))
+
+
 class NewHost(Versions):
     """A host whose helper checks is never taken for an old one because its pick is late or lost."""
 
