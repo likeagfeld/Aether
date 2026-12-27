@@ -305,7 +305,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBBOMB v0.21": "3BA70E21", "SBDDP v0.10": "59DAEF15", "SBFV v0.11": "3A4F6FA5",
                "SBGH v0.13": "C3E6AFEA", "SBMEGA v0.12": "39CE2DDA", "SBVF2 v0.10": "D919D43A",
                "SBBR v0.9": "12799C81", "SBDAY v0.9": "116389BA", "SBRALJ v0.9": "F9CEEDE8", "SBTDD3 v0.12": "743F4586",
-               "SBRALJ test build": "19DA08F9", "SBWWS test build": "835BB211"}
+               "SBRALJ test build": "19DA08F9", "SBRALJ for two": "4B57DD4E", "SBWWS test build": "835BB211"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,

@@ -1,7 +1,7 @@
-# Sega Rally Championship Plus: two players online, each with a full screen
+# Sega Rally Championship Plus: two to four players online, each with a full screen
 
 Disc: Sega Rally Championship Plus, NetLink Edition (USA) MK-81215 V1.001, Track 01 md5
-8d7cce7bb1d6f2744c0ee68593527c86, 16 CD-DA tracks. The online disc is SBRALJ, match id 19DA08F9; it replaces the one made
+8d7cce7bb1d6f2744c0ee68593527c86, 16 CD-DA tracks. The online disc is SBRALJ, match id 6001E306 (4B57DD4E is the same for two only); it replaces the one made
 from Sega Rally Championship Plus (Japan), which played over that disc's own online mode. None of Sega's network code
 runs: the disc's network library, browser and front end are in no directory of the online disc, the race program's
 start-up no longer asks the library how it was launched, and its exchange routines return at once.
@@ -214,6 +214,16 @@ all back in the room by A+B+C+Start in 9 to 14 s, 0 desyncs, equal digests, each
 | ARCADE on the Desert, both driving, a checkpoint's seconds for each, swaps at 2813 and 3618 | 5,000 |
 | ARCADE, both standing: time up, the menu, a second run; swaps at 3004 and 4000 | 6,500 |
 | the race with computer cars, both standing; swaps in the race | 5,000 |
+
+The same on the disc for up to four (6001E306), three playing: seats 2 and 3 trade
+places, every console keeps a car of its own and shows it; checks of 1,566 steps the same on all three:
+
+| Room | Steps |
+|---|---|
+| three playing, a race of one lap with computer cars (17 in all), swaps at 3014 and 4014, on into the menu | 5,500 |
+| two playing and a watcher, the plain battle, swaps at 2406 and 3207 | 4,500 |
+
+Not tried: a room of four (the consoles alone ran it, see Three and four people).
 
 ARCADE, where it stands / next: done as asked. Not seen or tried: the result's four rows after Lakeside (the script pressed
 it away), 3 laps a course, other difficulties, RESTART after the first course, a real Saturn, the
