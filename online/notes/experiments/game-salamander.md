@@ -1,0 +1,25 @@
+# Game: Salamander Deluxe Pack Plus
+
+**Question:** Can two people play Salamander, Life Force and Salamander 2 together online?
+
+**Verdict:** Works on the emulator: all three games from the disc's own menu, and a room of three with a player swapped in play in each.
+
+**Setup:** The patch on `claude/salamander`, made from Salamander Deluxe Pack Plus (Japan), the Redump image. Two or three consoles with scripted play, either compared step by step, or in a real room with their own helpers.
+
+**Read this first:** X+Y+Z+Start goes from a game to its title and from there to the disc's menu, as A+B+C+Start does at home. In the long runs the rig held the lives. **Never done:** a real Saturn, Life Force's last stage, a lost call during a load, a 3D pad in analog mode, a full memory.
+
+## Runs, newest first
+
+### 2026-12-26: Does the finished disc run in a room through all three games, with swaps in play and a lost call?
+
+- **Ran on:** Emulator, rooms of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** Salamander, Life Force and Salamander 2 one after the other, 8,380 steps: the watcher in for player 2 at step 2151 and out at 4679, in for player 1 at 4982 and out at 7665. 0 desyncs, equal digests, all back in the room in 9 to 15 s. Player 2's line cut in Salamander and in the film: back on its room screens after 13 and 15 s, the others played on. Two rooms before that were in step too, but never left Salamander: after a swap the rig's step count stands still for some seconds, and the script's next press was skipped
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/salamander`: r4, r2, r3; match id 97EB05B8
+
+### 2026-12-26: Do two consoles stay in step through all three games?
+
+- **Ran on:** Emulator, two consoles compared at every held step, one drive 300 or 600 ms slower, uneven lines. No modem line model
+- **Result:** The way through all three games and back to the menu, 11,500 steps; Salamander 64,000 (six stages), Life Force 66,000 (five stages and into the sixth), Salamander 2 81,999 (the whole first round with its last boss): no difference left. Found on the way: both consoles stopped when the film played to its end, and the pad was dead during loads; both fixed
+- **Verdict:** in step (emulator)
+- **Raw data:** `~/sblab/salamander`: summary.txt; the patch's NOTES.md
