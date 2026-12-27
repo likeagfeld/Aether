@@ -1,7 +1,7 @@
 # NiGHTS into Dreams: NiGHTS against Reala online, each player with a full screen
 
 Disc: NiGHTS into Dreams... (USA) (with 3D Control Pad) MK-81020 V1.000, Redump, Track 01 md5
-fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id F64DBC6E (1A85B79A before the lost call's fix).
+fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, its match id in `tools/mkonline.py`.
 
 ## What a session plays
 

@@ -1,7 +1,7 @@
 # Duke Nukem 3D: DukeMatch and co-op for two players online
 
 Disc: Duke Nukem 3D (USA) MK-81071 V1.018, Redump, Track 01 md5 653f4d65c053e2f5b44ab1bd09ceb69a, 22 CD-DA tracks. The
-online disc is SBDUKE, match id AF9B9A41 (3155C7D5 before the lost call's fix), a new game. The retail disc keeps its two-player game behind a web page for a
+online disc is SBDUKE, its match id in `tools/mkonline.py`, a new game. The retail disc keeps its two-player game behind a web page for a
 Saturn mouse; here a session starts in it. None of the retail network code runs: the disc's browser, network library and
 front end are in no directory of the online disc, and the game's calls of the library go to the hook. Death Tank Zwei
 (patches/death-tank) is another program of the same disc and is not changed.

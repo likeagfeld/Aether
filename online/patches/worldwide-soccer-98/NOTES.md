@@ -1,7 +1,7 @@
 # Sega Worldwide Soccer 98: two to four players online, the whole game
 
 Disc: Sega Worldwide Soccer 98 (Japan) GS-9187 V1.002, Track 01 md5 263d0a334783501de0d6606b1a42658d, 5 CD-DA tracks. The
-online disc is SBWWS, match id C3199A15 (two players only: 835BB211); it replaces the one that played over the disc's own online mode. None of Sega's
+online disc is SBWWS, its match id in `tools/mkonline.py`; it replaces the one that played over the disc's own online mode. None of Sega's
 network code runs: the disc's network library, browser and front end are in no directory of the online disc, and the
 game's calls of the library go to the hook.
 

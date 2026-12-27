@@ -1,7 +1,7 @@
 # Virtua Fighter Remix: two players online, the whole game
 
 Disc: Virtua Fighter Remix for SegaNet (Japan) GS-7103 V1.000, Track 01 md5 2f477a8f8d5b156c14bf2278ffa69370, 18 CD-DA
-tracks. The online disc is SBVFR, match id 85EC2AEC; it replaces the one that played over the disc's own online mode,
+tracks. The online disc is SBVFR, its match id in `tools/mkonline.py`; it replaces the one that played over the disc's own online mode,
 which was made from another dump (Track 01 md5 f205e50169703a8a00adc8d54717f73c, not at hand). None of Sega's network
 code runs: the disc's network library, browser and front end are in no directory of the online disc, and the game's
 calls of the library go to the hook.

@@ -3,8 +3,7 @@
 Disc: Astal (USA) MK-81019 V1.003 (Redump; the same Track 1 in the (1S), (2S) and (3S) sets, md5
 b89c9cc616ea75adb44314bdd74e2121). A0SYS.BIN (the first read, 285,616 bytes at 0x060B0000, md5
 ac13d7ce26fa486e5333247dacecd2ea) stays in memory; each stage's program (R11.BIN and 24 more) loads at 0x06002000. Disc
-SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), match id E793BA00 (3B09E3F1 before the lost call's fix)
-(mkonline.py NEXT_IDS). In no release and not in the feed yet: `rebuild.py COMMIT OUT --only SBASTAL` builds and checks it.
+SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), its match id in `tools/mkonline.py`.
 
 State: built; host tests pass; every stage and the ending ran on two emulated consoles (Open, below). **No Saturn has run it.**
 Below, "read" is from the program alone.

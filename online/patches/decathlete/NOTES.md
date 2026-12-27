@@ -1,7 +1,7 @@
 # DecAthlete (USA): two players online, all modes
 
 Disc: DecAthlete (USA) MK-81115 V1.000 (19960611), Track 01 md5 184a84079bb2fbca2f8486d32c313563, 10 CD-DA tracks;
-00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, match id 057E7EEF (8008874B before the lost call's fix); it replaces the one made
+00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, its match id in `tools/mkonline.py`; it replaces the one made
 from Decathlete for SegaNet (Japan), which played over that disc's own online mode. What Sega changed for it, and why
 this hook does what it does: `notes/games/sega-online-versions.md` on claude/experiment-log. None of its code is here.
 

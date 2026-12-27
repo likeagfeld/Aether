@@ -1,7 +1,7 @@
 # Manx TT SuperBike: a race for two online, each player with a full screen
 
 Disc: Manx TT SuperBike (USA) MK-81210 V1.001, Track 01 md5 9cd6757b4d14a8009e7f60cb7b7749ea, tracks 2 to 18 CD-DA.
-The online disc is SBMANX, match id 8F7C4442 (2396A42F before the lost call's fix).
+The online disc is SBMANX, its match id in `tools/mkonline.py`.
 
 ## What a session plays
 

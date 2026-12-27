@@ -1,7 +1,7 @@
 # Shadows of the Tusk: two players online, the whole game
 
 Disc: Shadows of the Tusk (Japan) T-14319G V1.001, Track 01 md5 16b7f7e39f8fabbbeadbf714b2d72945, 1 CD-DA track. The
-online disc is SBTUSK, match id 1FBA7B8E; it replaces the one that played over the disc's own online mode. None of the
+online disc is SBTUSK, its match id in `tools/mkonline.py`; it replaces the one that played over the disc's own online mode. None of the
 retail network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook. The item for it in the Duel menu stays grey.
 

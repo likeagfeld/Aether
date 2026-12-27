@@ -1,7 +1,7 @@
 # Batsugun: two players online
 
 Disc: Batsugun (Japan) T-20605G V1.001, Redump, Track 01 md5 f926cebcc89bc05f85133987c2dde2da, 33 audio tracks. The online disc is
-SBBATS, match id 05BBECC6.
+SBBATS, its match id in `tools/mkonline.py`.
 
 **State: plays in step on emulated consoles, also the online disc in a room (Runs, below). No real Saturn yet.**
 

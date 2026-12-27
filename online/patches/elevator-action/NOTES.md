@@ -1,7 +1,7 @@
 # Elevator Action Returns: two players online
 
 Disc: Elevator Action^2 - Returns (Japan) T-19903G V1.002, Redump, Track 01 md5 b3ef66f9cbc8b007560c4a5d11c69aed, 27 audio tracks.
-The online disc is SBELEV, match id D1FF0866.
+The online disc is SBELEV, its match id in `tools/mkonline.py`.
 
 **State: plays in step on emulated consoles, also the online disc in a room (Runs, below). No real Saturn yet.** Each finding says where it comes from:
 [R] read in the program, [H] a host test (`test_patch.py`, `test_hook.py`), [E] an emulator run.
