@@ -327,12 +327,13 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
                "SBRALJ test build": "19DA08F9", "SBWWS test build": "835BB211",
                "SBDEC v0.9": "8008874B", "SBRALJ second test build": "9EE6F8F9", "SBVON test build": "AE90C495",
                "SBASTAL test build": "3B09E3F1", "SBDUKE test build": "3155C7D5", "SBSONR test build": "97D81060",
-               "SBNIGHT test build": "1A85B79A", "SBMANX test build": "2396A42F", "SBSTREET test build": "ACC84B4C"}
+               "SBNIGHT test build": "1A85B79A", "SBMANX test build": "2396A42F", "SBSTREET test build": "ACC84B4C",
+               "SBRALJ for four": "6001E306"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866"}
+NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866", "SBRALJ": "77759515"}
 
 
 def pinned_id(name):

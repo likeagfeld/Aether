@@ -622,7 +622,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("STREET FIGHTER ALPHA", 2, K_LOCKSTEP, 2, 6),
               ("BLAST CHAMBER", 4, K_LOCKSTEP, 2, 6),  # the four-player tap, one player per console
               ("DECATHLETE", 2, K_LOCKSTEP, 2, 6),
-              ("SEGA RALLY CHAMP. PLUS", 2, K_LOCKSTEP, 4, 6),    # the button word, then a 3D pad's wheel and pedals
+              ("SEGA RALLY CHAMP. PLUS", 4, K_LOCKSTEP, 4, 6),    # the button word, then a 3D pad's wheel and pedals
               ("DAYTONA USA CE", 2, K_LOCKSTEP, 4, 6),
               ("VIRTUAL-ON", 2, K_LOCKSTEP, 2, 6),
               ("PUZZLE BOBBLE 3", 2, K_LOCKSTEP, 2, 6),
@@ -697,7 +697,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x3FCA5FFB: "GUARDIAN HEROES", 0xFB760DF2: "DODONPACHI",
                  0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE", 0x057E7EEF: "DECATHLETE",
                  0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS", 0x19DA08F9: "SEGA RALLY CHAMP. PLUS",
-                 0x9EE6F8F9: "SEGA RALLY CHAMP. PLUS", 0x4B57DD4E: "SEGA RALLY CHAMP. PLUS",
+                 0x9EE6F8F9: "SEGA RALLY CHAMP. PLUS", 0x4B57DD4E: "SEGA RALLY CHAMP. PLUS", 0x6001E306: "SEGA RALLY CHAMP. PLUS", 0x77759515: "SEGA RALLY CHAMP. PLUS",
                  0x116389BA: "DAYTONA USA CE", 0x9E374B4A: "DAYTONA USA CE",
                  0xAE90C495: "VIRTUAL-ON", 0xE6B04577: "VIRTUAL-ON",
                  # new games, not in the feed yet
@@ -717,7 +717,8 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 and C0392131 (its next two); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xC0392131: 4}
-ROOM_ID_SEATS = {0x835BB211: 2}         # a disc made before its game took more players
+# discs made before their game took more players: Worldwide Soccer 98's, Sega Rally's
+ROOM_ID_SEATS = {0x835BB211: 2, 0x19DA08F9: 2, 0x9EE6F8F9: 2, 0x4B57DD4E: 2, 0xF9CEEDE8: 2}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX", "PUYO PUYO SUN", "SEGA WORLDWIDE SOCCER 98", "SHADOWS OF THE TUSK")

@@ -22,6 +22,11 @@ class Pins(unittest.TestCase):
     def test_no_hook_changed_under_its_id(self):
         self.assertEqual([p for d in LOCKSTEP for p in pins.source_problems(d)], [])
 
+    def test_no_newest_id_is_held_to_fewer_seats(self):
+        sys.path.insert(0, str(HERE.parent / "helper"))
+        import sbhelper
+        self.assertEqual([d for d in LOCKSTEP if int(mkonline.pinned_id(d), 16) in sbhelper.ROOM_ID_SEATS], [])
+
 
 class Sources(unittest.TestCase):
     """What the sum covers, on a copy of patches/."""

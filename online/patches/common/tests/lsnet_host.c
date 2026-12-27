@@ -24,6 +24,7 @@
  *   stuck N PC SR PR WORD   N vblanks of ls_stuck() (LS_STUCK), hex values given to each report; prints "V <field>
  *                  <bytes>" for each field that sent some
  *   ask N          (-DLS_MOVIE) ls_ask(N), N the field count; prints "A answer"
+ *   view HEX       (-DLS_PLACE -DLS_VIEW) a step's ls_view() with that L and R; prints "L seat"
  *   mark N         prints "M N" (where a field ends, among the bundles)
  *   probe HEX      (-DLS_LAG_PROBE) the hook's watched value from now on
  *   hold N         (-DLS_FREEZE) ls_hold() until its N-th ask; prints "H asks waiting io run rx_next" (waiting: the
@@ -321,6 +322,12 @@ int main(void)
 #endif
         } else if (!strncmp(line, "read", 4)) {
             ls_rx();
+#ifdef LS_VIEW
+        } else if (sscanf(line, "view %x", &a) == 1) {
+            static int shown;
+
+            printf("L %d\n", shown = ls_view(shown, (int)a));
+#endif
         } else if (sscanf(line, "mark %u", &a) == 1) {
             printf("M %u\n", a);
         } else if (!strncmp(line, "take", 4)) {

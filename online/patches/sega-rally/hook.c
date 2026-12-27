@@ -25,7 +25,7 @@
 #define PLAYERS 2
 #define T2 __attribute__((section(".text2")))  /* put before the race program on the disc (mkra.py) */
 
-#define LS_SEATS   PLAYERS
+#define LS_SEATS   4                    /* past PLAYERS, the cars the game has: more.h */
 #define LS_PADW    4
 #ifdef HARNESS
 #define LS_MB      0x26003E00
@@ -35,6 +35,7 @@ const unsigned long MB_HARNESS = 0x06003E00;
 #define LS_NO_STUCK
 #define LS_DROP_RESETS                  /* a lost call goes back to the room: this game's own way on needs a partner */
 #define LS_PLACE
+#define LS_VIEW                         /* a watcher's L and R go through the cars */
 /* The Lite path's reboot: the game runs at the 352 clock, so the 320 clock first, as Aether's launcher does. */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
 #ifndef HARNESS
@@ -47,13 +48,15 @@ const unsigned long MB_HARNESS = 0x06003E00;
 static struct {
     unsigned long seed;
     unsigned long any;                  /* our pad's buttons at every field since the last step */
-    struct rec raw[PLAYERS], own;
+    struct rec raw[LS_SEATS], own;
     unsigned char rx;                   /* the main program reads the UART */
     unsigned short bupcfg[6];           /* this console's backup devices, in a session */
     unsigned char seat;                 /* whose car this console shows: its own, a watcher's the one it showed last */
 } G;
 
+void game_pad(const struct rec *r, long pad);
 #include "cars.h"
+#include "more.h"
 #include "page.h"
 
 static unsigned long ls_hash(void)
@@ -64,6 +67,9 @@ static unsigned long ls_hash(void)
 
     for (i = 0; i < 0xA8 / 4; i++)      /* the cars up to +AC, the first word that differs by whose view it is */
         v = (v << 1 | v >> 31) + (p[i] ^ q[i] << 1);
+    for (p = (const unsigned long *)CARN(2); W(MODE) == ONLINE && p < (const unsigned long *)CARN(T.n); p += CAR / 4)
+        for (i = 0; i < 0xA8 / 4; i++)
+            v = (v << 1 | v >> 31) + p[i];
     if (C.on)
         for (i = 0; i < C.n; i++)
             v = (v << 1 | v >> 31) + (L(OPP(i) + 0x18) ^ L(OPP(i) + 0x20) << 1);
@@ -73,7 +79,6 @@ static unsigned long ls_hash(void)
 }
 
 /* The game's own record routine (0x0600AFB8: r8 the library's record, r1 the game's pad). */
-void game_pad(const struct rec *r, long pad);
 __asm__(".text\n.global _game_pad\n"
         "_game_pad: mov.l r8,@-r15\n  sts.l pr,@-r15\n  mov.l 1f,r0\n  mov r4,r8\n  jsr @r0\n  mov r5,r1\n"
         "  lds.l @r15+,pr\n  rts\n  mov.l @r15+,r8\n  .align 2\n1: .long 0x0600AFB8\n");
@@ -115,23 +120,27 @@ void hook_pads(void)
 }
 
 /* The online race draws the car NET bit 1 names; the car's mark +CE says it is the other one. */
-T2 static void show_car(void)
+T3 static void show_car(void)
 {
-    if (((B(NET) >> 1) & 1) == G.seat)
+    more_shown();
+    if (((B(NET) >> 1) & 1) == !!G.seat && B(CARS + CAR + 0xCE) == (G.seat != 1))
         return;
-    B(NET) = (unsigned char)(0x11 | G.seat << 1);
-    B(CARS + 0xCE) = G.seat;
-    B(CARS + CAR + 0xCE) = !G.seat;
+    B(NET) = (unsigned char)(0x11 | !!G.seat << 1);
+    B(CARS + 0xCE) = G.seat != 0;
+    B(CARS + CAR + 0xCE) = G.seat != 1;
 }
 
 /* The split screen race's pause, which the online type leaves out: START of either player while both cars race. The
    game's own handler (0x060167EC) takes player 1's once bit 6 is up; player 2's only in the split screen's mode. */
-T2 static void pause(void)
+T3 static void pause(void)
 {
-    int racing = (B(CARS + 0xF5) == 6) + (B(CARS + CAR + 0xF5) == 6);
+    int k, racing = 0;
 
-    if (racing < (A.on ? 1 : 2))
+    for (k = 0; k < PLAYERS || k < T.n; k++)
+        racing += RACES(CARN(k));
+    if (racing < (A.on || T.n ? 1 : 2))
         return;
+    more_pause();
     B(0x060AA803) |= 0x40;
     if (!B(STATE) && !(W(PADS + 4) & 0x0800) && W(PADS + 24) & 0x0800) {
         B(STATE) = 2;
@@ -157,16 +166,18 @@ static void step(void)
     *(volatile unsigned char *)&G.rx = 0;
     if (!S.seats)
         return;
-    if (S.place == 1 || S.place == 2)
-        G.seat = S.place - 1;
+    G.seat = ls_view(G.seat, S.local >> 16);
     for (i = 0; i < PLAYERS; i++) {
         unpack(&G.raw[i], ls_pad_of(i));
         game_pad(&G.raw[i], PADS + 20 * i);
     }
     L(PADS + 40) = 0x00010001;
+    if (S.seats > PLAYERS)
+        more_pads();
     if (W(MODE) == ONLINE) {
-        if (A.on && state_of(G.seat) == 10 && state_of(!G.seat) == 6)
-            G.seat = !G.seat;           /* his time was up: he sees the other drive on */
+        for (i = 0; A.on && state_of(G.seat) == 10 && i < C.racers; i++)
+            if (state_of(i) == 6)
+                G.seat = i;             /* his time was up: he sees another drive on */
         show_car();
         pause();
     }
@@ -215,15 +226,16 @@ T2 void race_in(void)
 {
     if (S.seats && W(MODE) == SPLIT) {
         W(MODE) = ONLINE;
-        B(NET) = (unsigned char)(0x11 | G.seat << 1);
+        B(NET) = (unsigned char)(0x11 | !!G.seat << 1);
     }
 }
 T2 void race_out(void)
 {
-    if (S.seats && W(MODE) == ONLINE) {
+    if (W(MODE) == ONLINE) {            /* also when the session ended in the race: type 12's own end is gone */
         W(MODE) = SPLIT;
         B(NET) = 0x01;
         C.on = 0;                       /* the menus use the memory again */
+        own_word(0);                    /* the result reads the winner there */
         L(SHOWN_CLOCK) = 0x500;
     }
 }
@@ -262,16 +274,20 @@ __asm__(".text\n.global _car_word\n"
         "  rts\n  mov.l @r15+,r10\n  .align 2\n1: .long 0x0600E320\n");
 T2 void hook_exchange(void)
 {
+    int k;
+
     if (!S.seats || W(MODE) != ONLINE)
         return;
     L(0x060B0114) = car_word(0x060B0000, PADS, 0x060AA00A, 0x060AA80F);
     L(0x060B0714) = car_word(0x060B0600, PADS + 20, 0x060AA00C, 0x060AA814);
+    for (k = 2; k < T.n; k++)
+        L(CARN(k) + 0x114) = car_word(CARN(k), PAD(k), (long)&T.last[k - 2], 0x060AA814);
 }
 
 /* The session's save (patches/common/lssave.h): the switchboard stages the host's at SAVE_STAGE, hook_boot moves it here,
    and the game's BUP calls reach ls_bup through bup_fake. */
 typedef long (*bup4)(long, long, long, long);
-#define LS_SAVE_AT   0x06006000
+#define LS_SAVE_AT   0x06005C00
 #define LS_SAVE_MAX  0x13C0
 #define LS_SAVE_ATTR T2
 #define LS_SAVE_REAL(op, a, b, c, d) ((bup4)((unsigned long *)BIOS_BUP_TBL)[op])(a, b, c, d)

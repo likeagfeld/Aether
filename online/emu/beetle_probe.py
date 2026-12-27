@@ -15,5 +15,13 @@ if CART not in code:
     if code.count(ANCHOR) != 1:
         sys.exit("beetle_probe: %s changed; cannot add the no-cart option safely" % SRC)
     code = code.replace(ANCHOR, ANCHOR + CART)
+space = {"__name__": "__main__", "__file__": str(SRC)}
+# SB_SOUND=1: the console's sound, 16-bit stereo at 44100 a second, goes to sound.pcm beside the disc list
+BATCH = "def batch(p,n):return n\n"
+if os.environ.get("SB_SOUND"):
+    if code.count(BATCH) != 1:
+        sys.exit("beetle_probe: %s changed; cannot record the sound" % SRC)
+    code = code.replace(BATCH, "def batch(p,n):\n PCM.write(C.string_at(p,4*n));return n\n")
+    space["PCM"] = open(Path(sys.argv[1]).resolve().parent / "sound.pcm", "wb", 0)
 sys.argv[0] = str(SRC)
-exec(compile(code, str(SRC), "exec"), {"__name__": "__main__", "__file__": str(SRC)})
+exec(compile(code, str(SRC), "exec"), space)

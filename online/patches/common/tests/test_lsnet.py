@@ -727,6 +727,43 @@ class TransportSlot(unittest.TestCase):
         self.assertEqual([p[1] for p in pkts], [int.from_bytes(x, "big") for x in (a, a, b, b)])
 
 
+class View(unittest.TestCase):
+    """LS_VIEW: the seat a console shows, its own or the one a watcher's L (08) and R (80) went to."""
+    L, R = "view 08", "view 80"
+
+    def seats(self, *cmds, seats=4):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "view")
+            subprocess.check_call([shutil.which("cc"), "-std=c99", "-Wall", "-Wextra", "-Werror", "-DLS_SEATS=4", "-DLS_PADW=2",
+                                   "-DLS_PLACE", "-DLS_VIEW", "-DLS_NO_STUCK", "-o", exe, os.path.join(HERE, "lsnet_host.c")])
+            out = subprocess.run([exe], input="seats %d\n%s\n" % (seats, "\n".join(cmds)), stdout=subprocess.PIPE,
+                                 universal_newlines=True, check=True).stdout
+        return [int(l.split()[1]) for l in out.split("\n") if l.startswith("L ")]
+
+    def place(self, seat, left=0):
+        return "rx " + sb.ls_pad_reset(sb.ls_local(left, 0, seat)).hex()
+
+    def test_a_watcher_goes_round_with_l_and_r_a_press_at_a_time(self):
+        up = "view 00"
+        self.assertEqual(self.seats(self.place(0xFF), self.R, self.R, up, self.R, up, self.R, up, self.R, up, self.L),
+                         [1, 1, 1, 2, 2, 3, 3, 0, 0, 3])
+        self.assertEqual(self.seats(self.place(0xFF), self.R, up, self.R, seats=2), [1, 1, 0])
+        self.assertEqual(self.seats(self.place(0xFF), "view 88", "view 77"), [0, 0])
+
+    def test_it_passes_the_seats_whose_player_left(self):
+        up = "view 00"
+        self.assertEqual(self.seats(self.place(0xFF, 0b0110), self.R, up, self.R, up, self.L), [3, 3, 0, 0, 3])
+        self.assertEqual(self.seats(self.place(0xFF, 0b1111), self.R), [0])     # nobody left to go to: once round
+
+    def test_a_player_sees_his_own_seat_whatever_he_presses(self):
+        self.assertEqual(self.seats(self.place(2), "view 00", self.R, "view 00", self.L), [2, 2, 2, 2])
+        self.assertEqual(self.seats(self.place(0xFF), self.R, self.place(3), "view 80", self.place(0xFF), "view 80", "view 00",
+                                    self.R), [1, 3, 3, 3, 0])
+
+    def test_nothing_moves_before_the_helper_has_named_the_seat(self):
+        self.assertEqual(self.seats(self.R, "view 00", self.L), [0, 0, 0])
+
+
 class Sysres(unittest.TestCase):
     """ls_sysres (sysres_host.c): with Aether's guard installed (0x0600026C = 0x060003C0) HIRQ DCHG is cleared and the
     console jumps to the guard; with no guard but the switchboard's Lite mark at the guard's home (#20) it calls the
