@@ -2180,6 +2180,8 @@ MUTATIONS = [
      "            if self.edge is not None and not quiet():\n", "            if False:\n"),
     (PY, "edge checks: a seat's are not sent", "+ own + self._checks_tail(p, now)\n", "+ own\n"),
     (PY, "edge checks: a seat's are not taken", "        self._on_checks(p, body[4], tail or b\"\") ", "        "),
+    (PY, "edge save: a seat that waits for the save is heard in the game", "        wait = self.save_wait  ", "        wait = False  "),
+    (PY, "edge save: the host takes any word of a seat's for the save's answer", "        if self.host and not self.shared:\n", "        if self.host:\n"),
     (PY, "edge leave: no last words", "                body += self._last_words()\n", "                pass\n"),
     (PY, "edge leave: the host does not act on them", "                    self._seat_leaves(src, body)\n", ""),
     (PY, "edge leave: dropped after what the helpers said they hold", "        self.sched.append((last + 1, seat, EDGE_DROP))\n",
@@ -2203,7 +2205,7 @@ MUTATIONS = [
     (PY, "edge watch: a leaver's last words are too long", "min(255, EDGE_BODY // self.width) + 1)", "255 + 1)"),
     (PY, "edge watch: a watcher that lags sets everyone's first pad", "        live = self._together(self._live(now))\n        fresh", "        live = self._live(now)\n        fresh"),
     (PY, "edge watch: ... or the schedule's first entry", "                (not self.is_host or self.peer_nsched.get(s, 0) >= sched - EDGE_NEAR)]", "                True]"),
-    (PY, "edge watch: it is sent nothing of its own", "        for s, own in e.laggards(now):\n", "        for s, own in ():\n"),
+    (PY, "edge watch: it is sent nothing of its own", "        for s, own in () if wait else e.laggards(now):\n", "        for s, own in ():\n"),
     (PY, "edge watch: ... on every pass", " and now - self.apart.get(s, -1e9) >= LS_RESEND_S:", ":"),
     (PY, "edge watch: ... for ever", "if s not in near and not self.too_far(s) and", "if s not in near and"),
     (PY, "edge watch: its pads are kept for ever", "[s for s in self._live(self.sent_t) if not self.too_far(s)]", "self._live(self.sent_t)"),
@@ -2676,6 +2678,8 @@ def main():
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
+            elif what.startswith("edge save:"):
+                mods = ["test_edge_save"]
             elif what.startswith("edge checks:"):
                 mods = ["test_edge_checks"]
             elif what.startswith("live delay:"):

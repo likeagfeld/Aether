@@ -6748,7 +6748,8 @@ class Lockstep:
 
     @property
     def save_wait(self):
-        """A seat still receiving the host's save: no START for our Saturn, no LS_IN (the host keeps sending)."""
+        """A seat still receiving the host's save: no START for our Saturn, no D_LS_IN or D_LS_EDGE (the host keeps
+        sending)."""
         return self.save_buf is not None
 
     def save_start(self):
@@ -8089,11 +8090,12 @@ class Lockstep:
             if e.words and now >= v.next_t:
                 self._edge_look(now)
             v = v if v.via else None
-        for s, own in e.laggards(now):
+        wait = self.save_wait           # an older host takes our first D_LS_EDGE as "it has the save" and sends no more
+        for s, own in () if wait else e.laggards(now):
             p = self._peer_of(s)
             if p is not None and p.sess:
                 self.L._send(D_LS_EDGE, struct.pack(">I", self.sid) + own + self._checks_tail(p, now), p)
-        body = e.send(now)
+        body = None if wait else e.send(now)
         if body is not None or v is not None:
             new = e.sent_new
             for p in self._edge_peers():
@@ -8258,8 +8260,8 @@ class Lockstep:
         if len(body) > 4 and not self._edge_from(p, body[4]):
             self._edge_dropped(p, body, ValueError("its helper is not seat %d's" % (body[4] + 1)))
             return
-        if self.host:
-            self.acked.add(p.hid)       # it took our START
+        if self.host and not self.shared:
+            self.acked.add(p.hid)       # it took our START; with a save only D_LS_IN says so: that waits for the save
         try:
             tail = self.edge.receive(body[4:], self.L.clock())
         except (struct.error, IndexError, ValueError) as err:
