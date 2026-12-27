@@ -723,6 +723,27 @@ class FeedV2(unittest.TestCase):
         self.assertLess(f.down_bytes, 30)               # spans, not 32 bundles of 4 bytes
         self.assertEqual(f.sent, sb.LS_QUEUE2)
 
+    def test_a_hook_that_takes_its_seat_is_told_who_left_as_well(self):
+        """LS_PLACE: a LOCAL of no runs names the console's seat (0xFF: it watches) and, a bit each, the seats whose
+        player left, which a watcher's L and R pass; told at once when either changes, else every LS_PLACE_S."""
+        clock = Clock()
+        f = sb.LsFeed(3, 3, 2, clock)
+        f.feed(sb.ls_up(0, 0, sb.LS_STALL | sb.LS_CAP_PLACE, v2=True))
+
+        def told(secs):
+            out = b""
+            for _ in range(int(secs / sb.LS_FIELD_S)):
+                clock.t += sb.LS_FIELD_S
+                out += f.out()
+            return re.sub(b"\xa8...", b"", out, flags=re.S)        # LS_RATE, again and again
+        self.assertEqual(told(1.0), sb.ls_local(0, 0, 0xFF))
+        self.assertEqual(told(0.5), b"")
+        f.left = 0b010
+        self.assertEqual(told(0.5), sb.ls_local(0b010, 0, 0xFF))
+        f.place = 0
+        self.assertEqual(told(0.5), sb.ls_local(0b010, 0, 0))
+        self.assertEqual(told(sb.LS_PLACE_S), sb.ls_local(0b010, 0, 0))
+
     def test_the_budget_is_a_fifo_window_by_time_not_by_packets(self):
         clock = Clock()
         f = sb.LsFeed(0, 2, 2, clock)
