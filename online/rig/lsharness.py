@@ -6,7 +6,7 @@ a --plain disc built with the HARNESS=1 hook (a RAM mailbox at 0x06002800 in pla
 relay and feed (helper/sbhelper.py) in place of the call. Seat 1 is this console (Beetle pad 1, scripted); the other
 seats are bots (Death Tank: --seats, 2-7).
 
-  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|gf|ddp|fv|vf2|cb|sfa|ast PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
+  RIG=<kit> $RIG/.venv/bin/python lsharness.py gh|mega|dh|dt|wh|bgg|bats|gf|ddp|fv|vf2|cb|sfa|ast PLAIN.cue OUT [--delay 6] [--runs 3000] [--jitter 0.2]
                                                                   [--window 2] [--rare] [--save FILE]
 
 --jitter: the fraction of fields the Saturn is sent nothing; --window: the helper's queue for it (a small one makes it
@@ -70,6 +70,8 @@ GAMES = {
                  save=0x002FC000),
     "elev": dict(dir="elevator-action", hook_base=0x060F1200, mailbox=0x06003FF8, boot=(), mk="mkelev.py", mb=0x060FFE60,
                  save=0x002FC000, late_arm=True),        # late_arm: the mailbox is the top of the game's stack
+    "bats": dict(dir="batsugun", hook_base=0x06003200, mailbox=0x06003FF8, boot=(), mk="mkbats.py", mb=0x06002800,
+                 save=0x002FC000),
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
     "spf": dict(dir="puzzle-fighter", hook_base=0x0607E460, mailbox=0x06003FF8, boot=(), mk="mkspf.py", mb=0x06087800,
@@ -248,6 +250,24 @@ def elev_bits(run, seat=1):
 
 def elev_local(run):
     v = elev_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+BATS_MENU = ((700, 0, 0x0800), (780, 1, 0x0800), (840, 0, 0x0800), (900, 1, 0x0800), (960, 0, 0x0400), (1020, 1, 0x0400))
+
+
+def bats_bits(run, seat=1):
+    """Batsugun, both seats by run (2-byte pad): title, GAME START, both players in, A picks; then both fly about and shoot."""
+    for r, s, b in BATS_MENU:
+        if s == seat and r <= run < r + 5:
+            return b
+    if run < 1100:
+        return 0
+    return (0x1000, 0x2000, 0x8000, 0, 0x4000, 0)[(run + 37 * seat) // 40 % 6] | (0x0400 if run % 8 < 4 else 0)
+
+
+def bats_local(run):
+    v = bats_bits(run, 0)
     return [n for n, b in PAD_BITS.items() if v & b]
 
 
@@ -907,7 +927,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"elev": (elev_local, elev_bits), "sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"bats": (bats_local, bats_bits), "elev": (elev_local, elev_bits), "sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1309,7 +1329,12 @@ ELEV_LOGIC, ELEV_NOISE = ((0x0609FCC0, 0x060F0CD4), (0x060F2000, 0x060FFE58), (0
     (0x060C6AC8, 0x060C9A08), (0x060F6000, 0x060F8000), (0x060E9180, 0x060E97F0))
 # Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
 SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D0000), (0x00200000, 0x002FDC00)), ()
-LOGIC = {"elev": (ELEV_LOGIC, ELEV_NOISE), "sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+# Batsugun: the shell's variables, the recompiled program's 68000 registers and work RAM, the save's picture, low RAM.
+BATS_LOGIC, BATS_NOISE = ((0x06020B90, 0x06020E00), (0x0602A088, 0x0602A0A8), (0x060B0000, 0x060C0000), (0x060C6000, 0x060C62D0),
+                          (0x00200000, 0x00300000)), (
+    # the SCU's interrupt mask: the pad's is open while the hook reads it in a wait; "the picture list is on its way", never read
+    (0x06020B9C, 0x06020BA0), (0x06020BA0, 0x06020BA4))
+LOGIC = {"bats": (BATS_LOGIC, BATS_NOISE), "elev": (ELEV_LOGIC, ELEV_NOISE), "sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),

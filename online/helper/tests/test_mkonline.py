@@ -256,7 +256,7 @@ class DiagnosticsTool(unittest.TestCase):
 
 
 class Retired(unittest.TestCase):
-    RETIRED = ("SBLB", "SBTOUGE", "SBHERC", "SBKERIO", "SBGG2", "SBBATS")
+    RETIRED = ("SBLB", "SBTOUGE", "SBHERC", "SBKERIO", "SBGG2")
 
     def test_the_retired_discs_are_not_offered(self):
         out = io.StringIO()
@@ -276,7 +276,7 @@ class Retired(unittest.TestCase):
             self.assertNotIn("classic build", g.source, disc)
 
     def test_the_retired_ports_build_folders_are_gone(self):
-        for d in ("batsugun", "gungriffon-ii"):
+        for d in ("gungriffon-ii"):
             self.assertFalse(Path(REPO, "patches", d).exists(), d)
 
 
