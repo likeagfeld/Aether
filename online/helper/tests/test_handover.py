@@ -30,8 +30,9 @@ class Handover(test_edge_checks.Game):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)
         real, w.ls._on_bundle = w.ls._on_bundle, lambda p, body: None       # heard all the time, and hears no bundle
+        said, w.ls._on_health = w.ls._on_health, lambda p, body: None
         self.play(12)
-        w.ls._on_bundle = real
+        w.ls._on_bundle, w.ls._on_health = real, said
         self.play(3)
         self.assertIsNone(w.ls.sid)
         self.assertIsNotNone(self.cons[2].reset_at)                         # its console left the game
@@ -104,6 +105,62 @@ class Handover(test_edge_checks.Game):
             self.assertEqual((a.ls.port_of(b.hid), a.ls.relay.desync), (1, 0), mode)
             self.tearDown()
             self.setUp()
+
+    def test_a_console_still_starting_that_was_given_up_on_leaves_once_its_game_runs(self):
+        a, b, w = self.start(sb.DM_ADAPTIVE)
+        self.play(3, skip=lambda i, c: c.seat == 2)
+        a.ls.relay.dead.add(2)                                              # as after LS_NO_SHOW_S with no sign of life
+        self.play(3, skip=lambda i, c: c.seat == 2)
+        self.assertIsNotNone(w.ls.sid)                                      # nothing on it could take a RESET yet
+        self.play(3)
+        self.assertIsNone(w.ls.sid)
+        self.assertIsNotNone(self.cons[2].reset_at)
+
+    def one_way(self, mode, who, back=False):
+        """A game in which nothing of player who's helper gets out any more, while it hears everybody."""
+        ls = self.start(mode)
+        self.play(6)
+        out = ls[who]
+        real, out._sendto = out._sendto, lambda data, addr: None
+        self.play(sb.LS_LOST_S + (0 if back else 6))
+        out._sendto = real
+        return ls, out
+
+    def test_a_console_dropped_while_it_still_hears_the_others_goes_back_to_the_room_and_reads_why(self):
+        for mode in MODES:
+            for who in (1, 2):
+                if mode is None and who == 2:
+                    continue                                                # Per player: a watcher waits for nobody's word
+                ls, out = self.one_way(mode, who)
+                self.assertIsNone(out.ls.sid, (mode, who))
+                self.assertIsNotNone(self.cons[who].reset_at, (mode, who))
+                self.assertEqual(out.rooms.news_now(True)[1], "Your link broke: back in the room", (mode, who))
+                self.assertIsNotNone(ls[0].ls.sid)
+                self.runs_on_without(who)
+                self.tearDown()
+                self.setUp()
+
+    def runs_on_without(self, who):
+        left = [c for i, c in enumerate(self.cons[:2]) if i != who]
+        was = [c.run for c in left]
+        self.play(3)
+        self.assertGreater(min(c.run - w for c, w in zip(left, was)), 90)
+
+    def test_a_watcher_whose_words_get_lost_watches_on_in_per_player(self):
+        ls, out = self.one_way(None, 2)
+        self.assertIsNotNone(out.ls.sid)
+        self.play(3)
+        self.assertLess(ls[0].ls.edge.next_rel - out.ls.edge.next_rel, 30)
+
+    def test_a_short_break_of_the_way_in_sends_nobody_home(self):
+        a, b, w = self.start(sb.DM_ADAPTIVE)
+        self.play(6)
+        real, b.ls._on_bundle = b.ls._on_bundle, lambda p, body: None       # reports come, bundles do not
+        self.play(sb.LS_LOST_S - 0.5)
+        b.ls._on_bundle = real
+        self.play(5)
+        self.assertIsNotNone(b.ls.sid)
+        self.runs_on()
 
     def test_a_room_host_outside_the_game_gets_its_ports_once_the_console_is_ready(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)

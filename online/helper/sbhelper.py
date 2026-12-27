@@ -6699,6 +6699,7 @@ class Lockstep:
         self.t0 = 0.0
         self.mark = None
         self.health = None              # the host's last report: dict(t, frame, fps, rows)
+        self.unfed_t = None             # a seat: the host's first report since its last bundles
         self.next_health, self.health_mark = 0.0, None
         self.shared = None              # the session's shared save (b"": the host has none); None: no shared save
         self.packed = None              # ... as save_pack makes it, once our Saturn asks for it so
@@ -7694,8 +7695,6 @@ class Lockstep:
         self.have[p.hid] = max(self.have.get(p.hid, 0), have)
         self.in_t[seat] = self.L.clock()
         edge = self.edge is not None    # edge: no relay; a seat's D_LS_IN brings its run (the stop) and its counts
-        if not edge and seat in self.relay.dead:
-            self._send_home(seat, self.L.clock())   # given up on, and back: it would wait for good
         if not edge:
             self.relay.heard_from(seat)     # every console's pads come in: a watcher's are played once a port takes it
         w = self.width
@@ -7724,6 +7723,8 @@ class Lockstep:
             if fl & 4 and off + 16 <= len(body):    # then its Saturn's latest run
                 run = struct.unpack(">I", body[off + 12:off + 16])[0]
                 self.runs[seat] = -1 if run == 0xFFFFFFFF else run
+                if not edge and run != 0xFFFFFFFF and seat in self.relay.dead:
+                    self._send_home(seat, self.L.clock())   # given up on, and back: it would wait for good. Its hook runs
             if fl & 8 and off + 18 <= len(body):    # then how long ago its Saturn last showed life, 0.1 s
                 quiet = struct.unpack(">H", body[off + 16:off + 18])[0]
                 self.relay.seen_alive(seat, self.L.clock() - quiet / 10.0)
@@ -7797,6 +7798,7 @@ class Lockstep:
             self.feed.add(first + i, body[10 + i * row:10 + (i + 1) * row], None if shift is None else first + i - shift,
                           None if leads[i] == 0xFFFF else leads[i] / 1000.0)
         self.host_next = max(self.host_next, first + n)
+        self.unfed_t = None
         if pnext is not None:
             self.host_pnext = max(self.host_pnext or 0, pnext)
         self.pump()
@@ -8678,8 +8680,13 @@ class Lockstep:
             late, held, stalls, drops, rx_bad, fl = struct.unpack(">HHHHHB", body[12 + 11 * i:23 + 11 * i])
             rows.append(dict(late=k(late), held=k(held), gone=bool(fl & 1), stalls=k(stalls), drops=k(drops),
                              rx_bad=k(rx_bad)))
-        self.health = dict(t=self.L.clock(), frame=frame, fps=None if fps10 == LS_UNKNOWN else fps10 / 10.0, rows=rows,
-                           delay=delay)
+        now = self.L.clock()
+        self.health = dict(t=now, frame=frame, fps=None if fps10 == LS_UNKNOWN else fps10 / 10.0, rows=rows, delay=delay)
+        # every console in the game gets bundles 20 times a second: reports without them come to one that was given up on
+        self.unfed_t = now if self.unfed_t is None else self.unfed_t
+        if frame and self.active and not self.solo and self.stop is None and self.feed.run >= 0 and \
+                now - self.unfed_t >= LS_LOST_S:
+            self._cut_home(now, "the host reports frame %d and sends us no bundles" % frame)
 
     # -- live seating: which console's pad each port plays --
 
@@ -8995,11 +9002,11 @@ class Lockstep:
                     log.info("lockstep %08X: the host's helper is lost; our Saturn leaves the game", self.sid)
                     self.stop = dict(frame=None, game=LOBBY_PICK, t=now, own=True)
                     self.end("the host's helper is lost")
+                elif self.active and self.stop is None and self.feed.run >= 0 and self.edge.gone(self.edge.seat):
+                    self._cut_home(now, "the host dropped us from frame %d on, and our Saturn has frames up to %d" % (
+                        self.edge.dropped_at(self.edge.seat), self.edge.next_rel - 1))
                 elif self.active and self.edge.cut_off(now):
-                    log.info("lockstep %08X: we were silent too long and the others play on without us; our Saturn "
-                             "leaves the game", self.sid)
-                    self.stop = dict(frame=None, game=LOBBY_PICK, t=now, own=True)
-                    self.end("dropped while our helper was silent")
+                    self._cut_home(now, "we were silent too long and the others play on without us")
                 return
             if not self.solo and self._saturn_quiet(now):
                 self._seat_quiet_end(now)
@@ -9014,6 +9021,14 @@ class Lockstep:
         if self.active and self.feed.v2:
             self.pump()                 # an A6 hook's budget refills by time
         self._window_report(now)
+
+    def _cut_home(self, now, what):
+        """A seat or a watcher the host has given up on, while we still hear it: its game is no longer the others'. Our
+        Saturn goes back to the room, and its player is told why."""
+        log.info("lockstep %08X: %s: our Saturn leaves the game", self.sid, what)
+        self.L.rooms._tell("Your link to the other players broke: you are back in the room", "Your link broke: back in the room")
+        self.stop = dict(frame=None, game=LOBBY_PICK, t=now, own=True)
+        self.end("the host gave us up")
 
     def _window_report(self, now):
         """Every LS_REPORT_S: frames/s, the Saturn link's bytes and the summary (its stalls), host and seats, edge or
@@ -9733,6 +9748,11 @@ def room_pack(r, now):
         trailer
 
 
+def start_watch(ask_t):
+    """What the room's host keeps beside a start and never sends (_step, _save_time, _mute): it asks from ask_t on."""
+    return dict(ask_t=ask_t, save_s=0.0, save_said=False, silent={})
+
+
 def room_unpack(body, now):
     """A Room from a D_ROOM body, or None if it is cut short."""
     try:
@@ -9789,8 +9809,8 @@ def room_unpack(body, now):
             r.phase = body[off]
             dl, ex = struct.unpack(">HH", body[off + 1:off + 5])
             r.deadline, r.expires = (None if dl == 0xFFFF else now + dl), (None if ex == 0xFFFF else now + ex)
-            if r.start:
-                r.start["go"] = bool(body[off + 5] & 1)
+            if r.start:                 # the next D_ROOM may make us the host of a start that still loads
+                r.start.update(start_watch(now if r.deadline is None else r.deadline), go=bool(body[off + 5] & 1))
             if off + 11 <= len(body):
                 seq, r.ended = struct.unpack(">BI", body[off + 6:off + 11])
                 t, end = _lenstr(body, off + 11, NEWS_MAX)
@@ -11447,7 +11467,7 @@ class Rooms:
                        plays=plays, watchers=watchers, go=False, dmode=r.dmode)
         self.L.versions.begin(r.start)
         now = self.L.clock()
-        r.start.update(ask_t=now + START_LOAD_S, save_s=0.0, save_said=False, silent={})     # _save_time's, _mute's: never sent
+        r.start.update(start_watch(now + START_LOAD_S))
         r.phase, r.playing, r.start_t, r.over_since = PH_LOADING, True, now, None
         r.ready = []                    # said for this game: the next one is asked afresh
         r.deadline, r.expires = now + START_LOAD_S, now + START_EXPIRE_S

@@ -1408,6 +1408,32 @@ class StartFlow(Rooms):
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
 
+    def test_a_guest_made_host_of_a_start_that_still_loads_goes_on_with_it(self):
+        a, b, c = self.bm_room("A", "B", "C")
+        self.assertEqual(a.rooms.start(), (0, 3))
+        self.on_disc(a, b)                                      # C never loads
+        self.advance(2.0)
+        c.set_present(False)                                    # off the line: asked about once the first minute is over
+        r = a.rooms.room()
+        r.host, r.ver = b.hid, r.ver + 1                        # as another helper may hand it on: the start stands
+        a.rooms._send_room(r)
+        self.net.down.add(a.sock)                               # and it stays away
+        self.advance(5.0)
+        self.assertEqual((b.rooms.hosting(), b.rooms.room().phase), (True, sb.PH_LOADING))
+        self.advance(sb.START_LOAD_S, dt=1.0)
+        self.assertEqual(b.rooms.room().phase, sb.PH_WAITING)   # it is asked about C, as any host
+        self.assertEqual(b.rooms.decide(sb.DEC_WAIT)[0], 0)
+        self.advance(5.0)
+        self.assertEqual(b.rooms.decide(sb.DEC_CANCEL)[0], 0)
+        self.assertEqual(b.rooms.room().phase, sb.PH_IDLE)
+
+    def test_a_start_read_from_the_wire_has_every_value_its_host_reads(self):
+        a, b = self.bm_room("A", "B")
+        self.assertEqual(a.rooms.start(), (0, 2))
+        self.advance(1.0)
+        ours, theirs = a.rooms.room().start, b.rooms.room().start
+        self.assertEqual(set(ours) - set(theirs), {"dmode"})    # the room's own (Room.dmode) goes into the session
+
     def test_consoles_that_never_load_hold_the_start_and_the_host_is_asked(self):
         a, b, c = self.bm_room("A", "B", "C")
         self.assertEqual(a.rooms.start(), (0, 3))
