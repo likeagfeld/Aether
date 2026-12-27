@@ -12,6 +12,9 @@
 - A+B+C+Start leaves a game, in every game; the host's ends it for everyone. A player who left a room is no longer shown in it.
 - Everyone in a room needs the same version of the game's online disc.
 - Update the discs in the Card Manager. Update the menu too: without it there is no ping, and a ping limit doesn't count for you.
+- A Saturn that loses its call during a game goes back to the room by itself in more games, the newer ones among them. In the others that player plays on alone.
+- A watcher gets a port only once their game runs and is up to date. The room says who isn't ready yet, and the game never stands still for it.
+- A WarCraft II room holds at most 12 people, watchers too. Every other room holds 16.
 - The host can set a ping limit for the room, off by default. Two players on modems see about 230 ms, some 185 ms when both have a US NetLink on the new menu and discs. So with a host on a modem, 150 shuts out every modem player and 200 shuts out most of them.
 - Play, watch or wait for the next game; public or private rooms; a phone page for seat swaps.
 - Back from a room's game, Aether goes straight to the room without re-checking the game list.

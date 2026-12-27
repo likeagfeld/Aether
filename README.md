@@ -183,7 +183,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 <img src="docs/images/online-popup.webp" width="480" alt="The Aether Online popup">
 
 - **Lobby:** rooms on the left, each with its game's cover, and free players on the right. **New room** opens your own room. A on a room offers **Play**, **Watch** or **Cancel**.
-- **Room:** up to 16 people. The game sets how many play; the rest wait their turn or watch. **Room** (Public or Private) and **Delay** (the input delay) are at the top right for everyone to see; the host changes them.
+- **Room:** up to 16 people, 12 for WarCraft II. The game sets how many play; the rest wait their turn or watch. **Room** (Public or Private) and **Delay** (the input delay) are at the top right for everyone to see; the host changes them.
 - **Delay:** the host changes it with A, Left or Right on **Delay**, or on the phone page. The room keeps it until the host changes it again.
   - A new room starts on **Adaptive**: one delay for the whole room.
   - **Per player:** each player's delay follows their own link, not the slowest one. It is built on the edge model designed by eaudunord. A change to or from it starts with the next game. What to expect is under [Known issues](#known-issues).
@@ -267,7 +267,7 @@ These are the words the online screens use; press R on one in the menu to see it
 | Term | Meaning |
 |---|---|
 | Lobby | Where you land online. Rooms on the left, free players on the right. |
-| Room | Up to 16 people. The game sets how many play; the rest watch. |
+| Room | Up to 16 people, 12 for WarCraft II. The game sets how many play; the rest watch. |
 | Host | Picks the game, starts and ends it, and can remove players. |
 | Seat | A player slot in this game. A on an open seat takes it. |
 | Ready | Set to start. |

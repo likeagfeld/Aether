@@ -43,7 +43,7 @@ public class SwitchboardManifestTests
         Assert.Equal((10, 2, 1), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // one a Saturn (the user, 2026-12-11)
         Assert.Equal(feed.Games.Count + 31 - 3, joined.Games.Count);                    // the 3 are in the manifest
         Assert.Equal(feed.Games.Select(g => g.Title), joined.Games.Take(feed.Games.Count).Select(g => g.Title));   // ours first, in order
-        var lb = joined.Games.Single(g => g.MatchId == 0xAE90C495);
+        var lb = joined.Games.Single(g => g.MatchId == 0xE6B04577);
         Assert.True(lb.ComingSoon);
         Assert.Empty(lb.Patches);
         Assert.Empty(lb.TitleKeys);
