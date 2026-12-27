@@ -25,8 +25,10 @@ MENU_BASE, MENU_FIRST = 0x00200000, 0x06010000
 SAVE = b"SALAMANDER_", b"SALAMAND_ON"
 
 
-# A fresh save's loops: LOOP 02 is on each game's title, as after its ending; Salamander 2's sound test has all its tunes
+# A fresh save's loops: LOOP 02 is on each game's title, as after its ending; Salamander 2's sound test has all its tunes. The
+# menu writes the save for all three; the games' own are for a save that is broken
 UNLOCK = {
+    "A.BIN": ((0x002041E4, bytes.fromhex("2120"), bytes.fromhex("2170")), (0x002030AC, bytes.fromhex("e100"), bytes.fromhex("e101"))),
     "SALA/S_SALA1.BIN": ((0x06015916, bytes.fromhex("2211"), bytes.fromhex("2231")), ),
     "SALA/S_LIFE.BIN": ((0x06014EAE, bytes.fromhex("2211"), bytes.fromhex("2231")), ),
     "SALA2/SALA2.BIN": ((0x060067B6, bytes.fromhex("2171"), bytes.fromhex("2131")), ),
