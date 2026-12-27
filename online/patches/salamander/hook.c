@@ -23,7 +23,7 @@
 #define LOADED     ((long (*)(void))0x002007B4)     /* asked once a pass: 1 once it is there */
 #define FILM_PADS  0x002CB974           /* .w: both players' buttons, held; the film looks at them */
 #define FILM_SKIPS 0x0F70
-#define FILM_MAIN  ((void (*)(void))0x06002050)     /* OPDEMO.BIN's */
+#define FILM_MAIN  ((void (*)(void))0x06002050)     /* OPDEMO.BIN's; its start, before it, calls hook_film and is returned to */
 
 /* Salamander 2 */
 #define REQUEST    ((long (*)(long))0x060087E8)     /* a file, read in the background; -1: one is on its way */
@@ -418,7 +418,7 @@ void hook_film(void)
     *(volatile unsigned char *)&G.film = 0;
     if (!S.seats)
         return;
-    clear(0x06002000, 0x060FF000);      /* each console skipped its film at a point of its own */
+    clear((unsigned long)FILM_MAIN, 0x060FF000);        /* each console skipped its film at a point of its own */
     do {
         S.local = LS_PAD_SYNC;
         ls_next();
