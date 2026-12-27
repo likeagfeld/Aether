@@ -285,6 +285,17 @@ online/patches/dodonpachi:test_hook.Hook.test_abc_start_does_not_reset_in_a_sess
 online/patches/dodonpachi:test_hook.Hook.test_every_console_plays_the_hosts_save	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
 online/patches/dodonpachi:test_hook.Hook.test_offline_the_disc_reads_its_own_save_only	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
 online/patches/dodonpachi:test_hook.Hook.test_two_consoles_play_alike_whatever_their_timing	needs DDP_CUE, the kit and HARNESS=1 ./build.sh
+online/patches/elevator-action:test_hook.Hook.test_a_player_who_left_holds_no_read	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_a_read_is_over_at_the_step_whose_pads_all_say_so	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_a_seek_is_waited_for_and_the_yield_keeps_every_register	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_a_session_starts_from_the_rooms_value_and_changes_the_program	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_a_step_gives_the_game_the_shared_pads	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_start_on_the_title_drops_a_read	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_the_games_own_reset_is_x_y_z_start	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_the_games_own_save_calls	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_the_vblank_reads_no_pads_while_the_save_is_written	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_the_vblank_runs_on_its_own_stack	no HARNESS=1 build
+online/patches/elevator-action:test_hook.Hook.test_without_a_session_the_program_stays_as_it_is	no HARNESS=1 build
 online/patches/fighting-vipers:test_hook.Hook.test_a_fast_line_sends_every_run_and_holds_32	needs FV_CUE, the kit and HARNESS=1 ./build.sh
 online/patches/fighting-vipers:test_hook.Hook.test_a_host_with_no_online_save_plays_every_fighter_unlocked	needs FV_CUE, the kit and HARNESS=1 ./build.sh
 online/patches/fighting-vipers:test_hook.Hook.test_a_slow_line_sends_rarely_and_loses_no_pad	needs FV_CUE, the kit and HARNESS=1 ./build.sh
