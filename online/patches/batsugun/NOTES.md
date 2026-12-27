@@ -1,7 +1,7 @@
 # Batsugun: two players online
 
 Disc: Batsugun (Japan) T-20605G V1.001, Redump, Track 01 md5 f926cebcc89bc05f85133987c2dde2da, 33 audio tracks. The online disc will
-be SBBATS (not registered yet).
+be SBBATS, match id 5A1A0002.
 
 **State: plays in step on two emulated consoles (Runs, below). The online disc has not been through a room yet.**
 
