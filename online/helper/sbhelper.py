@@ -108,6 +108,7 @@ E_DISC = 28                 # a seat: that player's disc is not the host's versi
 E_OLD_HELPER = 29           # a Per player start with a helper older than PER_PLAYER_VERSION (the news names it)
 E_NOT_LINKED = 30           # a Per player start with two helpers not linked to each other (the news names them)
 E_NOT_READY = 31            # live seating: that player's game is still starting, or too far behind (the news says)
+E_TOO_MANY = 32             # the room's game: more people are in the room than that game takes (the news says)
 E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
@@ -579,7 +580,7 @@ ROOM_S = 2.0
 LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
 ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
 HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
-ROOM_MEMBERS = 16
+ROOM_MEMBERS = 16           # people in a room, watchers too; a game in ROOM_GAME_MEMBERS has its own
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
 ROOM_SEATS_MAX = 12         # every room: two six-player multitaps; seats past the game's count sit out
 ROOM_OVER_S = 2.0           # a room's lockstep host seen out of its session this long: the game is over
@@ -637,6 +638,7 @@ ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says c
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
+ROOM_GAME_MEMBERS = {"WARCRAFT II": 12}     # its pads are 12 bytes: a small helper has no memory for more of them
 # the lockstep discs by match id (games.json; test_manifest keeps them equal)
 ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 0x99C1ECA1: "FIGHTERS MEGAMIX",
                  0xFE60B651: "DIE HARD ARCADE", 0xF3088D4F: "DEATH TANK ZWEI", 0x5AD43FB7: "WINTER HEAT",
@@ -9158,6 +9160,12 @@ def game_seats(title, game=0):
     return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def game_members(title, game=0):
+    """The most people, watchers too, in a room with this game (or with none)."""
+    g = _room_game(title, game)
+    return ROOM_GAME_MEMBERS.get(g[0], ROOM_MEMBERS) if g else ROOM_MEMBERS
+
+
 def seats_known(title, game):
     """game_seats is this game's, not its default: a newer host may play a game we do not know with more seats."""
     return _room_game(title, game) is not None or game in RELAY_GAME_IDS
@@ -9827,7 +9835,7 @@ class Rooms:
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
-        self.refusal = ""               # why the last E_OLD_HELPER, E_NOT_LINKED or E_NOT_READY was answered
+        self.refusal = ""               # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
         self.mate = None                # the other seat of a relay game this room started
         self.cur = None                 # (rid, stamp, game, sid): the start we are in, until it ends here
@@ -10723,7 +10731,7 @@ class Rooms:
                 return self._no(p, rid, op, E_PRIVATE)
             if r.phase in (PH_LOADING, PH_WAITING):
                 return self._no(p, rid, op, self._busy(r))
-            if len(r.members) >= ROOM_MEMBERS:
+            if len(r.members) >= game_members(r.title, r.game):
                 return self._no(p, rid, op, E_FULL)
             invited = p.hid in r.invites
             self.L.versions.forget(p.hid)
@@ -11187,7 +11195,7 @@ class Rooms:
         if hid in r.members:
             return 0, 0
         if hid not in r.invites:
-            if len(r.members) + len(r.invites) >= ROOM_MEMBERS:
+            if len(r.members) + len(r.invites) >= game_members(r.title, r.game):
                 return E_FULL, 0
             r.invites.append(hid)
             self._changed(r, "invited %s" % p.label())
@@ -11201,6 +11209,16 @@ class Rooms:
             return None, E_NOT_HOST
         return r, 0
 
+    def _too_many(self, r, game, title):
+        """The host picks game for more people than it takes: told why, and True. Nobody is put out of the room."""
+        most = game_members(title, game)
+        if len(r.members) <= most:
+            return False
+        line = "%s rooms hold %d players" % (title, most)
+        self.refusal = "%s, and %d are in this room." % (line, len(r.members))
+        self._tell(line, line if len(line) <= NEWS_MAX else "That game's rooms hold %d players" % most)
+        return True
+
     def set_game(self, game, title=None):
         """Host: the room's game, which every member must have, watchers too (else E_NOT_IN_GAME, arg = how many lack
         it)."""
@@ -11213,6 +11231,8 @@ class Rooms:
         if game and lack:
             self._tell(line, short)
             return E_NOT_IN_GAME, lack
+        if game and self._too_many(r, game, title or self.title_of(game) or self.L.title_for(game) or ""):
+            return E_TOO_MANY, 0
         self.L.file_ids(game, fresh=True)
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
@@ -11564,6 +11584,8 @@ class Rooms:
         if lack:
             self._tell(line, short)
             return E_NOT_IN_GAME, lack
+        if game != r.game and self._too_many(r, game, title or ""):
+            return E_TOO_MANY, 0
         what = "restarts %s" % (title or "the game") if game == r.game else "switches everyone to %s" % (
             title or "%08X" % game)
         if r.phase == PH_PLAYING and st:
@@ -14759,7 +14781,7 @@ class Companion:
         if err:
             lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
             why = R.news_now()[1] + "." if lacks else \
-                R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY) else WEB_ERRORS.get(err, "Error %d." % err)
+                R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY, E_TOO_MANY) else WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}
         return 200, {"ok": True, "arg": arg}
 

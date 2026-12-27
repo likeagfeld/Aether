@@ -402,6 +402,67 @@ class FullRoom(Aether):
         self.assertEqual(a.rooms.invite(ls[-1].hid), (sb.E_FULL, 0))
 
 
+class GameLimit(Aether):
+    """A room of a game in ROOM_GAME_MEMBERS (WarCraft II, 12) takes no more people than that, watchers too."""
+    WC2 = 0xAA8B266E
+    MOST = 12
+
+    def room(self, n, game):
+        """n linked players with both games, all in the first one's room."""
+        ls = self.group(*["PLAYERNAME%02d" % i for i in range(n)], games={self.WC2: "WARCRAFT II", BM: "SATURN BOMBERMAN"})
+        a = ls[0]
+        a.rooms.create()
+        if game:
+            self.assertEqual(a.rooms.set_game(game), (0, 0))
+        self.advance(2.5)
+        for l in ls[1:]:
+            l.rooms.join(self.room_of(l, a).rid, watch=True)
+            self.advance(0.3)
+        return a, ls[1:]
+
+    def test_the_13th_is_told_that_the_room_is_full(self):
+        a, rest = self.room(self.MOST + 1, self.WC2)
+        self.advance(3.0)
+        self.assertEqual(len(a.rooms.room().members), self.MOST)
+        out = [l for l in rest if l.hid not in a.rooms.room().members]
+        self.assertEqual(out, rest[-1:])
+        self.assertEqual(out[0].rooms.note[0], sb.E_FULL)
+        self.assertIsNone(out[0].rooms.room())
+
+    def test_a_full_room_of_that_game_takes_no_more_invites(self):
+        a, rest = self.room(self.MOST, self.WC2)
+        self.until(lambda: len(a.rooms.room().members) == self.MOST, 5, "full")
+        late = self.make("LATE", game=0)
+        self.until(lambda: late.hid in a.peers and a.peers[late.hid].state == "linked", 60, "linked")
+        late.rooms_client = True
+        late._info_all()
+        self.advance(2.0)
+        self.assertEqual(a.rooms.invite(late.hid), (sb.E_FULL, 0))
+
+    def test_a_room_with_more_people_cannot_pick_or_switch_to_it_and_nobody_is_put_out(self):
+        a, rest = self.room(self.MOST + 1, BM)
+        r = a.rooms.room()
+        self.until(lambda: len(r.members) == self.MOST + 1, 5, "all in")
+        for do in (a.rooms.set_game, a.rooms.switch):
+            a.rooms.news = (0, "", 0.0, "")
+            self.assertEqual(do(self.WC2), (sb.E_TOO_MANY, 0), do.__name__)
+            self.assertEqual(a.rooms.news_now(True)[1], "WARCRAFT II rooms hold 12 players", do.__name__)
+            self.assertEqual((r.game, r.phase, len(r.members)), (BM, sb.PH_IDLE, self.MOST + 1), do.__name__)
+        stopped = []
+        r.phase, r.playing, r.start = sb.PH_PLAYING, True, {"kind": sb.K_RELAY, "game": BM}      # the game that runs is not stopped
+        real, a.rooms.end_game = a.rooms.end_game, lambda: stopped.append(1)
+        self.assertEqual((a.rooms.switch(self.WC2), stopped), ((sb.E_TOO_MANY, 0), []))
+        a.rooms.end_game, r.phase, r.playing, r.start = real, sb.PH_IDLE, False, None
+        rest[-1].rooms.leave()
+        self.until(lambda: len(r.members) == self.MOST, 5, "one left")
+        self.assertEqual(a.rooms.set_game(self.WC2), (0, 0))
+
+    def test_every_other_game_takes_as_many_as_before(self):
+        self.assertEqual({sb.game_members(t) for t in ("", "SATURN BOMBERMAN", "WARCRAFT II")}, {sb.ROOM_MEMBERS})    # by its id alone
+        for game, key in sb.ROOM_GAME_IDS.items():
+            self.assertEqual(sb.game_members("", game), self.MOST if key == "WARCRAFT II" else sb.ROOM_MEMBERS, key)
+
+
 class PingsC(Aether):
     """sbc.c (csbc_main.c) reads the pings into its STATE peers and ROOM members."""
     setUpClass = classmethod(test_rooms.RoomsC.setUpClass.__func__)
