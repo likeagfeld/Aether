@@ -231,16 +231,16 @@ def sala_local(run):
     return [n for n, b in PAD_BITS.items() if v & b]
 
 
-ELEV_MENU = {0: ((1500, 0x0800), (1700, 0x0800), (2000, 0x0400)), 1: ((1900, 0x0800), (2060, 0x0400))}
+ELEV_MENU = {0: ((900, 0x0800), (1100, 0x0800), (1460, 0x0400)), 1: ((1300, 0x0800), (1400, 0x8000), (1520, 0x0400))}
 
 
 def elev_bits(run, seat=1):
-    """Elevator Action Returns, both seats by run (2-byte pad), by reading only: START on the title, GAME START, player 2 joins;
-    then both walk, shoot and jump."""
+    """Elevator Action Returns, both seats by run (2-byte pad): START in the opening, GAME START, player 2 joins, both pick; a
+    mission begins at about 2250 (with a drive 300 ms slower, too); then both walk, shoot and jump."""
     for r, b in ELEV_MENU[seat]:
         if r <= run < r + 5:
             return b
-    if run < 2200:
+    if run < 1700:
         return 0
     k = run + 37 * seat
     return (0x8000, 0x8000, 0x1000, 0x8000, 0x2000, 0x4000)[k // 50 % 6] | (0x0400 if k % 16 < 4 else 0x0100 if k % 90 < 4 else 0)
