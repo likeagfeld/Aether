@@ -107,6 +107,7 @@ E_NOT_IN_GAME, E_PORT_OFF = 23, 24     # live seating: that player does not run 
 E_DISC = 28                 # a seat: that player's disc is not the host's version, or not known to be (the news says)
 E_OLD_HELPER = 29           # a Per player start with a helper older than PER_PLAYER_VERSION (the news names it)
 E_NOT_LINKED = 30           # a Per player start with two helpers not linked to each other (the news names them)
+E_NOT_READY = 31            # live seating: that player's game is still starting, or too far behind (the news says)
 E_RESTARTED = 27            # ROOM's note, from our own helper: it started again and the room we were in did not come with it
 
 # STATE flags: a find in progress, and how the last one ended
@@ -476,6 +477,8 @@ LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a 
 LS_UPK = 5                  # a v2 hook sends an unchanged pad every LS_UPK runs: the host learns it that much later
 LS_START_S = 0.5
 LS_KEEP = 256               # bundles kept for go-back and late seats
+LS_FAR = LS_KEEP + 64       # a watcher that lacks a bundle this old can never get it: back to the room
+LS_BEHIND_S = 2.0           # a console further behind the game than this is given no port: everyone would wait for it
 LS_BUNDLE_FPS = 120.0       # the host bundles at most this many frames a second (a game steps at most 60) ...
 LS_BUNDLE_BURST = 128       # ... and at most this many at once: under LS_KEEP, or a seat loses frames for good
 LS_IN_S = 300.0             # a peer's pads and turns past this many datagrams a second (and at once) are as lost ones
@@ -6631,7 +6634,9 @@ class Lockstep:
         self.next_edge_report = 0.0     # ... the next edge state line
         self.edge_delay = None          # ... our seat's path budget (EdgeDelay)
         self.edge_seats = None          # ... the host's per-seat delays (EdgeSeats)
-        self.far_t = {}                 # ... a watcher too far behind -> when it was last sent back to the room
+        self.far_t = {}                 # host: a source out of the game -> when it was last sent back to the room
+        self.in_t = {}                  # host: source -> when its last D_LS_IN came
+        self.seat_due = None            # host: the helpers the room's host wants on the ports, one not ready yet
         self.edge_own = None            # ... Per player: our seat's own word on its delay (EdgeOwn), and when last asked
         self.edge_own_t = 0.0
         self.host_pace = None           # Adaptive's host: how fast our own console runs right now (RunPace)
@@ -7686,7 +7691,10 @@ class Lockstep:
             return
         self.acked.add(p.hid)
         self.have[p.hid] = max(self.have.get(p.hid, 0), have)
+        self.in_t[seat] = self.L.clock()
         edge = self.edge is not None    # edge: no relay; a seat's D_LS_IN brings its run (the stop) and its counts
+        if not edge and seat in self.relay.dead:
+            self._send_home(seat, self.L.clock())   # given up on, and back: it would wait for good
         if not edge:
             self.relay.heard_from(seat)     # every console's pads come in: a watcher's are played once a port takes it
         w = self.width
@@ -7916,18 +7924,20 @@ class Lockstep:
         for p, s in self.edge_via.stuck:
             self._edge_no_link(p, s)
 
-    def _edge_watch_far(self, s, now):
-        """Host: a watcher's helper that cannot keep up with the game (its link works in one direction only, or loses too
-        much) is told to go back to the room; again each second it is still heard."""
-        self.edge.words.discard(s)
-        q = self._peer_of(s)
+    def _watch_far(self, s, now, why):
+        """Host: a watcher that cannot keep up with the game (its link works in one direction only, or loses too much)
+        is told to go back to the room; again each second it is still heard."""
         if s not in self.relay.dead:
             self.relay.dead.add(s)
-            log.info("lockstep %08X: Per player: %s is more than %d frames behind the game: it goes back to the room",
-                     self.sid, self._edge_name(s), EDGE_WATCH_FAR)
+            log.info("lockstep %08X: %s %s: it goes back to the room", self.sid, self._src_name(s), why)
             name = self._src_name(s)
             self.L.rooms.game_news("%s stopped watching: its link does not keep up with the game" % name,
                                    "%s stopped watching: bad link" % name)
+        self._send_home(s, now)
+
+    def _send_home(self, s, now):
+        """Host: a console no longer in the game, but still heard, goes back to the room."""
+        q = self._peer_of(s)
         if q is not None and q.sess and now - self.far_t.get(s, -1e9) >= 1.0:
             self.far_t[s] = now
             self.L._send(D_LS_END, struct.pack(">IB", self.sid, 0), q)
@@ -8050,7 +8060,8 @@ class Lockstep:
         v = self.edge_via
         if v is not None:
             for s in [s for s in e.words if e.too_far(s)]:
-                self._edge_watch_far(s, now)
+                e.words.discard(s)
+                self._watch_far(s, now, "is more than %d frames behind the game" % EDGE_WATCH_FAR)
             if e.words and now >= v.next_t:
                 self._edge_look(now)
             v = v if v.via else None
@@ -8671,6 +8682,27 @@ class Lockstep:
 
     # -- live seating: which console's pad each port plays --
 
+    def port_wait(self, hid):
+        """Host: why this helper's console can be given no port now (every console would stand still until it is there):
+        "still starting" or "too far behind", or None."""
+        r = self.relay
+        s = self.srcs.index(hid) if hid is not None and hid in self.srcs else None
+        if s is None or s in r.ports or s in r.dead:
+            return None
+        if s == self.src:
+            run = self.feed.run
+        elif self.edge is None:
+            run = self.runs.get(s, -1)
+        elif self.check_next.get(s):
+            run = 4 * self.check_next[s] - 4        # Per player: a run comes only with its checks,
+        elif self.L.clock() - self.in_t.get(s, 1e18) >= 1.0:
+            return None                             # or its helper stops saying that it has none yet
+        else:
+            run = -1
+        if run < 0:
+            return "still starting"
+        return "too far behind" if r.frame_now() - run > LS_BEHIND_S * self._step_rate() else None
+
     def seat_ports(self, hids):
         """Host: the ports play these helpers' pads from the next frame bundled (None, or a helper not in the session:
         an idle pad; a port unplugged at the start stays so). Returns that frame, or None when nothing changes."""
@@ -8735,7 +8767,19 @@ class Lockstep:
                 r.start["sid"] != sid:
             return
         hids, _ = _hids(body, 5, n)
-        self.seat_ports([None if h == NO_HID else h for h in hids])
+        self._seat_asked([None if h == NO_HID else h for h in hids])
+
+    def _seat_asked(self, hids):
+        """Host: the ports the room's host asked for, once each console it seats is ready (its own page shows the seats
+        already)."""
+        wait = [(h, why) for h, why in ((h, self.port_wait(h)) for h in hids) if why]
+        if not wait:
+            self.seat_due = None
+            self.seat_ports(hids)
+        elif self.seat_due != hids:
+            self.seat_due = hids
+            log.info("lockstep %08X: the ports wait: %s", self.sid, ", ".join(
+                "%s is %s" % (self._src_name(self.srcs.index(h)), why) for h, why in wait))
 
     def _go_solo(self, why):
         log.info("lockstep %08X: %s; our Saturn plays on with its own pad alone", self.sid, why)
@@ -8883,6 +8927,10 @@ class Lockstep:
                         wb = self.width | (0x80 if self.edge is not None else 0)     # 0x80: --sync edge
                         self.L._send(D_LS_START, body + bytes([seat, wb]) + self.save_start() + self._start_srcs(), p)
                         self._send_save(p)
+            if self.seat_due is not None:
+                self._seat_asked(self.seat_due)
+                if self.sid is None:
+                    return
             if self.edge is not None:
                 self._edge_tick(now)
                 if self.sid is None:
@@ -8905,6 +8953,10 @@ class Lockstep:
                 self._local_tell(resend=True)
             for src in self.relay.check_lost(self.src):
                 self.seat_left(src, "its helper silent %.0f s" % LS_LOST_S)
+            for hid, src in self.recv.items():
+                if src not in self.relay.dead and src not in self.relay.ports and hid in self.have and \
+                        self.relay.next - self.have[hid] > LS_FAR:
+                    self._watch_far(src, now, "lacks bundle %d, which is no longer held" % self.have[hid])
             spared = set(self.relay.spared)
             for src in self.relay.check_no_show(self.src):
                 self._no_show(src)
@@ -9775,7 +9827,7 @@ class Rooms:
         self.news = (0, "", 0.0, "")    # (seq, text, until, short): what just happened in our room, for our player
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
-        self.refusal = ""               # why the last E_OLD_HELPER or E_NOT_LINKED start was refused
+        self.refusal = ""               # why the last E_OLD_HELPER, E_NOT_LINKED or E_NOT_READY was answered
         self.news_held = False          # our Saturn is going back to its menu: news waits for the menu's ROOM?
         self.mate = None                # the other seat of a relay game this room started
         self.cur = None                 # (rid, stamp, game, sid): the start we are in, until it ends here
@@ -10608,6 +10660,16 @@ class Rooms:
         if any(h is not None and h not in ingame and h != before[p] for p, h in enumerate(after)):
             r.seats, r.mflags = saved
             return E_NOT_IN_GAME, 0
+        ls = self.L.ls
+        if st["lshost"] == self.L.hid and ls is not None and ls.sid == st["sid"] and ls.relay is not None:
+            for h in [h for h in after if h is not None and h not in before]:
+                why = ls.port_wait(h)
+                if why:
+                    r.seats, r.mflags = saved
+                    self.refusal = "%s's game is %s: no port for it now." % (self.name_of(h, r), why)
+                    self._say(r, "%s's game is %s" % (self.name_of(h, r), why))
+                    self._changed(r)
+                    return E_NOT_READY, 0
         r.requests.pop(hid, None)
         moves = []
         for h in set(x for x in before + after if x):
@@ -14696,8 +14758,8 @@ class Companion:
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:
             lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
-            why = R.news_now()[1] + "." if lacks else R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED) else \
-                WEB_ERRORS.get(err, "Error %d." % err)
+            why = R.news_now()[1] + "." if lacks else \
+                R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY) else WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}
         return 200, {"ok": True, "arg": arg}
 
