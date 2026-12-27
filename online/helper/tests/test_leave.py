@@ -1237,8 +1237,12 @@ class NoShow(test_rooms.Rooms):
         self.run_runs([c], 40, hashes={"C": 2})                         # its game boots after all, out of step
         self.run_runs([a, b], 20, hashes={"A": 1, "B": 1})
         self.assertEqual({row[2] for row in self.bundles("A")}, {0})
-        self.assertEqual(a.ls.relay.desync, 0)
         self.assertEqual(self.bundles("C"), [])                         # no bundles: it never joins mid-game
+        self.assertIsNone(c.ls.sid)                                     # it goes back to the room
+        r = a.ls.relay
+        frame = max(f for f, row in r.hashes.items() if len(row) == 2)
+        r.put_hash(2, frame, 2)                                         # a check of its that was still on its way
+        self.assertEqual((r.desync, 2 in r.consoles), (0, False))
 
     def test_a_mister_loads_the_disc_again_once_and_the_seat_plays(self):
         a, b, c = ls = self.room3()

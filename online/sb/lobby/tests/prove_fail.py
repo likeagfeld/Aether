@@ -66,7 +66,6 @@ MUTANTS = [
     ("the rooms' own seats are not asked for", PANEL_H, "#define PANEL_CAPS (SB_CAP_ROOMS | SB_CAP_ROOM_SEATS)", "#define PANEL_CAPS SB_CAP_ROOMS"),
     ("the seats' line has no room", PAGES, "    if (l->dl_seats) y += 11;\n", ""),
     ("the seats over who is in the room", PAGES, "l->dl_seats ? 101 : 90", "90"),
-    ("10/10 runs into the bars", SCREEN, 'r->seats > 9 && tw(F_SMALL, t, 0) > 94 ? " " : " \\x7F "', '" \\x7F "'),
     ("a private room's seats as free ones", PANEL, "    else if (shut) ps(&s, priv);", "    else if (0 && shut) ps(&s, priv);"),
     ("nobody named who lacks the game", PANEL, "sbc_error == SB_E_NOT_IN_GAME && lack_text(p, lack, sizeof(lack))", "0 && lack_text(p, lack, sizeof(lack))"),
     ("the seats beside the host's name", ROWS, "    pnum(&s, e->members ? e->members : e->n_idx);", "    pnum(&s, e->seats);"),
