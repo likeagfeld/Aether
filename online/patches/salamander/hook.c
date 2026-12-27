@@ -141,7 +141,7 @@ static void look(void)
         G.own = own((const unsigned char *)data, (const unsigned char *)ports);
 }
 
-/* In place of the vblank-out handler. While the step waits for the others, nobody else asks for the pads: we do. */
+/* In place of the vblank-out handler. While the step waits for the others, and in a load, nobody else asks for the pads: we do. */
 void hook_vblank(void)
 {
     unsigned int *v;
@@ -149,7 +149,7 @@ void hook_vblank(void)
     G.p->vblank();
     if (!S.seats)
         return;
-    if (*(volatile unsigned char *)&G.rx)
+    if (*(volatile unsigned char *)&G.rx || G.quietly > 4)
         look();
     ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);
     if (S.armed && !*(volatile unsigned char *)&G.rx)
@@ -157,9 +157,9 @@ void hook_vblank(void)
     if (G.still != S.run) {
         G.still = S.run;
         G.quietly = 0;
-    } else if (S.armed && ++G.quietly > 60) {
+    } else if (++G.quietly > 60) {
         G.quietly = 61;
-        v = ls_stuck();
+        v = S.armed ? ls_stuck() : 0;
         if (v) {                        /* no pc, sr and pr here: the program, its last read and its scene */
             v[0] = G.prog;
             v[1] = G.busy << 8 | G.loaded;

@@ -211,6 +211,24 @@ def dec_bits(run, seat):
     return 0
 
 
+SALA_MENU = ((700, 0x0800), (1000, 0x0800), (1500, 0x0800), (1800, 0x8000), (1850, 0x0800))
+
+
+def sala_bits(run, seat=1):
+    """Salamander Deluxe Pack Plus, both seats by run (2-byte pad): logo and film skipped, Salamander, 2 PLAYERS; then both play."""
+    for r, b in SALA_MENU:
+        if seat == 0 and r <= run < r + 5:
+            return b
+    if run < 1950:
+        return 0
+    return (0x1000, 0x2000, 0x8000, 0, 0x4000, 0)[(run + 37 * seat) // 40 % 6] | (0x0400 if run % 8 < 4 else 0)
+
+
+def sala_local(run):
+    v = sala_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
 SEXY_MENU = {0: ((700, 0x0800), (780, 0x2000), (840, 0x0800), (960, 0x8000), (1300, 0x0800), (1500, 0x8000), (1560, 0x0800)), 1: ()}
 
 
@@ -867,7 +885,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"sala": (dec_local, dec_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1274,7 +1292,7 @@ SALA_NOISES = (     # the menu first, it loads a game while it runs; a program b
     (0x06015444, ((0x060AC608, 0x060AD3B0), (0x060AD3C0, 0x060B14A4), (0x060B1760, 0x060B395C), (0x060C5F84, 0x060C64D4), (0x06080000, 0x06083990), (0x060B5FD0, 0x060B5FD2))),
     (0x060149DC, ((0x060AA4B8, 0x060AB260), (0x060AB270, 0x060AF354), (0x060AF610, 0x060B180C), (0x060C3E34, 0x060C4384), (0x06080000, 0x06082AB4), (0x060B3E80, 0x060B3E82))),
     (0x06007F00, ((0x060AAF7C, 0x060ABD60), (0x060AC248, 0x060AC380), (0x060AC390, 0x060AC584),
-                  (0x060AC5A0, 0x060AC6A0), (0x060AC6B0, 0x060B3940), (0x060BAA46, 0x060BAA58), (0x060BA910, 0x060BA912))))
+                  (0x060AC5A0, 0x060AC6A0), (0x060AC6B0, 0x060B3944), (0x060BAA46, 0x060BAA58), (0x060BA910, 0x060BA912))))
 
 
 def sala_noise(peek):
