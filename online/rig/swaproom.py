@@ -2,13 +2,14 @@
 """Any two player lockstep game in a real room of three consoles, with live swaps (rig/macemu.py --cd, a helper each).
 
   /usr/bin/python3 rig/swaproom.py OUT --online DIR --boot "Game (Aether)" --game patches/<game> --script FILE
-        [--swaps RUN,RUN] [--runs N] [--line 14400,15] [--mode adaptive] [--leave 2,1,3] [--shots N] [--consoles 3]
-        [--playing 3] [--cut CONSOLE:RUN[:SECS]]
+        [--swaps RUN[:SEAT],RUN[:SEAT]] [--runs N] [--line 14400,15] [--mode adaptive] [--leave 2,1,3] [--shots N] [--consoles 3]
+        [--playing 2] [--cut CONSOLE:RUN[:SECS]]
 
 Console 1 opens the room, takes seat 1 and hosts; console 2 takes seat 2; console 3 watches. FILE has keys(run, seat):
 the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat.
 With a drive(run, seat, console) as well, that is asked instead; it may look into the console's memory (console.peek).
---playing 3: console 3 has a seat too; then a swap has seats 2 and 3 trade places. At each
+--playing N: the first N consoles have a seat; with nobody watching a swap has seat 2 and the last one trade places.
+A swap RUN:SEAT names the seat. At each
 --swaps run the watcher and a player trade places through the room's page: seat 2's player first, then back, then seat
 1's and back. It ends at --runs; --leave: those consoles then hold A+B+C+START in turn and each must say HELLO again.
 --cut: that console's call is lost at that run, or later when FILE has a ready(console) that says so; it is then watched for SECS (40) with a picture every 5 s, and if it has not come
@@ -32,8 +33,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "emu"))
 import padserver  # noqa: E402
 MM_HTTP, MM_STUN = 18879, 18878
-PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182), (18971, 18972, 22171, 18973, 22172))
-NAMES = ("ROOM1", "ROOM2", "ROOM3")
+PORTS = ((18991, 18992, 22191, 18993, 22192), (18981, 18982, 22181, 18983, 22182), (18971, 18972, 22171, 18973, 22172),
+         (18961, 18962, 22161, 18963, 22162), (18951, 18952, 22151, 18953, 22152))
+NAMES = ("ROOM1", "ROOM2", "ROOM3", "ROOM4", "ROOM5")
 
 
 def say(m):
@@ -163,8 +165,8 @@ def main():
     ap.add_argument("--leave", default="")
     ap.add_argument("--cut", default="")
     ap.add_argument("--shots", type=int, default=500)
-    ap.add_argument("--consoles", type=int, default=3, choices=(2, 3))
-    ap.add_argument("--playing", type=int, default=2, choices=(2, 3))
+    ap.add_argument("--consoles", type=int, default=3, choices=(2, 3, 4, 5))
+    ap.add_argument("--playing", type=int, default=2, choices=(2, 3, 4))
     ap.add_argument("--secs", type=float, default=1500)
     a = ap.parse_args()
     out = Path(a.out).resolve()
@@ -215,8 +217,9 @@ def main():
             raise SystemExit("the room plays with %s seats, not %d" % (seats, a.playing))
         for s in range(a.playing):
             threading.Thread(target=player, args=(s, rig, script.keys, getattr(script, "drive", None)), daemon=True).start()
-        swaps, shot, end, last = [int(x) for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
-        watch, n = cs[2] if len(cs) > 2 else None, 0        # who takes the seat: with three playing, seat 3's
+        swaps, shot, end, last = [[int(y) for y in x.split(":")] for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
+        trade = len(cs) == a.playing
+        watch, n = cs[-1 if trade else a.playing], 0        # who takes the seat: with nobody watching, the last seat's
         while rig["run"] < a.runs and time.monotonic() < end:
             now = rig["at"][0].run()        # before the hook has cleared its memory: something else
             rig["run"] = max(rig["run"], now) if now < rig["run"] + 2000 else rig["run"]
@@ -229,13 +232,13 @@ def main():
                 shot = rig["run"] // a.shots
                 for c in cs:
                     c.shot("r%06d_c%d" % (shot * a.shots, c.k + 1))
-            if swaps and rig["run"] >= swaps[0]:
-                swaps.pop(0)
-                seat = (1, 1, 0, 0)[n % 4] if a.playing == 2 else 1
+            if swaps and rig["run"] >= swaps[0][0]:
+                at = swaps.pop(0)
+                seat = at[1] - 1 if at[1:] else 1 if trade else (1, 1, 0, 0)[n % 4]
                 old = rig["at"][seat]
                 swap(rig, cs, seat, watch)
-                if a.playing == 3:
-                    rig["at"][2] = old
+                if trade:
+                    rig["at"][-1] = old
                 rep["swaps"].append((rig["run"], seat + 1, NAMES[watch.k], NAMES[old.k]))
                 watch, n = old, n + 1
                 time.sleep(4)
