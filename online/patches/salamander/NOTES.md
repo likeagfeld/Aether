@@ -30,7 +30,9 @@ HARNESS=1 ./build.sh                                                  # the rig'
 - Each program's start goes through begin(): it notes which program runs (PROG, what the hook calls in it), clears the rest of memory and
   changes a few words in it (SESSION). One loop each; the step is its PER_GetPer, a late step is waited for before the picture is shown.
 - Logo and film read the pads in the menu's vblank. The logo is stepped by the loop in a session. The film steps from its own vblank,
-  never waits, and all consoles leave it at one step (LS_PAD_SYNC); a button that skips it stays down until then.
+  never waits, and all consoles leave it at one step (LS_PAD_SYNC); a button that skips it stays down until then. The cleanup after it
+  spares the film's start (to 0x06002050), which hook_film returns to.
+- In a load no step runs: the vblank reads the pad itself after five fields, so A+B+C+START works there, too.
 - Reads in the background: the menu loads a game while it fades (0x002006C4, asked at 0x002007B4), Salamander 2 reads files (request
   0x060087E8, state 0x060BAA4C). The pads' three free bits say when a console's read is done; all go on at the same step.
 - Salamander 2's second processor unpacks pictures (0x060AC5A0): a step waits until it is done. In the other two games, and there too, it
@@ -41,7 +43,9 @@ HARNESS=1 ./build.sh                                                  # the rig'
 
 ## Saves
 
-SALAMAND_ON, up to 0x1F4 bytes (the retail one is SALAMANDER_), shared by the menu and the three games, through patches/common/lssave.h.
+SALAMAND_ON, 498 bytes (the retail one is SALAMANDER_), shared by the menu and the three games, through patches/common/lssave.h. The menu
+writes the first one. UNLOCK: one loop played in each game (+5, +0x98+5, +0x130+6), so LOOP 02 can be chosen on every title and Salamander
+2's sound test has all its tunes, as after the endings.
 
 ## Diagnostics that are off
 
@@ -51,17 +55,25 @@ SALAMAND_ON, up to 0x1F4 bytes (the retail one is SALAMANDER_), shared by the me
 
 ## Runs (emulator, 2026-12-26)
 
-- Two consoles, one drive 300 ms slower: 9,000 steps through logo, film, menu, Salamander, its title, the menu, Life Force, its title,
-  the menu, Salamander 2 with one player; the variables of the program that runs equal at every step (SALA_NOISES says what is left out).
+Two consoles, one drive slower, uneven lines; the variables of the program that runs, and low RAM, equal at every held step (SALA_NOISES
+says what is left out: the libraries of sound, drive, pads and saves, the sound's picture, Salamander 2's file on its way). In the long
+runs the rig held both players' lives (twocon.py --keep; Salamander 2's player 2 is the word 0x060B4114 = 0103, its high byte says who).
+- 11,500 steps, a drive 600 ms slower, 10% of the fields empty on both: logo, film skipped, menu, Salamander, its title, the menu, Life
+  Force, its title, the menu, Salamander 2, its title, the menu, Salamander again.
+- Salamander, 64,000: all six stages for two, what follows them, stages of the next round. 36,000 with both dead, title, a second game.
+- Life Force, 66,000: five stages with their bosses into the sixth, game over, two more games.
+- Salamander 2, 81,999: the whole first round with the last boss, into the second. 62,186 with CONTINUE run out, logo, title.
+- Nobody pressing: the film to its end and the menu (9,000), each game's title, ranking, demos, Salamander 2's opening (9,000 each).
+- An option changed in one session is there in the next, on both consoles.
+- One console: its own pad reaches the game (4,198 steps); the save is written to the host's backup RAM; A+B+C+Start leaves in the logo,
+  the film, the menu, a load, in play, while a step waits and right after the start, with Aether's return code back in its place.
+- Without a session the disc plays as retail, except its save's name and LOOP 02.
 
 ## Where it stands / next
 
-- **Open: LOOP 02 from the start.** UNLOCK changes each game's fresh save, but a run's title for Salamander did not show LOOP 02. To
-  check first: the menu may write the save before a game does (0x00203350), so its own fresh one must have the loops. On the retail disc
-  a loop put into 0x060B5B14 (Salamander) or 0x060BAAF2 (Salamander 2) shows on the title; Life Force's place is by comparison only.
-- Long runs per game: ~/sblab/salamander/long.sh a|b|c TAG RUNS keeps the lives (KFROM must be before the first deaths, about step 2000 for
-  Salamander; the first try began at 3400 and was game over by then). Stages, bosses, endings, continue, two players in Salamander 2.
-- The own pad, the save and A+B+C+Start with one console (rig/lsharness.py needs a script for sala); leaving in the film and in a load;
-  a lost call in play, in the film and in a load; the disc without a session.
-- test_patch.py, the hook's line in patches/common/tests/test_leave_buttons.py, the full online disc.
-- The first step after a program's start and the film's end have not been looked at for a console that is much slower.
+- Not registered: tools/mkaether.py, tools/mkonline.py (`--save SALAMAND_ON:002FC000:1F4`), helper/sbhelper.py, the id. The full disc is
+  built and checked by the builder, not started.
+- A pad's three free bits carry the "read is done" answers: a rig script must keep them.
+- To run: a room of three, a watcher swapped in, back in the room, a lost call in play, in the film and in a load, a real Saturn.
+- Not tried: Life Force's last stage to its end, the 3D pad in analog mode, a full backup RAM, a console that leaves while one program
+  loads the next (QLOAD_X/Y/Z.BIN has no hook: a press there counts once the next one runs).
