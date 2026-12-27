@@ -1,7 +1,7 @@
 # Sonic R: races for two to five online, each player with a full screen
 
 Disc: Sonic R (USA, Brazil) MK-81800 V1.000, Redump, Track 01 md5 8874c43a33afb9e6799b531a387c02f2, with CD-DA tracks.
-The online disc is SBSONR, match id 824C4DCA (97D81060 before the lost call's fix), a new game: the retail one has no online play, only a race for two on a
+The online disc is SBSONR, its match id in `tools/mkonline.py`, a new game: the retail one has no online play, only a race for two on a
 split screen.
 
 ## What a session plays
@@ -88,7 +88,7 @@ the rig's 0x06002800.
 ## A lost call
 
 The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
-Tried 2026-12-26 with the fix (id 824C4DCA, rig/swaproom.py --cut) in the character screen: in the room program within 10 s, the others play on.
+Tried 2026-12-26 with the fix (rig/swaproom.py --cut) in the character screen: in the room program within 10 s, the others play on.
 
 ## Diagnostics that are off
 
