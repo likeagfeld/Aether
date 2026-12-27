@@ -68,6 +68,8 @@ GAMES = {
                  save=0x002FC000, width=4),
     "sala": dict(dir="salamander", hook_base=0x06004000, mailbox=0x06003FF8, boot=(), mk="mksala.py", mb=0x002FFD00,
                  save=0x002FC000),
+    "elev": dict(dir="elevator-action", hook_base=0x060F1200, mailbox=0x06003FF8, boot=(), mk="mkelev.py", mb=0x060FFD00,
+                 save=0x002FC000),
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
     "spf": dict(dir="puzzle-fighter", hook_base=0x0607E460, mailbox=0x06003FF8, boot=(), mk="mkspf.py", mb=0x06087800,
@@ -226,6 +228,26 @@ def sala_bits(run, seat=1):
 
 def sala_local(run):
     v = sala_bits(run, 0)
+    return [n for n, b in PAD_BITS.items() if v & b]
+
+
+ELEV_MENU = {0: ((1500, 0x0800), (1700, 0x0800), (2000, 0x0400)), 1: ((1900, 0x0800), (2060, 0x0400))}
+
+
+def elev_bits(run, seat=1):
+    """Elevator Action Returns, both seats by run (2-byte pad), by reading only: START on the title, GAME START, player 2 joins;
+    then both walk, shoot and jump."""
+    for r, b in ELEV_MENU[seat]:
+        if r <= run < r + 5:
+            return b
+    if run < 2200:
+        return 0
+    k = run + 37 * seat
+    return (0x8000, 0x8000, 0x1000, 0x8000, 0x2000, 0x4000)[k // 50 % 6] | (0x0400 if k % 16 < 4 else 0x0100 if k % 90 < 4 else 0)
+
+
+def elev_local(run):
+    v = elev_bits(run, 0)
     return [n for n, b in PAD_BITS.items() if v & b]
 
 
@@ -885,7 +907,7 @@ def canary_pattern(lo, hi):
 PLANT = None                    # --plant lite|guard: what sits at 0x060003C0 before the hook boots (the three launches)
 LITE_STUB = bytes.fromhex("d10c411ee603c463c8018bfcc461c8208901e040c001c463c8018ffce001c063"
                           "e00dc01fe340432843108bfd46108bea000b000920100000")    # sb/igrkeep.c igr_lite_stub, 56 B
-SCRIPTS = {"sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
+SCRIPTS = {"elev": (elev_local, elev_bits), "sala": (sala_local, sala_bits), "sexy": (sexy_local, sexy_bits), "spf": (dec_local, dec_bits), "manx": (dec_local, dec_bits), "strt": (dec_local, dec_bits), "br": (br_local, br_bot), "bc": (bc_local, bc_bot), "dh": (dh_local, dh_bot), "dt": (dt_local, dt_bot), "wh": (wh_local, wh_bot), "dec": (dec_local, dec_bot), "nits": (dec_local, dec_bits), "von": (dec_local, dec_bits), "pb3": (dec_local, dec_bits), "vfr": (dec_local, dec_bits), "puyo": (dec_local, dec_bits), "wws": (dec_local, dec_bits), "tusk": (dec_local, dec_bits), "sonr": (dec_local, dec_bits), "duke": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "day": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "ral": (dec_local, lambda f, seat=1: dec_bits(f, seat) << 16), "rsg": (rsg_local, rsg_bot),
            "bgg": (bgg_local, bgg_bot), "gf": (gf_local, gf_bot),
            "ddp": (ddp_local, ddp_bot), "cb": (cb_local, cb_bot), "sfa": (sfa_local, sfa_bot),
            "ast": (ast_local, ast_bot)}
@@ -1278,9 +1300,16 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     # the background read's server; the second processor's jobs and its busy word, which only waits read
     (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6464, 0x060B646C), (0x060B12C8, 0x060B12CA),
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
+# Elevator Action Returns: the program's variables, the mission's map, low RAM.
+ELEV_LOGIC, ELEV_NOISE = ((0x0609FCC0, 0x060F0CD4), (0x060F2000, 0x060FF5A0), (0x00200000, 0x00300000)), (
+    # the vblank's flags and the brightness by lines; the copies to video memory still to be done; the tasks' stacks, with
+    # what interrupts leave on them
+    (0x0609FCCC, 0x0609FCD6), (0x060A09E0, 0x060A0C14), (0x060A1168, 0x060A5168),
+    # the libraries of drive, backup RAM and pads; the sound driver
+    (0x060C6AC8, 0x060C9A08), (0x060E9180, 0x060E97F0))
 # Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
 SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D0000), (0x00200000, 0x002FDC00)), ()
-LOGIC = {"sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
+LOGIC = {"elev": (ELEV_LOGIC, ELEV_NOISE), "sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
          "rsg": (RSG_LOGIC, RSG_NOISE), "bgg": (BGG_LOGIC, BGG_NOISE),
          "gf": (GF_LOGIC, GF_NOISE), "ddp": (DDP_LOGIC, DDP_NOISE),
          "cb": (CB_LOGIC, CB_NOISE), "sfa": (SFA_LOGIC, SFA_NOISE), "cho": (CHO_LOGIC, CHO_NOISE),
@@ -1307,7 +1336,12 @@ def sexy_noise(peek):
     return ((0x00200000, 0x00300000), (0x060F0000, 0x060F8000)) if any(peek(0x060B6462, 2)) else ()
 
 
-DYN_NOISE = {"sala": sala_noise, "sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
+def elev_noise(peek):
+    """Elevator Action Returns: where files go, while one is on its way (the hook's G.busy, the same step on every console)."""
+    return ((0x00200000, 0x00300000), (0x060F2000, 0x060FF5A0)) if any(peek(0x060FFE58, 1)) else ()
+
+
+DYN_NOISE = {"elev": elev_noise, "sala": sala_noise, "sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
 BR_ROUNDS = {}                  # --br-rounds RUN:ROUND,...: Burning Rangers' round advance taken at those runs (in play)
 
 
@@ -1510,7 +1544,7 @@ class Harness:
             self.rebuilt[frame - self.feed.delay] = pad
             me = self.as_seat
             probe = self.game == "br" and frame - self.feed.delay < BR_PROBE     # the console's own probe goes up
-            voice = pad & 7 if self.game in ("ast", "sexy", "sala") and pad < absent else 0     # ast_gate.h's answers: kept under a script
+            voice = pad & 7 if self.game in ("ast", "sexy", "sala", "elev") and pad < absent else 0     # ast_gate.h's answers: kept under a script
             if self.game == "br" and pad < absent and not probe:
                 voice = pad >> sh & 7               # the hook's voice bits ride the spare bits: kept under a script
                 if sh and pad & 0xFFFF:             # the console's own stick went up (its 3D pad, analog)
