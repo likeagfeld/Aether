@@ -1,7 +1,7 @@
 # Sega Rally Championship Plus: two to four players online, each with a full screen
 
 Disc: Sega Rally Championship Plus, NetLink Edition (USA) MK-81215 V1.001, Track 01 md5
-8d7cce7bb1d6f2744c0ee68593527c86, 16 CD-DA tracks. The online disc is SBRALJ, match id 6001E306 (4B57DD4E is the same for two only); it replaces the one made
+8d7cce7bb1d6f2744c0ee68593527c86, 16 CD-DA tracks. The online disc is SBRALJ, match id 77759515 (6001E306: without L and R for watchers; 4B57DD4E: for two only); it replaces the one made
 from Sega Rally Championship Plus (Japan), which played over that disc's own online mode. None of Sega's network code
 runs: the disc's network library, browser and front end are in no directory of the online disc, the race program's
 start-up no longer asks the library how it was launched, and its exchange routines return at once.
@@ -41,7 +41,8 @@ Nothing in the race program refers to 0x06003000-0x06008FFF (the network library
   0 turns the exchange routines off, bit 4 says the cars don't read pads themselves (hook_exchange does it, with the
   game's 0x0600E320), bit 1 names the car this console shows.
 - Whose car: the helper says which seat the console plays (lsnet LS_PLACE), also after a live swap. show_car() moves NET
-  bit 1 and the cars' marks (+0xCE, 1 on the other car) at any step. A watcher keeps the car it showed last.
+  bit 1 and the cars' marks (+0xCE, 1 on the other car) at any step. A watcher starts with player 1's car or the one it had
+  last, and goes through the cars with L and R (ls_view), past players who left.
 - Pause: the online race type has none. While both cars race the hook sets the game's own "may pause" bit (0x060AA803
   bit 6) and takes player 2's START as the split screen's code does, so NO / YES / RESTART work as in the normal game.
 - The title's demo waits for the drive once (literal 0x06013F00): a session stays in that step until it is ready. Every
@@ -223,6 +224,12 @@ places, every console keeps a car of its own and shows it; checks of 1,566 steps
 | three playing, a race of one lap with computer cars (17 in all), swaps at 3014 and 4014, on into the menu | 5,500 |
 | two playing and a watcher, the plain battle, swaps at 2406 and 3207 | 4,500 |
 | four playing and a watcher, the battle on the Desert until the time is up, the menu, into a second race; the watcher in for player 4 at 3513, with his car | 12,500 |
+
+L and R for watchers (77759515; four playing and a watcher, each console's sound recorded, 4,900 steps): R four times and L twice
+in the race, each time the picture of that player's console and the car's mark; the watcher into seat 4 at 4415 shows car 4, and
+who gave it up goes through the cars in his turn. 0 desyncs, equal digests. Sound, by the likeness of spectra: 8 of 10 changes are
+most like the console of the player shown, 2 undecided between the seats standing and hardly driving; never silent, the music
+runs on. With three playing and player 2 gone: R and L go between cars 1 and 3 only. Not listened to by anybody.
 
 ARCADE, where it stands / next: done as asked. Not seen or tried: the result's four rows after Lakeside (the script pressed
 it away), 3 laps a course, other difficulties, RESTART after the first course, a real Saturn, the
