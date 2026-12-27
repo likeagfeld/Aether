@@ -35,6 +35,7 @@ const unsigned long MB_HARNESS = 0x06003E00;
 #define LS_NO_STUCK
 #define LS_DROP_RESETS                  /* a lost call goes back to the room: this game's own way on needs a partner */
 #define LS_PLACE
+#define LS_VIEW                         /* a watcher's L and R go through the cars */
 /* The Lite path's reboot: the game runs at the 352 clock, so the 320 clock first, as Aether's launcher does. */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)
 #ifndef HARNESS
@@ -165,8 +166,7 @@ static void step(void)
     *(volatile unsigned char *)&G.rx = 0;
     if (!S.seats)
         return;
-    if (S.place >= 1 && S.place <= S.seats)
-        G.seat = S.place - 1;
+    G.seat = ls_view(G.seat, S.local >> 16);
     for (i = 0; i < PLAYERS; i++) {
         unpack(&G.raw[i], ls_pad_of(i));
         game_pad(&G.raw[i], PADS + 20 * i);

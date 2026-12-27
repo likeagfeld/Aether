@@ -21,6 +21,7 @@
  * for the FIFO (ls_tx). LS_LAG_PROBE (PROBE=1 builds only) with the hook's LS_PROBE, a watched game value: the
  * runs since it last changed (63: 63 or more) go up in the drops slot every other rotation (helper LS_CAP_PROBE).
  * LS_PLACE: the helper says which seat this console plays, at the start and after a live swap (S.place).
+ * LS_VIEW, with LS_PLACE: ls_view() once a step, a watcher's own L and R go through the players' views.
  * LS_ACTIVE with the hook's LS_TURN (a mask of the players competing now, at run & 3 == 2): while the helper's
  * LS_LOCAL covers a run and LS_TURN still names its seat, this console plays its own pad at once and idle pads for
  * the rest (helper LsRelay.loc).
@@ -176,6 +177,9 @@ static struct {
 #endif
 #ifdef LS_PLACE
     unsigned char place;            /* our seat now, from 1; 0 not said yet; LS_NO_PLACE a watcher: for drawing only */
+#ifdef LS_VIEW
+    unsigned char gone, lr;         /* a bit per seat whose player left; our L and R at the last step */
+#endif
 #endif
 #ifdef LS_ACTIVE
     unsigned char lseat, left, tsent;    /* a LOCAL's seat; LEAD said we leave; LS_TURN as last sent */
@@ -537,9 +541,12 @@ LS_FN void LS_RX_ATTR ls_rx_byte(unsigned char b)
         } else {
             st = LS_IDLE;
 #ifdef LS_PLACE
-            if (b == c && !S.lb[1])
+            if (b == c && !S.lb[1]) {
                 S.place = S.lb[2] < S.seats ? S.lb[2] + 1 : LS_NO_PLACE;
-            else
+#ifdef LS_VIEW
+                S.gone = S.lb[0];
+#endif
+            } else
 #endif
             if (b != c || S.lb[2] >= S.seats) { /* no such seat here: its row would hold nobody's pad */
                 S.aux[LS_RX_BAD]++;
@@ -920,6 +927,28 @@ LS_FN void LS_RUN_ATTR __attribute__((noinline)) ls_run_pad(void)
         S.local -= LS_START;
     S.up_pad = S.local;
     S.left |= ls_lv & LS_LEAVING;
+}
+#endif
+
+#ifdef LS_VIEW
+/* The seat this console shows, `seat` before: its own, a watcher's by L and R (lr: our pad's R 0x80, L 0x08), past who
+   left. For drawing only. */
+LS_FN int ls_view(int seat, int lr)
+{
+    int i = S.seats, press = lr & ~S.lr & 0x88;
+
+    S.lr = (unsigned char)lr;
+    if (S.place && S.place <= S.seats)
+        return S.place - 1;
+    if (S.place != LS_NO_PLACE || !press || press == 0x88)
+        return seat;
+    do {
+        if (press & 0x80)
+            seat = seat + 1 < S.seats ? seat + 1 : 0;
+        else
+            seat = seat ? seat - 1 : S.seats - 1;
+    } while (--i && S.gone >> seat & 1);
+    return seat;
 }
 #endif
 

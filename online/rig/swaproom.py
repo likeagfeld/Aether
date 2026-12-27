@@ -7,6 +7,7 @@
 
 Console 1 opens the room, takes seat 1 and hosts; console 2 takes seat 2; console 3 watches. FILE has keys(run, seat):
 the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat.
+With a watch(run, console), that is what a console without a seat holds (L and R: another view).
 With a drive(run, seat, console) as well, that is asked instead; it may look into the console's memory (console.peek).
 --playing N: the first N consoles have a seat; with nobody watching a swap has seat 2 and the last one trade places.
 A swap RUN:SEAT names the seat. At each
@@ -112,6 +113,15 @@ def player(seat, rig, keys, drive=None):
             time.sleep(0.08)
 
 
+def watcher(c, rig, watch):
+    """What a console holds while it has no seat."""
+    while not rig["stop"].is_set():
+        k = watch(rig["run"], c) if c not in rig["at"] else None
+        if k:
+            c.hold(*(k if isinstance(k, tuple) else (k, 6)))
+        time.sleep(0.08)
+
+
 def lose_call(rig, cs, k, at, secs=40):
     """Console k's call is lost at run `at`: does it come back to its room screens, by itself or by A+B+C+START?"""
     c = cs[k - 1]
@@ -215,6 +225,8 @@ def main():
         seats = re.findall(r"room session \w+ for \w+: (\d+) seats", cs[0].text())[-1:]
         if seats != [str(a.playing)]:
             raise SystemExit("the room plays with %s seats, not %d" % (seats, a.playing))
+        for c in cs if hasattr(script, "watch") else ():
+            threading.Thread(target=watcher, args=(c, rig, script.watch), daemon=True).start()
         for s in range(a.playing):
             threading.Thread(target=player, args=(s, rig, script.keys, getattr(script, "drive", None)), daemon=True).start()
         swaps, shot, end, last = [[int(y) for y in x.split(":")] for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())
