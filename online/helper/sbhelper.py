@@ -5024,7 +5024,8 @@ class LsFeed:
         self.loc_sent, self.loc_t = None, 0.0   # the limit it was last sent, and when
         self.places = False             # its hook takes the seat its console plays (LS_CAP_PLACE)
         self.place = seat if seat < seats else None     # that seat (None: it watches), kept by the session
-        self.place_sent, self.place_t = -1, 0.0
+        self.left = 0                   # a bit per seat whose player left: a watcher's L and R pass them (lsnet LS_VIEW)
+        self.place_sent, self.place_t = None, 0.0
 
     @property
     def rate(self):
@@ -5486,11 +5487,11 @@ class LsFeed:
             data += pkt
             self.loc_sent, self.loc_t = lim, now
         if self.places and self.v2 and self.room(now) >= 6 and \
-                (self.place != self.place_sent or now - self.place_t >= LS_PLACE_S):
-            pkt = ls_pad_reset(ls_local(0, 0, 0xFF if self.place is None else self.place))
+                ((self.place, self.left) != self.place_sent or now - self.place_t >= LS_PLACE_S):
+            pkt = ls_pad_reset(ls_local(self.left, 0, 0xFF if self.place is None else self.place))
             self._spend(now, len(pkt))
             data += pkt
-            self.place_sent, self.place_t = self.place, now
+            self.place_sent, self.place_t = (self.place, self.left), now
         end = self.run + self.queue          # first frame past the window
         while self.sent < self.have and self.sent < end:
             prev = row(self.bundles.get(self.sent - 1, idle)) if self.sent else idle
@@ -7509,6 +7510,7 @@ class Lockstep:
         f.digests = []
         if self.active:
             f.place = self.seat         # a live swap moves the ports
+            f.left = sum(1 << i for i in range(min(self.seats, 8)) if self.seat_gone(i))
             data = f.out()
             if data:
                 self.deliver(data)
