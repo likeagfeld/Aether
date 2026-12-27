@@ -78,6 +78,8 @@ though the game says it saved. A session's console is an American one for the me
 - The finished disc in a room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), both driving on Amazon Falls,
   6,600 steps: the watcher in for player 2 at step 4609 and back at 5409, with his car and place; 0 desyncs, equal digests, all back
   in the room by A+B+C+Start in 9 to 14 s.
+- Player 2's line cut (id 54511DA7, `--cut`), once in a race for two at step 3600 and once in OPTIONS at RECORDS: back on its room
+  screens by itself after 15 s, the other two play on, 0 desyncs.
 
 ## Where it stands / next
 
