@@ -7,7 +7,7 @@
   "discs": [
     {
       "disc": "SBVON",
-      "match_id": "AE90C495",
+      "match_id": "E6B04577",
       "name": "Virtual-On (Aether)",
       "disc_title": "VIRTUAL-ON",
       "method": "lockstep",
@@ -18,11 +18,11 @@
         "image": "Virtual-On NetLink Edition (USA), Redump",
         "track01_md5": "66469c33475be07f8d905c79aff49df9"
       },
-      "track01_md5": "9abe0992da0a8aaafca1cf75bc5f63ba"
+      "track01_md5": "df07ab66bc01dbabd73a44f87c8e444c"
     },
     {
       "disc": "SBRALJ",
-      "match_id": "9EE6F8F9",
+      "match_id": "4B57DD4E",
       "name": "Sega Rally Championship Plus (Aether)",
       "disc_title": "SEGA RALLY CHAMP. PLUS",
       "method": "lockstep",
@@ -33,11 +33,11 @@
         "image": "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
         "track01_md5": "8d7cce7bb1d6f2744c0ee68593527c86"
       },
-      "track01_md5": "7bf05b60451f7e6d299817392ee5bc55"
+      "track01_md5": "6bc84d01c2e4b5c127590722f24a1eea"
     },
     {
       "disc": "SBDEC",
-      "match_id": "8008874B",
+      "match_id": "057E7EEF",
       "name": "Decathlete (Aether)",
       "disc_title": "DECATHLETE",
       "method": "lockstep",
@@ -48,7 +48,7 @@
         "image": "DecAthlete (USA), Redump",
         "track01_md5": "184a84079bb2fbca2f8486d32c313563"
       },
-      "track01_md5": "e1675947e48fac7c02dd51f3f890be11"
+      "track01_md5": "4d25e785c99f701509c0ec8172dab019"
     },
     {
       "disc": "SBBOMB",
@@ -382,7 +382,7 @@
     },
     {
       "disc": "SBASTAL",
-      "match_id": "3B09E3F1",
+      "match_id": "E793BA00",
       "name": "Astal (Aether)",
       "disc_title": "ASTAL",
       "method": "lockstep",
@@ -393,11 +393,11 @@
         "image": "Astal (USA), Redump",
         "track01_md5": "b89c9cc616ea75adb44314bdd74e2121"
       },
-      "track01_md5": "aa092068e94334497b8c3bd04326f139"
+      "track01_md5": "09c88332cbaa281ca6d14c2433c142d4"
     },
     {
       "disc": "SBDUKE",
-      "match_id": "3155C7D5",
+      "match_id": "AF9B9A41",
       "name": "Duke Nukem 3D (Aether)",
       "disc_title": "DUKE NUKEM 3D",
       "method": "lockstep",
@@ -408,11 +408,11 @@
         "image": "Duke Nukem 3D (USA), Redump",
         "track01_md5": "653f4d65c053e2f5b44ab1bd09ceb69a"
       },
-      "track01_md5": "194123a6bf81de2323e45a011bed280f"
+      "track01_md5": "3dffb96457f1743bb55fcfa31c419068"
     },
     {
       "disc": "SBSONR",
-      "match_id": "97D81060",
+      "match_id": "824C4DCA",
       "name": "Sonic R (Aether)",
       "disc_title": "SONIC R",
       "method": "lockstep",
@@ -423,11 +423,11 @@
         "image": "Sonic R (USA, Brazil), Redump",
         "track01_md5": "8874c43a33afb9e6799b531a387c02f2"
       },
-      "track01_md5": "75fdf297d4f205c9d25414f6ba39e901"
+      "track01_md5": "06d316b2457f277a0b1dda02ec0457a3"
     },
     {
       "disc": "SBNIGHT",
-      "match_id": "1A85B79A",
+      "match_id": "F64DBC6E",
       "name": "NiGHTS into Dreams (Aether)",
       "disc_title": "NIGHTS INTO DREAMS",
       "method": "lockstep",
@@ -438,11 +438,11 @@
         "image": "NiGHTS into Dreams (USA) (with 3D Control Pad), Redump",
         "track01_md5": "fed63f3007dfb6c1777a5e52dcb1fc4a"
       },
-      "track01_md5": "6ff05ecca06d1dbbf6b546d6afd84f7e"
+      "track01_md5": "a747d2d9cc70d6c4fe53280b90257105"
     },
     {
       "disc": "SBMANX",
-      "match_id": "2396A42F",
+      "match_id": "8F7C4442",
       "name": "Manx TT SuperBike (Aether)",
       "disc_title": "MANX TT SUPERBIKE",
       "method": "lockstep",
@@ -453,11 +453,11 @@
         "image": "Manx TT SuperBike (USA), Redump",
         "track01_md5": "9cd6757b4d14a8009e7f60cb7b7749ea"
       },
-      "track01_md5": "92cc49a1c2e8ca18890ea124449a2ee8"
+      "track01_md5": "6239efe2f949827ab70f2678d538b38a"
     },
     {
       "disc": "SBSTREET",
-      "match_id": "ACC84B4C",
+      "match_id": "C38E1058",
       "name": "Street Racer Extra (Aether)",
       "disc_title": "STREET RACER EXTRA",
       "method": "lockstep",
@@ -468,7 +468,7 @@
         "image": "Street Racer Extra (Japan), Redump",
         "track01_md5": "c443dbeb05cee26a07dc177e89ff86ef"
       },
-      "track01_md5": "ce79ec47d64cb4a6c5f23d76636ad70a"
+      "track01_md5": "5157477626a0a262ae926f6867a27d91"
     },
     {
       "disc": "SBLOBBY",
