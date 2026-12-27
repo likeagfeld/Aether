@@ -196,6 +196,9 @@ GAMES = {
     "SBSTREET": Game(DISPLAY_NAMES["SBSTREET"], "Street Racer Extra (Japan), Redump",
                      "c443dbeb05cee26a07dc177e89ff86ef", ("street-racer/mkstreet.py", "strt", []),
                      SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None),
+    "SBVRACE": Game(DISPLAY_NAMES["SBVRACE"], "Virtua Racing (USA) (15S), Redump",
+                    "3879222252c6cd12c5311ef9e05ec9e3", ("virtua-racing/mkvr.py", "vrac", []),
+                    SB + ["--mailbox", "06003FFC", "--save", "VRONLINE_00:002FC000:950"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -224,7 +227,7 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
           "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
-          "SBSTREET": "STREET RACER EXTRA"}
+          "SBSTREET": "STREET RACER EXTRA", "SBVRACE": "VIRTUA RACING"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -312,7 +315,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {}
+NEXT_IDS = {"SBVRACE": "54511DA7"}
 
 
 def pinned_id(name):

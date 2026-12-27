@@ -11,7 +11,7 @@ With a drive(run, seat, console) as well, that is asked instead; it may look int
 --playing 3: console 3 has a seat too; then a swap has seats 2 and 3 trade places. At each
 --swaps run the watcher and a player trade places through the room's page: seat 2's player first, then back, then seat
 1's and back. It ends at --runs; --leave: those consoles then hold A+B+C+START in turn and each must say HELLO again.
---cut: that console's call is lost at that run; it is then watched for SECS (40) with a picture every 5 s, and if it has not come
+--cut: that console's call is lost at that run, or later when FILE has a ready(console) that says so; it is then watched for SECS (40) with a picture every 5 s, and if it has not come
 back to its room screens by itself, it holds A+B+C+START. The others play on.
 OUT/report.json: each helper's checks, desyncs and digests; screenshots by run."""
 
@@ -113,7 +113,8 @@ def player(seat, rig, keys, drive=None):
 def lose_call(rig, cs, k, at, secs=40):
     """Console k's call is lost at run `at`: does it come back to its room screens, by itself or by A+B+C+START?"""
     c = cs[k - 1]
-    while rig["run"] < at:
+    end = time.monotonic() + 400
+    while rig["run"] < at or rig["ready"] and not rig["ready"](c) and time.monotonic() < end:
         rig["run"] = max(rig["run"], cs[0].run())
         time.sleep(0.2)
     n, t, was = c.hellos(), time.monotonic(), c.run()
@@ -179,7 +180,7 @@ def main():
                           stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     hargs = ("--web-host 127.0.0.1 --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 --lan-ports %s"
              % (MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
-    rig = dict(stop=threading.Event(), run=0, at=cs[:a.playing], ids={})
+    rig = dict(stop=threading.Event(), run=0, at=cs[:a.playing], ids={}, ready=getattr(script, "ready", None))
     rep = dict(swaps=[], left={})
     try:
         time.sleep(1)
