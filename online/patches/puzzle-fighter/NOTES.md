@@ -50,4 +50,6 @@ bit for each of 11 characters, then nine flags; hook_boot sets them all, a loade
 - SAVE DATA in the BACKUP menu says SAVE DATA OK.
 - A room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 6,000 steps, a VERSUS match: the watcher in for player 2
   at step 3905 and back at 4709; 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 15 s.
+- Player 2's line cut in a VERSUS match at step 3903 (id 4E1F8A33, `--cut`): back on its room screens by itself after 15 s, the
+  other two play on with equal digests.
 - Not tried: a real Saturn, two people in ARCADE, seat 1 given up in play, a save read again in the next session, an uneven line.

@@ -69,8 +69,10 @@ out: the libraries, the read's server, the second processor's job list; and low 
 - 3,600 steps: a fresh save, SPECIAL chosen on the title.
 - One console: its own pad reaches the game (3,998 steps); the save is written to the host's backup RAM and read again in a second session
   on both; A+B+C+Start leaves in play, in a read and with a very uneven line; without a session the disc plays as retail.
+- Player 2's line cut in stage 1 at step 3002 (id 75161DBC, `--cut`): back on its room screens by itself after 14 s, the other two
+  play on with equal digests.
 
 ## Where it stands / next
 
 - To run: a real Saturn.
-- Not tried: the 3D pad in analog mode (sent as a plain pad by reading), a full backup RAM on the host, a call lost in play.
+- Not tried: the 3D pad in analog mode (sent as a plain pad by reading), a full backup RAM on the host.
