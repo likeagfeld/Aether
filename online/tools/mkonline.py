@@ -288,7 +288,7 @@ FIRST_IDS = ("SBDEC", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "S
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
 # a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
-RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
+RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
                "SBGH v0.11": "E7558C56", "SBMEGA v0.10": "99C1ECA1", "SBDHL v0.11": "FE60B651",
                "SBTANK v0.11": "F3088D4F", "SBWH4 v0.11": "5AD43FB7", "SBKER4 v0.10": "C1D6678E",
                "SBWC2 v0.6": "0B92CDD7", "SBGAREG v0.8": "3E7A892F", "SBGFORCE v0.8": "0630E1E1",
@@ -323,7 +323,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "5A1A0002"}
+NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6"}
 
 
 def pinned_id(name):
