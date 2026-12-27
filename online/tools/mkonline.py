@@ -320,7 +320,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "5A1A0001"}
+NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8"}
 
 
 def pinned_id(name):
