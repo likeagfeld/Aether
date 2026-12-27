@@ -1,7 +1,7 @@
 # NiGHTS into Dreams: NiGHTS against Reala online, each player with a full screen
 
 Disc: NiGHTS into Dreams... (USA) (with 3D Control Pad) MK-81020 V1.000, Redump, Track 01 md5
-fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id 1A85B79A.
+fed63f3007dfb6c1777a5e52dcb1fc4a, track 2 data (the movies), 23 CD-DA tracks. The online disc is SBNIGHT, match id F64DBC6E (1A85B79A before the lost call's fix).
 
 ## What a session plays
 
@@ -85,3 +85,16 @@ drawn; the floor's object; the drawing lists; in Twin Seeds +60 of some objects,
   Before load_picture the match started apart that way.
 - Not tried: a real Saturn; seat 1 given up in play; the other dreams, movies in and after them, the credits; a save shared in
   a room.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id F64DBC6E, rig/swaproom.py --cut) in a match: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. Not for lack of room (1352 bytes are left): the call was never put into this hook's vblank. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.

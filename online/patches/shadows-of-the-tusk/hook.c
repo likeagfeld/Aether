@@ -27,6 +27,7 @@
 const unsigned long MB_HARNESS = 0x06005800;
 #endif
 #define LS_NO_STUCK
+#define LS_DROP_RESETS                  /* a lost call goes back to the room */
 #ifndef HARNESS
 #define LS_IGR_DIAG                     /* ls_sysres reports Aether's guard and stub to the helper first (igrdiag.h) */
 #endif

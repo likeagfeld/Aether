@@ -1,6 +1,7 @@
 # Sexy Parodius: two players online
 
 Disc: Sexy Parodius (Japan) T-9514G V1.040, Redump, Track 01 md5 84dca55d9d6d3ce5a0e9855aa2d4fc96, one audio track (the warning).
+The online disc is SBPARO, match id 75161DBC.
 
 ## What a session plays
 
@@ -57,6 +58,8 @@ SEXYPARO_ON, 160 bytes (the retail one is SEXY_PARO__), through patches/common/l
 Two consoles, one drive slower, uneven line; the program's variables and low RAM equal at every held step (SEXY_NOISE says what is left
 out: the libraries, the read's server, the second processor's job list; and low RAM while a file is on its way there).
 - 37,900 steps: OPTION, 2 PLAYERS, missions 1 and 2 with their bosses, into mission 3, pauses, continue, game over, the logo.
+- A room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 2 PLAYERS, 6,500 steps: the watcher in for player 2 at
+  step 3600 and back at 4610; 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 15 s.
 - 13,000 steps: both dead in mission 1, CONTINUE runs out, THANK YOU, the opening, the title, a second game.
 - 30,000 steps: every stage for about 2,000 steps (its end called for by the rig), the last mission, TIME OVER, ending, both names,
   logo, opening, title.
@@ -66,9 +69,10 @@ out: the libraries, the read's server, the second processor's job list; and low 
 - 3,600 steps: a fresh save, SPECIAL chosen on the title.
 - One console: its own pad reaches the game (3,998 steps); the save is written to the host's backup RAM and read again in a second session
   on both; A+B+C+Start leaves in play, in a read and with a very uneven line; without a session the disc plays as retail.
+- Player 2's line cut in stage 1 at step 3002 (id 75161DBC, `--cut`): back on its room screens by itself after 14 s, the other two
+  play on with equal digests.
 
 ## Where it stands / next
 
-- Not registered: tools/mkaether.py, tools/mkonline.py (`--save SEXYPARO_ON:002FC000:A0`), helper/sbhelper.py, the id.
-- To run: a room of three (rig/swaproom.py), a watcher swapped in, back in the room, a real Saturn.
-- Not tried: the 3D pad in analog mode (sent as a plain pad by reading), a full backup RAM on the host, a call lost in play.
+- To run: a real Saturn.
+- Not tried: the 3D pad in analog mode (sent as a plain pad by reading), a full backup RAM on the host.
