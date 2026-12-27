@@ -15,6 +15,7 @@
 #define VBLANK_OUT 0x06021CD0                       /* the shell's handler */
 #define HELD(i)    L(0x06020BE8 + 4 * (i))          /* a player's buttons the shell hides until they are let go */
 #define PAUSED_BY  0x06020BCC                       /* .l: 1 or 2 */
+#define INT_MASK   0x06020B9C                       /* .l: the shell's handlers write it to the SCU's interrupt mask */
 #define SPIN_STORE 0x06021B98                       /* the vblank wait's store of its spin count: mov.l r4,@r3 */
 #define SPIN       0x06020BD4
 #define WAITS      0x06020BC4                       /* vblank waits so far: +1 per wait, read for blinking */
@@ -25,6 +26,8 @@
 #define BIOS_BUP_TBL  (*(unsigned long *)0x06000354)
 
 #define START 0x0080                                /* in the game's layout */
+
+#define SMPC_INT 0x80UL
 
 #define PLAYERS 2
 #define LS_SEATS PLAYERS
@@ -108,8 +111,11 @@ void hook_vblank(const unsigned int *sp)
         G.quiet++;
     }
     if (G.rx || G.quiet > 4) {          /* a wait or a load: nobody else asks for the pads */
+        L(INT_MASK) &= ~SMPC_INT;       /* the answer comes by interrupt, after the shell's handler */
         sgl_call(PAD_POLL);
         look();
+    } else {
+        L(INT_MASK) |= SMPC_INT;
     }
     if (!G.saving)
         ls_leave_watch((G.own & LS_LEAVE) == LS_LEAVE);

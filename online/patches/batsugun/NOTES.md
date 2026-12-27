@@ -56,7 +56,8 @@ not been looked at: that needs a run.
 - A late step is waited for before the wait for VDP1's end (hook_drawn): the picture is asked for right after the vblank that follows,
   and erased at every later vblank until the step is through.
 - The vblank-out: hook_isr in front of the shell's handler (SGL's while the logos play). In a wait or a load it reads the pad with SGL's
-  own polled read (0x060046C0), which does nothing while another call of it runs. So A+B+C+START works there, too, from the first logo on.
+  own polled read (0x060046C0), which does nothing while another call of it runs; its answer comes by the SMPC's interrupt, so the
+  shell's interrupt mask (0x06020B9C) is open for it just then. So A+B+C+START works there, too, from the first logo on.
 - Every disc read blocks and none is asked for in a step; the music plays from audio tracks and nothing in the game waits for it.
 - Random numbers: the arcade's own, from its work RAM. Unlike Garegga's nothing stirs them by timing. slRandom is only called by slSynch
   and never read. The clock is only read for the save's date and for stereo or mono.
@@ -96,10 +97,22 @@ The patched 00BT.BIN with the rig's hook on sh2cpu.py, calling the game's own pa
   a session with no save finds none; without a session all calls go to the BIOS.
 - The online disc builds: 33 music records moved, 00BT.BIN and the IP read back as written.
 
+## Runs (emulator, 2026-12-27, the plain disc)
+
+Two consoles (rig/twocon.py), one drive 300 ms slower on every seek, so armed 661 fields apart. Compared at every held step: the
+shell's variables, the program's registers and work RAM, the save's picture, all of low RAM; left out are two words (BATS_NOISE) that
+say what an interrupt does at that moment. A byte changed on one console at step 20 is found at step 20.
+
+- 11,005 steps: title, both players in, stage 1 with its boss, continue run out, GAME OVER, title, a second game with player 2 joining.
+- 3,605 steps: title, OPTION, SPECIAL VER., EXIT, a game for two in it.
+- Before the hook's last change (the interrupt mask above), 10% of the fields empty: 45,005 steps, three games up to stage 2; 90,005
+  steps, a game over and then nobody pressing: title, rankings, demos.
+- One console with its own pad: 2,200 steps from the title into play, every pad that went up the one pressed. A+B+C+START leaves in play
+  after 8 fields; pressed and let go during a stage's load, after 70 (no packet can say it there).
+
 ## Where it stands / next
 
-- Nothing has run on an emulator or a Saturn. First: rig/twocon.py bats on the plain disc, title and menus in step.
-- Then the online disc through a room: that is where the old patch hung, the plain disc cannot show it.
-- BATS_NOISE in rig/lsharness.py is empty until a run shows what belongs to one console (its own pad's place 0x06020BF0-0x06020BF7, the
-  vblank wait's flag, the music's words 0x06020C68-0x06020C7B, the second processor's 0x06020CB8-0x06020CBF are likely).
-- To check: whether credits or a continue wait for one player for ever.
+- The online disc through a room: that is where the old patch hung. The plain disc cannot show it.
+- Not run: without a session, screen modes, arranged music, name entry, later stages and the ending in play, X+Y+Z+START, the pause ended
+  by the other player (that one on the host only), a real Saturn.
+- In the option menu only the player who chose it moves the cursor, as at home. If that one leaves, X+Y+Z+START goes back to the title.
