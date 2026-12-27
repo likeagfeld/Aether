@@ -15,7 +15,7 @@
 - **Ran on:** Emulator, rooms of five and of four consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive; each console's sound written to a file
 - **Result:** Four playing, 4,900 steps: R four times and L twice, each time the right car, the same picture as on that player's console. The watcher into seat 4 at step 4415 saw car 4, and who gave the seat up went through the cars. 0 desyncs, equal digests. Sound compared by spectra over 2 s after each change: 8 of 10 most like the console of the player shown, 2 undecided between a car standing and one hardly driving; no gap, the music ran on. Three playing, player 2's line cut: after the helper said he left, R and L went between cars 1 and 3 only
 - **Verdict:** works (emulator). Nobody has listened to it, and no real Saturn
-- **Raw data:** `~/sblab/rally-cars`: v1, v3, sound2.py; `claude/watch-view`, match id 77759515; needs the helper of `claude/helper-watch-view` to pass who left
+- **Raw data:** `~/sblab/rally-cars`: v1, v3, sound2.py (the recordings are deleted); `claude/watch-view`, match id 77759515; needs the helper of `claude/helper-watch-view` to pass who left
 
 ### 2026-12-26: Does a real room of four run, with a fifth who takes over a seat?
 
