@@ -163,6 +163,7 @@ X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host sea
 X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
 X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
+X_NO_MEMORY = 0x80          # ... its helper (an adapter) has no memory for the game of the room it is in, as large as that is
 # INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected
 CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
 CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
@@ -591,6 +592,8 @@ NEWS_S = 15.0               # what just happened in our room ("R11 left - BOT6 i
 NEWS_MAX = 40
 MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (the start's E_NOBODY)
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
+NO_MEMORY = ("has no memory for", "have no memory for")
+OUT_SMALL = 4               # ... counted, but its helper has no memory for the game (X_NO_MEMORY)
 OUT_ME = {OUT_NONE: "No online games on your card", OUT_CARD: "The SD card isn't answering",
           OUT_UNREAD: "Your games are not read yet"}
 NO_GAMES_HERE = "No online games on this console"      # a disc's player: no card
@@ -1236,6 +1239,7 @@ class Peer:
         self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
         self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
+        self.small_for = 0              # the room's game its X_NO_MEMORY was said of; 0: none
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
         self.ext_ip = None              # its public address as its STUN saw it: equal to ours is one household
         self.house_why = ""             # HOUSE_LATE: the home network took over from its public address
@@ -3075,6 +3079,9 @@ class Links:
             p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
+        r = self.rooms.room_of(p.hid) if p.xflags & X_NO_MEMORY else None
+        # one that comes this soon after a pick may still speak of the game before
+        p.small_for = r.game if r is not None and self.clock() - r.game_t >= INFO_S else 0
         if p.ask != self.hid:
             p.hide_ask = False
         self.stats["info_rx"] += 1
@@ -8994,6 +9001,8 @@ class Lockstep:
                 if self._saturn_quiet(now):
                     self._seat_quiet_end(now)
                     return
+                if self.sid is None:        # _edge_tick's send found our Saturn's line dead, or what was just read ended it
+                    return
                 if (self.stop is not None or self.feed.run < 0) and now >= self.next_send:
                     self._send_in()     # our Saturn's run, which the host's stop waits on, or its life before its first
                 host = self.L.peers.get(self.host_hid)
@@ -9664,6 +9673,7 @@ class Room:
         self.rid, self.host, self.ver = rid, host, 0
         self.private = self.playing = self.closed = False
         self.game, self.title = 0, ""
+        self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
@@ -9898,11 +9908,16 @@ class Rooms:
             _, listing, plain = self.L.games_source()
             return any(g == game for g, _ in listing) if not plain else bool(game) and game == self.L.local["game"]
         p = self.L.peers.get(hid)
-        if p is None:
+        if p is None or self._small(hid, game):
             return False
         if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:
             return False                # an older helper cannot play its pads: as if it had not the disc
         return game in self.L.peer_games(p)
+
+    def _small(self, hid, game):
+        """That player's helper says it has no memory for game, its room's."""
+        p = self.L.peers.get(hid)
+        return bool(game) and p is not None and p.small_for == game
 
     def counted(self, r):
         """The members whose games a pick must be in: everyone known to have any online game, watchers too."""
@@ -9972,7 +9987,7 @@ class Rooms:
                 r.seats[spare] = (h, 0)
         others = [h for h in moved if h != self.L.hid and h in out]
         if others:
-            self._tell(*self._who_lacks(r, others, r.title))
+            self._tell(*self._who_lacks(r, others, r.title, r.game))
         out |= gated | {h for h, why in gates.items() if why == G_WAIT and not self._in_game_seat(r, h)}
         out |= {h for h in r.sat_out if h in r.members and self.L.list_due(h)}      # its card answers now: once it is read
         back, r.sat_out = r.sat_out - out, out
@@ -9982,11 +9997,11 @@ class Rooms:
         return bool(self._seat_owners(r) if moved or back else ()) or bool(moved)
 
     @staticmethod
-    def _no_game(names, title):
+    def _no_game(names, title, verbs=("doesn't have", "don't have")):
         """(who does not have title; the same in the NEWS_MAX a Saturn gets: no name cut)"""
-        line = "%s %s have " % (", ".join(names), "doesn't" if len(names) == 1 else "don't")
+        line = "%s %s " % (", ".join(names), verbs[len(names) != 1])
         return line + title, next((t for t in (line + title, line + "it") if len(t) <= NEWS_MAX),
-                                  "%d players don't have it" % len(names))
+                                  "%d players %s it" % (len(names), verbs[1]))
 
     @staticmethod
     def _out_line(names, why):
@@ -9998,12 +10013,14 @@ class Rooms:
         line = ", ".join(n + s for n in names) + said
         return line, line if len(line) <= NEWS_MAX else "%d players%s%s" % (len(names), s[:1], said)
 
-    def _who_lacks(self, r, hids, title):
-        """(why each of hids cannot play title, by name; the same in NEWS_MAX)"""
+    def _who_lacks(self, r, hids, title, game):
+        """(why each of hids cannot play game, by name; the same in NEWS_MAX)"""
         by = {}
         for h in hids:
-            by.setdefault(self.L.out_why(h), []).append(self.name_of(h, r))
-        said = [self._out_line(by[why], why) if why else self._no_game(by[why], title) for why in sorted(by)]
+            why = self.L.out_why(h) or (OUT_SMALL if self._small(h, game) else 0)
+            by.setdefault(why, []).append(self.name_of(h, r))
+        said = [self._no_game(by[why], title) if not why else self._no_game(by[why], title, NO_MEMORY) if why == OUT_SMALL else
+                self._out_line(by[why], why) for why in sorted(by)]
         short = "; ".join(s for _, s in said)
         return "; ".join(l for l, _ in said), short if len(short) <= NEWS_MAX else "%d players can't play" % len(hids)
 
@@ -10017,7 +10034,7 @@ class Rooms:
         Saturn)"""
         lack = [h for h in (self.counted(r) if hids is None else hids) if not self.has_game(h, game)]
         sure = [h for h in lack if not self.L.list_due(h)]
-        return (len(lack),) + self._who_lacks(r, sure or lack, title)
+        return (len(lack),) + self._who_lacks(r, sure or lack, title, game)
 
     def lackers(self, game):
         """The peer idx of each member of our room known to lack game; none for one whose list or card is not read."""
@@ -11009,7 +11026,7 @@ class Rooms:
                 wait = self._unchecked(r)
                 if over and (due or wait) and not r.count_late:
                     r.count_late = True
-                    line, short = self._who_lacks(r, due, r.title) if due else self.L.versions.line(r, wait, True)
+                    line, short = self._who_lacks(r, due, r.title, r.game) if due else self.L.versions.line(r, wait, True)
                     self._say(r, short, me_too=False)
                     self._tell(line, short)
                     self._changed(r)
@@ -11256,7 +11273,7 @@ class Rooms:
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self._cancel(r, "the host picked another game", send=False)
-        r.game = game
+        r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.title_for(game) or "")
         self._set_seats(r, self._nseats(r))
         moves = self._seat_owners(r)
@@ -11475,7 +11492,7 @@ class Rooms:
         lack = [h for h in left if not self.has_game(h, r.game)]
         r.gated = {h: why for h, why in ((h, self.L.versions.gate(r, h)) for h in left if h not in lack) if why > 0}
         if lack or r.gated:
-            line, short = self._who_lacks(r, lack, r.title or "the game") if lack else \
+            line, short = self._who_lacks(r, lack, r.title or "the game", r.game) if lack else \
                 self.L.versions.line(r, r.gated, True)
             self._say(r, short, me_too=False)
             self._tell(line, short)

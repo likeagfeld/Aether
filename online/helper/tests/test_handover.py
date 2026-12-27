@@ -152,6 +152,27 @@ class Handover(test_edge_checks.Game):
         self.play(3)
         self.assertLess(ls[0].ls.edge.next_rel - out.ls.edge.next_rel, 30)
 
+    def test_a_step_that_ends_the_session_is_the_last_of_that_session(self):
+        for where in ("step", "drain"):
+            a, b, w = self.start(None)
+            self.play(6)
+            end = lambda *x: b.ls.end("our Saturn's line is dead")          # noqa: E731
+            if where == "step":
+                b.ls.deliver = end                                          # its next bundle finds the call gone
+            else:
+                b.drain_saturn, b.ls.feed.keepalive = end, True             # as what it reads of a silent Saturn may
+                b.ls.feed.last_rx = self.clock.t - sb.LS_QUIET_WAIT_S - 1
+                b.ls._edge_tick = lambda now: None
+            for _ in range(40):
+                self.cons[0].tick()
+                self.advance(0.05, dt=0.05, skip=(b,))
+                b.ls.tick()                                                 # raises nothing
+                if b.ls.sid is None:
+                    break
+            self.assertIsNone(b.ls.sid, where)
+            self.tearDown()
+            self.setUp()
+
     def test_a_short_break_of_the_way_in_sends_nobody_home(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)

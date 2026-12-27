@@ -258,6 +258,7 @@ class Helpers(test_edge_checks.Game):
         for l in ls:
             if l.name in names:
                 l.xcaps &= ~sb.X_VIA
+                l.ls._cut_home = lambda *a: None                                # nor does it leave by itself once it was dropped
         self.advance(1.5)
 
     def test_with_an_older_helper_the_later_seat_goes_after_3_s_and_the_others_play_on(self):

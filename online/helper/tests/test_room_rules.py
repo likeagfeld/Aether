@@ -402,6 +402,70 @@ class FullRoom(Aether):
         self.assertEqual(a.rooms.invite(ls[-1].hid), (sb.E_FULL, 0))
 
 
+class NoMemory(Aether):
+    """A member whose helper says it has no memory for the room's game (X_NO_MEMORY, an adapter) starts nowhere in it, and
+    everyone reads why; with the next game it is as anybody."""
+
+    def room(self, *names, say=True):
+        ls = self.group(*names, games={DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"})
+        a, small = ls[0], ls[-1]
+        a.rooms.create()
+        self.assertEqual(a.rooms.set_game(BM), (0, 0))
+        self.advance(2.5)
+        for l in ls[1:]:
+            l.rooms.join(self.room_of(l, a).rid)
+            self.advance(0.5)
+        self.until(lambda: len(a.rooms.room().members) == len(ls), 5, "joined")
+        if say:
+            small.xcaps |= sb.X_NO_MEMORY
+            self.advance(2 * sb.INFO_S + 0.5)
+        return ls
+
+    def test_the_start_is_refused_and_everyone_reads_why(self):
+        a, b, c = self.room("A", "B", "ADAPTER")
+        self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.news_now()[1], "ADAPTER has no memory for SATURN BOMBERMAN")
+        self.advance(1.0)
+        self.assertEqual(b.rooms.room().news[1], "ADAPTER has no memory for it")
+        self.assertTrue(a.rooms.room().mflags[c.hid] & sb.M_NO_GAME)
+        self.assertEqual(a.rooms.set_game(DH), (0, 0))                          # said of the game before: not of this one
+        self.assertTrue(a.rooms.has_game(c.hid, DH))
+        c._info_all()                                                           # sent before it read the pick
+        self.advance(0.25)
+        self.assertTrue(a.rooms.has_game(c.hid, DH))
+        c.xcaps &= ~sb.X_NO_MEMORY
+        self.advance(2.5)
+        self.assertEqual(a.rooms.start()[0], 0)
+
+    def test_a_console_on_the_games_disc_with_no_list_is_covered_too(self):
+        a, b, c = self.room("A", "B", "ADAPTER", say=False)
+        c.games_source = lambda: (0, [], True)                                  # no card: the disc it is on
+        self.on_disc(c)
+        self.advance(3.0)
+        self.assertTrue(a.rooms.has_game(c.hid, BM))
+        c.xcaps |= sb.X_NO_MEMORY
+        self.advance(2.5)
+        self.assertFalse(a.rooms.has_game(c.hid, BM))
+        self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
+
+    def test_a_watcher_with_no_memory_for_it_is_left_out(self):
+        a, b, c = self.room("A", "B", "ADAPTER")
+        a.rooms.seat(c.hid, None)
+        self.assertEqual(a.rooms.start(), (0, 2))
+        st = a.rooms.room().start
+        self.assertEqual((st["plays"], st["watchers"]), ([a.hid, b.hid], []))
+        self.assertEqual(a.rooms.news_now()[1], "ADAPTER has no memory for SATURN BOMBERMAN")
+
+    def test_the_line_fits_with_the_longest_names(self):
+        one, two = "W" * 12, "M" * 12
+        for names, want in (([one], one + " has no memory for it"), ([one, two], "2 players have no memory for it"),
+                            (["A", "B"], "A, B have no memory for it"), ([one] * 15, "15 players have no memory for it")):
+            line, short = sb.Rooms._no_game(names, "T" * sb.TITLE_MAX, sb.NO_MEMORY)
+            self.assertEqual(short, want)
+            self.assertLessEqual(len(short), sb.NEWS_MAX)
+            self.assertTrue(line.endswith("no memory for " + "T" * sb.TITLE_MAX))
+
+
 class GameLimit(Aether):
     """A room of a game in ROOM_GAME_MEMBERS (WarCraft II, 12) takes no more people than that, watchers too."""
     WC2 = 0xAA8B266E
