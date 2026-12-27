@@ -1305,8 +1305,8 @@ ELEV_LOGIC, ELEV_NOISE = ((0x0609FCC0, 0x060F0CD4), (0x060F2000, 0x060FF5A0), (0
     # the vblank's flags and the brightness by lines; the copies to video memory still to be done; the tasks' stacks, with
     # what interrupts leave on them
     (0x0609FCCC, 0x0609FCD6), (0x060A09E0, 0x060A0C14), (0x060A1168, 0x060A5168),
-    # the libraries of drive, backup RAM and pads; the sound driver
-    (0x060C6AC8, 0x060C9A08), (0x060E9180, 0x060E97F0))
+    # the libraries of drive, backup RAM (its work area too, the host alone writes) and pads; the sound driver
+    (0x060C6AC8, 0x060C9A08), (0x060F6000, 0x060F8000), (0x060E9180, 0x060E97F0))
 # Salamander: the program that runs is the hook's to say (SALA_AT, its G.prog); its variables and low RAM.
 SALA_LOGIC, SALA_NOISE = ((0x06080000, 0x060D0000), (0x00200000, 0x002FDC00)), ()
 LOGIC = {"elev": (ELEV_LOGIC, ELEV_NOISE), "sala": (SALA_LOGIC, SALA_NOISE), "sexy": (SEXY_LOGIC, SEXY_NOISE), "spf": (SPF_LOGIC, SPF_NOISE), "manx": (MANX_LOGIC, MANX_NOISE), "strt": (STRT_LOGIC, STRT_NOISE), "nits": (NITS_LOGIC, NITS_NOISE), "sonr": (SONR_LOGIC, SONR_NOISE), "sonr5": (SONR_LOGIC, SONR5_NOISE), "duke": (DUKE_LOGIC, DUKE_NOISE), "tusk": (TUSK_LOGIC, TUSK_NOISE), "wws": (WWS_LOGIC, WWS_NOISE), "puyo": (PUYO_LOGIC, PUYO_NOISE), "vfr": (VFR_LOGIC, VFR_NOISE), "pb3": (PB3_LOGIC, PB3_NOISE), "von": (VON_LOGIC, VON_NOISE), "day": (DAY_LOGIC, DAY_NOISE), "ral": (RAL_LOGIC, RAL_NOISE), "fps": (FPS_LOGIC, ()), "br": (BR_LOGIC, BR_NOISE), "bc": (BC_LOGIC, BC_NOISE), "dh": (DH_LOGIC, DH_NOISE), "dt": (DT_LOGIC, DT_NOISE), "wh": (WH_LOGIC, WH_NOISE), "dec": (DEC_LOGIC, DEC_NOISE), "gh": (GH_LOGIC, ()),
