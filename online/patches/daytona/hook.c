@@ -45,6 +45,7 @@
 const unsigned long MB_HARNESS = 0x06003E00;
 #endif
 #define LS_NO_STUCK
+#define LS_DROP_RESETS                  /* a lost call goes back to the room */
 #define LS_PLACE
 /* The Lite path's reboot: the game runs at the 352 clock, so the 320 clock first, as Aether's launcher does. */
 #define LS_LITE_PREP() ((void (*)(long))(*(volatile unsigned long *)0x06000320))(0)

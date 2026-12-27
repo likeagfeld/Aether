@@ -58,3 +58,15 @@ mailbox 0x06003FF8/0x06003FFC.
 - A room of three with the helper, all playing, 14400 line at 15 ms, Adaptive: 1P+2P against 3P, 6,000 steps; seats 2 and 3
   trade places at step 3809 and back at 4401. Digests equal, 0 desyncs, all back in the room by A+B+C+Start.
 - Not tried: a real Saturn; four real consoles; cup, league, penalties, player edit; a second half to its end.
+
+## What of the disc's own network mode runs
+
+- **Runs:** none of its game path. The matches are the normal ones for one picture; "is a call up?" is answered with no.
+- **Used:** one place in the kernel, its call of the library in every vblank (0x06002FDC), which is ours now.
+- **Not on the disc:** the network library with the modem code, the dialling, the browser and the front end. The kernel's branches for a
+  running call are still in AKERNEL.BIN and never taken.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

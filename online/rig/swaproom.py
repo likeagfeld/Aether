@@ -3,7 +3,7 @@
 
   /usr/bin/python3 rig/swaproom.py OUT --online DIR --boot "Game (Aether)" --game patches/<game> --script FILE
         [--swaps RUN,RUN] [--runs N] [--line 14400,15] [--mode adaptive] [--leave 2,1,3] [--shots N] [--consoles 3]
-        [--playing 3]
+        [--playing 3] [--cut CONSOLE:RUN[:SECS]]
 
 Console 1 opens the room, takes seat 1 and hosts; console 2 takes seat 2; console 3 watches. FILE has keys(run, seat):
 the buttons that seat's player holds at that run ("B+LEFT", or with a count of fields; None: nothing), pressed on the console that has the seat.
@@ -11,6 +11,8 @@ With a drive(run, seat, console) as well, that is asked instead; it may look int
 --playing 3: console 3 has a seat too; then a swap has seats 2 and 3 trade places. At each
 --swaps run the watcher and a player trade places through the room's page: seat 2's player first, then back, then seat
 1's and back. It ends at --runs; --leave: those consoles then hold A+B+C+START in turn and each must say HELLO again.
+--cut: that console's call is lost at that run, or later when FILE has a ready(console) that says so; it is then watched for SECS (40) with a picture every 5 s, and if it has not come
+back to its room screens by itself, it holds A+B+C+START. The others play on.
 OUT/report.json: each helper's checks, desyncs and digests; screenshots by run."""
 
 import argparse
@@ -108,6 +110,39 @@ def player(seat, rig, keys, drive=None):
             time.sleep(0.08)
 
 
+def lose_call(rig, cs, k, at, secs=40):
+    """Console k's call is lost at run `at`: does it come back to its room screens, by itself or by A+B+C+START?"""
+    c = cs[k - 1]
+    end = time.monotonic() + 400
+    while rig["run"] < at or rig["ready"] and not rig["ready"](c) and time.monotonic() < end:
+        rig["run"] = max(rig["run"], cs[0].run())
+        time.sleep(0.2)
+    n, t, was = c.hellos(), time.monotonic(), c.run()
+    say("run %d: %s loses its call: %s" % (rig["run"], NAMES[c.k], padserver.ctl(c.ctl, ["cut"], timeout=30)))
+    r = dict(run=was, itself=None, buttons=None)
+    for i in range(secs):
+        if c.hellos() > n:
+            r["itself"] = round(time.monotonic() - t, 1)
+            break
+        if i % 5 == 0:
+            for x in cs:
+                x.shot("cut%02d_c%d" % (i, x.k + 1))
+        time.sleep(1)
+    r["step"] = c.run()
+    if r["itself"] is None:
+        t = time.monotonic()
+        rig["at"] = [None if x is c else x for x in rig["at"]]
+        time.sleep(1)
+        c.hold("A+B+C+START", 60)
+        while c.hellos() == n and time.monotonic() - t < 60:
+            time.sleep(0.5)
+        r["buttons"] = round(time.monotonic() - t, 1) if c.hellos() > n else None
+    for x in cs:
+        x.shot("cutend_c%d" % (x.k + 1))
+    say("%s after its call was lost: %s" % (NAMES[c.k], json.dumps(r)))
+    return r
+
+
 def swap(rig, cs, seat, who):
     r = cs[0].do(op="seat", player=rig["ids"][who], seat=seat + 1)
     say("run %d: %s takes seat %d from %s: %s" % (rig["run"], NAMES[who.k], seat + 1, NAMES[rig["at"][seat].k], r))
@@ -126,6 +161,7 @@ def main():
     ap.add_argument("--line", default="14400,15")
     ap.add_argument("--mode", default="adaptive")
     ap.add_argument("--leave", default="")
+    ap.add_argument("--cut", default="")
     ap.add_argument("--shots", type=int, default=500)
     ap.add_argument("--consoles", type=int, default=3, choices=(2, 3))
     ap.add_argument("--playing", type=int, default=2, choices=(2, 3))
@@ -144,7 +180,7 @@ def main():
                           stdout=open(out / "fakemm.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     hargs = ("--web-host 127.0.0.1 --matchmaker http://127.0.0.1:%d/match_service.php --stun 127.0.0.1:%d --lan-addr 127.0.0.1 --lan-ports %s"
              % (MM_HTTP, MM_STUN, env["SBHELPER_LAN_PORTS"]))
-    rig = dict(stop=threading.Event(), run=0, at=cs[:a.playing], ids={})
+    rig = dict(stop=threading.Event(), run=0, at=cs[:a.playing], ids={}, ready=getattr(script, "ready", None))
     rep = dict(swaps=[], left={})
     try:
         time.sleep(1)
@@ -203,6 +239,8 @@ def main():
                 for c in cs:
                     c.shot("swap%d_c%d" % (n, c.k + 1))
             time.sleep(0.1)
+        if a.cut:
+            rep["cut"] = lose_call(rig, cs, *[int(x) for x in a.cut.split(":")])
         rep["runs"] = rig["run"]
         rig["stop"].set()
         time.sleep(12)

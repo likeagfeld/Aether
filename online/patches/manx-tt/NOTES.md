@@ -1,7 +1,7 @@
 # Manx TT SuperBike: a race for two online, each player with a full screen
 
 Disc: Manx TT SuperBike (USA) MK-81210 V1.001, Track 01 md5 9cd6757b4d14a8009e7f60cb7b7749ea, tracks 2 to 18 CD-DA.
-The online disc is SBMANX, match id 2396A42F.
+The online disc is SBMANX, match id 8F7C4442 (2396A42F before the lost call's fix).
 
 ## What a session plays
 
@@ -71,3 +71,16 @@ A console that changes seats keeps the best time and the finished laps of the pl
 
 Not tried: seat 1 given up in play, an uneven line, the left trigger, courses other than Laxey, a whole race in the
 one-player modes, a full memory, real Saturns.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id 8F7C4442, rig/swaproom.py --cut) in a race: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. Not for lack of room (812 bytes are left): the call was never put into this hook's vblank. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.
