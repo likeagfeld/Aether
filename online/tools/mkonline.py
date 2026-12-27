@@ -208,6 +208,9 @@ GAMES = {
     "SBBATS": Game(DISPLAY_NAMES["SBBATS"], "Batsugun (Japan), Redump",
                    "f926cebcc89bc05f85133987c2dde2da", ("batsugun/mkbats.py", "bats", []),
                    SB + ["--mailbox", "06003FFC", "--save", "BATSUGUN_ON:002FC000:2D0"], None, False),
+    "SBELEV": Game(DISPLAY_NAMES["SBELEV"], "Elevator Action^2 - Returns (Japan), Redump",
+                   "b3ef66f9cbc8b007560c4a5d11c69aed", ("elevator-action/mkelev.py", "elev", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -237,7 +240,8 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
           "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
           "SBSTREET": "STREET RACER EXTRA",
-          "SBPUZZ": "SUPER PUZZLE FIGHTER II", "SBPARO": "SEXY PARODIUS", "SBSALA": "SALAMANDER DELUXE PACK", "SBBATS": "BATSUGUN"}
+          "SBPUZZ": "SUPER PUZZLE FIGHTER II", "SBPARO": "SEXY PARODIUS", "SBSALA": "SALAMANDER DELUXE PACK", "SBBATS": "BATSUGUN",
+          "SBELEV": "ELEVATOR ACTION RETURNS"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -323,7 +327,7 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6"}
+NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866"}
 
 
 def pinned_id(name):

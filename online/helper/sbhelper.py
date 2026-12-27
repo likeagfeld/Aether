@@ -631,6 +631,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("SUPER PUZZLE FIGHTER II", 2, K_LOCKSTEP, 2, 6),
               ("SEXY PARODIUS", 2, K_LOCKSTEP, 2, 6),
               ("SALAMANDER DELUXE PACK", 2, K_LOCKSTEP, 2, 6),
+              ("ELEVATOR ACTION RETURNS", 2, K_LOCKSTEP, 2, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
@@ -696,6 +697,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x75161DBC: "SEXY PARODIUS",
                  0x97EB05B8: "SALAMANDER DELUXE PACK",
                  0x05BBECC6: "BATSUGUN",
+                 0xD1FF0866: "ELEVATOR ACTION RETURNS",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",
