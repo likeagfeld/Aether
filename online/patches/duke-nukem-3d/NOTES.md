@@ -1,7 +1,7 @@
 # Duke Nukem 3D: DukeMatch and co-op for two players online
 
 Disc: Duke Nukem 3D (USA) MK-81071 V1.018, Redump, Track 01 md5 653f4d65c053e2f5b44ab1bd09ceb69a, 22 CD-DA tracks. The
-online disc is SBDUKE, match id 3155C7D5, a new game. The retail disc keeps its two-player game behind a web page for a
+online disc is SBDUKE, match id AF9B9A41 (3155C7D5 before the lost call's fix), a new game. The retail disc keeps its two-player game behind a web page for a
 Saturn mouse; here a session starts in it. None of the retail network code runs: the disc's browser, network library and
 front end are in no directory of the online disc, and the game's calls of the library go to the hook. Death Tank Zwei
 (patches/death-tank) is another program of the same disc and is not changed.
@@ -53,3 +53,16 @@ Hook 0x06002E30-0x06002EFF and 0x06003000-0x06003FF7 around the library's table 
   took seat 1 at 3002, gave it back at 3602. No difference on any console, and all three came back to the room by
   A+B+C+Start.
 - Not tried: a real Saturn; a level played to its real exit; a 3D pad.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id AF9B9A41, rig/swaproom.py --cut) in the menus: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. There is no room for it: 28 bytes of the hook's place are left. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.

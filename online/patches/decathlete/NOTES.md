@@ -1,7 +1,7 @@
 # DecAthlete (USA): two players online, all modes
 
 Disc: DecAthlete (USA) MK-81115 V1.000 (19960611), Track 01 md5 184a84079bb2fbca2f8486d32c313563, 10 CD-DA tracks;
-00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, match id 8008874B; it replaces the one made
+00EXEC.EXE md5 598350e6f7ed76f483e5b7cc1125b70e. The online disc is SBDEC, match id 057E7EEF (8008874B before the lost call's fix); it replaces the one made
 from Decathlete for SegaNet (Japan), which played over that disc's own online mode. What Sega changed for it, and why
 this hook does what it does: `notes/games/sega-online-versions.md` on claude/experiment-log. None of its code is here.
 
@@ -93,3 +93,8 @@ first press, back in the room after 10.7 s.
 
 - Real Saturn, MiSTer: not run. The script plays badly (fouls, no new records but one): good results and record screens are little tested.
 - One console that holds the line for long (a call lost in a load) was not tried here.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id 057E7EEF, rig/swaproom.py --cut) in an event: in the room program within 10 s, the others play on.

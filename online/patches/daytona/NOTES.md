@@ -80,3 +80,8 @@ race, the result, a second race; the watcher in for player 2 and back, for playe
 equal. Everyone back on the room screens 9 to 14 s after A+B+C+Start.
 
 Not done: a real Saturn, a real 3D pad or wheel, the courses besides Three Seven Speedway, the save's records on screen.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

@@ -49,3 +49,8 @@ Hook 0x06003000-0x06003FF7, bss from 0x06004000: the network library's place, fr
 - A room of three with the helper, 9,011 steps: the third console took seat 2 at step 1702, gave it back at 2107, took
   seat 1 at 3600, gave it back at 4000. No difference on any console, and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

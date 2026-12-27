@@ -49,3 +49,8 @@ the fighters' records at *0x060A0E58 and *0x060A0E5C.
   seat 1 at 1300, gave it back at 1701, all within a versus match; then GAME OVER, the title and the next match. No
   difference on any console, and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.
