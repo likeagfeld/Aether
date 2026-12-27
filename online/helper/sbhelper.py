@@ -9614,11 +9614,12 @@ class RoomVersions:
             G_CANT: ("Update your card in the Card Manager",),
             G_NO_HOST: ("No answer from " + host,),
             G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
+            G_OLD: _old_lines(self.L.rooms.name_of(self.L.hid, r)),
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
         """About these members ({helper id: why}): to the host (what to do about it), or to everyone in the room."""
-        t, said = r.title or "the game", []
+        t, said, host = r.title or "the game", [], self.L.rooms.name_of(r.host, r)
         for hid, why in gates.items():
             n = self.L.rooms.name_of(hid, r)
             said.append(self._fit(*{
@@ -9633,8 +9634,11 @@ class RoomVersions:
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
                 G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
+                G_NO_HOST: self.own_line(r, G_SILENT) if to_host else ("No answer from " + host,),     # not that member's fault
+                G_OLD_HOST: _old_lines(host),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
-        return self._fit("; ".join(x for x, _ in said), "; ".join(x for _, x in said), "%d players can't play" % len(said))
+        said = list(dict.fromkeys(said))                # what is the host's fault is said once
+        return self._fit("; ".join(x for x, _ in said), "; ".join(x for _, x in said), "%d players can't play" % len(gates))
 
     def status_bits(self, r, hid):
         """W_CANT_START and W_UPDATE for a member's ROOM row."""
