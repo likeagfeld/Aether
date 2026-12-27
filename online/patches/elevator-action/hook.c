@@ -33,9 +33,9 @@
 #define LS_PADW    2
 #define LS_EARLY_WAIT                   /* hook_vsync waits before the step */
 #ifdef HARNESS
-#define LS_MB      0x260FFD00
+#define LS_MB      0x260FFE60
 #define LS_PADLOG
-const unsigned long MB_HARNESS = 0x060FFD00;
+const unsigned long MB_HARNESS = 0x060FFE60;
 #endif
 #define LS_DROP_RESETS                  /* a lost call: back to the room */
 #ifndef HARNESS
@@ -354,7 +354,7 @@ TEXT2 long hook_save_write(void)
     return r;
 }
 
-extern unsigned long bss_start[], bss_end[], boot_end[];
+extern unsigned long bss_start[], bss_end[], body_lma[], text2[], text2_end[], hook_end[];
 void hook_yield(void);
 
 #define BOOT __attribute__((section(".boot"), noinline))
@@ -374,11 +374,14 @@ static const struct { unsigned long at, ours; } SESSION[] = {
     { 0x06050E74, (unsigned long)&G.stereo },
 };
 
-/* In place of the IP's jump to the program. Its place is a mission's map later. */
+/* In place of the IP's jump to the program. Its place is a mission's map later. Nothing of .text2 is there before the copy. */
 BOOT void hook_boot(void)
 {
+    unsigned long *s = body_lma, *d = text2;
     unsigned i;
 
+    while (d < text2_end)
+        *d++ = *s++;
     clear((unsigned long)bss_start, (unsigned long)bss_end);
     if (ls_take_seed(MAILBOX[1])) {
         if (SAVE_STAGE->magic == LS_SAVE_MAGIC && SAVE_STAGE->len <= LS_SAVE_MAX)
@@ -387,7 +390,7 @@ BOOT void hook_boot(void)
         else
             LS_SAVE->magic = LS_SAVE_MAGIC;
         clear(0x060F0CD4, 0x060F1200);
-        clear((unsigned long)boot_end, 0x060FF600);
+        clear((unsigned long)hook_end, 0x060FFE58);
         clear(0x00200000, 0x00300000);
         for (i = 0; i < sizeof SESSION / sizeof *SESSION; i++)
             L(SESSION[i].at) = SESSION[i].ours;

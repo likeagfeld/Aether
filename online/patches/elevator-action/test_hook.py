@@ -12,11 +12,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common" / "tests"))
 import mkelev  # noqa: E402
-from sh2cpu import Cpu, library, sections  # noqa: E402
+from sh2cpu import Cpu, library  # noqa: E402
 
 BUILD = HERE / "build-harness"
 BIN = os.environ.get("ELEV_BIN")
-MB, MAILBOX, STAGE, PADS, OPEN, FILES = 0x060FFD00, 0x06003FF8, 0x002FC000, 0x0606F850, 0x060504CC, 0x0609EAAC
+MB, MAILBOX, STAGE, PADS, OPEN, FILES = 0x060FFE60, 0x06003FF8, 0x002FC000, 0x0606F850, 0x060504CC, 0x0609EAAC
 SEED, MODE, IN_GAME, DRIVE = 0x5A5A1235, 0x0609FD04, 0x0609FD08, 0x060C98FC
 START, XYZS, ABCS = 0x0800, 0x0870, 0x0F00
 
@@ -27,7 +27,7 @@ def chk(a, b):
 
 class Sh2(Cpu):
     def call(self, f, *args):
-        """On the game's main stack: Cpu's own would run into the hook."""
+        """On the game's main stack: Cpu's own lies in the rig's mailbox."""
         for i, a in enumerate(args):
             self.s.r[4 + i] = a & 0xFFFFFFFF
         self.s.r[15], self.s.pr, self.s.pc = 0x06003FF0, 0x0FFE, f
@@ -38,8 +38,7 @@ class Sh2(Cpu):
 class Console:
     def __init__(self, lib, seats=2, save=None, own=0):
         self.c = c = Sh2(lib)
-        for a, data in sections((BUILD / "hook.elf").read_bytes()):
-            c.put(a, data)
+        c.put(mkelev.HOOK_BASE, (BUILD / "hook.bin").read_bytes())
         self.sym = {w[2]: int(w[0], 16) for w in map(str.split, (BUILD / "hook.sym").read_text().splitlines()) if len(w) == 3}
         if BIN:
             exe = bytearray(Path(BIN).read_bytes())

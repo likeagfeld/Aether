@@ -68,7 +68,7 @@ GAMES = {
                  save=0x002FC000, width=4),
     "sala": dict(dir="salamander", hook_base=0x06004000, mailbox=0x06003FF8, boot=(), mk="mksala.py", mb=0x002FFD00,
                  save=0x002FC000),
-    "elev": dict(dir="elevator-action", hook_base=0x060F1200, mailbox=0x06003FF8, boot=(), mk="mkelev.py", mb=0x060FFD00,
+    "elev": dict(dir="elevator-action", hook_base=0x060F1200, mailbox=0x06003FF8, boot=(), mk="mkelev.py", mb=0x060FFE60,
                  save=0x002FC000, late_arm=True),        # late_arm: the mailbox is the top of the game's stack
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
@@ -1301,7 +1301,7 @@ SEXY_LOGIC, SEXY_NOISE = ((0x060A8480, 0x060CD200), (0x060F0000, 0x060F8000), (0
     (0x060A872C, 0x060A8734), (0x060B6460, 0x060B6462), (0x060B6464, 0x060B646C), (0x060B12C8, 0x060B12CA),
     (0x060B11EE, 0x060B11F0), (0x060B6360, 0x060B6460))
 # Elevator Action Returns: the program's variables, the mission's map, low RAM.
-ELEV_LOGIC, ELEV_NOISE = ((0x0609FCC0, 0x060F0CD4), (0x060F2000, 0x060FF5A0), (0x00200000, 0x00300000)), (
+ELEV_LOGIC, ELEV_NOISE = ((0x0609FCC0, 0x060F0CD4), (0x060F2000, 0x060FFE58), (0x00200000, 0x00300000)), (
     # the vblank's flags and the brightness by lines; the copies to video memory still to be done; the tasks' stacks, with
     # what interrupts leave on them
     (0x0609FCCC, 0x0609FCD6), (0x060A09E0, 0x060A0C14), (0x060A1168, 0x060A5168),
@@ -1338,7 +1338,7 @@ def sexy_noise(peek):
 
 def elev_noise(peek):
     """Elevator Action Returns: where files go, while one is on its way (the hook's G.busy, the same step on every console)."""
-    return ((0x00200000, 0x00300000), (0x060F2000, 0x060FF5A0)) if any(peek(0x060FFE58, 1)) else ()
+    return ((0x00200000, 0x00300000), (0x060F2000, 0x060FFE58)) if any(peek(0x060FFFB8, 1)) else ()
 
 
 DYN_NOISE = {"elev": elev_noise, "sala": sala_noise, "sexy": sexy_noise, "dec": dec_dyn_noise, "br": br_dyn_noise, "cho": cho_dyn_noise, "ast": ast_dyn_noise}
