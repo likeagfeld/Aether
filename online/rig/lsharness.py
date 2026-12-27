@@ -69,7 +69,7 @@ GAMES = {
     "sala": dict(dir="salamander", hook_base=0x06004000, mailbox=0x06003FF8, boot=(), mk="mksala.py", mb=0x002FFD00,
                  save=0x002FC000),
     "elev": dict(dir="elevator-action", hook_base=0x060F1200, mailbox=0x06003FF8, boot=(), mk="mkelev.py", mb=0x060FFD00,
-                 save=0x002FC000),
+                 save=0x002FC000, late_arm=True),        # late_arm: the mailbox is the top of the game's stack
     "sexy": dict(dir="sexy-parodius", hook_base=0x060CE000, mailbox=0x06003FF8, boot=(), mk="mksexy.py", mb=0x060CD800,
                  save=0x002FC000),
     "spf": dict(dir="puzzle-fighter", hook_base=0x0607E460, mailbox=0x06003FF8, boot=(), mk="mkspf.py", mb=0x06087800,
