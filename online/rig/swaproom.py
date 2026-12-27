@@ -210,6 +210,9 @@ def main():
         for c in cs:
             until("GO on console %d" % (c.k + 1), lambda: "our Saturn said GO" in c.text(), 300)
         say("playing")
+        seats = re.findall(r"room session \w+ for \w+: (\d+) seats", cs[0].text())[-1:]
+        if seats != [str(a.playing)]:
+            raise SystemExit("the room plays with %s seats, not %d" % (seats, a.playing))
         for s in range(a.playing):
             threading.Thread(target=player, args=(s, rig, script.keys, getattr(script, "drive", None)), daemon=True).start()
         swaps, shot, end, last = [int(x) for x in a.swaps.split(",") if x], 0, time.monotonic() + a.secs, (0, time.monotonic())

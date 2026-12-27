@@ -62,6 +62,8 @@ class Console(L.Harness):
         self.logic_of, self.split = {}, None
         self.help = a.ast_stage, a.ast_life
         self.silences, self.next_at = [], L.RX_NEXT[self.width]
+        self.keeps = [(int(p[0]), int(p[1]), int(p[2], 16), int(p[3], 0), p[4:] and (int(p[4], 16), int(p[5], 16)))
+                      for p in (p.split(":") for p in a.keep or [])]
         self.adds = [(int(p[0]), int(p[1], 16), int(p[2], 0)) for p in (p.split(":") for p in a.add or [])
                      if len(p) < 4 or int(p[3]) == seat]
         self.fifo, self.line, self.dropped, self.drop_runs = a.fifo, collections.deque(), 0, []
@@ -135,7 +137,7 @@ class Console(L.Harness):
         sync = sb.LS_SYNC[self.width]
         for frame, pad in self.feed.feed(data):
             if pad != sync:
-                pad = self.pad_at(frame - self.feed.delay) | pad & {"strt": 1, "ast": 7, "duke": 0x7FFFF, "manx": 0x3FFFF, "vrac": 0xFFFF, "rsg": 7, "br": 7 << 16}.get(self.game, 0)
+                pad = self.pad_at(frame - self.feed.delay) | pad & {"strt": 1, "ast": 7, "duke": 0x7FFFF, "manx": 0x3FFFF, "vrac": 0xFFFF, "rsg": 7, "br": 7 << 16, "sexy": 7, "sala": 7, "elev": 7}.get(self.game, 0)
                 # ast, rsg, br: the hook's own answers to the others; duke: the rest of the game's own packet
             else:
                 self.syncs = getattr(self, "syncs", 0) + 1
@@ -227,6 +229,9 @@ class Console(L.Harness):
             if r == run:                    # at the held step, so at the same instruction on both consoles
                 self.s.poke(x, ((self.u32(x) + n) & 0xFFFFFFFF).to_bytes(4, "big"))
         self.adds = [p for p in self.adds if p[0] > run]
+        for lo, hi, x, v, on in self.keeps:
+            if lo <= run < hi and (not on or self.u32(on[0]) == on[1]):
+                self.s.poke(x, v.to_bytes(2, "big"))
         if self.game == "ast":
             L.ast_help(self, *self.help)
         if not self.hold:
@@ -439,6 +444,8 @@ def main():
     ap.add_argument("--hold-from", type=int, default=0)
     ap.add_argument("--add", action="append", help="RUN:ADDR:N[:SEAT]: N added to that word at that run on both consoles (a match clock near its end), "
                          "or on SEAT alone (a planted split)")
+    ap.add_argument("--keep", action="append", help="FROM:TO:ADDR:N[:AT:V]: that 16-bit word is N at every held step of those "
+                                                   "runs (where the long at AT is V) on both consoles (lives); needs --hold")
     ap.add_argument("--after", type=int, default=0, help="runs to go on after the first difference")
     ap.add_argument("--stuck", type=int, default=1500)
     ap.add_argument("--shots", type=int, default=0)
@@ -484,6 +491,12 @@ def main():
         f = ["%s/seat%d/split%06d.bin" % (a.out, k, sp[0]) for k in (0, 1)]
         if all(Path(x).exists() for x in f):
             logic, noise = L.LOGIC[a.game]
+            if a.game in L.DYN_NOISE:
+                raw = Path(f[0]).read_bytes()
+                ram = bytearray(len(raw))
+                ram[0::2], ram[1::2] = raw[1::2], raw[0::2]
+                at = lambda x: 0x100000 + x - 0x06000000 if x >= 0x06000000 else x - 0x00200000
+                noise = tuple(noise) + tuple(L.DYN_NOISE[a.game](lambda x, n: bytes(ram[at(x):at(x) + n])))
             out["diff"] = ranges(Path(f[0]).read_bytes(), Path(f[1]).read_bytes(), logic, noise)[:60]
     print(json.dumps(out), flush=True)
 

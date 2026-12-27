@@ -199,6 +199,21 @@ GAMES = {
     "SBVRACE": Game(DISPLAY_NAMES["SBVRACE"], "Virtua Racing (USA) (15S), Redump",
                     "3879222252c6cd12c5311ef9e05ec9e3", ("virtua-racing/mkvr.py", "vrac", []),
                     SB + ["--mailbox", "06003FFC", "--save", "VRONLINE_00:002FC000:950"], None, False),
+    "SBPUZZ": Game(DISPLAY_NAMES["SBPUZZ"], "Super Puzzle Fighter II Turbo (USA), Redump",
+                   "b1e230ce20706615af0f1edaf2291345", ("puzzle-fighter/mkspf.py", "spf", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "PZL_F_ON_01:002FC000:1E0"], None, False),
+    "SBPARO": Game(DISPLAY_NAMES["SBPARO"], "Sexy Parodius (Japan), Redump",
+                   "84dca55d9d6d3ce5a0e9855aa2d4fc96", ("sexy-parodius/mksexy.py", "sexy", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "SEXYPARO_ON:002FC000:A0"], None, False),
+    "SBSALA": Game(DISPLAY_NAMES["SBSALA"], "Salamander Deluxe Pack Plus (Japan), Redump",
+                   "169d675542c5515e1a04241419cf4d73", ("salamander/mksala.py", "sala", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "SALAMAND_ON:002FC000:1F4"], None, False),
+    "SBBATS": Game(DISPLAY_NAMES["SBBATS"], "Batsugun (Japan), Redump",
+                   "f926cebcc89bc05f85133987c2dde2da", ("batsugun/mkbats.py", "bats", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "BATSUGUN_ON:002FC000:2D0"], None, False),
+    "SBELEV": Game(DISPLAY_NAMES["SBELEV"], "Elevator Action^2 - Returns (Japan), Redump",
+                   "b3ef66f9cbc8b007560c4a5d11c69aed", ("elevator-action/mkelev.py", "elev", []),
+                   SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
@@ -227,7 +242,9 @@ TITLES = {"SBBR": "BURNING RANGERS", "SBVON": "VIRTUAL-ON", "SBDAY": "DAYTONA US
           "SBOASIS": "THE LEGEND OF OASIS", "SBCHO": "CHO ANIKI", "SBCOTTON": "COTTON BOOMERANG",
           "SBSFA": "STREET FIGHTER ALPHA", "SBBLAST": "BLAST CHAMBER", "SBASTAL": "ASTAL",
           "SBDUKE": "DUKE NUKEM 3D", "SBSONR": "SONIC R", "SBNIGHT": "NIGHTS INTO DREAMS", "SBMANX": "MANX TT SUPERBIKE",
-          "SBSTREET": "STREET RACER EXTRA", "SBVRACE": "VIRTUA RACING"}
+          "SBSTREET": "STREET RACER EXTRA", "SBVRACE": "VIRTUA RACING",
+          "SBPUZZ": "SUPER PUZZLE FIGHTER II", "SBPARO": "SEXY PARODIUS", "SBSALA": "SALAMANDER DELUXE PACK", "SBBATS": "BATSUGUN",
+          "SBELEV": "ELEVATOR ACTION RETURNS"}
 
 
 CARD_DIR = "AetherOnlineGames"     # the card's folder of online discs; satlaunch.c scans it first
@@ -277,7 +294,7 @@ FIRST_IDS = ("SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
 # a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
-RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
+RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD26307", "SBBOMB v0.16": "20EB4DDD",
                "SBGH v0.11": "E7558C56", "SBMEGA v0.10": "99C1ECA1", "SBDHL v0.11": "FE60B651",
                "SBTANK v0.11": "F3088D4F", "SBWH4 v0.11": "5AD43FB7", "SBKER4 v0.10": "C1D6678E",
                "SBWC2 v0.6": "0B92CDD7", "SBGAREG v0.8": "3E7A892F", "SBGFORCE v0.8": "0630E1E1",
@@ -315,7 +332,7 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBVRACE": "54511DA7"}
+NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866"}
 
 
 def pinned_id(name):
