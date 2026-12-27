@@ -3,7 +3,7 @@
 Disc: Elevator Action^2 - Returns (Japan) T-19903G V1.002, Redump, Track 01 md5 b3ef66f9cbc8b007560c4a5d11c69aed, 27 audio tracks.
 The online disc is SBELEV, match id D1FF0866.
 
-**State: plays in step on two emulated consoles (Runs, below). No room and no real Saturn yet.** Each finding says where it comes from:
+**State: plays in step on emulated consoles, also the online disc in a room (Runs, below). No real Saturn yet.** Each finding says where it comes from:
 [R] read in the program, [H] a host test (`test_patch.py`, `test_hook.py`), [E] an emulator run.
 
 ## What a session plays
@@ -96,10 +96,13 @@ backup RAM and pads, the sound driver), and the places files go to while one is 
   and under NOW LOADING after 8 fields; pressed and let go in the first read, where no step runs, after 69.
 
 Found by the runs: the hook's second part first lay at 0x060FF600, where mission 3's map ends up: one console stopped at that mission's start.
+- The online disc (D1FF0866) in a room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 4,100 steps into mission 1: the
+  watcher in for player 2 at 2600 and back at 3401; then player 2's line cut at 4102: back in the room by itself after 15 s. 0 desyncs,
+  equal digests, the others back in the room by A+B+C+Start in 9 to 14 s.
 
 ## Where it stands / next
 
-- Not run: a room, a swap, a cut line, a session with a save from before, mission 6's read while playing (at map place 0xA38 the game stops
+- Not run: a session with a save from before, mission 6's read while playing (at map place 0xA38 the game stops
   with WAIT if it isn't done, 0x06004E14), the bosses, the ending, name entry, X+Y+Z+START in Elevator Action Returns, without a session,
   the 3D pad in analog mode (sent as a plain pad by reading), a real Saturn.
 - The copies to video memory are done in the time left before the vblank: a console that is often late may show pictures late. It can't
