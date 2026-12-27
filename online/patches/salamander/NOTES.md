@@ -69,12 +69,15 @@ runs the rig held both players' lives (twocon.py --keep; Salamander 2's player 2
 - One console: its own pad reaches the game (4,198 steps); the save is written to the host's backup RAM; A+B+C+Start leaves in the logo,
   the film, the menu, a load, in play, while a step waits and right after the start, with Aether's return code back in its place.
 - Without a session the disc plays as retail, except its save's name and LOOP 02.
+- The finished disc in a room of three (rig/swaproom.py, modelled 14400 line at 15 ms, Adaptive), 8,380 steps through Salamander, Life
+  Force and Salamander 2 by X+Y+Z+START: the watcher in for player 2 at 2151 and out at 4679, in for player 1 at 4982 and out at 7665, so
+  a swap in play in each game; 0 desyncs, equal digests, all back in the room by A+B+C+Start in 9 to 15 s.
+- Player 2's line cut (`--cut`), in Salamander at step 2402 and in the film at 1201: back on its room screens by itself after 13 and
+  15 s, the other two go on.
 
 ## Where it stands / next
 
-- Not registered: tools/mkaether.py, tools/mkonline.py (`--save SALAMAND_ON:002FC000:1F4`), helper/sbhelper.py, the id. The full disc is
-  built and checked by the builder, not started.
 - A pad's three free bits carry the "read is done" answers: a rig script must keep them.
-- To run: a room of three, a watcher swapped in, back in the room, a lost call in play, in the film and in a load, a real Saturn.
+- To run: a lost call in a load, a real Saturn.
 - Not tried: Life Force's last stage to its end, the 3D pad in analog mode, a full backup RAM, a console that leaves while one program
   loads the next (QLOAD_X/Y/Z.BIN has no hook: a press there counts once the next one runs).
