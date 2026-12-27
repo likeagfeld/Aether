@@ -222,8 +222,7 @@ places, every console keeps a car of its own and shows it; checks of 1,566 steps
 |---|---|
 | three playing, a race of one lap with computer cars (17 in all), swaps at 3014 and 4014, on into the menu | 5,500 |
 | two playing and a watcher, the plain battle, swaps at 2406 and 3207 | 4,500 |
-
-Not tried: a room of four (the consoles alone ran it, see Three and four people).
+| four playing and a watcher, the battle on the Desert until the time is up, the menu, into a second race; the watcher in for player 4 at 3513, with his car | 12,500 |
 
 ARCADE, where it stands / next: done as asked. Not seen or tried: the result's four rows after Lakeside (the script pressed
 it away), 3 laps a course, other difficulties, RESTART after the first course, a real Saturn, the
