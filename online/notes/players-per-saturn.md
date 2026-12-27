@@ -30,7 +30,7 @@ For the games with one shared picture: Saturn Bomberman first, then Winter Heat,
 - **Worst case, ten pads that change at every step (C):** 900 bytes a second of the 1,440 that a 14,400 line carries. The message takes 10.4 ms instead of 4.2 ms, so these players' buttons arrive about 6 ms later; at 28,800 about 3 ms. Whether a real modem holds this pace evenly is **(G)**, and the first thing to measure.
 - With one player on a Saturn, nothing gets slower: it keeps today's message.
 
-**Reading the taps.** The games' own libraries already read them (R), so each hook takes more records from a table it already has. Players are numbered by socket: port 1 first, then port 2. The number of players comes from the room: the helper's START message tells the disc how many pads to send, and has room for that (R). The disc then takes its first plugged-in pads; one that is missing stands still.
+**Reading the taps.** The games' own libraries already read them (R), so each hook takes more records from a table it already has. Players are numbered by socket: port 1 first, then port 2. The number of players comes from the room: the helper's START message tells the disc how many pads to send, and has room for that (R): the upper half of its seats byte, as pads minus one, so today's START stays the same for one player. Bit 7 of the pad width byte beside it stays free for the adapter's mark. The disc then takes its first plugged-in pads; one that is missing stands still.
 
 **The online screens have to learn taps first.** Their reader (`online/sb/smpcpad.c`) accepts a pad only when it is directly in the port (R); with a tap in port 1 nobody can press anything there. It also reads only the first 32 bytes of the answer. Ten pads and two empty sockets need 34 (C), so it must ask for the rest as well. Aether's own menu takes SGL's first pad, which should work through a tap (G).
 
@@ -80,7 +80,11 @@ Online, all eight games are already told that the taps are there and get their p
 - It sits in controller port 2 (R). One six-player tap in port 1 leaves **at most 6 players** on that Saturn: Bomberman 6, Death Tank 6, all others their full number.
 - His C helper needs the same changes: the new message, the port that knows a pad number, the wider entry, the count in the room.
 - **Memory (C):** the largest part is the pads kept back for about 320 steps. One Saturn with ten 1-byte pads needs about 3.2 KB, the same as ten Saturns with one pad today. If it holds a full Bomberman room now, it holds this.
-- **(G), his side knows:** whether a six-player tap in port 1 and the adapter in port 2 are both served in time within one field.
+- **From his side (#15 8120898388, 2026-12-27):**
+  - A tap in port 1 next to the adapter should work by Sega's SMPC manual. Not tried yet: the emulator first, then a real Saturn.
+  - **Message up:** the longest visit measured carries 12 bytes in about 4 ms. Six Bomberman pads (11 bytes) fit; ten (15 bytes) need a longer visit or two. Ten can't happen there, because the adapter takes port 2 and leaves one tap (C). The games with 2-byte pads can: up to 16 bytes when five pads change in one step (C).
+  - **Memory, calculated by them:** the largest block for one game is 53,376 bytes. A Per player host with ten Saturns in Bomberman uses 47,424, so about 5,900 are left. Wider entries have to come out of that.
+  - **Room in the hooks:** extra pads and the adapter's code want the same free bytes, worst in Guardian Heroes and Blast Chamber. Two builds of a hook, one per link, would leave the modem build's room to the extra pads. In the adapter build both still have to fit.
 
 ## 6. Order of work
 
@@ -105,6 +109,5 @@ Each step can be tried alone.
 3. Is it fine that players are added only between games at first?
 
 **For Farkus's side**
-1. Does a six-player tap in port 1 work next to the adapter in port 2?
-2. How much memory does the C helper have left with a full ten-player Bomberman room?
-3. Which taps do they have for the test, and how many pads?
+1. Which taps do they have for the test, and how many pads? (Passed on to Farkus.)
+2. Does a six-player tap in port 1 work next to the adapter in port 2? They try it with the disc work.
