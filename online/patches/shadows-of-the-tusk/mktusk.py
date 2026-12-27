@@ -20,7 +20,7 @@ import onlinesave  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "f474b0c3418a7516a77ad05ab7ee6ba2"
+T1_MD5 = "16b7f7e39f8fabbbeadbf714b2d72945"
 ENTRY, OVERLAY_BASE, IP_BASE = 0x06006000, 0x06020000, 0x06002000
 HOOK_BASE, MAILBOX = 0x06003000, 0x06003FF8
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "TUSK", "TUSKINFO", "0.BIN", "TUSKIP.BIN"
@@ -34,7 +34,7 @@ SAVE_NAMES = {"ED.BIN": 0x0604976C, "SL.BIN": 0x060514C8}
 ALL_OPEN = ((0x06049E1A - 0x06020000, bytes.fromhex("d05c400b"), bytes.fromhex("a04fe200")),
             (0x06049EEC - 0x06020000, bytes.fromhex("e108"), bytes.fromhex("e100")),
             (0x0604A0E2 - 0x06020000, bytes.fromhex("8b00"), bytes.fromhex("0009")))
-IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE28, 0x00280000, 0xF08
+IP_SIZE, IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0x2000, 0xE0, 0xE28, 0x00280000, 0xE28
 LITS = (                                        # 0.BIN: (literal, its stock value, hook symbol)
     (0x0600682C, 0x06006B20, "_hook_mode"), (0x06006620, 0x06006BD4, "_hook_pads_load"),
 )

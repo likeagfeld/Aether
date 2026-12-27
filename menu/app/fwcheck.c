@@ -1,7 +1,7 @@
 /* menu/app/fwcheck.c -- see fwcheck.h. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
-#include "satiator.h"
+#include "drive.h"
 #include "fatal.h"
 #include "fwcheck.h"
 #include "fwver.h"
@@ -16,7 +16,7 @@ static int s_fw_rc = -1;
 
 void om_fw_capture(void)
 {
-    s_fw_rc = s_get_fw_version(s_fw, (int)sizeof s_fw);
+    s_fw_rc = om_drive_now->version ? om_drive_now->version(s_fw, (int)sizeof s_fw) : -1;
     if (s_fw_rc < 0) s_fw[0] = 0;
 }
 
@@ -92,6 +92,7 @@ void om_fw_decide(int fw_check, char *msg, uint32_t cap)
     int v, st = om_fw_judge(s_fw_rc, s_fw, OM_FW_MIN_TESTED, &v);
     char n[12];
     msg[0] = 0;
+    if (!om_drive_now->version) return;
     if (st == OM_FW_READ_FAIL) {
         om_msg_rc(msg, cap, "FW VERSION: ", "READ FAILED", s_fw_rc);
     } else if (st == OM_FW_UNKNOWN) {

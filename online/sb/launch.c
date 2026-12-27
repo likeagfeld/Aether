@@ -86,6 +86,7 @@ static void put_str(uint32_t addr, const char* s)
 
 static const cd_said_t* s_loader;
 static const cover_said_t* s_cover;
+static void (*s_gone)(void);
 
 /* The stages before this one, which had no line to the helper. */
 static void say_before(void)
@@ -110,7 +111,7 @@ static void put_file(uint32_t addr, const launch_file_t* f, uint32_t file)
         cd_say(file, cd_said());
         say_before();
     }
-    if (r) EXECDMP();
+    if (r) { s_gone(); EXECDMP(); }
 }
 
 static void __attribute__((noreturn)) enter_ip(void)
@@ -136,6 +137,7 @@ void launch_game(const launch_t* p)
 
     s_loader = p->loader_said;
     s_cover = p->cover_said;
+    s_gone = p->gone;
     __asm__ volatile("ldc %0,sr" : : "r"(0xF0u) : "memory");
 
     put_str(INIT_STR_ADDR, p->init_cmd);
@@ -174,6 +176,7 @@ void launch_game(const launch_t* p)
     }
     U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);
     if (p->lockstep) igr_diag_launch();     /* the helper is in lockstep mode: a relayed call would pass it to the peer */
+    s_gone();
 
     /* The game's SYS_INIT chains the word it finds here: this disc's own patch would then call itself at Reset. */
     launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);

@@ -17,7 +17,11 @@ typedef struct {
     uint32_t thumb_sec, hero_sec, jp_sec, manifest_row, blob_crc;
 } om_art_entry;
 
-typedef struct { const uint8_t *table; uint32_t count, data_off, data_size; } om_artpak;
+typedef struct {
+    const uint8_t *table;
+    uint32_t count, data_off, data_size;
+    uint32_t lba;                /* its first sector on the menu's own disc; 0: the card's file */
+} om_artpak;
 
 int om_artpak_open(om_artpak *a, const uint8_t *buf, uint32_t buf_len, uint32_t file_size);
 void om_artpak_entry(const om_artpak *a, uint32_t i, om_art_entry *e);

@@ -35,7 +35,7 @@ enum { R_INFO, R_PEER, R_GAME, R_ONLINE, R_RESCAN, R_CALL, R_LEAVE, R_ACCEPT, R_
        R_LOBBY, R_RENAME, R_EXIT, R_PLAYERS, R_GAMES, R_MORE, R_LINKTEST, R_OFFLINE, R_DIAL,
        R_ROOM, R_CREATE, R_RGAME, R_RPRIV, R_SEAT, R_MEMBER, R_START, R_RINVITE, R_WATCH, R_RLEAVE, R_JOIN, R_JWATCH,
        R_RACCEPT, R_RDECLINE, R_INVITEE, R_RPICK, R_MOVE, R_UNSEAT, R_GIVE, R_IGNORE, R_DGO, R_DWAIT, R_DCANCEL,
-       R_OPEN, R_SEATOWN, R_END, R_KICK, R_SITOUT, R_TAKE, R_CYES, R_CNO, R_RDELAY, R_LWAIT, R_LINV };
+       R_OPEN, R_SEATOWN, R_END, R_KICK, R_SITOUT, R_TAKE, R_CYES, R_CNO, R_RDELAY, R_RPINGS, R_LWAIT, R_LINV };
 
 #define LACK_NAMES 3                   /* named in a refusal: panel_t's msg holds 100 */
 #define LINK_TEST 0x4C4E4B54u          /* the link test disc (linktest/): it needs no other players, so no room */
@@ -1008,6 +1008,7 @@ static void lite_room_rows(panel_t* p)
                                                            "DELAY Per player" };
             line(p, R_RDELAY, 0, name[r->dmode]);
         }
+        if (sbc_helper_caps & SB_CAP_LINKS) line(p, R_RPINGS, 0, "PING LIMIT");
     }
 }
 
@@ -1326,7 +1327,7 @@ static int find_row(const panel_t* p, int kind)
 static int risky(int kind)
 {
     return kind == R_DCANCEL || kind == R_DGO || kind == R_RLEAVE || kind == R_ONLINE || kind == R_OFFLINE || kind == R_END ||
-           kind == R_KICK || kind == R_RGAME || kind == R_RPRIV || kind == R_RDELAY;
+           kind == R_KICK || kind == R_RGAME || kind == R_RPRIV || kind == R_RDELAY || kind == R_RPINGS;
 }
 
 static int seek(const panel_t* p, int i, int d)
@@ -1959,6 +1960,12 @@ static int room_select(panel_t* p, const panel_row_t* r)
         if (i_host(p) && p->room.dmode < SB_DM_COUNT)
             (void)room_do(p, SB_RO_DELAY, (uint8_t)((p->room.dmode + 1) % SB_DM_COUNT), 0);
         return PANEL_EV_POLL;
+    case R_RPINGS:
+        if (i_host(p)) {
+            unsigned was_ms = p->room.ping_max;
+            (void)room_do(p, SB_RO_PINGS, was_ms < 150 ? 15 : was_ms < 200 ? 20 : was_ms < 300 ? 30 : 0, 0);
+        }
+        return PANEL_EV_POLL;
     case R_SEAT: {
         const sb_member_t* m = seated(p, (int)r->arg);
         if (i_host(p) && m) { p->sel_member = m->idx; go(p, PANEL_S_MEMBER); return PANEL_EV_NONE; }
@@ -2131,13 +2138,16 @@ static int lite_nav(const panel_t* p, unsigned pk)
     const panel_row_t* r = &p->row[p->sel];
     int st = lseats(p), cols = st > 5 ? 2 : 1, x = (int)r->arg, host = i_host(p);
     int last = lrow(p, R_SEAT, (uint32_t)(st ? st - 1 : 0)), wait = find_row(p, R_LWAIT), first = lfirst_place(p);
-    int priv = find_row(p, R_RPRIV), delay = find_row(p, R_RDELAY), top = delay >= 0 ? delay : priv;
+    int priv = find_row(p, R_RPRIV), delay = find_row(p, R_RDELAY), pings = find_row(p, R_RPINGS);
+    int top = pings >= 0 ? pings : delay >= 0 ? delay : priv;
     int below = wait >= 0 ? wait : first;
     switch (r->kind) {
     case R_RPRIV:
         return (pk & PANEL_DOWN) ? (delay >= 0 ? delay : lrow(p, R_SEAT, 0)) : -1;
     case R_RDELAY:
-        return (pk & PANEL_UP) ? priv : (pk & PANEL_DOWN) ? lrow(p, R_SEAT, 0) : -1;
+        return (pk & PANEL_UP) ? priv : (pk & PANEL_DOWN) ? (pings >= 0 ? pings : lrow(p, R_SEAT, 0)) : -1;
+    case R_RPINGS:
+        return (pk & PANEL_UP) ? (delay >= 0 ? delay : priv) : (pk & PANEL_DOWN) ? lrow(p, R_SEAT, 0) : -1;
     case R_LWAIT:
         if ((pk & PANEL_UP) && host) return top;
         if (pk & PANEL_DOWN) return first;
@@ -2258,7 +2268,7 @@ static int lite_input(panel_t* p, unsigned pk)
         if (to >= 0 && to < p->n) p->sel = to;
         return PANEL_EV_NONE;
     }
-    if (i_host(p) && !p->lmove && (r->kind == R_RPRIV || r->kind == R_RDELAY) && (pk & PANEL_A)) {
+    if (i_host(p) && !p->lmove && (r->kind == R_RPRIV || r->kind == R_RDELAY || r->kind == R_RPINGS) && (pk & PANEL_A)) {
         panel_row_t c = *r;
         return room_select(p, &c);
     }
@@ -2676,6 +2686,13 @@ static uint8_t hint_bar(panel_hint_t* o, uint8_t n, const char* t, int cap)
     return n;
 }
 
+/* The host's question about a start that waits, over the room's page (the lobby disc has its own page for it). */
+#ifndef SB_LOBBY_DISC
+static int lite_stuck(const panel_t* p) { return lite(p) && p->screen == PANEL_S_ASK && p->prompt == PANEL_P_STUCK && my_room(p); }
+#else
+static int lite_stuck(const panel_t* p) { (void)p; return 0; }
+#endif
+
 static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
 {
     const panel_row_t* r = &p->row[p->sel];
@@ -2684,12 +2701,13 @@ static uint8_t lite_hints(const panel_t* p, panel_hint_t* o)
     int host = i_host(p), me = x && x->idx == 0;
     uint8_t n = 0;
     char t[20];
+    if (lite_stuck(p)) return hint_bar(o, 0, "AOK\0BWait\0", PANEL_HINTS);
     if (counting(p) && !leaving(p)) return hint_bar(o, 0, host ? "BCancel start\0" : "BLeave room\0", PANEL_HINTS);
     if (p->ldl == PANEL_LDL_ACTS) return hint_bar(o, 0, "AOK\0BCancel\0", PANEL_HINTS);
     if (p->ldl) return hint_bar(o, 0, "AOK\0", PANEL_HINTS);
     if (p->lmove) return hint_bar(o, 0, "AMove here\0BCancel\0", PANEL_HINTS);
     if (host) n = hint_bar(o, n, lstartable(p) ? "+SStart\0" : "-SStart\0", PANEL_HINTS);
-    if (host && (r->kind == R_RPRIV || r->kind == R_RDELAY)) n = hint_bar(o, n, "AChange\0", PANEL_HINTS);
+    if (host && (r->kind == R_RPRIV || r->kind == R_RDELAY || r->kind == R_RPINGS)) n = hint_bar(o, n, "AChange\0", PANEL_HINTS);
     else if (r->kind == R_LWAIT) {
         const char* w = lwait_label(p);
         if (w) n = hint_bar(o, n, *w == 'W' ? "AWatch\0" : *w == 'J' ? "AJoin the line\0" : "ALeave the line\0", PANEL_HINTS);
@@ -2742,11 +2760,13 @@ static void llobby_view(panel_t* p, panel_llobby_t* v)
             r->playing = (e->flags & SB_RF_PLAYING) != 0;
             r->mine = (e->flags & SB_RF_MINE) != 0;
             r->ping = h ? h->ping : SB_PING_NONE;
+            r->conn = h ? h->conn : 0;
         }
     for (int i = 0; p->have_st && i < p->st.n && v->np < PANEL_LL_PEERS; i++) {
         const sb_peer_t* q = &p->st.peer[i];
         if (!listed(q) || in_a_room(p, q->idx)) continue;
         set_text(v->peer[v->np].name, sizeof(v->peer[v->np].name), pname(q), 0);
+        v->peer[v->np].conn = q->conn;
         v->peer[v->np++].ping = q->ping;
     }
     int more = find_row(p, R_MORE);
@@ -2791,6 +2811,8 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
     v->seats = (uint8_t)lseats(p);
     v->priv = (r->flags & SB_RF_PRIVATE) != 0;
     v->dmode = r->dmode;
+    v->limits = (sbc_helper_caps & SB_CAP_LINKS) != 0;
+    v->ping_max = r->ping_max;
     v->is_host = (uint8_t)i_host(p);
     for (int i = 0; i < r->n; i++) {
         v->in_room += r->row[i].seat != SB_SEAT_INVITED;
@@ -2812,6 +2834,7 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
         v->seat[i].dot = mdot(p, m, i >= used_seats(p));
         v->seat[i].mine = m->idx == 0;
         v->seat[i].ping = m->ping;
+        v->seat[i].conn = m->conn;
     }
     for (int k = 0; k < n; k++) {
         panel_lplace_t* q = &v->place[v->n_place++];
@@ -2822,9 +2845,17 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
     }
     v->wait = lwait_label(p);
     v->cur = cur->kind == R_SEAT ? PANEL_LC_SEAT : cur->kind == R_LWAIT ? PANEL_LC_WAIT : cur->kind == R_RPRIV ? PANEL_LC_PRIV :
-             cur->kind == R_RDELAY ? PANEL_LC_DELAY : lplace_row(p, p->sel) ? PANEL_LC_PLACE : PANEL_LC_NONE;
+             cur->kind == R_RDELAY ? PANEL_LC_DELAY : cur->kind == R_RPINGS ? PANEL_LC_PINGS : lplace_row(p, p->sel) ? PANEL_LC_PLACE : PANEL_LC_NONE;
     v->cur_arg = (uint8_t)(cur->kind == R_SEAT ? cur->arg : lplace_row(p, p->sel) ? (uint32_t)(p->sel - lfirst_place(p)) : 0);
-    if (counting(p) && !leaving(p)) {
+    if (lite_stuck(p)) {
+        v->dl = PANEL_LDL_ACTS;
+        set_text(v->dl_title, sizeof(v->dl_title), p->caption, 0);
+        for (int i = 0; i < p->n; i++) {
+            if (p->row[i].kind == R_INFO) { set_text(v->dl_line, sizeof(v->dl_line), p->row[i].text, 0); continue; }
+            if (i == p->sel) v->dl_sel = v->n_opt;
+            v->opt[v->n_opt++] = p->row[i].text;
+        }
+    } else if (counting(p) && !leaving(p)) {
         v->dl = PANEL_LDL_COUNT;
         pb(&s, v->dl_line, sizeof(v->dl_line));
         ps(&s, "Starting in ");
@@ -2901,7 +2932,7 @@ void panel_draw(panel_t* p, const panel_draw_t* d)
         panel_card_t c = { PANEL_CARD_BUSY, 0, p->caption,
                            p->loading && p->loading != SB_PICK_LOBBY && my_room(p) ? back_text(p) : 0, 0 };
         d->card(d->user, &c);
-    } else if (lite_room(p) && d->lroom) {
+    } else if ((lite_room(p) || lite_stuck(p)) && d->lroom) {
         static panel_lroom_t v;
         lite_view(p, &v);
 #ifdef SB_LOBBY_DISC

@@ -3,7 +3,7 @@
 #define OM_INFO_H
 #include "libidx.h"
 #include "sysid.h"
-#define OM_INFO_SLOTS 32
+#define OM_INFO_SLOTS 8                     /* a panel needs two at most; an older one is read again */
 void om_info_reset(void);
 int om_info_known(uint16_t entry);
 const om_sysid *om_info_find(uint16_t entry);

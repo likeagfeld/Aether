@@ -27,6 +27,8 @@ MUTANTS = [
     ("a list goes on fading out", LISTS, "    if (full || s_fade < 256u) s_next.out = 0;", "    if (!full && s_fade < 256u) s_next.out = 0;"),
     ("the old card's black empties the new page", SCREEN, "        if (s_due) {} ", "        if (0) {} "),
     ("screen_off leaves its own head", SCREEN, "    s_due = 0;\n    head_closed(); ", "    s_due = 0; "),
+    ("screen_off leaves the gradient", SCREEN, "*(volatile uint16_t*)(VDP2_VRAM + BACK_TAB + 2u * i) = 0;", "(void)i;"),
+    ("the gradient bare until the buffers are empty", SCREEN, "        lights_out();  ", "        if (s_blank > 2u) lights_out();  "),
     ("the 8x8 window through the library", SCREEN, "    list_frame();\n", "    saturn_vdp1_end_frame();\n"),
     ("a glyph in another text's colour", SCREEN, "while (i < s_nlc && s_lc[i].ink != p->color) i++;", "if (s_nlc) i = 0;"),
 ]

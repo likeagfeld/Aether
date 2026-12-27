@@ -72,7 +72,7 @@ $(BUILDDIR)/sbdte.o: sbdte.c sbdte.h ../linkspeed.h nlc.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -Os -c $< -o $@
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h | $(BUILDDIR)
+$(BUILDDIR)/%.o: %.c launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h ../linkrtt.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).
 $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
@@ -111,7 +111,7 @@ $(BUILDDIR)/linktest/lab%.o: linktest/lab%.c $(LT_HDRS) | $(BUILDDIR)
 # The control channel and the modem commands, small: neither runs while the stream is timed.
 $(addprefix $(BUILDDIR)/linktest/,nlc.o sbc.o): $(BUILDDIR)/linktest/%.o: %.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -Os -c $< -o $@
+	$(CC) $(CFLAGS) -DSB_NO_RTT -Os -c $< -o $@
 $(BUILDDIR)/linktest/%.o: linktest/%.c $(LT_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -DLT_COMMIT='"$(LT_COMMIT)"' -c $< -o $@

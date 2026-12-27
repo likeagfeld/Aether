@@ -1,6 +1,6 @@
 # Virtua Fighter Remix: two players online, the whole game
 
-Disc: Virtua Fighter Remix for SegaNet (Japan) GS-7103 V1.000, Track 01 md5 920fc682e992e596acdc7c0baa7cece3, 18 CD-DA
+Disc: Virtua Fighter Remix for SegaNet (Japan) GS-7103 V1.000, Track 01 md5 2f477a8f8d5b156c14bf2278ffa69370, 18 CD-DA
 tracks. The online disc is SBVFR, match id 85EC2AEC; it replaces the one that played over the disc's own online mode,
 which was made from another dump (Track 01 md5 f205e50169703a8a00adc8d54717f73c, not at hand). None of Sega's network
 code runs: the disc's network library, browser and front end are in no directory of the online disc, and the game's
@@ -49,3 +49,8 @@ the fighters' records at *0x060A0E58 and *0x060A0E5C.
   seat 1 at 1300, gave it back at 1701, all within a versus match; then GAME OVER, the title and the next match. No
   difference on any console, and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

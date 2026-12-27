@@ -21,6 +21,8 @@
 #include "anim.h"
 #include "artsched.h"
 #include "browse.h"
+#include "drive.h"
+#include "sd.h"
 #include "msgfmt.h"
 #include "omlayout.h"
 #include "text.h"
@@ -156,7 +158,7 @@ static int tile_start(const om_card *c, unsigned vr)
     roles[4] = om_c555_rgb(0xF0F0F5);
     rc = c->vrt_rc ? c->vrt_rc : om_vrtile_decode(c->vrt, c->vrt_len, vr, roles, s_out.hero);
     s_job.fd = -1;
-    s_job.err = rc;
+    s_job.err = om_drive_now->can & OM_DRV_READS || rc != OM_SD_NOFILE ? rc : 0;   /* the small disc has none: nothing said */
     s_job.errmsg = "ART: VRTILES.BIN";
     s_job.has_jp = 0;
     s_job.tall = 0;

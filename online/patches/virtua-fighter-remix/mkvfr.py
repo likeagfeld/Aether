@@ -18,11 +18,11 @@ import front  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "920fc682e992e596acdc7c0baa7cece3"
+T1_MD5 = "2f477a8f8d5b156c14bf2278ffa69370"
 EXE_BASE, IP_BASE, HOOK_BASE, MAILBOX, IP_SIZE = 0x06006800, 0x06002000, 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "DEMO", "DEMOINFO", "AVF.BIN", "IP.BIN"
 GAME_ID, TITLE = 0x00564652, "VIRTUA FIGHTER REMIX"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xE48, 0x00280000, 0xF08
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xE48, 0x00280000, 0xE28
 CODE = (                          # (address, stock code, ours)
     (0x060168C8, "400b", "0009"),       # GAME OVER left for the network menu: on to the ranking, as the normal game does
     (0x06013EBC, "8b2e", "a02e"),       # A+B+C+Start of either pad left the game on every console: it is the hook's

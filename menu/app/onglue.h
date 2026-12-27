@@ -3,11 +3,12 @@
 #define OM_ONGLUE_H
 #include <stdint.h>
 #include "sbc.h"
+#include "linkrtt.h"
 #include "onui.h"
 #include "onstamp.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
-#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS)   /* 0x8435F: a menu client that
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS | SB_CAP_LINKS)   /* 0x208435F: a menu client that
                                              * shows rooms, ROOM with pings, Ready and the start's ms, and is sent
                                              * the lobby's rows only when they change */
 #define OM_GLUE_TITLE  "AETHER"
@@ -92,6 +93,7 @@ typedef struct {
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */
     uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
     uint8_t ngames;
@@ -120,6 +122,8 @@ typedef struct {
     uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
                                              * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
     uint32_t left_at;
+    uint8_t nodrive;                        /* this menu loads no discs itself: the helper does, from its own folder; set
+                                             * after om_glue_init */
     om_glue_disc_fn disc;                   /* the card's stamps, and the call that sends one (om_glue_set_disc): a */
     om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
     uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */
@@ -141,8 +145,8 @@ void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32
 void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send);
 /* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */
 void om_glue_my_games_read(om_glue *g, uint8_t n);
-/* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card (a byte arriving while it
- * does would be lost: the UART is polled, its FIFO 16 bytes) */
+/* 1: no reply is due -- offline, or online between POLLs: the overlay may read the card. Never with a reply due: only
+ * a modem that holds its bytes while the UART's 16-byte FIFO is full would keep it whole */
 int om_glue_quiet(const om_glue *g);
 /* no SD command now (the music's refill included): a helper reply is due (a request went unanswered and stands) */
 int om_glue_sd_hold(const om_glue *g);
@@ -152,7 +156,7 @@ void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
-typedef struct { const char *name, *host; uint8_t where, idx; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
+typedef struct { const char *name, *host; uint8_t where, idx, conn; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);

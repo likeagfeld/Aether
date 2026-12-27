@@ -181,6 +181,7 @@ int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_r
         r->idx = p->idx;
         r->game = p->game;
         r->ping = p->ping;
+        r->conn = p->conn;
         switch (p->where) {                    /* the helper's status_of: one place each */
         case SB_W_IN_ROOM:
             r->where = OM_HLP_ROOM; r->host = room_host(g, p->game); r->game = 0; break;   /* game: the handle */
@@ -261,6 +262,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
     r->priv = (s->flags & SB_RF_PRIVATE) != 0;
     r->phase = s->phase == SB_PH_PLAYING ? OM_PH_PLAYING : OM_PH_ROOM;
     r->dmode = s->dmode < OM_DM_COUNT ? s->dmode : OM_DM_ADAPTIVE;   /* SB_DM_NONE (an older helper): adaptive */
+    r->ping_max = s->ping_max;
     for (i = 0; i < s->n && i < SB_ROOM_ROWS; i++) {
         const sb_member_t *w = &s->row[i];
         om_member *m;
@@ -298,6 +300,7 @@ void om_glue_room_of(const sb_room_t *s, om_room *r)
         default: break;
         }
         m->ping = w->ping;
+        m->conn = w->conn;
         if (w->flags & SB_M_HOST) r->host = (uint8_t)j;
     }
     for (i = 0; s->host != 0xFFu && i < s->n && i < SB_ROOM_ROWS; i++)
@@ -430,22 +433,25 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     sb_start_t start;
     sb_load_t load;
     uint8_t next = 0;
-    uint32_t f0 = frame;
-    int r;
+    char r_t[LINK_RTT_MAX];
+    int r, r_n;
     if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)   /* one try before a new POLL
                                                             * (never between a POLL's own tries: sbc would forget the
                                                             * POLL's seq), and only while POLLs are answered: on a dead
                                                             * line each try would put the redial off by a second */
         leave_again(g, frame);
+    sbc_nowait = true;                                     /* the menu draws on until the answer is in */
     r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
+    sbc_nowait = false;
     g->due = !r && sbc_error == SB_E_PENDING;
-    if (r) g->rtt = (uint8_t)(g_frames - f0 > 255u ? 255u : g_frames - f0);   /* nlc.h's frame clock */
+    if (r) g->rtt = (uint8_t)(g_frames - sbc_sent > 255u ? 255u : g_frames - sbc_sent);   /* nlc.h's frame clock */
     if (!r) {
-        if (sbc_error == SB_E_PENDING) { g->next_poll = frame; return; }   /* unanswered: its next try next frame */
+        if (sbc_error == SB_E_PENDING) { g->next_poll = frame; return; }   /* read on next frame */
         if (sbc_error == SB_E_CALL_ENDED || ++g->misses >= OM_GLUE_MISSES) { lost(g, u); return; }
-        g->next_poll = frame + 30u;                        /* again soon */
+        g->next_poll = frame + (sbc_error == SB_E_NO_ANSWER ? 1u : 30u);   /* again soon; the tries took their time */
         return;
     }
+    if ((r_n = link_rtt(&g->line, r_t, g->rtt, g_fps)) != 0) saturn_io_write_raw((const uint8_t *)r_t, r_n);
     g->misses = 0;
     g->touched = 0;                                        /* the helper has it */
     g->page = next;
@@ -690,6 +696,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
 #endif
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, a.a, 0); break;
     case OM_LA_DELAY: sbc_room_do(SB_RO_DELAY, a.a, 0); break;
+    case OM_LA_PINGS: sbc_room_do(SB_RO_PINGS, a.a, 0); break;
     case OM_LA_GAMES: {                                    /* in a room the helper's GAMES are the room's: HERE ours,
                                                             * PLAYABLE every member's */
         sb_games_t gs;
@@ -761,7 +768,7 @@ static void hello(om_glue *g, om_onui *u)
     char name[13];
     bool ok;
     sbc_step = true;                                       /* one try a frame: the connect screen goes on */
-    ok = sbc_hello_as(OM_GLUE_CAPS | (g->debug ? SB_CAP_DEBUG | SB_CAP_UNATTENDED : 0u), 4, 0, OM_GLUE_TITLE, name);   /* a test card: never idled out */
+    ok = sbc_hello_as((g->nodrive ? OM_GLUE_CAPS & ~SB_CAP_LOADS_DISCS : OM_GLUE_CAPS) | (g->debug ? SB_CAP_DEBUG | SB_CAP_UNATTENDED : 0u), 4, 0, OM_GLUE_TITLE, name);   /* a test card: never idled out */
     sbc_step = false;
     g->due = !ok && sbc_error == SB_E_PENDING;
     if (g->due) return;                                    /* unanswered: again next frame, its seq kept */
@@ -779,6 +786,7 @@ static void hello(om_glue *g, om_onui *u)
         g->st = OM_GS_MODEM;
         return;
     }
+    if (ok) { g->line.n = 0; g->line.said = 0; }
     if (ok) om_nh_report(g->reattach ? (uint8_t)(1u + g->dte_try) : 0u);
     else om_nh_silent();
     g->reattach = 0;
@@ -787,7 +795,7 @@ static void hello(om_glue *g, om_onui *u)
         return;
     }
     if (!u->me[0] && name[0]) strncpy(u->me, name, OM_NAME_MAX);   /* the name the helper keeps for us */
-    g->my_due = OM_GLUE_LIST_TRIES;
+    g->my_due = g->nodrive ? 0 : OM_GLUE_LIST_TRIES;
     my_games(g);
     g->have = 0;
     g->first = u->sync = 1;                                /* onui holds New room / Host online until the first read */

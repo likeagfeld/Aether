@@ -16,11 +16,24 @@ uint8_t  sbc_rooms_gen, sbc_room_gen, sbc_room_secs = 0xFF;
 static uint8_t      s_seq, s_type;
 static uint8_t      s_hellos;       /* HELLOs answered: a gen held from an earlier call is not offered */
 static bool         s_roster;       /* SB_CAP_ROSTER in our HELLO and its WELCOME */
+static bool         s_links;        /* SB_CAP_LINKS in its WELCOME: a ping's top four bits are SB_CONN_* */
 static bool         s_room_status;  /* SB_CAP_ROOM_STATUS in its WELCOME */
 static int          s_pad_seq = -1;
 static uint16_t     s_pad;
 static uint32_t     s_pad_until;
 static sb_decoder_t s_dec;
+static int          s_nc;                    /* of "NO CARRIER", between a sbc_nowait request's reads */
+static bool         s_part, s_waits;         /* something of its answer came; this call's answers get cut: wait for them */
+
+/* A row's ping on the wire, and how that player is connected. */
+static uint16_t way(const uint8_t* p, uint8_t* conn)
+{
+    uint16_t v = (uint16_t)(p[0] << 8 | p[1]);
+    if (!s_links) return v;
+    *conn = (uint8_t)(v >> 12);
+    v &= 0xFFFu;
+    return v == 0xFFFu ? SB_PING_NONE : v;
+}
 
 static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
 {
@@ -29,16 +42,18 @@ static void send_frame(uint8_t type, uint8_t seq, const uint8_t* body, int n)
     if (len) saturn_io_write_raw(f, len);
 }
 
-/* Waits up to `frames` for the reply to seq (type want, or any if want is 0); returns its body length, or -1. */
+/* Waits up to `frames` (0: takes what has arrived) for the reply to seq (type want, or any if want is 0); returns its
+ * body length, or -1. */
 static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t frames)
 {
     uint8_t buf[32];
     uint32_t deadline = g_frames + frames, frame = g_frames;
-    int nc = 0;
+    int nc = frames ? 0 : s_nc, got;
 
-    while (before(deadline)) {
+    do {
         tick_quiet();
-        int got = saturn_io_read_raw(buf, sizeof(buf));
+        got = saturn_io_read_raw(buf, sizeof(buf));
+        s_part |= got > 0;
         for (int i = 0; i < got; i++) {
             nc = buf[i] == (uint8_t)"NO CARRIER"[nc] ? nc + 1 : buf[i] == 'N';
             if (nc == 10) { sbc_error = SB_E_CALL_ENDED; return -1; }
@@ -59,40 +74,75 @@ static int await(uint8_t seq, uint8_t want, uint8_t* out, int max, uint32_t fram
             frame = g_frames;
             if (saturn_io_modem_dcd() == 0) { sbc_error = SB_E_CALL_ENDED; return -1; }
         }
-    }
+    } while (frames ? before(deadline) : got > 0);
+    s_nc = nc;
     sbc_error = SB_E_NO_ANSWER;
     return -1;
 }
 
 /* (Aether) sbc_step's request left unanswered: resent with its seq when the same one is made next (sbc.h) */
-bool sbc_step;
+bool sbc_step, sbc_nowait;
+uint32_t sbc_sent;
+bool sbc_waits(void) { return s_waits; }
 #define PEND_MAX 40
 static uint8_t s_pend_type, s_pend_seq, s_pend_left, s_pend_n, s_pend_body[PEND_MAX];
+static bool s_pend_out;                      /* (Aether) sbc_nowait's: sent, its answer not in yet; s_pend_left more tries */
+
+static int pend(uint8_t type, uint8_t seq, int tries, const uint8_t* body, int n)
+{
+    s_pend_type = type;
+    s_pend_seq = seq;
+    s_pend_left = (uint8_t)tries;
+    s_pend_n = (uint8_t)n;
+    if (n) memcpy(s_pend_body, body, (size_t)n);
+    sbc_error = SB_E_PENDING;
+    return -1;
+}
 
 /* One request, resent with the same seq until answered; the helper's answer is idempotent. */
 static int request(uint8_t type, const uint8_t* body, int n, uint8_t want, uint8_t* out, int max, int tries)
 {
     uint8_t seq;
-    if (s_pend_left && s_pend_type == type && s_pend_n == n && (!n || !memcmp(s_pend_body, body, (size_t)n))) {
+    bool out_now = s_pend_out;               /* (Aether) sent by an earlier sbc_nowait call: read on, not sent again */
+    if ((s_pend_left || s_pend_out) && s_pend_type == type && s_pend_n == n &&
+        (!n || !memcmp(s_pend_body, body, (size_t)n))) {
         seq = s_pend_seq;                    /* (Aether) the same request: its seq, the tries it had left */
         tries = s_pend_left;
-    } else
+    } else {
         seq = ++s_seq;
+        out_now = false;
+    }
     s_pend_left = 0;
+    s_pend_out = false;
+    if (type == SB_T_HELLO) s_waits = false;
+    if (sbc_nowait && !s_waits && n <= PEND_MAX) {
+        for (;;) {
+            if (!out_now) {
+                sb_dec_reset(&s_dec);
+                s_nc = 0;
+                s_part = false;
+                send_frame(type, seq, body, n);
+                sbc_sent = g_frames;
+                tries--;
+            }
+            int r = await(seq, want, out, max, 0);
+            if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
+            if (saturn_io_modem_dcd() == 0) { sbc_error = SB_E_CALL_ENDED; return -1; }
+            if (before(sbc_sent + g_fps)) { s_pend_out = true; return pend(type, seq, tries, body, n); }
+            s_waits = s_part;                /* one read a frame lost the rest: a modem that does not hold its bytes */
+            if (!tries) { sbc_error = SB_E_NO_ANSWER; return -1; }
+            if (s_waits) break;
+            out_now = false;
+        }
+    }
     sb_dec_reset(&s_dec);
     while (tries--) {
         send_frame(type, seq, body, n);
+        sbc_sent = g_frames;
         int r = await(seq, want, out, max, g_fps);
         if (r >= 0 || sbc_error != SB_E_NO_ANSWER) return r;
-        if (sbc_step && tries && n <= PEND_MAX) {   /* (Aether) one try a call: the menu draws in between */
-            s_pend_type = type;
-            s_pend_seq = seq;
-            s_pend_left = (uint8_t)tries;
-            s_pend_n = (uint8_t)n;
-            if (n) memcpy(s_pend_body, body, (size_t)n);
-            sbc_error = SB_E_PENDING;
-            return -1;
-        }
+        if (sbc_step && tries && n <= PEND_MAX)     /* (Aether) one try a call: the menu draws in between */
+            return pend(type, seq, tries, body, n);
     }
     return -1;
 }
@@ -147,6 +197,7 @@ bool hello(uint32_t caps, int tries, uint32_t game, const char* title, char name
     sbc_helper_caps = (uint32_t)r[1] << 24 | (uint32_t)r[2] << 16 | (uint32_t)r[3] << 8 | r[4];
     s_roster = (caps & sbc_helper_caps & SB_CAP_ROSTER) != 0;
     s_room_status = (sbc_helper_caps & SB_CAP_ROOM_STATUS) != 0;
+    s_links = (sbc_helper_caps & SB_CAP_LINKS) != 0;
     if (!++s_hellos) s_hellos = 1;
     s_pad_seq = -1;
     return true;
@@ -267,8 +318,11 @@ int sbc_poll_menu(sb_state_t* st, sb_start_t* start, sb_load_t* load, uint8_t pa
         int at = 2 + 20 * p[1] + 13, first = p[2 + 20 * p[1] + 1];
         int n = s_roster ? (got >= at + 1 + 2 * p[1] ? p[1] : 0) : at < got ? p[at] : 0;
         for (int i = 0; i < p[1] && first + i < SB_MAX_PEERS; i++)
-            st->peer[first + i].ping = i < n && at + 3 + 2 * i <= got
-                                       ? (uint16_t)(p[at + 1 + 2 * i] << 8 | p[at + 2 + 2 * i]) : SB_PING_NONE;
+        {
+            sb_peer_t* q = &st->peer[first + i];
+            q->conn = 0;
+            q->ping = i < n && at + 3 + 2 * i <= got ? way(p + at + 1 + 2 * i, &q->conn) : SB_PING_NONE;
+        }
     }
     if (r || s_type != SB_T_LOAD) return r;
     if (got < 6) { sbc_error = SB_E_BAD_BODY; return 0; }
@@ -518,7 +572,7 @@ bool sbc_room(sb_room_t* out)
 {
     uint8_t r[SB_MAX_BODY], places[SB_ROOM_ROWS];
     uint16_t pings[SB_ROOM_ROWS];
-    uint8_t ready[SB_ROOM_ROWS];
+    uint8_t ready[SB_ROOM_ROWS], conn[SB_ROOM_ROWS] = { 0 };
     int n_places = 0, n_pings = 0, n_ready = 0;
     out->n = 0;
     for (int start = 0; start < 255;) {
@@ -540,6 +594,7 @@ bool sbc_room(sb_room_t* out)
             out->news[0] = '\0';
             out->next = 0xFF;
             out->dmode = SB_DM_NONE;
+            out->ping_max = 0;
             out->has_start_ms = 0;
             out->start_ms = 0;
         }
@@ -572,13 +627,14 @@ bool sbc_room(sb_room_t* out)
             if (n_places && at < got) {
                 n_pings = r[at] < SB_ROOM_ROWS ? r[at] : SB_ROOM_ROWS;
                 if (at + 1 + 2 * n_pings > got) n_pings = 0;
-                for (int i = 0; i < n_pings; i++) pings[i] = (uint16_t)(r[at + 1 + 2 * i] << 8 | r[at + 2 + 2 * i]);
+                for (int i = 0; i < n_pings; i++) pings[i] = way(r + at + 1 + 2 * i, &conn[i]);
                 at += 1 + 2 * r[at];             /* (Aether) then the member rows' Ready: a count (16 at most),
                                                   * a big-endian mask, row 0 the lowest bit */
                 if (at + 3 <= got) {
                     uint16_t mask = (uint16_t)(r[at + 1] << 8 | r[at + 2]);
                     n_ready = r[at] < 16 ? r[at] : 16;
                     for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);
+                    if (s_links && at + 6 <= got) out->ping_max = (uint16_t)(r[at + 5] * 10u);
                     if (at + 5 <= got)           /* (Aether, 75830ff) then the ms the host's Start countdown has
                                                   * left (0 none, 1 due) */
                         out->start_ms = (uint16_t)(r[at + 3] << 8 | r[at + 4]), out->has_start_ms = 1;
@@ -589,6 +645,7 @@ bool sbc_room(sb_room_t* out)
             out->row[i].line = i < n_places ? places[i] : 0;
             out->row[i].ping = i < n_pings ? pings[i] : SB_PING_NONE;
             out->row[i].ready = i < n_ready ? ready[i] : 0;
+            out->row[i].conn = conn[i];
         }
         if (start == 0) out->n_ready = (uint8_t)n_ready;
         start += r[13];

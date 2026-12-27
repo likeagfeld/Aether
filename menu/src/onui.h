@@ -20,6 +20,7 @@ enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z
 /* the name keyboard (OM_SC_NAME): om_onui_keys' rows 1-0, A-J, K-T, U-Z _ (10, 10, 10, 7 keys), then < > Delete Done */
 extern const char om_onui_keys[];
 enum { OM_KEY_LT = 37, OM_KEY_GT, OM_KEY_DEL, OM_KEY_DONE, OM_KEY_N };
+#define OM_AT_ALWAYS 2          /* no card: the games come from the helper */
 #define OM_ONUI_SET_ROWS 7                 /* Online settings: at start, name, invites, modem speed, connection test,
                                             * terms, Disconnect */
 
@@ -50,7 +51,8 @@ typedef struct om_onui {
     om_onhl hl;                            /* the highlighted row (the view's) */
     om_onhl card;                          /* the player whose card shows (OM_SC_PLAYER) */
     uint8_t back;                          /* the screen B returns to from a player's card */
-    uint8_t at_start, pop_all;             /* Online settings: go online at start; invites pop up everywhere */
+    uint8_t at_start, pop_all;             /* Online settings: go online at start (OM_AT_ALWAYS: not a choice); invites pop
+                                            * up everywhere */
     uint8_t modem;                         /* Modem speed: 0 Auto, else the UART divisor (8 14400, 4 28800) */
     uint8_t inv_after;
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
@@ -73,9 +75,12 @@ typedef struct om_onui {
  * (NEXT UP), those watching, the invited */
 enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENCH, OM_RA_KICK, OM_RA_CARD };
 #define OM_ONUI_NOGAME 0xFFu
-#define OM_RROW_WAIT  0xFDu
-#define OM_RROW_PRIV  0xFEu
-#define OM_RROW_DELAY 0xFFu
+#define OM_RROW_WAIT  0xFCu
+#define OM_RROW_PRIV  0xFDu
+#define OM_RROW_DELAY 0xFEu
+#define OM_RROW_PING  0xFFu
+#define OM_PING_STEPS 4u                   /* off, 150, 200, 300 ms (the helper's PING_LIMITS) */
+uint16_t om_onui_ping_step(unsigned i);
 const char *om_onui_wait_label(const om_onui *u);   /* the waiting area's button, for where we are (NULL: not in the room) */
 uint8_t om_onui_room_rows(const om_onui *u);         /* the places: the seats, then the members not in one */
 uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk);   /* the cursor after an Up / Down / Left / Right */

@@ -481,15 +481,16 @@ int main(void)
         }
     }
     {   /* hardware 2026-12-07: Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM,
-         * SAVE and YOU beside them every head quad keeps 1 px apart and every word inside its quad */
+         * SAVE and YOU beside them every other head quad keeps 1 px apart and every word inside its quad */
         int sel, pv, dm, i, j, bad = 0, rows = 0;
-        for (sel = 0; sel < 3; sel++)
+        for (sel = 0; sel < 4; sel++)
             for (pv = 0; pv < 2; pv++)
                 for (dm = 0; dm < OM_DM_COUNT; dm++) {
                     room_case(10, 3, 3);
                     strcpy(u.me, k_s[0]); u.is_host = 1;
                     u.room.priv = (uint8_t)pv; u.room.dmode = (uint8_t)dm;
-                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : 0;
+                    u.sel = sel == 0 ? OM_RROW_PRIV : sel == 1 ? OM_RROW_DELAY : sel == 2 ? OM_RROW_PING : 0;
+                    u.room.ping_max = om_onui_ping_step((unsigned)dm);
                     om_ondraw(&u, &l, &sty, 256, s_f++);
                     s_nb = 0;
                     om_ondraw(&u, &l, &sty, 256, s_f++);
@@ -497,11 +498,13 @@ int main(void)
                         const box_t *a = &s_b[i];
                         if (a->y0 < 63 || a->y0 >= 97 || a->x0 < 46) continue;
                         if (!a->txt && a->x0 == 200 && a->x1 == 308) rows++;
-                        if (a->x1 > 308 || a->y1 > 97) bad++;
+                        if (a->x1 > 308 || a->y1 > (a->txt ? 98 : 97)) bad++;   /* a text's box has a blank line below */
                         for (j = 0; j < s_nb; j++) {
                             const box_t *b = &s_b[j];
                             box_t in = *a;
                             if (j == i || b->txt || small(b) || b->y0 < 63 || b->y0 >= 97 || b->x0 < 46) continue;
+                            /* the three setting rows touch, but never overlap */
+                            if (!a->txt && a->x0 >= 200 && b->x0 >= 200 && (a->y1 < b->y0 || b->y1 < a->y0)) continue;
                             in.y0 += 2; in.y1 -= 2;
                             if (a->txt ? !apart(&in, b) && !nests(&in, b) : j > i && !apart(a, b) && !nests(a, b) && !nests(b, a)) {
                                 bad++;
@@ -512,7 +515,64 @@ int main(void)
                     }
                 }
         CHECK_INT(bad, 0);
-        CHECK(rows >= 3 * 2 * OM_DM_COUNT * 2);                             /* both rows drawn in every case */
+        CHECK(rows >= 4 * 2 * OM_DM_COUNT * 3);                             /* all three rows drawn in every case */
+    }
+    {   /* a member's popup: its last row, highlighted, keeps 4 px from the box's lower edge */
+        int n, i, box1, bar1;
+        for (n = 2; n <= 4; n++) {
+            room_case(4, 0, 0);
+            u.dl = OM_DL_ROOM_ACT; u.dl_title = "FARKUS"; u.dl_line = "";
+            for (i = 0; i < n; i++) u.acts[i] = (uint8_t)(OM_RA_CARD - n + 1 + i);
+            u.n_acts = (uint8_t)n; u.dl_sel = (uint8_t)(n - 1);
+            s_nb = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (box1 = bar1 = i = 0; i < s_nb; i++) {
+                if (!s_b[i].txt && s_b[i].x0 == 90 && s_b[i].x1 == 230) box1 = s_b[i].y1;
+                if (!s_b[i].txt && s_b[i].x0 == 96 && s_b[i].x1 == 224) bar1 = s_b[i].y1;
+            }
+            CHECK(bar1 > 0 && bar1 + 4 <= box1);
+        }
+    }
+    {   /* two columns: six letters are whole beside every tag, with the dot, on the bar or not */
+        static const uint8_t kind[] = { 1, 2, 3, 4, 9 };
+        int k, conn, sel, i, seen = 0;
+        for (k = 0; k < 5; k++)
+            for (sel = 0; sel < 2; sel++) {
+                conn = kind[k];
+                room_case(10, 0, 0);
+                for (i = 0; i < u.room.n; i++) {
+                    strcpy(u.room.m[i].name, i & 1 ? "FARKUS" : "RUDGER");
+                    u.room.m[i].conn = (uint8_t)conn; u.room.m[i].st = OM_ST_READY; u.room.m[i].ping = 255;
+                }
+                u.sel = (uint8_t)sel;
+                s_nstr = 0;
+                om_ondraw(&u, &l, &sty, 256, s_f++);
+                for (i = 0; i < s_nstr; i++)
+                    if (s_str[i][0] == 'P' && (strstr(s_str[i], "FARKUS") || strstr(s_str[i], "RUDGER"))) {
+                        seen++;
+                        if (s_cut[i]) printf("  cut beside kind %d: %s\n", conn, s_str[i]);
+                        CHECK(!s_cut[i]);
+                    }
+            }
+        CHECK_INT(seen, 5 * 2 * 10);
+    }
+    {   /* the text slots last for the fullest room, whatever its players' tags: every name and heading is there */
+        static const char *const want[] = { "PLAYERS 10 / 10", "NEXT UP 3", "WATCHING 3", "PING LIMIT" };
+        unsigned conn, i;
+        int j, n;
+        for (conn = 0; conn < 10; conn++) {
+            room_case(10, 3, 3);
+            for (j = 0; j < u.room.n; j++) { u.room.m[j].conn = (uint8_t)conn; u.room.m[j].ping = 120; }
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < sizeof want / sizeof want[0]; i++) {
+                for (n = j = 0; j < s_nstr; j++) n += !strcmp(s_str[j], want[i]);
+                if (!n) printf("  kind %u: no \"%s\"\n", conn, want[i]);
+                CHECK(n > 0);
+            }
+            for (n = j = 0; j < s_nstr; j++) n += s_str[j][0] == 'P' && s_str[j][1] >= '1' && s_str[j][1] <= '9' && s_str[j][2] != 0;
+            CHECK_INT(n, 10);
+        }
     }
     {   /* a loading seat's dot is a playing one's, an away seat's is another, and the players list says why in words */
         static const uint8_t st[] = { OM_ST_NOT_READY, OM_ST_PLAYING, OM_ST_LOADING, OM_ST_OFFLINE, OM_ST_RECONNECTING };

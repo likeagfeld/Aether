@@ -92,8 +92,9 @@ class Schema(unittest.TestCase):
         self.assertEqual(mkonline.pinned_id("SBBR"), "C0392131")             # Burning Rangers' next, everything open
         for d, i in mkonline.NEXT_IDS.items():                               # the helper plays each as the one before
             if d in MATCH_IDS:                                               # not a game in no release yet
-                self.assertEqual(sb.game_seats(mkonline.TITLES[d], int(i, 16)),
-                                 sb.game_seats(mkonline.TITLES[d], int(MATCH_IDS[d], 16)), d)
+                k = int(int(MATCH_IDS[d], 16) in sb.ROOM_ID_SEATS)           # but for one that takes more players now
+                self.assertEqual(sb.game_seats(mkonline.TITLES[d], int(i, 16))[k:],
+                                 sb.game_seats(mkonline.TITLES[d], int(MATCH_IDS[d], 16))[k:], d)
             self.assertEqual(sb.ROOM_GAME_IDS[int(i, 16)], mkonline.TITLES[d], d)
         self.assertEqual(sb.game_seats(mkonline.TITLES["SBBR"], int(MATCH_IDS["SBBR"], 16))[2], 4)
         old = int(mkonline.RETIRED_IDS["SBBR v0.1"], 16)                      # copies made before still play each other

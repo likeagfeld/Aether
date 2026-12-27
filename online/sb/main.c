@@ -571,10 +571,10 @@ static void launch(bool master, const char* number, uint32_t seed, const char* p
         .save_own = g_save_own,
         .loader_said = g_loader_said.magic == CD_SAID ? &g_loader_said : 0,
         .cover_said = &cover_said,
+        .gone = screen_off,                 /* the card stands until the game's IP has the console */
     };
     (void)cover_clean(cover_clock, g_fps);      /* nothing to do unless the cover's own clean-up failed */
     if (online && saturn_io_handover() != SATURN_IO_OK) { set_result("The handover failed", 0); return; }
-    screen_off();
     (void)smpc_idle();
     if (g_pad_busy) (void)pad_collect();     /* sends the INTBACK break if one is owed */
     if (online && lite()) (void)igr_lite_mark();
@@ -857,7 +857,6 @@ static int helper_start(const sb_start_t* s)
     const char* why = 0;
     int save = start_save(s);
     if (save != START_OVER) return save;
-    screen_fade_out();                      /* over GO's round trip and the launch */
     if (s->game != P->match_id) why = "another game";
     else if (!sbc_go(s->idx, s->game)) why = sbc_error == SB_E_NO_MATCH ? "it was cancelled" : "no answer";
     else if (s->master == SB_LOCKSTEP) {

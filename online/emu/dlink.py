@@ -36,6 +36,7 @@ Control, one JSON object per line on 127.0.0.1:<control>:
   {"raw":{"eject":true}} {"raw":{"disc":1}} {"raw":{"reset":true}}   disc control, straight to the worker
   {"raw":{"peek":[["rec","06002F00",128]]}}       work RAM only (and the worker's CPU registers) back in the reply
   {"status":true}                                 DCD and daemon state
+  {"cut":"why"}                                  the call is lost, as when the phone line fails
   {"line":"2400,120"}                             --line's model from now on (a call made with --line only)
   {"quit":true}                                   stop the helper and exit (the worker ends at its stdin's EOF)
   {"watch":[["p1","060A0000",2]]}                 peek these every frame; watch.log gets each frame's time, the held
@@ -408,6 +409,7 @@ class Rig:
         self.div = [8, 0]
         self.dp = DreamPiLine(self, a.drop_on_boot, a.hangup_notice, a.refuse or ()) \
             if a.drop_on_boot is not None else None
+        self.notice = a.hangup_notice
         self.line = None
         if a.line:
             bps, ms, err, seed = (a.line.split(",") + ["0", "0", "1"])[:4] if "," in a.line else (a.line, "0", "0", "1")
@@ -685,6 +687,12 @@ class Rig:
                 box.update(quit=True)
                 done.set()
                 sys.exit(0)
+            elif "cut" in req:                  # the call is lost in play: the modem says NO CARRIER, DCD falls
+                self.dp = self.dp or DreamPiLine(self, 8.0, self.notice, ())       # a DreamPi's line from here on
+                self.cut_line(str(req["cut"]))
+                box.update(cut=True)
+                done.set()
+                continue
             elif "line" in req:
                 if self.line:
                     bps, ms, err = (str(req["line"]).split(",") + ["0", ""])[:3]

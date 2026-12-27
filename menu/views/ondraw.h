@@ -7,12 +7,12 @@
 
 /* what the link knows about the lobby (onnet.c fills it: the fake script, or the helper's STATE / ROOMS) */
 enum { OM_ODR_PLAYING = 1, OM_ODR_PRIVATE = 2, OM_ODR_MINE = 4 };
-typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken; } om_odroom;
+typedef struct { const char *host, *game; uint8_t n, flags, handle; uint16_t ping, lib; uint8_t seats, taken, conn; } om_odroom;
 /* host: the link's; seats, taken: its game's seats and those in use (A on it: what Play does); seats 0: not known */
 enum { OM_ODP_LOBBY, OM_ODP_ROOM, OM_ODP_PLAYING, OM_ODP_LOADING, OM_ODP_RETURNING, OM_ODP_RECONNECTING, OM_ODP_OFFLINE };
 /* where: in the lobby, in a room ("In <host>'s room", else "In <what>"), loading or playing <what>, returning,
  * reconnecting, offline */
-typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; const char *host; } om_odpeer;   /* idx: sbc's; name: the link's */
+typedef struct { const char *name; uint8_t where, idx; const char *what; uint16_t ping; const char *host; uint8_t conn; } om_odpeer;   /* idx: sbc's; name: the link's */
 #define OM_OD_ROOMS 8
 #define OM_OD_PEERS 12                      /* the helper may know more: the first 12 */
 typedef struct {
@@ -22,6 +22,7 @@ typedef struct {
     uint16_t online;                        /* players online (the chip's n) */
     const char *game;                       /* the game of the room we are in (NULL: unknown) */
     uint16_t bps, rtt;                      /* Connection test: the modem's link (bps), the helper's answer (frames) */
+    uint8_t waits;                          /* ... its polls are read waiting (sbc_waits) */
     uint8_t room_ok;                        /* Change game's list is in the library (OM_ON_F_ROOM): no room under it */
     uint8_t checking;                       /* and the helper's answer on who has what is still to come */
     const char *pick;                       /* OM_DL_REMOVE: the title of the game asked about (NULL, "": not read) */

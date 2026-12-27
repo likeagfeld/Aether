@@ -3,7 +3,7 @@
 Disc: Astal (USA) MK-81019 V1.003 (Redump; the same Track 1 in the (1S), (2S) and (3S) sets, md5
 b89c9cc616ea75adb44314bdd74e2121). A0SYS.BIN (the first read, 285,616 bytes at 0x060B0000, md5
 ac13d7ce26fa486e5333247dacecd2ea) stays in memory; each stage's program (R11.BIN and 24 more) loads at 0x06002000. Disc
-SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), match id 3B09E3F1
+SBASTAL, title ASTAL, two lockstep seats, 2-byte pads, no save (the game calls no backup memory), match id E793BA00 (3B09E3F1 before the lost call's fix)
 (mkonline.py NEXT_IDS). In no release and not in the feed yet: `rebuild.py COMMIT OUT --only SBASTAL` builds and checks it.
 
 State: built; host tests pass; every stage and the ending ran on two emulated consoles (Open, below). **No Saturn has run it.**
@@ -137,3 +137,16 @@ all of that is compared once the stage runs.
   and the movies between them stay equal (16,000 runs).
 - The language and stereo settings come from each console's own system memory (0x060CF580, 0x060DBBD4): sound only, by
   reading.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id E793BA00, rig/swaproom.py --cut) in a stage, paused: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. Not for lack of room (4376 bytes are left): the call was never put into this hook's vblank. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.

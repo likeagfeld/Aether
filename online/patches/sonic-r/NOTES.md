@@ -1,7 +1,7 @@
 # Sonic R: races for two to five online, each player with a full screen
 
 Disc: Sonic R (USA, Brazil) MK-81800 V1.000, Redump, Track 01 md5 8874c43a33afb9e6799b531a387c02f2, with CD-DA tracks.
-The online disc is SBSONR, match id 97D81060, a new game: the retail one has no online play, only a race for two on a
+The online disc is SBSONR, match id 824C4DCA (97D81060 before the lost call's fix), a new game: the retail one has no online play, only a race for two on a
 split screen.
 
 ## What a session plays
@@ -84,3 +84,16 @@ the rig's 0x06002800.
   steps, two of them a Grand Prix of three real laps to its end, one on into the race after RETRY; seats 2 and 3 traded places
   in the first. The final code once more, 4,200 steps with a swap. No difference on any console; all came back to the room.
 - Not tried: a real Saturn; more than three consoles; a Grand Prix to its end on another course than the first.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id 824C4DCA, rig/swaproom.py --cut) in the character screen: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. There is no room for it: 8 bytes of the hook's place are left. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.

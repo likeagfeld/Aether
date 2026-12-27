@@ -63,7 +63,8 @@ SOURCE_MUTATIONS = (
     ("Sites", W + "sites.h", "TS(0x06023A40, 0x060D57A8, 0x060EAD05)", "TS(0x06023A40, 0x060D57A8, 0x060D57A9)"),
     ("Sites", W + "sites.h", "/* @table wc2_sites_2bin 2.BIN 0x00200000 */", "/* @table wc2_sites_2bin 2.BIN 0x06004000 */"),
     ("Online", "tools/mkonline.py", '("warcraft-ii/mkwc2.py", "wc2", [])', '("warcraft-ii/mkwc2.py", "wc2", ["--rc2"])'),
-    ("Online", "tools/mkonline.py", 'SB + ["--mailbox", "06003FFC"], None),\n}', 'SB + ["--mailbox", "002E5DBC"], None),\n}'),
+    ("Online", "tools/mkonline.py", '"wc2", []),\n                  SB + ["--mailbox", "06003FFC"]',
+     '"wc2", []),\n                  SB + ["--mailbox", "002E5DBC"]'),
     ("Names", W + "glue/halter.c", '"NETWORK GLUE"', '"' + "XB" + 'AND GLUE"'),     # the old name, in two parts here
 )
 # (file under patches/warcraft-ii, old text, new text): LikeAGFeld's own mutations of his port, one per host test

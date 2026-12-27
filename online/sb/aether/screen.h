@@ -7,8 +7,8 @@
 
 void screen_init(void);          /* resets VDP1 and VDP2 to 320x224, uploads the fonts and art, display on */
 extern const panel_draw_t screen_ops;
-void screen_off(void);           /* an empty list from the next field (both buffers erased), sprites hidden, no
-                                  * colour offset: before a game, or VDP2 text */
+void screen_off(void);           /* black from the next field: an empty list (both buffers erased), sprites hidden, a
+                                  * black back screen, no colour offset: before a game, or VDP2 text */
 /* The program calls screen_vblank() once a field (its frame clock) from now on: the status card fades in and out and
  * its dots pulse. game: this disc's title, shown on the card while it joins (NULL: none). Without this call the card
  * is drawn at once at full brightness and stands still. */

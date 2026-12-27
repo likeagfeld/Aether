@@ -227,9 +227,15 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Guardian Force | 2 | ✓ | untested |
 | Street Fighter Alpha | 2 | ✓ | untested |
 | Virtua Fighter 2 | 2 |  | untested |
-| Daytona USA CE | 2 |  | untested |
 | Decathlete | 2 |  | untested |
 | Sega Rally Champ. Plus | 2 |  | untested |
+| Virtual-On | 2 |  | untested |
+| Astal | 2 |  | untested |
+| Duke Nukem 3D | 2 |  | untested |
+| Sonic R | 2 to 5 (1 on each Saturn) |  | untested |
+| NiGHTS into Dreams | 2 |  | untested |
+| Manx TT SuperBike | 2 |  | untested |
+| Street Racer Extra | 2 to 8 (1 on each Saturn) |  | untested |
 
 **Played on real Saturns** means we've played a clean game of it on two real Saturns. It isn't a promise that every mode works. **Untested** games haven't been played through on two real Saturns yet. **Lite** games also play without a Satiator (see [below](#playing-without-a-satiator-aether-online-lite)). Lite is new for every game but Saturn Bomberman, Blast Chamber and Burning Rangers: it works in our emulator tests, but hasn't been tried on a real Saturn yet. Everyone in a room needs the same online disc, watchers too. Guardian Heroes needs the US Redump dump (TOSEC only has the European release).
 

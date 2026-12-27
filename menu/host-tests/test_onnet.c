@@ -8,6 +8,8 @@
 #include "nlc.h"
 #include "sbframe.h"
 #include "onglue.h"
+#include "browse.h"
+#include "ongames.h"
 #include "onart.h"
 #include "ondraw.h"
 #include "onstamp.h"
@@ -22,9 +24,26 @@ static uint8_t s_rx[8192];
 static int s_rx_at, s_rx_n;
 static int s_dcd = 1;
 int saturn_io_modem_dcd(void) { return s_dcd; }
+static uint32_t s_lag, s_lag_from, s_lag_got;                  /* a real line: an answer this many frames away, then at most
+                                                                * 16 bytes (the UART's) a frame. 0: at once */
+static int s_cut, s_cuts;                                      /* a modem that sends on while the FIFO is full: the step's
+                                                                * first read finds 16 bytes of an answer, the rest is gone */
+static uint32_t s_step_at;
 int saturn_io_read_raw(uint8_t *buf, int max)
 {
     int n = s_rx_n - s_rx_at < max ? s_rx_n - s_rx_at : max;
+    if (s_lag && n) {
+        if (!s_lag_from) s_lag_from = g_frames;
+        if (g_frames < s_lag_from + s_lag || g_frames == s_lag_got) return 0;
+        s_lag_got = g_frames;
+        if (n > 16) n = 16;
+        if (s_cut && g_frames <= s_step_at + 1u && s_rx_n - s_rx_at > 16) {
+            memcpy(buf, s_rx + s_rx_at, 16);
+            s_rx_at = s_rx_n = 0; s_lag_from = 0; s_cuts++;
+            return 16;
+        }
+        if (s_rx_at + n == s_rx_n) s_lag_from = 0;
+    }
     memcpy(buf, s_rx + s_rx_at, (size_t)n);
     s_rx_at += n;
     if (s_rx_at == s_rx_n) s_rx_at = s_rx_n = 0;
@@ -358,7 +377,7 @@ static om_onui u;
 static int s_connects;                         /* frames that began with onui's CONNECT request (a player's press) */
 static void frames(int n)
 {
-    while (n-- > 0) { g_frames++; s_connects += u.act.kind == OM_LA_CONNECT; om_glue_step(&g, &u, g_frames); }
+    while (n-- > 0) { s_step_at = ++g_frames; s_connects += u.act.kind == OM_LA_CONNECT; om_glue_step(&g, &u, g_frames); }
 }
 
 static void reset(const char *name)
@@ -390,12 +409,12 @@ static void go_online(void)
 
 static void connect(void)
 {
-    static const uint8_t hello[] = { SB_VERSION, 0, 0x08, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
+    static const uint8_t hello[] = { SB_VERSION, 0x02, 0x08, 0x43, 0x5F, 0, 0, 0, 0, 6, 'A', 'E', 'T', 'H', 'E', 'R' };
     reset("WARY");
     go_online();
     CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     CHECK_INT(g.st, OM_GS_ONLINE); CHECK_INT(s_dials, 1);
-    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x8435F (PINGS, ROSTER), AETHER */
+    CHECK_INT(s_hello_n, (int)sizeof hello); CHECK(!memcmp(s_hello, hello, sizeof hello));   /* caps 0x208435F (PINGS, ROSTER, LINKS), AETHER */
     CHECK_INT(s_name_n, 5); CHECK(!memcmp(s_name, "\x04WARY", 5));
     CHECK_INT(om_glue_players(&g), 4);                            /* the 3 others in STATE, and us */
     {   /* a POLL at least every 2 s (120 frames at 60 Hz) */
@@ -583,7 +602,7 @@ static void stepping(void)
     for (k = 0; k < 400 && u.sess.st == OM_SS_ONLINE; k++)
         if ((n = step_frames()) > worst) worst = n;
     CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
-    CHECK_INT(worst, (int)g_fps + 1);
+    CHECK(worst <= 3);                                             /* a POLL never holds the screen: RED 61 */
     CHECK_INT(s_nsent, 2 * (int)OM_GLUE_MISSES);
     for (k = 0; k + 1 < s_nsent; k += 2) {
         CHECK_INT(s_sent[k][0], SB_T_POLL); CHECK_INT(s_sent[k + 1][1], s_sent[k][1]);   /* a try resent: its seq */
@@ -2078,7 +2097,7 @@ static void redial_while_the_room_loads(void)
 }
 
 /* DEBUG.INI: HELLO says SB_CAP_DEBUG, a failed step is dialled again forever, and the helper's PAD is held for its
- * fields in SGL's bit order. Without it: caps 0x8435F, and the first failure ends the connect */
+ * fields in SGL's bit order. Without it: caps 0x208435F, and the first failure ends the connect */
 static void debug_mode(void)
 {
     int k;
@@ -2562,8 +2581,72 @@ static void rejoin_within_window(void)
     s_load = s_load_sticky = 0;
 }
 
+/* A real line, its answers 15 frames away and in pieces: the lobby is read all the same, and no frame of the menu waits
+ * for them (RED: 18 frames in one). A press in the middle goes out at once and its room shows */
+static void poll_never_waits(void)
+{
+    int k, n, worst = 0, polls;
+    reset("WARY");
+    go_online();
+    frames(200);
+    polls = s_polls;
+    s_lag = 15;
+    memset(&g.state, 0, sizeof g.state);
+    for (k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(worst <= 3);
+    CHECK(s_polls - polls >= 4);
+    CHECK_INT(g.misses, 0);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK(g.state.n > 0);
+    CHECK(g.rtt >= 15 && g.rtt < 40);
+    for (k = 0; k < 200 && !g.due; k++) frames(1);
+    CHECK_INT(g.due, 1);
+    n = s_dos;
+    u.act.kind = OM_LA_CREATE; u.act.a = 0; u.act.b = 0xFFFF;
+    frames(1);
+    CHECK_INT(s_dos, n + 1);
+    frames(200);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    CHECK_INT(g.misses, 0);
+    s_lag = s_lag_from = 0;
+}
+
+/* A modem that sends on while the UART's FIFO is full: an answer read once a frame loses all but 16 bytes. The next try
+ * waits for it, and so does every later POLL of that call; a new call starts without waiting again */
+static void cut_answers(void)
+{
+    int k, n, worst, polls, cuts;
+    reset("WARY");
+    go_online();
+    CHECK(!sbc_waits());
+    frames(200);
+    s_lag = 15; s_cut = 1; s_cuts = 0;
+    polls = s_polls;
+    for (k = 0; k < 300 && s_polls < polls + 2; k++) frames(1);
+    CHECK_INT(s_cuts, 1); CHECK(sbc_waits());                      /* Connection test says so */
+    CHECK_INT(g.misses, 0); CHECK_INT(g.st, OM_GS_ONLINE);
+    CHECK(g.rtt >= 15 && g.rtt < 40);                              /* from the try that was answered */
+    cuts = s_cuts; polls = s_polls;
+    for (worst = k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(s_polls - polls >= 4);
+    CHECK_INT(s_cuts, cuts);                                       /* no answer cut again */
+    CHECK(worst >= 15 && worst < 40);                              /* they wait */
+    CHECK_INT(g.misses, 0); CHECK_INT(u.sess.st, OM_SS_ONLINE);
+    s_cut = 0; s_lag = s_lag_from = 0;
+    s_silent = 1;
+    for (k = 0; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
+    s_silent = 0;
+    for (k = 0; k < 3000 && g.st != OM_GS_ONLINE; k++) frames(1);
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    frames(200);
+    s_lag = 15;
+    for (worst = k = 0; k < 600; k++) if ((n = step_frames()) > worst) worst = n;
+    CHECK(worst <= 3);
+    s_lag = s_lag_from = 0;
+}
+
 /* The line dies as Leave is pressed: nothing is answered from then on. From the press to giving the call up (the
- * redial) takes what it took before the LEAVE was sent again -- 546 frames; RED: 666, a LEAVE try (1 s) before each
+ * redial) takes what it took before the LEAVE was sent again -- 549 frames; RED: 666, a LEAVE try (1 s) before each
  * of the POLLs that count the misses. It is sent again only while POLLs are answered; and on the new call at once,
  * before its first POLL (RED: after it -- the old call's misses still stood) */
 static void dead_line_redial(void)
@@ -2576,7 +2659,7 @@ static void dead_line_redial(void)
     press_leave();
     for (k = 1; k < 3000 && g.st == OM_GS_ONLINE; k++) frames(1);
     printf("DBG Leave on a dead line: the call given up %u frames after the press\n", (unsigned)(g_frames - f0));
-    CHECK_INT((int)(g_frames - f0), 546);                                             /* RED: 666 */
+    CHECK_INT((int)(g_frames - f0), 549);                                             /* RED: 666 */
     s_silent = 0;
     p = s_cnt[SB_T_POLL];
     for (k = 0; k < 3000 && !leaves(); k++) frames(1);
@@ -3451,7 +3534,7 @@ static void disc_waits_for_quiet(void)
         if (cap) {
             om_glue_step(&g, &u, g_frames);                        /* the press's own tick (onnet.c link_pressed) */
             CHECK_INT(s_dk_calls, 0); CHECK_INT(s_dos, k); CHECK_INT(u.act.kind, OM_LA_JOIN);
-            frames(3);                                             /* the POLL answered: the read, then the JOIN */
+            frames((int)g_fps + 3);                                /* the POLL's next try answered: the read, then the JOIN */
             CHECK_INT(s_dk_calls, 1); CHECK_INT(s_dos, k + 1);
             do_is(s_dos - 1, SB_RO_JOIN, 5, 0, OM_DS_READ, 0x12345678u);
         } else {
@@ -3612,6 +3695,114 @@ static void disc_new_call(void)
     do_is(s_dos - 1, SB_RO_DISC, 0, 0x12345678u, OM_DS_READ, 0x12345678u);
 }
 
+/* a menu that loads no discs itself: HELLO says so, and no list of games goes out (the helper has its own folder) */
+static void no_drive_hello(void)
+{
+    reset("GARY");
+    g.nodrive = 1;
+    om_glue_set_my_games(&g, 0, NULL);
+    go_online();
+    CHECK_INT(g.st, OM_GS_ONLINE);
+    CHECK_INT(s_hello[1] << 24 | s_hello[2] << 16 | s_hello[3] << 8 | s_hello[4], OM_GLUE_CAPS & ~SB_CAP_LOADS_DISCS);
+    frames(1200);
+    CHECK_INT(s_cnt[SB_T_MY_GAMES], 0);
+}
+
+/* the helper's games as this console's library and ONLINE.IDX, through the menu's own readers */
+static const char *s_hx;
+static uint32_t s_hxn;
+static int hx_rd(uint32_t off, void *dst, uint32_t len)
+{
+    CHECK(off + len <= s_hxn);
+    memcpy(dst, s_hx + off, len);
+    return 0;
+}
+typedef struct { const om_libidx *l; int n, found; } hx_ctx;
+static int hx_one(const om_idx_line *q, void *ctx)
+{
+    static const uint32_t id[2] = { 0x1CD04323u, 0xFFFFFFFEu };
+    static const char *const ti[2] = { "COTTON/BOOMERANG", "ABCDEFGHIJKLMNOPQRSTUVWX" };
+    hx_ctx *x = (hx_ctx *)ctx;
+    om_lib_entry e;
+    uint32_t i;
+    CHECK(x->n < 2 && q->id == id[x->n]);
+    CHECK_STR(q->display, ti[x->n]);
+    for (i = 0; i < x->l->count; i++) {                    /* onnet.c lib_dir */
+        om_libidx_entry(x->l, i, &e);
+        if (strstr(e.path, q->dir)) { x->found++; CHECK_STR(e.title, q->display); }
+    }
+    x->n++;
+    return 0;
+}
+static void no_drive_games(void)
+{
+    static const uint8_t k_alias[33] = "COTTON/BOOMERANGT-9906G";
+    om_gamesdb db;
+    om_lib_entry e;
+    static uint8_t buf[8192] __attribute__((aligned(4)));
+    char row[64];
+    static om_tree t;
+    static om_sortctx s;
+    static om_browse b;
+    static om_plist none;
+    sb_games_t gs;
+    om_libidx l;
+    hx_ctx x;
+    int n, i;
+    uint32_t cap;
+    memset(&gs, 0, sizeof gs);
+    gs.n = 3;
+    gs.game[0].id = 0x1CD04323u; gs.game[0].flags = SB_GAME_HERE; strcpy(gs.game[0].title, "COTTON/BOOMERANG");
+    gs.game[1].id = 0x11111111u; gs.game[1].flags = SB_GAME_THEIRS; strcpy(gs.game[1].title, "NOT HERE");
+    gs.game[2].id = 0xFFFFFFFEu; gs.game[2].flags = SB_GAME_HERE | SB_GAME_PLAYABLE;
+    strcpy(gs.game[2].title, "ABCDEFGHIJKLMNOPQRSTUVWX");  /* the longest one */
+    memset(&db, 0, sizeof db);
+    db.alias = k_alias;
+    db.nalias = 1;
+    CHECK_INT(n = om_ongames(&gs, &db, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    om_libidx_entry(&l, 0, &e);
+    CHECK_STR(e.key, "T-9906G");                           /* by the title's first 16 characters */
+    om_libidx_entry(&l, 1, &e);
+    CHECK_STR(e.key, "");                                  /* a title the database does not know */
+    CHECK_INT(om_ongames(&gs, 0, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    om_libidx_entry(&l, 0, &e);
+    CHECK_STR(e.key, "");
+    CHECK_INT(om_ongames(&gs, &db, buf, sizeof buf, &l, &s_hx, &s_hxn), 2);
+    memset(&x, 0, sizeof x);
+    x.l = &l;
+    CHECK_INT(om_idx_scan(hx_rd, s_hxn, 0, 0, hx_one, &x), 0);
+    CHECK_INT(x.n, 2); CHECK_INT(x.found, 2);
+    CHECK_INT(om_tree_build(&t, &l), OM_OK);
+    om_plist_init(&none, OM_FAVS_MAX);
+    om_sortctx_build(&s, &l, NULL);
+    om_browse_init(&b, &t, &l, &s, NULL, &none, &none);
+    b.online = 1;
+    om_browse_refresh(&b);
+    CHECK_INT(om_browse_games(&b), 2);
+    CHECK(om_browse_in_aether(&b, 0) && om_browse_in_aether(&b, 1));
+    CHECK_INT(om_browse_open_bucket(&b, OM_BK_AETHER), 1);
+    CHECK_INT(b.n, 2);
+    for (i = 0; i < 2; i++) {                              /* the rows: the titles, sorted (folders.c game_title) */
+        uint16_t e = om_browse_selected(&b)->idx;
+        snprintf(row, sizeof row, "%.*s", (int)om_sortkey_len(&s, e), s.key[e].title);
+        CHECK_STR(row, i ? "COTTON BOOMERANG" : "ABCDEFGHIJKLMNOPQRSTUVWX");
+        om_browse_move(&b, 1);
+    }
+    /* a full list of the longest titles stays inside the size it asks for, and a smaller buffer is refused */
+    gs.n = SB_MAX_GAMES;
+    for (i = 0; i < SB_MAX_GAMES; i++) { gs.game[i] = gs.game[2]; gs.game[i].id = 0xFFFFFF00u + (uint32_t)i; }
+    gs.game[2] = gs.game[0];
+    for (cap = 0; cap <= sizeof buf; cap += 4) {
+        memset(buf, 0xA5, sizeof buf);
+        n = om_ongames(&gs, &db, buf, cap, &l, &s_hx, &s_hxn);
+        for (i = (int)cap; i < (int)sizeof buf && buf[i] == 0xA5; i++) ;
+        CHECK_INT(i, (int)sizeof buf);
+        if (n >= 0) { CHECK_INT(n, SB_MAX_GAMES); CHECK((const uint8_t *)s_hx + s_hxn <= buf + cap); }
+    }
+    printf("DBG %d games: %u B of 8192\n", SB_MAX_GAMES, (unsigned)((const uint8_t *)s_hx + s_hxn - buf));
+    CHECK_INT(n, SB_MAX_GAMES);
+}
+
 int main(void)
 {
     remove_and_play();
@@ -3693,6 +3884,8 @@ int main(void)
     left_then_join_answered();
     join_unanswered();
     rejoin_within_window();
+    poll_never_waits();
+    cut_answers();
     dead_line_redial();
     ordinary_traffic();
     load_without_room();
@@ -3702,5 +3895,7 @@ int main(void)
     roster_old_helper();
     roster_pages();
     roster_five_rows();
+    no_drive_hello();
+    no_drive_games();
     return th_done("test_onnet");
 }

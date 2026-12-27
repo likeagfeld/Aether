@@ -190,6 +190,18 @@ static void fades(void)
     whole("a list every field");
 }
 
+/* While the screen goes off: the gradient never stands without its page. */
+static int s_bare, s_lit, s_up;                      /* s_up: the page has been on the screen */
+static uint64_t s_none;
+static void going(uint64_t picture)
+{
+    int black = 1, hidden = !(g_regs[0xF0 / 2] | g_regs[0xF2 / 2] | g_regs[0xF4 / 2] | g_regs[0xF6 / 2]);
+    for (int i = 0; i < 224; i++) black = black && !g_v2[BACK_TAB / 2 + i];
+    if (picture != s_none) s_up = 1;
+    s_bare += s_up && (hidden || picture == s_none) && !black && level() != 0;
+    s_lit += !hidden && picture != s_none && black;
+}
+
 /* What a game is given: the registers, the head of the list, and no picture in either buffer. With each page's picture
  * before it, which must be the one list's too. */
 static void off(FILE* f)
@@ -209,10 +221,17 @@ static void off(FILE* f)
         if (f) fprintf(f, "\n%s: picture %016llX", g_scene, (unsigned long long)vt.now);
         if (i >= g_views) clock_for(dice(3 * VT_FIELD));
         if (i >= 2 * g_views) { screen_fade_out(); clock_for(dice(30 * VT_FIELD)); }
+        s_none = empty;
+        s_bare = s_lit = 0;
+        s_up = vt_on_screen() != empty;
+        vt.shown = going;
         screen_off();
         vt_pass(VT_FIELD - (int)(vt_now() % VT_FIELD) + 2 * VT_LINE);
         CHECK(vt_on_screen() == empty && vt_drawn_last() == empty, "a page is left in a frame buffer");
         CHECK(!s_on, "the card goes on");
+        CHECK(!s_bare && !s_lit, "%d views of the bare gradient, %d of a page on black", s_bare, s_lit);
+        for (int k = 0; k < 224; k++) CHECK(!g_v2[BACK_TAB / 2 + k], "line %d is not black", k);
+        vt.shown = 0;
         clock_for(3 * VT_FIELD);
         for (int k = 0; f && k < 0x200; k++) fprintf(f, "%s%04X", k & 31 ? " " : "\n", g_regs[k]);
         for (int k = 0; f && k < 16; k++) fprintf(f, "%s%04X", k ? " " : "\n", g_v1regs[k]);

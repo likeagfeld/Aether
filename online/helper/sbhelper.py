@@ -74,6 +74,7 @@ CAP_ROOM_STATUS = 0x200000  # WELCOME only: ROOM rows carry the status byte to a
 CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report (DISC_REPORT bytes) and RO_DISC
 CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
+CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -160,6 +161,10 @@ X_PADW4 = 0x08              # ... it plays 4-byte pads (ROOM_ID_PAD): a host sea
 X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card, an empty list too (MY_GAMES, version 6)
 X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
+# INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected
+CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
+CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
+CONN_FAST = 0x08            # ... with CONN_MODEM: its serial line runs at 28,800
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01
@@ -226,8 +231,8 @@ LAN_CAND_IP_MAX, LAN_CAND_MAX, LAN_CAND_WINDOW_S = len(LAN_PORTS), DH_GLOBAL_MAX
 REFUSED_LINES_MAX = DH_GLOBAL_MAX
 OLD_STATE_ROWS = 6          # STATE to a Saturn before version 5: one page, 6 x 20 bytes
 STATE_PAGE = 5              # rows per STATE page to a lobby Saturn, with the trailer
-PING_STEPS = (50, 120, 250, 500, 1000, 2000, 0xFFFE)    # a roster client's ping, ms: the step's top, held within
-PING_HOLD = 0.3                                         # 30% (15 ms at least) of a step's edges
+PING_STEPS = (50, 100, 150, 200, 250, 300, 400, 500, 1000, 2000, 0xFFFE)    # a roster client's ping, ms: the step's top, held within
+PING_HOLD = 0.1                                         # 10% (15 ms at least) of a step's edges
 STUN_MAGIC = 0x2112A442
 GO_RESEND_S = 0.5
 DATA_CHUNK = 240            # 5 x (6 + 240) + 4 stays under one 1472-byte UDP payload
@@ -616,7 +621,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("PUZZLE BOBBLE 3", 2, K_LOCKSTEP, 2, 6),
               ("VIRTUA FIGHTER REMIX", 2, K_LOCKSTEP, 2, 6),
               ("PUYO PUYO SUN", 2, K_LOCKSTEP, 2, 6),
-              ("SEGA WORLDWIDE SOCCER 98", 2, K_LOCKSTEP, 2, 6),
+              ("SEGA WORLDWIDE SOCCER 98", 4, K_LOCKSTEP, 2, 6),
               ("SHADOWS OF THE TUSK", 2, K_LOCKSTEP, 2, 6),
               ("BURNING RANGERS", 2, K_LOCKSTEP, 2, 6),  # co-op and Versus, one player per console
               ("SONIC R", 5, K_LOCKSTEP, 2, 6),
@@ -678,21 +683,24 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  # both consoles' games stay equal whatever their processors' and drives' timing
                  0xFD74A9D3: "FIGHTERS MEGAMIX", 0x56E4E852: "FIGHTING VIPERS", 0x991AD689: "VIRTUA FIGHTER 2",
                  0x3FCA5FFB: "GUARDIAN HEROES", 0xFB760DF2: "DODONPACHI",
-                 0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE",
+                 0x36E71D08: "SATURN BOMBERMAN", 0x8008874B: "DECATHLETE", 0x057E7EEF: "DECATHLETE",
                  0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS", 0x19DA08F9: "SEGA RALLY CHAMP. PLUS",
+                 0x9EE6F8F9: "SEGA RALLY CHAMP. PLUS", 0x4B57DD4E: "SEGA RALLY CHAMP. PLUS",
                  0x116389BA: "DAYTONA USA CE", 0x9E374B4A: "DAYTONA USA CE",
-                 0xAE90C495: "VIRTUAL-ON",
+                 0xAE90C495: "VIRTUAL-ON", 0xE6B04577: "VIRTUAL-ON",
                  # new games, not in the feed yet
-                 0x3B09E3F1: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0x2396A42F: "MANX TT SUPERBIKE", 0xACC84B4C: "STREET RACER EXTRA", 0x5C86C883: "VIRTUA RACING",
+                 0x3B09E3F1: "ASTAL", 0xE793BA00: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0xAF9B9A41: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x824C4DCA: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0xF64DBC6E: "NIGHTS INTO DREAMS", 0x2396A42F: "MANX TT SUPERBIKE", 0x8F7C4442: "MANX TT SUPERBIKE", 0xACC84B4C: "STREET RACER EXTRA", 0xC38E1058: "STREET RACER EXTRA",
+                 0x5C86C883: "VIRTUA RACING",
                  0x61B4B7F1: "PUZZLE BOBBLE 3",
                  0x85EC2AEC: "VIRTUA FIGHTER REMIX",
                  0x14EC1AFB: "PUYO PUYO SUN",
-                 0x835BB211: "SEGA WORLDWIDE SOCCER 98",
+                 0x835BB211: "SEGA WORLDWIDE SOCCER 98", 0xC3199A15: "SEGA WORLDWIDE SOCCER 98",
                  0x1FBA7B8E: "SHADOWS OF THE TUSK"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 and C0392131 (its next two); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xC0392131: 4}
+ROOM_ID_SEATS = {0x835BB211: 2}         # a disc made before its game took more players
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE", "VIRTUAL-ON", "PUZZLE BOBBLE 3", "VIRTUA FIGHTER REMIX", "PUYO PUYO SUN", "SEGA WORLDWIDE SOCCER 98", "SHADOWS OF THE TUSK")
@@ -703,55 +711,57 @@ RELAY_GAME_IDS = (0xEFE3800B, 0x3E91E365, 0xF32C55BD, 0xA456ABB8, 0x708F32FA, 0x
 # retired, the game's version, the room program's). Written by online/tools/mkrooms.py from the feed, never by hand.
 ROOM_PROGRAMS = {
     0x038016A5: ((0x0C8743C2, 0x1DF0951D, 0x4B52C71D, "fine", "v0.13", "1.0"),
-                 (0x0C8743C2, 0x33E16221, 0x3351C96A, "newest", "v0.14", "1.1"),),
+                 (0x0C8743C2, 0x94FC057E, 0x94E2B7C8, "newest", "v0.14", "1.1"),),
     0x0CF41175: ((0xB9B843E2, 0xA8CF953D, 0x4B52C71D, "fine", "v0.11", "1.0"),
-                 (0xB9B843E2, 0x86DE6201, 0x3351C96A, "newest", "v0.12", "1.1"),),
-    0x116389BA: ((0x3113EF0F, 0x206439D0, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x3113EF0F, 0x0E75CEEC, 0x3351C96A, "newest", "v0.10", "1.1"),),
-    0x12799C81: ((0xBBFC0273, 0xAA8BD4AC, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0xBBFC0273, 0x849A2390, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0xB9B843E2, 0x21C3055E, 0x94E2B7C8, "newest", "v0.12", "1.1"),),
+    0x1A85B79A: ((0x9E7A102F, 0x06015693, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
+    0x2396A42F: ((0xAA24C6BD, 0x325F8001, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
     0x300E33BE: ((0x3AFE7886, 0x2B89AE59, 0x4B52C71D, "fine", "v0.14", "1.0"),
-                 (0x3AFE7886, 0x05985965, 0x3351C96A, "newest", "v0.15", "1.1"),),
+                 (0x3AFE7886, 0xA2853E3A, 0x94E2B7C8, "newest", "v0.15", "1.1"),),
+    0x3155C7D5: ((0xBCC9343A, 0x1E5B82DF, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
     0x342BC13B: ((0x636C0DF6, 0xCBC521E2, 0x4B52C71D, "fine", "v0.13", "1.0"),
-                 (0x636C0DF6, 0x7168D7F2, 0x3351C96A, "newest", "v0.14", "1.1"),),
+                 (0x636C0DF6, 0xC1FEBB13, 0x94E2B7C8, "newest", "v0.14", "1.1"),),
     0x36E71D08: ((0xF6FCD440, 0xE78B029F, 0x4B52C71D, "fine", "v0.22", "1.0"),
-                 (0xF6FCD440, 0xC99AF5A3, 0x3351C96A, "newest", "v0.23", "1.1"),),
+                 (0xF6FCD440, 0x6E8792FC, 0x94E2B7C8, "newest", "v0.23", "1.1"),),
+    0x3B09E3F1: ((0xEFDFC00F, 0x4D4D76EA, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
     0x3B4B7757: ((0xE025B643, 0xF152609C, 0x4B52C71D, "fine", "v0.10", "1.0"),
-                 (0xE025B643, 0xDF4397A0, 0x3351C96A, "newest", "v0.11", "1.1"),),
+                 (0xE025B643, 0x785EF0FF, 0x94E2B7C8, "newest", "v0.11", "1.1"),),
     0x3FCA5FFB: ((0x9513C6F6, 0x84641029, 0x4B52C71D, "fine", "v0.14", "1.0"),
-                 (0x9513C6F6, 0xAA75E715, 0x3351C96A, "newest", "v0.15", "1.1"),),
+                 (0x9513C6F6, 0x0D68804A, 0x94E2B7C8, "newest", "v0.15", "1.1"),),
     0x495F9E49: ((0x9AC7F892, 0x326ED486, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x9AC7F892, 0x88C32296, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0x9AC7F892, 0x38554E77, 0x94E2B7C8, "newest", "v0.10", "1.1"),),
     0x51C94A11: ((0x285EBC9A, 0x39296A45, 0x4B52C71D, "fine", "v0.3", "1.0"),
-                 (0x285EBC9A, 0x17389D79, 0x3351C96A, "newest", "v0.4", "1.1"),),
+                 (0x285EBC9A, 0xB025FA26, 0x94E2B7C8, "newest", "v0.4", "1.1"),),
     0x56E4E852: ((0xF1DC5689, 0xE0AB8056, 0x4B52C71D, "fine", "v0.12", "1.0"),
-                 (0xF1DC5689, 0xCEBA776A, 0x3351C96A, "newest", "v0.13", "1.1"),),
-    0x743F4586: ((0xAC0D6043, 0xBD7AB69C, 0x4B52C71D, "fine", "v0.12", "1.0"),
-                 (0xAC0D6043, 0x936B41A0, 0x3351C96A, "newest", "v0.13", "1.1"),),
+                 (0xF1DC5689, 0x69A71035, 0x94E2B7C8, "newest", "v0.13", "1.1"),),
     0x8008874B: ((0x444DE94C, 0x553A3F93, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x444DE94C, 0x7B2BC8AF, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0x444DE94C, 0xDC36AFF0, 0x94E2B7C8, "newest", "v0.10", "1.1"),),
     0x89005BE5: ((0x2C2E3D56, 0x3D59EB89, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x2C2E3D56, 0x13481CB5, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0x2C2E3D56, 0xB4557BEA, 0x94E2B7C8, "newest", "v0.10", "1.1"),),
+    0x97D81060: ((0x8094D0B1, 0x18EF960D, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
     0x991AD689: ((0x871CAF22, 0x966B79FD, 0x4B52C71D, "fine", "v0.11", "1.0"),
-                 (0x871CAF22, 0xB87A8EC1, 0x3351C96A, "newest", "v0.12", "1.1"),),
+                 (0x871CAF22, 0x1F67E99E, 0x94E2B7C8, "newest", "v0.12", "1.1"),),
+    0x9E1A2E02: ((0xDC541FA7, 0x442F591B, 0x94E2B7C8, "newest", "v0.13", "1.1"),),
+    0x9EE6F8F9: ((0x35A0A481, 0xADDBE23D, 0x94E2B7C8, "newest", "v0.11", "1.1"),),
     0xAA8B266E: ((0x3C682D4A, 0x94C1015E, 0x4B52C71D, "fine", "v0.11", "1.0"),
-                 (0x3C682D4A, 0x2E6CF74E, 0x3351C96A, "newest", "v0.12", "1.1"),),
+                 (0x3C682D4A, 0x9EFA9BAF, 0x94E2B7C8, "newest", "v0.12", "1.1"),),
+    0xACC84B4C: ((0x655152E8, 0xFD2A1454, 0x94E2B7C8, "newest", "v0.1", "1.1"),),
+    0xAE90C495: ((0x8BF25BED, 0x2960ED08, 0x94E2B7C8, "newest", "v0.12", "1.1"),),
     0xB6B75AE1: ((0x6C8135E6, 0x7DF6E339, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x6C8135E6, 0x53E71405, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0x6C8135E6, 0xF4FA735A, 0x94E2B7C8, "newest", "v0.10", "1.1"),),
+    0xC0392131: ((0xE7D903D1, 0x7FA2456D, 0x94E2B7C8, "newest", "v0.10", "1.1"),),
     0xC8377E6E: ((0x8B326CAE, 0x9A45BA71, 0x4B52C71D, "fine", "v0.13", "1.0"),
-                 (0x8B326CAE, 0xB4544D4D, 0x3351C96A, "newest", "v0.14", "1.1"),),
+                 (0x8B326CAE, 0x13492A12, 0x94E2B7C8, "newest", "v0.14", "1.1"),),
     0xD02A72D3: ((0x6655E1BE, 0x77223761, 0x4B52C71D, "fine", "v0.13", "1.0"),
-                 (0x6655E1BE, 0x5933C05D, 0x3351C96A, "newest", "v0.14", "1.1"),),
+                 (0x6655E1BE, 0xFE2EA702, 0x94E2B7C8, "newest", "v0.14", "1.1"),),
     0xE80DA35D: ((0x9987BC53, 0x312E9047, 0x4B52C71D, "fine", "v0.10", "1.0"),
-                 (0x9987BC53, 0x8B836657, 0x3351C96A, "newest", "v0.11", "1.1"),),
-    0xF9CEEDE8: ((0x582582C0, 0x4952541F, 0x4B52C71D, "fine", "v0.9", "1.0"),
-                 (0x582582C0, 0x6743A323, 0x3351C96A, "newest", "v0.10", "1.1"),),
+                 (0x9987BC53, 0x3B150AB6, 0x94E2B7C8, "newest", "v0.11", "1.1"),),
     0xFB60C5EE: ((0x6CFC6239, 0x7D8BB4E6, 0x4B52C71D, "fine", "v0.12", "1.0"),
-                 (0x6CFC6239, 0x539A43DA, 0x3351C96A, "newest", "v0.13", "1.1"),),
+                 (0x6CFC6239, 0xF4872485, 0x94E2B7C8, "newest", "v0.13", "1.1"),),
     0xFB760DF2: ((0xBC529135, 0xAD2547EA, 0x4B52C71D, "fine", "v0.11", "1.0"),
-                 (0xBC529135, 0x8334B0D6, 0x3351C96A, "newest", "v0.12", "1.1"),),
+                 (0xBC529135, 0x2429D789, 0x94E2B7C8, "newest", "v0.12", "1.1"),),
     0xFD74A9D3: ((0x0D1E4195, 0x1C69974A, 0x4B52C71D, "fine", "v0.13", "1.0"),
-                 (0x0D1E4195, 0x32786076, 0x3351C96A, "newest", "v0.14", "1.1"),),
+                 (0x0D1E4195, 0x95650729, 0x94E2B7C8, "newest", "v0.14", "1.1"),),
 }
 REQ_WAIT_S = 30.0           # a seat request the host has not answered is withdrawn and the guest told
 RF_PRIVATE, RF_PLAYING, RF_MINE, RF_HOST, RF_INVITED, RF_CLOSED = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20
@@ -765,6 +775,8 @@ RO_SWITCH = 15              # b: the game everyone switches to (0: restart the r
 RO_DELAY = 16               # a: the input delay mode (DM_*)
 RO_WAIT, RO_UNWAIT = 17, 18  # a member not in a game seat joins / leaves the wait line
 RO_READY, RO_UNREADY = 19, 20   # a member says it is ready (or not) for the next game; it only shows
+RO_PINGS = 23               # a: the room's ping limit in 10 ms (PING_LIMITS), 0: none
+PING_LIMITS = (0, 150, 200, 300)   # ms, the whole way between a player's Saturn and the host's
 RO_DISC = 22                # a member's menu by itself, the room's game changed: its disc report (21: RO_DIAG elsewhere)
 # after ROOM_DO's first 6 bytes on RO_DISC and these: status u8, match id u32, the disc's 64-byte stamp (0s: not read)
 DISC_REPORT = 1 + 4 + 64
@@ -777,9 +789,10 @@ OLD_HOST_ROOMS, OLD_HOST_S = 3, 2 * ROOM_S     # a host whose D_ROOMs come this 
 PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
-# no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check
+# no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check;
+# over the room's ping limit
 (G_BEHIND, G_HOST_BEHIND, G_OTHER, G_BAD, G_NO_STAMP, G_NO_CARD, G_NO_GAME, G_CANT, G_SILENT, G_OLD, G_NO_HOST,
- G_OLD_HOST), G_WAIT = range(1, 13), -1
+ G_OLD_HOST, G_PING), G_WAIT = range(1, 14), -1
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
@@ -954,9 +967,11 @@ class StuckReport:
         return only
 
 
-DTE_RE = re.compile(rb"SB(DTE|ATI) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
+DTE_RE = re.compile(rb"SB(DTE|ATI|RTT) ([\x20-\x2A\x2C-\x7E]{0,48}) ([0-9A-F]{2})\r\n")
 DTE_SRC = {"M": "the setting", "A": "the modem's ATI0", "D": "default", "L": "the UART's latch", "C": "the card",
            "H": "no HELLO at 28800"}
+MISTER_MODEM = "NetLink (MiSTer)"      # the MiSTer daemon's ATI0, the emulator kit's too
+MISTER_CARD = "/media/fat"
 DTE_BPS = 14400             # the serial line from a Saturn's modem while its console has not said (linkspeed.h)
 DTE_CLOCK = 115200          # ... and what it says divides
 
@@ -968,6 +983,8 @@ class DteDiag:
     def __init__(self):
         self.buf = bytearray()
         self.bps = 0
+        self.modem = ""                 # its modem's ATI0 text, from a dial
+        self.rtt = 0                    # its POLLs' round trip on its own line, ms (linkrtt.h)
 
     def feed(self, data):
         self.buf += data
@@ -978,9 +995,15 @@ class DteDiag:
                 continue
             body = m.group(2).decode("ascii")
             if m.group(1) == b"ATI":
+                self.modem = body
                 out.append("modem: %r" % body)
                 continue
             f = body.split(" ")
+            if m.group(1) == b"RTT":
+                if body.isdigit():
+                    self.rtt = int(body)
+                    out.append("its line: %d ms there and back" % self.rtt)
+                continue
             if len(f) == 4 and f[0] in ("4", "8") and f[2].isdigit() and f[3].isdigit():
                 self.bps = DTE_CLOCK // int(f[0])
                 out.append("serial line: %d (%s), %s" % (
@@ -1208,6 +1231,8 @@ class Peer:
         self.partner = NO_HID
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
+        self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
+        self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.absent = ABSENT_NEVER      # seconds since its Saturn left the helper call
         self.ext_ip = None              # its public address as its STUN saw it: equal to ours is one household
@@ -1452,6 +1477,9 @@ class Links:
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
+        self.conn_set = CONN_UNKNOWN    # --connection: this helper's own word on its Saturn's link
+        self.line_ms = 0                # our Saturn's own line there and back, as it said on this call (0: it did not)
+        self.modem = ""                 # our Saturn's modem's ATI0 text, as last said
         self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
@@ -1466,6 +1494,7 @@ class Links:
         self.pings_client = False       # our Saturn says CAP_PINGS (or is Aether's menu): STATE / ROOM carry pings
         self.roster_client = False      # our Saturn says CAP_ROSTER: STATE's roster gen, pings in PING_STEPS
         self.seats_client = False       # our Saturn says CAP_ROOM_SEATS
+        self.links_client = False       # ... CAP_LINKS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.roster_gens = Generations()
         self.rooms = Rooms(self)
@@ -1771,6 +1800,7 @@ class Links:
             (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
+        body += bytes([self.conn_of(self.hid), min(255, -(-self.line_ms // 4))])      # and its line, in 4 ms, up
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -1810,10 +1840,15 @@ class Links:
         return (int(now * 1000) & 0xFFFFFFFF) or 1
 
     def ping_ms(self, p):
-        """the round trip to a linked peer's helper in ms, 0xFFFF when unknown."""
-        if p is None or p.state != "linked" or p.rtt is None:
+        """The whole way from our Saturn to a linked peer's and back in ms: our line, the helpers' way, its line. 0xFFFF
+        while any of them is not known, so never too small a number."""
+        if p is None or p.state != "linked" or p.rtt is None or not self.line_ms or not p.line_ms:
             return 0xFFFF
-        return min(0xFFFE, int(round(p.rtt * 1000)))
+        return min(0xFFFE, self.line_ms + int(round(p.rtt * 1000)) + p.line_ms)
+
+    def with_conn(self, ms, hid):
+        """A ping as our Saturn reads it: with CAP_LINKS how that player is connected in the top four bits, ms below."""
+        return (self.conn_of(hid) & 15) << 12 | min(ms, 0xFFE if ms < 0xFFFF else 0xFFF) if self.links_client else ms
 
     def ping_stepped(self, p):
         """ping_ms as the top of its PING_STEPS step, which moves only once ping_ms leaves it by PING_HOLD."""
@@ -1962,7 +1997,7 @@ class Links:
         now = self.clock()
         if roster:
             rows = [self._state_row(p, switching, lobby, partner, now, ver) for p in everyone]
-            pings = [self.ping_stepped(p) for p in everyone] if self.pings_client else []
+            pings = [self.with_conn(self.ping_stepped(p), p.hid) for p in everyone] if self.pings_client else []
             gen = self.roster_gens("roster", (tuple(rows), tuple(pings)))
             if start == 0 and held == gen:
                 start = len(everyone)        # no rows: the client's stand
@@ -1987,7 +2022,7 @@ class Links:
             return body + bytes([gen]) + b"".join(struct.pack(">H", v) for v in pings[start:start + len(shown)])
         if lobby and self.pings_client:
             # then this page's rows' pings (ms, 0xFFFF unknown): five fill the 126-byte body exactly
-            body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.ping_ms(p)) for p in shown)
+            body += bytes([len(shown)]) + b"".join(struct.pack(">H", self.with_conn(self.ping_ms(p), p.hid)) for p in shown)
         return body
 
     def peer_games(self, p):
@@ -2010,6 +2045,17 @@ class Links:
         here[self.hid] = self.present
         self.listless = {h: self.listless.get(h, now) for h in here
                          if (here[h] or h in self.listless) and self._no_list(h)}
+
+    def conn_of(self, hid):
+        """How that player's Saturn is connected: CONN_*, with CONN_FAST. Ours: --connection, else what its modem said."""
+        if hid != self.hid:
+            p = self.peers.get(hid)
+            return p.conn if p is not None else CONN_UNKNOWN
+        kind = self.conn_set
+        if not kind and self.modem:
+            kind = (CONN_MODEM if self.modem != MISTER_MODEM else
+                    CONN_MISTER if os.path.isdir(MISTER_CARD) else CONN_EMULATOR)
+        return kind | (CONN_FAST if kind == CONN_MODEM and self.dte_bps == 28800 else 0)
 
     def _menu_flags(self):
         return (X_SENDS_LIST if self.menu_ver >= STATUS_SATURN_VERSION else 0) | (X_NO_CARD if self.card_unread else 0)
@@ -3013,6 +3059,8 @@ class Links:
             p.xflags = body[at + 10] if at + 11 <= len(body) else 0
             ext_port = struct.unpack(">H", body[at + 11:at + 13])[0] if at + 13 <= len(body) else 0
             p.ext_port = ext_port or p.ext_port
+            p.conn = body[at + 13] if at + 14 <= len(body) else 0
+            p.line_ms = body[at + 14] * 4 if at + 15 <= len(body) else 0
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -3022,7 +3070,7 @@ class Links:
             p.ask = ask if ask != NO_HID else None
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
-            p.members, p.lflags, p.absent, p.ext_ip, p.xflags = None, 0, ABSENT_NEVER, None, 0
+            p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         if p.ask != self.hid:
@@ -4870,6 +4918,7 @@ class LsFeed:
         self.burst = max(LS_BURST, 4 + (seats > 8) + seats * width)
         self.burst_max = max(LS_BURST_MAX, self.burst)
         self.tail = b""                # the rest of a packet the FIFO window cut (A6, A4): sent before anything else
+        self.cut = (0, 0)               # ... the bundles in it
         self.win = collections.deque()  # (time, bytes) sent to an A6/A4 hook within the last LS_FIFO_WIN_S
         self.win_bytes = 0
         self.stalled = False            # its last packet said it waits for a bundle
@@ -5404,6 +5453,9 @@ class LsFeed:
             if self.tail:
                 self.down_bytes += n
                 return data
+            if now - self.sent_at.get(self.cut[0], now) > LS_LOAD_S:    # a load kept it: it is on its way only now
+                for fr in range(*self.cut):
+                    self.sent_at[fr] = now
         if not self.v2 and (self.probe_t is None or now - self.probe_t >= LS_PROBE_S):
             self.probe_t = now
             data += ls_pad_reset(ls_span(self.sent, 0))
@@ -5448,7 +5500,7 @@ class LsFeed:
             if len(pkt) > room and not (self.v2 and room > 0 and (len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)):
                 break
             if len(pkt) > room:
-                pkt, self.tail = pkt[:room], pkt[room:]
+                pkt, self.tail, self.cut = pkt[:room], pkt[room:], (self.sent, self.sent + n)
             data += pkt
             self._spend(now, len(pkt))
             for fr in range(self.sent, self.sent + n):
@@ -6358,23 +6410,14 @@ class LagProbe:
             d["game"], one(d["own"]), one(d["peer"]), d["unmoved"], d["resolved"], d.get("pauses_per_min", "unknown"))
 
 
-class EdgeOwn:
-    """Per player: what a seat's own helper asks of its delay on top of the host's schedule. It alone decides its pads
-    and every other helper plays what it sends, so a raise here counts from its next frame (the last pad again), with no
-    word to anyone; the schedule's lands EDGE_AHEAD runs later. Pure."""
+class RunPace:
+    """The step rate our own console may be at already, before two whole seconds have agreed on it. Pure."""
 
-    def __init__(self, last=None):
-        self.last = last                    # its path in its last game (s), or None
+    def __init__(self):
         self.runs = collections.deque(maxlen=EDGE_FAST_RUNS + 1)
         self.since, self.pause_t = 0, None  # runs since the last pause, and when that ended
         self.seen = 0.0, -1e9               # the faster screen last seen, and until when that holds
-        self.waits = collections.deque()    # (when, how long) of the last EDGE_BACK_S
-        self.now = self.rate = None         # the delay it last asked with the schedule's, and the runs a second then
-        self.up_t = -1e9                    # when it last went up
-        self.low_t = None                   # when it last came down
-        self.back = None                    # (the delay a lowering was taken back to; until)
-        self.back_s, self.more_s = EDGE_BACK_HOLD_S[0], EDGE_MORE_HOLD_S[0]
-        self.more, self.more_t = 0, -1e9    # runs over its path, and when that last changed
+        self.wrong = False                  # Adaptive: after the last pause no faster screen came
 
     def ran(self, now):
         if not self.runs or now - self.runs[-1] > EDGE_PAUSE_S:
@@ -6382,6 +6425,36 @@ class EdgeOwn:
             self.since, self.pause_t = 0, now
         self.runs.append(now)
         self.since += 1
+
+    def paused(self, now):
+        return self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S
+
+    def fast(self, now, rate, cap):
+        """The runs a second its delay must do for: a screen just come up may be the fastest there is."""
+        top = cap or 60.0
+        if self.paused(now):
+            return max(rate, top)
+        fps = EDGE_FAST_RUNS / max(self.runs[-1] - self.runs[0], 1e-3)
+        if fps > 1.4 * rate:
+            self.seen = min(top, ls_rate_up(fps)), now + 1.0    # held: a speed between two screens goes back and forth
+        return max(rate, self.seen[0] if now < self.seen[1] else rate)
+
+
+class EdgeOwn(RunPace):
+    """Per player: what a seat's own helper asks of its delay on top of the host's schedule. It alone decides its pads
+    and every other helper plays what it sends, so a raise here counts from its next frame (the last pad again), with no
+    word to anyone; the schedule's lands EDGE_AHEAD runs later. Pure."""
+
+    def __init__(self, last=None):
+        super().__init__()
+        self.last = last                    # its path in its last game (s), or None
+        self.waits = collections.deque()    # (when, how long) of the last EDGE_BACK_S
+        self.now = self.rate = None         # the delay it last asked with the schedule's, and the runs a second then
+        self.up_t = -1e9                    # when it last went up
+        self.low_t = None                   # when it last came down
+        self.back = None                    # (the delay a lowering was taken back to; until)
+        self.back_s, self.more_s = EDGE_BACK_HOLD_S[0], EDGE_MORE_HOLD_S[0]
+        self.more, self.more_t = 0, -1e9    # runs over its path, and when that last changed
 
     def waited(self, now, secs):
         """Our console waited; not for another one's load or after our own."""
@@ -6404,16 +6477,6 @@ class EdgeOwn:
     def filling(self, now):
         """A raise's frames go out at once: they queue for the FIFO, and nobody waits for them yet."""
         return self.since <= EDGE_FAST_RUNS or now - self.up_t < 1.0
-
-    def fast(self, now, rate, cap):
-        """The runs a second its delay must do for: a screen just come up may be the fastest there is."""
-        top = cap or 60.0
-        if self.since <= EDGE_FAST_RUNS or now - self.runs[-1] > EDGE_PAUSE_S:
-            return max(rate, top)
-        fps = EDGE_FAST_RUNS / max(self.runs[-1] - self.runs[0], 1e-3)
-        if fps > 1.4 * rate:
-            self.seen = min(top, ls_rate_up(fps)), now + 1.0    # held: a speed between two screens goes back and forth
-        return max(rate, self.seen[0] if now < self.seen[1] else rate)
 
     def delay(self, now, path, known, rate, cap, sched):
         """The runs our seat's delay is at least. path: its budget (s, None: unknown); known: from a full window."""
@@ -6573,6 +6636,8 @@ class Lockstep:
         self.far_t = {}                 # ... a watcher too far behind -> when it was last sent back to the room
         self.edge_own = None            # ... Per player: our seat's own word on its delay (EdgeOwn), and when last asked
         self.edge_own_t = 0.0
+        self.host_pace = None           # Adaptive's host: how fast our own console runs right now (RunPace)
+        self.lent = None                # ... and (the faster rate it lends the delay for, each console's waits then)
         self.edge_via = None            # ... the host's pads for helpers with no link to each other (EdgeVia)
         self.edge_budget_t = 0.0
         self.own_delay = None           # ... a seat: its delay as last logged
@@ -6838,6 +6903,7 @@ class Lockstep:
         if self.L.lag_probe:
             self.probe = LagProbe(self.L.lag_probe, width)
         self.relay = LsRelay(seats, delay, self.L.clock, width, len(self.srcs)) if self.host else None
+        self.host_pace = RunPace() if self.host and not edge else None
         if edge:
             now = self.L.clock()
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
@@ -7325,6 +7391,7 @@ class Lockstep:
             return                      # tick(), later in this pass of the main loop, sends, releases and pumps
         elif self.host:
             for frame, pad in new:
+                self.host_pace.ran(self.L.clock())
                 self.relay.put(self.src, frame, pad)
             if f.turn is not None:
                 self.turns[self.src] = f.turn
@@ -8279,12 +8346,18 @@ class Lockstep:
         r = self.relay
         rate, have = self._step_rate(), r.delay_now()
         rate0, runs0, secs = getattr(self, "delay_time", None) or (rate, have, have / rate)
-        if have != runs0:
+        lent = getattr(self, "lent", None)      # lab_seats' HostModel has none
+        if lent and rate == rate0:
+            return                      # the runs lent are no part of the time held
+        if have != runs0 and not lent:
             secs = have / rate0
         if rate != rate0:
             ask = max(self._need(links[s]) for s in consoles) if all(links[s].get("ask") is not None
                                                                      for s in consoles) else None
             want = ls_hold_runs(secs, rate, rate0, ask, cap)
+            if lent:
+                want, self.lent = max(want, have) if rate >= lent[0] else want, None
+                self.host_pace.wrong = False
             log.info("lockstep %08X: %.0f runs/s -> %.0f: input delay %d -> %d frames at frame %d (%.0f ms)", self.sid,
                      rate0, rate, have, want, r.next, want * 1000.0 / rate)
             if want != have:
@@ -8301,6 +8374,32 @@ class Lockstep:
             have = want
         self.delay_time = (rate, have, secs)
 
+    def _lend(self, now, cap, consoles, links):
+        """Host: a faster screen may be up (RunPace): the delay is what its time will be there before the rate has
+        followed, two seconds on; back if it does not follow. In the bundles, as every change."""
+        r = self.relay
+        rate, held, secs = self.delay_time
+        fast, have = self.host_pace.fast(now, rate, self.feed.cap), r.delay_now()
+        known = all(links[s].get("ask") is not None for s in consoles)
+        if not self.lent and self.host_pace.wrong and self.host_pace.paused(now):
+            return                      # its loads bring no faster screen: only runs that are faster count
+        if fast > rate and not self.lent and not r.lower:
+            want = ls_hold_runs(secs, fast, rate, max(self._need(links[s], True, fast) for s in consoles) if known
+                                else None, cap)
+            if want > have:
+                self.lent, self.lowered = (fast, {s: links[s]["waits"] for s in consoles}), None
+                r.add_delay(want - have)
+                log.info("lockstep %08X: maybe %.0f runs/s, not %.0f: input delay %d -> %d frames at frame %d", self.sid,
+                         fast, rate, have, want, r.next)
+        elif fast <= rate and self.lent:
+            want = held                 # a console that waited meanwhile gets its ask, counted at this rate
+            if known and any(links[s]["waits"] != self.lent[1].get(s) for s in consoles):
+                want = max(held, min(cap, max(self._need(links[s]) for s in consoles)))
+            self.lent, r.changed, self.host_pace.wrong = None, r.next, True
+            r.add_delay(min(want, have) - have)
+            log.info("lockstep %08X: still %.0f runs/s: input delay %d -> %d frames from frame %d", self.sid, rate, have,
+                     min(want, have), r.next)
+
     def _adapt_delay(self, rate_only=False):
         """Host: the input delay every console needs. Raised to the largest new ask (a console waited: its round trip
         in frames and a margin), within what every console's hook holds; put back after a lowering that a console
@@ -8316,7 +8415,7 @@ class Lockstep:
         if mode != self.dmode:
             log.info("lockstep %08X: input delay mode %s -> %s at frame %d", self.sid, DELAY_MODES[self.dmode],
                      DELAY_MODES[mode], r.next)
-            self.dmode = mode
+            self.dmode, self.lent = mode, None
             if mode != DM_FIXED:
                 self.fixed = None
         r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
@@ -8338,6 +8437,8 @@ class Lockstep:
             for s in consoles:
                 self.asked[s] = links[s]["waits"]   # a wait while frozen asks for nothing, now or later
             return
+        if mode == DM_ADAPTIVE and getattr(self, "host_pace", None) is not None:
+            self._lend(now, cap, consoles, links)
         void = getattr(self, "loc_void", 0)     # lab_seats' HostModel has no stretches
         for s in consoles:
             if links[s]["waits"] is not None and links[s]["wait_run"] < void:
@@ -8422,7 +8523,7 @@ class Lockstep:
             log.info("lockstep %08X: input delay %d -> %d frames at frame %d (asks: %s)", self.sid, have, want, r.next,
                      asks())
             return
-        if r.repeat or r.lower or now < self.lower_after:
+        if r.repeat or r.lower or now < self.lower_after or getattr(self, "lent", None):
             return
         held = [links[s]["held"] for s in judged]
         if any(h is None for h in held) or any(links[s]["held_from"] < r.changed + LS_QUEUE2 for s in judged):
@@ -9004,7 +9105,7 @@ def game_seats(title, game=0):
     if g is None:
         return 2, K_RELAY, 1, 0
     key, seats, kind, pad, delay = g
-    return seats, kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
+    return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
 def seats_known(title, game):
@@ -9331,6 +9432,8 @@ class RoomVersions:
 
     def gate(self, r, hid):
         """Why hid may not take a seat of the room's game (G_*): 0 when it may; G_WAIT: not known yet."""
+        if self.too_far(r, hid):
+            return G_PING
         if not self.rows(r.game):
             return 0
         why = self._own_fault(r, hid)
@@ -9346,6 +9449,16 @@ class RoomVersions:
         if a not in order or b not in order:
             return G_OTHER
         return G_BEHIND if order.index(a) < order.index(b) else G_HOST_BEHIND
+
+    def too_far(self, r, hid):
+        """The way between that player and the host in ms, when it is over the room's limit and the player has no seat in the game yet;
+        else 0. Only those two know it: for anyone else, and before it is measured, nobody is too far."""
+        seat = r.seat_of(hid)
+        if not r.ping_max or hid == r.host or self.L.hid not in (hid, r.host) or \
+                (seat is not None and seat < self.L.rooms.used(r)):
+            return 0
+        ms = self.L.ping_ms(self.L.peers.get(r.host if hid == self.L.hid else hid))
+        return ms if r.ping_max < ms < 0xFFFF else 0
 
     def host_too_old(self, r):
         """The room's host has a helper that checks nobody, and there is something to check. None: not known yet (one that
@@ -9428,6 +9541,7 @@ class RoomVersions:
             G_NO_GAME: ("You don't have " + t, "You don't have this game"),
             G_CANT: ("Update your card in the Card Manager",),
             G_NO_HOST: ("No answer from " + host,),
+            G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
@@ -9446,6 +9560,7 @@ class RoomVersions:
                 G_NO_GAME: ("%s doesn't have %s" % (n, t), "%s doesn't have it" % n),
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
+                G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
         return self._fit("; ".join(x for x, _ in said), "; ".join(x for _, x in said), "%d players can't play" % len(said))
 
@@ -9478,6 +9593,7 @@ class Room:
         self.private = self.playing = self.closed = False
         self.game, self.title = 0, ""
         self.dmode = DM_ADAPTIVE
+        self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
         self.seats = [None] * ROOM_SEATS_MAX
         self.members = []               # join order: the first one after the host becomes host when it leaves
         self.names, self.mflags, self.pads = {}, {}, {}
@@ -9549,9 +9665,9 @@ def room_pack(r, now):
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
         _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
-        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt else b"") + \
-        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt else b"") + \
-        (struct.pack(">H", cnt) if cnt else b"")
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or r.ping_max else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or r.ping_max else b"") + \
+        (struct.pack(">H", cnt) if cnt or r.ping_max else b"") + (bytes([r.ping_max // 10]) if r.ping_max else b"")
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -9637,6 +9753,7 @@ def room_unpack(body, now):
                         if off + 2 <= len(body):    # then the Start countdown's ms
                             ms = struct.unpack(">H", body[off:off + 2])[0]
                             r.count_end = now + ms / 1000.0 if ms else None
+                            r.ping_max = body[off + 2] * 10 if off + 3 <= len(body) else 0
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r
@@ -11050,6 +11167,18 @@ class Rooms:
         self._changed(r, "game %08X %s, %d seats" % (game, r.title, len(r.seats)))
         return 0, 0
 
+    def set_ping_limit(self, tens):
+        """Host: who is further than that (10 ms) from the host's Saturn takes no seat from now on. The seated stay."""
+        r, err = self._host_room()
+        if err:
+            return err, 0
+        if tens * 10 not in PING_LIMITS:
+            return E_BAD_BODY, 0
+        if r.ping_max != tens * 10:
+            r.ping_max = tens * 10
+            self._changed(r, "ping limit %s" % (r.ping_max or "off"))
+        return 0, tens
+
     def set_delay_mode(self, mode):
         """Host: how the lockstep input delay moves (DM_*); the game's lockstep host acts on it, from now on."""
         r, err = self._host_room()
@@ -11613,12 +11742,13 @@ class Rooms:
             return tail
         # then, for Aether's menu, each member's ping (ms, 0xFFFF unknown, ours too): at most ROOM_PINGS
         held = rows[:ROOM_PINGS]
-        pings = [0xFFFF if h == self.L.hid else self.L.ping_ms(self.L.peers.get(h)) for h in held]
+        pings = [self.L.with_conn(0xFFFF if h == self.L.hid else self.L.ping_ms(self.L.peers.get(h)), h) for h in held]
         tail += bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings)
         # then who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)
         # then ms until the host's Start countdown ends, 0: none runs (u16, big-endian)
-        return tail + bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
+        tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
+        return tail + bytes([r.ping_max // 10]) if self.L.links_client else tail       # then the ping limit
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -13863,6 +13993,7 @@ class Helper:
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
                 self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
                 self.links.seats_client = bool(caps & CAP_ROOM_SEATS)
+                self.links.links_client = bool(caps & CAP_LINKS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
                 self.links.menu_ver = ver if caps & CAP_LOADS_DISCS and not self.game else 0
                 self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
@@ -13920,7 +14051,7 @@ class Helper:
                 caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
             if self.links and self.links.seats_client:
                 caps_out |= CAP_ROOM_SEATS
-            caps_out |= caps & CAP_SAVE_PACKED if self.links else 0
+            caps_out |= caps & (CAP_SAVE_PACKED | CAP_LINKS) if self.links else 0
             if self.launcher and self.launcher.available():
                 caps_out |= CAP_LAUNCH
             if self.lobby_disc_here():
@@ -14162,6 +14293,8 @@ class Helper:
             err, arg = R.switch(b)
         elif op == RO_DELAY:
             err, arg = R.set_delay_mode(a)
+        elif op == RO_PINGS:
+            err, arg = R.set_ping_limit(a)
         elif op in (RO_WAIT, RO_UNWAIT):
             err, arg = R.wait(op == RO_WAIT)
         elif op in (RO_READY, RO_UNREADY):
@@ -16030,7 +16163,7 @@ class Server:
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.ncall += 1
         if self.links:
-            self.links.dte_bps = 0
+            self.links.dte_bps = self.links.line_ms = 0
         call, mode, now = self.helper.new_call(), "control", self.clock()
         if self.links and self.links.patch and self.links.patch.active:
             call.update(resumed=True, relay_game=self.links.resume_patch())
@@ -16268,6 +16401,8 @@ class Server:
             log.info("call %d: %s", c["n"], line)
             if self.links:
                 self.links.dte_bps = c["dte"].bps
+                self.links.modem = c["dte"].modem or self.links.modem
+                self.links.line_ms = c["dte"].rtt
         if c["mode"] == "relay":
             self._relay_in(c, data)
         elif c["mode"] == "lockstep":
@@ -16603,6 +16738,8 @@ def build_parser():
     ap.add_argument("--page-theme", metavar="NAME", default=os.environ.get("SBHELPER_PAGE_THEME") or None,
                     help="the companion page's look: themes/NAME.json beside this script (default: the theme named "
                          "like this Saturn's menu, e.g. AETHER: aether.json, when there is one; else switchboard's)")
+    ap.add_argument("--connection", choices=sorted(CONN_NAMES), default=os.environ.get("SBHELPER_CONNECTION") or None,
+                    help="how this helper's Saturn is connected, shown to the other players (default: from its modem's name)")
     ap.add_argument("--keep-line", type=float, metavar="SECS", default=float(os.environ.get("SBHELPER_KEEP_LINE", "0")),
                     help="hardware probe: after LOADING keep the call up to SECS for the booted disc to reattach, "
                          "instead of hanging up after %.0f s of silence; likewise for the menu after a disc's return "
@@ -16716,6 +16853,7 @@ def main(argv=None):
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
                      " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
+        links.conn_set = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
         if a.allow_unknown_disc:
             links.versions.allow_unknown = True
             log.warning("--allow-unknown-disc: on: a player whose disc is not known may take a seat")

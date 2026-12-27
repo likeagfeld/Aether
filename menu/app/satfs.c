@@ -20,7 +20,7 @@ static int old_folder_name(const char *n)
 }
 
 static uint32_t s_dirent[76];                  /* 4-aligned s_stat_t buffer */
-static uint32_t s_io32[(4096 + 4) / 4];
+#define s_io32 om_sd_scratch
 static char s_abs[300], s_track[300];
 
 static const char *abs_path(const char *rel)

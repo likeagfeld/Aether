@@ -43,11 +43,11 @@ public class SwitchboardManifestTests
         Assert.Equal((10, 2, 1), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // one a Saturn (the user, 2026-12-11)
         Assert.Equal(feed.Games.Count + 31 - 3, joined.Games.Count);                    // the 3 are in the manifest
         Assert.Equal(feed.Games.Select(g => g.Title), joined.Games.Take(feed.Games.Count).Select(g => g.Title));   // ours first, in order
-        var lb = joined.Games.Single(g => g.MatchId == 0xEFE3800B);
+        var lb = joined.Games.Single(g => g.MatchId == 0xAE90C495);
         Assert.True(lb.ComingSoon);
         Assert.Empty(lb.Patches);
         Assert.Empty(lb.TitleKeys);
-        Assert.Equal(("Virtual-On (Aether)", "relay", 2, 2, 1), (lb.Name, lb.Mode, lb.Seats, lb.MinPlayers, lb.PerSaturn));
+        Assert.Equal(("Virtual-On (Aether)", "lockstep", 2, 2, 1), (lb.Name, lb.Mode, lb.Seats, lb.MinPlayers, lb.PerSaturn));
         Assert.DoesNotContain(joined.Games, g => g.Folder is "SBLOBBY" or "SBLINK");
         Assert.Equal(feed.Rules, joined.Rules);                                         // ONLINE.IDX's seats are as they were
 
@@ -79,7 +79,7 @@ public class SwitchboardManifestTests
         // the pin's file: one build of every disc, all built at its commit
         var e = SwitchboardManifest.Embedded;
         Assert.Equal(2, e.Schema);
-        Assert.Equal("5f19d34", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
+        Assert.Equal("807eea8", e.BuiltFrom);                                              // ONLINE.MAN's switchboard_commit
         Assert.All(e.Discs, x => Assert.Matches("^[0-9a-f]{32}$", x.Track01Md5!));
         Assert.DoesNotContain("track01_md5_aether", File.ReadAllText(Repo.P("online/games.json")));
     }

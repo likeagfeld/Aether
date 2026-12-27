@@ -19,7 +19,7 @@ import front  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "9e6bf1712a802ead8d2d1d87cbe37a5d"
+T1_MD5 = "09074d619ccc5d7a115f7d3d4f1127f4"
 FIRST_BASE, GAME_BASE, IP_BASE, HOOK_BASE, MAILBOX = 0x06006000, 0x06020000, 0x06002000, 0x06003000, 0x06003FF8
 GAME_DIR, INFO_DIR, FIRST_FILE, GAME_FILE, IP_FILE = "P3XB", "GAMEINFO", "0", "P3L.BIN", "GAMEIP.BIN"
 GAME_ID, TITLE = 0x00503358, "PUYO PUYO SUN"

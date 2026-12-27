@@ -1,4 +1,5 @@
 # The tests the helper-3.7 job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+test_aether_feed.Committed.test_a_kept_patch_is_spared_only_as_published	no patch is kept as published
 test_e2e.NetlinkPath.test_netlink_py_requests	no netlink.py at /Users/r11/Projects/retro/mister/cores/Saturn_NetLink/netlink/bridge/vendor
 test_live_status.Identical.test_the_relay_and_lockstep_suites_with_a_mute_a_refusing_and_a_slow_page	LIVE_RERUN=1 runs the relay and lockstep suites three more times (about 20 minutes)
 test_live_status.Off.test_every_datagram_is_the_one_the_base_helper_sends	LIVE_BASE_HELPER=path to the sbhelper.py this change was made on (the test branch sets it)

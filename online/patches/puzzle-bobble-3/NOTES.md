@@ -1,6 +1,6 @@
 # Puzzle Bobble 3: two players online
 
-Disc: Puzzle Bobble 3 for SegaNet (Japan) GS-7113 V1.005, Track 01 md5 bcb5eaa2fa33c83582e711bb05f67b14, 15 CD-DA tracks.
+Disc: Puzzle Bobble 3 for SegaNet (Japan) GS-7113 V1.005, Track 01 md5 249f9e028652bf784570cfd5ed4f3edb, 15 CD-DA tracks.
 The online disc is SBPB3, match id 61B4B7F1; it replaces the one that played over the disc's own online mode. None of
 Sega's network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook.
@@ -49,3 +49,8 @@ Hook 0x06003000-0x06003FF7, bss from 0x06004000: the network library's place, fr
 - A room of three with the helper, 9,011 steps: the third console took seat 2 at step 1702, gave it back at 2107, took
   seat 1 at 3600, gave it back at 4000. No difference on any console, and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

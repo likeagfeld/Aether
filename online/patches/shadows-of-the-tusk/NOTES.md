@@ -1,6 +1,6 @@
 # Shadows of the Tusk: two players online, the whole game
 
-Disc: Shadows of the Tusk (Japan) T-14319G V1.001, Track 01 md5 f474b0c3418a7516a77ad05ab7ee6ba2, 1 CD-DA track. The
+Disc: Shadows of the Tusk (Japan) T-14319G V1.001, Track 01 md5 16b7f7e39f8fabbbeadbf714b2d72945, 1 CD-DA track. The
 online disc is SBTUSK, match id 1FBA7B8E; it replaces the one that played over the disc's own online mode. None of the
 retail network code runs: the disc's network library, browser and front end are in no directory of the online disc, and
 the game's calls of the library go to the hook. The item for it in the Duel menu stays grey.
@@ -64,3 +64,8 @@ TITLE, ED (menus), PROFILE, ALL (the story), SYOUKANN (summonings), SL (the duel
 - One field differs when the host writes the save: the menus copy it from unset stack memory into a list (0x060BF974, from
   step 2,212). Nothing else had followed from it 10,000 steps later, into the duel.
 - Not tried: a real Saturn; a duel to a leader's death; the story past its first duel; Ante.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

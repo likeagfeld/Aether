@@ -19,11 +19,11 @@ import front  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, finish, md5, parse_args, patch_lits, print_lits,  # noqa: E402
                         put32, put_hook, records, rewrite_file, symbols, u32)
 
-T1_MD5 = "bcb5eaa2fa33c83582e711bb05f67b14"
+T1_MD5 = "249f9e028652bf784570cfd5ed4f3edb"
 EXE_BASE, IP_BASE, HOOK_BASE, MAILBOX, IP_SIZE = 0x06006000, 0x06002000, 0x06003000, 0x06003FF8, 0x2000
 GAME_DIR, INFO_DIR, GAME_FILE, IP_FILE = "PB3", "PB3INFO", "0", "PB3IP.BIN"
 GAME_ID, TITLE = 0x00504233, "PUZZLE BOBBLE 3"
-IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xEB0, 0x00280000, 0xF10
+IP_SIZE_FIELD, IP_JUMP_LIT, SYS_FIRST, SYS_JUMP_LIT = 0xE0, 0xEB0, 0x00280000, 0xE30
 SYNCH, SYNCH_STOCK = 0x060895E2, bytes.fromhex("4f22e000c0a8c0a6c612")
 CODE = (                          # (address, stock code, ours)
     (0x06006E4E, "cb01", "cb00"), (0x06007764, "cb01", "cb00"),     # RESET held ends the match, on this console alone

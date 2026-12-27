@@ -1,6 +1,6 @@
 # Puyo Puyo Sun: two players online, the whole game
 
-Disc: Puyo Puyo Sun for SegaNet (Japan) GS-7111 V1.005, Track 01 md5 9e6bf1712a802ead8d2d1d87cbe37a5d, one CD-DA track;
+Disc: Puyo Puyo Sun for SegaNet (Japan) GS-7111 V1.005, Track 01 md5 09074d619ccc5d7a115f7d3d4f1127f4, one CD-DA track;
 the music is streamed from data. The online disc is SBPUYO, match id 14EC1AFB; it replaces the one that played over the
 disc's own online mode. None of Sega's network code runs: the disc's network library, browser and front end are in no
 directory of the online disc, and the game's calls of the library go to the hook.
@@ -49,3 +49,8 @@ library's place, free up to P3XB/0. The library's table of calls is at 0x06002F8
   seat 1 at 2523, gave it back at 3120; then the match to GAME OVER and back at the title. No difference on any console,
   and all three came back to the room by A+B+C+Start.
 - Not tried: a real Saturn; one player's story and the endless mode past their first minute.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

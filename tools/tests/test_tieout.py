@@ -32,7 +32,7 @@ def test_each_check_fires():
     assert any("Lite" in p for p in run(feed=FEED[:bomb] + [dict(FEED[bomb], lite=False)] + FEED[bomb + 1:]))
     wh = next(i for i, g in enumerate(FEED) if g["disc"] == "SBWC2")
     assert any("played" in p for p in run(feed=FEED[:wh] + [dict(FEED[wh], played="2026-12-14")] + FEED[wh + 1:]))
-    assert any("written for" in p for p in run(feed=FEED + [dict(FEED[2], disc="SBVON", title="VIRTUAL ON", match_id="EFE3800B")]))
+    assert any("written for" in p for p in run(feed=FEED + [dict(FEED[2], disc="SBOTHER", title="ANOTHER GAME", match_id="0BADF00D")]))
     assert any("helper's" in p for p in run(seats=lambda t, i=0: (8, HELPER.K_LOCKSTEP) if "BOMBERMAN" in t else HELPER.game_seats(t, i)))
     assert any("VibeMenu" in p for p in run(readme=README + "\nVibeMenu\n"))
     assert any("0.2" in p for p in run(readme=README + "\nAether 0.2\n"))

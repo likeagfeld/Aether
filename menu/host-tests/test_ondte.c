@@ -74,8 +74,26 @@ static void t_crc(void)
     CHECK(om_dte_crc(NETLINK) != om_dte_crc("SEGA NetLink Adapter MP1.01"));
 }
 
+#include "linkrtt.h"
+/* "SBRTT <ms> <sum>": nothing before four answers, the third of them, again only when it moved */
+static void own_line(void)
+{
+    link_rtt_t r = { { 0 }, 0, 0 };
+    char t[LINK_RTT_MAX + 1];
+    int n, k;
+    CHECK_INT(link_rtt(&r, t, 7, 60), 0); CHECK_INT(link_rtt(&r, t, 200, 60), 0); CHECK_INT(link_rtt(&r, t, 8, 60), 0);
+    n = link_rtt(&r, t, 6, 60);                            /* one slow answer is not the line's */
+    CHECK(n > 0 && n <= (int)LINK_RTT_MAX); t[n] = 0;
+    CHECK(!strncmp(t, "SBRTT 133 ", 10) && !strcmp(t + n - 2, "\r\n"));
+    for (k = 0; k < 20; k++) CHECK_INT(link_rtt(&r, t, 7 + (k & 1), 60), 0);
+    for (n = k = 0; k < 4 && !n; k++) n = link_rtt(&r, t, 300, 50);
+    t[n] = 0;
+    CHECK(!strncmp(t, "SBRTT 5100 ", 11));                 /* what a frame counter of a byte holds, PAL */
+}
+
 int main(void)
 {
+    own_line();
     t_rule_table();
     t_reattach();
     t_ati_keep();

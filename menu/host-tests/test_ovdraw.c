@@ -51,12 +51,13 @@ static om_overlay o;
 static om_settings st;
 void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256) { (void)t; (void)fg; (void)bg; (void)fade256; }
 void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)t; (void)x; (void)y; (void)pmod; (void)z; }
-void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z) { (void)t; (void)x; (void)base; (void)pmod; (void)z; }
+static int s_drawn;                                                   /* texts put on the screen */
+void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z) { s_drawn++; (void)t; (void)x; (void)base; (void)pmod; (void)z; }
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
                     int zclip, int z)
-{ (void)t; (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; }
+{ s_drawn++; (void)t; (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; }
 void om_ut_marquee(const om_ut *t, int x, int x0, int x1, int y0, int y1, int base, int32_t off, int32_t period, int z)
-{ (void)t; (void)x; (void)x0; (void)x1; (void)y0; (void)y1; (void)base; (void)off; (void)period; (void)z; }
+{ s_drawn++; (void)t; (void)x; (void)x0; (void)x1; (void)y0; (void)y1; (void)base; (void)off; (void)period; (void)z; }
 void om_ut_flag(om_ut *t, const om_flag *f) { (void)t; (void)f; }
 void om_ut_flag_colors(om_ut *t, const om_flag *f, uint16_t bg, uint16_t level256) { (void)t; (void)f; (void)bg; (void)level256; }
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
@@ -124,5 +125,26 @@ int main(void)
     r = sum(s_ras);
     frames(3, OM_OV_FILTER);
     CHECK_INT(sum(s_ras), r);
+    {   /* a game's panel: every row with a drive; with none (only), the title, the game's name and the one row A takes */
+        om_pergame g;
+        om_ovgame pg;
+        int all;
+        memset(&g, 0, sizeof g);
+        memset(&pg, 0, sizeof pg);
+        pg.g = &g; pg.loader = "Auto"; pg.disc = ""; pg.aonline = 1;
+        om_overlay_open_game(&o, &g);
+        s_drawn = 0;
+        om_ovdraw(&o, OM_OV_GAME, &st, "saturn", "All", &pg, 0, 256, 0, 5994, 0);
+        all = s_drawn;
+        pg.only = 1;
+        s_drawn = 0;
+        om_ovdraw(&o, OM_OV_GAME, &st, "saturn", "All", &pg, 0, 256, 0, 5994, 0);
+        printf("DBG texts in the panel: %d with a drive, %d without\n", all, s_drawn);
+        CHECK(all > 12);
+        CHECK_INT(s_drawn, 3);
+        om_overlay_game_held(&o, 0);
+        CHECK_INT(om_overlay_key_game(&o, OM_K_DOWN, &g), 0); CHECK_INT(o.row, 0);
+        CHECK_INT(om_overlay_key_game(&o, OM_K_A, &g), OM_OV_LAUNCH);
+    }
     return th_done("test_ovdraw");
 }

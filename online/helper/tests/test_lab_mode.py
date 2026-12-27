@@ -585,10 +585,9 @@ class Gate(LabCase):
     def test_a_disc_the_pin_has_no_md5_for_is_noted_not_a_stop(self):
         """The pin (a139556) has no Track 01 md5 for SBDAY and SBDEC (no retail source): a card or a MiSTer folder
         holding one of them was a stop ("not the pinned games.json's None"). Such a disc is noted and not checked;
-        one of the three the session runs must still match. (A pin with no md5 for SBDAY and SBDEC, as a139556's, is
-        made here.)"""
+        one of the three the session runs must still match. (A pin with no md5 for two such discs is made here.)"""
         games = json.loads(json.dumps(GAMES))
-        nomd5 = ["SBDAY", "SBDEC"]
+        nomd5 = ["SBRALJ", "SBDEC"]
         for d in games["discs"]:
             if d["disc"] in nomd5:
                 d["track01_md5"] = None

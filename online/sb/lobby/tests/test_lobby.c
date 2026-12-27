@@ -587,7 +587,7 @@ static void room_scenes(void)
     shot("65-room-slowest-pings");
 
     {   /* ten seats, all past 100 ms: every name whole, and none moves when its player is Ready */
-        static const uint16_t ms[3] = { 111, 171, 234 };
+        static const uint16_t ms[3] = { 211, 271, 334 };
         seats_t was = { 0, 0, 0, 0 };
         for (int ready = 0; ready < 2; ready++) {
             world(ready ? "names past 100 ms, ready" : "names past 100 ms");

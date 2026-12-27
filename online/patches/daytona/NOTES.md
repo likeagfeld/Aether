@@ -1,7 +1,7 @@
 # Daytona USA C.C.E.: two players online, each with a full screen
 
-Disc: Daytona USA C.C.E. NetLink Edition (USA) MK-81218 V1.000, Track 01 md5 ea3f30ab46d65ec95d7932370675a93d, 26 CD-DA
-tracks. The online disc is SBDAY, match id 116389BA; it replaces the one made from Daytona USA Circuit Edition (Japan),
+Disc: Daytona USA C.C.E. NetLink Edition (USA) MK-81218 V1.000, Track 01 md5 7c17cd2cbdfbd5dbe6caff6387cdd73f, 26 CD-DA
+tracks. The online disc is SBDAY, match id 9E374B4A; it replaces the one made from Daytona USA Circuit Edition (Japan),
 which played over that disc's own online mode. None of Sega's network code runs: the disc's network library, browser and
 front end are in no directory of the online disc, and every call the game would make to the library answers "none".
 
@@ -80,3 +80,8 @@ race, the result, a second race; the watcher in for player 2 and back, for playe
 equal. Everyone back on the room screens 9 to 14 s after A+B+C+Start.
 
 Not done: a real Saturn, a real 3D pad or wheel, the courses besides Three Seven Speedway, the save's records on screen.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Not run and no new id yet: no image that Redump lists is here to build the disc from.

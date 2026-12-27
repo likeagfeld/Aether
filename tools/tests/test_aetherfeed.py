@@ -23,10 +23,10 @@ def test_ready_games_at_our_compat_are_offered_and_never_a_relay_disc(tmp_path):
     assert aetherfeed.load(tmp_path / "missing.json") is None
 
 
-def test_the_vendored_games_json_names_its_relay_discs():
+def test_the_vendored_games_json_names_the_discs_that_are_no_lockstep_game():
     m = aetherfeed.methods()
     assert m.get("SBWH4") == "lockstep" and m.get("SBBOMB") == "lockstep" and m.get("SBDHL") == "lockstep"
-    assert "relay" in m.values()
+    assert m.get("SBLINK") == "none"
 
 
 ROOT = aetherfeed.ROOT

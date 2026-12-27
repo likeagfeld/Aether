@@ -167,15 +167,27 @@ class Reset(Host):
         with open(LAUNCH) as f:
             src = f.read()
         body = re.sub(r"/\*.*?\*/", "", src[src.index("void launch_game("):], flags=re.S)
-        last = [x.strip() for x in body[:body.index("\n}\n")].split("\n") if x.strip()][-4:]
+        last = [x.strip() for x in body[:body.index("\n}\n")].split("\n") if x.strip()][-5:]
         self.assertEqual(last, [
             "if (p->lockstep) igr_diag_launch();",
+            "s_gone();",
             "launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);",
             "U8(CCR) = (uint8_t)(U8(CCR) | 0x10);",
             "enter_ip();"])
         self.assertIn("#define BIOS_ROM         0x20000000u\n", src)
         with open(os.path.join(REPO, "sb", "launch.h")) as f:
             self.assertIn("#define RESET_HOOK      0x060002DCu\n", f.read())
+
+    def test_the_card_stands_until_nothing_is_left_to_read(self):
+        with open(LAUNCH) as f:
+            src = f.read()
+        self.assertIn("if (r) { s_gone(); EXECDMP(); }", src)   # a read that failed: the menu, not over our card
+        self.assertEqual(src.count("s_gone();"), 2)
+        self.assertGreater(src.rindex("s_gone();"), src.rindex("put_file("))
+        with open(os.path.join(REPO, "sb", "main.c")) as f:
+            main = f.read()
+        self.assertEqual(main.count("screen_off"), 1)
+        self.assertIn(".gone = screen_off,", main)
 
 
 if __name__ == "__main__":

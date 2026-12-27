@@ -50,6 +50,9 @@
 #define C_PANEL 0x080C1Au
 #define C_DIM   0x8C98AFu
 #define C_LIT   0xC9D3EAu
+/* A ping is the whole way between two Saturns, their own lines too: two modems on a good line make some 230 ms. */
+#define WAY_GOOD 150
+#define WAY_FAIR 250
 #define C_GRN   0x45D483u                           /* the room's state dots and ping bars (Aether's ondraw.c) */
 #define C_AMB   0xF5B942u
 #define C_RED   0xFF7A6Bu
@@ -317,24 +320,31 @@ static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank 
 static void blank_list(void) { *(volatile uint16_t*)VDP1_VRAM = 0x8000; s_blank = 1; switched(); }
 #endif
 
+/* The page and the gradient behind it to black at once; no colour offset left for the game. */
+static void lights_out(void)
+{
+    for (uint32_t i = 0xF0; i <= 0xF6; i += 2) VDP2_REG(i) = 0;
+    for (uint32_t i = 0; i < 224; i++) *(volatile uint16_t*)(VDP2_VRAM + BACK_TAB + 2u * i) = 0;
+    VDP2_REG(0x110) = 0;
+    VDP2_REG(0x114) = VDP2_REG(0x116) = VDP2_REG(0x118) = 0;
+}
+
 void screen_off(void)
 {
     s_on = 0;
     if (!s_blank) blank_list();
-    while (s_blank < 3u) {                               /* the changes still owed: at most two fields */
+    do {                                                 /* the changes still owed: at most two fields */
         uint32_t n = 0;
         while ((R16(0x25F80004u) & 8u) && ++n < 2000000u) {}
         n = 0;
         while (!(R16(0x25F80004u) & 8u) && ++n < 2000000u) {}
         s_blank++;
-    }
+        lights_out();                                    /* in the V-blank before an empty buffer is shown */
+    } while (s_blank < 3u);
 #ifdef SB_TWO_LISTS
     s_due = 0;
     head_closed();                                       /* a game finds the head it always did */
 #endif
-    for (uint32_t i = 0xF0; i <= 0xF6; i += 2) VDP2_REG(i) = 0;
-    VDP2_REG(0x110) = 0;                                 /* no colour offset left for the game */
-    VDP2_REG(0x114) = VDP2_REG(0x116) = VDP2_REG(0x118) = 0;
 }
 
 void screen_live(const char* game)
@@ -861,7 +871,7 @@ static void end_list(void)
 static int ping_w(uint16_t ms);
 static void ping_col(int x1, int y, uint16_t ms, uint32_t bg)
 {
-    int known = ms && ms != SB_PING_NONE, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1, xb = x1 - ping_w(ms) + 2, yb = y + 7;
+    int known = ms && ms != SB_PING_NONE, n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1, xb = x1 - ping_w(ms) + 2, yb = y + 7;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1152,7 +1162,7 @@ static void hintbar(const panel_hint_t* h, int n)
     }
 }
 
-/* ping bars: <= 50 ms 3 green, <= 120 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
+/* ping bars: <= 150 ms 3 green, <= 250 ms 2 amber, else 1 red; dim while unknown; then the ms or "--" */
 static int known(uint16_t ms) { return ms && ms != SB_PING_NONE; }
 #define CHIP_PAD 11                                 /* "IN ROOM 10 / 16" and SAVE end 2 px before ROOM */
 
@@ -1177,16 +1187,36 @@ static void number(char* o, uint16_t ms) { o[0] = '\0'; num(o, ms > 9999u ? 9999
 
 static int two_columns(const panel_lroom_t* r) { return r->seats > 5; }
 
+/* How a player is connected (SB_CONN_*), a small framed tag that ends at x1: the px it takes, 0 for an unknown one. */
+static const char* conn_text(uint8_t v)
+{
+    static const char* const k_conn[] = { 0, "14k", "WiFi", "MSTR", "EMU" };
+    return v == (SB_CONN_MODEM | SB_CONN_FAST) ? "28k" : v < 5u ? k_conn[v] : 0;
+}
+static int conn_w(uint8_t v) { return conn_text(v) ? tw(F_SMALL, conn_text(v), 0) + 5 : 0; }
+static int conn_tag(uint8_t v, int x1, int base, uint32_t k, uint32_t bg)
+{
+    int w = conn_w(v);
+    if (!w) return 0;
+    rect(x1 - w + 1, base - 9, x1, base + 2, mixc(bg, k, 110));
+    rect(x1 - w + 2, base - 8, x1 - 1, base + 1, bg);
+    s_al = 1;
+    tx(F_SMALL, conn_text(v), x1 - 2, base, k, bg);
+    return w;
+}
+static uint32_t way_ink(uint16_t ms) { return !known(ms) ? C_DIM : ms <= WAY_GOOD ? C_GRN : ms <= WAY_FAIR ? C_AMB : C_RED; }
+
 /* A seat of two columns from 100 ms on: the number alone, in its bars' colour, and the name has the bars' place. */
 static int bare(const panel_lroom_t* r, const panel_lseat_t* c)
 {
-    return two_columns(r) && c->taken && known(c->ping) && c->ping >= 100;
+    return two_columns(r) && c->taken && !conn_text(c->conn) && known(c->ping) && c->ping >= 100;
 }
 
 /* A seat's column at its right end; the dot's place is before it, with a dot or not. */
 static int seat_w(const panel_lroom_t* r, const panel_lseat_t* c)
 {
     char t[8];
+    if (two_columns(r) && c->taken && conn_text(c->conn)) return conn_w(c->conn) - 5;    /* its text, in the way's colour */
     if (!bare(r, c)) return ping_w(c->taken ? c->ping : SB_PING_NONE) - (two_columns(r) ? 2 : 0);
     number(t, c->ping);
     return tw(F_SMALL, t, 0) + 2;
@@ -1198,14 +1228,15 @@ static int seat_number(const panel_lroom_t* r, const panel_lseat_t* c, int x1, i
     if (!bare(r, c)) return 0;
     number(t, c->ping);
     s_al = 1;
-    tx(F_SMALL, t, x1 - 2, base, c->ping <= 120 ? C_AMB : C_RED, bg);
+    tx(F_SMALL, t, x1 - 2, base, c->ping <= WAY_GOOD ? C_GRN : c->ping <= WAY_FAIR ? C_AMB : C_RED, bg);
     return 1;
 }
 
+static uint32_t s_bar_ink;                               /* the number's ink on the cursor's bar, where dim is lost */
 /* w: the column's width */
 static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
 {
-    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - w + 2, n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int yb = y1 - (y1 - y0 > 11 ? 3 : 1), xb = x1 - w + 2, n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     char t[6];
     int len = 0;
@@ -1223,7 +1254,7 @@ static void ping_col2(int x1, int y0, int y1, uint16_t ms, uint32_t bg, int w)
     }
     t[len] = '\0';
     s_al = 1;
-    tx(F_SMALL, t, x1 - 2, (y0 + y1) / 2 + 5, C_DIM, bg);
+    tx(F_SMALL, t, x1 - 2, (y0 + y1) / 2 + 5, s_bar_ink ? s_bar_ink : C_DIM, bg);
 }
 
 static void chiplet(const char* k, const char* v, int* x, int y)
@@ -1240,11 +1271,12 @@ static void chiplet(const char* k, const char* v, int* x, int y)
 static void setting(const panel_lroom_t* r, int cur, const char* k, const char* v, int y)
 {
     uint32_t f;
-    if (r->is_host && r->cur == cur) f = selbar(200, y, 308, y + 14);
-    else rect(200, y, 308, y + 14, f = mixc(bgat(y + 7), BLACK, 120));
-    tx(F_SMALL, k, 204, y + 11, C_HI, f);
+    int on = r->is_host && r->cur == cur;
+    if (on) f = selbar(200, y, 308, y + 10);
+    else rect(200, y, 308, y + 10, f = mixc(bgat(y + 7), BLACK, 120));
+    tx(F_SMALL, k, 204, y + 8, on ? C_TXT : C_HI, f);
     s_al = 1;
-    tx(F_SMALL, v, 304, y + 11, C_TXT, f);
+    tx(F_SMALL, v, 304, y + 8, C_TXT, f);
 }
 
 static const uint32_t k_dot[] = { 0, 0, C_GOLD, C_GRN, C_AMB, C_DIM };
@@ -1265,12 +1297,20 @@ static void seat_cell(const panel_lroom_t* r, int s, int x0, int y0, int x1, int
     p[5] = '\0';
     strcat(p, c->taken ? c->name : "Open");
     x0 += 4 - two;
-    s_clip = x1 - x0 - w - (near ? 5 : 8);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
+    s_clip = x1 - x0 - w - (near ? (conn_text(c->conn) ? 3 : 5) : 8) - (!two && conn_w(c->conn) ? conn_w(c->conn) + 3 : 0);              /* near: "P1   RUDGER", the dot and the bars, a pixel apart */
     tx(F_SMALL, p, x0, mid + 5, !c->taken ? C_DIM : c->mine && !sel ? C_PALE : C_TXT, bg);
     if (!c->taken) return;
     if (c->dot > PANEL_DOT_PLAIN) rect(x1 - w - 5 + near, mid - 2, x1 - w - 2 + near, mid + 1, k_dot[c->dot]);
+    if (two && conn_text(c->conn)) {                     /* no room for a frame beside six letters */
+        s_al = 1;
+        tx(F_SMALL, conn_text(c->conn), x1, mid + 5, sel ? C_TXT : way_ink(c->ping), bg);
+        return;
+    }
+    if (!two) (void)conn_tag(c->conn, x1 - w - 8, mid + 5, sel ? C_TXT : C_DIM, bg);
     if (seat_number(r, c, x1, mid + 5, bg)) return;
+    s_bar_ink = sel ? C_TXT : 0;
     ping_col2(x1, y0, y1, c->ping, bg, w);
+    s_bar_ink = 0;
 }
 
 static void eye(int x, int y, uint32_t f)
@@ -1356,13 +1396,16 @@ static void dialog(const panel_lroom_t* r)
     uint32_t f = c_ov(), edge = mixc(f, C_HI, 140);
     int y = 67;
     if (r->dl == PANEL_LDL_ACTS) {
-        box(90, 57, 230, 57 + 32 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
-        s_clip = 130;
-        tx(F_TITLE, r->dl_title, 100, y + 13, C_TXT, f);
+        int x = r->dl_line[0] ? 50 : 90, w = r->dl_line[0] ? 200 : 130;     /* a question with a line under its title: the wide box */
+        if (r->dl_line[0]) y += 15;
+        box(x, 57, 320 - x, y + 22 + 16 * r->n_opt, f, edge);     /* four rows need the last 6 */
+        s_clip = w;
+        tx(F_TITLE, r->dl_title, x + 10, 80, C_TXT, f);
+        if (r->dl_line[0]) { s_clip = w; tx(F_SMALL, r->dl_line, x + 10, 94, C_PALE, f); }
         for (int i = 0; i < r->n_opt; i++) {
             int yy = y + 20 + 16 * i;
-            uint32_t bf = i == r->dl_sel ? selbar(96, yy, 224, yy + 13) : f;
-            tx(F_SMALL, r->opt[i], 102, yy + 11, i == r->dl_sel ? C_TXT : C_LIT, bf);
+            uint32_t bf = i == r->dl_sel ? selbar(x + 6, yy, 314 - x, yy + 13) : f;
+            tx(F_SMALL, r->opt[i], x + 12, yy + 11, i == r->dl_sel ? C_TXT : C_LIT, bf);
         }
         return;
     }
@@ -1457,7 +1500,12 @@ static void end_lroom(void)
     chiplet("IN ROOM", in, &cx, 65);
     if (r->in_room > 1) chiplet("SAVE", "Host's", &cx, 65);
     setting(r, PANEL_LC_PRIV, "ROOM", r->priv ? "Private" : "Public", 65);
-    if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 81);
+    if (r->dmode < 4) setting(r, PANEL_LC_DELAY, "DELAY", k_dm[r->dmode], 76);
+    if (r->limits) {
+        char ms[12] = "Off";
+        if (r->ping_max) { number(ms, r->ping_max); strcat(ms, " ms"); }
+        setting(r, PANEL_LC_PINGS, "PING LIMIT", ms, 87);
+    }
     if (r->news[0]) {
         room_news(r->news);
     } else if (r->you[0]) {
@@ -1581,7 +1629,7 @@ static void letter(const char* s, int x, int y, int d, uint32_t fill)
 /* ondraw.c bars: 3 bars, none while the ping is unknown */
 static void bars(int x, int yb, uint16_t ms, uint32_t bg)
 {
-    int n = ms <= 50 ? 3 : ms <= 120 ? 2 : 1;
+    int n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1;
     uint32_t k = n == 3 ? C_GRN : n == 2 ? C_AMB : C_RED;
     if (!known(ms)) return;
     for (int i = 0; i < 3; i++) rect(x + 3 * i, yb - 3 - 2 * i, x + 3 * i + 1, yb, i < n ? k : mixc(bg, C_DIM, 90));
@@ -1636,7 +1684,8 @@ static void end_llobby(void)
 #else
         game_mark(l->disc.game[i - 1], 18, y + 6, 13);
 #endif
-        bars(164, y + 15, r->ping, bg);
+        bars(164, y + 11, r->ping, bg);
+        int tag = conn_tag(r->conn, 174, y + 22, on ? C_TXT : C_DIM, bg);                        /* the host's */
         s_clip = 120;
 #ifndef SB_LOBBY_DISC
         tx(F_BODY, l->game, 36, y + 11, on ? C_TXT : C_LIT, bg);
@@ -1649,14 +1698,15 @@ static void end_llobby(void)
         if (r->seats) { strcat(t, "/"); num(t, r->seats); }
         else strcat(t, " in room");
         if (r->playing) strcat(t, " \x7F playing");
-        s_clip = 136;
+        s_clip = tag ? 174 - tag - 3 - 36 : 136;
         tx(F_SMALL, t, 36, y + 22, on ? C_LIT : C_DIM, bg);
     }
     for (int j = 0; j < l->np && j < 6; j++) {
         int y = 63 + 17 * j;
         letter(l->peer[j].name, 197, y + 3, 10, C_ACC);
         bars(294, y + 12, l->peer[j].ping, c_box());
-        s_clip = 76;
+        int tag = conn_tag(l->peer[j].conn, 290, y + 12, C_DIM, c_box());
+        s_clip = tag ? 290 - tag - 3 - 212 : 76;
         tx(F_BODY, l->peer[j].name, 212, y + 12, C_LIT, c_box());
     }
     if (l->more[0]) {   /* the classic link's bar: the panel's More row */

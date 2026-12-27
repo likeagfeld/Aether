@@ -22,7 +22,7 @@ EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd
 # 2026-12-02: a stale LIBRARY.IDX brought up to date by the console (libupd.h), scan_tree.json as a card
 EXTRA_test_libupd := $(EXTRA_test_card)
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
-EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c
+EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 2026-12-02: the loading screen's frame pacing (framepace.h) over the same start-up, frame gaps and total time
 EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that
@@ -34,16 +34,24 @@ CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # ONLINE.BIN's entry: it does not build for the host)
 EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c
 CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
+# the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
+EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
+CFLAGS_test_drive := -DSAT_HOST_TEST -Istub -I../views -I../ui
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
-EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
+EXTRA_test_artdisc := $(SDW) ../app/sd.c ../app/artjob.c fake_cdstream.c fake_satiator.c
+EXTRA_test_artjob := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # Aether Online's cover through the menu's art loader (ui/art.c: om_art_want_lib, om_art_hold), the art job faked
 EXTRA_test_artonline := ../ui/art.c
 CFLAGS_test_artonline := -Istub_art -I../ui -I../views -Wno-int-to-pointer-cast
 # big-card stutter (2026-11-23): path commands per rest frame / per ART.PAK cover
-EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c
+EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # hardware report on 3c64908: 200 launch-panel open/close cycles, the SD side (art job, IP.BIN read, read-ahead)
-EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c
-EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c
+EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c fake_cdstream.c
+# no card: the settings in the save memory (app/keep.c)
+EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c fake_satiator.c
+# Online settings' record, on a card and in the save memory: onnet.c's own reader and writer
+EXTRA_test_inikeep := $(SDW) ../app/sd.c ../app/keep.c fake_bram.c fake_satiator.c
+EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
 # a disc's own ids (2026-12-23): the stamp's reader and trailer, and its read from an image on the card
@@ -140,13 +148,16 @@ CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
-EXTRA_test_onnet := ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
+EXTRA_test_onnet := ../app/ongames.c ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
 CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c ../../online/linkheld.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
+# a call nobody answers on, hung up at its own speed: onnet.c's om_nh_drop over the same bus
+EXTRA_test_linkdrop := ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
+CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem)
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
 EXTRA_test_chipvram := $(PGEOM) ../views/ondraw.c
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
@@ -192,6 +203,15 @@ $(GEN)/onnet_idx.inc: ../app/onnet.c
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
 	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
+$(GEN)/onnet_drop.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n -e '/^static saturn_io_uart_addr_t s_addr;/,/^static om_atsync s_ats;/{/^static om_atsync s_ats;/!p;}' \
+	       -e '/^void om_nh_hangup(void)$$/,/^}$$/p' $< > $@
+$(GEN)/test_linkdrop: $(GEN)/onnet_drop.inc
+$(GEN)/onnet_ini.inc: ../app/onnet.c
+	mkdir -p $(GEN)
+	sed -n '/^static void ini_save(/,/^static int n_init(/{/^static int n_init(/!p;}' $< > $@
+$(GEN)/test_inikeep: $(GEN)/onnet_ini.inc
 $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	mkdir -p $(GEN)
 	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@

@@ -20,6 +20,7 @@ the retail disc's own boot files.
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -73,31 +74,31 @@ def hook(patch, short):
 Game = namedtuple("Game", "name source md5 patch args ref retail", defaults=(True,))
 GAMES = {
     "SBVON": Game(DISPLAY_NAMES["SBVON"], "Virtual-On NetLink Edition (USA), Redump",
-                  "af6ff757d9fb896a8971d2a1824487bc", ("virtual-on/mkvon.py", "von", []),
+                  "66469c33475be07f8d905c79aff49df9", ("virtual-on/mkvon.py", "von", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBDAY": Game(DISPLAY_NAMES["SBDAY"], "Daytona USA C.C.E. NetLink Edition (USA), Redump",
-                  "ea3f30ab46d65ec95d7932370675a93d", ("daytona/mkday.py", "day", []),
+                  "7c17cd2cbdfbd5dbe6caff6387cdd73f", ("daytona/mkday.py", "day", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DAYTONA97ON:002FC000:FC4"], None),
     "SBPB3": Game(DISPLAY_NAMES["SBPB3"], "Puzzle Bobble 3 for SegaNet (Japan), GS-7113",
-                  "bcb5eaa2fa33c83582e711bb05f67b14", ("puzzle-bobble-3/mkpb3.py", "pb3", []),
+                  "249f9e028652bf784570cfd5ed4f3edb", ("puzzle-bobble-3/mkpb3.py", "pb3", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBWWS": Game(DISPLAY_NAMES["SBWWS"], "Sega Worldwide Soccer 98 (Japan), GS-9187",
-                  "764ac185df0074cf9e38235f1a0d7505", ("worldwide-soccer-98/mkwws.py", "wws", []),
+                  "263d0a334783501de0d6606b1a42658d", ("worldwide-soccer-98/mkwws.py", "wws", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBTUSK": Game(DISPLAY_NAMES["SBTUSK"], "Shadows of the Tusk (Japan), T-14319G",
-                  "f474b0c3418a7516a77ad05ab7ee6ba2", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
+                  "16b7f7e39f8fabbbeadbf714b2d72945", ("shadows-of-the-tusk/mktusk.py", "tusk", []),
                   SB + ["--mailbox", "06003FFC", "--save", "TUSK_ONLINE:002FC000:A20"], None),
     "SBRALJ": Game(DISPLAY_NAMES["SBRALJ"], "Sega Rally Championship Plus, NetLink Edition (USA), Redump",
-                   "cc19a4caafe2b731c9036bcf974ee6b0", ("sega-rally/mkra.py", "ral", []),
+                   "8d7cce7bb1d6f2744c0ee68593527c86", ("sega-rally/mkra.py", "ral", []),
                    SB + ["--mailbox", "06003FFC", "--save", "RALLYPLS_ON:002FC000:13C0"], None),
     "SBVFR": Game(DISPLAY_NAMES["SBVFR"], "Virtua Fighter Remix for SegaNet (Japan), GS-7103",
-                  "920fc682e992e596acdc7c0baa7cece3", ("virtua-fighter-remix/mkvfr.py", "vfr", []),
+                  "2f477a8f8d5b156c14bf2278ffa69370", ("virtua-fighter-remix/mkvfr.py", "vfr", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBDEC": Game(DISPLAY_NAMES["SBDEC"], "DecAthlete (USA), Redump",
                   "184a84079bb2fbca2f8486d32c313563", ("decathlete/mkda.py", "dec", []),
                   SB + ["--mailbox", "06003FFC", "--save", "DECATHLT_ON:002FC000:4B8"], None),
     "SBPUYO": Game(DISPLAY_NAMES["SBPUYO"], "Puyo Puyo Sun for SegaNet (Japan), GS-7111",
-                  "9e6bf1712a802ead8d2d1d87cbe37a5d", ("puyo-puyo-sun/mkpuyo.py", "puyo", []),
+                  "09074d619ccc5d7a115f7d3d4f1127f4", ("puyo-puyo-sun/mkpuyo.py", "puyo", []),
                   SB + ["--mailbox", "06003FFC"], None),
     "SBBOMB": Game(DISPLAY_NAMES["SBBOMB"], "Saturn Bomberman (USA) (1S), Redump",
                    "b0911243c1b96bdab6ecb5a641e81b4b", ("bomberman/mkbomb.py", "bomb", []),
@@ -179,22 +180,22 @@ GAMES = {
     # two players, one per console: Astal and the bird; the hook rides behind A0SYS.BIN. No save
     "SBASTAL": Game(DISPLAY_NAMES["SBASTAL"], "Astal (USA), Redump",
                     "b89c9cc616ea75adb44314bdd74e2121", ("astal/mkastal.py", "astal", []),
-                    SB + ["--mailbox", "06003FFC"], None, False),
+                    SB + ["--mailbox", "06003FFC"], None),
     "SBDUKE": Game(DISPLAY_NAMES["SBDUKE"], "Duke Nukem 3D (USA), Redump",
                    "653f4d65c053e2f5b44ab1bd09ceb69a", ("duke-nukem-3d/mkduke.py", "duke", []),
-                   SB + ["--mailbox", "06003FFC"], None, False),
+                   SB + ["--mailbox", "06003FFC"], None),
     "SBSONR": Game(DISPLAY_NAMES["SBSONR"], "Sonic R (USA, Brazil), Redump",
                    "8874c43a33afb9e6799b531a387c02f2", ("sonic-r/mksonr.py", "sonr", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "SONIC_R__ON:002FC000:150"], None),
     "SBNIGHT": Game(DISPLAY_NAMES["SBNIGHT"], "NiGHTS into Dreams (USA) (with 3D Control Pad), Redump",
                     "fed63f3007dfb6c1777a5e52dcb1fc4a", ("nights/mknights.py", "nits", []),
-                    SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None, False),
+                    SB + ["--mailbox", "06003FFC", "--save", "NIGHTS_ON01:002FC000:740"], None),
     "SBMANX": Game(DISPLAY_NAMES["SBMANX"], "Manx TT SuperBike (USA), Redump",
                    "9cd6757b4d14a8009e7f60cb7b7749ea", ("manx-tt/mkmanx.py", "manx", []),
-                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "MANXTT_ON01:002FC000:1414"], None),
     "SBSTREET": Game(DISPLAY_NAMES["SBSTREET"], "Street Racer Extra (Japan), Redump",
                      "c443dbeb05cee26a07dc177e89ff86ef", ("street-racer/mkstreet.py", "strt", []),
-                     SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None, False),
+                     SB + ["--mailbox", "06003FFC", "--save", "STREET_R_ON:002FC000:400"], None),
     "SBVRACE": Game(DISPLAY_NAMES["SBVRACE"], "Virtua Racing (USA) (15S), Redump",
                     "3879222252c6cd12c5311ef9e05ec9e3", ("virtua-racing/mkvr.py", "vrac", []),
                     SB + ["--mailbox", "06003FFC", "--save", "VRONLINE_00:002FC000:950"], None, False),
@@ -205,15 +206,13 @@ GAMES = {
 MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDHL": "342BC13B",
              "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
              "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "FB760DF2", "SBFV": "56E4E852",
-             "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "743F4586",
+             "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "9E1A2E02",
              "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-             "SBBLAST": "51C94A11", "SBBR": "12799C81", "SBDEC": "8008874B",
-             "SBRALJ": "F9CEEDE8", "SBDAY": "116389BA", "SBVON": "AE90C495",
-             "SBPB3": "61B4B7F1",
-             "SBVFR": "85EC2AEC",
-             "SBPUYO": "14EC1AFB",
-             "SBWWS": "835BB211",
-             "SBTUSK": "1FBA7B8E"}
+             "SBBLAST": "51C94A11", "SBBR": "C0392131", "SBDEC": "8008874B",
+             "SBRALJ": "9EE6F8F9", "SBDAY": "9E374B4A", "SBVON": "AE90C495", "SBPB3": "61B4B7F1",
+             "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "C3199A15", "SBTUSK": "1FBA7B8E",
+             "SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060",
+             "SBNIGHT": "1A85B79A", "SBMANX": "2396A42F", "SBSTREET": "ACC84B4C"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -271,10 +270,11 @@ def rename_disc(cue, stem):
 
 
 # Release discs left out of `all`, games.json and the feed until the reason is gone.
-UNBUILT = {}
+UNBUILT = {d: "no image that Redump lists is here yet" for d in ("SBDAY", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")}
 
 # Discs whose id in MATCH_IDS is their first with our own networking: no older id to keep.
-FIRST_IDS = ("SBDEC", "SBRALJ", "SBDAY", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK")
+FIRST_IDS = ("SBDEC", "SBVON", "SBPB3", "SBVFR", "SBPUYO", "SBWWS", "SBTUSK", "SBASTAL", "SBDUKE", "SBSONR",
+             "SBNIGHT", "SBMANX", "SBSTREET")
 
 # Retired ports whose match id the helper still lists (ROOM_GAME_IDS) until its next release. The Card Manager reads them too:
 # a disc with one is offered the update. "relay": the disc before our own networking; the helper must not take it for this game.
@@ -306,14 +306,14 @@ RETIRED_IDS = {"SBBATS": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3": "9CD2
                "SBVON relay": "EFE3800B", "SBPB3 relay": "F32C55BD", "SBVFR relay": "267FF9B3",
                "SBPUYO relay": "871472C4", "SBWWS relay": "A456ABB8", "SBTUSK relay": "708F32FA",
                "SBBOMB v0.21": "3BA70E21", "SBDDP v0.10": "59DAEF15", "SBFV v0.11": "3A4F6FA5",
-               "SBGH v0.13": "C3E6AFEA", "SBMEGA v0.12": "39CE2DDA", "SBVF2 v0.10": "D919D43A"}
+               "SBGH v0.13": "C3E6AFEA", "SBMEGA v0.12": "39CE2DDA", "SBVF2 v0.10": "D919D43A",
+               "SBBR v0.9": "12799C81", "SBDAY v0.9": "116389BA", "SBRALJ v0.9": "F9CEEDE8", "SBTDD3 v0.12": "743F4586",
+               "SBRALJ test build": "19DA08F9", "SBWWS test build": "835BB211"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBASTAL": "3B09E3F1", "SBDUKE": "3155C7D5", "SBSONR": "97D81060", "SBBR": "C0392131", "SBDAY": "9E374B4A", "SBRALJ": "19DA08F9", "SBTDD3": "9E1A2E02",
-            "SBNIGHT": "1A85B79A", "SBMANX": "2396A42F", "SBSTREET": "ACC84B4C", "SBVRACE": "5C86C883"}
-# the first three and the last are new games, in no release yet
+NEXT_IDS = {"SBVON": "E6B04577", "SBRALJ": "4B57DD4E", "SBDEC": "057E7EEF", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058", "SBASTAL": "E793BA00", "SBVRACE": "5C86C883"}
 
 
 def pinned_id(name):
@@ -383,8 +383,16 @@ def need(path, how):
     return md5(path)
 
 
+def known_image(md5):
+    """Whether md5 is the Track 01 of a dump players have: vanilla_md5.json's, taken from the Redump list. A copy somebody
+    changed (another area, another file) builds just as well, but every player's own image would then be refused."""
+    return md5 in json.loads((HERE / "vanilla_md5.json").read_text(encoding="utf-8"))["vanilla"]
+
+
 def make(name, cue, out, force=False):
     title, want_in, patch, args, want_out = GAMES[name][1:6]
+    if not known_image(want_in) and not force:
+        raise SystemExit("%s: Track 01 %s is in no list of real dumps (vanilla_md5.json): find the Redump image first" % (name, want_in))
     ref = need(IMAGE, "run ./build.sh") == REF_IMAGES["switchboard"] and not boot_args(name)
     if boot_args(name):
         need(LOADER, "run ./build.sh")

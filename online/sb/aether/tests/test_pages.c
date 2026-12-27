@@ -413,6 +413,7 @@ static void windows(void)
     online();
     shot("ask-late");
     CHECK(P.screen == PANEL_S_ASK, "asked");
+    if (!g_list) CHECK(s_lroom && s_lr.dl == PANEL_LDL_ACTS && s_lr.n_opt == 3, "in Aether's look: %d", s_lr.dl);
 
     world("the name");
     online();
@@ -471,16 +472,24 @@ static void rooms(void)
     static const uint8_t seats[] = { 2, 3, 4, 6, 7, 10, 12 };
     char t[64];
     for (unsigned i = 0; i < sizeof(seats); i++)
-        for (int k = 0; k < 6; k++) {
-            snprintf(t, sizeof(t), "room-%d-%s-%s", seats[i], k & 1 ? "host" : "guest", k < 2 ? "fast" : k < 4 ? "slow" : "unknown");
+        for (int k = 0; k < 8; k++) {                    /* 6, 7: an older helper's, no tags */
+            snprintf(t, sizeof(t), "room-%d-%s-%s", seats[i], k & 1 ? "host" : "guest", k < 2 ? "fast" : k < 4 ? "slow" : k < 6 ? "unknown" : "untagged");
             world(t);
             people();
-            room(k & 1, seats[i], seats[i], k < 2 ? k_fast : k_slow, k < 2 ? 4 : k < 4 ? 5 : 0, seats[i] == 10 ? 4 : 1);
+            room(k & 1, seats[i], seats[i], k < 2 || k > 5 ? k_fast : k_slow, k < 2 || k > 5 ? 4 : k < 4 ? 5 : 0, seats[i] == 10 ? 4 : 1);
+            if (k < 6) sbc_helper_caps |= SB_CAP_LINKS;
+            fake.room.ping_max = (uint16_t[]){ 0, 300, 150, 0, 200, 0, 0, 0 }[k];
+            for (int m = 0; m < fake.room.n && k < 6; m++) fake.room.row[m].conn = (uint8_t[]){ 9, 2, 3, 4, 1 }[(m + k) % 5];
             online();
+            if (!g_list && k < 6) {
+                panel_draw(&P, &screen_ops);
+                CHECK(says("28k") || says("14k") || says("WiFi") || says("MSTR"), "how the players are connected");
+                CHECK(says("PING LIMIT") && says((const char*[]){ "Off", "300 ms", "150 ms", "Off", "200 ms", "Off" }[k]), "the ping limit");
+            }
             CHECK(P.screen == PANEL_S_ROOM, "our room: %d", P.screen);
             shot(t);
             CHECK(g_list || (!g_px[70][198].group && !g_px[70][199].group && g_px[70][200].group), "SAVE keeps clear of ROOM");
-            if (g_wide || g_list || k > 1) continue;
+            if (g_wide || g_list || (k > 1 && k < 6)) continue;
             /* six letters beside the bars, whatever the seat; nobody else's name is longer */
             panel_draw(&P, &screen_ops);
             CHECK(!seat_cuts(), "%d names are cut", seat_cuts());

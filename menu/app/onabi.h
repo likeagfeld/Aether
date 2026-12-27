@@ -6,7 +6,7 @@
 #include "browse.h"
 
 #define OM_ON_MAGIC    "OMSATONL"
-#define OM_ON_VERSION  11u
+#define OM_ON_VERSION  12u
 #define OM_ON_ISO_NAME "ONLINE.BIN"         /* in the menu disc's root directory */
 
 /* tick / press results */
@@ -54,6 +54,7 @@ typedef struct {
     uint8_t cwx;                            /* OM_ON_F_GO: the room's game boots with CWX (ONLINE.IDX), else JHL */
     uint16_t idx;                           /* OM_ON_F_GO: the LIBRARY.IDX entry to launch; at launch: the entry starting */
     uint8_t debug;
+    uint8_t relist;                         /* g_card.lib is another list now (no drive: the helper's games) */
 } om_on_keep;
 extern om_on_keep om_online_keep;
 extern om_browse_fill_fn om_online_fill;   /* OM_ON_F_ROOM's list: ONLINE.BIN's, set before it raises the flag */

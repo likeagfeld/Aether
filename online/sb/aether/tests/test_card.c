@@ -334,6 +334,29 @@ static void test_lite_room(void)
     CHECK(hint_is(r, 0, PANEL_KEY_A, "OK") && r->n_hint == 1, "the dialog's hint");
     host.only_game = 0;
 
+    for (int i = 0; i < 4; i++) {
+        start("card: the host's ping limit");
+        sbc_helper_caps |= SB_CAP_LINKS;
+        static const uint16_t now[4] = { 0, 150, 200, 300 };
+        static const uint8_t want[4] = { 15, 20, 30, 0 };
+        char t[16];
+        lite_room(1);
+        fake.room.ping_max = now[i];
+        P.room.ping_max = now[i];
+        panel_input(&P, PANEL_UP);
+        panel_draw(&P, &with_card);
+        CHECK(r->limits && r->cur == PANEL_LC_PINGS && r->ping_max == now[i] && hint_is(r, 1, PANEL_KEY_A, "Change"),
+              "up from the seats, on PING LIMIT: %d %d", r->cur, r->ping_max);
+        fake.log[0] = '\0';
+        panel_input(&P, PANEL_A);
+        snprintf(t, sizeof(t), "do 23 %d 0", want[i]);
+        CHECK(strstr(fake.log, t) != 0, "the next limit, %s: %s", t, fake.log);
+        panel_input(&P, PANEL_UP);
+        panel_draw(&P, &with_card);
+        CHECK(r->cur == PANEL_LC_DELAY, "DELAY above it: %d", r->cur);
+    }
+    sbc_helper_caps &= ~SB_CAP_LINKS;
+
     start("card: the host's Lite room: its settings, a player's popup, a seat being picked, the countdown");
     lite_room(1);
     CHECK(r->is_host && !strcmp(r->you, "P1") && r->seat[0].mine, "ours, in P1");
@@ -369,6 +392,25 @@ static void test_lite_room(void)
     panel_draw(&P, &no_card);
     CHECK(shot.n_lroom == 0 && shot.n_window == 1, "no lroom hook: the list");
     host.only_game = 0;
+
+    start("card: the host's Lite room asks about a player that did not load");
+    lite_room(1);
+    fake.room.phase = SB_PH_WAITING;
+    fake.room.row[1].flags |= SB_M_LOADING;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    panel_draw(&P, &with_card);
+    CHECK(shot.n_lroom == 1 && !shot.n_window && r->dl == PANEL_LDL_ACTS && !strcmp(r->dl_title, "1 player did not load") &&
+          !strcmp(r->dl_line, "MAC"), "'%s' '%s'", r->dl_title, r->dl_line);
+    CHECK(r->n_opt == 3 && !r->dl_sel && !strcmp(r->opt[0], "Wait for them") && !strcmp(r->opt[1], "Start without them") &&
+          !strcmp(r->opt[2], "Cancel the start"), "the three choices");
+    CHECK(hint_is(r, 0, PANEL_KEY_A, "OK") && hint_is(r, 1, PANEL_KEY_B, "Wait") && r->n_hint == 2, "its hints");
+    panel_input(&P, PANEL_DOWN);
+    panel_draw(&P, &with_card);
+    CHECK(r->dl_sel == 1, "Down moves it: %d", r->dl_sel);
+    CHECK(panel_input(&P, PANEL_A) == PANEL_EV_POLL && P.screen == PANEL_S_ROOM, "A answers");
+    host.only_game = 0;
+    panel_input(&P, PANEL_B);
 
     start("card: a Lite disc the helper loads says how to come back");
     lite_room(0);

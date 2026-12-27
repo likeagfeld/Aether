@@ -5,6 +5,7 @@ together, and the old one's player reads why.  Simulated internet (test_rooms).
 
 import random
 import unittest
+from unittest import mock
 
 import test_lobby
 import test_rooms
@@ -21,6 +22,13 @@ REMADE = {      # title: (the id until now, the new one)
 
 
 class RemadeDiscs(test_rooms.Rooms):
+    def setUp(self):
+        super().setUp()
+        # by match id alone: which room program each disc has is test_room_versions' subject
+        rows = mock.patch.dict(sb.ROOM_PROGRAMS, clear=True)
+        rows.start()
+        self.addCleanup(rows.stop)
+
     def people(self, title, *ids):
         ls = self.group(*"ABC"[:len(ids)])
         for l, game in zip(ls, ids):
