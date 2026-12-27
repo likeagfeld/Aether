@@ -161,3 +161,19 @@ over 4,160 steps on the Desert, player 1 standing still. Not measured: drawing i
 
 Not done: a real Saturn (the time above all), the computer's cars at other difficulties, the
 RALLYPLUS save's records on screen, cars set up in CAR SETTINGS.
+
+## What of the disc's own network mode runs
+
+- **Runs:** its race type for two consoles (mode 12), from the scene that loads a race to its end: each console draws one car's view,
+  clock and dials. The normal battle's menus lead into it and the normal battle's result comes after it.
+- **Off or replaced:** its exchange routines (NET bit 0 makes them return at once) and the race loop's own exchange (0x0601B958, now
+  hook_exchange, which only turns our pads into the cars' words). Its online menus and result are never entered.
+- **Not on the disc:** the network library with the modem code, the dialling, the browser and the front end.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): what would play on is a race whose cars get no pads any more. Seen on the disc before (9EE6F8F9, line cut in an
+ARCADE race): the car kept its last buttons, only START's EXIT menu came, A+B+C+Start did nothing.
+Tried 2026-12-26 with the fix (id 4B57DD4E, rig/swaproom.py --cut) in a race of the plain battle, on the COMPUTER CARS
+page and in the main menu: in the room program within 10 s, the others play on. Not cut with the fix: a race with COMPUTER CARS and an
+ARCADE race; all races take their steps through the same wait_frame.

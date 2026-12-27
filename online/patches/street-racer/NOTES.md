@@ -1,7 +1,7 @@
 # Street Racer Extra: up to eight players online, each with a full screen
 
 Disc: Street Racer Extra (Japan) T-17702G V1.000, Redump, Track 01 md5 c443dbeb05cee26a07dc177e89ff86ef, 12 CD-DA tracks. The
-online disc is SBSTREET, match id ACC84B4C.
+online disc is SBSTREET, match id C38E1058 (ACC84B4C before the lost call's fix).
 
 ## What a session plays
 
@@ -95,3 +95,16 @@ race a person drives to its end; loading a saved file; Platinum, Gold and Custom
 All eight steps are done. Registered, and a room of three has run. Next: a real Saturn, and more than three consoles.
 Loops that wait for a fade without a picture hang a session, as the step moves the fades: 0x06020FE6 and 0x00207CA6 are changed,
 0x0602108E is called by nothing. If a screen stands still with sound going on, look for another one.
+
+## A lost call
+
+The console goes back to its room screens by itself (LS_DROP_RESETS): without a session the other player's pad is nobody's and A+B+C+Start is no longer watched.
+Tried 2026-12-26 with the fix (id C38E1058, rig/swaproom.py --cut) in a race as it starts: in the room program within 10 s, the others play on.
+
+## Diagnostics that are off
+
+- Freeze reporter (ls_stuck): off. Not for lack of room (4632 bytes are left): the call was never put into this hook's vblank. A console that
+  stops shows in the helper's log only ("our Saturn silent", with its last step).
+- First-split recorder: none on the disc. The helper compares each console's check word and logs the first step that differs;
+  where a split comes from is then looked for with rig/twocon.py.
+- Failed-allocation audit: none. What the game does when its memory runs out was not looked at; no run has shown it.
