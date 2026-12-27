@@ -49,6 +49,7 @@
 #define LS_PADLOG
 #endif
 #define LS_NO_STUCK                 /* the freeze report: no vblank call yet (common/lsnet.h) */
+#define LS_DROP_RESETS                  /* a lost call goes back to the room */
 #include "lsnet.h"
 
 struct per {                        /* SGL PerDigital */
