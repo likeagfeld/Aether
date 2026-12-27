@@ -1,0 +1,25 @@
+# Game: Batsugun
+
+**Question:** Can two people play it together online?
+
+**Verdict:** Works on the emulator: a whole game, and a room of three with a player swapped in play.
+
+**Setup:** The patch on `claude/batsugun`, made from Batsugun (Japan), the Redump image. Two or three consoles with scripted play, compared step by step, or in a real room with their own helpers.
+
+**Read this first:** The patch of 2026-12-13 hung on its first screen, on the online disc only. The best explanation, from reading and a small SH-2 simulator: the game copies its list of pictures 0x80 bytes too short, so the list's end never arrives and the picture chip runs on into what lay in its memory. The builder makes the copy long enough, and the online disc starts. It was not tried with only that change taken out. **Never done:** a real Saturn, later stages and the ending in play, other screen modes, arranged music, play without a session.
+
+## Runs, newest first
+
+### 2026-12-27: Does the finished disc run in a room, with a swap in play and a lost call?
+
+- **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
+- **Result:** 3,800 steps into stage 1. The watcher in for player 2 at step 2310 and out at 3111. 0 desyncs, equal digests. Player 2's line cut at 3811: on the room screens by itself within 10 s, back in the room after 45, because the first redial rings for 30 s. The others back in the room by A+B+C+Start in 9 to 14 s
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/batsugun/r1`; match id 05BBECC6
+
+### 2026-12-27: Do two consoles stay in step through a game?
+
+- **Ran on:** Emulator, two consoles compared at every held step, one drive 300 ms slower. No modem line model
+- **Result:** 11,005 steps: stage 1 with its boss, continue run out, game over, a second game. SPECIAL VER. from the option menu, 3,605 steps. No difference
+- **Verdict:** in step (emulator)
+- **Raw data:** `~/sblab/batsugun`: summary.txt; the patch's NOTES.md

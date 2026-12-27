@@ -106,6 +106,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Super Puzzle Fighter II Turbo](game-puzzle-fighter.md) | Can two people play each other online? | Works on the emulator: a whole match, a room of three with a player swapped in play | 2026-12-26 |
 | [Sexy Parodius](game-sexy-parodius.md) | Can two people play it together online? | Works on the emulator: all stages and the ending, a room of three with a player swapped in play | 2026-12-26 |
 | [Salamander Deluxe Pack Plus](game-salamander.md) | Can two people play its three games together online? | Works on the emulator: all three games, a room of three with a player swapped in play in each | 2026-12-26 |
+| [Batsugun](game-batsugun.md) | Can two people play it together online? | Works on the emulator: a whole game, a room of three with a player swapped in play. December's hang is gone | 2026-12-27 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |
