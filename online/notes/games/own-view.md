@@ -27,6 +27,8 @@ Most games for two draw both players on one screen, split in two. Online each pl
 
 **The view follows the seat, not the console.** `LS_PLACE` in `lsnet.h`: the helper says which seat a console plays, at the start and after a live swap (`S.place`, 1 or 2; a watcher gets none and keeps what it had). Read it at every step and set the car, side or camera from it. An analog pad's type belongs to the seat too: Daytona sets the car up again when the kind of pad changes.
 
+**A watcher goes through the views with L and R** (Sega Rally, `claude/watch-view`, 2026-12-27): `LS_VIEW` beside `LS_PLACE`, and once a step `G.seat = ls_view(G.seat, the byte of our own pad with R 0x80 and L 0x08);` in place of the lines that take the seat from `S.place`. Nothing else to redraw: a live swap already moves the view at any step. Players who left are passed when the helper says who they are (`claude/helper-watch-view`). Each game that gets it needs a new id. The other games with a view per player (Sonic R, Street Racer, Virtual-On, NiGHTS, Manx TT, Duke Nukem 3D, Virtua Racing, Daytona) wait until Rally's has been seen on real Saturns; Burning Rangers is not to be touched.
+
 **The check must leave out what belongs to the view**, or it reports a split that is none: a player's place on the screen, "is in the picture" marks, the camera's data, transfer queues. First compare all of the game's memory (`rig/twocon.py --hold --hold-from N --after 99999`), look at each first difference and who writes it, then decide. Never leave out a field just because it differs.
 
 More people than two: [more-players](more-players.md).
