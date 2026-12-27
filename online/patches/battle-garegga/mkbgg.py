@@ -63,7 +63,7 @@ LITS = (                          # (literal in 00GR.BIN, stock value, hook symb
     (0x0600F66C, 0x06000354, "_hook_bup_tbl"),
     (0x0600F734, 0x06000354, "_hook_bup_tbl"),
 )
-SESSION_CODE = (                  # what hook.c's patch() changes in a session: (address, stock bytes)
+SESSION_CODE = (                  # what hook.c's set_stock() changes in a session: (address, stock bytes)
     (0x0601C6E4, bytes.fromhex("0601ca14")),         # the A+B+C+Start reset check, called from 0x0601C690
     (0x0601BAF4, bytes.fromhex("0514")),             # the vblank wait's timing stir of the random pool
     (0x0602A100, bytes.fromhex("0601bc10")),         # the frame-time burner's missed-vblank byte

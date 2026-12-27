@@ -71,7 +71,7 @@ static unsigned long ls_hash(void)
     return v ^ v >> 6;
 }
 
-static void patch(int stock)
+static void set_stock(int stock)
 {
     int i;
 
@@ -83,7 +83,7 @@ static void disarm(void)
 {
     S.armed = 0;
     S.seats = 0;
-    patch(1);
+    set_stock(1);
 }
 
 /* Port 1 as a digital pad, active high (R L D U St A C B | R X Y Z L 0 0 0); 0 if not one. */
@@ -189,7 +189,7 @@ long hook_getper(volatile unsigned char **data, volatile unsigned char **stat)
    many steps as each console's CD takes. */
 static void arm(void)
 {
-    patch(0);
+    set_stock(0);
     L(STEPS) = G.seed >> 16;
     L(RNG_STATE) = G.seed;
     ls_arm();

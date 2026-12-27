@@ -61,7 +61,7 @@ SOURCE_MUTATIONS = [
     ("drop_disarms", "hook.c", "    if (!S.seats) {\n        disarm();\n        priv_call(PAD_READ);",
      "    if (!S.seats) {\n        priv_call(PAD_READ);"),
     ("step_pad", "hook.c", "S.local = local_pad();", "S.local = 0;"),
-    ("arming", "hook.c", "        patch(0);\n", ""),
+    ("arming", "hook.c", "        set_stock(0);\n", ""),
     ("arming", "hook.c", "        L(WAITS) = 0;", "       "),
     ("arming", "hook.c", "            B(AUTOFIRE + i) = 1;", "            B(AUTOFIRE + i) = 0;"),
     ("arming", "hook.c", "        L(MASK_P2 + 4) = 0;\n", ""),

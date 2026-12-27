@@ -83,7 +83,7 @@ static unsigned short local_pad(void)
     return bgg_wire_of_record(r[0], r[2], r[3]);
 }
 
-static void patch(int stock)
+static void set_stock(int stock)
 {
     L(RESET_LIT) = stock ? RESET_CHK : (unsigned long)hook_nop;
     W(STIR_STORE) = stock ? 0x0514 : 0x0009;
@@ -94,7 +94,7 @@ static void disarm(void)
 {
     S.armed = 0;
     S.seats = 0;
-    patch(1);
+    set_stock(1);
 }
 
 /* Through the asm entry, from 0x0601C690's call of 0x0601CA54 once per frame of every frame routine. */
@@ -132,7 +132,7 @@ void hook_arcade(void)
     int i;
 
     if (S.seats && !S.armed) {
-        patch(0);
+        set_stock(0);
         L(WAITS) = 0;                       /* every count below ran on each console's own boot until now */
         W(MISS_BYTE) = 0;
         for (i = 0; i < 8; i++)

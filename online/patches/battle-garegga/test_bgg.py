@@ -290,17 +290,17 @@ def source_failures(src, mk=None, ld=None, online=None):
     if "S.local = local_pad();" not in pad:
         bad.append(("step_pad", "the step does not send this console's pad"))
     arc = c_func(src, "void hook_arcade(void)")
-    if not re.search(r"if \(S\.seats && !S\.armed\) \{\s*patch\(0\);", arc) or "ls_arm();" not in arc:
+    if not re.search(r"if \(S\.seats && !S\.armed\) \{\s*set_stock\(0\);", arc) or "ls_arm();" not in arc:
         bad.append(("arming", "the arcade entry does not patch and arm once"))
     for need in ("L(WAITS) = 0;", "W(MISS_BYTE) = 0;", "B(AUTOFIRE + i) = 1;", "L(MASK_P1) = 0;", "L(MASK_P1 + 4) = 0;",
                  "L(MASK_P2) = 0;", "L(MASK_P2 + 4) = 0;", "G.rng = bgg_pool_fill((volatile unsigned char *)POOL, G.seed);"):
         if need not in arc:
             bad.append(("arming", "arming does not start %r alike on every console" % need))
-    pt = c_func(src, "static void patch(int stock)")
+    pt = c_func(src, "static void set_stock(int stock)")
     for need in ("stock ? RESET_CHK : (unsigned long)hook_nop", "stock ? 0x0514 : 0x0009",
                  "stock ? MISS_BYTE : (unsigned long)&hook_one"):
         if need not in pt:
-            bad.append(("session_patch", "patch() does not switch %r" % need))
+            bad.append(("session_patch", "set_stock() does not switch %r" % need))
     if "const unsigned char hook_one = 1;" not in src:
         bad.append(("session_patch", "the burner's stand-in byte is not a constant 1"))
 

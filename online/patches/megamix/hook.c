@@ -88,7 +88,7 @@ static const unsigned long lit[NLIT][3] = {
     { 0x0602E010, CD_EXIT, (unsigned long)hook_cdexit },       /* the loader's exits: tray open, reads failing */
 };
 
-static void patch(int stock)
+static void set_stock(int stock)
 {
     int i;
 
@@ -130,7 +130,7 @@ static void disarm(void)
 {
     S.armed = 0;
     S.seats = 0;
-    patch(1);
+    set_stock(1);
 }
 
 /* The session's save (patches/common/lssave.h): the switchboard leaves the host's here, ending at the mailbox. */
@@ -251,7 +251,7 @@ void hook_presence(void)
 void hook_title_init(void)
 {
     if (S.seats && !S.armed) {
-        patch(0);
+        set_stock(0);
         RNG_STATE = G.seed;
         ls_arm();
     }

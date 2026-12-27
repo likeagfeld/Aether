@@ -169,7 +169,7 @@ static void put_rec(int i, unsigned short pad, unsigned short edge)
     *(volatile unsigned short *)(r + 4) = (unsigned short)~edge;
 }
 
-static void patch(int stock)
+static void set_stock(int stock)
 {
     int i;
 
@@ -200,7 +200,7 @@ static void disarm(void)
 {
     S.armed = 0;
     S.seats = 0;
-    patch(1);
+    set_stock(1);
 }
 
 /* The session's save: the switchboard stages the host's at SAVE_STAGE; hook_boot keeps its header in bss and its data
@@ -293,7 +293,7 @@ void hook_title_init(void)
     int i;
 
     if (S.seats && !S.armed) {
-        patch(0);
+        set_stock(0);
         RNG_STATE = G.seed;
         SLAVE_RNG = ~G.seed;
         TBL_RNG[0] = (unsigned char)(G.seed >> 8);

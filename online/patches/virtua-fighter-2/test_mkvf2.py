@@ -292,7 +292,7 @@ class Tables(unittest.TestCase):
         self.assertEqual(SRC.count("rand_split()"), 1)                             # the boot's call, no other
         self.assertEqual(SRC.count("RAND_LIT"), 2)
         self.assertEqual(SRC.count("RAND_JMP"), 4)
-        self.assertNotIn("RAND", re.search(r"static void patch\(int stock\)\n\{(.*?)\n\}", SRC, re.S).group(1))
+        self.assertNotIn("RAND", re.search(r"static void set_stock\(int stock\)\n\{(.*?)\n\}", SRC, re.S).group(1))
         self.assertIn("SLAVE_RNG = ~G.seed;", function("hook_title_init"))
         # both SH-2s reach the slave's state past their caches
         self.assertRegex(SRC, r"#define SLAVE_RNG\s+\(\*\(volatile unsigned long \*\)"
@@ -300,7 +300,7 @@ class Tables(unittest.TestCase):
 
     def test_lockstep_starts_from_one_state_on_every_console(self):
         body = function("hook_title_init")
-        for want in ("patch(0)", "RNG_STATE = G.seed", "TBL_RNG[0] =", "TBL_RNG[1] =", "PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0",
+        for want in ("set_stock(0)", "RNG_STATE = G.seed", "TBL_RNG[0] =", "TBL_RNG[1] =", "PAD_BLOCK[i] = PAD_BLOCK[12 + i] = 0",
                      "vf2_title()", "TASKS[i][4] = TASKS[i][5] = 0", "ls_arm()"):
             self.assertIn(want, body)
         self.assertEqual(define("TBL_RNG"), 0x06091D94)

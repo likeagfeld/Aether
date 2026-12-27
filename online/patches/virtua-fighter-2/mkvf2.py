@@ -55,7 +55,7 @@ LITS = (                          # (literal, stock value, hook symbol), in AAAV
 ) + tuple((a, 0x06000354, "_hook_bup_tbl") for a in (   # the BIOS backup RAM table, in the save module
     0x06037024, 0x06037184, 0x0603764C, 0x060376BC, 0x06037720, 0x0603777C, 0x060377D8, 0x0603782C, 0x06037A38,
     0x0603F1B0))
-# What hook.c's patch() changes in a session, with the stock values it puts back (test_mkvf2 checks hook.c's tables).
+# What hook.c's set_stock() changes in a session, with the stock values it puts back (test_mkvf2 checks hook.c's tables).
 SESSION_WORDS = ((0x0602F18A, 0x8B1B), (0x06004346, 0x6441), (0x06004344, 0xD406), (0x0604D2C8, 0xB06A),
                  (0x06037832, 0x6010), (0x06037830, 0xD10B), (0x06004898, 0x000A))
 SESSION_LITS = tuple((a, 0x060FFC22) for a in (

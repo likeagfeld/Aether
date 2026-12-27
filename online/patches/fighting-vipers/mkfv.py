@@ -46,7 +46,7 @@ LITS = (                          # (literal, stock value, hook symbol), in AAFV
 ) + tuple((a, 0x06000354, "_hook_bup_tbl") for a in (   # the BIOS backup RAM table, in the save module and a menu
     0x060306D4, 0x060308B8, 0x06030A7C, 0x06030DA8, 0x06030E10, 0x06030E6C, 0x06030F7C, 0x06030FE8, 0x06031044,
     0x06031098, 0x06031730, 0x0603DBD0))
-# What hook.c's patch() changes in a session, with the stock values it puts back (test_mkfv checks hook.c's tables):
+# What hook.c's set_stock() changes in a session, with the stock values it puts back (test_mkfv checks hook.c's tables):
 # the disc must hold them, in AAFV.BIN or SELEPROG.BIN (at 0x05C78000 from boot on).
 SELEPROG, SELEPROG_BASE = "SELEPROG.BIN", 0x05C78000
 SESSION_WORDS = ((0x06029112, 0x8B17), (0x060228F2, 0x6441), (0x060228F0, 0xD406), (0x06057C38, 0xB064),
