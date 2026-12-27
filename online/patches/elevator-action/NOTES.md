@@ -3,8 +3,8 @@
 Disc: Elevator Action^2 - Returns (Japan) T-19903G V1.002, Redump, Track 01 md5 b3ef66f9cbc8b007560c4a5d11c69aed, 27 audio tracks.
 The online disc will be SBELEV; not registered yet, no match id.
 
-**State: read and built, never run.** No emulator run so far. Each finding says where it comes from: [R] read in the program, [H] a host
-test (`test_patch.py`, `test_hook.py`), [G] a guess.
+**State: plays in step on two emulated consoles (Runs, below). No room and no real Saturn yet.** Each finding says where it comes from:
+[R] read in the program, [H] a host test (`test_patch.py`, `test_hook.py`), [E] an emulator run.
 
 ## What a session plays
 
@@ -32,10 +32,11 @@ ELEV_BIN=AAAAAAAA.BIN /usr/bin/python3 -m unittest test_hook          # needs th
 - AAAAAAAA.BIN, the whole program, at 0x06004000-0x060F0CD0, its last variables to 0x060F11FB. Assembler for the game, with SBL (GFS,
   CDC, PER, sound) and a little C (0x06050448-0x06051278) under it. Nothing else is ever loaded as program.
 - Main stack from 0x06004000 down; 16 tasks with 0x400 bytes each at 0x060A1168. The backup library at 0x060F2000 (work 0x060F6000), later
-  a mission's map there, to 0x060FF59E at most. Low RAM is full: 0x00200000-0x002FFFC8.
+  a mission's map there, to 0x060FFE55 at most (mission 3). Low RAM is full: 0x00200000-0x002FFFC8.
 - The game never names 0x06002800-0x06002D47 and loads nothing there: Aether's return code stays.
-- The hook lies behind the program and is loaded with it (969,937 to 1,030,000 bytes): code at 0x060F1200 and 0x060FF600, hook_boot at
-  0x060F2000 (a map's place, used once), variables and the session's save at 0x06002100. The rig's mailbox is 0x060FFD00.
+- The hook lies behind the program and is loaded with it (969,937 to about 977,000 bytes): code at 0x060F1200, hook_boot at 0x060F2000 (a
+  map's place, used once), which copies the rest to 0x06002D48, under the main stack. That went down to 0x06003D60 in the runs and has 3 KB.
+  Variables and the session's save at 0x06002100. The rig's mailbox is 0x060FFE60, behind the longest map.
 
 ## The game and the hook
 
@@ -79,18 +80,27 @@ as at home.
 - First-split recorder: none on the disc. The helper logs the first step whose check word differs; rig/twocon.py finds where it comes from.
 - Failed-allocation audit: none; the game allocates nothing. A copy that finds no free place says CHR, SPR TRANS or SPR MELT ERROR.
 
+## Runs (emulator, 2026-12-27, the plain disc, rig/twocon.py)
+
+Two consoles, one drive 300 ms slower on every seek. Compared at every held step: the program's variables, the mission's map, low RAM;
+ELEV_NOISE says what is left out (the vblank's flags, copies to video memory still to do, the tasks' stacks, the libraries of drive,
+backup RAM and pads, the sound driver), and the places files go to while one is on its way. No difference and no hang in any of these:
+- 16,005 steps, 5% of the fields empty on both: logos, opening, title, OPTION with RECORD on (the host's save is written), a game for two in
+  mission 1, continue run out, ranking, GAME OVER, opening, title, a second game with player 2 joining in play.
+- 16,005 steps: a game for two through the start of all six missions, about 1,300 steps of play in each and 3,600 in the last. The rig called the
+  missions' ends (060A10F8 = 1), nobody played one to its end. 17,004 steps the same way from mission 1 into 2, idle there.
+- 6,605 steps: the first Elevator Action from the title, a game, player 2's X+Y+Z+START back to its menu, its title again. Before the hook moved
+  (below) also 16,005 steps with its OPTION, demos and ranking.
+- 5,005 steps, nobody pressing: logos, opening, title, the demo (before the hook moved).
+- One console, its own pad: 2,900 steps from the opening into mission 1, each pad that went up the one pressed. A+B+C+START leaves in play
+  and under NOW LOADING after 8 fields; pressed and let go in the first read, where no step runs, after 69.
+
+Found by the runs: the hook's second part first lay at 0x060FF600, where mission 3's map ends up: one console stopped at that mission's start.
+
 ## Where it stands / next
 
-First run: `HARNESS=1 ./build.sh`, `mkelev.py SRC.cue OUT --plain --hook build-harness/hook.bin --name LSH`, `rig/twocon.py elev`.
-ELEV_MENU in rig/lsharness.py (when START is pressed) and ELEV_NOISE are written from reading: correct them after the first pictures.
-
-To look at first:
-- Does the program boot 60 KB longer, and does anything write into 0x060F1200-0x060F1FFF or 0x060FF600-0x060FFCFF? No address in the
-  program says so, but the libraries were not read line by line.
-- Mission 6's read while playing: at map place 0xA38 the game stops with WAIT if it isn't done (0x06004E14). Try it with a slow drive.
-- The copies to video memory are done in the time left before the vblank: a console that is often late may show pictures late. It
-  can't touch the game [R], but look at the picture.
-- The attract mode's demo with a random start other than 0: does it play sensibly? (It doesn't matter for being in step.)
-- The first Elevator Action, its high scores, and leaving it with X+Y+Z+START.
-
-Not tried: everything on an emulator, a room, a cut line, a real Saturn, the 3D pad in analog mode (sent as a plain pad by reading).
+- Not run: a room, a swap, a cut line, a session with a save from before, mission 6's read while playing (at map place 0xA38 the game stops
+  with WAIT if it isn't done, 0x06004E14), the bosses, the ending, name entry, X+Y+Z+START in Elevator Action Returns, without a session,
+  the 3D pad in analog mode (sent as a plain pad by reading), a real Saturn.
+- The copies to video memory are done in the time left before the vblank: a console that is often late may show pictures late. It can't
+  touch the game [R]; nothing of it was seen.
