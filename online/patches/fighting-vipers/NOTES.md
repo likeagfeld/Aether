@@ -3,7 +3,7 @@
 Disc: Fighting Vipers (USA) (6S) MK-81041 V2.000, Redump, Track 01 md5 34aa336b0a11b0b29c54ef4e9573c814, 16 audio tracks.
 The online disc is SBFV; its match id is in `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles; two real Saturns started it** (Runs, below). Everything about the retail program was
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything about the retail program was
 read from its code unless a line says otherwise.
 
 ## What a session plays
@@ -78,7 +78,8 @@ Left alone: a list of picture work both fill (0x06068EE8) and the sound queue's 
 - Two emulated consoles, 2026-12-22: 3,000 steps with a fight, equal; leaves 30 fields into a 355-field load, gone 3 fields
   after the press began.
 - The fight's code on two modelled processors, held up at random: 48 fights of 400 steps equal.
-- Two real Saturns, 2026-12-23: START to GO takes 37 s, a good part of it the save.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
+- There START to GO takes 37 s, a good part of it the save.
 
 ## Open
 

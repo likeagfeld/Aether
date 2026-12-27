@@ -3,7 +3,7 @@
 Disc: Blast Chamber (USA) T-13003H V1.000, Redump, Track 01 md5 7491d990e6160c58d076c9c248aa9214, 22 audio tracks.
 The online disc is SBBLAST; its match id is in `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles; tried on real Saturns** (Runs, below). Everything about the retail program was read
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything about the retail program was read
 from its code unless a line says otherwise.
 
 ## What a session plays
@@ -69,7 +69,8 @@ pad plays in either mode with its D-pad and buttons. Without a session the disc 
 - Two emulated consoles, 2026-12-22: 6,000 steps with a whole match for four, the scores and the save screen, no split. Movies
   were skipped by either seat, not skipped at all, and run with a slow drive and lost messages: always left at one step.
 - Two emulated consoles through two helpers, 2026-12-24: over 1,200 checks each in Adaptive and Per player, all equal.
-- Real Saturns, 2026-12-23: one stood at "CONNECT CONTROL PAD" with a 3D pad. Fixed since, tried on the emulator only.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
+- The same day one stood at "CONNECT CONTROL PAD" with a 3D pad. Fixed since, tried on the emulator only.
 
 ## Open
 

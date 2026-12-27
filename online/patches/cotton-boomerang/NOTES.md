@@ -4,7 +4,7 @@ Disc: Magical Night Dreams - Cotton Boomerang (Japan) T-9906G V1.001, Redump, Tr
 b84b0a35d3e4dec786862cb12e7a36bd, one audio track (the warning). The online disc is SBCOTTON; its match id is in
 `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles** (Runs, below). Everything about the retail program was read from its code
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything about the retail program was read from its code
 unless a line says otherwise.
 
 ## What a session plays
@@ -58,7 +58,7 @@ the game's IP grown from 0x1800 to 0x2000 bytes; the hook does not fit there, on
 - Two emulated consoles, one with a slower drive, 2026-12-24: 14,000 steps through the first boss, stage 2, game over and a
   continue; all 3,500 checks equal.
 - Leaving 30 and 120 fields into a 402-field load, 2026-12-22: gone 3 fields after the press began.
-- Not played on a real Saturn that we know of.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
 
 ## Open
 

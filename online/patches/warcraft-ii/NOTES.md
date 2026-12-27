@@ -3,7 +3,7 @@
 Disc: WarCraft II - The Dark Saga (USA) T-5023H, Redump, Track 01 md5 634edb3622c00b75f55bbcf8d377420e. The online disc is SBWC2;
 its match id is in `tools/mkonline.py`.
 
-**State: plays on emulated consoles** (Runs, below); not on a real Saturn that we know of. The game side is LikeAGFeld's WarCraft II
+**State: plays on real Saturns and on emulated consoles** (Runs, below). The game side is LikeAGFeld's WarCraft II
 port, as he wrote it; the network calls it makes go over our transport.
 
 ## What a session plays
@@ -64,6 +64,7 @@ No shared save, and nothing is locked that we know of: the scenarios are on the 
 
 ## Runs
 
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
 - Two emulated consoles, 2026-12-22: seven matches, no split; every way of leaving brought both back to the room.
 - Two emulated consoles started from Aether, 2026-12-22: a match, and leaves with its return code whole and broken.
 

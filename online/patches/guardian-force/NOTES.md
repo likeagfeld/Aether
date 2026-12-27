@@ -3,7 +3,7 @@
 Disc: Guardian Force (Japan) T-9905G V1.002, Redump, Track 01 md5 bcfc800d2697f324f4092d0f3c0b1286, one audio track (the
 warning). The online disc is SBGFORCE; its match id is in `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles** (Runs, below). Everything about the retail program was read from its code
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything about the retail program was read from its code
 unless a line says otherwise.
 
 ## What a session plays
@@ -67,7 +67,7 @@ and 2 are the first two such pads at each scene's start. In a session `hook_per`
 
 - Two emulated consoles, one with a slower drive, 2026-12-24: the ending, credits, ranking and title; all 4,500 checks equal.
 - Two emulated consoles, 2026-12-13: a session in step.
-- Not played on a real Saturn that we know of.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
 
 ## Open
 

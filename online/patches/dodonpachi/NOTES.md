@@ -3,7 +3,7 @@
 Disc: DoDonPachi (Japan) T-14419G V1.002, Redump, Track 01 md5 52a1db1f0a2f60b8dc19e96a0ef39203, 12 audio tracks.
 The online disc is SBDDP; its match id is in `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles** (Runs, below). Everything about the retail program was read from its code
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything about the retail program was read from its code
 unless a line says otherwise.
 
 ## What a session plays
@@ -68,7 +68,7 @@ The game has no pad routine: 28 places read the library's records (0x06005954, 0
 ## Runs
 
 - Two emulated consoles, one with a slower drive, 2026-12-24: 12,000 steps; all 3,000 checks equal.
-- Not played on a real Saturn that we know of.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
 
 ## Open
 

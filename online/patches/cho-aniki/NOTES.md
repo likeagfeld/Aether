@@ -3,7 +3,7 @@
 Disc: Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan) T-2503G V1.000, Redump, Track 01 md5
 4cfc765d24e06db5872f599c05d7d7bd, 21 audio tracks. The online disc is SBCHO; its match id is in `tools/mkonline.py`.
 
-**State: plays in step on emulated consoles; two real Saturns got into it once, on an old disc** (Runs, below). Everything
+**State: plays in step on real Saturns and on emulated consoles** (Runs, below). Everything
 about the retail program was read from its code unless a line says otherwise.
 
 ## What a session plays
@@ -62,10 +62,11 @@ None: the game has no save, and nothing is locked.
 
 - Two emulated consoles, one with a slower drive, 2026-12-23: 3,301 steps with stage 1 played by both, memory equal at every
   step. Another run lost messages on purpose in the prologue's movies: every movie ended at one step on both.
+- Two real Saturns over the internet, 2026-12-23: started in Adaptive and in Per player, in step, left and came back.
 - Two real Saturns, 2026-12-14, an old disc: it started but stood still for over a minute, twice. The movies were the reason,
   and they work differently since.
 
 ## Open
 
-- Not played since then on real Saturns. Not played at all in a session: a boss, stages 2 to 6, a continue, the ending.
+- Long play on real Saturns. Not played at all in a session: a boss, stages 2 to 6, a continue, the ending.
 - Two loops run without a pad decode (0x06010A78, 0x06010D76); they are taken to last equally long on every console.
