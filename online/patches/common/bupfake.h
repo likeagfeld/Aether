@@ -1,27 +1,20 @@
-/* What a session's game sees of the BIOS's backup RAM library, after lssave.h: bup_fake, the table (*0x06000354) whose
- * entries call ls_bup with their number as a fifth argument, and hook_bup_init in place of BUP_Init. The game's literals of
- * 0x06000354 name hook_bup_tbl, those of 0x06000358 hook_bup_init_ptr. A hook defines as needed:
- *   LS_BUP_SECTION   where the table's code goes (".text")
- *   LS_BUP_TO        what its entries call ("_ls_bup")
- *   LS_BUP_VERIFY    entry 8, Verify, goes there with its own number too, not with 0
- *   LS_BUP_ATTR      hook_bup_init's attributes
- *   LS_BUP_CFG_ASIDE the game's device list stays as it was; else it shows the built-in memory alone
- *   LS_BUP_OWN_INIT  the hook has its own hook_bup_init
- * hook_bup_init keeps this console's own devices in the hook's G.bupcfg, 6 shorts. */
-#ifndef LS_BUP_SECTION
+/* The backup RAM library a session's game finds, after lssave.h. The game's literals of 0x06000354 name hook_bup_tbl,
+   those of 0x06000358 hook_bup_init_ptr. */
+
+#ifndef LS_BUP_SECTION                  /* where the table's code goes */
 #define LS_BUP_SECTION ".text"
 #endif
-#ifndef LS_BUP_TO
+#ifndef LS_BUP_TO                       /* what the table's entries call, their number a fifth argument */
 #define LS_BUP_TO "_ls_bup"
 #endif
-#ifdef LS_BUP_VERIFY
+#ifdef LS_BUP_VERIFY                    /* Verify is handed on too, not answered with 0 */
 #define LS_BUP_E8 "_bup_e8: bra 1f\n mov #8,r0\n"
 #define LS_BUP_8  "_bup_e8"
 #else
 #define LS_BUP_E8
 #define LS_BUP_8  "_bup_e0"
 #endif
-#ifndef LS_BUP_ATTR
+#ifndef LS_BUP_ATTR                     /* hook_bup_init's attributes */
 #define LS_BUP_ATTR
 #endif
 
@@ -41,11 +34,11 @@ __asm__(".section " LS_BUP_SECTION ",\"ax\"\n .align 2\n"
 
 unsigned long hook_bup_tbl;
 
-#ifndef LS_BUP_OWN_INIT
-/* The BIOS's own runs in a session too: its table serves the host's writes. */
+#ifndef LS_BUP_OWN_INIT                 /* else the hook has its own */
+/* The BIOS's own runs in a session too, its device list kept in the hook's G.bupcfg: its table serves the host's writes. */
 LS_BUP_ATTR static void hook_bup_init(long lib, long work, long cfg)
 {
-#ifdef LS_BUP_CFG_ASIDE
+#ifdef LS_BUP_CFG_ASIDE                 /* the game's device list stays as it was */
     BIOS_BUP_INIT(lib, work, LS_SAVE_ON() ? (long)G.bupcfg : cfg);
     hook_bup_tbl = LS_SAVE_ON() ? (unsigned long)bup_fake : BIOS_BUP_TBL;
 #else
