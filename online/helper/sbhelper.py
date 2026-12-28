@@ -183,6 +183,7 @@ INTRO_WINDOW_S = 30.0       # the helper a find reached may introduce us to its 
 VOUCH_S = 30.0
 INTROS_PER_PEER = 19        # introductions taken from one peer per VOUCH_S (a full lobby's members); the rest are dropped
 PENDING_S = 30.0
+HS_KEEP_S = 2.0             # the lower helper id keeps the HELLO exchange it began this long (Links._keeps)
 # RFC 3526 group 14: first contact agrees the pair's token without sending it
 DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD"
            "3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F2411"
@@ -579,7 +580,8 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 # rooms (notes/design.md, Rooms): the host's helper holds the room and sends it to every linked peer
 ROOM_S = 2.0
 LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
-ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
+ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one) ...
+ROOM_ASK_S = 5.0            # ... but our own only if the host is silent altogether or says it holds it no more: asked from here on
 HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
 ROOM_MEMBERS = 16           # people in a room, watchers too; a game in ROOM_GAME_MEMBERS has its own
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
@@ -815,6 +817,7 @@ PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: non
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
 RQ_READY, RQ_UNREADY = 9, 10
+RQ_ASK = 11                 # is this room still yours? The room, or D_ROOM_NO: that an older host sends too, else nothing
 
 
 log = logging.getLogger("sbhelper")
@@ -1230,6 +1233,7 @@ class Peer:
         self.sess_nonces = None         # (theirs, mine) of the handshake that made it
         self.tx_ctr = self.rx_max = self.rx_mask = self.rx_ctr = 0      # rx_ctr: of the datagram being handled
         self.room_ctr = None            # (rid, rx_ctr) of its newest join or leave of our room on this link
+        self.room_told = -1e9           # when it last asked for our room (RQ_ASK)
         self.played = False             # a game has run between us (both chose, both relayed)
         self.found = False              # first contact through our find: may introduce, and be introduced
         self.intro_due = False
@@ -1324,8 +1328,9 @@ class Candidate:
 class Handshake:
     """Our side of a HELLO exchange with one helper id. A nonce is used for one session only."""
 
-    def __init__(self, key, n=None, pub=None, vouch=None, until=None):
+    def __init__(self, key, n=None, pub=None, vouch=None, until=None, t=-1e9):
         self.key, self.n, self.pub, self.vouch, self.until = key, n or os.urandom(8), pub, vouch, until
+        self.t = t                      # when a pending one began
         self.lan = False
 
     def pending(self):
@@ -1383,6 +1388,7 @@ class Links:
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
         self.hs = {}                    # helper id -> Handshake
+        self.firsts = {}                # ... -> its last first-contact one, though an introduction's may have replaced it
         self.vouched = []
         self.refused = {}               # (why, IP) -> held until (_log_once), least recently logged first
         self.refused_lines = [0.0, 0, 0]    # this window's end, refused-HELLO lines in it, and those not logged
@@ -1406,6 +1412,7 @@ class Links:
         self.deliver = lambda data: False
         self.hangup = lambda: None      # drop our Saturn's call: its game sees carrier loss and redials
         self.next_save = clock() + SAVE_S
+        self.unsaved = False            # the state file waits for the end of a game (_save_later)
         self.started = clock()
         self.relink_next = {}
         self.info_seq = 0
@@ -1557,7 +1564,7 @@ class Links:
             self._save_state()
             return hid
 
-    def _save_state(self, in_room=None):
+    def _keep_linked(self):
         now = self.wall()
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
@@ -1565,6 +1572,18 @@ class Links:
                                       "played": p.played, "ext_port": p.ext_port}
         keep = sorted(self.recent.items(), key=lambda kv: -kv[1]["seen"])[:RECENT_MAX]
         self.recent = dict(keep)
+
+    def _save_later(self):
+        """_save_state, once the game that runs is over: its fsync would hold the game up. In memory it is kept at once."""
+        if self.ls and self.ls.active:
+            self._keep_linked()
+            self.unsaved = True
+        else:
+            self._save_state()
+
+    def _save_state(self, in_room=None):
+        self._keep_linked()
+        self.unsaved = False
         if not self.state_file:
             return
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
@@ -1574,7 +1593,7 @@ class Links:
         if in_room is None:
             in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
         if in_room:
-            d["room"] = {"t": now}
+            d["room"] = {"t": self.wall()}
         if self.house != "auto":
             d["house"], d["house_ip"] = self.house, self._house_ip()
         if self.house_dead:
@@ -1707,8 +1726,9 @@ class Links:
 
     def _forget_recent(self, hid):
         self.hs.pop(hid, None)
+        self.firsts.pop(hid, None)
         if self.recent.pop(hid, None) is not None:
-            self._save_state()
+            self._save_later()
 
     def _tokens(self, hid):
         """Tokens a HELLO from hid may prove: a live link's or a recent peer's, and a handshake's in progress."""
@@ -1718,9 +1738,9 @@ class Links:
             out.append(p.token)
         elif self._is_recent(hid):
             out.append(self.recent[hid]["token"])
-        h = self.hs.get(hid)
-        if h is not None and h.pending() and h.key not in out:
-            out.append(h.key)
+        for h in (self.hs.get(hid), self.firsts.get(hid)):
+            if h is not None and h.pending() and h.key not in out:
+                out.append(h.key)
         return out
 
     def _refuse(self, why, addr, ext_port=None):
@@ -2753,6 +2773,12 @@ class Links:
                 return v
         return None
 
+    def _keeps(self, hid, h, now):
+        """First contact and an introduction may reach the same two helpers at once. As with two introductions the lower
+        helper id keeps the one it heard first and the other follows, so both end on one key. Only for a moment: the
+        other's answer may be lost."""
+        return self.hid < hid and h.pending() and now - h.t < HS_KEEP_S
+
     def _on_hello(self, hid, addr, body, now):
         if len(body) < 22:
             if not self._ignoring(addr, now):
@@ -2788,6 +2814,8 @@ class Links:
                 if cand is not None:
                     self._resolve(live)     # the find reached a player already linked: no second link
                 return
+            if h is not None and h.vouch is not None and self._keeps(hid, h, now):
+                return
             loose = None if cand is not None else self._loose_candidate(addr, ext_port)
             cand = cand or loose
             if cand is None and self._ignoring(addr, now):
@@ -2809,12 +2837,17 @@ class Links:
                 self._refuse("bad first-contact key", addr, ext_port)
                 self._strike(addr, now, "a bad first-contact key", ext_port)     # struck only from a LAN address
                 return
-            if h is None or h.pub != pub:
+            old = self.firsts.get(hid)
+            if (h is None or h.pub != pub) and old is not None and old.pub == pub:
+                h = self.hs[hid] = old      # the key is there: no second key agreement
+                h.t = now
+            elif h is None or h.pub != pub:
                 if not self._dh_ok(addr, now):
                     self.stats["dh_capped"] += 1
                     self._refuse("first contacts arriving too fast", addr, ext_port)
                     return
-                h = self.hs[hid] = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S)
+                h = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S, t=now)
+                self.hs[hid] = self.firsts[hid] = h
                 h.lan = cand.addr != addr and loose is None
                 if loose is not None:
                     log.info("HELLO from %s:%d answers our find's %s:%d (its router rewrote the port)", addr[0],
@@ -2827,8 +2860,9 @@ class Links:
                 return
         elif not authed:
             was = h.vouch if h is not None and live is None else None
+            met = h is not None and h.pub is not None and live is None      # in a first contact with it
             alone = live is None and was is None and self._recent_at(hid, addr)     # it may not have our token
-            v = self._vouch_for(hid, head, mac) if key is None or was is not None or alone else None
+            v = self._vouch_for(hid, head, mac) if key is None or was is not None or met or alone else None
             if was is not None and v is not None and v.addr != was.addr:
                 v = None                    # not another introduction of the same helper
             if v is None:
@@ -2843,13 +2877,16 @@ class Links:
                 return
             if was is not None and self.hid < hid:
                 return      # introduced twice: the lower helper id keeps the first token it hears, the other follows it
+            if met and self._keeps(hid, h, now):
+                return
             if v.hid is None:
                 v.hid, v.next_hello = hid, now + RELINK_FAST_S
             authed, key = True, v.token
             if h is None or h.key != key:
-                h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until)
+                h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until, t=now)
         if h is None or h.key != key:
-            h = self.hs[hid] = Handshake(key)
+            old = self.firsts.get(hid)
+            h = self.hs[hid] = old if old is not None and old.key == key else Handshake(key)
         if live is not None and authed and live.sess_nonces == (n, echo):
             if not reply:               # its copy of our session's HELLO went missing
                 self._hello(addr, echo, n, key, reply=True)
@@ -2919,8 +2956,9 @@ class Links:
         p.addr, p.last_rx, p.ext_port, p.house_why = addr, now, ext_port, why
         if moved and self._household_peer(p):
             log.info(self._house_line(p))
+        self.firsts.pop(hid, None)
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
-        self._save_state()
+        self._save_later()
         if not reply:
             self._hello(addr, mine, theirs, h.key, reply=True)
         self._info(p)
@@ -2931,7 +2969,7 @@ class Links:
         if not p.played:
             p.played = True
             log.info("played with %s: it may now be introduced to newcomers", p.label())
-            self._save_state()
+            self._save_later()
 
     def _introduce(self, n):
         """An older helper (no member list) is introduced the version 5 way: to the players we played with."""
@@ -3455,9 +3493,9 @@ class Links:
             if pt.late != pt.late_logged and now - pt.last_late > 2.0:
                 pt.late_logged = pt.late
                 log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
-        if now >= self.next_save and not (self.ls and self.ls.active):      # its fsync would hold up a game
+        if (self.unsaved or now >= self.next_save) and not (self.ls and self.ls.active):    # its fsync would hold up a game
             self.next_save = now + SAVE_S
-            if any(p.state == "linked" for p in self.peers.values()):
+            if self.unsaved or any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
 
     def _lobby(self, now):
@@ -3499,16 +3537,17 @@ class Links:
                 if v.hid is None and self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
                     if not self._house_early(v.until - VOUCH_S, now):
                         self._vouch_lan(v, now)     # one household: our router may not hairpin
-        for hid, h in list(self.hs.items()):
-            if h.until is not None and now >= h.until:
-                del self.hs[hid]
+        for hs in (self.hs, self.firsts):
+            for hid, h in list(hs.items()):
+                if h.until is not None and now >= h.until:
+                    del hs[hid]
         if self.refused_lines[2]:
             self._refused_window(now)   # the refused-HELLO lines not logged, once their window ends
         for p in list(self.peers.values()):
             if p.state == "linked" and now - p.last_rx > LOSS_S:
                 p.state, p.since, self.chores_t = "lost", now, 0.0
                 log.info("lost %s: silent for %.1fs", p.label(), now - p.last_rx)
-                self._save_state()
+                self._save_later()
                 if self.patch and self.patch.active and self.patch.hid == p.hid:
                     self.hold_patch("peer lost", hang_up=True, lost=True)
                     if self.ready_for == p.hid:
@@ -5509,7 +5548,9 @@ class LsFeed:
             prev = row(self.bundles.get(self.sent - 1, idle)) if self.sent else idle
             n = 1
             if self.v2 and row(self.bundles[self.sent]) == prev:
-                while (n < 255 and self.sent + n < min(self.have, end) and
+                # sent before, each goes alone: a hook takes no packet that begins before the bundle it needs, and it may
+                # have moved on since it asked
+                while (self.sent not in self.sent_at and n < 255 and self.sent + n < min(self.have, end) and
                        row(self.bundles[self.sent + n]) == prev):
                     n += 1
                 pkt = ls_span(self.sent, n)
@@ -9174,10 +9215,16 @@ class Lockstep:
     def next_due(self):
         if self.sid is None:
             return None
-        f = self.feed
+        f, e, now = self.feed, self.edge, self.L.clock()
+        due = [LS_RESEND_S]
         if self.active and f and f.v2 and f.sent < f.have:
-            return f.wake_in(self.L.clock())
-        return LS_RESEND_S
+            due.append(f.wake_in(now))
+        again = [e.sent_t + LS_RESEND_S] if e is not None else []
+        if not self.solo and (e is None or (not self.host and (self.stop is not None or f.run < 0))):
+            again.append(self.next_send)
+        # what is long overdue is not being sent at all (no link, a save still on its way)
+        due += [max(0.001, t - now) for t in again if t - now > -LS_RESEND_S]
+        return min(due)
 
 
 # -- rooms: a host, a game picked in the room, and seats; the host's helper holds the room (notes/design.md) --
@@ -9708,6 +9755,7 @@ class Room:
         self.deadline = self.expires = None     # the start: when the host is asked about the missing, when it lapses
         self.over_since = None
         self.heard = now
+        self.ask_t = self.denied = -1e9     # our room: when we last asked its host for it, and when it said it holds it no more
         self.host_lost = False
         self.passed = {}                # member -> how often we took it for the host and heard no room from it
         self.told_out = None            # when we last told its host, which lists us, that we are not in it
@@ -10629,7 +10677,8 @@ class Rooms:
         for p in ([to] if to else self.L.peers.values()):
             if p.state == "linked" and p.sess and p.ver >= ROOMS_HELPER_VERSION:
                 self.L._send(D_ROOM, body, p)
-        self.next_send = self.L.clock() + ROOM_S
+        if to is None:
+            self.next_send = self.L.clock() + ROOM_S
 
     def _add(self, r, hid, watch=False):
         if hid not in r.members:
@@ -10773,6 +10822,11 @@ class Rooms:
         if r is None or r.host != self.L.hid or r.closed:
             if op != RQ_LEAVE:
                 self._no(p, rid, op, E_NO_ROOM)
+            return
+        if op == RQ_ASK:
+            if self.L.clock() - p.room_told >= LEAVE_AGAIN_S:
+                p.room_told = self.L.clock()
+                self._send_room(r, to=p)
             return
         if op in (RQ_JOIN, RQ_LEAVE):
             if p.room_ctr is not None and p.room_ctr[0] == rid and p.rx_ctr < p.room_ctr[1]:
@@ -10941,9 +10995,21 @@ class Rooms:
 
     def _follows(self, old, hid, now):
         """hid may say it hosts old now: old's host is gone for us too (as tick judges it) and hid is next in line."""
-        hp = self.L.peers.get(old.host)
-        here = old.host == self.L.hid or (now - old.heard < ROOM_LOST_S and hp is not None and hp.state == "linked")
-        return not here and self.next_host(old) == hid
+        return not (old.host == self.L.hid or self._host_here(old, now)) and self.next_host(old) == hid
+
+    def _host_here(self, r, now):
+        """Another's room still has its host. The room may be lost on its way for ROOM_LOST_S and more while all else
+        arrives: our own ends only once its host is silent altogether, or has said since that it holds it no more."""
+        p = self.L.peers.get(r.host)
+        if p is None or p.state != "linked":
+            return False
+        return now - r.heard < ROOM_LOST_S or (r.rid == self.mine and r.denied < r.heard and now - p.last_rx < ROOM_LOST_S)
+
+    def _ask_host(self, r, now):
+        p = self.L.peers.get(r.host)
+        if now - r.heard >= ROOM_ASK_S and now - r.ask_t >= ROOM_S and p is not None and p.sess:
+            r.ask_t = now
+            self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_ASK, 0), p)
 
     def _asked_in(self, rid, now):
         return self.joining is not None and self.joining[0] == rid and now < self.joining[1]
@@ -10968,6 +11034,11 @@ class Rooms:
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):
+        if len(body) >= 6 and body[4] == RQ_ASK:
+            r = self.rooms.get(struct.unpack(">I", body[:4])[0])
+            if r is not None and r.host == p.hid:
+                r.denied = self.L.clock()
+            return
         if len(body) >= 6 and self.L.clock() < self.req_to.get(p.hid, 0.0):
             rid, op, code = struct.unpack(">IBB", body[:6])
             r = self.rooms.get(rid)
@@ -11070,11 +11141,15 @@ class Rooms:
                 elif now >= self.next_send:
                     self._send_room(r)
                 continue
+            ls = self.L.ls
+            if r.phase in (PH_LOADING, PH_WAITING) and r.start and ls is not None and ls.active and ls.sid == r.start["sid"]:
+                r.phase, r.playing = PH_PLAYING, True       # our own game runs, though no room has said so yet
             if (self.cur and self.cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and
                     now >= r.expires + ROOM_LOST_S):
                 self._unstart("the start lapsed")
-            hp = self.L.peers.get(r.host)
-            if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":
+            if self._host_here(r, now):
+                if r.rid == self.mine:
+                    self._ask_host(r, now)
                 continue
             if r.rid != self.mine:
                 self._forget(r.rid)

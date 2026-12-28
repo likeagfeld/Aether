@@ -176,7 +176,11 @@ MUTATIONS = [
     (PY, "switch: late room copies taken", "        if old is not None and r.host == old.host and r.ver < old.ver:",
      "        if False:"),
     (PY, "switch: the state file is saved, and synced, in the middle of a game",
-     "        if now >= self.next_save and not (self.ls and self.ls.active):", "        if now >= self.next_save:"),
+     "now >= self.next_save) and not (self.ls and self.ls.active):", "now >= self.next_save):"),
+    (PY, "switch: a link during a game is written at once", "        if self.ls and self.ls.active:\n            self._keep_linked()", "        if False:\n            self._keep_linked()"),
+    (PY, "switch: a link during a game is not known until it is written", "            self._keep_linked()\n            self.unsaved = True\n", "            self.unsaved = True\n"),
+    (PY, "switch: a link during a game waits for the next 30 s save", "        if (self.unsaved or now >= self.next_save) and not", "        if (now >= self.next_save) and not"),
+    (PY, "switch: a loss during a game is written at once", "now - p.last_rx)\n                self._save_later()\n", "now - p.last_rx)\n                self._save_state()\n"),
     (PY, "switch: a state save leaves a reference cycle", "                f.write(json.dumps(d)) ", "                json.dump(d, f) "),
     (PY, "switch: no switch op on the page",
      "\"decide\", \"end\", \"kick\", \"lt_set\", \"switch\", \"restart\", \"delay\", \"method\", \"house\")",
@@ -968,21 +972,29 @@ MUTATIONS = [
     (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
     (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
     (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
+    (PY, "both keys: the lower id takes a first contact over its introduction", "            if h is not None and h.vouch is not None and self._keeps(hid, h, now):\n                return\n", ""),
+    (PY, "both keys: the lower id takes an introduction over its first contact", "            if met and self._keeps(hid, h, now):\n                return\n", ""),
+    (PY, "both keys: the other does not follow an introduction", "            met = h is not None and h.pub is not None and live is None ", "            met = False "),
+    (PY, "both keys: both keep", "        return self.hid < hid and h.pending() and", "        return h.pending() and"),
+    (PY, "both keys: kept as long as it lasts", "h.pending() and now - h.t < HS_KEEP_S", "h.pending()"),
+    (PY, "both keys: a first contact that was replaced is forgotten", "                self.hs[hid] = self.firsts[hid] = h\n", "                self.hs[hid] = h\n"),
+    (PY, "both keys: its answer is not taken any more", "self.hs[hid] = old if old is not None and old.key == key else Handshake(key)", "self.hs[hid] = Handshake(key)"),
+    (PY, "both keys: a new key agreement for the way back", "if (h is None or h.pub != pub) and old is not None and old.pub == pub:", "if False:"),
     (PY, "two introductions: nobody follows", "            if was is not None and self.hid < hid:", "            if was is not None:"),
     (PY, "two introductions: both follow", "            if was is not None and self.hid < hid:", "            if False:"),
     (PY, "two introductions: the second token is refused", "            was = h.vouch if h is not None and live is None else None",
      "            was = None"),
-    (PY, "two introductions: a linked peer is moved", "            v = self._vouch_for(hid, head, mac) if key is None or was is not None or alone else None",
+    (PY, "two introductions: a linked peer is moved", "            v = self._vouch_for(hid, head, mac) if key is None or was is not None or met or alone else None",
      "            v = self._vouch_for(hid, head, mac)"),
     (PY, "a half made link: its last HELLO is not sent again", "if p.state == \"linked\" and not p.rx_max and p.sess_nonces:", "if False:"),
-    (PY, "a half made link: a peer without our token links by no introduction", "key is None or was is not None or alone else None", "key is None or was is not None else None"),
+    (PY, "a half made link: a peer without our token links by no introduction", "key is None or was is not None or met or alone else None", "key is None or was is not None or met else None"),
     (PY, "a half made link: an introduction from any address replaces a kept token", "return r is not None and addr[0] == r[\"addr\"][0] and addr[1] in (r[\"addr\"][1], r.get(\"ext_port\"))", "return r is not None"),
 
     (PY, "two introductions: one for another address will do", "            if was is not None and v is not None and v.addr != was.addr:", "            if False:"),
     (PY, "two introductions: one bound to another helper will do", "v.hid in (None, hid) and self._verify", "True and self._verify"),
     (PY, "two introductions: one that ran out will do", "if now < v.until and v.hid in", "if v.hid in"),
     (PY, "two introductions: one we hung up on is followed", "            if self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced", "            if was is None and self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced"),
-    (PY, "two introductions: no nonce of its own", "Handshake(key, v.n, vouch=v, until=v.until)", "Handshake(key, vouch=v, until=v.until)"),
+    (PY, "two introductions: no nonce of its own", "Handshake(key, v.n, vouch=v, until=v.until, t=now)", "Handshake(key, vouch=v, until=v.until, t=now)"),
     (PY, "two introductions: a lost answer is not made good", "            elif now >= v.next_hello:\n", "            elif now >= v.next_hello and v.hid is None:\n"),
     (PY, "two introductions: the one left over goes on", "if v.hid != hid and v.addr not in at]", "if v is not h.vouch]"),
     (PY, "two introductions: the one left over goes on after a changed port", "h.vouch.addr if h.vouch is not None else addr)", "addr)"),
@@ -1240,8 +1252,22 @@ MUTATIONS = [
     (PY, "rooms: nobody takes over from a host that leaves",
      "            if r.members:\n                r.host = self.next_host(r) or r.members[0]",
      "            if False:\n                r.host = self.next_host(r) or r.members[0]"),
-    (PY, "rooms: a silent host is never replaced",
-     'if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":', "if True:"),
+    (PY, "rooms: a silent host is never replaced", "            if self._host_here(r, now):\n", "            if True:\n"),
+    (PY, "resend: what was sent before goes together", "while (self.sent not in self.sent_at and n < 255", "while (n < 255"),
+    (PY, "resend: nothing goes together after a go-back", "while (self.sent not in self.sent_at and n < 255", "while (not self.naks and n < 255"),
+    (PY, "resend: 50 ms from whatever woke the loop", "        due += [max(0.001, t - now) for t in again if t - now > -LS_RESEND_S]\n", ""),
+    (PY, "resend: Per player's own time is not looked at", "        again = [e.sent_t + LS_RESEND_S] if e is not None else []\n", "        again = []\n"),
+    (PY, "resend: the host's bundles' time is not looked at", "            again.append(self.next_send)\n", "            pass\n"),
+    (PY, "resend: who sends nothing spins", "for t in again if t - now > -LS_RESEND_S]", "for t in again]"),
+    (PY, "room lost: the room alone keeps a guest", " or (r.rid == self.mine and r.denied < r.heard and now - p.last_rx < ROOM_LOST_S)", ""),
+    (PY, "room lost: a host that holds it no more keeps its guests", "r.denied < r.heard and now", "now"),
+    (PY, "room lost: a silent host keeps its guests until its link is lost", " and now - p.last_rx < ROOM_LOST_S)", ")"),
+    (PY, "room lost: the host is not asked", "                    self._ask_host(r, now)\n", "                    pass\n"),
+    (PY, "room lost: a host that is asked does not send the room", "                self._send_room(r, to=p)\n            return\n", "            return\n"),
+    (PY, "room lost: every question is answered", "            if self.L.clock() - p.room_told >= LEAVE_AGAIN_S:", "            if True:"),
+    (PY, "room lost: a question puts everybody's room off", "        if to is None:\n            self.next_send = self.L.clock() + ROOM_S\n", "        self.next_send = self.L.clock() + ROOM_S\n"),
+    (PY, "room lost: another member is followed though the host is here", "self._host_here(old, now)) and", "now - old.heard < ROOM_LOST_S) and"),
+    (PY, "room lost: a running game lapses as a start", "                r.phase, r.playing = PH_PLAYING, True ", "                pass "),
     (PY, "rooms: a swap drops the displaced player",
      "        if old is not None and old != seat:\n            r.seats[old] = there",
      "        if old is not None and old != seat:\n            r.seats[old] = None"),
@@ -2678,6 +2704,10 @@ def main():
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
+            elif what.startswith("resend:"):
+                mods = ["test_resend"]
+            elif what.startswith("room lost:"):
+                mods = ["test_room_lost"]
             elif what.startswith("edge save:"):
                 mods = ["test_edge_save"]
             elif what.startswith("edge checks:"):
@@ -2699,6 +2729,8 @@ def main():
                 mods = ["test_lobby.Alone"]
             elif what.startswith("lost entry:"):
                 mods = ["test_lobby.LostEntry"]
+            elif what.startswith("both keys:"):
+                mods = ["test_links.IntroducedAtHome"]
             elif what.startswith("two introductions:"):
                 mods = ["test_links.TwoIntroductions"]
             elif what.startswith("stand down:"):
