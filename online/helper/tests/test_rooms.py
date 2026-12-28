@@ -790,16 +790,20 @@ class Ghosts(Rooms):
         self.assertEqual((a2.rooms.mine, b.rooms.mine), (None, None))
 
     def test_a_member_that_lost_only_the_host_follows_it_when_it_is_heard_again(self):
-        """C alone stops hearing A for 25 s: C makes B its host, then A again, and never a room of its own."""
+        """C alone hears nothing of A for 12 s, and not its room for 13 more: C makes B its host, then A again, and never
+        a room of its own."""
         a, b, c = self.pair("A", "B", "C")
         rid = a.rooms.mine
-        self.hold(a, sb.D_ROOM)
-        real = a._sendto
-        a._sendto = lambda data, addr: real(data, addr) if addr == c.sock.lan or addr == (c.sock.pub, c.sock.ext) \
-            else sb.Links._sendto(a, data, addr)
-        self.advance(25.0)
+        for types, secs in ((range(256), 12.0), ((sb.D_ROOM,), 13.0)):
+            self.hold(a, *types)
+            real = a._sendto
+            a._sendto = lambda data, addr, real=real: real(data, addr) if addr in (
+                c.sock.lan, (c.sock.pub, c.sock.ext)) else sb.Links._sendto(a, data, addr)
+            self.advance(secs)
+            self.free(a)
+            if len(types) > 1:
+                self.assertEqual(c.rooms.room().host, b.hid)
         self.assertFalse(c.rooms.hosting())
-        self.free(a)
         self.until(lambda: c.rooms.room() is not None and c.rooms.room().host == a.hid, 25, "C follows A again")
         self.advance(15.0)
         self.assertEqual([(l.rooms.mine, l.rooms.room().host) for l in (a, b, c)], [(rid, a.hid)] * 3)
