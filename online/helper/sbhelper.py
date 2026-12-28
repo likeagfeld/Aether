@@ -580,7 +580,8 @@ LS_NO_SAVE = 0xFFFF         # LS_START: this host has no shared save for the ses
 # rooms (notes/design.md, Rooms): the host's helper holds the room and sends it to every linked peer
 ROOM_S = 2.0
 LEAVE_AGAIN_S = 1.0         # a host that still lists us after we left hears so again this often at most
-ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one)
+ROOM_LOST_S = 10.0          # a room not heard of this long: its host is gone (members choose the next one) ...
+ROOM_ASK_S = 5.0            # ... but our own only if the host is silent altogether or says it holds it no more: asked from here on
 HOST_TRIES = 2              # ... and a member taken for the host this often in vain is passed over
 ROOM_MEMBERS = 16           # people in a room, watchers too; a game in ROOM_GAME_MEMBERS has its own
 ROOMS_PER_HOST = 4          # rooms we keep per host (it hosts one; the rest are ones whose close we missed)
@@ -816,6 +817,7 @@ PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: non
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
 RQ_WAIT, RQ_UNWAIT = 7, 8
 RQ_READY, RQ_UNREADY = 9, 10
+RQ_ASK = 11                 # is this room still yours? The room, or D_ROOM_NO: that an older host sends too, else nothing
 
 
 log = logging.getLogger("sbhelper")
@@ -1231,6 +1233,7 @@ class Peer:
         self.sess_nonces = None         # (theirs, mine) of the handshake that made it
         self.tx_ctr = self.rx_max = self.rx_mask = self.rx_ctr = 0      # rx_ctr: of the datagram being handled
         self.room_ctr = None            # (rid, rx_ctr) of its newest join or leave of our room on this link
+        self.room_told = -1e9           # when it last asked for our room (RQ_ASK)
         self.played = False             # a game has run between us (both chose, both relayed)
         self.found = False              # first contact through our find: may introduce, and be introduced
         self.intro_due = False
@@ -9744,6 +9747,7 @@ class Room:
         self.deadline = self.expires = None     # the start: when the host is asked about the missing, when it lapses
         self.over_since = None
         self.heard = now
+        self.ask_t = self.denied = -1e9     # our room: when we last asked its host for it, and when it said it holds it no more
         self.host_lost = False
         self.passed = {}                # member -> how often we took it for the host and heard no room from it
         self.told_out = None            # when we last told its host, which lists us, that we are not in it
@@ -10665,7 +10669,8 @@ class Rooms:
         for p in ([to] if to else self.L.peers.values()):
             if p.state == "linked" and p.sess and p.ver >= ROOMS_HELPER_VERSION:
                 self.L._send(D_ROOM, body, p)
-        self.next_send = self.L.clock() + ROOM_S
+        if to is None:
+            self.next_send = self.L.clock() + ROOM_S
 
     def _add(self, r, hid, watch=False):
         if hid not in r.members:
@@ -10809,6 +10814,11 @@ class Rooms:
         if r is None or r.host != self.L.hid or r.closed:
             if op != RQ_LEAVE:
                 self._no(p, rid, op, E_NO_ROOM)
+            return
+        if op == RQ_ASK:
+            if self.L.clock() - p.room_told >= LEAVE_AGAIN_S:
+                p.room_told = self.L.clock()
+                self._send_room(r, to=p)
             return
         if op in (RQ_JOIN, RQ_LEAVE):
             if p.room_ctr is not None and p.room_ctr[0] == rid and p.rx_ctr < p.room_ctr[1]:
@@ -10977,9 +10987,21 @@ class Rooms:
 
     def _follows(self, old, hid, now):
         """hid may say it hosts old now: old's host is gone for us too (as tick judges it) and hid is next in line."""
-        hp = self.L.peers.get(old.host)
-        here = old.host == self.L.hid or (now - old.heard < ROOM_LOST_S and hp is not None and hp.state == "linked")
-        return not here and self.next_host(old) == hid
+        return not (old.host == self.L.hid or self._host_here(old, now)) and self.next_host(old) == hid
+
+    def _host_here(self, r, now):
+        """Another's room still has its host. The room may be lost on its way for ROOM_LOST_S and more while all else
+        arrives: our own ends only once its host is silent altogether, or has said since that it holds it no more."""
+        p = self.L.peers.get(r.host)
+        if p is None or p.state != "linked":
+            return False
+        return now - r.heard < ROOM_LOST_S or (r.rid == self.mine and r.denied < r.heard and now - p.last_rx < ROOM_LOST_S)
+
+    def _ask_host(self, r, now):
+        p = self.L.peers.get(r.host)
+        if now - r.heard >= ROOM_ASK_S and now - r.ask_t >= ROOM_S and p is not None and p.sess:
+            r.ask_t = now
+            self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_ASK, 0), p)
 
     def _asked_in(self, rid, now):
         return self.joining is not None and self.joining[0] == rid and now < self.joining[1]
@@ -11004,6 +11026,11 @@ class Rooms:
             self.L._send(D_ROOM_REQ, struct.pack(">IBB", r.rid, RQ_LEAVE, 0), p)
 
     def _on_no(self, p, body):
+        if len(body) >= 6 and body[4] == RQ_ASK:
+            r = self.rooms.get(struct.unpack(">I", body[:4])[0])
+            if r is not None and r.host == p.hid:
+                r.denied = self.L.clock()
+            return
         if len(body) >= 6 and self.L.clock() < self.req_to.get(p.hid, 0.0):
             rid, op, code = struct.unpack(">IBB", body[:6])
             r = self.rooms.get(rid)
@@ -11106,11 +11133,15 @@ class Rooms:
                 elif now >= self.next_send:
                     self._send_room(r)
                 continue
+            ls = self.L.ls
+            if r.phase in (PH_LOADING, PH_WAITING) and r.start and ls is not None and ls.active and ls.sid == r.start["sid"]:
+                r.phase, r.playing = PH_PLAYING, True       # our own game runs, though no room has said so yet
             if (self.cur and self.cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and
                     now >= r.expires + ROOM_LOST_S):
                 self._unstart("the start lapsed")
-            hp = self.L.peers.get(r.host)
-            if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":
+            if self._host_here(r, now):
+                if r.rid == self.mine:
+                    self._ask_host(r, now)
                 continue
             if r.rid != self.mine:
                 self._forget(r.rid)

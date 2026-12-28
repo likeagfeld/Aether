@@ -1252,8 +1252,16 @@ MUTATIONS = [
     (PY, "rooms: nobody takes over from a host that leaves",
      "            if r.members:\n                r.host = self.next_host(r) or r.members[0]",
      "            if False:\n                r.host = self.next_host(r) or r.members[0]"),
-    (PY, "rooms: a silent host is never replaced",
-     'if now - r.heard < ROOM_LOST_S and hp is not None and hp.state == "linked":', "if True:"),
+    (PY, "rooms: a silent host is never replaced", "            if self._host_here(r, now):\n", "            if True:\n"),
+    (PY, "room lost: the room alone keeps a guest", " or (r.rid == self.mine and r.denied < r.heard and now - p.last_rx < ROOM_LOST_S)", ""),
+    (PY, "room lost: a host that holds it no more keeps its guests", "r.denied < r.heard and now", "now"),
+    (PY, "room lost: a silent host keeps its guests until its link is lost", " and now - p.last_rx < ROOM_LOST_S)", ")"),
+    (PY, "room lost: the host is not asked", "                    self._ask_host(r, now)\n", "                    pass\n"),
+    (PY, "room lost: a host that is asked does not send the room", "                self._send_room(r, to=p)\n            return\n", "            return\n"),
+    (PY, "room lost: every question is answered", "            if self.L.clock() - p.room_told >= LEAVE_AGAIN_S:", "            if True:"),
+    (PY, "room lost: a question puts everybody's room off", "        if to is None:\n            self.next_send = self.L.clock() + ROOM_S\n", "        self.next_send = self.L.clock() + ROOM_S\n"),
+    (PY, "room lost: another member is followed though the host is here", "self._host_here(old, now)) and", "now - old.heard < ROOM_LOST_S) and"),
+    (PY, "room lost: a running game lapses as a start", "                r.phase, r.playing = PH_PLAYING, True ", "                pass "),
     (PY, "rooms: a swap drops the displaced player",
      "        if old is not None and old != seat:\n            r.seats[old] = there",
      "        if old is not None and old != seat:\n            r.seats[old] = None"),
@@ -2690,6 +2698,8 @@ def main():
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
+            elif what.startswith("room lost:"):
+                mods = ["test_room_lost"]
             elif what.startswith("edge save:"):
                 mods = ["test_edge_save"]
             elif what.startswith("edge checks:"):
