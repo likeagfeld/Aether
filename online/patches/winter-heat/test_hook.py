@@ -83,7 +83,7 @@ class Hook(unittest.TestCase):
 
     def test_two_consoles_play_alike_whatever_their_timing(self):
         """The same bundles, one console on time and one with CPU cache emulation off, stalled 40% of fields: the
-        game's state (rig/lsharness.py WH_LOGIC) is equal at every run."""
+        game's state (rig/games/winter_heat.py WH_LOGIC) is equal at every run."""
         a = lsharness.run("wh", self.cue, "--seats", 4, "--runs", RUNS, "--scripted", "--logic")
         b = lsharness.run("wh", self.cue, "--seats", 4, "--runs", RUNS, "--scripted", "--logic", "--cache", "data_only",
                           "--jitter", 0.4, "--window", 2, "--seed", 11)

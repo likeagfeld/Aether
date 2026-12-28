@@ -14,9 +14,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / "rig"))
 from kit import kit  # noqa: E402
 import lsharness  # noqa: E402
+from games import die_hard  # noqa: E402
 
 CUE = os.environ.get("DH_CUE")
-GO = lsharness.DH_GO
+GO = die_hard.DH_GO
 RUNS = GO + 1500
 
 
@@ -51,7 +52,7 @@ class Hook(unittest.TestCase):
 
     def test_two_consoles_play_alike_whatever_their_timing(self):
         """The same bundles, one console on time and one with CPU cache emulation off, stalled 40% of fields: the
-        game's state (rig/lsharness.py DH_LOGIC) is equal at every run."""
+        game's state (rig/games/die_hard.py DH_LOGIC) is equal at every run."""
         a = lsharness.run("dh", self.cue, "--runs", RUNS, "--scripted", "--logic")
         b = lsharness.run("dh", self.cue, "--runs", RUNS, "--scripted", "--logic", "--cache", "data",
                           "--jitter", 0.4, "--window", 2, "--seed", 11)

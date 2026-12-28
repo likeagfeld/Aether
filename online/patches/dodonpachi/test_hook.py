@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parent.parent / "rig"))
 sys.path.insert(0, str(HERE.parent.parent / "tools"))
 from kit import kit  # noqa: E402
 import lsharness  # noqa: E402
+from games import dodonpachi  # noqa: E402
 import mkdisc  # noqa: E402
 
 CUE = os.environ.get("DDP_CUE")
@@ -52,9 +53,9 @@ def fresh_image():
 
 class Script(unittest.TestCase):
     def test_the_rig_script_never_sends_a_helper_marker_or_low_bits(self):
-        for run in range(4 * lsharness.DDP_PERIOD):
+        for run in range(4 * dodonpachi.DDP_PERIOD):
             for seat in (0, 1):
-                v = lsharness.ddp_bits(run, seat)
+                v = dodonpachi.ddp_bits(run, seat)
                 self.assertNotIn(v, (0xFFFF, 0xFFFE), run)
                 self.assertFalse(v & 7, run)
 
@@ -95,7 +96,7 @@ class Hook(unittest.TestCase):
 
     def test_two_consoles_play_alike_whatever_their_timing(self):
         """The same bundles, one console on time and one with CPU cache emulation off, stalled 40% of fields: the
-        game's state (rig/lsharness.py DDP_LOGIC: 01AAAAAA.BIN's data variables and bss) is equal at every run, stage
+        game's state (rig/games/dodonpachi.py DDP_LOGIC: 01AAAAAA.BIN's data variables and bss) is equal at every run, stage
         loads (the background read hook_poll finishes) included."""
         a = lsharness.run("ddp", self.cue, "--runs", RUNS, "--scripted", "--logic")
         b = lsharness.run("ddp", self.cue, "--runs", RUNS, "--scripted", "--logic", "--cache", "data_only",

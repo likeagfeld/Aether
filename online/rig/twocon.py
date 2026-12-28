@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import lsharness as L  # noqa: E402
+from games import astal, blast_chamber  # noqa: E402
 import watchlog  # noqa: E402
 sb = L.sb
 
@@ -162,7 +163,7 @@ class Console(L.Harness):
             if self.relay.bundles[f] == sync.to_bytes(self.width, "big") * self.seats:
                 self.ends.append(f)
             if self.game == "bc":
-                L.bc_seen(f, self.relay.bundles[f])
+                blast_chamber.bc_seen(f, self.relay.bundles[f])
         if self.jitter and self.rng.random() < self.jitter:
             return st
         self.send(self.feed.out())
@@ -233,7 +234,7 @@ class Console(L.Harness):
             if lo <= run < hi and (not on or self.u32(on[0]) == on[1]):
                 self.s.poke(x, v.to_bytes(2, "big"))
         if self.game == "ast":
-            L.ast_help(self, *self.help)
+            astal.ast_help(self, *self.help)
         if not self.hold:
             if not self.adds:
                 self.s.poke(L.MB + 0x151, b"\x00")
@@ -291,10 +292,10 @@ def console(a, seat, pipe, q):
 def run_console(a, seat, pipe, q):
     global SCRIPT
     bind = None
-    SCRIPT = {"bc": L.bc_bits, "ast": L.ast_bits}.get(a.game) or (lambda r, s: 0)
-    L.AST["play"] = a.ast_play
+    SCRIPT = {"bc": blast_chamber.bc_bits, "ast": astal.ast_bits}.get(a.game) or (lambda r, s: 0)
+    astal.AST["play"] = a.ast_play
     if a.ast_skip:
-        L.AST["skip"] = tuple(tuple(int(v) for v in x.split(":")) for x in a.ast_skip.split(",") if x != "none")
+        astal.AST["skip"] = tuple(tuple(int(v) for v in x.split(":")) for x in a.ast_skip.split(",") if x != "none")
     if a.script:
         ns = {}
         exec(Path(a.script).read_text(), ns)
@@ -434,7 +435,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--press", action="append", help="SEAT,RUN,RUNS,PAD: that wire pad for RUNS runs from RUN")
     ap.add_argument("--script", help="a Python file with bits(run, seat): both seats' pads by run")
-    ap.add_argument("--ast-play", choices=L.AST_PLAYS, default="all", help="Astal's script in a stage")
+    ap.add_argument("--ast-play", choices=astal.AST_PLAYS, default="all", help="Astal's script in a stage")
     ap.add_argument("--ast-stage", type=int, default=0, help="GAME START leads to that stage (1: 1-2), by the game's own choice")
     ap.add_argument("--ast-life", action="store_true", help="Astal's health is full at each held step, equally on both consoles")
     ap.add_argument("--ast-skip", help="SEAT:RUN[,...] or none: who presses START in Astal's opening movie, and when")

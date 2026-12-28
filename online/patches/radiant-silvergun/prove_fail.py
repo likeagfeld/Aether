@@ -77,10 +77,10 @@ MUTATIONS = [
     ("lost_call", GAME + "hook.c", "#define LS_LSR_GONE 120 ", "/* */"),
     ("agree_everywhere", "tools/mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_ON:002FD000:74C"'),
     ("agree_everywhere", "tools/mkonline.py", '"RADIANT_ON:002FC000:74C"', '"RADIANT_S_G:002FC000:74C"'),
-    ("agree_everywhere", "rig/lsharness.py", 'mk="mkrsg.py",\n                save=0x002FC000)', 'mk="mkrsg.py")'),
+    ("agree_everywhere", "rig/games/radiant_silvergun.py", 'mk="mkrsg.py",\n                save=0x002FC000)', 'mk="mkrsg.py")'),
 ]
 
-COPY = ["patches", "rig/lsharness.py", "helper/sbhelper.py", "sb/main.c"] + ["tools/" + p.name for p in (SWB / "tools").glob("*.py")]
+COPY = ["patches", "rig/games/radiant_silvergun.py", "helper/sbhelper.py", "sb/main.c"] + ["tools/" + p.name for p in (SWB / "tools").glob("*.py")]
 
 
 def tree():

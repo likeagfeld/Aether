@@ -38,7 +38,7 @@ HOST = [
     ("its_own_reset", GAME + "ast_logic.h", "        pad &= ~AST_START;\n", "        ;\n"),
     ("hook_agree", GAME + "mkastal.py", "MAILBOX = 0x06003FF8", "MAILBOX = 0x06003FF0"),
     ("hook_agree", "helper/sbhelper.py", '("ASTAL", 2, K_LOCKSTEP, 2, 6)', '("ASTAL", 2, K_LOCKSTEP, 1, 6)'),
-    ("rig_knows", "rig/lsharness.py", "hook_base=0x060F5BB0", "hook_base=0x060F5BB4"),
+    ("rig_knows", "rig/games/astal.py", "hook_base=0x060F5BB0", "hook_base=0x060F5BB4"),
     ("behind_the_program", GAME + "hook.ld", ". = 0x060F5BB0;", ". = 0x060F5BC0;"),
     ("stock_words_checked", GAME + "hook.c", "{ IDLE_POLL, 0xD007A004 },", ""),
     ("one_it_keeps", GAME + "hook.c", "#define IGR_LONGS 0x152", "#define IGR_LONGS 0x150"),

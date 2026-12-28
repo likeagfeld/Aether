@@ -88,7 +88,7 @@ class Hook(unittest.TestCase):
 
     def test_two_consoles_play_alike_whatever_their_timing(self):
         """The same bundles, one console on time and one with CPU cache emulation off, stalled 40% of fields: the
-        game's state (rig/lsharness.py GF_LOGIC: the shared block, the kernel's data and bss, the overlay) is equal at
+        game's state (rig/games/guardian_force.py GF_LOGIC: the shared block, the kernel's data and bss, the overlay) is equal at
         every run. The stage's character stream and sound loads finish at each console's own CD time."""
         a = lsharness.run("gf", self.cue, "--runs", RUNS, "--scripted", "--logic")
         b = lsharness.run("gf", self.cue, "--runs", RUNS, "--scripted", "--logic", "--cache", "data_only",

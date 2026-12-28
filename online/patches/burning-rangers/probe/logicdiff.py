@@ -1,16 +1,10 @@
-"""logicdiff.py A.bin B.bin: two rig RAM dumps at one run compared over rig/lsharness.py's BR_LOGIC less BR_NOISE (the
-game state the A/B hashes): every differing range left, as ramdiff.py prints it."""
+"""logicdiff.py A.bin B.bin: two rig RAM dumps at one run compared over BR_LOGIC less BR_NOISE (the game state the A/B
+hashes, rig/games/burning_rangers.py): every differing range left, as ramdiff.py prints it."""
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "rig"))
-import ast  # noqa: E402
-
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "rig", "lsharness.py"),
-           encoding="utf-8").read()
-tree = ast.parse(src)
-vals = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
-        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in ("BR_LOGIC", "BR_NOISE")}
+from games.burning_rangers import BR_LOGIC, BR_NOISE, br_dyn_noise  # noqa: E402
 
 
 def guest(raw):
@@ -25,15 +19,12 @@ def off(a):
 
 a, b = guest(open(sys.argv[1], "rb").read()), guest(open(sys.argv[2], "rb").read())
 noise = bytearray(len(a))
-for n0, n1 in vals["BR_NOISE"]:
+for n0, n1 in BR_NOISE:
     noise[off(n0):off(n1)] = bytes([1]) * (n1 - n0)
-ns = {}
-exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "br_dyn_noise"],
-                        type_ignores=[]), "lsharness.py", "exec"), ns)
-for n0, n1 in ns["br_dyn_noise"](lambda x, n: a[off(x):off(x) + n]):   # the moving noise, as the A/B's hash masks it
+for n0, n1 in br_dyn_noise(lambda x, n: a[off(x):off(x) + n]):   # the moving noise, as the A/B's hash masks it
     noise[off(n0):off(n1)] = bytes([1]) * (n1 - n0)
 runs = []
-for lo, hi in vals["BR_LOGIC"]:
+for lo, hi in BR_LOGIC:
     cur = None
     for x in range(lo, hi):
         o = off(x)

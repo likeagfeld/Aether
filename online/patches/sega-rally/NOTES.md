@@ -114,7 +114,7 @@ An extra: with two in the session none of it runs. All of it goes over loops, T.
 
 ## Runs (emulator)
 
-rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py RAL_LOGIC less what is drawn
+rig/twocon.py: two consoles, every step held, both cars and both pads compared (rig/games/sega_rally.py RAL_LOGIC less what is drawn
 from the own view):
 
 | Run | Result |

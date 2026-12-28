@@ -64,7 +64,7 @@ frame 0x06012F52). The pads are read at every vblank-out (0x060072F4) into two r
 
 ## Runs (emulator)
 
-rig/twocon.py: two consoles, every step held, both cars and both pads compared (lsharness.py DAY_LOGIC):
+rig/twocon.py: two consoles, every step held, both cars and both pads compared (rig/games/daytona.py DAY_LOGIC):
 
 | Run | Result |
 |---|---|

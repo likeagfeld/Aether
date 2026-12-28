@@ -109,7 +109,7 @@ back right before the guard, if the copy still sums to its seal. While steps run
 none, and after 20 such fields hook_vbl does, in place of the game's vblank-out handler (0x060B6C5C, a jump). **A stage's start masks interrupts
 (some 80 fields in 1-1)**: a hold shorter than the rest of that is not seen, a longer one leaves when it is over.
 
-## What the comparison leaves out (rig/lsharness.py AST_NOISE)
+## What the comparison leaves out (rig/games/astal.py AST_NOISE)
 
 By reading who uses it: field and timer counts (0x060CF578, 0x060CF5E4), the colours on their way to the screen
 (0x060CFC32-0x060D0C31: the program and the fade write there side by side), the peripheral library, GFS and stream work

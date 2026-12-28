@@ -53,7 +53,7 @@ sees them stand in the place of view 0's; then they go back. The vblank-in and t
 hook_views. The notes on the screen (0x00211924) take car I for view I: the own car stands first while they are made.
 The view follows S.place, also in play.
 
-What each console has of its own, left out of the comparison: STRT_NOISE in rig/lsharness.py. The drawing itself changes one thing the
+What each console has of its own, left out of the comparison: STRT_NOISE in rig/games/street_racer.py. The drawing itself changes one thing the
 rules go by: in the arena it names the car that is out (0x060D4ACC); hook_notes finds it before the cars change places.
 
 ## Saves

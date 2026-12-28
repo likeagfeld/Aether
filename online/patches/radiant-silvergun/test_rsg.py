@@ -347,7 +347,7 @@ class Source(unittest.TestCase):
                                                               src("hook.c")).group(1), 16))
         self.assertEqual(int(save.group(3), 16), MAX)
         self.assertEqual(int(re.search(r"#define LS_SAVE_MAX\s+(0x\w+)", src("rsg_save.h")).group(1), 16), MAX)
-        self.assertIn("save=0x002FC000", re.search(r'"rsg": dict\(.*?\),\n', (SWB / "rig/lsharness.py").read_text(), re.S).group(0))
+        self.assertIn("save=0x002FC000", re.search(r'"rsg": dict\(.*?\),\n', (SWB / "rig/games/radiant_silvergun.py").read_text(), re.S).group(0))
 
     def test_the_block_fits_the_switchboard_and_the_helper(self):
         helper = sum(int(x, 0) for x in re.search(r"^SAVE_MAX = ([0-9xA-Fa-f +]+?)\s*#", (SWB / "helper/sbhelper.py").read_text(),

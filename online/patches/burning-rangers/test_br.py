@@ -269,7 +269,7 @@ class Source(unittest.TestCase):
         (at,) = re.findall(r"\.mbox (0x\w+) ", ld_src())
         self.assertEqual(int(at, 16), 0x06001400)
         self.assertIn("#define LS_MB     0x26001400 ", s)
-        self.assertRegex((HERE / "../../rig/lsharness.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
+        self.assertRegex((HERE / "../../rig/games/burning_rangers.py").read_text(), r'"br": dict\([^#]*mb=0x06001400,')
 
     def test_the_freeze_report_is_on(self):
         # in every build; the home keeps its 400 B floor with it (Retail.test_the_hook_fits_its_home)
@@ -382,9 +382,9 @@ class Source(unittest.TestCase):
         self.assertIn('22: .long " POOL_MORE_END "', t)
         # each console's own picture: the rig's seat comparisons leave both areas out
         sys.path.insert(0, str(HERE / "../../rig"))
-        import lsharness
+        from games import burning_rangers
         for a in ((0x060CB700, 0x060D0000), POOL_MORE):
-            self.assertTrue(any(x <= a[0] and a[1] <= y for x, y in lsharness.BR_NOISE), "%08X" % a[0])
+            self.assertTrue(any(x <= a[0] and a[1] <= y for x, y in burning_rangers.BR_NOISE), "%08X" % a[0])
         self.assertRegex(t, r'20: mov\.l 23f,r9\\n  bra 21b\\n')      # the moved entry is added like any other
 
     def test_p2_joins_when_p1_has_landed(self):

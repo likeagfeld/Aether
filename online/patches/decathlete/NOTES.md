@@ -65,7 +65,7 @@ session: a pad with all four goes up without its START). The heap 0x06060000-0x0
 
 ## Runs (emulator)
 
-rig/twocon.py: two Beetle consoles, every step held and the game's memory compared (lsharness.py DEC_LOGIC less
+rig/twocon.py: two Beetle consoles, every step held and the game's memory compared (rig/games/decathlete.py DEC_LOGIC less
 DEC_NOISE: the disc library's work area, flags and positions the vblank owns, the read-ahead buffer).
 
 | Run | Result |

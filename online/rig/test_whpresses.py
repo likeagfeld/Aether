@@ -11,7 +11,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import lsharness  # noqa: E402
+from games.winter_heat import wh_bits  # noqa: E402
 import whpresses as wp  # noqa: E402
 
 LOGIC, NOISE = ((0x1000, 0x1040),), ((0x1030, 0x1040),)         # the pads as the game keeps them, at 0x1030
@@ -84,7 +84,7 @@ class Presses(unittest.TestCase):
         make = lambda meter: type("G", (Game,), dict(game, odd=odd))(reads)        # noqa: E731
         self.said, self.shots, self.saved = [], [], []
         Game.clock[0] = 0.0
-        return wp.study(make, 2, 3, lsharness.wh_bits, lambda h, name: (self.shots.append(name), "plus00" in name)[1], LOGIC, NOISE,
+        return wp.study(make, 2, 3, wh_bits, lambda h, name: (self.shots.append(name), "plus00" in name)[1], LOGIC, NOISE,
                         self.said.append, lambda: Game.clock[0], lambda out: self.saved.append(json.dumps(out)))
 
     def stopped(self, why, **game):

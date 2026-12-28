@@ -393,6 +393,7 @@ def verdict(d):
 def console(cue, out, seats):
     """The kit's side: lsharness's console, booted to lockstep's start."""
     import lsharness
+    from games.winter_heat import wh_bits
 
     def make(meter):
         h = lsharness.Harness("wh", cue, out, DELAY, seats=seats)
@@ -406,7 +407,7 @@ def console(cue, out, seats):
         with Image.open(str(h.s.shot(name))) as im:
             return max(hi for _, hi in im.convert("RGB").getextrema()) < 16
     ranges, noise = lsharness.LOGIC["wh"]
-    return make, shot, ranges, tuple(noise) + PADS, lsharness.wh_bits
+    return make, shot, ranges, tuple(noise) + PADS, wh_bits
 
 
 def main():

@@ -235,13 +235,13 @@ class Tables(unittest.TestCase):
 
     def test_the_rig_knows_it(self):
         sys.path.insert(0, str(REPO / "rig"))
-        import lsharness
-        g = lsharness.GAMES["ast"]
+        from games import astal
+        g = astal.GAMES["ast"]
         self.assertEqual((g["dir"], g["hook_base"], g["mailbox"]), (HERE.name, mkastal.HOOK_BASE, mkastal.MAILBOX))
         self.assertEqual(g["mb"] | 0x20000000, define("LS_MB"))
         for run in range(9000):
             for seat in (0, 1):
-                v = lsharness.ast_bits(run, seat)
+                v = astal.ast_bits(run, seat)
                 self.assertFalse(v & 7 or v & ABCS == ABCS or v >= ABSENT, (run, seat))
 
     def test_the_hook_sits_behind_the_program(self):

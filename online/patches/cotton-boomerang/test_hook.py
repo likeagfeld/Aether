@@ -17,6 +17,7 @@ sys.path.insert(0, str(HERE.parent.parent / "rig"))
 sys.path.insert(0, str(HERE.parent.parent / "tools"))
 from kit import kit  # noqa: E402
 import lsharness  # noqa: E402
+from games import cotton_boomerang  # noqa: E402
 import mkdisc  # noqa: E402
 
 CUE = os.environ.get("CB_CUE")
@@ -44,7 +45,7 @@ class Script(unittest.TestCase):
     def test_the_rig_script_never_sends_a_helper_marker_or_low_bits(self):
         for run in range(12000):
             for seat in (0, 1):
-                v = lsharness.cb_bits(run, seat)
+                v = cotton_boomerang.cb_bits(run, seat)
                 self.assertNotIn(v, (0xFFFF, 0xFFFE), run)
                 self.assertFalse(v & 7, run)
 
@@ -84,7 +85,7 @@ class Hook(unittest.TestCase):
 
     def test_two_consoles_play_alike_whatever_their_timing(self):
         """The same bundles, one console on time and one with CPU cache emulation off, stalled 40% of fields: the
-        game's state (rig/lsharness.py CB_LOGIC: A00.BIN's data and bss, the overlay and its bss) is equal at every
+        game's state (rig/games/cotton_boomerang.py CB_LOGIC: A00.BIN's data and bss, the overlay and its bss) is equal at every
         run, through stage 1, its boss, a death and a continue."""
         a = lsharness.run("cb", self.cue, "--runs", RUNS, "--scripted", "--logic")
         b = lsharness.run("cb", self.cue, "--runs", RUNS, "--scripted", "--logic", "--cache", "data_only",

@@ -544,7 +544,7 @@ it ends each line 200 runs after this console started it.
 Gameplay runs at the 352 clock (run A's measurement): a leave goes through lsnet's ls_sysres (Aether's guard, or the
 Lite mark's stub); SYS_CHGSYSCK(0) before SYSRES on the Lite path is Task 7's to check.
 
-### The named noise (rig/lsharness.py BR_NOISE)
+### The named noise (rig/games/burning_rangers.py BR_NOISE)
 
 The A/B hashes 0x06004000-0x060CFFFF, 0x060D3800-0x060FFFFF and low RAM 0x00200000-0x002FFFFF at every run, less these
 ranges. Each was found differing in the A/B dumps; its writers are the code whose literals or GBR offsets reach it
