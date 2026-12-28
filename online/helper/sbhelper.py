@@ -1406,6 +1406,7 @@ class Links:
         self.deliver = lambda data: False
         self.hangup = lambda: None      # drop our Saturn's call: its game sees carrier loss and redials
         self.next_save = clock() + SAVE_S
+        self.unsaved = False            # the state file waits for the end of a game (_save_later)
         self.started = clock()
         self.relink_next = {}
         self.info_seq = 0
@@ -1557,7 +1558,7 @@ class Links:
             self._save_state()
             return hid
 
-    def _save_state(self, in_room=None):
+    def _keep_linked(self):
         now = self.wall()
         for p in self.peers.values() if hasattr(self, "peers") else ():
             if p.state == "linked":
@@ -1565,6 +1566,18 @@ class Links:
                                       "played": p.played, "ext_port": p.ext_port}
         keep = sorted(self.recent.items(), key=lambda kv: -kv[1]["seen"])[:RECENT_MAX]
         self.recent = dict(keep)
+
+    def _save_later(self):
+        """_save_state, once the game that runs is over: its fsync would hold the game up. In memory it is kept at once."""
+        if self.ls and self.ls.active:
+            self._keep_linked()
+            self.unsaved = True
+        else:
+            self._save_state()
+
+    def _save_state(self, in_room=None):
+        self._keep_linked()
+        self.unsaved = False
         if not self.state_file:
             return
         d = {"id": self.hid.hex(), "peers": {k.hex(): {"addr": list(v["addr"]), "name": v["name"], "seen": v["seen"],
@@ -1574,7 +1587,7 @@ class Links:
         if in_room is None:
             in_room = getattr(self, "rooms", None) is not None and self.rooms.room() is not None
         if in_room:
-            d["room"] = {"t": now}
+            d["room"] = {"t": self.wall()}
         if self.house != "auto":
             d["house"], d["house_ip"] = self.house, self._house_ip()
         if self.house_dead:
@@ -1708,7 +1721,7 @@ class Links:
     def _forget_recent(self, hid):
         self.hs.pop(hid, None)
         if self.recent.pop(hid, None) is not None:
-            self._save_state()
+            self._save_later()
 
     def _tokens(self, hid):
         """Tokens a HELLO from hid may prove: a live link's or a recent peer's, and a handshake's in progress."""
@@ -2920,7 +2933,7 @@ class Links:
         if moved and self._household_peer(p):
             log.info(self._house_line(p))
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
-        self._save_state()
+        self._save_later()
         if not reply:
             self._hello(addr, mine, theirs, h.key, reply=True)
         self._info(p)
@@ -2931,7 +2944,7 @@ class Links:
         if not p.played:
             p.played = True
             log.info("played with %s: it may now be introduced to newcomers", p.label())
-            self._save_state()
+            self._save_later()
 
     def _introduce(self, n):
         """An older helper (no member list) is introduced the version 5 way: to the players we played with."""
@@ -3455,9 +3468,9 @@ class Links:
             if pt.late != pt.late_logged and now - pt.last_late > 2.0:
                 pt.late_logged = pt.late
                 log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
-        if now >= self.next_save and not (self.ls and self.ls.active):      # its fsync would hold up a game
+        if (self.unsaved or now >= self.next_save) and not (self.ls and self.ls.active):    # its fsync would hold up a game
             self.next_save = now + SAVE_S
-            if any(p.state == "linked" for p in self.peers.values()):
+            if self.unsaved or any(p.state == "linked" for p in self.peers.values()):
                 self._save_state()
 
     def _lobby(self, now):
@@ -3508,7 +3521,7 @@ class Links:
             if p.state == "linked" and now - p.last_rx > LOSS_S:
                 p.state, p.since, self.chores_t = "lost", now, 0.0
                 log.info("lost %s: silent for %.1fs", p.label(), now - p.last_rx)
-                self._save_state()
+                self._save_later()
                 if self.patch and self.patch.active and self.patch.hid == p.hid:
                     self.hold_patch("peer lost", hang_up=True, lost=True)
                     if self.ready_for == p.hid:
