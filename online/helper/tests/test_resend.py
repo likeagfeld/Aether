@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""What is sent again: bundles to our Saturn after a go-back, each where its hook takes it.  /usr/bin/python3 -m unittest -v test_resend"""
+"""What is sent again: bundles to our Saturn after a go-back, each where its hook takes it; and an unanswered datagram, on
+time.  /usr/bin/python3 -m unittest -v test_resend"""
 
 import random
 import unittest
@@ -170,6 +171,54 @@ class GoBack(unittest.TestCase):
             self.assertLessEqual(last, (n - len(x)) / 5.0 * F + 1e-6)
         self.assertLessEqual(n, 5 * sb.LS_QUEUE2 + 5)
         self.assertLess(last, 0.25)
+
+
+class OnTime(test_edge_checks.Game):
+    def turns(self, a, secs, wakes):
+        """A's own loop for secs: it sleeps what next_due says, and is woken every `wakes` s by something else."""
+        end, wake = self.clock.t + secs, self.clock.t + wakes
+        n = 0
+        while self.clock.t < end:
+            due = min(a.ls.next_due(), wake - self.clock.t)
+            if self.clock.t + due >= wake - 1e-9:
+                wake += wakes
+            self.clock.t += max(due, 0.0)
+            a.ls.tick()
+            n += 1
+        return n
+
+    def standing(self, mode):
+        """A game whose last player's console and helper stand still: when A's datagrams to B went out."""
+        ls = a, b = self.game(("A", "B"), mode=mode)
+        self.play(3)
+        for l in ls:
+            l.sock.inbox.clear()
+        said, real = [], a._send
+        kind = sb.D_LS_EDGE if mode is None else sb.D_LS_BUNDLE
+        a._send = lambda d, body, p: (said.append(self.clock.t) if d == kind else None, real(d, body, p))[1]
+        self.turns(a, 0.3, 1.0)
+        del said[:]
+        return a, said
+
+    def test_an_unanswered_datagram_goes_again_after_50_ms_whatever_wakes_the_loop(self):
+        for mode in (None, sb.DM_ADAPTIVE):
+            for wakes in (0.037, 0.02, 0.049, 1.0):
+                a, said = self.standing(mode)
+                n = self.turns(a, 1.0, wakes)
+                gaps = [y - x for x, y in zip(said, said[1:]) if y > x]
+                self.assertGreater(len(gaps), 15, (mode, wakes))
+                self.assertLessEqual(max(gaps), sb.LS_RESEND_S + 0.003, (mode, wakes))
+                self.assertGreaterEqual(min(gaps), sb.LS_RESEND_S - 1e-6, (mode, wakes))
+                self.assertLess(n, 2 / sb.LS_RESEND_S + 1.0 / wakes + 10)
+                self.tearDown()
+                self.setUp()
+
+    def test_a_helper_that_sends_nothing_does_not_spin(self):
+        """A seat that waits for the host's save says nothing in the game."""
+        a, _ = self.standing(None)
+        a.ls.save_buf = bytearray(8)
+        self.turns(a, 0.2, 1.0)
+        self.assertLess(self.turns(a, 0.5, 1.0), 15)
 
 
 if __name__ == "__main__":

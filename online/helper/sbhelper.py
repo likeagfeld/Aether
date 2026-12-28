@@ -9215,10 +9215,16 @@ class Lockstep:
     def next_due(self):
         if self.sid is None:
             return None
-        f = self.feed
+        f, e, now = self.feed, self.edge, self.L.clock()
+        due = [LS_RESEND_S]
         if self.active and f and f.v2 and f.sent < f.have:
-            return f.wake_in(self.L.clock())
-        return LS_RESEND_S
+            due.append(f.wake_in(now))
+        again = [e.sent_t + LS_RESEND_S] if e is not None else []
+        if not self.solo and (e is None or (not self.host and (self.stop is not None or f.run < 0))):
+            again.append(self.next_send)
+        # what is long overdue is not being sent at all (no link, a save still on its way)
+        due += [max(0.001, t - now) for t in again if t - now > -LS_RESEND_S]
+        return min(due)
 
 
 # -- rooms: a host, a game picked in the room, and seats; the host's helper holds the room (notes/design.md) --
