@@ -972,21 +972,29 @@ MUTATIONS = [
     (PY, "lost entry: calls itself", "                if tuple(r) != tuple(self.ext or ()):", "                if True:"),
     (PY, "lost entry: a failed wait is not looked for", "                self.next_rewait = now\n", ""),
     (PY, "lost entry: a refused wait at once again", "                self.mm_retry_at = now + 10.0       # netlink.py", "                pass       # netlink.py"),
+    (PY, "both keys: the lower id takes a first contact over its introduction", "            if h is not None and h.vouch is not None and self._keeps(hid, h, now):\n                return\n", ""),
+    (PY, "both keys: the lower id takes an introduction over its first contact", "            if met and self._keeps(hid, h, now):\n                return\n", ""),
+    (PY, "both keys: the other does not follow an introduction", "            met = h is not None and h.pub is not None and live is None ", "            met = False "),
+    (PY, "both keys: both keep", "        return self.hid < hid and h.pending() and", "        return h.pending() and"),
+    (PY, "both keys: kept as long as it lasts", "h.pending() and now - h.t < HS_KEEP_S", "h.pending()"),
+    (PY, "both keys: a first contact that was replaced is forgotten", "                self.hs[hid] = self.firsts[hid] = h\n", "                self.hs[hid] = h\n"),
+    (PY, "both keys: its answer is not taken any more", "self.hs[hid] = old if old is not None and old.key == key else Handshake(key)", "self.hs[hid] = Handshake(key)"),
+    (PY, "both keys: a new key agreement for the way back", "if (h is None or h.pub != pub) and old is not None and old.pub == pub:", "if False:"),
     (PY, "two introductions: nobody follows", "            if was is not None and self.hid < hid:", "            if was is not None:"),
     (PY, "two introductions: both follow", "            if was is not None and self.hid < hid:", "            if False:"),
     (PY, "two introductions: the second token is refused", "            was = h.vouch if h is not None and live is None else None",
      "            was = None"),
-    (PY, "two introductions: a linked peer is moved", "            v = self._vouch_for(hid, head, mac) if key is None or was is not None or alone else None",
+    (PY, "two introductions: a linked peer is moved", "            v = self._vouch_for(hid, head, mac) if key is None or was is not None or met or alone else None",
      "            v = self._vouch_for(hid, head, mac)"),
     (PY, "a half made link: its last HELLO is not sent again", "if p.state == \"linked\" and not p.rx_max and p.sess_nonces:", "if False:"),
-    (PY, "a half made link: a peer without our token links by no introduction", "key is None or was is not None or alone else None", "key is None or was is not None else None"),
+    (PY, "a half made link: a peer without our token links by no introduction", "key is None or was is not None or met or alone else None", "key is None or was is not None or met else None"),
     (PY, "a half made link: an introduction from any address replaces a kept token", "return r is not None and addr[0] == r[\"addr\"][0] and addr[1] in (r[\"addr\"][1], r.get(\"ext_port\"))", "return r is not None"),
 
     (PY, "two introductions: one for another address will do", "            if was is not None and v is not None and v.addr != was.addr:", "            if False:"),
     (PY, "two introductions: one bound to another helper will do", "v.hid in (None, hid) and self._verify", "True and self._verify"),
     (PY, "two introductions: one that ran out will do", "if now < v.until and v.hid in", "if v.hid in"),
     (PY, "two introductions: one we hung up on is followed", "            if self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced", "            if was is None and self.clock() < self.hung_up.get(hid, 0):\n                self._refuse(\"introduced"),
-    (PY, "two introductions: no nonce of its own", "Handshake(key, v.n, vouch=v, until=v.until)", "Handshake(key, vouch=v, until=v.until)"),
+    (PY, "two introductions: no nonce of its own", "Handshake(key, v.n, vouch=v, until=v.until, t=now)", "Handshake(key, vouch=v, until=v.until, t=now)"),
     (PY, "two introductions: a lost answer is not made good", "            elif now >= v.next_hello:\n", "            elif now >= v.next_hello and v.hid is None:\n"),
     (PY, "two introductions: the one left over goes on", "if v.hid != hid and v.addr not in at]", "if v is not h.vouch]"),
     (PY, "two introductions: the one left over goes on after a changed port", "h.vouch.addr if h.vouch is not None else addr)", "addr)"),
@@ -2703,6 +2711,8 @@ def main():
                 mods = ["test_lobby.Alone"]
             elif what.startswith("lost entry:"):
                 mods = ["test_lobby.LostEntry"]
+            elif what.startswith("both keys:"):
+                mods = ["test_links.IntroducedAtHome"]
             elif what.startswith("two introductions:"):
                 mods = ["test_links.TwoIntroductions"]
             elif what.startswith("stand down:"):

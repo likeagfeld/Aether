@@ -2745,6 +2745,142 @@ class HouseAuto(Security):
         self.assertEqual(a.sent, [self.OUT])                               # its first HELLO is answered at once
 
 
+class IntroducedAtHome(Security):
+    """Two helpers of one home who hear of each other twice at once: a member introduces them, and their LAN announces
+    are first contacts. Whatever arrives first, both end on one key (#15 8137207616)."""
+
+    PUB, X = HouseSetting.PUB, b"\x31" * sb.TOKEN_LEN
+    home, retire, linked_to = HouseAuto.home, HouseAuto.retire, PortRewrite.linked_to
+
+    def pair(self, tag, mode="home", swap=False, way=lambda: 0.003):
+        """way(): how long a datagram is under way."""
+        a, b, net = self.home(True, (mode, mode), tag=tag)
+        a.hid, b.hid = sorted((a.hid, b.hid), reverse=swap)
+        self.wire, count = [], itertools.count()
+
+        def send(l, data, addr):
+            net.q = []
+            net.send(l, data, addr)
+            for x in net.q:
+                self.wire.append((self.clock.t + way(), next(count), x))
+        for l in (a, b):
+            l._sendto = lambda data, addr, l=l: send(l, data, addr)
+            l.lan_next = 1e18
+        return a, b
+
+    def introduce(self, l, o, token=X):
+        if not self.linked_to(l, o):
+            l.vouched.append(sb.Vouch(token, o.ext, "X", b"\x55" * 8, self.clock()))
+
+    def pass_on(self):
+        for x in sorted(x for x in self.wire if x[0] <= self.clock.t):
+            self.wire.remove(x)
+            to, data, src = x[2]
+            to._datagram(data, src)
+
+    def turn(self, *links, dt=0.004):
+        self.clock.t += dt
+        self.pass_on()
+        for l in links:
+            l._lan_announce(self.clock())
+            l.tick()
+
+    def one_key(self, a, b):
+        p, q = a.peers.get(b.hid), b.peers.get(a.hid)
+        return p is not None and q is not None and p.sess is not None and p.sess == q.sess
+
+    def test_an_announce_between_an_introductions_answer_and_its_confirmation(self):
+        for swap in (False, True):
+            for who in (0, 1):                      # whose announce it is: A's, who began the introduction's, or B's
+                a, b = self.pair("r%d%d" % (swap, who), swap=swap)
+                self.introduce(b, a)
+                self.introduce(a, b)
+                b.vouched[0].next_hello = 1e18      # A's HELLO alone
+                a.tick()
+                self.turn()                         # B answers
+                self.assertIsNotNone(b.hs[a.hid].vouch)
+                l = (a, b)[who]
+                l.lan_next = self.clock()
+                l._lan_announce(self.clock())
+                for _ in range(200):
+                    self.turn(a, b)
+                self.assertTrue(self.one_key(a, b), (swap, who))
+                self.retire(a, b)
+
+    def test_any_order_and_delay_ends_on_one_key_at_once(self):
+        rnd = random.Random(5)
+        for mode, most in (("home", 1.0), ("auto", sb.HS_KEEP_S + 1.0)):
+            for k in range(150):
+                a, b = self.pair("%s%d" % (mode, k), mode, rnd.random() < 0.5, lambda: rnd.uniform(0.0003, 0.012))
+                t0 = self.clock()
+                a.lan_next, b.lan_next = t0 + rnd.uniform(0, 0.06), t0 + rnd.uniform(0, 0.06)
+                todo = sorted((t0 + at + rnd.uniform(0, 0.03), i, bytes([n + 1]) * sb.TOKEN_LEN)
+                              for n in range(k % 3 + 1) for at in (rnd.uniform(0, 0.05),) for i in (0, 1))
+                while self.clock() < t0 + most and not self.one_key(a, b):
+                    while todo and todo[0][0] <= self.clock():
+                        _, i, token = todo.pop(0)
+                        self.introduce((a, b)[i], (b, a)[i], token)
+                    self.turn(a, b)
+                self.assertTrue(self.one_key(a, b), (mode, k))
+                self.retire(a, b)
+
+    def claim(self, l, hid, token):
+        """Who was introduced to l says it is hid."""
+        head = struct.pack(">BBHH", sb.VERSION, 0, 0, 0) + os.urandom(8) + sb.NO_NONCE
+        l._datagram(sb.DGRAM + bytes([sb.D_HELLO]) + hid + head + sb._mac(token, b"hello", hid, head)[:sb.HELLO_MAC],
+                    FirstContactGuard.EVIL2)
+
+    def test_an_introduced_helper_that_takes_anothers_id_keeps_it_out_for_a_moment_only(self):
+        for swap in (False, True):
+            a, b = self.pair("c%d" % swap, swap=swap)
+            b.vouched.append(sb.Vouch(self.X, FirstContactGuard.EVIL2, "E", b"\x55" * 8, self.clock()))
+            self.claim(b, a.hid, self.X)
+            self.assertIsNotNone(b.hs[a.hid].vouch)
+            end = self.clock() + sb.HS_KEEP_S + 0.5
+            while self.clock() < end:
+                self.claim(b, a.hid, self.X)
+                self.turn(a, b, dt=0.05)
+            a.lan_next = self.clock()
+            for _ in range(40):                     # it goes on all through A's first contact
+                self.turn(a, b)
+                self.claim(b, a.hid, self.X)
+            self.assertTrue(self.one_key(a, b), swap)
+            self.retire(a, b)
+
+    def test_a_first_contacts_confirmation_links_though_an_introduction_replaced_it(self):
+        a, b = self.pair("f")
+        a, b = sorted((a, b), key=lambda l: l.hid)
+        a.lan_next = self.clock()
+        a._lan_announce(self.clock())
+        self.clock.t += 0.004
+        self.pass_on()                              # B answers
+        b.vouched = [sb.Vouch(self.X, a.ext, "A", b"\x55" * 8, self.clock())]
+        self.claim(b, a.hid, self.X)
+        self.assertIsNotNone(b.hs[a.hid].vouch)
+        self.wire = [x for x in self.wire if x[2][0] is a and x[2][1][5:13] == b.hid][:1]
+        for _ in range(2):                          # B's answer, A's confirmation
+            self.clock.t += 0.004
+            self.pass_on()
+        self.assertTrue(self.one_key(a, b))
+        self.assertTrue(b.peers[a.hid].found)       # a first contact still: it introduces A to the others
+
+    def test_going_back_to_a_first_contact_agrees_on_no_new_key(self):
+        a, b = self.pair("d")
+        a, b = sorted((a, b), key=lambda l: l.hid)
+        calls = FirstContactGuard.dh_counter(self, b)
+        for _ in range(8):                          # B, the higher id, follows each
+            a.lan_next = self.clock()
+            a._lan_announce(self.clock())
+            self.clock.t += 0.004
+            self.pass_on()
+            self.assertIsNotNone(b.hs[a.hid].pub)
+            self.wire = []
+            b.vouched = [sb.Vouch(self.X, a.ext, "A", b"\x55" * 8, self.clock())]
+            self.claim(b, a.hid, self.X)
+            self.assertIsNotNone(b.hs[a.hid].vouch)
+        self.assertEqual(len(calls), 1)
+
+
 class Wire(unittest.TestCase):
     def test_stun_xor_and_plain(self):
         tx = b"123456789012"
