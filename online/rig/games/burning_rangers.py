@@ -204,11 +204,8 @@ def br_dyn_noise(rd):
     for lo, n in ((0x0602370C, 0x14), (0x060237AC, 0x0C), (0x060237B8, 0x10), (0x06023CC8, 0x18), (0x060245B8, 0x14),
                   (0x06026420, 0x14), (0x060264D8, 0x10), (0x060FB0C8, 0x18)):   # hook.c cam_spans
         out.append((lo, lo + n))
-    # The models' shading tables in low RAM: each drawn object's at its +0x40 (body; node+0x50: 0x060341E0 makes it
-    # the low-RAM allocator 0x00200004 for the draw), rewritten whole at each draw from the view's lighting
-    # (0x06034696/0x060346C8/0x06034804, the projection's 0x06009AA0) and read only by that draw; so is the allocator's
-    # free space above its top (a destroyed object's stale table: a new owner's draw rewrites it before reading it).
-    # Measured with the write watch (probe/beetle-watch.patch): every store into 0x0024CE44-0x0024F944 over round 01.
+    # Each drawn object's shading table (its +0x40, in low RAM) and the allocator's free space above them: a draw
+    # rewrites its own whole from the view's lighting before it reads it.
     tabs = set()
     for node in range(0x060D3800, 0x060E7300, 0x10):
         nx, pv, hd = (int.from_bytes(rd(node + k, 4), "big") for k in (0, 4, 12))
@@ -225,10 +222,8 @@ def br_dyn_noise(rd):
         out.append((t, min(t + 0x800, tabs[i + 1] if i + 1 < len(tabs) else t + 0x800)))
     if 0x00240000 <= top < 0x00300000:
         out.append((top, min(top + 0x2000, 0x00300000)))
-    # The opening movie's leftovers (MOV.BIN at 0x06078000: its Cinepak frames 0x80RRGGBB from 0x060819C8-0x06081C94,
-    # PR 0x06080CA8, its decoder state 0x060810E4/0x06080040, its stream sectors by SH-2 DMA) from each console's own boot
-    # (before arming: a slowed console decodes fewer frames); untouched while the title program PRGTTL is resident until
-    # the first round load: 0 loads from them over runs 1-853 and 2700-3465 (read watch tpA/tpB).
+    # The opening movie's leftovers (MOV.BIN at 0x06078000), from each console's own boot, stay until the first round's
+    # load; no read of them seen in the title.
     if rd(0x06078000, 8) == bytes.fromhex("06078040060780fc"):
         # An intro skipped in a session leaves each console at its own place in the stream: its sectors (OP.CAK's) in low RAM
         # and its last frames.
@@ -240,13 +235,11 @@ def br_dyn_noise(rd):
         for node in range(0x060D3800, 0x060E7300, 0x10):
             if int.from_bytes(rd(node + 12, 4), "big") == 0x060782C0:
                 out.append((node + 0x10, node + 0x12))
-    if rd(0x06078000, 8) == bytes.fromhex("060780044f22d045"):   # the staff credits' PRGSTF after the ending movie:
-        out.append((0x06082290, 0x06082E60))    # MOV's decoder state as the ending movie left it on each console (its
-        # 0x06082290 read only by MOV itself, PC 0x06080024: 0 loads of 0x06082290-0x06082E5F over the credits, runs
-        # 13600-27658 of chain pair c6a/c6b, the first at 27659 in the next opening movie)
-    # Mission 3's star field (PRG31, handler 0x0607AFA4): its +0x30/+0x34 are rewritten every frame from the sky's
-    # scroll (GBR+0x150/0x154, this console's camera) and read only by its draw 0x0601327E (write watch w13b); a freed
-    # star's node (handler -1, its +0x2C still the star's sprite list 0x0604ECD2) keeps them until a new owner's init.
+    # The staff credits (PRGSTF): the decoder's state as the ending movie left it, which only MOV.BIN itself reads.
+    if rd(0x06078000, 8) == bytes.fromhex("060780044f22d045"):
+        out.append((0x06082290, 0x06082E60))
+    # Mission 3's stars (PRG31): their place from this console's own camera, read only by their draw; a freed star's
+    # node keeps it until a new owner's init.
     star = rd(0x0607AFB6, 4) == bytes.fromhex("c654581f")
     for node in range(0x060D3800, 0x060E7300, 0x10):
         hd = int.from_bytes(rd(node + 12, 4), "big")

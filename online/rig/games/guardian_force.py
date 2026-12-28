@@ -33,10 +33,8 @@ def gf_bot(frame, seat=1):
     return gf_bits(frame, seat)
 
 
-# Guardian Force: both players and the options in 0.BIN's shared block, the kernel's data and bss (the generator, the
-# pads, the frame count), the overlay and its bss. GF_NOISE is each console's own timing: the vblank count, dropped
-# frames and the frame-ready flags, the character stream's ring state, the BGM request flags the sound loader clears.
-# The heaps (low RAM, 0x060B8000-) are left out until the bench names their writers (the stream's ring is in one).
+# Guardian Force: the shared block, the kernel's data and bss, the overlay; the heaps are left out, their writers not all
+# known. GF_NOISE: the vblank count, dropped frames and frame-ready flags, the character stream's ring, the BGM requests.
 GF_LOGIC = ((0x06004000, 0x06004300), (0x06044000, 0x06064000), (0x06064000, 0x060B8000))
 GF_NOISE = ((0x0604AEA8, 0x0604AEB8), (0x060498E8, 0x060498EC), (0x06058580, 0x060585A8), (0x0604ABB0, 0x0604ABC0))
 
