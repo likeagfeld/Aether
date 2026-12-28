@@ -5548,7 +5548,9 @@ class LsFeed:
             prev = row(self.bundles.get(self.sent - 1, idle)) if self.sent else idle
             n = 1
             if self.v2 and row(self.bundles[self.sent]) == prev:
-                while (n < 255 and self.sent + n < min(self.have, end) and
+                # sent before, each goes alone: a hook takes no packet that begins before the bundle it needs, and it may
+                # have moved on since it asked
+                while (self.sent not in self.sent_at and n < 255 and self.sent + n < min(self.have, end) and
                        row(self.bundles[self.sent + n]) == prev):
                     n += 1
                 pkt = ls_span(self.sent, n)

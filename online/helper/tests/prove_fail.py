@@ -1253,6 +1253,8 @@ MUTATIONS = [
      "            if r.members:\n                r.host = self.next_host(r) or r.members[0]",
      "            if False:\n                r.host = self.next_host(r) or r.members[0]"),
     (PY, "rooms: a silent host is never replaced", "            if self._host_here(r, now):\n", "            if True:\n"),
+    (PY, "resend: what was sent before goes together", "while (self.sent not in self.sent_at and n < 255", "while (n < 255"),
+    (PY, "resend: nothing goes together after a go-back", "while (self.sent not in self.sent_at and n < 255", "while (not self.naks and n < 255"),
     (PY, "room lost: the room alone keeps a guest", " or (r.rid == self.mine and r.denied < r.heard and now - p.last_rx < ROOM_LOST_S)", ""),
     (PY, "room lost: a host that holds it no more keeps its guests", "r.denied < r.heard and now", "now"),
     (PY, "room lost: a silent host keeps its guests until its link is lost", " and now - p.last_rx < ROOM_LOST_S)", ")"),
@@ -2698,6 +2700,8 @@ def main():
                 mods = ["test_edge_via"]
             elif what.startswith("edge leave:"):
                 mods = ["test_edge_leave"]
+            elif what.startswith("resend:"):
+                mods = ["test_resend"]
             elif what.startswith("room lost:"):
                 mods = ["test_room_lost"]
             elif what.startswith("edge save:"):
