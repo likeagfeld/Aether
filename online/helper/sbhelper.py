@@ -183,6 +183,7 @@ INTRO_WINDOW_S = 30.0       # the helper a find reached may introduce us to its 
 VOUCH_S = 30.0
 INTROS_PER_PEER = 19        # introductions taken from one peer per VOUCH_S (a full lobby's members); the rest are dropped
 PENDING_S = 30.0
+HS_KEEP_S = 2.0             # the lower helper id keeps the HELLO exchange it began this long (Links._keeps)
 # RFC 3526 group 14: first contact agrees the pair's token without sending it
 DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD"
            "3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F2411"
@@ -1324,8 +1325,9 @@ class Candidate:
 class Handshake:
     """Our side of a HELLO exchange with one helper id. A nonce is used for one session only."""
 
-    def __init__(self, key, n=None, pub=None, vouch=None, until=None):
+    def __init__(self, key, n=None, pub=None, vouch=None, until=None, t=-1e9):
         self.key, self.n, self.pub, self.vouch, self.until = key, n or os.urandom(8), pub, vouch, until
+        self.t = t                      # when a pending one began
         self.lan = False
 
     def pending(self):
@@ -1383,6 +1385,7 @@ class Links:
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
         self.hs = {}                    # helper id -> Handshake
+        self.firsts = {}                # ... -> its last first-contact one, though an introduction's may have replaced it
         self.vouched = []
         self.refused = {}               # (why, IP) -> held until (_log_once), least recently logged first
         self.refused_lines = [0.0, 0, 0]    # this window's end, refused-HELLO lines in it, and those not logged
@@ -1707,6 +1710,7 @@ class Links:
 
     def _forget_recent(self, hid):
         self.hs.pop(hid, None)
+        self.firsts.pop(hid, None)
         if self.recent.pop(hid, None) is not None:
             self._save_state()
 
@@ -1718,9 +1722,9 @@ class Links:
             out.append(p.token)
         elif self._is_recent(hid):
             out.append(self.recent[hid]["token"])
-        h = self.hs.get(hid)
-        if h is not None and h.pending() and h.key not in out:
-            out.append(h.key)
+        for h in (self.hs.get(hid), self.firsts.get(hid)):
+            if h is not None and h.pending() and h.key not in out:
+                out.append(h.key)
         return out
 
     def _refuse(self, why, addr, ext_port=None):
@@ -2753,6 +2757,12 @@ class Links:
                 return v
         return None
 
+    def _keeps(self, hid, h, now):
+        """First contact and an introduction may reach the same two helpers at once. As with two introductions the lower
+        helper id keeps the one it heard first and the other follows, so both end on one key. Only for a moment: the
+        other's answer may be lost."""
+        return self.hid < hid and h.pending() and now - h.t < HS_KEEP_S
+
     def _on_hello(self, hid, addr, body, now):
         if len(body) < 22:
             if not self._ignoring(addr, now):
@@ -2788,6 +2798,8 @@ class Links:
                 if cand is not None:
                     self._resolve(live)     # the find reached a player already linked: no second link
                 return
+            if h is not None and h.vouch is not None and self._keeps(hid, h, now):
+                return
             loose = None if cand is not None else self._loose_candidate(addr, ext_port)
             cand = cand or loose
             if cand is None and self._ignoring(addr, now):
@@ -2809,12 +2821,17 @@ class Links:
                 self._refuse("bad first-contact key", addr, ext_port)
                 self._strike(addr, now, "a bad first-contact key", ext_port)     # struck only from a LAN address
                 return
-            if h is None or h.pub != pub:
+            old = self.firsts.get(hid)
+            if (h is None or h.pub != pub) and old is not None and old.pub == pub:
+                h = self.hs[hid] = old      # the key is there: no second key agreement
+                h.t = now
+            elif h is None or h.pub != pub:
                 if not self._dh_ok(addr, now):
                     self.stats["dh_capped"] += 1
                     self._refuse("first contacts arriving too fast", addr, ext_port)
                     return
-                h = self.hs[hid] = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S)
+                h = Handshake(self._pair_key(pub, hid), cand.n, pub=pub, until=now + PENDING_S, t=now)
+                self.hs[hid] = self.firsts[hid] = h
                 h.lan = cand.addr != addr and loose is None
                 if loose is not None:
                     log.info("HELLO from %s:%d answers our find's %s:%d (its router rewrote the port)", addr[0],
@@ -2827,8 +2844,9 @@ class Links:
                 return
         elif not authed:
             was = h.vouch if h is not None and live is None else None
+            met = h is not None and h.pub is not None and live is None      # in a first contact with it
             alone = live is None and was is None and self._recent_at(hid, addr)     # it may not have our token
-            v = self._vouch_for(hid, head, mac) if key is None or was is not None or alone else None
+            v = self._vouch_for(hid, head, mac) if key is None or was is not None or met or alone else None
             if was is not None and v is not None and v.addr != was.addr:
                 v = None                    # not another introduction of the same helper
             if v is None:
@@ -2843,13 +2861,16 @@ class Links:
                 return
             if was is not None and self.hid < hid:
                 return      # introduced twice: the lower helper id keeps the first token it hears, the other follows it
+            if met and self._keeps(hid, h, now):
+                return
             if v.hid is None:
                 v.hid, v.next_hello = hid, now + RELINK_FAST_S
             authed, key = True, v.token
             if h is None or h.key != key:
-                h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until)
+                h = self.hs[hid] = Handshake(key, v.n, vouch=v, until=v.until, t=now)
         if h is None or h.key != key:
-            h = self.hs[hid] = Handshake(key)
+            old = self.firsts.get(hid)
+            h = self.hs[hid] = old if old is not None and old.key == key else Handshake(key)
         if live is not None and authed and live.sess_nonces == (n, echo):
             if not reply:               # its copy of our session's HELLO went missing
                 self._hello(addr, echo, n, key, reply=True)
@@ -2919,6 +2940,7 @@ class Links:
         p.addr, p.last_rx, p.ext_port, p.house_why = addr, now, ext_port, why
         if moved and self._household_peer(p):
             log.info(self._house_line(p))
+        self.firsts.pop(hid, None)
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
         self._save_state()
         if not reply:
@@ -3499,9 +3521,10 @@ class Links:
                 if v.hid is None and self.ext and v.addr[0] == self.ext[0] and self.house_mode() != "internet":
                     if not self._house_early(v.until - VOUCH_S, now):
                         self._vouch_lan(v, now)     # one household: our router may not hairpin
-        for hid, h in list(self.hs.items()):
-            if h.until is not None and now >= h.until:
-                del self.hs[hid]
+        for hs in (self.hs, self.firsts):
+            for hid, h in list(hs.items()):
+                if h.until is not None and now >= h.until:
+                    del hs[hid]
         if self.refused_lines[2]:
             self._refused_window(now)   # the refused-HELLO lines not logged, once their window ends
         for p in list(self.peers.values()):
