@@ -60,7 +60,8 @@ static void saturn_io_release(void) {}
 
 #include "main_answer.inc"
 #ifndef LOBBY
-static bool answer(void) { return link_open(); }
+#define dial_open dial_open_late
+static bool answer(void) { return link_open_late(); }
 #else
 static bool answer(void) { return link_open(SATURN_IO_MODE_ANSWER, 0, 0); }
 #endif

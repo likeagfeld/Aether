@@ -53,9 +53,9 @@ cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helpe
     -o "$OUT/test_main_start" "$HERE/test_main_start.c"
 "$OUT/test_main_start"
 # an adapter that says nothing for a while, or is not there as it is chosen: the screen's clock goes on, and it is waited for
-sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static void link_close(void);$/p' -e '/^static bool link_open_once(void)$/,/^}$/p' \
+sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static void link_close(void);$/p' -e '/^static bool link_open_late(void)$/,/^}$/p' \
     -e '/^static bool link_open(void)$/,/^}$/p' -e '/^static bool dial_open(uint8_t div)$/,/^}$/p' \
-    -e '/^static bool dial_open_once(/,/^}$/p' -e '/^static bool dial_open(uint8_t div) {/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_answer.inc"
+    -e '/^static bool dial_open_late(/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_answer.inc"
 cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I"$OUT" -I"$TOP" -o "$OUT/test_main_answer" "$HERE/test_main_answer.c"
 "$OUT/test_main_answer"
 sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static bool link_init(/,/^}$/p' -e '/^static bool link_open(/,/^}$/p' \

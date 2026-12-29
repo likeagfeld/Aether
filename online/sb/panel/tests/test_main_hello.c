@@ -53,7 +53,7 @@ static void pn_show(void)               /* every card drawn, the same one again 
     strcat(strcat(said, PN.caption), "|");
 }
 static bool g_open, no_uart;            /* no_uart: the library finds no modem at all */
-static bool link_open(void) { return g_open = !no_uart; }
+static bool link_open_late(void) { return g_open = !no_uart; }
 static void link_close(void) { g_open = false; }
 static const char* g_why, * g_note;
 static int  file_how;                   /* what the disc has for an adapter */

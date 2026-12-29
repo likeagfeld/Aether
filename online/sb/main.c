@@ -635,15 +635,16 @@ static const char* g_why = "No helper answered on " SB_HELPER_CODE;   /* the pan
  * there, its line still taken by the call a reset dropped (a DreamPi notices that only ~20 s later). */
 static bool        g_helper_expected;
 static dte_t       g_dte = { .div = LINK_MODEM, .src = LINK_DEFAULT };
-static const char* g_note;            /* more than the status holds, for a page of its own; pages show it once */
 static bool        g_named;           /* g_me is the helper's name, not the payload's default */
 
 #ifdef SB_P2LINK
+static const char* g_note;            /* more than the status holds, for a page of its own; pages show it once */
 static int adapter_ok(void) { return p2file_how() == P2FILE_GOOD; }
 #endif
 
-static bool link_open_once(void)
+static bool link_open(void)
 {
+    if (g_open) return true;
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     while (p2bus_asks()) tick_quiet();
     cfg.profile = SATURN_IO_PROFILE_XBAND;
@@ -660,12 +661,16 @@ static bool link_open_once(void)
 static void link_close(void);
 #include "p2dial.h"
 
-static bool link_open(void)
+#ifdef SB_P2LINK
+static bool link_open_late(void)
 {
     if (g_open) return true;
     (void)p2bus_choose();
-    return link_open_once() || (p2dial_late() && link_open_once());
+    return link_open() || (p2dial_late() && link_open());
 }
+#else
+#define link_open_late link_open
+#endif
 
 static void link_close(void)
 {
@@ -735,7 +740,7 @@ static uint32_t dial_clock(void* u)
     return p2dial_ms(g_dial_fields * 1000u / g_fps);
 }
 
-static bool dial_open_once(uint8_t div)
+static bool dial_open(uint8_t div)
 {
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
     link_close();
@@ -756,7 +761,11 @@ static bool dial_open_once(uint8_t div)
     return true;
 }
 
-static bool dial_open(uint8_t div) { return dial_open_once(div) || (p2dial_late() && dial_open_once(div)); }
+#ifdef SB_P2LINK
+static bool dial_open_late(uint8_t div) { return dial_open(div) || (p2dial_late() && dial_open(div)); }
+#else
+#define dial_open_late dial_open
+#endif
 
 static bool helper_boot(void);
 
@@ -764,15 +773,17 @@ static bool helper_boot(void);
 static bool helper_dial(void)
 {
     say(words("Calling the helper...", CALLING));
-    if (!dte_dial(&g_dte, dial_open)) return false;
+    if (!dte_dial(&g_dte, dial_open_late)) return false;
     uint32_t t0 = dial_clock(0);
     p2dial_begin();
     saturn_io_status_t st = saturn_io_connect();
+#ifdef SB_P2LINK
     if (p2dial_end(st == SATURN_IO_OK)) {
         bool on = helper_boot();
         p2dial_again(false);
         return on;
     }
+#endif
     if (st != SATURN_IO_OK) {
         /* the modem's own wait for carrier (S7) ran out: nothing answered. A quick refusal is a "no". */
         if (dial_clock(0) - t0 >= 10000u) g_helper_expected = true;
@@ -793,6 +804,7 @@ static int rejoin(void)
     return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
 }
 
+#ifdef SB_P2LINK
 /* An adapter this disc has no (good) block for, or one with older firmware, and no NetLink that answers either: the player reads what to do, and nobody is called.
  * Never while a call may be up. */
 static bool old_disc(void)
@@ -813,11 +825,14 @@ static bool old_disc(void)
     }
     return true;
 }
+#else
+#define old_disc() false
+#endif
 
 /* Re-attach to a helper call left up, or dial one. A call left up that is not the helper's is ended first. */
 static bool helper_boot(void)
 {
-    if (!link_open()) { (void)old_disc(); return false; }
+    if (!link_open_late()) { (void)old_disc(); return false; }
     if (saturn_io_modem_dcd() == 1) {
         say(words("Rejoining the helper...", CALLING));
         if (dte_reattach(&g_dte, rejoin)) return true;
@@ -1036,8 +1051,10 @@ static void __attribute__((noreturn)) panel_ui(void)
     } else if (g_helper && !g_me[0]) {
         panel_rename(&PN);
     }
+#ifdef SB_P2LINK
     if (g_note) panel_message(&PN, "WiFi adapter", g_note);
     g_note = 0;
+#endif
     for (;;) {
         uint32_t f = g_frames;
         while (f == g_frames) tick_quiet();

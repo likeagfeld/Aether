@@ -204,11 +204,15 @@ static int rejoin(void)
     return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
 }
 
+#ifdef SB_P2LINK
 static bool link_open(saturn_io_mode_t mode, const char* number, uint8_t div)
 {
     return (link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK) ||
            (p2dial_late() && link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK);
 }
+#else
+#define link_open(mode, number, div) (link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK)
+#endif
 
 static bool dial_open(uint8_t div) { return link_open(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div); }
 
@@ -232,11 +236,13 @@ static void connect(void)
     }
     p2dial_begin();
     bool up = saturn_io_connect() == SATURN_IO_OK;
+#ifdef SB_P2LINK
     if (p2dial_end(up)) {
         connect();
         p2dial_again(false);
         return;
     }
+#endif
     if (!up) {
         down("Your DreamPi or PC didn't answer", true);
         return;

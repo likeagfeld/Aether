@@ -52,6 +52,9 @@ static bool before(uint32_t t) { return (int32_t)(g_frames - t) < 0; }
 static void tick_quiet(void) { g_frames++; }
 static void link_close(void) { CHECK(!dialling, "let go while it dials"); }
 static bool dial_open(uint8_t d) { (void)d; return true; }
+#ifndef LOBBY
+#define dial_open_late dial_open
+#endif
 static bool dte_dial(dte_t* d, bool (*open)(uint8_t)) { (void)d; return open(0); }
 static void dte_dialled(dte_t* d, bool on) { (void)d; (void)on; }
 static void dte_drop(dte_t* d, void (*h)(void)) { (void)d; (void)h; }
