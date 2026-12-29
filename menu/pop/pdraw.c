@@ -16,9 +16,9 @@ int om_pd_open(om_pop_state *g)
 
 void om_pd_draw(om_pop_state *g, uint16_t vis, uint32_t frame)
 {
-    om_ut_budget_us(6000);                              /* the list behind is still: the popup's frame */
-    pop_side_begin();
-    if (g->kind == OM_POP_CHEATS) draw_cheats(g, vis, frame);
-    else if (g->kind == OM_POP_ABOUT) draw_about(g, vis);
-    else draw_saves(g, vis, frame);
+    (void)frame;
+    pop_paint_begin(vis);
+    if (g->kind == OM_POP_CHEATS) draw_cheats(g);
+    else if (g->kind == OM_POP_ABOUT) draw_about(&g->pa);
+    else draw_saves(g);
 }

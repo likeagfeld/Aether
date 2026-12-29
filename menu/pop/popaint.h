@@ -27,48 +27,66 @@ typedef struct {
 extern pop_slots g_slot;
 extern om_style g_style;                                /* the theme's colours */
 extern uint32_t g_pop_fps;                              /* x100; 0: Animations Off, nothing scrolls */
+extern uint16_t g_pop_vis;                              /* the frame's: 256 the texts are fully there, 0 not at all */
 int pop_paint_open(const om_pop_req *req, int (*slots)(om_pd_slotfn make, void *ctx));   /* 0 or OM_E_FULL */
 uint32_t pop_vram(uint32_t bytes);                      /* a texture after the slots; 0: no room */
+void pop_paint_begin(uint16_t vis);                     /* a frame */
 
 /* colours */
 #define GREEN ((uint16_t)(0x8000u | (6u << 10) | (24u << 5) | 9u))   /* RGB555 (72, 196, 80) */
-uint16_t pop_mix(uint16_t a, uint16_t b, uint32_t t);
+#define POP_BLACK 0x8000u
+uint16_t pop_mix(uint16_t under, uint16_t over, uint32_t t);   /* t of 256 of over */
+uint16_t pop_tint(uint16_t over, uint32_t t);           /* over the panel's colour */
 uint16_t pop_header_bg(void);
 uint16_t pop_bar_bg(void);
 
-void pop_quad(int x0, int y0, int x1, int y1, uint16_t c, int z);
-/* rasterise (clipw > 0: cut with a fade at clipw px) and draw with the baseline at base; right: x is the right edge */
-void pop_text(om_ut *slot, int face, const char *s, int clipw, uint16_t fg, uint16_t bg, uint16_t vis, int x, int base,
-              int right);
-void pop_spaced_text(om_ut *slot, const char *s, uint16_t fg, uint16_t bg, uint16_t vis, int x, int base);
+void pop_quad(int x0, int y0, int x1, int y1, uint16_t colour, int z);
+/* clip_w > 0: cut with a fade there; right: x is the text's right edge */
+void pop_text(om_ut *slot, int face, const char *s, int clip_w, uint16_t fg, uint16_t bg, int x, int base, int right);
+void pop_spaced_text(om_ut *slot, const char *s, uint16_t fg, uint16_t bg, int x, int base);
 static inline int pop_base(int y) { return y + 1 + om_face_small.asc; }   /* a small-face line whose box starts at y */
 /* a line in x..x1: whole, and a marquee when wider (scroll: its own of g_scroll; z its own); with Animations Off, or
  * wider than the slot, cut with a fade at x1 */
 enum { SCROLL_TITLE, SCROLL_ROW, SCROLL_SIDE = SCROLL_ROW + N_ROWS };
 extern uint32_t g_scroll[2 + N_ROWS + OM_PD_NSMQ][2];
 void pop_scroll_text(om_ut *slot, uint32_t scroll[2], int face, const char *s, int x, int x1, int base, uint16_t fg,
-                     uint16_t bg, uint16_t vis, int z);
+                     uint16_t bg, int z);
 
-/* the panel and its parts */
-void pop_panel_to(int hdr_y1);                          /* its header band down to there */
-void pop_panel(void);
-void pop_header(const om_pop_state *g, const char *label, const char *title, const char *meter, uint32_t used,
-                uint32_t total, uint16_t bar_colour, uint16_t vis, uint32_t frame);
-void pop_footer(int which, uint16_t vis);               /* PF_* */
-void pop_message(const char *words, uint16_t colour, uint16_t vis);   /* in the footer's place */
+/* words put together; each returns the new end */
+char *pop_cat(char *o, const char *s);
+char *pop_cat_n(char *o, uint32_t n);
+char *pop_cat_count(char *o, uint32_t n, const char *one, const char *many);   /* "1 save", "12 saves" */
+char *pop_cat_max(char *o, const char *s, uint32_t max);        /* its first max bytes at most */
+char *pop_cat_quoted(char *o, const char *s, uint32_t max);
 const char *pop_keys(const char *tpl);                  /* pgeom.h om_pd_keys; one at a time: the buffer is shared */
 
-/* a list */
-uint16_t pop_row_bar(int x0, int x1, int y, int sel);   /* returns the colour under its text */
-void pop_row_name(int i, const char *s, int x, int x1, int base, int sel, uint16_t fg, uint16_t bg, uint16_t vis);
-void pop_row_value(int i, const char *value, uint16_t fg, uint16_t bg, int x1, int y, uint16_t vis);
-void pop_note(const char *s, const om_pbox *list, uint16_t fg, uint16_t vis);   /* an empty list's */
-void pop_scroll_thumb(const om_pbox *list, uint32_t top, uint32_t n, uint32_t rows);
+/* an ellipse, tilted -17 degrees or level, and its comet, once round every 4 s; pmod OM_V1_CLIP: inside the clip set
+ * before */
+typedef struct { int cx, cy, rx, ry, tilted; uint16_t line, comet, under, pmod; int z, comet_z; } pop_orbit;
+void pop_orbit_draw(const pop_orbit *orbit);
+
+/* the panel and its parts */
+void pop_panel_to(int header_y1);                       /* its header band down to there */
+void pop_panel(void);
+void pop_header(const om_pop_state *g, const char *label, const char *title);   /* title 0: the game's name */
+void pop_meter(const char *words, uint32_t used, uint32_t total, uint16_t bar_colour);   /* total 0: no bar */
+void pop_footer(int which);                             /* PF_* */
+void pop_message(const char *words, uint16_t colour);   /* in the footer's place */
+
+/* a list's rows */
+typedef struct { int i, y, sel; uint16_t bg; } pop_row; /* i: its slot; bg: the colour under its text */
+pop_row pop_row_bar(const om_pbox *list, int i, int sel);
+void pop_row_name(const pop_row *row, const char *s, int x, int x1, uint16_t fg);
+void pop_row_value(const pop_row *row, const char *s, int x1, uint16_t fg);      /* it ends at x1 */
+static inline uint16_t pop_row_ink(const pop_row *row) { return row->sel ? g_style.txt : g_style.row; }
+void pop_note(const char *s, const om_pbox *list);      /* an empty list's */
+void pop_scroll_thumb(const om_pbox *list, uint32_t top, uint32_t n, uint32_t shown);
 
 /* the side panel's lines, one after another, never past its box */
-typedef struct { const om_pbox *b; int y, n; uint16_t vis; } pop_side;
-void pop_side_begin(void);                              /* a frame's */
-int pop_side_line(pop_side *side, const char *s, uint16_t fg, int track);   /* 0: no room */
-void pop_side_wrap(pop_side *side, const char *s, uint16_t fg);             /* on two lines at most */
-void pop_divider(const om_pbox *side_box);
+typedef struct { const om_pbox *box; int y, n; } pop_side;
+void pop_side_open(pop_side *side, int box);            /* PB_SIDE_*; its divider */
+int pop_side_fits(const pop_side *side);                /* one more line */
+void pop_side_title(pop_side *side, const char *s, uint16_t fg);
+void pop_side_line(pop_side *side, const char *s, uint16_t fg);
+void pop_side_wrap(pop_side *side, const char *s, uint16_t fg);   /* on two lines at most */
 #endif
