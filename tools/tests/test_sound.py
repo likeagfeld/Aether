@@ -164,5 +164,5 @@ def test_music_trim_start_and_music_trim(tmp_path):
 
 def test_menu_music_fades_in_over_3_s():
     src = (sound.ROOT / "menu" / "app" / "audio.c").read_text(encoding="utf-8")
-    assert "mus_key_on(s_fade_in_long ? s_vps * 3u : s_vps / 4u)" in src
-    assert src.count("s_fade_in_long = 1") >= 3          # menu start, Music on, the resume after a cancelled launch
+    assert "music_key_on(s_fade_from_silence ? s_vblank_rate * 3u : s_vblank_rate / 4u)" in src
+    assert src.count("s_fade_from_silence = 1") >= 3          # menu start, Music on, the resume after a cancelled launch
