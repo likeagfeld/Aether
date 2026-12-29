@@ -52,9 +52,8 @@ sealed partial class CardSave
         else if (!fs.Absent(OnlineIndex.SdPath))
         {
             string host = fs.Host(OnlineIndex.SdPath);
-            byte[] prev = File.ReadAllBytes(host);
+            UndoFile(host, Now(host));
             fs.Delete(OnlineIndex.SdPath);
-            UndoFile(host, prev);
             _report.Steps.Add("online games list removed (no online games)");
         }
     }
@@ -87,9 +86,8 @@ sealed partial class CardSave
             if (!keep && !fs.Absent(OnlineManifest.SdPath))
             {
                 string host = fs.Host(OnlineManifest.SdPath);
-                byte[] prev = File.ReadAllBytes(host);
+                UndoFile(host, Now(host));
                 fs.Delete(OnlineManifest.SdPath);
-                UndoFile(host, prev);
                 if (manRefused == null) About.AppLog.Write("Save changes: " + OnlineManifest.Name + " removed (no switchboard discs)");
             }
             if (manRefused != null) About.AppLog.Write($"Save changes: {OnlineManifest.Name} not written: {manRefused}");

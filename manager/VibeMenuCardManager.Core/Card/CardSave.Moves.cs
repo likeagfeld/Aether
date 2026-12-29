@@ -24,6 +24,19 @@ sealed partial class CardSave
         _report.Steps.Add($"PUT BACK: {rec.Moves} item(s) an interrupted organize had moved");
     }
 
+    void WriteJournal(string text)
+    {
+        string path = "/" + DiscSetOrganizer.Journal;
+        try { fs.WriteReplace(path, Encoding.UTF8.GetBytes(text)); }
+        catch
+        {
+            // nothing has moved yet, and half a journal must not stay for the next save to act on
+            try { fs.Delete(path); fs.Delete(path + ".NEW"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+        _journalOurs = true;
+    }
+
     void MoveFiles()
     {
         // a journal this session has not read is the only record of an earlier save's moves: never replace it
@@ -44,8 +57,7 @@ sealed partial class CardSave
         if (todo.Any(p => p.Steps.Count > 0))
         {
             CheckCardAndCancel();
-            fs.WriteReplace("/" + DiscSetOrganizer.Journal, Encoding.UTF8.GetBytes(DiscSetOrganizer.JournalText(todo)));
-            _journalOurs = true;
+            WriteJournal(DiscSetOrganizer.JournalText(todo));
         }
         meter?.Step("Moving files on the card", todo.Sum(p => p.Moves));
         foreach (var plan in todo)
@@ -78,8 +90,8 @@ sealed partial class CardSave
         string dest = Path.Combine(dir, "FOLDER.TGA");
         if (!File.Exists(box) || File.Exists(dest)) return;
         fs.Verify();
-        File.WriteAllBytes(dest, File.ReadAllBytes(box));
         UndoFile(dest, null);
+        File.WriteAllBytes(dest, File.ReadAllBytes(box));
         _report.Steps.Add($"FOLDER ART: /{plan.SetFolder} (its first disc's cover)");
     }
 
@@ -91,14 +103,7 @@ sealed partial class CardSave
         {
             CheckCardAndCancel();
             if (!fs.Absent("/" + add.To)) throw new IOException($"/{add.To} already exists on the card: nothing is copied onto it");
-            var made = new List<string>();
-            for (string d = add.To; d != "" && fs.Absent("/" + d); d = d.LastIndexOf('/') is int i and >= 0 ? d[..i] : "") made.Insert(0, d);
-            foreach (var d in made)
-            {
-                fs.MkDir("/" + d);
-                string host = fs.Host("/" + d);
-                _undo.Add(() => { try { if (!Directory.EnumerateFileSystemEntries(host).Any()) Directory.Delete(host); } catch (IOException) { } });
-            }
+            MakeFolder(add.To);
             foreach (var f in OnlineBuckets.AddFiles(add.Source))
             {
                 CheckCardAndCancel();
@@ -138,11 +143,11 @@ sealed partial class CardSave
         {
             token.ThrowIfCancellationRequested();
             var written = new List<string>();
-            _undo.Add(() => Online.OnlinePatcher.Unwrite(written));
+            _undo.Add(() => { fs.Verify(); Online.OnlinePatcher.Unwrite(written); });
             if (Online.OnlinePatcher.WriteDisc(fs, d, written, token, n => { _report.Steps.Add($"NOTE: {n}"); progress?.Invoke($"NOTE: {n}"); }) is string aside)
             {   // an update: the old disc comes back when the save is undone, and goes when it is done
                 string old = fs.Host("/" + d.Replaces);
-                _undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Online.OnlinePatcher.PutBack(aside, old); } catch (IOException) { } });
+                _undo.Add(() => { fs.Verify(); Online.OnlinePatcher.Unwrite(written); Online.OnlinePatcher.PutBack(aside, old); });
                 _replacedAside.Add(aside);
             }
             Say($"ONLINE DISC: /{d.To}");

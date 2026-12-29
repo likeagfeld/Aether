@@ -37,7 +37,7 @@ public class DiscSetEditorTests
 
     /// <summary>The Policenauts shape from the mockup: three discs and an alternate disc 1, each in its own folder at the
     /// root, plus an unrelated game. Returns the four set paths (disc 1, its alternate, disc 2, disc 3).</summary>
-    static string[] Policenauts(string root)
+    internal static string[] Policenauts(string root)
     {
         Db(root, "T-70302G");
         var d1 = Cue(root, "Policenauts (Disc 1) (English v1.01)", "POLICENAUTS_1", "T-70302G", "CD-1/3");
@@ -244,7 +244,7 @@ public class DiscSetEditorTests
 
     // ---------- Save changes: the move, its undo, and the recovery ----------
 
-    static CardLoad StageOrganize(string root, string[] p, bool fav = true)
+    internal static CardLoad StageOrganize(string root, string[] p, bool fav = true)
     {
         var load = CardEditSession.Load(root, 20261127);
         load.DiscSets.Add(Set("Policenauts (English v1.01)", (p[0], 1, false), (p[1], 1, true), (p[2], 2, false), (p[3], 3, false)));

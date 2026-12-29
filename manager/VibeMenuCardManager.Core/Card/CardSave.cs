@@ -69,26 +69,47 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
         progress?.Invoke(step);
     }
 
-    /// <summary>Puts `before` back into the file when the save is undone; null deletes the file.</summary>
+    /// <summary>Called before a file is written: if the save fails, `host` gets `before` back, or goes when that is null.</summary>
     void UndoFile(string host, byte[]? before) => _undo.Add(() =>
     {
-        try { if (before != null) File.WriteAllBytes(host, before); else File.Delete(host); }
-        catch (IOException) { }
+        fs.Verify();                                   // another card may be in the reader by now
+        if (File.Exists(host + ".NEW")) File.Delete(host + ".NEW");   // the console would finish it as a write that was cut off
+        if (before == null) { if (File.Exists(host)) File.Delete(host); }
+        else if (!File.Exists(host) || !File.ReadAllBytes(host).AsSpan().SequenceEqual(before)) File.WriteAllBytes(host, before);
     });
+
+    /// <summary>Makes a folder and those above it. If the save fails, the ones that were not there go again.</summary>
+    void MakeFolder(string path)
+    {
+        var missing = new List<string>();
+        for (string d = path; d != "" && fs.Absent("/" + d); d = d.LastIndexOf('/') is int i and >= 0 ? d[..i] : "") missing.Insert(0, d);
+        foreach (var d in missing)
+        {
+            fs.MkDir("/" + d);
+            string host = fs.Host("/" + d);
+            _undo.Add(() =>
+            {
+                fs.Verify();
+                if (Directory.Exists(host) && !Directory.EnumerateFileSystemEntries(host).Any()) Directory.Delete(host);
+            });
+        }
+    }
+
+    /// <summary>The file as it is now, from FILE.NEW when a write that was cut off left only that; null: neither is there.</summary>
+    static byte[]? Now(string host) => File.Exists(host) ? File.ReadAllBytes(host) : File.Exists(host + ".NEW") ? File.ReadAllBytes(host + ".NEW") : null;
 
     void WriteTracked(string sdPath, byte[] data)
     {
         meter?.Item(sdPath.TrimStart('/'));
         string host = fs.Host(sdPath);
-        byte[]? prev = File.Exists(host) ? File.ReadAllBytes(host) : null;
+        UndoFile(host, Now(host));
         fs.WriteReplace(sdPath, data);
-        UndoFile(host, prev);
     }
 
     void Rollback()
     {
         for (int i = _undo.Count - 1; i >= 0; i--)
-            try { _undo[i](); } catch (Exception e) { _report.Stranded.Add(e.Message); }
+            try { _undo[i](); } catch (Exception e) { if (!_report.Stranded.Contains(e.Message)) _report.Stranded.Add(e.Message); }
     }
 
     /// <summary>Deletes this save's journal once every move is undone; while one could not be, it stays for the next
@@ -96,7 +117,7 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
     void DropJournal()
     {
         if (!_journalOurs || _report.Stranded.Count > 0) return;
-        try { File.Delete(fs.Host("/" + DiscSetOrganizer.Journal)); }
+        try { fs.Delete("/" + DiscSetOrganizer.Journal); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _report.Stranded.Add($"the note of the unfinished organize could not be removed ({e.Message})"); }
     }
 

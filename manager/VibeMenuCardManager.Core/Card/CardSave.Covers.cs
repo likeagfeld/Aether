@@ -21,9 +21,8 @@ sealed partial class CardSave
                 if (!OnlineBuckets.StaleFolderArt(fs.Root).Contains(bucket)) continue;
                 fs.Verify();
                 string png = Directory.EnumerateFiles(dir).First(f => string.Equals(Path.GetFileName(f), "FOLDER.PNG", StringComparison.OrdinalIgnoreCase));
-                byte[] prev = File.ReadAllBytes(png);
+                UndoFile(png, File.ReadAllBytes(png));
                 File.WriteAllBytes(png, OnlineBuckets.FolderArt(bucket));
-                UndoFile(png, prev);
                 _report.Steps.Add($"FOLDER ART: /{top} (updated)");
                 continue;
             }
@@ -31,8 +30,8 @@ sealed partial class CardSave
             if (HasFolderArt(dir)) continue;
             fs.Verify();
             string dest = Path.Combine(dir, "FOLDER.PNG");
-            File.WriteAllBytes(dest, OnlineBuckets.FolderArt(bucket));
             UndoFile(dest, null);
+            File.WriteAllBytes(dest, OnlineBuckets.FolderArt(bucket));
             _report.Steps.Add($"FOLDER ART: /{top}");
         }
     }
@@ -47,13 +46,13 @@ sealed partial class CardSave
                 string img = Map(m.Path);
                 if (!File.Exists(fs.Host("/" + img)) || !DiscSetOrganizer.OwnFolder(fs.Root, img)) { _report.Steps.Add($"SET COVER skipped: {img} shares its folder"); continue; }
                 fs.Verify();
-                string dest = fs.Host("/" + (img.LastIndexOf('/') is int i and >= 0 ? img[..i] + "/" : "") + "BOX.TGA");
-                byte[]? prev = File.Exists(dest) ? File.ReadAllBytes(dest) : null;
-                File.WriteAllBytes(dest, TgaEncoder.Encode(set.Cover!));
-                UndoFile(dest, prev);
+                WriteCover("/" + (img.LastIndexOf('/') is int i and >= 0 ? img[..i] + "/" : "") + "BOX.TGA", set.Cover!);
             }
             if (_plans.FirstOrDefault(p => p.SetName == set.Name && p.SetFolder != "") is MovePlan sp)
-                WriteFolderArt(sp.SetFolder, set.Cover!);
+            {
+                fs.Verify();
+                ReplaceFolderArt(sp.SetFolder, set.Cover!);
+            }
             Say($"SET COVER: {set.Name}");
         }
     }
@@ -65,14 +64,9 @@ sealed partial class CardSave
         {
             CheckCardAndCancel();
             string folder = Map(row.Folder);
-            string box = (folder == "" ? "" : folder + "/") + "BOX.TGA";
-            string dest = fs.Host("/" + box);
-            bool existed = File.Exists(dest);
-            byte[]? prev = existed ? File.ReadAllBytes(dest) : null;
             if (row.PendingCover != null)
             {
-                File.WriteAllBytes(dest, TgaEncoder.Encode(row.PendingCover));
-                UndoFile(dest, prev);
+                WriteCover("/" + (folder == "" ? "" : folder + "/") + "BOX.TGA", row.PendingCover);
                 row.HasBox = true;
             }
             Say($"COVER: {row.Path}");
@@ -84,47 +78,33 @@ sealed partial class CardSave
         foreach (var folder in load.Folders.Where(f => f.PendingCover != null || f.RemoveArtStaged))
         {
             CheckCardAndCancel();
-            string dir = fs.Host("/" + Map(folder.Path));
-            var existing = Directory.Exists(dir)
-                ? Directory.EnumerateFiles(dir).Where(p => CardBuilder.FolderArtNames.Contains(Path.GetFileName(p).ToUpperInvariant())).ToList()
-                : [];
-            var backups = existing.Select(p => (Path: p, Bytes: File.ReadAllBytes(p))).ToList();
-            foreach (var p in existing) File.Delete(p);
-            string? written = null;
-            if (folder.PendingCover != null)
-            {
-                Directory.CreateDirectory(dir);
-                written = Path.Combine(dir, "FOLDER.PNG");
-                File.WriteAllBytes(written, CoverEncoder.EncodePng(folder.PendingCover));
-            }
-            string? capturedWritten = written;
-            _undo.Add(() =>
-            {
-                try
-                {
-                    if (capturedWritten != null && File.Exists(capturedWritten)) File.Delete(capturedWritten);
-                    foreach (var (p, b) in backups) File.WriteAllBytes(p, b);
-                }
-                catch (IOException) { }
-            });
+            ReplaceFolderArt(Map(folder.Path), folder.PendingCover);
             Say($"FOLDER ART: {folder.Path}");
         }
     }
 
-    /// <summary>Writes a folder's FOLDER.PNG after setting any FOLDER.* there aside; undone on a failure.</summary>
-    void WriteFolderArt(string folder, RgbaImage img)
+    void WriteCover(string sdPath, RgbaImage cover)
     {
-        fs.Verify();
-        string dir = fs.Host("/" + folder);
-        var existing = Directory.EnumerateFiles(dir).Where(p => CardBuilder.FolderArtNames.Contains(Path.GetFileName(p).ToUpperInvariant())).ToList();
-        var backups = existing.Select(p => (Path: p, Bytes: File.ReadAllBytes(p))).ToList();
-        foreach (var p in existing) File.Delete(p);
-        string written = Path.Combine(dir, "FOLDER.PNG");
-        File.WriteAllBytes(written, CoverEncoder.EncodePng(img));
-        _undo.Add(() =>
-        {
-            try { if (File.Exists(written)) File.Delete(written); foreach (var (p, b) in backups) File.WriteAllBytes(p, b); }
-            catch (IOException) { }
-        });
+        string host = fs.Host(sdPath);
+        UndoFile(host, Now(host));
+        fs.WriteReplace(sdPath, TgaEncoder.Encode(cover));
     }
+
+    /// <summary>Makes `art` a folder's only FOLDER.*, null: leaves it none. The old art goes once the new one is whole.</summary>
+    void ReplaceFolderArt(string folder, RgbaImage? art)
+    {
+        string dir = fs.Host("/" + folder), png = Path.Combine(dir, "FOLDER.PNG");
+        foreach (var old in FolderArtIn(dir)) UndoFile(old, File.ReadAllBytes(old));
+        if (art != null)
+        {
+            MakeFolder(folder);
+            if (!File.Exists(png)) UndoFile(png, null);
+            fs.WriteReplace("/" + (folder == "" ? "" : folder + "/") + "FOLDER.PNG", CoverEncoder.EncodePng(art));
+        }
+        // listed again: on a card FOLDER.PNG has just replaced a folder.png, whatever its case was
+        foreach (var other in FolderArtIn(dir).Where(f => art == null || Path.GetFileName(f) != "FOLDER.PNG")) File.Delete(other);
+    }
+
+    static List<string> FolderArtIn(string dir) => !Directory.Exists(dir) ? [] :
+        [.. Directory.EnumerateFiles(dir).Where(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()))];
 }
