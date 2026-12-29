@@ -8,7 +8,8 @@ enum { OM_LE_NONE, OM_LE_STEP_OK, OM_LE_STEP_FAIL, OM_LE_NAME_TAKEN, OM_LE_INVIT
 enum { OM_STEP_MODEM, OM_STEP_PC, OM_STEP_LOBBY, OM_STEP_NAME };
 typedef struct { uint8_t kind, step; char who[13]; char room[13]; } om_lev;   /* who = inviter, room = its host */
 
-/* INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row. */
+/* INVITE's b is the link's own id of the player (sbc's peer idx), never a screen row; ANSWER's a the inviting room's,
+ * which the INVITE event gave as its step */
 enum { OM_LA_NONE, OM_LA_CONNECT, OM_LA_DISCONNECT, OM_LA_NAME, OM_LA_CREATE, OM_LA_ANSWER, OM_LA_LEAVE,
        OM_LA_INVITE, OM_LA_SEAT, OM_LA_START, OM_LA_WAIT, OM_LA_UNWAIT, OM_LA_JOIN, OM_LA_MOVE, OM_LA_KICK,
        OM_LA_CANCEL, OM_LA_PRIVATE, OM_LA_GAMES, OM_LA_SETGAME, OM_LA_ASKJOIN, OM_LA_DELAY, OM_LA_PINGS };

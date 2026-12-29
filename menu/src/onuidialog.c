@@ -65,7 +65,7 @@ static void first_button(om_onui *ui, uint8_t kind)
     case OM_DL_INVITE:
         if (ui->badge) ui->badge--;
         onui_enter_as_guest(ui, ui->inv, 0);
-        onui_ask_link(ui, OM_LA_ANSWER, 0, 1);
+        onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 1);
         break;
     case OM_DL_REJOIN:                                  /* the room, and no new one */
         ui->host = 0;
@@ -86,7 +86,7 @@ static void second_button(om_onui *ui, uint8_t kind)
     switch (kind) {
     case OM_DL_INVITE:
         if (ui->badge) ui->badge--;
-        onui_ask_link(ui, OM_LA_ANSWER, 0, 0);
+        onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 0);
         break;
     case OM_DL_LEAVE_ROOM:
     case OM_DL_HOST_LEAVE: ui->host = 0; break;         /* Stay: no new room either */

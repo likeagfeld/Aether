@@ -123,6 +123,40 @@ static void an_invite_waits_its_turn(void)
     CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+static void an_answer_is_for_the_room_shown(void)
+{   /* also when the link sends it late, another invite told meanwhile */
+    om_onui u = our_room();
+    om_lev e = { 0 };
+    e.kind = OM_LE_INVITE; e.step = 5; strcpy(e.room, "RUDGER");
+    om_onui_event(&u, &e);
+    om_onui_press(&u, OM_PK_A);
+    e.step = 6; strcpy(e.room, "LEO");
+    om_onui_event(&u, &e);
+    CHECK_INT(u.act.kind, OM_LA_ANSWER); CHECK_INT(u.act.a, 5); CHECK_INT(u.act.b, 1);
+}
+
+static void an_invite_ends_with_its_call(void)
+{   /* the next call tells it again if it still stands, after its first room read ("Rejoin?") */
+    om_onui u = our_room();
+    om_lev e = { 0 };
+    e.kind = OM_LE_INVITE; strcpy(e.room, "RUDGER");
+    om_onui_event(&u, &e);
+    u.dl = OM_DL_NONE; u.sync = 1;
+    om_onui_invite_due(&u);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    u.sync = 0; u.dl = OM_DL_DISCONNECT; u.dl_sel = 0;
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(u.badge, 0);
+
+    u = our_room();
+    om_onui_event(&u, &e);
+    e.kind = OM_LE_LINK_LOST; om_onui_event(&u, &e);
+    CHECK_INT(u.badge, 1);                                         /* a redial keeps it */
+    e.kind = OM_LE_STEP_FAIL; e.step = OM_STEP_MODEM;
+    while (u.sess.st == OM_SS_RECONNECTING) om_onui_event(&u, &e);
+    CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(u.badge, 0);
+}
+
 static void a_room_mates_card(void)
 {   /* "Invite to a new room" goes to that player: by the link's number of them, never by 0, which is us */
     om_onui u = our_room();
@@ -144,6 +178,8 @@ int main(void)
 {
     a_player_leaves_behind_the_box();
     an_invite_waits_its_turn();
+    an_answer_is_for_the_room_shown();
+    an_invite_ends_with_its_call();
     a_room_mates_card();
     return th_done("test_onuibox");
 }

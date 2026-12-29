@@ -48,6 +48,7 @@ void onui_to_library(om_onui *ui) { onui_go_to(ui, OM_SC_LIBRARY, 0); }
 void onui_go_offline(om_onui *ui)
 {
     om_sess_disconnect(&ui->sess);
+    ui->badge = 0;                                      /* an invite is the call's: the next one tells it again */
     ui->is_host = 0;
     ui->host = 0;
     onui_to_library(ui);

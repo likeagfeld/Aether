@@ -313,7 +313,7 @@ static int waiting_invite(const om_glue *g, const om_onui *ui)
     for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
         const sb_room_entry_t *room = &g->rooms.room[i];
         if (!(room->flags & SB_RF_INVITED)) continue;
-        if (g->n_inv ? room->handle == g->inv_handle : !strcmp(room->host_name, ui->inv)) return i;
+        if (g->n_inv ? room->handle == ui->inv_id : !strcmp(room->host_name, ui->inv)) return i;
     }
     return -1;
 }
@@ -321,17 +321,16 @@ static int waiting_invite(const om_glue *g, const om_onui *ui)
 void invites_announce(om_glue *g, om_onui *ui)
 {   /* one at a time, each once; one answered or gone, then sent again, is announced again */
     uint8_t now[SB_MAX_ROOMS], n = 0;
-    int i, waiting = ui->badge ? waiting_invite(g, ui) : -1;
-    if (waiting >= 0) g->inv_handle = g->rooms.room[waiting].handle;
-    else if (ui->dl != OM_DL_INVITE) ui->badge = 0;     /* an open one stays: the helper says why when it is accepted */
+    int i, waiting = ui->badge ? waiting_invite(g, ui) : -1, open = ui->dl == OM_DL_INVITE;
+    ui->inv_id = waiting < 0 ? 0 : g->rooms.room[waiting].handle;
+    if (waiting < 0) ui->badge = 0;                     /* withdrawn: its open box stays, its answer goes to no room */
     for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
         const sb_room_entry_t *room = &g->rooms.room[i];
         int told = i == waiting || memchr(g->invited_to, room->handle, g->n_inv) != 0;
-        if (!(room->flags & SB_RF_INVITED) || (!told && ui->badge)) continue;
+        if (!(room->flags & SB_RF_INVITED) || (!told && (ui->badge || open))) continue;
         now[n++] = room->handle;
         if (told) continue;
-        g->inv_handle = room->handle;
-        ui_event(ui, OM_LE_INVITE, 0, room->host_name);
+        ui_event(ui, OM_LE_INVITE, room->handle, room->host_name);
     }
     memcpy(g->invited_to, now, n);
     g->n_inv = n;

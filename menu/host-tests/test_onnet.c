@@ -1811,6 +1811,17 @@ static void two_invites(void)
     CHECK_INT(u.badge, 1); CHECK_STR(u.inv, "LEO");
     s_leo_too = 0; s_rooms_gen++; frames(120);
     CHECK_INT(u.badge, 0);
+    reset("WARY");                                                 /* withdrawn while its box is open: the box stays, */
+    go_online();
+    frames(60);
+    s_invited = 1; s_rooms_gen++; frames(120);
+    s_invited = 0; s_leo_too = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER"); CHECK_INT(u.badge, 0);
+    om_onui_press(&u, OM_PK_B);                                    /* its answer goes to no room, and the next one comes */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_ANSWER); CHECK_INT(s_do[s_dos - 1][1], 0);
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO");
     reset("WARY");                                                 /* a redial with the box open: the same box, once */
     go_online();
     frames(60);
@@ -3360,7 +3371,7 @@ static void disc_presses(int cap)
     frames(1);
     do_is(s_dos - 1, SB_RO_ANSWER, 5, 0, -1, 0);
     CHECK_INT(s_dk_calls, 0);
-    u.act.kind = OM_LA_ANSWER; u.act.b = 1;                        /* Accept: the inviting room's game */
+    u.act.kind = OM_LA_ANSWER; u.act.a = 5; u.act.b = 1;           /* Accept: the inviting room's game */
     frames(1);
     do_is(s_dos - 1, SB_RO_ANSWER, 5, 1, st, 0x12345678u);
     CHECK_INT(s_dk_calls, on ? 1 : 0);

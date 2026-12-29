@@ -45,7 +45,8 @@ typedef struct om_onui {
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
     uint8_t host, host_game;
     uint8_t sync;                          /* the call's first room read is due (ongluerooms.c): New room waits for it */
-    char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
+    char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting, */
+    uint8_t inv_id;                        /* and the link's number of it (0: withdrawn) */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];
     uint8_t cur, key;
