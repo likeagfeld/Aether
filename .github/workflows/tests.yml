@@ -263,7 +263,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, macos-15-intel]
+        # an Apple silicon Mac only when own-helper is asked for by name: GitHub often has none free, and after 15 minutes
+        # without one the whole run counts as failed
+        os: ${{ fromJSON(contains(format(',{0},', inputs.jobs), ',own-helper,') && '["ubuntu-24.04", "macos-15", "macos-15-intel"]' || '["ubuntu-24.04", "macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
