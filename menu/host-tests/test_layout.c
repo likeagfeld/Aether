@@ -163,7 +163,7 @@ int main(void)
         CHECK_INT(OM_BX(VERTAG)->y1, 223 - OM_SAFE_BOOT);
         CHECK_INT(OM_BX(VERTAG)->y0, 224 - OM_SAFE_BOOT - 2 * om_uf_height(f) + 2);   /* vertag.c VT_TIGHT */
         wl = om_uf_width_tracked(&om_face_label8, "LOADING YOUR LIBRARY", OM_ISTL_LAB_TRACK8);
-        /* the counts line at four digits each (interstitial.c raster: "n games  \xC2\xB7  n folders ...") */
+        /* the counts line at four digits each (istlscene.c draw_scene: "n games  \xC2\xB7  n folders ...") */
         wc = om_uf_width(&om_face_small, "9999 games  \xC2\xB7  9999 folders  \xC2\xB7  9999 covers");
         CHECK(OM_ISTL_CX - (wl >> 1) >= OM_BX(ISTL_TEXT)->x0);
         CHECK(OM_ISTL_CX - (wl >> 1) + wl - 1 <= OM_BX(ISTL_TEXT)->x1);

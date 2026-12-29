@@ -50,7 +50,7 @@ static int ey(uint32_t a) { return (int)((g.ry * qsin(a)) >> 14); }
 static int ox(uint32_t a) { return g.cx + OM_ISTL_TX(ex(a), ey(a)); }  /* tilted as the menu's (istlgeom.h) */
 static int oy(uint32_t a) { return g.cy + OM_ISTL_TY(ex(a), ey(a)); }
 /* the far half (qsin < 0) is drawn behind the logo, and not at all inside the planet's circle: the line-art logo is
- * open in the middle (interstitial.c behind_planet) */
+ * open in the middle (istlscene.c behind_planet) */
 static int far_mode(uint32_t a, int x, int y)
 {
     int dx = x - g.cx, dy = y - g.cy;
@@ -119,7 +119,7 @@ static void orbit(uint32_t a, uint32_t b)
 }
 
 static void comet(uint32_t head, int erase)
-{   /* the tail first, then the head (interstitial.c comet); the first segments a pixel thicker */
+{   /* the tail first, then the head (istlscene.c draw_comet); the first segments a pixel thicker */
     uint16_t col = c555(0xAAE1FF);
     int i, x, y;
     for (i = TRAIL - 1; i >= 0; i--) {
@@ -195,7 +195,7 @@ void om_orb_tick(void)
 }
 
 void om_orb_text(const om_face *f, int x0, int x1, int base, const char *s, uint16_t fg, int flags)
-{   /* rasterized a band of rows at a time into a small stack buffer (as interstitial.c raster) */
+{   /* rasterized a band of rows at a time into a small stack buffer (as istlscene.c text_raster) */
     uint8_t buf[640] __attribute__((aligned(4)));
     int bw = x1 - x0 + 1, stride = (bw + 1) & ~1, rows = 640 / (stride / 2), asc = f->asc, h = asc + f->desc, y0, i, j;
     int track = (flags & OM_ORB_TRACK) ? 13 : 0, w = om_uf_width_tracked(f, s, track), tx = 0, solid = flags & OM_ORB_SOLID;

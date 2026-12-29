@@ -83,7 +83,7 @@ HOT = frozenset({
     "menu/views/frametime.c", "menu/views/style.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
     "menu/src/title.c", "menu/src/uiline.c",
     "menu/src/loadbg.c", "menu/app/audio.c", "menu/src/sndmix.c", "menu/ui/art.c", "menu/app/artjob.c",
-    "menu/ui/vdp2theme.c", "menu/views/interstitial.c", "menu/views/loading.c", "menu/views/ovdraw.c",
+    "menu/ui/vdp2theme.c", "menu/views/interstitial.c", "menu/views/istlscene.c", "menu/views/loading.c", "menu/views/ovdraw.c",
 })
 BASE_CFLAGS = ["-m2", "-O2", "-std=gnu99", "-Wall", "-Wextra", "-fno-common", "-fno-builtin", "-fomit-frame-pointer"]
 CFLAGS = BASE_CFLAGS + [f"-I{SGL_INC_CLEAN}", f"-I{SAT}", f"-I{COMMON}", f"-I{RUNTIME}", f"-I{MSRC}", "-c"]

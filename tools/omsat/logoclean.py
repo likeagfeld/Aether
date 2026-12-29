@@ -56,7 +56,7 @@ BIG = (152, 101)              # tools/omsat/gen_biglogo.py W, H
 HDR = (40, 25)                # tools/omsat/gen_logo.py W, H
 FOOT = (22, 15)               # the loading screen's footer logo (menu/src/layout.h LD_LOGO); stored 24 wide (HWF-06)
 
-# where each image sits on the 320 x 224 screen (menu/views/interstitial.c CX - 76, CY - 50; menu/src/layout.h LOGO and
+# where each image sits on the 320 x 224 screen (menu/views/istlscene.h LOGO_X0, LOGO_Y0; menu/src/layout.h LOGO and
 # LD_LOGO)
 BIG_AT = (84, 46)
 HDR_AT = (10, 8)
