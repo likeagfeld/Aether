@@ -349,6 +349,19 @@ static void editor(void)
     u.act.kind = OM_LA_NONE;
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.sess.st, OM_SS_CONNECTING); CHECK_INT(u.act.kind, OM_LA_CONNECT); CHECK_INT(u.check_step, OM_STEP_MODEM);
+    {   /* X Use the modem: only after a failed step over an adapter with a NetLink beside it; B forgets the choice */
+        uint8_t via;
+        for (via = OM_VIA_NETLINK; via <= OM_VIA_OLD; via++) {
+            om_on_via = via;
+            u.act.kind = OM_LA_NONE;
+            om_onui_press(&u, OM_PK_X); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(om_on_via, via);  /* still calling */
+            u.sess.st = OM_SS_OFF;
+            om_onui_press(&u, OM_PK_X);
+            CHECK_INT(u.act.kind, via == OM_VIA_BOTH ? OM_LA_CONNECT : OM_LA_NONE);
+            CHECK_INT(om_on_via, via == OM_VIA_BOTH ? OM_VIA_PICKED : via);
+            u.sess.st = OM_SS_CONNECTING;
+        }
+    }
     om_onui_press(&u, OM_PK_A);                                   /* while connecting A does nothing */
     CHECK_INT(u.sess.st, OM_SS_CONNECTING);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);

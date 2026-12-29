@@ -27,7 +27,8 @@
 #define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our LEAVE has had no answer. Until it has, or a ROOM
                                              * comes without one, that room is not shown and not loaded */
 
-int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed */
+#define OM_NH_WAIT 2
+int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed; OM_NH_WAIT: again next frame */
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);
 void om_nh_hangup(void);

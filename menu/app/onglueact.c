@@ -19,6 +19,7 @@ static void act_connect(om_glue *g)
 static void act_disconnect(om_glue *g, om_onui *ui)
 {
     g->back = ui->ret = 0;
+    om_on_via = OM_VIA_NETLINK;                         /* X Use the modem was for this time */
     if (g->stage >= OM_GS_HELLO) sbc_bye(0);
     if (g->stage != OM_GS_OFF) hang_up(g);
 }

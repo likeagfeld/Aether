@@ -22,6 +22,7 @@ saturn_io_at_state_t saturn_io_session_pump(void);
 
 uint8_t g_slowed;
 static uint8_t s_open;                                  /* saturn_io_init done */
+static uint8_t s_looking;                               /* om_nh_modem waits for port 2 (onport2.c); 2: no NetLink either */
 static saturn_io_uart_addr_t s_uart;
 static uint8_t s_divisor, s_divisor_from;               /* the UART's, and who said so (linkspeed.h) */
 
@@ -83,10 +84,19 @@ int om_nh_modem(void)
     saturn_io_detect_result_t r;
     uint8_t held, up;
     int st;
-    om_nh_hangup();
-    om_ondraw_why[0] = 0;
+    if (!s_looking) {
+        om_nh_hangup();
+        om_ondraw_why[0] = 0;
+        s_looking = 1;
+    }
+    if (!om_p2_step(s_looking == 2)) return OM_NH_WAIT;
     saturn_io_detect_begin(&d, modem_clock(0), 0, 0);
     do r = saturn_io_detect_step(&d, modem_clock(0)); while (r == SATURN_IO_DETECT_PENDING);
+    if (r != SATURN_IO_DETECT_PRESENT && s_looking == 1 && om_on_via == OM_VIA_NETLINK) {
+        s_looking = 2;
+        return OM_NH_WAIT;
+    }
+    s_looking = 0;
     if (r != SATURN_IO_DETECT_PRESENT) return modem_error('N', 0);
     s_uart = d.addr;
     u.base = s_uart.base;
@@ -247,14 +257,17 @@ int om_nh_handover(void)
     int up = s_open && saturn_io_handover() == SATURN_IO_OK;
     if (s_open && !up) saturn_io_release();
     s_open = 0;
+    om_p2_give();
     return up;
 }
 
 void om_nh_hangup(void)
 {   /* by the UART alone (+++, ATH0): the modem stays on */
-    s_syncing = 0;
-    if (!s_open) return;
-    s_open = 0;
-    saturn_io_disconnect();
-    saturn_io_release();
+    s_syncing = s_looking = 0;
+    if (s_open) {
+        s_open = 0;
+        saturn_io_disconnect();
+        saturn_io_release();
+    }
+    om_p2_give();
 }

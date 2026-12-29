@@ -607,7 +607,7 @@ static inline void saturn_uart_init(const saturn_uart16550_t* uart,
 
 /** XBAND profile: dummy read the retail driver issues after each access in init and ISR. */
 static inline void saturn_uart_settle(void) {
-#ifdef SATURN_UART_BUS_HOOKS
+#if defined(SATURN_UART_BUS_HOOKS) && !defined(SATURN_UART_NO_SETTLE)
     (void)saturn_uart_bus_read(0x2580502Du);
 #else
     (void)SATURN_NETLINK_SETTLE_ADDR;

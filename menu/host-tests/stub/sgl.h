@@ -3,4 +3,9 @@
 #ifndef OM_STUB_SGL_H
 #define OM_STUB_SGL_H
 static inline void slCashPurge(void) {}
+/* port 2 out of SGL's pad reading and back (onport2.c, test_onport2) */
+#define OK 0
+int slSetPortMode2(unsigned char mode);
+int host_get_status(void);
+#define slGetStatus() host_get_status()
 #endif
