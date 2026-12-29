@@ -8,6 +8,7 @@
 
 #define DOT " \xC2\xB7 "
 
+_Static_assert(OM_CH_MAX_CHEATS == 255u && OM_CH_MAX_CODES == 512u, "OM_CEM_FILEFULL's text names both");
 static const char *editor_message(const om_ced *editor)
 {
     switch (editor->msg) {
@@ -15,7 +16,7 @@ static const char *editor_message(const om_ced *editor)
     case OM_CEM_BAD:      return om_chk_why(editor->why);
     case OM_CEM_READONLY: return "CHEATS.PAK does not read: fix it on a PC";
     case OM_CEM_KAI:      return "A built-in cheat: its codes are read only";
-    case OM_CEM_FILEFULL: return "Full: 128 cheats, 512 codes a game";
+    case OM_CEM_FILEFULL: return "Full: 255 cheats, 512 codes a game";
     case OM_CEM_ASK:      return pop_keys("Press \3 again to delete");
     case OM_CEM_NAME:     return "Type a name first";
     case OM_CEM_LABEL:    return "A heading, not a cheat";

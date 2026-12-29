@@ -79,8 +79,7 @@ int diag_put(int y, const char *words)
 void diag_banner(int page)
 {
     char line[40];
-    strcpy(line, "AETHER DIAGNOSTICS  PAGE ");
-    line[27] = (char)('1' + page); line[28] = '/'; line[29] = (char)('1' + DIAG_LAST_PAGE); line[30] = 0;
+    diag_title(line, page);
     om_text_put(0, 0, line, 40);
     om_text_put(0, 1, "L/R: PAGE    OTHER BUTTON: EXIT", 40);
 }

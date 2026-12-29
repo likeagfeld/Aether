@@ -2,12 +2,23 @@
 #ifndef OM_PDIAG_H
 #define OM_PDIAG_H
 #include <stdint.h>
+#include <string.h>
 
 #ifdef OMSAT_SDTEST
 #define DIAG_LAST_PAGE 3
 #else
 #define DIAG_LAST_PAGE 2
 #endif
+static inline void diag_title(char line[40], int page)
+{
+    static const char k_title[] = "AETHER DIAGNOSTICS  PAGE ";
+    char *digit = line + sizeof k_title - 1;
+    memcpy(line, k_title, sizeof k_title - 1);
+    digit[0] = (char)('1' + page);
+    digit[1] = '/';
+    digit[2] = (char)('1' + DIAG_LAST_PAGE);
+    digit[3] = 0;
+}
 #define DIAG_CHUNK 2048u                                /* the most one s_read gives (satiator.h) */
 
 /* pdiagmeasure.c: once at entry, each bounded in time */
