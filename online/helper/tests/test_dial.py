@@ -16,7 +16,7 @@ SB = os.path.join(REPO, "sb")                                   # the switchboar
 # (file, function): every place that dials SB_HELPER_CODE itself, and those that dial through sbdte.c's dte_dial
 DIALS = (("linktest/main.c", "dial"),)
 DTE_DIALS = (("main.c", "helper_dial"), ("lobby/main.c", "connect"))
-OPENS = {"main.c": ("dial_open_once",), "lobby/main.c": ("dial_open", "link_open")}      # what opens the line for dte_dial
+OPENS = {"main.c": ("dial_open",), "lobby/main.c": ("dial_open", "link_open")}      # what opens the line for dte_dial
 
 
 def read(path):
@@ -32,6 +32,17 @@ def body(path, name):
     return m["b"] or m["one"]
 
 
+def opener(path, b):
+    """What dte_dial is handed in b: dial_open, or a name for it that asks a late WiFi adapter and opens again (P2LINK)."""
+    name = re.search(r"dte_dial\(&g_dte, (\w+)\)", b)[1]
+    if name != "dial_open":
+        if not re.fullmatch(r"\{ return dial_open\(div\) \|\| \(p2dial_late\(\) && dial_open\(div\)\); \}", body(path, name)):
+            raise AssertionError("%s: %s is more than dial_open" % (path, name))
+        if not re.search(r"^#else\n#define %s dial_open\n#endif$" % name, read(path), re.M):
+            raise AssertionError("%s: %s is not dial_open without P2LINK" % (path, name))
+    return name
+
+
 class Sequence(unittest.TestCase):
     def test_each_helper_dial_opens_resets_then_dials(self):
         for path, name in DIALS:
@@ -42,7 +53,7 @@ class Sequence(unittest.TestCase):
         for path, name in DTE_DIALS:        # dial_open opens the helper's line, dte_dial then resets the modem
             b, o = body(path, name), "".join(body(path, n) for n in OPENS[path])
             self.assertTrue("SB_HELPER_CODE" in o and "saturn_io_open()" in o, path)
-            self.assertTrue(-1 < b.find("dte_dial(&g_dte, dial_open)") < b.rfind("saturn_io_connect()"), path)
+            self.assertTrue(-1 < b.find("dte_dial(&g_dte, %s)" % opener(path, b)) < b.rfind("saturn_io_connect()"), path)
         b = body("sbdte.c", "dte_dial")
         self.assertTrue(-1 < b.find("open(") < b.find("nlc_modem_reset("), "dte_dial")
 
