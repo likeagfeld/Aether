@@ -221,6 +221,7 @@ static void message_words(message *m, const om_onui *ui, const om_odlobby *lobby
         break;
     case OM_DL_REMOVE: remove_words(m, ui, lobby); break;
     case OM_DL_CONNTEST: link_test_words(m, ui, lobby); break;
+    case OM_DL_JOINQ: m->title = "That room is gone"; break;
     default: break;
     }
 }
@@ -270,7 +271,10 @@ void on_dialog(const om_onui *ui, const om_odlobby *lobby)
     g_layer = DIALOG_LAYER;
     if (ui->dl == OM_DL_COUNT) { countdown_box(ui, lobby); return; }
     if (ui->dl == OM_DL_ROOM_ACT) { actions_box(ui); return; }
-    if (ui->dl == OM_DL_JOINQ && ui->sel >= 1 && ui->sel <= lobby->nr) { join_box(ui, &lobby->r[ui->sel - 1]); return; }
+    if (ui->dl == OM_DL_JOINQ && ui->sel >= 1 && ui->sel <= lobby->nr && lobby->r[ui->sel - 1].handle == ui->hl.id) {
+        join_box(ui, &lobby->r[ui->sel - 1]);
+        return;
+    }
     message_words(&m, ui, lobby);
     message_box(&m, ui->dl_sel);
 }

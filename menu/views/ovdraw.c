@@ -45,7 +45,7 @@ typedef char game_rows_visible[GAME_VALUE_SLOT(OM_OGR_RESET) < OM_OV_VIS && GAME
                                GAME_VALUE_SLOT(OM_OGR_LOADER) == 1 ? 1 : -1];
 static om_ut s_value[OM_OV_VIS];
 
-#define REGIONS 5                                          /* GAMES.DB region bits 0..4 */
+#define REGIONS (OM_FLR_COUNT - OM_FLR_REGION)
 static const char k_region[REGIONS] = { 'J', 'T', 'U', 'E', 'B' };
 static om_ut s_region_flag[REGIONS], s_region_name[REGIONS];
 
@@ -318,7 +318,7 @@ static OM_COLD void game_row(row_view *row, int which, const om_overlay *ov, con
         row->value = panel->pad_note ? panel->pad_note : "Default";
         break;
     default:                                               /* OM_OGR_RESET: asks twice, in its value's slot */
-        if (ov->rcur) {
+        if (ov->reset_armed) {
             char ask[] = "Press A again";
             ask[6] = om_act_letter(OM_ACT_OK);
             row->label = &s_value[GAME_VALUE_SLOT(OM_OGR_RESET)];
@@ -377,29 +377,24 @@ static FOR_SIZE void draw_controls(const panel_look *look, const om_overlay *o, 
 
 static FOR_SIZE const char *setting_value(int row, const om_settings *set, const char *theme_name, char text[32])
 {
-    static const char *const k_anim[3] = { "Full", "Reduced", "Off" };
     switch (row) {
     case OM_OVR_THEME:                                     /* "saturn" -> "Saturn" */
         strncpy(text, theme_name, 31);
         text[31] = 0;
         if (text[0] >= 'a' && text[0] <= 'z') text[0] = (char)(text[0] - 32);
         return text;
-    case OM_OVR_CLOCK: return set->clock24 ? "24h" : "12h";
+    case OM_OVR_CLOCK: return om_setting_label(OM_SET_CLOCK, set->clock24);
     case OM_OVR_MUSIC:                                     /* the switch and the volume in one row */
         if (!set->music) return "Off";
         strcpy(text, "Vol ");
         write_number(text + 4, set->music_vol >= 1 && set->music_vol <= 10 ? set->music_vol : 10);
         return text;
     case OM_OVR_SFX: return k_off_on[set->sfx != 0];
-    case OM_OVR_ANIM: return k_anim[set->anim < 3 ? set->anim : 0];
-    case OM_OVR_SAFE: return om_safe_label(set->overscan);
-    case OM_OVR_LOADER: return om_loader_label(set->loader);
+    case OM_OVR_ANIM: return om_setting_label(OM_SET_ANIM, set->anim);
+    case OM_OVR_SAFE: return om_setting_label(OM_SET_OVERSCAN, set->overscan);
+    case OM_OVR_LOADER: return om_setting_label(OM_SET_LOADER, set->loader);
     case OM_OVR_RESELECT: return set->reselect ? "Select" : "Off";
-    case OM_OVR_SAVER:
-        if (!set->saver_min) return "Off";
-        strcpy(text, "5 min");
-        text[0] = om_saver_key(set->saver_min)[0];
-        return text;
+    case OM_OVR_SAVER: return om_setting_label(OM_SET_SAVER, set->saver_min);
     case OM_OVR_IGR: return k_off_on[set->igr != 0];
     case OM_OVR_SAVES: return k_off_on[set->saves != 0];
     default: return ARROW;                                 /* opens a page or a popup */
@@ -422,9 +417,9 @@ static FOR_SIZE void draw_filter(const panel_look *look, const om_overlay *o, ui
 {   /* the genre, then a row a region: flag and name, dimmed by half when it is filtered out */
     const om_box *bar = OM_BX(OV_BAR), *flag = OM_BX(OV_RFLAG), *name = OM_BX(OV_RNAME);
     int i;
-    draw_row(look, 0, 0, o->row == 0, 0, &s_genre_label, o->genre < 0 ? "All" : genre_name);
+    draw_row(look, 0, 0, o->row == OM_FLR_GENRE, 0, &s_genre_label, o->genre < 0 ? "All" : genre_name);
     for (i = 0; i < REGIONS; i++) {
-        int y = OM_OV_RROW0 + OM_OV_RROW_H * i, selected = o->row == 1 && o->rcur == i;
+        int y = OM_OV_RROW0 + OM_OV_RROW_H * i, selected = o->row == OM_FLR_REGION + i;
         int shown = !regions || ((regions >> i) & 1);
         uint16_t level = (uint16_t)(shown ? look->fade : look->fade / 2);
         if (selected) draw_cursor_bar(look, bar->x0, bar->x1, y, OM_OV_RROW_H);

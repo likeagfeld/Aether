@@ -602,6 +602,44 @@ int main(void)
         om_ondraw_hl(&u, &l);
         CHECK_INT(u.hl.kind, OM_HL_ROOM); CHECK_INT(u.hl.flags, OM_HLF_MINE);
     }
+    {   /* the room list changes under Play / Watch / Cancel: the box stays with the room it was opened on, or says
+         * that it is gone */
+        int i, k, named = 0;
+        memset(&u, 0, sizeof u); memset(&l, 0, sizeof l);
+        u.sc = OM_SC_LOBBY; u.sess.st = OM_SS_ONLINE; u.sel = 2;
+        l.nr = 2;
+        l.r[0].host = "CARA"; l.r[0].game = "Bomberman"; l.r[0].handle = 5;
+        l.r[1].host = "RUDGER"; l.r[1].game = "Sega Rally"; l.r[1].handle = 6;
+        om_ondraw_hl(&u, &l);
+        u.dl = OM_DL_JOINQ; u.dl_title = u.dl_line = "";
+        l.r[0] = l.r[1]; l.nr = 1;
+        om_ondraw_hl(&u, &l);
+        CHECK_INT(u.dl, OM_DL_JOINQ); CHECK_INT(u.sel, 1); CHECK_INT(u.hl.id, 6);
+        s_nstr = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        for (i = 0; i < s_nstr; i++) named |= !strcmp(s_str[i], "RUDGER's room");
+        CHECK_INT(named, 1);
+        for (k = 0; k < 2; k++) {                               /* no list at all, then one with another room in its row */
+            int gone = 0;
+            l.nr = (uint8_t)k; l.r[0].host = "CARA"; l.r[0].handle = 5;
+            om_ondraw_hl(&u, &l);
+            s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            for (i = 0; i < s_nstr; i++) gone |= !strcmp(s_str[i], "That room is gone");
+            CHECK_INT(gone, 1);
+        }
+        l.nr = 1; l.r[0].host = "RUDGER"; l.r[0].handle = 6;    /* a lost answer empties the list: the next one has it */
+        om_ondraw_hl(&u, &l);
+        CHECK_INT(u.dl, OM_DL_JOINQ);
+        s_nstr = named = 0;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+        for (i = 0; i < s_nstr; i++) named |= !strcmp(s_str[i], "RUDGER's room");
+        CHECK_INT(named, 1);
+        l.nr = 0;
+        om_ondraw_hl(&u, &l);
+        om_onui_press(&u, OM_PK_A);                             /* OK: nobody's room is joined */
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.sc, OM_SC_LOBBY);
+    }
     {   /* four in NEXT UP and nobody watching: all four stand still, in the rows the empty groups leave */
         int i, k, n[2] = { 0, 0 }, y[2][8] = { { 0 } };
         room_case(4, 4, 0);

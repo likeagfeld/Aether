@@ -11,8 +11,9 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE };
-/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
- * room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one player lacks */
+enum { OM_JOIN_PLAY, OM_JOIN_WATCH, OM_JOIN_CANCEL };   /* JOINQ, A on a room: its dl_sel */
+/* COUNT: the room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one
+ * player lacks */
 #define OM_DL_LAST OM_DL_REMOVE
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048,
@@ -44,7 +45,8 @@ typedef struct om_onui {
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
     uint8_t host, host_game;
     uint8_t sync;                          /* the call's first room read is due (ongluerooms.c): New room waits for it */
-    char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
+    char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting, */
+    uint8_t inv_id;                        /* and the link's number of it (0: withdrawn) */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];
     uint8_t cur, key;
@@ -60,7 +62,8 @@ typedef struct om_onui {
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
     uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onpicker.c); A picks row sel, 0 the
                                             * room's own game */
-    int8_t act_m;                          /* their member (-1: an open seat) */
+    int8_t act_m;                          /* their member (-1: an open seat), */
+    char act_name[OM_NAME_MAX + 1];        /* and its name: its place in the list changes when others leave */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
@@ -112,6 +115,7 @@ void om_onui_press(om_onui *u, uint16_t pk);
 /* Up / Down in a list of n rows: a fresh press wraps at the ends, a held repeat (OM_PK_REP) stops there */
 uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
+void om_onui_invite_due(om_onui *u);                    /* once a frame: an invite that waits, when no box is open */
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
 void om_onui_count(om_onui *u, uint8_t n);
 /* the call's first room read is in. back 0, a redial into a held room: "Rejoin?"; OM_RET_BACK, the boot after the

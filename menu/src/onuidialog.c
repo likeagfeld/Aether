@@ -65,7 +65,7 @@ static void first_button(om_onui *ui, uint8_t kind)
     case OM_DL_INVITE:
         if (ui->badge) ui->badge--;
         onui_enter_as_guest(ui, ui->inv, 0);
-        onui_ask_link(ui, OM_LA_ANSWER, 0, 1);
+        onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 1);
         break;
     case OM_DL_REJOIN:                                  /* the room, and no new one */
         ui->host = 0;
@@ -86,7 +86,7 @@ static void second_button(om_onui *ui, uint8_t kind)
     switch (kind) {
     case OM_DL_INVITE:
         if (ui->badge) ui->badge--;
-        onui_ask_link(ui, OM_LA_ANSWER, 0, 0);
+        onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 0);
         break;
     case OM_DL_LEAVE_ROOM:
     case OM_DL_HOST_LEAVE: ui->host = 0; break;         /* Stay: no new room either */
@@ -114,7 +114,7 @@ void onui_press_dialog(om_onui *ui, uint16_t keys)
     switch (kind) {
     case OM_DL_COUNT: press_countdown(ui, keys); break;
     case OM_DL_HELP: if (keys & (OM_PK_R | OM_PK_B)) ui->dl = OM_DL_NONE; break;
-    case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel < 2) onui_join_room(ui, ui->dl_sel); break;
+    case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel != OM_JOIN_CANCEL) onui_join_room(ui, ui->dl_sel); break;
     case OM_DL_ROOM_ACT: if (press_list(ui, ui->n_acts, keys)) onui_do_action(ui, ui->acts[ui->dl_sel]); break;
     default: press_buttons(ui, kind, keys); break;
     }

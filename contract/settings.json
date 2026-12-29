@@ -1,0 +1,202 @@
+{
+  "read_me": [
+    "Every setting in /aether/SETTINGS.INI, in the order both programs write them. The menu and the Card Manager read it",
+    "through tables made from this list: after a change run `cd tools && python -m omsat.gen_settings`.",
+    "",
+    "key       its name in the file; field: its name in the code, where that is another one",
+    "kind      text, switch (on / off), choice, number, regions (letters of JTUEB) or button (letters of ABCXYZLR)",
+    "default   as it stands in the file; max, min: the longest text, a number's limits",
+    "choices   value: in the file; menu, manager: what each program shows for it (none: not offered there);",
+    "          number: what the code keeps, where that is not its place in the list",
+    "constants the choices' names in the menu's code: OM_SORT: AZ ... is OM_SORT_AZ ...",
+    "unknown   a value that is none of these never changes the setting. kept: no word about it; reported: the menu and",
+    "          the Card Manager name the key; by hand: see by_hand",
+    "written   when on: the line is only in the file while the setting is on",
+    "menu      where the player sees it in the menu (none: only the Card Manager shows it, or nobody)",
+    "manager   the Card Manager's row: its section, label and tip (none: the Card Manager doesn't know the key and keeps",
+    "          the line as it is). A button's label is also the menu's",
+    "by_hand   what the code adds to this list (menu/src/settings.c, MenuSettings.cs, SettingsWindow.cs)"
+  ],
+
+  "sections": [
+    { "title": "Look and sound" },
+    { "title": "Game list" },
+    { "title": "Launching games" },
+    { "title": "Buttons",
+      "text": "Each action has its own button; giving one a button another has swaps the two. Start, the D-pad and A+B+C+Start are fixed." }
+  ],
+
+  "settings": [
+    { "key": "theme", "kind": "text", "max": 31, "default": "saturn",
+      "what": "the theme's folder name",
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Theme" },
+      "by_hand": "the Card Manager offers the themes on the card" },
+
+    { "key": "sort", "kind": "choice", "default": "az", "unknown": "kept",
+      "what": "the order of the game list",
+      "constants": "OM_SORT: AZ GENRE REGION YEAR MULTI",
+      "choices": [
+        { "value": "az",     "menu": "A-Z",        "manager": "A-Z" },
+        { "value": "genre",  "menu": "GENRE",      "manager": "Genre" },
+        { "value": "region", "menu": "REGION",     "manager": "Region" },
+        { "value": "year",   "menu": "YEAR",       "manager": "Year" },
+        { "value": "multi",  "menu": "MULTI-DISC", "manager": "Multi-disc" }
+      ],
+      "menu": "the Sort button",
+      "manager": { "section": "Game list", "label": "Sort" } },
+
+    { "key": "filter_genre", "kind": "text", "max": 31, "default": "",
+      "what": "a genre's name, empty: every genre",
+      "menu": "Filter",
+      "manager": { "section": "Game list", "label": "Genre filter" },
+      "by_hand": "the Card Manager offers the genres of the card's games" },
+
+    { "key": "filter_region", "kind": "regions", "default": "",
+      "what": "GAMES.DB's region bits J0 T1 U2 E3 B4, none: every region",
+      "menu": "Filter",
+      "manager": { "section": "Game list", "label": "Region filter", "tip": "None ticked: every region. Several: any of them" } },
+
+    { "key": "music", "kind": "switch", "default": "on", "unknown": "kept",
+      "what": "the menu's music",
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Music" } },
+
+    { "key": "music_vol", "kind": "number", "min": 1, "max": 10, "default": "10", "unknown": "kept",
+      "what": "10: the packed level (-14 dB mean), each step -3 dB",
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Music volume", "tip": "10 is the full level; each step down is 3 dB quieter" },
+      "by_hand": "one row with music in the menu; the Card Manager puts the music file's row under it" },
+
+    { "key": "sfx", "kind": "switch", "default": "on", "unknown": "kept",
+      "what": "the menu's sound effects",
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Sound effects" } },
+
+    { "key": "clock", "field": "clock24", "kind": "switch", "default": "12", "unknown": "by hand",
+      "what": "a 24 hour clock",
+      "choices": [
+        { "value": "12", "menu": "12h", "manager": "12 hour" },
+        { "value": "24", "menu": "24h", "manager": "24 hour" }
+      ],
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Clock" },
+      "by_hand": "anything but 12 is 24" },
+
+    { "key": "anim", "kind": "choice", "default": "full", "unknown": "by hand",
+      "what": "how much the menu moves",
+      "constants": "OM_ANIM: FULL REDUCED OFF",
+      "choices": [
+        { "value": "full",    "menu": "Full",    "manager": "Full" },
+        { "value": "reduced", "menu": "Reduced", "manager": "Reduced" },
+        { "value": "off",     "menu": "Off",     "manager": "Off" }
+      ],
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Animations" },
+      "by_hand": "its own message, which names the unknown value" },
+
+    { "key": "overscan", "kind": "choice", "default": "8", "unknown": "reported",
+      "what": "the margin kept clear at the screen's edge",
+      "constants": "OM_OVS: OFF STD LARGE MAX",
+      "choices": [
+        { "value": "off", "menu": "Off",   "manager": "Off" },
+        { "value": "8",   "menu": "8 px",  "manager": "8 px" },
+        { "value": "16",  "menu": "16 px", "manager": "16 px" },
+        { "value": "24",  "menu": "24 px", "manager": "24 px" }
+      ],
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Screen margin (overscan)",
+                   "tip": "The margin the menu keeps clear of the screen's edge; 8 px is the layout as designed" } },
+
+    { "key": "loader", "kind": "choice", "default": "auto", "unknown": "reported",
+      "what": "auto: the database's hint, else CWX",
+      "constants": "OM_LDR: AUTO CWX JHL",
+      "choices": [
+        { "value": "auto", "menu": "Auto", "manager": "Auto" },
+        { "value": "cwx",  "menu": "CWX",  "manager": "CWX" },
+        { "value": "jhl",  "menu": "JHL",  "manager": "JHL" }
+      ],
+      "menu": "Settings",
+      "manager": { "section": "Launching games", "label": "Loader",
+                   "tip": "Auto uses the game's compatibility hint, else CWX; a game's own choice wins" } },
+
+    { "key": "igr", "kind": "switch", "default": "on", "unknown": "reported",
+      "what": "A+B+C+Start in a game returns to Aether",
+      "menu": "Settings",
+      "manager": { "section": "Launching games", "label": "In-game reset",
+                   "tip": "A+B+C+Start inside a game goes back to Aether, where the loader supports it" } },
+
+    { "key": "saves", "kind": "switch", "default": "on", "unknown": "reported",
+      "what": "saves per game, with Aether as the main menu",
+      "menu": "Settings",
+      "manager": { "section": "Launching games", "label": "Per-game saves" },
+      "by_hand": "started from another menu, both programs show saves_other in its place" },
+
+    { "key": "saves_first", "kind": "choice", "default": "share", "unknown": "reported",
+      "what": "what a slot's first use does with the general saves",
+      "constants": "OM_SVF: NONE MOVE SHARE",
+      "choices": [
+        { "value": "" },
+        { "value": "move",  "manager": "Move" },
+        { "value": "share", "manager": "Share" }
+      ],
+      "manager": { "section": "Launching games", "label": "A slot's first use",
+                   "tip": "Share: the slot starts with a copy of the general saves. Move: it takes them" },
+      "by_hand": "left empty means never decided: read as saves on, Share" },
+
+    { "key": "cheats", "kind": "switch", "default": "on", "unknown": "reported",
+      "what": "cheats may run; CHEATS.PAK says which are on",
+      "manager": { "section": "Launching games", "label": "Cheats" } },
+
+    { "key": "reselect", "kind": "switch", "default": "on", "unknown": "reported",
+      "what": "the cursor starts on RECENT.TXT's first game",
+      "menu": "Settings",
+      "manager": { "section": "Game list", "label": "Start on the last game played" },
+      "by_hand": "the menu shows Select for on" },
+
+    { "key": "saver", "field": "saver_min", "kind": "choice", "default": "1", "unknown": "reported",
+      "what": "minutes until the screensaver, 0: never",
+      "choices": [
+        { "value": "off", "number": 0, "menu": "Off",   "manager": "Off" },
+        { "value": "1",   "number": 1, "menu": "1 min", "manager": "1 minute" },
+        { "value": "3",   "number": 3, "menu": "3 min", "manager": "3 minutes" },
+        { "value": "5",   "number": 5, "menu": "5 min", "manager": "5 minutes" }
+      ],
+      "menu": "Settings",
+      "manager": { "section": "Look and sound", "label": "Screensaver" } },
+
+    { "key": "fw_check", "kind": "switch", "default": "on", "unknown": "reported",
+      "what": "compare the Satiator's firmware with the tested minimum",
+      "manager": { "section": "Launching games", "label": "Firmware check",
+                   "tip": "Warn when the Satiator firmware is older than the oldest one Aether was tested on" } },
+
+    { "key": "pad_ok",     "kind": "button", "default": "A", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Play" },
+      "by_hand": "the eight buttons are one map: each button once, else all are the defaults; a new choice swaps two" },
+    { "key": "pad_back",   "kind": "button", "default": "B", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Back" } },
+    { "key": "pad_info",   "kind": "button", "default": "C", "unknown": "reported",
+      "manager": { "section": "Buttons", "label": "Info" } },
+    { "key": "pad_fav",    "kind": "button", "default": "X", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Favorite" } },
+    { "key": "pad_sort",   "kind": "button", "default": "Y", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Sort" } },
+    { "key": "pad_filter", "kind": "button", "default": "Z", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Filter" } },
+    { "key": "pad_pgup",   "kind": "button", "default": "L", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Page up" } },
+    { "key": "pad_pgdn",   "kind": "button", "default": "R", "unknown": "reported", "menu": "Controls",
+      "manager": { "section": "Buttons", "label": "Page down" } },
+
+    { "key": "saves_other", "kind": "switch", "default": "off", "unknown": "reported", "written": "when on",
+      "what": "saves per game while Aether starts from another menu",
+      "menu": "Settings",
+      "manager": { "label": "Per-game saves",
+                   "tip": "Aether is launched from another menu on this card. Off: games use the saves now in the console" },
+      "by_hand": "it has no row of its own: shown in the place of saves" },
+
+    { "key": "img_note", "kind": "switch", "default": "off", "unknown": "reported", "written": "when on",
+      "what": "the note about being launched from another menu was shown",
+      "by_hand": "the menu's own memory: nobody sets it, and the Card Manager leaves the line alone" }
+  ]
+}

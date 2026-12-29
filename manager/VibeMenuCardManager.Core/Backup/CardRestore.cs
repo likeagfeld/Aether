@@ -111,7 +111,11 @@ public static class CardRestore
         var merged = new Dictionary<string, Formats.UserEditRecord>();
         foreach (var key in keys)
         {
-            if (HasUnsavedUserEdit(load, key)) { merged[key] = load.UserEdits[key]; continue; }
+            if (HasUnsavedUserEdit(load, key))
+            {   // an edit just taken away has nothing there: it stays away
+                if (load.UserEdits.TryGetValue(key, out var unsaved)) merged[key] = unsaved;
+                continue;
+            }
             if (backupEdits.TryGetValue(key, out var be)) merged[key] = be.Copy();
         }
         load.UserEdits = merged;

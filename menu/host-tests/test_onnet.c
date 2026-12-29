@@ -111,7 +111,7 @@ static int s_game_real;                                         /* a GAME taken 
 static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, WARY watching and first in
  * the wait line, MAYU P2 */
-static int s_invited, s_in_room;
+static int s_invited, s_in_room, s_leo_too;
 /* s_two: the room is ours instead -- we host on P1, BEN (peer 7) on P2 while s_ben; a KICK of peer 7 takes him out,
  * and a GAME of s_lack_game is refused with NOT_IN_GAME while he is in (sbhelper.py kick, set_game) */
 static int s_two, s_ben;
@@ -238,7 +238,14 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_STATE, seq, r, k);
         break;
     case SB_T_ROOMS_Q:
-        r[0] = s_rooms_gen; r[1] = (uint8_t)s_invited; r[2] = 0; r[3] = (uint8_t)s_invited; k = 4;
+        if (s_leo_too) {                                   /* LEO's room 6 before it, the invite to s_invited's or not */
+            r[0] = s_rooms_gen; r[1] = r[3] = (uint8_t)(1 + s_invited); r[2] = 0; k = 4;
+            r[k++] = 6; r[k++] = SB_RF_INVITED; memset(r + k, 0, 4); k += 4;
+            r[k++] = 2; r[k++] = 1; r[k++] = 1; r[k++] = 7; r[k++] = 1; r[k++] = 7;
+            k += lenstr(r + k, "LEO");
+        } else {
+            r[0] = s_rooms_gen; r[1] = (uint8_t)s_invited; r[2] = 0; r[3] = (uint8_t)s_invited; k = 4;
+        }
         if (s_invited) {
             r[k++] = 5; r[k++] = SB_RF_INVITED; r[k++] = 0x12; r[k++] = 0x34; r[k++] = 0x56; r[k++] = 0x78;
             r[k++] = 2; r[k++] = 1; r[k++] = 1; r[k++] = 3; /* seats, taken, members, host idx */
@@ -380,7 +387,7 @@ static void frames(int n)
 static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
-    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_load_game = 0x12345678u; s_bye_reason = 0xFFu; s_pad_due = 0;
+    s_invited = s_in_room = s_leo_too = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_load_game = 0x12345678u; s_bye_reason = 0xFFu; s_pad_due = 0;
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
@@ -727,6 +734,7 @@ static void reattach_divisor(void)
  * room any more: the lobby; back is used once */
 static void back_to_room(void)
 {
+    int i;
     reset("WARY");
     s_in_room = 1; s_room_gen++;
     g.back = 1;
@@ -758,6 +766,16 @@ static void back_to_room(void)
     go_online();
     frames(120);
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_news = ""; s_room_gen++;                                     /* the helper's news runs out behind the open box */
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_silent = 1;                                                  /* nor does a redial take them */
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    s_silent = 0;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_news = "Cancelled by the host";
     om_onui_press(&u, OM_PK_A);
     reset("WARY");                                                 /* the same, an invite already waiting: the news
                                                                     * first, then the invite */
@@ -814,8 +832,11 @@ static void room_news(void)
     u.dl = OM_DL_HELP;
     frames(140);
     CHECK_INT(u.dl, OM_DL_HELP); CHECK(u.news_n > 0); CHECK_STR(u.news, "Cancelled by the host");
+    s_news = ""; s_in_room = 0; s_room_gen++;                      /* out of that room: its news isn't the next one's */
+    frames(91);
+    CHECK_INT(u.news_n, 0); CHECK_STR(u.news, "");
     u.dl = OM_DL_NONE;
-    s_news = ""; s_news_seq = 1; s_in_room = 0; s_room_gen++;
+    s_news_seq = 1;
 }
 
 static void translate(void)
@@ -827,7 +848,7 @@ static void translate(void)
     r.g.min_players = 3; r.g.per_saturn = 2;
     s.handle = 2; s.seats = 4; s.flags = SB_RF_PRIVATE; s.phase = SB_PH_PLAYING; s.n = 5;
     s.row[0].seat = 0; s.row[0].flags = SB_M_HOST; strcpy(s.row[0].name, "AL"); s.row[0].ping = 24;
-    s.row[1].seat = 1; strcpy(s.row[1].name, "BO");
+    s.row[1].seat = 1; strcpy(s.row[1].name, "BO"); s.row[1].idx = 7;
     s.row[2].seat = 2; strcpy(s.row[2].name, "BO");               /* a second seat, the same Saturn */
     s.row[3].seat = SB_SEAT_NONE; s.row[3].line = 2; strcpy(s.row[3].name, "CY");
     s.row[4].seat = SB_SEAT_INVITED; strcpy(s.row[4].name, "DI");
@@ -840,6 +861,7 @@ static void translate(void)
     CHECK_INT(r.m[3].role, OM_RM_INVITED);
     CHECK_INT(r.m[0].st, OM_ST_PLAYING);
     CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
+    CHECK_INT(r.m[1].peer, 7);
     s.dmode = SB_DM_NONE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_ADAPTIVE);   /* an older helper's: adaptive */
     s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
     s.dmode = SB_DM_EDGE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_EDGE);   /* Per player, as the page's */
@@ -1753,6 +1775,92 @@ static void invites_said(void)
     s_invited = 0;
 }
 
+/* two invites: the box stays the first one's, A and B answer that one, and the second comes after it */
+static void two_invites(void)
+{
+    int yes, i;
+    for (yes = 0; yes < 2; yes++) {
+        reset("WARY");
+        go_online();
+        frames(60);
+        s_invited = 1; s_rooms_gen++; frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER");
+        s_leo_too = 1; s_rooms_gen++; frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER"); CHECK_INT(u.badge, 1);
+        om_onui_press(&u, yes ? OM_PK_A : OM_PK_B);
+        frames(1);
+        CHECK_INT(s_do[s_dos - 1][0], SB_RO_ANSWER); CHECK_INT(s_do[s_dos - 1][1], 5);
+        s_invited = 0;                                             /* answered: no longer one, and nothing else is new */
+        s_in_room = yes; if (yes) s_room_gen++;
+        frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO"); CHECK_INT(u.badge, 1);
+        CHECK_INT(u.sess.in_room, yes);
+        om_onui_press(&u, OM_PK_B);
+        frames(1);
+        CHECK_INT(s_do[s_dos - 1][1], 6);
+        frames(120);
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.badge, 0);        /* told once */
+    }
+    reset("WARY");                                                 /* waiting in the library when its room goes: the next */
+    go_online();
+    frames(60);
+    u.sc = OM_SC_LIBRARY;
+    s_invited = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 1); CHECK_INT(u.dl, OM_DL_NONE);
+    s_invited = 0; s_leo_too = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 1); CHECK_STR(u.inv, "LEO");
+    s_leo_too = 0; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 0);
+    reset("WARY");                                                 /* withdrawn while its box is open: the box stays, */
+    go_online();
+    frames(60);
+    s_invited = 1; s_rooms_gen++; frames(120);
+    s_invited = 0; s_leo_too = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER"); CHECK_INT(u.badge, 0);
+    om_onui_press(&u, OM_PK_B);                                    /* its answer goes to no room, and the next one comes */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_ANSWER); CHECK_INT(s_do[s_dos - 1][1], 0);
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO");
+    reset("WARY");                                                 /* a redial with the box open: the same box, once */
+    go_online();
+    frames(60);
+    s_leo_too = s_invited = 1; s_rooms_gen++; frames(120);
+    CHECK_STR(u.inv, "LEO");
+    s_silent = 1;
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    s_silent = 0;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO"); CHECK_INT(u.badge, 1);
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][1], 6);
+    s_leo_too = s_invited = 0; s_rooms_gen++;
+    frames(120);
+}
+
+/* a redial that finds our room gone while a box is open: out of its screen, and told so */
+static void room_gone_behind_a_box(void)
+{
+    int i;
+    reset("WARY");
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);
+    s_silent = 1;
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    s_silent = 0; s_in_room = 0; s_room_gen++;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE);
+}
+
 /* no SD command, neither the music's refill (om_audio_hold) nor art's (om_art_hold), while a helper reply is due;
  * when the helper answers, the hold goes */
 static void sd_hold(void)
@@ -2089,7 +2197,9 @@ static void debug_mode(void)
     frames(120);
     CHECK_INT(om_glue_pad(g_frames), 0);
     s_caps |= SB_CAP_DEBUG;
+    om_on_via = OM_VIA_PICKED;
     u.act.kind = OM_LA_DISCONNECT; frames(1);
+    CHECK_INT(om_on_via, OM_VIA_NETLINK);                          /* the next call asks for the WiFi adapter first again */
     om_onui_init(&u, "WARY");
     go_online();
     CHECK_INT(g.stage, OM_GS_ONLINE);
@@ -3263,7 +3373,7 @@ static void disc_presses(int cap)
     frames(1);
     do_is(s_dos - 1, SB_RO_ANSWER, 5, 0, -1, 0);
     CHECK_INT(s_dk_calls, 0);
-    u.act.kind = OM_LA_ANSWER; u.act.b = 1;                        /* Accept: the inviting room's game */
+    u.act.kind = OM_LA_ANSWER; u.act.a = 5; u.act.b = 1;           /* Accept: the inviting room's game */
     frames(1);
     do_is(s_dos - 1, SB_RO_ANSWER, 5, 1, st, 0x12345678u);
     CHECK_INT(s_dk_calls, on ? 1 : 0);
@@ -3778,6 +3888,8 @@ int main(void)
     new_room_rejoin();
     sd_hold();
     invites_said();
+    two_invites();
+    room_gone_behind_a_box();
     change_game();
     left_and_refused();
     load_ends_count();

@@ -121,6 +121,7 @@ static int member_of_row(const sb_member_t *row, om_room *room)
         at = room->n++;
         m = &room->m[at];
         strncpy(m->name, row->name, OM_NAME_MAX);
+        m->peer = row->idx;
         m->role = OM_RM_PLAYER;
         if (row->seat == SB_SEAT_INVITED) m->role = OM_RM_INVITED;
         else if (row->seat == SB_SEAT_NONE) m->role = OM_RM_WATCHER;
@@ -265,9 +266,10 @@ static void room_keep(om_glue *g, om_onui *ui, const sb_room_t *room, uint32_t f
     fresh = !g->first && room->news_seq && room->news_seq != g->news_seq;      /* the call's first: first_read's */
     g->news_seq = room->news_seq;
     g->refusal = room->note;
+    if (room->handle != g->room_handle) ui->news_n = g->news[0] = 0;
+    if (*room->news) memcpy(g->news, room->news, sizeof g->news);   /* run out at the helper, still to be read here */
     g->room_handle = room->handle;
     g->room_game = room->game;
-    memcpy(g->news, room->news, sizeof g->news);
     if (!room->handle) return;
     ui->nogame = !room->game;
     if (fresh) news_show(g, ui);
@@ -294,7 +296,8 @@ int room_read(om_glue *g, om_onui *ui, uint32_t frame)
 void first_read(om_glue *g, om_onui *ui, int starting)
 {   /* onui's held presses go on from it. starting, or its LOAD standing: a redial then asks no "Rejoin?" */
     if (g->back && ui->dl != OM_DL_NONE) news_show(g, ui);
-    if (!g->room_handle && ui->sess.in_room) {          /* the new helper has no room for us: out of it, no dialog */
+    if (!g->room_handle && ui->sess.in_room) {          /* the new helper has no room for us: told only where a box is */
+        if (ui->dl != OM_DL_NONE) ui_event(ui, OM_LE_LEFT, 0, 0);
         ui->sess.in_room = 0;
         ui->is_host = 0;
     }
@@ -304,16 +307,30 @@ void first_read(om_glue *g, om_onui *ui, int starting)
 }
 
 /* --- invites --- */
-void invites_announce(om_glue *g, om_onui *ui)
-{   /* each once; one answered or gone, then sent again, is announced again */
-    uint8_t now[SB_MAX_ROOMS], n = 0, i;
+static int waiting_invite(const om_glue *g, const om_onui *ui)
+{   /* the row of the invite not answered yet; -1: gone. A new call numbers the rooms anew: then by its host */
+    int i;
     for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
         const sb_room_entry_t *room = &g->rooms.room[i];
         if (!(room->flags & SB_RF_INVITED)) continue;
+        if (g->n_inv ? room->handle == ui->inv_id : !strcmp(room->host_name, ui->inv)) return i;
+    }
+    return -1;
+}
+
+void invites_announce(om_glue *g, om_onui *ui)
+{   /* one at a time, each once; one answered or gone, then sent again, is announced again */
+    uint8_t now[SB_MAX_ROOMS], n = 0;
+    int i, waiting = ui->badge ? waiting_invite(g, ui) : -1, open = ui->dl == OM_DL_INVITE;
+    ui->inv_id = waiting < 0 ? 0 : g->rooms.room[waiting].handle;
+    if (waiting < 0) ui->badge = 0;                     /* withdrawn: its open box stays, its answer goes to no room */
+    for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
+        const sb_room_entry_t *room = &g->rooms.room[i];
+        int told = i == waiting || memchr(g->invited_to, room->handle, g->n_inv) != 0;
+        if (!(room->flags & SB_RF_INVITED) || (!told && (ui->badge || open))) continue;
         now[n++] = room->handle;
-        if (memchr(g->invited_to, room->handle, g->n_inv)) continue;
-        g->inv_handle = room->handle;
-        ui_event(ui, OM_LE_INVITE, 0, room->host_name);
+        if (told) continue;
+        ui_event(ui, OM_LE_INVITE, room->handle, room->host_name);
     }
     memcpy(g->invited_to, now, n);
     g->n_inv = n;

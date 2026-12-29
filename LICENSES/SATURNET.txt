@@ -8,6 +8,10 @@ What comes from it here: the link to the WiFi adapter in controller port 2, onli
 Each program that is built with that file is a combined work under GPL-3.0-only:
 
 - the online room's program on a disc, when it is built with P2LINK (online/sb);
-- the adapter's module that such a disc loads beside the game (online/patches/common/p2mod).
+- the adapter's module that such a disc loads beside the game (online/patches/common/p2mod);
+- the menu's online part (ONLINE.BIN: menu/app/onport2.c with online/sb/p2bus.c).
+
+shurBAYO has permitted Aether in writing to use the SATURNET code in any way, including together with programs that contain Sega's SGL
+(December 29, 2026).
 
 The files that go into them keep their own licenses. A disc built without the adapter contains neither.

@@ -27,7 +27,8 @@
 #define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our LEAVE has had no answer. Until it has, or a ROOM
                                              * comes without one, that room is not shown and not loaded */
 
-int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed */
+#define OM_NH_WAIT 2
+int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed; OM_NH_WAIT: again next frame */
 int om_nh_dial_begin(void);
 int om_nh_dial_step(void);
 void om_nh_hangup(void);
@@ -99,7 +100,7 @@ typedef struct {
     uint32_t not_all_id[OM_GLUE_GAMES], someone_has;    /* and bit k of someone_has: another member has not_all_id[k] */
     char flags_among[OM_NAME_MAX + 1];      /* the one other member when those were read ("": none, or several) */
     uint8_t touched;
-    uint8_t page, have_read, rooms_gen, room_gen, inv_handle, n_inv;   /* have_read: OM_GH_*, on this call */
+    uint8_t page, have_read, rooms_gen, room_gen, n_inv;   /* have_read: OM_GH_*, on this call */
     uint8_t invited_to[SB_MAX_ROOMS];       /* the rooms whose invite was announced */
     uint32_t next_poll;
     const uint32_t *ids;                    /* New room's game rows' ids (om_glue_set_games); NULL: the row */

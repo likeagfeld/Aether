@@ -10,7 +10,7 @@ void om_overlay_open(om_overlay *o, uint8_t kind, uint16_t theme, uint16_t nthem
     o->kind = kind;
     o->defs = 0;
     o->row = o->top = o->count = 0;
-    o->rcur = o->dirty = o->dn = o->dsel = o->bind = 0;
+    o->reset_armed = o->dirty = o->dn = o->dsel = o->bind = 0;
     o->bindt = 0;
     o->page = OM_OVP_MAIN;
     o->theme = theme;
@@ -128,7 +128,7 @@ static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
         if (!step && !(k & OM_K_A)) return 0;
         o->dirty = 1;
         if (o->row == OM_OVR_RESELECT) { s->reselect = (uint8_t)!s->reselect; return 0; }
-        s->saver_min = om_saver_next(s->saver_min, step < 0 ? -1 : 1);
+        s->saver_min = om_setting_next(OM_SET_SAVER, s->saver_min, step);
         return OM_OV_SAVER;
     }
     if (o->row == OM_OVR_IGR) {                       /* Soft reset On/Off, saved on close */
@@ -186,17 +186,18 @@ static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
 
 static int filter_key(om_overlay *o, uint16_t k, om_settings *s)
 {
+    int step = (k & OM_K_RIGHT) ? 1 : (k & OM_K_LEFT) ? -1 : 0;
     if (k & (OM_K_Z | OM_K_B)) return close_ov(o);
-    if (k & (OM_K_UP | OM_K_DOWN)) { move_row(o, k, 2); return 0; }
-    if (o->row == 0) {
+    if (k & (OM_K_UP | OM_K_DOWN)) { move_row(o, k, OM_FLR_COUNT); return 0; }
+    if (!step && !(k & OM_K_A)) return 0;
+    if (o->row == OM_FLR_GENRE) {
         if (!o->ngenre) return 0;
-        if (k & OM_K_RIGHT) { o->genre = (int16_t)(o->genre + 1 >= (int)o->ngenre ? -1 : o->genre + 1); o->dirty = 1; }
-        if (k & OM_K_LEFT) { o->genre = (int16_t)(o->genre <= -1 ? (int)o->ngenre - 1 : o->genre - 1); o->dirty = 1; }
-        return 0;
-    }
-    if ((k & OM_K_RIGHT) && o->rcur < 4) o->rcur++;
-    if ((k & OM_K_LEFT) && o->rcur > 0) o->rcur--;
-    if (k & OM_K_A) { s->filter_region = (uint8_t)(s->filter_region ^ (1u << o->rcur)); o->dirty = 1; }
+        o->genre = (int16_t)(o->genre + (step < 0 ? -1 : 1));      /* -1 (all), then every rank, round and round */
+        if (o->genre >= (int)o->ngenre) o->genre = -1;
+        if (o->genre < -1) o->genre = (int16_t)(o->ngenre - 1);
+    } else
+        s->filter_region = (uint8_t)(s->filter_region ^ (1u << (o->row - OM_FLR_REGION)));
+    o->dirty = 1;
     return 0;
 }
 
@@ -244,7 +245,7 @@ int om_overlay_key_game(om_overlay *o, uint16_t k, om_pergame *g)
     }
     if (k & (OM_K_UP | OM_K_DOWN)) {
         move_row(o, k, o->count);
-        o->rcur = 0;                                  /* moving away disarms Reset to defaults */
+        o->reset_armed = 0;                                  /* moving away disarms Reset to defaults */
         return 0;
     }
     r = om_ogr(o, o->row);
@@ -271,7 +272,7 @@ int om_overlay_key_game(om_overlay *o, uint16_t k, om_pergame *g)
     default:                                          /* Reset to defaults: A arms, a second A resets; Left/Right do
                                                        * nothing */
         if (!(k & OM_K_A)) return 0;
-        if (!o->rcur) { o->rcur = 1; return 0; }
+        if (!o->reset_armed) { o->reset_armed = 1; return 0; }
         g->id[0] = 0;
         o->dirty = 1;
         o->kind = OM_OV_NONE;

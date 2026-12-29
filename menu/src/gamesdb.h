@@ -6,7 +6,7 @@
 
 typedef struct {
     char key[17];
-    uint8_t genre, region, players, user;   /* user: byte 0x28, OM_GU_* */
+    uint8_t genre, region, players, user;   /* players: 0 = unknown; user: byte 0x28, OM_GU_* */
     uint16_t periph;
     uint32_t date;                          /* YYYYMMDD; MMDD 0000 = the year alone; 0 = unknown */
     const char *title_en, *maker;

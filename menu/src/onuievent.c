@@ -37,11 +37,18 @@ static void connect_step_failed(om_onui *ui, uint8_t step)
     }
 }
 
-static void invited(om_onui *ui, const char *room)
-{   /* over a notice (the room's news) it opens once that is closed: om_onui_press */
+void om_onui_invite_due(om_onui *ui)
+{
+    if (ui->badge && ui->sc != OM_SC_LIBRARY && ui->dl == OM_DL_NONE && ui->sess.st == OM_SS_ONLINE && !ui->sync)
+        onui_open_dialog(ui, OM_DL_INVITE, "Invite", ui->inv);
+}
+
+static void invited(om_onui *ui, uint8_t id, const char *room)
+{   /* behind an open box it waits: om_onui_invite_due */
     onui_copy_name(ui->inv, room);
+    ui->inv_id = id;
     ui->badge++;
-    if (ui->sc != OM_SC_LIBRARY && ui->dl != OM_DL_CANT_JOIN) onui_open_dialog(ui, OM_DL_INVITE, "Invite", ui->inv);
+    om_onui_invite_due(ui);
 }
 
 static void invite_sent(om_onui *ui, int only_asked)
@@ -87,12 +94,13 @@ void om_onui_event(om_onui *ui, const om_lev *event)
     case OM_LE_STEP_OK: connect_step_done(ui, event->step); break;
     case OM_LE_STEP_FAIL: connect_step_failed(ui, event->step); break;
     case OM_LE_NAME_TAKEN: onui_open_dialog(ui, OM_DL_NAME_TAKEN, "That name is taken", ""); break;
-    case OM_LE_INVITE: invited(ui, event->room); break;
+    case OM_LE_INVITE: invited(ui, event->step, event->room); break;
     case OM_LE_LINK_LOST: om_sess_link_lost(&ui->sess); break;
     case OM_LE_INVITED: invite_sent(ui, event->step); break;
     case OM_LE_GAMES:                   /* step: the helper's playable rows; none read: the card's list stays */
         if (ui->sc == OM_SC_CHANGE_GAME && event->step) ui->n_games = event->step;
         break;
+    case OM_LE_ROOM: onui_follow_member(ui); break;
     case OM_LE_LEFT: left_room(ui, event->step); break;
     case OM_LE_REFUSED: refused(ui, event->step); break;
     case OM_LE_RECONNECTED: om_sess_connected(&ui->sess); break;

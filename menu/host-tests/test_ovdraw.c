@@ -7,7 +7,7 @@
 
 /* stubs. The hint slots are the ones prewarm gives the default hints; on them every om_ut_text call and every raster
  * is counted, and a refusal (s_refuse) returns -1 and keeps the old text */
-static const char *const k_def[4] = { "L/R or A: change", "\xC2\xB7 B/Start: close, save", "L/R move \xC2\xB7 A toggle",
+static const char *const k_def[4] = { "L/R or A: change", "\xC2\xB7 B/Start: close, save", "L/R or A: change",
                                       "\xC2\xB7 Z/B: close, apply" };
 static char s_last[4][OM_OVHINT_MAX];
 static int s_calls[4], s_ras[4], s_refuse, s_refuse_all, s_names;
@@ -18,10 +18,11 @@ static void alloc(om_ut *t, int cap, int h)
     t->cap = (uint16_t)cap; t->h = (uint16_t)h;
 }
 static int hslot(const om_ut *t, const char *s)
-{
-    int i;
+{   /* the first pair and the Filter's begin alike: prewarm gives the Filter's first */
+    static const int k_order[4] = { 2, 3, 0, 1 };
+    int i, k;
     for (i = 0; i < 4; i++) if (s_hslot[i] == t) return i;
-    for (i = 0; i < 4; i++) if (!s_hslot[i] && !strcmp(s, k_def[i])) { s_hslot[i] = t; return i; }
+    for (k = 0; k < 4; k++) if (!s_hslot[i = k_order[k]] && !strcmp(s, k_def[i])) { s_hslot[i] = t; return i; }
     return -1;
 }
 int om_ut_text(om_ut *t, int face, const char *s, int clipw)
@@ -107,7 +108,7 @@ int main(void)
     frames(3, OM_OV_SETTINGS);
     CHECK_INT(sum(s_ras), r + 2);
     CHECK_STR(s_last[0], "C/\xE2\x80\xBA set");
-    CHECK_STR(s_last[2], "L/R move \xC2\xB7 C toggle");             /* the Filter's pair follows the map at once */
+    CHECK_STR(s_last[2], "L/R or C: change");             /* the Filter's pair follows the map at once */
     /* a raster the frame's budget refuses is asked again until it lands */
     o.page = OM_OVP_MAIN;
     s_refuse = 1;

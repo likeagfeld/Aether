@@ -71,7 +71,9 @@ void om_status_soft(const char *msg)
     status_auto(msg);
 }
 
-static int toast_w(int text_w, int star) { return text_w + (star ? 22 : 12); }
+enum { TOAST_PAD = 6, TOAST_STAR = 12 };                  /* the pill: 6 px, the star's room, the text, 6 px */
+static int toast_inset(int star) { return TOAST_PAD + (star ? TOAST_STAR : 0); }
+static int toast_w(int text_w, int star) { return toast_inset(star) + text_w + TOAST_PAD; }
 
 void prepare_toast(void)
 {   /* first in the raster order: a status line, and above all an rc, is never starved */
@@ -84,7 +86,7 @@ void prepare_toast(void)
     star = !g_toast.sticky;
     whole = toast_w(om_uf_width(&om_face_small, g_toast.msg), star) <= om_box_w(OM_B_TOAST);
     if (whole || !rc) {                                            /* cut at the pill's text width */
-        int tw = om_box_w(OM_B_TOAST) - (star ? 18 : 6) - 6;
+        int tw = om_box_w(OM_B_TOAST) - toast_inset(star) - TOAST_PAD;
         if (strcmp(s_toast_shown, g_toast.msg)) {
             strncpy(s_toast_shown, g_toast.msg, sizeof s_toast_shown - 1);
             s_toast_shown[sizeof s_toast_shown - 1] = 0;
@@ -140,7 +142,7 @@ void draw_footer(void)
         }
     if (dy_t < h && g_toast.msg[0] && g_content_in_full >= 256) { /* the toast pill slides up over the hints */
         const om_ut *rs = om_ut2_front(&s_toast_tex);
-        int star = !g_toast.sticky, tx = f->x0 + (star ? 18 : 6);
+        int star = !g_toast.sticky, tx = f->x0 + toast_inset(star);
         uint16_t pc = g_toast.sticky ? om_c555_rgb(0x5A1E1E) : om_c555_rgb(0x1E4A2C);
         int whole = toast_w(om_uf_width(&om_face_small, g_toast.msg), star) <= om_box_w(OM_B_TOAST);
         int px1 = whole ? f->x0 + toast_w(rs->w, star) - 1 : f->x1;

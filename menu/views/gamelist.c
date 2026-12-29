@@ -293,7 +293,7 @@ static OM_COLD void next_sort(const om_card *c)
     om_sfx(OM_SFX_SORT);
     apply_sort_filter(c);
     strcpy(msg, "SORT: ");
-    strcat(msg, om_sort_name(g_prefs.set.sort));
+    strcat(msg, om_setting_label(OM_SET_SORT, g_prefs.set.sort));
     om_status_show(msg);
     save_settings();
     list_changed(0);

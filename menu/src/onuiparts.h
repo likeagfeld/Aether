@@ -31,6 +31,7 @@ void onui_press_name(om_onui *ui, uint16_t keys);
 /* onuiroom.c */
 void onui_do_action(om_onui *ui, uint8_t action);   /* OM_RA_*, for the place acts[] was made for */
 void onui_press_room(om_onui *ui, uint16_t keys);
+void onui_follow_member(om_onui *ui);               /* the room was read again */
 
 /* onuipress.c */
 void onui_join_room(om_onui *ui, int watch);

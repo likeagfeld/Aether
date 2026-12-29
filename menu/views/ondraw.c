@@ -137,11 +137,21 @@ static void highlight(om_onhl *hl, uint8_t kind, uint8_t id, uint8_t flags, cons
     strcpy(hl->name, name);
 }
 
+static void follow_room(om_onui *ui, const om_odlobby *lobby)
+{   /* Play / Watch is about the room it was opened on, wherever its row is now. No longer listed: A changes nothing */
+    uint8_t i = 0;
+    while (i < lobby->nr && lobby->r[i].handle != ui->hl.id) i++;
+    if (i < lobby->nr) ui->sel = (uint8_t)(i + 1u);
+    else ui->dl_sel = OM_JOIN_CANCEL;
+}
+
 void om_ondraw_hl(om_onui *ui, const om_odlobby *lobby)
 {
     const om_odpeer *peer = 0;
     int room = ui->sel - 1;                             /* the Lobby: row 0 is New room */
     uint8_t kind = OM_HL_NONE;
+    if (ui->dl == OM_DL_JOINQ) follow_room(ui, lobby);
+    if (ui->dl != OM_DL_NONE) return;
     if (ui->sc == OM_SC_LOBBY) {
         if (room >= 0 && room < lobby->nr) {
             const om_odroom *r = &lobby->r[room];

@@ -6,6 +6,7 @@
 
 int main(void)
 {
+    int i;
     om_overlay o;
     om_settings s;
     om_settings_default(&s);
@@ -55,25 +56,31 @@ int main(void)
     CHECK_INT(o.genre, 0);
     om_overlay_key(&o, OM_K_LEFT, &s); om_overlay_key(&o, OM_K_LEFT, &s);
     CHECK_INT(o.genre, 3);                                               /* -1 (all) wraps to the last rank */
-    om_overlay_key(&o, OM_K_DOWN, &s);
-    om_overlay_key(&o, OM_K_RIGHT, &s); om_overlay_key(&o, OM_K_RIGHT, &s);
-    CHECK_INT(o.rcur, 2);
+    om_overlay_key(&o, OM_K_A, &s);
+    CHECK_INT(o.genre, -1);                                              /* A steps on as Right does: round to all */
+    om_overlay_key(&o, OM_K_LEFT, &s);
+    CHECK_INT(o.genre, 3);
+    for (i = 0; i < 3; i++) om_overlay_key(&o, OM_K_DOWN, &s);           /* down the regions as they are listed: J T U */
+    CHECK_INT(o.row, OM_FLR_REGION + 2);
+    CHECK_INT(s.filter_region, 0);                                       /* going there changes nothing */
     om_overlay_key(&o, OM_K_A, &s);
     CHECK_INT(s.filter_region, 1u << 2);                                 /* U */
-    om_overlay_key(&o, OM_K_LEFT, &s); om_overlay_key(&o, OM_K_LEFT, &s); om_overlay_key(&o, OM_K_LEFT, &s);
-    CHECK_INT(o.rcur, 0);                                                /* clamps */
+    om_overlay_key(&o, OM_K_LEFT, &s);
+    CHECK_INT(s.filter_region, 0);                                       /* Left and Right turn it as well */
+    om_overlay_key(&o, OM_K_RIGHT, &s);
+    om_overlay_key(&o, OM_K_UP, &s); om_overlay_key(&o, OM_K_UP, &s);
     om_overlay_key(&o, OM_K_A, &s);
     CHECK_INT(s.filter_region, (1u << 2) | 1u);                          /* combinable: J + U */
     CHECK_INT(om_overlay_key(&o, OM_K_Z, &s), OM_OV_CLOSED | OM_OV_CHANGED);
     om_overlay_open(&o, OM_OV_FILTER, 0, 0, 3, 4);
     om_overlay_key(&o, OM_K_UP | OM_K_REP, &s);
-    CHECK_INT(o.row, 0);                                                 /* held Up on Genre: stays */
+    CHECK_INT(o.row, OM_FLR_GENRE);                                      /* held Up on Genre: stays */
     om_overlay_key(&o, OM_K_UP, &s);
-    CHECK_INT(o.row, 1);                                                 /* a fresh Up wraps to the regions */
+    CHECK_INT(o.row, OM_FLR_COUNT - 1);                                  /* a fresh Up wraps to the last region */
     om_overlay_key(&o, OM_K_DOWN | OM_K_REP, &s);
-    CHECK_INT(o.row, 1);                                                 /* held Down there: stays */
+    CHECK_INT(o.row, OM_FLR_COUNT - 1);                                  /* held Down there: stays */
     om_overlay_key(&o, OM_K_DOWN, &s);
-    CHECK_INT(o.row, 0);                                                 /* a fresh Down wraps to Genre */
+    CHECK_INT(o.row, OM_FLR_GENRE);                                      /* a fresh Down wraps to Genre */
     CHECK_INT(om_overlay_key(&o, OM_K_Z, &s), OM_OV_CLOSED);
     om_overlay_open(&o, OM_OV_FILTER, 0, 0, -1, 0);                      /* no GAMES.DB: genre stays "all" */
     om_overlay_key(&o, OM_K_RIGHT, &s);

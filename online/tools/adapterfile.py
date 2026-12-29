@@ -100,13 +100,23 @@ GAMES = {
     # The next seven: 0x06000C08-0x06000CC0 and 0x06001010-0x06001C00 stayed whole in one play each over the NetLink, two emulated consoles, 6,504
     # to 18,001 steps; Street Racer, Virtua Racing, Sexy Parodius, Batsugun and Elevator Action had values changed from outside to get far. NOT
     # MEASURED: a play with the adapter, the pads' requests, the time a visit takes from the game, the draw end: 24 and 8 until then
-    "street-racer": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
+    # until 38: 240 lines, and its own V-BLANK-IN routine takes up to 1.06 ms: a visit over at line 24 was cut off before the end of a whole exchange
+    "street-racer": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1),
+    # lets: it asks for status and pads at once and tells the two answers apart by counting them from one V-BLANK-OUT to the next. A visit held the
+    # first up past V-BLANK-OUT, and the game took the status for its pads
+    "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, lets=1),
     "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
+    "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
+    "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "puzzle-bobble-3": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "shadows-of-the-tusk": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "virtua-fighter-remix": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "worldwide-soccer-98": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
     # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
     "blast-chamber": Game(0x06001010, 0x06001C00, 2, idle=0x0600D3D8, span=0x4E4, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),

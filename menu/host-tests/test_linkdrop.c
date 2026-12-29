@@ -20,6 +20,8 @@ void tick_quiet(void) { g_frames++; }
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 uint32_t om_v2_vblanks(void) { return g_frames; }
 char om_ondraw_why[40];
+int om_p2_step(int late) { (void)late; return 1; }                      /* no adapter (test_onport2.c) */
+void om_p2_give(void) {}
 
 /* the modem: a call at s_speed; s_fixed: its latch reads back that constant (the MiSTer core) */
 static uint8_t s_scr, s_lcr = 3, s_dll, s_dlm, s_fixed, s_speed, s_up, s_cmd;

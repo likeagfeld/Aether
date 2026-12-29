@@ -167,6 +167,24 @@ public class CardBackupTests
     }
 
     [Fact]
+    public void An_edit_just_taken_away_stays_away_when_a_backup_has_it()
+    {
+        using var card = new TempCard();
+        using var backups = new TempCard();
+        CardBackup.RootOverrideForTests = backups.Dir;
+        try
+        {
+            BuildCard(card.Dir);
+            var taken = CardBackup.Snapshot(card.Dir, Target(card.Dir), new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc));
+            var load = LoadIt(card.Dir);
+            Assert.True(load.UserEdits.Remove("T-00001"));
+            CardRestore.Stage(load, card.Dir, CardBackup.ListSnapshots(taken.CardFolder!)[0]);
+            Assert.DoesNotContain("T-00001", load.UserEdits.Keys);
+        }
+        finally { CardBackup.RootOverrideForTests = null; }
+    }
+
+    [Fact]
     public void Stage_keeps_an_unsaved_favorite_and_an_unsaved_user_edit_instead_of_overwriting_them()
     {
         using var card = new TempCard();

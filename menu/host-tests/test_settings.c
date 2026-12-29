@@ -53,9 +53,9 @@ int main(void)
     CHECK_INT(om_settings_merge(&s, "music_vol=9\n", 12, out, sizeof out, &n), OM_OK);
     out[n] = 0;
     CHECK(strstr(out, "music_vol=4\n") != NULL && strstr(out, "music_vol=9") == NULL);
-    CHECK_STR(om_sort_name(OM_SORT_REGION), "REGION");
-    CHECK_STR(om_anim_name(OM_ANIM_FULL), "full"); CHECK_STR(om_anim_name(OM_ANIM_OFF), "off");
-    CHECK_STR(om_anim_name(99), "full");
+    CHECK_STR(om_setting_label(OM_SET_SORT, OM_SORT_REGION), "REGION");
+    CHECK_STR(om_setting_value(OM_SET_ANIM, OM_ANIM_FULL), "full"); CHECK_STR(om_setting_value(OM_SET_ANIM, OM_ANIM_OFF), "off");
+    CHECK_STR(om_setting_value(OM_SET_ANIM, 99), "full");
     {   /* an old anim= line is managed: rewritten once, never duplicated */
         const char *o2 = "anim=off\nx=1\n";
         CHECK_INT(om_settings_merge(&s, o2, (uint32_t)strlen(o2), out, sizeof out, &n), OM_OK);
@@ -117,9 +117,9 @@ int main(void)
             CHECK_INT(om_settings_parse(&s, "", 0), OM_OK);                      /* no file: the defaults */
             CHECK_INT(s.saves, 1); CHECK_INT(s.saves_first, OM_SVF_SHARE);
         }
-        CHECK_STR(om_safe_key(OM_OVS_OFF), "off"); CHECK_STR(om_safe_label(OM_OVS_LARGE), "16 px");
+        CHECK_STR(om_setting_value(OM_SET_OVERSCAN, OM_OVS_OFF), "off"); CHECK_STR(om_setting_label(OM_SET_OVERSCAN, OM_OVS_LARGE), "16 px");
         CHECK_INT(om_safe_margin(OM_OVS_MAX), 24); CHECK_INT(om_safe_margin(9), 8);
-        CHECK_STR(om_loader_key(OM_LDR_CWX), "cwx"); CHECK_STR(om_loader_label(9), "Auto");
+        CHECK_STR(om_setting_value(OM_SET_LOADER, OM_LDR_CWX), "cwx"); CHECK_STR(om_setting_label(OM_SET_LOADER, 9), "Auto");
     }
     {   /* reselect / saver / fw_check / pad_* */
         om_settings_default(&s);
@@ -164,8 +164,8 @@ int main(void)
             out[n] = 0;
             CHECK(strstr(out, "pad_ok=B\npad_back=A\n") != NULL);
         }
-        CHECK_STR(om_saver_key(0), "off"); CHECK_STR(om_saver_key(3), "3");
-        CHECK_INT(om_saver_next(5, 1), 0); CHECK_INT(om_saver_next(0, -1), 5); CHECK_INT(om_saver_next(1, 1), 3);
+        CHECK_STR(om_setting_value(OM_SET_SAVER, 0), "off"); CHECK_STR(om_setting_value(OM_SET_SAVER, 3), "3");
+        CHECK_INT(om_setting_next(OM_SET_SAVER, 5, 1), 0); CHECK_INT(om_setting_next(OM_SET_SAVER, 0, -1), 5); CHECK_INT(om_setting_next(OM_SET_SAVER, 1, 1), 3);
     }
     {   /* sort=multi (the Multi-disc list), read and written back */
         om_settings m;
@@ -174,7 +174,7 @@ int main(void)
         om_settings_default(&m);
         CHECK_INT(om_settings_parse(&m, "sort=multi\n", 11), OM_OK);
         CHECK_INT(m.sort, OM_SORT_MULTI);
-        CHECK_STR(om_sort_name(OM_SORT_MULTI), "MULTI-DISC");
+        CHECK_STR(om_setting_label(OM_SET_SORT, OM_SORT_MULTI), "MULTI-DISC");
         CHECK_INT(om_settings_merge(&m, "", 0, o2, sizeof o2, &n2), OM_OK);
         o2[n2] = 0;
         CHECK(strstr(o2, "sort=multi\n") != NULL);
@@ -263,6 +263,23 @@ int main(void)
         om_settings_default(&m);
         CHECK_INT(om_settings_parse(&m, "saves_other=maybe\n", 18), OM_OK);
         CHECK_INT(m.saves_other, 0); CHECK_STR(m.bad_key, "saves_other");
+    }
+    {   /* every choice of every setting in the list is written and read back */
+        uint8_t id, i;
+        for (id = 0; id < OM_SET_COUNT; id++) {
+            const om_setting *d = &om_setting_list[id];
+            for (i = 0; d->kind != OM_KIND_TEXT && d->choices && i < d->max; i++) {
+                om_settings a, b;
+                if (!d->choices[i].value[0]) continue;                   /* saves_first left empty is read as Share */
+                om_settings_default(&a);
+                om_settings_default(&b);
+                ((uint8_t *)&a)[d->at] = d->choices[i].number;
+                CHECK_INT(om_settings_merge(&a, "", 0, out, sizeof out, &n), OM_OK);
+                CHECK_INT(om_settings_parse(&b, out, n), OM_OK);
+                CHECK_INT(((uint8_t *)&b)[d->at], d->choices[i].number);
+                CHECK_STR(b.bad_key, "");
+            }
+        }
     }
     return th_done("test_settings");
 }

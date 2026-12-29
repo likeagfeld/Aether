@@ -19,6 +19,7 @@ static void act_connect(om_glue *g)
 static void act_disconnect(om_glue *g, om_onui *ui)
 {
     g->back = ui->ret = 0;
+    om_on_via = OM_VIA_NETLINK;                         /* X Use the modem was for this time */
     if (g->stage >= OM_GS_HELLO) sbc_bye(0);
     if (g->stage != OM_GS_OFF) hang_up(g);
 }
@@ -89,9 +90,9 @@ static int act_ask_to_join(om_glue *g, om_onui *ui, uint8_t peer)
     return ENTER_NONE;
 }
 
-static int act_answer(om_glue *g, uint32_t yes)
+static int act_answer(om_glue *g, uint8_t handle, uint32_t yes)
 {   /* a no joins nothing: no disc is told */
-    uint8_t handle = g->inv_handle;
+    g->have_read &= (uint8_t)~OM_GH_ROOMS;              /* the rooms are read again: another invite may be next */
     if (yes) return entered(room_do_game(g, SB_RO_ANSWER, handle, yes, handle, listed_room_game(g, handle)));
     sbc_room_do(SB_RO_ANSWER, handle, 0);
     return ENTER_NONE;
@@ -172,7 +173,7 @@ static int room_act(om_glue *g, om_onui *ui, const om_lact *act, uint32_t frame)
     switch (act->kind) {
     case OM_LA_CREATE:  return act_create(g, ui, act);
     case OM_LA_ASKJOIN: return act_ask_to_join(g, ui, (uint8_t)act->b);
-    case OM_LA_ANSWER:  return act_answer(g, act->b);
+    case OM_LA_ANSWER:  return act_answer(g, act->a, act->b);
     case OM_LA_JOIN:    return entered(room_do_game(g, SB_RO_JOIN, act->a, act->b ? 1u : 0u, act->a,
                                                     listed_room_game(g, act->a)));
     case OM_LA_INVITE:  act_invite(g, ui, (uint8_t)act->b); break;

@@ -96,8 +96,17 @@ static void choose_place(om_onui *ui)
     ui->act_m = (int8_t)i;
     ui->act_seat = seat;
     if (n == 1) { onui_do_action(ui, actions[0]); return; }
-    onui_open_dialog(ui, OM_DL_ROOM_ACT, member ? member->name : "Open seat", "");
+    if (member) strcpy(ui->act_name, member->name);
+    onui_open_dialog(ui, OM_DL_ROOM_ACT, member ? ui->act_name : "Open seat", "");
     ui->dl_sel = 0;
+}
+
+void onui_follow_member(om_onui *ui)
+{   /* the actions and "Move to a seat" stay with their player, and end when that one has left */
+    if (ui->act_m < 0) return;
+    ui->act_m = (int8_t)om_room_find(&ui->room, ui->act_name);
+    if (ui->act_m < 0 && (ui->mv || ui->dl == OM_DL_ROOM_ACT)) onui_notice(ui, "That player has left");
+    if (ui->mv) ui->mv = (uint8_t)(ui->act_m + 1);
 }
 
 static void change_waiting(om_onui *ui, int wait)
@@ -108,17 +117,20 @@ static void change_waiting(om_onui *ui, int wait)
     ui->sel = (uint8_t)(seats_of(&ui->room) + om_onui_room_place(&ui->room, i));
 }
 
-static void open_member_card(om_onui *ui, const char *name)
+#define NO_PEER 0xFFu                   /* sbc.h: a row whose player the link has no number of */
+
+static void open_member_card(om_onui *ui, const om_member *member)
 {
     memset(&ui->hl, 0, sizeof ui->hl);
     ui->hl.kind = OM_HL_PEER;
     ui->hl.flags = OM_HLP_ROOM;
-    strcpy(ui->hl.name, name);
+    ui->hl.id = member->peer ? member->peer : NO_PEER;
+    strcpy(ui->hl.name, member->name);
     onui_open_card(ui, OM_SC_ROOM);
 }
 
 void onui_do_action(om_onui *ui, uint8_t action)
-{   /* m[] is as it was when the dialog opened */
+{
     const char *who = ui->act_m >= 0 ? ui->room.m[ui->act_m].name : "";
     uint8_t member = (uint8_t)ui->act_m;
     switch (action) {
@@ -137,7 +149,7 @@ void onui_do_action(om_onui *ui, uint8_t action)
             onui_ask_link(ui, OM_LA_MOVE, OM_LA_SEAT_NONE, member);
         break;
     case OM_RA_KICK: onui_ask_link(ui, OM_LA_KICK, 0, member); break;   /* only the helper's ROOM removes: m[] stays */
-    case OM_RA_CARD: open_member_card(ui, who); break;
+    case OM_RA_CARD: open_member_card(ui, &ui->room.m[ui->act_m]); break;
     default: break;
     }
 }

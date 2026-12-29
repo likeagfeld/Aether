@@ -9,6 +9,9 @@
 #define OM_SORT_MAX   2048u          /* = OM_MAX_ENTRIES (tree.h) */
 #define OM_FILTER_ANY 0xFFFFu
 typedef struct { const char *title; uint16_t year; uint8_t genre, region; } om_sortkey;
+#ifdef __sh__
+_Static_assert(sizeof(om_sortkey) == 8, "2,048 of these: one more field takes 8 KB of the Saturn's work RAM");
+#endif
 typedef struct {
     om_sortkey key[OM_SORT_MAX];
     uint8_t set[OM_SORT_MAX / 4];
