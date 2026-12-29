@@ -1,4 +1,4 @@
-/* menu/launcher/pgsrun.h -- the per-game-save executor. BSD-3-Clause. */
+/* menu/launcher/pgsrun.h -- the save swap of a launch, see pgsrun.c. BSD-3-Clause. */
 #ifndef OM_PGSRUN_H
 #define OM_PGSRUN_H
 #include <stdint.h>
@@ -45,8 +45,8 @@ typedef struct {
     int (*cancel)(void);
     /* The import never sets it. */
     uint8_t rel;
-    /* with rel: the fewest records or files an op names for it to s_chdir into that save folder for them (pgsrun.c
-     * option A); 0 = 4, 255 = never (the host tests force it on and off) */
+    /* with rel: the fewest records or files an op names for it to s_chdir into that save folder for them (pgscard.c
+     * card_chdir_set); 0 = 4, 255 = never (the host tests force it on and off) */
     uint8_t deep;
     uint32_t (*now_us)(void);
 } om_pgs_env;

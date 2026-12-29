@@ -399,7 +399,8 @@ POP = ROOT / "menu" / "pop"
 POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_LBG_MAX (pop.ld asserts the end too)
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
-POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
+IMPORT_SRCS = ("pgsimp.c", "pgsimpgame.c", "pgsimpslot.c", "pgsimpfile.c")     # launcher/pgsimp.h
+POP_LAUNCHER = ("svmgr.c", "svcard.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsutil.c", *IMPORT_SRCS)
 POP_OS = frozenset({"psetup.c", "pmain.c", "psave.c", "psavenames.c", "psaveimport.c", "pcheat.c", "pabout.c",
                     "pgeom.c", "ponline.c", "pdraw.c", "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
                     "pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
@@ -425,7 +426,7 @@ def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
     objs = _compile([p for p in pop_srcs if p.name not in POP_OS], pout, pflags)
     objs += _compile([p for p in pop_srcs if p.name in POP_OS], pout, pflags + ["-Os"])
     objs += _compile([LAUNCHER / n for n in POP_LAUNCHER], pout, pflags + ["-Os"])   # Aether 0.2: room for the
-    # Kai / Rings import (pgsbak.c's), which runs here now; SD-bound, run once an operation, never per frame
+    # Kai / Rings import, which runs here now; SD-bound, run once an operation, never per frame
     members = [o for o in sorted(out.glob("*.o")) if o.name.startswith(("src_", "app_", "launcher_", "satiator_", "fake_"))
                and o.name not in ("app_main.o",)]
     lib = pout / "libmenu.a"
@@ -889,8 +890,9 @@ L1_ONLY_SYMS = ("_om_bram_format", "_om_bram_l1_roundtrip", "_om_bram_l1_finish"
 # Aether 0.2: Manage saves' Format of an unformatted device (bram.c / svmgr.c under OM_SV_POPUP, which only
 # build_popup defines): POPUP.BIN's, never any LAUNCHER.BIN's
 POPUP_ONLY_SYMS = ("_om_bram_format_blank", "_om_sv_format")
-# the Cheats and Manage saves models (POPUP.BIN, host-tested in menu/host-tests): no LAUNCHER.BIN screen runs them
-POPUP_ENGINES = ("svmgr.c", "chedit.c")
+# the Cheats and Manage saves models and the import (POPUP.BIN, host-tested in menu/host-tests): no LAUNCHER.BIN screen
+# runs them
+POPUP_ENGINES = ("svmgr.c", "svcard.c", "chedit.c", *IMPORT_SRCS)
 GONE_SYMS = ("_om_pgs_import_sel", "_om_orbp_import_begin", "_om_orbp_import_prog", "_om_orbp_import_result")
 IMPORT_REFUSAL = b"Import runs in Manage saves now"
 
@@ -1456,7 +1458,8 @@ def check_lorb(syms: dict, obj: Path) -> None:
     print(f"check_lorb: lorb.o, its callees and theirs outside .lui", flush=True)
 
 
-LAUNCHER_OS = frozenset({"pgsrun.c"})
+LAUNCHER_OS = frozenset({"pgsrun.c", "pgsswap.c", "pgsops.c", "pgscheck.c", "pgsset.c", "pgsvers.c", "pgsstate.c",
+                         "pgsbram.c", "pgscard.c", "pgsutil.c"})
 
 
 IGR_TESTS = {"spin": 1, "sysres": 2, "neoff": 3}     # igrstub.c OM_IGR_TEST: the hardware ear tests, never shipped
@@ -1482,7 +1485,7 @@ def build_launcher(l1: bool = False, igr_test: str | None = None, ret_diag: str 
     _fresh(out)
     srcs = [*(p for p in sorted(LAUNCHER.glob("*.c")) if p.name not in POPUP_ENGINES), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
-            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "cheatrec.c", MSRC / "cheatvar.c",
+            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "cheatpak.c", MSRC / "cheatrec.c", MSRC / "cheatvar.c",
             MSRC / "cheatarm.c", MSRC / "cheatfile.c",
             MSRC / "marquee.c",
             MSRC / "loadbg.c", MSRC / "bootanim.c", MSRC / "uifont.c", MSRC / "uifont_data.c", MSRC / "biglogo.c",

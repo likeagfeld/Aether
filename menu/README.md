@@ -20,12 +20,58 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 - `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share. The start-up is `interstitial.c` with its picture in `istlscene.c`; a launch's loading screen is `loading.c` with `preload.c` (its film read ahead), `loadfilm.c` (the film), `loadsteps.c` (the launch) and `loaddraw.c`. `ondraw.c` draws Aether Online's screens: a file each for the lobby, the room, the lists, the dialogs and going online, `onpaint.c` and `onsignal.c` under them, `onviews.h` says which is where.
 - `lib/`: other people's code (`satiator`, `saturn-io`); `spikes/`: old hardware trials, not built into anything.
 
+- `launcher/`: `LAUNCHER.BIN`, and the save code that `POPUP.BIN` has too; the next section.
+
+## The launcher
+
+The menu jumps to `LAUNCHER.BIN` and leaves it a block that says what to start (`src/handoff.h`). `lmain.c` checks the block and has the error screen; `lseq.c` is the launch, in numbered steps that the error screen names:
+
+- Steps 1 to 3: the Satiator answers, the game's folder is entered, the disc image's descriptor is written (`ldesc.c`). Then come the save swap, the cheats (`lcheat.c`) and a line about the in-game reset.
+- Steps 4 to 8: interrupts and VDP1 go back to what the BIOS expects, and the image goes into the emulated drive. From there on the card can't be read.
+- Step 9: the boot, by the loader JHL (`jhboot.c`) or CWX (`cwxboot.c`). It comes back only when it failed.
+
+`lswap.c` calls the swap and shows it, `lstep.c` says the steps, `lpace.c` keeps the eye moving through every card command. The eye and the texts are `lgfx.c`, `lgfile.c` and `lgdraw.c` (`lgparts.h`); they lie in High Work RAM, which step 9 overwrites, so nothing calls them after that.
+
+### The save swap
+
+`om_pgs_run` (`pgsrun.h`) makes the console's memory hold the saves of the game that starts. A marker record in the memory and `SAVES/ACTIVE.TXT` say whose saves are in it; the two must match.
+
+1. The memory is backed up as it is (`pgsbak.c`, `SAVES/_BACKUP`).
+2. `src/pgsplan.c` turns "what is in the memory" and "what the launch wants" into a list of operations. Usually: archive the memory to its game's folder, verify that archive, check that the new saves fit, clear the memory, load, write the marker.
+3. `SAVES/JOURNAL.TXT` holds the plan and how far it is. It is written before the first operation, after the archive is verified and before the memory is cleared, and deleted at the end.
+
+What keeps saves safe:
+
+- The card only gains files. An archive is a new folder `G<sss>/G<nnnnn>`, whole once `DONE.TXT` is in it; the newest whole one is the folder's current set (`src/savegen.h`). A file is written under another name, read back and renamed.
+- The memory is cleared only after each of its records was found on the card, byte for byte.
+- An operation that fails before the clearing leaves the memory alone. One that fails later is undone: cleared, the old set loaded, the old marker written.
+- After a power cut the next launch finds the journal. It goes on where the journal stands, if the memory is still the one the journal names (`resume_swap`).
+- A memory that Aether did not leave (another menu, a lost marker) is copied to `SAVES/_QUARANTINE/<n>` and the general set comes back.
+- Two versions of a save are never merged by date. The one in the memory counts; the other is kept in the set's `ALT/`, and the player is told once. `ACTIVE.TXT` and `SAVES/GENLIST.TXT` list the versions that were loaded, so that a save deleted in the game stays deleted.
+
+Which file is which, from the top down (`pgsparts.h`):
+
+| File | What it has |
+|---|---|
+| `pgsrun.c` | a run: the journal found, the memory opened, the launch described, the swap or the same slot again |
+| `pgsswap.c` | a plan run, undone, resumed; the quarantine of a foreign memory |
+| `pgsops.c` | the operations |
+| `pgscheck.c` | the checks that the memory is on the card; the number of the next archive |
+| `pgsset.c` | one folder's saves against the memory; the memory copied into a folder |
+| `pgsstate.c`, `pgsvers.c` | the journal, `ACTIVE.TXT`, `GENLIST.TXT`, the marker; the versions they list |
+| `pgsbram.c`, `pgscard.c` | the memory's records; the card's names, folders and files |
+| `pgsutil.c` | text and single card commands, for the backup and the import too |
+
+`POPUP.BIN` has the rest: Manage saves (`svmgr.c`, `svcard.c`) and the import from Kai and Rings (`pgsimp*.c`, `pgsimp.h`).
+
+`test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write.
+
 ## Building and testing
 
 - `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time); `sh tools/hosttest.sh test_browse` runs one in a second. No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
 - `sh tools/sbuild.sh --app` builds the disc image, `--launcher` the launcher. Both need the image in `docker/README.md`.
 - `--app-fake` builds a menu that carries its own small card and a pad script, for an emulator without a Satiator: `cd tools && python -m omsat.fakecard --help`.
-- A new `.c` file in `src/`, `ui/`, `app/` or `views/` is built without being listed. One of ONLINE.BIN's goes into `ONLINE_APP`, `ONLINE_MSRC` or `ONLINE_VIEWS` (else it lands in the menu); a view also into `ONVIEWS` in `host-tests/Makefile`. One in `pop/` goes into `POP_OS`, and into `DIAG_SRCS` if it is DIAG.BIN's. In `tools/sbuild.py`, `COLD_OS` lists the files built for size: put it there unless it runs every frame.
+- A new `.c` file in `src/`, `ui/`, `app/` or `views/` is built without being listed. One of ONLINE.BIN's goes into `ONLINE_APP`, `ONLINE_MSRC` or `ONLINE_VIEWS` (else it lands in the menu); a view also into `ONVIEWS` in `host-tests/Makefile`. One in `pop/` goes into `POP_OS`, and into `DIAG_SRCS` if it is DIAG.BIN's. One in `launcher/` is LAUNCHER.BIN's, unless `POPUP_ENGINES` names it; POPUP.BIN has those in `POP_LAUNCHER`. If it runs only while the screens are up, `launcher.ld` lists it. In `tools/sbuild.py`, `COLD_OS` lists the files built for size: put it there unless it runs every frame.
 
 ## The files on the card (`/aether`)
 

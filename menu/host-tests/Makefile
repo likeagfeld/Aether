@@ -72,16 +72,21 @@ EXTRA_test_popup := $(SDW) ../app/sd.c ../app/popup.c fake_satiator.c
 CFLAGS_test_popup := -Istub -I../views -I../ui -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
 # hardware 2026-11-27 (a slow card): a file read in order with no seek per piece (sd.c om_sd_read_seq)
 EXTRA_test_sdseq := $(SDW) ../app/sd.c fake_satiator.c
+# the save swap (launcher/pgsparts.h says which file has what) and the backup it makes first
+SWAP := $(addprefix ../launcher/,pgsrun.c pgsswap.c pgsops.c pgscheck.c pgsset.c pgsvers.c pgsstate.c pgsbram.c pgscard.c \
+                                 pgsutil.c pgsbak.c)
+# the import from Kai and Rings (launcher/pgsimp.h)
+IMPORT := $(addprefix ../launcher/,pgsimp.c pgsimpgame.c pgsimpslot.c pgsimpfile.c)
 # the per-game-save executor over the BRAM and SD fakes
-EXTRA_test_pgsrun := $(SDW) ../launcher/pgsrun.c ../launcher/pgsbak.c fake_bram.c fake_satiator.c
+EXTRA_test_pgsrun := $(SDW) $(SWAP) fake_bram.c fake_satiator.c
 # hardware 2026-11-24 (a very long save swap on the big card): the Satiator commands of each launch, against budgets
 EXTRA_test_pgscost := $(EXTRA_test_pgsrun)
 # the same sweep with absolute names (the swap's fallback when its chdir does not take)
 EXTRA_test_pgsrun_abs := $(EXTRA_test_pgsrun)
-# the Kai/Rings import and the BRAM backup (pgsbak.c), with the clock's formatter (smpcwait.c)
-EXTRA_test_pgsbak := $(SDW) ../app/sd.c ../launcher/pgsrun.c ../launcher/pgsbak.c ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+# the Kai/Rings import and the BRAM backup, with the clock's formatter (smpcwait.c)
+EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 # the save manager (svmgr.c) over the same fakes, with the BRAM backup it runs before a console save goes
-EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/pgsrun.c ../launcher/pgsbak.c ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/svcard.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
 EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c
@@ -142,7 +147,7 @@ CFLAGS_test_sshoff := -DSSHOFF_HOST_TEST
 # hardware 2026-11-25 (MK II, step 1 address error): the loading screen's LOADBG.BIN reads, every s_read word-aligned
 EXTRA_test_lgread := fake_satiator.c
 # hardware 2026-11-27 (Aether 0.1: the eye stalled through the save swap): the launch's chances to pump it, over the real swap
-EXTRA_test_lgpace := $(SDW) ../launcher/pgsrun.c ../launcher/pgsbak.c ../launcher/lgread.c fake_bram.c fake_satiator.c
+EXTRA_test_lgpace := $(SDW) $(SWAP) ../launcher/lgread.c fake_bram.c fake_satiator.c
 # the console setup file (setup.h): written only when the setup differs, through the real sd.c
 EXTRA_test_setup := $(SDW) ../app/sd.c ../app/setupw.c fake_satiator.c
 # CWX hardware debug (2026-11-23): cdblk.c's takes against a model of LIBCD's command gate and the CD block (fake_cdc.c)
