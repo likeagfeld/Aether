@@ -67,12 +67,21 @@ from the shared pads. Rapid fire (0x0601C88C) and the key settings (0x0601C8D4) 
 - **Everything is open in a fresh save**: BLAST CHIP, WAIT CONTROL, the extra planes and SUPER PLAY (options 23, 24, 88 and 89
   of the table at 0x06020424). A host who has a save plays with his own.
 
+## Word pushes
+
+- The converted arcade program pushes words at three places (0x060379F2, 0x06059812, 0x06065E5C). An interrupt before the pop finds the stack
+  off by 2, and the SH-2 stops with an address error. Seen once in play; forced in an emulator, the stock code stops the same way with the
+  NetLink. mkbgg.py makes them longs (PUSHES): the same values, no more room.
+
 ## Runs
 
 - Real Saturn and an emulated console, 2026-12-13: about 11,000 frames in step.
 - Two real Saturns, 2026-12-23: START to GO takes 42 s, most of it the save.
 - Two emulated consoles, one with a slower drive, 2026-12-24: 12,000 steps through stage 1, its boss, stage 2, continues, game
   over and back to the title; every check equal.
+- Two emulated consoles, 2026-12-28, a test disc that waits for an interrupt at 0x060379FE, inside the first word push: with the stock pushes both
+  stop there, over the NetLink (step 1778) and over the WiFi adapter (1579); with PUSHES both play 2,600 steps and go back, over either. The
+  other two places are covered by test_bgg.py only.
 
 ## Open
 

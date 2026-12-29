@@ -387,6 +387,45 @@ class Logic(unittest.TestCase):
 
 
 class Source(unittest.TestCase):
+    def test_the_pushes_as_longs_give_the_same_registers_and_keep_the_stack_even(self):
+        """The stock instructions and the new ones, run on any D0, D1 (longs at gbr+0 and gbr+4) and r0."""
+        import mkbgg
+
+        def run(parts, d0, d1, r0):
+            gbr, stack, r, sp, odd = [d0, d1], bytearray(16), [r0] + [0] * 15, 16, 0
+
+            def sign(v):
+                return (v & 0xFFFF ^ 0x8000) - 0x8000 & 0xFFFFFFFF
+            for op in parts:
+                n = op >> 8 & 15
+                if op >> 8 == 0xC6:
+                    r[0] = gbr[op & 0xFF]
+                elif op >> 8 == 0xC5:
+                    r[0] = sign(gbr[(op & 0xFF) >> 1] >> (0 if op & 1 else 16))
+                elif op >> 8 == 0xC2:
+                    gbr[op & 0xFF] = r[0]
+                elif op in (0x2F05, 0x2F06):
+                    size = 2 if op & 1 else 4
+                    sp -= size
+                    stack[sp:sp + size] = (r[0] & (1 << 8 * size) - 1).to_bytes(size, "big")
+                elif op & 0xF0FE == 0x60F4 or op & 0xF0FF == 0x60F6:
+                    size = 2 if op & 1 else 4
+                    v = int.from_bytes(stack[sp:sp + size], "big")
+                    r[n], sp = sign(v) if size == 2 else v, sp + size
+                odd += sp & 3 != 0
+            self.assertEqual(sp, 16)
+            return gbr + [r[0], r[2]], odd
+
+        code = [[struct.unpack(">%dH" % (len(e[k]) // 2), e[k]) for e in mkbgg.push_edits()] for k in (1, 2)]
+        for lo in (0, 2, 4):
+            old, new = (c[lo] + c[lo + 1] for c in code)
+            for _ in range(200):
+                regs = [random.getrandbits(32) for _ in range(3)]
+                was, now = run(old, *regs), run(new, *regs)
+                self.assertEqual(was[0], now[0])
+                self.assertTrue(was[1])
+                self.assertEqual(now[1], 0)
+
     def test_hook_c_rules(self):
         self.assertEqual(source_failures(HOOK_C.read_text()), [])
 
@@ -518,6 +557,8 @@ class Disc(unittest.TestCase):
                 o = mkbgg.OPTIONS_DEFAULT - mkbgg.GAME_BASE + 4 * i
                 self.assertEqual(struct.unpack(">I", g[o:o + 4])[0], new, i)
                 allowed |= set(range(o, o + 4))
+            for o, old, _ in mkbgg.push_edits():
+                allowed |= set(range(o, o + len(old)))
             self.assertTrue(set(diff) <= allowed, sorted(set(diff) - allowed)[:8])
 
     def test_the_fresh_save_starts_unlocked_and_passes_the_games_checks(self):

@@ -63,11 +63,23 @@ LITS = (                          # (literal in 00GR.BIN, stock value, hook symb
     (0x0600F66C, 0x06000354, "_hook_bup_tbl"),
     (0x0600F734, 0x06000354, "_hook_bup_tbl"),
 )
+PUSHES = (                        # the converted arcade program pushes words. An interrupt before the pop pushes its frame at an address not
+    # divisible by 4, and the console stops, on any disc. The same values as longs: (address, stock bytes, new bytes)
+    (0x060379F0, "C5012F05", "C5012F06"), (0x06037A04, "62F5C501", "62F6C501"),
+    # D1.w and D0.w: read sign-extended (C503, C501), as the pops made them
+    (0x06059810, "C6012F05C6002F05", "C5032F06C5012F06"), (0x06059824, "000960F5C20060F5", "000960F6C20060F6"),
+    (0x06065E58, "C201C6012F05C6002F05E02A", "C201C5032F06C5012F06E02A"), (0x06065EB8, "60F5C20060F5C201", "60F6C20060F6C201"),
+)
 SESSION_CODE = (                  # what hook.c's set_stock() changes in a session: (address, stock bytes)
     (0x0601C6E4, bytes.fromhex("0601ca14")),         # the A+B+C+Start reset check, called from 0x0601C690
     (0x0601BAF4, bytes.fromhex("0514")),             # the vblank wait's timing stir of the random pool
     (0x0602A100, bytes.fromhex("0601bc10")),         # the frame-time burner's missed-vblank byte
 )
+
+
+def push_edits():
+    """onlinesave.poke edits for 00GR.BIN: the word pushes as longs."""
+    return [(at - GAME_BASE, bytes.fromhex(old), bytes.fromhex(new)) for at, old, new in PUSHES]
 
 
 def unlock_edits():
@@ -87,6 +99,7 @@ def patch_game(game, sym):
     patch_lits(game, GAME_BASE, LITS, sym, "00GR.BIN literal %08X does not hold %08X")
     onlinesave.rename(game, SAVE_NAME_AT - GAME_BASE, RETAIL_SAVE, SAVE_NAME)
     onlinesave.poke(game, unlock_edits())
+    onlinesave.poke(game, push_edits())
 
 
 def fresh_image(game):
