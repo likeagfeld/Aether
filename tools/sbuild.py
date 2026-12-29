@@ -399,7 +399,7 @@ POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_L
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
 IMPORT_SRCS = ("pgsimp.c", "pgsimpgame.c", "pgsimpslot.c", "pgsimpfile.c")     # launcher/pgsimp.h
-POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsutil.c", *IMPORT_SRCS)
+POP_LAUNCHER = ("svmgr.c", "svcard.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsutil.c", *IMPORT_SRCS)
 POP_OS = frozenset({"psetup.c", "pmain.c", "psave.c", "psavenames.c", "psaveimport.c", "pcheat.c", "pabout.c",
                     "pgeom.c", "ponline.c", "pdraw.c", "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
                     "pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
@@ -888,7 +888,7 @@ L1_ONLY_SYMS = ("_om_bram_format", "_om_bram_l1_roundtrip", "_om_bram_l1_finish"
 POPUP_ONLY_SYMS = ("_om_bram_format_blank", "_om_sv_format")
 # the Cheats and Manage saves models and the import (POPUP.BIN, host-tested in menu/host-tests): no LAUNCHER.BIN screen
 # runs them
-POPUP_ENGINES = ("svmgr.c", "chedit.c", *IMPORT_SRCS)
+POPUP_ENGINES = ("svmgr.c", "svcard.c", "chedit.c", *IMPORT_SRCS)
 GONE_SYMS = ("_om_pgs_import_sel", "_om_orbp_import_begin", "_om_orbp_import_prog", "_om_orbp_import_result")
 IMPORT_REFUSAL = b"Import runs in Manage saves now"
 

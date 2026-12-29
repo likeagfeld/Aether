@@ -86,7 +86,7 @@ EXTRA_test_pgsrun_abs := $(EXTRA_test_pgsrun)
 # the Kai/Rings import and the BRAM backup, with the clock's formatter (smpcwait.c)
 EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 # the save manager (svmgr.c) over the same fakes, with the BRAM backup it runs before a console save goes
-EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/svcard.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
 EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c
