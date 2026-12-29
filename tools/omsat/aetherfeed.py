@@ -29,11 +29,11 @@ BASE = URL.rsplit("/", 1)[0] + "/"
 LOCAL = ROOT / "online" / "aether" / "games.json"
 FORMAT = 1
 AETHER_COMPAT = 1          # sbhelper.py / aether_service.py AETHER_COMPAT (the Card Manager's AetherFeed.AetherCompat)
-FEED_COMPAT = 2            # the newest disc layout read (mkaether.py FEED_COMPAT, the Card Manager's AetherFeed.FeedCompat)
+FEED_COMPAT = 3            # the newest disc layout read (mkaether.py FEED_COMPAT, the Card Manager's AetherFeed.FeedCompat)
 
 
 def compatible(g: dict) -> bool:
-    """An entry's disc layout is one these tools read: 1 (the old boot chain's) to FEED_COMPAT (our own)."""
+    """An entry's disc layout is one these tools read: 1 (the old boot chain's), 2 (our own) or 3 (with blocks in the game's data)."""
     c = g.get("aether_compat")
     return isinstance(c, int) and AETHER_COMPAT <= c <= FEED_COMPAT
 GAMES = ROOT / "online" / "games.json"      # the switchboard's games list

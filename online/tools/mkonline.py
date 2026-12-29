@@ -48,6 +48,7 @@ SB = ["--dial", "#199#", "--wait", "#099#"]
 
 
 PROBE = False               # --probe: the lag probe hooks (PROBE=1, patches/*/build-probe/), never a release disc
+ADAPTER = False             # --adapter: the disc also plays on the WiFi adapter (adapterfile.py); the room program built with P2LINK=1
 
 
 def boot_args(name):
@@ -270,6 +271,8 @@ def rename_disc(cue, stem):
     """Renames cue and every file it names to stem.cue and "stem (Track NN).bin", rewriting its FILE lines."""
     cue = Path(cue)
     files = cue_sheet(cue)[1]
+    if any(Path(f["name"]).name != f["name"] for f in files):       # the rename below would take the file away from where it lies
+        raise SystemExit("%s names a file in another folder" % cue)
     width = 2 if len(files) >= 10 else 1
     names = iter(["%s (Track %0*d).bin" % (stem, width, f["tracks"][0]["no"]) for f in files])
     lines = []
@@ -335,10 +338,16 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
 NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866", "SBRALJ": "77759515"}
 
+# --adapter: the disc for both modems, not in a release yet.
+HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
+ADAPTER_IDS = {"SBBOMB": "A3215DBE", "SBCOTTON": "1D3B04CE", "SBDDP": "A22C6474", "SBFPS": "14478C47"}
+
 
 def pinned_id(name):
     """The match id mkonline builds a lockstep disc with: its next wire's, else its published one."""
-    return NEXT_IDS.get(name) or MATCH_IDS[name]
+    if ADAPTER:
+        return ADAPTER_IDS.get(name)
+    return NEXT_IDS.get(name) or MATCH_IDS.get(name)
 
 
 def utility_discs(out):
@@ -435,12 +444,14 @@ def make(name, cue, out, force=False):
         if needs_split(src):        # one .bin for the whole disc: the patch step and mkdisc.py take Redump's layout
             src = split_cue(src, Path(tmp) / "s")
         if patch:
-            run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name, *patch_args(name))
+            run(ONLINE / "patches" / script, src, Path(tmp) / "p", "--hook", h, "--name", name, *patch_args(name),
+                *(["--adapter"] if ADAPTER and script.split("/")[0] in HOOK_FILES else []))
             src = Path(tmp) / "p" / (name + ".cue")
-        pin = ["--game-id", pinned_id(name)] if name in {**MATCH_IDS, **NEXT_IDS} and not PROBE else []
+        pin = ["--game-id", pinned_id(name)] if pinned_id(name) and not PROBE else []
         zero = ["--zero-unread"] if zero_unread(patch) else []     # laid out with library files the retail disc lacks
         title = ["--title", TITLES[name]] if name in TITLES else []
-        run("mkdisc.py", src, Path(tmp) / "d", "--image", IMAGE, *args, *pin, *zero, *title, *boot_args(name))
+        run("mkdisc.py", src, Path(tmp) / "d", "--image", IMAGE, *args, *pin, *zero, *title, *boot_args(name),
+            *(["--adapter", h] if ADAPTER else []))
         rename_disc(next((Path(tmp) / "d").glob("* SWITCHBOARD.cue")), dest.name)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(Path(tmp) / "d"), str(dest))
@@ -467,9 +478,11 @@ def main():
     ap.add_argument("--force", action="store_true", help="build even if Track 01 is not the tested image")
     ap.add_argument("--probe", action="store_true", help="the lag probe hooks (PROBE=1 patches/*/build.sh): a bench "
                     "disc for sbhelper.py --lag-probe, not for games.json")
+    ap.add_argument("--adapter", action="store_true", help="for both modems, the WiFi adapter on controller port 2 and the "
+                    "NetLink: the room program built with P2LINK=1, the hook as it is, the link from p2mod/build.sh")
     a = ap.parse_args()
-    global PROBE
-    PROBE = a.probe
+    global PROBE, ADAPTER
+    PROBE, ADAPTER = a.probe, a.adapter
     g = a.game.upper()
     if g == "LIST" or not a.source or not a.outdir:
         for n, v in GAMES.items():

@@ -1,0 +1,344 @@
+"""The adapter block: what a game's disc needs so that its room program can start it on the WiFi adapter (mkdisc.py --adapter).
+
+The game's hook stays the NetLink's, byte for byte. The block holds the link as a module (patches/common/p2mod) for RAM the
+game leaves alone, and the 12 bytes that each of the hook's ls_rd, ls_wr and ls_sysres begin with instead: a jump into it. The
+block is one of those in the disc's payload behind the room program (roomdisc.py), so it is in memory from the start and an
+update of the room program keeps it. Without it, or with one for another match id, the room uses the NetLink as ever. A hook the game's IP holds is patched there. One in a file of its own (HOOK.BIN) gets a
+second file on the disc right behind it, ADHOOK.BIN, and the patch is where the IP names the file (its LBA, size and CRC). One behind the game's first program is
+patched by our launcher, which reads that program. The launcher also puts the module in place, as the last thing before the
+game's own start: the common code at the head of every IP unpacks the logo at 0x06001000 and clears it. Layout: sb/p2file.h.
+
+Everything is looked for by its bytes: a hook that is somewhere else, or twice, ends the build."""
+
+import struct
+import sys
+import zlib
+from collections import namedtuple
+from pathlib import Path
+
+import roomdisc
+
+MAGIC, SPLIT, HOOKFILE = b"P2A1", b"P2A2", "ADHOOK.BIN"
+READER = roomdisc.READER        # in a room program that reads the block (sb/p2file.c p2file_reads)
+MAX = 6144                      # sb/p2file.h P2FILE_MAX
+IP_ADDR, FIRST_READ, IP_LAST = 0x06002000, 0xF0, 0xDB8  # where the IP goes; its words for where the first file goes and for
+                                # the last call before the game (sb/launch.c)
+# The module's rings and link state (p2mod/build.sh): the far end of the second SH-2's first stack, which starts at 06001000 and grows down
+STATE, STATE_END = 0x06000C00, 0x06000CC0
+# What some IPs do first, after the launcher: they copy their own 88 bytes (this is how they begin) over the boot ROM's routine that *(0x06000260) names.
+IP_COPY, IP_COPIED = bytes.fromhex("9323e0002300e010230060f6df10"), (0x06000D00, 0x06000D58)
+LAUNCHER, LAUNCHER_END = 0x00200000, 0x00202000 + MAX    # sb/launch.h LAUNCHER_FILE
+PATCHES = Path(__file__).resolve().parent.parent / "patches"
+
+# base, end: the RAM the game leaves free, where the module goes; padw: the
+# hook's LS_PADW, for a visit as soon as a packet is written (0: none).
+# Only a game whose pad request in a session is time-optimised (IREG1 08H) goes here: the module's visits run into the picture
+# (p2hook.h LS_P2_LATE), and another request reads the pads there at once.
+# idle, span: the game's own idle code; V-BLANK-IN visits when it interrupts that (common/p2hook.h LS_P2_SPAN), else only
+# in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
+# chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
+# until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
+# with its own draw end routine, until it is shown that nothing waits for it
+# movie: (symbol, offset) of the hook's byte that is not 0 while the movie player runs, and the game's two words that are not 0 while it waits for
+# its frame change: no visit then, for the player clears a flag right after it and waits for the draw end to set it
+# dense: 1, a session shows double density (TVMD bits 6-7: 3), where the line counter runs twice as high, or 240 lines (bits 4-5: 1)
+# ask: 1, the hook's wait asks for the pads itself (common/lsnet.h ls_wait_leave), and with 0AH: the SMPC would read port 2 at once, maybe in a
+# visit. 08H there, as the game's own request
+# hang: a function of the hook that takes DTR off by the register's own address: it calls the module instead, which hangs up
+# waits: 1, a packet waits for the next V-BLANK-IN (common/p2hook.h LS_P2_WAITS): for a game that steps every field and has no 2.3 ms to spare
+# free: 1, it looks for V-blank itself, as its fades do: now and then a field without a visit (LS_P2_FREE; waits has it too)
+# seen: a 16 bit word that the game's V-BLANK-IN routine sets when the main program waits for it, and V-BLANK-OUT's clears: no visit in such a field, for
+# the word is set once and the wait would never end (LS_P2_SEEN)
+# port: ((address, the longs there, the longs that come there), ...) in the game's first file: writes of its own to port 2's registers, which would
+# cut off a visit they come into; a wait that must see V-blank itself, while a visit may hide a short one (240 lines: 1.46 ms) from the main program
+# code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
+# pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
+# play. The first is base and end, takes all the functions no other names, and the module's own words
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0))
+GAMES = {
+    # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
+    "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
+    "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag
+    "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
+    "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
+}
+
+
+def flags(name):
+    """What patches/common/p2mod/build.sh builds this game's module with: its address, then the compiler's defines."""
+    g = GAMES[name]
+    out = [("LS_P2_PADW", g.padw), ("LS_P2_UNTIL", g.until), ("P2_CHUNK", g.chunk), ("LS_P2_IDLE", g.idle), ("LS_P2_SPAN", g.span)]
+    if g.movie:
+        out.append(("LS_P2_CHANGE", g.movie[2]))
+    if g.dense:
+        out.append(("LS_P2_DENSE", 1))
+    if g.free:
+        out.append(("LS_P2_FREE", 1))
+    if g.waits:
+        out.append(("LS_P2_WAITS", 1))
+    if g.seen:
+        out.append(("LS_P2_SEEN", g.seen))
+    if g.hang:
+        out.append(("LS_P2_HANG", 1))
+    if g.pieces:
+        out.append(("P2_PIECES", len(g.pieces)))
+    return " ".join(["0x%08X" % g.base] + (["-ffunction-sections"] if g.pieces else []) + ["-D%s=%s" % (k, v if v < 256 else "0x%08X" % v) for k, v in out])
+
+
+def script(name):
+    """The linker script of a module in pieces, for build.sh; "" for one in one place (p2mod.ld)."""
+    g = GAMES[name]
+    if not g.pieces:
+        return ""
+    if len(g.pieces) > 4 or g.pieces[0][:2] != (g.base, g.end) or len(g.pieces) < 2:
+        raise SystemExit("%s: two to four pieces, base and end the first" % name)
+    named = "".join("    .p%d 0x%08X : { %s . = ALIGN(4); }\n    ASSERT(ADDR(.p%d) + SIZEOF(.p%d) <= 0x%08X, \"piece %d is too long\")\n" % (
+        i, lo, " ".join("KEEP(*(.text.%s))" % f for f in names), i, i, hi, i) for i, (lo, hi, names) in enumerate(g.pieces) if i)
+    return ("ENTRY(_p2m_rd)\nSECTIONS\n{\n    .state 0x%08X (NOLOAD) : { *(.state) }\n    ASSERT(SIZEOF(.state) <= 0x%X, \"STATE_END\")\n" % (STATE, STATE_END - STATE) +
+            named + "    .p0 0x%08X : { *(.text .text.*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) . = ALIGN(4); }\n" % g.base +
+            "    ASSERT(ADDR(.p0) + SIZEOF(.p0) <= 0x%08X, \"piece 0 is too long\")\n    /DISCARD/ : { *(.comment) *(.eh_frame*) }\n}\n" % g.end)
+
+
+def symbols(path):
+    out = {}
+    for line in Path(path).read_text().splitlines():
+        v, _, name = line.split(None, 2)
+        out[name.lstrip("_")] = int(v, 16)
+    return out
+
+
+RTS = bytes.fromhex("000B0009")    # rts; nop
+
+
+def sealed(block):
+    """The block with its check: zlib's CRC-32 of all behind it, 0 as 1 (the room's sbc_disc_id)."""
+    return block[:12] + struct.pack(">I", zlib.crc32(block[16:]) or 1) + block[16:]
+
+
+def jump(to):
+    """mov.l r0,@-r15; mov.l @(4,pc),r0; jmp @r0; nop; the address: 12 bytes for a place that is a multiple of 4."""
+    return bytes.fromhex("2F06D001402B0009") + struct.pack(">I", to)
+
+
+def once(data, what, name):
+    at = data.find(what)
+    if at < 0 or data.find(what, at + 1) >= 0:
+        raise SystemExit("the hook's %s is %s" % (name, "not where the adapter's jump can go" if at < 0 else "there twice"))
+    if at % 4:
+        raise SystemExit("the hook's %s is not at a multiple of 4" % name)
+    return at
+
+
+def code_at(elf, at, n):
+    """n bytes at the address at, from a 32-bit big-endian ELF's sections; None: in none."""
+    table, = struct.unpack_from(">I", elf, 32)
+    for i in range(struct.unpack_from(">H", elf, 48)[0]):
+        _, kind, flags, addr, off, size = struct.unpack_from(">6I", elf, table + 40 * i)
+        if kind == 1 and flags & 2 and addr <= at and at + n <= addr + size:
+            return elf[off + at - addr:off + at - addr + n]
+    return None
+
+
+def hook_places(hook_bin, sym, inline=False):
+    """{ls_rd, ls_wr, ls_sysres (and cdf_line, when it is there): (address, its first 24 bytes)} out of a built hook, by its
+    hook.elf: an address does not say where in hook.bin a part of it is. inline: a hook without ls_rd and ls_wr, whose places GAMES names
+    one by one."""
+    elf, out = Path(hook_bin).with_suffix(".elf").read_bytes(), {}
+    for f in (() if inline else ("ls_rd", "ls_wr")) + ("ls_sysres",) + (("cdf_line",) if "cdf_line" in sym else ()):
+        if f not in sym:
+            raise SystemExit("the hook has no %s of its own" % f)
+        code = code_at(elf, sym[f], 24)
+        if code is None:
+            raise SystemExit("%s is not in the hook's image" % f)
+        out[f] = sym[f], code
+    return out
+
+
+def check_places(patches, lo, size, what):
+    """SystemExit when a patch (address, what is there, what comes there) is not inside the size bytes at lo, or two of them
+    overlap: the room and the launcher write where the block says."""
+    end = 0
+    for at, old, new in sorted(patches):
+        if at % 4 or not old or len(old) % 4 or len(old) != len(new):
+            raise SystemExit("the patch at %08X is not in whole longs" % at)
+        if at < lo or at + len(old) > lo + size:
+            raise SystemExit("the patch at %08X is outside %s" % (at, what))
+        if at < end:
+            raise SystemExit("the patch at %08X overlaps the one before it" % at)
+        end = at + len(old)
+
+
+def apart(pieces, patches=()):
+    """SystemExit when two of the module's pieces (address, bytes) overlap, or one of them and a patch. The room asks the same (sb/p2file.c)."""
+    for i, (at, code) in enumerate(pieces):
+        for to, n in [(a, len(c)) for a, c in pieces[:i]] + [(p[0], len(p[1])) for p in patches]:
+            if at < to + n and to < at + len(code):
+                raise SystemExit("the module's piece at %08X lies over %08X" % (at, to))
+
+
+def words_at(elf, value):
+    """The addresses of all words of this value in the image."""
+    table, out = struct.unpack_from(">I", elf, 32)[0], []
+    for i in range(struct.unpack_from(">H", elf, 48)[0]):
+        _, kind, flags, addr, off, size = struct.unpack_from(">6I", elf, table + 40 * i)
+        if kind == 1 and flags & 2:
+            out += [addr + a for a in range(0, size - 3, 4) if struct.unpack_from(">I", elf, off + a)[0] == value]
+    return out
+
+
+ASKS = bytes.fromhex("8032E00A")    # mov.b r0,@(2,r3); mov #10,r0
+DTR = 0x25895011                    # the modem's MCR
+DROPS = bytes.fromhex("6030C9FE2300")       # mov.b @r3,r0; and #-2,r0; mov.b r0,@r3: all registers but r0 are used after it
+
+
+def own_patches(elf, sym, game, module):
+    """[(the 24 bytes from 8 before a long, the long that comes there)] for what the hook does beside ls_rd, ls_wr and ls_sysres."""
+    out, ends = [], sorted(set(sym.values()))
+
+    def long_in(name, what, size=4):
+        """The one place of these bytes in the function, as a multiple of 4."""
+        if name not in sym:
+            raise SystemExit("the hook has no %s of its own" % name)
+        at = sym[name]
+        code = code_at(elf, at, min([v for v in ends if v > at] or [at + 0x200]) - at)
+        if code is None or code.count(what) != 1 or (at + code.find(what)) % 4:
+            raise SystemExit("%s is not as the adapter's patch expects" % name)
+        return at + code.find(what)
+
+    for name, off, old, new in game.code:
+        for entry in ("p2m_rd", "p2m_wr"):              # "{p2m_rd}" in what comes there: the module's address of it
+            new = new.replace("{%s}" % entry, "%08X" % module[entry])
+        old, new, at = bytes.fromhex(old), bytes.fromhex(new), sym.get(name, 0) + off
+        if name not in sym or at % 4 or not old or len(old) % 4 or len(old) != len(new) or code_at(elf, at, len(old)) != old:
+            raise SystemExit("%s + %X is not as the adapter's patch expects" % (name, off))
+        out += [(code_at(elf, at + k - 8, 24), new[k:k + 4]) for k in range(0, len(old), 4) if old[k:k + 4] != new[k:k + 4]]
+    if game.ask:
+        at = long_in("ls_wait_leave", ASKS)
+        out.append((code_at(elf, at - 8, 24), ASKS[:3] + b"\x08"))
+    if game.hang:
+        at, lit = long_in(game.hang, DROPS), long_in(game.hang, struct.pack(">I", DTR))
+        load = code_at(elf, at - 2, 2)      # mov.l @(d,pc),r3: this very literal
+        if load[0] != 0xD3 or (at - 2 & ~3) + 4 + 4 * load[1] != lit:
+            raise SystemExit("%s is not as the adapter's patch expects" % game.hang)
+        out += [(code_at(elf, at - 8, 24), bytes.fromhex("430B0009")),          # jsr @r3; nop
+                (code_at(elf, at - 4, 24), b"\0\x09" + code_at(elf, at + 6, 2)),
+                (code_at(elf, lit - 8, 24), struct.pack(">I", module["p2m_hang"]))]
+    return out
+
+
+class Adapter:
+    """The files for one disc. hook: patches/<game>/build/hook.bin, its hook.sym beside it."""
+
+    def __init__(self, hook, ip, hookfile=None, first=None):
+        """ip: the game's IP as it is on the disc; hookfile: (lba, bytes) of its HOOK.BIN, when it has one;
+        first: the game directory's first file."""
+        hook = Path(hook)
+        name = hook.resolve().parent.parent.name
+        if name not in GAMES:
+            raise SystemExit("%s: not made for the adapter yet (adapterfile.py GAMES)" % name)
+        self.game = GAMES[name]
+        build = PATCHES / "common/p2mod/build" / name
+        if not (build / "p2mod.bin").is_file():
+            raise SystemExit("run patches/common/p2mod/build.sh %s" % name)
+        if (build / "p2mod.flags").read_text().strip() != flags(name):
+            raise SystemExit("%s: its module was built for other values than GAMES has: run patches/common/p2mod/build.sh %s" % (name, name))
+        if self.game.pieces and (build / "p2mod.ld").read_text() != script(name):
+            raise SystemExit("%s: its module was built for other pieces than GAMES has: run patches/common/p2mod/build.sh %s" % (name, name))
+        m = symbols(build / "p2mod.sym")
+        module = bytearray((build / ("p2mod.0" if self.game.pieces else "p2mod.bin")).read_bytes())     # with the module's words
+        sym = symbols(hook.with_suffix(".sym"))
+        inline = [f for f in ("ls_rd", "ls_wr") if f not in sym]
+        if inline and not all("{p2m_%s}" % f[3:] in "".join(c[3] for c in self.game.code) for f in inline):
+            raise SystemExit("the hook has no %s of its own" % inline[0])
+        places = hook_places(hook, sym, bool(inline))
+        par = m["p2m_par"] - self.game.base
+        movie = sym[self.game.movie[0]] + self.game.movie[1] if self.game.movie else 0
+        struct.pack_into(">I12sI", module, par, places["ls_sysres"][0], places["ls_sysres"][1][:12], movie)
+        chain = []
+        if ("ls_vbl_isr" in sym) != (self.game.chain is not None):
+            raise SystemExit("%s: the hook's chain and GAMES do not agree" % name)
+        if self.game.chain is not None:     # the hook then puts the module's stub in the vector, and the stub enters the hook's
+            isr, stub = sym["ls_vbl_isr"], m[("ls_p2_isr", "ls_p2_out")[self.game.chain]]
+            struct.pack_into(">I8xI", module, m["ls_p2_v"] - self.game.base + 16 * self.game.chain, isr, sym["ls_vbl_orig"])
+            elf = hook.with_suffix(".elf").read_bytes()
+            chain = [code_at(elf, at - 8, 24) for at in words_at(elf, isr)]
+            if not chain or None in chain:
+                raise SystemExit("%s: the hook's chain was not found" % name)
+        self.module = bytes(module) + bytes(-len(module) % 4)
+        self.pieces = [(self.game.base, self.module)] + [(p[0], (build / ("p2mod.%d" % i)).read_bytes()) for i, p in enumerate(self.game.pieces) if i]
+        for (at, code), (lo, hi) in zip(self.pieces, [p[:2] for p in self.game.pieces] or [(self.game.base, self.game.end)]):
+            if at + len(code) > hi or not code or len(code) % 4:
+                raise SystemExit("the module's %d bytes at %08X do not fit into what the game leaves free" % (len(code), at))
+        apart(self.pieces)
+        self.ip, self.first = len(ip), (struct.unpack_from(">I", ip, FIRST_READ)[0], len(first or b""))
+        self.record, self.hookfile, self.jumps, self.late = None, None, [], []
+        if self.game.pieces and IP_COPY in ip and any(at < IP_COPIED[1] and at + len(code) > IP_COPIED[0] for at, code in self.pieces):
+            raise SystemExit("the game's IP writes %08X-%08X at its start, over a piece of the module" % IP_COPIED)
+        if struct.unpack_from(">I", ip, IP_LAST)[0] != 0x5EC:
+            raise SystemExit("the IP's last call is not the boot ROM's: the module cannot be put in place")
+        if first:
+            to = struct.unpack_from(">I", ip, FIRST_READ)[0] & 0x07FFFFFF
+            for lo, hi in [(LAUNCHER, LAUNCHER_END), (STATE, STATE_END)] + [(at, at + len(code)) for at, code in self.pieces]:
+                if to < hi and to + len(first) > lo:
+                    raise SystemExit("the game's first file is read over the launcher or the module")
+        jumps = {f: jump(m[e]) for f, e in (("ls_rd", "p2m_rd"), ("ls_wr", "p2m_wr"), ("ls_sysres", "p2m_sysres")) if f in places}
+        if "cdf_line" in places:            # its report on a disc read waits for the NetLink, and the helper would not get it
+            jumps["cdf_line"] = RTS
+        words = [(c, struct.pack(">I", stub)) for c in chain] + own_patches(hook.with_suffix(".elf").read_bytes(), sym, self.game, m)
+        if hookfile:
+            lba, data = hookfile
+            new = bytearray(data)
+            for f, j in jumps.items():
+                code = places[f][1]
+                if code in ip and code not in data:         # the part that reads the file stands in the IP
+                    self.jumps.append((IP_ADDR + once(ip, code, f), code[:len(j)], j))
+                    continue
+                at = once(data, code, f)
+                new[at:at + len(j)] = j
+            for c, new_word in words:
+                at = once(data, c, "own code") + 8
+                new[at:at + 4] = new_word
+            self.hookfile = bytes(new)
+            old = struct.pack(">3I", lba, len(data), zlib.crc32(data))
+            self.record = once(ip, old, "file record"), old
+        else:
+            for f, j in jumps.items():
+                code = places[f][1]
+                if first and code in first and code not in ip:
+                    self.late.append((struct.unpack_from(">I", ip, FIRST_READ)[0] + once(first, code, f), code[:len(j)], j))
+                else:
+                    self.jumps.append((IP_ADDR + once(ip, code, f), code[:len(j)], j))
+            for c, new_word in words:
+                late = first and c in first and c not in ip
+                at = struct.unpack_from(">I", ip, FIRST_READ)[0] + once(first, c, "own code") if late else IP_ADDR + once(ip, c, "own code")
+                (self.late if late else self.jumps).append((at + 8, c[8:12], new_word))
+        for at, old, new in self.game.port:
+            old, k = bytes.fromhex(old), at - self.first[0]
+            if not first or k < 0 or first[k:k + len(old)] != old:
+                raise SystemExit("the game's own code at %08X is not as the adapter's patch expects" % at)
+            self.late.append((at, old, bytes.fromhex(new)))
+
+    def block(self, match_id, hook_lba=0):
+        """The adapter block, with ADHOOK.BIN (when there is one) at hook_lba. Its length does not depend on either."""
+        if self.record:
+            at, old = self.record
+            patches = [(IP_ADDR + at, old, struct.pack(">3I", hook_lba, len(self.hookfile), zlib.crc32(self.hookfile)))] + self.jumps
+        else:
+            patches = self.jumps
+        check_places(patches, IP_ADDR, self.ip, "the game's IP")
+        check_places(self.late, *self.first, "the game's first file")
+        apart(self.pieces, patches + self.late)
+        split = bool(self.game.pieces)
+        body = b"".join(struct.pack(">2I", at, len(code)) + code for at, code in self.pieces) if split else self.module
+        body += b"".join(struct.pack(">2I", at, len(old)) + old + new for at, old, new in patches + self.late)
+        head = [struct.unpack(">I", MAGIC)[0], match_id, 32 + len(body), 0, self.game.base, len(self.module), len(patches), len(self.late)]
+        if split:
+            head[0], head[4:] = struct.unpack(">I", SPLIT)[0], [len(self.pieces), len(patches), len(self.late), 0]
+        out = sealed(struct.pack(">8I", *head) + body)
+        if len(out) > MAX:
+            raise SystemExit("the adapter block is %d bytes, over %d" % (len(out), MAX))
+        return out
+
+
+if __name__ == "__main__":
+    print(script(sys.argv[1]) if sys.argv[2:] == ["ld"] else flags(sys.argv[1]), end="" if sys.argv[2:] else "\n")

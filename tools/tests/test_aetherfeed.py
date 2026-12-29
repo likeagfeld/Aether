@@ -9,11 +9,11 @@ def entry(disc, ready=True, compat=1):
 
 
 def test_ready_games_at_our_compat_are_offered_and_never_a_relay_disc(tmp_path):
-    doc = {"format": 1, "games": [entry("SBWH4"), entry("SBA", ready=False), entry("SBB", compat=3), entry("SBLB"), entry("SBNEW"),
-                                  entry("SBOWN", compat=2)]}
+    doc = {"format": 1, "games": [entry("SBWH4"), entry("SBA", ready=False), entry("SBB", compat=4), entry("SBLB"), entry("SBNEW"),
+                                  entry("SBOWN", compat=2), entry("SBNET", compat=3)]}
     methods = {"SBWH4": "lockstep", "SBLB": "relay"}          # SBNEW not in the vendored games.json yet: offered
-    # compat 1: the old boot chain's discs, 2: our own (the Card Manager's FeedCompat, mkaether's FEED_COMPAT)
-    assert [g["disc"] for g in aetherfeed.offered(doc, methods)] == ["SBWH4", "SBNEW", "SBOWN"]
+    # compat 1: the old boot chain's discs, 2: our own, 3: with blocks (the Card Manager's FeedCompat, mkaether's FEED_COMPAT)
+    assert [g["disc"] for g in aetherfeed.offered(doc, methods)] == ["SBWH4", "SBNEW", "SBOWN", "SBNET"]
     assert aetherfeed.offered(dict(doc, min_card_manager=aetherfeed.FEED_COMPAT + 1), methods) == []
     p = tmp_path / "games.json"
     p.write_text(json.dumps(doc))

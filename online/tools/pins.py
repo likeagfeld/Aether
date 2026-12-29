@@ -6,6 +6,8 @@ stamp: the hook, and a sum over the rest of the disc) and a sum of the sources t
 
 mkonline.py builds a disc with its pinned id whatever the hook is, so two copies with other hooks could meet in a room and desync.
 rebuild.py compares a built disc with its row; test_pins.py compares the sources, with no disc and no compiler.
+The discs for both modems (mkonline.py ADAPTER_IDS) have theirs in pins_adapter.json, with the adapter's module in the sum:
+  pins.py record --adapter DISC BUILT.cue ...
 A hook changed: give the game a new id in mkonline.py (NEXT_IDS; the old one to RETIRED_IDS) and helper/sbhelper.py, rebuild, record.
 Sources changed but the disc did not: record alone."""
 import hashlib
@@ -19,6 +21,7 @@ sys.path.insert(0, str(HERE))
 import mkonline  # noqa: E402
 
 PATCHES, FILE = HERE.parent / "patches", HERE / "pins.json"
+ADAPTER_FILE, MODULE = HERE / "pins_adapter.json", ("common/p2mod/p2mod.c", "common/p2mod/p2mod.ld")
 C_TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|/\*.*?\*/|//[^\n]*', re.S)
 
 
@@ -33,14 +36,15 @@ def plain_script(text):
     return "\n".join(x.rstrip() for x in text.split("\n") if x.strip() and not x.lstrip().startswith("#"))
 
 
-def sources(disc, root=PATCHES):
+def sources(disc, root=PATCHES, adapter=False):
     """The files under root that DISC's hook and patch step are made from: the folder's C, assembler, linker script and Makefile,
-    its mk*.py, and all they include or import from root."""
+    its mk*.py, and all they include or import from root. adapter: and the adapter's module."""
     script = root / mkonline.GAMES[disc].patch[0]
     folder, common = script.parent, root / "common"
     todo = [script, folder / "Makefile"] + sorted(
         p for d in (folder, folder / "glue", folder / "game") if d.is_dir() for p in d.iterdir()
         if p.suffix in (".c", ".S", ".ld") and not p.name.startswith("host_"))
+    todo += [root / m for m in MODULE] if adapter else []
     done = {}
     while todo:
         p = todo.pop()
@@ -62,26 +66,31 @@ def sources(disc, root=PATCHES):
     return done
 
 
-def source_sum(disc, root=PATCHES):
+def source_sum(disc, root=PATCHES, adapter=False):
     h = hashlib.md5(repr([str(a) for a in mkonline.GAMES[disc].args if not Path(str(a)).is_absolute()]).encode())
+    if adapter:                                             # its place and its visits, and how the jumps are put in
+        import adapterfile
+        head, rest = (HERE / "adapterfile.py").read_bytes().decode("utf-8").replace("\r", "").split("\nGAMES = {\n")
+        row = adapterfile.GAMES.get(mkonline.GAMES[disc].patch[0].split("/")[0])        # not the other games' rows
+        h.update(plain_script(head + rest.split("\n}\n", 1)[1] + "\n" + repr(row and tuple(row))).encode("utf-8"))
     root = Path(root).resolve()
-    for p, text in sorted((p.resolve().relative_to(root).as_posix(), t) for p, t in sources(disc, root).items()):
+    for p, text in sorted((p.resolve().relative_to(root).as_posix(), t) for p, t in sources(disc, root, adapter).items()):
         plain = plain_script if p.endswith((".py", ".mk", "Makefile")) else plain_c
         h.update(("\0%s\0%s" % (p, plain(text))).encode("utf-8"))
     return h.hexdigest()
 
 
-def load():
-    return json.loads(FILE.read_text(encoding="utf-8"))
+def load(adapter=False):
+    return json.loads((ADAPTER_FILE if adapter else FILE).read_text(encoding="utf-8"))
 
 
 def text(table):
     return "{\n" + ",\n".join(" %s: %s" % (json.dumps(d), json.dumps(table[d], sort_keys=True)) for d in sorted(table)) + "\n}\n"
 
 
-def source_problems(disc):
-    row = load().get(disc)
-    if row and row["sources"] == source_sum(disc):
+def source_problems(disc, adapter=False):
+    row = load(adapter).get(disc)
+    if row and row["sources"] == source_sum(disc, adapter=adapter):
         return []
     return ["%s: the hook's sources are not the ones id %s was given for: rebuild the disc; if its game data changed, a new id; then pins.py "
             "record" % (disc, row["id"] if row else "?")]
@@ -114,16 +123,18 @@ def disc_ids(track1):
 
 
 def main(argv):
+    mkonline.ADAPTER = adapter = "--adapter" in argv
+    argv, file = [a for a in argv if a != "--adapter"], ADAPTER_FILE if adapter else FILE
     if len(argv) < 3 or argv[0] != "record" or len(argv) % 2 == 0:
         sys.exit(__doc__)
-    table = load() if FILE.is_file() else {}
+    table = load(adapter) if file.is_file() else {}
     for disc, cue in zip(argv[1::2], argv[2::2]):
         match_id, data = disc_ids(mkonline.first_file(Path(cue)))
         if match_id != mkonline.pinned_id(disc):
             sys.exit("%s: the disc's id is %s, the pinned one %s" % (disc, match_id, mkonline.pinned_id(disc)))
-        put(table, disc, match_id, data, source_sum(disc))
+        put(table, disc, match_id, data, source_sum(disc, adapter=adapter))
         print(disc, table[disc])
-    FILE.write_bytes(text(table).encode("utf-8"))
+    file.write_bytes(text(table).encode("utf-8"))
 
 
 if __name__ == "__main__":

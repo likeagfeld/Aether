@@ -4,7 +4,8 @@
 // tool writes (RoomDiscTests makes its discs with the tool itself).
 //
 // A finished lockstep disc on our own boot chain keeps AETHER/SB.BIN = the room program, zero-filled to a multiple of
-// 4, then the game's own data, which ends the file. The room area runs from SB.BIN's first sector to COVER.BIN's. The
+// 4, then the game's own data, which ends the file. That data may hold blocks, each with its own mark, match id and
+// length: they are kept unread (roomdisc.py says how they lie). The room area runs from SB.BIN's first sector to COVER.BIN's. The
 // update writes the area, SB.BIN's size in its folder record and, on a disc that has one, the stamp (DiscStamp);
 // nothing else. A disc that is not such a disc, was changed outside its room program, or whose stamp is not its own
 // ids, is refused with the reason and nothing written (RoomDiscException).
@@ -153,7 +154,7 @@ public static class RoomDisc
     }
 
     /// <summary>The offset of the game's data when exactly one payload reaches the end of blob (own: only one whose
-    /// last block is AOF1 and that carries no copies), else -1 (roomdisc.py _payload).</summary>
+    /// last block is AOF1 and that carries no copies; what stands in the library's place: Blocks), else -1 (roomdisc.py _payload).</summary>
     static int Payload(ReadOnlySpan<byte> blob, bool own)
     {
         int found = -1, count = 0;
@@ -168,8 +169,8 @@ public static class RoomDisc
                     uint matchId = BinaryPrimitives.ReadUInt32BigEndian(blob[(at + 8)..]);
                     uint lib = BinaryPrimitives.ReadUInt32BigEndian(blob[(at + Head - 12)..]), ip = BinaryPrimitives.ReadUInt32BigEndian(blob[(at + Head - 8)..]),
                          last = BinaryPrimitives.ReadUInt32BigEndian(blob[(at + Head - 4)..]);
-                    bool ends = extra != null && at + Head + (long)extra.Value + (lib + 3) / 4 * 4L + (ip + 3) / 4 * 4L + (last + 3) / 4 * 4L == blob.Length;
-                    bool ours = lib == 0 && ip == 0 && last == FilesSize && blob.Length >= FilesSize && blob.Slice(blob.Length - FilesSize, 4).SequenceEqual("AOF1"u8);
+                    bool ends = extra != null && at + Head + (long)extra.Value + (lib + 3L) / 4 * 4 + (ip + 3L) / 4 * 4 + (last + 3L) / 4 * 4 == blob.Length;
+                    bool ours = ip == 0 && last == FilesSize && blob.Length >= FilesSize && blob.Slice(blob.Length - FilesSize, 4).SequenceEqual("AOF1"u8);
                     if (matchId != 0 && ends && (ours || !own)) { if (count++ == 0) found = at; }
                 }
                 int next = blob[(at + 1)..].IndexOf(magic.AsSpan());
@@ -237,7 +238,27 @@ public static class RoomDisc
                     && blob.AsSpan(blob.Length - 16).IndexOfAnyExcept((byte)0) < 0;
         if (p < 0 || !ipOk) throw new RoomDiscException($"the disc's own game data cannot be read at the end of {Front}/{Image}");
         if (blob.AsSpan(p, 4).SequenceEqual("FDP2"u8)) throw new RoomDiscException("the disc's own game data has no mailbox: not a lockstep disc");
+        Blocks(blob.AsSpan(p));
         return new Room(image.Lba, (cover.Lba - image.Lba) * User, image.Sector, image.Offset, blob[..p], blob[p..]);
+    }
+
+    /// <summary>How many blocks the game's data has; RoomDiscException when their lengths do not add up or one is for
+    /// another match id (roomdisc.py blocks).</summary>
+    static int Blocks(ReadOnlySpan<byte> data)
+    {
+        const string newer = "this disc was made by a newer version: update the Aether Card Manager, then update the disc";
+        uint size = BinaryPrimitives.ReadUInt32BigEndian(data[(Head - 12)..]);
+        if (size % 4 != 0) throw new RoomDiscException(newer);
+        int count = 0;
+        for (var left = data[..^FilesSize][^(int)size..]; left.Length > 0; count++)
+        {
+            uint n = left.Length < 16 ? 0 : BinaryPrimitives.ReadUInt32BigEndian(left[8..]);
+            if (n < 16 || n % 4 != 0 || n > (uint)left.Length) throw new RoomDiscException(newer);
+            if (!left.Slice(4, 4).SequenceEqual(data.Slice(8, 4)))
+                throw new RoomDiscException("a part of the disc's own game data is another game's: make it again from the game's own disc");
+            left = left[(int)n..];
+        }
+        return count;
     }
 
     /// <summary>RoomDiscException unless `program` looks like a bare room program (roomdisc.py check_program).</summary>
@@ -352,6 +373,8 @@ public static class RoomDisc
             throw new RoomDiscException($"this disc is not the one the games list names (body md5 {body}, listed as {wantBody}): make it again from the game's own disc");
         byte[] prog = Pad4(program);
         if (prog.AsSpan().SequenceEqual(room.Program)) return null;
+        if (Blocks(room.Data) > 0 && program.AsSpan().IndexOf("ADBLKRD1"u8) < 0)            // roomdisc.py READER: it would find no game data
+            throw new RoomDiscException("this disc needs a newer room program: this one does not read all of its game data");
         byte[] blob = [.. prog, .. room.Data];
         if (blob.Length > room.Area)
             throw new RoomDiscException($"the room program is too big for this disc: {blob.Length} bytes with the game's data, room for {room.Area}");

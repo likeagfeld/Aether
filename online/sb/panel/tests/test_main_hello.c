@@ -9,6 +9,7 @@
 #include "bupraw.h"
 #include "igrkeep.h"
 #include "look.h"
+#include "p2file.h"
 #include "panel/panel.h"
 #include "saves.h"
 #include "patches/common/igrdiag.h"
@@ -51,8 +52,16 @@ static void pn_show(void)               /* every card drawn, the same one again 
     PN.dirty = 0;
     strcat(strcat(said, PN.caption), "|");
 }
-static bool link_open(void) { return true; }
-static void link_close(void) {}
+static bool g_open, no_uart;            /* no_uart: the library finds no modem at all */
+static bool link_open(void) { return g_open = !no_uart; }
+static void link_close(void) { g_open = false; }
+static const char* g_why, * g_note;
+static int  file_how;                   /* what the disc has for an adapter */
+int p2file_how(void) { return file_how; }
+static int  unused, answers, ats, dials; /* an adapter the disc has no file for; a modem that answers AT; ATs; dials */
+static int  p2bus_unused(void) { return unused == 1; }
+static int  p2bus_older(void) { return unused == 2; }   /* its firmware is older */
+static int  nlc_modem_reset(bool* ok) { CHECK(!dcd, "AT into a call"); ats++; *ok = answers; return 0; }
 static int  saturn_io_modem_dcd(void) { return dcd; }
 static void helper_hang_up(void) { dcd = 0; }
 #define MODEM_DCD() dcd
@@ -95,7 +104,7 @@ bool sbc_my_games(uint8_t gen, int total, const char* (*game_at)(int i, uint32_t
 
 #include "main_hello.inc"
 
-static bool helper_dial(void) { say(words("Calling the helper...", "Calling your DreamPi or PC" ELL)); return helper_hello(); }
+static bool helper_dial(void) { dials++; say(words("Calling the helper...", "Calling your DreamPi or PC" ELL)); return helper_hello(); }
 
 #define CALL    "Calling your DreamPi or PC\x80|"
 #define GAME    "Joining the game\x80|"
@@ -136,8 +145,41 @@ static void hello(const char* what, uint32_t why, uint32_t caps, int want)
     CHECK(games == want, "%s: MY_GAMES sent %d times, not %d", what, games, want);
 }
 
+/* A console with an adapter that this (older) disc has no file for, or one with older firmware: a NetLink beside it is used as ever, without one
+ * the player reads at once what to do and nothing is dialled. */
+static void older_disc(void)
+{
+    static const struct { const char* what; int unused, uart, answers, up, deaf, on, ats, dials; } t[] = {
+        { "no adapter",                    0, 1, 0, 0, 0, 1, 0, 1 },
+        { "the adapter alone",             1, 0, 0, 0, 0, 0, 0, 0 },
+        { "a NetLink that does not answer", 1, 1, 0, 0, 0, 0, 1, 0 },
+        { "... and says it has a carrier", 1, 1, 0, 1, 2, 0, 1, 0 },
+        { "a NetLink too",                 1, 1, 1, 0, 0, 1, 1, 1 },
+        { "a NetLink with its call up",    1, 1, 1, 1, 0, 1, 0, 0 },
+    };
+    for (unsigned k = 0; k < 3 * sizeof(t) / sizeof(t[0]); k++) {      /* the disc is the older one; the adapter is; the disc is damaged */
+        unsigned i = k / 3;
+        bool older = k % 3 == 1, damaged = k % 3 == 2;
+        g_why = "none";
+        g_note = 0;
+        file_how = damaged ? P2FILE_BAD : P2FILE_NONE;
+        g_helper_expected = false;
+        unused = t[i].unused << older, no_uart = !t[i].uart, answers = t[i].answers, dcd = t[i].up, deaf = t[i].deaf;
+        ats = dials = 0;
+        bool on = helper_boot();
+        CHECK(on == t[i].on && ats == t[i].ats && dials == t[i].dials, "%s: online %d, %d ATs, %d dials", t[i].what, on, ats, dials);
+        CHECK(!strcmp(g_why, on ? "none" : older ? "Update your WiFi adapter" : damaged ? "Damaged disc: make it again" : "Update your disc for the adapter") &&
+              strlen(g_why) <= 33, "%s: '%s'", t[i].what, g_why);
+        CHECK(on || older ? !g_note : g_note && strlen(g_note) < sizeof(((panel_t*)0)->msg) && strstr(g_note, damaged ? "is damaged. Make it again" : "yet. Update it"),
+              "%s: '%s'", t[i].what, g_note ? g_note : "nothing");
+        CHECK(on || (!g_helper_expected && !g_open), "%s: it is called again, or the link stays open", t[i].what);
+    }
+    unused = no_uart = 0;
+}
+
 int main(void)
 {
+    older_disc();
     hello("a Lite disc", IGR_WHY_NO_GUARD, SB_CAPS | SB_CAP_MENU, 1);
     hello("a disc a menu launched", IGR_WHY_KEPT, SB_CAPS | SB_CAP_MENU, 0);
     hello("a MiSTer helper with its own folder", IGR_WHY_NO_GUARD, SB_CAPS | SB_CAP_MENU | SB_CAP_LAUNCH, 0);

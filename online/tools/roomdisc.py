@@ -7,9 +7,15 @@ OUTDIR gets the same disc under the same file names, equal to one built with NEW
 written. The audio tracks are linked or copied, and out.desc copied when there is one (no file moves on the disc).
 
 AETHER/SB.BIN on such a disc is the room program, zero-filled to a multiple of 4, then the game's own data (mkdisc.py's
-payload: FDP3-FDP5, its mailbox and save, and the 28-byte AOF1 block, which ends the file). The room area runs from
+payload: FDP3-FDP5, its mailbox and save, the blocks of a disc that has some, and the 28-byte AOF1 block, which ends
+the file). The room area runs from
 SB.BIN's first sector to COVER.BIN's; past SB.BIN's end it is zeros. The update writes the area, SB.BIN's size in its
 folder record and, on a disc that has one, the stamp; nothing else.
+
+The blocks: lib_size (the first of the payload's three lengths) bytes before AOF1, one behind the other, each big-endian
+with a head of 16 bytes: its mark, the disc's match id, its length in bytes with the head (a multiple of 4), and a check
+for the room program that reads it. An update keeps them unread: here only the lengths and the match ids must be right. A
+room program that knows such blocks says so with READER; no other is put on a disc that has some.
 
 The build id: the payload's last direct-call slot (bytes 168-191 from its FDPn magic) holds "BODY", the 16 bytes of
 body_md5 as the disc was built, and 4 zeros (reserved). A lockstep disc has no direct calls and the room program reads
@@ -45,6 +51,9 @@ SAME = 3
 BSS_AT, BSS = 0x2C, 0x06080000          # crt0.S's __bss_start word, and switchboard.ld's: the other programs' differ
 HEAD = struct.calcsize(mkdisc.PAYLOAD_FMT)
 
+READER = b"ADBLKRD1"                    # in a room program that walks the blocks
+NEWER = "this disc was made by a newer version: update the Aether Card Manager, then update the disc"
+
 ID_AT, ID_TAG, ID_SIZE = 168, b"BODY", 24
 STAMP_LBA, STAMP_AT, STAMP_SIZE, STAMP_FMT = 16, 1024, 64, ">4sHHIIII16s20x"
 STAMP_NAMES = ("tag", "version", "length", "match id", "game data CRC", "whole CRC", "room program id", "body md5")
@@ -59,7 +68,7 @@ def pad4(b):
 
 def _payload(blob, own):
     """The offset of mkdisc.py's payload when exactly one reaches the end of blob, else None; own: only one whose last
-    block is AOF1 and that carries no copies."""
+    block is AOF1 and that carries no copies (what stands in the library's place: read_room looks)."""
     found = []
     for magic in (b"FDP2", b"FDP3", b"FDP4", b"FDP5"):
         at = blob.find(magic)
@@ -69,11 +78,29 @@ def _payload(blob, own):
                 match_id = struct.unpack_from(">I", blob, at + 8)[0]
                 sizes = struct.unpack_from(">3I", blob, at + HEAD - 12)      # library, IP, launcher or AOF1
                 ends = extra is not None and at + HEAD + extra + sum(-(-n // 4) * 4 for n in sizes) == len(blob)
-                ours = sizes == (0, 0, mkdisc.FILES_SIZE) and blob[-mkdisc.FILES_SIZE:][:4] == b"AOF1"
+                ours = sizes[1:] == (0, mkdisc.FILES_SIZE) and blob[-mkdisc.FILES_SIZE:][:4] == b"AOF1"
                 if match_id and ends and (ours or not own):
                     found.append(at)
             at = blob.find(magic, at + 1)
     return found[0] if len(found) == 1 else None
+
+
+def blocks(data):
+    """The marks of the blocks in a disc's game data (Room.data), [] for none; SystemExit when their lengths do not add up
+    or one is for another match id."""
+    size, match_id = struct.unpack_from(">I", data, HEAD - 12)[0], data[8:12]
+    at, end, marks = len(data) - mkdisc.FILES_SIZE - size, len(data) - mkdisc.FILES_SIZE, []
+    if size % 4:
+        raise SystemExit(NEWER)
+    while at < end:
+        n = struct.unpack_from(">I", data, at + 8)[0] if at + 16 <= end else 0
+        if n < 16 or n % 4 or n > end - at:
+            raise SystemExit(NEWER)
+        if data[at + 4:at + 8] != match_id:
+            raise SystemExit("a part of the disc's own game data is another game's: make it again from the game's own disc")
+        marks.append(bytes(data[at:at + 4]))
+        at += n
+    return marks
 
 
 def _entries(track, lba, size):
@@ -130,6 +157,7 @@ def read_room(track):
         raise SystemExit("the disc's own game data cannot be read at the end of %s/%s" % (mkdisc.FRONT, mkdisc.IMAGE))
     if blob[at:at + 4] == b"FDP2":
         raise SystemExit("the disc's own game data has no mailbox: not a lockstep disc")
+    blocks(blob[at:])
     return Room(lba, area, image[5], image[6], blob[:at], blob[at:])
 
 
@@ -270,6 +298,8 @@ def put_program(track, program):
     """program in place of the disc's, in track's memory, and the stamp of a disc that has one, with the body_md5 in it:
     check_disc first. SystemExit, with track as it was, when it cannot be."""
     room, blob = read_room(track), pad4(program)
+    if blocks(room.data) and READER not in program:             # it would find no game data
+        raise SystemExit("this disc needs a newer room program: this one does not read all of its game data")
     blob += room.data
     if len(blob) > room.area:
         raise SystemExit("the room program is too big for this disc: %d bytes with the game's data, room for %d" % (

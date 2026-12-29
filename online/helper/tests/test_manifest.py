@@ -121,7 +121,8 @@ class Schema(unittest.TestCase):
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}
         pinned = ({int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT} | {int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if "relay" not in k}
-                  | {int(i, 16) for i in mkonline.NEXT_IDS.values()})
+                  | {int(i, 16) for i in mkonline.NEXT_IDS.values()}
+                  | {int(i, 16) for i in mkonline.ADAPTER_IDS.values()})
         self.assertEqual(sorted(sb.ROOM_GAME_IDS), sorted(set(ids) | pinned))
         for game, title in ids.items():
             self.assertEqual(sb.ROOM_GAME_IDS[game], title)     # the helper keys the game by the disc's own title

@@ -17,10 +17,21 @@ sed -n -e '/^static bool no_guard(void)/p' -e '/^static bool lite(void)/p' -e '/
     -e '/^static void say(const char\* caption)$/,/^}$/p' \
     -e '/^static void say_joining(void)$/,/^}$/p' -e '/^static bool helper_hello(void)$/,/^}$/p' \
     -e '/^static int rejoin(void)$/,/^}$/p' \
-    -e '/^static bool helper_boot(void)$/,/^}$/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_hello.inc"
+    -e '/^static bool old_disc(void)$/,/^}$/p' -e '/^static bool helper_boot(void)$/,/^}$/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_hello.inc"
 cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$HERE" -I"$TOP/../helper/tests/stub" \
     -o "$OUT/test_main_hello" "$HERE/test_main_hello.c"
 "$OUT/test_main_hello"
+# the dial, with an adapter that is back while the NetLink dials: this disc's and the lobby disc's
+sed -n -e '/^static uint32_t g_dial_fields;$/p' -e '/^static bool g_dial_vb;$/p' -e '/^#include "p2dial.h"$/p' \
+    -e '/^static uint32_t dial_clock(/,/^}$/p' -e '/^static bool helper_boot(void);$/p' -e '/^static bool helper_dial(void)$/,/^}$/p' \
+    "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_knock.inc"
+cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -o "$OUT/test_main_knock" "$HERE/test_main_knock.c"
+"$OUT/test_main_knock"
+mkdir -p "$OUT/lobby"
+sed -n -e '/^#include "p2dial.h"$/p' -e '/^static uint32_t dial_clock(/,/^}$/p' -e '/^static void connect(void)$/,/^}$/p' \
+    "${LOBBY_SRC:-$TOP/lobby/main.c}" > "$OUT/lobby/main_knock.inc"
+cc -std=c99 -Wall -Wextra -Werror -DLOBBY -I"$OUT/lobby" -I"$TOP" -o "$OUT/test_lobby_knock" "$HERE/test_main_knock.c"
+"$OUT/test_lobby_knock"
 sed -n -e '/^static uint16_t g_pad_prev /p' -e '/^static bool     g_pad_combo;/p' -e '/^static uint16_t pad_take(/p' -e '/^static void pad_edges(/,/^}$/p' \
     -e '/^static void pad_line(void)/p' -e '/^static int pn_repeat(/,/^}$/p' -e '/^static uint16_t pad_held(void)/p' \
     -e '/^static unsigned pn_presses(void)$/,/^}$/p' -e '/^static int pn_input(unsigned in)$/,/^}$/p' \
@@ -41,6 +52,16 @@ sed -n -e '/^#define COLS /p' -e '/^typedef struct { char b\[COLS\]/p' -e '/^sta
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -I"$TOP/.." -I"$TOP/../helper/tests/stub" \
     -o "$OUT/test_main_start" "$HERE/test_main_start.c"
 "$OUT/test_main_start"
+# an adapter that says nothing for a while, or is not there as it is chosen: the screen's clock goes on, and it is waited for
+sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static void link_close(void);$/p' -e '/^static bool link_open_once(void)$/,/^}$/p' \
+    -e '/^static bool link_open(void)$/,/^}$/p' -e '/^static bool dial_open(uint8_t div)$/,/^}$/p' \
+    -e '/^static bool dial_open_once(/,/^}$/p' -e '/^static bool dial_open(uint8_t div) {/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_answer.inc"
+cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I"$OUT" -I"$TOP" -o "$OUT/test_main_answer" "$HERE/test_main_answer.c"
+"$OUT/test_main_answer"
+sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static bool link_init(/,/^}$/p' -e '/^static bool link_open(/,/^}$/p' \
+    -e '/^static bool dial_open(uint8_t div)$/,/^}$/p' -e '/^static bool dial_open(uint8_t div) {/p' "${LOBBY_SRC:-$TOP/lobby/main.c}" > "$OUT/lobby/main_answer.inc"
+cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -DLOBBY -I"$OUT/lobby" -I"$TOP" -o "$OUT/test_lobby_answer" "$HERE/test_main_answer.c"
+"$OUT/test_lobby_answer"
 # mkmanifest.py finds the disc's version by this literal in the built image
 if grep -q 'ls(&l, "v" LOBBY_VERSION)' "${MAIN_SRC:-$TOP/main.c}"; then echo "main version literal: 1 checks, 0 failed"
 else echo "main version literal: 1 checks, 1 failed"; exit 1; fi

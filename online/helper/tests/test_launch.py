@@ -167,9 +167,10 @@ class Reset(Host):
         with open(LAUNCH) as f:
             src = f.read()
         body = re.sub(r"/\*.*?\*/", "", src[src.index("void launch_game("):], flags=re.S)
-        last = [x.strip() for x in body[:body.index("\n}\n")].split("\n") if x.strip()][-5:]
+        last = [x.strip() for x in body[:body.index("\n}\n")].split("\n") if x.strip()][-6:]
         self.assertEqual(last, [
             "if (p->lockstep) igr_diag_launch();",
+            "p2bus_end();",
             "s_gone();",
             "launch_reset_hook((volatile uint32_t*)RESET_HOOK, (const volatile uint32_t*)BIOS_ROM);",
             "U8(CCR) = (uint8_t)(U8(CCR) | 0x10);",
@@ -182,7 +183,9 @@ class Reset(Host):
         with open(LAUNCH) as f:
             src = f.read()
         self.assertIn("if (r) { s_gone(); EXECDMP(); }", src)   # a read that failed: the menu, not over our card
-        self.assertEqual(src.count("s_gone();"), 2)
+        sorry = src[src.index("!p2file_apply()) {"):]           # the adapter's part of the disc is not good: a message of the launcher's
+        self.assertLess(sorry.index("s_gone();"), sorry.index("LAUNCHER_SORRY"))
+        self.assertEqual(src.count("s_gone();"), 3)
         self.assertGreater(src.rindex("s_gone();"), src.rindex("put_file("))
         with open(os.path.join(REPO, "sb", "main.c")) as f:
             main = f.read()

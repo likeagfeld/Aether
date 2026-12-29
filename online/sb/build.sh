@@ -18,7 +18,7 @@ export SATURN_LIBS
 docker run --rm --platform linux/amd64 -v "$(dirname "$HERE"):/workspace" -v "$SATURN_LIBS:/libs:ro" -w /workspace/sb \
     "${SB_BUILD_IMAGE:-lobby-saturn-build:latest}" \
     make clean all LOBBY_VERSION="${LOBBY_VERSION:-$(git -C "$HERE" log -1 --format=%cd --date=format:%y%m%d)}" \
-    LT_COMMIT="${LT_COMMIT:-$(git -C "$HERE" rev-parse --short=7 HEAD)}" TWO_LISTS="${TWO_LISTS:-}"
+    LT_COMMIT="${LT_COMMIT:-$(git -C "$HERE" rev-parse --short=7 HEAD)}" TWO_LISTS="${TWO_LISTS:-}" P2LINK="${P2LINK:-}"
 ls -l "$HERE/build/switchboard.bin" "$HERE/build/lobby.bin" "$HERE/build/linktest.bin"
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/lobby.bin" "$HERE/build/SBLOBBY"
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/linktest.bin" "$HERE/build/SBLINK" --name SBLINK \

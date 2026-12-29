@@ -27,11 +27,22 @@ def program(n, fill):
     """A made-up bare room program of n bytes: what check_program looks for, then fill."""
     b = bytearray([fill]) * n
     b[0:0x30] = bytes(0x2C) + struct.pack(">I", roomdisc.BSS)
-    b[0x40:0x44], b[0x51:0x55], b[0x60:0x64] = b"FDP5", b"FDP4", b"AOF1"
+    b[0x40:0x44], b[0x51:0x55], b[0x60:0x64], b[0x70:0x78] = b"FDP5", b"FDP4", b"AOF1", b"ADBLKRD1"
     return bytes(b)
 
 
 A, B = program(5000, 0x41), program(9002, 0x42)         # B is two sectors longer, and no multiple of 4
+OLD = B.replace(b"ADBLKRD1", b"BBBBBBBB")            # a room program from before the blocks
+ID = 0x12345678                         # not the discs' own: block() puts that in
+FILL = b"FDP3BODYAOF1" * 33             # every word a search could take for its own
+
+
+def block(mark, fill=FILL, length=None, match_id=None):
+    """One block of the game's data; match_id None: the disc's, put in by Room.blocks."""
+    return mark, match_id, 16 + len(fill) if length is None else length, fill
+
+
+TWO = (block(b"P2A1"), block(b"ZZZ9", bytes(range(200)) * 40))      # the second is of a kind nobody knows, and longer than 6,144
 
 
 class Room(fixture.Disc):
@@ -76,6 +87,25 @@ class Room(fixture.Disc):
 
     def no_stamp(self, cue):
         return self.change(cue, lambda t: t.write_user(16, t.user(16)[:1024] + bytes(64) + t.user(16)[1088:]))
+
+    def blocks(self, cue, *blocks, size=None):
+        """The disc with these blocks (block()) before AOF1, their length (size: another) in the payload and its ids of the
+        disc as it is then."""
+        def put(t):
+            r = roomdisc.read_room(t)
+            own = struct.unpack_from(">I", r.data, 8)[0]
+            body = b"".join(m + struct.pack(">3I", own if i is None else i, n, 0x11223344) + f for m, i, n, f in blocks)
+            d = bytearray(r.data[:-28] + body + r.data[-28:])
+            struct.pack_into(">I", d, roomdisc.HEAD - 12, len(body) if size is None else size)
+            blob = r.program + bytes(d)
+            for k in range(-(-len(blob) // USER)):
+                t.write_user(r.lba + k, blob[k * USER:(k + 1) * USER].ljust(USER, b"\0"))
+            t.write_user(r.rec_sector, roomdisc._size_field(t.user(r.rec_sector), r.rec_off, len(blob)))
+            try:
+                roomdisc.write_ids(t)
+            except SystemExit:
+                pass                    # a disc nobody reads
+        return self.change(self.no_id(cue), put)
 
     def no_id(self, cue):
         """The disc as an older mkdisc.py built it: the field all zeros, and no stamp."""
@@ -141,6 +171,52 @@ class Update(Room):
         code, _, err = self.room(B, self.make(A), "--mailbox", "06003FFC")
         self.assertEqual(code, 2)
         self.assertIn("--room takes no other option", err)
+
+
+class Blocks(Room):
+    """Blocks in the game's data: kept as they are, whatever they are."""
+    def test_the_update_gives_the_disc_built_with_the_new_program(self):
+        a, b = (self.blocks(self.make(p, name=n), *TWO) for p, n in ((A, "a"), (B, "b")))
+        data = roomdisc.read_room(self.track(a)).data
+        self.assertEqual(roomdisc.blocks(data), [b"P2A1", b"ZZZ9"])
+        for new, src, want in ((B, a, b), (A, b, a)):
+            self.assertEqual(self.room(new, src)[::2], (0, ""))
+            self.same_folder(self.out, want.parent)
+            self.assertEqual(roomdisc.read_room(self.track(self.out / want.name)).data, data)
+
+    def test_they_are_not_in_the_body_md5(self):
+        a = self.make(A)
+        body = roomdisc.body_md5(self.track(a))
+        self.assertEqual(roomdisc.body_md5(self.track(self.blocks(a, *TWO))), body)
+
+    def test_a_disc_with_blocks_is_a_layout_of_its_own(self):
+        import mkaether
+        a = self.make(A)
+        self.assertEqual(mkaether.disc_layout(bytes(self.track(a).data)), mkaether.OWN_BOOT)
+        self.assertEqual(mkaether.disc_layout(bytes(self.track(self.blocks(a, *TWO)).data)), mkaether.FEED_COMPAT)
+
+    def test_lengths_that_do_not_add_up(self):
+        n = 16 + len(FILL)
+        for i, (blocks, size) in enumerate((
+                ((block(b"P2A1", length=n + 4),), None), ((block(b"P2A1", length=n - 4),), None), ((block(b"P2A1", length=12),), None),
+                ((block(b"P2A1", length=0),), None), ((block(b"P2A1", length=n + 2),), None), ((block(b"P2A1", length=0xFFFFFFFC),), None),
+                ((block(b"P2A1", length=0xFFFFFFFF),), None), ((*TWO[:1], block(b"ZZZ9", b"", 20)), None))):
+            self.refused("made by a newer version", B, self.blocks(self.make(A, name="x%d" % i), *blocks, size=size))
+        for i, size in enumerate((n - 4, n + 4, 0xFFFFFFFC, 0xFFFFFFFF, 0x80000000)):       # and the sum of them: no game data ends the file
+            self.refused("the disc's own game data cannot be read", B, self.blocks(self.make(A, name="y%d" % i), TWO[0], size=size))
+
+    def test_another_games_block(self):
+        self.refused("is another game's", B, self.blocks(self.make(A), TWO[1], block(b"P2A1", match_id=ID)))
+
+    def test_a_program_that_does_not_walk_them_is_not_put_on_their_disc(self):
+        self.refused("this disc needs a newer room program", OLD, self.blocks(self.make(A, name="a"), TWO[1]))
+        self.assertEqual(self.room(OLD, self.make(A, name="p"))[0], 0)          # a disc without any takes it as ever
+
+    def test_a_program_that_just_fits(self):
+        a = self.blocks(self.make(A), *TWO)
+        r = roomdisc.read_room(self.track(a))
+        self.assertEqual(self.room(program(r.area - len(r.data), 0x43), a)[0], 0)
+        self.refused("too big for this disc", program(r.area - len(r.data) + 1, 0x43), a)
 
 
 class Sums(Room):

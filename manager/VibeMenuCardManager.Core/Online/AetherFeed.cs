@@ -29,9 +29,10 @@ public static partial class AetherFeed
     /// <summary>The helper compatibility this Card Manager is built for (sbhelper.py / aether_service.py AETHER_COMPAT).</summary>
     public const int AetherCompat = 1;
     /// <summary>The newest disc layout this Card Manager reads (mkaether.py FEED_COMPAT, an entry's aether_compat): 1 the old
-    /// boot chain's discs, 2 our own boot chain's (AETHER/SB.BIN, AETHER.DSC). Beta 5/6 offer only 1, so they leave a 2
+    /// boot chain's discs, 2 our own boot chain's (AETHER/SB.BIN, AETHER.DSC), 3 the same with blocks in the game's data
+    /// (RoomDisc). Beta 5/6 offer only 1 and Beta 7 up to 2, so they leave a newer one
     /// out with "needs another Card Manager"; a feed's min_card_manager above this offers nothing here.</summary>
-    public const int FeedCompat = 2;
+    public const int FeedCompat = 3;
     public const string UpdateFirst = "This game list needs a newer Aether Card Manager: update it first (Help > Check for updates).";
     /// <summary>The feed at the built-in channel (branch AO); a loaded channel may name another branch.</summary>
     public const string Url = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeed;
