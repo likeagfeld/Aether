@@ -120,11 +120,11 @@ typedef struct {
     uint8_t nodrive;                        /* the helper loads the discs, from its own folder; set after the init */
     om_glue_disc_fn disc_read;              /* om_glue_set_disc */
     om_glue_do_disc_fn disc_send;
-    uint32_t disc_game;                     /* the game disc_read was last asked of, its status and stamp: a stamp, or */
-    uint8_t disc_status, disc_stamp[OM_STAMP_SIZE];     /* that there is none, is kept and not asked again */
+    uint32_t disc_game;                     /* the game disc_read was last asked of, its status and stamp: these are */
+    uint8_t disc_status, disc_stamp[OM_STAMP_SIZE];     /* kept, a stamp (or that there is none) not asked again */
     uint8_t told_room, told_status;         /* the room and its game the helper has our disc for on this call (0: */
     uint32_t told_game;                     /* none), and the status told: a silent card's answer is told too */
-    uint8_t debug;                          /* DEBUG.INI: never idle, every failed step dialled again; set after the init */
+    uint8_t debug;                          /* DEBUG.INI: never idle, a failed step dialled again; set after the init */
 } om_glue;
 
 void om_glue_init(om_glue *g);
@@ -146,7 +146,8 @@ void om_glue_back(om_glue *g, om_onui *u, uint32_t frame);
 /* once a frame: the press's request (u->act, then cleared), then the link's next step */
 void om_glue_step(om_glue *g, om_onui *u, uint32_t frame);
 uint8_t om_glue_players(const om_glue *g);  /* online, as the helper counts them */
-typedef struct { const char *name, *host; uint8_t where, idx, conn; uint16_t ping; uint32_t game; } om_glue_row;   /* name: me, or the STATE's; host: the room's (OM_HLP_ROOM) */
+/* a player: name is me's, or the STATE's; where: OM_HLP_*; host: his room's (OM_HLP_ROOM) */
+typedef struct { const char *name, *host; uint8_t where, idx, conn; uint16_t ping; uint32_t game; } om_glue_row;
 int om_glue_peer(const om_glue *g, const char *me, int in_room, int i, om_glue_row *r);
 int om_glue_prelaunch(om_glue *g, uint32_t *game);
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id);

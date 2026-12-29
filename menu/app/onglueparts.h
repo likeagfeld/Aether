@@ -9,19 +9,24 @@ void ui_event(om_onui *ui, uint8_t kind, uint8_t step, const char *who);   /* OM
 void hang_up(om_glue *g);
 
 /* ongluerooms.c */
+enum { ROOM_UNREAD, ROOM_READ, ROOM_STARTING };         /* STARTING: the host's Start counts, or the load has begun */
 int room_read(om_glue *g, om_onui *ui, uint32_t frame);
-void first_read(om_glue *g, om_onui *ui, int starting);
+void first_read(om_glue *g, om_onui *ui, int starting); /* the call's first ROOM is in */
 void invites_announce(om_glue *g, om_onui *ui);
+/* a start's countdown: with an older helper it begins here, a newer one's ROOM carries it (ms_known) */
 void count_begin(om_glue *g, om_onui *ui, uint32_t frame);
-void count_stop(om_glue *g, om_onui *ui);
+void count_over(om_glue *g, om_onui *ui);               /* the load began */
+void count_stop(om_glue *g, om_onui *ui);               /* cancelled: its LOAD is not launched */
+void count_show(om_glue *g, om_onui *ui, uint32_t frame);
 
 /* ongluedisc.c */
+/* ROOM_DO op for a press that joins room handle or picks its game, our disc for that game told with it */
 int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t handle, uint32_t game);
-uint32_t listed_room_game(const om_glue *g, uint8_t handle);
-void disc_tell(om_glue *g);
-int disc_wait(const om_glue *g, const om_lact *a);
+uint32_t listed_room_game(const om_glue *g, uint8_t handle);       /* 0: not listed, or none yet */
+void disc_tell(om_glue *g);                             /* our room's game changed: told once, no reply being due */
+int disc_wait(const om_glue *g, const om_lact *act);    /* 1: act asks the card, and a reply is due: later */
 
 /* onglueact.c */
-void act_send(om_glue *g, om_onui *ui, uint32_t frame);
-int leave_again(om_glue *g, uint32_t frame);
+void act_send(om_glue *g, om_onui *ui, uint32_t frame); /* ui->act */
+void leave_again(om_glue *g, uint32_t frame);           /* our LEAVE that went unanswered (OM_GLUE_LEFT_DUE) */
 #endif
