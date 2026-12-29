@@ -161,6 +161,7 @@ int ends_with(const char *name, const char *ext)
 int file_version(const uint8_t *file, uint32_t len, uint32_t *id)
 {
     char name[12];
+    if (len < OM_BUP_HDR) return 0;
     memcpy(name, file + 0x10, 11);
     name[11] = 0;
     if (!om_bup_name_norm(name, name)) return 0;

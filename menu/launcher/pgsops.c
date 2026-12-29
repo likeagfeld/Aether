@@ -230,7 +230,7 @@ static int load_newer_copy(const char *dir, const char *file, const char *slot_d
     unread = card_read(path, g_env->chk, &slot_len);
     if (!unread && same_version(len, slot_len)) return 0;
     differs_notice(g_journal.s.want_gid);
-    if (slot_len >= OM_BUP_HDR && file_version(g_env->chk, slot_len, &id)) version_tell(id);
+    if (file_version(g_env->chk, slot_len, &id)) version_tell(id);
     return bram_write(&d, g_env->rec + OM_BUP_HDR);
 }
 

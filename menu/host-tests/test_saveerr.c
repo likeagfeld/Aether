@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include "savecard.h"
 #include "pgsbak.h"
+#include "pgsutil.h"
 #include "svmgr.h"
 
 #define GAME  "MK-81088@U"
@@ -133,6 +134,24 @@ static void told_or_the_same(void (*setup)(void), const char *game, char kind, i
     CHECK(stopped > 0);
     fake_fault_rc = -FR_DISK_ERR;
     fake_fault_lib = OM_BUP_NON;
+}
+
+/* a cut-off alternate while the session has no list: neither read past its end nor counted as a version */
+static void short_alternate(void)
+{
+    uint8_t header[OM_BUP_HDR];
+    om_bup_dir d;
+    uint32_t id;
+    memset(&d, 0, sizeof d);
+    strcpy(d.name, "PLAYED");
+    d.datasize = 200;
+    CHECK_INT(om_bup_encode_hdr(&d, header), 0);
+    import_waiting_with("");
+    sc_file("SAVES/" SET "/ALT/CUT.BUP", header, sizeof header - 1);
+    CHECK_INT(file_version(header, sizeof header - 1, &id), 0);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("PLAYED"), 2000);
+    CHECK_INT(memory_date("IMPORTED"), 500);
 }
 
 /* --- a save the library calls damaged ------------------------------------------------------------------------------- */
@@ -414,6 +433,7 @@ int main(void)
     good_save_called(OM_BUP_BROKEN);
     good_save_called(OM_BUP_NOTFOUND);
     really_damaged();
+    short_alternate();
     no_image_nothing_deleted(OTHER);
     no_image_nothing_deleted(GAME);
     told_or_the_same(newest_of_three, GAME, 'd', -FR_DISK_ERR, OM_BUP_NON);

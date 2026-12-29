@@ -43,6 +43,6 @@ int record_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
 int record_there(const char name[12], om_bup_dir *d, int *there);
 int ends_with(const char *name, const char *ext);       /* ext: 4 characters, lower case */
 
-/* the version id (pgsplan.h om_pgs_rec_id) of a save file's bytes; 0: its record name is none */
+/* the version id (pgsplan.h om_pgs_rec_id) of a save file's bytes; 0: it is cut off, or its record name is none */
 int file_version(const uint8_t *file, uint32_t len, uint32_t *id);
 #endif

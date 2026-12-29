@@ -137,7 +137,7 @@ static int note_general(const char *path)
     if (!g_into_general || g_ngeneral_id == IMPORTED_MAX) return 0;
     rc = om_sdw_read_file(path, g_imp_env->rec, OM_PGS_REC, &len);
     if (rc) return rc == OM_E_FULL ? 0 : rc;            /* too big for the memory: a cartridge's */
-    if (len >= OM_BUP_HDR && file_version(g_imp_env->rec, len, &id)) add_general_id(id);
+    if (file_version(g_imp_env->rec, len, &id)) add_general_id(id);
     return 0;
 }
 
