@@ -22,19 +22,19 @@ menu/host-tests/fake_satiator.c menu/src/savegen.c menu/src/savegen.h"
     echo "# Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree."
     echo "pinned $FULL"
     for f in $SOURCES; do
-        printf '%s %s\n' "$(git show "$FULL:$f" | sed 's/\r$//' | sha256sum | cut -d' ' -f1)" "$f"
+        printf '%s %s\n' "$(git show "$FULL:$f" | tr -d '\r' | sha256sum | cut -d' ' -f1)" "$f"
     done
 } > manager/golden/sources.txt
 rm -rf manager/golden/out
 mkdir -p manager/golden/out/src
-git archive "$FULL" menu contract tools/omsat | tar -x -C manager/golden/out/src
+git archive "$FULL" menu contract tools/omsat online/linkspeed.c online/linkspeed.h | tar -x -C manager/golden/out/src
 # the compile list is menu/host-tests/Makefile's EXTRA_test_pgsbak (plus every menu/src/*.c, which includes sdwrite.c)
 git show "$FULL:menu/host-tests/Makefile" | grep '^EXTRA_test_pgsbak' > manager/golden/out/makefile_line.txt
 MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/work" -w /work omsat-build sh -eu -c '
 S=manager/golden/out/src
-gcc -std=gnu99 -O1 -w -I$S/menu/src -I$S/menu/lib/satiator -I$S/menu/launcher -I$S/menu/app -I$S/menu/host-tests \
+gcc -std=gnu99 -O1 -w -I$S/menu/src -I$S/menu/lib/satiator -I$S/menu/launcher -I$S/menu/app -I$S/menu/host-tests -I$S/online \
     -Wl,--wrap=opendir,--wrap=readdir,--wrap=closedir -o /tmp/imp \
-    manager/golden/imp_main.c manager/golden/sortdir.c $S/menu/src/*.c \
+    manager/golden/imp_main.c manager/golden/sortdir.c $S/menu/src/*.c $S/online/linkspeed.c \
     $S/menu/launcher/pgsrun.c $S/menu/launcher/pgsbak.c $S/menu/launcher/smpcwait.c \
     $S/menu/host-tests/fake_bram.c $S/menu/host-tests/fake_satiator.c
 for c in manager/golden/cases/*.json; do
