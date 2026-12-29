@@ -94,6 +94,12 @@ GAMES = {
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "blast-chamber": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "megamix": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1),
+    "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "virtual-on": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
 }
 
 
