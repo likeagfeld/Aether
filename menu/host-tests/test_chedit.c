@@ -305,7 +305,7 @@ static void readonly_and_full(void)
     for (i = 0; i < 20; i++) key(OM_CK_D);
     CHECK_INT(e.row, 20);
     CHECK(e.top <= e.row && e.row < e.top + OM_CE_VIS);    /* the window follows */
-    e.vpage = 10;                                           /* the popup's 10 rows: its window (pdraw.c reads top) */
+    e.vpage = 10;                                           /* the popup's 10 rows: its window (cheatview.c reads top) */
     key(OM_CK_D);
     CHECK_INT(e.row, 21); CHECK_INT(e.top, 12);
     key(OM_CK_U | OM_CK_REP);

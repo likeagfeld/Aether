@@ -160,7 +160,7 @@ int main(void)
     CHECK_INT(read_both("81035", &g), 1);
     CHECK_STR(g.cheat[g.ncheats - 1].name, "MY CHEAT 49");
     CHECK_INT(read_both("MK81035-50", &g), 1);                     /* a game nobody touched: the base's record */
-    /* a full record: the editor says so (its message names the limit, lcheat.c / pdraw.c) */
+    /* a full record: the editor says so (its message names the limit, cheatview.c) */
     big_record(&f, 3);
     om_ced_open(&pc.ed, &f, 0);
     CHECK_INT(om_ced_key(&pc.ed, OM_CK_X), 0);

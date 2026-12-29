@@ -257,7 +257,7 @@ uint16_t on_cursor_bar(int x0, int y0, int x1, int y1)
 }
 
 void on_scroll_mark(int x1, int y0, int y1, int top, int n, int shown)
-{   /* a list's scroll thumb at its right edge when it scrolls, as the popups' (pdraw.c pop_scroll_thumb) */
+{   /* a list's scroll thumb at its right edge when it scrolls, as the popups' (popaint.c) */
     int height = y1 - y0 + 1;
     if (n > shown)
         on_rect(x1 - 1, y0 + height * top / n, x1, y0 + height * (top + shown) / n - 1, g_colour[C_DIM], Z_ON_BAR - 1);

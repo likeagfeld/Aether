@@ -112,7 +112,7 @@ static int inside(int k, int x0, int y0, int x1, int y1)
            s_sc[k][2] > s_sc[k][0] && s_sc[k][3] > s_sc[k][1];
 }
 
-/* the popup: pdraw.c's alloc over the real om_pd_slots; it rasterises and colours every slot it shows */
+/* the popup: popaint.c's alloc over the real om_pd_slots; it rasterises and colours every slot it shows */
 static uint32_t p_pool;
 static int pslot(void *ctx, int id, int i, int cap, int h)
 {

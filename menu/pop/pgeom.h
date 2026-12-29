@@ -43,13 +43,13 @@ static inline void om_pd_keys(char *out, uint32_t cap, const char *tpl)
     out[o] = 0;
 }
 
-/* om_pd_slots calls a() for each text slot in the order pdraw.c allocates them (nonzero stops), so test_popslots.c
+/* om_pd_slots calls a() for each text slot in the order popaint.c allocates them (nonzero stops), so test_popslots.c
  * sums what a popup takes; om_pd_slots_online: the Aether Online popup's. om_pd_slot_bytes: as om_ut_alloc */
 #define OM_PD_NROW  10                     /* list rows (Cheats' OM_PD_CHEAT_ROWS) */
 #define OM_PD_NSIDE 10                     /* side panel lines */
 #define OM_PD_NFOOT 6                      /* footer hints */
 #define OM_PD_NSMQ  2                      /* side lines wider than the panel: their marquee slots */
-#define OM_PD_POOL_BYTES (OM_VRAM_VERTAG_L - OM_VRAM_SAVER)   /* pdraw.c POOL_START .. POOL_END */
+#define OM_PD_POOL_BYTES (OM_VRAM_VERTAG_L - OM_VRAM_SAVER)   /* popaint.c POOL_START .. POOL_END */
 enum { PS_LABEL, PS_TITLE, PS_METER, PS_TAB, PS_ROW, PS_RVAL, PS_SIDE, PS_SMQ, PS_FOOT, PS_BADGE, PS_MSG, PS_STAR,
        PS_UP, PS_DN, PS_BIG, PS_ABY, PS_ALINK, PS_AHEAD, PS_AROW, PS_N };
 typedef int (*om_pd_slotfn)(void *ctx, int id, int i, int cap, int h);

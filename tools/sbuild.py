@@ -396,7 +396,8 @@ POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_L
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
 POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
-POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c", "ponline.c"})
+POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c", "ponline.c",
+                    "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
 POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")
@@ -404,9 +405,9 @@ POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fak
 
 DIAG_CRC_UNSET = 0x44494121                   # menu/app/popup.h: om_diag_crc's placeholder
 DIAG_SRCS = frozenset({"pdiag.c", "psetup.c", "ptrip.c",   # and the console setup run (once a boot), room for the cheats
-                       "pon.c", "ponline.c"})
+                       "pon.c", "ponline.c", "onlineview.c"})
 DIAG_SHARED = frozenset({"launcher_bram.o", "pop_psmpc.o",          # the setup run's backup-RAM probe (bram.c); Manage saves' too
-                         "pop_pdraw.o", "pop_pgeom.o"})   # the Aether Online popup's view: only its functions (--gc-sections)
+                         "pop_popaint.o", "pop_pgeom.o"})   # what the popups are drawn with: only its functions (--gc-sections)
 
 
 def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:

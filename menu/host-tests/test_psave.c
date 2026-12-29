@@ -297,7 +297,7 @@ static void options_and_ops(void)
 }
 
 /* 12 console saves, the last selected (top 3), deleted: 11 rows, and the 9 shown end at the last one, so the scroll
- * thumb (pdraw.c) stays inside the list box */
+ * thumb (popaint.c) stays inside the list box */
 static void delete_last(void)
 {
     char nm[8];

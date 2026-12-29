@@ -151,7 +151,7 @@ static void layout(void)
     CHECK(OM_PO_MARK_Y0 >= hd->y0 + 2 && OM_PO_MARK_Y1 + om_icon_wordmark_online.h - 1 <= OM_PO_HDR_Y1 - 2);
     CHECK(OM_PO_MARK_Y0 + om_icon_wordmark_s.h <= OM_PO_MARK_Y1);
     {
-        int pw = 6 + 5 + 4 + (ws("OFFLINE") > ws("ONLINE") ? ws("OFFLINE") : ws("ONLINE")) + 6;   /* pdraw.c pill */
+        int pw = 6 + 5 + 4 + (ws("OFFLINE") > ws("ONLINE") ? ws("OFFLINE") : ws("ONLINE")) + 6;   /* onlineview.c pill */
         int mark_x1 = OM_PO_MARK_X + (om_icon_wordmark_s.w > om_icon_wordmark_online.w ? om_icon_wordmark_s.w
                                                                                        : om_icon_wordmark_online.w);
         CHECK(OM_PO_PILL_X1 - pw + 1 > mark_x1 + 8);
