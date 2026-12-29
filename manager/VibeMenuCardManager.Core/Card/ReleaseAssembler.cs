@@ -1,26 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The release folder "Build card" takes (CardPipeline's layout), assembled from an Aether checkout's build outputs
-// (tools/ is not edited). tools/m3_release.sh leaves the menu in build/release/, but GAMES.DB and
-// jp_titles.json only in build/db/ (cardbuild's inputs) and the compat tables in tools/data/compat; this puts them
-// where CardPipeline.ReleaseRequired and BuildOptionsFor read them:
-//
-//   autoboot.iso      build/release/autoboot.iso   the release image (m3_release.sh copies it before its --app-fake
-//                                                  build overwrites menu/app/out/autoboot.iso; a AETHER System ID)
-//   LAUNCHER.BIN      build/release/LAUNCHER.BIN only (its header checked): it pairs with that autoboot.iso through the
-//                     versioned hand-off block, so a launcher built apart from the packaged menu is never taken
-//   VRTILES.BIN       build/release/VRTILES.BIN, else menu/app/assets/VRTILES.BIN
-//   LOADBG.BIN        build/release/LOADBG.BIN, else menu/app/assets/LOADBG.BIN (optional)
-//   BGM.MUS, THEMES/  build/release/ (optional; a theme needs THEME.INI)
-//   GAMES.DB          build/db/GAMES.DB (read and checked: SPEC 5.1)
-//   jp_titles.json    build/db/jp_titles.json (a JSON object of key -> title)
-//   compat/           tools/data/compat/{loader_compat,save_tools,controller_compat}.json
-//   CHEATS.PAK        build/release/CHEATS.PAK, else tools/data/cheats/CHEATS.PAK (read and checked: SPEC 5.15)
-//   SOURCES.txt       written here: each file's SHA-256 and where it came from
-// The output folder must be new or empty: an assembly never mixes with an older one.
-// Final re-review I-7: the packaged menu is named by its build string ("Aether <version> <commit> <date>", in the
-// image), in the output and in SOURCES.txt; a file taken from a fallback location instead of the release folder is a
-// warning; and a menu built before the newest commit touching menu/ or contract/SPEC.md (git: that commit is not an
-// ancestor of, or equal to, the build's) is refused unless allowStale -- as is one whose build commit cannot be checked.
+// Puts a release folder together from a checkout's build outputs, and refuses a menu older than the checkout's sources.
 using System.Security.Cryptography;
 using System.Text.Json;
 using VibeMenuCardManager.Core.Disc;
@@ -39,8 +18,7 @@ public static partial class ReleaseAssembler
     [System.Text.RegularExpressions.GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: beta[1-9][0-9]?(?![0-9A-Za-z]))?")]
     private static partial System.Text.RegularExpressions.Regex BuildRe();   // a numbered beta's " beta<N>" is part of the build
 
-    /// <summary>The image's build string ("Aether 0.1 ba8a8cd 2026-11-19") and its commit, from the first 4 MB (where the
-    /// menu's first program sits, as CardTarget reads it); nulls when there is none.</summary>
+    /// <summary>The build text and commit in a menu image; null when there are none.</summary>
     public static (string? Build, string? Commit) BuildOf(string iso)
     {
         var buf = new byte[4 << 20];
@@ -65,8 +43,8 @@ public static partial class ReleaseAssembler
         catch (System.ComponentModel.Win32Exception) { return (-1, "git is not installed"); }
     }
 
-    /// <summary>null when the build contains the newest commit touching menu/ or contract/SPEC.md; else why it is stale
-    /// (or cannot be checked).</summary>
+    /// <summary>Why the menu is older than the newest commit to its sources, or cannot be checked; null when it is up to
+    /// date.</summary>
     public static string? Staleness(string repo, string? build, string? commit)
     {
         if (commit == null) return $"the menu image names no build commit ({build ?? "no Aether build string"}), so its age cannot be checked";
@@ -81,8 +59,8 @@ public static partial class ReleaseAssembler
         return $"the menu is {build}, built before {newest} ({behind} newer commits touch menu/ or contract/SPEC.md)";
     }
 
-    /// <param name="releaseDir">the menu's build outputs (default: &lt;repo&gt;/build/release)</param>
-    /// <param name="allowStale">package a menu older than the checkout's menu sources anyway (it is still named and warned)</param>
+    /// <param name="releaseDir">The menu's build outputs; null means build/release in the checkout.</param>
+    /// <param name="allowStale">Takes an older menu too, with a warning.</param>
     public static AssembledRelease Assemble(string repo, string outDir, string? releaseDir = null, bool allowStale = false)
     {
         repo = Path.GetFullPath(repo);
@@ -109,7 +87,7 @@ public static partial class ReleaseAssembler
             throw new ReleaseException($"the checkout at {repo} is missing {string.Join(", ", missing)} " +
                                        "(build the menu with tools/m3_release.sh, or pass --from the folder holding its outputs)");
 
-        // the inputs checked before anything is written
+        // check the inputs before writing anything
         var iso = plan[0].From!;
         var sid = SystemIdReader.ReadImage(iso);
         if (sid == null || !CardPaths.IsMenuTitle(sid.Title))

@@ -1,13 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Build a card's Aether data (an empty SD card becomes a working card): scan the card (SPEC v1
-// clarification 7), match every disc's System ID (§6), write LIBRARY.IDX (§5.4), the card's GAMES.DB (§5.3: the IP.BIN
-// dates and the compat rows filled in) and ART.PAK (§5.2: hero covers, folder art, JP-title bitmaps), plus
-// manifest.csv (one provenance row per blob, design spec §10) and report.json. A port of tools/omsat/cardbuild.py
-// build(), checked against it on a fixture card (manager/golden/expect/build.json): byte-identical except the JP-title
-// bitmaps (TitleRenderer's measured bounds). Covers come, in cardbuild's order, from the Cover Project zip (by image or
-// folder name, then by GAMES.DB title + region when a fallback is on), the image's BOX.TGA, then retrohead and
-// libretro-thumbnails through RemoteArt's cache; --art-prefer tries one named source first. Not ported (and refused when
-// asked for): cardbuild's generated title cards (--title-cards) and the cheat-file seeding (--cheats).
+// Builds a card's LIBRARY.IDX, GAMES.DB and ART.PAK from its discs; must give the same bytes as tools/omsat/cardbuild.py.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,14 +12,13 @@ public sealed record BuildOptions(
     byte[] GamesDb, IReadOnlyDictionary<string, string> JpTitles, string? CoversZip = null, string? FontPath = null,
     RemoteArt? Remote = null, IReadOnlyDictionary<string, string>? FolderArt = null, IReadOnlyDictionary<string, string>? ArtPrefer = null,
     bool Compat = true, string? LoaderCompatJson = null, string? ControllerCompatJson = null, string? SaveToolsJson = null,
-    string? FolderArtBase = null,    // where a relative FolderArt path is read from (default: the current directory); the manifest keeps it as given
+    string? FolderArtBase = null,    // where a relative FolderArt path starts; null means the current directory
     IReadOnlyDictionary<string, string>? ForcedKeys = null,
-    CoverPackData? CoverPack = null,  // the Card Manager's bundled COVERS.PAK: a matched game's cover when the card has none   // "Match to game..." (M-art-pack §3): CardScanner.Scan's forcedKeys
-    IReadOnlyList<DiscSetEdit>? DiscSets = null,  // the user's own disc sets (USEREDIT.INI [DISCSETS]), merged into the detected ones
-    Online.OnlineGames? OnlineGames = null)        // the Aether Online games list (default: the bundled one): its base discs' Redump names
+    CoverPackData? CoverPack = null,  // the cover for a matched game that has none on the card
+    IReadOnlyList<DiscSetEdit>? DiscSets = null,  // the player's own disc sets, merged into the detected ones
+    Online.OnlineGames? OnlineGames = null)        // gives the base discs' Redump names
 {
-    /// <summary>Tests only: the JP bitmap's rows (16 on every card). An 8-row bitmap makes the corner case of SPEC §5.2
-    /// real: kanji too tall even at 10 px.</summary>
+    /// <summary>Tests: the height of a Japanese title's bitmap, 16 on every card.</summary>
     internal int JpHeight { get; init; } = TitleRenderer.Height;
 }
 
@@ -55,16 +46,14 @@ public static class CardBuilder
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.FormatException) { return null; }
     }
 
-    /// <summary>coverpack._tnorm: lower-case, every non-alphanumeric a space, words joined by one space, a leading
-    /// "the" dropped.</summary>
+    /// <summary>A title for comparing: small letters, single spaces, no other signs, and no leading "the".</summary>
     static string TNorm(string t)
     {
         var w = new string([.. t.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ')]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return string.Join(' ', w.Length > 0 && w[0] == "the" ? w[1..] : w);
     }
 
-    /// <summary>The pack's best cover for a key, in the Card Manager's own order (the Cover Project, then retrohead's flat
-    /// front, then libretro, then retrohead's 3D render); null when it has none or the blob does not decode.</summary>
+    /// <summary>The order in which the cover pack's sources are tried.</summary>
     public static readonly string[] PackOrder = ["coverproject", "retrohead2d", "libretro", "retrohead3d"];
 
     internal static (RgbaImage Img, string Src, CoverPackEntry? Fallback)? PackCover(CoverPackData pack, string key)
@@ -81,17 +70,16 @@ public static class CardBuilder
 
     static bool HasRegion(int flags, char letter) => (flags & (1 << "JTUEB".IndexOf(letter))) != 0;
 
-    /// <summary>build(): reads the card, writes nothing; the caller puts the result on the card (Installer) or anywhere.</summary>
+    /// <summary>Reads the card and builds its files; writes nothing.</summary>
     public static BuildResult Build(string card, uint date, BuildOptions o)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        o = o with { GamesDb = GamesDb.ToV2(o.GamesDb) };   // SPEC §5.3.1: every card's GAMES.DB is version 2, even
-                                                           // when nothing below changes it (an old card, an old release)
+        o = o with { GamesDb = GamesDb.ToV2(o.GamesDb) };   // the menu takes only version 2, so also convert when nothing else changes
         var db = GamesDb.Read(o.GamesDb);
         var byKey = db.Records.ToDictionary(r => r.Key);
         bool fallbacks = o.Remote != null;
         var res = Card.DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(r => r.Key), db.Aliases, date, forcedKeys: o.ForcedKeys),
-                                      date, o.DiscSets);   // SPEC §5.4: multi-disc sets for the lid swap (tools/omsat/discsets.py), plus the user's
+                                      date, o.DiscSets);   // the sets for changing discs with the lid open
         var (gdb, yearsFilled) = GamesDb.FillDates(o.GamesDb, res.Dates);
         int compatApplied = 0;
         var compatNotes = new List<string>();
@@ -99,7 +87,7 @@ public static class CardBuilder
         {
             var rows = Compat.Load(o.LoaderCompatJson ?? throw new ArgumentException("compat needs LoaderCompatJson"),
                                    o.ControllerCompatJson, compatNotes, o.SaveToolsJson);
-            // 2026-11-25: then each disc by Kai's IP CRC, its product + area, or its product alone (Compat.Decide)
+            // then each disc by its header's checksum, its product and area, or its product alone (Compat.Decide)
             (gdb, compatApplied) = Compat.Fill(gdb, rows, Compat.DiscsOf(res.Entries, res.SystemIds), compatNotes);
         }
         var entries = new Dictionary<(string, int), Entry>();
@@ -126,9 +114,8 @@ public static class CardBuilder
             perTitle.Add(new JsonObject { ["path"] = path, ["key"] = key, ["source"] = source, ["file"] = file });
         string Fit = "fit+letterbox RGB555";
         using var cz = o.CoversZip != null ? new CoverZip(o.CoversZip) : null;
-        // coverpack.list_names: the games list's Redump name for each base disc, by GAMES.DB key, tried before the title
-        // (Gungriffon II (Japan) is T-4511G, which GAMES.DB titles "Gungriffon II (Taisen Cable Doukonban)", the link-cable
-        // box of the same disc: by title it has no cover; as "Gungriffon II (Japan)" it does)
+        // The list's Redump name is tried before the GAMES.DB title, which can be another edition's: T-4511G is titled as
+        // Gungriffon II's link-cable box, which has no cover.
         var listNames = new Dictionary<string, List<string>>();
         foreach (var g in (o.OnlineGames ?? Online.OnlineGames.Empty).Games)
             foreach (var b in g.Base)
@@ -146,9 +133,8 @@ public static class CardBuilder
                 if (cz.Find(RemoteArt.ZipTitleStem(r.TitleEn, region)) is string m) return m;
             return null;
         }
-        // d51022a (coverpack.CoverFinder.fallback): a game with no cover of its own regions takes the same game's cover
-        // from US, then JP, then EU -- its own title under that region's name, then each other record of the same title
-        // that carries that region (the DAT's Redump names are not read here: cardbuild without --libretro-dat).
+        // A game without a cover of its own region takes the same title's from US, then JP, then EU. Only another record of
+        // exactly the same title counts.
         var sameTitle = new Dictionary<string, List<GameRecord>>();
         foreach (var r in db.Records) { var k = TNorm(r.TitleEn); if (!sameTitle.TryGetValue(k, out var l)) sameTitle[k] = l = []; l.Add(r); }
         (RgbaImage Img, string Src, char Letter, string From)? RegionFallback(GameRecord r)
@@ -213,17 +199,15 @@ public static class CardBuilder
         var matched = res.Entries.Where(e => e.Key != "").ToList();
         static string DirOf(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
         bool Loose(LibEntry e) => DirOf(e.Path) == res.Folders[e.FolderId].Path;
-        // 3aba482: a folder (not the root) whose loose images are ONE game (its discs count once) gives that game its
-        // BOX.TGA at the top priority, subfolders or not; shared by several loose games it stays the fallback
+        // A folder's BOX.TGA is a game's own cover when its loose images are one game; when several games share the folder
+        // it is only the last resort.
         var looseGames = res.Entries.Where(e => e.FolderId != 0 && Loose(e)).GroupBy(e => e.FolderId)
                                     .ToDictionary(g => g.Key, g => g.Select(e => e.Key != "" ? e.Key : e.Path).Distinct().Count());
         foreach (var e in matched)
         {
             byKey.TryGetValue(e.Key, out var rec);
-            // Cover order (SPEC §5.6, matching the read side; 2026-11-23, Satiator Rings' model): a single-game
-            // folder's own BOX.TGA comes first (SAROO deploy); a loose image's folder BOX.TGA (shared by the
-            // folder's games) is only the fallback after every other source. An --art-prefer "boxtga" is gated the
-            // same way -- it is not this image's own box unless its folder is.
+            // The order must be the menu's own: a game's own BOX.TGA first, a shared folder's last. ArtPrefer "boxtga"
+            // follows the same rule.
             bool ownBox = (!Loose(e) || looseGames.GetValueOrDefault(e.FolderId) == 1) && e.HasBox;
             string? pref = o.ArtPrefer != null && o.ArtPrefer.TryGetValue(e.Key, out var p) ? p : null;
             if (pref == null && ownBox) pref = "boxtga";
@@ -236,7 +220,7 @@ public static class CardBuilder
                 continue;
             }
             var eRest = e;
-            if (pref == "boxtga" && ownBox) { Count("box_tga_unreadable"); eRest = e with { HasBox = false }; }   // unreadable: counted once, then the other sources
+            if (pref == "boxtga" && ownBox) { Count("box_tga_unreadable"); eRest = e with { HasBox = false }; }   // counted once as unreadable, then the other sources are tried
             var (name, parent) = Split(eRest.Path);
             string? member = null;
             bool byTitle = false;
@@ -250,10 +234,10 @@ public static class CardBuilder
                 Count(byTitle ? "zip_title" : "zip");
                 Per(e.Path, e.Key, "coverproject" + (byTitle ? " (by title)" : ""), member);
             }
-            else if (eRest.HasBox)   // a loose image's shared folder BOX.TGA, as a last resort (never retrohead/libretro)
+            else if (eRest.HasBox)   // the shared folder's BOX.TGA is the last resort
             {
                 var boxImg = TryImage(Box(eRest.Path));
-                if (boxImg == null) { Count("box_tga_unreadable"); Count("none"); continue; }   // silent, as cardbuild.py
+                if (boxImg == null) { Count("box_tga_unreadable"); Count("none"); continue; }
                 var en = Put((e.Key, 0), () => AddRow(e.Key, 0, "user", BoxRel(eRest.Path), Fit));
                 en.Hero ??= boxImg;
                 Count("box_tga");
@@ -306,7 +290,7 @@ public static class CardBuilder
                     Formats.ArtJpTitle? t;
                     bool sc;
                     try { (t, _, sc) = tr.RenderJp(o.JpTitles[key], o.JpHeight, TitleRenderer.Baseline); }
-                    catch (TitleTooTallException) { tooTall.Add(key); continue; }   // 4cdfc7b: dropped and reported, never clipped
+                    catch (TitleTooTallException) { tooTall.Add(key); continue; }   // a title too tall for the bitmap is left out and reported, never cut off
                     if (t == null) continue;
                     Put((key, 0), () => AddRow(key, 0, "jp_title", "jp_titles.json", "Noto Sans JP 4bpp")).Jp = t;
                     rendered++;
@@ -330,9 +314,8 @@ public static class CardBuilder
                 names.Sort(StringComparer.Ordinal);
                 foreach (var n in names)
                     if (FolderArtNames.Contains(n.ToUpperInvariant())) { img = TryImage(Path.Combine(dir, n)); src = $"{f.Path}/{n}"; break; }
-                // SPEC §5.2 Folder art source order (2026-11-23, Satiator Rings' model): FOLDER.PNG/.JPG/.TGA, else
-                // the folder's own BOX.TGA (exact upper-case name) -- unconditionally now, even when the folder
-                // holds its own loose images (a folder row can hold both: cardbuild.py _folder_image).
+                // A folder's art: FOLDER.PNG, .JPG or .TGA, else its BOX.TGA with exactly that name, also when the folder
+                // holds loose images.
                 if (img == null && names.FirstOrDefault(n => n == "BOX.TGA") is string box)
                 {
                     img = TryImage(Path.Combine(dir, box));
@@ -398,17 +381,16 @@ public static class CardBuilder
         return new BuildResult(res.Data, gdb, pak, csv.ToString(), report);
     }
 
-    /// <summary>Python csv's minimal quoting: a field with a comma, a quote, CR or LF is quoted, quotes doubled.</summary>
+    /// <summary>Quotes a CSV field exactly as Python's csv module does, so that both builders write the same file.</summary>
     static string CsvField(string s) => s.IndexOfAny([',', '"', '\r', '\n']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
 
-    /// <summary>The five files cardbuild writes into its --out folder (durably, write-then-replace).</summary>
-    /// <summary>Final review I-3: the line to show when the build rendered no JP titles because the font is missing
-    /// (report jp.status SKIPPED), else null. Every caller shows it: the titles are never skipped silently.</summary>
+    /// <summary>The warning that Japanese titles were left out because the font is missing, else null. Every caller must
+    /// show it.</summary>
     public static string? JpWarning(BuildResult r) =>
         r.Report["jp"]?["status"]?.GetValue<string>() == "SKIPPED"
             ? $"Japanese titles were not drawn: {r.Report["jp"]!["reason"]} ({r.Report["jp"]!["denominator"]}). " +
               "Reinstall Aether Card Manager to fix this."
-            : r.Report["jp"]?["warning"]?.GetValue<string>() is string w      // 4cdfc7b: titles too tall even at 10 px
+            : r.Report["jp"]?["warning"]?.GetValue<string>() is string w      // titles too tall for the bitmap
                 ? $"{w} ({string.Join(", ", r.Report["jp"]!["too_tall"]!.AsArray().Select(k => k!.GetValue<string>()))})"
                 : null;
 

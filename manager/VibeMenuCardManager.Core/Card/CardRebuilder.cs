@@ -1,16 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Rebuilding an existing Aether card's own GAMES.DB, LIBRARY.IDX and ART.PAK after the Card Manager's staged edits
-// are applied to the filesystem (renames, moves, new folders, added or removed games, BOX.TGA changes): there is no
-// release folder here, only the card's own files, so this is not CardBuilder.Build's job (that needs
-// jp_titles.json and the compat JSONs). Instead:
-// - GAMES.DB: the card's own copy, with FillDates for any newly-seen System ID dates; compat fields are left as they
-//   were (no loader_compat.json on a card).
-// - LIBRARY.IDX: CardBuilder's own scan (ground truth for keys, areas, discs and BOX.TGA presence after the edits),
-//   with each path's title override taken from the caller (the staged renames, plus whatever survived from before).
-// - ART.PAK: CardBuilder's own pass (BOX.TGA and folder art only -- no covers zip, no network, no font) gives the
-//   fresh entries; any entry missing a hero or a JP-title bitmap is filled in from the card's own previous ART.PAK
-//   (same key and disc), so a cover or JP title baked in by an earlier build or a Cover Project pass is not lost
-//   just because this save did not touch that game.
+// Builds the card's lists and covers again after a save, from the card's own files; no release folder is needed.
 using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Formats;
 
@@ -20,21 +9,15 @@ public sealed record RebuildResult(byte[] GamesDb, byte[] LibraryIdx, byte[] Art
 
 public static class CardRebuilder
 {
-    /// <summary>Scans the card as it stands, applies `titleOverrides` (SD path -> override text, "" = none) to the
-    /// scan's entries, merges the freshly built ART.PAK forward from `oldArtPak` (null: no previous pack, or it did
-    /// not parse), and -- coordinator feature round, metadata editing -- re-applies `userEdits` (USEREDIT.INI,
-    /// title/genre/year/region/players) onto the GAMES.DB record fields, so an edit survives both a rescan and a
-    /// GAMES.DB replaced wholesale by a newer release, and the menu (which only reads GAMES.DB) shows it too.
-    /// `oldArtPak` and the card's current GAMES.DB are read by the caller so this stays testable on an in-memory
-    /// tree as well as a real folder.</summary>
+    /// <summary>`titleOverrides` are renames by path; `userEdits` go into GAMES.DB, the only place the menu reads them
+    /// from. `oldArtPak` keeps covers that cannot be made again here; null when there is none.</summary>
     public static RebuildResult Run(string card, uint date, byte[] currentGamesDb, byte[]? oldArtPak,
                                     IReadOnlyDictionary<string, string> titleOverrides,
                                     IReadOnlyDictionary<string, UserEditRecord>? userEdits = null,
                                     IReadOnlyDictionary<string, string>? matchOverrides = null, Art.CoverPackData? coverPack = null,
                                     IReadOnlyList<DiscSetEdit>? discSets = null)
     {
-        // a game newly matched by this save (Match to game, a new folder) gets the bundled pack's cover too, as Prepare
-        // gives one; covers baked in earlier are merged forward below either way
+        // a game matched by this save gets the pack's cover, as Prepare gives it
         var build = CardBuilder.Build(card, date, new BuildOptions(currentGamesDb, new Dictionary<string, string>(),
             CoversZip: null, FontPath: null, Remote: null, FolderArt: null, ArtPrefer: null, Compat: false, ForcedKeys: matchOverrides,
             CoverPack: coverPack, DiscSets: discSets));
@@ -62,8 +45,7 @@ public static class CardRebuilder
         return new RebuildResult(gamesDb, newLib, newArt, scan, GamesDb.Read(gamesDb));
     }
 
-    /// <summary>Entries from `newPak` that have no hero cover or no JP-title bitmap get the matching (key, disc)
-    /// entry's blob from `oldPak`, when it has one; everything else in `newPak` is kept as built.</summary>
+    /// <summary>Fills in what an entry of the new ART.PAK lacks, a cover or a Japanese title, from the old one.</summary>
     public static byte[] MergeArtForward(byte[] oldPak, byte[] newPak, uint date)
     {
         ArtPakData nd, od;

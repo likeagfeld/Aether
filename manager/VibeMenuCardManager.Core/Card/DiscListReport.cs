@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The card report: DISCLIST.TXT and DISCLIST.XLSX, title/code/region/disc/
-// folder/cover/loader for every game on the card, written to a folder the user picks (File > Export report). A
-// read-only report: never written onto the card itself as part of Save changes.
+// The list of the card's games as DISCLIST.TXT and DISCLIST.XLSX; goes to a folder on this PC, never onto the card.
 using VibeMenuCardManager.Core.Formats;
 
 namespace VibeMenuCardManager.Core.Card;
@@ -12,8 +10,7 @@ public static class DiscListReport
 {
     public static readonly string[] Header = ["Title", "Code", "Region", "Disc", "Folder", "Cover", "Loader"];
 
-    /// <summary>Every live (not staged-for-removal) game, folder then title order -- the same grouping the tree
-    /// shows them in.</summary>
+    /// <summary>Every game that is not staged for removal, by folder, then title.</summary>
     public static List<DiscListRow> BuildRows(CardLoad load)
     {
         var db = load.Db.Records.ToDictionary(r => r.Key);
@@ -27,7 +24,7 @@ public static class DiscListReport
 
     static IEnumerable<string> Cells(DiscListRow r) => [r.Title, r.Code, r.Region, r.Disc, r.Folder, r.Cover ? "yes" : "no", r.Loader];
 
-    /// <summary>Tab-separated, one game per line (opens cleanly in a text editor or a spreadsheet's "import").</summary>
+    /// <summary>One game a line, separated by tabs.</summary>
     public static string WriteTxt(IReadOnlyList<DiscListRow> rows)
     {
         var sb = new System.Text.StringBuilder();

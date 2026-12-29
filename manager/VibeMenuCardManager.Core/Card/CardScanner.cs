@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The card scan (contract/SPEC.md v1 clarification 7): how a card becomes a LIBRARY.IDX. A port of
-// tools/omsat/cardscan.py; menu/src/scan.c implements the same rule on the console, and contract/fixtures/scan_tree.*
-// gates all three.
+// Reads a card's folders into LIBRARY.IDX, by the same rule as the console (menu/src/scan.c) and tools/omsat/cardscan.py.
 using System.Text;
 using VibeMenuCardManager.Core.Disc;
 using VibeMenuCardManager.Core.Formats;
@@ -11,17 +9,15 @@ namespace VibeMenuCardManager.Core.Card;
 
 public interface IDirSource
 {
-    /// <summary>(name, isDir) for the folder at path ("" = the root), in any order.</summary>
+    /// <summary>The names in a folder ("" is the root), in any order.</summary>
     IReadOnlyList<(string Name, bool IsDir)> List(string path);
     SystemId? SysId(string path);
-    /// <summary>The data-track file name(s) the .cue at `path` lists in its FILE lines, read from at most the first
-    /// 4,096 bytes (SPEC v1 clarification 7, 2026-11-23; matches the console's own cue reader): a .cue's own track,
-    /// e.g. an .iso sharing its folder, is not a separate game -- LARRY 6's game.cue + game.iso. Never throws; a cue
-    /// that cannot be read gives no names (nothing is folded, same as today).</summary>
+    /// <summary>The files a .cue names, from its first 4,096 bytes, which is all the console reads. A named track beside
+    /// the .cue is no game of its own. Never throws; an unreadable .cue names nothing.</summary>
     IReadOnlyList<string> CueFiles(string path);
 }
 
-/// <summary>A card on disk (read-only).</summary>
+/// <summary>A card on a disk, read only.</summary>
 public sealed class FsSource(string root) : IDirSource
 {
     string Host(string p) => p == "" ? root : Path.Combine(root, p.Replace('/', Path.DirectorySeparatorChar));
@@ -36,7 +32,7 @@ public sealed class FsSource(string root) : IDirSource
         catch (UnauthorizedAccessException) { return null; }
     }
 
-    const int CueRead = 4096;   // the console's om_satfs_cue_files reads the same prefix
+    const int CueRead = 4096;   // the console reads this much of a .cue (om_satfs_cue_files)
 
     public IReadOnlyList<string> CueFiles(string path)
     {
@@ -78,21 +74,14 @@ public static class CardScanner
         return (d, f);
     }
 
-    /// <summary>2026-11-23 (Satiator Rings' model, clarification 7): a single-game folder holds exactly one image
-    /// (after the cue dedupe) and no subfolder; any other folder, a multi-disc one included, is a folder row.</summary>
+    /// <summary>A game's own folder has exactly one image and no subfolder; every other folder is a row of its own.</summary>
     static bool IsGameDir(List<string> sdirs, List<string> images) => sdirs.Count == 0 && images.Count == 1;
 
-    /// <summary>Folds out of `images` any name a sibling .cue's FILE line(s) name (manager fix round: a game's data
-    /// track sharing its folder, like LARRY 6's game.cue + game.iso, is not a separate game). Never changes the
-    /// result when no .cue in `images` references another name also in `images` (every contract/fixtures/scan_tree.*
-    /// case: a referenced track is always a .bin, already excluded by IsImage, or there is no co-located reference
-    /// at all), so this does not touch the golden LIBRARY.IDX fixture.</summary>
+    /// <summary>Leaves out the images that a .cue beside them names, such as an .iso that is its data track.</summary>
     static List<string> DedupedImages(IDirSource src, string folderPath, List<string> images) =>
         DedupedImages(src, folderPath, images, [], null);
 
-    /// <summary>As above, plus (Problems view): any name a .cue's FILE line names that is not present anywhere in
-    /// `allFiles` (the folder's whole listing, not just its images -- a referenced .bin is never an "image") is
-    /// recorded into `missing` under the cue's own SD path, compared the same way the dedupe itself compares.</summary>
+    /// <summary>The same, and collects in `missing` the files each .cue names that are not in the folder.</summary>
     static List<string> DedupedImages(IDirSource src, string folderPath, List<string> images, List<string> allFiles,
                                       Dictionary<string, List<string>>? missing)
     {
@@ -102,7 +91,7 @@ public static class CardScanner
             if (img.EndsWith(".cue", StringComparison.OrdinalIgnoreCase))
                 foreach (var f in src.CueFiles(Join(folderPath, img)))
                 {
-                    if (string.Equals(f, img, StringComparison.OrdinalIgnoreCase)) continue;   // a cue never excludes itself
+                    if (string.Equals(f, img, StringComparison.OrdinalIgnoreCase)) continue;   // a .cue never leaves itself out
                     consumed.Add(f);
                     if (missing != null && !present.Contains(f))
                     {
@@ -126,12 +115,7 @@ public static class CardScanner
         int unreadable = 0, skippedLong = 0, skippedFolders = 0;
         var rootListing = src.List("");
 
-        // own (true) when the image's immediate folder belongs to this game alone (a game
-        // directory per IsGameDir -- one image, or a multi-disc set of the same game); false for a loose image that
-        // shares its folder with other things (a container, root, or a folder that also holds a subfolder --
-        // "image beside subfolder"). Kept alongside SystemIds as a per-path side table (not in LibEntry) so
-        // LIBRARY.IDX's binary format stays untouched; no longer read by the display-name rule (a game's
-        // default name is always its own file name now), but still useful diagnostically.
+        // own: the game has this folder to itself. Kept beside the entries, since LIBRARY.IDX has no place for it.
         void Add(string path, SystemId? sid, int fid, bool box, bool own)
         {
             sysIds[path] = sid;
@@ -142,9 +126,7 @@ public static class CardScanner
                 area = GamesDb.RegionFlagsFrom(sid.Area);
                 (disc, total) = SystemIdReader.DiscNM(sid.Device);
             }
-            // "Match to game..." (M-art-pack §3): a staged match override wins over whatever the matcher finds (or
-            // does not find -- it also applies when sid is null, so a homebrew/translation with no readable header
-            // can still be forced to a key).
+            // The player's choice wins, also for a disc whose header cannot be read.
             string key = forcedKeys != null && forcedKeys.TryGetValue(path, out var fk) ? fk
                         : sid != null ? matcher.Match(sid.Product, sid.Area).Key ?? "" : "";
             string d = sid?.ReleaseDate ?? "";
@@ -185,8 +167,8 @@ public static class CardScanner
                     }
                 }
                 else if (B(sub) > 255) skippedLong++;
-                else if (depth + 1 > MaxDepth) skippedFolders++;          // depth 9 or deeper: not entered
-                else if (folders.Count >= maxFolders) skippedFolders++;   // the folder cap (root included)
+                else if (depth + 1 > MaxDepth) skippedFolders++;          // too deep: not entered
+                else if (folders.Count >= maxFolders) skippedFolders++;   // too many folders, the root counted
                 else
                 {
                     folders.Add(new LibFolder(sub, fid));

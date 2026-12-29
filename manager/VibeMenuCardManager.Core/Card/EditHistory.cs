@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Undo/redo of staged edits: a memento stack of the whole staged state (every
-// GameRow and FolderRow's editable fields, UserEdits and the disc sets), at least 20 levels. GameRow and FolderRow instances are
-// not recreated -- only their field values are restored -- so the grid's selection and the tree's identity survive
-// an undo/redo, not just the data.
+// Undo and redo for staged edits. Rows keep their identity, only their values change, so the list's selection survives.
 using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Formats;
 
@@ -15,24 +12,21 @@ public sealed class EditSnapshot
     public required Dictionary<GameRow, (string TitleOverride, bool Favorite, string Loader, RgbaImage? PendingCover, bool RestoreCoverStaged, bool Removed, bool IsNew, string MatchOverride)> Rows;
     public required Dictionary<FolderRow, (string Path, int Parent, bool IsNew, RgbaImage? PendingCover, bool RemoveArtStaged)> Folders;
     public required Dictionary<string, UserEditRecord> UserEdits;
-    /// <summary>PC backup/restore: a staged restore is itself an edit, so Undo must revert it
-    /// too -- without these two, undoing after Restore from backup would put every row/folder back but leave
-    /// PendingRestoreFrom set and PendingRestoreRawFiles still queued, so Save changes would silently write the
-    /// raw-file half of a restore the user just said to undo.</summary>
+    /// <summary>A staged restore is part of the state too: without these two, Ctrl+Z would leave its files queued and the
+    /// next save would write them.</summary>
     public required string? PendingRestoreFrom;
     public required List<(string CardPath, byte[] Data)> PendingRestoreRawFiles;
-    /// <summary>The disc-set editor's sets (and their staged organize/cover), so Ctrl+Z reverts a disc-set edit too.</summary>
     public required List<DiscSetEdit> DiscSets;
-    /// <summary>The cheat editor's staged records (each edit makes a new record, so a shallow copy is a snapshot).</summary>
+    /// <summary>each edit makes a new record, so copying the list is enough</summary>
     public required Dictionary<string, CheatRecord> CheatEdits;
     public required MenuSettings? SettingsEdit;
     public required Dictionary<string, PerGameEntry> PerGameEdits;
     public required List<StagedTheme> PendingThemes;
-    /// <summary>The online buckets' staged moves and adds (immutable records: a shallow copy is a snapshot).</summary>
+    /// <summary>immutable records, so copying the list is enough</summary>
     public required List<BucketMove> BucketMoves;
     public required List<PendingAdd> PendingAdds;
     public required List<Online.PendingOnlineDisc> PendingOnlineDiscs;
-    /// <summary>The staged Aether Online renames (immutable records).</summary>
+    /// <summary>immutable records, so copying the list is enough</summary>
     public required List<Online.OnlineRenameItem> OnlineRenames;
 }
 
@@ -46,7 +40,7 @@ public sealed class EditHistory
     public int RedoCount => _redo.Count;
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
-    /// <summary>Every snapshot an undo or redo can still bring back (what a cleanup must keep).</summary>
+    /// <summary>Every state an undo or redo can still bring back; a cleanup must keep what these use.</summary>
     public IEnumerable<EditSnapshot> Snapshots => _undo.Concat(_redo);
 
     public static EditSnapshot Capture(CardLoad load) => new()
@@ -93,8 +87,7 @@ public sealed class EditHistory
         load.OnlineRenames = [.. s.OnlineRenames];
     }
 
-    /// <summary>Call before making a change: pushes the current state onto the undo stack (capped at MaxLevels,
-    /// oldest dropped) and clears the redo stack (a fresh branch).</summary>
+    /// <summary>Call this before a change: keeps the state now for undo, drops the oldest when full, and empties redo.</summary>
     public void Push(CardLoad load)
     {
         _undo.Add(Capture(load));

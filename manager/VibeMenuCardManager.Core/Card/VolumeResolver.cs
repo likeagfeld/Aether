@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Which volume a folder really is: a SUBST drive letter, a junction, a symbolic
-// link or a UNC loopback (\\localhost\C$) all name the system drive under another path, so the system-drive refusal
-// compares VOLUME IDENTITY, never path strings. On Windows the folder is opened (FILE_FLAG_BACKUP_SEMANTICS, which
-// follows every reparse point and device mapping to the object the OS will actually write) and asked for its final path
-// as a volume GUID path (GetFinalPathNameByHandle, VOLUME_NAME_GUID) and for its volume serial number
-// (GetVolumeInformationByHandleW); the drive type comes from the resolved volume (GetDriveTypeW). A target that cannot be
-// resolved to a local volume (a network path, an error) is reported as such and refused.
+// Finds the real drive behind a folder: drive letters, links and network paths can all hide the system drive.
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -14,19 +8,17 @@ namespace VibeMenuCardManager.Core.Card;
 
 public enum VolumeKind { Removable, Fixed, Remote, CdRom, RamDisk, Unknown }
 
-/// <param name="Id">the volume's identity: "\\?\Volume{GUID}\" plus its serial number (Windows); null when unresolved.</param>
-/// <param name="FinalPath">the folder's final path after every mapping and reparse point (the DOS form when there is one).</param>
+/// <param name="Id">The drive's identity; null when it could not be found.</param>
+/// <param name="FinalPath">The folder's real path, with every link followed.</param>
 public sealed record ResolvedVolume(string? Id, string FinalPath, VolumeKind Kind, string? Error)
 {
     public bool Resolved => Id != null;
 
-    /// <summary>What a confirmed write is pinned to: the volume and the folder's final path on it (a junction or SUBST
-    /// retargeted within the same volume changes the path, onto another volume the id).</summary>
+    /// <summary>What a confirmed write is tied to: the drive and the folder's real path on it.</summary>
     public string? Identity => Id == null ? null : Id + " | " + FinalPath.TrimEnd('\\', '/').ToUpperInvariant();
 }
 
-/// <summary>The card's folder no longer resolves to the volume and path the user confirmed (review-2: a SUBST or junction
-/// retargeted during a write). Nothing more is written.</summary>
+/// <summary>The folder now leads somewhere other than what the player confirmed; nothing more may be written.</summary>
 public sealed class CardChangedException(string root, string confirmed, string now)
     : IOException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the card at {root} changed while it was being written (unplugged or swapped?): stopped, nothing more written", $"the card changed under {root} after it was confirmed (confirmed {confirmed}, now {now}): stopped, nothing more written"));
 
@@ -63,7 +55,7 @@ public static partial class VolumeResolver
         _ => VolumeKind.Unknown,
     };
 
-    /// <summary>The volume a folder (or file) really lives on.</summary>
+    /// <summary>The drive a folder or file is really on.</summary>
     public static ResolvedVolume Resolve(string path)
     {
         string full = Path.GetFullPath(path);
@@ -76,14 +68,14 @@ public static partial class VolumeResolver
         string? guid = FinalPath(h, VOLUME_NAME_GUID);
         if (guid == null || !guid.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))
             return new ResolvedVolume(null, dos, VolumeKind.Unknown, "the folder's volume could not be resolved");
-        string volRoot = guid[..(guid.IndexOf('}') + 2)];                                // "\\?\Volume{...}\"
+        string volRoot = guid[..(guid.IndexOf('}') + 2)];                                // the drive's part of the path: "\\?\Volume{...}\"
         if (!GetVolumeInformationByHandle(h, IntPtr.Zero, 0, out uint serial, out _, out _, IntPtr.Zero, 0))
             return new ResolvedVolume(null, dos, VolumeKind.Unknown, new Win32Exception(Marshal.GetLastWin32Error()).Message);
         string display = dos.StartsWith(@"\\?\", StringComparison.Ordinal) ? dos[4..] : dos;
         return new ResolvedVolume($"{volRoot} serial {serial:X8}", display, Kind(GetDriveType(volRoot)), null);
     }
 
-    /// <summary>Elsewhere: the final path (every symlink followed) and the mount it falls under, by longest prefix.</summary>
+    /// <summary>On other systems: the real path, and the mount with the longest matching start.</summary>
     static ResolvedVolume ResolveUnix(string full)
     {
         try
@@ -99,7 +91,7 @@ public static partial class VolumeResolver
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new ResolvedVolume(null, full, VolumeKind.Unknown, e.Message); }
     }
 
-    /// <summary>The volumes holding Windows, the system folder and the user profile, resolved the same way.</summary>
+    /// <summary>The drives with Windows, its system folder and the user's profile.</summary>
     public static IReadOnlyList<string> SystemVolumes()
     {
         var o = new List<string>();

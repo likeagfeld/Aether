@@ -17,7 +17,7 @@ sealed partial class CardSave
             if (!Directory.Exists(dir)) continue;
             if (load.StaleBucketArt.Contains(bucket))
             {
-                // ours, out of date (checked again now: never over a logo the user put there since)
+                // look again now: the player may have put a logo of their own there
                 if (!OnlineBuckets.StaleFolderArt(fs.Root).Contains(bucket)) continue;
                 fs.Verify();
                 string png = Directory.EnumerateFiles(dir).First(f => string.Equals(Path.GetFileName(f), "FOLDER.PNG", StringComparison.OrdinalIgnoreCase));
@@ -60,7 +60,7 @@ sealed partial class CardSave
 
     void WriteGameCovers()
     {
-        // OwnFolder: in a shared folder or the card's root BOX.TGA is not this game's. The window checks it too
+        // Only with a folder of its own: a shared folder's BOX.TGA belongs to other games too. The window checks this as well.
         foreach (var row in load.Rows.Where(r => !r.Removed && r.OwnFolder && (r.PendingCover != null || r.RestoreCoverStaged)))
         {
             CheckCardAndCancel();
@@ -111,7 +111,7 @@ sealed partial class CardSave
         }
     }
 
-    /// <summary>FOLDER.PNG for `folder`, any FOLDER.* there backed up and removed first; undone on a failure.</summary>
+    /// <summary>Writes a folder's FOLDER.PNG after setting any FOLDER.* there aside; undone on a failure.</summary>
     void WriteFolderArt(string folder, RgbaImage img)
     {
         fs.Verify();

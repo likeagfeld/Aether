@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The disc-set editor's read side: every set the next build writes (DiscSets.Resolve over the card's rows and the
-// user's own sets, so what the window shows is what LIBRARY.IDX gets), each with its name, whether it is organized
-// (one folder that holds the set and nothing else), what each disc's header says against its slot, and the
-// warnings the editor shows. Mismatches warn, never block: the user has the final say.
+// The disc sets as the window shows them, exactly as the next save writes them, with their warnings. A warning never blocks.
 using System.Text.RegularExpressions;
 using VibeMenuCardManager.Core.Formats;
 
@@ -14,17 +11,17 @@ public sealed class SetView
 {
     public string Name = "";
     public List<SetSlot> Slots = [];
-    /// <summary>The user's own set (USEREDIT.INI [DISCSETS]); null for one the build detects from the headers.</summary>
+    /// <summary>The player's own set; null for one found from the discs' headers.</summary>
     public DiscSetEdit? Edit;
     public bool Organized;
     public List<string> Warnings = [];
 
     public int Total => Slots.Max(s => s.Disc);
     public bool HasAlternates => Slots.GroupBy(s => s.Disc).Any(g => g.Count() > 1);
-    /// <summary>"Disc sets to review": a detected set not organized, with two versions of a disc, or a header warning.</summary>
+    /// <summary>True for a detected set that is not in one folder, has two versions of a disc, or has a warning.</summary>
     public bool NeedsReview => Edit == null && (!Organized || HasAlternates || Warnings.Count > 0) || Edit != null && Warnings.Count > 0;
     public string Status => Warnings.Count > 0 || Edit == null && HasAlternates ? "Needs review" : Organized ? "Ready to swap" : "Not organized";
-    /// <summary>The game list's Status cell for the set's own row: "OK", or "Review: " and the first reason.</summary>
+    /// <summary>"OK", or "Review: " with the first reason.</summary>
     public string ListStatus => DiscSetViews.ReviewReasons(this) is [var first, ..] ? "Review: " + first : NeedsReview ? "Review" : "OK";
 
     public DiscSetEdit ToEdit() => new() { Name = Name, Members = [.. Slots.Select(s => new DiscSetMember(s.Row.Path, s.Disc, s.Alt))] };
@@ -37,7 +34,6 @@ public static partial class DiscSetViews
     public static List<(string Path, string Product, int Disc, int Total)> Items(IReadOnlyList<GameRow> rows) =>
         [.. rows.Select(r => (r.Path, r.Sid?.Product ?? "", r.Disc, r.DiscTotal))];
 
-    /// <summary>Every set the next Save changes writes, in LIBRARY.IDX order.</summary>
     public static List<SetView> All(CardLoad load)
     {
         var rows = load.Rows.Where(r => !r.Removed).ToList();
@@ -64,9 +60,8 @@ public static partial class DiscSetViews
     [GeneratedRegex(@"_[0-9]{1,2}$")]
     private static partial Regex Underscore();
 
-    /// <summary>The set's name from its first disc: its own folder's name (a single-game folder), else its file name
-    /// without the extension, less the disc token ("Policenauts (Disc 1) (English v1.01)" gives "Policenauts
-    /// (English v1.01)").</summary>
+    /// <summary>The set's name: its first disc's folder or file name without the disc number, so "Policenauts (Disc 1)
+    /// (English v1.01)" gives "Policenauts (English v1.01)".</summary>
     public static string DefaultName(GameRow lead)
     {
         string s = lead.OwnFolder && lead.Folder != "" ? lead.Folder[(lead.Folder.LastIndexOf('/') + 1)..] : Path.GetFileNameWithoutExtension(lead.FileName);
@@ -75,8 +70,7 @@ public static partial class DiscSetViews
         return t != "" ? t : s;
     }
 
-    /// <summary>Organized: the set's images share one folder (not the root) that holds no other game, each loose in it
-    /// or one folder down -- the layout "Organize on card" makes.</summary>
+    /// <summary>True when the set's images share a folder with no other game in it, each loose or one folder down.</summary>
     public static bool IsOrganized(IReadOnlyList<GameRow> rows, IReadOnlyList<string> members)
     {
         string? c = null;
@@ -94,8 +88,7 @@ public static partial class DiscSetViews
             && !rows.Any(r => !r.Removed && !set.Contains(r.Path) && (r.Path.StartsWith(c + "/", StringComparison.Ordinal)));
     }
 
-    /// <summary>What a disc's header says against the slot it is in: (text, ok). A header with no disc number (1/1)
-    /// is no disagreement, only a note.</summary>
+    /// <summary>What a disc's header says about its slot. A header without a disc number is no mismatch.</summary>
     public static (string Text, bool Ok) HeaderCheck(GameRow row, int disc)
     {
         if (row.Sid == null) return ("No readable header", false);
@@ -104,9 +97,8 @@ public static partial class DiscSetViews
                                 : ($"Header says disc {row.Disc} of {row.DiscTotal}", false);
     }
 
-    /// <summary>The editor's warnings for a set of slots: a disc whose header disagrees with its slot, a game code that
-    /// differs from the first disc's, a gap in the disc numbers, and (for a detected set) two versions of a disc
-    /// with no pick yet.</summary>
+    /// <summary>The editor's warnings: a header that does not fit its slot, another game's code, a missing disc number, or
+    /// two versions of a disc with no choice made.</summary>
     public static List<string> Warnings(IReadOnlyList<SetSlot> slots, bool user)
     {
         var o = new List<string>();
@@ -127,9 +119,7 @@ public static partial class DiscSetViews
         return o;
     }
 
-    /// <summary>Why a set is under "Disc sets to review", short, for the game list (the editor's Warnings say it in
-    /// full): two versions of a disc with no pick, a header that disagrees with its slot, a game code unlike the first
-    /// disc's, a gap in the disc numbers, a detected set not organized. Empty for a set that needs no review.</summary>
+    /// <summary>Why a set needs a review, in a few words for the game list.</summary>
     public static List<string> ReviewReasons(SetView v)
     {
         var o = new List<string>();
@@ -148,8 +138,7 @@ public static partial class DiscSetViews
         return o;
     }
 
-    /// <summary>Images on the card that might belong to a set: the same game code or the same name before the disc
-    /// token, not in the set already.</summary>
+    /// <summary>Images that may belong to the set: the same product code, or the same name before the disc number.</summary>
     public static List<GameRow> Candidates(CardLoad load, IReadOnlyCollection<string> memberPaths)
     {
         var members = load.Rows.Where(r => memberPaths.Contains(r.Path)).ToList();

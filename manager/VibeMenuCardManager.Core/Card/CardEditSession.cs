@@ -8,12 +8,8 @@ namespace VibeMenuCardManager.Core.Card;
 
 public static class CardEditSession
 {
-    /// <summary>Ensures `folders` has a FolderRow for every segment of `path` (root "" always exists at index 0),
-    /// creating any missing ancestor first. CardScanner gives a tree node to every real directory EXCEPT one that
-    /// holds a single game (or a matching multi-disc set) directly -- it folds that into its parent for LIBRARY.IDX
-    /// purposes (SPEC v1 clarification 7; unchanged, not a contract this touches). The Card Manager's own tree
-    /// ("mirror the card's real folders") still needs a node for that folder too, so this synthesizes the
-    /// ones CardScanner omitted -- UI-only, never written back to LIBRARY.IDX.</summary>
+    /// <summary>Makes sure `folders` has a row for every folder in `path`. CardScanner leaves out folders that hold a
+    /// single game; the window still shows them, so these rows are for it alone and never reach LIBRARY.IDX.</summary>
     static int EnsureFolder(List<FolderRow> folders, Dictionary<string, int> indexByPath, string path)
     {
         if (indexByPath.TryGetValue(path, out var idx)) return idx;
@@ -27,7 +23,7 @@ public static class CardEditSession
     {
         string gdbPath = Path.Combine(root, "aether", "GAMES.DB");
         switch (CardFolderMigration.Detect(root))
-        {   // the Aether rename: a card set up before it -- nothing is edited until Update card has moved its folder
+        {   // a card with the old /vibemenu folder: nothing can be edited until Update card has moved it
             case CardFolderState.Old:
                 return new CardLoad { Root = root, Problem = $"{root} was set up before the Aether rename: its menu folder is /vibemenu. " +
                                                              "Click Update card: it backs the folder up to this PC, checks the copy, and renames it to /aether." };
@@ -47,8 +43,8 @@ public static class CardEditSession
         LibraryIndexData? lib = null;
         string libPath = Path.Combine(root, "aether", "LIBRARY.IDX");
         if (File.Exists(libPath)) { try { lib = LibraryIndex.Read(File.ReadAllBytes(libPath)); } catch (Formats.FormatException) { } }
-        // an organize cut off part-way: images sit at their new paths, while FAVS.TXT, USEREDIT.INI and LIBRARY.IDX
-        // still name the old ones -- each row is looked up by the path the recovery puts it back to
+        // A save was cut off while it moved games: the images are at their new paths, but the menu's files still name the
+        // old ones. Look each row up by the path the recovery puts it back to.
         var journal = DiscSetOrganizer.ReadJournal(root);
         var recovery = journal != null ? DiscSetOrganizer.Recovery(root, journal) : null;
         string Was(string p) => recovery == null ? p : recovery.Images.TryGetValue(p, out var q) ? q : recovery.Remap(p);
@@ -74,14 +70,14 @@ public static class CardEditSession
         if (artPak != null) { try { artData = Formats.ArtPak.Read(artPak); } catch (Formats.FormatException) { } }
 
         string userEditPath = Path.Combine(root, "aether", "USEREDIT.INI");
-        string userEditText = File.Exists(userEditPath) ? File.ReadAllText(userEditPath, Encoding.UTF8) : "";   // UTF-8: a [MATCH]/[DISCSETS] path may not be ASCII
+        string userEditText = File.Exists(userEditPath) ? File.ReadAllText(userEditPath, Encoding.UTF8) : "";   // UTF-8, because a path in it need not be ASCII
         var userEdits = Formats.UserEdits.Parse(userEditText);
         var userEditsLive = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         var userEditsOriginal = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
         var matchByPath = Formats.MatchOverrides.Parse(userEditText);
         var discSets = Formats.DiscSetOverrides.Parse(userEditText);
         string settingsPath = Path.Combine(root, "aether", "SETTINGS.INI");
-        string settingsText = File.Exists(settingsPath) ? Encoding.Latin1.GetString(File.ReadAllBytes(settingsPath)) : "";   // one char per byte
+        string settingsText = File.Exists(settingsPath) ? Encoding.Latin1.GetString(File.ReadAllBytes(settingsPath)) : "";   // one character for each byte
         var cheatPak = Formats.CheatPak.ReadCardCopy(Path.Combine(root, "aether"));
         Dictionary<string, Formats.CheatRecord>? cheatRecords = [];
         string? cheatError = null;
@@ -132,11 +128,8 @@ public static class CardEditSession
         };
     }
 
-    /// <summary>Games copied onto (or deleted from, or moved on) the card in Explorer after Aether's game list was
-    /// built: the fresh scan's image paths against LIBRARY.IDX's. The console only rescans when the card root's
-    /// names change, so a game added inside an existing folder would never show there until the list is rebuilt.
-    /// Paths compare exactly (ordinal): CardBuilder writes the scanner's own paths, so a rebuilt card matches. A
-    /// multi-disc set counts as one game. Null when the list matches, or when the card has no games and no list.</summary>
+    /// <summary>Says how the card's games differ from LIBRARY.IDX, or null. The console only scans again when the names in
+    /// the card's root change, so a game added inside a folder shows up only after a rebuild.</summary>
     public static string? LibraryDrift(CardLoad load)
     {
         var onCard = load.Rows.Select(r => r.Path).ToHashSet(StringComparer.Ordinal);
@@ -157,16 +150,14 @@ public static class CardEditSession
         return $"{Plural(added, "new game")} and {Plural(removed, "removed game")} on the card: Update card brings Aether's list up to date, with covers for the new {(added == 1 ? "one" : "ones")}";
 
         static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
-        // one per single-disc image; a multi-disc set's images (same folder, key and DiscTotal > 1) count once
+        // the discs of a set count as one game
         static int Games(IEnumerable<(string Path, int DiscTotal, string Key)> images) =>
             images.Select(x => x.DiscTotal > 1 ? "*" + Dir(x.Path) + "*" + x.Key + "*" + x.DiscTotal : x.Path).Distinct(StringComparer.Ordinal).Count();
         static string Plural(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
     }
 
-    /// <summary>Games on Aether's list (LIBRARY.IDX) that have no ART.PAK cover row though a rebuild would give them one
-    /// (`coverable`: a BOX.TGA beside it, or the cover pack's): the menu now writes LIBRARY.IDX itself after a card change
-    /// (418efad), so a game it indexed is no "new game" to LibraryDrift, yet has no cover until the next rebuild. A
-    /// multi-disc set counts once. `menuIndexed`: LIBRARY.IDX is newer than ART.PAK (the menu rewrote the list since).</summary>
+    /// <summary>Games on the list without a cover in ART.PAK that a rebuild would give one (`coverable`). The menu itself
+    /// puts games on the list, without covers. MenuIndexed: the list is newer than ART.PAK.</summary>
     public static (int Games, bool MenuIndexed) UncoveredListed(CardLoad load, Func<GameRow, bool> coverable)
     {
         if (load.LibraryPaths == null || load.Problem != null) return (0, false);
@@ -185,8 +176,7 @@ public static class CardEditSession
         return (n, newer);
     }
 
-    /// <summary>Every GAMES.DB key whose UserEdits record differs from the Load()-time snapshot (added, changed or
-    /// cleared back to empty).</summary>
+    /// <summary>The keys whose entries by the player changed since the card was opened.</summary>
     static List<string> ChangedUserEditKeys(CardLoad load)
     {
         var keys = new HashSet<string>(load.UserEdits.Keys);
@@ -201,12 +191,11 @@ public static class CardEditSession
         return o;
     }
 
-    /// <summary>Every live row's path -> staged match-override key (CardScanner's ForcedKeys), for the rebuild and
-    /// for writing USEREDIT.INI's [MATCH] section.</summary>
+    /// <summary>The database key the player chose for each path, for the rebuild and USEREDIT.INI's [MATCH].</summary>
     public static Dictionary<string, string> MatchOverrides(CardLoad load) =>
         load.Rows.Where(r => !r.Removed && r.MatchOverride != "").ToDictionary(r => r.Path, r => r.MatchOverride);
 
-    /// <summary>Every change Save changes will make, for the confirmation (CardWriteGuard adds the drive details).</summary>
+    /// <summary>Everything Save changes will do, for the player to confirm.</summary>
     public static List<string> Describe(CardLoad load)
     {
         var o = new List<string>();
@@ -251,9 +240,9 @@ public static class CardEditSession
         if (load.StaleBucketArt.Count > 0)
             o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
-        if (load.PendingRoomUpdate is string cutOff)       // with lobby updates skipped the save puts that disc back: it is a write into it, and is named
+        if (load.PendingRoomUpdate is string cutOff)       // when lobby updates are skipped, the save puts this disc back: a write the player must be told about
             o.Add(load.SkipLobby ? Online.RoomUpdateText.PlanPutBack(Online.RoomUpdateText.Name(cutOff)) : Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
-        if (LobbyToUpdate(load) > 0)       // which games, by name: the player agrees to a write into each of them
+        if (LobbyToUpdate(load) > 0)       // by name: the player agrees to a write into each of these discs
             o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
             o.Add($"add {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand to the menu's Online list ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
@@ -274,12 +263,12 @@ public static class CardEditSession
         ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
         || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || (load.PendingRoomUpdate != null && !load.SkipLobby) || LobbyToUpdate(load) > 0;
 
-    /// <summary>How many discs this save updates the lobby on: the ones found, while the box is ticked.</summary>
+    /// <summary>The number of discs whose lobby this save updates.</summary>
     public static int LobbyToUpdate(CardLoad load) => load.UpdateLobby && !load.SkipLobby ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
 
     public static bool SettingsChanged(CardLoad load) => load.SettingsEdit != null && !load.SettingsEdit.SameAs(load.Settings);
 
-    /// <summary>A game's per-game options as the inspector shows them: staged, else PERGAME.INI's, else the defaults.</summary>
+    /// <summary>A game's launch options: staged, else the card's, else the defaults.</summary>
     public static PerGameEntry PerGameOf(CardLoad load, string id) =>
         load.PerGameEdits.GetValueOrDefault(id) ?? PerGameIni.Get(load.PerGameText, id) ?? new PerGameEntry { Id = id };
 
@@ -290,24 +279,24 @@ public static class CardEditSession
             return (kv.Value.Saves, kv.Value.Slot, kv.Value.Cheats, kv.Value.Igr) != (was.Saves, was.Slot, was.Cheats, was.Igr);
         }).Select(kv => kv.Key)];
 
-    /// <summary>The cheat editor's games whose staged record differs from the card's.</summary>
+    /// <summary>The games whose staged cheats differ from the card's.</summary>
     public static List<string> ChangedCheatKeys(CardLoad load) =>
         [.. load.CheatEdits.Where(kv => !SameCheats(kv.Value, load.CheatRecords?.GetValueOrDefault(kv.Key))).Select(kv => kv.Key)];
 
     static bool SameCheats(Formats.CheatRecord a, Formats.CheatRecord? b) =>
         b == null ? a.Cheats.Count == 0 : Formats.CheatPak.EncodeRecord(a).AsSpan().SequenceEqual(Formats.CheatPak.EncodeRecord(b));
 
-    /// <summary>A game's cheats as the editor shows them: the staged record, else the card's, else none.</summary>
+    /// <summary>A game's cheats: staged, else the card's, else none.</summary>
     public static Formats.CheatRecord CheatsOf(CardLoad load, string key) =>
         load.CheatEdits.GetValueOrDefault(key) ?? load.CheatRecords?.GetValueOrDefault(key) ?? Formats.CheatEditor.Empty();
 
     public static bool DiscSetsChanged(CardLoad load) => Formats.DiscSetOverrides.Write(load.DiscSets) != load.OriginalDiscSetsText;
 
-    /// <summary>A disc-set change, a staged organize or set cover, or an interrupted organize to put back.</summary>
+    /// <summary>True when a disc set changed, or when moves that were cut off must be put back.</summary>
     public static bool DiscSetsDirty(CardLoad load) =>
         DiscSetsChanged(load) || load.DiscSets.Any(s => s.HasStagedWork) || load.PendingRecovery != null;
 
-    /// <summary>The organize plans this save runs, each checked against the card and against the others' destinations.</summary>
+    /// <summary>The moves of the disc sets, each checked against the card and against the others.</summary>
     public static List<MovePlan> OrganizePlans(string root, CardLoad load)
     {
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -321,8 +310,7 @@ public static class CardEditSession
         return o;
     }
 
-    /// <summary>Every plan of moves this save runs: the disc-set organizes, then the online buckets' moves (one plan),
-    /// each checked against the card and against the others' destinations.</summary>
+    /// <summary>Every plan of moves in this save: the disc sets first, then the online folders.</summary>
     public static List<MovePlan> MovePlans(string root, CardLoad load)
     {
         var o = OrganizePlans(root, load);
@@ -337,17 +325,16 @@ public static class CardEditSession
         return o;
     }
 
-    /// <summary>True when this save moves anything on the card (a disc-set organize or the online buckets).</summary>
+    /// <summary>True when this save moves games on the card.</summary>
     public static bool Moves(CardLoad load) => load.DiscSets.Any(s => s.Organize && !s.Split) || load.BucketMoves.Count > 0 || OnlineRenamesToRun(load).Count > 0;
 
-    /// <summary>The staged online renames Save changes runs: a game with an update staged too is left to the update,
-    /// which writes its disc under its name itself (its old folder set aside, BOX.TGA kept).</summary>
+    /// <summary>The staged renames of online discs, without the games that also get an update: the update names its disc
+    /// itself.</summary>
     public static List<Online.OnlineRenameItem> OnlineRenamesToRun(CardLoad load) =>
         [.. load.OnlineRenames.Where(r => !load.PendingOnlineDiscs.Any(d => d.Replaces != null &&
                                           string.Equals(d.Replaces.Trim('/'), r.OldFolder, StringComparison.OrdinalIgnoreCase)))];
 
-    /// <param name="meter">detailed progress: the moves, the covers and settings, the rebuild. Every step can be
-    /// cancelled: a cancel undoes whatever this save had written.</param>
+    /// <param name="meter">Every reported step can be cancelled; a cancel undoes all that this save wrote.</param>
     public static ApplyReport Apply(Saves.CardFs fs, CardLoad load, uint date, Action<string>? progress, CancellationToken token,
                                     Art.CoverPackData? coverPack = null, ProgressMeter? meter = null, Online.OnlineGames? onlineGames = null,
                                     Func<byte[]?>? diagnostics = null, Func<Online.RoomProgram, byte[]?>? roomFile = null) =>

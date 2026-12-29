@@ -1,15 +1,12 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Detailed progress for the long card operations (Save changes, Prepare / Update, the PC backup, the save import):
-// the step's name, files done of the step's total, the current file, whether Cancel is still safe (before the write
-// phase, or where the step undoes itself), and an ETA only when it is measurable -- a step with a known total that has
-// run at least a second and finished two items; never a guess.
+// The progress of a long operation: the step, its files, whether it can be cancelled, and the time left when that can be measured.
 using System.Diagnostics;
 
 namespace VibeMenuCardManager.Core.Card;
 
 public sealed record WorkProgress(string Step, int Done, int Total, string Current, bool CanCancel, TimeSpan? Eta)
 {
-    /// <summary>"Copying Aether to the card · 3 of 12 · aether/ART.PAK · about 20 s left".</summary>
+    /// <summary>The line shown, such as "Copying Aether to the card · 3 of 12 · aether/ART.PAK · about 20 s left".</summary>
     public string Text
     {
         get
@@ -24,7 +21,7 @@ public sealed record WorkProgress(string Step, int Done, int Total, string Curre
     }
 }
 
-/// <summary>Turns step/item calls into WorkProgress reports (thread-safe enough for one worker thread).</summary>
+/// <summary>Turns the calls of one worker thread into reports.</summary>
 public sealed class ProgressMeter(Action<WorkProgress>? sink)
 {
     readonly Stopwatch _sw = new();
@@ -34,7 +31,8 @@ public sealed class ProgressMeter(Action<WorkProgress>? sink)
 
     public WorkProgress? Last { get; private set; }
 
-    /// <summary>A new step: its name, how many items it has (0: not countable) and whether Cancel is safe in it.</summary>
+    /// <summary>Starts a step. `total` is 0 when its items cannot be counted; `canCancel` must be false while a stop would
+    /// do harm.</summary>
     public void Step(string name, int total = 0, bool canCancel = true)
     {
         (_step, _total, _done, _cancel) = (name, total, 0, canCancel);
@@ -42,10 +40,10 @@ public sealed class ProgressMeter(Action<WorkProgress>? sink)
         Emit("");
     }
 
-    /// <summary>The current item starts.</summary>
+    /// <summary>Starts an item.</summary>
     public void Item(string current) => Emit(current);
 
-    /// <summary>The current item is done.</summary>
+    /// <summary>Finishes an item.</summary>
     public void Done(string current = "")
     {
         _done++;

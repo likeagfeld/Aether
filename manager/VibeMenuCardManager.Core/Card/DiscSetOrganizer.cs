@@ -1,41 +1,33 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Organize on card" (the disc-set editor): a disc set's images moved into one folder per game, each disc in its own
-// "Disc N" folder ("Disc N (<what differs>)" for an alternate), so the card reads as one game and the menu's lid swap
-// finds the discs side by side. Moves only: every step is a rename on the card's own volume (a disc's own folder moves
-// whole, with its BOX.TGA; a loose image moves with the files its .cue names), never a copy, never onto an existing
-// name, and nothing is deleted. A plan is checked against the card before anything moves (names, collisions, the 255-
-// byte path and folder-depth limits the scan has); Save changes writes the whole plan to /aether/DISCSET.JNL before the
-// first move and removes it after the last write, so a cut part-way leaves a journal the next Save changes undoes
-// (Recovery), and a failure inside the save is undone on the spot, step by step in reverse (CardEditSession.Apply).
+// Puts a disc set's images into one folder, by renames only. A journal on the card lets the next save undo a cut-off one.
 using System.Text;
 using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Core.Card;
 
-/// <summary>One step: "mkdir" (To), "rmdir" (To, only when empty: a recovery's undo of a mkdir) or "move" (From to To).
-/// Paths are SD paths with no leading '/'.</summary>
+/// <summary>One step: "mkdir", "rmdir" (only an empty folder) or "move". Paths are card paths with no leading '/'.</summary>
 public sealed record MoveStep(string Kind, string From, string To);
 
 public sealed class MovePlan
 {
     public string SetName = "";
-    /// <summary>The set's folder after the moves ("" for a recovery).</summary>
+    /// <summary>The set's folder after the moves; "" for a recovery.</summary>
     public string SetFolder = "";
     public List<MoveStep> Steps = [];
     public List<string> Errors = [];
-    /// <summary>Each image's path after the plan (images the plan does not move are absent).</summary>
+    /// <summary>The new path of each image that the plan moves.</summary>
     public Dictionary<string, string> Images = new(StringComparer.Ordinal);
-    /// <summary>Files Save changes writes before the journal, for the steps to move into place (OnlineRename: a disc's
-    /// new .cue as "&lt;name&gt;.cue.tmp"); each removed again if the save is undone.</summary>
+    /// <summary>Files to write before the journal, for the steps to move into place; deleted again when the save is
+    /// undone.</summary>
     public List<(string Path, byte[] Data)> PreWrites = [];
-    /// <summary>Every file the plan moves is checked after the moves, size and md5 against before (OnlineRename).</summary>
+    /// <summary>Compare size and md5 of every moved file before and after.</summary>
     public bool VerifyMd5;
 
     public bool Ok => Errors.Count == 0;
     public int Moves => Steps.Count(s => s.Kind == "move");
 
-    /// <summary>A path as it reads after the moves: each move, in order, renames the path or a folder above it.</summary>
+    /// <summary>A path as it is after the moves.</summary>
     public string Remap(string path)
     {
         foreach (var s in Steps)
@@ -51,8 +43,8 @@ public sealed class MovePlan
 public static class DiscSetOrganizer
 {
     public const string Journal = "aether/DISCSET.JNL";
-    /// <summary>A journal line that moves nothing: "cue&lt;TAB&gt;old .cue&lt;TAB&gt;new .cue" (OnlineRename), the new .cue
-    /// being the same disc as the old one. A put-back maps the new .cue's path to where the old one goes back to.</summary>
+    /// <summary>A journal line that moves nothing: it says that a new .cue is the same disc as an old one, so that a
+    /// recovery can restore the old path. Its fields are separated by tabs.</summary>
     public const string CueKind = "cue";
     static readonly char[] Bad = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
@@ -63,14 +55,14 @@ public static class DiscSetOrganizer
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     static bool IsImage(string n) => n.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A folder name the card can hold: the characters FAT refuses dropped, no trailing dots or spaces.</summary>
+    /// <summary>A folder name that FAT accepts: no forbidden characters, no dots or spaces at the end.</summary>
     public static string CleanFolderName(string name)
     {
         var s = new string([.. (name ?? "").Where(c => c >= ' ' && Array.IndexOf(Bad, c) < 0)]).Trim();
         return s.TrimEnd('.', ' ');
     }
 
-    /// <summary>The images a folder holds as games (CardScanner's rule): .cue/.iso, less any a sibling .cue names.</summary>
+    /// <summary>The images in a folder that count as games, by CardScanner's rule.</summary>
     static List<string> GameImages(FsSource src, string root, string dir)
     {
         string h = H(root, dir);
@@ -82,7 +74,7 @@ public static class DiscSetOrganizer
         return [.. imgs.Where(n => !consumed.Contains(n))];
     }
 
-    /// <summary>The image and every file its .cue names that is in the same folder (by the names on the card).</summary>
+    /// <summary>An image with the files its .cue names in the same folder.</summary>
     public static List<string> FilesOf(string root, string image)
     {
         var o = new List<string> { Name(image) };
@@ -94,7 +86,7 @@ public static class DiscSetOrganizer
         return o;
     }
 
-    /// <summary>A single-game folder (CardScanner.IsGameDir): not the root, no subfolder, and `image` its one game.</summary>
+    /// <summary>True when a game has its folder to itself, by CardScanner's rule.</summary>
     public static bool OwnFolder(string root, string image)
     {
         string d = Dir(image);
@@ -103,7 +95,6 @@ public static class DiscSetOrganizer
         return imgs.Count == 1 && Same(imgs[0], Name(image));
     }
 
-    /// <summary>Every game image under a folder, at any depth.</summary>
     static List<string> ImagesUnder(FsSource src, string root, string dir)
     {
         var o = GameImages(src, root, dir).Select(n => Join(dir, n)).ToList();
@@ -144,8 +135,8 @@ public static class DiscSetOrganizer
     static string Stem(string root, string image) =>
         OwnFolder(root, image) ? Name(Dir(image)) : Path.GetFileNameWithoutExtension(Name(image));
 
-    /// <summary>Each member's folder name inside the set folder: "Disc N", and for an alternate "Disc N (x)", x being
-    /// the bracketed parts of its own name its disc's launching image does not have ("alternate" when none differ).</summary>
+    /// <summary>Each disc's folder in the set: "Disc N", and for an alternate "Disc N (x)", where x is what its name has
+    /// and the first one's has not.</summary>
     public static Dictionary<DiscSetMember, string> DiscFolders(string root, DiscSetEdit set)
     {
         var o = new Dictionary<DiscSetMember, string>();
@@ -170,9 +161,8 @@ public static class DiscSetOrganizer
         return o;
     }
 
-    /// <summary>The moves that put `set` in one folder named set.FolderName: in the folder that holds only the set
-    /// already (renamed when the name differs), else a new folder beside the discs' own folders. `taken`: destinations
-    /// other plans of the same save use. A plan with Errors must not run; one with no Steps is organized already.</summary>
+    /// <summary>The moves that bring the set into one folder. A plan with Errors must not run; one without Steps has
+    /// nothing to do. `taken` are the destinations of the same save's other plans.</summary>
     public static MovePlan Plan(string root, DiscSetEdit set, ISet<string>? taken = null)
     {
         var plan = new MovePlan { SetName = set.Name };
@@ -198,9 +188,8 @@ public static class DiscSetOrganizer
         var own = members.ToDictionary(m => m, m => OwnFolder(root, m.Path));
         string common = CommonFolder(members.Select(m => Dir(m.Path)));
         var memberPaths = members.Select(m => m.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // the set's own folder already: it holds only the set's images, each loose in it or one folder down, and it is
-        // the set's folder in kind -- its discs loose in it, or its name the set's, or "Disc N" folders inside -- so a
-        // container that happens to hold nothing else (a "Games" folder) is never renamed after the game
+        // The set's own folder already. It must also look like one (loose discs, the set's name, or "Disc N" folders), or a
+        // folder such as "Games" that happens to hold nothing else would be renamed.
         bool dedicated = common != "" && ImagesUnder(src, root, common).All(memberPaths.Contains)
                          && members.All(m => Dir(m.Path) == common || Dir(Dir(m.Path)) == common)
                          && (members.Any(m => Dir(m.Path) == common) || Same(Name(common), folderName)
@@ -211,7 +200,7 @@ public static class DiscSetOrganizer
             target = Join(Dir(common), folderName);
             if (common != target)
             {
-                if (Same(common, target)) target = common;                // the same name but for case: left as it is
+                if (Same(common, target)) target = common;                // only upper and lower case differ: leave it
                 else if (Free(target)) plan.Steps.Add(new MoveStep("move", common, target));
             }
         }
@@ -263,15 +252,14 @@ public static class DiscSetOrganizer
         return plan;
     }
 
-    /// <summary>Every file on the card a plan's moves carry (inside a moved folder, at any depth): each must be free to
-    /// move -- Windows refuses to rename a folder while a file in it is open.</summary>
+    /// <summary>Every file the moves carry along; Windows cannot rename a folder while a file in it is open.</summary>
     public static IEnumerable<string> HostFilesMoved(string root, MovePlan plan)
     {
         foreach (var s in plan.Steps.Where(s => s.Kind == "move"))
         {
             string h = H(root, s.From);
             if (Directory.Exists(h)) foreach (var f in Directory.EnumerateFiles(h, "*", SearchOption.AllDirectories)) yield return f;
-            else if (File.Exists(h)) yield return h;     // a PreWrite, or a file in a folder an earlier step moves, is not there yet
+            else if (File.Exists(h)) yield return h;     // a file that an earlier step brings is not there yet
         }
     }
 
@@ -284,7 +272,7 @@ public static class DiscSetOrganizer
         return sb.ToString();
     }
 
-    /// <summary>The journal's steps (null: no journal on the card).</summary>
+    /// <summary>The steps in the card's journal; null when there is none.</summary>
     public static List<MoveStep>? ReadJournal(string root)
     {
         string h = H(root, Journal);
@@ -299,16 +287,14 @@ public static class DiscSetOrganizer
         return o;
     }
 
-    /// <summary>The plan that undoes an interrupted organize: each journal step in reverse, only where the card shows it
-    /// was done (a move whose destination is there and whose source is not; a folder it made). Each step is checked
-    /// against the card as the put-back's earlier moves leave it (a name a later step took again, a folder moved back).
-    /// A CueKind line maps its new .cue to where its old .cue goes back to (Images), for FAVS.TXT and the overrides.</summary>
+    /// <summary>The plan that undoes a cut-off save: the journal's steps backwards, but only those the card shows were
+    /// done. Each is checked against the card as the earlier steps back leave it.</summary>
     public static MovePlan Recovery(string root, IReadOnlyList<MoveStep> journal)
     {
         var plan = new MovePlan { SetName = "an interrupted organize" };
         static bool Under(string p, string x) =>
             Same(p, x) || (p.Length > x.Length && p[x.Length] == '/' && p.StartsWith(x, StringComparison.OrdinalIgnoreCase));
-        // is `p` there once the moves planned so far are done: traced back through them to the card as it is
+        // is `p` there after the moves planned so far: follow them back to the card as it is now
         bool at(string p)
         {
             for (int k = plan.Steps.Count - 1; k >= 0; k--)
@@ -326,7 +312,7 @@ public static class DiscSetOrganizer
             if (s.Kind == "move" && at(s.To) && !at(s.From)) plan.Steps.Add(new MoveStep("move", s.To, s.From));
             else if (s.Kind == "mkdir" && Directory.Exists(H(root, s.To))) plan.Steps.Add(new MoveStep("rmdir", "", s.To));
             else if (s.Kind == CueKind)
-            {   // the old .cue's path before every step ahead of this line: where the put-back leaves it
+            {   // the old .cue's path before all the steps in front of this line
                 string p = s.From;
                 for (int j = i - 1; j >= 0; j--)
                     if (journal[j] is { Kind: "move" } m && Under(p, m.To)) p = m.From + p[m.To.Length..];
@@ -336,8 +322,8 @@ public static class DiscSetOrganizer
         return plan;
     }
 
-    /// <summary>Runs a plan's steps; each done step pushes its undo onto `undo` (the caller runs them in reverse on a
-    /// failure). A "rmdir" leaves a folder that is not empty where it is.</summary>
+    /// <summary>Runs a plan and puts each step's undo on `undo`, which the caller runs backwards on a failure. A folder
+    /// that is not empty is not removed.</summary>
     public static void Execute(CardFs fs, MovePlan plan, List<Action> undo, Action<string>? progress, CancellationToken token,
                                ProgressMeter? meter = null)
     {

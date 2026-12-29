@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The whole Aether build for a report: "Aether 0.1 <git short SHA> <commit date>" (menu/src/version.h OM_BUILD_STRING,
-// the top line of Aether's diagnostics page). The version alone is "0.1" for every build, so it cannot say which one
-// a report is about; the short version stays what CardTarget, ConsoleSetup.AetherVersion and the update checks compare.
-// Where it comes from, in order: the card's Aether image (MenuImage.Active: /aether/Aether.iso when launched from another
-// menu, else /autoboot.iso), then
-// /aether/DIAG.TXT's AETHER= line (only written when the diagnostics page ran, so it can predate an update).
+// The full build text for a report, such as "Aether 0.1 007dafb 2026-11-30" (menu/src/version.h, OM_BUILD_STRING).
 using System.Text;
 using System.Text.RegularExpressions;
 using VibeMenuCardManager.Core.Disc;
@@ -14,11 +9,10 @@ namespace VibeMenuCardManager.Core.Card;
 
 public static partial class AetherBuild
 {
-    /// <summary>A build made without a git id says "dev" (version.h); ReleaseAssembler.BuildOf wants a commit.</summary>
+    /// <summary>a build made without git says "dev"; ReleaseAssembler.BuildOf wants a commit</summary>
     [GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* dev(?![0-9A-Za-z])(?: beta[1-9][0-9]?(?![0-9A-Za-z]))?")] private static partial Regex DevRe();
 
-    /// <summary>The image's whole build string ("Aether 0.1 007dafb 2026-11-30", "Aether 0.1 dev"); null when it has none
-    /// or cannot be read.</summary>
+    /// <summary>The menu image's whole build text; null when it has none or cannot be read.</summary>
     public static string? Of(string iso)
     {
         try
@@ -34,7 +28,8 @@ public static partial class AetherBuild
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The open card's build, with where it was read. diag: the card's DIAG.TXT (ConsoleSetup.TryLoad), if any.</summary>
+    /// <summary>The card's build and where it was read: its Aether image first, then `diag` (DIAG.TXT), which can be older
+    /// than an update.</summary>
     public static string ForCard(string cardRoot, ConsoleSetup? diag)
     {
         string? active = MenuImage.Active(cardRoot);
@@ -44,7 +39,7 @@ public static partial class AetherBuild
         return active != null ? $"Aether (build not found in /{active})" : "no Aether on the card";
     }
 
-    /// <summary>No card open: the build the Card Manager would install (its release's autoboot.iso), else its version.</summary>
+    /// <summary>Without a card: the build this program would install, else its own version.</summary>
     public static string Bundled(string? bundledIso) =>
         $"{(bundledIso != null && Of(bundledIso) is string b ? b : "Aether " + About.Credits.Version)} (bundled; no card open)";
 }

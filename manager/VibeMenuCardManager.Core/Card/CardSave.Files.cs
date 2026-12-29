@@ -9,13 +9,13 @@ sealed partial class CardSave
 {
     void WriteRestoredFiles()
     {
-        // menu.bin is never restored, even if it got in here (Backup.CardRestore doesn't queue it either)
+        // menu.bin must never be written back, even if it is in here
         foreach (var (cardPath, data) in load.PendingRestoreRawFiles)
         {
             if (cardPath.Equals("/menu.bin", StringComparison.OrdinalIgnoreCase)) continue;
             CheckCardAndCancel();
             string? dir = cardPath.LastIndexOf('/') is int i and > 0 ? cardPath[..i] : null;
-            if (dir != null) fs.MkDir(dir);        // a restored save's folder may not exist yet (a fresh card)
+            if (dir != null) fs.MkDir(dir);        // a new card may not have the save's folder yet
             WriteTracked(cardPath, data);
             Say($"RESTORED: {cardPath}");
         }
@@ -29,7 +29,7 @@ sealed partial class CardSave
             if (load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
                 throw new IOException("a restore of the cheats is waiting: save it first, then edit the cheats");
             CheckCardAndCancel();
-            // the console's own editor may have saved since the card was opened: never write over its edits
+            // the console's own editor may have saved since: never write over that
             var now = Formats.CheatPak.ReadCardCopy(Path.Combine(fs.Root, "aether"));
             if (!(now ?? []).AsSpan().SequenceEqual(load.CheatPakBytes ?? []))
                 throw new IOException("the cheats changed on the card since it was opened (the console's cheat editor?): refresh the card, then edit the cheats again");
@@ -57,7 +57,7 @@ sealed partial class CardSave
 
     void WritePerGameOptions()
     {
-        // a change keeps the section's other keys (the menu's title, saves, slot, cheats, in-game reset choices)
+        // keep the section's other keys, which belong to the menu
         string perGame = load.PerGameText;
         foreach (var row in load.Rows.Where(r => !r.Removed && r.GameIdIni != "" && r.Loader != r.OriginalLoader))
         {
@@ -98,7 +98,7 @@ sealed partial class CardSave
         if (CardEditSession.SettingsChanged(load))
         {
             CheckCardAndCancel();
-            // the menu's own merge, over the file as it is now on the card (the console may have saved since)
+            // merge into the file as it is now: the console may have saved since the card was opened
             string now = File.Exists(fs.Host("/aether/SETTINGS.INI")) ? Encoding.Latin1.GetString(File.ReadAllBytes(fs.Host("/aether/SETTINGS.INI"))) : "";
             if (now != load.SettingsText && !Formats.MenuSettings.Parse(now).SameAs(load.Settings))
                 throw new IOException("the menu's settings changed on the card since it was opened: refresh the card, then change them again");
@@ -113,7 +113,7 @@ sealed partial class CardSave
     void WriteEditsAndRebuild()
     {
         CheckCardAndCancel();
-        // two rows can be one disc on a card cut part-way through a rename (its old and new .cue): one line each
+        // a rename that was cut off can leave two .cue files of one disc: write one line for both
         var matchOverrides = CardEditSession.MatchOverrides(load).GroupBy(kv => Map(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
         var discSets = Formats.DiscSetOverrides.Remap(load.DiscSets, Map);
         string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides) +

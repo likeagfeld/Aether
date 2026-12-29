@@ -1,43 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// /aether/ONLINE.MAN: the card's switchboard discs for R11's lab mode (switchboard #20, the S0 gate), written whenever
-// the card's online discs are (with ONLINE.IDX). A port of tools/omsat/onlineman.py, byte for byte
-// (contract/fixtures/online_man.json, CliParityTests); the Card Manager writes Aether cards only, so never the root
-// /ONLINE.MAN that python -m omsat writes on a card without /aether.
-//
-// Fixed-size blocks, so a reader holds one block whatever the number of discs: a Head-byte header, then one Rec-byte
-// record per disc (record i at Head + i * Rec; the file is exactly Head + discs * Rec bytes). Each block is one compact
-// JSON object (printable ASCII), padded with spaces, its last byte "\n":
-//     header  {"format":2,"aether_build":..,"switchboard_commit":..,"games_json_schema":..,"written":..,"discs":N}
-//     record  {"disc":..,"match_id":..,"track01":..,"track01_md5":..}
-// aether_build: <version>[-beta<N>]-<commit> from the build string of Aether's image (MenuImage.Active, else /autoboot.iso;
-// a build without a commit, <version>-dev; none, this app's); switchboard_commit: the commit
-// the pinned games.json says its discs were built from (SwitchboardManifest.BuiltFrom, what lab mode's gate compares it
-// with; the bundled games.json's when it names none) and games_json_schema its games.json's; written: UTC
-// yyyy-MM-ddTHH:mm:ssZ; discs: the number of records. Records, sorted by disc (then track01 path): every
-// AetherOnlineGames disc ReadDisc reads whose match id the pinned games.json lists (SBLINK included); card paths from the
-// root; track01_md5 is the md5 of the file on the card now, never games.json's.
-//
-// At the pin (agreed 2026-12-23, for a disc whose room program was changed in place): a disc with a stamp, of a game
-// whose rows in the games list carry a body md5 ("rooms" with "body"), is at the pin when all three match one row that
-// is not retired: the body md5 (computed here from Track 01, BodyMd5s, never the stamp's word), the game data's
-// checksum (the stamp's first CRC) and the room program's id. A disc without a stamp, and any disc while the list has
-// no body md5 for its game, is at the pin as before: its Track 01 md5 is the bundled games.json's.
-// A disc whose Track 01 is not at the pin (SwitchboardDisc.AtPin, Pinned) still goes in with its real md5. Refused
-// (OnlineManifestException, nothing written): no disc at the pin, a path that is not printable ASCII, a header or record
-// that does not fit its block (a Track 01 path of about 280 characters or more). A refusal, or no disc the games list
-// knows, removes an older file, so the lab never checks discs no longer there, unless that file still describes the card exactly
-// (Describes: its discs are every switchboard disc on the card, any match id, by Track 01 path and md5): a card whose
-// discs did not change, written at another pin (2026-12-10).
-// An ONLINE.MAN that differs only in "written" is left as it is (python -m omsat online-man always writes it).
-//
-// /aether/ONLINE.MD5 beside it (Md5Cache, onlineman.py's Md5Cache, the same bytes: online_man.json "md5_cache"): the md5s
-// already read, so a save reads only new or changed Track 01s, never the card's whole ~1 GB again. ASCII lines:
-//     ONLINE.MD5 1
-//     <md5> <size> <mtime> <track01 card path>        "\n" ends, sorted by path (ordinal)
-// mtime: the last write time in ns since 1970-01-01 UTC (whole 100 ns, what both stat calls give alike). A Track 01 whose
-// path, size and mtime are the cache's takes its md5; any other is read whole. The file then holds the Track 01s this run
-// looked at (a removed disc drops out), is written only when it changed (also on a refusal: the md5s are still right) and
-// is removed with no discs. One that does not parse counts as empty.
+// Writes /aether/ONLINE.MAN and its cache ONLINE.MD5, byte for byte as tools/omsat/onlineman.py, which describes both formats.
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -58,13 +20,12 @@ public static partial class OnlineManifest
     public const int Head = 256;
     public const int Rec = 384;
 
-    // a numbered beta's " beta<N>" follows the build id (menu/src/version.h OM_BETA_WORD): "<version>-beta<N>-<commit>"
+    // a numbered beta's " beta<N>" follows the build id and becomes "<version>-beta<N>-<commit>"
     [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) ([0-9a-f]{7,40})[^\x00\s]*(?: [0-9]{4}-[0-9]{2}-[0-9]{2})?(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")] private static partial Regex BuildRe();
     [GeneratedRegex(CardPaths.BuildWord + @" ([0-9]+\.[0-9]+[0-9A-Za-z.]*) dev(?![0-9A-Za-z])(?: beta([1-9][0-9]?)(?![0-9A-Za-z]))?")] private static partial Regex DevRe();
     static string BetaOf(Group g) => g.Success ? "-beta" + g.Value : "";
 
-    /// <summary>"&lt;version&gt;-&lt;commit&gt;" (or "&lt;version&gt;-dev") from an autoboot.iso's build string (its first 4 MB,
-    /// as ReleaseAssembler.BuildOf); null when it has none or cannot be read.</summary>
+    /// <summary>"&lt;version&gt;-&lt;commit&gt;" (or "-dev") from an image's build text; null when it has none.</summary>
     public static string? BuildOfIso(string iso)
     {
         try
@@ -80,8 +41,7 @@ public static partial class OnlineManifest
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The card's Aether build (its own image, MenuImage.Active: /aether/Aether.iso when launched from another
-    /// menu, else /autoboot.iso), else this app's (its version and commit).</summary>
+    /// <summary>The Aether build on the card, else this program's own.</summary>
     public static string AetherBuildOf(string card)
     {
         if (BuildOfIso(Path.Combine(card, (MenuImage.Active(card) ?? MenuImage.Main).Replace('/', Path.DirectorySeparatorChar))) is string b) return b;
@@ -107,8 +67,8 @@ public static partial class OnlineManifest
 
     [GeneratedRegex(@"^([0-9a-f]{32}) (0|[1-9][0-9]*) (-?[0-9]+) (/[ -~]*)$")] private static partial Regex CacheLineRe();
 
-    /// <summary>ONLINE.MD5: card path -> (size, mtime, md5). Old: as read; New: what this run looked at; Reads: the card
-    /// paths read whole.</summary>
+    /// <summary>ONLINE.MD5, the sums already read. Old: as read. New: the discs of this run. Reads: the files that were
+    /// read whole.</summary>
     public sealed class Md5Cache(IReadOnlyDictionary<string, (long Size, long Mtime, string Md5)>? old = null)
     {
         public const string Head = "ONLINE.MD5 1";
@@ -138,7 +98,7 @@ public static partial class OnlineManifest
             return new Md5Cache(Parse(data));
         }
 
-        /// <summary>The file's modified time as ONLINE.MD5 keeps it: ns since 1970-01-01 UTC.</summary>
+        /// <summary>A file's time as ONLINE.MD5 keeps it: nanoseconds since 1970, UTC.</summary>
         public static long MtimeOf(FileInfo f) => (f.LastWriteTimeUtc.Ticks - DateTime.UnixEpoch.Ticks) * 100;
 
         public string Md5(string cardPath, string path)
@@ -156,7 +116,7 @@ public static partial class OnlineManifest
             return md5;
         }
 
-        /// <summary>The file's bytes; null when it holds nothing.</summary>
+        /// <summary>The file's contents; null when there is nothing to keep.</summary>
         public byte[]? Data()
         {
             if (New.Count == 0) return null;
@@ -170,7 +130,7 @@ public static partial class OnlineManifest
 
     [GeneratedRegex("\"written\":\"[^\"]*\"")] private static partial Regex WrittenRe();
 
-    /// <summary>neu is old but for its written time.</summary>
+    /// <summary>True when only the time written differs.</summary>
     public static bool Same(byte[]? old, byte[] neu)
     {
         if (old == null || old.Length != neu.Length) return false;
@@ -179,7 +139,9 @@ public static partial class OnlineManifest
         return WrittenRe().Replace(n, m.Value, 1) == o;
     }
 
-    /// <summary>The rule at the top of this file. rooms: the games list's rows by game; bodies: the body md5s kept.</summary>
+    /// <summary>True when a disc is one the pinned list knows. A stamped disc whose game has body sums must match one row
+    /// that is not retired in body sum (read from the disc, never taken from the stamp), game data and room program; any
+    /// other goes by its Track 01's md5.</summary>
     static bool Pinned(SwitchboardDisc e, string md5, string cue, string track01, IReadOnlyList<RoomGame>? rooms, BodyMd5s? bodies)
     {
         var rows = rooms?.FirstOrDefault(g => g.MatchId == e.MatchId)?.Rows.Where(r => r.Body != null).ToList();
@@ -208,17 +170,16 @@ public static partial class OnlineManifest
                 continue;
             }
             if (OnlineIndex.Track1(cue) is not string t1 || !File.Exists(t1)) continue;
-            string tp = CardPath(full, t1);         // refused before anything is cached
+            string tp = CardPath(full, t1);         // a refused path must not get into the cache
             string md5 = cache.Md5(tp, t1);
             o.Add(new Found(e.Disc, mid, tp, md5, Pinned(e, md5, cue, t1, rooms, bodies), tp.Split('/')));
         }
-        // by disc, then Track 01 path (component by component, case-folded), as onlineman.py sorts
+        // sorted as onlineman.py sorts, by disc, then Track 01's path
         o.Sort((a, b) => string.CompareOrdinal(a.Disc, b.Disc) is int c && c != 0 ? c : OnlineIndex.ComparePaths(a.Parts, b.Parts));
         return o;
     }
 
-    /// <summary>old (an ONLINE.MAN's bytes) lists exactly the card's switchboard discs now: every disc ReadDisc reads,
-    /// whatever its match id, by Track 01 path and md5 (onlineman.py's describes). False for a file that does not parse.</summary>
+    /// <summary>True when an older manifest still lists exactly the card's discs, by path and md5.</summary>
     public static bool Describes(string full, byte[] old, Md5Cache cache)
     {
         var listed = new HashSet<(string, string)>();
@@ -254,11 +215,10 @@ public static partial class OnlineManifest
                 $"no disc's Track 01 is one switchboard's games.json (built at {SwitchboardManifest.Embedded.BuiltFrom}) lists ({string.Join(", ", found.Select(d => d.Disc))}): make them again at the pin");
     }
 
-    /// <summary>A record as read back (a field that is not a string: null).</summary>
+    /// <summary>One record as read back; null for a field that is no string.</summary>
     public sealed record Record(string? Disc, string? MatchId, string? Track01, string? Md5);
 
-    /// <summary>The records of an ONLINE.MAN's bytes; null when they are not format 2 with whole blocks
-    /// (onlineman.py's parse).</summary>
+    /// <summary>The records of a manifest; null unless it is format 2 with whole blocks.</summary>
     public static List<Record>? Records(byte[]? data)
     {
         if (data == null || data.Length < Head) return null;
@@ -289,7 +249,7 @@ public static partial class OnlineManifest
     static string? S(System.Text.Json.JsonElement e, string k) =>
         e.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
 
-    /// <summary>A block: the compact JSON, padded with spaces to size - 1, then "\n".</summary>
+    /// <summary>One block: the JSON, padded with spaces to its fixed size, with "\n" at the end.</summary>
     static string Block(string json, int size, string what)
     {
         if (json.Length > size - 1)
@@ -297,13 +257,11 @@ public static partial class OnlineManifest
         return json.PadRight(size - 1) + "\n";
     }
 
-    /// <summary>A JSON string as Python's json.dumps writes printable ASCII.</summary>
+    /// <summary>A JSON string as Python writes it, for printable ASCII.</summary>
     static string J(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
-    /// <summary>The file's bytes; null when the card has no switchboard discs. OnlineManifestException when refused.
-    /// manifest: the pinned games.json (SwitchboardManifest.Embedded); commit: what switchboard_commit says (default: the manifest's BuiltFrom, else the bundled games.json's); cache: the
-    /// md5s of unchanged Track 01s (none: every one is read); rooms and bodies: for the rule of which disc is at the
-    /// pin (the top of this file; without rooms, the Track 01 md5 alone).</summary>
+    /// <summary>The manifest's contents; null without online discs, OnlineManifestException when refused. Without `cache`
+    /// every disc is read whole; `rooms` and `bodies` are for the rule at Pinned.</summary>
     public static byte[]? Build(string card, DateTime nowUtc, SwitchboardManifest? manifest = null, string? aetherBuild = null,
                                 string? commit = null, List<string>? notes = null, Md5Cache? cache = null,
                                 IReadOnlyList<RoomGame>? rooms = null, BodyMd5s? bodies = null)
@@ -327,10 +285,10 @@ public static partial class OnlineManifest
         return data;
     }
 
-    /// <summary>The card's ONLINE.MD5 as read (empty when rehash, missing or not parsed).</summary>
+    /// <summary>The card's ONLINE.MD5; empty when missing, damaged or `rehash`.</summary>
     public static Md5Cache LoadCache(Saves.CardFs fs, bool rehash = false) => rehash ? new Md5Cache() : Md5Cache.Load(fs.Host(CacheSdPath));
 
-    /// <summary>Writes /aether/ONLINE.MD5 when it changed; removes it when it holds nothing.</summary>
+    /// <summary>Writes ONLINE.MD5 when it changed, and deletes it when it is empty.</summary>
     public static void SaveCache(Saves.CardFs fs, Md5Cache cache)
     {
         if (cache.Data() is not { } data)
@@ -342,8 +300,8 @@ public static partial class OnlineManifest
         if (!File.Exists(host) || !File.ReadAllBytes(host).AsSpan().SequenceEqual(data)) fs.WriteReplace(CacheSdPath, data);
     }
 
-    /// <summary>ONLINE.MD5 without the line of one Track 01 (its card path, "/AetherOnlineGames/..."): its md5 is read
-    /// again the next time, whatever the file's size and time say. For a Track 01 about to be changed in place.</summary>
+    /// <summary>Drops a disc's line from ONLINE.MD5. Call this before changing its Track 01 in place: size and time may not
+    /// show the change.</summary>
     public static void Forget(Saves.CardFs fs, string track01)
     {
         string host = fs.Host(CacheSdPath);
@@ -355,10 +313,9 @@ public static partial class OnlineManifest
         SaveCache(fs, left);
     }
 
-    /// <summary>Writes /aether/ONLINE.MAN (write-then-replace), or removes it when the card has no switchboard discs; on the
-    /// confirmed volume only, with its ONLINE.MD5. A refusal removes an older file (one that still describes the card is kept), then throws. An ONLINE.MAN that differs
-    /// only in its written time is left as it is, unless force; rehash: ONLINE.MD5 is not read. Returns the file's bytes
-    /// (null: none).</summary>
+    /// <summary>Writes ONLINE.MAN on the confirmed drive, or deletes it without online discs. A refusal also deletes an
+    /// older one, unless that still describes the card, and then throws. One that differs only in its time stays, unless
+    /// `force`.</summary>
     public static byte[]? Write(string card, string? confirmedIdentity = null, DateTime? nowUtc = null, SwitchboardManifest? manifest = null,
                                 bool force = false, bool rehash = false, IReadOnlyList<RoomGame>? rooms = null, BodyMd5s? bodies = null)
     {
@@ -376,7 +333,7 @@ public static partial class OnlineManifest
         }
         if (data == null)
         {
-            // no disc this games list knows (a rebuild's ids are new to an older list): one that still describes the card stays
+            // no disc the list knows: an older manifest that still describes the card stays
             bool keep = !fs.Absent(SdPath) && Describes(fs.Root, fs.ReadAll(SdPath), cache);
             SaveCache(fs, cache);
             if (!fs.Absent(SdPath) && !keep) fs.Delete(SdPath);

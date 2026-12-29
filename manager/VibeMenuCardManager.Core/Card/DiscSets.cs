@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Multi-disc sets (contract/SPEC.md §5.4 LIBRARY.IDX flags bits 2 and 4-15): a port of tools/omsat/discsets.py, which
-// states the rule step by step. contract/fixtures/discsets.json gates both. The menu reads the bits at launch and
-// LAUNCHER.BIN writes out1..outN.desc, so opening and closing the console's lid swaps discs (Satiator firmware 161+).
+// Which discs belong together, for changing them with the lid open. The rule is written out in tools/omsat/discsets.py.
 using System.Text;
 using VibeMenuCardManager.Core.Formats;
 
@@ -109,7 +107,7 @@ public static class DiscSets
         public readonly Dictionary<int, List<int>> Discs = [];
     }
 
-    /// <summary>Each image's flags bits (set id &lt;&lt; 4 | FlagAlt), 0 for none; items in LIBRARY.IDX order.</summary>
+    /// <summary>The set bits of each image (set id &lt;&lt; 4 | FlagAlt), 0 for none; the items are in LIBRARY.IDX order.</summary>
     public static int[] Assign(IReadOnlyList<(string Path, string Product, int Disc, int Total)> items)
     {
         var buckets = new List<((string, int) Key, List<int> Idx)>();
@@ -170,8 +168,7 @@ public static class DiscSets
         return flags;
     }
 
-    /// <summary>One set as the card build will write it: Members are indexes into the items, with the disc number each
-    /// gets and whether it is an alternate. User is set for a set from USEREDIT.INI's [DISCSETS] (Edit).</summary>
+    /// <summary>One set as it is written. Members are indexes into the items; Edit is the player's own set, or null.</summary>
     public sealed record Resolved(List<(int Index, int Disc, bool Alt)> Members, DiscSetEdit? Edit)
     {
         public bool User => Edit != null;
@@ -179,11 +176,9 @@ public static class DiscSets
         public int Total => Members.Max(m => m.Disc);
     }
 
-    /// <summary>Every set the build writes, in LIBRARY.IDX order (set id = position + 1, at most SetMax). The user's
-    /// sets (`edits`, the disc-set editor) take their images out of detection: a split image is in no set; a user set
-    /// keeps its own disc numbers, and per disc number its first non-alternate image launches (the menu's pick,
-    /// menu/src/discset.c) -- a number with only alternates gets its first one as the image that launches. Every other
-    /// image goes through the detection rule (Assign) unchanged. A set needs 2 or more disc numbers, as detected.</summary>
+    /// <summary>Every set, in LIBRARY.IDX order; its id is its position + 1. The player's sets come first: their images,
+    /// and split ones, are left out of the detection. For each disc number the first image that is no alternate starts, as
+    /// in menu/src/discset.c.</summary>
     public static List<Resolved> Resolve(IReadOnlyList<(string Path, string Product, int Disc, int Total)> items,
                                          IReadOnlyList<DiscSetEdit>? edits = null)
     {
@@ -219,9 +214,8 @@ public static class DiscSets
         return [.. user.Concat(detected.Values).OrderBy(r => r.First).Take(SetMax)];
     }
 
-    /// <summary>The scan's entries with their set bits (and, in a user set, the user's disc numbers: byte 0x10 is what
-    /// the menu swaps by, 0x11 the set's highest number), and its LIBRARY.IDX rewritten. With no `edits` this is the
-    /// detection rule alone, byte for byte (contract/fixtures/discsets.json).</summary>
+    /// <summary>The scan with its set bits and LIBRARY.IDX written again. The menu changes discs by the numbers put in
+    /// here.</summary>
     public static ScanResult Apply(ScanResult res, uint buildDate, IReadOnlyList<DiscSetEdit>? edits = null)
     {
         var ents = res.Entries.ToList();
@@ -236,7 +230,7 @@ public static class DiscSets
         return res with { Entries = ents, Data = LibraryIndex.Write(ents, res.Folders, res.Fingerprint, buildDate) };
     }
 
-    /// <summary>Assign's input for a scan: path, IP.BIN product, disc n and m.</summary>
+    /// <summary>The scan as Assign takes it: path, product code, disc number and number of discs.</summary>
     public static List<(string Path, string Product, int Disc, int Total)> Items(ScanResult res) =>
         [.. res.Entries.Select(e => (e.Path, res.SystemIds.GetValueOrDefault(e.Path)?.Product ?? "", e.Disc, e.DiscTotal))];
 

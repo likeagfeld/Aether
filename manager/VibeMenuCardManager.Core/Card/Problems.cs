@@ -1,16 +1,13 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Problems view: every issue the scanner or the match can raise, named, explained, and
-// with a one-line fix where one can be staged in-app. Pure (no Avalonia), so it is tested headlessly and shared by
-// the status bar's "N problems" link, the game list's problem column, and the Problems window.
+// Finds everything that is wrong with a card's games, with an explanation and a way to fix it.
 using System.Linq;
 
 namespace VibeMenuCardManager.Core.Card;
 
 public enum ProblemKind { UnreadableHeader, NotInDatabase, NoCover, CueMissingFile, Duplicate, NameEncoding }
 
-/// <summary>One finding. Row is null for a card-wide finding (none yet raises one; kept so the Problems window's
-/// columns do not have to special-case a future one). Action: "Match" (MatchToGame), "ChooseCover" (ChooseCover),
-/// or null when there is no in-app fix (the fix is a file-management step in Explorer, named in HowToFix).</summary>
+/// <summary>One problem. Row is null for one of the whole card; Action is "Match", "ChooseCover", or null when it can only
+/// be fixed outside this program.</summary>
 public sealed record Problem(ProblemKind Kind, GameRow? Row, string Subject, string Explanation, string HowToFix, string? Action)
 {
     public static string KindText(ProblemKind k) => k switch
@@ -27,9 +24,7 @@ public sealed record Problem(ProblemKind Kind, GameRow? Row, string Subject, str
 
 public static class Problems
 {
-    /// <summary>Every problem on the card right now (never removed rows). Order: per-game problems in row order
-    /// (a row with more than one problem appears more than once, once per kind), then duplicates, then name/encoding
-    /// issues -- stable, so the Problems window's default (unsorted) order does not jump around between refreshes.</summary>
+    /// <summary>Every problem, always in the same order: game by game, then duplicates, then names.</summary>
     public static List<Problem> Find(CardLoad load)
     {
         var o = new List<Problem>();
@@ -49,9 +44,7 @@ public static class Problems
                     ? new Problem(ProblemKind.NoCover, row, row.Path,
                         "No cover image is available for this game (not on the card, and no bundled cover-pack match).",
                         "Use “Change cover…”.", "ChooseCover")
-                    // A loose game (shares its folder, or sits at the card root) has no BOX.TGA of its own to
-                    // change -- ChooseCover refuses it (Final review I1), so this has no in-app fix (Action: null),
-                    // never a Fix button that does nothing when clicked.
+                    // without a folder of its own the game cannot get a cover, so there is no action to offer
                     : new Problem(ProblemKind.NoCover, row, row.Path,
                         "No cover image is available for this game (not on the card, and no bundled cover-pack match).",
                         "This game shares its folder (or sits at the card root), so it has no cover of its own to change. " +
@@ -65,7 +58,7 @@ public static class Problems
                     "This path has non-ASCII or control characters, which the console's menu may not render correctly.",
                     "Rename the file or folder in Explorer using plain ASCII letters, digits, spaces and punctuation, then Refresh.", null));
         }
-        // Duplicate: two rows share a GAMES.DB key and are not two discs of the same multi-disc set.
+        // two games with one database key that are not discs of a set
         foreach (var g in rows.Where(r => r.Key != "").GroupBy(r => r.Key))
             foreach (var d in g.GroupBy(r => r.DiscTotal > 1 ? r.Disc : 0))
             {

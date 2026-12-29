@@ -12,7 +12,7 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
     readonly ApplyReport _report = new();
     readonly List<Action> _undo = [];
     readonly List<MovePlan> _plans = [];
-    readonly List<string> _replacedAside = [];          // updated online discs' old folders, deleted once the save is done
+    readonly List<string> _replacedAside = [];          // the old folders of updated online discs, deleted when the save is done
     bool _journalOurs;
 
     public ApplyReport Run()
@@ -69,7 +69,7 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
         progress?.Invoke(step);
     }
 
-    /// <summary>On a failure `host` gets `before` back; null: it was not there, and goes.</summary>
+    /// <summary>Puts `before` back into the file when the save is undone; null deletes the file.</summary>
     void UndoFile(string host, byte[]? before) => _undo.Add(() =>
     {
         try { if (before != null) File.WriteAllBytes(host, before); else File.Delete(host); }
@@ -91,7 +91,8 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
             try { _undo[i](); } catch (Exception e) { _report.Stranded.Add(e.Message); }
     }
 
-    /// <summary>This save's journal goes once every move is back; it stays (for the next save) when one could not be.</summary>
+    /// <summary>Deletes this save's journal once every move is undone; while one could not be, it stays for the next
+    /// save.</summary>
     void DropJournal()
     {
         if (!_journalOurs || _report.Stranded.Count > 0) return;
@@ -102,9 +103,9 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
     static bool HasFolderArt(string dir) =>
         Directory.EnumerateFiles(dir).Any(f => CardBuilder.FolderArtNames.Contains(Path.GetFileName(f).ToUpperInvariant()));
 
-    // a plan's own record of where an image goes wins (a renamed disc's .cue: its old file is set aside as .cue.bak)
+    // a plan's own record of an image's new path comes before its folder moves
     string Map(string p) { foreach (var pl in _plans) p = pl.Images.TryGetValue(p, out var q) ? q : pl.Remap(p); return Updated(p); }
-    // an updated online disc takes the place of the one it replaces: its title, favourite and place in Recently played
+    // an updated online disc keeps the old one's title, favorite and place in Recently played
     string Updated(string p)
     {
         foreach (var d in load.PendingOnlineDiscs)

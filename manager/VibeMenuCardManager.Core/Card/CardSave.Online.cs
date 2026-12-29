@@ -7,14 +7,15 @@ sealed partial class CardSave
 {
     void FinishCutOffRoomUpdate()
     {
-        // first of all: until a cut-off update is finished its disc reads as no online disc and would lose its place
+        // First of all: until a cut-off lobby update is finished, its disc does not read as an online disc and would drop
+        // off the list.
         fs.Verify();
         string? unfinishedGame = (load.PendingRoomUpdate ?? Online.RoomUpdates.Pending(fs.Root)) is string unfinishedIn ? Online.RoomUpdateText.Name(unfinishedIn) : null;
         if (load.SkipLobby)
         {
             if (File.Exists(fs.Host(Online.RoomUpdates.JournalSdPath)))
             {
-                // a line only when a disc really was put back: a file cut while it was written touched none
+                // only when a disc was really put back
                 var back = Online.RoomUpdates.TryPutBack(fs, why => About.AppLog.Write("lobby update: " + why));
                 if (back != Online.RoomUpdates.PutBackResult.Failed) load.PendingRoomUpdate = null;
                 if (back == Online.RoomUpdates.PutBackResult.Done) _report.Steps.Add(Online.RoomUpdateText.PutBack(unfinishedGame));
@@ -25,7 +26,7 @@ sealed partial class CardSave
             try { if (Online.RoomUpdates.ResumePending(fs) is string resumed) _report.Steps.Add(resumed); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
             {
-                // put back to the old disc, and nothing else is written; if that fails too, the journal stays for the next try
+                // put the old disc back and write nothing else; if that fails too, the journal stays for the next try
                 bool back = Online.RoomUpdates.PutBackPending(fs, why => About.AppLog.Write("lobby update: " + why), written: true);
                 if (back) load.PendingRoomUpdate = null;
                 string said = back ? Online.RoomUpdateText.CardStopped : Online.RoomUpdateText.CutOffFailed;
@@ -62,12 +63,11 @@ sealed partial class CardSave
     {
         byte[]? man = null;
         string? manRefused = null;
-        // ONLINE.MD5: only new or changed Track 01s are read. It is kept whatever the save
-        // does, and failing to write it fails nothing
+        // Only new or changed discs are read. This cache is kept whatever the save does, and failing to write it is no error.
         var md5s = OnlineManifest.LoadCache(fs);
         try { man = OnlineManifest.Build(fs.Root, DateTime.UtcNow, cache: md5s, rooms: onlineGames?.RoomGames, bodies: Online.BodyMd5s.Kept()); }
         catch (OnlineManifestException e) { manRefused = e.Message; }
-        // before ONLINE.MD5 is written, so the md5s read here are kept; onlineman.py keeps an older file by the same rule
+        // before the cache is written, so that the sums read here are in it
         bool keep = man == null && !fs.Absent(OnlineManifest.SdPath) &&
                     OnlineManifest.Describes(fs.Root, fs.ReadAll(OnlineManifest.SdPath), md5s);
         try { OnlineManifest.SaveCache(fs, md5s); }
@@ -75,7 +75,7 @@ sealed partial class CardSave
         { About.AppLog.Write($"Save changes: {OnlineManifest.CacheName} not written: {e.Message}"); }
         if (man != null)
         {
-            // unchanged but for its time: left as it is
+            // only its time differs: leave it
             if (!OnlineManifest.Same(fs.Absent(OnlineManifest.SdPath) ? null : fs.ReadAll(OnlineManifest.SdPath), man))
             {
                 WriteTracked(OnlineManifest.SdPath, man);
@@ -98,7 +98,7 @@ sealed partial class CardSave
 
     void UpdateLobbies()
     {
-        // last: everything above is saved and stays saved whatever happens here
+        // last: everything above stays saved whatever happens here
         if (CardEditSession.LobbyToUpdate(load) > 0 && onlineGames != null && roomFile != null)
         {
             meter?.Step("Updating the lobby on the card's online discs", 0, canCancel: false);
@@ -109,7 +109,7 @@ sealed partial class CardSave
                 meter?.Item(line);
             }, load.LobbyRefused);
             _report.Steps.AddRange(Online.RoomUpdates.Lines(_report.Lobby));
-            foreach (string rawLine in _report.Lobby.Log) About.AppLog.Write("lobby update: " + rawLine);       // the raw errors: the log only
+            foreach (string rawLine in _report.Lobby.Log) About.AppLog.Write("lobby update: " + rawLine);       // the system's own errors go to the log only
         }
     }
 }

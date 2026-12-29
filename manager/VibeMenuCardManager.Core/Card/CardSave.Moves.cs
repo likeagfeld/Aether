@@ -8,7 +8,8 @@ sealed partial class CardSave
 {
     void MoveDiscSets()
     {
-        // the journal is on the card from before the first move until after the last write: the next save can undo a cut
+        // The journal must be on the card from before the first move until after the last write: the next save undoes a
+        // cut-off one by it.
         if (load.PendingRecovery != null) PutBackCutOffOrganize(load.PendingRecovery);
         else if (CardEditSession.Moves(load)) MoveFiles();
     }
@@ -25,13 +26,13 @@ sealed partial class CardSave
 
     void MoveFiles()
     {
-        // a journal this session has not read is the only record of an earlier save's moves: never replaced
+        // a journal this session has not read is the only record of an earlier save's moves: never replace it
         if (DiscSetOrganizer.ReadJournal(fs.Root) != null)
             throw new IOException($"an earlier organize was not finished: reopen the card and save once to put it back");
         var todo = CardEditSession.MovePlans(fs.Root, load);
         if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
             throw new IOException($"move {bad.SetName}: {string.Join("; ", bad.Errors)}");
-        // the new .cue files (as .cue.tmp) and the sizes and md5s for the check afterwards: both before the journal
+        // write the new .cue files and take the checksums before the journal
         foreach (var (path, data) in todo.SelectMany(p => p.PreWrites))
         {
             CheckCardAndCancel();
@@ -63,7 +64,7 @@ sealed partial class CardSave
         foreach (var plan in todo.Where(p => p.Steps.Count > 0 && p.SetFolder != "")) CoverForSetFolder(plan);
     }
 
-    /// <summary>A set's new folder without art gets a copy of its first disc's cover: the folder is its row in the menu.</summary>
+    /// <summary>Gives a set's new folder its first disc's cover, as the menu shows the folder.</summary>
     void CoverForSetFolder(MovePlan plan)
     {
         var set = load.DiscSets.FirstOrDefault(s => s.Organize && !s.Split && s.Name == plan.SetName);
@@ -110,8 +111,8 @@ sealed partial class CardSave
         }
     }
 
-    /// <summary>A copy that checks the token between blocks and flushes to the device before it returns; its size is
-    /// checked against the source's.</summary>
+    /// <summary>Copies a file, checks its size, and writes it through to the device before returning. Can be cancelled
+    /// between blocks.</summary>
     static void CopyFile(string from, string to, CancellationToken token)
     {
         using (var src = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
@@ -139,7 +140,7 @@ sealed partial class CardSave
             var written = new List<string>();
             _undo.Add(() => Online.OnlinePatcher.Unwrite(written));
             if (Online.OnlinePatcher.WriteDisc(fs, d, written, token, n => { _report.Steps.Add($"NOTE: {n}"); progress?.Invoke($"NOTE: {n}"); }) is string aside)
-            {   // an update: the old disc comes back if the save is undone, and goes once the save is done
+            {   // an update: the old disc comes back when the save is undone, and goes when it is done
                 string old = fs.Host("/" + d.Replaces);
                 _undo.Add(() => { Online.OnlinePatcher.Unwrite(written); try { Online.OnlinePatcher.PutBack(aside, old); } catch (IOException) { } });
                 _replacedAside.Add(aside);
@@ -151,9 +152,9 @@ sealed partial class CardSave
 
     void RemoveJournalAndOldDiscs()
     {
-        // a journal that stayed would move a finished save back: failing to remove it undoes the whole save
+        // a journal left behind would undo a finished save: when it cannot be deleted, undo the whole save
         if (_journalOurs || load.PendingRecovery != null) File.Delete(fs.Host("/" + DiscSetOrganizer.Journal));
-        foreach (var aside in _replacedAside)        // the save is done: an update's old disc goes (else the next write clears it)
+        foreach (var aside in _replacedAside)        // the save is done: updated discs' old versions go; what fails here, the next write clears
             try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

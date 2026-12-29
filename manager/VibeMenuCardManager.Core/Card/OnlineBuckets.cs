@@ -1,29 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The card's three online game buckets: real folders at the card root (the menu reaches them from its Aether Online row).
-//   AetherOnlineGames/<game>/              Aether Online discs (mkdisc's FDP2/3/4 payload in XBAND/XBAND.BIN;
-//                                          OnlineIndex lists them in ONLINE.IDX)
-//   Classic Online/{Japan,USA}/<game>/     every other retail classic online disc
-//   Online Homebrew/<game>/                NetLink homebrew (no retail product code); before 2026-12-03 this was
-//                                          the old classic folder's Homebrew, which the Card Manager offers to move here
-// Membership is the path, never the game's key: a patched disc keeps its retail product code (11 of 11 patched/retail
-// pairs on the user's backup card share it), so a key flag would also tag the untouched retail copy.
-//
-// Detection (Detect): Track 01's ISO9660 root (a .iso's 2048-byte sectors, or a .cue's first track: MODE1/2352 at byte
-// 16, MODE2/2352 at 24, 2048 when there is no sync): /XBAND/XBAND.BIN with the mkdisc payload is Aether Online, without it
-// Classic Online (59 of 59 patched/online discs on that card have it; of 25 retail discs, exactly the 6 NetLink editions
-// do), neither is not online. Homebrew NetLink discs have no /XBAND/ at all: they are placed by hand or by the Gather
-// wizard (the user's own "!_NET..." folders). The ISO walk is a small copy of OnlineIndex's (that one reads MODE1/2352
-// cues only); the payload itself is checked by OnlineIndex.ReadDisc so the two never disagree on what an online disc is.
-//
-// The subfolder (Region): the disc header's area codes (SystemId.Area, ST-040-R4 0x40): J without U is Japan, U without
-// J is USA; blank or several regions fall back to the product code's maker convention (GS-/HSS-/SG-, T-nnnnnG: Japan;
-// MK-, T-nnnnnH and the rest: USA). A disc with no retail product code (blank, or no non-zero digit, as BattleCubes'
-// SG0000000) is Homebrew. Dragon's Dream (GS-7114, area blank or J) lands in Japan.
-//
-// Moves are staged (CardLoad.BucketMoves) and written by Save changes as one more MovePlan beside the disc-set organize
-// (same journal, same undo, same Map of FAVS/RECENT/USEREDIT paths); adds from the PC (CardLoad.PendingAdds) are copies.
-// When a save makes a bucket's root folder, or the folder has no FOLDER.* art yet, it gets the bucket's FOLDER.PNG
-// (FolderArt: 160 x 160 like the menu's VRTILES tiles; the card build packs it into ART.PAK as folder art).
+// The card's three folders for online games: which disc belongs in which, moving games there, and the folders' art.
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Text;
@@ -31,32 +7,31 @@ using VibeMenuCardManager.Core.Disc;
 
 namespace VibeMenuCardManager.Core.Card;
 
-/// <summary>A disc's kind (Detect: None, Classic or AetherOnline) or a bucket (BucketOf: the three, or None).</summary>
+/// <summary>What a disc is (None, Classic or AetherOnline), or the folder a game is in (all four).</summary>
 public enum OnlineKind { None, Classic, AetherOnline, Homebrew }
 
-/// <summary>Where a game goes: a bucket (and for Classic Online its subfolder), the card root, or nowhere.</summary>
+/// <summary>Where a game goes: an online folder, the card's root, or nowhere.</summary>
 public enum BucketTarget { Leave, Japan, Usa, Homebrew, AetherOnline, Root }
 
-/// <summary>A staged move: `From` (an SD path, no leading '/') is a folder moved whole to `To` (Folder), or an image
-/// whose files (the image and what its .cue names beside it) move into the new folder `To`.</summary>
+/// <summary>A staged move. Folder: `From` is a folder that becomes `To`; else `From` is an image that moves into the new
+/// folder `To` with the files its .cue names.</summary>
 public sealed record BucketMove(string From, string To, bool Folder);
 
-/// <summary>A staged copy from the PC: the image at `Source` (and the files its .cue names beside it) into the new card
-/// folder `To`.</summary>
+/// <summary>A staged copy of an image on this PC, with its .cue's files, into the new card folder `To`.</summary>
 public sealed record PendingAdd(string Source, string To, string Title, OnlineKind Kind, long Bytes);
 
-/// <summary>One line of the Gather wizard: `From` (a folder moved whole, or one image) and where it goes by default.</summary>
+/// <summary>One line of the Gather window: a whole folder or one image, and where it would go.</summary>
 public sealed record GatherItem(string From, bool Folder, string Name, BucketTarget Target, int Discs, string Why);
 
 public static class OnlineBuckets
 {
     public const string ClassicFolder = "Classic Online";
-    /// <summary>The classic bucket's folder before 2026-12-17; Load stages its rename (ClassicRename).</summary>
+    /// <summary>The old name of Classic Online; opening a card stages its rename.</summary>
     public const string OldClassicFolder = "XBAND & NetLink";
     public const string AetherFolder = OnlineIndex.Folder;
     public const string HomebrewFolder = "Online Homebrew";
     public const string Japan = "Japan", Usa = "USA", Homebrew = "Homebrew";
-    /// <summary>Where homebrew went before the Online Homebrew bucket (MigrationMoves).</summary>
+    /// <summary>The old place of Online Homebrew's games.</summary>
     public const string OldHomebrewFolder = OldClassicFolder + "/" + Homebrew;
 
     static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
@@ -65,13 +40,13 @@ public static class OnlineBuckets
     static string H(string root, string sd) => sd == "" ? root : Path.Combine(root, sd.Replace('/', Path.DirectorySeparatorChar));
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    // ---------------- detection ----------------
+    // a sector's user data
 
     const int User = 2048;
     static readonly byte[] Sync = [0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00];
     static readonly ConcurrentDictionary<(string Path, long Size, DateTime Time), OnlineKind> Cache = new();
 
-    /// <summary>The data track an image reads from: a .iso itself, a .cue's first FILE (null when missing).</summary>
+    /// <summary>The file an image's data is in: an .iso itself, or a .cue's first file; null when it is missing.</summary>
     static string? DataTrack(string image)
     {
         if (!image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)) return File.Exists(image) ? image : null;
@@ -84,8 +59,8 @@ public static class OnlineBuckets
         return File.Exists(p) ? p : null;
     }
 
-    /// <summary>Aether Online / Classic Online / not online, for an image on the card or the PC (.cue or .iso);
-    /// cached by the data track's path, size and time. Never throws: an unreadable disc is None.</summary>
+    /// <summary>What an image is, on the card or this PC. Kept by path, size and time. Never throws: an unreadable disc is
+    /// None.</summary>
     public static OnlineKind Detect(string image)
     {
         string? track = DataTrack(image);
@@ -95,7 +70,7 @@ public static class OnlineBuckets
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return OnlineKind.None; }
         var key = (Path.GetFullPath(image), fi.Length, fi.LastWriteTimeUtc);
         if (Cache.TryGetValue(key, out var k)) return k;
-        // our own boot files hold a payload or are no online disc; the older layout without one is a classic disc
+        // our own boot files make it an Aether disc only with a payload; the older folder without one is a classic disc
         k = HasFrontEndBin(track) ? (image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
                                      ? OnlineKind.AetherOnline : OnlineKind.Classic)
             : HasOwnBoot(track) && image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && OnlineIndex.ReadDisc(image) != null
@@ -104,13 +79,13 @@ public static class OnlineBuckets
         return k;
     }
 
-    /// <summary>The ISO9660 root of the track holds a directory XBAND with a file XBAND.BIN.</summary>
+    /// <summary>True when the disc has the folder and file of a classic online game.</summary>
     public static bool HasFrontEndBin(string track) => HasImage(track, own: false);
 
-    /// <summary>The folder and file of an online disc's image with our own boot files (online/tools/mkdisc.py).</summary>
+    /// <summary>Our own boot folder and file on an online disc (online/tools/mkdisc.py).</summary>
     internal const string OwnDir = "AETHER", OwnFile = "SB.BIN";
 
-    /// <summary>The ISO9660 root of the track holds AETHER/SB.BIN.</summary>
+    /// <summary>True when the disc has our own boot file.</summary>
     static bool HasOwnBoot(string track) => HasImage(track, own: true);
 
     static bool HasImage(string track, bool own)
@@ -163,22 +138,20 @@ public static class OnlineBuckets
         return null;
     }
 
-    // ---------------- classification ----------------
-
-    /// <summary>A retail product code: letters (or three digits and a dash) then digits, at least one of them not zero.
-    /// Blank (homebrew built with the usual tools) or all zeros (BattleCubes' SG0000000) is not.</summary>
+    /// <summary>True for a real product code. A blank one, or one whose digits are all zero, is homebrew's.</summary>
     public static bool IsRetailCode(string? product)
     {
         string p = (product ?? "").Trim().ToUpperInvariant();
         if (p == "") return false;
         int d = 0;
         while (d < p.Length && !char.IsAsciiDigit(p[d])) d++;
-        if (d == p.Length || d > 5) return false;                       // no digits, or a long word first
+        if (d == p.Length || d > 5) return false;                       // no digits, or too many letters before them
         if (!p[..d].All(c => char.IsAsciiLetterUpper(c) || c == '-')) return false;
         return p[d..].Any(c => c is >= '1' and <= '9');
     }
 
-    /// <summary>The Classic Online subfolder for a disc (see the file comment).</summary>
+    /// <summary>The region folder of a disc in Classic Online: by its area code when it names one region, else by its
+    /// product code's maker prefix; homebrew when it has no product code.</summary>
     public static BucketTarget Region(SystemId? sid)
     {
         if (sid == null || !IsRetailCode(sid.Product)) return BucketTarget.Homebrew;
@@ -192,10 +165,10 @@ public static class OnlineBuckets
         return BucketTarget.Usa;
     }
 
-    /// <summary>Where a disc of this kind belongs: Aether Online, else Classic Online's subfolder by its header.</summary>
+    /// <summary>The folder a disc of this kind belongs in.</summary>
     public static BucketTarget TargetFor(OnlineKind kind, SystemId? sid) => kind == OnlineKind.AetherOnline ? BucketTarget.AetherOnline : Region(sid);
 
-    /// <summary>The card folder a target's games go into ("" = the card root; null = Leave).</summary>
+    /// <summary>The card folder of a target; "" is the root, null means Leave.</summary>
     public static string? FolderOf(BucketTarget t) => t switch
     {
         BucketTarget.Japan => ClassicFolder + "/" + Japan,
@@ -213,21 +186,22 @@ public static class OnlineBuckets
         BucketTarget.Root => "the library root", _ => "Leave it where it is",
     };
 
-    /// <summary>The bucket an SD path is in (by its first folder, any case): Classic, AetherOnline, or None.</summary>
+    /// <summary>The online folder a path is in, by the folder alone: a patched disc keeps its retail product code, so the
+    /// code cannot tell them apart.</summary>
     public static OnlineKind BucketOf(string sdPath)
     {
         string top = sdPath.TrimStart('/').Split('/')[0];
-        if (!sdPath.TrimStart('/').Contains('/')) return OnlineKind.None;   // a loose image at the root
+        if (!sdPath.TrimStart('/').Contains('/')) return OnlineKind.None;   // a loose image in the root
         return Same(top, ClassicFolder) || Same(top, OldClassicFolder) ? OnlineKind.Classic : Same(top, AetherFolder) ? OnlineKind.AetherOnline
              : Same(top, HomebrewFolder) ? OnlineKind.Homebrew : OnlineKind.None;
     }
 
-    /// <summary>The user's own NetLink folders at the card root: "!_NET...", "!_XBAND...", "!_TDD NETLINK..." (a leading
-    /// '!' so they sort first, and NET or XBAND in the name).</summary>
+    /// <summary>The player's own folders for online games in the root: a leading '!' and one of the known words in the
+    /// name.</summary>
     public static bool IsUserNetFolder(string name) =>
         name.StartsWith('!') && (name.Contains("NET", StringComparison.OrdinalIgnoreCase) || name.Contains("XBAND", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>A folder name without the "!_" / "_!" sort decoration ("!_NETLINK COUP TEST" -> "NETLINK COUP TEST").</summary>
+    /// <summary>The name without the "!_" that sorts it to the top.</summary>
     public static string CleanName(string name)
     {
         string s = name.Trim().TrimStart('!', '_', ' ').TrimEnd('!', '_', ' ');
@@ -235,9 +209,7 @@ public static class OnlineBuckets
         return s == "" ? DiscSetOrganizer.CleanFolderName(name) : s;
     }
 
-    // ---------------- paths after the staged moves ----------------
-
-    /// <summary>A card path as it reads after the staged moves, in order.</summary>
+    /// <summary>A card path as it is after the staged moves.</summary>
     public static string Planned(string path, IEnumerable<BucketMove> moves)
     {
         foreach (var m in moves)
@@ -252,8 +224,8 @@ public static class OnlineBuckets
         return path;
     }
 
-    /// <summary>The move that puts a game into `folder` (a target's folder): its own folder moved whole when it has one,
-    /// else the image and its files into a new folder named after the image. `name` overrides the new folder's name.</summary>
+    /// <summary>The move that brings a game into `folder`: its own folder whole, else its files into a new folder named
+    /// after the image or `name`.</summary>
     public static BucketMove MoveFor(string imagePath, bool ownFolder, string folder, string? name = null)
     {
         if (ownFolder && Dir(imagePath) != "")
@@ -262,7 +234,7 @@ public static class OnlineBuckets
         return new BucketMove(imagePath, Join(folder, name ?? (stem == "" ? "Game" : stem)), false);
     }
 
-    /// <summary>`name` in `parent`, or "name (2)", "name (3)"... when the card or `taken` already has it.</summary>
+    /// <summary>`name`, or "name (2)" and so on when the card or `taken` has it already.</summary>
     public static string FreeName(string root, string parent, string name, ISet<string> taken)
     {
         string n = name;
@@ -271,12 +243,8 @@ public static class OnlineBuckets
         return n;
     }
 
-    // ---------------- the plan Save changes runs ----------------
-
-    /// <summary>The steps that carry out the staged moves: the bucket folders made first when missing, then each move
-    /// (a folder renamed whole, or an image's files into a new folder). Checked against the card: the source is there,
-    /// nothing lands on an existing name (never moved onto), the scan's depth and 255-byte path limits, and a name the
-    /// scan hides. `taken`: destinations other plans of the same save use.</summary>
+    /// <summary>The steps for the staged moves, checked against the card and against the scan's limits. Nothing lands on an
+    /// existing name. `taken` are the destinations of the same save's other plans.</summary>
     public static MovePlan Plan(string root, IReadOnlyList<BucketMove> moves, ISet<string>? taken = null)
     {
         var plan = new MovePlan { SetName = "the online buckets" };
@@ -351,8 +319,8 @@ public static class OnlineBuckets
 
     static bool LibraryIndex_Hidden(string name, bool atRoot) => Formats.LibraryIndex.IsHiddenName(name, atRoot);
 
-    /// <summary>The files a staged add copies: the image and every file its .cue names beside it (by the names on the
-    /// PC); missing ones are listed in `missing`.</summary>
+    /// <summary>The files a staged copy takes: the image and what its .cue names beside it; `missing` collects those not
+    /// there.</summary>
     public static List<string> AddFiles(string source, List<string>? missing = null)
     {
         var o = new List<string> { source };
@@ -370,8 +338,8 @@ public static class OnlineBuckets
         return o;
     }
 
-    /// <summary>A staged add for an image on the PC, into `target` (null: where its own header puts it); null with
-    /// `why` when it cannot be added (not a .cue/.iso, a track missing).</summary>
+    /// <summary>Makes a staged copy of an image on this PC; `target` null means where its header puts it. Null, with `why`,
+    /// when it cannot be added.</summary>
     public static PendingAdd? MakeAdd(string root, string source, BucketTarget? target, ISet<string> taken, out string? why)
     {
         why = null;
@@ -398,16 +366,12 @@ public static class OnlineBuckets
         return new PendingAdd(source, to, title, kind, bytes);
     }
 
-    // ---------------- the Gather wizard ----------------
-
-    /// <summary>A game row as the wizard reads it.</summary>
+    /// <summary>A disc as Gather takes it.</summary>
     public sealed record Disc(string Path, OnlineKind Kind, SystemId? Sid);
 
-    /// <summary>The Gather wizard's list for a card: every detected online disc outside its bucket, and every disc in
-    /// the user's own "!_NET..." folders, each classified by its own header (Aether Online, else Classic Online's
-    /// Japan / USA / Homebrew). A folder whose discs all go to the same place (and that holds nothing else) moves whole,
-    /// named without its "!_" decoration; a mixed one is split into its subfolders and loose discs. Nothing in a bucket
-    /// already is listed. Each item's default is Leave when its move would not work (too deep, name too long).</summary>
+    /// <summary>The online discs outside their folder and every disc in the player's own "!_NET..." folders, each with its
+    /// place. A folder whose discs all go to one place moves whole; a mixed one is split. A move that cannot work is set to
+    /// Leave.</summary>
     public static List<GatherItem> Gather(string root, IReadOnlyList<Disc> discs)
     {
         var live = discs.Where(d => BucketOf(d.Path) == OnlineKind.None).ToList();
@@ -444,7 +408,7 @@ public static class OnlineBuckets
             var under = live.Where(d => Under(d.Path, folder)).ToList();
             var targets = under.Select(TargetOf).ToList();
             if (under.Count == 0 || targets.All(t => t == null)) return;
-            // never "USA/USA" or "USA/NET LINK PATCHED/USA": a folder named after a subfolder, or holding one, splits
+            // never "USA/USA": a folder named after a region folder, or holding one, is split
             bool regionInside = under.Any(d => d.Path[folder.Length..].Split('/').SkipLast(1).Any(IsSubName));
             bool whole = targets.All(t => t != null) && targets.Distinct().Count() == 1 && !regionInside
                          && !IsSubName(CleanName(Name(folder)));
@@ -469,11 +433,7 @@ public static class OnlineBuckets
 
     static bool IsSubName(string n) => Same(n, Japan) || Same(n, Usa) || Same(n, Homebrew);
 
-    // ---------------- folder art ----------------
-
-    /// <summary>The bucket's folder art (FOLDER.PNG), embedded in the Card Manager: Classic Online is the Aether ring with a
-    /// phone; Aether Online is the VRTILES Online tile (tools/omsat/gen_vrtiles.py online()) at 16 levels, both in the aether
-    /// theme's colours, 160 x 160.</summary>
+    /// <summary>The picture of an online folder, 160 x 160.</summary>
     public static byte[] FolderArt(OnlineKind bucket)
     {
         string name = bucket switch { OnlineKind.Classic => "classic_folder.png", OnlineKind.Homebrew => "homebrew_folder.png", _ => "aether_online_folder.png" };
@@ -484,9 +444,8 @@ public static class OnlineBuckets
         return m.ToArray();
     }
 
-    /// <summary>The SHA-256 of every FOLDER.PNG an earlier Card Manager wrote (git history of Online/Art): a bucket's
-    /// FOLDER.PNG with one of these is ours and out of date, so a save replaces it; any other is the user's, never
-    /// touched. Add the outgoing hash here whenever the art changes.</summary>
+    /// <summary>The SHA-256 of every FOLDER.PNG an earlier version wrote: a save replaces those and leaves any other, as it
+    /// is the player's. Add the outgoing one here whenever the art changes.</summary>
     public static readonly Dictionary<OnlineKind, string[]> OldFolderArt = new()
     {
         [OnlineKind.Classic] = ["9d14514e54fcda6c70d0bc5105470897cecd01c31defdf55c6b231f521b643de",
@@ -495,7 +454,7 @@ public static class OnlineBuckets
         [OnlineKind.Homebrew] = ["cf43fa2666e0f564a9a1aa96cea65f2e09297aa9953f3c15b52f233ab9f5735b"],
     };
 
-    /// <summary>The buckets whose FOLDER.PNG on the card is an earlier one of ours (OldFolderArt), to replace.</summary>
+    /// <summary>The online folders whose FOLDER.PNG is an older one of ours.</summary>
     public static List<OnlineKind> StaleFolderArt(string root)
     {
         var o = new List<OnlineKind>();
@@ -514,8 +473,7 @@ public static class OnlineBuckets
         return o;
     }
 
-    /// <summary>The bucket's folder holds a disc (a .cue or .iso anywhere in it) but no folder art of its own: one
-    /// filled by hand. Save changes adds the logo (never over any art the user put there).</summary>
+    /// <summary>True when an online folder has a disc in it but no art; a save then adds ours.</summary>
     public static bool FolderArtMissing(string root, OnlineKind bucket)
     {
         string dir = H(root, RootOf(bucket));
@@ -531,21 +489,20 @@ public static class OnlineBuckets
 
     public static string RootOf(OnlineKind bucket) => bucket switch { OnlineKind.Classic => ClassicFolder, OnlineKind.Homebrew => HomebrewFolder, _ => AetherFolder };
 
-    /// <summary>The bucket a target's games are in.</summary>
+    /// <summary>The online folder a target is in.</summary>
     public static OnlineKind BucketOfTarget(BucketTarget t) => t switch
     {
         BucketTarget.Japan or BucketTarget.Usa => OnlineKind.Classic, BucketTarget.Homebrew => OnlineKind.Homebrew,
         BucketTarget.AetherOnline => OnlineKind.AetherOnline, _ => OnlineKind.None,
     };
 
-    /// <summary>The classic bucket's old folder renamed to Classic Online (staged by Load, written by Save changes):
-    /// the folder renamed whole when Classic Online is not there yet, else each game in its region folders moved in beside
-    /// what is there (a name already taken gets " (2)"). Empty when there is no old folder.</summary>
+    /// <summary>Renames the old Classic Online folder: whole when the new one is not there yet, else game by game into it.
+    /// Empty when there is no old folder.</summary>
     public static List<BucketMove> ClassicRename(string root)
     {
         string old = H(root, OldClassicFolder);
         if (!Directory.Exists(old)) return [];
-        bool homebrew = Directory.Exists(H(root, OldHomebrewFolder));   // left for MigrationMoves (the user's yes)
+        bool homebrew = Directory.Exists(H(root, OldHomebrewFolder));   // MigrationMoves asks the player about these
         if (!homebrew && !Directory.Exists(H(root, ClassicFolder)) && !File.Exists(H(root, ClassicFolder)))
             return [new BucketMove(OldClassicFolder, ClassicFolder, true)];
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -568,9 +525,8 @@ public static class OnlineBuckets
         return o;
     }
 
-    /// <summary>Moving the old classic folder's Homebrew subfolder into Online Homebrew (staged, after the user says
-    /// yes): the folder renamed whole when Online Homebrew is not there yet, else each thing in it moved in beside what
-    /// is there (a name already taken gets " (2)"). Empty when there is no old folder.</summary>
+    /// <summary>Moves the old homebrew folder into Online Homebrew, once the player agreed: whole when that is not there
+    /// yet, else game by game.</summary>
     public static List<BucketMove> MigrationMoves(string root)
     {
         string old = H(root, OldHomebrewFolder);

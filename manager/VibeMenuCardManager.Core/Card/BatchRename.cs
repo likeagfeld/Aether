@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Batch rename: several selected games renamed at once from a chosen source --
-// the GAMES.DB title, the disc's own System ID title, the folder name or the file name -- with an optional Title
-// case transform. The result stages exactly like a single inline rename: GameRow.TitleOverride (LIBRARY.IDX, SPEC
-// §5.6 step 1 of the title lookup order), so it applies, previews and rolls back the same way.
+// Renames several games at once from their database title, disc title, folder or file name; staged like a single rename.
 using VibeMenuCardManager.Core.Formats;
 
 namespace VibeMenuCardManager.Core.Card;
@@ -11,8 +8,7 @@ public enum RenameSource { DbTitle, DiscHeader, FolderName, FileName }
 
 public static class BatchRename
 {
-    /// <summary>The raw text a source gives for a row, before any transform; "" when that source has nothing (a
-    /// game with no GAMES.DB match, an unreadable header, or a root-level file for FolderName).</summary>
+    /// <summary>What a source says for a game; "" when it says nothing.</summary>
     public static string SourceText(GameRow row, RenameSource source, IReadOnlyDictionary<string, GameRecord> db) => source switch
     {
         RenameSource.DbTitle => row.Key != "" && db.TryGetValue(row.Key, out var r) ? r.TitleEn : "",
@@ -22,18 +18,17 @@ public static class BatchRename
         _ => "",
     };
 
-    /// <summary>Title Case: each word's first letter upper, the rest lower (invariant culture, ASCII-safe for the
-    /// product names this deals with).</summary>
+    /// <summary>Makes each word's first letter a capital and the rest small.</summary>
     public static string TitleCase(string s) =>
         s == "" ? s : System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(s.ToLowerInvariant());
 
     public sealed record Preview(GameRow Row, string OldTitle, string NewTitle)
     {
-        /// <summary>Nothing to stage: the source gave no text, or it equals what is already staged.</summary>
+        /// <summary>True when there is nothing to stage: no text, or the title staged already.</summary>
         public bool NoOp => NewTitle == "" || NewTitle == Row.TitleOverride;
     }
 
-    /// <summary>What Apply() would stage, computed but not staged, for the confirmation dialog.</summary>
+    /// <summary>The titles Apply would stage, for the player to confirm.</summary>
     public static List<Preview> Compute(IEnumerable<GameRow> rows, RenameSource source, bool titleCase, IReadOnlyDictionary<string, GameRecord> db) =>
         rows.Select(r =>
         {
@@ -43,7 +38,7 @@ public static class BatchRename
             return new Preview(r, old, nw);
         }).ToList();
 
-    /// <summary>Stages every non-empty, changed preview's TitleOverride; returns how many rows actually changed.</summary>
+    /// <summary>Stages the changed titles and returns how many there were.</summary>
     public static int Apply(IEnumerable<Preview> previews)
     {
         int n = 0;
