@@ -29,10 +29,11 @@ static int film_now;
 #define LS_P2_FILM film_now
 #define P2_CHUNK chunk
 static unsigned line_now(void) { return us < 2415 ? 224 + (unsigned)(us / 63.5) : (unsigned)((us - 2415) / 63.5); }
+static int last_line;                           /* V-blank is in its last line: the counter says 1FF */
 static int dense;                               /* double density: the line counter runs twice as high; and a picture of 240 lines */
 #define LS_P2_DENSE 1
 #define LS_P2_TVMD (dense ? 0x80D0 : 0x8000)
-#define LS_P2_RAW() (int)((line_reads++, timed ? line_now() : (tvstat & 8) && !dark ? 230u + 20 * dense : beam_line) << dense)
+#define LS_P2_RAW() (int)((line_reads++, timed ? line_now() : (tvstat & 8) && !dark ? (last_line ? 0x1FFu >> dense : 230u + 20 * dense) : beam_line) << dense)
 #define LS_P2_PADW padw
 #define LS_P2_POLL poll_every
 static unsigned long idle_at, idle_span, pc;     /* the game's own idle code; what V-BLANK-IN interrupts */
@@ -46,6 +47,8 @@ static unsigned short picture_due;
 #define LS_P2_SEEN_BITS due_bits
 static unsigned short due_bits = 0xFFFF;
 #define LS_P2_LETS lets
+#define LS_P2_AFTER after
+static int after;                               /* V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine */
 static int lets;                                /* a visit lets in what the program under it let in */
 static unsigned long asks;                      /* the long in the game's pad routine */
 static int sf_left, sf_reads;                   /* the SMPC is at work for that many reads of SF */
@@ -339,6 +342,62 @@ static void a_word_for_one_vblank(void)
         CHECK(visits_of(0x06003C44, 2) == (i % 3 != 2), "field %d, the countdown %04X", i, picture_due);
     }
     held_back = picture_due = 0, due_bits = 0xFFFF;
+}
+
+/* A game whose main program writes the picture's scroll right after its wait for V-blank: no visit begins before V-blank is over and the game's
+ * V-BLANK-OUT routine has run, not for a packet either. Then one, with what V-BLANK-IN would have carried. None where V-BLANK-IN would have made none. */
+static void behind_vblank_out(void)
+{
+    int i, n;
+
+    if (!LS_P2_LATE)
+        return;
+    fresh(1, 71);
+    poll_every = 100, idle_at = idle_span = 0, held_back = 1, padw = 1, after = 1;
+    ls_p2_begin();
+    for (i = 0; i < 40; i++) {
+        beam_line = 0;
+        seen();
+        picture_due = i % 5 == 4;
+        n = (int)A.starts;
+        CHECK(visits_of(0x06003C44, 2) == 0, "field %d: a visit in V-BLANK-IN", i);
+        if (i % 3 == 0)                     /* V-BLANK-OUT did not come: the next field's is still made */
+            CHECK(visits_of(0x06003C44, 2) == 0, "field %d: a visit in the next V-BLANK-IN", i);
+        packet_of(0xA6, 0x80);
+        packet_of(0xA4, 0x01);              /* it ends a wait: at once, but for this */
+        CHECK(A.starts == n && p2_left(), "field %d: a visit before the main program's work in V-blank", i);
+        tvstat = i & 1 ? 8 : 0;             /* V-BLANK-OUT comes a line before the picture: the flag may be up still, and the counter is at 1FF */
+        beam_line = i % 4 ? 0x1FF >> dense : 0;
+        if (i % 7 == 6) {                   /* the game's routine lasted till the pads are near */
+            tvstat = 0, beam_line = 200;
+            ls_p2_after();
+            CHECK(A.starts == n, "field %d: a visit where the pads are read", i);
+            continue;
+        }
+        ls_p2_after();
+        CHECK((A.starts > n) == !picture_due, "field %d: %d visits behind V-BLANK-OUT", i, (int)A.starts - n);
+        n = (int)A.starts;
+        ls_p2_after();
+        CHECK(A.starts == n, "field %d: a second visit without a V-BLANK-IN", i);
+    }
+    picture_due = 0;
+    visits_of(0x06003C44, 2);               /* the call is over before V-BLANK-OUT */
+    ls_p2_end();
+    n = (int)A.starts, tvstat = 0, beam_line = 0;
+    ls_p2_after();
+    CHECK(A.starts == n, "a visit after the end");
+    fresh(1, 71);                           /* a load: the fields without a visit are counted from the last one */
+    held_back = 0, padw = 1, idle_at = 0x06006000, idle_span = 0x40;
+    ls_p2_begin();
+    for (i = 0; i < 24; i++) {
+        beam_line = 0;
+        (void)visits_of(i < 8 ? 0x06006000 : 0x06005FFE, 2);
+        tvstat = 0, beam_line = 0, n = (int)A.starts;
+        ls_p2_after();
+        CHECK((A.starts > n) == (i < 8 || i % 4 == 3), "field %d: %d visits", i, (int)A.starts - n);
+    }
+    held_back = 1, idle_at = idle_span = 0;
+    held_back = after = 0;
 }
 
 /* A game that looks for V-blank itself, while a visit in V-BLANK-IN lasts longer than a short one (240 lines: 1.46 ms), would never see it and stand
@@ -1172,7 +1231,7 @@ static void cut_in_the_picture(void)
 static void leave_anywhere(void)
 {
     long at;
-    int last, queued;
+    int i, last, queued;
 
     for (queued = 0; queued < 2; queued++)
         for (at = 1, last = 0; !last; at++) {
@@ -1194,6 +1253,26 @@ static void leave_anywhere(void)
             CHECK(!queued || (A.fromn == 1 && A.from[0] == 5), "place %ld: what was written did not leave", at);
             CHECK(A.cd && !A.hangups && !A.justs, "place %ld: the call did not stay", at);
         }
+    if (!LS_P2_LATE)
+        return;
+    for (at = 1, last = 0, after = 1; !last; at++) {            /* and in a visit behind V-BLANK-OUT */
+        fresh(1, 29);
+        ls_p2_begin();
+        for (queued = 0; queued < 3; queued++) {
+            seen(), vblank(0), tvstat = 0, beam_line = 0;
+            if (queued == 2) {
+                for (i = 0; i < 40; i++)        /* more than one exchange carries: another would follow */
+                    p2_wr((unsigned char)i);
+                nest_in = at, ending = 1;
+            }
+            ls_p2_after();
+        }
+        last = nest_in != 0, nest_in = 0, ending = 0;
+        if (!last)
+            CHECK(!A.open && A.ddr == 0 && A.iosel == 0, "behind V-BLANK-OUT, place %ld: DDR2 %02X IOSEL %02X", at, A.ddr, A.iosel);
+    }
+    CHECK(at > 100, "a visit behind V-BLANK-OUT has %ld places", at);
+    after = 0;
 }
 
 /* V-BLANK-OUT lasts at the same place of the visit in every field, so long that the adapter gives the frame up. */
@@ -1404,7 +1483,11 @@ int main(void)
     a_game_at_work();
     a_packet_that_waits();
     a_word_for_one_vblank();
+    behind_vblank_out();
     a_hidden_vblank();
+    for (last_line = 1; last_line >= 0; last_line--)
+        a_packet_leaves_at_once(), one_visit_a_field(), the_games_interrupts_come_first(), a_wait_looks_again(), held_up(), behind_vblank_out(), a_hidden_vblank();
+    last_line = 0;
     no_frame_left_open();
     over_at_its_line();
     if (LS_P2_LATE)

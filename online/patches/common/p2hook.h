@@ -111,6 +111,11 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #define LS_P2_LETS 0                        /* 1: a visit lets in what the interrupted program let in. The SCU offers the CPU one interrupt at a time,
                                              * and one below level 14 that has to wait (Winter Heat: the SMPC's answer) keeps V-BLANK-OUT out */
 #endif
+#ifndef LS_P2_AFTER
+#define LS_P2_AFTER 0                       /* 1: V-BLANK-IN's visit begins behind the game's V-BLANK-OUT routine. For a game whose main program writes the
+                                             * scroll in V-blank, after its wait for it: a visit first makes that write come into the picture, and NBG2
+                                             * and NBG3 begin anew from their top at that line. Not for one that clears a flag of the draw end's then */
+#endif
 #define LS_P2_MASK(sr, was) (((sr) & ~0xF0UL) | (LS_P2_LETS ? (was) & 0xF0 : 0xD0))     /* SR during a visit */
 #define P2_MORE() (LS_P2_LATE ? ls_p2_on == LS_P2_UP : LS_P2_VBLANK() != 0)
 enum { LS_P2_NEW, LS_P2_UP, LS_P2_OVER };   /* over: nothing begins it again before the next launch */
@@ -132,7 +137,7 @@ static signed char p2_hung;
 #include "p2link.h"
 
 static struct {
-    p2_byte owed;             /* a masked wait made the visit of an interrupt still due */
+    p2_byte owed;             /* 1: a masked wait made the visit of an interrupt still due; 2, LS_P2_AFTER: V-BLANK-OUT's is due */
     p2_byte left;             /* bytes to come of the packet the hook is writing */
     p2_byte went;             /* a packet has had its visit since V-BLANK-IN */
     p2_byte idle;             /* status reads in the picture that found nothing, since the last visit */
@@ -147,7 +152,7 @@ LS_FN int ls_p2_room(void)
     if (!LS_P2_LATE || ls_p2_on != LS_P2_UP)
         return 0;
     if (LS_P2_VBLANK())
-        return !ls_p2_v[0].low;            /* this V-blank's visit has been made */
+        return !ls_p2_v[0].low && !LS_P2_AFTER;     /* this V-blank's visit has been made */
     return LS_P2_LINE() < LS_P2_LAST;
 }
 
@@ -201,6 +206,8 @@ LS_FN void ls_p2_field(void)
     P2H.idle = 0;
     if (ls_p2_on != LS_P2_UP)
         return;
+    if (LS_P2_AFTER && P2H.owed == 2)
+        P2H.owed = 0;                       /* V-BLANK-OUT did not come */
     if (P2H.owed) {
         P2H.owed = 0;
         return;
@@ -210,7 +217,7 @@ LS_FN void ls_p2_field(void)
     if (!LS_P2_LATE && !LS_P2_VBLANK())     /* the game's own routine lasted into the picture */
         return;
     ls_p2_v[0].low = 0;
-    if (LS_P2_DENSE && LS_P2_LATE && !ls_p2_room())     /* so did NiGHTS's, over the pads. The four games without LS_P2_DENSE play as they were tried */
+    if (LS_P2_DENSE && LS_P2_LATE && !LS_P2_AFTER && !ls_p2_room())     /* so did NiGHTS's, over the pads. The four games without LS_P2_DENSE play as they were tried */
         return;
     if (film > 1)
         return;
@@ -233,12 +240,33 @@ LS_FN void ls_p2_field(void)
         P2H.none = 0;
         return;
     }
+    if (LS_P2_AFTER) {
+        P2H.owed = 2;
+        return;
+    }
     p2_pump(LS_P2_UNTIL);           /* and no more: what V-BLANK-OUT writes during it would hold the picture's start up */
     if (LS_P2_FREE)
         P2H.none += LS_P2_VBLANK() ? 1 : 4;
     else
         P2H.none = p2_left() ? LS_P2_NONE : 0;     /* the rest goes in the next field */
     if (ls_p2_on != LS_P2_UP)       /* ls_p2_end came in during it */
+        p2_give();
+}
+
+/* LS_P2_AFTER: after the game's V-BLANK-OUT work. */
+LS_FN void ls_p2_after(void)
+{
+    int at;
+
+    if (P2H.owed != 2)
+        return;
+    P2H.owed = 0;
+    at = LS_P2_LINE();      /* V-BLANK-OUT comes in the last line before the picture: the counter may be at V-blank's still */
+    if (ls_p2_on != LS_P2_UP || (at >= LS_P2_LAST && at < LS_P2_TOP))
+        return;
+    p2_pump(LS_P2_UNTIL);
+    P2H.none = p2_left() ? LS_P2_NONE : 0;     /* as V-BLANK-IN's */
+    if (ls_p2_on != LS_P2_UP)       /* as V-BLANK-IN's */
         p2_give();
 }
 
@@ -251,12 +279,16 @@ void __attribute__((used)) ls_p2_isr_c(volatile struct ls_p2_v *v)
 
     if (v != ls_p2_v) {
         v->came = 0;
-        return;
+        if (!LS_P2_AFTER)
+            return;
     }
     sr = p2_mask();
     if (LS_P2_LATE)                 /* the visit is longer than V-blank: V-BLANK-OUT (level 14) comes in between */
         P2_UNMASK(LS_P2_MASK(sr, v->sr));
-    ls_p2_field();
+    if (LS_P2_AFTER && v != ls_p2_v)
+        ls_p2_after();
+    else
+        ls_p2_field();
     P2_UNMASK(sr);
 }
 
