@@ -514,7 +514,8 @@ ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_
                 "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
                 "_om_satfs_stamp")   # a disc's stamp for the helper (onnet.c disc_stamp)
 ONLINE_APP = frozenset({"onnet.c", "onglue.c", "ongames.c"})   # the entry, and the link glue (host-tested: test_onnet)
-ONLINE_VIEWS = frozenset({"ondraw.c"})             # the screens drawn (VDP1, the menu's text and quads)
+ONLINE_VIEWS = frozenset({"ondraw.c", "onpaint.c", "onsignal.c", "onconnect.c", "onlobby.c", "onlists.c", "onroomview.c",
+                          "ondialog.c"})   # the screens drawn (VDP1, the menu's text and quads)
 
 
 def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
@@ -658,7 +659,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
          *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + LU_MENU_KEEP +
            ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep", "_om_online_fill", "_om_art_thumb") + ON_MENU_KEEP +
            (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it; om_art_thumb
-                                               # its room lists' covers (ondraw.c thumb)
+                                               # its room lists' covers (onpaint.c on_thumb)
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)

@@ -47,9 +47,9 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_VERTAG_T       0x35E10u               /* its two 4 bpp lines ("FARKUS & RUDGER", "0.3 BETA N"), 96 x 16 each, */
 #define OM_VRAM_VERTAG_END     0x36410u
 #define OM_VRAM_LOGO           0x35640u
-/* Aether Online's name field (ondraw.c): the 37 name keys' title-face glyphs, uploaded once into the free gaps */
+/* Aether Online's name field (onconnect.c): the 37 name keys' title-face glyphs, uploaded once into the free gaps */
 #define OM_VRAM_NAMEG_LUT      0x35440u
-#define OM_VRAM_CONN           0x35460u               /* ondraw.c: the five connection tags' words, up to OM_VRAM_LOGO */
+#define OM_VRAM_CONN           0x35460u               /* onsignal.c: the five connection tags' words, up to OM_VRAM_LOGO */
 #define OM_VRAM_NAMEG_A        0x36410u
 #define OM_VRAM_NAMEG_A_END    0x36950u
 #define OM_VRAM_NAMEG_B        0x36C20u

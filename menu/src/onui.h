@@ -66,7 +66,7 @@ typedef struct om_onui {
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
     uint8_t classic;
-    const char *news;                      /* the room's news on its head (ondraw.c) while news_n frames are left */
+    const char *news;                      /* the room's news on its head (onroomview.c) while news_n frames are left */
     uint16_t news_n;
     char rm[OM_NAME_MAX + 1];              /* OM_DL_REMOVE: the player who lacks the game picked, */
     uint32_t rm_game;                      /* and that game (the link's id of it) */

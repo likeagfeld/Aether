@@ -806,5 +806,5 @@ void om_onui_remove_q(om_onui *u, const char *who, uint32_t game)
     strcpy(u->rm, who);
     u->rm_game = game;
     to(u, OM_SC_ROOM, u->act_seat);                        /* over the room, as a pick taken leaves the list */
-    dialog(u, OM_DL_REMOVE, "", "");                       /* its words: ondraw.c, of rm and the game's title */
+    dialog(u, OM_DL_REMOVE, "", "");                       /* its words: ondialog.c, of rm and the game's title */
 }

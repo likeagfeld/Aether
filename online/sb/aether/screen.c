@@ -53,7 +53,7 @@
 /* A ping is the whole way between two Saturns, their own lines too: two modems on a good line make some 230 ms. */
 #define WAY_GOOD 150
 #define WAY_FAIR 250
-#define C_GRN   0x45D483u                           /* the room's state dots and ping bars (Aether's ondraw.c) */
+#define C_GRN   0x45D483u                           /* the room's state dots and ping bars (Aether's onpaint.c) */
 #define C_AMB   0xF5B942u
 #define C_RED   0xFF7A6Bu
 #define C_GOLD  0xF5C542u
@@ -964,7 +964,7 @@ static void end_room(void)
 #endif
 }
 
-/* ---- Aether's own screens: a Lite disc's room and the name keyboard (Aether's menu/views/ondraw.c) ---- */
+/* ---- Aether's own screens: a Lite disc's room and the name keyboard (Aether's menu/views/onroomview.c, onconnect.c) ---- */
 
 
 
@@ -1048,7 +1048,7 @@ static void tile(int x0, int y0, int x1, int y1)
 }
 
 static void thumb(int x0, int y0, int x1, int y1)
-{   /* the game's cover fitted to the box, as ondraw.c thumb(); NO ART without one */
+{   /* the game's cover fitted to the box, as onpaint.c on_thumb(); NO ART without one */
     int d;
     if (!s_cover) { tile(x0, y0, x1, y1); return; }
     if (s_cover_h > s_cover_w) { d = (x1 - x0 + 1 - (y1 - y0 + 1) * 16 / 25) / 2; x0 += d; x1 -= d; }
@@ -1057,7 +1057,7 @@ static void thumb(int x0, int y0, int x1, int y1)
 }
 
 static void cover(void)
-{   /* the room's head, as ondraw.c cover() */
+{   /* the room's head, as onroomview.c room_cover() */
     if (!s_cover) { tile(12, 48, 43, 79); return; }
     if (s_cover_h > s_cover_w) cmd_scaled(12, 48, 41, 93, s_cover, s_cover_w, s_cover_h);
     else cmd_scaled(12, 52, 41, 81, s_cover, s_cover_w, s_cover_h);
@@ -1615,7 +1615,7 @@ static void end_lname(void)
     list_end();
 }
 
-/* a square of fill with one character centred: a player's initial, New room's "+" (ondraw.c letter) */
+/* a square of fill with one character centred: a player's initial, New room's "+" (onpaint.c on_letter) */
 static void letter(const char* s, int x, int y, int d, uint32_t fill)
 {
     char t[2];
@@ -1626,7 +1626,7 @@ static void letter(const char* s, int x, int y, int d, uint32_t fill)
     tx(F_SMALL, t, x + d / 2, y + d / 2 + 4, C_TXT, fill);
 }
 
-/* ondraw.c bars: 3 bars, none while the ping is unknown */
+/* onsignal.c on_ping_bars: 3 bars, none while the ping is unknown */
 static void bars(int x, int yb, uint16_t ms, uint32_t bg)
 {
     int n = ms <= WAY_GOOD ? 3 : ms <= WAY_FAIR ? 2 : 1;
@@ -1637,7 +1637,7 @@ static void bars(int x, int yb, uint16_t ms, uint32_t bg)
 
 static int top_of(int sel, int vis) { return sel >= vis ? sel - vis + 1 : 0; }
 
-/* A Lite disc's lobby as ondraw.c lobby(): ROOMS (New room, then this disc's rooms with the cover) and IN THE LOBBY;
+/* A Lite disc's lobby as onlobby.c: ROOMS (New room, then this disc's rooms with the cover) and IN THE LOBBY;
  * the panel's More row in the menu's classic-link bar; a room's join choice as the room's dialog over it. */
 static void end_llobby(void)
 {

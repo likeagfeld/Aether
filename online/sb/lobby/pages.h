@@ -1,5 +1,5 @@
 /* lobby/pages.h - aether/screen.c's part for the lobby disc (SB_LOBBY_DISC): lobby/page.h's pages in the menu's type on
- * the menu's panels (menu/views/ondraw.c: settings, list, card, dialog), and a game's letter where a game disc has its
+ * the menu's panels (menu/views/onlists.c, ondialog.c), and a game's letter where a game disc has its
  * cover. Included by screen.c once, before its room and lobby. */
 
 static panel_lpage_t s_lp;

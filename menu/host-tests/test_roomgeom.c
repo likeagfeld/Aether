@@ -1,4 +1,4 @@
-/* menu/host-tests/test_roomgeom.c -- the room screen's spacing over the real ondraw.c, full rooms and long names:
+/* menu/host-tests/test_roomgeom.c -- the room screen's spacing over the real views, full rooms and long names:
  * nothing overlaps, meets the button bar or runs into the ping. ROOMGEOM_DUMP=dir writes the boxes. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
@@ -170,7 +170,7 @@ static void dump(const char *name)
     fclose(f);
 }
 
-static int is_mask(const box_t *b) { return b->x0 == 201 && b->x1 == 307; }   /* the lists' masks (ondraw.c) */
+static int is_mask(const box_t *b) { return b->x0 == 201 && b->x1 == 307; }   /* the lists' masks (onroomview.c) */
 static int masked(const box_t *a, const box_t *b)
 {   /* the part where a and b meet lies under a mask (drawn after both): hidden, not a clash */
     box_t x;

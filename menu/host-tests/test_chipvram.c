@@ -1,5 +1,5 @@
 /* menu/host-tests/test_chipvram.c -- the Online chip shares VDP1 VRAM with the popups and the saver: after one of
- * them it must rasterise again, never show their pixels. Real ondraw.c, modelled VRAM. BSD-3-Clause. */
+ * them it must rasterise again, never show their pixels. The real screens, modelled VRAM. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
 #include "ondraw.h"
@@ -81,7 +81,7 @@ void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16
 { (void)x; (void)y; (void)tex; (void)w; (void)h; (void)lut; (void)pmod; (void)z; }   /* the name field's letters */
 void om_v1_write_bytes(uint32_t off, const uint8_t *src, uint32_t bytes) { (void)off; (void)src; (void)bytes; }
 void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
-/* art.c's hero (the room head's cover, ondraw.c cover): the entry shown, its texture */
+/* art.c's hero (the room head's cover, onroomview.c room_cover): the entry shown, its texture */
 uint16_t om_art_want_lib;
 uint8_t om_art_hold;
 static int s_shown = -1, s_scaled, s_scaled_y1;

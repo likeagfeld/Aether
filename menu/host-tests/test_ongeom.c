@@ -1,4 +1,4 @@
-/* menu/host-tests/test_ongeom.c -- every Aether Online screen's layout over the real ondraw.c, with each cover shape
+/* menu/host-tests/test_ongeom.c -- every Aether Online screen's layout over the real views, with each cover shape
  * and the longest texts: all in the safe area, nothing overlaps. ONGEOM_DUMP=dir writes the boxes. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
@@ -178,7 +178,7 @@ static int declared(const box_t *b)
 }
 static int nests(const box_t *a, const box_t *b) { return a->x0 >= b->x0 && a->x1 <= b->x1 && a->y0 >= b->y0 && a->y1 <= b->y1; }
 static int meet(const box_t *a, const box_t *b) { return a->x0 <= b->x1 && b->x0 <= a->x1 && a->y0 <= b->y1 && b->y0 <= a->y1; }
-static int layer(const box_t *b) { return b->z <= 135; }   /* a dialog's (s_zl 6) in front of the screen's (137..141) */
+static int layer(const box_t *b) { return b->z <= 135; }   /* a dialog's (DIALOG_LAYER) in front of the screen's (137..141) */
 static int backdrop(const box_t *b) { return b->kind == B_QUAD && b->x1 - b->x0 >= 300; }   /* a full-width dim */
 static int masked(const box_t *a, const box_t *b)
 {
@@ -361,7 +361,7 @@ int main(void)
         CHECK(x[0] == x[1] && x[1] == x[2]);
     }
     {   /* the dialog's title for a card that is not answering (onui.h): every letter in the title face, and on one
-         * line of the box (200 px, ondraw.c dialog) */
+         * line of the box (200 px, ondialog.c) */
         const char *q;
         for (q = OM_ONUI_NO_CARD; *q; q++)
             CHECK(*q == ' ' || (*q > 0x20 && *q < 0x7F && om_face_title.g[*q - 0x20].w > 0));

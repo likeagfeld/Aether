@@ -156,18 +156,20 @@ CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../l
 # a call nobody answers on, hung up at its own speed: onnet.c's om_nh_drop over the same bus
 EXTRA_test_linkdrop := ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
 CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem)
-# 2026-12-02 (the Online chip garbled after a popup or the saver): the real ondraw.c and popup slot layout over a VRAM model
-EXTRA_test_chipvram := $(PGEOM) ../views/ondraw.c
+# Aether Online's screens (tools/sbuild.py ONLINE_VIEWS)
+ONVIEWS := $(addprefix ../views/,ondraw.c onpaint.c onsignal.c onconnect.c onlobby.c onlists.c onroomview.c ondialog.c)
+# 2026-12-02 (the Online chip garbled after a popup or the saver): the real screens and popup slot layout over a VRAM model
+EXTRA_test_chipvram := $(PGEOM) $(ONVIEWS)
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
-# 2026-12-03 (the room's wait line, "carefully check spacing"): the real ondraw.c's room layouts and the Lobby's
+# 2026-12-03 (the room's wait line, "carefully check spacing"): the real screens' room layouts and the Lobby's
 # classic row, every quad and text box recorded
-EXTRA_test_roomgeom := ../views/ondraw.c
+EXTRA_test_roomgeom := $(ONVIEWS)
 CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
 # PR #12 review: the overlay's hint pair over the real ovdraw.c, rasterised only on a page, wait or map change
 EXTRA_test_ovdraw := ../views/ovdraw.c
 CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
-EXTRA_test_ongeom := ../views/ondraw.c
+EXTRA_test_ongeom := $(ONVIEWS)
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub

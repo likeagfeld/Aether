@@ -100,7 +100,7 @@ typedef struct {
     uint8_t        n_hint;
 } panel_lroom_t;
 
-/* A Lite disc's lobby (Aether's ondraw.c lobby): New room and the disc's rooms on the left, the free players on the right,
+/* A Lite disc's lobby (Aether's onlobby.c): New room and the disc's rooms on the left, the free players on the right,
  * the panel's More row under them; a room's join choice (PANEL_S_RJOIN) as a dialog over it. */
 #define PANEL_LL_ROOMS 8
 #define PANEL_LL_PEERS 12

@@ -44,7 +44,7 @@ extern uint8_t om_art_hold;
 /* om_art_want_near: while om_art_want_lib is set, the two covers next to it (LIBRARY.IDX entry + 1, 0 none) that the
  *   idle frames prefetch in place of the library's items (the Lobby's and Rooms' rows above and below the selection). */
 extern uint16_t om_art_want_near[2];
-/* a game's cover if the cache holds it (no load from here: the room lists' thumbnails, ondraw.c): its VRAM address,
+/* a game's cover if the cache holds it (no load from here: the room lists' thumbnails, onpaint.c): its VRAM address,
  * tall = 128x200 (else 160x160); 0 when not cached */
 int om_art_thumb(uint16_t idx, uint32_t *tex, int *tall);
 /* Idle frames (the cursor at rest, nothing loading): prefetch cur, +1, -1, +2, -2 of the view's items. */

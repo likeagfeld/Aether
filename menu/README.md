@@ -5,7 +5,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 | Program | Built from | What it does |
 |---|---|---|
 | `0.BIN` | `app/`, `views/`, `ui/`, `src/`, `runtime/` | the menu itself, on Aether's disc image |
-| `ONLINE.BIN` | `app/onnet.c`, `app/onglue.c`, `views/ondraw.c`, `src/on*.c`, `../online` | the Aether Online screens and the link; loaded when they open |
+| `ONLINE.BIN` | `app/onnet.c`, `app/onglue.c`, `views/on*.c` (without `onlinerow.c`), `src/on*.c`, `../online` | the Aether Online screens and the link; loaded when they open |
 | `POPUP.BIN`, `DIAG.BIN` | `pop/` | Cheats, Manage saves, About; the hidden diagnostics screen |
 | `LIBUPD.BIN` | `app/libupd.c` | brings the game list up to date at the start |
 | `LAUNCHER.BIN` | `launcher/` | swaps the saves and starts the game; the way back to Aether |
@@ -15,7 +15,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 - `src/`: everything that needs no Saturn: file formats, lists, layout, text, settings, the online screens' state. All of it runs in the host tests.
 - `app/`: what touches the console or the card: start-up (`main.c`), card access (`sd.c`), sound, launching, settings on the card (`persist.c`).
 - `ui/`: drawing: sprites (`v1.c`), text (`uitext.c`), background and panels (`vdp2theme.c`), cover art (`art.c`), the pad.
-- `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share.
+- `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share. `ondraw.c` draws Aether Online's screens: a file each for the lobby, the room, the lists, the dialogs and going online, `onpaint.c` and `onsignal.c` under them, `onviews.h` says which is where.
 - `lib/`: other people's code (`satiator`, `saturn-io`); `spikes/`: old hardware trials, not built into anything.
 
 ## Building and testing
@@ -23,7 +23,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 - `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time); `sh tools/hosttest.sh test_browse` runs one in a second. No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
 - `sh tools/sbuild.sh --app` builds the disc image, `--launcher` the launcher. Both need the image in `docker/README.md`.
 - `--app-fake` builds a menu that carries its own small card and a pad script, for an emulator without a Satiator: `cd tools && python -m omsat.fakecard --help`.
-- A new `.c` file in `src/`, `ui/`, `app/` or `views/` is built without being listed. In `tools/sbuild.py`, `COLD_OS` lists the files built for size: put it there unless it runs every frame.
+- A new `.c` file in `src/`, `ui/`, `app/` or `views/` is built without being listed. One of ONLINE.BIN's goes into `ONLINE_VIEWS` (else it lands in the menu) and into `ONVIEWS` in `host-tests/Makefile`. In `tools/sbuild.py`, `COLD_OS` lists the files built for size: put it there unless it runs every frame.
 
 ## The files on the card (`/aether`)
 
