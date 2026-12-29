@@ -9,57 +9,49 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>A game's indent level in the "All games" view's recursive folder tree (its real folder depth);
-    /// unused (0) in every flat view. Keyed by the live GameRow instance, which OpenCard/Refresh recreate but a
-    /// resort/re-filter within the same Load does not -- cleared and rebuilt every RefreshGameList.</summary>
+    /// <summary>How deep each game is indented in "All games"; 0 in the flat views. Built again with every
+    /// RefreshGameList.</summary>
     readonly Dictionary<GameRow, int> _gameDepth = new();
 
     static bool Under(string rowFolder, string treeFolder) => treeFolder == "" || rowFolder == treeFolder || rowFolder.StartsWith(treeFolder + "/", StringComparison.Ordinal);
 
-    /// <summary>A folder shown in the library list (navigation fix round, extended by the consolidation round with
-    /// Depth): its own art, its recursive game count (the same number the old tree showed), and how many levels
-    /// deep it sits in the "All games" view's recursive walk (0 elsewhere -- flat views never nest folders).</summary>
+    /// <summary>A folder's row, with the number of games in it and below it. Depth is 0 outside "All games".</summary>
     public sealed record FolderListRow(FolderRow Folder, int Count, int Depth = 0);
 
-    /// <summary>A multi-disc set's own row in the "Disc sets" views: its discs follow it at depth 1 unless its Key
-    /// is in _collapsed. Lead is the disc that launches (the set's first non-alternate slot).</summary>
+    /// <summary>A disc set's row; its discs follow one level deeper unless it is folded. Lead is the disc that starts.</summary>
     public sealed record DiscSetListRow(SetView Set, string Key)
     {
         public GameRow Lead => Set.Slots.First(s => !s.Alt).Row;
     }
 
-    /// <summary>_collapsed's key for a set: a leading NUL, which no folder path has, and its first disc's path.</summary>
+    /// <summary>The key of a set in _collapsed. It starts with a NUL, which no folder path does.</summary>
     static string SetKey(SetView v) => "\0set:" + v.Slots[0].Row.Path;
 
-    /// <summary>Expand/collapse state (still used by the "All games" view's own recursive walk):
-    /// a folder's own path in here means it is drawn collapsed. Survives Refresh/File&gt;Refresh of the *same* root
-    /// (OpenCard only clears it for a different one).</summary>
+    /// <summary>The keys of the folded rows. Kept over a refresh, emptied when another card is opened.</summary>
     readonly HashSet<string> _collapsed = [];
     string? _collapsedRoot;
 
-    /// <summary>Expand all/Collapse all (View menu): only meaningful for the "All games" view's own recursive walk --
-    /// harmless, a no-op in effect, when another (flat) view happens to be showing.</summary>
+    /// <summary>Folds or unfolds every folder; without effect in the flat views.</summary>
     void SetAllCollapsed(bool collapsed)
     {
         _collapsed.Clear();
         if (collapsed && Load != null)
         {
-            foreach (var f in Load.Folders.Skip(1)) _collapsed.Add(f.Path);   // index 0 is the root ("")
+            foreach (var f in Load.Folders.Skip(1)) _collapsed.Add(f.Path);   // index 0 is the root
             foreach (var v in DiscSetList) _collapsed.Add(SetKey(v));
         }
-        var keepGame = GameList.SelectedItem as GameRow;   // a game row itself (a set row is kept by its key)
+        var keepGame = GameList.SelectedItem as GameRow;   // a set's row is found again by its key
         string? keepFolder = CollapseKey(GameList.SelectedItem);
         RefreshGameList();
         if (keepGame != null) GameList.SelectedItem = keepGame;
         else if (keepFolder != null) SelectCollapsible(keepFolder);
     }
 
-    /// <summary>Toggles one folder row's chevron (click, double-click, or Right/Left on it); keeps the current
-    /// selection, since rebuilding the list replaces every FolderListRow object (GameRow instances are stable).</summary>
+    /// <summary>Folds or unfolds one row and keeps the selection: the list is built again with new folder rows.</summary>
     void ToggleCollapsed(string path)
     {
         if (!_collapsed.Remove(path)) _collapsed.Add(path);
-        var keepGame = GameList.SelectedItem as GameRow;   // a game row itself (a set row is kept by its key)
+        var keepGame = GameList.SelectedItem as GameRow;   // a set's row is found again by its key
         string? keepFolder = CollapseKey(GameList.SelectedItem);
         RefreshGameList();
         if (keepGame != null) GameList.SelectedItem = keepGame;
@@ -72,7 +64,7 @@ public sealed partial class MainWindow
         if (item != null) GameList.SelectedItem = item;
     }
 
-    /// <summary>The _collapsed key of a row that expands: a folder's path, a disc set's SetKey; null for a game.</summary>
+    /// <summary>The key of a row that folds; null for a game.</summary>
     static string? CollapseKey(object? item) => item switch { FolderListRow f => f.Folder.Path, DiscSetListRow d => d.Key, _ => null };
 
     void SelectCollapsible(string key)
@@ -83,11 +75,8 @@ public sealed partial class MainWindow
 
     int DepthOf(object item) => item switch { FolderListRow f => f.Depth, GameRow r => _gameDepth.GetValueOrDefault(r, 0), _ => 0 };
 
-    /// <summary>Left/Right arrow keys on the library list (coordinator round, repointed at the unified list by the
-    /// consolidation round): Right expands a collapsed folder, else moves into its first child; Left collapses an
-    /// expanded folder, else moves to the nearest preceding row at a shallower depth (its real parent, by position,
-    /// not a stored field). e.Handled stops the ListBox's own default handling (which otherwise also tries to scroll
-    /// horizontally on Left/Right).</summary>
+    /// <summary>Left and Right in the list. Right unfolds, or goes to the first child; Left folds, or goes to the row above
+    /// that is less deep. Handled must be set, or the list scrolls sideways too.</summary>
     void OnLibraryKeyDown(object? sender, KeyEventArgs e)
     {
         if (GameList.SelectedItem is not object item) return;
@@ -117,12 +106,8 @@ public sealed partial class MainWindow
 
     string? _selectedFolderPath;
 
-    /// <summary>"All games": the real directory structure (same walk the old folder tree used), as one interleaved
-    /// list of FolderListRow/GameRow -- a collapsed folder's own subfolders and direct games are simply left out of
-    /// the list, not hidden some other way, so Up/Down/Home never land on one. A single-game folder is still one row
-    /// labeled by the folder's own name, acting as that game (2026-11-23, Satiator Rings' model, item 9) -- never a
-    /// separate folder row plus a game leaf. _gameDepth is populated here for every game this produces, read by
-    /// BuildGameRowView for indentation and by OnLibraryKeyDown for Left/Right.</summary>
+    /// <summary>The card's folders and games as one list, without what is inside a folded folder. A folder with a single
+    /// game is one row that stands for the game, as in Satiator Rings.</summary>
     List<object> BuildLibraryTree(Dictionary<string, GameRecord> db)
     {
         var result = new List<object>();
@@ -132,9 +117,7 @@ public sealed partial class MainWindow
         for (int i = 0; i < Load.Folders.Count; i++)
         {
             var f = Load.Folders[i];
-            // UI-only hidden-folder filter (navigation fix round): LibraryIndex.IsHiddenName already keeps dot-
-            // folders, "System Volume Information", aether (and the old vibemenu), satiator-rings and satiator-saves out of the scan
-            // entirely; this adds any other root-level "satiator-*" folder on top, belt and braces.
+            // a root folder called satiator-... belongs to the device; LibraryIndex.IsHiddenName only knows two of them
             if (f.Parent == 0 && f.Name.StartsWith("satiator-", StringComparison.OrdinalIgnoreCase)) continue;
             if (!childrenOf.TryGetValue(f.Parent, out var list)) childrenOf[f.Parent] = list = [];
             list.Add(i);
@@ -166,9 +149,8 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>"Disc sets" (every set) and "Disc sets to review" (NeedsReview only): each set's own row, then its
-    /// discs in disc order at depth 1 unless it is collapsed. The sets follow the sort: by name for Title, else by
-    /// their lead discs' order under the same sort (SortGames); a set's discs always go in disc order.</summary>
+    /// <summary>Each set's row, then its discs in disc order. The sets follow the list's sort: by name for Title, else by
+    /// their first disc.</summary>
     List<object> BuildDiscSetTree(Dictionary<string, GameRecord> db)
     {
         var sets = DiscSetList.Where(v => _activeView == LibraryView.DiscSets || v.NeedsReview).ToList();

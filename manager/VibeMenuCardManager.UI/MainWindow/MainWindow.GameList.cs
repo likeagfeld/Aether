@@ -15,103 +15,59 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // VerticalAlignment.Center (user feedback round): without it, this TextBox stretches to the top bar's own row
-    // height (set by the taller "SD card" chip on the other side of the same DockPanel row), ending up noticeably
-    // taller than the drive ComboBox/Refresh button next to it, which both size to their own content.
+    // centered, or the box stretches to the height of the card's controls beside it
     public readonly TextBox SearchBox = new() { PlaceholderText = "Search titles, files or codes", MinWidth = 140, Padding = new Thickness(6, 3, 56, 3), VerticalAlignment = VerticalAlignment.Center };
     public readonly ListBox GameList = new() { SelectionMode = SelectionMode.Multiple };
-    /// <summary>Phase C: the cover-wall alternative to GameList's own row list -- every GameRow in the current
-    /// view/filter, flattened (a cover wall has no use for a folder's own row), each its own bigger tile
-    /// (BuildCoverTile). A ListBox, not a plain ItemsControl, so it keeps the same keyboard/selection behavior.</summary>
+    /// <summary>The covers view: every game of the current view as a tile, without the folders' rows.</summary>
     public readonly ListBox CoversList = new();
-    /// <summary>The toolbar's List/Covers segmented toggle (punch-list round reserved this place; Phase C fills
-    /// it in) -- two mutually-exclusive ToggleButtons, not a single one, so both states read as a real segmented
-    /// control (the mockup's own pair) rather than one lone on/off switch.</summary>
+    /// <summary>The List and Covers buttons work as a pair: exactly one is on.</summary>
     public readonly ToggleButton ListModeButton = new() { Content = "☰ List", IsChecked = true };
     public readonly ToggleButton CoversModeButton = new() { Content = "▦ Covers", IsChecked = false };
     bool _coversMode;
     readonly StackPanel _headerRow = new() { Orientation = Orientation.Horizontal };
-    /// <summary>The library pane's own header (consolidation round, mockup's ".lh"): the active view's name and a
-    /// live count/subtitle, plus the Sort dropdown.</summary>
+    /// <summary>The name of the current view above the list, with its counts beside it.</summary>
     public readonly TextBlock LibraryTitle = new() { FontWeight = FontWeight.Bold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
     public readonly TextBlock LibrarySubtitle = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-    /// <summary>Title/Region/Genre/Discs (the coordinator: "a single-entry dropdown looks broken" -- all are already
-    /// in the data and cheap to sort on). Clicking the Title, Disc or Region column header sorts the same way
-    /// (BuildGameListHeader); Genre has no column of its own, dropdown-only.</summary>
+    /// <summary>Sorts the list. The Title, Disc and Region headers sort the same way; genre has no column.</summary>
     public readonly ComboBox SortBox = new() { MinWidth = 120, ItemsSource = new[] { "Title", "Region", "Genre", "Discs" }, SelectedIndex = 0 };
     List<object> _view = [];
     string _sortCol = "title";
     bool _sortDesc;
 
-    // Column headers and their starting widths (coordinator round: resizable, so these are only the defaults --
-    // _colWidths is what every header cell, row cell and the shared MinWidth actually reads). Consolidation round:
-    // Code/Folder are gone as separate columns (Code moved to the inspector's own chips, Folder is now the row's own
-    // position in the tree) -- Status replaces the lone "⚠" with the mockup's pill set. Disc (n/N, 0.2) is back as a
-    // column of its own, sortable. Column 0 is wide enough for a folder row's chevron + its own thumbnail side by side.
-    // Punch-list round: a fixed pixel budget, not true minmax(0,1fr) -- the header (_headerRow, a StackPanel of
-    // fixed-width Buttons) and the data rows (a Grid with these same widths) are kept in sync only by both reading
-    // _colWidths, so a Star/flex column in the Grid alone would desync from the header's static buttons as the
-    // window resizes. Title's own 160 here is only its starting value -- RecalcTitleColumn (below) recomputes it on
-    // every resize to fill whatever the other four columns don't need, the mockup's own minmax(0,1fr) without a
-    // real Star column. Status stays comfortably above the 128px the status pills need so "Not in DB"/"Cover
-    // pack"/"Edited"/a star never clip (screenshot-verified at both 1400x900 and 1065x783).
+    // The columns and their starting widths. The header and the rows are separate layouts that both read _colWidths, so a
+    // star-sized column would let them drift apart; RecalcTitleColumn fits Title instead.
     static readonly (string Header, double Width)[] Columns =
         [("", 64), ("Title", 160), ("Disc", 64), ("Region", 68), ("Loader", 85), ("Status", 170)];
 
     readonly double[] _colWidths = Columns.Select(c => c.Width).ToArray();
-    /// <summary>RecalcTitleColumn's own target and its last known available width -- a folder expanding/collapsing
-    /// (ToggleCollapsed, via RefreshGameList below) can change the deepest row's own depth without the window
-    /// itself resizing, so RefreshGameList re-checks the Title width too, not only centerScroll.SizeChanged. Gated
-    /// on maxDepth actually changing (_lastMaxDepthForRecalc), not run on every RefreshGameList call: a user's own
-    /// manual drag-resize of the Title column (BuildColumnSplitter, which also calls RefreshGameList) must survive
-    /// a later refresh that has nothing to do with indentation -- a real test caught this recomputing (and
-    /// silently undoing) a manual resize the very first time something else refreshed the list afterward.</summary>
+    /// <summary>What RecalcTitleColumn needs when a folder opens or closes. RefreshGameList calls it only when the deepest
+    /// level changed, or it would undo a column width the player dragged.</summary>
     Control? _centerListContainer;
     double _listAvailWidth;
     double _lastMaxDepthForRecalc = -1;
-    /// <summary>Phase C: the two Views the toolbar's List/Covers toggle swaps between -- set once in BuildLayout,
-    /// read by SetCoversMode.</summary>
     ScrollViewer? _centerScroll, _coversScroll;
 
-    /// <summary>The row Grid's column spec, shared by the header and every data row so a drag-resize (coordinator
-    /// round) moves both together; its sum is the list's MinWidth, so a narrow window gets a horizontal scrollbar
-    /// (ScrollViewer.SetHorizontalScrollBarVisibility on GameList) instead of silently clipping a column.</summary>
+    /// <summary>The columns' widths for the header and the rows alike.</summary>
     string ColSpec() => string.Join(",", _colWidths.Select(w => w.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    /// <summary>A row indented `indent` px gives that much up from its Title column, so Region/Loader/Status line up
-    /// with the header on every row, nested or not (polish round).</summary>
+    /// <summary>An indented row takes its indent from its own Title column, so that the other columns line up with the
+    /// header.</summary>
     string ColSpec(double indent) => string.Join(",", _colWidths.Select((w, i) => (i == 1 ? Math.Max(40, w - indent) : w).ToString(System.Globalization.CultureInfo.InvariantCulture)));
     double ColSum() => _colWidths.Sum();
 
-    /// <summary>Title (_colWidths[1]) grows or shrinks to fill whatever the other four columns don't need, so the
-    /// game list fills the available width at any window size instead of leaving a gap (wide) or forcing a
-    /// horizontal scrollbar (narrow) -- see centerScroll.SizeChanged's own comment for why this is a recompute, not
-    /// a real Star column. 24px is a ListBox's own vertical scrollbar reserve (centerScroll's horizontal bar is
-    /// Auto, but GameList's internal vertical one still eats into availableWidth); the 100/500 clamp keeps the
-    /// column sane at both an unusually narrow and an unusually wide window.</summary>
+    /// <summary>Gives Title the width the other columns leave, within limits; 24 px stay free for the list's own
+    /// scrollbar.</summary>
     void RecalcTitleColumn(double availableWidth, Control center)
     {
         if (availableWidth <= 0) return;
         double others = _colWidths.Where((_, i) => i != 1).Sum();
-        // The real rendered width is ColSum() plus a few things _colWidths itself doesn't account for: the header's
-        // own 4px splitters between Columns.Length-1 cells (BuildGameListHeader), ApplyToList's own ListBoxItem
-        // Padding (6+6 horizontal), and a nested row's own left margin (4 + depth*20, BuildGameRowView/
-        // BuildFolderRowView) -- the deepest row in the current _view, not just depth 0, or an expanded folder two
-        // levels deep would still get a scrollbar. A headless-test probe (ScrollViewer.Extent vs .Viewport) pinned
-        // this exactly: Extent - ColSum() was 40px at maxDepth 1 and 60px at maxDepth 2, precisely 12 (ListBoxItem
-        // padding) + 8 (row margin's own 4-left-base + 4-right) + depth*20 -- no extra fudge factor needed once this
-        // is right, confirmed the same probe way.
+        // 12 px of padding, the splitters and the row margins come on top of the columns' own widths; leave one out and a
+        // horizontal scrollbar appears.
         double maxDepth = _view.Count == 0 ? 0 : _view.Max(DepthOf);
         double headerSplitters = (Columns.Length - 1) * 4;
-        double rowOwnWidth = 12 + 8;   // a nested row gives its indent up from its own Title column (ColSpec(indent))
+        double rowOwnWidth = 12 + 8;   // a nested row's indent comes out of its own Title column
         double buffer = Math.Max(headerSplitters, rowOwnWidth);
-        // Floor 70, not 100: at 1065x783 with the Views pane at 212px and the inspector at its 280px floor, the
-        // same probe measured only 78px left for Title after Region/Loader/Status/cover and the row overhead above
-        // -- a 100px floor was the actual cause of the scrollbar this was meant to prevent (Title couldn't shrink
-        // low enough to fit, not that the arithmetic was short). 70px still shows a few characters plus an ellipsis.
-        // 1065x783 (the residual thin line at the list's foot was this list's horizontal scrollbar: Title hit its floor
-        // and the row overflowed by ~9px): below a 110px Title, Status, Loader and Region give up their slack first,
-        // down to 124/76/68 (Region keeps room for its own header), so Title has room and nothing scrolls sideways.
-        // Disc gives up to 48 ("2/4" still fits; "1/3 (alt)" ellipsizes, its tooltip whole).
+        // Below 110 px for Title the other columns give way first, down to the widths their text still fits; only then does
+        // Title shrink to 70.
         double[] wide = [.. Columns.Skip(2).Select(c => c.Width)], narrow = [48, 68, 76, 124];
         double slack = wide.Sum() - narrow.Sum();
         double need = Math.Clamp(110 - (availableWidth - (Columns[0].Width + wide.Sum()) - buffer), 0, slack);
@@ -141,10 +97,8 @@ public sealed partial class MainWindow
                                  Width = _colWidths[i], HorizontalContentAlignment = HorizontalAlignment.Left,
                                  Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontWeight = FontWeight.Bold,
                                  [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Acc2"), FontSize = 12 };
-            // Clicking a column header sorts the same way the Sort dropdown does (consolidation round) -- Title,
-            // Disc and Region; Genre is dropdown-only (there is no Genre column to click).
             string col = header.ToLowerInvariant();
-            // Disc's first click is most discs first (the sets on top), like picking "Discs" in the dropdown.
+            // the first click on Disc puts the sets with the most discs first
             if (col is "title" or "region" or "disc") b.Click += (_, _) => { if (_sortCol == col) _sortDesc = !_sortDesc; else { _sortCol = col; _sortDesc = col == "disc"; } BuildGameListHeader(); RefreshGameList(); };
             _headerButtons.Add(b);
             _headerRow.Children.Add(b);
@@ -152,10 +106,8 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>A 4px drag handle between two header cells ("resizable columns"): drags
-    /// _colWidths[i] and resizes the header button and the row MinWidth in place (never rebuilding _headerRow mid-
-    /// drag, which would drop the pointer capture) -- RefreshGameList() alone is enough to re-lay the data rows.
-    /// A splitter's own width is not part of _colWidths, so it does not shrink the columns it sits between.</summary>
+    /// <summary>The 4 px handle between two header cells. It resizes in place: building the header row again would lose the
+    /// pointer during the drag.</summary>
     Control BuildColumnSplitter(int i)
     {
         var split = new Border { Width = 4, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.SizeWestEast) };
@@ -174,15 +126,12 @@ public sealed partial class MainWindow
         return split;
     }
 
-    /// <summary>The selected game: a game row itself, or a disc set row's lead disc (what the menu launches and names
-    /// the set by), so the inspector and its buttons act on the set's row as on its first disc.</summary>
+    /// <summary>The selected game; for a disc set's row, its lead disc.</summary>
     GameRow? SelectedGame => GameList.SelectedItem switch { GameRow r => r, DiscSetListRow d => d.Lead, _ => null };
 
     Dictionary<string, GameRecord> DbByKey() => Load?.Db.Records.ToDictionary(r => r.Key) ?? new();
 
-    /// <summary>A row's genre (the consolidation round's Sort dropdown, and the details panel's own Genre field):
-    /// a staged USEREDIT.INI edit first, else GAMES.DB's own genre table, else "" (never automatic for an unmatched
-    /// game -- there is no record to read one from).</summary>
+    /// <summary>A game's genre: the staged edit, else GAMES.DB's, else "".</summary>
     string GenreFor(GameRow row, Dictionary<string, GameRecord> db)
     {
         var edit = row.Key != "" ? Load?.UserEdits.GetValueOrDefault(row.Key) : null;
@@ -195,7 +144,7 @@ public sealed partial class MainWindow
     {
         if (_sortCol == "disc")
         {
-            // by how many discs (descending: most first), then a set's discs together in disc order, alternates after
+            // most discs first; a set's discs stay together in disc order, alternates last
             var keyed = rows.Select(r => (Row: r, D: DiscOf(r), Group: _slotOf.TryGetValue(r, out var s) ? s.Set.Name : r.DisplayTitle(db, Load?.UserEdits))).ToList();
             var byTotal = _sortDesc ? keyed.OrderByDescending(k => k.D.Total) : keyed.OrderBy(k => k.D.Total);
             return [.. byTotal.ThenBy(k => k.Group, StringComparer.OrdinalIgnoreCase).ThenBy(k => k.D.Disc).ThenBy(k => k.D.Alt)
@@ -212,11 +161,8 @@ public sealed partial class MainWindow
         return (_sortDesc ? rows.OrderByDescending(key, cmp) : rows.OrderBy(key, cmp)).ToList();
     }
 
-    /// <summary>The one library list's contents (consolidation round): a text search always flattens to every
-    /// matching game, cutting across whatever view is active. Otherwise, "All games" is the real folder tree,
-    /// recursively walked and interleaved with its own games, honoring _collapsed (BuildLibraryTree); every other
-    /// view is a flat, cross-folder filter over Load.Rows, no folders at all -- a view is "what you want to see",
-    /// not a place to browse into.</summary>
+    /// <summary>Fills the list. A search looks through every game, whatever the view; "All games" is the folder tree; every
+    /// other view is a flat list.</summary>
     void RefreshGameList()
     {
         _gameDepth.Clear();
@@ -261,18 +207,11 @@ public sealed partial class MainWindow
             _view = SortGames(rows, db).Cast<object>().ToList();
         }
         GameList.ItemsSource = _view;
-        // Phase C: the cover wall flattens -- a folder row has no cover-wall meaning of its own, only the games
-        // under it do, so this is just the GameRows already in _view, whatever the list view's own current
-        // filter/collapsed-folder state left in it.
         CoversList.ItemsSource = _view.OfType<GameRow>().ToList();
         RefreshLibraryHeader(q);
         RefreshBucketBar();
         UpdateStatusCounts();
-        // A folder expanding/collapsing changes the deepest visible row's own indent without the window itself
-        // resizing (centerScroll.SizeChanged, which this would otherwise rely on alone) -- re-check here too, but
-        // only when maxDepth actually changed: this runs on every refresh (a search keystroke, a favorite toggle,
-        // a manual column drag's own RefreshGameList call), and re-running RecalcTitleColumn on all of those would
-        // silently undo a manual Title-column resize the next time anything else refreshed the list.
+        // Only when the deepest level changed: running this on every refresh would undo a column width the player dragged.
         double maxDepth = _view.Count == 0 ? 0 : _view.Max(DepthOf);
         if (maxDepth != _lastMaxDepthForRecalc)
         {
@@ -281,9 +220,7 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Phase C: swaps the center pane between GameList's own row list and CoversList's wall of tiles --
-    /// ListModeButton/CoversModeButton are a segmented pair, not two independent toggles, so this is the one place
-    /// that keeps them (and the two ScrollViewers) in the opposite state from each other.</summary>
+    /// <summary>Switches between the list and the covers view, and keeps the two buttons opposite.</summary>
     void SetCoversMode(bool covers)
     {
         _coversMode = covers;
@@ -294,9 +231,7 @@ public sealed partial class MainWindow
         CoversList.IsVisible = covers;
     }
 
-    /// <summary>One tile in the cover wall (Phase C): a bigger cover (ThumbFor's own bitmap, or NoCoverThumb's
-    /// hatched placeholder -- the same two sources BuildGameRowView's own thumbnail uses, just larger), the title
-    /// beneath it wrapped to two lines, and a tooltip with the full title for whatever that truncates.</summary>
+    /// <summary>One tile of the covers view: the cover and the title, with the whole title as a tooltip.</summary>
     Control BuildCoverTile(GameRow row)
     {
         Control cover = ThumbFor(row) is Bitmap thumb
@@ -313,10 +248,7 @@ public sealed partial class MainWindow
         return tile;
     }
 
-    /// <summary>The library pane's own title row (consolidation round, mockup's ".lh"): the active view's name, and
-    /// a subtitle -- "N games · M folders" for "All games" (unfiltered, matching the old tree's own count), else
-    /// just "N games" (a flat, cross-folder view has no folder count of its own). A text search names itself
-    /// instead of whatever view is still selected underneath it.</summary>
+    /// <summary>Shows the view's name and its counts above the list; a search is named instead of the view under it.</summary>
     void RefreshLibraryHeader(string searchText)
     {
         int games = _view.OfType<GameRow>().Count();

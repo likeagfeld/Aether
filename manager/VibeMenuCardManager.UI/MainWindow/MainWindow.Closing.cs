@@ -38,8 +38,8 @@ public sealed partial class MainWindow
     public Func<Window, Task<HelperCloseDecision>>? HelperCloseAsk;
     bool _helperCloseDecided;
 
-    /// <summary>Closing while the helper and tunnel run: Stop (both end, then the window closes), Keep running (they
-    /// carry on without the window), or Cancel (stays open).</summary>
+    /// <summary>Asks before closing while the helper runs: Stop ends helper and tunnel, Keep running leaves them on without
+    /// the window, Cancel stays.</summary>
     async Task ConfirmCloseWithHelperRunning()
     {
         var decision = await (HelperCloseAsk ?? DefaultHelperCloseDialog)(this);
@@ -73,8 +73,8 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>Three choices, never two: Save changes (still confirmed through CardWriteGuard; the window stays open
-    /// if that is cancelled or refused), Discard and exit (writes nothing), or Cancel (stays open).</summary>
+    /// <summary>Asks before closing with unsaved changes: Save changes (the window stays when that is refused), Discard and
+    /// exit, or Cancel.</summary>
     async Task ConfirmCloseWithUnsavedChanges()
     {
         var decision = await (CloseAsk ?? DefaultCloseDialog)(this);
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
                 break;
             case CloseDecision.Save:
                 await SaveChanges();
-                if (Load == null || !CardEditSession.HasChanges(Load)) Close();   // saved (or declined -> stays open)
+                if (Load == null || !CardEditSession.HasChanges(Load)) Close();   // a save that was declined leaves the window open
                 break;
             case CloseDecision.Cancel:
             default:

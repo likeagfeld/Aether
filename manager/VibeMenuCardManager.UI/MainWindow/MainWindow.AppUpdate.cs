@@ -12,24 +12,21 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // =========================== Card Manager updates ===========================
-
     readonly MenuItem _autoUpdateItem = new() { Header = "Check for updates on start", ToggleType = MenuItemToggleType.CheckBox };
-    /// <summary>The "a newer Card Manager is available" banner under the toolbar: non-blocking, dismissable.</summary>
+    /// <summary>The banner under the toolbar that offers a newer Card Manager.</summary>
     public readonly Border UpdateBanner = new() { IsVisible = false };
     /// <summary>Tests: the HTTP handler the update check and download use (never the network in a test).</summary>
     public HttpMessageHandler? UpdateHttpForTests;
-    /// <summary>The newer release the banner offers, if any.</summary>
     public Core.Update.ReleaseInfo? AvailableUpdate { get; private set; }
 
-    /// <summary>Tests: the running build's identity (else this assembly's own, Core.Update.BuildInfo.Running).</summary>
+    /// <summary>Tests: the running build's identity, in place of this assembly's own.</summary>
     public Core.Update.BuildInfo? RunningBuildForTests;
     Core.Update.BuildInfo RunningBuild => RunningBuildForTests ?? Core.Update.BuildInfo.Running();
 
     HttpClient UpdateHttp() => UpdateHttpForTests != null ? new HttpClient(UpdateHttpForTests, disposeHandler: false) : new HttpClient();
 
-    /// <summary>Asks GitHub for a newer Card Manager. Quiet unless there is one; Help > Check for updates (manual)
-    /// also says "up to date" or "could not check" (offline, or no public release yet) in the status line.</summary>
+    /// <summary>Asks GitHub for a newer Card Manager. Says so only when there is one; a manual check also reports "up to
+    /// date" and "could not check".</summary>
     public async Task CheckForUpdates(bool manual)
     {
         if (manual) Status.Text = "Checking for a newer Aether Card Manager...";
@@ -50,20 +47,20 @@ public sealed partial class MainWindow
     static string UpdateFailedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FailedName);
     static string UpdateFinishedPath() => Path.Combine(AppDataDir.Get(), Core.Update.AppUpdate.FinishedName);
     string? _updateFailure;
-    /// <summary>Tests: the folder the crash logs are looked for in (else the app-data folder).</summary>
+    /// <summary>Tests: the folder the crash logs are looked for in, in place of the app-data folder.</summary>
     public string? CrashDirForTests;
 
-    /// <summary>The last update did not install (the updater's failure file): the banner says why, once. Else an
-    /// earlier version's leftover folder that may hold the player's files (OldFolderNotice).</summary>
+    /// <summary>Says once in the banner why the last update did not install, or else that an earlier version's folder is
+    /// left (OldFolderNotice).</summary>
     public void ShowUpdateFailure()
     {
         string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
         _updateFailure = Core.Update.AppUpdate.TakeFailure(UpdateFailedPath());
-        // an update the updater finished after it was cut off, or a file of the player's it kept under another name
+        // an update finished after a cut-off, or a file of the player's that was kept under another name
         if (Core.Update.AppUpdate.TakeFinished(UpdateFinishedPath()) is string finished) _updateFailure = _updateFailure == null ? finished : _updateFailure + " " + finished;
-        // the app ended on an error last time: where its crash log is, said once (Core/About/CrashLog)
+        // the app ended on an error last time: where its crash log is
         if (Core.About.CrashLog.TakeNotice(CrashDirForTests ?? AppDataDir.Get()) is string crashed) _updateFailure = _updateFailure == null ? crashed : _updateFailure + " " + crashed;
-        // still cut off (the one try at the start did not get it done): said at every start until it is
+        // the start could not finish a cut-off update: said at every start until it is done
         if (Core.Update.AppUpdate.CutOff(appDir))
             _updateFailure = (_updateFailure == null ? "" : _updateFailure + " ") +
                 $"An update was cut off and is not finished. Close every other program that uses {appDir}, " +
@@ -76,8 +73,8 @@ public sealed partial class MainWindow
         ShowBanner(new TextBlock { Text = _updateFailure, TextWrapping = Avalonia.Media.TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }, page, close);
     }
 
-    /// <summary>A &lt;folder&gt;.old an earlier version's update left beside the app's folder (it may hold the player's
-    /// own files): where it is and what is in it, said once for each state of it.</summary>
+    /// <summary>Says once, for each state of it, where the folder an earlier update left beside the app's is and what is in
+    /// it.</summary>
     static string? OldFolderNotice(string appDir)
     {
         if (!Directory.Exists(appDir + ".old") || Core.Update.AppUpdate.OldFolderNotice(appDir) is not string notice) return null;
@@ -91,11 +88,10 @@ public sealed partial class MainWindow
         return notice;
     }
 
-    /// <summary>Tests: the look at the old folder that ShowUpdateFailure started.</summary>
     public Task OldFolderNoticeTask { get; private set; } = Task.CompletedTask;
 
-    /// <summary>The old folder is read off the window's thread (it can hold thousands of files); its notice goes into
-    /// the banner, beside the offer of a newer version when that is already showing.</summary>
+    /// <summary>Reads the old folder off the window's thread (it can hold thousands of files) and adds its notice to the
+    /// banner.</summary>
     async Task ShowOldFolderNotice()
     {
         string appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
@@ -138,20 +134,15 @@ public sealed partial class MainWindow
         UpdateBanner.IsVisible = true;
     }
 
-    /// <summary>Download & install: this platform's package, downloaded to a file (progress in the status line; a
-    /// stalled or dropped connection goes on from where it stopped), verified (size and SHA256SUMS.txt) and unpacked
-    /// into the updater's own folder inside the app's; then an updater script replaces the Card Manager's own files
-    /// once this window has closed and starts the new version (a failed install puts the old files back, starts the
-    /// old version again and says why: ShowUpdateFailure). Nothing else in the folder is touched. Whatever goes wrong
-    /// is said in the status line and written to the update log, and the app stays open. macOS, a non-packaged build,
-    /// or a release without this platform's package: the release page opens instead.</summary>
+    /// <summary>Downloads, checks and unpacks this platform's package; the updater script installs it once the window has
+    /// closed. Where that cannot be done (macOS, a build that is not packaged, no package for this platform) the release
+    /// page opens instead.</summary>
     public async Task InstallUpdate(Core.Update.ReleaseInfo r)
     {
-        if (_installing != null) return;                    // a second click: one download writes the file
+        if (_installing != null) return;                    // a second click must not download into the same file
         if (_updater != null)
         {
-            // prepared already, and the window did not close then (unsaved changes, the online helper, a card write):
-            // nothing is downloaded or prepared twice, and the one updater starts when the window does close
+            // Already prepared, but the window stayed open. Do not download again: one updater starts when the window closes.
             Status.Text = $"Version {r.Version} is ready: it is installed when the Card Manager closes.";
             Close();
             return;
@@ -172,9 +163,9 @@ public sealed partial class MainWindow
             bool win = OperatingSystem.IsWindows();
             if (Core.Update.AppUpdate.CutOff(appDir))
             {
-                // an earlier update was cut off: its own updater finishes it (or puts the old version back) first
+                // an earlier update was cut off: its own updater must finish it, or put the old version back, first
                 Core.Update.AppUpdate.Log(log, $"an update was cut off in {appDir}: its updater is run again when the window closes");
-                // (the script can be what the power cut damaged: then it is written again; the package it would delete is not known any more)
+                // a power cut can damage the script itself: then it is written again; which package to delete is no longer known
                 if (!Core.Update.AppUpdate.ScriptWhole(appDir))
                     Core.Update.AppUpdate.WriteScript(Path.Combine(appDir, Core.Update.AppUpdate.WorkName, Core.Update.AppUpdate.ScriptName(win)),
                         Core.Update.AppUpdate.Script(win, appDir, Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager"), log, UpdateFailedPath(), UpdateFinishedPath(), ""), win);
@@ -184,9 +175,9 @@ public sealed partial class MainWindow
                 return;
             }
             Core.Update.AppUpdate.Log(log, $"update to {r.Tag}: {asset.Name} ({asset.Size} B) into {appDir}");
-            Core.Update.AppUpdate.Installed(appDir);        // no list of this copy's own files: refused before the download
-            if (Core.Update.AppUpdate.Blocked(appDir) is string busy) throw new Core.Update.UpdateException(busy);     // nor after it
-            // (tests: beside their own app folder, so one test's finished download is not another's)
+            Core.Update.AppUpdate.Installed(appDir);        // throws when this copy has no list of its own files
+            if (Core.Update.AppUpdate.Blocked(appDir) is string busy) throw new Core.Update.UpdateException(busy);
+            // each test gets its own download folder
             string tmp = Path.Combine(AppDirForTests != null ? AppDirForTests + "-download" : Path.GetTempPath(), "vmcm-update-" + r.Version);
             long there = new[] { asset.Name, asset.Name + ".part" }.Select(n => new FileInfo(Path.Combine(tmp, n))).Where(f => f.Exists).Select(f => f.Length).FirstOrDefault();
             Core.Update.AppUpdate.CheckSpace(appDir, tmp, asset.Size, there, UpdateFreeSpaceForTests);
@@ -197,7 +188,7 @@ public sealed partial class MainWindow
             string pkg = await Core.Update.AppUpdate.DownloadVerifiedAsync(http, r, asset, tmp, cancel.Token, progress, UpdateDownloadForTests,
                                                                            text => Core.Update.AppUpdate.Log(log, text));
             Status.Text = $"Unpacking {asset.Name}...";
-            // the program the updater starts again; the package stays until the update is in (a failed one uses it again)
+            // the program the updater starts again; the package stays until the update is in, since a failed one uses it again
             string exe = AppDirForTests == null && Environment.ProcessPath is string me ? me : Path.Combine(appDir, win ? "AetherCardManager.exe" : "AetherCardManager");
             await Task.Run(() =>
             {
@@ -219,7 +210,7 @@ public sealed partial class MainWindow
         }
         catch (Exception e)
         {
-            // every failure, of whatever kind: said here and logged. One that escaped would end the app (the button's handler)
+            // catch everything: an exception that escapes a button's handler ends the app
             Core.Update.AppUpdate.Unstage(appDir);
             Core.Update.AppUpdate.Log(log, "not installed: " + (e is Core.Update.UpdateException ? e.Message : e.ToString()));
             Status.Text = $"The update was not installed: {e.Message.TrimEnd('.')}. Details: {log}";
@@ -229,17 +220,16 @@ public sealed partial class MainWindow
 
     CancellationTokenSource? _installing;
 
-    /// <summary>A prepared update's updater, started by StartUpdater.</summary>
+    /// <summary>The updater of a prepared update; StartUpdater starts it.</summary>
     System.Diagnostics.ProcessStartInfo? _updater;
-    /// <summary>The updater installs a staged version (not: finishes a cut-off update, whose plan stands).</summary>
+    /// <summary>True when the updater installs a new version; false when it finishes a cut-off update, whose plan must stay
+    /// as it is.</summary>
     bool _planAgain;
-    /// <summary>One updater a run of the app, whatever the windows do.</summary>
+    /// <summary>Only one updater may start in a run of the app.</summary>
     static int s_updaterStarted;
 
-    /// <summary>The window has closed (no Closing handler can cancel any more): the prepared update's updater is
-    /// started, once. It waits for this process to exit. Were it started before, a cancelled close would leave it
-    /// waiting, and a second click a second one beside it. A start that fails is logged and left for the next start
-    /// of the app to say (the failure file).</summary>
+    /// <summary>Starts the updater once the window has really closed. Any earlier, a cancelled close would leave it waiting
+    /// for this process to exit, and a second click would start another.</summary>
     void StartUpdater()
     {
         if (_updater is not { } start) return;
@@ -247,8 +237,8 @@ public sealed partial class MainWindow
         string log = UpdateLogPath(), appDir = (AppDirForTests ?? AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar, '/');
         try
         {
-            // The plan is made again now: the window may have stayed open for hours after a cancelled close, and a
-            // file the player changed since (their own music copied over BGM.MUS) must be in it to be kept.
+            // Plan again now: a file the player changed while the window stayed open (their own music) must be in the plan
+            // to be kept.
             if (_planAgain) Core.Update.AppUpdate.Plan(appDir, Path.Combine(appDir, Core.Update.AppUpdate.WorkName, "new"));
             if (StartUpdaterForTests != null) StartUpdaterForTests(start);
             else if (Interlocked.Exchange(ref s_updaterStarted, 1) == 0) Process.Start(start)?.Dispose();
@@ -263,16 +253,16 @@ public sealed partial class MainWindow
             catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         }
     }
-    /// <summary>Tests: the folder the update installs into (else the app's own).</summary>
+    /// <summary>Tests: the folder the update installs into, in place of the app's own.</summary>
     public string? AppDirForTests;
     /// <summary>Tests: takes the updater's start in place of starting it.</summary>
     public Action<ProcessStartInfo>? StartUpdaterForTests;
-    /// <summary>Tests: a volume's free bytes by its root (else the volume's own).</summary>
+    /// <summary>Tests: a volume's free bytes by its root, in place of the real ones.</summary>
     public Func<string, long?>? UpdateFreeSpaceForTests;
-    /// <summary>Tests: the download's patience (else AppUpdate.DownloadOptions.Default).</summary>
+    /// <summary>Tests: the download's time limits and retries, in place of the defaults.</summary>
     public Core.Update.AppUpdate.DownloadOptions? UpdateDownloadForTests;
 
-    /// <summary>The update's log: the download, the unpacking and the updater script's steps.</summary>
+    /// <summary>The log of the download, the unpacking and the updater script's steps.</summary>
     public static string UpdateLogPath() => Path.Combine(AppDataDir.Get(), "update.log");
 
     public static string UpdateProgress(string name, long done, long total) =>

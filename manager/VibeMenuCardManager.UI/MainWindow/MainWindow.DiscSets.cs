@@ -11,20 +11,19 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // ---- disc sets (the disc-set editor; user-approved mockup, section 1's inspector card) ----
     /// <summary>The selected game's disc set: its discs by number, alternates marked, and its warnings.</summary>
     readonly Border _discSetCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
     public readonly StackPanel DiscSetLines = new() { Spacing = 4 };
     public readonly Button EditDiscSetButton = new() { Content = "Edit disc set…", Classes = { "primary" } };
     public readonly Button SplitDiscSetButton = new() { Content = "Split up" };
-    /// <summary>"Disc sets to review"'s Ignore: keeps a detected set exactly as it is and stops listing it.</summary>
+    /// <summary>Keeps a detected set exactly as it is and stops listing it for review.</summary>
     public readonly Button KeepDiscSetButton = new() { Content = "Looks right" };
     /// <summary>Tests answer the disc-set editor without showing it: null = cancelled.</summary>
     public Func<MainWindow, DiscSetEdit, Task<DiscSetEdit?>>? DiscSetEditorPrompt;
-    /// <summary>Every set the next save writes (DiscSetViews.All), recomputed with the counts.</summary>
+    /// <summary>Every set the next save writes, worked out again with the counts.</summary>
     public List<SetView> DiscSetList { get; private set; } = [];
 
-    /// <summary>Each image in a set, its slot and set (DiscSetList), for the Disc column and the disc sort.</summary>
+    /// <summary>The slot and set of each image that is in a set.</summary>
     readonly Dictionary<GameRow, (SetSlot Slot, SetView Set)> _slotOf = new();
     bool _discSetsFresh;
 
@@ -35,10 +34,8 @@ public sealed partial class MainWindow
         foreach (var v in DiscSetList) foreach (var s in v.Slots) _slotOf[s.Row] = (s, v);
     }
 
-    // ----- Disc sets (the disc-set editor) -----
-
-    /// <summary>The inspector's DISC SET card for the selected game: each disc by number (an alternate outlined), its
-    /// status and warnings, and the set's buttons. A game in no set still gets "Edit disc set…" (make one with it).</summary>
+    /// <summary>Shows the selected game's disc set: its discs by number, its status and warnings, and its buttons. A game
+    /// in no set still gets the button that makes one.</summary>
     void ShowDiscSet(GameRow row)
     {
         DiscSetLines.Children.Clear();
@@ -75,8 +72,8 @@ public sealed partial class MainWindow
             DiscSetLines.Children.Add(new TextBlock { Text = $"Organize into /{staged.FolderName} on Save changes", TextWrapping = Avalonia.Media.TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Acc") });
     }
 
-    /// <summary>"Edit disc set…" (or "Make a disc set…") for the selected game: the editor starts from the set as the
-    /// next build writes it (a staged organize/cover kept), or from this image alone; Apply stages it, one Ctrl+Z.</summary>
+    /// <summary>Opens the disc-set editor, starting from the set as the next save writes it, or from this image alone.
+    /// Apply stages the result.</summary>
     public async Task EditDiscSet()
     {
         if (SelectedGame is not GameRow row || Load == null) return;
@@ -102,8 +99,8 @@ public sealed partial class MainWindow
         return w.Result;
     }
 
-    /// <summary>Stages `set` as the user's: its images leave any other user set, and an image that was in the set before
-    /// and is not now is kept out of every set (else the build would find it again).</summary>
+    /// <summary>Stages `set` as the player's own: its images leave every other such set, and an image taken out of it is
+    /// kept out of all sets, or the next build would put it back.</summary>
     public void StageDiscSet(DiscSetEdit set, IEnumerable<string> before)
     {
         if (Load == null) return;
@@ -121,7 +118,7 @@ public sealed partial class MainWindow
         AfterDiscSetChange();
     }
 
-    /// <summary>"Split up": every image of the selected game's set becomes a game of its own (kept out of detection).</summary>
+    /// <summary>Makes every image of the selected game's set a game of its own, kept out of detection.</summary>
     public void SplitDiscSet()
     {
         if (SelectedGame is not GameRow row || Load == null || DiscSetViews.Of(DiscSetList, row) is not SetView set) return;
@@ -134,7 +131,7 @@ public sealed partial class MainWindow
         Status.Text = $"Staged: {set.Name} split into {paths.Count} separate games (nothing is moved).";
     }
 
-    /// <summary>"Looks right" (the review list's Ignore): the detected set kept exactly as it is, as the user's own.</summary>
+    /// <summary>Stages the detected set exactly as it is as the player's own.</summary>
     public void KeepDiscSet()
     {
         if (SelectedGame is not GameRow row || Load == null || DiscSetViews.Of(DiscSetList, row) is not { Edit: null } set) return;
@@ -145,7 +142,7 @@ public sealed partial class MainWindow
     void AfterDiscSetChange()
     {
         var keep = GameList.SelectedItem as GameRow;
-        string? keepKey = CollapseKey(GameList.SelectedItem);   // a disc set's own row, kept by its key
+        string? keepKey = CollapseKey(GameList.SelectedItem);   // a disc set's own row is found again by its key
         RefreshGameList();
         if (keep != null && _view.Contains(keep)) GameList.SelectedItem = keep;
         else if (keepKey != null) SelectCollapsible(keepKey);

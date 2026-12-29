@@ -12,57 +12,44 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>The game's own launch options as the console's Launch Options remembers them (PERGAME.INI): Default
+    /// <summary>The game's launch options, kept where the console's own Launch Options keeps them (PERGAME.INI). Default
     /// follows the menu's setting.</summary>
     public readonly ComboBox PgSaves = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
     public readonly ComboBox PgCheats = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
     public readonly ComboBox PgIgr = new() { ItemsSource = new[] { "Default", "On", "Off" }, MinWidth = 110 };
     public readonly ComboBox PgSlot = new() { ItemsSource = new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "Ask" }, MinWidth = 110 };
     public readonly TextBlock DetailTitle = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    /// <summary>Region/Code/Genre/Year as small pill chips under the title (consolidation round, mockup's ".meta"):
-    /// a quick-glance summary; the fields further down stay the one editable source of truth for the same values.</summary>
+    /// <summary>Region, code, genre and year at a glance under the title; the fields below are where they are edited.</summary>
     public readonly WrapPanel DetailChips = new() { Margin = new Thickness(0, 4, 0, 4) };
     public readonly TextBlock DetailCode = new(), DetailSaves = new(), DetailPath = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    /// <summary>Metadata overrides: edited in place, staged into
-    /// Load.UserEdits[row.Key] (USEREDIT.INI) on LostFocus, re-applied onto GAMES.DB at Save changes.</summary>
+    /// <summary>The player's own entry for the game: staged when a box loses the focus, written to USEREDIT.INI and
+    /// GAMES.DB at Save changes.</summary>
     public readonly TextBox MetaTitleBox = new() { PlaceholderText = "Database title" };
     public readonly TextBox DetailRegion = new() { PlaceholderText = "e.g. U, JU" }, DetailGenre = new(), DetailYear = new(), MetaPlayersBox = new();
     public readonly ComboBox LoaderBox = new() { MinWidth = 110 };
-    /// <summary>The Loader row's own plain hint line (punch-list round, the mockup's own text): "Auto uses JHL for
-    /// this disc" / "Auto uses CWX" -- set by ShowDetails from the matched record's LoaderHint, not baked into the
-    /// ComboBox item text any more (that used to read "Auto (JHL)").</summary>
+    /// <summary>Says which loader Auto means for this disc.</summary>
     public readonly TextBlock LoaderHintText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11 };
     public readonly Button RenameToDbButton = new() { Content = "Rename to DB title" };
-    // Punch-list round: a toggle switch (the mockup's own "Favorite [=On]"), not a button whose own label had to
-    // say which state it was in -- the field name stays FavoriteButton (no test references it by name, a repo-wide
-    // search turned up none) so ToggleFavorite()'s own wiring below is the only thing that changed.
     public readonly ToggleSwitch FavoriteButton = new() { OnContent = "On", OffContent = "Off" };
     public readonly Button MatchButton = new() { Content = "Match to game…" };
-    /// <summary>"Add to database…" for a game GAMES.DB does not know (a user record, Core.Card.UserRecords), "Edit
-    /// database entry…" for one it does (its USEREDIT.INI fields): one dialog, staged, written at Save changes.</summary>
+    /// <summary>Opens the database entry: "Add to database…" for a game GAMES.DB does not know, "Edit database entry…" for
+    /// one it does.</summary>
     public readonly Button DatabaseEntryButton = new() { Content = "Add to database…" };
-    /// <summary>"Reset edits" (consolidation round, mockup's own button): undoes every staged change on the
-    /// selected game alone -- title override, favorite, loader, cover, match override, and its USEREDIT.INI metadata
-    /// -- back to what Load() actually read, through Stage() so the reset is itself one Ctrl+Z.</summary>
+    /// <summary>Takes back every staged change of the selected game.</summary>
     public readonly Button ResetEditsButton = new() { Content = "Reset edits" };
-    /// <summary>"Cheats…": the game's cheats with the console editor's rules (CheatsWindow), staged, one Ctrl+Z.</summary>
+    /// <summary>Opens the game's cheats in an editor with the console editor's rules.</summary>
     public readonly Button CheatsButton = new() { Content = "Cheats…" };
     bool _loadingDetails;
 
-    // WrapPanel, not a horizontal StackPanel (panel-layout fix round): "Change cover.../Restore cover/2D/3D" and
-    // "Rename to DB title/Favorite/Cheats/Match to game" no longer fit one row at the panel's minimum width --
-    // wrap instead of clip.
+    // WrapPanels: at the panel's smallest width these buttons do not fit one row.
     readonly WrapPanel _gameCoverButtons = new() { Orientation = Orientation.Horizontal };
     readonly StackPanel _folderArtButtons = new() { Orientation = Orientation.Horizontal, Spacing = 6, IsVisible = false };
     readonly WrapPanel _gameOnlyButtons = new() { Orientation = Orientation.Horizontal };
 
-    // Rows that do not apply to a folder (SetDetailMode hides both the label and the value together, so a folder
-    // never shows an empty "Loader"/"Saves" label beside nothing -- the panel-layout fix round, diagnosed on the
-    // user's own screenshot: labels with no value, a wrapped "Title (DB)" label pushing its box out of line).
+    // The rows that do not apply to a folder; SetDetailMode hides them with their labels.
     readonly List<Control> _gameOnlyDetailRows = [];
 
-    /// <summary>Everything the panel shows for a selected game or folder, as one group so "nothing selected" can
-    /// hide it all at once behind _emptyHint (panel-layout fix round: no more empty fields).</summary>
+    /// <summary>What the panel shows for a selected game or folder, hidden as one when nothing is selected.</summary>
     readonly StackPanel _detailContent = new() { Spacing = 8 };
     readonly TextBlock _emptyHint = new()
     {
@@ -72,18 +59,12 @@ public sealed partial class MainWindow
 
     Control BuildSidePanel()
     {
-        View3DButton.IsVisible = false;   // shown only when the matched game's pack cover has a 3D render (ShowDetails)
+        View3DButton.IsVisible = false;   // ShowDetails decides
         ToolTip.SetTip(View3DButton, "A 3D box render from the cover pack");
-        // No fixed Width: the panel fills its Border/Grid column (mainGrid's "300" column), so it cannot overflow
-        // that column regardless of the window's actual size; MinWidth keeps every value box readably wide even if
-        // a future layout gives the side column less room.
+        // no fixed width: the panel must never be wider than its column
         var panel = new StackPanel { Margin = new Thickness(12), Spacing = 8, MinWidth = 260 };
         var inner = _detailContent;
-        // The cover "stage" (punch-list round): the 156x256 cover plus its source-tag badge (top-right corner,
-        // Grid-overlaid), then its own reflection directly beneath -- one HorizontalAlignment.Center column so the
-        // whole stage stays centered in the panel regardless of the panel's own (wider) width.
-        // HeaderBg (near-opaque), not ButtonBg (8% white) -- advisor round: an 8% overlay sat almost unreadably low-
-        // contrast directly over a bright cover image, unlike every other place ButtonBg is used (a dark pane).
+        // The badge lies over the cover, so it needs a nearly opaque background to be readable.
         _coverSourceTagBadge.Bind(Border.BackgroundProperty, "HeaderBg");
         _coverSourceTagBadge.CornerRadius = new CornerRadius(4);
         _coverSourceTagBadge.Padding = new Thickness(6, 2);
@@ -117,15 +98,11 @@ public sealed partial class MainWindow
         KeepDiscSetButton.Click += (_, _) => KeepDiscSet();
         ToolTip.SetTip(SplitDiscSetButton, "Every disc of this set becomes a separate game again (nothing is moved)");
         ToolTip.SetTip(KeepDiscSetButton, "Keep this set exactly as detected and stop listing it under Disc sets to review");
-        // Punch-list round, the mockup's own field set and order: Title, Genre, Year, Loader (+ its own plain hint
-        // line), Favorite as a toggle, then the path box, then Match to game.../Reset edits. Code/Region/Players
-        // move into the "More" Expander below -- still staged the same way (CommitMetaEdit doesn't care which
-        // panel a TextBox lives in), just not first-class rows any more.
         var kv = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("92,*"),
             RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto"),
-            RowSpacing = 4,   // user feedback round: the form's rows were reading as far apart even once each one shrank
+            RowSpacing = 4,
         };
         void Row(Grid g, int r, string label, Control value, bool gameOnly)
         {
@@ -137,8 +114,6 @@ public sealed partial class MainWindow
             g.Children.Add(l); g.Children.Add(value);
             if (gameOnly) { _gameOnlyDetailRows.Add(l); _gameOnlyDetailRows.Add(value); }
         }
-        // "Title", not "Title (DB)" (advisor round, matching the mockup's own wording exactly) -- the tooltip below
-        // still explains what it actually overrides.
         Row(kv, 0, "Title", MetaTitleBox, gameOnly: true);
         Row(kv, 1, "Genre", DetailGenre, gameOnly: true);
         Row(kv, 2, "Year", DetailYear, gameOnly: true);
@@ -147,8 +122,6 @@ public sealed partial class MainWindow
         Row(kv, 5, "Favorite", FavoriteButton, gameOnly: true);
         inner.Children.Add(kv);
 
-        // "More" (punch-list round): Code/Region/Players, collapsed by default -- an IsExpanded-driven Expander,
-        // not a second always-visible grid, so the trimmed field set above stays the thing people actually see.
         DetailCode.VerticalAlignment = VerticalAlignment.Center;
         DetailCode.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         DetailSaves.VerticalAlignment = VerticalAlignment.Center;
@@ -193,9 +166,7 @@ public sealed partial class MainWindow
         ChangeFolderArtButton.Click += async (_, _) => await ChangeFolderArt();
         RemoveFolderArtButton.Click += (_, _) => RemoveFolderArt();
         RenameToDbButton.Click += (_, _) => RenameToDbTitle();
-        // IsCheckedChanged (not Click -- ToggleSwitch has no Click), guarded by _loadingDetails the same way every
-        // other field's commit is: ShowDetails sets FavoriteButton.IsChecked to reflect the row it is populating,
-        // which would otherwise fire this handler and flip the very row it just finished reading.
+        // Guarded: ShowDetails sets IsChecked too, and must not change the game it is showing.
         FavoriteButton.IsCheckedChanged += (_, _) => { if (!_loadingDetails) ToggleFavorite(); };
         LoaderBox.SelectionChanged += (_, _) => OnLoaderChanged();
         MetaTitleBox.LostFocus += (_, _) => CommitMetaEdit();
@@ -204,13 +175,11 @@ public sealed partial class MainWindow
         DetailRegion.LostFocus += (_, _) => CommitMetaEdit();
         MetaPlayersBox.LostFocus += (_, _) => CommitMetaEdit();
         DetailsScrollViewer = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        return new Border { MinWidth = 280, Child = DetailsScrollViewer };   // Border/BorderBrush/CornerRadius: ApplyTheme's ".pane" style (set by the caller)
+        return new Border { MinWidth = 280, Child = DetailsScrollViewer };   // ApplyTheme's ".pane" style draws the frame
     }
 
-    /// <summary>The details panel's own ScrollViewer (panel-layout fix round): HorizontalScrollBarVisibility must
-    /// stay Disabled, which is what lets its WrapPanel button rows wrap instead of clip (a regression guard, and a
-    /// named reference for tests -- the panel also contains GameList/FolderList's own internal ScrollViewers, which
-    /// a blind visual-tree search could find first).</summary>
+    /// <summary>The panel's ScrollViewer. Its horizontal bar must stay disabled: only then do the button rows wrap instead
+    /// of being cut off.</summary>
     public ScrollViewer? DetailsScrollViewer;
 
     void SetDetailMode(bool folder)
@@ -223,8 +192,7 @@ public sealed partial class MainWindow
         if (folder) _discSetCard.IsVisible = false;
     }
 
-    /// <summary>Sets DetailPath's text and a matching tooltip, so a long SD path that is ellipsised still reads in
-    /// full on hover (panel-layout fix round).</summary>
+    /// <summary>Sets the path, and a tooltip that shows it in full.</summary>
     void SetPathText(string text)
     {
         DetailPath.Text = text;
@@ -258,16 +226,10 @@ public sealed partial class MainWindow
             ShowOnlineCard(row);
             _detailContent.IsVisible = true;
             _emptyHint.IsVisible = false;
-            // Advisor round: this had no Click/IsCheckedChanged handler at all (IsEnabled was permanently false from
-            // its own field initializer, with nothing anywhere ever setting it true) -- a real 3D source made it
-            // visible but still unclickable, a dead control with no feature behind it yet, not something this round
-            // should half-wire. Hidden until the actual 2D/3D cover swap exists, the same call the four 0.1 feature
-            // removals made earlier in this project.
+            // The 2D/3D buttons have no action yet, so they are never shown.
             View3DButton.IsVisible = false;
             RestoreCoverButton.IsEnabled = RenameToDbButton.IsEnabled = FavoriteButton.IsEnabled = LoaderBox.IsEnabled = true;
-            // Final review I1: a loose game (sharing its folder with other things, or sitting at the card root) has
-            // no folder of its own for a BOX.TGA -- "Change cover" would otherwise overwrite that shared/root
-            // BOX.TGA, replacing every other loose game's cover in it (or the last Fill wins, on a flat card root).
+            // A loose game has no folder of its own: a new cover would replace the BOX.TGA it shares with other games.
             ChangeCoverButton.IsEnabled = row.OwnFolder;
             ToolTip.SetTip(ChangeCoverButton, row.OwnFolder ? null
                 : "This game shares its folder (or sits at the card root), so it has no folder of its own for a cover. Move it into its own folder first.");
@@ -277,8 +239,7 @@ public sealed partial class MainWindow
             db.TryGetValue(row.Key, out var rec);
             var edit = row.Key != "" ? Load!.UserEdits.GetValueOrDefault(row.Key) : null;
             MetaTitleBox.Text = edit?.Title is { Length: > 0 } et ? et : (rec?.TitleEn ?? "");
-            // The region field edits GAMES.DB's own RegionFlags (what CommitMetaEdit compares against), not the
-            // disc's own System ID area -- shown instead as a placeholder hint when GAMES.DB has no region set.
+            // This field edits GAMES.DB's region, not the disc's own area codes; those are only the placeholder.
             DetailRegion.Text = edit?.Region is { Length: > 0 } er ? er : (rec != null ? GamesDb.RegionLettersFrom(rec.RegionFlags) : "");
             DetailRegion.PlaceholderText = row.RegionText != "" ? $"disc: {row.RegionText}" : "e.g. U, JU";
             DetailGenre.Text = edit?.Genre is { Length: > 0 } eg ? eg : (rec != null && rec.Genre != 0xFF && rec.Genre < Load!.Db.Genres.Count ? Load.Db.Genres[rec.Genre] : "");
@@ -304,8 +265,6 @@ public sealed partial class MainWindow
             PgSaves.IsEnabled = PgCheats.IsEnabled = PgIgr.IsEnabled = PgSlot.IsEnabled = pg != null;
             ToolTip.SetTip(CheatsButton, row.Key != "" ? null : "Cheats are kept by the game's database entry: match it to a game first");
 
-            // Punch-list round: the hint moved out of the ComboBox item text ("Auto (JHL)") into its own plain line
-            // underneath (the mockup's own wording), so the dropdown itself just says "Auto".
             string hintLabel = rec != null && rec.LoaderHint == 1 ? "JHL" : "CWX";
             LoaderBox.ItemsSource = new[] { "Auto", "JHL", "CWX" };
             LoaderBox.SelectedIndex = row.Loader switch { "jhl" => 1, "cwx" => 2, _ => 0 };
@@ -316,9 +275,8 @@ public sealed partial class MainWindow
         finally { _loadingDetails = false; }
     }
 
-    /// <summary>Stages the metadata panel's current text into Load.UserEdits[row.Key] (USEREDIT.INI): a field left
-    /// blank, or matching the record's own GAMES.DB value, is not an override. Ignored while ShowDetails is
-    /// (re)populating the boxes, and for a row with no GAMES.DB match (nothing to key an override on).</summary>
+    /// <summary>Stages the entry's boxes. A blank box, or one that says what GAMES.DB says, is no override. Does nothing
+    /// while ShowDetails fills the boxes, or for a game with no GAMES.DB key.</summary>
     public void CommitMetaEdit()
     {
         if (_loadingDetails || Load == null || _selectedFolderPath != null || SelectedGame is not GameRow row || row.Key == "") return;
@@ -358,7 +316,7 @@ public sealed partial class MainWindow
         return $"{bups.Count} save file(s) · last {last:yyyy-MM-dd}";
     }
 
-    /// <summary>The inspector's per-game options (saves, slot, cheats, in-game reset), staged into PERGAME.INI.</summary>
+    /// <summary>Stages the game's launch options into PERGAME.INI.</summary>
     void CommitPerGame()
     {
         if (Load == null || SelectedGame is not GameRow row || row.GameIdIni == "") return;
@@ -396,10 +354,7 @@ public sealed partial class MainWindow
         UpdateStatusCounts();
     }
 
-    /// <summary>"Reset edits" (consolidation round): the selected game's own staged changes, back to what Load()
-    /// actually read -- title override, favorite, loader, a pending cover change, the match override, and its
-    /// USEREDIT.INI metadata record. Through Stage() like every other staging action, so the reset is itself one
-    /// Ctrl+Z, not a second, separate kind of undo.</summary>
+    /// <summary>Takes back every staged change of the selected game, itself one step of undo.</summary>
     void ResetEdits()
     {
         if (SelectedGame is not GameRow row || Load == null) return;

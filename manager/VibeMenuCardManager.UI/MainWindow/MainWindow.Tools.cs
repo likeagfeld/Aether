@@ -10,17 +10,15 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>"Disc info…": the selected image's IP.BIN, tracks, files and database entry (DiscInfoWindow).</summary>
+    /// <summary>Shows the selected image's header, tracks, files and database entry.</summary>
     public readonly Button DiscInfoButton = new() { Content = "Disc info…" };
     /// <summary>Tests answer the settings window without showing it: null = cancelled or unchanged.</summary>
     public Func<MainWindow, Core.Formats.MenuSettings, Task<Core.Formats.MenuSettings?>>? SettingsPrompt;
     /// <summary>Tests answer the cheat editor without showing it: null = cancelled or nothing changed.</summary>
     public Func<MainWindow, GameRow, CheatRecord, Task<CheatRecord?>>? CheatsPrompt;
 
-    /// <summary>The Aether version on the open card's autoboot.iso, for the bug report; null with no card.</summary>
-    /// <summary>What the feedback form fills in from the open card (read-only): its size, file system, label, free
-    /// space and game count, and every game with its title, code, region, path, disc set and Launch Options (loader,
-    /// saves, cheats with how many are on, In Game Reset) from GAMES.DB, PERGAME.INI, CHEATS.PAK and LIBRARY.IDX.</summary>
+    /// <summary>What the feedback form takes from the open card, read only: the version, the card itself, and every game
+    /// with its launch options and cheats.</summary>
     public FeedbackContext FeedbackContextFor()
     {
         if (Load is not { Problem: null } load) return FeedbackContext.None;
@@ -59,9 +57,8 @@ public sealed partial class MainWindow
         return new FeedbackContext(card, games, Core.Formats.ConsoleSetup.TryLoad(load.Root));
     }
 
-    /// <summary>The Aether build a report names (Core.Card.AetherBuild): the open card's whole build ("Aether 0.1 007dafb
-    /// 2026-11-30 (/autoboot.iso)", DIAG.TXT's when the image has none), else the bundled release's. Never assembles a
-    /// release (FindBundledOrAssembledRelease can): only an already-there autoboot.iso is read.</summary>
+    /// <summary>The Aether build a report names: the open card's, else the bundled release's. Only reads an image that is
+    /// already there; it never puts a release together.</summary>
     public string AetherBuildForReport()
     {
         if (Load is { Root: not "" } l) return AetherBuild.ForCard(l.Root, Core.Formats.ConsoleSetup.TryLoad(l.Root));
@@ -71,9 +68,7 @@ public sealed partial class MainWindow
         return AetherBuild.Bundled(iso);
     }
 
-    // ----- Disc info -----
-
-    /// <summary>Tests read the window's data instead of showing it.</summary>
+    /// <summary>Tests take the window's data instead of showing it.</summary>
     public Func<MainWindow, Core.Disc.DiscInfoData, Task>? DiscInfoPrompt;
 
     public async Task ShowDiscInfo()
@@ -84,13 +79,10 @@ public sealed partial class MainWindow
         await new DiscInfoWindow(info, row.DisplayTitle(DbByKey(), Load.UserEdits)).ShowDialog(this);
     }
 
-    // ----- Theme converter -----
-
     /// <summary>Tests answer the theme window without showing it: null = cancelled.</summary>
     public Func<MainWindow, IReadOnlyCollection<string>, Task<(StagedTheme Theme, bool UseNow)?>>? ThemePrompt;
 
-    /// <summary>"Make a theme from a picture…": the theme staged for /aether/THEMES (ThemeWindow), and when asked made the
-    /// menu's theme (SETTINGS.INI theme=), one Ctrl+Z.</summary>
+    /// <summary>Stages a theme made from a picture and, when asked, makes it the menu's theme.</summary>
     public async Task MakeTheme()
     {
         if (!await EnsureCardOpen("add a theme to it") || Load is null) return;
@@ -113,9 +105,7 @@ public sealed partial class MainWindow
         Status.Text = $"Staged: the theme {res.Theme.Name}" + (res.UseNow ? ", made the menu's theme" : "") + " (written on Save changes).";
     }
 
-    // ----- Menu settings and per-game options -----
-
-    /// <summary>"Menu settings…": SETTINGS.INI with the menu's own keys and values (SettingsWindow), staged.</summary>
+    /// <summary>Edits SETTINGS.INI, the menu's own settings file; staged.</summary>
     public async Task EditMenuSettings()
     {
         if (!await EnsureCardOpen("change its menu settings") || Load is null) return;
@@ -131,7 +121,8 @@ public sealed partial class MainWindow
 
     async Task<Core.Formats.MenuSettings?> DefaultSettingsDialog(MainWindow owner, Core.Formats.MenuSettings start)
     {
-        // the menu's built-ins and every folder of /aether/THEMES it lists (themes.c: up to 31 chars, not '.'-hidden)
+        // the menu's own themes, and the folders in /aether/THEMES it can list: names of at most 31 characters that do not
+        // start with a dot
         var themes = new List<string> { "saturn", "aether" };
         string dir = Path.Combine(Load!.Root, "aether", "THEMES");
         if (Directory.Exists(dir))
@@ -144,9 +135,7 @@ public sealed partial class MainWindow
         return w.Result;
     }
 
-    // ----- Saves and cheats -----
-
-    /// <summary>A game's "cheats on" count: its staged record when the cheat editor changed it, else the card's.</summary>
+    /// <summary>The number of the game's cheats that are on, staged changes counted.</summary>
     int CheatsOnFor(string key) =>
         Load == null ? 0 : Load.CheatEdits.TryGetValue(key, out var r) ? r.OnCount : Load.CheatsOn.GetValueOrDefault(key);
 
@@ -177,10 +166,7 @@ public sealed partial class MainWindow
         return w.Result;
     }
 
-    // =========================== Card report ===========================
-
-    /// <summary>File > Export report: writes DISCLIST.TXT and DISCLIST.XLSX (title, code, region, disc, folder,
-    /// cover yes/no, loader) into a folder the user picks. Read-only: nothing is staged, nothing touches the card.</summary>
+    /// <summary>Writes DISCLIST.TXT and DISCLIST.XLSX into a folder the player picks; the card is not touched.</summary>
     public async Task ExportReport()
     {
         if (!await EnsureCardOpen("export its report")) return;
@@ -189,7 +175,7 @@ public sealed partial class MainWindow
         WriteReport(dir);
     }
 
-    /// <summary>The actual write, separated from the folder picker so tests can call it directly.</summary>
+    /// <summary>Writes the report without asking for a folder.</summary>
     public void WriteReport(string dir)
     {
         if (Load == null || Load.Problem != null) return;

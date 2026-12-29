@@ -11,19 +11,14 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // ---- the mockup's own controls ----
     public readonly ComboBox DrivePicker = new() { MinWidth = 260 };
     public readonly Button RefreshDrives = new() { Content = "Refresh" };
 
-    // =========================== Card open / scan ===========================
-
-    /// <summary>Tests: replaces the real removable-drive enumeration below, so a test run never depends on (or
-    /// reads) whatever is actually plugged into the machine running it -- a real removable drive showing up here
-    /// auto-selects and opens it (OnDrivePicked), which a test that never calls OpenCard itself has no way to
-    /// expect or guard against otherwise.</summary>
+    /// <summary>Tests: the drives to list in place of the real ones; a drive in the test machine would otherwise be
+    /// opened.</summary>
     public Func<List<string>>? RemovableDriveListForTests;
-    /// <summary>Re-runs drive detection after RemovableDriveListForTests is set (object-initializer syntax sets it
-    /// only after the constructor -- which already called RefreshDriveList once -- has returned).</summary>
+    /// <summary>Tests: lists the drives again after RemovableDriveListForTests was set; the constructor has already listed
+    /// them once.</summary>
     public void RefreshDriveListForTests() => RefreshDriveList();
 
     static List<string> RealRemovableDrives()
@@ -48,7 +43,7 @@ public sealed partial class MainWindow
         bool none = items.Count == 0;
         if (none) items.Add("Browse…");
         DrivePicker.ItemsSource = items;
-        DrivePicker.SelectedIndex = none ? -1 : 0;      // no card: never open the folder dialog for the user (it hung at start-up)
+        DrivePicker.SelectedIndex = none ? -1 : 0;      // no drive: never open the folder dialog unasked, it blocks the start
     }
 
     async void OnDrivePicked()
@@ -56,7 +51,7 @@ public sealed partial class MainWindow
         if (DrivePicker.SelectedItem is not string s) return;
         if (s == "Browse…")
         {
-            DrivePicker.SelectedIndex = -1;             // so "Browse…" can be chosen again after a cancel
+            DrivePicker.SelectedIndex = -1;             // so that "Browse…" can be chosen again after a cancel
             await PickCard();
             return;
         }
@@ -69,7 +64,7 @@ public sealed partial class MainWindow
         if (root == "" || !Directory.Exists(root)) return;
         CardPath.Text = root;
         Load = CardEditSession.Load(root, BuildDate(DateTime.Now));
-        if (root != _collapsedRoot) { _collapsed.Clear(); _collapsedRoot = root; }   // a different card: start fresh
+        if (root != _collapsedRoot) { _collapsed.Clear(); _collapsedRoot = root; }
         _activeView = LibraryView.All;
         _editingRow = null;
         _selectedFolderPath = null;
@@ -79,7 +74,7 @@ public sealed partial class MainWindow
         RefreshUndoRedoMenu();
         if (Load.Problem != null) { Status.Text = Load.Problem; }
         else Status.Text = (Load.PendingRoomUpdate != null && !LobbySkipped ? Core.Online.RoomUpdateText.CutOff : null) ?? HandCopiedOnlineLine(Load) ?? $"Opened {root}.";
-        // what is kept of an unfinished lobby update cannot be read: asked once the window is drawn (tests set the answer first)
+        // The record of an unfinished lobby update cannot be read: ask, but only once the window is drawn.
         if (Load.Problem == null && File.Exists(Path.Combine(root, "aether", "ROOM.UPD")))
             RecordOffer = OfferClearRecordLater(root);
         NoteOnlineUpdates();
@@ -94,8 +89,7 @@ public sealed partial class MainWindow
         if (AutoBackupOnOpen && Load.Problem == null) TriggerPcBackup(root);
     }
 
-    /// <summary>The line shown on opening a card with online discs copied in by hand (ONLINE.IDX does not list them, or
-    /// their folder has no logo yet): what the next Save changes adds. Null when there are none.</summary>
+    /// <summary>What the next Save changes adds for online discs the player copied in by hand; null when there are none.</summary>
     public static string? HandCopiedOnlineLine(CardLoad load)
     {
         int n = load.UnlistedOnlineDiscs.Count;
@@ -105,15 +99,13 @@ public sealed partial class MainWindow
 
     Task PickCard() => PickFolder(CardPath, "The SD card's root folder", OpenCard);
 
-    // ----- No card open -----
-
     /// <summary>Tests answer the "No card open" dialog: true = Open card…, false = Cancel.</summary>
     public Func<MainWindow, string, Task<bool>>? NoCardPrompt;
-    /// <summary>Tests answer Open card's folder picker (null: cancelled); the argument is the window it is shown over.</summary>
+    /// <summary>Tests answer the folder picker; the argument is the window it is shown over, null = cancelled.</summary>
     public Func<Window, Task<string?>>? CardFolderPrompt;
 
-    /// <summary>The open flow from any window: the card folder picked (over `owner`) and opened as File > Open card…
-    /// does. Null: an Aether card is open now; "" the picker was cancelled; else why the folder did not open as one.</summary>
+    /// <summary>Lets the player pick a card's folder and opens it. Returns null when a card is open now, "" when cancelled,
+    /// else why it could not be opened.</summary>
     public async Task<string?> OpenCardFrom(Window owner)
     {
         string? dir;
@@ -129,9 +121,7 @@ public sealed partial class MainWindow
         return Load is { Problem: null } ? null : Load?.Problem ?? $"{dir} could not be opened.";
     }
 
-    /// <summary>For a File menu item that works on the open card: with none open (or a folder that is not an Aether
-    /// card), a "No card open" dialog with Open card… that runs the open flow, and the item carries on once a card is
-    /// open. False: cancelled, nothing done.</summary>
+    /// <summary>Makes sure that a card is open, and offers to open one when none is. False means cancelled.</summary>
     public async Task<bool> EnsureCardOpen(string toDo, bool anyCard = false, string? ask = null)
     {
         bool Ok() => anyCard ? Load is { Root: not "" } : Load is { Problem: null };

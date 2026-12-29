@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The menu music in the window. It is not in the package: it is downloaded once per PC (Core/Music), kept in the
-// app-data folder and put on every card from there.
-//   - Card preparation (RunBuild, after the card was confirmed): when the music is neither on this PC nor on the card,
-//     the music window offers it once ("Add the menu music (945 MB, one time)" / "Not now") and downloads it; the
-//     build that follows takes it along (Core.Music.MusicCard.ForInstall). Without it the card is prepared all the
-//     same, and the result says why it has no music yet.
-//   - Menu settings > Menu music: the same download when it is still missing, then the music alone onto the open card.
-// Every line the player sees is in Core/Music/MusicText.cs.
+// The main window: the menu music, which is downloaded once per PC (Core/Music) and then put on every card.
 using Avalonia.Controls;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Music;
@@ -17,7 +10,7 @@ public sealed partial class MainWindow
 {
     /// <summary>Tests answer the music window without a dialog: (model, card, offer) to (accepted, path).</summary>
     public Func<MusicModel, string?, bool, Task<(bool Accepted, string? Path)>>? MusicUi;
-    /// <summary>Tests: how the download gives up (a dead server in milliseconds, not the app's own patience).</summary>
+    /// <summary>Tests: the download's time limits and retries.</summary>
     public Core.Update.AppUpdate.DownloadOptions? MusicDownloadOptionsForTests;
     /// <summary>Tests: the model of the last music step.</summary>
     public MusicModel? LastMusicModel { get; private set; }
@@ -25,7 +18,7 @@ public sealed partial class MainWindow
     MusicModel NewMusicModel(MusicManifest m, MusicCache cache, string card)
     {
         string app = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, '/');
-        // a copy an older version had in its own folder (what its update set aside) is taken, not downloaded again
+        // a copy left in an older version's own folder is taken, not downloaded again
         return LastMusicModel = new MusicModel(m, cache, UpdateHttp, d => d == card && FreeBytesForTests is long f ? f : MusicDownload.Free(d), MusicDownloadOptionsForTests)
         {
             Elsewhere = [Path.Combine(app, "release", MusicManifest.FileName), Path.Combine(app + ".old", "release", MusicManifest.FileName)],
@@ -37,8 +30,8 @@ public sealed partial class MainWindow
         public void Dispose() => done();
     }
 
-    /// <summary>The card preparation's music step. Returns what RunBuild disposes when it is over: that adds, after
-    /// the build's own result, why the card has no music yet (when it was wanted and did not arrive).</summary>
+    /// <summary>Offers and downloads the music while a card is prepared. Disposing the result adds, after the build's own
+    /// message, why the card has no music yet.</summary>
     async Task<IDisposable?> MenuMusicStep(string root)
     {
         if (MusicManifest.Current is not { } m) return null;
@@ -50,33 +43,32 @@ public sealed partial class MainWindow
         if (!known && cache.Find(m.File) == null)
         {
             var model = NewMusicModel(m, cache, root);
-            // a copy on the card or left by an older version: checked and taken, no question and no download
+            // a copy on the card or from an older version is checked and taken without a question
             Status.Text = MusicText.Checking;
             string? path = await model.TakeAsync(root);
             if (path == null)
             {
-                if (cache.Wanted == false) return null;                  // "Not now": only Menu settings offers it
+                if (cache.Wanted == false) return null;                  // the player said "Not now": only Menu settings offers it from then on
                 bool accepted;
                 (accepted, path) = await (MusicUi ?? ((mo, c, o) => MusicWindow.Run(this, mo, c, o)))(model, root, cache.Wanted != true);
                 if (!accepted) { cache.Wanted = false; return null; }
-                m = model.Manifest;                                      // main's, when it had a newer music version
+                m = model.Manifest;                                      // the online list's, when it had a newer music version
                 if (path != null) cache.Wanted = true;
                 else if (model.Problem == MusicText.Cancelled) { cache.Wanted = null; why = model.Problem; }   // asked again next time
-                else { cache.Wanted = true; why = model.Problem; }                                              // tried again next time, by itself
+                else { cache.Wanted = true; why = model.Problem; }                                              // tried again next time without a question
             }
         }
         return new MusicNote(() =>
         {
             MusicCard.NoteInstalled(root, started);
-            // on this PC, and still not on the card after a build that went through: the card had no room for it
+            // on this PC but still not on the card after a good build: the card had no room for it
             if (why == null && cache.Find(m.File) != null && !(File.Exists(card) && new FileInfo(card).Length == m.File.Size)) why = MusicText.NoRoomForItOnCard;
             if (why != null && !string.IsNullOrEmpty(Status.Text) && !Status.Text.StartsWith("Build failed", StringComparison.Ordinal))
                 Status.Text += " " + MusicText.Without(why);
         });
     }
 
-    /// <summary>Menu settings' "Menu music" row (null in a build that pins no music): its button brings the music onto
-    /// this PC when it is not here yet, then adds it to the open card.</summary>
+    /// <summary>The "Menu music" row in Menu settings; null in a build that names no music.</summary>
     public static MusicRow? MusicSettingsRow()
     {
         if (MusicManifest.Current is not { } m) return null;
@@ -89,8 +81,8 @@ public sealed partial class MainWindow
         return row;
     }
 
-    /// <summary>"Add the menu music": onto this PC when it is not here yet (the click is the yes), then onto the open
-    /// card, alone, behind the card's own confirmation. `view`: the row that shows it (Menu settings).</summary>
+    /// <summary>Downloads the music when this PC has none yet, then puts it alone onto the open card after the card's own
+    /// question. `view` is the row that shows the progress.</summary>
     public async Task AddMenuMusic(MusicRow? view = null)
     {
         void Say(string line) { Status.Text = line; view?.Say(line); }
@@ -109,7 +101,7 @@ public sealed partial class MainWindow
             cache.Wanted = true;
             path = await model.EnsureAsync(root);
             if (path == null) { Say(model.Line); return; }
-            m = model.Manifest;                                          // main's, when it had a newer music version
+            m = model.Manifest;                                          // the online list's, when it had a newer music version
         }
         if (Target(out _) is not CardTarget target) { view?.Say(Status.Text ?? ""); return; }
         string? refused = await CardWriteGuard.Check(this, target, MusicText.AddToCard, ["/" + MusicManifest.CardPath], Ask);

@@ -11,12 +11,9 @@ namespace VibeMenuCardManager.UI;
 public sealed partial class MainWindow
 {
     public readonly Button BatchRenameButton = new() { Content = "Batch rename…", IsEnabled = false };
-    /// <summary>"Batch rename…" moved off the toolbar and into the Edit menu (punch-list round: one toolbar row).</summary>
     readonly MenuItem _batchRenameItem = new() { Header = "Batch rename…", IsEnabled = false };
 
-    /// <summary>"Rename to DB title" is now an explicit override: the GAMES.DB title
-    /// is never an automatic fallback any more, so this stages TitleOverride = the DB title, rather than clearing
-    /// the override to fall through to it.</summary>
+    /// <summary>Stages the GAMES.DB title as the game's own title; it is never used unless the player asks.</summary>
     public void RenameToDbTitle()
     {
         if (SelectedGame is not GameRow row) return;
@@ -27,8 +24,6 @@ public sealed partial class MainWindow
         ShowDetails(row);
         UpdateStatusCounts();
     }
-
-    // =========================== Batch rename ===========================
 
     /// <summary>Tests answer the batch-rename dialog without showing it: null = cancelled.</summary>
     public Func<MainWindow, IReadOnlyList<GameRow>, Task<(RenameSource Source, bool TitleCase)?>>? BatchRenamePrompt;

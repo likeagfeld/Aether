@@ -7,17 +7,15 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>Each image's detected kind (path -> kind), filled in the background after OpenCard.</summary>
+    /// <summary>The online kind of each image by path, filled in the background after a card is opened.</summary>
     readonly Dictionary<string, OnlineKind> _onlineKinds = new(StringComparer.Ordinal);
-    /// <summary>Tests: the background detection OpenCard started.</summary>
+    /// <summary>Tests: waits for that background reading.</summary>
     public Task? OnlineScanTaskForTests;
     int _onlineScanGen;
 
     OnlineKind KindOf(GameRow r) => _onlineKinds.GetValueOrDefault(r.Path);
 
-    // ---------------- detection ----------------
-
-    /// <summary>Reads every image's disc root off the UI thread, then refreshes the counts (CHECK, the pills).</summary>
+    /// <summary>Reads what each image is off the window's thread, then shows the counts again.</summary>
     void StartOnlineScan()
     {
         _onlineKinds.Clear();
@@ -26,14 +24,14 @@ public sealed partial class MainWindow
         int gen = ++_onlineScanGen;
         var paths = load.Rows.Select(r => r.Path).ToList();
         string root = load.Root;
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);   // the offers below start first
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);   // so that the offers below run before whoever waits for the scan
         OnlineScanTaskForTests = done.Task;
         Task.Run(() => paths.Select(p => (p, OnlineBuckets.Detect(Path.Combine(root, p.Replace('/', Path.DirectorySeparatorChar))))).ToList())
             .ContinueWith(t => Dispatcher.UIThread.Post(() =>
             {
                 try
                 {
-                    if (t.IsFaulted || gen != _onlineScanGen) return;    // another card (or a refresh) since
+                    if (t.IsFaulted || gen != _onlineScanGen) return;    // another card, or a refresh, came in between
                     foreach (var (p, k) in t.Result) _onlineKinds[p] = k;
                     if (IsBucketView(_activeView)) RefreshGameList(); else UpdateStatusCounts();
                 }
@@ -42,7 +40,7 @@ public sealed partial class MainWindow
             }), TaskScheduler.Default);
     }
 
-    /// <summary>The card's one-time offers, one after the other: the old homebrew folder's move, then the online renames.</summary>
+    /// <summary>Makes the card's one-time offers one after the other: the old homebrew folder first, then the renames.</summary>
     async Task OfferOnCardOpen(string root)
     {
         if (Directory.Exists(Path.Combine(root, OnlineBuckets.OldHomebrewFolder.Replace('/', Path.DirectorySeparatorChar))))
@@ -50,8 +48,8 @@ public sealed partial class MainWindow
         await OfferOnlineRenames();
     }
 
-    /// <summary>A card with the old classic folder's Homebrew subfolder: asks once (yes stages the move into Online
-    /// Homebrew; no is remembered for this card on this PC). Nothing moves before Save changes.</summary>
+    /// <summary>Offers once to move the old classic folder's Homebrew subfolder into Online Homebrew. A "no" is kept on
+    /// this PC for this card; nothing moves before Save changes.</summary>
     public async Task OfferHomebrewMigration()
     {
         if (Load is not { Problem: null } load || LeaveSet().Contains(OnlineBuckets.OldHomebrewFolder)) return;
@@ -73,22 +71,19 @@ public sealed partial class MainWindow
         AfterBucketChange($"Staged: /{OnlineBuckets.OldHomebrewFolder} moves into /{OnlineBuckets.HomebrewFolder} at Save changes.");
     }
 
-    /// <summary>The "no" to renaming the Aether Online discs, kept in the same per-card store as "Leave it here" (a key
-    /// no card path can be).</summary>
+    /// <summary>The "no" to renaming discs, in the same file as "Leave it here"; no card path can start with "?".</summary>
     const string NoOnlineRenames = "?online-renames";
     Task? _renameOffer;
 
-    /// <summary>A card with Aether Online discs not under their names (OnlineRename.Plan): asks once, listing each
-    /// rename and each skipped game with why (yes stages the renames; no is remembered for this card on this PC; each
-    /// game is still renamed by its next update). Nothing is renamed before Save changes. Only skipped games: no ask.
-    /// A second call while one is asking waits for it.</summary>
+    /// <summary>Offers once to give the online discs their names, and lists what is renamed and what is not, with the
+    /// reason. A second call waits for the question already open.</summary>
     public Task OfferOnlineRenames() =>
         _renameOffer is { IsCompleted: false } running ? running : (_renameOffer = OfferOnlineRenamesNow());
 
     Task? _renamePlan;
 
-    /// <summary>The reads of the card's discs that opening it started (the scan, then the renames' plan), ended: a folder with
-    /// a file open cannot be renamed on Windows, so a save that moves or replaces one waits for them.</summary>
+    /// <summary>Waits until the card's discs are no longer being read: Windows cannot rename a folder with an open file, so
+    /// a save that moves a disc must wait.</summary>
     async Task CardReadsDone()
     {
         if (OnlineScanTaskForTests is { } scan) await scan;
@@ -105,7 +100,7 @@ public sealed partial class MainWindow
         _renamePlan = reads;
         try { plan = await reads; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
-        if (!ReferenceEquals(Load, load)) return;                                   // another card since
+        if (!ReferenceEquals(Load, load)) return;                                   // another card came in between
         var renames = plan.Where(i => i.Skip == null && !load.OnlineRenames.Any(s => string.Equals(s.OldFolder, i.OldFolder, StringComparison.OrdinalIgnoreCase))).ToList();
         if (renames.Count == 0) return;
         static string Leaf(string p) => p[(p.LastIndexOf('/') + 1)..];

@@ -13,10 +13,8 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // ----- Choose cover… -----
-
     public enum CoverChoiceKind { Cancel, Image, Box }
-    /// <param name="Image">the chosen cover (pack or file); null when Kind is Box or Cancel.</param>
+    /// <param name="Image">The chosen cover; null when Kind is Box or Cancel.</param>
     public readonly record struct CoverChoice(CoverChoiceKind Kind, RgbaImage? Image)
     {
         public static readonly CoverChoice Cancel = new(CoverChoiceKind.Cancel, null);
@@ -27,8 +25,7 @@ public sealed partial class MainWindow
 
     async Task ChooseCover()
     {
-        // Final review I1: the button is disabled for a loose game, but guard here too (defense in depth) --
-        // this must never stage a write to a shared or root BOX.TGA.
+        // A loose game shares its folder: a cover written there would overwrite another game's or the root's BOX.TGA.
         if (SelectedGame is not GameRow row || !row.OwnFolder) return;
         var choice = await (ChooseCoverDialogPrompt ?? DefaultChooseCoverDialog)(this, row);
         switch (choice.Kind)
@@ -47,8 +44,7 @@ public sealed partial class MainWindow
         Status.Text = $"Staged: cover for {row.FileName} (written as BOX.TGA on Save changes).";
     }
 
-    /// <summary>A grid of every pack cover for the game's matched code (each labeled with its source), plus the
-    /// game's own BOX.TGA when it has one, plus "From file…" (M-art-pack §4).</summary>
+    /// <summary>Shows every cover the pack has for the game, its own BOX.TGA when there is one, and "From file…".</summary>
     async Task<CoverChoice> DefaultChooseCoverDialog(Window owner, GameRow row)
     {
         CoverChoice result = CoverChoice.Cancel;
@@ -115,8 +111,7 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>The actual file-picking flow "From file..." uses, in ChooseCover's dialog and as a fallback when no
-    /// prompt is wired (tests). Returns the decoded image, or null on cancel/a read error (status is set either way).</summary>
+    /// <summary>Lets the player pick an image. Null when cancelled or unreadable; the status line says which.</summary>
     async Task<RgbaImage?> PickCoverFile()
     {
         var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

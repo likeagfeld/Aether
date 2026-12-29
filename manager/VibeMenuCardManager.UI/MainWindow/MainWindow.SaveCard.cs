@@ -34,13 +34,11 @@ public sealed partial class MainWindow
         if (target.NeedsFixedOverride) { Status.Text = $"{target.Root} is on a fixed (non-removable) disk; tick \"This is not my system drive\" and try again."; return; }
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
 
-        // Pre-save checks: free space against the whole change set (a preview
-        // rebuild gives the real GAMES.DB/LIBRARY.IDX/ART.PAK sizes), and every target file or folder actually
-        // writable -- before asking for confirmation, let alone writing anything.
+        // Check the free space for the whole change, and that every file can be written, before asking and before the first write.
         Status.Text = "Checking free space and file access...";
         var overrides = Load.Rows.Where(r => !r.Removed).ToDictionary(r => r.Path, r => r.TitleOverride);
         var matchOverrides = CardEditSession.MatchOverrides(Load);
-        var pack = EnsureCoverPack();   // a newly matched game gets the pack's cover at this save too, as at Prepare
+        var pack = EnsureCoverPack();   // a game matched just now gets the pack's cover at this save too
         RebuildResult preview;
         try
         {
@@ -59,10 +57,10 @@ public sealed partial class MainWindow
         string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
         if (refused != null) { Status.Text = refused; return; }
 
-        // a cut-off lobby update is finished (or its disc put back) by this save: a write into that disc as well
+        // this save also finishes a lobby update that was cut off, which writes into that disc
         if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0 || Load.PendingRoomUpdate != null) await CardReadsDone();
 
-        // an organize moves games on the card: a fresh PC backup of the saves and settings first, or nothing moves
+        // games are moved on the card: a fresh backup of saves and settings first, or nothing moves
         if (CardEditSession.Moves(Load))
         {
             Status.Text = "Backing up your saves and settings to this PC before moving anything...";
@@ -82,7 +80,7 @@ public sealed partial class MainWindow
         var token = _cts.Token;
         void OnProgress(string line) { ProgressHook?.Invoke(line); Dispatcher.UIThread.Post(() => Progress.Text = line); }
         Status.Text = "Saving...";
-        string? lobbyStop = null;       // the card stopped responding in a lobby update: the line to ask with, once the work is over
+        string? lobbyStop = null;       // the message when the card stopped responding in a lobby update; the question comes after the work
         bool saveStopped = false;
         try
         {
@@ -138,13 +136,12 @@ public sealed partial class MainWindow
         return target;
     }
 
-    /// <summary>Tests force a free-space figure, since a temp dir's real drive normally has plenty.</summary>
+    /// <summary>Tests: the card's free space, in place of the real one's.</summary>
     public long? FreeBytesForTests;
 
     long FreeSpaceFor(string root) => FreeBytesForTests ?? CardPipeline.FreeSpace(root);
 
-    /// <summary>The target volume's available free space; long.MaxValue (never blocks on it) when it cannot be
-    /// determined -- the pre-save free-space check is advisory, not a reason to refuse a write outright.</summary>
+    /// <summary>The card's free space. long.MaxValue when unknown: that must not stop a save.</summary>
     long FreeBytes(string root)
     {
         if (FreeBytesForTests is long f) return f;
@@ -152,8 +149,8 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return long.MaxValue; }
     }
 
-    /// <param name="choice">how Aether starts (null: the card's own mode, no menu.bin offer: the legacy Build card).</param>
-    /// <param name="menuBin">the verified official menu.bin, written only when the card has none.</param>
+    /// <param name="choice">How Aether starts; null keeps the card's own mode and offers no menu.bin.</param>
+    /// <param name="menuBin">The checked official menu.bin, written only when the card has none.</param>
     public async Task RunBuild(InstallChoice? choice = null, string? menuBin = null)
     {
         if (Target(out string root) is not CardTarget target) return;
@@ -168,14 +165,14 @@ public sealed partial class MainWindow
                                                                                                  menuBin != null && !File.Exists(Path.Combine(root, "menu.bin"))), Ask);
         if (refused != null) { Status.Text = refused; return; }
         Busy(true);
-        using var music = await MenuMusicStep(root);   // MainWindow.Music.cs: the menu music onto this PC first, when it is wanted
+        using var music = await MenuMusicStep(root);   // the menu music first, when the player wants it (MainWindow.Music.cs)
         Status.Text = "Building...";
         var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList,
                                     Mode: choice?.Mode, RestoreOtherMenu: choice?.RestoreOtherMenu ?? false, MenuBin: menuBin,
                                     MenuBinSha256: OfficialMenuPin.BinSha256);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; Busy(false); return; }
-        // Cancel is offered while the card is only read and the copies are staged; the renames that put the new files
-        // in place are never stopped part-way (ShowWork disables it there)
+        // Cancel works while files are read and copied. ShowWork disables it for the renames that put them in place, which
+        // must not stop halfway.
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
         CancelButton.IsEnabled = CancelButton.IsVisible = true;
@@ -209,11 +206,6 @@ public sealed partial class MainWindow
             _cts = null;
         }
     }
-
-    // "Tidy saves" and "Import from Kai/Rings…" are removed for 0.1 (the user: they return post-0.1 with the same
-    // UI sophistication as the in-menu save manager). Core.Saves.SaveTidy/SaveImporter are untouched, just
-    // unreached from here; CardFs, TidyBusyException/TidyCancelledException/TidyStoppedException and
-    // ImportCancelledException/ImportStoppedException stay in use by Core and by the golden tests.
 
     public static uint BuildDate(DateTime d) => (uint)(d.Year * 10000 + d.Month * 100 + d.Day);
 }

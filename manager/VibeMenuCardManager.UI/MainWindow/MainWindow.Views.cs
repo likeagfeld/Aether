@@ -14,56 +14,43 @@ namespace VibeMenuCardManager.UI;
 public sealed partial class MainWindow
 {
     public readonly ListBox ViewsList = new();
-    /// <summary>The Views pane's own footer (consolidation round, mockup's "Backed up to PC" note).</summary>
+    /// <summary>The line at the foot of the views that says when the card was backed up.</summary>
     public readonly TextBlock ViewsFooterText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-    /// <summary>The card panel's mode (Core.Card.MenuImage): how Aether starts on the open card, and the switch.</summary>
+    /// <summary>How Aether starts on the open card, with the button that switches it.</summary>
     public readonly TextBlock MenuModeText = new() { FontSize = 11, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
     public readonly Button SwitchModeButton = new() { FontSize = 11, Padding = new Thickness(6, 2), Margin = new Thickness(0, 4, 0, 6), IsVisible = false };
-    /// <summary>The gentle note for a /menu.bin that is not the official Satiator menu (Aether as the main menu).</summary>
+    /// <summary>The note that the card's /menu.bin is not the official Satiator menu.</summary>
     public readonly TextBlock MenuBinNote = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), FontSize = 11,
                                                     TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(0, 0, 0, 6) };
 
-    /// <summary>Consolidation round ("one library instead of two panes"): the left pane is a short, fixed list of
-    /// views, not a folder browser -- what you want to see, not where files live. All replaces the old folder-tree
-    /// browsing (now the library list's own expand-in-place, still _collapsed-driven); the others are flat,
-    /// cross-folder filters, same idea as the old "\0FAV"/"\0RECENT" sentinels but named instead of stringly typed.</summary>
+    /// <summary>The views on the left. Each but All shows a flat list of matching games from every folder.</summary>
     public enum LibraryView { All, Favorites, Recent, Attention, NoCover, NotInDb, DiscSets, DiscSetsReview, Backups, AetherBucket, ClassicBucket, HomebrewBucket, OutsideBucket, OnlineSetup }
     LibraryView _activeView = LibraryView.All;
 
-    // =========================== Tree / list ===========================
-
-    /// <summary>One row of the Views pane (consolidation round): a fixed, named view, never a folder path. Count is
-    /// shown muted, or in the warn color (Warn) for "Needs attention". Backups is not a filter at all -- selecting
-    /// it opens the restore window (ShowRestoreWindow) and leaves whatever view was showing alone.</summary>
+    /// <summary>One row of the views pane. Backups is no view: selecting it opens the restore window.</summary>
     public sealed record NavViewItem(string Icon, string Text, LibraryView Kind, int Count, bool Warn)
     {
-        /// <summary>A picture in place of the icon glyph (the online buckets' logos).</summary>
+        /// <summary>A picture in place of the icon.</summary>
         public Bitmap? Logo { get; init; }
-        /// <summary>A word badge in place of the count (the online setup's state; online games' updates).</summary>
+        /// <summary>A word in place of the count.</summary>
         public string? Badge { get; init; }
-        /// <summary>The badge's color (null: the online setup state's).</summary>
+        /// <summary>The badge's color; null means the color of the online setup's state.</summary>
         public string? BadgeColor { get; init; }
     }
 
-    /// <summary>The Views pane's own fixed rows and their live counts (consolidation round) -- rebuilt whenever the
-    /// counts are (UpdateStatusCounts), so a staged favorite/match/cover change updates a badge immediately. Section
-    /// headers are plain strings; NavViewItem.Kind == Backups is excluded from RefreshGameList's filter switch.
-    /// </summary>
+    /// <summary>Builds the views' rows and counts; runs again with every change of a count. Section headers are plain
+    /// strings.</summary>
     void RefreshViewsList()
     {
         var items = new List<object>();
         if (Load is { Problem: null })
         {
             var rows = Load.Rows.Where(r => !r.Removed).ToList();
-            // CurrentProblems, not a fresh Problems.Find(Load): UpdateStatusCounts (the only real caller of this,
-            // directly or via OnViewSelected/TriggerPcBackup after their own prior UpdateStatusCounts) already
-            // recomputed it -- a third full pass over every row on a 689-game card for the exact same answer.
+            // found by UpdateStatusCounts just before; looking again takes long on a large card
             var problems = CurrentProblems;
             int attention = problems.Select(p => p.Row).Where(r => r != null).Distinct().Count();
             int noCover = rows.Count(NoCoverAnywhere);
-            // Sid != null, not just Key == "": an unreadable header (Sid == null) is a different problem
-            // (UnreadableHeader, part of "Needs attention"), never double-counted here too -- same distinction
-            // Problems.Find itself keeps between NotInDatabase and UnreadableHeader.
+            // a game with an unreadable header (Sid is null) counts under "Needs attention", not here
             int notInDb = rows.Count(r => r.Sid != null && r.Key == "");
             int recent = rows.Count(r => Load.RecentPaths.Contains(r.Path));
             items.Add("LIBRARY");
@@ -95,20 +82,16 @@ public sealed partial class MainWindow
         if (sel != null) ViewsList.SelectedItem = sel;
     }
 
-    /// <summary>The most recent OpenCard's PC-backup outcome, for the Views pane's footer (RefreshViewsList).</summary>
+    /// <summary>How the last backup of this card ended, for the line at the foot of the views.</summary>
     Core.Backup.BackupResult? _lastBackup;
 
-    // Small caps, dim, letter-spaced (punch-list round, mockup's own ".sh"): not the shared ".sectionHeader" Style
-    // (Acc2, bold, 12px) used elsewhere -- a Views-pane section label is a quiet divider, not a bright heading.
     Control BuildViewSectionHeader(string text) =>
         new TextBlock { Text = text.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeight.Bold, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"),
                         LetterSpacing = 1.2, Margin = new Thickness(10, 14, 10, 4) };
 
     Control BuildViewItemView(NavViewItem item)
     {
-        // Foreground set explicitly here, not left to inherit from the ListBoxItem container (the restyle round's
-        // own lesson: a few TextBlocks nested that way still rendered Fluent's black regardless of the ListBoxItem-
-        // level Style fix, for reasons not fully root-caused there either -- explicit is what actually works).
+        // Set the color here: text inside these rows does not take it from the list's item style.
         Control icon = item.Logo is Bitmap logo
             ? new Image { Source = logo, Width = 18, Height = 18, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }
             : new TextBlock { Text = item.Icon, Width = 18, Margin = new Thickness(0, 0, 8, 0), TextAlignment = Avalonia.Media.TextAlignment.Center,
@@ -140,33 +123,30 @@ public sealed partial class MainWindow
         return row;
     }
 
-    /// <summary>Picking a view (consolidation round): Backups is not a filter -- it opens the restore window and
-    /// leaves whatever was showing alone; every other row sets _activeView and re-filters the one library list.</summary>
+    /// <summary>Shows the picked view.</summary>
     async Task OnViewSelected()
     {
         if (ViewsList.SelectedItem is not NavViewItem item) return;
         if (item.Kind == LibraryView.Backups) { await ShowRestoreWindow(); RefreshViewsList(); return; }
         if (item.Kind == LibraryView.OnlineSetup)
         {
-            // not a view: the selection goes back first (the rebuilt list's equal item would stay selected and reopen it)
+            // Not a view: put the selection back first, or the rebuilt list selects it again and the window reopens.
             ViewsList.SelectedItem = ((IEnumerable<object>?)ViewsList.ItemsSource)?.OfType<NavViewItem>().FirstOrDefault(v => v.Kind == _activeView);
             if (!_onlineSetupOpen) await ShowOnlineSetup();
             return;
         }
-        // RefreshViewsList rebuilds its own items (fresh NavViewItem instances, including a re-selection of the
-        // kind already active) every time the counts change -- without this guard, re-selecting the same kind would
-        // call RefreshGameList -> UpdateStatusCounts -> RefreshViewsList -> re-select -> SelectionChanged, forever.
+        // RefreshViewsList selects the same kind again after every count; without this the two call each other forever.
         if (item.Kind == _activeView) return;
         _activeView = item.Kind;
         RefreshGameList();
     }
 
-    /// <summary>The Aether version of the open card's own image (MenuImage.Active: /aether/Aether.iso, else /autoboot.iso).</summary>
+    /// <summary>The Aether version on the open card; null when there is none.</summary>
     string? InstalledOnCard() =>
         Load is { Root: not "" } l && MenuImage.Active(l.Root) is string a ? InstalledVersion(Path.Combine(l.Root, a.Replace('/', Path.DirectorySeparatorChar))) : null;
 
-    /// <summary>The card panel: how Aether starts on the open card, the switch to the other mode, and the note for a
-    /// /menu.bin that is not the official one (only when Aether is the main menu: the Satiator's menu starts it).</summary>
+    /// <summary>Shows how Aether starts on the open card. The menu.bin note only matters when Aether is the main menu,
+    /// where the Satiator's menu starts it.</summary>
     void RefreshMenuModePanel()
     {
         var mode = Load is { Root: not "" } l ? MenuImage.Mode(l.Root) : null;
@@ -181,8 +161,7 @@ public sealed partial class MainWindow
         MenuBinNote.IsVisible = mode == MenuMode.Main && OfficialMenuPin.Kind(Load!.Root) == Core.Install.MenuBinKind.Other;
     }
 
-    /// <summary>The card panel's switch: Prepare with the other mode selected first (the same question, transaction
-    /// and confirmation as any install).</summary>
+    /// <summary>Runs Prepare with the other way of starting selected.</summary>
     public async Task SwitchMenuMode()
     {
         if (Load is not { Root: not "" } l || MenuImage.Mode(l.Root) is not MenuMode now) return;

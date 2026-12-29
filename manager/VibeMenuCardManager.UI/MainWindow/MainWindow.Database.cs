@@ -16,9 +16,7 @@ public sealed partial class MainWindow
     Core.Formats.GamesDbData? _builtInDb;
     bool _builtInDbAttempted;
 
-    /// <summary>The Card Manager's bundled GAMES.DB (embedded resource, built from build/db/GAMES.DB), for "Match to
-    /// game..." to search -- a fuller/newer database than whatever is on the card. Falls back to the card's own
-    /// Load.Db when the resource was not embedded (a dev build with no build/db at build time).</summary>
+    /// <summary>The GAMES.DB inside this program, for "Match to game..."; the card's own when the build has none.</summary>
     Core.Formats.GamesDbData? EnsureBuiltInDb()
     {
         if (!_builtInDbAttempted) { _builtInDbAttempted = true; _builtInDb = Core.Formats.BuiltInDb.Load(); }
@@ -27,9 +25,7 @@ public sealed partial class MainWindow
 
     public void SetBuiltInDbForTests(Core.Formats.GamesDbData? db) { _builtInDb = db; _builtInDbAttempted = true; }
 
-    // ----- Match to game… -----
-
-    /// <summary>Tests answer the Match dialog without showing it: null = cancelled, else the chosen GAMES.DB key.</summary>
+    /// <summary>Tests answer the Match dialog without showing it: the chosen GAMES.DB key, null = cancelled.</summary>
     public Func<MainWindow, GameRow, Task<string?>>? MatchGameDialogPrompt;
 
     public async Task MatchToGame()
@@ -84,12 +80,8 @@ public sealed partial class MainWindow
         return result;
     }
 
-    // ----- Add to database… / Edit database entry… -----
-
-    /// <summary>The user's own GAMES.DB entry for the selected game (the user, 2026-11-24: "click them and manually add
-    /// a database entry"): a game the database does not know gets a user record (Core.Card.UserRecords.Add -- its code,
-    /// or a synthetic key for homebrew); a known one gets its USEREDIT.INI fields. Staged, one Ctrl+Z, written into
-    /// GAMES.DB (user-title flag set) and LIBRARY.IDX at Save changes, so the menu shows it.</summary>
+    /// <summary>Edits the game's database entry: a game GAMES.DB does not know gets a record of the player's own, a known
+    /// one gets USEREDIT.INI fields. Staged; Save changes writes it.</summary>
     public async Task EditDatabaseEntry()
     {
         if (SelectedGame is not GameRow row || Load == null) return;
@@ -116,7 +108,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            // only what differs from GAMES.DB's own record is an override (as CommitMetaEdit); a user record keeps new=1
+            // only what differs from GAMES.DB is an override; the player's own record keeps new=1
             string region = got.Region.Trim().ToUpperInvariant();
             var e = new Core.Formats.UserEditRecord
             {

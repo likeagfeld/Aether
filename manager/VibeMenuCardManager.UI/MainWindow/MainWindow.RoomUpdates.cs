@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Update the lobby on N discs": the tick box below Save changes (a row of its own), on by default, shown only while the open card has
-// online discs that can take their game's newest lobby in place (Core/Online/RoomUpdates.cs). Save changes then
-// updates them after everything else is saved (CardEditSession.Apply). Every line the player sees is in
-// Core/Online/RoomUpdateText.cs.
+// The main window: "Update the lobby on N discs", done after everything else in Save changes (Core/Online/RoomUpdates.cs).
 using Avalonia.Controls;
 using Avalonia.Layout;
 using VibeMenuCardManager.Core.Backup;
@@ -14,27 +11,24 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>Tests answer "The card stopped responding" without showing it: true = Try again, false = Skip lobby
-    /// updates, null = the window was closed. The window and the line it would show.</summary>
+    /// <summary>Tests answer "The card stopped responding": true = Try again, false = Skip lobby updates, null = the window
+    /// was closed.</summary>
     public Func<MainWindow, string, Task<bool?>>? LobbyStoppedPrompt;
-    /// <summary>Tests answer "its record cannot be read. Clear the record?" without showing it: true = Clear the
-    /// record. The window and the line it would show.</summary>
+    /// <summary>Tests answer the question whether to clear an unreadable record: true = clear it.</summary>
     public Func<MainWindow, string, Task<bool>>? LobbyRecordPrompt;
-    /// <summary>The question asked when the open card's record cannot be read (done at once when none was asked).</summary>
+    /// <summary>The question about an unreadable record while it is open; completed when none was asked.</summary>
     public Task RecordOffer { get; private set; } = Task.CompletedTask;
-    /// <summary>"Skip lobby updates" was chosen: until the Card Manager is closed (never kept: the box is ticked again at
-    /// every start).</summary>
+    /// <summary>The player chose "Skip lobby updates". Lasts until the program is closed and is never saved.</summary>
     public bool LobbySkipped { get; private set; }
 
     public readonly CheckBox LobbyBox = new() { IsChecked = true, IsVisible = false, VerticalAlignment = VerticalAlignment.Center };
-    /// <summary>Discs a lobby update was refused for, by card: not counted and not tried again while the app runs.</summary>
+    /// <summary>The discs, by card, that refused a lobby update: not counted and not tried again in this run of the app.</summary>
     readonly Dictionary<string, HashSet<string>> _lobbyRefused = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>How many of the open card's online discs Save changes would update the lobby on.</summary>
+    /// <summary>The number of discs on the open card whose lobby Save changes would update.</summary>
     public int RoomUpdateCount() => Load is { Problem: null } load ? CardEditSession.LobbyToUpdate(load) : 0;
 
-    /// <summary>Which discs can take the update: looked up when a card is opened and when the games list arrives
-    /// (each disc's own 64-byte stamp is read, nothing else, and nothing is written).</summary>
+    /// <summary>Looks up which discs can take the update. Reads only each disc's 64-byte stamp and writes nothing.</summary>
     public void RefreshLobbyUpdates()
     {
         if (Load is { Problem: null } load)
@@ -54,7 +48,7 @@ public sealed partial class MainWindow
         UpdateStatusCounts();
     }
 
-    /// <summary>The box says how many discs, and is there only when there are some (ticked or not).</summary>
+    /// <summary>Shows the box with the number of discs; hidden when there are none.</summary>
     void ShowLobbyBox()
     {
         int n = Load is { Problem: null } load && !LobbySkipped ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;
@@ -63,8 +57,8 @@ public sealed partial class MainWindow
         LobbyBox.IsVisible = n > 0;
     }
 
-    /// <summary>What waits to be finished and which discs can take the update, as the card is now: after a stop the
-    /// disc that was being written may have been put back to the old one (it is then offered its update again).</summary>
+    /// <summary>Reads again what is unfinished and which discs can take the update: after a stop, a disc may have been put
+    /// back to its old lobby.</summary>
     void SyncLobby(string root)
     {
         if (Load is { Problem: null } load && load.Root == root) load.PendingRoomUpdate = RoomUpdates.Pending(root);
@@ -72,9 +66,8 @@ public sealed partial class MainWindow
         ShowLobbyBox();
     }
 
-    /// <summary>What is kept of an unfinished lobby update on the card cannot be read: one line, and the offer to clear
-    /// it (nothing is cleared without the player's word). Asked when the card is opened and when a save or a lobby
-    /// update stops at it. True: it was cleared.</summary>
+    /// <summary>Offers to clear the record of an unfinished lobby update when it cannot be read; never cleared without the
+    /// player's word. True: it was cleared.</summary>
     public async Task<bool> OfferClearRecord(string root, string? identity)
     {
         if (!await Task.Run(() => RoomUpdates.Unreadable(root))) return false;
@@ -113,15 +106,12 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>The card stopped responding in a lobby update: the line, and two ways on. "Try again" saves again;
-    /// "Skip lobby updates" leaves every lobby as it is until the Card Manager is closed (a save that was stopped is then
-    /// made without them), and first puts back the disc of an update that did not finish, if the card takes the writes
-    /// by now; closing the question changes nothing. saveStopped: the save itself was stopped (an earlier update could
-    /// not be finished), so the player's changes are still unsaved. root, identity: the card the save was for.</summary>
+    /// <summary>Asks how to go on after the card stopped in a lobby update. Skipping first puts back a disc that was half
+    /// updated, if the card takes writes again. `saveStopped`: the player's own changes are not saved yet either.</summary>
     async Task LobbyStopped(string line, bool saveStopped, string root, string identity)
     {
         SyncLobby(root);
-        // it stopped at a record that cannot be read: that is said instead, with the offer to clear it
+        // a record that cannot be read has a question of its own
         if (await OfferClearRecord(root, identity))
         {
             if (saveStopped && Load is { Problem: null } changed && CardEditSession.HasChanges(changed)) await SaveChanges();
@@ -157,14 +147,14 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>Where Save changes finds a lobby's file: kept beside the patches when the games list was fetched.</summary>
+    /// <summary>Finds a lobby's file for Save changes; it is kept beside the patches.</summary>
     Func<RoomProgram, byte[]?> LobbyFile()
     {
         string dir = OnlineDataDirForTests ?? AppDataDir.Get();
         return p => AetherFeed.KeptRoom(dir, p);
     }
 
-    /// <summary>A disc that could not take the update is said once (Save changes' result names it) and then left alone.</summary>
+    /// <summary>Remembers the discs that could not take the update, so that they are reported once and then left alone.</summary>
     void NoteLobbyRun(string root, RoomRun? run)
     {
         if (run == null || run.RefusedFolders.Count == 0) return;

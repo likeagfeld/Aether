@@ -10,14 +10,12 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // ----- Aether Online -----
-
-    /// <summary>The Aether Online games list in use: ONLINE.IDX's seats and the patches "Make Aether Online discs" offers.</summary>
+    /// <summary>The list of online games in use: the player counts written to ONLINE.IDX, and the patches offered.</summary>
     public Core.Online.OnlineGames OnlineList { get; private set; } = Core.Online.OnlineGames.Empty.WithSwitchboard();
     public void SetOnlineListForTests(Core.Online.OnlineGames list) => OnlineList = list;
 
-    /// <summary>R11's feed (AetherFeed: switchboard main's aether/games.json and its patches), kept for the next start,
-    /// with the vendored switchboard's coming-soon discs; offline or a feed that does not read keeps the one in use (false).</summary>
+    /// <summary>Fetches the list of online games (AetherFeed) and keeps it for the next start. False when offline or
+    /// unreadable: the one in use stays.</summary>
     public async Task<bool> RefreshOnlineList()
     {
         using var http = UpdateHttp();
@@ -29,32 +27,30 @@ public sealed partial class MainWindow
         return true;
     }
 
-    /// <summary>A quiet "N online games have updates" after the card's status line (none: unchanged).</summary>
+    /// <summary>Adds "N online games have updates" to the status line; nothing when there are none.</summary>
     void NoteOnlineUpdates()
     {
         if (Core.Online.OnlineUpdates.Notice(OnlineUpdateCount()) is string n && !(Status.Text ?? "").Contains(n, StringComparison.Ordinal))
             Status.Text = (Status.Text is { Length: > 0 } t ? t + " " : "") + n + ".";
     }
 
-    /// <summary>Tests: where the fetched list and patches are kept (null: the app-data folder; patches only in the real app).</summary>
+    /// <summary>Tests: where the fetched list and patches are kept. Null means the app-data folder, and patches are then
+    /// only kept in the real app.</summary>
     public string? OnlineDataDirForTests;
 
-    /// <summary>Where Make disc's patches come from: the bundled ones, then the ones kept in the app-data folder (the
-    /// real app, or a test's own folder), then the feed.</summary>
+    /// <summary>Where patches come from, in this order: this package, the ones kept earlier, the download.</summary>
     public Core.Online.PatchSources OnlinePatchSources() =>
-        Core.Online.PatchSources.Feed(OnlineDataDirForTests ?? (OnlineSweep ? AppDataDir.Get() : null));   // kept by sha256
+        Core.Online.PatchSources.Feed(OnlineDataDirForTests ?? (OnlineSweep ? AppDataDir.Get() : null));   // kept by their sha256
 
-    /// <summary>"Make Aether Online discs from my images…": the user's own images that a listed patch applies to (by
-    /// size and CRC32), each made into an online disc in the card's AetherOnlineGames/ folder, then ONLINE.IDX
-    /// refreshed. The patches come with the app (a newer game's is downloaded from the feed), never an image.</summary>
+    /// <summary>Patches the player's own images that a listed patch is for (by size and CRC32) into online discs on the
+    /// card, then writes ONLINE.IDX again. Patches are downloaded, images never.</summary>
     public async Task MakeOnlineDiscs(string? dir = null)
     {
         if (dir == null)
         {
-            // the SD card the disc goes on first (the user, 2026-12-11): nothing is patched or made until one is open
+            // the card first: nothing is patched until one is open
             if (!await EnsureCardOpen("make Aether Online discs on it",
                     ask: "Insert the SD card the Aether Online disc should go on, then click Open card… to pick it. Nothing is made until it is open.")) return;
-            // pick a game, choose its image, Make disc: staged for Save changes
             await (MakeOnlinePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewMakeOnlineWindow());
             return;
         }
@@ -69,8 +65,8 @@ public sealed partial class MainWindow
         await MakeFoundAsync(found, null);
     }
 
-    /// <summary>Makes each found disc on the card (after the card write confirmation), reporting each one's progress
-    /// and result, then refreshes ONLINE.IDX and reopens the card.</summary>
+    /// <summary>Makes each found disc on the card after the write confirmation, reports each one, then writes ONLINE.IDX
+    /// again and reopens the card.</summary>
     public async Task MakeFoundAsync(IReadOnlyList<Core.Online.OnlineSourceFound> found, Action<Core.Online.OnlineSourceFound, string, bool?>? report)
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
@@ -82,7 +78,7 @@ public sealed partial class MainWindow
         Busy(true);
         var done = new List<string>();
         var failed = new List<string>();
-        var notes = new List<string>();          // a leftover old disc the write left untouched
+        var notes = new List<string>();          // such as an old disc the write left where it was
         try
         {
             using var http = UpdateHttp();
@@ -106,7 +102,7 @@ public sealed partial class MainWindow
             if (done.Count > 0)
             {
                 await Task.Run(() => OnlineIndex.Write(root, identity, OnlineList));
-                try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }      // the lab's manifest of the discs
+                try { await Task.Run(() => OnlineManifest.Write(root, identity, rooms: OnlineList.RoomGames, bodies: Core.Online.BodyMd5s.Kept())); }
                 catch (Exception e) when (e is OnlineManifestException or IOException or UnauthorizedAccessException or CardChangedException)
                 { global::VibeMenuCardManager.Core.About.AppLog.Write($"Make online discs: {OnlineManifest.Name}: {e.Message}"); }
             }
@@ -119,17 +115,16 @@ public sealed partial class MainWindow
                       (notes.Count > 0 ? " Note: " + string.Join("; ", notes.Distinct()) : "");
     }
 
-    /// <summary>A made Aether Online disc's row in the Aether Online bucket (written at Save changes).</summary>
+    /// <summary>The row of a made disc that is written at Save changes.</summary>
     public sealed record PendingOnlineRow(Core.Online.PendingOnlineDisc Disc);
 
-    /// <summary>Tests and screenshots answer the Make Aether Online discs window (null: shown as a dialog).</summary>
+    /// <summary>Tests and screenshots answer this window instead of showing it.</summary>
     public Func<MainWindow, MakeOnlineWindow, Task>? MakeOnlinePrompt;
-    /// <summary>Where made discs' patched Track 01 waits for Save changes (tests: a scratch folder).</summary>
+    /// <summary>Where a made disc's patched Track 01 waits for Save changes (tests: a scratch folder).</summary>
     public string? OnlineWorkDirForTests;
 
-    /// <summary>Cleans the made discs' work folder: keeps only the staged discs this session (or an undo or redo) can
-    /// still write. Runs on opening a card (after a save too, which reopens it), after an undo or redo, on a discarded
-    /// close and at start-up; only in the real app (OnlineSweep) or when a test gives its own folder.</summary>
+    /// <summary>Empties the made discs' work folder except for discs that this session, an undo or a redo can still write.
+    /// Only in the real app, or when a test gives a folder of its own.</summary>
     public int SweepOnlineWork()
     {
         if (!OnlineSweep && OnlineWorkDirForTests == null) return 0;
@@ -138,13 +133,12 @@ public sealed partial class MainWindow
         return Core.Online.OnlinePatcher.SweepWork(OnlineWorkDir(), keep);
     }
 
-    /// <summary>The real app sweeps the per-user work folder (tests never touch it unless they give their own).</summary>
+    /// <summary>True in the real app only, so that a test never empties the per-user work folder.</summary>
     public bool OnlineSweep;
 
     string OnlineWorkDir() => OnlineWorkDirForTests ?? Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-made");
 
-    /// <summary>The Make Aether Online discs window, wired to this card: each game's cover from the cover pack, the image
-    /// check, Make disc (staged), and Find my images.</summary>
+    /// <summary>Builds the window that makes online discs, connected to this card.</summary>
     public MakeOnlineWindow NewMakeOnlineWindow() => new(OnlineList,
         g => OnlineCover(g) is { } img ? ToBitmap(img) : null,
         (g, path) => Task.Run(() => Core.Online.OnlinePatcher.Check(g, path)),
@@ -157,17 +151,15 @@ public sealed partial class MainWindow
         updateOf: g => OnlineUpdateOf(g)?.Text,
         remembered: RememberedImage);
 
-    // ----- Aether Online Lite: its own tool, no card -----
-
     public const string LiteMenuItem = "Aether Online Lite: make a disc for another drive or burning…";
-    /// <summary>Tests and screenshots answer the Lite window (null: shown as a dialog).</summary>
+    /// <summary>Tests and screenshots answer the Lite window instead of showing it.</summary>
     public Func<MainWindow, LiteWindow, Task>? LitePrompt;
 
-    /// <summary>File > Aether Online Lite: the Lite window, with or without a card open (it never touches one).</summary>
+    /// <summary>Shows the Lite window; it needs no card and never touches one.</summary>
     public async Task ShowLite() => await (LitePrompt ?? (async (o, w) => await w.ShowDialog(o)))(this, NewLiteWindow());
 
-    /// <summary>The Lite window, wired to the feed (the same patches, sha256 checks and kept copies as the card's Make):
-    /// the feed's Lite games, the disc made and checked in a work folder, copied where the user says.</summary>
+    /// <summary>Builds the Lite window with the same patches and checks as the card's own discs. The disc is made in a work
+    /// folder and then copied where the player says.</summary>
     public LiteWindow NewLiteWindow() => new(new LiteDeps
     {
         List = Core.Online.OnlineLite.Games(OnlineList),
@@ -187,7 +179,7 @@ public sealed partial class MainWindow
             catch { Core.Online.OnlinePatcher.DeleteWork(work); throw; }
         },
         Copy = (made, folder, replace) => Task.Run(() => Core.Online.OnlinePatcher.CopyDisc(made, folder, replace)),
-        Discard = made =>                                   // its work folder: <temp>/aether-lite-<id>/disc/<name>
+        Discard = made =>                                   // its work folder is <temp>/aether-lite-<id>/disc/<name>
         {
             if (Path.GetDirectoryName(Path.GetDirectoryName(made.Folder)) is string work && Path.GetFileName(work).StartsWith("aether-lite-", StringComparison.Ordinal))
                 Core.Online.OnlinePatcher.DeleteWork(work);
@@ -205,28 +197,25 @@ public sealed partial class MainWindow
         Tile = AetherOnlineLogo.Value,
     });
 
-    /// <summary>The update for a game on the open card, or null: the badge's own answer (OnlineUpdateCount) for one game,
-    /// so with the list's rows of each game's discs. Without them a disc that is its game's newest by its own stamp, with
-    /// another md5 than the feed's (its lobby written in place, its cover in it), was offered an update here and nowhere else.</summary>
+    /// <summary>The update for a game on the open card, or null. It must be asked with the list's own rows of the game's
+    /// discs, as the badge does, or a disc that is up to date by its stamp gets an update offered.</summary>
     public Core.Online.OnlineUpdate? OnlineUpdateOf(Core.Online.OnlineGame g) => Load is { Problem: null } load
         ? Core.Online.OnlineUpdates.Find(new Core.Online.OnlineGames { Games = [g], Origin = OnlineList.Origin, RoomGames = OnlineList.RoomGames }, load.Root).FirstOrDefault()
         : null;
 
-    /// <summary>The retail image a game's online disc was last made from (kept in the settings), or null.</summary>
+    /// <summary>The retail image a game's online disc was last made from, kept in the settings; null when there is none.</summary>
     public string? RememberedImage(Core.Online.OnlineGame g) => _settings.OnlineImages.GetValueOrDefault(g.Disc ?? g.Folder);
     public void RememberImage(Core.Online.OnlineGame g, string path) { _settings.OnlineImages[g.Disc ?? g.Folder] = path; _settings.Save(); }
 
-    /// <summary>The open card's online games with an update.</summary>
     public int OnlineUpdateCount() => Load is { Problem: null } load ? Core.Online.OnlineUpdates.Find(OnlineList, load.Root).Count : 0;
 
-    /// <summary>A games-list game's name as the library shows its base disc: GAMES.DB's title for its product code
-    /// ("Saturn Bomberman", "Keriotosse!"), else (a coming-soon disc from switchboard's manifest) its manifest name, else
-    /// the list's own title.</summary>
+    /// <summary>A listed game's name as the library shows it: GAMES.DB's title for its product code, else the list's own
+    /// name.</summary>
     public string OnlineName(Core.Online.OnlineGame g) =>
         Core.Online.OnlineGameNames.Resolve(g, EnsureBuiltInDb()).Title ?? (g.ComingSoon ? g.Name : null) ?? MakeOnlineWindow.Pretty(g.Title);
 
-    /// <summary>A games-list game's cover as the library finds one: the cover pack by its GAMES.DB key (Sega's US
-    /// "MK-81070" is the database's "81070"), then by the product code as written, then with the MK- prefix.</summary>
+    /// <summary>A listed game's cover from the pack: by its GAMES.DB key, then by the product code as written, then with
+    /// "MK-" before it (Sega's US discs say "MK-81070", GAMES.DB "81070").</summary>
     public RgbaImage? OnlineCover(Core.Online.OnlineGame g)
     {
         if (g.Base.FirstOrDefault() is not { } b) return null;
@@ -238,21 +227,20 @@ public sealed partial class MainWindow
         return null;
     }
 
-    /// <summary>Make disc: gets (bundled, kept, else downloaded) and applies the patch (the user's image only read), then stages the disc into
-    /// AetherOnlineGames/&lt;game&gt;/ for Save changes (one Ctrl+Z).</summary>
+    /// <summary>Applies the patch (the player's image is only read) and stages the disc for Save changes.</summary>
     public async Task<(bool Ok, string Message)> StageOnlineDisc(Core.Online.OnlineSourceFound found)
     {
         if (Load is not { Problem: null } load) return (false, "Open an Aether card first.");
-        // an update replaces the disc on the card (after it verifies, at Save); a card with no ONLINE.MAN: its disc's Track 01
-        // is read once here (OnlineUpdates.Check)
+        // An update replaces the disc on the card at Save changes, after its check. Without ONLINE.MAN this reads the
+        // disc's Track 01.
         var (update, upToDate) = await Task.Run(() => Core.Online.OnlineUpdates.Check(found.Game, load.Root, OnlineList.RoomGames));
         if (upToDate) return (false, $"{OnlineName(found.Game)} on the card is already up to date ({found.Game.Version}): nothing was made.");
         if (update == null && Core.Online.OnlinePatcher.SameGameOnCard(load.Root, found.Game.MatchId) is string other)
             return (false, $"This game is already on the card in /{other}: nothing was made (remove it first to make it again).");
         if (load.PendingOnlineDiscs.FirstOrDefault(d => d.Game.MatchId == found.Game.MatchId) is { } same)
             return (false, $"/{same.To} is staged already: click Save changes to write it.");
-        // the disc's folder: the game's name (OnlineNames), unique among the card's folders and the discs staged already;
-        // an update's old folder is set aside at Save, its BOX.TGA and other non-disc files copied into the new one
+        // Unique among the card's folders and the staged discs. At Save changes an update's old folder is set aside, and
+        // what is not disc data (BOX.TGA) is copied into the new one.
         var taken = Core.Online.OnlinePatcher.CardNames(load.Root, update?.Folder);     // an update may take its old folder's name
         foreach (var p in load.PendingOnlineDiscs) taken.Add(Path.GetFileName(p.To));
         Core.Online.PendingOnlineDisc disc;

@@ -7,19 +7,16 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>Undo/redo of staged edits: Ctrl+Z/Ctrl+Y, Edit menu, 20+ levels.
-    /// Reset on every OpenCard() (no cross-card history).</summary>
+    /// <summary>Undo and redo of staged edits. Opening a card empties it: no step may reach over to another card.</summary>
     public readonly Core.Card.EditHistory History = new();
 
-    /// <summary>Call at the top of a staging action, before it mutates anything: pushes the pre-change state.</summary>
+    /// <summary>Call this at the start of every staging action, before anything changes: it keeps the state for undo.</summary>
     void Stage()
     {
         if (Load != null) History.Push(Load);
     }
 
-    /// <summary>RestoreWindow's own entry point to the same undo stack every other staging action uses (Stage()
-    /// above is private -- RestoreWindow is a separate class) -- so Ctrl+Z after "Stage restore" reverts it like
-    /// any other edit, not a lingering half-undone restore.</summary>
+    /// <summary>The same for RestoreWindow, so that Ctrl+Z also takes back a staged restore.</summary>
     public void StageForUndo() => Stage();
 
     readonly MenuItem _undoItem = new() { Header = "Undo", IsEnabled = false, InputGesture = new KeyGesture(Key.Z, KeyModifiers.Control) };

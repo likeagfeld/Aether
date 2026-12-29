@@ -9,9 +9,9 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    /// <summary>Tests and screenshots answer the Set up Aether Online window (null: shown as a dialog).</summary>
+    /// <summary>Tests and screenshots answer the setup window instead of showing it.</summary>
     public Func<MainWindow, OnlineSetupWindow, Task>? OnlineSetupPrompt;
-    /// <summary>Tests: the setup window's platform (null: this computer's).</summary>
+    /// <summary>Tests: the platform the setup window sets up, in place of this computer's.</summary>
     public Core.Online.Setup.LocalOs? OnlineSetupOsForTests;
 
     static async Task<bool> ProbeUrl(string url, CancellationToken ct)
@@ -20,7 +20,7 @@ public sealed partial class MainWindow
         {
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(6) };
             using var r = await http.GetAsync(url, ct);
-            return true;                                    // any answer: the server is there
+            return true;                                    // any answer means the server is there
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return false; }
     }
@@ -39,8 +39,8 @@ public sealed partial class MainWindow
         return null;
     }
 
-    /// <summary>The Set up Aether Online window: SSH.NET to a DreamPi, Mac or Linux PC (host keys remembered in the app's
-    /// data folder), or online/service's installer on this computer; Python found on the PATH; pages probed with a GET.</summary>
+    /// <summary>Builds the setup window with the real SSH, installer and network behind it; host keys are remembered in the
+    /// app-data folder.</summary>
     public OnlineSetupWindow NewOnlineSetupWindow(Func<string, string, Task<bool>>? askOverride = null)
     {
         var os = OnlineSetupOsForTests ?? Core.Online.Setup.LocalSetup.ThisOs;
@@ -61,9 +61,6 @@ public sealed partial class MainWindow
         });
     }
 
-    // ---------------- the top bar's Online helper pill (OnlineHelperBar) ----------------
-
-    /// <summary>The Online helper pill and its gear, next to Save changes.</summary>
     public OnlineHelperBar OnlineBar { get; private set; } = null!;
 
     OnlineHelperBar MakeOnlineBar()
@@ -77,7 +74,7 @@ public sealed partial class MainWindow
             Settings = _settings,
             OpenSetup = ShowOnlineSetup,
             Ask = (title, text) => (Ask ?? CardWriteGuard.Dialog)(this, title, text),
-            // Windows: installing again keeps the checked Python and fetches eaudunord's latest tunnel and this build's helper
+            // installing again keeps the checked Python, and fetches the latest tunnel and this build's helper
             Update = () => InSetupWindow(async w => await w.Update()),
             Repair = () => InSetupWindow(async w => await w.Update()),
             Uninstall = () => InSetupWindow(async w => await w.Uninstall()),
@@ -91,11 +88,11 @@ public sealed partial class MainWindow
         });
     }
 
-    /// <summary>Tests: the bar drives this controller (fake processes and ports) instead of the real tunnel.</summary>
+    /// <summary>Tests: connects the bar to made processes and ports in place of the real tunnel.</summary>
     public void UseOnlineHelperForTests(OnlineHelperController ctl) { OnlineBar.Use(ctl); RefreshViewsList(); RefreshOnlineWelcome(); }
 
-    /// <summary>Opens Set up Aether Online at Manage for this computer and runs `act` there (the bar already asked
-    /// for any confirmation, so the window does not ask again); the window stays open to show the result.</summary>
+    /// <summary>Runs `act` in the setup window's Manage page, which stays open with the result. The bar has asked already,
+    /// so the window does not ask again.</summary>
     async Task InSetupWindow(Func<OnlineSetupWindow, Task> act)
     {
         var w = NewOnlineSetupWindow(askOverride: (_, _) => Task.FromResult(true));
@@ -106,7 +103,7 @@ public sealed partial class MainWindow
         RefreshOnlineWelcome();
     }
 
-    /// <summary>Aether's own copy of eaudunord's NetLink tunnel on this Windows PC, in %LOCALAPPDATA%\aether-netlink.</summary>
+    /// <summary>This Windows PC's own copy of the NetLink tunnel, in %LOCALAPPDATA%\aether-netlink.</summary>
     OwnTunnelDeps OwnTunnelDeps(OnlineHelperController? shared)
     {
         var root = Core.Online.Setup.OwnTunnel.DefaultRoot;
@@ -143,8 +140,8 @@ public sealed partial class MainWindow
         };
     }
 
-    /// <summary>Aether's own folder on this Mac or Linux PC (the same one folder as on Windows, in the app-data folder
-    /// of this account), run by a log-in item instead of by the Card Manager.</summary>
+    /// <summary>The same single folder on a Mac or Linux PC, in the account's app-data folder. There a log-in item runs it,
+    /// not the Card Manager.</summary>
     OwnTunnelDeps UnixTunnelDeps(Core.Online.Setup.LocalOs os, OnlineHelperController? shared)
     {
         var root = Core.Online.Setup.OwnTunnel.DefaultRoot;
@@ -154,7 +151,7 @@ public sealed partial class MainWindow
         return new OwnTunnelDeps
         {
             Root = root,
-            Install = (_, _) => throw new NotSupportedException(),          // the one-folder set-up (NewSetup) is the only one here
+            Install = (_, _) => throw new NotSupportedException(),          // NewSetup is the only way to install here
             Ports = ports.Names,
             CheckPort = ports.Check,
             ExplainPort = ports.Explain,
@@ -180,7 +177,7 @@ public sealed partial class MainWindow
         };
     }
 
-    /// <summary>File > Set up Aether Online…, the sidebar's entry, the Aether Online bucket's button and the welcome card.</summary>
+    /// <summary>Shows the setup window.</summary>
     public async Task ShowOnlineSetup()
     {
         if (_onlineSetupOpen) return;
@@ -192,7 +189,7 @@ public sealed partial class MainWindow
         RefreshOnlineWelcome();
     }
 
-    /// <summary>The sidebar badge's words for the setup's state.</summary>
+    /// <summary>The sidebar badge's text and color for a state of the setup.</summary>
     public static (string Text, string Color) OnlineSetupBadge(string? state) => state switch
     {
         "ready" => ("Ready", "Green"),
@@ -200,9 +197,8 @@ public sealed partial class MainWindow
         _ => ("Not set up", "Muted"),
     };
 
-    /// <summary>The setup's state for the sidebar and the welcome card: this PC's own tunnel as it is now when it is installed
-    /// (running: ready; failed or its port busy: attention; stopped: the setup window's last word, else ready), else what the
-    /// setup window last found (a DreamPi or another computer is not checked from here).</summary>
+    /// <summary>The state of the online setup. This PC's own tunnel is asked directly; a DreamPi or another computer is
+    /// not, so for those it is what the setup window found last.</summary>
     public string? OnlineSetupState => OnlineBar?.Controller is { Installed: true } c
         ? c.State switch
         {
@@ -212,8 +208,6 @@ public sealed partial class MainWindow
         }
         : _settings.OnlineSetupState;
     bool _onlineSetupOpen;
-
-    // ---------------- the one-time welcome card ("Play online?") ----------------
 
     public readonly Border OnlineWelcomeCard = new() { CornerRadius = new CornerRadius(12), Padding = new Thickness(12), Margin = new Thickness(8, 8, 8, 0), BorderThickness = new Thickness(1) };
     public readonly Button OnlineWelcomeSetupButton = new() { Content = "Set up Aether Online", Classes = { "primary" }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Center };
@@ -246,7 +240,7 @@ public sealed partial class MainWindow
 
     void RefreshOnlineWelcome() => OnlineWelcomeCard.IsVisible = !_settings.OnlineWelcomeDismissed && OnlineSetupState == null;
 
-    /// <summary>The setup's own row in the sidebar, after the online buckets (and alone under ONLINE with no card open).</summary>
+    /// <summary>The sidebar's row for the setup; without a card it stands alone under ONLINE.</summary>
     NavViewItem OnlineSetupItem() =>
         new("◎", "Set up Aether Online", LibraryView.OnlineSetup, 0, false) { Logo = AetherOnlineLogo.Value, Badge = OnlineSetupBadge(OnlineSetupState).Text };
 }

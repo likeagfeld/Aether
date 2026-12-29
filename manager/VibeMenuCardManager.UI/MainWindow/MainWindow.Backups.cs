@@ -8,21 +8,14 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow
 {
-    // ---- PC backup ----
-    /// <summary>Off by default, so an existing test's OpenCard never reaches the real per-user AppData folder by
-    /// accident -- App.cs turns this on for the real app. A backup-specific test turns it on AND sets
-    /// Core.Backup.CardBackup.RootOverrideForTests to a scratch folder.</summary>
+    /// <summary>Off by default, so that a test never writes to the real app-data folder; App.cs turns it on. A test that
+    /// turns it on must also set CardBackup.RootOverrideForTests.</summary>
     public bool AutoBackupOnOpen;
-    /// <summary>Test hook: the Task from OpenCard's most recent background PC backup, so a test can await it
-    /// deterministically instead of racing the status line. The real app awaits it only in PrepareCard, before the
-    /// update's own backup.</summary>
+    /// <summary>The latest background backup, so that PrepareCard and the tests can wait for it.</summary>
     public Task? LastBackupTaskForTests;
 
-    /// <summary>Backs up everything a rebuild can't recreate (Core.Backup.CardBackup) to the per-user app-data
-    /// folder, off the UI thread (a 689-game card's /aether/SAVES tree is real bytes to hash) -- reads the card
-    /// only, never writes to it. The Views pane's own footer (RefreshViewsList) is the only place this shows up now
-    /// (punch-list round: no separate "Backed up to PC" status line any more, to avoid saying it twice); silent on
-    /// any read error, since a backup failure must never block or interrupt opening the card.</summary>
+    /// <summary>Backs up what a rebuild cannot make again to the app-data folder, off the window's thread. Reads the card
+    /// only. Says nothing on a read error: a failed backup must never keep a card from opening.</summary>
     void TriggerPcBackup(string root)
     {
         LastBackupTaskForTests = Task.Run(() =>
@@ -33,11 +26,8 @@ public sealed partial class MainWindow
                 var result = Core.Backup.CardBackup.Snapshot(root, target, DateTime.UtcNow);
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (CardPath.Text != root) return;   // a different card was opened while this ran
+                    if (CardPath.Text != root) return;   // another card was opened while this ran
                     _lastBackup = result;
-                    // Punch-list round: no separate Status line for this any more -- the Views pane's own footer
-                    // (RefreshViewsList, below) already says "Backed up to PC", and a second copy of the same
-                    // sentence sitting above the (now single) status bar was the "stray line" called out there.
                     RefreshViewsList();
                 });
             }
@@ -45,14 +35,11 @@ public sealed partial class MainWindow
         });
     }
 
-    /// <summary>The current card's own backup folder (Backups/&lt;label&gt;-&lt;serial&gt;), regardless of whether
-    /// anything has been backed up into it yet.</summary>
+    /// <summary>This card's own backup folder (Backups/&lt;label&gt;-&lt;serial&gt;); it need not exist yet.</summary>
     string CardBackupFolder(string root) =>
         Path.Combine(Core.Backup.CardBackup.Root(), Core.Backup.CardBackup.CardFolderName(Core.Card.CardTarget.Inspect(root, SystemVolumes)));
 
-    /// <summary>File > "Open backups folder": the current card's own backup folder when one is open and has at
-    /// least one snapshot, else the backups root -- created first so "open" never fails just because nothing has
-    /// been backed up yet.</summary>
+    /// <summary>Opens this card's backup folder when it has a snapshot, else the folder of all backups.</summary>
     void OpenBackupsFolder()
     {
         string path = Load is { Root: not "" } ? CardBackupFolder(Load.Root) : Core.Backup.CardBackup.Root();
@@ -67,9 +54,7 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>File > "Restore from backup…": nothing to pick without a card open and at least one snapshot for
-    /// it. RestoreWindow itself only stages a restore into Load (CardRestore.Stage) -- nothing reaches the card
-    /// until Save changes, through the same CardWriteGuard path as every other edit.</summary>
+    /// <summary>Opens the restore window. A restore is only staged there; nothing reaches the card until Save changes.</summary>
     async Task ShowRestoreWindow()
     {
         if (!await EnsureCardOpen("restore it from a PC backup", anyCard: true) || Load is not { Root: not "" } load) return;
@@ -85,9 +70,7 @@ public sealed partial class MainWindow
         await w.ShowDialog(this);
     }
 
-    /// <summary>RestoreWindow calls this after CardRestore.Stage: the same refreshes OpenCard itself runs, so the
-    /// tree/list/status/Save-changes-button all pick up the newly staged restore immediately, without re-reading
-    /// the card (a restore only ever mutates the already-loaded Load in memory).</summary>
+    /// <summary>Shows a restore just staged into Load; the card is not read again.</summary>
     public void RefreshAfterRestore()
     {
         RefreshGameList();

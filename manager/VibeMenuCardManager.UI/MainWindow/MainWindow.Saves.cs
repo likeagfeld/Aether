@@ -19,13 +19,12 @@ public sealed partial class MainWindow
         await new ImportWindow(this, Load).ShowDialog(this);
     }
 
-    /// <summary>One import's outcome: its counts (also when cancelled or stopped part-way), the console's heading, and
-    /// why it stopped; FirstSkipped: IMPORT.TXT's first named skip.</summary>
+    /// <summary>How an import ended: its counts, also when it was stopped, the heading, why it stopped, and the first save
+    /// it skipped.</summary>
     public sealed record ImportOutcome(Core.Saves.ImportResult? Result, string Heading, string? Note, string? FirstSkipped = null);
 
-    /// <summary>The Kai/Rings import on the open card (ImportWindow's Import): the card-write confirmation, a PC backup
-    /// of the saves and settings, then the console's import (Core.Saves.SaveImporter) of the picked games, with progress
-    /// and Cancel between files. Writes only into /aether/SAVES, add-only; the staged edits are not touched.</summary>
+    /// <summary>Imports the picked games' saves from the Kai or Rings menu, after the write confirmation and a backup. Only
+    /// ever adds files to /aether/SAVES; staged edits stay as they are.</summary>
     public async Task<ImportOutcome> ImportSaves(IReadOnlySet<string>? picked, Action<string>? progress, CancellationToken token)
     {
         if (IsBusy) return new(null, "IMPORT NOT STARTED", "Another card operation is running.");
@@ -71,13 +70,6 @@ public sealed partial class MainWindow
         }
         finally { Busy(false); }
     }
-
-    // No "Build card" dialog and no release-folder/art-source picker any more ("No Build card setup"):
-    // the Card Manager bundles the matching Aether release (next to the exe in a package; build/release or
-    // ReleaseAssembler in a dev checkout) and always installs that one -- see "Prepare SD Card for Aether" below.
-    // Assemble release is still a developer step (vmcm assemble-release, Cli/Program.cs), not in this window.
-
-    // =========================== Shared with the legacy surface ===========================
 
     public void CancelImport() => _cts?.Cancel();
 }

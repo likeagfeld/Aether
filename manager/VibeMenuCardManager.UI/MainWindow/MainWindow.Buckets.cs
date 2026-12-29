@@ -15,8 +15,7 @@ public sealed partial class MainWindow
     /// <summary>A staged add's own row in a bucket view (not on the card until Save changes).</summary>
     public sealed record PendingAddRow(PendingAdd Add);
 
-    /// <summary>In the online buckets, a game is shown by its GAMES.DB title (its matched key: a patched disc keeps its
-    /// retail code), unless the user renamed it; null elsewhere (the library's own rule applies).</summary>
+    /// <summary>In the online folders a game shows its GAMES.DB title unless the player renamed it; null elsewhere.</summary>
     string? OnlineBucketTitle(GameRow row, Dictionary<string, Core.Formats.GameRecord> db)
     {
         if (!IsBucketView(_activeView) || row.TitleOverride != "" || row.Key == "") return null;
@@ -25,7 +24,6 @@ public sealed partial class MainWindow
         return EnsureBuiltInDb()?.Records.FirstOrDefault(r => r.Key == row.Key)?.TitleEn is { Length: > 0 } t ? t : null;
     }
 
-    /// <summary>Tests: a row's title as the list shows it in the current view.</summary>
     public string ListTitleForTests(GameRow row) => OnlineBucketTitle(row, DbByKey()) ?? row.DisplayTitle(DbByKey(), Load?.UserEdits);
 
     public readonly Button BucketAddButton = new() { Content = "Add games…" };
@@ -57,11 +55,10 @@ public sealed partial class MainWindow
         _ => OnlineKind.None,
     };
 
-    // ---------------- "Leave it here" (per card, in the app's data, never on the card) ----------------
+    // "Leave it here" is kept per card in the app's data, never on the card
 
     static string LeavePath() => Path.Combine(VibeMenuCardManager.Core.Backup.AppDataDir.Get(), "online-leave.json");
-    /// <summary>Tests: a scratch file instead of the per-user one. Per async flow (each test its own), so parallel
-    /// tests never share it.</summary>
+    /// <summary>Tests: another file in place of the per-user one. Set per async flow, so parallel tests never share it.</summary>
     public static string? LeavePathOverrideForTests { get => LeaveOverride.Value; set => LeaveOverride.Value = value; }
     static readonly AsyncLocal<string?> LeaveOverride = new();
     HashSet<string>? _leave;
@@ -96,13 +93,12 @@ public sealed partial class MainWindow
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
     }
 
-    /// <summary>Detected online discs that are not in their bucket (planned paths; "Leave it here" ones left out).</summary>
+    /// <summary>Online discs that are not in their folder, by planned path, without the ones the player chose to leave.</summary>
     List<GameRow> OutsideBucket()
     {
         if (Load == null) return [];
         var leave = LeaveSet();
-        // an online disc in no bucket, or an Aether Online one outside Aether Online (a classic disc with no retail code is
-        // at home in Classic Online or Online Homebrew alike)
+        // A classic disc with no retail code is at home in Classic Online and in Online Homebrew alike.
         return [.. Load.Rows.Where(r => !r.Removed && KindOf(r) != OnlineKind.None && !leave.Contains(r.Path)
                                         && OnlineBuckets.BucketOf(PlannedPath(r)) is var b
                                         && (b == OnlineKind.None || (KindOf(r) == OnlineKind.AetherOnline) != (b == OnlineKind.AetherOnline)))];
@@ -113,7 +109,7 @@ public sealed partial class MainWindow
                            + Load.PendingAdds.Count(a => OnlineBuckets.BucketOf(a.To) == bucket)
                            + (bucket == OnlineKind.AetherOnline ? Load.PendingOnlineDiscs.Count : 0);
 
-    /// <summary>The sidebar's bucket rows (LIBRARY, after Recently played) and CHECK's row.</summary>
+    /// <summary>The sidebar's rows for the online folders, and CHECK's row.</summary>
     void AddBucketViews(List<object> items, bool check)
     {
         if (!check)
@@ -128,8 +124,8 @@ public sealed partial class MainWindow
         else items.Add(new NavViewItem("⌂", "Outside their bucket", LibraryView.OutsideBucket, OutsideBucket().Count, true));
     }
 
-    /// <summary>A bucket view's list: its games by planned path (staged moves in, staged moves out), then its staged
-    /// adds; the CHECK view: the online discs outside their bucket.</summary>
+    /// <summary>One online folder's games by planned path, then its staged adds; for CHECK, the online discs outside their
+    /// folder.</summary>
     List<object> BuildBucketList(Dictionary<string, Core.Formats.GameRecord> db)
     {
         if (Load == null) return [];
@@ -144,8 +140,7 @@ public sealed partial class MainWindow
             if (bucket == OnlineKind.AetherOnline) o.AddRange(Load.PendingOnlineDiscs.Select(d => (object)new PendingOnlineRow(d)));
             return o;
         }
-        // Classic Online: its subfolders (Japan, USA, then any other), each a folder row with its games
-        // under it (collapsible as in All games)
+        // Classic Online shows its subfolders (Japan, USA, then any other) as rows that fold.
         static string Sub(string planned) => planned.Split('/') is { Length: > 2 } p ? p[1] : "";
         var subs = rows.Select(r => Sub(PlannedPath(r))).Concat(adds.Select(a => Sub(a.To + "/x")))
                        .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -199,7 +194,6 @@ public sealed partial class MainWindow
         };
     }
 
-    /// <summary>The bucket toolbar and the inspector's Online card (built once, from BuildLayout/BuildSidePanel).</summary>
     Control BuildBucketBar()
     {
         foreach (var b in new[] { BucketAddButton, BucketMakeOnlineButton, BucketSetupOnlineButton, BucketMoveButton, BucketRemoveButton, BucketGatherButton, BucketLeaveButton })
@@ -246,7 +240,7 @@ public sealed partial class MainWindow
         return _onlineCard;
     }
 
-    /// <summary>The inspector's Online card: shown for a game that is online (detected) or in a bucket.</summary>
+    /// <summary>Shows the details' Online card for a game that is online or in an online folder.</summary>
     void ShowOnlineCard(GameRow? row)
     {
         if (row == null || Load == null) { _onlineCard.IsVisible = false; return; }
@@ -269,7 +263,6 @@ public sealed partial class MainWindow
         _onlineCardText.Text = found + "\nPath: /" + planned + (planned != row.Path ? "  (moves at Save changes)" : "");
     }
 
-    /// <summary>The Status column's online pills, in the bucket views.</summary>
     void AddBucketPills(GameRow row, WrapPanel panel)
     {
         if (!IsBucketView(_activeView)) return;

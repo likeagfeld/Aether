@@ -14,9 +14,7 @@ public sealed partial class MainWindow
     public readonly Button ChangeFolderArtButton = new() { Content = "Change folder art…" };
     public readonly Button RemoveFolderArtButton = new() { Content = "Remove folder art" };
 
-    /// <summary>Custom artwork for folders: the tree's selected folder, its current art (read
-    /// the same way the menu sees it -- ART.PAK by ArtPak.FolderArtKey, then the folder's own FOLDER.*), and the two
-    /// staged actions, Change folder art and Remove folder art.</summary>
+    /// <summary>Shows the selected folder, its art as the menu sees it, and the buttons that change or remove it.</summary>
     void ShowFolderDetails(string folderPath)
     {
         if (Load == null) return;
@@ -42,8 +40,7 @@ public sealed partial class MainWindow
 
     void InvalidateFolderArt(FolderRow folder) => _folderArtCache.Remove(folder);
 
-    /// <summary>SPEC §5.2 Folder art, read side: ART.PAK's F+FNV-1a-32 entry first, else the folder's own
-    /// FOLDER.PNG/.JPG/.TGA (CardBuilder.FolderArtNames) -- the same two sources CardBuilder itself draws on.</summary>
+    /// <summary>The folder's art as the menu finds it: its ART.PAK entry first, else its own FOLDER.PNG, .JPG or .TGA.</summary>
     Bitmap? FolderArtBitmap(FolderRow folder)
     {
         if (_folderArtCache.TryGetValue(folder, out var cached)) return cached;
@@ -62,8 +59,8 @@ public sealed partial class MainWindow
                     {
                         var here = Directory.EnumerateFiles(dir).Select(Path.GetFileName).ToList();
                         string? found = here.FirstOrDefault(n => CardBuilder.FolderArtNames.Contains(n!.ToUpperInvariant()));
-                        // Coordinator fix round, item 4: Rings shows a BOX.TGA inside a non-game folder (no .cue/.iso
-                        // directly in it -- that BOX.TGA is a game's cover, not this folder's) as that folder's art.
+                        // Satiator Rings also shows a BOX.TGA as a folder's art, but only in a folder with no disc image of
+                        // its own (there it is the game's cover).
                         bool hasOwnImage = here.Any(n => n!.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".iso", StringComparison.OrdinalIgnoreCase));
                         if (found == null && !hasOwnImage) found = here.FirstOrDefault(n => n == "BOX.TGA");
                         if (found != null) bmp = ToBitmap(ToRgb555Preview(RgbaImage.Decode(File.ReadAllBytes(Path.Combine(dir, found)))));

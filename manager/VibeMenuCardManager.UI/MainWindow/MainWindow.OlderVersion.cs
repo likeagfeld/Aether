@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// File > Import settings from an older version, and its offer at the start (once) when a folder with an older
-// version's settings is found on this PC (Core/Backup/OlderVersion.cs says what is taken and what never is).
+// The main window: importing the settings of an older version (Core/Backup/OlderVersion.cs).
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
@@ -30,8 +29,8 @@ public sealed partial class MainWindow
         return b;
     }
 
-    /// <summary>At the start: a folder with an older version's settings that this version does not use is offered
-    /// once (never over another notice; then it is offered at the next start).</summary>
+    /// <summary>Offers once, at the start, to import an older version's folder found on this PC. Waits for the next start
+    /// when another notice is showing.</summary>
     async Task OfferOlderSettings()
     {
         if (_settings.OlderImportOffered) return;
@@ -46,8 +45,8 @@ public sealed partial class MainWindow
                               $"(Later: File > {OlderImportMenuItem.TrimEnd('…')}.)"), import, later);
     }
 
-    /// <summary>The menu item: a folder found on this PC is offered first, with "Choose a folder" beside it; with none
-    /// found the folder is asked for. `from` given: that folder, unasked.</summary>
+    /// <summary>Imports from a folder found on this PC, or one the player chooses. With `from` it uses that folder and does
+    /// not ask.</summary>
     public async Task ImportOlderSettings(string? from = null)
     {
         string appDir = AppDirNow(), data = AppDataDir.Get();
@@ -68,7 +67,7 @@ public sealed partial class MainWindow
         }
         string source = from, defaults = System.Text.Json.JsonSerializer.Serialize(new UiSettings());
         string settingsFile = UiSettings.ResolvedPath;
-        // the settings file is the one this window reads (in the app-data folder; a test's own file in a test)
+        // this window's own settings file, which in a test is another than the one in the app-data folder
         var report = await Task.Run(() => OlderVersion.Import(source, data, defaults, settingsFile));
         if (report.Imported.Contains(OlderVersion.SettingsName)) TakeImportedSettings();
         _settings.OlderImportOffered = true;
@@ -85,8 +84,8 @@ public sealed partial class MainWindow
         return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
     }
 
-    /// <summary>The imported file's values into the settings object this window (and what it opened) already holds, so
-    /// a later Save writes them too; the theme and the update check show at once, the pane widths at the next start.</summary>
+    /// <summary>Copies the imported values into the settings this window already holds, or its next Save would undo them.
+    /// The pane widths show at the next start.</summary>
     void TakeImportedSettings()
     {
         var loaded = UiSettings.Load();

@@ -11,11 +11,8 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class MainWindow : Window
 {
-    // ---- the legacy/test surface (ShellSmokeTests): Build and CardWriteGuard keep working unchanged ----
     public readonly TextBox CardPath = new() { PlaceholderText = "The SD card's root folder" };
     public readonly Button Browse = new() { Content = "Browse..." };
-    // Punch-list round: IsVisible, not just IsEnabled -- "the Cancel button should only appear while a long
-    // operation runs", not sit there greyed out the rest of the time.
     public readonly Button CancelButton = new() { Content = "Cancel", IsEnabled = false, IsVisible = false };
     public readonly Button AboutButton = new() { Content = "About" };
     public bool IsBusy { get; private set; }
@@ -23,18 +20,11 @@ public sealed partial class MainWindow : Window
 
     public CardLoad? Load { get; private set; }
 
-    /// <param name="removableDriveListForTests">Tests only: replaces the real removable-drive enumeration from the
-    /// very first drive detection (the constructor's own RefreshDriveList() call below) -- a constructor parameter,
-    /// not a property set by the usual object-initializer syntax, because that runs only after the constructor (and
-    /// so after this first detection) has already returned, which is too late to stop a real removable drive from
-    /// auto-selecting and opening itself before a test gets a chance to override anything.</param>
     readonly UiSettings _settings;
 
-    /// <param name="autoBackupOnOpen">PC backup/restore: same timing concern as removableDriveListForTests above --
-    /// RefreshDriveList() below can call OpenCard synchronously, during construction, for a real or injected drive
-    /// at index 0, so this must be set before that call too, not by an object-initializer property afterward (that
-    /// bug, already fixed once for the drive list, would otherwise mean the single most common path -- the app
-    /// auto-opening whatever card is plugged in -- never backs up at all).</param>
+    /// <param name="removableDriveListForTests">Tests: the drives to list. A parameter, because the constructor itself
+    /// already lists them.</param>
+    /// <param name="autoBackupOnOpen">A parameter for the same reason: the constructor can open a card.</param>
     public MainWindow(Func<List<string>>? removableDriveListForTests = null, bool autoBackupOnOpen = false, bool checkUpdatesOnStart = false)
     {
         RemovableDriveListForTests = removableDriveListForTests;
@@ -42,25 +32,25 @@ public sealed partial class MainWindow : Window
         _settings = UiSettings.Load();
         _autoUpdateItem.IsChecked = _settings.CheckForUpdates;
         _autoUpdateItem.Click += (_, _) => { _settings.CheckForUpdates = !_settings.CheckForUpdates; _autoUpdateItem.IsChecked = _settings.CheckForUpdates; _settings.Save(); };
-        Closed += (_, _) => { try { _installing?.Cancel(); } catch (ObjectDisposedException) { } };     // an update's download ends with the window
-        Closed += (_, _) => StartUpdater();                 // and a prepared update is installed once it has really closed
-        if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check: its banner carries the reason too
+        Closed += (_, _) => { try { _installing?.Cancel(); } catch (ObjectDisposedException) { } };     // a running download ends with the window
+        Closed += (_, _) => StartUpdater();                 // a prepared update is installed once the window has really closed
+        if (checkUpdatesOnStart) Opened += (_, _) => ShowUpdateFailure();      // before the check, whose banner shows the reason too
         if (checkUpdatesOnStart) Opened += (_, _) => OlderOfferTask = OfferOlderSettings();
         if (checkUpdatesOnStart && _settings.CheckForUpdates) Opened += async (_, _) => await CheckForUpdates(manual: false);
-        // the real app cleans the made discs' work folder: leftovers of an earlier run go at start-up
+        // what an earlier run left in the made discs' work folder is deleted now
         OnlineSweep = checkUpdatesOnStart;
         if (OnlineSweep) SweepOnlineWork();
-        // the Aether Online games: R11's feed as kept from the last start now (no network), fetched once the window is up
+        // the online games: first the list kept from the last start, then the newest one once the window is up
         if (checkUpdatesOnStart)
         {
             var kept = Core.Online.AetherFeed.LoadKept(AppDataDir.Get());
             if (kept.Any) OnlineList = kept.WithSwitchboard();
-            if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // no fetch when updates are off
+            if (_settings.CheckForUpdates) Opened += async (_, _) => await RefreshOnlineList();   // none when updates are switched off
         }
         Title = $"{Credits.Product} {Credits.Version}";
         Width = 1180;
         Height = 760;
-        MinWidth = 900;     // below this the tree/center/details three-pane layout has nothing left for the center column
+        MinWidth = 900;     // narrower than this, the list between the two panes has no room
         MinHeight = 520;
         Icon = AppIcon.Value;
         WireLegacyHandlers();
@@ -73,11 +63,9 @@ public sealed partial class MainWindow : Window
         Opened += async (_, _) => await OnlineBar.OnOpenedAsync();
         Content = BuildLayout();
         RefreshDriveList();
-        if (ViewsList.ItemsSource == null) RefreshViewsList();      // no card yet: the ONLINE section (Set up Aether Online)
+        if (ViewsList.ItemsSource == null) RefreshViewsList();      // no card yet: only the ONLINE section
 
-        // Packaging: a packaged release ships its own "release" folder next to the exe, so Build card
-        // needs no setup -- auto-fill ReleasePath when one is there and looks complete, never overriding a user's
-        // own choice on a later OpenCard/refresh.
+        // A packaged release has its own "release" folder next to the exe.
         string bundled = Path.Combine(AppContext.BaseDirectory, "release");
         if (Directory.Exists(bundled) && Core.Card.CardPipeline.CheckRelease(bundled, compat: true).Count == 0)
             ReleasePath.Text = bundled;
@@ -92,7 +80,7 @@ public sealed partial class MainWindow : Window
         AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
     }
 
-    /// <summary>Tests: answers the folder dialog (the title in, the chosen path or null out) instead of showing it.</summary>
+    /// <summary>Tests answer the folder dialog: title in, path or null out.</summary>
     public Func<string, Task<string?>>? PickFolderForTests;
 
     async Task PickFolder(TextBox into, string title, Action<string>? then = null)
@@ -106,8 +94,6 @@ public sealed partial class MainWindow : Window
         }
         if (p != null) { into.Text = p; then?.Invoke(p); }
     }
-
-    // ----- Cover export / import -----
 
     async Task<string?> PickFolderPath(string title)
     {
@@ -128,7 +114,7 @@ public sealed partial class MainWindow : Window
     static string? Opt(TextBox t) => string.IsNullOrWhiteSpace(t.Text) ? null : t.Text.Trim();
 }
 
-/// <summary>A plain ICommand for code-built menus (no CommunityToolkit/ReactiveUI dependency).</summary>
+/// <summary>A plain command for menus built in code.</summary>
 sealed class RelayCommand(Action execute) : System.Windows.Input.ICommand
 {
     public event EventHandler? CanExecuteChanged { add { } remove { } }

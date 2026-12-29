@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 {
     /// <summary>Tests answer "Move to…" without the dialog (null = cancelled).</summary>
     public Func<MainWindow, IReadOnlyList<BucketTarget>, Task<BucketTarget?>>? MoveToPrompt;
-    /// <summary>Tests answer the Gather wizard without showing it: the items as chosen, null = cancelled.</summary>
+    /// <summary>Tests answer the Gather window without showing it: the chosen items, null = cancelled.</summary>
     public Func<MainWindow, IReadOnlyList<GatherItem>, Task<IReadOnlyList<GatherItem>?>>? GatherPrompt;
     /// <summary>Tests answer "Add games…" without the file picker.</summary>
     public Func<MainWindow, Task<IReadOnlyList<string>?>>? AddGamesPrompt;
@@ -24,8 +24,6 @@ public sealed partial class MainWindow
 
     /// <summary>A row's path after the staged bucket moves.</summary>
     string PlannedPath(GameRow r) => Load == null ? r.Path : OnlineBuckets.Planned(r.Path, Load.BucketMoves);
-
-    // ---------------- staging ----------------
 
     void AfterBucketChange(string status)
     {
@@ -41,11 +39,11 @@ public sealed partial class MainWindow
         GameRow r => r, DiscSetListRow d => d.Lead, _ => null,
     }).OfType<GameRow>().Distinct();
 
-    /// <summary>Stages moves of `rows` into `target` (one Ctrl+Z). A game that is in the target already, or whose staged
-    /// move already takes it there, is left. A move of a game staged before is replaced, so the last choice wins.</summary>
+    /// <summary>Stages moves of `rows` into `target` (one Ctrl+Z). A game already there, or already on its way there, is
+    /// left; a move staged earlier is replaced.</summary>
     public void StageMove(IEnumerable<GameRow> rows, BucketTarget target) => StageMove(rows, _ => target, stage: true);
 
-    /// <summary>Each row to its own target (one Ctrl+Z for the lot when `stage`).</summary>
+    /// <summary>Moves each row to its own target.</summary>
     public void StageMove(IEnumerable<GameRow> rows, Func<GameRow, BucketTarget> targetOf, bool stage)
     {
         if (Load is not { Problem: null }) return;
@@ -62,11 +60,11 @@ public sealed partial class MainWindow
             string folder = OnlineBuckets.FolderOf(target)!;
             labels.Add(OnlineBuckets.Label(target));
             var mv = OnlineBuckets.MoveFor(r.Path, r.OwnFolder, folder);
-            // an earlier staged move of the same game goes: it moves once, from where it is on the card
+            // a game moves once, from where it is on the card: an earlier staged move goes
             Load.BucketMoves.RemoveAll(m => m.From == mv.From);
             taken.RemoveWhere(t => !Load.BucketMoves.Any(m => m.To == t) && !Load.PendingAdds.Any(a => a.To == t));
             string currentParent = mv.Folder ? (mv.From.LastIndexOf('/') is int i and >= 0 ? mv.From[..i] : "") : (r.Folder);
-            if (string.Equals(currentParent, folder, StringComparison.OrdinalIgnoreCase)) continue;   // there already
+            if (string.Equals(currentParent, folder, StringComparison.OrdinalIgnoreCase)) continue;
             string parent = mv.To.LastIndexOf('/') is int k and >= 0 ? mv.To[..k] : "";
             string name = OnlineBuckets.FreeName(Load.Root, parent, mv.To[(parent.Length == 0 ? 0 : parent.Length + 1)..], taken);
             var staged = mv with { To = parent == "" ? name : parent + "/" + name };
@@ -80,7 +78,7 @@ public sealed partial class MainWindow
 
     static readonly BucketTarget[] AllTargets = [BucketTarget.Japan, BucketTarget.Usa, BucketTarget.AetherOnline, BucketTarget.Homebrew, BucketTarget.Root];
 
-    /// <summary>Put in Classic Online by hand: its region's folder (a disc with no retail code: USA, its own choice).</summary>
+    /// <summary>The region folder for a disc put in Classic Online by hand; USA when it has no retail code.</summary>
     static BucketTarget ClassicRegionOf(Core.Disc.SystemId? sid) =>
         OnlineBuckets.Region(sid) == BucketTarget.Japan ? BucketTarget.Japan : BucketTarget.Usa;
 
@@ -94,7 +92,7 @@ public sealed partial class MainWindow
         if (choice is BucketTarget t and not BucketTarget.Leave) StageMove(rows, t);
     }
 
-    /// <summary>CHECK's "Move to its bucket": each selected game to where its own disc says.</summary>
+    /// <summary>Moves each selected game to the folder its own disc names.</summary>
     public void MoveSelectedToOwnBucket()
     {
         var rows = SelectedRows().Where(r => KindOf(r) != OnlineKind.None).ToList();
@@ -102,7 +100,8 @@ public sealed partial class MainWindow
         StageMove(rows, r => OnlineBuckets.TargetFor(KindOf(r), r.Sid), stage: true);
     }
 
-    /// <summary>Remove: a staged add is dropped; a game in a bucket goes back to the card root (a move, staged).</summary>
+    /// <summary>Takes the selected games out of their online folder: a staged add is dropped, a game on the card goes back
+    /// to the card's root.</summary>
     public void RemoveSelectedFromBucket()
     {
         if (Load is not { Problem: null }) return;
@@ -113,7 +112,7 @@ public sealed partial class MainWindow
         Stage();
         foreach (var a in adds) Load.PendingAdds.Remove(a.Add);
         foreach (var d in discs) Load.PendingOnlineDiscs.Remove(d.Disc);
-        // a game only staged into the bucket: its move is dropped; one on the card in the bucket: moved to the root
+        // a game only staged into the folder keeps its place; one on the card there moves to the root
         var staged = rows.Where(r => PlannedPath(r) != r.Path && OnlineBuckets.BucketOf(r.Path) == OnlineKind.None).ToList();
         if (staged.Count > 0)
         {
@@ -133,9 +132,8 @@ public sealed partial class MainWindow
         AfterBucketChange($"Left {rows.Count} game(s) where they are (kept in this PC's settings for this card).");
     }
 
-    /// <summary>Stages copies of images from the PC (.cue/.iso, or folders searched for them) into `bucket` (None: where
-    /// each disc's header puts it). A plain disc dropped on Aether Online is offered "Make an Aether Online disc" when a
-    /// listed patch is for it, else Classic Online instead.</summary>
+    /// <summary>Stages copies of images or folders from the PC into `bucket` (None: where each disc's header says). A plain
+    /// disc dropped on Aether Online gets the offer to patch it, else goes to Classic Online.</summary>
     public async Task StageAdds(IEnumerable<string> paths, OnlineKind bucket)
     {
         if (Load is not { Problem: null }) { Status.Text = "Open an Aether card first."; return; }
@@ -234,8 +232,8 @@ public sealed partial class MainWindow
         if (picked is { Count: > 0 }) await StageAdds(picked, BucketOfView(_activeView));
     }
 
-    /// <summary>The Gather wizard: the card's online discs outside the buckets and the user's own "!_NET..." folders,
-    /// each with its destination (editable); confirming stages the moves (one Ctrl+Z); Save changes writes them.</summary>
+    /// <summary>Offers to move the card's online discs outside the online folders, and the player's own "!_NET..." folders,
+    /// into them. Stages the chosen moves as one Ctrl+Z.</summary>
     public async Task GatherFromMyFolders()
     {
         if (Load is not { Problem: null } load) { Status.Text = "Open an Aether card first."; return; }
@@ -293,7 +291,6 @@ public sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>The row menu's move items.</summary>
     IEnumerable<Control> BucketMenuItems()
     {
         MenuItem Item(string text, Func<Task> act) { var m = new MenuItem { Header = text }; m.Click += async (_, _) => await act(); return m; }
@@ -308,8 +305,6 @@ public sealed partial class MainWindow
         yield return Item("Move to…", MoveSelectedTo);
     }
 
-    // ---------------- drag and drop ----------------
-
     static readonly DataFormat<string> RowsFormat = DataFormat.CreateInProcessFormat<string>("aether-card-rows");
     Point? _dragStart;
     PointerPressedEventArgs? _dragPress;
@@ -319,7 +314,7 @@ public sealed partial class MainWindow
         _dragStart = null;
         _dragPress = null;
         if (!e.GetCurrentPoint(GameList).Properties.IsLeftButtonPressed) return;
-        // only a press on a game's own row starts a drag (never in the rename box, a chevron or a folder row)
+        // only a press on a game's own row starts a drag, never one in the rename box, on a chevron or on a folder row
         bool onGame = false;
         for (var v = e.Source as Visual; v != null && v != GameList; v = v.GetVisualParent())
         {
@@ -374,7 +369,7 @@ public sealed partial class MainWindow
             await StageAdds([.. items.Select(i => i.TryGetLocalPath()).OfType<string>()], bucket);
     }
 
-    /// <summary>Rows dropped on a bucket: Aether Online as such; Classic Online into each disc's own subfolder.</summary>
+    /// <summary>Moves dropped rows into a bucket; in Classic Online each goes into its own region's subfolder.</summary>
     public Task DropRows(IReadOnlyList<GameRow> rows, OnlineKind bucket)
     {
         if (bucket == OnlineKind.AetherOnline) StageMove(rows, BucketTarget.AetherOnline);
