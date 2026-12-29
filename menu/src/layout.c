@@ -121,7 +121,7 @@ const om_ui_text om_ui_fixed[] = {
     F("Europe", SMALL, OV_RNAME, FIT),
     F("Brazil", SMALL, OV_RNAME, FIT),
     F("L/R or A: change \xC2\xB7 B/Start: close, save", SMALL, OV_HINT, FIT),   /* each hint pair is one line */
-    F("L/R move \xC2\xB7 A toggle \xC2\xB7 Z/B: close, apply", SMALL, OV_HINT, FIT),
+    F("L/R or A: change \xC2\xB7 Z/B: close, apply", SMALL, OV_HINT, FIT),
     /* the loading screen. The step in progress is followed by U+2026, a progress mark, not a cut: test_layout checks
      * every step fits with it. */
     F("NOW LOADING", LABEL, LD_LABEL, FIT),     /* drawn letter-spaced: test_layout measures it tracked too */
@@ -140,7 +140,7 @@ const uint8_t om_ui_hint_act[OM_NHINTS] = { OM_ACT_OK, OM_ACT_BACK, OM_ACT_FAV, 
 void om_ovhint_text(char *out, uint8_t which, const om_remap *m)
 {   /* '\1' = the mapped OK, '\2' = Back, '\3' = Filter; every other byte as is */
     static const char *const k_tpl[OM_OVHINT_N] = { "L/R or \1: change", "\xC2\xB7 \2/Start: close, save",
-                                                    "L/R move \xC2\xB7 \1 toggle", "\xC2\xB7 \3/\2: close, apply",
+                                                    "L/R or \1: change", "\xC2\xB7 \3/\2: close, apply",
                                                     "\1/\xE2\x80\xBA set", "\xC2\xB7 \2 back \xC2\xB7 ST close",
                                                     "Press a button", "\xC2\xB7 ST cancel" };
     static const uint8_t k_act[4] = { 0, OM_ACT_OK, OM_ACT_BACK, OM_ACT_FILTER };

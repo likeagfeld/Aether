@@ -323,7 +323,7 @@ int main(void)
         om_remap_default(&m);
         om_ovhint_text(h, 0, &m); CHECK_STR(h, "L/R or A: change");
         om_ovhint_text(h, 1, &m); CHECK_STR(h, "\xC2\xB7 B/Start: close, save");
-        om_ovhint_text(h, 2, &m); CHECK_STR(h, "L/R move \xC2\xB7 A toggle");
+        om_ovhint_text(h, 2, &m); CHECK_STR(h, "L/R or A: change");
         om_ovhint_text(h, 3, &m); CHECK_STR(h, "\xC2\xB7 Z/B: close, apply");
         om_ovhint_text(h, 4, &m); CHECK_STR(h, "A/\xE2\x80\xBA set");     /* Controls: Back goes back, Start closes */
         om_ovhint_text(h, 5, &m); CHECK_STR(h, "\xC2\xB7 B back \xC2\xB7 ST close");

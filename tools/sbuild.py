@@ -32,7 +32,7 @@ BOOTANIM_BIN = ROOT / "menu" / "app" / "assets" / "BOOTANIM.BIN"   # tools/omsat
 BIGLOGO_BIN = ROOT / "menu" / "app" / "assets" / "BIGLOGO.BIN"     # tools/omsat/gen_biglogo.py, on the menu disc
 LOADBG_BIN = ROOT / "menu" / "app" / "assets" / "LOADBG.BIN"       # on the fake disc only (fakesat serves it)
 SOUND_BIN = ROOT / "menu" / "app" / "assets" / "SOUND.BIN"         # tools/omsat/sound.py bank, both discs
-HW_END_MAX = 0x060F0000   # SGL work area start (menu/runtime/workarea.c; docs/ledger.md "M2 memory plan"; HWF-12)
+HW_END_MAX = 0x060F0000   # SGL work area start (menu/runtime/workarea.c)
 HEADROOM_FLOOR = 0x10000
 # Chosen by measurement (ledger "M6 memory plan"); never per-frame code (HOT).
 COLD_OS = frozenset({
@@ -40,11 +40,11 @@ COLD_OS = frozenset({
     "menu/app/themes.c", "menu/app/drive.c", "menu/app/card.c", "menu/src/scan.c", "menu/src/ini.c",
     "menu/src/settings.c", "menu/src/theme.c", "menu/src/plist.c", "menu/src/isodir.c", "menu/src/match.c",
     "menu/src/sysid.c", "menu/src/libidx.c", "menu/src/gamesdb.c", "menu/src/libsort.c",
-    "menu/app/fwcheck.c",   # once at boot; -O2 1,116 B vs -Os 1,036 B text (docs/ledger.md)
+    "menu/app/fwcheck.c",   # once at boot; -O2 1,116 B vs -Os 1,036 B text
     # once per launch (the loader choice, PERGAME.INI lookup, game id); the Task 15 ruling moved pergame.c
     # and gameid.c here for Task 18 -- Task 17 links them first (docs/ledger.md)
     "menu/src/loader.c", "menu/src/pergame.c", "menu/src/gameid.c",
-    # the overlays' key handling runs once per key press, never per frame (docs/ledger.md)
+    # the overlays' key handling runs once per key press, never per frame
     "menu/src/overlay.c",
     "menu/src/handoff.c",   # M6 Task 19 reclaim: built once per launch (menu/app/launch.c, already cold)
     "menu/src/sdwrite.c",   # once per save (and the diagnostics stress page), never per frame
@@ -238,7 +238,8 @@ def check_hw_end(syms: dict, limit: int = HW_END_MAX, floor: int = HEADROOM_FLOO
         raise SystemExit(f"check_hw_end FAILED: _end={end:#x} > {limit:#x} (SGL work area); shrink the HWRAM buffers")
     if limit - end < floor:
         raise SystemExit(f"check_hw_end FAILED: _end={end:#x} leaves {limit - end} B headroom < {floor} B floor "
-                         "(M6 Task 3); reclaim before adding (docs/ledger.md 'M6 memory plan')")
+                         "for what is loaded later. What grew: compare .bss and .text in menu/app/out/menu.map with the last "
+                         "build's; a field in an array of 2,048 (libsort.h, tree.h) costs KBs")
     print(f"check_hw_end: _end={end:#x} <= {limit:#x} ({limit - end} B headroom)", flush=True)
     return end
 
@@ -895,7 +896,7 @@ LBG_LW = 0x00268800   # menu/src/omlayout.h OM_LW_LBG; test_sbuild_targets pins 
 
 
 def check_launcher(syms: dict, hop: dict, body: bytes, libc_sys: int, l1: bool = False) -> None:
-    """Gates for LAUNCHER.BIN (docs/ledger.md M2 memory plan"""
+    """Gates for LAUNCHER.BIN"""
     def need(name, ok, why):
         if not ok:
             raise SystemExit(f"check_launcher FAILED: {name}: {why}")

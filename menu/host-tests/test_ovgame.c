@@ -108,9 +108,9 @@ int main(void)
     om_overlay_key_game(&o, OM_K_UP, &g);                                 /* fresh Up wraps to the bottom */
     CHECK_INT(om_ogr(&o, o.row), OM_OGR_RESET);
     CHECK_INT(om_overlay_key_game(&o, OM_K_A, &g), 0);                    /* first A: "Press A again" */
-    CHECK_INT(o.rcur, 1);
+    CHECK_INT(o.reset_armed, 1);
     om_overlay_key_game(&o, OM_K_UP, &g);
-    CHECK_INT(o.rcur, 0);                                                 /* moving away disarms it */
+    CHECK_INT(o.reset_armed, 0);                                                 /* moving away disarms it */
     om_overlay_key_game(&o, OM_K_DOWN, &g);
     om_overlay_key_game(&o, OM_K_A, &g);
     f = om_overlay_key_game(&o, OM_K_A, &g);

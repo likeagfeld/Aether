@@ -50,3 +50,10 @@ The Card Manager has its own code for each of these (`manager/VibeMenuCardManage
 3. If it takes effect at once: `apply_changed` in `views/gamelist.c`.
 
 `host-tests/test_settings.c` and the Card Manager's `MenuSettingsTests.cs` each hold a whole file: the new line goes there too.
+
+## Adding a filter
+
+1. Its setting, as above, with `"menu": "Filter"`.
+2. `src/overlay.h`: its row or rows (`OM_FLR_*`); `src/overlay.c` `filter_key`: what Left, Right and A do there. `views/ovdraw.c` `draw_filter`: the row.
+3. `src/browse.c` `om_browse_set` keeps it, `src/libsort.c` `om_entry_passes` decides. What it needs of a game goes into `om_sortkey`, and every byte there is 2 KB of the Saturn's memory: `region` has three bits free.
+4. `views/prefs.c`: `apply_sort_filter` hands it on; the "FILTER ON" line knows it.

@@ -15,4 +15,4 @@ SECTIONS
                                   *(.bss .bss.*) *(COMMON) __bend = .; _end = .; }
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
-ASSERT(_end <= 0x060F0000, "menu image + bss overlaps the SGL work area at 0x060F0000 (docs/ledger.md, HWF-12)")
+ASSERT(_end <= 0x060F0000, "menu image + bss overlaps the SGL work area at 0x060F0000")

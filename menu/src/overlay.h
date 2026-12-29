@@ -19,6 +19,8 @@ enum { OM_OVR_THEME, OM_OVR_CLOCK, OM_OVR_MUSIC, OM_OVR_SFX, OM_OVR_ANIM, OM_OVR
  * OM_OV_LAUNCH. */
 enum { OM_OGR_LAUNCH, OM_OGR_DISC, OM_OGR_LOADER, OM_OGR_SAVES, OM_OGR_SLOT, OM_OGR_SAVEMGR, OM_OGR_CHEATS, OM_OGR_IGR,
        OM_OGR_PAD, OM_OGR_RESET, OM_OGR_COUNT };
+/* the Filter's rows: the genre, then a row a region in GAMES.DB's bit order (J T U E B) */
+enum { OM_FLR_GENRE, OM_FLR_REGION, OM_FLR_COUNT = OM_FLR_REGION + 5 };
 enum { OM_OVP_MAIN, OM_OVP_CONTROLS };      /* the settings overlay's two pages */
 #define OM_OVC_RESET  (OM_ACT_COUNT - 1)    /* the Controls page's last row, "Reset all" */
 #define OM_OVC_COUNT  OM_ACT_COUNT
@@ -39,9 +41,11 @@ static inline uint8_t om_ovc_act(uint16_t row) { return (uint8_t)(row < OM_ACT_I
 #define OM_OV_CHEATS  32768 /* A on the panel's Cheats row: the caller hands off to the cheat editor */
 #define OM_OV_MOVED   1024  /* a binding moved another shown action: o->moved names it */
 #define OM_OV_UNBIND  2048  /* a Controls row stopped waiting for its button without binding (Start, the timeout) */
-/* bind: a Controls row waits for its button (bindt: vblanks waited); moved: the action a binding swapped away */
-typedef struct { uint8_t kind, rcur, dirty, page, armed, defs, dn, dsel, bind, moved; uint16_t row, top, count, bindt;
-                 int16_t genre; uint16_t ngenre, theme, ntheme; } om_overlay;   /* dn, dsel: the Disc row's choices */
+/* bind: a Controls row waits for its button (bindt: vblanks waited); moved: the action a binding swapped away;
+ * reset_armed: Reset to defaults was pressed once */
+typedef struct { uint8_t kind, reset_armed, dirty, page, armed, defs, dn, dsel, bind, moved; uint16_t row, top, count, bindt;
+                 int16_t genre; uint16_t ngenre, theme, ntheme; } om_overlay;   /* dn, dsel: the Disc row's choices; genre: its
+                                                                                 * rank among the card's, -1: all */
 static inline uint16_t om_ogr(const om_overlay *o, uint16_t row) { return (uint16_t)(!o->dn && row >= OM_OGR_DISC ? row + 1 : row); }
 /* the game panel's rows: every one with a Disc row, one fewer without */
 static inline uint16_t om_ogr_rows(const om_overlay *o) { return (uint16_t)(o->dn ? OM_OGR_COUNT : OM_OGR_COUNT - 1); }

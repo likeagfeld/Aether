@@ -45,7 +45,7 @@ typedef char game_rows_visible[GAME_VALUE_SLOT(OM_OGR_RESET) < OM_OV_VIS && GAME
                                GAME_VALUE_SLOT(OM_OGR_LOADER) == 1 ? 1 : -1];
 static om_ut s_value[OM_OV_VIS];
 
-#define REGIONS 5                                          /* GAMES.DB region bits 0..4 */
+#define REGIONS (OM_FLR_COUNT - OM_FLR_REGION)
 static const char k_region[REGIONS] = { 'J', 'T', 'U', 'E', 'B' };
 static om_ut s_region_flag[REGIONS], s_region_name[REGIONS];
 
@@ -318,7 +318,7 @@ static OM_COLD void game_row(row_view *row, int which, const om_overlay *ov, con
         row->value = panel->pad_note ? panel->pad_note : "Default";
         break;
     default:                                               /* OM_OGR_RESET: asks twice, in its value's slot */
-        if (ov->rcur) {
+        if (ov->reset_armed) {
             char ask[] = "Press A again";
             ask[6] = om_act_letter(OM_ACT_OK);
             row->label = &s_value[GAME_VALUE_SLOT(OM_OGR_RESET)];
@@ -417,9 +417,9 @@ static FOR_SIZE void draw_filter(const panel_look *look, const om_overlay *o, ui
 {   /* the genre, then a row a region: flag and name, dimmed by half when it is filtered out */
     const om_box *bar = OM_BX(OV_BAR), *flag = OM_BX(OV_RFLAG), *name = OM_BX(OV_RNAME);
     int i;
-    draw_row(look, 0, 0, o->row == 0, 0, &s_genre_label, o->genre < 0 ? "All" : genre_name);
+    draw_row(look, 0, 0, o->row == OM_FLR_GENRE, 0, &s_genre_label, o->genre < 0 ? "All" : genre_name);
     for (i = 0; i < REGIONS; i++) {
-        int y = OM_OV_RROW0 + OM_OV_RROW_H * i, selected = o->row == 1 && o->rcur == i;
+        int y = OM_OV_RROW0 + OM_OV_RROW_H * i, selected = o->row == OM_FLR_REGION + i;
         int shown = !regions || ((regions >> i) & 1);
         uint16_t level = (uint16_t)(shown ? look->fade : look->fade / 2);
         if (selected) draw_cursor_bar(look, bar->x0, bar->x1, y, OM_OV_RROW_H);
