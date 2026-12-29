@@ -216,8 +216,10 @@ LS_FN void ls_p2_field(void)
         return;
     }
     P2H.went = 0;
-    if (LS_P2_SPAN && !film && ls_p2_v[0].pc - LS_P2_IDLE >= LS_P2_SPAN && !P2H.wait && ++P2H.none <= LS_P2_NONE)
+#if LS_P2_SPAN
+    if (!film && ls_p2_v[0].pc - LS_P2_IDLE >= LS_P2_SPAN && !P2H.wait && ++P2H.none <= LS_P2_NONE)
         return;                     /* the game is at work */
+#endif
     if (LS_P2_FREE && P2H.none >= 4 * LS_P2_NONE) {    /* a game that looks for V-blank itself has not seen one: this one is its own */
         P2H.none = 0;
         return;
