@@ -20,6 +20,7 @@ void fake_bram_put(const char *name, const uint8_t *data, uint32_t size, uint32_
 void fake_bram_del(const char *name);
 void fake_bram_tear(const char *name);
 int fake_bram_count(void);
+extern int fake_bram_spoil;
 const om_bup_dir *fake_bram_dir(int i);
 const uint8_t *fake_bram_data(int i, int *broken);
 int fake_bram_find(const char *name);

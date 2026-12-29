@@ -38,6 +38,14 @@ int bram_delete(const char name[12])
     return rc;
 }
 
+int bram_write_save(const om_bup_dir *d, const uint8_t *data)
+{
+    int rc = bram_write(d, data);
+    if (!rc || rc == OM_BUP_NOMEM) return rc;
+    if ((rc = bram_write(d, data)) != 0) bram_delete(d->name);          /* else it would pass for the player's own */
+    return rc;
+}
+
 void bram_name(char out[12], const char *name) { memset(out, 0, 12); memcpy(out, name, strlen(name)); }
 
 int bram_fingerprint(uint32_t *fp, uint16_t *records)

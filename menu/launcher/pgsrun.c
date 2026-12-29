@@ -178,7 +178,7 @@ static int write_card_copies(const char *current, uint32_t n)
         if ((rc = version_use(len, !g_held.version[i].alternate, &v)) != 0) return load_failed(rc);
         if (v.use != VERSION_FILL) continue;
         if ((rc = om_bup_decode_hdr(g_env->rec, len, &d)) != 0) return load_failed(rc);
-        if ((rc = bram_write(&d, g_env->rec + OM_BUP_HDR)) != 0) return load_failed(rc);
+        if ((rc = bram_write_save(&d, g_env->rec + OM_BUP_HDR)) != 0) return load_failed(rc);
     }
     return 0;
 }

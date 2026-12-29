@@ -205,7 +205,7 @@ static int load_folder(const char *dir)
     for (i = 0; i < n; i++) {
         if (!g_env->ents[i].win) continue;
         if ((rc = read_save(current, g_env->ents[i].name, &len, &d)) != 0) return rc;
-        if ((rc = bram_write(&d, g_env->rec + OM_BUP_HDR)) != 0) return rc;
+        if ((rc = bram_write_save(&d, g_env->rec + OM_BUP_HDR)) != 0) return rc;
     }
     return 0;
 }
@@ -231,7 +231,7 @@ static int load_newer_copy(const char *dir, const char *file, const char *slot_d
     if (!unread && same_version(len, slot_len)) return 0;
     differs_notice(g_journal.s.want_gid);
     if (file_version(g_env->chk, slot_len, &id)) version_tell(id);
-    return bram_write(&d, g_env->rec + OM_BUP_HDR);
+    return bram_write_save(&d, g_env->rec + OM_BUP_HDR);
 }
 
 static int load_newer(const char *dir, const char *slot_dir)

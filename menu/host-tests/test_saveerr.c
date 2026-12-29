@@ -61,6 +61,18 @@ static void a_library_error_is_no_verdict(void)
     import_with(OM_BUP_NOMATCH);
 }
 
+/* an import written wrong into the memory `times` times: this launch or the next brings it, whole */
+static void import_written_wrong(int times)
+{
+    int broken;
+    import_waiting_with("");
+    fake_bram_spoil = times;
+    CHECK_INT(launch(GAME) != 0, times > 1);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("IMPORTED"), 500);
+    CHECK(!memcmp(fake_bram_data(fake_bram_find("IMPORTED"), &broken), sc_bytes(300, 500), 300));
+}
+
 /* Kai's marker not read: no word that Kai's saves are there, and no launch either */
 static void kais_marker_unread(void)
 {
@@ -87,6 +99,18 @@ static void newest_of_three(void)
         sc_file(done, "", 0);
     }
     on_card(generation[2], "IMPORTED", 300, 500);
+}
+
+/* one save of the next game written wrong twice: the swap is undone, and the memory is as before */
+static void next_set_written_wrong(void)
+{
+    newest_of_three();
+    fake_bram_spoil = 2;
+    CHECK(launch(GAME) != 0);
+    CHECK_INT(r.undone, 1);
+    CHECK_INT(r.foreign, 0);
+    CHECK_INT(memory_date("OTHERS"), 700);
+    CHECK(fake_bram_find("PLAYED") < 0 && fake_bram_find("IMPORTED") < 0);
 }
 
 /* the memory's and GAME's current set's records */
@@ -429,6 +453,9 @@ int main(void)
     a_library_error_is_no_verdict();
     import_with(OM_BUP_BROKEN);
     import_with(OM_BUP_NOTFOUND);
+    import_written_wrong(1);
+    import_written_wrong(2);
+    next_set_written_wrong();
     kais_marker_unread();
     good_save_called(OM_BUP_BROKEN);
     good_save_called(OM_BUP_NOTFOUND);

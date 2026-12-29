@@ -16,6 +16,7 @@ int fake_bram_inits, fake_bram_calls, fake_bram_extra, fake_bram_unformat;
 int fake_bram_cart_unformat, fake_bram_formats;   /* the cartridge unformatted; BUP_Format calls that formatted */
 int fake_bram_lists, fake_bram_reads;   /* the save swap's cost (test_pgscost.c): listings and record reads */
 int fake_bram_del_first;        /* BUP_Write deletes the old record before it finds no room (as Yabause's) */
+int fake_bram_spoil;            /* so many writes land with a wrong byte, and BUP_Verify finds it */
 int fake_bram_stat_rc;          /* BUP_Stat's failure */
 int fake_bram_writes;           /* BUP_Write + BUP_Delete calls that reached the device (the backup's gate) */
 /* the device's raw header; by default what BUP_Stat says. fake_bram_raw_sig[dev] = 1: the "BackUpRam Format"
@@ -249,6 +250,11 @@ int om_bram_write(const om_bup_dir *d, const uint8_t *data)
         r->broken = 1;
         fake_dead = 1;
         return OM_BUP_NON;
+    }
+    if (fake_bram_spoil && d->datasize) {
+        fake_bram_spoil--;
+        r->data[0] ^= 0x5A;
+        return OM_BUP_NOMATCH;
     }
     return 0;
 }
