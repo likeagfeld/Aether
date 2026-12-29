@@ -25,6 +25,8 @@ int om_sdw_read_file(const char *path, uint8_t *buf, uint32_t cap, uint32_t *len
 /* om_sdw_read_file's rules, but a longer file gives its first (cap - 4) & ~3 bytes instead of
  * OM_E_FULL (the menu's ACTIVE.TXT read: only its first line) */
 int om_sdw_read_head(const char *path, uint8_t *buf, uint32_t cap, uint32_t *len);
+/* how a listing ended, by the answer of s_stat(NULL) that was no entry: 0 at the folder's end, else the error */
+int om_sdw_list_end(int len);
 int om_sdw_write_at(const char *path, uint32_t off, const uint8_t *data, uint32_t len, uint8_t *scratch2k,
                     om_sdw_gap_fn gap, om_sdw_stats *st);
 /* optional per-chunk timing (write + sync, retry included) into st->max_us/sum_us; (0, 0) turns it off */

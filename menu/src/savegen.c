@@ -74,7 +74,7 @@ static int scan(om_gen_scr *s, const char *d, uint32_t digits, int lim, uint32_t
         }
         if (v < lim && v > *max) *max = v;
     }
-    return len == SAT_ETIMEDOUT ? OM_SDW_ERR(len) : 0;
+    return om_sdw_list_end(len);
 }
 
 int om_gen_cur(const char *d, char *out, uint32_t *g, om_gen_scr *s)

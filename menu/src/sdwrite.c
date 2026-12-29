@@ -175,6 +175,9 @@ int om_sdw_write_at(const char *path, uint32_t off, const uint8_t *data, uint32_
  * FR_NO_FILE otherwise -- both mean "absent" */
 #define ABSENT(rc) ((rc) == -FR_NO_FILE || (rc) == -FR_NO_PATH)
 
+/* FatFs ends a folder with FR_OK and no name; after an error it answers that too, so the first one counts */
+int om_sdw_list_end(int len) { return len == -FR_NO_FILE ? 0 : OM_SDW_ERR(len); }
+
 int om_sdw_replace(const char *path, const uint8_t *data, uint32_t len, uint8_t *scratch2k, om_sdw_gap_fn gap,
                    om_sdw_stats *st)
 {

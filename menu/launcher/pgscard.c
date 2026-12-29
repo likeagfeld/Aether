@@ -109,15 +109,6 @@ void card_begin(void)
 }
 
 /* --- single commands ---------------------------------------------------------------------------------------------- */
-int card_exists(const char *path)
-{
-    int rc;
-    om_yield();
-    rc = stat_name(path);
-    if (rc >= 0) return 1;
-    return card_absent(rc) ? 0 : card_rc(rc);
-}
-
 int card_unlink(const char *path)
 {
     int rc;

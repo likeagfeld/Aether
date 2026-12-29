@@ -29,7 +29,6 @@ void card_path(char out[PATHMAX], const char *dir, const char *file);
 const char *state_file(const char *name);               /* as the card takes it from the working folder */
 void card_chdir_home(void);                             /* to /aether */
 void card_chdir_set(const char *dir, uint32_t files);   /* into dir when it is worth it for that many files */
-int card_exists(const char *path);                      /* 1, 0, or < 0 */
 int card_unlink(const char *path);                      /* 0 for a file that is gone already */
 int card_mkdirs(const char *dir);
 int card_mkdir_saves(void);

@@ -85,7 +85,8 @@ int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uin
     v->cap = cap;
     v->date = date ? date : "";
     strncpy(v->gid, gid ? gid : "", sizeof v->gid - 1);
-    v->journal = (uint8_t)(sv_exists(JOURNAL) || sv_exists(JOURNAL ".NEW"));   /* as the swap reads it (sdwrite.h) */
+    /* as the swap reads it (sdwrite.h); one that can't be asked for counts as there */
+    v->journal = (uint8_t)(card_exists(JOURNAL) != 0 || card_exists(JOURNAL ".NEW") != 0);
     open_devices(v);
     return om_sv_set_folder(v, "");
 }
@@ -132,21 +133,23 @@ static int list_device(om_sv *v, int dev)
 }
 
 /* of a device's records only those whose names the game's sets on the card hold; the sets are listed behind them */
-static void keep_own(om_sv *v)
+static int keep_own(om_sv *v)
 {
     om_sv_item *all = v->it;
     uint32_t cap = v->cap, n = v->n, i, k, set;
+    int rc = 0;
     for (i = 0; i < n; i++) all[i].mine = 0;
     v->it += n;
     v->cap -= n;
     v->n = 0;
-    for (set = 0; set < v->nset; set++) sv_list_set(v, set, 0);
+    for (set = 0; set < v->nset && !rc; set++) rc = sv_list_set(v, set, 0);
     for (i = 0; i < n; i++)
         for (k = 0; k < v->n; k++) if (!memcmp(all[i].d.name, v->it[k].d.name, 12)) all[i].mine = 1;
     v->it = all;
     v->cap = cap;
     v->n = 0;
-    for (i = 0; i < n; i++) if (all[i].mine) all[v->n++] = all[i];
+    for (i = 0; i < n && !rc; i++) if (all[i].mine) all[v->n++] = all[i];
+    return rc;
 }
 
 /* the console holds the set of the game the manager was opened for */
@@ -162,8 +165,8 @@ int om_sv_list(om_sv *v, int dev)
         return rc;
     }
     if ((rc = list_device(v, dev)) != 0) return rc;
-    if (v->gid[0] && !(dev == OM_SV_CON && holds_own_game(v))) keep_own(v);
-    return 0;
+    if (v->gid[0] && !(dev == OM_SV_CON && holds_own_game(v))) rc = keep_own(v);
+    return rc;
 }
 
 /* --- copies made first -------------------------------------------------------------------------------------------- */

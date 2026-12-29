@@ -26,6 +26,7 @@ extern uint32_t g_entry[(300 + 4) / 4];
 const char *aligned_name(const char *path);             /* libsatiator reads a name in whole words */
 int card_absent(int rc);
 int card_rc(int rc);                                    /* a command's error as OM_SDW_ERR; 0 when it is none */
+int card_exists(const char *path);                      /* 1, 0, or < 0 */
 int card_mkdir(const char *path);                       /* 0 for a folder that is there already */
 int card_rename(const char *from, const char *to);
 int card_next_entry(void);                              /* into ENTRY: the name's length; 0 or less at the end */

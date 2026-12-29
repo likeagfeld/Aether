@@ -6,8 +6,7 @@
 static om_gen_scr s_gen_scratch;
 
 /* --- single commands ---------------------------------------------------------------------------------------------- */
-int sv_exists(const char *path) { return s_stat(aligned_name(path), ENTRY, ENTRY_CAP) >= 0; }
-static int is_dir(const char *path) { return sv_exists(path) && ENTRY_IS_DIR; }
+static int is_dir(const char *path) { return s_stat(aligned_name(path), ENTRY, ENTRY_CAP) >= 0 && ENTRY_IS_DIR; }
 
 static int make_folder(const char *path)
 {
@@ -15,15 +14,15 @@ static int make_folder(const char *path)
     return rc >= 0 || is_dir(path) ? 0 : OM_SDW_ERR(rc);
 }
 
+/* an error for one that is there: what goes into it is written over what it holds */
+static int make_new_folder(const char *path) { return card_rc(s_mkdir(aligned_name(path))); }
+
 int sv_join(char *out, uint32_t cap, const char *dir, const char *file)
 {
     if (strlen(dir) + 1 + strlen(file) + 1 > cap) return OM_E_FULL;
     put_path(out, dir, file);
     return 0;
 }
-
-/* a listing that ended by a timeout is not at its end */
-static int end_of_listing(int len) { return len == SAT_ETIMEDOUT ? OM_SDW_ERR(len) : 0; }
 
 /* --- the card's folders and sets ---------------------------------------------------------------------------------- */
 /* "<product>[<areas>]", or "<product>" while only that one is there (pgsplan.h want_po) */
@@ -79,7 +78,7 @@ int om_sv_folders(om_sv *v, char (*out)[OM_PGS_DIR], uint32_t cap, uint32_t *n)
         if (!ENTRY_IS_DIR || ENTRY->name[0] == '_' || ENTRY->name[0] == '.' || len >= (int)OM_PGS_DIR) continue;
         if (*n < cap) strcpy(out[(*n)++], ENTRY->name);
     }
-    return end_of_listing(len);
+    return om_sdw_list_end(len);
 }
 
 #ifdef OM_SV_POPUP
@@ -95,7 +94,7 @@ static int first_save(const char *folder, char out[OM_SV_PATH + 24])
     while ((len = card_next_entry()) > 0)
         if (!file[0] && !ENTRY_IS_DIR && ends_with(ENTRY->name, ".bup") && (uint32_t)len < sizeof file)
             strcpy(file, ENTRY->name);
-    return !file[0] || sv_join(out, OM_SV_PATH + 24, current, file) ? OM_SVR_BAD : 0;
+    return om_sdw_list_end(len) || !file[0] || sv_join(out, OM_SV_PATH + 24, current, file) ? OM_SVR_BAD : 0;
 }
 
 /* the record name of a folder's first save, without the '_' and spaces around it */
@@ -136,20 +135,23 @@ static int list_files(om_sv *v, const char *dir, uint32_t set, int alt)
         x->mine = 1;
         v->n++;
     }
-    return end_of_listing(len);
+    return om_sdw_list_end(len);
 }
 
-/* the file's header into x->d and v->e->rec; 0: it is no save, or a system record's */
-static int read_header(om_sv *v, const char *dir, om_sv_item *x)
+/* the file's header into x->d and v->e->rec; is: a save, and no system record's */
+static int read_header(om_sv *v, const char *dir, om_sv_item *x, int *is)
 {
     char path[OM_SV_PATH + 24];
     uint32_t len, size = x->d.datasize;
-    if (sv_join(path, sizeof path, dir, x->file)
-        || om_sdw_read_head(path, v->e->chk, SAVE_HEAD, &len) || len < OM_BUP_HDR
-        || om_bup_decode_hdr(v->e->chk, size, &x->d) != OM_OK || om_pgs_reserved(x->d.name))
-        return 0;
+    int rc;
+    *is = 0;
+    if ((rc = sv_join(path, sizeof path, dir, x->file)) != 0
+        || (rc = om_sdw_read_head(path, v->e->chk, SAVE_HEAD, &len)) != 0)
+        return rc;
+    if (len < OM_BUP_HDR || om_bup_decode_hdr(v->e->chk, size, &x->d) != OM_OK || om_pgs_reserved(x->d.name)) return 0;
     om_bup_encode_hdr(&x->d, v->e->rec);
-    return 1;
+    *is = 1;
+    return 0;
 }
 
 /* x (its header in v->e->rec) is a second file of a record from `first` on: the one a reader would take stays there */
@@ -170,13 +172,14 @@ int sv_list_set(om_sv *v, uint32_t set, int alt)
 {
     char dir[OM_SV_PATH], file[OM_PGS_FNAME + 4];
     uint32_t first = v->n, k;
-    int rc;
+    int rc, is;
     strcpy(dir, v->set[set].cur);
     if (alt && sv_join(dir, sizeof dir, v->set[set].cur, ALT)) return OM_E_FULL;
     if ((rc = list_files(v, dir, set, alt)) != 0) return rc;
     for (k = first; k < v->n; ) {
         om_sv_item *x = &v->it[k];
-        if (!read_header(v, dir, x) || (!alt && is_duplicate(v, first, x))) { *x = v->it[--v->n]; continue; }
+        if ((rc = read_header(v, dir, x, &is)) != 0) return rc;
+        if (!is || (!alt && is_duplicate(v, first, x))) { *x = v->it[--v->n]; continue; }
         if (alt) {
             put_path(file, ALT, x->file);
             strcpy(x->file, file);
@@ -210,11 +213,11 @@ static int new_copy_folder(char out[OM_SV_PATH], uint32_t *seq)
         for (k = 0; c[k] >= '0' && c[k] <= '9' && k < 6u; k++) n = n * 10u + (uint32_t)(c[k] - '0');
         if (k && n > last) last = n;
     }
-    if (len == SAT_ETIMEDOUT) return OM_SDW_ERR(len);
+    if ((rc = om_sdw_list_end(len)) != 0) return rc;
     if (last >= SEQ_MAX) return OM_SVR_GENS;
     *seq = last + 1u;
     put_num(put_text(out, OM_SV_MGR "/"), *seq, 5);
-    return make_folder(out);
+    return make_new_folder(out);
 }
 
 /* ".TMP" first, read back, then renamed: a cut never leaves a short ".BUP" */
@@ -242,14 +245,16 @@ static int copy_file(om_sv *v, const char *from, const char *to)
     return om_sdw_write_file(to, v->big, len, 1, v->e->scr, v->e->gap, 0);
 }
 
-static int is_file_of(om_sv *v, const char *path, const char *name)
+static int is_file_of(om_sv *v, const char *path, const char *name, int *is)
 {
     const uint8_t *hdr = v->e->chk;
     uint32_t len;
     om_bup_dir d;
-    return om_sdw_read_head(path, v->e->chk, SAVE_HEAD, &len) == 0 && len >= OM_BUP_HDR
-        && memcmp(hdr, OM_BUP_MAGIC, 4) == 0
-           && om_bup_decode_hdr(hdr, OM_BUP_HDR + om_be32(hdr + 0x2C), &d) == OM_OK && !memcmp(d.name, name, 12);
+    int rc;
+    if ((rc = om_sdw_read_head(path, v->e->chk, SAVE_HEAD, &len)) != 0) return rc;
+    *is = len >= OM_BUP_HDR && memcmp(hdr, OM_BUP_MAGIC, 4) == 0
+          && om_bup_decode_hdr(hdr, OM_BUP_HDR + om_be32(hdr + 0x2C), &d) == OM_OK && !memcmp(d.name, name, 12);
+    return 0;
 }
 
 /* the saves of a folder, but for every file of record skip_name and the file skip_file (0: none) */
@@ -257,21 +262,22 @@ static int copy_folder(om_sv *v, const char *from, const char *to, const char *s
 {
     om_pgs_ent *ents = v->e->ents;
     uint32_t n = 0, k;
-    int len, rc;
+    int len, rc, skip = 0;
     if ((rc = s_opendir(aligned_name(from))) < 0) return card_absent(rc) ? 0 : OM_SDW_ERR(rc);
     while ((len = card_next_entry()) > 0) {
         if (ENTRY_IS_DIR || !ends_with(ENTRY->name, ".bup")) continue;
         if (n >= OM_PGS_ENTS || len >= (int)OM_PGS_ENAME) return OM_SVR_GENS;
         strcpy(ents[n++].name, ENTRY->name);
     }
-    if (len == SAT_ETIMEDOUT) return OM_SDW_ERR(len);
+    if ((rc = om_sdw_list_end(len)) != 0) return rc;
     if (n && (rc = make_folder(to)) != 0) return rc;
     for (k = 0; k < n; k++) {
         char source[OM_SV_PATH + OM_PGS_ENAME], copy[OM_SV_PATH + OM_PGS_ENAME];
         if (skip_file && !strcmp(ents[k].name, skip_file)) continue;
         if (sv_join(source, sizeof source, from, ents[k].name) || sv_join(copy, sizeof copy, to, ents[k].name))
             return OM_E_FULL;
-        if (skip_name && is_file_of(v, source, skip_name)) continue;
+        if (skip_name && (rc = is_file_of(v, source, skip_name, &skip)) != 0) return rc;
+        if (skip) continue;
         if ((rc = copy_file(v, source, copy)) != 0) return rc;
     }
     return 0;
@@ -288,7 +294,7 @@ int sv_delete_from_card(om_sv *v, const om_sv_item *x)
     if (last >= OM_GEN_MAX) return OM_SVR_GENS;
     om_gen_shard(shard, set->slot_dir, last + 1u);
     om_gen_dir(made, set->slot_dir, last + 1u);
-    if ((rc = make_folder(shard)) != 0 || (rc = make_folder(made)) != 0) return rc;
+    if ((rc = make_folder(shard)) != 0 || (rc = make_new_folder(made)) != 0) return rc;
     if ((rc = copy_folder(v, set->cur, made, x->alt ? 0 : x->d.name, 0)) != 0) return rc;
     if (sv_join(from, sizeof from, set->cur, ALT) || sv_join(to, sizeof to, made, ALT)) return OM_E_FULL;
     if ((rc = copy_folder(v, from, to, 0, x->alt ? x->file + sizeof ALT : 0)) != 0) return rc;

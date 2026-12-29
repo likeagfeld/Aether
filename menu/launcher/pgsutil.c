@@ -71,6 +71,15 @@ const char *aligned_name(const char *path)
 int card_absent(int rc) { return rc == -FR_NO_FILE || rc == -FR_NO_PATH; }
 int card_rc(int rc) { return rc < 0 ? OM_SDW_ERR(rc) : 0; }
 
+int card_exists(const char *path)
+{
+    int rc;
+    om_yield();
+    rc = s_stat(aligned_name(path), ENTRY, ENTRY_CAP);
+    if (rc >= 0) return 1;
+    return card_absent(rc) ? 0 : card_rc(rc);
+}
+
 int card_mkdir(const char *path)
 {
     int rc;
