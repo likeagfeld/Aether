@@ -77,7 +77,7 @@ static void drop(uint8_t speed, uint8_t fixed, uint8_t dte)
 
 int main(void)
 {
-    drop(4, 0, 8); CHECK_INT(s_garbled, 0);                /* the latch knows, whatever dte= says. RED: up for good */
+    drop(4, 0, 8); CHECK_INT(s_garbled, 0);                /* the latch knows, whatever dte= says */
     drop(8, 0, 4); CHECK_INT(s_garbled, 0);
     drop(8, 12, 8); CHECK_INT(s_garbled, 0);               /* a latch that says nothing: dte= */
     drop(4, 12, 4); CHECK_INT(s_garbled, 0);

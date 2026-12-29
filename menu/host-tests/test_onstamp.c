@@ -1,8 +1,5 @@
-/* menu/host-tests/test_onstamp.c -- a disc's own ids (the 64-byte stamp at user-data byte 1024 of Track 01's sector
- * 16), read by the menu: onstamp.c's reader and ROOM_DO trailer, and satfs.c's read of the 64 bytes from an image on
- * the card (fake_satiator.c). The reader's table is online/tools/test_roomdisc.py's
- * test_an_unreadable_stamp_is_unknown; the good stamp below was packed with Python's struct and zlib in
- * online/tools/roomdisc.py's layout, not with this tree's CRC. BSD-3-Clause. */
+/* menu/host-tests/test_onstamp.c -- a disc's own ids (the 64-byte stamp in Track 01's sector 16), read by onstamp.c
+ * and satfs.c. The good stamp below was packed with Python, not with this tree's CRC. BSD-3-Clause. */
 #include <sys/stat.h>
 #include <unistd.h>
 #include "th.h"

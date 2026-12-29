@@ -1,9 +1,5 @@
-/* menu/host-tests/test_artonline.c -- Aether Online's cover through the menu's art loader (menu/ui/art.c, the real
- * file): om_art_want_lib loads and shows a LIBRARY.IDX entry's cover in place of the library's selection, with no
- * prefetch for the library while set; om_art_hold stops every SD command from art (no job start, read step, cancel or
- * prefetch) while a started VRAM upload still finishes. The art job (artjob.c) and the theme are faked here: the job
- * records what it was started on and how often it was stepped. VDP1 VRAM is a mapping at its cache-through address.
- * BSD-3-Clause. */
+/* menu/host-tests/test_artonline.c -- Aether Online's covers through the menu's art loader (menu/ui/art.c, the real
+ * file); the art job and the theme are faked here. BSD-3-Clause. */
 #include <sys/mman.h>
 #include "th.h"
 #include "art.h"
@@ -165,9 +161,8 @@ int main(void)
     CHECK_INT(s_starts, s0);
     CHECK(shown());
 
-    /* Online's room lists (onnet.c cover_set, ondraw.c thumb): the selected room's cover (om_art_want_lib) and its
-     * neighbours' (om_art_want_near) are loaded through the same job; the rows draw whatever the cache holds
-     * (om_art_thumb), never loading from the draw */
+    /* Online's room lists: the selected room's cover (om_art_want_lib) and its neighbours' (om_art_want_near) load
+     * through the same job; the rows draw what the cache holds (om_art_thumb) and never load */
     {
         uint32_t tex, tex2, c0, k;
         int tall;
@@ -220,9 +215,8 @@ int main(void)
         CHECK_INT(s_cancels, c0 + 1);
         CHECK(!om_art_thumb(3, &tex, &tall));
 
-        /* the cache full (entries 0..3, loaded 1, 2, 0, 3), then a fifth cover evicts the least recently drawn (entry
-         * 2, not the first loaded): its row draws the stand-in from the frame its slot starts being overwritten, the
-         * rows on screen keep theirs */
+        /* the cache is full (loaded 1, 2, 0, 3): a fifth cover evicts the least recently drawn (entry 2, not the
+         * first loaded); its row draws the stand-in, the rows on screen keep theirs */
         s_need = 1;
         om_art_want_near[0] = 1;
         om_art_want_near[1] = 4;
@@ -244,11 +238,8 @@ int main(void)
         }
     }
 
-    /* 2026-12-10 hardware (WH 4P from a room): the loading screens showed the Aether Online art; R11 saw Daytona's for
-     * LINK TEST. The countdown dialog had put the library cursor's art back in the hero, and the launcher got that hero
-     * whatever game it was. om_art_launch_cover is folders.c's one rule for both loading screens: the launched entry's
-     * own cover or none; om_art_fetch (the user's option C) reads a room game's cover at launch, only when it is not
-     * already there */
+    /* the loading screens show the launched game's own cover or none (om_art_launch_cover), never the library
+     * cursor's; om_art_fetch reads a room game's cover at launch, only when it is not already there */
     {
         uint32_t tex, room_tex = 0, cur_tex = 0, k;
         int w, h, tall, st;

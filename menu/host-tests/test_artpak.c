@@ -68,11 +68,8 @@ int main(void)
     e.hero_sec = 1000;
     CHECK_INT(om_art_check(&a, &e), OM_E_RANGE);
     free(f);
-    {   /* fix round 1 regression: count x 48 overflow (coordinator-reported). 48u * 89478486u wraps mod 2^32
-         * to 32, matching this crafted 32-byte CRC-valid table -- `h.table_size != 48u * h.count` used to
-         * pass, after which the sortedness loop (`a->table + 48 * i` for i up to 89,478,485) read far out
-         * of bounds. The fixed guard (`table_size % 48u != 0 || table_size / 48u != h.count`) rejects this
-         * before the loop ever runs, with no crash. */
+    {   /* count x 48 wraps to this 32-byte table size: the count must be refused before the loop walks 89,478,486
+         * rows */
         uint8_t ov[96] = { 0 };
         om_artpak a2;
         memcpy(ov, "OMSATART", 8);

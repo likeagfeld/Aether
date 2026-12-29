@@ -1,8 +1,5 @@
-/* menu/host-tests/test_ponline.c -- the Aether Online popup (menu/pop/ponline.h, user request 2026-12-02): its model
- * (the items in the user's order, Connect the default, missing and empty folders dimmed and refused, already online,
- * the moves), the folders' game counts over a LIBRARY.IDX table and the tree's parents, its layout (every box inside
- * the panel and the body, nothing overlapping, every fixed string fitting where it is drawn, the art a multiple of 8)
- * and its VDP1 share (its slots and the three tiles' art within the popups' range). BSD-3-Clause. */
+/* menu/host-tests/test_ponline.c -- the Aether Online popup (menu/pop/ponline.h): its items and moves, the folders'
+ * game counts, its layout, and its share of VDP1 memory. BSD-3-Clause. */
 #include "th.h"
 #include "pgeom.h"
 #include "ponline.h"
@@ -24,7 +21,7 @@ static void model(void)
     static const uint16_t games[3] = { 12, 0, 7 };
     om_po p;
     char c[16];
-    /* the order: the user's (2026-12-02), and the card folders' names exact (OnlineBuckets.cs) */
+    /* the order, and the card folders' names exact (OnlineBuckets.cs) */
     CHECK_STR(om_po_name[0], "Aether Online Games");
     CHECK_STR(om_po_name[1], "Classic Online");
     CHECK_STR(om_po_name[2], "Online Homebrew");

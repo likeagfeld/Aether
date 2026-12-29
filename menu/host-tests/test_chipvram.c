@@ -1,11 +1,5 @@
-/* menu/host-tests/test_chipvram.c -- the Online chip's text garbled after a popup or the screensaver (2026-12-02).
- * The REAL ondraw.c (the chip) and the REAL pgeom.c popup slot layout (pdraw.c's alloc: lut = pool, tex = pool + 32,
- * om_pd_slot_bytes) over a VDP1 VRAM ownership model: om_ut_* / om_v1_* are stubs that stamp who last wrote each VRAM
- * byte, and every chip draw checks that the bytes its sprite reads still hold its own raster and colour table. The
- * chip shares that VRAM with the popups (from OM_VRAM_SAVER) and the saver's logo, and re-rasterises only on a frame
- * gap (ondraw.c: frame != last + 1). folders.c's fix, as modelled here: the chip is not drawn while a popup or the
- * saver is up (the menu's frames go on, so the next chip draw sees a gap), and saver_stop steps s_frame by 2 (the saver
- * does not advance it). Symptom when RED: the "In room · <game>" chip shows another screen's pixels. BSD-3-Clause. */
+/* menu/host-tests/test_chipvram.c -- the Online chip shares VDP1 VRAM with the popups and the saver: after one of
+ * them it must rasterise again, never show their pixels. Real ondraw.c, modelled VRAM. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
 #include "ondraw.h"
@@ -154,11 +148,11 @@ int main(void)
 
     f = run(100, 3, &bad);                                   /* online, in a room, in the library */
     CHECK_INT(bad, 0);
-    /* hardware 2026-12-03: the chip sat too close to the clock (the menu's, right-aligned to 310: "10:30" in the
-     * title face starts near 280); its right edge is 14 px clear of that now */
+    /* the chip's right edge stays 14 px clear of the clock (the menu's, right-aligned to 310: "10:30" in the title
+     * face starts near 280) */
     CHECK(s_chip_x1 > 200 && s_chip_x1 <= 280 - 14);
     popup_open();                                            /* the chip drawn under an open popup, frames contiguous: */
-    f = run(f, 120, &bad);                                   /* the mechanism (RED before the fix) */
+    f = run(f, 120, &bad);                                   /* the mechanism */
     CHECK_INT(bad, 120 * 2);
 
     memset(own, 0, sizeof own);                              /* the fix: no chip while the popup is up, frames go on */
@@ -172,7 +166,7 @@ int main(void)
     memset(own, 0, sizeof own);                              /* the saver: its frames do not step s_frame */
     f = run(f + 10, 3, &bad);
     saver_logo();
-    f = run(f, 60, &bad);                                    /* waking with no gap: RED before the fix */
+    f = run(f, 60, &bad);                                    /* waking with no gap */
     CHECK_INT(bad, 60 * 2);
 
     memset(own, 0, sizeof own);                              /* the fix: saver_stop's s_frame += 2 */
@@ -187,7 +181,7 @@ int main(void)
     om_art_want_lib = 8; s_shown = 7; s_scaled = 0;
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_scaled, 1); CHECK_INT(s_scaled_y1, 93);              /* a tall cover in its 30x46 box, 48..93: below
-                                                                      * the heading's line (test_ongeom, 2026-12-10) */
+                                                                      * the heading's line (test_ongeom) */
     s_shown = 3; s_scaled = 0;                                       /* art still shows another entry */
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_scaled, 0);
@@ -195,9 +189,8 @@ int main(void)
     om_ondraw(&u, &l, &sty, 256, f++);
     CHECK_INT(s_scaled, 0);
 
-    /* the Lobby's and Rooms' rows (art audit Phase 2): a room whose game's cover is in the art cache draws it, kept to
-     * its shape inside the stand-in's box; a miss, or a game not on the card (lib 0), draws the stand-in. Symptom when
-     * RED: the list of rooms shows blank grey tiles where the games' artwork belongs */
+    /* the Lobby's and Rooms' rows: a room whose game's cover is in the art cache draws it, in its own shape inside
+     * the stand-in's box; a miss, or a game not on the card (lib 0), draws the stand-in */
     s_shown = -1;
     memset(&l, 0, sizeof l);
     l.nr = 4;
@@ -222,8 +215,8 @@ int main(void)
     CHECK_INT(s_nsc, 0);
 
 
-    /* the room's wait line and watchers (user request 2026-12-03): NEXT UP numbered in the line's order, WATCHING,
-     * INVITED, and our own place by the seats' caption */
+    /* the room's wait line and watchers: NEXT UP numbered in the line's order, WATCHING, INVITED, and our own place
+     * by the seats' caption */
     {
         static const om_game_rules four = { 4, 2, 1 };
         const char *a, *b, *w, *n;

@@ -1,9 +1,5 @@
-/* menu/host-tests/test_onwait.c -- a room's wait line and watchers (onui.c om_onui_room_nth / _place / _room_at, A on
- * our own place). User request 2026-12-03: the room did not tell those waiting for the next game from those only
- * watching, nor the line's order. The places after the seats are the wait line in its order (NEXT UP), then those
- * watching, then the invited; A on ourselves offers "Watch instead" from the line, "Join the wait line" from watching,
- * and the cursor follows us to our new place. Symptom when RED: NEXT UP lists names out of their turn, a watcher shows
- * as waiting, or A on yourself acts on someone else after the line moves. BSD-3-Clause. */
+/* menu/host-tests/test_onwait.c -- a room's wait line and watchers (onui.c): after the seats the line in its order
+ * (NEXT UP), those watching, the invited; A on ourselves switches, and the cursor follows us. BSD-3-Clause. */
 #include "th.h"
 #include "onui.h"
 

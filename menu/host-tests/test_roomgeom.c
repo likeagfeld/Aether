@@ -1,14 +1,5 @@
-/* menu/host-tests/test_roomgeom.c -- the room screen's spacing (user request 2026-12-03: "carefully check spacing"),
- * over the REAL ondraw.c with om_v1_quad / om_ut_draw_* recorded, the panels layout (the user's pick) in its worst
- * cases (Bomberman 10 seats full + 3 next up + 3 watching: the helper's cap of 16; Keriotosse 4 seats + 6 + 6; a
- * 2-seat room + 1 + 1; 10 seats + 6 + 6 with long names), each with the lists still and scrolled: every body quad
- * inside the 12..308 gutters and above the button bar with 2 px to spare; any two quads nest or keep 1 px apart
- * (marks of 40 px or less -- dots, eyes, ping bars -- left out, and the lists' masks, which cover what scrolled);
- * no text spills over a quad it does not sit in; in every row the name (or its marquee's clip box) ends at least 1
- * px before the ping column (its last 24 px), which holds the digits. The Lobby's classic row: three texts inside
- * the box, 6 px apart. ROOMGEOM_DUMP=dir writes each frame's boxes (the review's overlays). Also printed: the VDP1
- * commands the room draws (the frame's 240 are shared with the menu). Symptom when RED: a row touches the button bar
- * or its neighbour, a name runs into its ping, the lists run off the screen. BSD-3-Clause. */
+/* menu/host-tests/test_roomgeom.c -- the room screen's spacing over the real ondraw.c, full rooms and long names:
+ * nothing overlaps, meets the button bar or runs into the ping. ROOMGEOM_DUMP=dir writes the boxes. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
 #include "ondraw.h"
@@ -332,8 +323,8 @@ int main(void)
                 CHECK(worst <= 308);
             }
     }
-    {   /* the name keyboard (2026-12-06): every key highlighted in turn, the widest name: every box below the title
-         * inside the screen's 50..270 and above the bar, no text cut, the ring around its key's glyph only */
+    {   /* the name keyboard: every key highlighted in turn, the widest name: every box below the title inside the
+         * screen's 50..270 and above the bar, no text cut, the ring around its key's glyph only */
         int k, i, out = 0, cut = 0, rings = 0;
         memset(&u, 0, sizeof u);
         u.sc = OM_SC_NAME; u.sess.st = OM_SS_CONNECTING;
@@ -353,8 +344,8 @@ int main(void)
         }
         CHECK_INT(out, 0); CHECK_INT(cut, 0); CHECK_INT(rings, OM_KEY_LT);
     }
-    {   /* the host's button bar, on its own seat and an open one, with and without a game (the rig, 2026-12-06: "B Leave"
-         * was cut once "Y Pick game" left the bar room to spread): never cut at its right edge */
+    {   /* the host's button bar, on its own seat and an open one, with and without a game ("Y Pick game" gone, the
+         * rest spreads): never cut at its right edge */
         int k, i, bars = 0, cut = 0;
         for (k = 0; k < 4; k++) {
             room_case(10, 0, 0);
@@ -368,8 +359,8 @@ int main(void)
         }
         CHECK_INT(bars, 4); CHECK_INT(cut, 0);
     }
-    {   /* 2026-12-03 (the demo): the room's news after a return, up to the helper's 40 characters (NEWS_MAX), was cut
-         * ("...back to the r") and drawn alone; now on two lines of the panel when wide, whole, over the room */
+    {   /* the room's news after a return, up to the helper's 40 characters (NEWS_MAX): on two lines of the panel when
+         * wide, whole, over the room */
         static const char *const news[] = { "WWWWWWWWWWWW ended the game - back to the", "The start was cancelled: not everyone lo",
                                              "MMMMMMMMMMMM is gone - game over, WWWWWWW", "Cancelled by the host" };
         int k, i;
@@ -398,8 +389,8 @@ int main(void)
         }
         u.dl = OM_DL_NONE;
     }
-    {   /* 2026-12-03 (the demo): a long name selected in NEXT UP / WATCHING stayed cut ("KONSTANTIN"); it scrolls as a
-         * seat's does: rasterised whole (a medium slot), then marqueed in its row */
+    {   /* a long name selected in NEXT UP / WATCHING scrolls as a seat's does: rasterised whole (a medium slot), then
+         * marqueed in its row */
         int i, whole = 0;
         room_case(4, 0, 0);
         member(k_long[1], 0, 1);                                             /* WWWWWWWWWWWW, next up: the widest */
@@ -411,7 +402,7 @@ int main(void)
             if (strstr(s_str[i], "WWWWWWWWWWWW")) whole += !s_cut[i];
         CHECK_INT(whole, 1);
     }
-    {   /* 2026-12-06: Animations Off (fps 0, as the popups' req.fps): the same name fade-cut in its row, no marquee */
+    {   /* Animations Off (fps 0, as the popups' req.fps): the same name fade-cut in its row, no marquee */
         int i, cut = 0;
         om_ondraw_fps(0);
         om_ondraw(&u, &l, &sty, 256, s_f++);
@@ -426,7 +417,7 @@ int main(void)
         om_ondraw(&u, &l, &sty, 256, s_f++);
         CHECK(s_boxes > 0);                                                  /* scrolling again */
     }
-    {   /* #9 review: Animations Off holds the room's member lists still (else they loop upward, SCROLL_F) */
+    {   /* Animations Off holds the room's member lists still (else they loop upward, SCROLL_F) */
         static box_t a[600];
         int na, k;
         for (k = 0; k < 2; k++) {
@@ -445,9 +436,8 @@ int main(void)
         check_room(10, 6, 0, 2, 1000, "panels_still_long");
         om_ondraw_fps(6000);
     }
-    {   /* hardware 2026-12-07: the name field showed garbled for a frame while typing or deleting -- its one texture was
-         * rewritten while VDP1 drew the last frame's list. A letter a frame typed, then deleted: no frame writes a
-         * texture the last frame's list draws */
+    {   /* the name field while typing or deleting a letter a frame: no frame writes a texture the last frame's list
+         * still draws, or the name shows garbled */
         static const char k[] = "WAMWARY_0912";
         int i, bad = 0, cmds = 0, f0;
         memset(&u, 0, sizeof u);
@@ -480,8 +470,8 @@ int main(void)
             CHECK_INT(n, 6);
         }
     }
-    {   /* hardware 2026-12-07: Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM,
-         * SAVE and YOU beside them every other head quad keeps 1 px apart and every word inside its quad */
+    {   /* Room and Delay are rows in the head's right column, the host's selectable; with IN ROOM, SAVE and YOU
+         * beside them every other head quad keeps 1 px apart and every word inside its quad */
         int sel, pv, dm, i, j, bad = 0, rows = 0;
         for (sel = 0; sel < 4; sel++)
             for (pv = 0; pv < 2; pv++)

@@ -1,6 +1,5 @@
 /* menu/host-tests/test_hdrmark.c -- the header's wordmark by ONLINE.BIN's flags (hdrmark.h), over the flag sets
- * onnet.c flags() gives: hardware 2026-12-02, back in the game list from the Online screens (still online: the status
- * chip) the header kept AETHER over ONLINE. Symptom when RED: the library's header reads AETHER ONLINE. */
+ * onnet.c flags() gives: AETHER ONLINE only on the Online screens, not in the game list while still online. */
 #include "th.h"
 #include "hdrmark.h"
 

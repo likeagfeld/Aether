@@ -1,6 +1,5 @@
-/* menu/host-tests/test_onini.c -- ONLINE.INI, one key-based reader and writer (onini.h; the per-console divisor plan,
- * task A1, #20): the bytes older Aether builds read stay where they are (at_start 9, pop_all 19, ret 25), new keys
- * after them, every key kept on a rewrite. BSD-3-Clause. */
+/* menu/host-tests/test_onini.c -- ONLINE.INI's reader and writer (onini.h): every key is kept on a rewrite, and
+ * at_start, pop_all and ret stay at bytes 9, 19 and 25, where older Aether builds read them. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "onini.h"

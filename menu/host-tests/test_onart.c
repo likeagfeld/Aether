@@ -1,8 +1,5 @@
-/* menu/host-tests/test_onart.c -- Aether Online's room covers (menu/src/onart.c): each listed room's game (match id) to
- * its LIBRARY.IDX entry through the caller's resolve (onnet.c: ONLINE.IDX by id, then lib_dir), never more than one
- * resolve a step (a frame), kept by id across a new rooms list, and the covers the Lobby / Rooms lists ask art for:
- * the selected room's and its neighbours'. Symptom when RED: the room list's artwork stays blank, the wrong game's
- * cover shows on a row, or the lobby stalls a frame resolving every room at once. BSD-3-Clause. */
+/* menu/host-tests/test_onart.c -- Aether Online's room covers (menu/src/onart.c): each room's game to its LIBRARY.IDX
+ * entry, never more than one lookup a frame, or the lobby stalls. BSD-3-Clause. */
 #include "th.h"
 #include "onart.h"
 
@@ -103,8 +100,8 @@ int main(void)
         CHECK_INT(s_calls, 8);
         for (i = 0; i < 8; i++) CHECK_INT(om_onart_row(&a, i), i + 1);
     }
-    /* the screen's covers (onnet.c cover_set). Hardware 2026-12-03 (card at f2fab41): R's help bubble in a room made
-     * the room's cover disappear -- the bubble counted as a dialog and art went back to the library's selection */
+    /* the screen's covers (onnet.c cover_set): R's help bubble in a room must not count as a dialog, or the room's
+     * cover disappears */
     {
         om_onui u;
         uint32_t ids[3] = { 0x101, 0x102, 0x103 };
@@ -119,8 +116,8 @@ int main(void)
         u.dl = OM_DL_HELP;                                        /* R: the bubble, the head still shows */
         om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 7);
-        u.dl = OM_DL_COUNT;                                       /* 2026-12-10: the start's countdown sits over the room
-                                                                   * and leads into the launch: the room's cover stays */
+        u.dl = OM_DL_COUNT;                                       /* the start's countdown sits over the room and
+                                                                   * leads into the launch: the room's cover stays */
         om_onart_cover(&a, &u, 6, &want, near);
         CHECK_INT(want, 7);
         u.dl = OM_DL_LEAVE_ROOM;                                  /* a dialog alone on the body: the library's art */

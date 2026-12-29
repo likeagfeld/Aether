@@ -1,6 +1,5 @@
-/* menu/host-tests/test_inikeep.c -- Online settings' record (onini.h) as onnet.c writes and reads it: a card's ONLINE.INI,
- * and without a card the save memory's AETHER_ONL. onnet.c's own functions, cut by the Makefile (onnet_ini.inc).
- * BSD-3-Clause. */
+/* menu/host-tests/test_inikeep.c -- Online settings' record (onini.h) as onnet.c writes and reads it (its own
+ * functions, onnet_ini.inc): a card's ONLINE.INI, and without a card the save memory's AETHER_ONL. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
