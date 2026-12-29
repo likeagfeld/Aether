@@ -145,6 +145,8 @@ GAMES = {
          ("p2m_sysres_c", "p2m_rd_c", "p2m_wr_c")), (0x06000D58, 0x06000FC0, ("ls_p2_begin", "ls_p2_isr_c", "ls_p2_vblank", "ls_p2_room",
          "ls_p2_line", "ls_p2_at")), (0x06001800, 0x06001A80, ("p2_begin", "p2_left", "p2_rd", "p2_wr", "p2_pump*", "ls_p2_end", "p2_off",
          "ls_p2_vec1")))),
+    # asks: the game's one pad request, in 0BOOT.DAT. until 24: with 100 the module would be 28 bytes too long for its place
+    "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210)),
 }
 
 
