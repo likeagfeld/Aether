@@ -332,6 +332,27 @@ class AdapterFile(unittest.TestCase):
         with self.assertRaises(SystemExit):
             adapterfile.Adapter(hook, self.head(0x1000) + code + bytes(0x200))
 
+    def test_a_second_chain_has_the_modules_stub_too(self):
+        """Keriotosse, WarCraft II and Batsugun have a chain under another name. Unknown, it and the module's each take the vector's front again,
+        call one another for ever, and the stack runs over."""
+        hook, code = self.chained(1)
+        n, isr, orig = len(code), 0x06003010, 0x060030A0
+        code += b"\xD4" * 12 + struct.pack(">I", isr) + b"\xD5" * 16
+        hook.with_suffix(".elf").write_bytes(self.an_elf(0x06003000, code))
+        with open(hook.with_suffix(".sym"), "a") as f:
+            f.write("%08x T _my_vbl_isr\n%08x B _my_vbl_orig\n%08x b _my_isr\n" % (isr, orig, 0x060030B0))
+        ip = self.head(0x1000) + code + bytes(0x200)
+        with self.assertRaises(SystemExit):
+            adapterfile.Adapter(hook, ip)
+        adapterfile.GAMES["chain"] = adapterfile.GAMES["chain"]._replace(own=((0, "my_vbl_isr", "my_vbl_orig"),))
+        a = adapterfile.Adapter(hook, ip)
+        said, ram = self.put(a.block(ID, 0), ip)
+        self.assertEqual(said, "ok")
+        k = 0x3000 + len(self.hook)
+        self.assertEqual([ram[at:at + 4] for at in (k + 12, k + 40, 0x3000 + n + 12)], [struct.pack(">I", BASE + x) for x in (24, 24, 20)])
+        self.assertEqual(struct.unpack_from(">I8xI", a.module, 140), (isr, orig))
+        self.assertEqual(struct.unpack_from(">I8xI", a.module, 156), (0x06003008, 0x06003090))
+
     def test_the_pad_width_is_the_hooks(self):
         """A wrong one and the visit comes in the middle of a packet, or not at all."""
         here = Path(__file__).resolve().parents[2]

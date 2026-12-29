@@ -37,6 +37,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # idle, span: the game's own idle code; V-BLANK-IN visits when it interrupts that (common/p2hook.h LS_P2_SPAN), else only
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
+# own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
 # with its own draw end routine, until it is shown that nothing waits for it
 # movie: (symbol, offset) of the hook's byte that is not 0 while the movie player runs, and the game's two words that are not 0 while it waits for
@@ -54,7 +55,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, ()))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -92,7 +93,7 @@ GAMES = {
     "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "blast-chamber": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "megamix": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
@@ -302,18 +303,20 @@ class Adapter:
         par = m["p2m_par"] - self.game.base
         movie = sym[self.game.movie[0]] + self.game.movie[1] if self.game.movie else 0
         struct.pack_into(">I12sI", module, par, places["ls_sysres"][0], places["ls_sysres"][1][:12], movie)
-        chain = []
-        if ("ls_vbl_isr" in sym) != (self.game.chain is not None):
-            raise SystemExit("%s: the hook's chain and GAMES do not agree" % name)
-        if self.game.chain is not None:     # the hook then puts the module's stub in the vector, and the stub enters the hook's
-            isr, stub = sym["ls_vbl_isr"], m[("ls_p2_isr", "ls_p2_out")[self.game.chain]]
-            struct.pack_into(">I8xI", module, m["ls_p2_v"] - self.game.base + 16 * self.game.chain, isr, sym["ls_vbl_orig"])
+        stubs = []
+        own = (() if self.game.chain is None else ((self.game.chain, "ls_vbl_isr", "ls_vbl_orig"),)) + self.game.own
+        if {f for f in sym if f.endswith("_isr") and (f + "_orig" in sym or f[:-4] + "_orig" in sym)} != {f for _, f, _ in own}:
+            raise SystemExit("%s: the hook's chains and GAMES do not agree" % name)
+        for vector, f, orig in own:         # the hook then puts the module's stub in the vector, and the stub enters the hook's
+            isr, stub = sym[f], struct.pack(">I", m[("ls_p2_isr", "ls_p2_out")[vector]])
+            struct.pack_into(">I8xI", module, m["ls_p2_v"] - self.game.base + 16 * vector, isr, sym[orig])
             elf = hook.with_suffix(".elf").read_bytes()
             chain = [code_at(elf, at - 8, 24) for at in words_at(elf, isr)]
             if hookfile and code_at(elf, isr, 24) == hookfile[1][:24]:      # it stands first in HOOK.BIN: the IP's words are where it reads the file to
                 chain = [c for c in chain if c is None or c in hookfile[1] or c not in ip]
             if not chain or None in chain:
                 raise SystemExit("%s: the hook's chain was not found" % name)
+            stubs += [(c, stub) for c in chain]
         self.module = bytes(module) + bytes(-len(module) % 4)
         self.pieces = [(self.game.base, self.module)] + [(p[0], (build / ("p2mod.%d" % i)).read_bytes()) for i, p in enumerate(self.game.pieces) if i]
         for (at, code), (lo, hi) in zip(self.pieces, [p[:2] for p in self.game.pieces] or [(self.game.base, self.game.end)]):
@@ -334,7 +337,7 @@ class Adapter:
         jumps = {f: jump(m[e]) for f, e in (("ls_rd", "p2m_rd"), ("ls_wr", "p2m_wr"), ("ls_sysres", "p2m_sysres")) if f in places}
         if "cdf_line" in places:            # its report on a disc read waits for the NetLink, and the helper would not get it
             jumps["cdf_line"] = RTS
-        words = [(c, struct.pack(">I", stub)) for c in chain] + own_patches(hook.with_suffix(".elf").read_bytes(), sym, self.game, m)
+        words = stubs + own_patches(hook.with_suffix(".elf").read_bytes(), sym, self.game, m)
         if hookfile:
             lba, data = hookfile
             new = bytearray(data)
