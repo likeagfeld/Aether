@@ -34,46 +34,58 @@ public sealed partial class MainWindow
         if (target.NeedsFixedOverride) { Status.Text = $"{target.Root} is on a fixed (non-removable) disk; tick \"This is not my system drive\" and try again."; return; }
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; return; }
 
-        // Check the free space for the whole change, and that every file can be written, before asking and before the first write.
         Status.Text = "Checking free space and file access...";
-        var overrides = Load.Rows.Where(r => !r.Removed).ToDictionary(r => r.Path, r => r.TitleOverride);
-        var matchOverrides = CardEditSession.MatchOverrides(Load);
         var pack = EnsureCoverPack();   // a game matched just now gets the pack's cover at this save too
-        RebuildResult preview;
-        try
-        {
-            var sets = Load.DiscSets.Count > 0 ? Load.DiscSets : null;
-            preview = await Task.Run(() => CardRebuilder.Run(root, BuildDate(DateTime.Now), Load.GamesDbBytes, Load.ArtPak, overrides, Load.UserEdits, matchOverrides, pack, sets));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Core.Formats.FormatException or ArgumentException)
-        {
-            Status.Text = $"Could not check the card before saving: {e.Message}";
-            return;
-        }
-        var problems = Core.Card.PreSaveChecks.Run(root, Load, preview, FreeBytes(root));
-        if (problems.Count > 0) { Status.Text = "Save changes blocked:\n" + string.Join("\n", problems.Select(p => "  - " + p)); return; }
+        if (!await CheckBeforeSaving(root, pack)) return;
 
-        var writes = CardEditSession.Describe(Load);
-        string? refused = await CardWriteGuard.Check(this, target, "Save changes", writes, Ask);
+        string? refused = await CardWriteGuard.Check(this, target, "Save changes", CardEditSession.Describe(Load), Ask);
         if (refused != null) { Status.Text = refused; return; }
 
         // this save also finishes a lobby update that was cut off, which writes into that disc
         if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0 || Load.PendingRoomUpdate != null) await CardReadsDone();
+        if (CardEditSession.Moves(Load) && !await BackUpBeforeMoving(root, target)) return;
+        await WriteChanges(root, identity, pack);
+    }
 
-        // games are moved on the card: a fresh backup of saves and settings first, or nothing moves
-        if (CardEditSession.Moves(Load))
+    /// <summary>Checks the free space for the whole change, and that every file can be written, before the player is asked
+    /// and before the first write. When it returns false, the status line says why.</summary>
+    async Task<bool> CheckBeforeSaving(string root, Core.Art.CoverPackData? pack)
+    {
+        var titles = Load!.Rows.Where(r => !r.Removed).ToDictionary(r => r.Path, r => r.TitleOverride);
+        var matches = CardEditSession.MatchOverrides(Load);
+        RebuildResult preview;
+        try
         {
-            Status.Text = "Backing up your saves and settings to this PC before moving anything...";
-            var bm = Meter();
-            try { await Task.Run(() => Core.Backup.CardBackup.Snapshot(root, target, DateTime.UtcNow, bm)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                EndWork();
-                Status.Text = $"The PC backup before organizing failed ({e.Message}): nothing was written.";
-                return;
-            }
+            var sets = Load.DiscSets.Count > 0 ? Load.DiscSets : null;
+            preview = await Task.Run(() => CardRebuilder.Run(root, BuildDate(DateTime.Now), Load.GamesDbBytes, Load.ArtPak, titles, Load.UserEdits, matches, pack, sets));
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Core.Formats.FormatException or ArgumentException)
+        {
+            Status.Text = $"Could not check the card before saving: {e.Message}";
+            return false;
+        }
+        var problems = Core.Card.PreSaveChecks.Run(root, Load, preview, FreeBytes(root));
+        if (problems.Count > 0) Status.Text = "Save changes blocked:\n" + string.Join("\n", problems.Select(p => "  - " + p));
+        return problems.Count == 0;
+    }
 
+    /// <summary>Games are moved on the card: a fresh backup of saves and settings first, or nothing moves.</summary>
+    async Task<bool> BackUpBeforeMoving(string root, CardTarget target)
+    {
+        Status.Text = "Backing up your saves and settings to this PC before moving anything...";
+        var meter = Meter();
+        try { await Task.Run(() => Core.Backup.CardBackup.Snapshot(root, target, DateTime.UtcNow, meter)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            EndWork();
+            Status.Text = $"The PC backup before organizing failed ({e.Message}): nothing was written.";
+            return false;
+        }
+        return true;
+    }
+
+    async Task WriteChanges(string root, string identity, Core.Art.CoverPackData? pack)
+    {
         Busy(true);
         CancelButton.IsEnabled = CancelButton.IsVisible = true;
         _cts = new CancellationTokenSource();
@@ -86,7 +98,7 @@ public sealed partial class MainWindow
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load!, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
             NoteLobbyRun(root, report.Lobby);
             if (report.Lobby is { Stopped: true } lobbyRun) lobbyStop = Core.Online.RoomUpdateText.StoppedLine(lobbyRun.Updated, lobbyRun.Unfinished);
             string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");

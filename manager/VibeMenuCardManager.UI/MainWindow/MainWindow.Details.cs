@@ -61,9 +61,28 @@ public sealed partial class MainWindow
     {
         View3DButton.IsVisible = false;   // ShowDetails decides
         ToolTip.SetTip(View3DButton, "A 3D box render from the cover pack");
+        _detailContent.Children.Add(BuildCoverArea());
+        AddCoverButtons();
+        _detailContent.Children.Add(DetailTitle);
+        _detailContent.Children.Add(DetailChips);
+        FillDiscSetCard();
+        _detailContent.Children.Add(_discSetCard);
+        _detailContent.Children.Add(BuildOnlineCard());
+        WireDiscSetButtons();
+        _detailContent.Children.Add(BuildMainFields());
+        _detailContent.Children.Add(BuildMoreFields());
+        _detailContent.Children.Add(BuildPathRow());
+        AddGameButtons();
+        WireDetailEdits();
         // no fixed width: the panel must never be wider than its column
-        var panel = new StackPanel { Margin = new Thickness(12), Spacing = 8, MinWidth = 260 };
-        var inner = _detailContent;
+        var panel = new StackPanel { Margin = new Thickness(12), Spacing = 8, MinWidth = 260, Children = { _detailContent, _emptyHint } };
+        DetailsScrollViewer = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        return new Border { MinWidth = 280, Child = DetailsScrollViewer };   // ApplyTheme's ".pane" style draws the frame
+    }
+
+    /// <summary>The cover with its source in a corner, and its reflection.</summary>
+    StackPanel BuildCoverArea()
+    {
         // The badge lies over the cover, so it needs a nearly opaque background to be readable.
         _coverSourceTagBadge.Bind(Border.BackgroundProperty, "HeaderBg");
         _coverSourceTagBadge.CornerRadius = new CornerRadius(4);
@@ -74,78 +93,101 @@ public sealed partial class MainWindow
         _coverSourceTagBadge.Child = CoverSourceTag;
         var coverStage = new Grid { HorizontalAlignment = HorizontalAlignment.Center,
             Children = { _coverPlaceholder, CoverImage, _coverSourceTagBadge } };
-        var coverArea = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
+        return new StackPanel { HorizontalAlignment = HorizontalAlignment.Center,
             Children = { coverStage, CoverReflection } };
-        inner.Children.Add(coverArea);
+    }
+
+    void AddCoverButtons()
+    {
         _gameCoverButtons.Children.Add(ChangeCoverButton); _gameCoverButtons.Children.Add(RestoreCoverButton); _gameCoverButtons.Children.Add(View3DButton);
         _folderArtButtons.Children.Add(ChangeFolderArtButton); _folderArtButtons.Children.Add(RemoveFolderArtButton);
-        inner.Children.Add(_gameCoverButtons);
-        inner.Children.Add(_folderArtButtons);
-        inner.Children.Add(DetailTitle);
-        inner.Children.Add(DetailChips);
+        _detailContent.Children.Add(_gameCoverButtons);
+        _detailContent.Children.Add(_folderArtButtons);
+    }
+
+    void FillDiscSetCard()
+    {
         _discSetCard.Bind(Border.BorderBrushProperty, "Line");
         var discSetButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        foreach (var b in new[] { EditDiscSetButton, SplitDiscSetButton, KeepDiscSetButton }) { b.Margin = new Thickness(0, 0, 6, 6); discSetButtons.Children.Add(b); }
+        foreach (var b in new[] { EditDiscSetButton, SplitDiscSetButton, KeepDiscSetButton })
+        {
+            b.Margin = new Thickness(0, 0, 6, 6);
+            discSetButtons.Children.Add(b);
+        }
         _discSetCard.Child = new StackPanel { Spacing = 6, Children =
         {
             new TextBlock { Text = "DISC SET", FontSize = 11, FontWeight = FontWeight.Bold, LetterSpacing = 1, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") },
             DiscSetLines, discSetButtons,
         } };
-        inner.Children.Add(_discSetCard);
-        inner.Children.Add(BuildOnlineCard());
+    }
+
+    void WireDiscSetButtons()
+    {
         EditDiscSetButton.Click += async (_, _) => await EditDiscSet();
         SplitDiscSetButton.Click += (_, _) => SplitDiscSet();
         KeepDiscSetButton.Click += (_, _) => KeepDiscSet();
         ToolTip.SetTip(SplitDiscSetButton, "Every disc of this set becomes a separate game again (nothing is moved)");
         ToolTip.SetTip(KeepDiscSetButton, "Keep this set exactly as detected and stop listing it under Disc sets to review");
-        var kv = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("92,*"),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto"),
-            RowSpacing = 4,
-        };
-        void Row(Grid g, int r, string label, Control value, bool gameOnly)
-        {
-            var l = new TextBlock { Text = label, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
-            value.VerticalAlignment = VerticalAlignment.Center;
-            value.HorizontalAlignment = HorizontalAlignment.Stretch;
-            Grid.SetRow(l, r); Grid.SetColumn(l, 0);
-            Grid.SetRow(value, r); Grid.SetColumn(value, 1);
-            g.Children.Add(l); g.Children.Add(value);
-            if (gameOnly) { _gameOnlyDetailRows.Add(l); _gameOnlyDetailRows.Add(value); }
-        }
-        Row(kv, 0, "Title", MetaTitleBox, gameOnly: true);
-        Row(kv, 1, "Genre", DetailGenre, gameOnly: true);
-        Row(kv, 2, "Year", DetailYear, gameOnly: true);
-        Row(kv, 3, "Loader", LoaderBox, gameOnly: true);
-        Row(kv, 4, "", LoaderHintText, gameOnly: true);
-        Row(kv, 5, "Favorite", FavoriteButton, gameOnly: true);
-        inner.Children.Add(kv);
+    }
 
+    /// <summary>A grid of labels and values, for AddField.</summary>
+    static Grid FieldGrid(string rows) => new() { ColumnDefinitions = new ColumnDefinitions("92,*"), RowDefinitions = new RowDefinitions(rows), RowSpacing = 4 };
+
+    /// <summary>Fills the grid's next row. A folder has none of these fields.</summary>
+    void AddField(Grid grid, string label, Control value)
+    {
+        int row = grid.Children.Count / 2;
+        var name = new TextBlock { Text = label, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
+        value.VerticalAlignment = VerticalAlignment.Center;
+        value.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetRow(name, row); Grid.SetColumn(name, 0);
+        Grid.SetRow(value, row); Grid.SetColumn(value, 1);
+        grid.Children.Add(name); grid.Children.Add(value);
+        _gameOnlyDetailRows.Add(name); _gameOnlyDetailRows.Add(value);
+    }
+
+    Grid BuildMainFields()
+    {
+        var fields = FieldGrid("Auto,Auto,Auto,Auto,Auto,Auto");
+        AddField(fields, "Title", MetaTitleBox);
+        AddField(fields, "Genre", DetailGenre);
+        AddField(fields, "Year", DetailYear);
+        AddField(fields, "Loader", LoaderBox);
+        AddField(fields, "", LoaderHintText);
+        AddField(fields, "Favorite", FavoriteButton);
+        return fields;
+    }
+
+    Expander BuildMoreFields()
+    {
         DetailCode.VerticalAlignment = VerticalAlignment.Center;
         DetailCode.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         DetailSaves.VerticalAlignment = VerticalAlignment.Center;
-        var more = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("92,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"), RowSpacing = 4,
-            Margin = new Thickness(0, 4, 0, 0),
-        };
-        Row(more, 0, "Code", DetailCode, gameOnly: true);
-        Row(more, 1, "Region", DetailRegion, gameOnly: true);
-        Row(more, 2, "Players", MetaPlayersBox, gameOnly: true);
-        Row(more, 3, "Saves", DetailSaves, gameOnly: true);
-        Row(more, 4, "Per-game saves", PgSaves, gameOnly: true);
-        Row(more, 5, "Save slot", PgSlot, gameOnly: true);
-        Row(more, 6, "Cheats", PgCheats, gameOnly: true);
-        Row(more, 7, "In-game reset", PgIgr, gameOnly: true);
-        foreach (var c in new[] { PgSaves, PgSlot, PgCheats, PgIgr }) c.SelectionChanged += (_, _) => { if (!_loadingDetails) CommitPerGame(); };
-        var moreExpander = new Expander { Header = "More", Content = more, IsExpanded = false, Margin = new Thickness(0, 2, 0, 0) };
-        _gameOnlyDetailRows.Add(moreExpander);
-        inner.Children.Add(moreExpander);
+        var fields = FieldGrid("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto");
+        fields.Margin = new Thickness(0, 4, 0, 0);
+        AddField(fields, "Code", DetailCode);
+        AddField(fields, "Region", DetailRegion);
+        AddField(fields, "Players", MetaPlayersBox);
+        AddField(fields, "Saves", DetailSaves);
+        AddField(fields, "Per-game saves", PgSaves);
+        AddField(fields, "Save slot", PgSlot);
+        AddField(fields, "Cheats", PgCheats);
+        AddField(fields, "In-game reset", PgIgr);
+        foreach (var choice in new[] { PgSaves, PgSlot, PgCheats, PgIgr }) choice.SelectionChanged += (_, _) => { if (!_loadingDetails) CommitPerGame(); };
+        var expander = new Expander { Header = "More", Content = fields, IsExpanded = false, Margin = new Thickness(0, 2, 0, 0) };
+        _gameOnlyDetailRows.Add(expander);
+        return expander;
+    }
 
+    StackPanel BuildPathRow()
+    {
         DetailPath.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
-        inner.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4,
-            Children = { new TextBlock { Text = "Path  ", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Top }, DetailPath } });
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4,
+            Children = { new TextBlock { Text = "Path  ", [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Top }, DetailPath } };
+    }
+
+    void AddGameButtons()
+    {
         DatabaseEntryButton.Click += async (_, _) => await EditDatabaseEntry();
         CheatsButton.Click += async (_, _) => await EditCheats();
         DiscInfoButton.Click += async (_, _) => await ShowDiscInfo();
@@ -156,10 +198,11 @@ public sealed partial class MainWindow
         }
         MatchButton.Click += async (_, _) => await MatchToGame();
         ResetEditsButton.Click += (_, _) => ResetEdits();
-        inner.Children.Add(_gameOnlyButtons);
-        panel.Children.Add(inner);
-        panel.Children.Add(_emptyHint);
+        _detailContent.Children.Add(_gameOnlyButtons);
+    }
 
+    void WireDetailEdits()
+    {
         ToolTip.SetTip(MetaTitleBox, "Overrides this game's database title (every entry of it)");
         ChangeCoverButton.Click += async (_, _) => await ChooseCover();
         RestoreCoverButton.Click += (_, _) => RestoreCover();
@@ -174,8 +217,6 @@ public sealed partial class MainWindow
         DetailYear.LostFocus += (_, _) => CommitMetaEdit();
         DetailRegion.LostFocus += (_, _) => CommitMetaEdit();
         MetaPlayersBox.LostFocus += (_, _) => CommitMetaEdit();
-        DetailsScrollViewer = new ScrollViewer { Content = panel, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
-        return new Border { MinWidth = 280, Child = DetailsScrollViewer };   // ApplyTheme's ".pane" style draws the frame
     }
 
     /// <summary>The panel's ScrollViewer. Its horizontal bar must stay disabled: only then do the button rows wrap instead
