@@ -67,13 +67,20 @@ GAMES = {
     "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
-    "battle-garegga": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place
+    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "decathlete": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
-    "guardian-force": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
+    # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
+    "guardian-force": Game(0x06001010, 0x06001C00, 2, idle=0x060103F0, span=0x52C, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "radiant-silvergun": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     # until 24: a movie flag, 0x0604F218, is set in the picture; the draw end comes 19.8 ms after it
-    "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1),
+    # idle, span: its wait for the next frame; the character choice ends its steps in V-blank. pieces: with that the module is too long for one place
+    "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, idle=0x06012808, span=0xC, chain=1, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     # its wait for the picture has to see V-blank, 1.46 ms in 240 lines, and a visit hides it: the game's wait and the hook's look at the
     # finished picture first now
     "die-hard": Game(0x06001010, 0x06001C00, 2, chain=0, dense=1, waits=1, port=((0x06029E40,
@@ -100,7 +107,10 @@ GAMES = {
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "blast-chamber": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
+    # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
+    "blast-chamber": Game(0x06001010, 0x06001C00, 2, idle=0x0600D3D8, span=0x4E4, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "megamix": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1),
     "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
