@@ -68,6 +68,13 @@ GAMES = {
     "radiant-silvergun": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     # until 24: a movie flag, 0x0604F218, is set in the picture; the draw end comes 19.8 ms after it
     "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1),
+    # its wait for the picture has to see V-blank, 1.46 ms in 240 lines, and a visit hides it: the game's wait and the hook's look at the
+    # finished picture first now
+    "die-hard": Game(0x06001010, 0x06001C00, 2, chain=0, dense=1, waits=1, port=((0x06029E40,
+         "DC11A001243277016260222889FBA001645374016060880189FB2C4260E088018FF23D4C",
+         "DC11243260E06260222889076453606020088FFC74012C42AFF43D4C88018FF177010009"),), code=(("hook_wait", 0x24,
+         "E100627022288F03E200AFFA710172016070880189FB2622312C603088018BF0",
+         "E1006030627022288907E200607020088FFC72012622AFF4312C88018FF17101"),)),
 }
 
 
