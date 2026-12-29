@@ -642,6 +642,6 @@ See [CREDITS.md](CREDITS.md). License texts are in `LICENSES/`.
 | Path | License |
 |---|---|
 | `menu/` | BSD-3-Clause (some files MPL-2.0; `menu/launcher/kai` GPL-2.0; `menu/lib/satiator` public domain; `menu/lib/saturn-io` MIT) |
-| `online/` | BSD-3-Clause, by Rudger (some files MIT): `sb/`, `patches/`, `helper/`, `tools/mk*.py`, `aether/` |
+| `online/` | BSD-3-Clause, by Rudger (some files MIT; the WiFi adapter's link `patches/common/p2link.h` and the files that include it GPL-3.0-only, and so is every program built with it: see `LICENSES/SATURNET.txt`): `sb/`, `patches/`, `helper/`, `tools/mk*.py`, `aether/` |
 | `manager/` | GPL-3.0-or-later |
 | `tools/`, `contract/` | MIT |
