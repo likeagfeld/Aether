@@ -47,7 +47,7 @@ uint16_t om_themes_scan(void)
     if (s_opendir(om_sd_path("/aether/THEMES")) < 0)
         return s_n;
     /* The whole listing is read even past OM_THEMES_MAX: the readdir iterator is global and each listing is drained
-     * before any other call (satfs.c, HWF-22). */
+     * before any other call (satfs.c). */
     while ((len = s_stat(NULL, (s_stat_t *)s_st32, (int)sizeof s_st32 - 4)) > 0) {
         const s_stat_t *st = (const s_stat_t *)s_st32;
         om_yield();
@@ -88,12 +88,12 @@ int om_themes_apply(uint16_t i, uint8_t *stage, uint32_t stage_cap, char msg[41]
         builtin(i);
         return OM_OK;
     }
-    if (i >= s_n) {                                            /* Task 11 hand-off: never an empty message */
+    if (i >= s_n) {                                            /* never an empty message */
         builtin(OM_THEME_SATURN);
         om_msg_rc(msg, 41, "THEME: ", "no such theme", OM_E_FIELD);
         return OM_E_FIELD;
     }
-    /* Task 24 reclaim (task-18b-review focus 6): THEME.INI is read into the stage's first 2 KB and parsed
+    /* THEME.INI is read into the stage's first 2 KB and parsed
      * into t's value arrays before BG.BIN reuses the stage (theme.h holds no pointers into the buffer). */
     path3(path, s_names[i], "THEME.INI");
     rc = stage_cap < OM_THEME_INI_CAP ? OM_E_FULL : om_sd_read_all(path, stage, OM_THEME_INI_CAP, &len);

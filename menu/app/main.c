@@ -42,12 +42,12 @@ uint8_t g_om_trip;                                    /* 0.2: the in-game reset 
 static om_tree s_tree;
 static uint8_t s_libbuf[OM_LIBBUF] __attribute__((aligned(4)));
 static om_scan_work s_work;
-typedef char om_bp_fits_in_s_work[sizeof(om_scan_work) >= OM_BP_ARENA ? 1 : -1];   /* Task 13b borrows it at boot */
+typedef char om_bp_fits_in_s_work[sizeof(om_scan_work) >= OM_BP_ARENA ? 1 : -1];   /* the boot animation borrows it */
 const om_card_bufs g_bufs = {
-    (uint8_t *)OM_CT(OM_LW_GAMESDB), OM_LW_GAMESDB_MAX,      /* HWF-12 */
+    (uint8_t *)OM_CT(OM_LW_GAMESDB), OM_LW_GAMESDB_MAX,
     (uint8_t *)OM_CT(OM_LW_ARTTAB), OM_LW_ARTTAB_MAX,
     s_libbuf, OM_LIBBUF, &s_work,
-    (uint8_t *)OM_CT(OM_LW_VRTILES), OM_LW_VRTILES_MAX };    /* M6 C3, HWF-12 */
+    (uint8_t *)OM_CT(OM_LW_VRTILES), OM_LW_VRTILES_MAX };    /* M6 C3 */
 static char s_last_step[40] = "s_mode";
 #define LOG_N 8
 static char s_log[LOG_N][41];
@@ -67,7 +67,7 @@ static const char *sat_timeout_msg(const char *step)
 }
 
 /* Spec §7.1 + S2 conservative default: copy VDP1 VRAM before slInitSystem touches it, so LAUNCHER.BIN can
- * restore it before the game boots. 16-bit access only (HWF-23); cache-through aliases (HWF-12). */
+ * restore it before the game boots. 16-bit access only; cache-through aliases. */
 static void snapshot_vdp1(void)
 {
     volatile Uint16 *src = (volatile Uint16 *)OM_CT(OM_VDP1_VRAM);
@@ -95,7 +95,7 @@ static void status(void *ctx, const char *s)
         s_last_step[i] = 0;
     }
     logline(s);
-    /* review-13d M1: the counts as card.c's sub-steps complete (GAMES.DB, then ART.PAK, then LIBRARY.IDX or a scan) */
+    /* the counts as card.c's sub-steps complete (GAMES.DB, then ART.PAK, then LIBRARY.IDX or a scan) */
     if (g_card.art.count || g_card.lib.count)
         om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     om_istl_status();                                    /* a frame of the interstitial, if the last step took time */
@@ -203,12 +203,12 @@ void ss_main(void)
         om_fakesat_mount(om_fakecard, (uint32_t)(om_fakecard_end - om_fakecard));
         om_boot_diag_set(om_fakesat_has("aether/FAKESCRIPT.DIAG"));   /* counters off-screen by default */
 #endif
-        /* BIGLOGO.BIN (the interstitial's and the saver's logo) rides along, into LWRAM (docs/ledger.md) */
-        om_disc_file blg = { "BIGLOGO.BIN", (uint8_t *)OM_CT(OM_LW_BIGLOGO), OM_LW_BIGLOGO_MAX, 0, 0 };   /* HWF-12 */
+        /* BIGLOGO.BIN (the interstitial's and the saver's logo) rides along, into LWRAM */
+        om_disc_file blg = { "BIGLOGO.BIN", (uint8_t *)OM_CT(OM_LW_BIGLOGO), OM_LW_BIGLOGO_MAX, 0, 0 };
         om_audio_boot((uint8_t *)&s_work, (uint32_t)sizeof s_work, &blg);   /* SOUND.BIN (the chant) */
         om_istl_set_logo((const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len, blg.rc);
         om_logo_footer(blg.rc ? NULL : (const uint8_t *)OM_CT(OM_LW_BIGLOGO), blg.len);
-        /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only (Task 13d's toggle) */
+        /* the intro's frame counter: the fake build with FAKESCRIPT.DIAG only */
         if (s_nl_kept || s_warm) om_bootplay_skip();            /* back from a game: no intro; the 4.0 s loading
                                                        * screen after it is om_boot_quick's call */
         om_bootplay((uint8_t *)&s_work, (uint32_t)sizeof s_work, om_boot_diag());
@@ -218,7 +218,7 @@ void ss_main(void)
             strcpy(s_intro_msg, line);                   /* and a toast in the menu (no boot text on screen) */
         }
 #ifdef OMSAT_FAKECARD
-        if (om_boot_diag()) {                            /* Task 13b's measurements; NBG0 has no color offset */
+        if (om_boot_diag()) {                            /* the boot animation's measurements; NBG0 has no color offset */
             om_text_put(0, 0, "Aether M3", 40);
             om_text_put(0, 1, "FAKE CARD BUILD - NOT FOR A SATURN", 40);
             om_bootplay_line(line, 1);
@@ -242,7 +242,7 @@ void ss_main(void)
         logline(line);
     }
 #endif
-    /* Rulings M3-R40..R42: from the animation's black, the interstitial (menu/views/interstitial.c) and the
+    /* From the animation's black, the interstitial (menu/views/interstitial.c) and the
      * per-step boot timing (boottime.h); its scratch is the card-scan work area, handed back zeroed */
     om_fatal_set_hook(boot_fatal);
     om_istl_set_vblank_chain(om_audio_vblank);           /* the interstitial's V-blank runs the audio handler */
@@ -261,7 +261,7 @@ void ss_main(void)
     g_area_code = Smpc_Status->area;
     logline("Switching Satiator to API mode...");
     om_boot_step_begin(OM_BT_SMODE);
-    rc = om_drive_find();                                /* HWF-22 */
+    rc = om_drive_find();
     om_boot_step_end(OM_BT_SMODE);
     if (rc != 0 && om_drive_now != &om_drive_none)
         fail(om_drive_error(rc), rc);                    /* never returns */
@@ -289,11 +289,11 @@ void ss_main(void)
     for (i = 0; i < 3; i++)
         logline(sum[i]);
     if ((rc = om_tree_build(&s_tree, &g_card.lib)) != 0)
-        fail("TREE: >1024 DIRS, >2048 GAMES OR DEPTH>8", rc);       /* 40 cols (HWF-24); rc on fatal.c's code line */
+        fail("TREE: >1024 DIRS, >2048 GAMES OR DEPTH>8", rc);       /* 40 cols; rc on fatal.c's code line */
     om_boot_step_end(OM_BT_LIBRARY);
     om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     /* the 1.5 s hold on the load summary is gone; a scan says so in the menu's status line */
-    /* a GAMES.DB the reader refuses (a v1 card, SPEC §5.3.1, or a bad file): library names, and what to do */
+    /* a GAMES.DB the reader refuses (a version 1 card, or a bad file): library names, and what to do */
     om_folders_status(om_drive_now == &om_drive_none ? "No Satiator found" : g_card.db_rc ? "Open this card in the Card Manager to update game info" :
                       g_card.lib_source != OM_LIB_FROM_IDX ? sum[2] : s_intro_msg);
     om_folders_run(&g_card, &s_tree, g_area_code, &g_bufs);

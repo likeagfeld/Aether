@@ -26,7 +26,7 @@
 #define START_VB    240u                           /* V-blanks from entry to frame 0 (4 s), then the named skip */
 #define TOTAL_VB    900u                           /* the whole intro, 30 fps fallback included (15 s) */
 #define BOOT_SPINS  100000u                        /* HIRQ polls before a LIBCD command (the launcher keeps 20,000,000) */
-#define BANK        0x0300u                        /* CMDCOLR: CRAM 768..1023 (HWF-44; ledger D4: unclaimed) */
+#define BANK        0x0300u                        /* CMDCOLR: CRAM 768..1023 (unclaimed) */
 #define FADE_VB     9u                             /* 150 ms at 60 Hz */
 #define SX          ((320 - (int)OM_BA_MAX_W) / 2)
 /* The frame is lifted by that much; the asset is unchanged. */
@@ -294,7 +294,7 @@ int om_bootplay(uint8_t *arena, uint32_t len, int show_counter)
     memcpy(A->head, A->ring, need);
     if ((rc = om_ba_open(&a, A->head, need, s_file_size)) != 0) { g_bootplay.step = "BOOTANIM.BIN header"; goto fail; }
     if (a.data_end > s_file_size) { g_bootplay.step = "file size"; rc = OM_BP_E_SIZE; goto fail; }
-    for (i = 0; i < 256u; i++)                       /* CRAM 768..1023 (HWF-30 mode 0, HWF-44) */
+    for (i = 0; i < 256u; i++)                       /* CRAM 768..1023, mode 0 */
         ((volatile Uint16 *)OM_CRAM)[768u + i] = om_ba_color(&a, i);
     memset(A->shadow, 0, sizeof A->shadow);          /* and the slots to match: index 0 = black */
     s_sh_frame[0] = s_sh_frame[1] = -2;
@@ -359,7 +359,7 @@ int om_bootplay(uint8_t *arena, uint32_t len, int show_counter)
             g_bootplay.up_sum_us += u;
             if (d + u > g_bootplay.frame_worst_us) g_bootplay.frame_worst_us = d + u;
         }
-        if (ev & OM_BA_EV_CHANT) {                       /* ruling M3-R38 item 5: the V-blank frame 137 goes up */
+        if (ev & OM_BA_EV_CHANT) {                       /* the V-blank frame 137 goes up */
             g_bootplay.chant_frame = want;
             g_bootplay.chant_vbl = p.chant_vbl;
         }
@@ -407,7 +407,7 @@ fail:                                                /* nothing (more) to show: 
     om_bootanim_event(OM_BOOTEV_DONE);               /* DONE on every exit */
     om_fade_black(SPRON | BACKON | NBG0ON);
 out:
-    if (rc == OM_CD_E_CDC || rc == OM_BP_E_STALL) g_bootplay.cdc = om_cd_last_error();   /* review-13b M2 */
+    if (rc == OM_CD_E_CDC || rc == OM_BP_E_STALL) g_bootplay.cdc = om_cd_last_error();
     if (started && om_cd_stream_stop() != 0 && !rc) g_bootplay.cdc = om_cd_last_error();  /* I3: always reset */
     om_cd_spin_cap(0);
     g_bootplay.underruns = p.underruns;

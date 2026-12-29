@@ -173,7 +173,7 @@ static int pump(om_artjob *j, uint32_t *budget)
     return j->si == j->nseg;
 }
 
-/* the same from the menu's own disc: one play over the entry's sectors, which its blobs fill in order (SPEC 5.2) */
+/* the same from the menu's own disc: one play over the entry's sectors, which its blobs fill in order */
 static uint32_t sectors(uint32_t len) { return (len + OM_SECTOR - 1u) / OM_SECTOR; }
 static int cd_start(om_artjob *j)
 {
@@ -238,13 +238,13 @@ static void copy_hero(om_art_out *out, const uint8_t *src)
 {
     uint32_t i;
     for (i = 0; i < OM_HERO_PIXELS; i++)
-        out->hero[i] = om_be16(src + 2 * i);                        /* blob is big-endian RGB555 (spec §2, HWF-01) */
+        out->hero[i] = om_be16(src + 2 * i);                        /* blob is big-endian RGB555 */
 }
 
 static void copy_jp(om_art_out *out, const om_art_entry *e, const uint8_t *src)
 {
     uint32_t y, row = e->jp_w / 2u;
-    memset(out->jp, 0, sizeof out->jp);                             /* 0 = transparent (HWF-02) */
+    memset(out->jp, 0, sizeof out->jp);                             /* 0 = transparent */
     for (y = 0; y < e->jp_h; y++)
         memcpy(out->jp + y * (OM_JP_CANVAS_W / 2), src + y * row, row);
 }

@@ -1,4 +1,4 @@
-/* menu/app/cheats.h -- one game's record from /aether/CHEATS.PAK (contract/SPEC.md §5.15).
+/* menu/app/cheats.h -- one game's record from /aether/CHEATS.PAK.
  * BSD-3-Clause. */
 #ifndef OM_CHEATS_H
 #define OM_CHEATS_H

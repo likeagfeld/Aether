@@ -127,7 +127,7 @@ static int load_from(int alt, int *opened, uint8_t *scratch, const char *name, u
     if ((rc = find(&d, scratch, name, &lba, len)) == 0) {
         n = (*len + OM_SECTOR - 1u) / OM_SECTOR;
         if (n * OM_SECTOR > max) rc = OM_E_RANGE;
-        else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* HWF-12: cache-through */
+        else rc = disc_read(&d, lba, (uint8_t *)OM_CT(dst), n);   /* cache-through */
     }
     disc_close(&d);
     slCashPurge();                            /* no stale line of the code just written (ST-238-R1) */

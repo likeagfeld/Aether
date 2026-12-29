@@ -10,7 +10,7 @@ enum {
     OM_AEV_SCREAM,            /* "Starting game...": the scream, on silence */
     OM_AEV_COUNT
 };
-/* SFX map (overrides M3-R17) */
+/* SFX map */
 enum {
     OM_SFX_SCROLL,            /* the cursor moved */
     OM_SFX_SCROLL_HELD,       /* a held direction's repeat: every other one sounds, -6 dB */
@@ -62,8 +62,8 @@ const char *om_audio_boot_msg(void);         /* "" or the named SOUND.BIN / SCSP
 #define OM_AUDIO_E_68K -97            /* SNDOFF was never accepted at boot: the 68000 may be running */
 #define OM_AUDIO_E_NOTTRIED -98
 int om_audio_sndram_borrow(void);
-/* sound RAM 0x40000-0x77FFF (ledger D3: free) may be written now, with the music playing --
- * the 68000 is held (SNDOFF, HWF-38) and the SCSP is set up (MEM4MB = 1, HWF-35; the DSP ring parked at 0x78000) */
+/* sound RAM 0x40000-0x77FFF (free) may be written now, with the music playing --
+ * the 68000 is held (SNDOFF) and the SCSP is set up (MEM4MB = 1; the DSP ring parked at 0x78000) */
 int om_audio_sndram_free_ok(void);
 int om_audio_music_faded(void);              /* the music is silent (faded out, or not playing at all) */
 int om_audio_music_lost(void);

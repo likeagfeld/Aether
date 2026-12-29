@@ -1,5 +1,5 @@
 /* menu/app/satfs.c -- see satfs.h. Directory iteration = s_opendir + s_stat(NULL, ...) until it returns <= 0
- * (satiator-menu gui/filelist.c:20; HWF-22). Each listing is read in full before any other call (scan.c). BSD-3-Clause. */
+ * (satiator-menu gui/filelist.c:20). Each listing is read in full before any other call (scan.c). BSD-3-Clause. */
 #include <string.h>
 #include "om_fmt.h"
 #include "satiator.h"

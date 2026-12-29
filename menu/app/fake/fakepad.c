@@ -381,20 +381,20 @@ static uint32_t s_vb_base;    /* 0 tour, 1 held scroll, 2 loading (13c), 3 and u
 #define NSTEPS(a) (uint32_t)(sizeof a / sizeof a[0])
 static const struct { const char *marker; const hstep *k; uint32_t n; } k_steps[] = {
     { "aether/FAKESCRIPT.TILES",    k_tiles,    NSTEPS(k_tiles) },      /* M6 C3 */
-    { "aether/FAKESCRIPT.SETTINGS", k_settings, NSTEPS(k_settings) },   /* M6 Task 4 */
+    { "aether/FAKESCRIPT.SETTINGS", k_settings, NSTEPS(k_settings) },
     { "aether/FAKESCRIPT.DIAG2",    k_diag2,    NSTEPS(k_diag2) },      /* 16a: page 2 */
     { "aether/FAKESCRIPT.DIAG3",    k_diag3,    NSTEPS(k_diag3) },      /* 16a: dismiss */
     { "aether/FAKESCRIPT.DIAG4",    k_diag4,    NSTEPS(k_diag4) },
     { "aether/FAKESCRIPT.DIAG5",    k_diag5,    NSTEPS(k_diag5) },      /* page 3 */
     { "aether/FAKESCRIPT.DIAG6",    k_diag6,    NSTEPS(k_diag6) },      /* page 4 (--sdtest) */
     { "aether/FAKESCRIPT.DIAG1",    k_diag,     NSTEPS(k_diag) },       /* --diag page1 */
-    { "aether/FAKESCRIPT.IDLE",     k_idle,     NSTEPS(k_idle) },       /* M6 Task 14 */
-    { "aether/FAKESCRIPT.LOADER",   k_loader,   NSTEPS(k_loader) },     /* M6 Task 17 */
-    { "aether/FAKESCRIPT.GAME",     k_game,     NSTEPS(k_game) },       /* M6 Task 18 */
+    { "aether/FAKESCRIPT.IDLE",     k_idle,     NSTEPS(k_idle) },
+    { "aether/FAKESCRIPT.LOADER",   k_loader,   NSTEPS(k_loader) },
+    { "aether/FAKESCRIPT.GAME",     k_game,     NSTEPS(k_game) },
     { "aether/FAKESCRIPT.PGCYCLE",  k_pgcycle,  NSTEPS(k_pgcycle) },    /* A/B panel cycles, before PGLOAD */
-    { "aether/FAKESCRIPT.PGLONG",   k_pglong,   NSTEPS(k_pglong) },     /* M6 Task 18b fix round, before PGLOAD */
-    { "aether/FAKESCRIPT.PGLOAD",   k_pgload,   NSTEPS(k_pgload) },     /* M6 Task 18 */
-    { "aether/FAKESCRIPT.PADWARN",  k_padwarn,  NSTEPS(k_padwarn) },    /* M6 Task 19 */
+    { "aether/FAKESCRIPT.PGLONG",   k_pglong,   NSTEPS(k_pglong) },     /* before PGLOAD */
+    { "aether/FAKESCRIPT.PGLOAD",   k_pgload,   NSTEPS(k_pgload) },
+    { "aether/FAKESCRIPT.PADWARN",  k_padwarn,  NSTEPS(k_padwarn) },
     { "aether/FAKESCRIPT.ABOUT",    k_about,    NSTEPS(k_about) },     /* Settings > About */
     { "aether/FAKESCRIPT.LAUNCH",   k_launch,   NSTEPS(k_launch) },    /* the launch panel, A then A (double-tap) */
     { "aether/FAKESCRIPT.TOOL",     k_tool,     NSTEPS(k_tool) },      /* the panel's tools via the loading screen */
@@ -423,7 +423,7 @@ __attribute__((optimize("Os"))) void om_fakepad_tick(void)
 {
     uint32_t i;
     if (s_script < 0 && soak()) return;
-    if (s_script < 0) {          /* the order of the M6 Task 4 / C3 chain: TILES, SETTINGS, then SCROLL, LOADING, the rest */
+    if (s_script < 0) {          /* the order: TILES, SETTINGS, then SCROLL, LOADING, the rest */
         for (i = 0; i < NSTEPS(k_steps) && s_script < 0; i++) {
             if (i == 2 && om_fakesat_has("aether/FAKESCRIPT.SCROLL")) s_script = 1;
             else if (i == 2 && om_fakesat_has("aether/FAKESCRIPT.LOADING")) s_script = 2;
@@ -465,7 +465,7 @@ __attribute__((optimize("Os"))) void om_fakepad_tick(void)
         uint32_t n = s_script == 1 ? sizeof k_scroll / sizeof k_scroll[0] : sizeof k_loading / sizeof k_loading[0];
         for (i = 0; i < n; i++) {
             /* without the LAUNCHER.BIN stub the launch fails and L4 returns to the menu: the cancel step is skipped
-             * there, since A+B+C+Start in the menu is the return to the official menu (HWF-21) */
+             * there, since A+B+C+Start in the menu is the return to the official menu */
             if (s_script == 2 && (k[i].keys & PER_DGT_TC) && !om_fakesat_has("aether/LAUNCHER.BIN"))
                 continue;
             if (s_frame >= k[i].frame && s_frame < (uint32_t)k[i].frame + k[i].hold)

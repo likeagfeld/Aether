@@ -17,19 +17,19 @@
 #include "uitext.h"
 #include "vdp2theme.h"
 
-#define SCSP_SLOT(n)  ((volatile uint16_t *)(0x25B00000u + 0x20u * (uint32_t)(n)))   /* HWF-34 */
-#define SCSP_COMMON   ((volatile uint16_t *)0x25B00400u)          /* HWF-35: MEM4MB 9, DAC18B 8, VER 7:4, MVOL 3:0 */
-#define SCSP_RING     ((volatile uint16_t *)0x25B00402u)          /* HWF-39: RBL 8:7, RBP 6:0 */
-#define SCSP_MON      ((volatile uint16_t *)0x25B00408u)          /* HWF-51: MSLC 15:11, CA 10:7 */
-#define SCSP_MPRO     ((volatile uint16_t *)0x25B00800u)          /* HWF-39: 128 steps x 64 bits = 512 words */
-#define SNDRAM16(o)   ((volatile uint16_t *)(OM_SNDRAM + (o)))   /* HWF-33 */
-enum { W_CTL, W_SA, W_LSA, W_LEA, W_EG1, W_EG2, W_TL, W_MOD, W_PITCH, W_LFO, W_DSP, W_MIX };   /* HWF-34 word index */
+#define SCSP_SLOT(n)  ((volatile uint16_t *)(0x25B00000u + 0x20u * (uint32_t)(n)))
+#define SCSP_COMMON   ((volatile uint16_t *)0x25B00400u)          /* MEM4MB 9, DAC18B 8, VER 7:4, MVOL 3:0 */
+#define SCSP_RING     ((volatile uint16_t *)0x25B00402u)          /* RBL 8:7, RBP 6:0 */
+#define SCSP_MON      ((volatile uint16_t *)0x25B00408u)          /* MSLC 15:11, CA 10:7 */
+#define SCSP_MPRO     ((volatile uint16_t *)0x25B00800u)          /* 128 steps x 64 bits = 512 words */
+#define SNDRAM16(o)   ((volatile uint16_t *)(OM_SNDRAM + (o)))
+enum { W_CTL, W_SA, W_LSA, W_LEA, W_EG1, W_EG2, W_TL, W_MOD, W_PITCH, W_LFO, W_DSP, W_MIX };   /* the words of a slot's registers*/
 #define CTL_KX        0x1000u
 #define CTL_KB        0x0800u
-#define CTL_LOOP      0x0020u        /* LPCTL 01 normal loop (HWF-37) */
+#define CTL_LOOP      0x0020u        /* LPCTL 01 normal loop */
 #define CTL_PCM8      0x0010u
-#define MIX(dipan)    ((uint16_t)((7u << 13) | ((uint32_t)(dipan) << 8)))   /* DISDL 7 = 0 dB, EFSDL/EFPAN 0 (HWF-52) */
-#define PAN_C         0x00u          /* center: 0 dB both sides (HWF-52, Table 4.28) */
+#define MIX(dipan)    ((uint16_t)((7u << 13) | ((uint32_t)(dipan) << 8)))   /* DISDL 7 = 0 dB, EFSDL/EFPAN 0 */
+#define PAN_C         0x00u          /* center: 0 dB both sides (Table 4.28) */
 #define PAN_L         0x1Fu          /* left 0 dB, right -inf */
 #define PAN_R         0x0Fu          /* left -inf, right 0 dB */
 #define MVOL          0xFu
@@ -40,7 +40,7 @@ enum { W_CTL, W_SA, W_LSA, W_LEA, W_EG1, W_EG2, W_TL, W_MOD, W_PITCH, W_LFO, W_D
 #define SL_CHANT      2
 #define SL_SFX0       8              /* round-robin 8-11 */
 #define SL_ERR2       12             /* the error's second tone, keyed from the V-blank hook */
-#define RING_L        0x10000u       /* ledger D3: the music region; 7 x 8 KB per channel + a 2 B guard */
+#define RING_L        0x10000u       /* the music region; 7 x 8 KB per channel + a 2 B guard */
 #define RING_R        0x20000u
 #define RING_CH_BYTES (OM_RING_SLOTS * OM_MUS_BLOCK * 2u)   /* 57,344 */
 #define SFX_BASE      0x30000u
@@ -82,7 +82,7 @@ static void key_exec(int n) { SCSP_SLOT(n)[W_CTL] = (uint16_t)(SCSP_SLOT(n)[W_CT
 static void key_off(int n)
 {
     volatile uint16_t *s = SCSP_SLOT(n);
-    s[W_CTL] = (uint16_t)((s[W_CTL] & ~CTL_KB) | CTL_KX);       /* KB = 0, execute (HWF-34) */
+    s[W_CTL] = (uint16_t)((s[W_CTL] & ~CTL_KB) | CTL_KX);       /* KB = 0, execute */
 }
 
 static void sample_gap(void)
@@ -104,9 +104,9 @@ static void slot_setup(int n, uint32_t sa, uint32_t lea, uint16_t ctl, int8_t oc
     s[W_LEA] = (uint16_t)lea;
     s[W_EG1] = 0x001F;                                         /* AR 31 (instant), D1R = D2R = 0: no decay */
     s[W_EG2] = 0x001F;                                         /* DL 0, RR 31 */
-    s[W_TL] = tl;                                              /* SDIR 0: through EG and TL (HWF-52) */
+    s[W_TL] = tl;                                              /* SDIR 0: through EG and TL */
     s[W_MOD] = 0;
-    s[W_PITCH] = (uint16_t)((((uint16_t)oct & 0xFu) << 11) | (fns & 0x3FFu));   /* HWF-36 */
+    s[W_PITCH] = (uint16_t)((((uint16_t)oct & 0xFu) << 11) | (fns & 0x3FFu));
     s[W_LFO] = 0;
     s[W_DSP] = 0;                                              /* ISEL/IMXL 0: nothing to the DSP mix stack */
     s[W_MIX] = mix;
@@ -138,7 +138,7 @@ static void scsp_init(void)
         for (w = 1; w < 12u; w++) s[w] = 0;                    /* EFSDL/EFPAN, ISEL/IMXL: no DSP input */
     }
     key_exec(0);                                               /* ... one KYONEX keys all 32 off */
-    for (i = 0; i < 512u; i++) SCSP_MPRO[i] = 0;               /* an all-zero microprogram (HWF-39) */
+    for (i = 0; i < 512u; i++) SCSP_MPRO[i] = 0;               /* an all-zero microprogram */
     *SCSP_RING = RBP_PARK;                                     /* RBL 0, ring parked at 0x78000 */
     *SCSP_MON = (uint16_t)(SL_MUS_L << 11);                    /* MSLC: CA follows the left music slot */
     s_inited = 1;
@@ -155,7 +155,7 @@ static void copy16(uint32_t dst, const uint8_t *src, uint32_t len)
 }
 
 static void copy_chunk(uint32_t dst)
-{   /* one 2 KB read: big-endian samples, as they are in sound RAM; 16-bit stores (HWF-33) */
+{   /* one 2 KB read: big-endian samples, as they are in sound RAM; 16-bit stores */
     volatile uint16_t *d = SNDRAM16(dst);
     uint32_t i;
     for (i = 0; i < CHUNK / 4u; i += 2u) {
@@ -219,11 +219,11 @@ int om_audio_boot(uint8_t *work, uint32_t cap, om_disc_file *also)
     uint32_t t0, deadline, lba, size, n, i;
     int rc, r4[4];
     if (also) { also->len = 0; also->rc = OM_AUDIO_E_NOTTRIED; }
-    s_vps = om_tv_is_pal() ? 50u : 60u;                        /* HWF-10, HWF-11 */
+    s_vps = om_tv_is_pal() ? 50u : 60u;
     slIntFunction(om_v2_vblank);                               /* the V-blank count every budget reads */
     t0 = now();
     deadline = t0 + BOOT_VB;
-    for (i = 0; i < 30u && slSoundOff() != OK; i++)            /* SMPC SNDOFF through SGL's queue (HWF-38, HWF-40) */
+    for (i = 0; i < 30u && slSoundOff() != OK; i++)            /* SMPC SNDOFF through SGL's queue */
         slSynch();
     if (i == 30u) { boot_fail("SNDOFF NOT ACCEPTED", OM_E_FULL); return OM_E_FULL; }
     slSynch(); slSynch(); slSynch();                           /* issued with SGL's next SMPC transfer */
@@ -309,7 +309,7 @@ void om_sfx(unsigned id)
 /* --- the V-blank hook -------------------------------------------------------------------------------------------- */
 
 #ifdef OMSAT_FAKECARD
-static uint8_t s_amin[5] = { 255, 255, 255, 255, 255 }, s_amin_cur = 255, s_amin_i, s_amin_tick;   /* M6 Task 24 */
+static uint8_t s_amin[5] = { 255, 255, 255, 255, 255 }, s_amin_cur = 255, s_amin_i, s_amin_tick;
 #endif
 void om_audio_vblank(void)
 {
@@ -325,7 +325,7 @@ void om_audio_vblank(void)
         play_clip(SL_ERR2, OM_SND_SELECT, -12, 0);
     }
     if (!s_playing) return;
-    om_ring_ca(&s_ring, (uint32_t)(*SCSP_MON >> 7) & 0xFu);   /* HWF-51 */
+    om_ring_ca(&s_ring, (uint32_t)(*SCSP_MON >> 7) & 0xFu);
     if (s_vstate == M_PLAY && !s_starving && !om_ring_ahead(&s_ring)) {
         s_starving = 1;                                        /* the last valid block: fade out before it ends */
         s_underruns++;
@@ -465,7 +465,7 @@ static int read_chunk(void)
     r = s_read(s_fd, s_bounce, CHUNK);
     if (r != (int)CHUNK) { mus_fail("BGM.MUS READ", r < 0 ? om_sd_err(r) : OM_E_SHORT); return -1; }
     copy_chunk(base + slot * (OM_MUS_BLOCK * 2u) + part * CHUNK);
-    if (!slot && !part)                                        /* data at SA+LEA = data at SA+LSA (SCSP manual, HWF-37) */
+    if (!slot && !part)                                        /* data at SA+LEA = data at SA+LSA (SCSP manual) */
         *SNDRAM16(base + RING_CH_BYTES) = (uint16_t)(s_bounce[0] >> 16);
     s_bytes += CHUNK;
     if (++s_chunk == 8u) {
@@ -566,7 +566,7 @@ void om_audio_tick(void)
 #ifdef OMSAT_FAKECARD
     {   /* NBG0 row 23: the stream's state, blocks played / filled, underruns, KB/s read, blocks/s x 100 played */
         static uint32_t tk;
-        if (++tk % 30u == 0 && om_boot_diag()) {   /* only with `fakecard --diag` (M3-R40/M3-R45) */
+        if (++tk % 30u == 0 && om_boot_diag()) {   /* only with `fakecard --diag` */
             char line[41], v[12];
             uint32_t dt = now() - s_vb0;
             strcpy(line, "MUS S"); strcat(line, om_itoa(v, s_mstate));
@@ -643,7 +643,7 @@ void om_audio_handoff(void)
     common_set();                                              /* write-only: see common_set */
 }
 
-/* --- the loading screen's events (Task 13c hooks) ----------------------------------------------------------------- */
+/* --- the loading screen's events ----------------------------------------------------------------- */
 
 void om_audio_event(unsigned ev)
 {

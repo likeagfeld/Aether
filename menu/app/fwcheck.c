@@ -44,7 +44,7 @@ static void wait_a(void)
     om_pad_prime();                                            /* a button held from the boot is not a press */
     for (;;) {
         Uint16 p = om_pad_poll(), held = om_pad_held();
-        if (om_pad_soft_reset(held)) om_return_official();     /* HWF-58: SYSRES */
+        if (om_pad_soft_reset(held)) om_return_official();     /* SYSRES */
         if ((p & PER_DGT_TA) && !(held & (PER_DGT_TB | PER_DGT_TC | PER_DGT_ST))) break;
         om_v1_begin();
         slSynch();
@@ -96,7 +96,7 @@ void om_fw_decide(int fw_check, char *msg, uint32_t cap)
     if (st == OM_FW_READ_FAIL) {
         om_msg_rc(msg, cap, "FW VERSION: ", "READ FAILED", s_fw_rc);
     } else if (st == OM_FW_UNKNOWN) {
-        uint32_t i = 0, j, end = cap > 41u ? 40u : cap - 1u;  /* 40 columns (HWF-24): the raw string cut to fit */
+        uint32_t i = 0, j, end = cap > 41u ? 40u : cap - 1u;  /* 40 columns: the raw string cut to fit */
         static const char k_pre[] = "FW VERSION UNREADABLE: ";
         for (j = 0; k_pre[j] && i < end; j++) msg[i++] = k_pre[j];
         for (j = 0; s_fw[j] && i < end; j++) msg[i++] = s_fw[j];

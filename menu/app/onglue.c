@@ -456,7 +456,7 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     g->touched = 0;                                        /* the helper has it */
     g->page = next;
     g->next_poll = frame + (next ? 1u : OM_GLUE_POLL);    /* the rest of the players' pages next frame */
-    if (r == 3) {                                          /* LOAD: the room's game, to be mounted (plan Task 7) */
+    if (r == 3) {                                          /* LOAD: the room's game, to be mounted */
         if (!u->sess.in_room) {                            /* a room's (why 2) is sent until the helper has our LEAVE */
             if (load.game == SB_PICK_LOBBY || (g->left && frame - g->left_at < g_fps * OM_GLUE_LEFT_S)) return;
             if (load.why == OM_GLUE_LOAD_OWN) {

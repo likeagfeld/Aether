@@ -15,7 +15,7 @@ typedef struct { char path[256]; uint32_t len; uint8_t used, gone; uint8_t data[
 typedef struct { uint8_t used, wr, slow; uint32_t pos, size; const uint8_t *src; wfile *w; } ofile;
 
 static om_fakefs s_fs;
-static const char *s_xpath;                      /* Task 13c round 2: one extra read-only file (om_fakesat_cd_file) */
+static const char *s_xpath;                      /* one extra read-only file (om_fakesat_cd_file) */
 static const uint8_t *s_xdata;
 static uint32_t s_xsize;
 static wfile s_w[WR_MAX];
@@ -242,7 +242,7 @@ int s_stat(const char *filename, s_stat_t *st, int statsize)
         return -FR_INVALID_PARAMETER;
     if (!filename) {
         if (!om_fakefs_child(&s_fs, s_dir, s_dir_i, name, &is_dir))
-            return -FR_NO_FILE;                       /* <= 0 ends the readdir loop (HWF-22) */
+            return -FR_NO_FILE;                       /* <= 0 ends the readdir loop */
         s_dir_i++;
         if (!is_dir) {
             strcpy(full, s_dir);
