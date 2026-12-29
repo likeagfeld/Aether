@@ -307,6 +307,7 @@ static int sets(const mctx *m, const uint16_t *ord, uint32_t n, uint16_t *eflag,
         }
         if (!(i & 63u)) om_yield();
     }
+    memset(ualt, 0, n + 1);                              /* an image listed twice has no line of its own */
     memset(uok, 0, ns + 1); memset(utot, 0, ns + 1); memset(unum, 0, 2 * ns + 2);
     for (j = 0; j < 10 * (ns + 1); j++) lead[j] = 0xFFFF;   /* per set and disc: the first non-alternate, else the first */
     for (j = 0; j < nu; j++) {
