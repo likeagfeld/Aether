@@ -1,4 +1,4 @@
-/* menu/app/info.h -- IP.BIN System ID cache for the highlighted game (spec §7.4 item details, §5.6 title step 3). */
+/* menu/app/info.h -- IP.BIN System ID cache for the highlighted game. */
 #ifndef OM_INFO_H
 #define OM_INFO_H
 #include "libidx.h"

@@ -1,5 +1,5 @@
-/* menu/app/persist.h -- SETTINGS.INI, FAVS.TXT, RECENT.TXT on the SD card: loaded once, written when they change
- * (spec §7.6). BSD-3-Clause. */
+/* menu/app/persist.h -- SETTINGS.INI, FAVS.TXT, RECENT.TXT on the SD card: loaded once, written when they change.
+ * BSD-3-Clause. */
 #ifndef OM_PERSIST_H
 #define OM_PERSIST_H
 #include "plist.h"

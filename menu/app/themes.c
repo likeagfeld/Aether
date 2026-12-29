@@ -10,7 +10,7 @@
 #include "vdp2theme.h"
 
 #define OM_THEMES_MAX 16
-#define OM_THEME_INI_CAP (2048u + 4u)                          /* the old s_ini32's size: same file-size limit */
+#define OM_THEME_INI_CAP (2048u + 4u)                          /* the file-size limit */
 static char s_names[OM_THEMES_MAX][32];
 static uint16_t s_n;
 static uint32_t s_st32[76];                                    /* 4-aligned s_stat_t (sd.c header) */

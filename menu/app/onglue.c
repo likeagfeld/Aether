@@ -226,10 +226,8 @@ static void fail(om_glue *g, om_onui *u, uint8_t step)
 static void lost(om_glue *g, om_onui *u)
 {
     hang_up(g);
-    g->rhandle = 0;                                        /* our room was this call's: a redial starts clean, so the
-                                                            * next helper's first ROOM read is no "ghost room" leave (no
-                                                            * dialog, no LEFT window); a room it still holds for us comes
-                                                            * back in that read, asked "Rejoin?" (#20, 2026-12-10) */
+    g->rhandle = 0;                                        /* the room was this call's: kept, the new helper's first
+                                                            * ROOM would read as a "ghost room" leave */
     g->rgame = 0;
     g->dk_h = 0;                                           /* the next call's helper is told our disc anew */
     if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;          /* a LEAVE still unanswered goes out on the next call */
@@ -407,9 +405,8 @@ static int room_read(om_glue *g, om_onui *u, uint32_t frame)
 static void first_read(om_glue *g, om_onui *u, int starting)
 {
     if (g->back && u->dl != OM_DL_NONE) om_onui_news(u, g->news, (uint16_t)(g_fps * OM_GLUE_NEWS_S));   /* not lost */
-    if (!g->rhandle && u->sess.in_room) {                  /* held on screen through a lost call (F9.b2), and the new
-                                                            * call's helper has no room for us: it went with the old call
-                                                            * -- out of it quietly, no "no longer in the room" */
+    if (!g->rhandle && u->sess.in_room) {                  /* kept on screen through a lost call, and the new helper
+                                                            * has no room for us: out of it quietly, no dialog */
         u->sess.in_room = 0;
         u->is_host = 0;
     }
@@ -435,10 +432,9 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
     uint8_t next = 0;
     char r_t[LINK_RTT_MAX];
     int r, r_n;
-    if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)   /* one try before a new POLL
-                                                            * (never between a POLL's own tries: sbc would forget the
-                                                            * POLL's seq), and only while POLLs are answered: on a dead
-                                                            * line each try would put the redial off by a second */
+    /* one try before a new POLL, never between a POLL's own tries (sbc would forget its seq), and only while POLLs
+     * are answered: on a dead line each try would put the redial off by a second */
+    if (g->left == OM_GLUE_LEFT_DUE && !g->due && !g->misses && frame != g->left_at)
         leave_again(g, frame);
     sbc_nowait = true;                                     /* the menu draws on until the answer is in */
     r = sbc_poll_menu(&g->state, &start, &load, g->page, g->touched != 0, &next);
@@ -464,9 +460,8 @@ static void poll_reads(om_glue *g, om_onui *u, uint32_t frame)
                 g->load_out = 1;
                 return;
             }
-            /* a room's LOAD and no room of ours: the ROOM that would have told us was lost, and while its load stands
-             * the helper sends no STATE to have it read again. Read now -- never for a room we left ourselves (the
-             * helper cannot tell the two apart: our own leave does) */
+            /* a room's LOAD and no room of ours: the ROOM that told us was lost, and while the load stands no STATE
+             * has it read again. Read now, never for a room we left: the helper cannot tell the two apart */
             if (load.why != OM_GLUE_LOAD_ROOM || g->left == OM_GLUE_LEFT_DUE || !room_read(g, u, frame)) return;
             if (g->first) first_read(g, u, 1);
             if (!u->sess.in_room) return;
@@ -525,16 +520,14 @@ static int disc_of(om_glue *g, uint32_t game, int asked, uint8_t *t)
     return 1;
 }
 
-/* a press's ROOM_DO that joins room handle or picks its game. The game not known (0: the room has none yet, or is not
- * listed), or the reader not able to ask yet: "not on the card" for game 0, with zeros -- to the helper a menu that
- * reports and has nothing to say yet, where the six bytes alone are a menu that cannot report (and, with two room
- * programs out, "Update your card"). Nothing is noted as told then: disc_told says it once the ROOM shows the game */
+/* a press's ROOM_DO that joins room handle or picks its game, with our disc for it. Not known yet: "not on the card",
+ * game 0, zeros, as six bytes alone would tell the helper that this menu cannot report */
 static int room_do_game(om_glue *g, uint8_t op, uint8_t a, uint32_t b, uint8_t handle, uint32_t game)
 {
     uint8_t t[OM_STAMP_TRAILER];
     int rc;
     if (!disc_on(g)) return sbc_room_do(op, a, b);
-    if (!game || !disc_of(g, game, 1, t)) {
+    if (!game || !disc_of(g, game, 1, t)) {                 /* not noted as told: disc_told tells it later */
         om_stamp_trailer(t, OM_DS_ABSENT, 0, 0);
         return g->disc_do(op, a, b, t);
     }
@@ -551,12 +544,8 @@ static uint32_t room_game(const om_glue *g, uint8_t handle)
     return 0;
 }
 
-/* after a POLL's answer, no reply due: our room's game is not the one the helper has our disc for (the host changed
- * it, or we came in without one) -- read and told by itself, once for that game, answered or not. Only from a ROOM
- * and ROOMS that are the helper's newest: one asked for and not yet answered is a reply due, and its room an old one.
- * A game told as "the card did not answer": the reader is asked again here, a POLL's turn each (what it asks of the
- * card is its own to hold: onnet.c idx_hold), and its answer told by one more SB_RO_DISC -- the helper does not ask
- * again by itself, and that player has no seat until it hears */
+/* after a POLL's answer, no reply due: our room's game is not the one the helper has our disc for. Read and told once
+ * for that game, and only from the newest ROOM and ROOMS (an older one is an old room) */
 static void disc_told(om_glue *g)
 {
     uint8_t t[OM_STAMP_TRAILER];
@@ -564,6 +553,8 @@ static void disc_told(om_glue *g)
     if ((g->have & 3) != 3 || g->room_gen != sbc_room_gen || g->rooms_gen != sbc_rooms_gen) return;
     if (g->rhandle == g->dk_h && g->rgame == g->dk_told) {
         if (!room || g->dk_ts != OM_DS_SILENT) return;
+        /* told as "the card did not answer": the card is asked again, once a POLL, as the helper does not ask again
+         * and the player has no seat until it hears */
         if (!disc_of(g, g->rgame, 0, t) || g->dk_st == OM_DS_SILENT) return;   /* not yet, still silent: next POLL */
     } else if (room && !disc_of(g, g->rgame, 0, t)) return;                /* not yet: at the next POLL */
     g->dk_h = g->rhandle;
@@ -628,9 +619,8 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     if (g->st < OM_GS_NAME) return;
     if (g->left == OM_GLUE_LEFT_DUE && (a.kind == OM_LA_CREATE || a.kind == OM_LA_JOIN || a.kind == OM_LA_ASKJOIN ||
                                         a.kind == OM_LA_INVITE || (a.kind == OM_LA_ANSWER && a.b)))
-        leave_again(g, frame);                             /* a new room asked for: the old one's LEAVE first. Still
-                                                            * unanswered: owed on, unless the helper takes the new room
-                                                            * (below) -- it leaves the old one for it */
+        leave_again(g, frame);                             /* a new room: the old one's LEAVE first; unanswered it
+                                                            * stays owed, unless the helper takes the new one */
     sbc_error = 0;
     switch (a.kind) {
     case OM_LA_NAME:
@@ -647,7 +637,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if ((in = h >= 0) != 0) {
             if (g->ids && a.b < g->n_ids)                  /* none: the host picks it */
                 room_do_game(g, SB_RO_GAME, 0, g->ids[a.b], (uint8_t)h, g->ids[a.b]);
-            if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* B6: then the invite */
+            if (u->inv_after) { a.b = (uint8_t)(u->inv_after - 1u); a.kind = OM_LA_INVITE; }   /* then the invite */
         }
         u->inv_after = 0;
         if (a.kind != OM_LA_INVITE) break;
@@ -658,7 +648,7 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         if (rc >= 0 && g->left != OM_GLUE_LEFT_DUE) g->left = 0;   /* (from no room: the helper makes ours for it) */
         break;
     }
-    case OM_LA_ASKJOIN: {                                  /* B6: the player's room, by its host (else its member) */
+    case OM_LA_ASKJOIN: {                                  /* the player's room, by its host (else its member) */
         int i;
         for (i = 0; i < g->rooms.n; i++)
             if (g->rooms.room[i].host == (uint8_t)a.b || (g->rooms.room[i].n_idx && g->rooms.room[i].idx[0] == (uint8_t)a.b))
@@ -724,14 +714,9 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
         break;
     }
     case OM_LA_SETGAME:                                    /* the helper moves the seats (set_game) */
-        if (a.a) {                                         /* the host's yes to "Remove NAME and play it?" (onui.h;
-                                                            * b: the game's id). The game FIRST: the helper judges
-                                                            * on the room as it is now, not as it was when the
-                                                            * list was read (review D1: BEN gone, CAL in his place
-                                                            * has the game -- taken, nobody removed). Refused with
-                                                            * "not everyone has it" and NAME still the one other
-                                                            * member of the last ROOM: NAME out, the game again.
-                                                            * Anything else: said below, nobody removed */
+        /* the host's yes to "Remove NAME and play it?" (b: the game). The game FIRST: the helper judges on the room
+         * as it is now. Only if "not everyone has it" and NAME is the one other member: NAME out, the game again */
+        if (a.a) {
             int m;
             if (!a.b) break;
             if (room_do_game(g, SB_RO_GAME, 0, a.b, g->rhandle, a.b) >= 0 || sbc_error != SB_E_NOT_IN_GAME) break;
@@ -748,15 +733,13 @@ static void act(om_glue *g, om_onui *u, uint32_t frame)
     case OM_LA_UNWAIT: sbc_room_wait(false); break;
     default: return;
     }
-    if (in > 0) g->left = 0;                               /* the helper took it: our LEAVE is behind it there (answered
-                                                            * before, or made by its join / create), so the room it has
-                                                            * us in is ours and its LOAD is not a left room's */
+    if (in > 0) g->left = 0;                               /* the helper took it: our LEAVE is behind it there, so the
+                                                            * room it has us in is ours, its LOAD no left room's */
     if (!in && (!g->rhandle || g->left == OM_GLUE_LEFT_DUE)) emit(u, OM_LE_LEFT, 0, 0);   /* not in the room onui showed: the lobby (a room
                                                             * we do hold: the read below shows it again) */
-    if (sbc_error > 0 && (sbc_error < SB_E_NO_ANSWER || !in)) {   /* the helper refused it: said, and the room read
-                                                            * again (a Start shown at once comes back) -- audit B3.
-                                                            * A room asked for and no answer: said too, and the read
-                                                            * tells what the helper made of it */
+    /* refused: said, and the room read again (a Start shown at once comes back). A room asked for and no answer: said
+     * too, and the read tells what the helper made of it */
+    if (sbc_error > 0 && (sbc_error < SB_E_NO_ANSWER || !in)) {
         emit(u, OM_LE_REFUSED, sbc_error < SB_E_NO_ANSWER ? (uint8_t)sbc_error : 0, 0);
         g->have &= (uint8_t)~2u;
     }
@@ -895,9 +878,9 @@ const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out
 uint8_t om_glue_launch_kind(om_glue *g, uint8_t kind, uint32_t id)
 {
     if (kind != OM_LK_NORMAL || !id || g->st < OM_GS_NAME) return kind;
-    if ((g->rhandle && id != g->rgame) || g->left == OM_GLUE_LEFT_DUE)   /* off to another game: not listed in the
-                                                            * room -- nor in one our LEAVE has not reached yet (the
-                                                            * launch ends the link: its last chance) */
+    /* off to another game: not listed in the room, nor in one our LEAVE has not reached yet (the launch ends the
+     * link: its last chance) */
+    if ((g->rhandle && id != g->rgame) || g->left == OM_GLUE_LEFT_DUE)
         sbc_room_do(SB_RO_LEAVE, 0, 0);
     g->load.game = id;
     return OM_LK_ROOM;
@@ -933,6 +916,6 @@ const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k)
     int m;
     if (!u->is_host || k < 0 || k >= g->nnot || ((g->nthr >> k) & 1u)) return 0;
     m = sole_other(u);
-    if (m < 0 || strcmp(u->room.m[m].name, g->lwho)) return 0;   /* not who the flags were read with (review D1) */
+    if (m < 0 || strcmp(u->room.m[m].name, g->lwho)) return 0;   /* not who the flags were read with */
     return u->room.m[m].name;
 }

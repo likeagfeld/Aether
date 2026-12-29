@@ -33,8 +33,8 @@ static const char *abs_path(const char *rel)
     return s_abs;
 }
 
-/* A root-listing timeout must read as "SATIATOR: NO RESPONSE" in main.c, not a generic failure, so both
- * functions now propagate the real, om_sd_err()-mapped code instead. */
+/* A root-listing timeout must read as "SATIATOR: NO RESPONSE" in main.c, not a generic failure: return the
+ * om_sd_err()-mapped code. */
 static int sat_list(void *ctx, const char *path, om_listing *l)
 {
     s_stat_t *st = (s_stat_t *)s_dirent;
@@ -108,12 +108,9 @@ int om_satfs_sysid(const char *path, om_sysid *out)
     return om_sysid_parse((const uint8_t *)s_io32, got, out);
 }
 
-/* The stamp's 64 bytes (onstamp.h), wherever the image keeps sector 16: one read at a raw image's sector 16, which
- * starts with the sync pattern there (the data 16 bytes in, 24 in Mode 2: sysid.c's rule); without it, or when the
- * file ends first, 2,048-byte sectors. No size is asked for and a cue is read once: its first FILE is in its first
- * 2,048 bytes. A command the card does not answer ends the read there -- the file's close would be a second timeout
- * (satiator.h) -- and the file is closed by the next call, which onnet.c makes only once the card has answered. */
-static int s_sfd = -1;
+/* The stamp's 64 bytes (onstamp.h): from a raw image's sector 16 (it starts with the sync pattern), else as
+ * 2,048-byte sectors. After an unanswered command nothing more is sent: a close would be a second timeout */
+static int s_sfd = -1;                      /* a file whose close is still owed: the next call closes it */
 /* the stamp's file let go; a close the card does not answer is owed too (rc: what the read came to) */
 static int stamp_close(int fd, int rc)
 {
@@ -145,7 +142,7 @@ int om_satfs_stamp(const char *path, uint8_t *out)
     if (is_cue(path)) {
         if ((fd = om_sd_open(img)) < 0) return fd;
         om_yield();
-        rc = s_read(fd, s_io32, S_MAXBUF);
+        rc = s_read(fd, s_io32, S_MAXBUF);                  /* a cue's first FILE is in its first 2,048 bytes */
         rc = stamp_close(fd, rc < 0 ? om_sd_err(rc) : rc);
         if (s_sfd >= 0) return OM_SD_TIMEOUT;              /* the read or the close unanswered: nothing more is sent */
         if (rc < 0) return rc;

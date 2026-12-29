@@ -1,4 +1,4 @@
-/* menu/app/launch.h -- spec §7.1 launch steps 1-2. BSD-3-Clause. */
+/* menu/app/launch.h -- the launch's steps in the menu. BSD-3-Clause. */
 #ifndef OM_LAUNCH_H
 #define OM_LAUNCH_H
 #include <stdint.h>

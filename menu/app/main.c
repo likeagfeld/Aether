@@ -40,7 +40,7 @@ extern Uint8 om_fakecard[], om_fakecard_end[];
 #endif
 Uint8 g_area_code;
 om_card g_card;
-uint8_t g_om_trip;                                    /* 0.2: the in-game reset left a cheat trip's mark (sd.h) */
+uint8_t g_om_trip;                                    /* the in-game reset left a cheat trip's mark (sd.h) */
 static om_tree s_tree;
 static uint8_t s_libbuf[OM_LIBBUF] __attribute__((aligned(4)));
 static om_scan_work s_work;
@@ -49,7 +49,7 @@ const om_card_bufs g_bufs = {
     (uint8_t *)OM_CT(OM_LW_GAMESDB), OM_LW_GAMESDB_MAX,
     (uint8_t *)OM_CT(OM_LW_ARTTAB), OM_LW_ARTTAB_MAX,
     s_libbuf, OM_LIBBUF, &s_work,
-    (uint8_t *)OM_CT(OM_LW_VRTILES), OM_LW_VRTILES_MAX };    /* M6 C3 */
+    (uint8_t *)OM_CT(OM_LW_VRTILES), OM_LW_VRTILES_MAX };
 static char s_last_step[40] = "s_mode";
 #define LOG_N 8
 static char s_log[LOG_N][41];
@@ -68,8 +68,8 @@ static const char *sat_timeout_msg(const char *step)
     return s_sat_msg;
 }
 
-/* Spec §7.1 + S2 conservative default: copy VDP1 VRAM before slInitSystem touches it, so LAUNCHER.BIN can
- * restore it before the game boots. 16-bit access only; cache-through aliases. */
+/* Copy VDP1 VRAM before slInitSystem touches it, so LAUNCHER.BIN can restore it before the game boots. 16-bit access
+ * only; cache-through aliases. */
 static void snapshot_vdp1(void)
 {
     volatile Uint16 *src = (volatile Uint16 *)OM_CT(OM_VDP1_VRAM);
@@ -103,8 +103,7 @@ static void status(void *ctx, const char *s)
     om_istl_status();                                    /* a frame of the interstitial, if the last step took time */
 }
 
-/* The scan now reports each folder (scan.h); every 4th V-blank at most, the interstitial draws a frame
- * with the running counts (images, folders). */
+/* At most every 4th V-blank the interstitial draws a frame with the scan's running counts (images, folders). */
 static void scan_progress(void *ctx, uint32_t dirs, uint32_t images)
 {
     static uint32_t s_at;
@@ -189,7 +188,7 @@ void ss_main(void)
         om_fatal("Art init failed (JP LUT, scheduler)", rc);
     if ((rc = om_logo_init()) != 0)
         om_fatal("Logo asset has the wrong size", rc);
-    om_v2_init();                                              /* plan D4: NBG1 bitmap, NBG2 panels, CRAM */
+    om_v2_init();                                              /* NBG1 bitmap, NBG2 panels, CRAM */
     {
         om_theme t;
         om_theme_builtin(&t, OM_THEME_SATURN);
@@ -267,7 +266,7 @@ void ss_main(void)
     om_boot_step_end(OM_BT_SMODE);
     if (rc != 0 && om_drive_now != &om_drive_none)
         fail(om_drive_error(rc), rc);                    /* never returns */
-    g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
+    g_om_trip = (uint8_t)om_sd_trip_probe();             /* a cheat trip's working folder, then "/" (sd.h) */
     om_fw_capture();                                     /* judged once SETTINGS.INI is known (liststart.c) */
     om_sd_gap = sd_gap;                                  /* before any SD write (sd.h) */
     /* back from a room's game: straight on to the room (onlinerow.c clears ret=1) */

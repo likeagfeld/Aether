@@ -80,7 +80,7 @@ static void notice(int v)
 
 void om_img_note(void)
 {
-    static const char *const k_lines[] = {      /* the user's wording (2026-12-17), 34 columns a line */
+    static const char *const k_lines[] = {      /* 34 columns a line */
         "Aether was launched from another", "menu. Saves made by games launched", "from that menu stay with it;",
         "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether.", "", "A: continue" };
     show_lines(k_lines, sizeof k_lines / sizeof k_lines[0]);
@@ -104,7 +104,7 @@ void om_fw_decide(int fw_check, char *msg, uint32_t cap)
     } else if (st == OM_FW_OLD && !fw_check) {
         strcpy(msg, "FW ");
         strcat(msg, om_itoa(n, v));
-        strcat(msg, " < ");    /* "FW 158 < 161: fw_check=off": the plan's longer text overflows the info pill (Mednafen) */
+        strcat(msg, " < ");    /* "FW 158 < 161: fw_check=off": a longer text overflows the info pill */
         strcat(msg, om_itoa(n, OM_FW_MIN_TESTED));
         strcat(msg, ": fw_check=off");
     } else if (st == OM_FW_OLD) {

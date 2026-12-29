@@ -77,19 +77,8 @@ static const char *s_itext;                 /* no card: the same lines in memory
 static uint32_t s_itlen;
 static uint32_t s_at;                       /* where s_fd is (om_sd_read_seq) */
 
-/* One rule for every card command Online asks for itself (ONLINE.IDX, TERMS.TXT, ONLINE.INI's settings; Rudger, #15
- * 2026-12-22). A command the card does not answer is a full timeout with the menu stopped (about 28 s on hardware,
- * satiator.h). So after one, none is asked until the card has answered some other command of the menu's (the music,
- * a cover): s_diag.ok moved. A silent card costs one timeout (and the open file's close), whoever asks next.
- * The reads nobody asked for (the games' list, the rooms' titles, a cover's game: quiet frames, idx_hold) wait
- * longer: a card that answers reads but stalls on a path (the live stall of 2026-12-03) would cost a timeout for
- * every read of the music's it answers. So OM_IDX_TRIES unanswered commands of theirs in all (a session online), and
- * the next read not within OM_IDX_GAP_S of the one before, then twice that: the menu is the player's in between.
- * A read the player asked for (a press, a room's start, a connect they began: idx_ask) gets one try whatever the
- * card did before -- with the music off and the covers cached nothing else asks, and one hiccup would refuse a
- * room's LOAD on a card that works (Rudger, #15 2026-12-23). Unanswered, the rest of that ask is refused: one
- * timeout a press (and an open file's close). It cannot repeat by itself, so it is not one of the OM_IDX_TRIES; it
- * still starts the silence and the gap. Answered, the count starts again: the card reads that file */
+/* Every card command Online asks for itself: one unanswered is a full timeout with the menu stopped (about 28 s on
+ * hardware), so after one none is asked until the card has answered another command (s_diag.ok moved) */
 #define OM_IDX_TRIES 3u
 #define OM_IDX_GAP_S 120u
 #define OM_IDX_ONCE_S 60u                   /* idx_scan_once: the helper's START_LOAD_S, a room's wait for its LOAD */
@@ -100,6 +89,8 @@ static uint8_t s_itries;                    /* commands unanswered, of the reads
 static uint8_t s_iplayer;                   /* a read the player asked for is under way (idx_ask) */
 static uint32_t s_it;                       /* ... s_diag.tmo at its start */
 static int idx_silent(void) { return s_iwait == s_diag.ok + 1u; }
+/* 1: no read that nobody asked for (the games' list, titles, covers). At most OM_IDX_TRIES unanswered a session, and
+ * OM_IDX_GAP_S apart, then twice that: a card can answer reads and still stall on every path */
 static int idx_hold(void)
 {
     return s_itries >= OM_IDX_TRIES || idx_silent() || (s_iwait && (int32_t)(g_frames - s_inext) < 0);
@@ -111,6 +102,8 @@ static void idx_asked(uint32_t t)           /* t: s_diag.tmo before the command 
     if (!s_iplayer && s_itries < OM_IDX_TRIES) s_itries++;
     s_inext = g_frames + (s_itries ? s_itries : 1u) * OM_IDX_GAP_S * g_fps;
 }
+/* a read the player asked for (a press, a room's start) gets one try whatever the card did before: with the music off
+ * nothing else asks it. Unanswered, the rest of that ask is refused; not one of the OM_IDX_TRIES */
 static void idx_ask(void) { s_iwait = 0; s_iplayer = 1; s_it = s_diag.tmo; }
 static int idx_ask_end(void)                /* 1: the card answered all of it */
 {
@@ -228,7 +221,7 @@ static void fk_pings(void)
         for (k = 0; k < sizeof k_ping / sizeof k_ping[0]; k++)
             if (!strcmp(s_u.room.m[i].name, k_ping[k].n)) s_u.room.m[i].ping = k_ping[k].ms;
 }
-/* our room's guests as the boards have them (F3.6, F3.5): four take seats and are ready, one watches, one is invited */
+/* our room's guests for the layout: four take seats and are ready, one watches, one is invited */
 static const char *const k_join[] = { "RUDGER", "ORIN", "MAYU", "TOMMY", "DAN", "KAZ" };
 
 static void fk_push(uint8_t kind, uint8_t step, const char *who)
@@ -735,10 +728,8 @@ static void cache_read(void)
     if (idx_silent()) return;                              /* (asking nothing is not an answer) */
     s_cn = s_nread = 0;
     r = idx_scan(cache_one, 0);
-    s_cok = s_diag.tmo == t;                               /* read once the card answered all of it (no file is an
-                                                            * answer: no games). A command it did not answer (2026-12-22):
-                                                            * not read, so a card that answers again is read again
-                                                            * -- by idx_scan's rule, not on every quiet frame */
+    s_cok = s_diag.tmo == t;                               /* read only once the card answered all of it (no file is
+                                                            * an answer); else read again as idx_hold allows */
     if (s_cok && !r && s_g.my_unread) om_glue_my_games_read(&s_g, s_ngames = s_nread);
 }
 /* a quiet frame online */
@@ -795,8 +786,8 @@ static void change_list(void)
 }
 static const char *title_of(uint32_t id, int ask);
 static int missing(uint16_t at)
-{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing). One player, and
-     * we host: asked whether to remove them and play it (the user, 2026-12-23; onui.h om_onui_remove_q) */
+{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing). One player,
+     * and we host: asked whether to remove them and play it (onui.h om_onui_remove_q) */
     char t[OM_TOAST_MSG];
     int k = om_onpick_match(s_nlib, s_g.nnot, at);
     const char *who = om_glue_lacker(&s_g, &s_u, k);
@@ -854,8 +845,8 @@ static void titles(void)
     rt_add(s_rt_pick);                                    /* (kept: one place, after the room's own) */
     for (i = 0; i < SB_MAX_PEERS && (int)i < s_g.state.n; i++) rt_add(s_g.state.peer[i].game);
     idx_scan(title_one, 0);
-    if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks again
-                                                            * (a title left blank here was never read again) */
+    if (s_diag.tmo != t) s_nrt = 0;                               /* not answered: none known, so the next draw asks
+                                                                   * again */
     s_rt_miss = 0;
 }
 static const char *title_of(uint32_t id, int ask)   /* ask: a listed room's (a miss reads them again) */
@@ -905,7 +896,7 @@ static void lobby_of(void)
         om_odpeer *o = &s_l.p[s_l.np];
         if (!om_glue_peer(&s_g, s_u.me, s_u.sess.in_room, i, &w)) break;
         o->name = w.name;
-        o->what = title_of(w.game, 0);                     /* the game they are in or play (art audit: was "a room") */
+        o->what = title_of(w.game, 0);                     /* the game they are in or play */
         if (o->what && !*o->what) o->what = 0;
         o->idx = w.idx;
         o->ping = w.ping;
@@ -914,7 +905,7 @@ static void lobby_of(void)
         o->host = w.host;
         s_l.np++;
     }
-    s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip (art audit) */
+    s_l.game = s_g.rhandle ? title_of(s_g.rgame, 0) : 0;   /* a guest's room head and the chip */
     if (s_l.game && !*s_l.game) s_l.game = 0;
     s_l.pick = s_u.dl == OM_DL_REMOVE ? title_of(s_u.rm_game, 0) : 0;   /* the host's question (missing asked for it) */
 }
@@ -958,21 +949,16 @@ static uint16_t lib_of(uint32_t id, void *ctx)
     idx_scan(find_one, 0);
     return s_flib;
 }
-/* A game's disc for the helper (onglue.h om_glue_disc_fn): its library entry from the games read at call-in (no card
- * command), then the stamp from its image (satfs.c). The card's commands keep idx_rd's rule: a press's read is not
- * asked of a card that has gone silent, a read nobody pressed for (the room's game changed) waits as idx_hold says,
- * and an unanswered command counts with the others. The games not read: at a press "the card did not answer", never
- * "not on this card"; by itself "not yet" (OM_DS_LATER: back from a game they are read on the first quiet frame, and
- * nothing is said of a card nobody has asked). More discs than the table holds: the file itself is asked for that
- * one. */
+/* A game's disc for the helper (onglue.h om_glue_disc_fn): its library entry, then the stamp from its image. A
+ * press's read waits as idx_silent says, any other as idx_hold; unanswered commands are counted with the others */
 static uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
 {
     uint32_t t = s_diag.tmo;
     uint16_t e;
     int rc;
     if (asked ? idx_silent() : idx_hold()) return OM_DS_SILENT;
-    if (!s_cok) return asked ? OM_DS_SILENT : OM_DS_LATER;
-    if ((e = lib_cached(id)) == 0xFFFFu && s_cn >= OM_GLUE_PICK) {
+    if (!s_cok) return asked ? OM_DS_SILENT : OM_DS_LATER;  /* games not read: never "not on this card" */
+    if ((e = lib_cached(id)) == 0xFFFFu && s_cn >= OM_GLUE_PICK) { /* more discs than the table holds */
         s_fid = id;
         s_flib = 0xFFFFu;
         idx_scan(find_one, 0);
@@ -986,8 +972,8 @@ static uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp)
     idx_asked(t);
     return om_stamp_status(rc, stamp);
 }
-/* The call that sends a stamp (onglue.h om_glue_do_disc_fn): the shared client's (Rudger's, online/sbc.c). With 0 the
- * glue asks for no stamp and sends what it always did. */
+/* The call that sends a stamp (onglue.h om_glue_do_disc_fn): the shared client's (online/sbc.c). With 0 the glue asks
+ * for no stamp and sends the plain messages. */
 #define DISC_SEND sbc_room_do_disc
 static void link_tick(void)
 {

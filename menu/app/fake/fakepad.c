@@ -57,7 +57,7 @@ static const hstep k_loading[] = {
     {  100,   3, PER_DGT_KD,  "" },                       /* past the Aether Online row (root row 0) */
     {  120,   3, PER_DGT_TA,                                     "L2 FAVORITES" },
     {  200,   3, PER_DGT_KD,                                     "" },
-    {  215,   3, PER_DGT_KD,                                     "" },   /* the mockup's game, third by title */
+    {  215,   3, PER_DGT_KD,                                     "" },   /* third by title */
     {  240,   3, PER_DGT_TA,                                     "L3 LAUNCH" },
     {  600,   3, PER_DGT_TA,                                     "L4 LAUNCH AGAIN" },
     {  630,  60, PER_DGT_TA | PER_DGT_TB | PER_DGT_TC | PER_DGT_ST, "L5 CANCEL HELD" },
@@ -210,7 +210,7 @@ static const hstep k_pgload[] = {
     {  120,   3, PER_DGT_TA,  "Q2 FAVORITES" },
     {  200,   3, PER_DGT_KD,  "" },
     {  215,   3, PER_DGT_KD,  "" },
-    {  220,   3, PER_DGT_TA,  "Q3 PANEL (READ AHEAD)" },   /* 5 frames after the move: review I1's race */
+    {  220,   3, PER_DGT_TA,  "Q3 PANEL (READ AHEAD)" },   /* 5 frames after the move */
     {  480,   3, PER_DGT_TB,  "Q4 CLOSED" },          /* 3 frames, as every script: the panel's reads latch it */
     {  500,   3, PER_DGT_TA,  "Q5 PANEL AGAIN" },
     {  540,   3, PER_DGT_TA,  "Q5B LAUNCH" },
@@ -374,16 +374,15 @@ static Uint16 s_held;
 static const char *s_label = "";
 static int s_script = -1;
 static uint8_t s_vb_mode;    /* a PGLOAD/PGLONG script past its C press: s_frame = V-blanks - s_vb_base */
-static uint32_t s_vb_base;    /* 0 tour, 1 held scroll, 2 loading (13c), 3 and up: a k_steps[] row (s_script - 3) */
+static uint32_t s_vb_base;    /* 0 tour, 1 held scroll, 2 loading, 3 and up: a k_steps[] row (s_script - 3) */
 
-/* The step scripts, one marker file each (tools/omsat/fakecard.py), first match wins (M6 C2: one table instead of a
- * ternary chain per script) */
+/* The step scripts, one marker file each (tools/omsat/fakecard.py), first match wins */
 #define NSTEPS(a) (uint32_t)(sizeof a / sizeof a[0])
 static const struct { const char *marker; const hstep *k; uint32_t n; } k_steps[] = {
-    { "aether/FAKESCRIPT.TILES",    k_tiles,    NSTEPS(k_tiles) },      /* M6 C3 */
+    { "aether/FAKESCRIPT.TILES",    k_tiles,    NSTEPS(k_tiles) },
     { "aether/FAKESCRIPT.SETTINGS", k_settings, NSTEPS(k_settings) },
-    { "aether/FAKESCRIPT.DIAG2",    k_diag2,    NSTEPS(k_diag2) },      /* 16a: page 2 */
-    { "aether/FAKESCRIPT.DIAG3",    k_diag3,    NSTEPS(k_diag3) },      /* 16a: dismiss */
+    { "aether/FAKESCRIPT.DIAG2",    k_diag2,    NSTEPS(k_diag2) },      /* page 2 */
+    { "aether/FAKESCRIPT.DIAG3",    k_diag3,    NSTEPS(k_diag3) },      /* dismiss */
     { "aether/FAKESCRIPT.DIAG4",    k_diag4,    NSTEPS(k_diag4) },
     { "aether/FAKESCRIPT.DIAG5",    k_diag5,    NSTEPS(k_diag5) },      /* page 3 */
     { "aether/FAKESCRIPT.DIAG6",    k_diag6,    NSTEPS(k_diag6) },      /* page 4 (--sdtest) */

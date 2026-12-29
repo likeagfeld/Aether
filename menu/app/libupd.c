@@ -29,20 +29,18 @@ int om_libupd(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx)
 
 om_lu_stats om_lu_last;
 
-/* OM_LW_STAGE: the products (0..32K), the stale index's keep bytes (32K..40K), the new root names' listing
- * (40K..60K), then the new names' scan (60K.., or b->lib past the stale index when that has more room); before the scan
- * the root names' pointers and sort use 60K.. . A whole scan: the products, what the stale index knew of each game
- * (32K..40K), its titles (40K..112K). */
+/* the parts of OM_LW_STAGE; 0..32K: the products */
 #define PROD_MAX  2048u
-#define KEEP_OFF  0x8000u
+#define KEEP_OFF  0x8000u                   /* 32K..40K: the stale index's keep bytes */
 #define KEEP_MAX  0x2000u
-#define LIST_OFF  0xA000u
-#define NEW_OFF   0xF000u
+#define LIST_OFF  0xA000u                   /* 40K..60K: the new root names' listing */
+#define NEW_OFF   0xF000u                   /* 60K..: their pointers and sort, then their scan (or b->lib past the
+                                             * index, if larger) */
 #define IPOOL_OFF 0x1A000u                  /* the changed rows' names (8 KB), then USEREDIT.INI's strings (12 KB) */
 #define UPOOL_OFF 0x1C000u
 #define NEW_END   IPOOL_OFF
-#define KNEW_OFF  KEEP_OFF
-#define TITLE_OFF (KNEW_OFF + 4u * OM_SCAN_MAXENT)
+#define KNEW_OFF  KEEP_OFF                  /* a whole scan: what the stale index knew of each game */
+#define TITLE_OFF (KNEW_OFF + 4u * OM_SCAN_MAXENT) /* ... and its titles, to 112K */
 #define FALLBACK  1                         /* incremental(): do a whole card scan instead */
 #define OM_PATH_USEREDIT "/aether/USEREDIT.INI"   /* the Card Manager's edits (read here: [DISCSETS], [MATCH]) */
 typedef char lu_list_fits[(LIST_OFF + sizeof(om_listing) <= NEW_OFF) ? 1 : -1];
@@ -732,9 +730,8 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
     if (om_sd_read_all(OM_PATH_LIBCHK, cur, sizeof cur, &len) == 0 && len >= 4) start = cur[0] % (nf - 1);
     sub0 = cur[1] % (nf - 1);
     memset(order, 0, nf);
-    for (f = 1; f < nf; f++) {                               /* the online buckets first, the deadline or not (2026-12-10:
-                                                              * SBLINK waited ~32 late start-ups for its row's turn, and
-                                                              * Aether Online could not load it); not counted for the cut */
+    for (f = 1; f < nf; f++) {                               /* the online buckets first, the deadline or not: Aether
+                                                              * Online needs their new discs; not in the cut */
         int k;
         const char *fp = fold_path(l, f);
         for (k = 0; k < OM_BK_COUNT && strcmp(fp, om_bk_name(k)); k++)
@@ -743,12 +740,8 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         order[f] = 1;
         check_row(l, f, li, ch, ci, lo, seen, cue);
     }
-    for (j = 0; j < nf - 1; j++) {                           /* then their direct subfolders (2026-12-18: a disc put by hand
-                                                              * in one waited for its row's turn): in time they are only
-                                                              * listed earlier; late each costs its own listing: at
-                                                              * most SUB_LATE, and the next late start-up goes on with
-                                                              * the one this stopped at (2026-12-22: always the first 8
-                                                              * left a 26th folder to the round robin, 27 start-ups) */
+    for (j = 0; j < nf - 1; j++) {                           /* then their direct subfolders: late, at most SUB_LATE;
+                                                              * the next late start-up goes on where this stopped */
         uint16_t par;
         f = 1 + (sub0 + j) % (nf - 1);
         par = om_be16(l->fold + 8 * f + 4);
@@ -766,10 +759,8 @@ static void check_rows(om_card *c, const om_card_bufs *b, const uint8_t *keep)
         check_row(l, f, li, ch, ci, lo, seen, cue);
         done++;
     }
-    if (om_lu_last.cut) {                                    /* the rest at the next start-up, from here: the one write
-                                                              * a late start-up made before, now with both places (rows
-                                                              * left unlisted mean a cut, so the 8's place is never lost;
-                                                              * no cut: every row was listed, nothing to keep) */
+    if (om_lu_last.cut) {                                    /* the next start-up goes on from here; no cut: every row
+                                                              * was listed, nothing to keep */
         om_lu_last.next = cur[0];
         om_sd_write_buf(OM_PATH_LIBCHK, cur, 8);
     }
@@ -832,9 +823,8 @@ static int dropped(const char *p)
     return 0;
 }
 
-/* The index brought up to date: the root names it does not know (a stale index: root_changed), the rows
- * whose folders changed inside (check_rows), the rest kept as it is. More new root names than one listing holds: *from
- * is the next one (in name order) for another pass over the index this one made, 0 when none is left. */
+/* The index brought up to date: the new root names (root_changed) and the rows whose folders changed are scanned, the
+ * rest kept. *from: the next new name (in name order) for another pass if one listing cannot hold all, 0: none */
 static int update_pass(om_card *c, const om_card_bufs *b, om_status_fn st, void *ctx, int root_changed, uint32_t *from,
                        uint32_t *out_len, int *changed)
 {

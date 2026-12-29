@@ -8,9 +8,9 @@
 #include "onstamp.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
-#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS | SB_CAP_LINKS)   /* 0x208435F: a menu client that
-                                             * shows rooms, ROOM with pings, Ready and the start's ms, and is sent
-                                             * the lobby's rows only when they change */
+/* 0x208435F: a menu client that shows rooms, ROOM with pings, Ready and the start's ms, and is sent the lobby's rows
+ * only when they change */
+#define OM_GLUE_CAPS   (SB_CAPS | SB_CAP_LOADS_DISCS | SB_CAP_ROOMS | SB_CAP_PINGS | SB_CAP_LINKS)
 #define OM_GLUE_TITLE  "AETHER"
 #define OM_GLUE_DIAL_S 30u                  /* the call's time limit, s */
 #define OM_GLUE_POLL   90u                  /* frames between POLLs: under 2 s at 50 and 60 Hz */
@@ -18,18 +18,14 @@
 #define OM_GLUE_MISSES 3u                   /* unanswered POLLs in a row: the link is lost */
 #define OM_GLUE_COUNT_S 5u
 #define OM_GLUE_NEWS_S 5u                   /* the room's news on its head (om_onui_news), s */
-#define OM_GLUE_BACK_HOLD_S 0u              /* back from a room's game: no hold before the modem (was 3 s of "B Stay
-                                             * offline"; the user, 2026-12-10: the return is too slow), s */
-#define OM_GLUE_REATTACH_QUIET_MS 1200u     /* a kept call's re-attach: silence before the marker and HELLO, at least the
-                                             * helper's REATTACH_QUIET_S 1.0 (a relay call forwards a HELLO after less to
-                                             * the peer as game data; R11 #20 2026-12-11), as before 4b4b2e65 */
+#define OM_GLUE_BACK_HOLD_S 0u              /* back from a room's game: no hold before the modem, s */
+#define OM_GLUE_REATTACH_QUIET_MS 1200u     /* silence before a re-attach's marker and HELLO, over the helper's 1.0 s:
+                                             * on a relay call an earlier HELLO goes to the peer as game data */
 #define OM_GLUE_LOAD_OWN 1u                 /* LOAD's why: our own pick (a room's start is 2, the partner's) */
 #define OM_GLUE_LOAD_ROOM 2u
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
-#define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our own LEAVE has had no answer yet -- the helper may still
-                                             * have us in the room. Until it answers (OK, or its "no room") or a ROOM
-                                             * comes without a room, that room is not shown and never loaded, and the
-                                             * LEAVE is sent again, one try before each POLL */
+#define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our LEAVE has had no answer. Until it has, or a ROOM
+                                             * comes without one, that room is not shown and not loaded */
 
 int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed */
 int om_nh_dial_begin(void);
@@ -74,10 +70,8 @@ const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id);   /* "" and id 0 past
 /* A game's disc on the card, for the helper (onstamp.h): its status (OM_DS_*) and, read, its stamp's 64 bytes.
  * asked: a press of the player's (else the room's game changed under us). onnet.c's, over the card. */
 typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
-/* The helper's side of it is Rudger's, in sbc.h: the capability in its WELCOME (SB_CAP_DISC_REPORT), ROOM_DO's op
- * "the host changed the game" (SB_RO_DISC; b: the game, then our disc for it), and the call below.
- * sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six (-1: refused, sbc_error; else
- * OK's arg): sbc_room_do_disc, which onnet.c gives */
+/* sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six: sbc.h's sbc_room_do_disc.
+ * Returns OK's arg, or -1 (refused: sbc_error) */
 typedef int (*om_glue_do_disc_fn)(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc);
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
@@ -92,7 +86,7 @@ typedef struct {
     uint32_t hold;
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */
-    uint8_t ms_known;                       /* the last ROOM carried the start's ms (a 75830ff helper) */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    uint8_t ms_known;                       /* the last ROOM carried the start's ms */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
     link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
@@ -138,10 +132,8 @@ typedef struct {
 void om_glue_init(om_glue *g);
 void om_glue_set_games(om_glue *g, const uint32_t *ids, uint8_t n);
 void om_glue_set_my_games(om_glue *g, uint8_t n, const char *(*at)(int i, uint32_t *id));
-/* the card's reader for a disc's stamp and the client's call that sends one: with both, to a helper whose WELCOME
- * has SB_CAP_DISC_REPORT, a join, an accepted invite and a game pick carry the disc's status and stamp after ROOM_DO's
- * six bytes, and a game the room changes to is told by itself (SB_RO_DISC), one read a change, on a frame with
- * no reply due. Without either, or to any other helper: every message as it was, and the card never asked */
+/* the card's reader for a disc's stamp and the call that sends one. With both, to a helper with SB_CAP_DISC_REPORT, a
+ * join, an accepted invite and a game pick carry the stamp; else messages stay as they are, the card is not asked */
 void om_glue_set_disc(om_glue *g, om_glue_disc_fn rd, om_glue_do_disc_fn send);
 /* the games are read now (n of them), after my_unread: MY_GAMES goes out on the next quiet frame */
 void om_glue_my_games_read(om_glue *g, uint8_t n);
@@ -167,14 +159,11 @@ int om_glue_exit(om_glue *g);
 uint16_t om_glue_pad(uint32_t frame);
 /* Change game's A on a game not everyone has. */
 const char *om_glue_missing(const om_glue *g, const om_onui *u, int k, char *out, uint32_t cap);
-/* ... and the one player who lacks it, when the helper's flags leave no doubt: we host, nobody else has it (no
- * THEIRS), and the room has one other member (the invited not counted), the same one those flags were read with
- * (the list is read once, the room moves on under it). NULL: none, or not known who -- the helper names them only
- * in its news line, so in a room of three or more the menu cannot ask (FOR_RUDGER) */
+/* ... and the one player who lacks it, or NULL: none, or not known. Known only when we host, nobody else has it and
+ * the room has one other member (the invited not counted), the same one the flags were read with */
 const char *om_glue_lacker(const om_glue *g, const om_onui *u, int k);
-/* The helper's WELCOME bit for "ROOMS carries each room's game's seats and how many are taken" -- Rudger's to
- * name (none in sbc.h yet: 0, so no helper has it). Without it a room's seats byte is the helper's 12 places, not
- * the game's, and the join question shows no count (ondraw.h om_odroom seats 0) */
+/* The helper's WELCOME bit for "ROOMS carries each room's game's seats and how many are taken": none in sbc.h yet, so
+ * 0. Without it a room's seats byte is the helper's 12 places, and the join question shows no count */
 #ifndef OM_GLUE_CAP_SEATS
 #define OM_GLUE_CAP_SEATS 0u
 #endif

@@ -65,9 +65,8 @@ static int cd_read(uint32_t lba, uint8_t *dst, uint32_t n)
     return 0;
 }
 typedef struct { int fd; uint32_t at; } disc;   /* at: sd.h om_sd_read_seq -- a seek only where the reads jump */
-/* Which image this run reads (menuimg.h): 0 /autoboot.iso, 1 /aether/Aether.iso (launched from another menu, whose
- * image is at /autoboot.iso), -1 not settled yet. Settled by the first load that finds its file, for the run: no
- * load after it, and not the saves note (liststart.c), asks the card where the image is. */
+/* Which image this run reads (menuimg.h): 0 /autoboot.iso, 1 /aether/Aether.iso (launched from another menu), -1 not
+ * settled. The first load that finds its file settles it; no later load asks the card where the image is */
 static int8_t s_alt = -1;
 /* Aether's image, by the volume identifier in the sector just read (menuimg.h): another menu's /autoboot.iso may
  * hold a file of one of our names, and the run must not settle on it */
@@ -140,10 +139,8 @@ int om_disc_load(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max)
     return om_disc_read(scratch, name, dst, max, &len);
 }
 
-/* /autoboot.iso first: with Aether as the main menu the file is there and the card is asked nothing more than before
- * there were two places (a path command is the long one on a big card: yield.h). A name that is not in it, an image
- * that is not Aether's or one that does not read as a disc sends the load to /aether/Aether.iso. A file too large for its
- * place and a pressed key are answers, not a miss. With no card there is the drive's disc alone. */
+/* /autoboot.iso first: one path command on a main-menu card. A name not in it, or an image unreadable or not
+ * Aether's, goes on to /aether/Aether.iso; a file too large and a pressed key are answers. No card: the disc */
 int om_disc_read(uint8_t *scratch, const char *name, uint32_t dst, uint32_t max, uint32_t *len)
 {
     int opened, rc, rc2;
@@ -249,7 +246,7 @@ int om_pop_setup(om_pop_setup_req *q, int (*abort)(void))
 {
     int rc;
     s_abort = abort;
-    rc = om_pop_diag_ready(q->arena, 0, 0);               /* 0.2: the setup run is DIAG.BIN's (the cold screens) */
+    rc = om_pop_diag_ready(q->arena, 0, 0);               /* the setup run is DIAG.BIN's (the cold screens) */
     s_abort = 0;
     if (rc) return rc;
     if (!HDR->setup) return OM_POP_E_BUILD;

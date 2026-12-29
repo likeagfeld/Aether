@@ -13,7 +13,7 @@ static void (*s_silence)(void);
 void om_exit_set_silence(void (*fn)(void)) { s_silence = fn; }
 
 static void silence(void)
-{   /* review-final-m3 I1: every slot keyed off and the common word written before the menu is left */
+{   /* every slot keyed off and the common word written before the menu is left */
     if (s_silence)
         s_silence();
 }
@@ -29,7 +29,7 @@ int om_reset_console(void)
     char num[12];
     int i;
     silence();
-    om_text_set_inset(0);                            /* DEFAULT 4: the fixed 40-column layout */
+    om_text_set_inset(0);                            /* the fixed 40-column layout */
     om_text_put(0, 27, "Resetting the console...", 40);
     slSynch();
     if (!slSystemReset()) {
@@ -51,7 +51,7 @@ void om_fatal(const char *what, int code)
 {
     char num[12];
     om_cgest g;
-    om_text_set_inset(0);                            /* DEFAULT 4: the fixed 40-column layout */
+    om_text_set_inset(0);                            /* the fixed 40-column layout */
     if (s_hook) {
         void (*h)(void) = s_hook;
         s_hook = 0;                                  /* once: a fault inside the hook does not recurse */
