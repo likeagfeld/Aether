@@ -483,7 +483,7 @@ static void cheat_side(om_pop_state *g, uint16_t vis)
     }
     if (g->req.cheat_jhl) {                                       /* the last line: why they will not run */
         sd.y = sd.b->y1 - OM_PD_ROW_H + 1 > sd.y ? sd.b->y1 - OM_PD_ROW_H + 1 : sd.y;
-        side_line(&sd, "Cheats need CWX loader", S.err, 0);   /* user wording, 2026-11-30 */
+        side_line(&sd, "Cheats need CWX loader", S.err, 0);
     }
 }
 
@@ -791,7 +791,7 @@ static void games_page(om_pop_state *g, uint16_t vis)
     side_wrap(&sd, "Console and Cartridge list every save.", S.dim);
 }
 
-/* --- Manage saves > Import from Rings / Kai (2026-11-27: the import runs in the popup) --------------------------- */
+/* --- Manage saves > Import from Rings / Kai --------------------------------------------------------------- */
 static void put_of(char **o, const char *what, uint32_t a, uint32_t b)
 {   /* "<what> a of b" */
     strcpy(*o, what);
@@ -818,7 +818,7 @@ static void row_val(int i, const char *v, uint16_t fg, uint16_t bg, int x1, int 
     om_ut_draw_base(&s_rval[i], x1 - s_rval[i].w, sbase(y), 0, Z_PTXT);
 }
 static void import_scan(om_pop_state *g, uint16_t vis)
-{   /* the card read before the picker (hardware 2026-11-27: one folder can take seconds on a big card) */
+{   /* the card read before the picker (one folder can take seconds on a big card) */
     const om_pgs_prog *q = &g->ps.iw->ip;
     const om_pbox *lb = B(PB_LIST_S);
     side sd = { B(PB_SIDE_S), B(PB_SIDE_S)->y0 + 2, 0, vis };
@@ -1008,7 +1008,7 @@ static void draw_saves(om_pop_state *g, uint16_t vis, uint32_t frame)
     *o = 0;
     if (p->page != OM_PS_GAMES && p->tab != OM_SV_SD && !p->list_rc) {
         /* the device's blocks: asked of the BIOS only when the tab, the list or an operation's result changed (a
-         * cartridge's BUP_Stat is slow; review minor 3) */
+         * cartridge's BUP_Stat is slow) */
         static uint32_t key, u0, t0;                                 /* .bss: zeroed at every open */
         uint32_t k = (uint32_t)p->tab | (uint32_t)p->nrow << 2 | (uint32_t)p->msgk << 12 | (uint32_t)(uint8_t)p->msg[0] << 16
                      | (uint32_t)p->page << 24 | 1u << 31;
@@ -1052,7 +1052,7 @@ static void draw_saves(om_pop_state *g, uint16_t vis, uint32_t frame)
     }
 }
 
-/* --- About (2026-11-27: the Card Manager's About window) -------------------------------------------------------- */
+/* --- About ------------------------------------------------------------------------------------------------ */
 static int about_w(int kind, const char *s, int len)
 {   /* pabout.h om_pa_width: a name in the label face (9 px SemiBold), its project line in the small face */
     char b[256];
@@ -1109,10 +1109,8 @@ static void draw_about(om_pop_state *g, uint16_t vis)
     footer(PF_ABOUT, vis);
 }
 
-/* --- Aether Online (2026-12-02, DIAG.BIN: pon.c; ponline.h's layout) -------------------------------------------- */
-/* The connect item, then the three folder tiles, under a header with the loading footer's lockup (the logo, "AETHER"
- * over "ONLINE") and an orbit with its comet; the selection lit as the lists' rows are (the bar colour, the accent),
- * its frame breathing unless Animations is Off. Only this popup's functions reach DIAG.BIN (--gc-sections). */
+/* --- Aether Online (DIAG.BIN: pon.c; ponline.h's layout) --------------------------------------------------- */
+/* The Aether Online popup's view (layout: ponline.h). Only its own functions reach DIAG.BIN (--gc-sections) */
 int om_pd_online_open(const om_pop_req *r, om_pon *o)
 {
     uint32_t t;
@@ -1215,8 +1213,7 @@ static void on_connect(const om_pon *o, uint16_t vis)
 {
     int sel = o->m.sel == 0, y0 = OM_PO_GO_Y0, y1 = OM_PO_GO_Y1, x0 = OM_PO_X0, x1 = OM_PO_X1;
     int ox = x0 + 4, oy = (y0 + y1 + 1) / 2 - OM_PO_ORB / 2, oc = OM_PO_ORB / 2;
-    uint16_t bg = sel ? bar_bg() : mix(S.ov_eff, S.txt, 22), orb = mix(S.ov_eff, 0x8000u, 120);   /* dark: the white
-                                                                       * mark reads on it (review 2026-12-03) */
+    uint16_t bg = sel ? bar_bg() : mix(S.ov_eff, S.txt, 22), orb = mix(S.ov_eff, 0x8000u, 120);   /* a white mark */
     quad(x0, y0, x1, y1, bg, Z_PBAR);
     /* z: the fill (Z_PBAR), in front of it the frame and the emblem (Z_PICON), then the mark and text (Z_PTXT): no two
      * overlapping parts share a z (VDP1 sorts equal ones in no set order) */

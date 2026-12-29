@@ -1,7 +1,5 @@
-/* menu/pop/pgeom.h -- the popups' layout and the view's fixed strings (pure C, shared by pdraw.c and
- * test_popgeom.c): the boxes (screen pixels before the safe-area transform), every footer's hints, and the helpers that
- * format a save's size and date. test_popgeom.c checks that no two text boxes overlap, that each box lies in the panel,
- * and that every fixed string fits the box it is drawn in. BSD-3-Clause. */
+/* menu/pop/pgeom.h -- the popups' layout (screen pixels before the safe-area transform), their fixed strings, and the
+ * size and date formats. Pure C; test_popgeom.c checks that all of it fits. BSD-3-Clause. */
 #ifndef OM_PGEOM_H
 #define OM_PGEOM_H
 #include <stdint.h>
@@ -45,11 +43,8 @@ static inline void om_pd_keys(char *out, uint32_t cap, const char *tpl)
     out[o] = 0;
 }
 
-/* The popups' text slots: om_pd_slots calls a(ctx, id, i, cap, h) for each, in the order pdraw.c allocates them from
- * the shared VDP1 range (About's own set with about = 1; a nonzero return stops), so test_popslots.c sums exactly what
- * the popup takes; om_pd_slot_bytes is uitext.c om_ut_alloc's layout (cap rounded up to 8, band LUTs from 128 px).
- * om_pd_slots_online: the Aether Online popup's set (DIAG.BIN), its tiles' art after it in the same range (ponline.h
- * OM_PO_ART_BYTES each, 32-aligned; test_ponline.c). */
+/* om_pd_slots calls a() for each text slot in the order pdraw.c allocates them (nonzero stops), so test_popslots.c
+ * sums what a popup takes; om_pd_slots_online: the Aether Online popup's. om_pd_slot_bytes: as om_ut_alloc */
 #define OM_PD_NROW  10                     /* list rows (Cheats' OM_PD_CHEAT_ROWS) */
 #define OM_PD_NSIDE 10                     /* side panel lines */
 #define OM_PD_NFOOT 6                      /* footer hints */

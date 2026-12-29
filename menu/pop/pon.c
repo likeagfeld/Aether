@@ -1,17 +1,5 @@
-/* menu/pop/pon.c -- the Aether Online popup's entry points (popabi.h OM_POP_ONLINE), in DIAG.BIN: open / key / draw /
- * close around its model (ponline.h) and its tiles' art. DIAG.BIN is a quarter of POPUP.BIN's size, so this popup opens
- * faster than the others, and POPUP.BIN keeps its room (popup.c loads the image a popup's kind needs).
- *
- * The art: each online folder's FOLDER art in ART.PAK (spec §5.2 folder art: key "F" + FNV-1a-32 of the folder's path,
- * disc 0, a 160 x 160 big-endian RGB555 hero, artjob.c's), read from the card while the popup is open -- the art job
- * cannot run then, its stage is under this overlay (popup.h) -- a sector a frame into the lent decode canvas, and
- * each 64 x 64 output row written to VDP1 VRAM (a 2 x 2 average at 2.5:1) as soon as its source rows are in: the tile
- * fills in from the top. The blob's CRC is checked at its end (art.c's rule): a bad one shows the drawn tile instead.
- * ART.PAK is the one file open besides the music (the 2-file rule: om_art_lend closed the art job's before the open),
- * refilled between the reads, and closed when the art is in or the popup closes.
- * 2026-12-03 (hardware: the tiles' art was very slow to show): a folder whose art is one of the Card Manager's shipped
- * logos -- its row a hero alone, 160 x 160, with the CRC of a logo baked into DIAG.BIN at build time (pontiles.h) -- is
- * drawn from the bake at open, whole, with no card read; any other art (a user's own logo) is read as above. */
+/* menu/pop/pon.c -- the Aether Online popup's entry points (popabi.h OM_POP_ONLINE), in DIAG.BIN, and its tiles' art:
+ * a shipped logo from the bake (pontiles.h), any other read from ART.PAK a sector a frame. */
 #include <string.h>
 #include "audio.h"
 #include "omlayout.h"
@@ -24,6 +12,7 @@
 #include "v1.h"
 
 static om_pon s_on;                         /* the model and the tiles (pdraw.h); .bss, zeroed by the menu at open */
+/* the art is read here: the art job cannot run while the popup is open, its stage is under this overlay */
 static const uint8_t *s_canvas;             /* the lent decode canvas: one hero at a time */
 static int s_fd;                            /* ART.PAK while the art is read; -1 closed (set at open) */
 static uint32_t s_at, s_got, s_crc;         /* the read's position (sd.h om_sd_read_seq), bytes in, their CRC */
@@ -31,7 +20,7 @@ static uint8_t s_cur;                       /* the tile being read; 0xFF none (s
 
 #define HERO_W 160u
 #define HERO_BYTES (HERO_W * HERO_W * 2u)
-#define SECTORS_A_FRAME 1u                  /* a 2 KB read can take 7-8 ms on a real card (b7fb582): one a frame, as the art job */
+#define SECTORS_A_FRAME 1u                  /* a 2 KB read can take 7-8 ms: one a frame, as the art job */
 
 static void close_art(void)
 {
@@ -57,9 +46,7 @@ static uint16_t dim(uint16_t c, uint16_t bg)       /* a dimmed folder's art: 3/8
     return (uint16_t)(0x8000u | b << 10 | g << 5 | r);
 }
 
-/* tile t from bake k: its palette (dimmed as out_row would), the PackBits indices unpacked a row at a time into VRAM.
- * The stream is the build's own (DIAG.BIN's CRC checked at load), bounded here all the same: 0 when it does not make
- * exactly the tile */
+/* tile t from bake k, dimmed as out_row would. 0 when the stream does not make exactly the tile */
 static int bake_tile(uint32_t t, const om_pon_bake *k)
 {
     const om_pon *o = &s_on;
@@ -133,7 +120,7 @@ static void out_row(uint32_t t, uint32_t y)
         for (k = 0; k < 4; k++) {
             const uint8_t *q = p + (k & 1u) * 2u + (k >> 1) * HERO_W * 2u;
             uint32_t c = (uint32_t)q[0] << 8 | q[1];
-            if (!(c & 0x8000u)) continue;              /* 0x0000: transparent (spec §5.2) */
+            if (!(c & 0x8000u)) continue;              /* 0x0000: transparent */
             r += c & 31u; g += c >> 5 & 31u; b += c >> 10 & 31u; n++;
         }
         if (!n) { row[x] = 0; continue; }
@@ -182,7 +169,7 @@ static void art_step(void)
     while (o->rows[s_cur] < OM_PO_ART && (o->rows[s_cur] * 5u / 2u + 2u) * HERO_W * 2u <= s_got)
         out_row(s_cur, o->rows[s_cur]++);
     if (s_got == HERO_BYTES) {
-        /* folder art is a hero alone (spec §5.2), so the staged bytes are the hero's: art.c's CRC rule */
+        /* folder art is a hero alone, so the staged bytes are the hero's: art.c's CRC rule */
         o->art[s_cur] = (o->e[s_cur].flags & (OM_ART_THUMB | OM_ART_JP)) || s_crc == o->e[s_cur].blob_crc
                         ? OM_PON_READY : OM_PON_NONE;
         s_cur = 0xFF;
