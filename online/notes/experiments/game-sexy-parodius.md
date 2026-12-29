@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Does it play over the WiFi adapter, and is the picture right?
+
+- **Ran on:** Emulator, a room of two with the emulated adapter; `claude/wifi-adapter` at 74164543. The pictures were compared with a play over the emulated NetLink
+- **Result:** One player alone in the special stage: the script took the wrong mode. Broken picture: the score line is there twice, the background is torn, in most pictures from step 750 on. 0 desyncs, back in the room
+- **Verdict:** the picture is broken over the adapter (emulator)
+- **Raw data:** `~/sblab/adapter7/a-SBPARO`; `all.py` lays its pictures out
+
 ### 2026-12-26: Does a console whose line is cut in play come back to the room by itself?
 
 - **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

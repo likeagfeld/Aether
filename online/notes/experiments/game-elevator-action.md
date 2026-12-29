@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Does it play over the WiFi adapter, and is the picture right?
+
+- **Ran on:** Emulator, a room of two with the emulated adapter; `claude/wifi-adapter` at 74164543. The pictures were compared with a play over the emulated NetLink
+- **Result:** Two players in mission 1, about a third of the pictures in PAUSE. Broken picture: the score line is there twice and CREDIT is gone, in nearly every picture from step 1250 on; some figures in stripes. 0 desyncs, back in the room
+- **Verdict:** the picture is broken over the adapter (emulator)
+- **Raw data:** `~/sblab/adapter7/a-SBELEV`; `all.py` lays its pictures out
+
 ### 2026-12-27: Does the finished disc run in a room, with a swap in play and a lost call?
 
 - **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

@@ -52,7 +52,9 @@ In this order. The first five are reading only, and any of them can end the idea
 
 **`twocon.py` puts its script's pads in the place of the console's own.** So it can't show that the hook reads the real pad wrongly: only the room does (Puzzle Fighter's never read it: its library calls a port with a pad straight in it `F0 01`, and the hook took `F0` for an empty one). In the room, check that a press arrives before you trust anything else.
 
-Look at the pictures of the room run: a script whose press got lost may have played another mode.
+**Look at the pictures of every scripted play, at full size, before you call it a play.** Steps, desyncs and the way back to the room say nothing about it: a script whose press got lost may have stood in a menu, in PAUSE, or have played another mode (Salamander, Sexy Parodius and Elevator Action, 2026-12-29).
+- Write down what the play reached: which mode, how many players, how far.
+- A play over the WiFi adapter: compare its pictures with the NetLink's at the same steps. A score line that is there twice, or text cut off at the edge, is a fault of the picture, not a detail of the game (four games, found a day late).
 
 Only when real Saturns show a fault: slower drives, poor lines, one late console, a full memory, leaving during loads, memory compared byte for byte. Until two real Saturns have played it, it is marked untested.
 
