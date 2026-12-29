@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// LIBRARY.IDX (contract/SPEC.md §5.4; v1 clarification 6, the card fingerprint; §5.9's 212,988-byte console limit).
-// A port of tools/omsat/libidx.py.
+// Reads and writes LIBRARY.IDX, the menu's list of games, by the same rules as tools/omsat/libidx.py.
 using System.Linq;
 using System.Text;
 
@@ -8,7 +7,7 @@ namespace VibeMenuCardManager.Core.Formats;
 
 public sealed record LibEntry(string Path, string Key = "", int Disc = 1, int DiscTotal = 1, int AreaFlags = 0,
                               int ImageType = 1, int FolderId = 0, bool HasBox = false, string TitleOverride = "",
-                              int Sets = 0);   // flags bits 2-15: a multi-disc set id << 4 | 4 for an alternate (DiscSets.cs)
+                              int Sets = 0);   // a disc set's id << 4, | 4 for an alternate (DiscSets.cs)
 
 public sealed record LibFolder(string Path, int Parent);
 
@@ -19,12 +18,11 @@ public static class LibraryIndex
     public const int Ent = 32;
     public const int ConsoleMax = 212_988;
 
-    /// <summary>SPEC v1 clarifications 6-7: names dropped from listings (the §4 hidden set at the root only).</summary>
-    // "saves", Pseudo Saturn Kai's /SAVES/BRAM/... save tree
-    // (menu/src/libidx.c and tools/omsat/libidx.py already hide it; this port had not).
+    /// <summary>Names in the card's root that are never shown as games. Must be the same list as in menu/src/libidx.c and
+    /// libidx.py.</summary>
+    // "saves" is Pseudo Saturn Kai's folder
     static readonly string[] HiddenRoot = ["aether", "vibemenu", "openmenu", "menu.bin", "region.txt", "ar_backup.bin", "saves"];
-    // 2026-11-23 (Satiator Rings' model): autoboot*, satiator-rings* and satiator-saves* at the root are prefixes,
-    // not exact names (cardscan.py is_hidden_name).
+    // these are only the start of a name, as in cardscan.py
     static readonly string[] HiddenRootPrefixes = ["autoboot", "satiator-rings", "satiator-saves"];
 
     static string AsciiLower(string s) => string.Create(s.Length, s, (d, x) => { for (int i = 0; i < x.Length; i++) d[i] = x[i] is >= 'A' and <= 'Z' ? (char)(x[i] + 32) : x[i]; });
@@ -35,7 +33,7 @@ public static class LibraryIndex
         if (!atRoot) return false;
         string low = AsciiLower(name);
         return HiddenRoot.Contains(low) || HiddenRootPrefixes.Any(p => low.StartsWith(p, StringComparison.Ordinal))
-            // LAUNCHER.BIN's launch descriptors: out.desc, and out1..out9.desc for the lid swap (libidx.py)
+            // the files LAUNCHER.BIN writes for a launch: out.desc, and out1 to out9.desc for changing discs
             || low == "out.desc" || (low.Length == 9 && low.StartsWith("out", StringComparison.Ordinal) && low[3] is >= '1' and <= '9'
                                      && low.EndsWith(".desc", StringComparison.Ordinal));
     }
@@ -47,7 +45,7 @@ public static class LibraryIndex
         return CommonHeader.Crc32(Encoding.UTF8.GetBytes(string.Join("\n", sorted)));
     }
 
-    /// <summary>SPEC v1 clarification 6: CRC-32 of the root listing's visible names, byte order, '\n'-joined.</summary>
+    /// <summary>A checksum of the names in the root, sorted by bytes. The menu scans the card again when it changes.</summary>
     public static uint CardFingerprint(IEnumerable<string> rootNames) => Fingerprint(rootNames.Where(n => !IsHiddenName(n, true)));
 
     public static byte[] Write(IReadOnlyList<LibEntry> entries, IReadOnlyList<LibFolder> folders, uint fingerprint, uint buildDate)
@@ -85,7 +83,7 @@ public static class LibraryIndex
         var h = new CommonHeader(CommonHeader.Lib, (uint)entries.Count, tOff, (uint)table.Length, pOff, (uint)pool.Count, buildDate,
             CommonHeader.Crc32(table), [(fOff, (uint)ftab.Length), (pOff, (uint)pool.Count), (fpOff, 4)]);
         byte[] data = [.. h.Pack(), .. table, .. ftab, .. pool, .. fp];
-        var check = new byte[4];                       // the whole file's CRC-32 behind it: the table's covers the games only
+        var check = new byte[4];                       // the last 4 bytes are the whole file's checksum; the header's covers only the games
         Be.Put32(check, 0, CommonHeader.Crc32(data));
         return [.. data, .. check];
     }
@@ -101,7 +99,7 @@ public static class LibraryIndex
         var (fOff, fSize) = h.Sections[0];
         var (pOff, pSize) = h.Sections[1];
         var (fpOff, _) = h.Sections[2];
-        int end = (int)fpOff + 4;                      // nothing behind it: an older Aether wrote it
+        int end = (int)fpOff + 4;                      // a file without them is from an older version
         if (data.Length >= end + 4 && Be.Get32(data, end) != CommonHeader.Crc32(data[..end])) throw new FormatException("the file's CRC does not match");
         var pool = data.Slice((int)pOff, (int)pSize);
         var ents = new List<LibEntry>();

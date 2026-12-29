@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// /aether/DIAG.TXT: the console setup the menu detected at start-up, KEY=VALUE lines ('#' comments). Read-only here:
-// the feedback form pre-fills its "Your setup" fields from it. Unknown keys are kept in Raw; any value may be UNKNOWN,
-// which every typed property reads as null.
+// Reads /aether/DIAG.TXT, what the menu found out about the console. A value that is UNKNOWN or missing is null here.
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -9,34 +7,32 @@ using VibeMenuCardManager.Core.Card;
 
 namespace VibeMenuCardManager.Core.Formats;
 
-/// <summary>SMPC area letter (AREA).</summary>
+/// <summary>The console's area letter (AREA).</summary>
 public enum ConsoleArea { Japan, AsiaNtsc, NorthAmerica, SouthAmericaNtsc, Korea, AsiaPal, Europe, SouthAmericaPal }
 
-/// <summary>VIDEO: NTSC60 or PAL50.</summary>
+/// <summary>VIDEO.</summary>
 public enum VideoStandard { Ntsc60, Pal50 }
 
-/// <summary>CART: the expansion cartridge's ID byte read as a kind.</summary>
+/// <summary>The kind of expansion cartridge (CART).</summary>
 public enum CartKind { None, Ram1MB, Ram4MB, Other }
 
-/// <summary>RTC: OK, UNSET (never set since the backup battery died or was removed), BAD (set but invalid).</summary>
+/// <summary>RTC. Unset: not set since the battery died or was taken out. Bad: set, but not a real date.</summary>
 public enum ClockState { Ok, Unset, Bad }
 
-/// <summary>LOADER: the card's default loader.</summary>
+/// <summary>LOADER, the card's default.</summary>
 public enum DefaultLoader { Auto, Cwx, Jhl }
 
-/// <summary>A backup memory "&lt;free&gt;/&lt;total&gt; &lt;size&gt;KB": blocks free, blocks total, size in KB.</summary>
+/// <summary>A backup memory's free and total blocks and its size.</summary>
 public sealed record BackupMemoryUsage(int FreeBlocks, int TotalBlocks, int SizeKb);
 
-/// <summary>A controller port. NONE reads as IsMultitap false with an empty Devices list. A single device is a list
-/// of one. "MULTITAP:a,b,..." is IsMultitap true with its devices in order (a multitap with 0-1 devices reads as
-/// NONE / a single device: SGL hides it). Device tokens are kept as written, upper-case (PAD, 3DPAD_ANALOG, ANALOG,
-/// RACER, MOUSE, GUN, KEYBOARD, MD3PAD, MD6PAD, MDMOUSE, NONE inside a multitap, ID_xx).</summary>
+/// <summary>One controller port, with its devices in order. A multitap with at most one device shows up as that device
+/// alone. Tokens are kept as written.</summary>
 public sealed record ControllerPort(bool IsMultitap, IReadOnlyList<string> Devices)
 {
-    /// <summary>True for NONE: nothing connected.</summary>
+    /// <summary>Nothing is connected.</summary>
     public bool IsEmpty => !IsMultitap && Devices.Count == 0;
 
-    /// <summary>Human text, e.g. "3D Control Pad (analog mode)", "Multitap: Control Pad, Control Pad", "Nothing connected".</summary>
+    /// <summary>The port in words, such as "Multitap: Control Pad, Control Pad".</summary>
     public string Describe() =>
         IsMultitap ? "Multitap: " + string.Join(", ", Devices.Select(ConsoleSetup.DescribeDevice))
         : Devices.Count == 0 ? "Nothing connected" : ConsoleSetup.DescribeDevice(Devices[0]);
@@ -44,87 +40,75 @@ public sealed record ControllerPort(bool IsMultitap, IReadOnlyList<string> Devic
 
 public sealed partial class ConsoleSetup
 {
-    /// <summary>The file's path relative to the card root ("aether/DIAG.TXT").</summary>
+    /// <summary>The file's path on the card.</summary>
     public const string RelativePath = CardPaths.Folder + "/DIAG.TXT";
-    /// <summary>The highest FORMAT this parser was written for; a higher FormatVersion still parses, best effort.</summary>
+    /// <summary>The newest format this was written for; a newer one is read as well as possible.</summary>
     public const int SupportedFormat = 1;
     const string Unknown = "UNKNOWN";
 
-    /// <summary>Every KEY=VALUE line as written (value trimmed), including keys this parser does not know.
-    /// Duplicate key: the last one wins. Keys are upper-case.</summary>
+    /// <summary>Every line by its key in capitals, also unknown ones; the last one counts.</summary>
     public IReadOnlyDictionary<string, string> Raw { get; }
 
-    /// <summary>FORMAT; null when missing or not an integer. Compare with SupportedFormat to warn.</summary>
+    /// <summary>FORMAT, or null.</summary>
     public int? FormatVersion { get; }
-    /// <summary>True when FormatVersion is above SupportedFormat (fields may be missing or mean something new).</summary>
+    /// <summary>The file is from a newer menu: fields may be missing or mean something else.</summary>
     public bool IsNewerFormat => FormatVersion > SupportedFormat;
 
-    /// <summary>AETHER's first token, the menu version (e.g. "0.1").</summary>
+    /// <summary>The menu's version, such as "0.1".</summary>
     public string? AetherVersion { get; }
-    /// <summary>AETHER after the version (e.g. "2bd1de1 2026-11-25" or "dev"); null when absent.</summary>
+    /// <summary>The build after the version, such as "2bd1de1 2026-11-25"; null without one.</summary>
     public string? AetherBuild { get; }
 
-    /// <summary>DATE, the console clock when the menu last WROTE this file. The menu rewrites DIAG.TXT only when some
-    /// other line changes (DATE is left out of that comparison), so this is when Aether last saw this setup change,
-    /// or first wrote it -- not the last boot. Null for UNKNOWN or an invalid date (a console with a dead clock).</summary>
+    /// <summary>When the menu last wrote the file, by the console's clock. It writes only when something other than the
+    /// date changed, so this is not the last start.</summary>
     public DateTime? WrittenOn { get; }
 
-    /// <summary>SATIATOR_FW, e.g. 163.</summary>
     public int? SatiatorFirmware { get; }
-    /// <summary>SATIATOR_FW_RAW, as the firmware reported it.</summary>
+    /// <summary>The version as the firmware itself reports it.</summary>
     public string? SatiatorFirmwareRaw { get; }
 
-    /// <summary>BIOS, the 16-character BIOS ROM header string as read (e.g. "BTR_1.0191941228").</summary>
+    /// <summary>The BIOS's own 16-character header.</summary>
     public string? Bios { get; }
-    /// <summary>BIOS characters 4..7 (e.g. "1.01"); null when BIOS is not of the "BTR?d.dd??YYMMDD" shape.</summary>
+    /// <summary>The version in it, such as "1.01"; null for a header of another form.</summary>
     public string? BiosVersion { get; }
-    /// <summary>BIOS's last six characters as a 19YY-MM-DD date; null when BIOS is not of that shape.</summary>
+    /// <summary>The date in it, or null.</summary>
     public DateOnly? BiosDate { get; }
-    /// <summary>"Hi-Saturn" when BIOS character 9 is 'H', "V-Saturn" when it is 'J' (the only two mappings the
-    /// sample dumps support); null otherwise (unknown, not "a standard Saturn").</summary>
+    /// <summary>"Hi-Saturn" or "V-Saturn" when the header says so; null means unknown, not a standard Saturn.</summary>
     public string? BiosFamilyHint { get; }
 
-    /// <summary>AREA (J T U B K A E L).</summary>
     public ConsoleArea? Area { get; }
-    /// <summary>AREA_CODE, the raw SMPC area code 0-15 (ground truth over Area).</summary>
+    /// <summary>The console's raw area code, 0-15, from which Area comes.</summary>
     public int? AreaCode { get; }
-    /// <summary>VIDEO.</summary>
     public VideoStandard? Video { get; }
 
-    /// <summary>CART.</summary>
     public CartKind? Cart { get; }
-    /// <summary>CART_ID, the cartridge ID byte (0x5A 1 MB, 0x5C 4 MB, 0xFF none).</summary>
+    /// <summary>The cartridge's id byte: 0x5A is 1 MB, 0x5C is 4 MB, 0xFF none.</summary>
     public byte? CartId { get; }
-    /// <summary>CART_BRAM present: true for a usage line, false for NONE, null for UNKNOWN/missing.</summary>
+    /// <summary>Whether a backup memory cartridge is there; null when unknown.</summary>
     public bool? HasCartBram { get; }
-    /// <summary>CART_BRAM's usage when it is "&lt;free&gt;/&lt;total&gt; &lt;size&gt;KB".</summary>
+    /// <summary>How full it is.</summary>
     public BackupMemoryUsage? CartBram { get; }
-    /// <summary>CART_ROM present: true for a header line, false for NONE, null for UNKNOWN/missing.</summary>
+    /// <summary>Whether a cartridge with a program is there; null when unknown.</summary>
     public bool? HasCartRom { get; }
-    /// <summary>CART_ROM's text when present (e.g. "PSKAI 0001 3.5" or "ROM &lt;product&gt; &lt;version&gt; &lt;title&gt;").</summary>
+    /// <summary>What the cartridge says of itself.</summary>
     public string? CartRom { get; }
-    /// <summary>CART_ROM's first word is PSKAI (a Pseudo Saturn Kai flashed cart).</summary>
+    /// <summary>True for a cartridge with Pseudo Saturn Kai.</summary>
     public bool CartRomIsPseudoSaturnKai => CartRom != null && CartRom.Split(' ')[0].Equals("PSKAI", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>NETLINK: YES true, NO false, UNKNOWN null (the menu writes UNKNOWN today: no safe detection).</summary>
+    /// <summary>Whether a modem is there. The menu has no safe way to find out yet, so it is null for now.</summary>
     public bool? NetLink { get; }
 
-    /// <summary>PORT1; null for UNKNOWN/missing/unparsable.</summary>
     public ControllerPort? Port1 { get; }
-    /// <summary>PORT2; null for UNKNOWN/missing/unparsable.</summary>
     public ControllerPort? Port2 { get; }
 
-    /// <summary>RTC.</summary>
     public ClockState? Clock { get; }
 
-    /// <summary>BRAM (internal backup RAM) usage; null for UNFORMATTED, UNKNOWN or missing.</summary>
+    /// <summary>How full the console's own backup memory is; null when unknown or not formatted.</summary>
     public BackupMemoryUsage? Bram { get; }
-    /// <summary>BRAM reads UNFORMATTED.</summary>
     public bool BramUnformatted => Is("BRAM", "UNFORMATTED");
 
-    /// <summary>GAMES, the game count on the card.</summary>
+    /// <summary>The number of games on the card.</summary>
     public int? Games { get; }
-    /// <summary>LOADER.</summary>
     public DefaultLoader? Loader { get; }
 
     [GeneratedRegex("^[A-Z0-9_]+$")] private static partial Regex KeyRe();
@@ -204,7 +188,7 @@ public sealed partial class ConsoleSetup
         Loader = Upper("LOADER") switch { "AUTO" => DefaultLoader.Auto, "CWX" => DefaultLoader.Cwx, "JHL" => DefaultLoader.Jhl, _ => null };
     }
 
-    /// <summary>Parses DIAG.TXT's text. Never throws: unknown keys are kept in Raw, lines without '=' are ignored.</summary>
+    /// <summary>Reads the text; never throws and skips lines without '='.</summary>
     public static ConsoleSetup Parse(string text)
     {
         var raw = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -221,7 +205,7 @@ public sealed partial class ConsoleSetup
         return new ConsoleSetup(raw);
     }
 
-    /// <summary>Reads &lt;cardRoot&gt;/aether/DIAG.TXT; null when it is absent or cannot be read (never throws for that).</summary>
+    /// <summary>Reads the card's file; null when it is missing or cannot be read.</summary>
     public static ConsoleSetup? TryLoad(string cardRoot)
     {
         try
@@ -235,8 +219,7 @@ public sealed partial class ConsoleSetup
         }
     }
 
-    /// <summary>Human text for one device token, e.g. "3DPAD_ANALOG" -> "3D Control Pad (analog mode)",
-    /// "ID_E3" -> "Unrecognised peripheral (ID E3)". An unlisted token is returned as written.</summary>
+    /// <summary>A device in words, such as "3D Control Pad (analog mode)"; an unknown one comes back as written.</summary>
     public static string DescribeDevice(string token) => token.ToUpperInvariant() switch
     {
         "PAD" => "Control Pad (or 3D Control Pad in digital mode)",

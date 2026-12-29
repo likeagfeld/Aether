@@ -1,16 +1,14 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// ART.PAK, the container (contract/SPEC.md §5.2; §5.9's key-table limit). A port of tools/omsat/artpak.py
-// write_artpak / read_artpak / get_blob / folder_art_key; the blobs (RGB555 covers, 4-bpp JP titles) are encoded by
-// Art/ and are opaque here. Big-endian; blobs 2048-byte aligned and zero-padded (design spec §2).
+// Reads and writes ART.PAK, the covers on the card; the same format as tools/omsat/artpak.py. Numbers are big-endian.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
 
 public sealed record ArtJpTitle(int W, int H, byte[] Data);
 
-/// <param name="Square">the layout: square (JP: 80x80 thumb, 160x160 hero) or tall (US/EU: 64x100, 128x200).</param>
-/// <param name="Thumb">RGB555 pixels of the thumb, or null.</param>
-/// <param name="Hero">RGB555 pixels of the hero cover, or null.</param>
+/// <param name="Square">The Japanese layout, 80x80 and 160x160; else the tall one, 64x100 and 128x200.</param>
+/// <param name="Thumb">The small cover's pixels (RGB555), or null.</param>
+/// <param name="Hero">The large cover's pixels (RGB555), or null.</param>
 public sealed record ArtEntry(string Key, int Disc, bool Square, byte[]? Thumb, byte[]? Hero, ArtJpTitle? JpTitle, uint ManifestRow);
 
 public sealed record ArtKeyEntry(string Key, int Disc, int Flags, int ThumbW, int ThumbH, int HeroW, int HeroH, int JpW, int JpH,
@@ -30,7 +28,7 @@ public sealed class ArtPakData(byte[] data, uint dataOff, uint buildDate, List<A
         _ => throw new ArgumentException(kind),
     };
 
-    /// <summary>get_blob: the entry's thumb / hero / jp blob, or null when its flag is clear.</summary>
+    /// <summary>One of an entry's pictures: "thumb", "hero" or "jp"; null when it has none.</summary>
     public byte[]? Blob(ArtKeyEntry e, string kind)
     {
         var (sec, len, flag) = Where(e, kind);
@@ -38,7 +36,7 @@ public sealed class ArtPakData(byte[] data, uint dataOff, uint buildDate, List<A
         return data.AsSpan((int)(DataOff + sec * (long)ArtPak.Sector), len).ToArray();
     }
 
-    /// <summary>Each entry's CRC-32 over its blobs (thumb, hero, jp, as written); the entries that fail.</summary>
+    /// <summary>The entries whose pictures do not match their checksum.</summary>
     public List<string> VerifyBlobs()
     {
         var bad = new List<string>();
@@ -56,14 +54,13 @@ public static class ArtPak
 {
     public const int Ent = 48, Sector = 2048;
     public const int FThumb = 1, FHero = 2, FJp = 4, FSquare = 8;
-    /// <summary>SPEC §5.9: header + key table at most 122,876 B, i.e. 2,558 entries at table offset 64.</summary>
+    /// <summary>The menu keeps the header and the key table in 122,876 bytes, which gives this limit.</summary>
     public const int MaxEntries = 2558;
 
     static (int W, int H) Thumb(bool square) => square ? (80, 80) : (64, 100);
     static (int W, int H) Hero(bool square) => square ? (160, 160) : (128, 200);
 
-    /// <summary>SPEC §5.2 Folder art: "F" + the FNV-1a-32 (basis 0x811C9DC5, prime 0x01000193) of the UTF-8 path, as 8
-    /// uppercase hex digits.</summary>
+    /// <summary>A folder's key: "F" and the FNV-1a-32 hash of its path, as 8 hex capitals. The menu computes the same.</summary>
     public static string FolderArtKey(string path)
     {
         uint h = 0x811C9DC5;
@@ -84,7 +81,7 @@ public static class ArtPak
         var ents = entries.ToList();
         if (ents.Count > MaxEntries)
             throw new FormatException($"too many covers for the menu: {ents.Count}, and it holds {MaxEntries}");
-        ents = [.. ents.OrderBy(e => e, Comparer<ArtEntry>.Create(Cmp))];      // stable: equal (key, disc) keep their order
+        ents = [.. ents.OrderBy(e => e, Comparer<ArtEntry>.Create(Cmp))];      // a stable sort: entries with the same key and disc keep their order
         uint tableOff = CommonHeader.Size, tableSize = (uint)(Ent * ents.Count);
         uint dataOff = (uint)Align(tableOff + tableSize);
         var blobs = new List<byte>();
@@ -118,7 +115,7 @@ public static class ArtPak
             t[0x10] = (byte)e.Disc; t[0x11] = (byte)flags;
             t[0x12] = (byte)tw; t[0x13] = (byte)th; t[0x14] = (byte)hw; t[0x15] = (byte)hh;
             Be.Put16(t, 0x16, (ushort)(e.JpTitle?.W ?? 0));
-            t[0x18] = (byte)(e.JpTitle?.H ?? 0);                     // 0x19..0x1B reserved
+            t[0x18] = (byte)(e.JpTitle?.H ?? 0);                     // 0x19 to 0x1B are reserved
             Be.Put32(t, 0x1C, ts); Be.Put32(t, 0x20, hs); Be.Put32(t, 0x24, js);
             Be.Put32(t, 0x28, e.ManifestRow);
             Be.Put32(t, 0x2C, CommonHeader.Crc32(crc.ToArray()));

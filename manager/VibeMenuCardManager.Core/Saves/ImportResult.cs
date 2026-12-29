@@ -1,31 +1,32 @@
 // Aether Card Manager, GPL-3.0-or-later.
+// How a save import went, and the ways it can stop.
 namespace VibeMenuCardManager.Core.Saves;
 
-/// <summary>The import's counts (menu/launcher/pgsbak.h om_pgs_imp; contract/SPEC.md §5.17 Import).</summary>
+/// <summary>The import's counts, the same as the console's (menu/launcher/pgsbak.h, om_pgs_imp).</summary>
 public sealed class ImportResult
 {
     public int Kai, Rings;      // files copied from each
-    public int Present;         // records the destination already holds in the same version (left alone)
+    public int Present;         // saves our folder already has
     public int Skipped;         // folders and files left out
-    public int Conflicts;       // records the destination holds in another version: never written over
-    public int Older;           // losing copies put in SAVES/_QUARANTINE/IMPORT
-    public int Cart;            // saves over 32 KB copied cart-only into <folder>[/0n]/CART
-    public int Alternates;      // Rings [SLOT10-19] saves kept as alternates (every slot full)
+    public int Conflicts;       // saves our folder has in another version: never written over
+    public int Older;           // the versions not taken, put into SAVES/_QUARANTINE/IMPORT
+    public int Cart;            // saves over 32 KB, copied into the CART folder
+    public int Alternates;      // Rings' saves from [SLOT10] to [SLOT19] when every slot was full
     public List<string> Destinations { get; } = [];
 
-    /// <summary>IMPORT.TXT's line 1, as om_pgs_import writes it (every skipped save is named on the lines after it).</summary>
+    /// <summary>The first line of IMPORT.TXT, as the console writes it.</summary>
     public string ImportTxtLine() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
         $"kai={Kai} rings={Rings} present={Present} skipped={Skipped} conflicts={Conflicts} older={Older} cart_only={Cart} alternates={Alternates}\n");
 }
 
-/// <summary>The user cancelled the import between files: every file on the card is whole, IMPORT.TXT is not written,
-/// and running the import again finishes the job.</summary>
+/// <summary>The player cancelled between two files. Every file on the card is whole, and running the import again finishes
+/// it.</summary>
 public sealed class ImportCancelledException(ImportResult soFar) : OperationCanceledException("import cancelled")
 {
     public ImportResult SoFar { get; } = soFar;
 }
 
-/// <summary>The import stopped part-way (the console shows "IMPORT STOPPED rc=&lt;n&gt;"); running it again is safe.</summary>
+/// <summary>The import stopped halfway; running it again is safe.</summary>
 public sealed class ImportStoppedException(string message, ImportResult soFar, Exception? inner = null)
     : Exception(message, inner)
 {

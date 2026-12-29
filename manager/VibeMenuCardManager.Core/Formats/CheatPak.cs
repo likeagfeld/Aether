@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// CHEATS.PAK (contract/SPEC.md §5.15, magic OMSATCHT): every game's cheats, the user's on/off choices and user-added
-// cheats in one file. A port of tools/omsat/cheatpak.py (encode/decode_record, write_pak, read_index, merge) plus the
-// editor's one extra write rule (menu/launcher/chedit.c): a record emptied of cheats loses its row.
+// Reads, writes and merges CHEATS.PAK, every game's cheats; the same format and rules as tools/omsat/cheatpak.py.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
@@ -9,33 +7,28 @@ namespace VibeMenuCardManager.Core.Formats;
 public sealed record Cheat(string Name, byte Flags, List<(uint Addr, ushort Value, byte Cmd)> Codes)
 {
     public bool On => (Flags & CheatPak.COn) != 0 && (Flags & (CheatPak.CHeader | CheatPak.CReq)) == 0;
-    /// <summary>Version 3: a variant cheat's variants (label or null: numbered), each its (address, value) per code
-    /// and whether it is ticked; the cheat is on while any is, and a launch arms every ticked one. Codes are the first
-    /// variant's (the template: the commands, an address's high half). Null for an ordinary cheat.</summary>
+    /// <summary>The variants of a cheat such as "Player 1 is ...": each has its own address and value for every code. Codes
+    /// then holds the first one's. Null for an ordinary cheat.</summary>
     public List<CheatVariant>? Variants { get; init; }
-    /// <summary>Each variant has an amount (one code, a count, command 01 or 03): the checklist's "x 50".</summary>
+    /// <summary>True when each variant has an amount, such as "x 50".</summary>
     public bool HasAmounts { get; init; }
 }
 
-/// <param name="Amount">an index into CheatPak.Amounts: 0 the source's own value, else 1, 10, 50, 99</param>
+/// <param name="Amount">An index into CheatPak.Amounts.</param>
 public sealed record CheatVariant(string? Label, List<(uint Addr, ushort Value)> Fields, bool On = false, int Amount = 0);
 
 public sealed record CheatRecord(uint MasterAddr, ushort MasterValue, byte Flags, uint Location, ushort Cache4, List<Cheat> Cheats)
 {
-    /// <summary>How many cheats are switched on (label rows never are): the "N cheats on" pill.</summary>
+    /// <summary>How many cheats are on.</summary>
     public int OnCount => Cheats.Count(c => c.On);
 }
 
-/// <param name="Merged">keys in both files (the shipped record with the card's choices)</param>
-/// <param name="KeptCardOnly">keys only on the card, kept as they are</param>
-/// <param name="KeptUnfitted">keys whose merge broke the 255-cheat/512-code limits: the card's record kept</param>
-/// <param name="OldError">why the card's copy's header or index did not read (none of it is then used, and it is kept
-/// under CheatPak.BakNameFor's name)</param>
-/// <param name="Narrowed">cheats on in the card's lists that became variants of one cheat with another one chosen
-/// (a variant cheat runs one variant): cheatpak.py merge's "narrowed"</param>
-/// <param name="Unreadable">the card's records that did not read, by key (cheatpak.py merge's "unreadable"): not used
-/// (the shipped record stands for one, a card-only one is left out), every other record still merged; the card's copy
-/// is then kept under CheatPak.BakNameFor's name</param>
+/// <param name="Merged">Keys in both files.</param>
+/// <param name="KeptCardOnly">Keys only on the card.</param>
+/// <param name="KeptUnfitted">Keys whose merge did not fit the limits; the card's record stays.</param>
+/// <param name="OldError">Why the card's file could not be read; it is then set aside, not used.</param>
+/// <param name="Narrowed">Cheats that were on and are not after the merge.</param>
+/// <param name="Unreadable">The card's records that could not be read; the file is then set aside as well.</param>
 public sealed record CheatMergeReport(int Merged, int KeptCardOnly, List<string> KeptUnfitted, string? OldError, int Narrowed = 0,
                                       List<string>? Unreadable = null)
 {
@@ -46,32 +39,27 @@ public static class CheatPak
 {
     public static readonly byte[] Magic = "OMSATCHT"u8.ToArray();
     public const string Name = "CHEATS.PAK", NewName = "CHEATS.PAK.NEW", BakName = "CHEATS.BAK";
-    // 0.2 (version 2): 128 cheats / 512 codes a game, no total cap (MaxFile is a sanity limit: nothing holds the whole
-    // file on the console), and the console appends a game's new record after the base instead of rewriting the file
-    // (cheatpak.py: "OMCT", key[16], u32 len, u32 crc32, record; len 0 = no record; the last good entry wins; the
-    // scan stops at the first entry that does not check). Write gives a fresh base with no tail (a compaction).
-    // Version 3 (variant cheats, cheatpak.py encode_pool): 255 cheats / 512 codes a game, a record at most 16 KB with
-    // its variants pool at most 12 KB.
+    // These limits and the version must be the same in cheatpak.py and menu/src/cheatpak.h. The console adds a changed
+    // record at the end of the file, where the last good one for a game counts; Write makes one file without such an end.
     public const int Row = 24, RecHdr = 20, MaxCheats = 255, MaxCodes = 512, MaxName = 30;
     public const int MaxRec = 16384, MaxPool = 12288, MaxVariants = 255;
-    public const int MaxFile = 0x01000000;                                          // 16 MB: a sanity limit
-    public const ushort Version = 3;                                               // 1 (0.1) and 2 still read
+    public const int MaxFile = 0x01000000;                                          // 16 MB, only against nonsense
+    public const ushort Version = 3;                                               // 1 and 2 can still be read
     public const int TailHdr = 28;
     static readonly byte[] TailMagic = "OMCT"u8.ToArray();
     public const uint PakDate = 20261124;
-    public const byte GMaster = 0x01, GCwx = 0x02, GJhl = 0x04, GVar = 0x08, GLocJhl = 0x10;   // GLocJhl: location verified under JHL
-    // 0.2, the JHL room (cheatpak.h): carried as they are, the console reads them. GJNoIgr: the in-game reset never fits
-    // under JHL, the cheats do -- the pair JNoCh|JOne (no spare bit is left)
+    public const byte GMaster = 0x01, GCwx = 0x02, GJhl = 0x04, GVar = 0x08, GLocJhl = 0x10;   // GLocJhl: the place was checked with JHL
+    // How the cheats fit under JHL, for the console alone. GJNoIgr has no bit of its own: it is the two others together.
     public const byte GJNoCh = 0x20, GJOne = 0x40, GNoCwx = 0x80, GJNoIgr = GJNoCh | GJOne;
     public const byte COn = 0x01, CUser = 0x02, CHeader = 0x04, CVar = 0x08;
-    public const byte CReq = 0x10;     // 0.2: required (required.json): armed first with any other cheat, never switched
+    public const byte CReq = 0x10;     // a required cheat: on together with any other, never switched by hand
     public const byte VA16 = 0x01, VA32 = 0x02, VVal = 0x04;
 
-    /// <summary>cheatpak.py var_codes: variant k's codes (the template's commands).</summary>
+    /// <summary>The codes of variant `k`.</summary>
     public static List<(uint Addr, ushort Value, byte Cmd)> VarCodes(Cheat c, int k) =>
         [.. c.Variants![k].Fields.Zip(c.Codes, (f, x) => (f.Addr, f.Value, x.Cmd))];
 
-    /// <summary>cheatpak.py tick: variant k ticked or not; the cheat is on while any is.</summary>
+    /// <summary>Ticks or clears variant `k`; the cheat is on while any is ticked.</summary>
     public static Cheat Tick(Cheat c, int k, bool on)
     {
         if (c.Variants == null || k < 0 || k >= c.Variants.Count) throw new ArgumentException($"cheat '{c.Name}': no variant {k}");
@@ -79,20 +67,20 @@ public static class CheatPak
         return c with { Variants = vs, Flags = vs.Any(v => v.On) ? (byte)(c.Flags | COn) : (byte)(c.Flags & ~COn), Codes = [.. c.Codes] };
     }
 
-    /// <summary>cheatpak.py armed_codes: what a launch arms for c (every ticked variant's codes, in order).</summary>
+    /// <summary>The codes a launch uses: those of every ticked variant, in order.</summary>
     public static List<(uint Addr, ushort Value, byte Cmd)> ArmedCodes(Cheat c) =>
         c.Variants != null ? [.. Enumerable.Range(0, c.Variants.Count).Where(k => c.Variants[k].On)
                                   .SelectMany(k => c.HasAmounts ? [(VarCodes(c, k)[0].Addr, AmountValue(c, k), c.Codes[0].Cmd)] : VarCodes(c, k))]
             : (c.Flags & COn) != 0 ? [.. c.Codes] : [];
 
-    /// <summary>cheatpak.py AMOUNTS: a variant's amount choices (0: the source's own value).</summary>
+    /// <summary>The amounts to choose from; 0 is the source's own value.</summary>
     public static readonly int[] Amounts = [0, 1, 10, 50, 99];
     public const byte KAmounts = 0x01;
 
-    /// <summary>cheatpak.py amount_ok: one code a variant, command 01 or 03.</summary>
+    /// <summary>True when a cheat can have amounts: one code a variant, of type 01 or 03.</summary>
     public static bool AmountOk(Cheat c) => c.Variants != null && c.Codes.Count == 1 && c.Codes[0].Cmd is 0x01 or 0x03;
 
-    /// <summary>cheatpak.py amount_value: the value variant k's code writes, clamped to the code's width.</summary>
+    /// <summary>The value a variant writes, cut to its code's size.</summary>
     public static ushort AmountValue(Cheat c, int k)
     {
         ushort v = c.Variants![k].Fields[0].Value;
@@ -115,8 +103,7 @@ public static class CheatPak
         return outl;
     }
 
-    /// <summary>encode_pool: u16 nlabels, the labels; per variant cheat u8 nvar, a mask per code, and per variant its
-    /// label index (u8 0xFF none, or u16 0xFFFF none past 255 labels) and its varying fields.</summary>
+    /// <summary>The block with the names and values of all variants, at the end of a record.</summary>
     static byte[] EncodePool(List<Cheat> cheats)
     {
         var labels = new List<string>();
@@ -169,9 +156,8 @@ public static class CheatPak
         return [.. o];
     }
 
-    /// <summary>decode_pool: the variant cheats of cheats (their codes the chosen variant's) with their variants.
-    /// legacy: the block as version 3 had it before 2026-11-29 (no kind byte, so no amounts) -- cards built then carry
-    /// it, and their consoles appended records in it; only DecodeRecord's fallback reads it, a write is always current.</summary>
+    /// <summary>Reads that block into the cheats. `legacy` is an older layout without the byte for amounts: some cards
+    /// still have it, but it is never written.</summary>
     static void DecodePool(ReadOnlySpan<byte> b, List<Cheat> cheats, bool legacy = false)
     {
         int p = 2, nl = Be.Get16(b, 0);
@@ -323,7 +309,7 @@ public static class CheatPak
             try { DecodePool(b.Slice(p + 2, n), cur); }
             catch (Exception e) when (e is FormatException or ArgumentOutOfRangeException or IndexOutOfRangeException)
             {
-                // the legacy block (no kind byte, pre-2026-11-29), else the current layout's error
+                // the older layout; when that fails too, report the error for the present one
                 cur = new List<Cheat>(cheats);
                 try { DecodePool(b.Slice(p + 2, n), cur, legacy: true); }
                 catch (Exception e2) when (e2 is FormatException or ArgumentOutOfRangeException or IndexOutOfRangeException)
@@ -342,8 +328,7 @@ public static class CheatPak
 
     static int KeyCmp(string a, string b) => CommonHeader.KeyBytes(a).AsSpan().SequenceCompareTo(CommonHeader.KeyBytes(b));
 
-    /// <summary>write_pak: rows in key order (memcmp of the padded key), identical records stored once (the first
-    /// key's copy, in key order), and -- the editor's rule -- a record with no cheats left gets no row.</summary>
+    /// <summary>Writes the file: rows sorted by key, equal records stored once, and no row for a game without cheats.</summary>
     public static byte[] Write(IReadOnlyDictionary<string, CheatRecord> records, uint date = PakDate)
     {
         var keys = records.Where(kv => kv.Value.Cheats.Count > 0).Select(kv => kv.Key).ToList();
@@ -368,11 +353,11 @@ public static class CheatPak
         return outb;
     }
 
-    /// <summary>The header and index, checked as the menu checks them: (key, offset, length) rows.</summary>
+    /// <summary>The index: (key, offset, length), checked as the menu does.</summary>
     public static List<(string Key, int Off, int Len)> ReadIndex(byte[] data)
     {
         var h = CommonHeader.Unpack(data);
-        if ((long)h.DataOff + h.DataSize > MaxFile) throw new FormatException($"base is {(long)h.DataOff + h.DataSize} B, over {MaxFile}");   // the tail has no cap
+        if ((long)h.DataOff + h.DataSize > MaxFile) throw new FormatException($"base is {(long)h.DataOff + h.DataSize} B, over {MaxFile}");   // what the console added has no limit
         if (!h.Magic.AsSpan().SequenceEqual(Magic)) throw new FormatException("magic: not OMSATCHT");
         if (h.Version is < 1 or > Version || h.HeaderSize != 64) throw new FormatException("version / header size");
         if (h.TableOff != 64 || h.TableSize != (long)Row * h.Count || h.DataOff != 64 + h.TableSize) throw new FormatException("table layout");
@@ -394,12 +379,12 @@ public static class CheatPak
         return outl;
     }
 
-    /// <summary>The base records alone (the index), as a card build wrote them.</summary>
+    /// <summary>The records in the index, without what the console added.</summary>
     public static Dictionary<string, CheatRecord> ReadBase(byte[] data) =>
         ReadIndex(data).ToDictionary(r => r.Key, r => DecodeRecord(data.AsSpan(r.Off, r.Len)));
 
-    /// <summary>read_tail: the good entries the console appended after the base, in order (record null: the game's
-    /// record removed). A version 1 file has none.</summary>
+    /// <summary>The records the console added after the index, in order; null means the game's record was removed. Stops at
+    /// the first damaged one.</summary>
     public static List<(string Key, CheatRecord? Record)> ReadTail(byte[] data)
     {
         var h = CommonHeader.Unpack(data);
@@ -412,7 +397,7 @@ public static class CheatPak
             uint n = Be.Get32(data, (int)p + 20), c = Be.Get32(data, (int)p + 24);
             if (n > MaxRec || p + TailHdr + n > data.Length) break;
             var blob = data.AsSpan((int)p + TailHdr, (int)n);
-            if (CommonHeader.Crc32(blob) != c) break;                   // torn by a power cut: it and all after ignored
+            if (CommonHeader.Crc32(blob) != c) break;                   // cut off while it was written: this one and all after it do not count
             CheatRecord? r = null;
             if (n > 0)
             {
@@ -425,9 +410,8 @@ public static class CheatPak
         return outl;
     }
 
-    /// <summary>cheatpak.py read_pak_salvage, for a card update: Read, except that a base record which does not decode is
-    /// left out and its key reported instead of failing the whole file (a later good tail entry or removal for that
-    /// key settles it). The header and index must still read (FormatException otherwise).</summary>
+    /// <summary>Read for an update of the card: a record that cannot be read is reported instead of failing the whole file,
+    /// unless the console added a good one later.</summary>
     public static (Dictionary<string, CheatRecord> Records, List<string> Unreadable) ReadSalvage(byte[] data)
     {
         var recs = new Dictionary<string, CheatRecord>();
@@ -447,8 +431,8 @@ public static class CheatPak
         return (recs, keys);
     }
 
-    /// <summary>cheatpak.py bak_name: the first of CHEATS.BAK, CHEATS2.BAK, CHEATS3.BAK, ... not in dir -- an earlier
-    /// set-aside is never replaced.</summary>
+    /// <summary>A free name for setting the file aside: CHEATS.BAK, CHEATS2.BAK and so on. An earlier one is never
+    /// replaced.</summary>
     public static string BakNameFor(string dir)
     {
         for (int n = 1; ; n++)
@@ -458,7 +442,7 @@ public static class CheatPak
         }
     }
 
-    /// <summary>The effective records: the base, then each good tail entry (the last one for a key wins).</summary>
+    /// <summary>Every game's cheats as they count now.</summary>
     public static Dictionary<string, CheatRecord> Read(byte[] data)
     {
         var recs = ReadBase(data);
@@ -467,7 +451,7 @@ public static class CheatPak
         return recs;
     }
 
-    /// <summary>tail_entry: one appended entry, as the console's editors write it (no cheats: the record removed).</summary>
+    /// <summary>One record as the console adds it; without cheats it removes the game's.</summary>
     public static byte[] TailEntry(string key, CheatRecord? r)
     {
         byte[] blob = r != null && r.Cheats.Count > 0 ? EncodeRecord(r) : [];
@@ -480,7 +464,7 @@ public static class CheatPak
         return e;
     }
 
-    /// <summary>Each key's "cheats on" count; an unreadable file is no cheats (the menu refuses it too).</summary>
+    /// <summary>How many cheats are on, by key; empty when the file cannot be read, as the menu refuses it too.</summary>
     public static Dictionary<string, int> OnCounts(byte[]? data)
     {
         if (data == null) return [];
@@ -488,15 +472,15 @@ public static class CheatPak
         catch (Exception e) when (e is FormatException or ArgumentException) { return []; }
     }
 
-    /// <summary>A Kai cheat's identity in its record: (name, how many earlier Kai cheats share it), the name compared
-    /// without case (0.2's data recased 0.1's names); label and user rows have none. cheatpak.py _ident.</summary>
+    /// <summary>What a Kai cheat is recognized by after an update: its name in any case, and its number among those with
+    /// the same name. Null for headings and the player's own.</summary>
     static List<(string, int)?> Ident(List<Cheat> cheats)
     {
         var seen = new Dictionary<string, int>();
         var outl = new List<(string, int)?>();
         foreach (var c in cheats)
         {
-            if ((c.Flags & (CHeader | CUser | CReq)) != 0) { outl.Add(null); continue; }   // a required row: nothing carried
+            if ((c.Flags & (CHeader | CUser | CReq)) != 0) { outl.Add(null); continue; }   // headings, the player's own and required cheats take nothing over
             string name = c.Name.ToUpperInvariant();
             int n = seen.GetValueOrDefault(name);
             seen[name] = n + 1;
@@ -508,21 +492,21 @@ public static class CheatPak
     static string CodeLines(Cheat c) => string.Join(",", c.Codes.Select(x => $"{x.Addr:X8}:{x.Value:X4}:{x.Cmd:X2}"));
     static string CodesId(Cheat c) => c.Name + "\0" + CodeLines(c);
 
-    /// <summary>merge_record: new's data with old's choices (each Kai cheat's on/off by identity), then old's user
-    /// cheats not already there. Returns (record, fitted); over the limits, old comes back unchanged.</summary>
+    /// <summary>The new file's record with the card's choices and the player's own cheats. When that does not fit, the
+    /// card's record comes back with Fitted false.</summary>
     public static (CheatRecord Record, bool Fitted) MergeRecord(CheatRecord old, CheatRecord nw)
     {
         var oldOn = new Dictionary<(string, int), bool>();
-        // a renamed cheat ("INFINITE ENERGY" -> "Unl Energy") is still the same cheat when its code lines are the same
+        // a cheat with another name but the same codes is still the same cheat
         var oldCodes = new Dictionary<string, bool>();
-        var oldAmt = new Dictionary<string, int>();                     // a ticked variant's amount, by its codes
+        var oldAmt = new Dictionary<string, int>();                     // the amounts of the ticked variants, by their codes
         foreach (var (i, c) in Ident(old.Cheats).Zip(old.Cheats))
         {
             if (i is not { } id) continue;
             oldOn[id] = (c.Flags & COn) != 0;
             if (c.Codes.Count == 0) continue;
-            // each code set the card had and whether it ran: a variant cheat's each variant with its own tick (never
-            // its template, which is only the first variant's)
+            // Every set of codes the card had, and whether it was on. Of a cheat with variants take each variant, not
+            // Codes, which is only the first.
             if (c.Variants != null)
                 for (int k = 0; k < c.Variants.Count; k++)
                 {
@@ -550,7 +534,7 @@ public static class CheatPak
                 if (ticks != null)
                     nc = nc with { Variants = [.. nc.Variants!.Select((v, k) => v with { On = ticks[k] })],
                                    Flags = ticks.Any(t => t) ? (byte)(f | COn) : (byte)(f & ~COn) };
-                if (nc.HasAmounts)                     // the amount goes with the tick (by the same codes)
+                if (nc.HasAmounts)                     // the amount moves with the tick
                     nc = nc with { Variants = [.. nc.Variants!.Select((v, k) => v with
                         { Amount = v.On && oldAmt.TryGetValue(Lines(VarCodes(nc, k)), out int a) ? a : 0 })] };
                 cheats.Add(nc);
@@ -564,7 +548,7 @@ public static class CheatPak
         cheats.AddRange(old.Cheats.Where(c => (c.Flags & CUser) != 0 && !have.Contains(CodesId(c))).Select(c => new Cheat(c.Name, c.Flags, [.. c.Codes])));
         if (cheats.Count > MaxCheats || cheats.Sum(c => c.Codes.Count) > MaxCodes) return (old, false);
         var m = nw with { Cheats = cheats };
-        try { EncodeRecord(m); }                                        // and its bytes (MaxRec, the pool)
+        try { EncodeRecord(m); }                                        // throws when the record is too large
         catch (FormatException) { return (old, false); }
         return (m, true);
     }
@@ -575,15 +559,14 @@ public static class CheatPak
         foreach (var c in r.Cheats)
             if (c.Variants != null) { for (int k = 0; k < c.Variants.Count; k++) if (c.Variants[k].On) o.Add(Lines(VarCodes(c, k))); }
             else if ((c.Flags & COn) != 0 && (c.Flags & CReq) == 0) o.Add(CodeLines(c));
-        if (o.Count > 0)                                // a required row runs with any other cheat (chkai.c)
+        if (o.Count > 0)                                // a required cheat is on with any other
             foreach (var c in r.Cheats.Where(c => (c.Flags & CReq) != 0)) o.Add(CodeLines(c));
         return o;
     }
 
     static string Lines(IEnumerable<(uint Addr, ushort Value, byte Cmd)> cs) => string.Join(",", cs.Select(x => $"{x.Addr:X8}:{x.Value:X4}:{x.Cmd:X2}"));
 
-    /// <summary>cheatpak.py narrowed: the card's on cheats (their code sets) that the merged record still has but no
-    /// longer arms -- 0 when every choice carried.</summary>
+    /// <summary>How many cheats were on and are still there, but no longer on after the merge.</summary>
     public static int Narrowed(CheatRecord old, CheatRecord merged)
     {
         var user = old.Cheats.Where(c => (c.Flags & CUser) != 0).Select(CodeLines).ToHashSet();
@@ -595,9 +578,8 @@ public static class CheatPak
         return Armed(old).Count(x => !user.Contains(x) && have.Contains(x) && !now.Contains(x));
     }
 
-    /// <summary>cheatpak.py _carry_ticks: each variant of the shipped variant cheat n ticked when the card had those very
-    /// codes on -- in the same variant cheat (o) or as a cheat of their own -- and, from o, by a ticked variant's label
-    /// when its codes changed (labels may repeat: codes first). Null: nothing on the card says.</summary>
+    /// <summary>Ticks for a new cheat's variants: those whose codes were on, in this cheat or as cheats of their own, then
+    /// those with the label of a ticked one. Null when the card says nothing.</summary>
     static List<bool>? CarryTicks(Cheat n, Cheat? o, Dictionary<string, bool> oldCodes)
     {
         var mat = Enumerable.Range(0, n.Variants!.Count).Select(k => Lines(VarCodes(n, k))).ToList();
@@ -620,10 +602,8 @@ public static class CheatPak
     static bool SameRecords(Dictionary<string, CheatRecord> a, Dictionary<string, CheatRecord> b) =>
         a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var o) && EncodeRecord(o).AsSpan().SequenceEqual(EncodeRecord(kv.Value)));
 
-    /// <summary>SPEC §5.15's update rule. old = the card's copy (null when none), nw = the shipped file. A key in both:
-    /// MergeRecord. A key only on the card: kept as it is (its own master fields too). A card record that does not read
-    /// is reported (Unreadable) and not used, every other one still merged; an old whose header or index does not read
-    /// is reported (OldError) and not used at all. Merging again with the same shipped file changes nothing.</summary>
+    /// <summary>Merges a release's file into the card's. A record that cannot be read is reported and left out; when the
+    /// file itself cannot be read, none of it is used. Merging the same file again changes nothing.</summary>
     public static (byte[] Data, CheatMergeReport Report) Merge(byte[]? old, byte[] nw, uint date = PakDate)
     {
         var newRecs = Read(nw);
@@ -651,7 +631,7 @@ public static class CheatPak
         return SameRecords(outd, newRecs) ? (nw, rep) : (Write(outd, date), rep);
     }
 
-    /// <summary>sdwrite.h's recovery rule: CHEATS.PAK wins whenever it exists; absent, CHEATS.PAK.NEW is the latest.</summary>
+    /// <summary>The card's file; CHEATS.PAK.NEW only when there is no CHEATS.PAK, which means a write was cut off.</summary>
     public static byte[]? ReadCardCopy(string vibemenuDir)
     {
         foreach (var n in new[] { Name, NewName })

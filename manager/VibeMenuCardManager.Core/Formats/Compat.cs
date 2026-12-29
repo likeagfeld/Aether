@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The compat rows of GAMES.DB bytes 0x2E-0x3F (contract/SPEC.md §5.3): loader hint and region
-// mask from tools/data/compat/loader_compat.json (Kai's compatibility page and PSKai v6.545 autoset.c), the controller
-// note and flags from tools/data/compat/controller_compat.json, the save-tool flag from
-// tools/data/compat/save_tools.json. A port of tools/omsat/compat.py (load, load_controller, fill_compat).
+// Fills in which loader and controller each game needs, from tools/data/compat; the same rules as tools/omsat/compat.py.
 using System.Text.Json;
 using VibeMenuCardManager.Core.Disc;
 using VibeMenuCardManager.Core.Match;
@@ -13,34 +10,31 @@ public sealed class CompatRow
 {
     public int Hint, Flags, Regions;
     public string Note = "";
-    /// <summary>Each loader row's (area, hint, flags, regions): Fill resolves the product through the §6 matcher once
-    /// per area, so each lands on the record a disc of that area matches (1fa596c). Empty: the aggregate applies to
-    /// every record the product resolves to.</summary>
+    /// <summary>The row's hints for each area; each goes to the record that a disc of that area matches. Empty: they are
+    /// for every area.</summary>
     public List<(string Area, int Hint, int Flags, int Regions)> Parts = [];
-    /// <summary>2026-11-25: the loader rows behind it (Fill's per-disc rules).</summary>
+    /// <summary>The rows of the table this came from.</summary>
     public List<LoaderRow> Src = [];
 }
 
-/// <summary>One loader_compat.json row as the per-disc rules see it (compat.py LoaderRow).</summary>
+/// <summary>One row of loader_compat.json.</summary>
 public sealed record LoaderRow(string Product, string Area, int Hint, uint? Crc, bool Override);
 
-/// <summary>One card image for Fill's per-disc rules (compat.py Disc): its LIBRARY.IDX key and area bits, its IP area
-/// text and product, Kai's IP CRC (SystemIdReader.KaiIpCrc), and whether DiscSets put it in a set of 2 or more discs.</summary>
+/// <summary>One image on the card, as the rules for single discs need it. Crc is Kai's checksum of its header
+/// (SystemIdReader.KaiIpCrc).</summary>
 public sealed record CompatDisc(string Path, string Key, int AreaFlags, string Area, string Product, uint Crc, bool InSet = false);
 
 public static class Compat
 {
     public const int NoteMax = 46, CfNoIgr = 0x20, CfSaveTool = 0x80;
-    /// <summary>2026-11-25: loader_compat.json rows whose "source" starts with this are our own hardware findings
-    /// (NiGHTS): they apply to every disc of their product, ahead of Kai's rows.</summary>
+    /// <summary>Rows whose source starts with this are our own findings on real hardware and come before Kai's.</summary>
     public const string OverrideSource = "Aether ";
     static readonly Dictionary<int, string> HintNames = new() { [1] = "JHL", [2] = "CWX", [3] = "bad" };
     static readonly Dictionary<string, int> Hints = new() { ["jhl"] = 1, ["cwx"] = 2, ["bad"] = 3 };
     static readonly HashSet<string> Confident = ["confirmed", "multiple reports"];
 
-    /// <summary>compat.py filled: whether this GAMES.DB went through the card build's compat fill (any record with a
-    /// loader hint, compat flags or a note). False: a raw database (build/db/GAMES.DB) whose every disc reads
-    /// "CWX (auto)" on the console (2026-11-30, Panzer Dragoon Saga). Throws FormatException when it does not read.</summary>
+    /// <summary>True when a GAMES.DB went through Fill. One that did not would send every disc to CWX. Throws
+    /// FormatException when it cannot be read.</summary>
     public static bool Filled(byte[] gamesDb) =>
         GamesDb.Read(gamesDb).Records.Any(r => r.LoaderHint != 0 || r.CompatFlags != 0 || r.CompatNote != "");
 
@@ -78,7 +72,7 @@ public static class Compat
         return o;
     }
 
-    /// <summary>Python's repr() of a str or None, for the report's wording.</summary>
+    /// <summary>A text as Python's repr() writes it, for the report.</summary>
     static string PyRepr(string? s) => s == null ? "None" : s.Contains('\'') && !s.Contains('"') ? $"\"{s}\"" : $"'{s.Replace("'", "\\'")}'";
 
     public static Dictionary<string, CompatRow> Load(string loaderJson, string? controllerJson, List<string>? report = null, string? saveToolsJson = null)
@@ -120,19 +114,17 @@ public static class Compat
 
     static readonly string[] AllAreas = ["J", "T", "U", "E", ""];
 
-    /// <summary>The GAMES.DB keys a disc with this product resolves to (SPEC §6, the matcher the scan and the menu
-    /// use), for this area; with no area, for any area.</summary>
+    /// <summary>The database keys a disc with this product code can match, for one area or, without one, for any.</summary>
     static HashSet<string> Resolve(Matcher m, string product, string area) =>
         (area != "" ? [area] : AllAreas).Select(a => m.Match(product, a).Key).OfType<string>().ToHashSet();
 
-    /// <summary>discs_of: the scan's final entries (after DiscSets) that have a key and a readable System ID.</summary>
+    /// <summary>The scan's discs that have a key and a readable header.</summary>
     public static List<CompatDisc> DiscsOf(IEnumerable<LibEntry> entries, IReadOnlyDictionary<string, SystemId?> sysIds) =>
         entries.Where(e => e.Key != "" && sysIds.TryGetValue(e.Path, out var s) && s != null)
                .Select(e => { var s = sysIds[e.Path]!; return new CompatDisc(e.Path, e.Key, e.AreaFlags, s.Area, s.Product, SystemIdReader.KaiIpCrc(s.Raw256), e.Sets >> 4 != 0); })
                .ToList();
 
-    /// <summary>same_product: equal after Cleanup + Normalise, or the same -50/-18 suffix (none counts) and an
-    /// overlapping skeleton form ("MK-81307" ~ "81307"). "T-8103H" and "T-8103H-50" differ.</summary>
+    /// <summary>True when two codes mean the same product: "MK-81307" and "81307" do, "T-8103H" and "T-8103H-50" do not.</summary>
     public static bool SameProduct(string a, string b)
     {
         string x = Keys.Normalise(Matcher.Cleanup(a)), y = Keys.Normalise(Matcher.Cleanup(b));
@@ -143,18 +135,15 @@ public static class Compat
         return sx == sy && Matcher.SkeletonForms(bx).Overlaps(Matcher.SkeletonForms(by));
     }
 
-    /// <summary>The hint the menu reads for a disc of these area bits (menu/src/gamesdb.c om_gdb_compat's gate).</summary>
+    /// <summary>The hint the menu would use for these areas; must match om_gdb_compat in menu/src/gamesdb.c.</summary>
     static int Effect(CompatRow? t, int area) => t != null && t.Hint != 0 && (t.Regions == 0 || (t.Regions & area) != 0) ? t.Hint : 0;
 
     static LoaderRow? One(List<LoaderRow> rows) =>
         rows.Count > 0 && rows[0].Hint != 0 && rows.All(r => r.Hint == rows[0].Hint) ? rows[0] : null;
 
-    /// <summary>decide (compat.py; 2026-11-25, Mortal Kombat II USA region-patched to area J): (1) our override rows of
-    /// the disc's product, any area; (2) Kai's own method, a row whose ip_crc is the disc's IP CRC, whatever its
-    /// product or area; (3) what its product and area reach today (current, the record-level fill); (4) the product
-    /// alone, any area, when every row of that product (not its -50/-18 variants) agrees; (5) 2026-11-27, a disc of a
-    /// multi-disc set (DiscSets) gets JHL unless a row of its product or its IP CRC says CWX: the in-game-reset stub hands
-    /// a game's lid-exit disc swap (SYS_EXECDMP) to the BIOS CD player only under JHL (Enemy Zero, Policenauts on hardware).</summary>
+    /// <summary>The loader for one disc, by the first of these that answers: our own finding, Kai's row with the disc's
+    /// checksum, what the record says, the product alone. A disc of a set gets JHL unless a row says CWX, as changing discs
+    /// works only with JHL.</summary>
     public static (int Hint, string? How, LoaderRow? Row) Decide(CompatDisc d, List<LoaderRow> src, int current)
     {
         var r = One(src.Where(s => s.Override && SameProduct(s.Product, d.Product)).ToList());
@@ -169,9 +158,8 @@ public static class Compat
         return (0, null, null);
     }
 
-    /// <summary>_fold: one disc's Decide onto its record -- the hint set (if the record has none or the same one) and
-    /// the region mask widened by the disc's area bits; a record holding a different hint is kept and the conflict
-    /// named.</summary>
+    /// <summary>Puts a disc's hint into its record. A record that has another hint keeps it, and the report names the
+    /// conflict.</summary>
     static void Fold(Dictionary<string, CompatRow> got, List<LoaderRow> src, CompatDisc d, List<string>? report)
     {
         got.TryGetValue(d.Key, out var t);
@@ -192,18 +180,15 @@ public static class Compat
         }
         if (t == null) got[d.Key] = t = new CompatRow { Regions = d.AreaFlags };
         t.Hint = hint;
-        // a disc with no area letters (a patched header: debug menus, classic builds) passes the menu's gate only with mask 0
+        // a disc without area letters passes the menu's check only when the mask is 0
         t.Regions = t.Regions != 0 && d.AreaFlags != 0 ? t.Regions | d.AreaFlags : 0;
         string area = d.Area != "" ? d.Area : "-";
         report?.Add(how == "set" ? $"{d.Path}: multi-disc set → JHL, disc area {area}"
                                  : $"{d.Path}: {HintNames[hint]} matched {why}{srcOf}, disc area {area}");
     }
 
-    /// <summary>fill_compat: each record a row resolves to (the record a disc of that product and area matches, never
-    /// only a byte-identical key: "MK-81307" is GAMES.DB's "81307" and "MK81307-50") gets its hint, flags, note and
-    /// region mask; then each of the card's discs (DiscsOf) goes through Decide's rule order, folded onto its record,
-    /// each hint that changes a disc's Auto named in report; the input bytes come back unchanged when nothing is
-    /// patched.</summary>
+    /// <summary>Fills every record that a row matches, then goes through the card's discs one by one (Decide). The same
+    /// bytes come back when nothing changes.</summary>
     public static (byte[] Data, int Patched) Fill(byte[] data, IReadOnlyDictionary<string, CompatRow> rows,
                                                   IEnumerable<CompatDisc>? discs = null, List<string>? report = null)
     {
@@ -223,7 +208,7 @@ public static class Compat
                     if (t.Note == "") t.Note = row.Note;
                     t.Regions = t.Regions == -1 ? regions : (t.Regions == 0 || regions == 0 ? 0 : t.Regions | regions);
                 }
-            if (row.Parts.Count > 0 && (row.Flags != 0 || row.Note != ""))    // controller/save-tool flags on a loader row
+            if (row.Parts.Count > 0 && (row.Flags != 0 || row.Note != ""))    // flags for controllers and save tools in a loader row
                 foreach (var k in Resolve(m, product, ""))
                 {
                     var t = Got(k, 0);

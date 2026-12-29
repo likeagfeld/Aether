@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The reader rule of the add-only save folders (contract/SPEC.md §5.17): a port of menu/src/savegen.c
-// (BSD-3-Clause). A slot folder D keeps each archived set in a generation folder D/G<sss>/G<nnnnn> (n = 1..99999, sss =
-// n / 100); a generation is complete once it holds DONE.TXT. D's CURRENT set is its highest-numbered complete
-// generation; with none, D itself. Sub-folders 01..09 and CART are never part of a set.
+// Finds a save slot's current set, by the same rule as menu/src/savegen.c (BSD-3-Clause).
 namespace VibeMenuCardManager.Core.Saves;
 
 public static class SaveGen
@@ -11,13 +8,13 @@ public static class SaveGen
 
     static string D(uint v, int digits) => v.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>om_gen_shard: d + "/G&lt;g / 100&gt;".</summary>
+    /// <summary>The folder of a hundred sets, "/G" and three digits.</summary>
     public static string Shard(string d, uint g) => d + "/G" + D(g / 100, 3);
 
-    /// <summary>om_gen_dir: d + "/G&lt;sss&gt;/G&lt;nnnnn&gt;".</summary>
+    /// <summary>The folder of one set, "/Gnnn/Gnnnnn".</summary>
     public static string Dir(string d, uint g) => Shard(d, g) + "/G" + D(g, 5);
 
-    /// <summary>om_gen_num: "G" (or "g") + exactly `digits` digits -> the number, else -1.</summary>
+    /// <summary>The number in "G" and exactly `digits` digits, else -1.</summary>
     public static int Num(string name, int digits)
     {
         if (name.Length == 0 || (name[0] != 'G' && name[0] != 'g')) return -1;
@@ -30,8 +27,8 @@ public static class SaveGen
         return name.Length == digits + 1 ? v : -1;
     }
 
-    /// <summary>scan: d's folders "G" + digits; the highest below lim (-1 for none); digits 5: the generations of shard
-    /// sh (n / 100 == sh, n != 0) into bits.</summary>
+    /// <summary>The highest number below `lim` among d's folders, -1 for none; with `bits` it marks the sets of the hundred
+    /// `sh`.</summary>
     static int Scan(CardFs fs, string d, int digits, int lim, uint sh, bool[]? bits)
     {
         int max = -1;
@@ -49,8 +46,7 @@ public static class SaveGen
         return max;
     }
 
-    /// <summary>om_gen_cur: d's current set -- its folder and generation number (0: d itself, no complete
-    /// generation). An absent d is current at d.</summary>
+    /// <summary>The current set, the highest numbered one that has DONE.TXT; number 0 is the folder itself.</summary>
     public static (string Path, uint Gen) Cur(CardFs fs, string d)
     {
         int lim = 1000;
@@ -67,7 +63,7 @@ public static class SaveGen
                 string g = Dir(d, n);
                 if (!fs.Absent(g + "/" + Done)) return (g, n);
             }
-            lim = sh;                                     // no complete generation in this shard: the one below
+            lim = sh;                                     // none finished here: try the hundred below
         }
         return (d, 0);
     }

@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The user's own multi-disc sets (the disc-set editor), kept in USEREDIT.INI's reserved [DISCSETS] section beside
-// [MATCH] (UserEdits.Parse skips both; tools/omsat/useredit.py drops a section with no metadata fields). One line per
-// image, keyed by SD path like [MATCH] (an image the header does not tag as disc n of m has no other key):
-//   <sd path>=<n> <set name>     disc n of the set, the image that launches for that number
-//   <sd path>=<n>a <set name>    an alternate image of disc n (LIBRARY.IDX flags bit2)
-//   <sd path>=0                  in no set, whatever its header says ("Split up")
-// The menu never reads this file: the card builders turn it into LIBRARY.IDX's set bits and disc bytes
-// (DiscSets.Apply), which is all the lid swap reads (contract/SPEC.md §5.4).
+// The player's own disc sets in USEREDIT.INI: "path=2 Name" is disc 2, "path=2a Name" an alternate, "path=0" in no set.
 using System.Globalization;
 using System.Text;
 
@@ -14,19 +7,18 @@ namespace VibeMenuCardManager.Core.Formats;
 
 public sealed record DiscSetMember(string Path, int Disc, bool Alt);
 
-/// <summary>One user disc set, or (Split) a group of images kept out of every set. Name is the game's name and the
-/// folder name "Organize on card" uses. Organize, Folder and Cover are staged for the next Save changes only and are
-/// never written to the file.</summary>
+/// <summary>One of the player's sets or, with Split, images that are in none. Organize, Folder and Cover are only for the
+/// next save and never written to the file.</summary>
 public sealed class DiscSetEdit
 {
     public string Name = "";
     public bool Split;
     public List<DiscSetMember> Members = [];
-    /// <summary>Staged: move the set's images into one folder on the card at the next Save changes.</summary>
+    /// <summary>Move the images into one folder at the next save.</summary>
     public bool Organize;
-    /// <summary>Staged: the set folder's name when organizing ("" = Name).</summary>
+    /// <summary>That folder's name; "" uses Name.</summary>
     public string Folder = "";
-    /// <summary>Staged: the set's one cover (BOX.TGA in each disc's folder, FOLDER.PNG on the set folder).</summary>
+    /// <summary>The cover for the set's folder and all its discs.</summary>
     public Art.RgbaImage? Cover;
 
     public string FolderName => Folder != "" ? Folder : Name;
@@ -34,7 +26,7 @@ public sealed class DiscSetEdit
 
     public DiscSetEdit Clone() => new() { Name = Name, Split = Split, Members = [.. Members], Organize = Organize, Folder = Folder, Cover = Cover };
 
-    /// <summary>The persisted part (name, split, members in order) is the same.</summary>
+    /// <summary>True when the part that is kept in the file is the same.</summary>
     public bool SamePersisted(DiscSetEdit o) => Name == o.Name && Split == o.Split && Members.SequenceEqual(o.Members);
 }
 
@@ -42,8 +34,7 @@ public static class DiscSetOverrides
 {
     public const string SectionName = "DISCSETS";
 
-    /// <summary>A set name as the file can hold it: no '=' (lines split at the last one), no control characters, no
-    /// line breaks, trimmed.</summary>
+    /// <summary>A name without '=' and control characters, which the file cannot hold.</summary>
     public static string CleanName(string name) =>
         new string([.. (name ?? "").Where(c => c >= ' ' && c != '=' && c != '\x7f')]).Trim();
 
@@ -63,7 +54,7 @@ public static class DiscSetOverrides
             int eq = line.LastIndexOf('=');
             if (eq <= 0) continue;
             string path = line[..eq].Trim(), v = line[(eq + 1)..].Trim();
-            if (path == "" || !seen.Add(path)) continue;          // an image is in one set only: the first line wins
+            if (path == "" || !seen.Add(path)) continue;          // an image is in one set only: the first line counts
             if (v == "0")
             {
                 if (split == null) sets.Add(split = new DiscSetEdit { Split = true });
@@ -103,7 +94,7 @@ public static class DiscSetOverrides
         return sb.ToString();
     }
 
-    /// <summary>The sets with every path passed through `map` (an organize moved the images); unmapped paths stay.</summary>
+    /// <summary>The sets with their paths changed by `map`, after images moved.</summary>
     public static List<DiscSetEdit> Remap(IEnumerable<DiscSetEdit> sets, Func<string, string> map) =>
         [.. sets.Select(s => { var c = s.Clone(); c.Members = [.. s.Members.Select(m => m with { Path = map(m.Path) })]; return c; })];
 }

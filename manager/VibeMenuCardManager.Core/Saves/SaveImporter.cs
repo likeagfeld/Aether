@@ -1,22 +1,12 @@
-// Aether Card Manager, GPL-3.0-or-later.
-// The Kai/Rings save import of contract/SPEC.md §5.17 "Import". A port of menu/launcher/pgsbak.c
-// (BSD-3-Clause) at the commit manager/golden/README.md pins (M6 Task 24b: into the current set, savegen.h; fix round
-// 3: sticky destinations; named skips, Rings [SLOT10]-[SLOT19] placement, Kai's SAVES/LATEST into
-// _GENERAL) -- import_all, import_product, first_of, merge_slot, merge_class, fold_scan, put_new, same_rec, place_high,
-// hs_match, match_set, skip_line, skip_file, skip_tree, gimp_note, genlist_add keep their names (PascalCase) so the two
-// can be read side by side -- and checked against that file compiled for the host (manager/golden, SaveImporterGoldenTests).
-// The picker: the console takes its picks in IMPORT.SEL's form (om_pgs_import_pick); the PC takes them as a set of the
-// scan's keys (ImportScan: product ids and "_GENERAL"), with pgsbak.c's picked() rule -- no set imports every game,
-// as om_pgs_import does.
-// Sources: Pseudo Saturn Kai's /SAVES/BRAM/<folder>/ and <folder>/0n/ (cafe-alpha, pseudo_bram.c:674-684, GPL-2.0) and
-// Satiator Rings' /satiator-saves/<id>/ and /satiator-saves/[SLOTnn]/<id>/ (retrohead, save_functions.c
-// getPathForGameId). The originals are never written, renamed or deleted.
+// Aether Card Manager, GPL-3.0-or-later. From menu/launcher/pgsbak.c (BSD-3-Clause); its functions keep their names here.
+// Copies saves from Pseudo Saturn Kai and Satiator Rings. Must do exactly what the console does (manager/golden); never
+// changes the originals.
 namespace VibeMenuCardManager.Core.Saves;
 
 public static class SaveImporter
 {
     public const string KaiRoot = "/SAVES/BRAM";
-    public const string KaiLatest = "/SAVES/LATEST";          // OM_PGS_KAI_LATEST: Kai's saves in no BRAM/<game> folder
+    public const string KaiLatest = "/SAVES/LATEST";          // OM_PGS_KAI_LATEST: Kai's saves that belong to no game
     public const string RingsRoot = "/satiator-saves";
     public const string Saves = "/aether/SAVES";
     public const string ImportTxt = "/aether/SAVES/IMPORT.TXT";
@@ -47,16 +37,16 @@ public static class SaveImporter
     sealed class Ent
     {
         public required string Name;
-        public required int Tag;                     // 1 + source index
+        public required int Tag;                     // 1 + the source's index
         public long Size;
         public byte[] Hdr = new byte[BupFile.Hdr];
-        public int Win;                              // 0 dropped, 1 for the internal memory, 2 cart-only
+        public int Win;                              // 0 left out, 1 for the internal memory, 2 for a cartridge only
     }
 
     sealed class Fold
     {
-        public readonly List<string> File = [];      // "" = a name of FName bytes or more (never ours)
-        public readonly List<byte[]?> Rec = [];      // the record name (12 bytes, NUL-padded), null = unknown
+        public readonly List<string> File = [];      // "" stands for a name that is too long, so never one of ours
+        public readonly List<byte[]?> Rec = [];      // the record's name, 12 bytes padded with NULs; null when unknown
         public bool Scanned, Over;
     }
 
@@ -67,29 +57,26 @@ public static class SaveImporter
         public Action<string>? Say;
         public Names Ka = new() { Cap = NKa }, Rb = new() { Cap = NRb }, Rc = new() { Cap = NRc }, Vv = new() { Cap = NVv };
         public Fold Dst = new(), Q = new(), Alt = new();
-        public bool ReversePrefer;                    // mutation-demo hook (tests only)
-        public IReadOnlySet<string>? Picked;          // the picker's games (ImportScan keys); null = every game
+        public bool ReversePrefer;                    // tests only: turns the rule for duplicates around
+        public IReadOnlySet<string>? Picked;          // the games to import (ImportScan's keys); null means all
         public CancellationToken Cancel;
-        // every save file left out is counted and named ("skipped <why> <path>" lines for IMPORT.TXT)
+        // the lines of IMPORT.TXT that name what was skipped
         public readonly List<byte> SkipBuf = [];
         public int SkipMore;
-        // fix I9: the versions imported into _GENERAL (Kai's LATEST), never loaded (GENLIST.TXT's "I" line)
+        // the versions copied into _GENERAL, for GENLIST.TXT's "I" line
         public readonly List<uint> Gimp = [];
         public bool GenImp;
     }
 
-    /// <summary>Runs the import on a card (a directory root). The card must be an installed Aether card (/aether
-    /// exists). Writes IMPORT.TXT last. Throws ImportStoppedException when it stops part-way; run it again.</summary>
-    /// <param name="cancel">checked between files (before each record is copied): a cancelled import throws
-    /// ImportCancelledException with the counts so far. Every file already on the card is whole (each is written as
-    /// ".IMP" and renamed), and IMPORT.TXT is not written; the import is idempotent, so running it again finishes the job.</param>
-    /// <param name="picked">the games to import, by ImportScan key (a product id, or "_GENERAL" for Kai's
-    /// SAVES/LATEST); null imports every game. A game left out is not copied, as the console's picker leaves it.</param>
+    /// <summary>Runs the import on a card that has /aether, and writes IMPORT.TXT last. When it stops halfway, run it
+    /// again: it goes on where it was.
+    /// <param name="cancel">Looked at between files, so every file on the card stays whole.</param>
+    /// <param name="picked">The games to import (ImportScan's keys); null means all.</param></summary>
     public static ImportResult Run(CardFs fs, Action<string>? progress = null, CancellationToken cancel = default,
                                    IReadOnlySet<string>? picked = null) =>
         Run(fs, progress, reversePrefer: false, cancel, picked);
 
-    /// <summary>reversePrefer: the mutation demo's broken importer (the duplicate rule turned around).</summary>
+    /// <summary>The same with the rule for duplicates turned around, for a test.</summary>
     internal static ImportResult Run(CardFs fs, Action<string>? progress, bool reversePrefer, CancellationToken cancel = default,
                                      IReadOnlySet<string>? picked = null)
     {
@@ -99,21 +86,20 @@ public static class SaveImporter
         {
             if (fs.Absent("/aether") || (File.GetAttributes(fs.Host("/aether")) & FileAttributes.Directory) == 0)
                 throw new ImportStoppedException("not an Aether card: /aether is missing (install Aether first)", r);
-            fs.Verify();                                  // at entry: the card the user confirmed
+            fs.Verify();                                  // at the start: still the card the player confirmed
             ImportAll(c);
             fs.Verify();                                  // and before IMPORT.TXT
             fs.MkDir(Saves);
             fs.WriteReplace(ImportTxt, ImportTxtBytes(c));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)   // a read-only card or locked file too
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)   // also for a read-only card or a file in use
         {
             throw new ImportStoppedException("IMPORT STOPPED: " + e.Message, r, e);
         }
         return r;
     }
 
-    /// <summary>om_pgs_import's write: line 1 (the counts), then every skipped save named, then "skipped-more N" when
-    /// the 4,096-byte buffer overflowed.</summary>
+    /// <summary>The first line, the skipped saves, and "skipped-more N" for those that did not fit.</summary>
     static byte[] ImportTxtBytes(Ctx c)
     {
         var o = new List<byte>(System.Text.Encoding.ASCII.GetBytes(c.R.ImportTxtLine()));
@@ -137,10 +123,7 @@ public static class SaveImporter
         return b >= 0 ? o[..b] : o;
     }
 
-    // --- M6 Task 24c: every skipped save file left out, counted and named -------------------------------------------
-
-    /// <summary>skip_line: "skipped &lt;why&gt; &lt;path&gt;[ x&lt;n&gt;]\n", in a 4,096-byte buffer; past it,
-    /// "skipped-more" only. Always counts (RI-&gt;skipped += n), whether or not it is named.</summary>
+    /// <summary>Counts a skipped save and names it for IMPORT.TXT while the 4,096 bytes last.</summary>
     static void SkipLine(Ctx c, string why, string path, int n)
     {
         c.R.Skipped += n;
@@ -152,8 +135,7 @@ public static class SaveImporter
 
     static void SkipFile(Ctx c, string path, string why) => SkipLine(c, why, path, 1);
 
-    /// <summary>skip_tree: every "*.BUP" of a folder (and, one level deep only, of its sub-folders) left out: each
-    /// counted and named.</summary>
+    /// <summary>Skips every save in a folder and, with `deep`, one level below it.</summary>
     static void SkipTree(Ctx c, string dir, string why, bool deep)
     {
         var subs = new List<string>();
@@ -178,7 +160,7 @@ public static class SaveImporter
         var r = c.R;
         c.Say?.Invoke("SAVES: READING KAI/RINGS FOLDERS");
         foreach (var e in c.Fs.List(KaiRoot)) AddDir(c.Ka, e);
-        var ka = new List<string>();                  // Kai writes its folders sanitized: anything else is not one
+        var ka = new List<string>();                  // Kai cleans its folder names, so any other name is not its own
         foreach (var n in c.Ka.V)
             if (ImportFolders.VibeFolder(n) is string f && f == n) ka.Add(n);
             else SkipTree(c, Jp(KaiRoot, n), n[0] == '_' ? "general-set-backup" : "not-a-game-folder", true);
@@ -191,9 +173,9 @@ public static class SaveImporter
             int slot = ImportFolders.RingsSlot(n);
             if (slot != 0)
             {
-                if (slot <= 19)                        // its game folders, listed now; 24c: 10..19 too (place_high)
+                if (slot <= 19)                        // a slot's game folders; 10 to 19 are placed by PlaceHigh
                 {
-                    var t = new Names { Cap = NVv };     // its game folders, listed now
+                    var t = new Names { Cap = NVv };     // a slot's game folders
                     string sp = Jp(RingsRoot, n);
                     foreach (var e in c.Fs.List(sp)) AddDir(t, e);
                     if (t.Over > 0) SkipLine(c, "too-many-folders", sp, t.Over);
@@ -206,7 +188,7 @@ public static class SaveImporter
                         c.Rc.V.Add((char)('0' + slot) + g);
                     }
                 }
-                else SkipTree(c, Jp(RingsRoot, n), "no-such-slot", true);   // Rings has 20 slots, Aether 10
+                else SkipTree(c, Jp(RingsRoot, n), "no-such-slot", true);   // no such slot in Rings
                 continue;
             }
             string? ff = ImportFolders.VibeFolder(n);
@@ -219,15 +201,15 @@ public static class SaveImporter
         foreach (var e in c.Fs.List(Saves)) AddDir(c.Vv, e);
         if (c.Ka.Over > 0) SkipLine(c, "too-many-folders", KaiRoot, c.Ka.Over);
         if (c.Rb.Over + c.Rc.Over > 0) SkipLine(c, "too-many-folders", RingsRoot, c.Rb.Over + c.Rc.Over);
-        // c.Vv.Over is never counted: an unseen Aether folder changes nothing already imported into it, never loses one
+        // Too many folders in Aether are not counted as skipped: nothing is lost by one that is not seen.
 
-        // picked(): a game the picker left unticked is not copied (pgsbak.c import_product)
+        // a game the player did not pick is not copied
         for (int i = 0; i < c.Ka.V.Count; i++) { var d = ProductOf(c.Ka.V[i]); if (d != "" && FirstOf(c, d, 0, i) && Picked(c, d)) ImportProduct(c, d); }
         for (int i = 0; i < c.Rb.V.Count; i++) { var d = ProductOf(c.Rb.V[i]); if (d != "" && FirstOf(c, d, 1, i) && Picked(c, d)) ImportProduct(c, d); }
         for (int i = 0; i < c.Rc.V.Count; i++) { var d = ProductOf(c.Rc.V[i][1..]); if (d != "" && FirstOf(c, d, 2, i) && Picked(c, d)) ImportProduct(c, d); }
 
-        {   // Kai's SAVES/LATEST -- saves in no BRAM/<game> folder -- copy-only into _GENERAL (no
-            // game id; R1-safe). SAVES/2025 and the other SAVES/ folders (raw BRAM dumps) are never read.
+        {   // Kai's saves that belong to no game go into _GENERAL, by copying only
+            // The other folders in SAVES are copies of whole memories and are never read.
             c.Say?.Invoke("SAVES: KAI'S LATEST SAVES");
             c.Gimp.Clear();
             c.GenImp = true;
@@ -239,7 +221,7 @@ public static class SaveImporter
 
     static bool Picked(Ctx c, string key) => c.Picked == null || c.Picked.Contains(key);
 
-    /// <summary>true when no earlier source entry (KA, then RB, then RC) names product p.</summary>
+    /// <summary>True when no earlier source has this product.</summary>
     static bool FirstOf(Ctx c, string p, int listI, int idx)
     {
         for (int i = 0; i < c.Ka.V.Count && (listI > 0 || i < idx); i++) if (ProductOf(c.Ka.V[i]) == p) return false;
@@ -252,31 +234,28 @@ public static class SaveImporter
 
     static string SlotSub(string p, int slot) => slot > 0 ? p + "/0" + slot.ToString(Inv) : p;
 
-    /// <summary>import_product1. A folder Aether already uses for this product is sticky. A
-    /// Kai region folder D goes to SAVES/D when Aether has D; else, when Aether reads its product-only SAVES/&lt;P&gt;
-    /// (it has P and not D), into P -- never creating D, which would change the launcher's pick (pgsplan.h want_po);
-    /// else to a new SAVES/D. Product-only sources (Rings' id folder, Kai's &lt;P&gt;) go into every folder a region of
-    /// the game reads. Rings' [SLOT10]-[SLOT19] (place_high) too, once per destination.</summary>
+    /// <summary>Copies one product's saves into every folder Aether reads for it. When Aether already uses a folder without
+    /// areas, never make one with areas: that would change which saves a launch uses.</summary>
     static void ImportProduct(Ctx c, string P)
     {
-        var dl = new List<(string Name, List<int> Kr)>();   // the destinations, each with its Kai region sources (<= 8)
+        var dl = new List<(string Name, List<int> Kr)>();   // the destinations, each with Kai's folders for it
         int kaiPo = -1, ringsPo = -1;
-        int rcmask = 0;                               // Rings slots 1..19 of this product
-        bool vvPo = c.Vv.V.Contains(P);               // Aether's own product-only folder
-        foreach (var v in c.Vv.V)                     // Aether's own region folders: each one a destination
+        int rcmask = 0;                               // Rings' slots 1 to 19 that have this product, as bits
+        bool vvPo = c.Vv.V.Contains(P);               // Aether's own folder without areas
+        foreach (var v in c.Vv.V)                     // Aether's own folders with areas are destinations
         {
             if (ProductOf(v) != P || !v.Contains('[') || ImportFolders.VibeFolder(v) != v) continue;
             if (dl.Count < 64) dl.Add((v, []));
         }
         if (vvPo && dl.Count < 64) dl.Add((P, []));
-        for (int i = 0; i < c.Ka.V.Count; i++)        // Kai: the region folders and the product-only one
+        for (int i = 0; i < c.Ka.V.Count; i++)        // Kai's folders, with and without areas
         {
             string? f = ImportFolders.VibeFolder(c.Ka.V[i]);
             if (f == null) continue;
             if (f == P) { kaiPo = i; continue; }
             if (ProductOf(f) != P) continue;
             int k = dl.FindIndex(x => x.Name == c.Ka.V[i]);
-            string to = k >= 0 ? c.Ka.V[i] : vvPo ? P : c.Ka.V[i];   // Aether's D; its P; or a new D
+            string to = k >= 0 ? c.Ka.V[i] : vvPo ? P : c.Ka.V[i];   // Aether's folder with these areas, else its one without, else a new one
             k = dl.FindIndex(x => x.Name == to);
             if (k < 0) { if (dl.Count == 64) continue; dl.Add((to, [])); k = dl.Count - 1; }
             if (dl[k].Kr.Count < 8) dl[k].Kr.Add(i);
@@ -284,11 +263,11 @@ public static class SaveImporter
         for (int i = 0; i < c.Rb.V.Count; i++) if (ProductOf(c.Rb.V[i]) == P && !c.Rb.V[i].Contains('[')) ringsPo = i;
         foreach (var e in c.Rc.V) if (ProductOf(e[1..]) == P) rcmask |= 1 << (e[0] - '0');
         if (dl.Count == 0 && kaiPo < 0 && ringsPo < 0 && rcmask == 0) return;
-        if (dl.Count == 0) dl.Add((P, []));           // nothing yet: the product folder
+        if (dl.Count == 0) dl.Add((P, []));           // none yet: the folder without areas
 
         foreach (var (name, kr) in dl)                // every folder Aether reads for this product
         {
-            if (kr.Count == 0 && kaiPo < 0 && ringsPo < 0 && rcmask == 0) continue;   // Aether's alone
+            if (kr.Count == 0 && kaiPo < 0 && ringsPo < 0 && rcmask == 0) continue;   // nothing to copy into it
             string dest = "SAVES/" + name;
             int subs = 0;
             c.Say?.Invoke("IMPORT: " + dest[6..]);
@@ -315,7 +294,7 @@ public static class SaveImporter
                 int got = MergeSlot(c, dest, slot, src);
                 if (slot == 0) subs = got;
             }
-            // Rings [SLOT10]-[SLOT19], in slot order, then in list order within a slot
+            // Rings' slots 10 to 19, in order
             for (int hs = 10; hs <= 19; hs++)
                 foreach (var e in c.Rc.V)
                 {
@@ -331,7 +310,7 @@ public static class SaveImporter
 
     static string Jp(string a, string b) => a + "/" + b;
 
-    /// <summary>same_rec: the same record version -- the same date and datasize and byte-identical data.</summary>
+    /// <summary>True when two records have the same date, size and data.</summary>
     static bool SameRec(Ctx c, string pa, byte[] ha, string pb, byte[] hb)
     {
         uint ds = Be.Get32(ha, 0x2C);
@@ -346,7 +325,7 @@ public static class SaveImporter
         return true;
     }
 
-    /// <summary>fold_scan: a destination or quarantine folder's .BUP names and the records they hold.</summary>
+    /// <summary>Reads the names and records in a folder.</summary>
     static void FoldScan(Ctx c, Fold f, string abs)
     {
         f.File.Clear(); f.Rec.Clear();
@@ -379,11 +358,11 @@ public static class SaveImporter
         return -1;
     }
 
-    /// <summary>put_new: data as a new file of folder abs (made on demand) under its record name, ".IMP" first.</summary>
+    /// <summary>Writes a new file, first as ".IMP"; makes the folder when needed.</summary>
     static void PutNew(Ctx c, Fold f, string abs, byte[] nm, byte[] data)
     {
         if (c.Cancel.IsCancellationRequested) throw new ImportCancelledException(c.R);      // between files, never inside one
-        c.Fs.Verify();                                    // before the file's folders and data reach the card
+        c.Fs.Verify();                                    // before anything of this file reaches the card
         MkDirs(c, abs);
         string fname = SaveNames.FileName(nm, f.File) ?? throw new IOException($"no free file name in {abs}");
         string p = Jp(abs, fname);
@@ -393,14 +372,12 @@ public static class SaveImporter
 
     static void MkDirs(Ctx c, string abs)
     {
-        for (int i = Card.CardPaths.Root.Length + 1; i <= abs.Length; i++)   // past "/aether/"
+        for (int i = Card.CardPaths.Root.Length + 1; i <= abs.Length; i++)   // after "/aether/"
             if (i == abs.Length || abs[i] == '/') c.Fs.MkDir(abs[..i]);
     }
 
-    /// <summary>merge_slot: SAVES/&lt;dest&gt;[/0n] from every source; returns the Kai slot folders 01..09 seen (a bit
-    /// mask), for slot 0. alt: 0 normal; 1 every placement into the current set's ALT/ (place_high, every slot full);
-    /// 2 the normal destination, but a conflict goes to that set's ALT/ instead of being dropped (place_high, a sticky
-    /// or newly-claimed slot).</summary>
+    /// <summary>Fills one slot from all sources and returns Kai's slots 1 to 9 it saw, as bits. `alt` 1 puts everything
+    /// into the set's ALT folder, 2 only what conflicts.</summary>
     static int MergeSlot(Ctx c, string dest, int slot, List<Src> src, int alt = 0)
     {
         var r = c.R;
@@ -420,7 +397,7 @@ public static class SaveImporter
             }
         if (over > 0) SkipLine(c, "too-many-files", src[0].Path, over);
         if (ents.Count == 0) return subs;
-        foreach (var e in ents)                        // decode; reserved and undecodable drop out
+        foreach (var e in ents)                        // reserved and unreadable ones drop out
         {
             string p = Jp(src[e.Tag - 1].Path, e.Name);
             byte[] h;
@@ -429,17 +406,15 @@ public static class SaveImporter
             if (BupFile.TryDecode(h, (uint)e.Size, out var d) != BupError.None) { SkipFile(c, p, "not-a-save"); continue; }
             if (SaveNames.Reserved(PadName(d!.Name))) { SkipFile(c, p, "reserved"); continue; }
             e.Hdr = h;
-            // a save over 32 KB (a cartridge or floppy save) cannot go into the internal
-            // memory: class 2, copied cart-only into the folder's CART sub-folder, which no load reads
+            // A save over 32 KB is from a cartridge and does not fit the internal memory: it goes into CART, which no launch reads.
             e.Win = e.Size + 4 > Rec ? 2 : 1;
         }
         string dst = "/aether/" + dest, qd = QuarImport + dest[6..];
         if (slot > 0) { dst += "/0" + slot.ToString(Inv); qd += "/0" + slot.ToString(Inv); }
-        // into the folder's current set (SaveGen, savegen.h), so the launcher loads what was imported; new
-        // names only -- nothing on the card is written over. CART and the quarantine stay at the folder itself.
+        // Into the current set, which a launch loads, and only under new names: nothing on the card is written over.
         string cur = SaveGen.Cur(c.Fs, dst).Path;
         string confAlt = cur + "/ALT";
-        string mergeDst = alt == 1 ? cur + "/ALT" : cur;      // kept as alternates (never loaded)
+        string mergeDst = alt == 1 ? cur + "/ALT" : cur;      // alternates are kept but never loaded
         c.Alt.Scanned = false;
         MergeClass(c, 1, mergeDst, qd, src, ents, alt, confAlt);
         MergeClass(c, 2, dst + "/" + Cart, qd + "/" + Cart, src, ents, 0, "");
@@ -448,31 +423,30 @@ public static class SaveImporter
 
     static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
-    /// <summary>merge_class: one class of merge_slot's decoded entries (1: for the internal memory, 2: cart-only)
-    /// into dst, the losers into qd.</summary>
+    /// <summary>Puts one class of saves (1 internal, 2 cartridge) into dst and the versions not taken into qd.</summary>
     static void MergeClass(Ctx c, int cls, string dst, string qd, List<Src> src, List<Ent> ents, int alt, string confAlt)
     {
         var r = c.R;
         c.Dst.Scanned = c.Q.Scanned = false;
-        for (int i = 0; i < ents.Count; i++)          // each record once: the group of i, if i leads it
+        for (int i = 0; i < ents.Count; i++)          // each record once, at its first file
         {
             if (c.Cancel.IsCancellationRequested) throw new ImportCancelledException(r);
             if (ents[i].Win != cls) continue;
             int k;
             for (k = 0; k < i; k++) if (ents[k].Win == cls && Same11(ents[k], ents[i])) break;
-            if (k < i) continue;                      // not the group's first member
+            if (k < i) continue;                      // not its first file
             int best = i;
             for (k = i + 1; k < ents.Count; k++)
                 if (ents[k].Win == cls && Same11(ents[k], ents[i]) &&
                     BupFile.Prefer(ents[k].Hdr, ents[k].Name, ents[best].Hdr, ents[best].Name) != c.ReversePrefer)
                     best = k;
             var w = ents[best];
-            var nm = new byte[12];                    // the 11 bytes at 0x10 + NUL, normalized
+            var nm = new byte[12];                    // the record's name, always 12 bytes
             w.Hdr.AsSpan(0x10, 11).CopyTo(nm);
             string p = Jp(src[w.Tag - 1].Path, w.Name);
             if (!BupFile.NameNorm(nm, nm)) { SkipFile(c, p, "bad-name"); continue; }
             long wlen = BupFile.Hdr + (long)Be.Get32(w.Hdr, 0x2C);
-            for (k = i; k < ents.Count; k++)          // the losers: quarantined when they differ from the winner
+            for (k = i; k < ents.Count; k++)          // the others go to quarantine when they differ
             {
                 var l = ents[k];
                 if (k == best || l.Win != cls || !Same11(l, w)) continue;
@@ -480,7 +454,7 @@ public static class SaveImporter
                 string q = Jp(src[l.Tag - 1].Path, l.Name);
                 if (SameRec(c, p, w.Hdr, q, l.Hdr)) continue;
                 if (!c.Q.Scanned) FoldScan(c, c.Q, qd);
-                if (c.Q.Over) { SkipFile(c, q, "quarantine-full"); continue; }       // the loser stays where it is (its source)
+                if (c.Q.Over) { SkipFile(c, q, "quarantine-full"); continue; }       // it stays where it is, in its source
                 bool same = false;
                 for (int qi = FoldFind(c.Q, nm); qi >= 0 && !same; qi = FoldFind(c.Q, nm, qi + 1))
                 {
@@ -491,8 +465,8 @@ public static class SaveImporter
                 PutNew(c, c.Q, qd, nm, cls == 2 ? ReadBig(c, q, llen) : ReadWhole(c, q));
                 r.Older++;
             }
-            if (!c.Dst.Scanned) FoldScan(c, c.Dst, dst);       // the winner
-            if (c.Dst.Over) { SkipFile(c, p, "destination-full"); continue; }       // over 256 saves: not touched
+            if (!c.Dst.Scanned) FoldScan(c, c.Dst, dst);       // now the one that is taken
+            if (c.Dst.Over) { SkipFile(c, p, "destination-full"); continue; }       // too many saves there: leave it alone
             {
                 bool same = false, any = false;
                 for (int qi = FoldFind(c.Dst, nm); qi >= 0 && !same; qi = FoldFind(c.Dst, nm, qi + 1))
@@ -502,7 +476,7 @@ public static class SaveImporter
                     same = SameRec(c, p, w.Hdr, r2, c.Fs.ReadAt(r2, 0, BupFile.Hdr));
                 }
                 if (same) { r.Present++; GimpNote(c, p); continue; }
-                if (any && alt == 2)              // fix I8: a high slot's conflicting save -> ALT/, never dropped
+                if (any && alt == 2)              // a conflict from a high slot is kept in ALT, never dropped
                 {
                     if (!c.Alt.Scanned) FoldScan(c, c.Alt, confAlt);
                     bool inAlt = false;
@@ -516,9 +490,9 @@ public static class SaveImporter
                     r.Alternates++;
                     continue;
                 }
-                if (any && alt != 1) { r.Conflicts++; continue; }       // never over an Aether save
+                if (any && alt != 1) { r.Conflicts++; continue; }       // never over one of Aether's saves
             }
-            if (cls == 2)                             // cart-only: copied in pieces, whatever its size
+            if (cls == 2)                             // copied in pieces, as it can be large
             {
                 PutNew(c, c.Dst, dst, nm, ReadBig(c, p, wlen));
                 r.Cart++;
@@ -532,16 +506,12 @@ public static class SaveImporter
         }
     }
 
-    // --- M6 Task 24c: Rings [SLOT10]-[SLOT19] placement --------------------------------------------------------------
-    // a Rings [SLOT10]..[SLOT19] folder of a game (Aether has 10 slots) goes into the game's slot that already holds
-    // one of its saves byte for byte (a run again, a resume after a cut); else into the lowest empty slot, 1..9, then
-    // 0; else, every slot full, into slot 0's current set's ALT/ as alternates (never loaded, never lost). Inside the
-    // slot the usual merge rules apply. Hardware 2026-11-25 (Policenauts, Panzer Dragoon Saga: their only saves in
-    // Rings' [SLOT19]): a game with no saves in any of its 10 slots gets the high slot in slot 0, the slot a launch
-    // uses by default.
+    // Rings has 20 slots, Aether 10. A slot from 10 up goes into the one that has its saves already, else into the lowest
+    // empty one, 1 to 9, then 0, else into slot 0's ALT. A game with no saves at all gets it in slot 0, which a launch
+    // uses.
 
-    /// <summary>bl_ent's listing cap: up to 48 ".bup" names; a name of FName bytes or more is "" (never ours); once 48
-    /// are seen, every further file overwrites slot 47 with "" (the console's own cap behavior, ported literally).</summary>
+    /// <summary>A folder's saves, at most 48. A name that is too long is ""; from the 49th file on, the last place is
+    /// overwritten with "", exactly as on the console.</summary>
     static List<string> BlList(Ctx c, string dir)
     {
         var n = new List<string>();
@@ -560,8 +530,8 @@ public static class SaveImporter
         catch (IOException) { return null; }
     }
 
-    /// <summary>match_set: 1 when every file of x has a same-version copy in y. An unreadable or
-    /// over-length name in x fails the whole match; one in y is just skipped.</summary>
+    /// <summary>True when every file of x is in y in the same version. A file of x that cannot be read makes it false; one
+    /// of y is passed over.</summary>
     static bool MatchSet(Ctx c, List<string> x, string xd, List<string> y, string yd)
     {
         foreach (var xn in x)
@@ -584,9 +554,8 @@ public static class SaveImporter
         return true;
     }
 
-    /// <summary>hs_match: which of a high Rings slot's (src) and an Aether slot's (dir) saves match, by record
-    /// version: OURS when every save of src is in dir (a run again), or dir holds saves and every one of them is one
-    /// of src's (a resume after a cut placed part of it).</summary>
+    /// <summary>How a high slot of Rings fits one of ours: it is ours already when all its saves are here, or when all
+    /// saves here are its own (an earlier import was cut off).</summary>
     static (int Flags, int DirCount) HsMatch(Ctx c, string dir, string src)
     {
         var a = BlList(c, src);
@@ -601,7 +570,7 @@ public static class SaveImporter
     {
         int empty = -1;
         bool used = false;
-        foreach (int slot in HighOrder)               // a slot that is this high slot's already, else the first empty
+        foreach (int slot in HighOrder)               // the slot that has it already, else the first empty one
         {
             string sd = "/aether/" + dest + (slot != 0 ? "/0" + slot.ToString(Inv) : "");
             string cur = SaveGen.Cur(c.Fs, sd).Path;
@@ -610,16 +579,16 @@ public static class SaveImporter
             if (nd == 0 && empty < 0) empty = slot;
             if (nd != 0) used = true;
         }
-        if (!used) empty = 0;                         // no saves in any slot: slot 0, the launch's default
+        if (!used) empty = 0;                         // no saves in any slot: slot 0, which a launch uses
         {
             string cur = SaveGen.Cur(c.Fs, "/aether/" + dest).Path + "/ALT";
             var (flags, _) = HsMatch(c, cur, h.Path);
             if ((flags & HsSrcInDir) == 0 && empty >= 0) { MergeSlot(c, dest, empty, [h], 2); return; }
-            MergeSlot(c, dest, 0, [h], 1);            // every slot full (or placed there before): alternates
+            MergeSlot(c, dest, 0, [h], 1);            // every slot is full, or it was put there before: keep it as alternates
         }
     }
 
-    // --- fix I9: Kai's SAVES/LATEST into _GENERAL; GENLIST.TXT's "I" line ----------------------------------------------
+    // Kai's saves without a game, and GENLIST.TXT's "I" line
 
     static uint RecId(byte[] nm12, uint date, uint size, uint dataCrc)
     {
@@ -633,8 +602,7 @@ public static class SaveImporter
         return hh.GetCurrentHashAsUInt32();
     }
 
-    /// <summary>gimp_note: path's version id (a winner of merge_class, into _GENERAL only) -- noted so the next
-    /// archive keeps it as an alternate if it differs from the console's (pgsrun.c cand_act).</summary>
+    /// <summary>Notes a version copied into _GENERAL, so that the next save on the console keeps it when it differs.</summary>
     static void GimpNote(Ctx c, string path)
     {
         if (!c.GenImp || c.Gimp.Count >= GimpMax) return;
@@ -653,8 +621,8 @@ public static class SaveImporter
         if (!c.Gimp.Contains(id)) c.Gimp.Add(id);
     }
 
-    /// <summary>genlist_add: GENLIST.TXT's "R"/"A" lines kept, the "I" line = the old one plus c.Gimp (deduped); a cut
-    /// before it: the next import notes the same versions as present.</summary>
+    /// <summary>Writes GENLIST.TXT with these versions added and its other lines kept. If this is cut off, the next import
+    /// adds them again.</summary>
     static void GenlistAdd(Ctx c)
     {
         byte[] rec;
@@ -673,7 +641,7 @@ public static class SaveImporter
                 for (int k = a; k < i; k++) o.Add(rec[k]);
                 o.Add((byte)'\n');
             }
-            if (i > a && rec[a] == (byte)'I')         // its ids join this run's
+            if (i > a && rec[a] == (byte)'I')         // the ids already there stay
             {
                 int k = a + 1;
                 while (k + 9 <= i && rec[k] == (byte)' ' && c.Gimp.Count < GimpMax)
@@ -701,12 +669,11 @@ public static class SaveImporter
         c.Fs.WriteReplace(GenlistPath, o.ToArray());
     }
 
-    /// <summary>put_big's source side: the record file's first 64 + datasize bytes (the header and the data; bytes after
-    /// the data are not copied, unlike put_new's whole-file copy), whatever the size. Short: an error (read_span).</summary>
+    /// <summary>A record's header and data without anything after them, whatever its size; throws when the file is
+    /// shorter.</summary>
     static byte[] ReadBig(Ctx c, string p, long len) => c.Fs.ReadAt(p, 0, BigLen(p, len));
 
-    /// <summary>review-1 n-2: a record file the PC cannot hold in one buffer (over 2 GB; never on a real card, whose
-    /// largest save is a 512 KB cartridge) stops the import as an I/O error, never an unhandled overflow.</summary>
+    /// <summary>The length as an int. A file over 2 GB stops the import like a read error, never with an overflow.</summary>
     internal static int BigLen(string p, long len) =>
         len <= Array.MaxLength ? (int)len : throw new IOException($"{p}: {len} B is too large to copy");
 
@@ -714,7 +681,7 @@ public static class SaveImporter
 
     static byte[] PadName(byte[] name) { var b = new byte[12]; name.CopyTo(b, 0); return b; }
 
-    /// <summary>om_sdw_read_file with cap OM_PGS_REC: the whole file, verbatim.</summary>
+    /// <summary>The whole file, at most one internal record long.</summary>
     static byte[] ReadWhole(Ctx c, string p)
     {
         var b = c.Fs.ReadAll(p);

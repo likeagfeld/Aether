@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Card Manager's save browser (read only): every game folder of /aether/SAVES with its slots (0 and 01..09), each
-// slot's generations (contract/SPEC.md §5.17: D/G<sss>/G<nnnnn>, complete once it holds DONE.TXT; the current set is
-// the highest complete one, else D itself -- SaveGen.Cur), the current set's alternates (ALT/) and cart-only saves
-// (CART/), and every .BUP's record name, comment, size and date. A folder is named by the same matcher the card build
-// uses (Match.Matcher over GAMES.DB's keys and aliases), never by an exact GAMES.DB key: a folder is "MK-81020[U]" where
-// GAMES.DB keys the game "81020" (the console's 2026-11-27 fix, omsat.foldercheck). With no match, the folder's own
-// save records name it. Nothing here writes, copies or moves a save: choosing between sets stays the user's, by hand.
+// Reads the saves in /aether/SAVES for the saves window. Never writes: choosing between sets of saves is the player's, by hand.
 using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.Core.Match;
 
@@ -20,7 +14,7 @@ public sealed record SaveSlot(int Slot, string Path, List<SaveSet> Sets, List<Sa
     public int Files => Sets.Sum(s => s.Files.Count) + Alternates.Count + CartOnly.Count;
 }
 
-/// <param name="Named">true when the matcher found the game (Title is GAMES.DB's); false: Title is from the records.</param>
+/// <param name="Named">True when Title is from GAMES.DB, false when it is from the saves.</param>
 public sealed record SaveFolder(string Folder, string Product, string Areas, string Key, string Title, bool Named, List<SaveSlot> Slots)
 {
     public int Files => Slots.Sum(s => s.Files);
@@ -32,7 +26,7 @@ public static class SaveBrowser
 
     static bool Bup(string n) => n.EndsWith(".bup", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A .BUP's directory entry (its 64-byte header); a file that does not decode is listed by name only.</summary>
+    /// <summary>Reads one save's header; one that cannot be read is listed by its file name only.</summary>
     static SaveFile Read(CardFs fs, string sd, CardFs.Entry e)
     {
         try
@@ -46,7 +40,7 @@ public static class SaveBrowser
         return new SaveFile(e.Name, e.Size, "", "", null);
     }
 
-    /// <summary>The comment's printable ASCII (real comments are Shift-JIS; the rest shows as '?').</summary>
+    /// <summary>The comment with '?' for everything but ASCII; real ones are Shift-JIS.</summary>
     static string Comment(byte[] c)
     {
         var o = new System.Text.StringBuilder();
@@ -57,8 +51,8 @@ public static class SaveBrowser
     static List<SaveFile> Files(CardFs fs, string dir) =>
         [.. fs.List(dir).Where(e => !e.IsDir && Bup(e.Name)).Select(e => Read(fs, dir + "/" + e.Name, e))];
 
-    /// <summary>One slot folder: its generations (newest first) and, when its current set is the folder itself, the
-    /// folder's own files as that set.</summary>
+    /// <summary>One slot with its sets, the newest first. Without a finished set, the folder's own files are the current
+    /// one.</summary>
     static SaveSlot Slot(CardFs fs, int slot, string d)
     {
         var (cur, gen) = SaveGen.Cur(fs, d);
@@ -76,7 +70,7 @@ public static class SaveBrowser
         return new SaveSlot(slot, d, sets, Files(fs, cur + "/ALT"), Files(fs, d + "/CART"));
     }
 
-    /// <summary>Every game folder of /aether/SAVES (not _QUARANTINE, not a loose file), named by the matcher.</summary>
+    /// <summary>Every game's folder, named by the scan's matcher: folder names have other forms than GAMES.DB's keys.</summary>
     public static List<SaveFolder> Read(CardFs fs, GamesDbData db)
     {
         var matcher = new Matcher(db.Records.Select(r => r.Key), db.Aliases);

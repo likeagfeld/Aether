@@ -1,8 +1,5 @@
-// Aether Card Manager, GPL-3.0-or-later.
-// The game id (contract/SPEC.md §5.14): IP.BIN product number (10 bytes at 0x20) + area symbols (10 bytes at 0x40; per
-// ST-040-R4 §4.2, via SPEC §5.14) -> "MK-81214@UT" (PERGAME.INI section) and "MK-81214[UT]" (the SAVES folder). The rule
-// is Pseudo Saturn Kai's save-folder rule (cafe-alpha, pseudo_bram.c, GPL-2.0), so Kai's per-game folders carry over.
-// A port of menu/src/gameid.c; tools/omsat/pergame.py game_id/dir_name implement the same rule.
+// Aether Card Manager, GPL-3.0-or-later. The folder rule is Pseudo Saturn Kai's (cafe-alpha, GPL-2.0).
+// A game's id from its disc header, "MK-81214@UT", and its save folder, "MK-81214[UT]"; as in menu/src/gameid.c.
 namespace VibeMenuCardManager.Core.Saves;
 
 public static class GameId
@@ -11,7 +8,7 @@ public static class GameId
 
     static bool IdChar(byte c) => c is >= (byte)'A' and <= (byte)'Z' or >= (byte)'0' and <= (byte)'9' or (byte)'-' or (byte)'_';
 
-    /// <summary>om_gameid_ini: null for an empty product (Kai would use "_UNKNOWN").</summary>
+    /// <summary>The id; null when the disc has no product code.</summary>
     public static string? Ini(ReadOnlySpan<byte> product10, ReadOnlySpan<byte> areas10)
     {
         var o = new System.Text.StringBuilder();
@@ -28,7 +25,7 @@ public static class GameId
         return o.ToString();
     }
 
-    /// <summary>om_gameid_check: "&lt;[A-Z0-9_-]{1,10}&gt;@&lt;[A-Z]{0,8}&gt;".</summary>
+    /// <summary>True for a well-formed id.</summary>
     public static bool Check(string id)
     {
         int p = 0, k = 0;
@@ -38,7 +35,7 @@ public static class GameId
         return k <= Areas && p + 1 + k == id.Length;
     }
 
-    /// <summary>om_gameid_dir: "MK-81214@UT" -> "MK-81214[UT]", "MK-81214@" -> "MK-81214"; null when not an id.</summary>
+    /// <summary>The id's save folder; "MK-81214@" gives "MK-81214". Null when it is no id.</summary>
     public static string? Dir(string id)
     {
         if (!Check(id)) return null;

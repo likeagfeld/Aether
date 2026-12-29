@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// PERGAME.INI (contract/SPEC.md §5.14): the remembered per-game choices, one [<game id>] section per game. A port of
-// tools/omsat/pergame.py (parse/get/put/delete/dump), which mirrors the menu's own writer (menu/src/pergame.c): every
-// line a change does not touch is kept byte-for-byte, a key at its default is never written, and a section with no
-// managed keys is still kept (the game is "remembered").
+// Reads and changes PERGAME.INI, each game's launch options, as menu/src/pergame.c does; all other lines stay byte for byte.
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -103,8 +100,8 @@ public static partial class PerGameIni
         return v == def ? null : v;
     }
 
-    /// <summary>om_pergame_put: change g's first [id] section in place (or append it). The whole file is rebuilt in a
-    /// new string; callers enforce MaxBytes/MaxSections before writing.</summary>
+    /// <summary>Changes the game's first section, or adds one. The caller must check MaxBytes and MaxSections before
+    /// writing.</summary>
     public static string Put(string text, PerGameEntry g)
     {
         if (!IsId(g.Id)) throw new ArgumentException($"not a game id: {g.Id}");
@@ -163,7 +160,7 @@ public static partial class PerGameIni
         return outp.ToString();
     }
 
-    /// <summary>om_pergame_del: drop every [id] section (its header through the line before the next '[').</summary>
+    /// <summary>Removes every section of this game.</summary>
     public static string Delete(string text, string id)
     {
         var outp = new StringBuilder();
@@ -177,12 +174,12 @@ public static partial class PerGameIni
         return outp.ToString();
     }
 
-    /// <summary>original with `games`' values applied: a game not in the list is deleted, a changed one rewritten in
-    /// place, a new one appended, in list order; a game whose values are unchanged keeps its original bytes.</summary>
+    /// <summary>The text with the games' values put in. A game not in the list is removed; one that did not change keeps
+    /// its bytes.</summary>
     public static string Dump(IReadOnlyList<PerGameEntry> games, string original)
     {
         var old = new Dictionary<string, PerGameEntry>();
-        foreach (var g in Parse(original)) old[g.Id] = g;             // the first copy wins, as the menu does
+        foreach (var g in Parse(original)) old[g.Id] = g;             // of two sections for a game the first counts, as in the menu
         var keep = games.Select(g => g.Id).ToHashSet();
         string text = original;
         foreach (var id in old.Keys.ToList())

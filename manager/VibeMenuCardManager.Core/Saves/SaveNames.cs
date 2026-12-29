@@ -1,16 +1,14 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Save-folder naming rules of contract/SPEC.md §5.17 ("Folders", R4 reserved records). A port of the parts of
-// menu/src/pgsplan.c the PC needs: om_pgs_reserved, om_pgs_file_name, om_pgs_slot_dir_po, om_pgs_product_dir.
+// The names of save folders and files, by the same rules as menu/src/pgsplan.c.
 namespace VibeMenuCardManager.Core.Saves;
 
 public static class SaveNames
 {
-    /// <summary>Aether's BRAM marker record (SPEC §5.17 "The BRAM marker").</summary>
+    /// <summary>The save with which Aether marks the console's memory.</summary>
     public const string Marker = "VIBEMENU_PG";
 
-    /// <summary>R4 (om_pgs_reserved): the marker, PSEUDO_* (Pseudo Saturn Kai), _CARTDMP* and SAVRING* (Satiator Rings).
-    /// The names of Kai's pbram_is_reserved_save (cafe-alpha pseudo_bram.c:127-161; unverified, as SPEC §5.17 R4 reads
-    /// it).</summary>
+    /// <summary>True for saves that belong to a menu and not to a game: Aether's, Pseudo Saturn Kai's and Satiator
+    /// Rings'.</summary>
     public static bool Reserved(ReadOnlySpan<byte> name12)
     {
         Span<byte> a = stackalloc byte[12];
@@ -19,8 +17,8 @@ public static class SaveNames
             || a.StartsWith("SAVRING"u8);
     }
 
-    /// <summary>om_pgs_file_name: the record name with every byte outside A-Z 0-9 _ - replaced by '_', then ".BUP"; a
-    /// collision with taken (ASCII case-insensitive) gets ~1..~9 before the extension. null: a bad name, or all ten taken.</summary>
+    /// <summary>A save's file name: '_' for unusual characters, then ".BUP", with ~1 to ~9 before it when `taken` has the
+    /// name. Null for a bad name or when all are taken.</summary>
     public static string? FileName(ReadOnlySpan<byte> name12, IReadOnlyCollection<string> taken)
     {
         Span<byte> nm = stackalloc byte[12];
@@ -40,8 +38,8 @@ public static class SaveNames
         return null;
     }
 
-    /// <summary>om_pgs_slot_dir_po: "SAVES/&lt;folder&gt;" for slot 0, "SAVES/&lt;folder&gt;/0n" for 1..9; po = the
-    /// product-only folder (the areas dropped). null when gid is not an id or slot &gt; 9.</summary>
+    /// <summary>A slot's folder; slot 0 is the game's own. `productOnly` leaves out the areas. Null for a bad id or a slot
+    /// above 9.</summary>
     public static string? SlotDir(string gid, int slot, bool productOnly = false)
     {
         if (slot is < 0 or > 9) return null;
@@ -51,7 +49,7 @@ public static class SaveNames
         return "SAVES/" + f + (slot > 0 ? "/0" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture) : "");
     }
 
-    /// <summary>om_pgs_product_dir: "SAVES/&lt;product&gt;" for an id with areas; null otherwise.</summary>
+    /// <summary>The folder without areas; null when the id has none.</summary>
     public static string? ProductDir(string gid)
     {
         string? f = GameId.Dir(gid);

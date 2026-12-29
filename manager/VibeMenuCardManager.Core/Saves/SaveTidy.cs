@@ -1,38 +1,19 @@
-// Aether Card Manager, GPL-3.0-or-later.
-// Tidy saves (contract/SPEC.md §5.17) on the PC: a port of menu/launcher/tidy.c and of its one choke
-// point menu/launcher/r1.c om_r1_drop (both BSD-3-Clause) at the commit manager/golden/README.md pins, checked against
-// them compiled for the host (manager/golden, tidy_main.c; SaveTidyGoldenTests). tidy_dir, tidy_bkp, tidy_backups,
-// rm_empty_gen, rm_if_empty, covered and drop keep their names (PascalCase), so the files can be read side by side.
-//
-// It removes only provable duplicates: in each save folder (SAVES/<game>, <game>/01..09, _GENERAL) every *.BUP of
-// the folder and of its generations is grouped by CRC over the record's fields and data; every file of the current
-// set is kept, a group without one keeps its copy in the newest generation, and each other member goes only when R1's
-// strict check finds the kept copy byte for byte at that moment. Emptied generation folders (never the current one)
-// and then empty shards go. A BRAM backup other than the newest goes when each of its records has a byte-identical
-// kept copy. Never touched: the current sets, CART, _QUARANTINE, IMPORT.TXT, Kai's and Rings' folders, a file that
-// does not decode, a name of 20 bytes or more, a folder whose files do not fit the tables. A JOURNAL.TXT (a save swap
-// not finished) refuses the whole run. The preview makes the very same checks and removes nothing. A generation's
-// sub-folder ALT/ (alternate imports, never loaded) is deduped the same way, but only against other
-// ALT/ members: the current generation's copies are kept, an emptied ALT/ is removed before its
-// generation.
-//
-// PC additions (none change what is removed): the confirmed card is re-verified before every removal (CardFs), and a
-// cancel is honored before every removal and every folder; either stop leaves a subset done, as a power cut does, and
-// the next run finishes it.
+// Aether Card Manager, GPL-3.0-or-later. From menu/launcher/tidy.c and r1.c (BSD-3-Clause); their functions keep their names here.
+// Removes duplicate saves, each only after an identical copy was read. Must do exactly what the console does (manager/golden).
 namespace VibeMenuCardManager.Core.Saves;
 
-/// <summary>om_tidy_res.</summary>
+/// <summary>What Tidy found or removed.</summary>
 public sealed class TidyResult
 {
-    public long Files;          // duplicate copies: found (preview) or removed (run)
+    public long Files;          // duplicates found, or removed when it runs for real
     public long Bytes;          // their size
-    public int Bups, Bkps;      // of them: save files, BRAM backup generations
-    public int Folders;         // empty generation and shard folders removed (run)
+    public int Bups, Bkps;      // of these, saves and copies of the console's memory
+    public int Folders;         // empty folders removed
     public int Slots;           // save folders examined
-    public int Skipped;         // folders or files left alone (too many entries, too long a name)
+    public int Skipped;         // folders or files left alone, with too many entries or too long a name
 }
 
-/// <summary>OM_TIDY_BUSY: a save swap's JOURNAL.TXT is on the card; nothing was read or removed.</summary>
+/// <summary>The console did not finish changing saves (JOURNAL.TXT): nothing was read or removed.</summary>
 public sealed class TidyBusyException()
     : IOException("A save swap is unfinished -- launch a game first (the swap finishes), then tidy.");
 
@@ -46,7 +27,7 @@ public sealed class TidyStoppedException(string message, TidyResult soFar, Excep
     public TidyResult SoFar { get; } = soFar;
 }
 
-/// <summary>Mutation-demo hooks (tests only): each breaks one Tidy rule.</summary>
+/// <summary>Tests only: each value breaks one rule.</summary>
 [Flags]
 internal enum TidyMutation { None = 0, CurrentNotKept = 1, NewestBackupNotKept = 2, NoRecheck = 4 }
 
@@ -59,11 +40,10 @@ public static class SaveTidy
     const long Rec = Hdr + 32768 + 4;                 // OM_PGS_REC
     const int FName = 20;                             // OM_PGS_FNAME
     const int SDir = 32, NSDir = 512, NFp = 16, Fpw = 80, Bkw = 32;
-    /// <summary>tidy.c's table sizes on the host build the golden runs (tidy_main.c prints them): one folder's files
-    /// (OM_PGS_REC / sizeof(tent)) and the kept copies (the arena from lib + NSDIR x SDIR up to rec, / sizeof(kent)).</summary>
+    /// <summary>The console's table sizes, which decide what it skips; the golden test compares them.</summary>
     public const int TCap = 912;
     public const int KCap = 2448;
-    const int NamesCap = (int)(Rec / Bkw);            // a backup listing's names (in E->chk)
+    const int NamesCap = (int)(Rec / Bkw);            // names in the list of memory copies
 
     sealed record TEnt(uint Gen, long Size, string Fn, bool Alt = false) { public uint Crc; public bool Skip, Keep; }
     sealed record KEnt(uint Crc, uint Gen, int Dir, string Fn, bool Alt = false);
@@ -80,8 +60,8 @@ public static class SaveTidy
         public readonly List<KEnt> Kept = [];
     }
 
-    /// <summary>run false: the preview (nothing removed; its counts are what a run removes). Throws TidyBusyException,
-    /// TidyCancelledException, or TidyStoppedException on an SD error (run it again).</summary>
+    /// <summary>Without `run` nothing is removed, and the counts say what would be. After TidyStoppedException it can be
+    /// run again.</summary>
     public static TidyResult Run(CardFs fs, bool run, Action<string>? progress = null, CancellationToken cancel = default) =>
         Run(fs, run, progress, cancel, TidyMutation.None);
 
@@ -94,7 +74,7 @@ public static class SaveTidy
             fs.Verify();
             if (JournalPending(fs)) throw new TidyBusyException();
             foreach (var e in fs.List(SavesDir)) OnSaves(c, e);
-            for (int i = 0; i < c.Dirs.Count; i++) TidyDir(c, i);    // slot folders are appended as their game is seen
+            for (int i = 0; i < c.Dirs.Count; i++) TidyDir(c, i);    // slots are added to the list as their game is read
             TidyBackups(c);
         }
         catch (Exception e) when (e is (IOException or UnauthorizedAccessException) and not TidyBusyException)
@@ -104,8 +84,8 @@ public static class SaveTidy
         return r;
     }
 
-    /// <summary>om_tidy's journal check through om_sdw_read_file: JOURNAL.TXT, else JOURNAL.TXT.NEW; a non-empty one is
-    /// a swap not finished. One too big to read is an error, as on the console.</summary>
+    /// <summary>True when a change of saves on the console is not finished. A journal that is too large to read is an
+    /// error.</summary>
     static bool JournalPending(CardFs fs)
     {
         foreach (var p in new[] { Journal, Journal + ".NEW" })
@@ -128,8 +108,7 @@ public static class SaveTidy
 
     static int Bytes(string s) => System.Text.Encoding.UTF8.GetByteCount(s);
 
-    /// <summary>fpath2: "/aether/&lt;dir&gt;[/Gsss/Gnnnnn][/ALT][/&lt;fn&gt;]" (alt: a generation's alternates, M6
-    /// Task 24c).</summary>
+    /// <summary>A path in a save folder, with its set and, with `alt`, that set's ALT folder.</summary>
     static string FPath2(string dir, uint gen, bool alt, string? fn)
     {
         string o = "/aether/" + dir;
@@ -138,12 +117,12 @@ public static class SaveTidy
         return fn != null ? o + "/" + fn : o;
     }
 
-    /// <summary>fpath: "/aether/&lt;dir&gt;[/Gsss/Gnnnnn][/&lt;fn&gt;]".</summary>
+    /// <summary>The same without ALT.</summary>
     static string FPath(string dir, uint gen, string? fn) => FPath2(dir, gen, false, fn);
 
     static void OnSaves(Ctx c, CardFs.Entry e)
     {
-        if (!e.IsDir || (e.Name[0] == '_' && e.Name != "_GENERAL")) return;   // _BACKUP, _QUARANTINE: not save folders
+        if (!e.IsDir || (e.Name[0] == '_' && e.Name != "_GENERAL")) return;   // other folders with '_' hold no games' saves
         if (e.NameBytes + 7 > SDir - 3 || c.Dirs.Count == NSDir) { c.R.Skipped++; return; }
         c.Dirs.Add("SAVES/" + e.Name);
     }
@@ -156,7 +135,6 @@ public static class SaveTidy
         return h.GetCurrentHashAsUInt32();
     }
 
-    // --- one save folder -------------------------------------------------------------------------------------------
     static void TidyDir(Ctx c, int di)
     {
         Check(c);
@@ -172,18 +150,18 @@ public static class SaveTidy
         void OnFile(CardFs.Entry e, uint gen, bool alt = false)
         {
             if (!Ext(e.Name, 'b', 'u', 'p')) return;
-            if (e.NameBytes >= FName) { c.R.Skipped++; return; }      // never ours: left alone
+            if (e.NameBytes >= FName) { c.R.Skipped++; return; }      // too long for one of ours: left alone
             if (t.Count == TCap) { over = true; return; }
             t.Add(new TEnt(gen, e.Size, e.Name, alt));
         }
-        foreach (var e in c.Fs.List(p))                               // its own files, shards and slot folders
+        foreach (var e in c.Fs.List(p))                               // its own files, sets and slots
         {
             int v;
             if (!e.IsDir) { OnFile(e, 0); continue; }
             if ((v = SaveGen.Num(e.Name, 3)) >= 0) sh[v] = true;
             else if (e.Name.Length == 2 && e.Name[0] == '0' && e.Name[1] is >= '1' and <= '9') subs |= 1 << (e.Name[1] - '0');
         }
-        if (!dir[6..].Contains('/'))                                  // a game folder: its slots 1-9 come later
+        if (!dir[6..].Contains('/'))                                  // a game's folder: its slots come later
             for (int k = 1; k <= 9; k++)
                 if ((subs & (1 << k)) != 0)
                 {
@@ -202,17 +180,17 @@ public static class SaveTidy
                 foreach (var e in c.Fs.List(FPath2(dir, gen, true, null))) if (!e.IsDir) OnFile(e, gen, alt: true);
             }
         }
-        if (over) { c.R.Skipped++; return; }                          // cannot see it all: not touched
-        foreach (var x in t)                                          // each file's record: its fields and data, as a CRC
+        if (over) { c.R.Skipped++; return; }                          // it cannot see everything, so it touches nothing
+        foreach (var x in t)                                          // a checksum of each record's fields and data
         {
             string fp = FPath2(dir, x.Gen, x.Alt, x.Fn);
             byte[]? rec = ReadFile(c.Fs, fp);
             if (rec == null || BupFile.TryDecode(rec, (uint)rec.Length, out var d) != BupError.None) { x.Skip = true; continue; }
             x.Crc = Crc(rec, d!.DataSize);
-            x.Keep = x.Gen == curg && (c.M & TidyMutation.CurrentNotKept) == 0;   // the current set (and its alternates): kept
+            x.Keep = x.Gen == curg && (c.M & TidyMutation.CurrentNotKept) == 0;   // the current set stays, with its alternates
         }
-        for (int i = 0; i < t.Count; i++)                             // a group with no current copy keeps its newest
-        {                                                              // (an alternates group only with alternates)
+        for (int i = 0; i < t.Count; i++)                             // without a copy in the current set, the newest one stays
+        {                                                              // alternates are only compared with alternates
             if (t[i].Skip || t[i].Keep) continue;
             int best = i;
             for (int j = 0; j < t.Count; j++)
@@ -223,7 +201,7 @@ public static class SaveTidy
             }
             t[best].Keep = true;
         }
-        for (int i = 0; i < t.Count; i++)                             // every other copy: removed through R1's check
+        for (int i = 0; i < t.Count; i++)                             // every other copy goes, but only through Drop's check
         {
             if (t[i].Skip || t[i].Keep) continue;
             int j = t.FindIndex(y => y.Keep && !y.Skip && y.Crc == t[i].Crc && y.Alt == t[i].Alt);
@@ -231,7 +209,7 @@ public static class SaveTidy
             string kp = FPath2(dir, t[j].Gen, t[j].Alt, t[j].Fn), fp = FPath2(dir, t[i].Gen, t[i].Alt, t[i].Fn);
             if (Drop(c, fp, [kp], out long size)) { c.R.Files++; c.R.Bups++; c.R.Bytes += size; }
         }
-        if (c.Run)                                                    // emptied generations, then empty shards
+        if (c.Run)                                                    // empty sets, then empty folders of a hundred
             for (int s = 0; s < 1000; s++)
             {
                 if (!sh[s]) continue;
@@ -240,12 +218,12 @@ public static class SaveTidy
                 for (int k = 0; k < 100; k++)
                 {
                     if (!g[k] || s * 100 + k == curg) continue;
-                    RmIfEmpty(c, FPath2(dir, (uint)(s * 100 + k), true, null));   // an emptied ALT/ (24c), then the generation
+                    RmIfEmpty(c, FPath2(dir, (uint)(s * 100 + k), true, null));   // the set's ALT first, then the set
                     RmEmptyGen(c, FPath(dir, (uint)(s * 100 + k), null));
                 }
                 RmIfEmpty(c, shp);
             }
-        foreach (var x in t)                                          // the kept copies, for the backups' check
+        foreach (var x in t)                                          // remember the copies that stay, for the check of the memory copies
         {
             if (x.Skip || !x.Keep) continue;
             if (c.Kept.Count == KCap) { c.R.Skipped++; break; }
@@ -253,7 +231,7 @@ public static class SaveTidy
         }
     }
 
-    /// <summary>A shard's generations (mode 1): folders "G" + 5 digits, n &gt; 0, n / 100 == s.</summary>
+    /// <summary>Marks the sets in one folder of a hundred.</summary>
     static bool[] GenBits(Ctx c, string shard, uint s)
     {
         var g = new bool[100];
@@ -265,7 +243,7 @@ public static class SaveTidy
         return g;
     }
 
-    /// <summary>om_sdw_read_file with cap OM_PGS_REC: null when the file is too big for it (OM_E_FULL).</summary>
+    /// <summary>A file no larger than one record; null when it is larger.</summary>
     static byte[]? ReadFile(CardFs fs, string p)
     {
         long n = new FileInfo(fs.Host(p)).Length;
@@ -274,8 +252,7 @@ public static class SaveTidy
         return b.Length + 4 > Rec ? null : b;
     }
 
-    /// <summary>mode 3: what a folder holds -- record files, up to 8 other names (shorter than 20 bytes), or "too
-    /// much" (other = 9: a folder in it, a ninth or a long name).</summary>
+    /// <summary>What is in a folder: its saves, and up to 8 other names; 9 means too much to be sure.</summary>
     static (int Bups, int Other, List<string> Names) Left(Ctx c, string p)
     {
         int bups = 0, other = 0;
@@ -283,15 +260,14 @@ public static class SaveTidy
         foreach (var e in c.Fs.List(p))
         {
             if (e.IsDir) { other = 9; continue; }
-            if (Ext(e.Name, 'b', 'u', 'p') || Ext(e.Name, 'b', 'k', 'p')) bups++;     // a record file: kept
+            if (Ext(e.Name, 'b', 'u', 'p') || Ext(e.Name, 'b', 'k', 'p')) bups++;     // a save: the folder stays
             else if (other < 8 && e.NameBytes < FName) { names.Add(e.Name); other++; }
             else other = 9;
         }
         return (bups, other, names);
     }
 
-    /// <summary>rm_empty_gen: a generation folder other than the current one, left without a record file: its
-    /// DONE.TXT / .TMP files, then itself.</summary>
+    /// <summary>Removes a set's folder, never the current one's, when no save is left in it.</summary>
     static void RmEmptyGen(Ctx c, string gp)
     {
         var (bups, other, names) = Left(c, gp);
@@ -304,7 +280,7 @@ public static class SaveTidy
 
     static void RmIfEmpty(Ctx c, string p)
     {
-        if (c.Fs.Absent(p)) return;                   // called speculatively on a generation's ALT/, too
+        if (c.Fs.Absent(p)) return;                   // ALT may not exist
         var (bups, other, _) = Left(c, p);
         if (bups > 0 || other > 0) return;
         Check(c);
@@ -312,8 +288,9 @@ public static class SaveTidy
         c.R.Folders++;
     }
 
-    // --- the BRAM backups ------------------------------------------------------------------------------------------
-    /// <summary>om_pgs_bak_seq: the seq of "&lt;5 digits&gt;[-...].BKP|.TMP" (complete: .BKP); 0 = not one.</summary>
+    // copies of the console's memory
+    /// <summary>The number at the start of a memory copy's name; `complete` is false for an unfinished one. 0 when it is
+    /// none.</summary>
     public static uint BakSeq(string name, out bool complete)
     {
         var f = System.Text.Encoding.UTF8.GetBytes(name);
@@ -370,7 +347,7 @@ public static class SaveTidy
         c.Say?.Invoke("TIDY: BRAM BACKUPS");
         var root = ListBk(c, BakDir, names: true);
         string newest = "";
-        for (int x = 999; x >= 0 && newest == ""; x--)               // the newest generation: never removed
+        for (int x = 999; x >= 0 && newest == ""; x--)               // the newest one is never removed
         {
             if (!root.Sh[x]) continue;
             var sh = ListBk(c, BkShard(x), names: false);
@@ -378,7 +355,7 @@ public static class SaveTidy
         }
         if (newest == "" && root.Best != 0) newest = BakDir + "/" + root.BestName;
         if ((c.M & TidyMutation.NewestBackupNotKept) != 0) newest = "";
-        foreach (var n in root.Names!)                                // the flat generations from before Task 24b
+        foreach (var n in root.Names!)                                // older menus put them directly in the folder
         {
             string p = BakDir + "/" + n;
             if (p != newest) TidyBkp(c, p);
@@ -402,15 +379,14 @@ public static class SaveTidy
         }
     }
 
-    /// <summary>read_span / read_at: n bytes at off; null when the file is shorter (OM_E_SHORT).</summary>
+    /// <summary>`n` bytes of a file; null when it is shorter.</summary>
     static byte[]? Span(CardFs fs, string p, long off, int n)
     {
         try { return fs.ReadAt(p, off, n); }
         catch (ShortReadException) { return null; }
     }
 
-    /// <summary>tidy_bkp: one generation, removed when each record in it has a kept byte-identical copy (Drop re-checks
-    /// each).</summary>
+    /// <summary>Removes a memory copy when every save in it is also kept as a file.</summary>
     static void TidyBkp(Ctx c, string p)
     {
         if (c.Fs.Absent(p)) return;
@@ -437,7 +413,7 @@ public static class SaveTidy
             }
             uint crc = Crc(rec, ds);
             var kept = c.Kept.Find(x => x.Crc == crc);
-            if (kept == null) return;                                 // a record with no kept copy: the generation stays
+            if (kept == null) return;                                 // one save has no other copy: the memory copy stays
             string t = FPath2(c.Dirs[kept.Dir], kept.Gen, kept.Alt, kept.Fn);
             if (Bytes(t) >= Fpw) return;
             if (!fp.Contains(t))
@@ -450,31 +426,30 @@ public static class SaveTidy
         if (Drop(c, p, fp, out long size)) { c.R.Files++; c.R.Bkps++; c.R.Bytes += size; }
     }
 
-    // --- r1.c, strict (Tidy is its one caller) ----------------------------------------------------------------------
-    /// <summary>om_r1_drop: true when path (a .BUP or a .BKP) was removed -- or, in the preview, would be: each record
-    /// it holds has a byte-identical intact copy (name, comment, language, date, size and data) in one of files, read
-    /// now. size: the file's size (0 when absent).</summary>
+    // the only place that removes a save
+    /// <summary>Removes a save or a memory copy, or says that it would, only when each record in it is found byte for byte
+    /// in one of `files`, read just now.</summary>
     static bool Drop(Ctx c, string path, IReadOnlyList<string> files, out long size)
     {
         Check(c);
         size = 0;
-        if (c.Fs.Absent(path)) return false;                          // gone: nothing to drop
+        if (c.Fs.Absent(path)) return false;                          // gone already
         size = new FileInfo(c.Fs.Host(path)).Length;
         if ((c.M & TidyMutation.NoRecheck) != 0) { if (c.Run) c.Fs.Delete(path); return true; }
         if (Ext(path, 'b', 'u', 'p'))
         {
             if (size < Hdr) return false;
             var r = c.Fs.ReadAt(path, 0, Hdr);
-            if (BupFile.TryDecode(r, (uint)Math.Min(uint.MaxValue, size), out _) != BupError.None) return false;   // not a record
+            if (BupFile.TryDecode(r, (uint)Math.Min(uint.MaxValue, size), out _) != BupError.None) return false;   // no record
             if (!Covered(c, r, path, Hdr, files)) return false;
         }
-        else if (Ext(path, 'b', 'k', 'p'))                            // a generation: every record in it needs a copy
+        else if (Ext(path, 'b', 'k', 'p'))                            // a memory copy: every record in it needs another copy
         {
             var h = Span(c.Fs, path, 0, 64);
             if (h == null || !h.AsSpan(0, 8).SequenceEqual("OMSATBKP"u8)) return false;
             int cnt = (h[10] << 8) | h[11];
             long off = 64 + cnt * 32L;
-            for (int k = 0; k < cnt; k++)                             // each record's own .BUP image header, then its data
+            for (int k = 0; k < cnt; k++)                             // each record's own header, then its data
             {
                 if (off + Hdr > size) return false;
                 var r = Span(c.Fs, path, off, Hdr);
@@ -483,14 +458,13 @@ public static class SaveTidy
                 off += Hdr + d!.DataSize + ((4 - (d.DataSize & 3)) & 3);
             }
         }
-        else return false;                                            // not a record file: never through here
+        else return false;                                            // anything else is never removed here
         if (!c.Run) return true;
         c.Fs.Delete(path);
         return true;
     }
 
-    /// <summary>covered: the record (r: its 64-byte header; its data at self + doff) is held byte for byte by one of
-    /// files.</summary>
+    /// <summary>True when one of `files` holds this record byte for byte.</summary>
     static bool Covered(Ctx c, byte[] r, string self, long doff, IReadOnlyList<string> files)
     {
         uint ds = Be.Get32(r, 0x2C);
@@ -502,7 +476,7 @@ public static class SaveTidy
             if (size < Hdr) continue;
             var h = Span(c.Fs, p, 0, Hdr);
             if (h == null) continue;
-            if (BupFile.TryDecode(h, (uint)Math.Min(uint.MaxValue, size), out var d) != BupError.None) continue;   // not intact
+            if (BupFile.TryDecode(h, (uint)Math.Min(uint.MaxValue, size), out var d) != BupError.None) continue;   // damaged, so it does not count
             if (!h.AsSpan(0x10, 11).SequenceEqual(r.AsSpan(0x10, 11)) || !h.AsSpan(0x1C, 11).SequenceEqual(r.AsSpan(0x1C, 11)) ||
                 h[0x27] != r[0x27] || d!.Date != Be.Get32(r, 0x28) || d.DataSize != ds)
                 continue;

@@ -1,13 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// /aether/SETTINGS.INI (contract/SPEC.md §5.5), edited from the PC with exactly the menu's keys, values, ranges and
-// defaults: a port of menu/src/settings.c (om_settings_default / om_settings_parse / om_settings_merge), ini.c
-// (om_ini_parse, om_text_line: 255-byte lines, '#' comments, a [section] ends the global keys), remap.c (the pad_*
-// button map, always a permutation; a button named twice -> the defaults) and safearea.c (overscan). Writing is the
-// menu's merge: the managed keys first, in the menu's order, then every other line of the old file byte for byte
-// (unknown keys, comments, [<key>] sections, each line's own CRLF/LF), the managed global keys dropped. The menu
-// refuses a file over 8,192 B; so does this. The text is the file's bytes one char each (Latin-1), as the menu's C
-// strings are, so every line the merge keeps is the same bytes. A file the menu's parser refuses (a line with no '=',
-// a '[' with no ']', a line over 255 bytes or a NUL) reads as the defaults, as the menu reads it (persist.c).
+// Reads and changes SETTINGS.INI exactly as the menu does (menu/src/settings.c); lines it does not know stay.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
@@ -32,34 +24,34 @@ public sealed record MenuSettings
     public string Theme { get; init; } = "saturn";
     public int Sort { get; init; }
     public string FilterGenre { get; init; } = "";
-    public int FilterRegion { get; init; }                // GAMES.DB region bits J0 T1 U2 E3 B4; 0 = all
+    public int FilterRegion { get; init; }                // region bits as in GAMES.DB: J 0, T 1, U 2, E 3, B 4; 0 means all
     public bool Music { get; init; } = true;
     public int MusicVol { get; init; } = 10;
     public bool Sfx { get; init; } = true;
-    public bool Clock24 { get; init; }                    // 12 h by default
+    public bool Clock24 { get; init; }                    // 12 hours unless set
     public int Anim { get; init; }
-    public int Overscan { get; init; } = 1;               // "8"
+    public int Overscan { get; init; } = 1;               // 1 is "8"
     public int Loader { get; init; }
     public bool Igr { get; init; } = true;
     public bool Saves { get; init; } = true;
-    /// <summary>Per-game saves while Aether is launched from another menu (saves_other=on; absent = off, the default
-    /// there). Saves stays the main-menu choice: a card that changes mode finds each as it was left.</summary>
+    /// <summary>Per-game saves while Aether starts from another menu, off unless set; Saves is for Aether as the main menu.
+    /// Each keeps its value when the card changes over.</summary>
     public bool SavesOther { get; init; }
-    public int SavesFirst { get; init; } = 2;             // share
+    public int SavesFirst { get; init; } = 2;             // 2 is Share
     public bool Cheats { get; init; } = true;
     public bool Reselect { get; init; } = true;
     public int SaverMin { get; init; } = 1;
     public bool FwCheck { get; init; } = true;
-    public string Pad { get; init; } = Buttons;           // the button of each action, in PadKeys order (a permutation)
+    public string Pad { get; init; } = Buttons;           // the button for each action, in the order of PadKeys; each button exactly once
 
-    /// <summary>What the menu would say on its status line about the file: the first value it did not recognize, a
-    /// button named twice (the defaults used), an unreadable line.</summary>
+    /// <summary>What the menu would complain about: the first value it does not know, a button used twice, or a line it
+    /// cannot read.</summary>
     public string? Note { get; init; }
 
     static int Cap(string v, int n) => Math.Min(v.Length, n);
 
-    /// <summary>om_text_line over the whole file: the lines (without terminators) and each one's terminator, or null
-    /// when a line is over 255 bytes or holds a NUL (the menu refuses the file then).</summary>
+    /// <summary>The lines and their line ends; null when a line is over 255 bytes or has a NUL, as the menu then refuses
+    /// the file.</summary>
     static List<(string Line, string Eol)>? Lines(string text)
     {
         var o = new List<(string, string)>();
@@ -86,7 +78,7 @@ public sealed record MenuSettings
 
     public static string RegionLetters(int mask) => new([.. "JTUEB".Where((c, i) => (mask & (1 << i)) != 0)]);
 
-    /// <summary>om_settings_parse: the defaults, then each global key; an unrecognized value keeps the previous one.</summary>
+    /// <summary>The defaults, changed by each line outside a section. A value the menu does not know changes nothing.</summary>
     public static MenuSettings Parse(string text)
     {
         var s = new MenuSettings();
@@ -104,7 +96,7 @@ public sealed record MenuSettings
             if (t[0] == '[')
             {
                 if (!t.Contains(']')) return new MenuSettings { Note = "The menu's settings file on the card is damaged" + Ignored };
-                global = t[1..t.IndexOf(']')].Trim(' ', '\t') == "";          // "[]" is the global section again (ini.c)
+                global = t[1..t.IndexOf(']')].Trim(' ', '\t') == "";          // "[]" leads back to the lines outside a section (menu/src/ini.c)
                 continue;
             }
             int eq = t.IndexOf('=');
@@ -153,13 +145,13 @@ public sealed record MenuSettings
                     break;
             }
         }
-        if (s.SavesFirst == 0) s = s with { Saves = true, SavesFirst = 2 };          // never decided: on, Share
+        if (s.SavesFirst == 0) s = s with { Saves = true, SavesFirst = 2 };          // not decided yet: on, with Share
         string p = new(pad);
         if (p.Distinct().Count() != Buttons.Length) { p = Buttons; note ??= "two button settings use the same button: the menu uses the default buttons"; }
         return s with { Pad = p, Note = note };
     }
 
-    /// <summary>remap.c om_remap_assign: action a gets button b; the action that had b gets a's old button.</summary>
+    /// <summary>Gives action `a` the button `b`; the action that had it gets the old one of `a`.</summary>
     public MenuSettings Assign(int a, char b)
     {
         var p = Pad.ToCharArray();
@@ -169,7 +161,7 @@ public sealed record MenuSettings
         return this with { Pad = new string(p) };
     }
 
-    /// <summary>om_settings_merge: the managed keys, then the old file's other lines byte for byte.</summary>
+    /// <summary>The menu's own keys with these values, then every other line of the old file byte for byte.</summary>
     public string Merge(string old)
     {
         var sb = new StringBuilder();
@@ -193,7 +185,7 @@ public sealed record MenuSettings
         Put("saver", Array.IndexOf(SaverMinutes, SaverMin) is int i and >= 0 ? SaverKeys[i] : "5");
         Put("fw_check", FwCheck ? "on" : "off");
         for (int a = 0; a < PadKeys.Length; a++) Put(PadKeys[a], Pad[a].ToString());
-        if (SavesOther) Put("saves_other", "on");                 // only when on, as the menu writes it
+        if (SavesOther) Put("saves_other", "on");                 // only when it is on, as the menu writes it
         bool global = true;
         var lines = Lines(old) ?? throw new FormatException("SETTINGS.INI has a line over 255 bytes or a NUL byte: the menu " +
                                                             "cannot rewrite it either; fix that line by hand first");
@@ -214,6 +206,6 @@ public sealed record MenuSettings
         return sb.ToString();
     }
 
-    /// <summary>The managed values are the same (Note aside).</summary>
+    /// <summary>True when all settings are equal; Note does not count.</summary>
     public bool SameAs(MenuSettings o) => this with { Note = null } == o with { Note = null };
 }

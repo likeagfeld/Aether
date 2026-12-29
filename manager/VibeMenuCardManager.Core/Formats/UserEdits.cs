@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// USEREDIT.INI (metadata editing): the Card Manager's own user overrides for a
-// GAMES.DB record's title, genre, year, region and players, keyed by the GAMES.DB key. Not part of contract/SPEC.md
-// (proposed here, smallest file that does the job, ateam-style "user edits" overlay, since no such contract exists
-// yet): the menu never reads this file. It survives a rescan (the Card Manager reads it back) and a GAMES.DB
-// replacement from a newer release (Build card/Installer only write the release's named files, never this one), and
-// is re-applied onto GAMES.DB's own record fields at every Save changes / Build card (CardRebuilder), so the menu --
-// which only ever reads GAMES.DB -- shows the edited values too. Plain text, written in full each time (no other
-// writer to stay byte-compatible with): one `[<key>]` section per edited game, only the fields actually overridden.
+// The player's changes to database entries, in USEREDIT.INI. The menu never reads this file: every save puts them into GAMES.DB.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
@@ -16,10 +9,9 @@ public sealed class UserEditRecord
     public string Title = "";
     public string Genre = "";
     public int Year;
-    public string Region = "";      // a subset of "JTUEB"; "" = no override
+    public string Region = "";      // any of "JTUEB"; "" changes nothing
     public int Players;
-    /// <summary>"Add to database": a record of the user's own, created in GAMES.DB when the key has none (a disc the
-    /// database does not know, or homebrew under a synthetic key, UserRecords.KeyFor). Written "new=1".</summary>
+    /// <summary>The player's own entry for a game GAMES.DB does not know; written as "new=1".</summary>
     public bool New;
 
     public bool IsEmpty => Title == "" && Genre == "" && Year == 0 && Region == "" && Players == 0 && !New;
@@ -33,8 +25,7 @@ public sealed class UserEditRecord
 public static class UserEdits
 {
     public const int MaxBytes = 16_384;
-    /// <summary>The whole file (this section plus MatchOverrides' [MATCH] and DiscSetOverrides' [DISCSETS] sections): menu never reads it, so this is
-    /// generous -- about 2,700 "path=key" match-override lines' worth.</summary>
+    /// <summary>The limit for the whole file, with the [MATCH] and [DISCSETS] sections.</summary>
     public const int CombinedMaxBytes = 65_536;
 
     public static Dictionary<string, UserEditRecord> Parse(string text)
@@ -48,7 +39,7 @@ public static class UserEdits
             if (line[0] == '[' && line.EndsWith(']'))
             {
                 string key = line[1..^1].Trim();
-                if (key == "" || key == MatchOverrides.SectionName || key == DiscSetOverrides.SectionName) { cur = null; continue; }   // [MATCH], [DISCSETS] are reserved
+                if (key == "" || key == MatchOverrides.SectionName || key == DiscSetOverrides.SectionName) { cur = null; continue; }   // these two sections belong to other classes
                 cur = o.TryGetValue(key, out var existing) ? existing : o[key] = new UserEditRecord();
                 continue;
             }
@@ -88,9 +79,8 @@ public static class UserEdits
         return sb.ToString();
     }
 
-    /// <summary>Apply, after adding a GAMES.DB record for every user record ("new=1", with a title) whose key the
-    /// database lacks -- so a user record survives a GAMES.DB replaced by a newer release, and once a release does know
-    /// the key, the user's fields simply override its record.</summary>
+    /// <summary>Adds the player's own entries that the database lacks, then applies all changes. An entry that a newer
+    /// release does know only changes that one.</summary>
     public static List<string> ApplyAll(List<GameRecord> records, IReadOnlyList<string> genres, IReadOnlyDictionary<string, UserEditRecord> edits)
     {
         var have = records.Select(r => r.Key).ToHashSet();
@@ -99,8 +89,7 @@ public static class UserEdits
         return Apply(records, genres, edits);
     }
 
-    /// <summary>Overrides each edited record's non-empty fields in place; a genre name not already in `genres` is
-    /// appended. Returns the (possibly grown) genre list -- callers pass it to GamesDb.Write.</summary>
+    /// <summary>Puts the changes into the records and returns the genres, with new names added; GamesDb.Write needs them.</summary>
     public static List<string> Apply(IEnumerable<GameRecord> records, IReadOnlyList<string> genres, IReadOnlyDictionary<string, UserEditRecord> edits)
     {
         var genreList = new List<string>(genres);
@@ -114,8 +103,7 @@ public static class UserEdits
         foreach (var r in records)
         {
             if (!edits.TryGetValue(r.Key, out var e) || e.IsEmpty) { r.IsUserTitle = false; continue; }
-            // GAMES.DB byte 0x35 bit0: set when this record's TitleEn is the user's own
-            // title, cleared otherwise -- the display-name rule falls back to it before the file name.
+            // marks the title as the player's own, so that the menu shows it in place of the file name
             if (e.Title != "") { r.TitleEn = e.Title; r.TitleRom = e.Title; r.IsUserTitle = true; }
             else r.IsUserTitle = false;
             if (e.Genre != "") r.Genre = GenreIndex(e.Genre);

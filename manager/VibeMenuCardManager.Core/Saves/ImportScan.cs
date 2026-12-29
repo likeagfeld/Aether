@@ -1,18 +1,12 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The import picker's scan (contract/SPEC.md §5.17 "Import"): every game with importable saves, one row per product
-// id plus "_GENERAL" (Kai's SAVES/LATEST), with its count of "*.BUP" files. A port of menu/src/impscan.c om_isc_scan
-// (BSD-3-Clause), so the Card Manager's checklist lists what the console's Settings > Import picker lists:
-//   /SAVES/BRAM/<folder> and its 01..09 (a folder that is its own sanitized name; '_' folders are not games),
-//   /SAVES/LATEST (row "_GENERAL"),
-//   /satiator-saves/<id> and /satiator-saves/[SLOTnn]/<id> (nn 01..19; <id> a product id, no areas).
-// A game with no save file is not a row. Read only.
+// Lists the games with saves to import, exactly as the console's list does (menu/src/impscan.c, BSD-3-Clause). Reads only.
 namespace VibeMenuCardManager.Core.Saves;
 
 public sealed record ImportRow(string Key, int Count);
 
 public static class ImportScan
 {
-    public const string General = "_GENERAL";               // OM_ISC_GENERAL
+    public const string General = "_GENERAL";               // Kai's saves that belong to no game
 
     static bool Bup(string n) => n.Length > 4 && n.EndsWith(".bup", StringComparison.OrdinalIgnoreCase);
     static bool SlotDir(string d) => d.Length == 2 && d[0] == '0' && d[1] is >= '1' and <= '9';
@@ -36,7 +30,7 @@ public static class ImportScan
         return b >= 0 ? f[..b] : f;
     }
 
-    /// <summary>The rows, in the order the scan meets them (Kai's games, _GENERAL, then Rings'); every row is "on".</summary>
+    /// <summary>One row for each game that has saves: Kai's, then "_GENERAL", then Rings'.</summary>
     public static List<ImportRow> Scan(CardFs fs, CancellationToken token = default)
     {
         var rows = new List<(string Key, int N)>();

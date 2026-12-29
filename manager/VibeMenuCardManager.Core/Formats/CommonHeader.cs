@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The 64-byte common header of every Aether binary file (contract/SPEC.md §5.1), big-endian. A port of
-// tools/omsat/binfmt.py (pack_header, unpack_header, validate_common, key_bytes, key_str).
+// The 64-byte header that every binary Aether file starts with; the same rules as tools/omsat/binfmt.py. Big-endian.
 using System.IO.Hashing;
 using System.Text;
 
@@ -40,11 +39,10 @@ public sealed record CommonHeader(byte[] Magic, uint Count, uint TableOff, uint 
 
     static bool InRange(uint off, uint size, long total) => (long)off + size <= total;
 
-    /// <summary>SPEC §5.1: reject wrong magic, an unknown version, a bad header size, a range past the end, a CRC
-    /// mismatch (validate_common).</summary>
+    /// <summary>Checks the header, the ranges it names and the checksum; throws FormatException.</summary>
     public static CommonHeader Validate(ReadOnlySpan<byte> data, byte[] magic) => Validate(data, magic, 1, 1);
 
-    /// <summary>As Validate, accepting format versions minVersion..maxVersion (GAMES.DB: 1 and 2, SPEC §5.3.1).</summary>
+    /// <summary>The same for files with several versions.</summary>
     public static CommonHeader Validate(ReadOnlySpan<byte> data, byte[] magic, ushort minVersion, ushort maxVersion)
     {
         var h = Unpack(data);
@@ -77,8 +75,7 @@ public sealed record CommonHeader(byte[] Magic, uint Count, uint TableOff, uint 
         return Encoding.ASCII.GetString(b16[..n]);
     }
 
-    /// <summary>A NUL-terminated string at off in a pool.</summary>
-    /// <summary>Any out-of-range offset in a corrupt file is a FormatException, never a crash (SPEC §5.1).</summary>
+    /// <summary>Turns an offset outside the file into a FormatException, so that a damaged file never ends the program.</summary>
     internal static T Guard<T>(Func<T> f)
     {
         try { return f(); }

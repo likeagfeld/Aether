@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A minimal, dependency-free .xlsx writer (OOXML: a zip of a few small XML parts), for DISCLIST.XLSX (coordinator
-// feature round, item 3 -- the card report). One sheet, inline strings (no sharedStrings.xml part needed), no
-// styling. This is not a general spreadsheet writer -- just enough for a plain header-plus-rows data export, so
-// no third-party library (and its licence/credit) is needed for this.
+// Writes one sheet of plain text as an .xlsx file, without a library.
 using System.IO.Compression;
 using System.Text;
 
@@ -12,7 +9,7 @@ public static class MiniXlsx
 {
     static string Esc(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&apos;");
 
-    /// <summary>0-based column index -> "A", "B", ... "Z", "AA", ...</summary>
+    /// <summary>A column's letters from its number: 0 is "A", 26 is "AA".</summary>
     static string ColRef(int col)
     {
         var sb = new StringBuilder();

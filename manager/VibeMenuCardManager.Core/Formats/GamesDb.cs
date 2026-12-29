@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// GAMES.DB (contract/SPEC.md §5.3, v1 clarifications 1 and 3; format version 2, §5.3.1; §5.9's console limit,
-// OM_LW_GAMESDB_MAX - 4). A port of tools/omsat/gamesdb.py: write_gamesdb, read_gamesdb, to_v2, fill_dates,
-// region_flags_from, periph_flags_from, ascii_fold. Writes version 2 only (44 B records); reads 2, and 1 (an old card's,
-// 64 B records) converted in memory: a record keeps v1's Year, TitleRom and DiscCount, and Write folds them into v2 (the
-// year into the date; the others dropped, no reader uses them).
+// Reads and writes GAMES.DB, by the same rules as tools/omsat/gamesdb.py. Reads versions 1 and 2, writes only 2.
 using System.Globalization;
 using System.Text;
 
@@ -16,38 +12,33 @@ public sealed class GameRecord
     public string TitleRom = "", Maker = "";
     public int DiscCount = 1, Genre = 0xFF, RegionFlags, Players, Peripherals, Year;
     public uint Date;
-    public int LoaderHint, CompatFlags, CompatRegions;      // SPEC §5.3 0x2E, 0x2F, 0x34 (v2 0x25, 0x26, 0x27)
-    public string CompatNote = "";                         // 0x30 (v2 0x1C)
-    /// <summary>0x35 bit0: TitleEn is the user's own title (USEREDIT.INI/UserEdits.Apply), not the database's. The
-    /// display-name rule (manager naming fix round) falls back to this before the file name.</summary>
-    public bool IsUserTitle;                                // 0x35 bit0 (v2 0x28)
+    public int LoaderHint, CompatFlags, CompatRegions;      // at 0x2E, 0x2F and 0x34 in version 1, 0x25 to 0x27 in version 2
+    public string CompatNote = "";                         // at 0x30, or 0x1C in version 2
+    /// <summary>True when TitleEn is the player's own title; only such a title is shown in place of the file name.</summary>
+    public bool IsUserTitle;                                // bit 0 of 0x35, or of 0x28 in version 2
 }
 
 public sealed record GamesDbData(List<GameRecord> Records, List<string> Genres, Dictionary<string, string> Aliases, uint BuildDate);
 
 public static class GamesDb
 {
-    /// <summary>SPEC §5.3.1: the record size and header version Write produces.</summary>
+    /// <summary>The size of a record and the version that Write gives.</summary>
     public const int Rec = 44, Version = 2;
-    /// <summary>SPEC §5.9: the menu refuses a GAMES.DB above 155,644 B (OM_LW_GAMESDB_MAX 0x26000 - 4; ONLINE.BIN,
-    /// the Aether Online overlay, sits above it at 0x226000 since GAMES.DB v2, 2026-12-03).</summary>
+    /// <summary>The menu refuses a larger file (OM_LW_GAMESDB_MAX - 4): the memory after it belongs to Aether Online.</summary>
     public const int ConsoleMax = 0x26000 - 4;
 
     public static int RegionFlagsFrom(string area) =>
         area.ToUpperInvariant().Distinct().Sum(c => "JTUEB".IndexOf(c) is int i and >= 0 ? 1 << i : 0);
 
-    /// <summary>The inverse of RegionFlagsFrom: the record's region bits as letters (e.g. 0x5 -> "JU").</summary>
+    /// <summary>The region bits as letters, such as "JU".</summary>
     public static string RegionLettersFrom(int flags) =>
         new(Enumerable.Range(0, 5).Where(i => (flags & (1 << i)) != 0).Select(i => "JTUEB"[i]).ToArray());
 
     public static int PeriphFlagsFrom(string s) =>
         s.ToUpperInvariant().Distinct().Sum(c => "JAMKST".IndexOf(c) is int i and >= 0 ? 1 << i : 0);
 
-    /// <summary>NFKD, combining marks dropped, anything else outside ASCII becomes '?' (the menu font is ASCII only).
-    /// Known divergence from omsat's ascii_fold (review-1 m-9; unreachable today, since every title read from a
-    /// GAMES.DB is already ASCII): Python drops by canonical combining class, this by Unicode mark category, and a
-    /// character outside the BMP gives "??" here (two UTF-16 units) and "?" there. Port Python's rule exactly when the
-    /// DbBuilder (titles from the Cover Project sheet) lands.</summary>
+    /// <summary>The text without accents, and '?' for other characters: the menu's font has only ASCII. Python's version
+    /// differs for characters beyond 0xFFFF and some rare marks; both start from ASCII titles so far.</summary>
     public static string AsciiFold(string s)
     {
         var o = new StringBuilder();
@@ -78,8 +69,7 @@ public static class GamesDb
         }
     }
 
-    /// <summary>SPEC §5.3.1 (gamesdb.py v2_date): the year folded into the date -- a year that is set and is not the
-    /// date's own is written as Year * 10000 (MMDD 0000: the year alone).</summary>
+    /// <summary>The date with the year put into it: a year that is not the date's own is written as year * 10000.</summary>
     public static uint V2Date(GameRecord r) => r.Year != 0 && r.Year != r.Date / 10000 ? (uint)r.Year * 10000 : r.Date;
 
     static int KeyCmp(string a, string b) => CommonHeader.KeyBytes(a).AsSpan().SequenceCompareTo(CommonHeader.KeyBytes(b));
@@ -97,14 +87,14 @@ public static class GamesDb
             var r = recs[i];
             var t = table.AsSpan(Rec * i, Rec);
             CommonHeader.KeyBytes(r.Key).CopyTo(t);
-            Be.Put32(t, 0x10, pool.Add(r.TitleEn));         // the pool in gamesdb.py's order: title, maker, note
+            Be.Put32(t, 0x10, pool.Add(r.TitleEn));         // the texts go into the pool in gamesdb.py's order: title, maker, note
             Be.Put32(t, 0x14, pool.Add(r.Maker));
             Be.Put32(t, 0x18, V2Date(r));
             Be.Put32(t, 0x1C, pool.Add(r.CompatNote));
             Be.Put16(t, 0x20, (ushort)r.Peripherals);
             t[0x22] = (byte)r.Genre; t[0x23] = (byte)r.RegionFlags; t[0x24] = (byte)r.Players;
             t[0x25] = (byte)r.LoaderHint; t[0x26] = (byte)r.CompatFlags; t[0x27] = (byte)r.CompatRegions;
-            t[0x28] = (byte)(r.IsUserTitle ? 1 : 0);        // 0x29..0x2B reserved, 0
+            t[0x28] = (byte)(r.IsUserTitle ? 1 : 0);        // 0x29 to 0x2B are reserved
         }
         var genre = new List<byte>(new byte[2]);
         Be.Put16(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(genre), 0, (ushort)genres.Count);
@@ -120,18 +110,17 @@ public static class GamesDb
             buildDate, CommonHeader.Crc32(table), [(gOff, (uint)genre.Count), (aOff, (uint)alias.Count), (pOff, (uint)pool.Buf.Count)],
             Version);
         byte[] o = [.. h.Pack(), .. table, .. genre, .. alias, .. pool.Buf];
-        if (o.Length > ConsoleMax)          // SPEC §5.9: writers must not produce a file the menu refuses
+        if (o.Length > ConsoleMax)          // never write a file the menu refuses
             throw new FormatException($"GAMES.DB would be {o.Length} B, over the menu's {ConsoleMax} B (SPEC 5.9)");
         return o;
     }
 
     public static GamesDbData Read(byte[] data) => CommonHeader.Guard(() => ReadCore(data));
 
-    /// <summary>The header's format version: 1 an old card's file (the menu refuses it), 2 SPEC §5.3.1.</summary>
+    /// <summary>The file's version; the menu refuses version 1.</summary>
     public static int FileVersion(byte[] data) => CommonHeader.Guard(() => (int)CommonHeader.Validate(data, CommonHeader.Gdb, 1, Version).Version);
 
-    /// <summary>to_v2: a version-1 file rewritten as version 2 (same records, genres, aliases and build date); a
-    /// version-2 file comes back as it is.</summary>
+    /// <summary>A version 1 file as version 2; a version 2 file unchanged.</summary>
     public static byte[] ToV2(byte[] data)
     {
         if (FileVersion(data) == Version) return data;
@@ -178,7 +167,7 @@ public static class GamesDb
         }
         var (gOff, gSize) = h.Sections[0];
         var (aOff, aSize) = h.Sections[1];
-        for (int i = 1; i < recs.Count; i++)          // the menu binary-searches the table (SPEC §5.3: sorted by key)
+        for (int i = 1; i < recs.Count; i++)          // the menu searches the table by halves, so the keys must be sorted
             if (KeyCmp(recs[i - 1].Key, recs[i].Key) >= 0)
                 throw new FormatException($"order: record {i} ({recs[i].Key}) is not after {recs[i - 1].Key}");
         if (gSize < 2) throw new FormatException("genre table shorter than its count");
@@ -198,9 +187,8 @@ public static class GamesDb
         return new GamesDbData(recs, genres, aliases, h.BuildDate);
     }
 
-    /// <summary>fill_dates (SPEC §5.3, the card's copy): each card game's IP.BIN date (key -> YYYYMMDD) becomes the
-    /// date and year of a record that has neither; keys are resolved through the aliases. Returns the bytes unchanged
-    /// when nothing is filled.</summary>
+    /// <summary>Gives records without a date the one from the disc's header, by key (YYYYMMDD). The same bytes come back
+    /// when nothing changes.</summary>
     public static (byte[] Data, int Filled) FillDates(byte[] data, IReadOnlyDictionary<string, uint> dates)
     {
         var db = Read(data);

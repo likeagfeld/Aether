@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// FAVS.TXT / RECENT.TXT (contract/SPEC.md §5.5): one LIBRARY.IDX path per line, no leading '/'. A port of
-// menu/src/plist.c's om_plist_parse / om_plist_emit: blank lines and lines starting with '#' are ignored, a path not
-// on the card (not in `known`) is dropped and counted, duplicates collapse to the first occurrence, and the kept list
-// is capped. The menu writes LF only, one path then '\n', nothing else.
+// Reads and writes FAVS.TXT and RECENT.TXT, one path a line, as the menu does (menu/src/plist.c).
 namespace VibeMenuCardManager.Core.Formats;
 
 public sealed record PathListResult(List<string> Paths, int Dropped);
@@ -11,8 +8,8 @@ public static class PathList
 {
     public const int FavsMax = 256, RecentMax = 20;
 
-    /// <summary>om_plist_parse: lines not found in `known` (when given) are dropped and counted; a duplicate or a list
-    /// already at `cap` is also dropped. `known` null skips the "on the card" check (callers that have not scanned yet).</summary>
+    /// <summary>The paths, without duplicates and at most `cap`. Those not in `known` are left out and counted; null skips
+    /// that check.</summary>
     public static PathListResult Parse(string text, int cap, IReadOnlySet<string>? known = null)
     {
         var kept = new List<string>();
@@ -29,7 +26,7 @@ public static class PathList
         return new PathListResult(kept, dropped);
     }
 
-    /// <summary>om_plist_emit: each path then '\n', nothing else; truncated to `cap` entries.</summary>
+    /// <summary>Each path with "\n" after it, at most `cap` of them.</summary>
     public static byte[] Write(IEnumerable<string> paths, int cap) =>
         System.Text.Encoding.UTF8.GetBytes(string.Concat(paths.Take(cap).Select(p => p + "\n")));
 }

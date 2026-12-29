@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Match to game..." overrides, kept in USEREDIT.INI's reserved [MATCH] section (UserEdits.Parse skips it): one
-// "<sd path>=<GAMES.DB key>" line per overridden disc. Keyed by SD path, not by GAMES.DB key -- the whole point is a
-// game the normal matcher could not key at all (unrecognized, a translation, homebrew), so there may be no key to
-// hang the override on until the user picks one. The menu never reads USEREDIT.INI; this only feeds CardScanner's
-// ForcedKeys at the Card Manager's own rebuild (CardBuilder/CardRebuilder), which is what actually puts the chosen
-// key into GAMES.DB/LIBRARY.IDX/ART.PAK.
+// The games the player matched by hand, in USEREDIT.INI's [MATCH] as "path=key". By path, as an unmatched disc has no key.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
@@ -13,8 +8,7 @@ public static class MatchOverrides
 {
     public const string SectionName = "MATCH";
 
-    /// <summary>The [MATCH] section's path=key lines, anywhere in `text` (UserEdits.Write/MatchOverrides.Write
-    /// always put it after the per-key sections, but this does not require that order).</summary>
+    /// <summary>The section's lines, wherever it is in the text.</summary>
     public static Dictionary<string, string> Parse(string text)
     {
         var o = new Dictionary<string, string>();
@@ -25,7 +19,7 @@ public static class MatchOverrides
             if (line.Length == 0 || line[0] == '#') continue;
             if (line[0] == '[' && line.EndsWith(']')) { inSection = line[1..^1].Trim() == SectionName; continue; }
             if (!inSection) continue;
-            int eq = line.LastIndexOf('=');       // last, not first: an SD path could in principle contain '='
+            int eq = line.LastIndexOf('=');       // the last '=', since a path can have one too
             if (eq < 0) continue;
             string path = line[..eq].Trim(), key = line[(eq + 1)..].Trim();
             if (path != "" && key != "") o[path] = key;
