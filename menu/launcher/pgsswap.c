@@ -88,7 +88,9 @@ static int undo_swap(void)
 int run_swap(int undo, uint32_t from, uint8_t phase, int resumed)
 {
     uint32_t at;
-    int rc = run_plan(undo, from, phase, resumed, &at);
+    int rc;
+    if (!undo) g_memory_imaged = 0;
+    rc = run_plan(undo, from, phase, resumed, &at);
     if (!rc) {
         if (state_delete(OM_PGS_JOURNAL)) return swap_fail(OM_OP_COUNT, OM_E_FIELD, "SAVES: JOURNAL.TXT NOT DELETED");
         if (!undo) stamp_loaded();                      /* behind the journal: a resume never sees the mark appear */
@@ -106,13 +108,12 @@ int run_swap(int undo, uint32_t from, uint8_t phase, int resumed)
 }
 
 /* --- a memory Aether did not leave -------------------------------------------------------------------------------- */
-/* the number of a new folder _QUARANTINE/<n> */
-static int quarantine_next(uint32_t *n)
+int quarantine_next(const char *parent, uint32_t *n)
 {
     char path[PATHMAX];
     uint32_t max = 0, k = 0;
     int len = 0, rc;
-    card_path(path, OM_PGS_QUAR, 0);
+    card_path(path, parent, 0);
     om_yield();
     if ((rc = s_opendir(aligned_name(path))) < 0) {
         if (!card_absent(rc)) return card_rc(rc);
@@ -139,7 +140,7 @@ int quarantine_foreign(void)
     int rc;
     memset(&g_journal, 0, sizeof g_journal);
     g_memory_verified = 0;
-    if ((rc = quarantine_next(&q)) != 0) return rc;
+    if ((rc = quarantine_next(OM_PGS_QUAR, &q)) != 0) return rc;
     g_journal.s.foreign = 1;
     g_journal.s.qnum = (uint16_t)q;
     if ((rc = bram_fingerprint(&g_journal.fp, &g_journal.fn)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
@@ -182,7 +183,8 @@ static int drop_journal(void)
     char dir[OM_PGS_DIR], line[48];
     uint32_t q;
     int rc;
-    if ((rc = quarantine_next(&q)) != 0 || (rc = om_pgs_q_dir(dir, q)) != 0 || (rc = quarantine_memory(dir)) != 0)
+    if ((rc = quarantine_next(OM_PGS_QUAR, &q)) != 0 || (rc = om_pgs_q_dir(dir, q)) != 0
+        || (rc = quarantine_memory(dir)) != 0)
         return swap_fail(OM_OP_QUARANTINE, rc, 0);
     if ((rc = state_delete(OM_PGS_JOURNAL)) != 0) return swap_fail(OM_OP_COUNT, rc, "SAVES: JOURNAL.TXT NOT DELETED");
     put_int(put_text(line, "BRAM CHANGED: COPY IN _QUARANTINE/"), (int)q);

@@ -59,17 +59,11 @@ void om_pgs_bar(char *out, uint32_t width, uint32_t done, uint32_t total)
 }
 
 /* --- the memory's records ----------------------------------------------------------------------------------------- */
-/* what goes into the file: which listed records, the length and CRC of their part of it */
-static struct { uint32_t n; int listed[OM_PGS_LIST]; uint32_t len, crc; } s_body;
+/* what goes into the file: which listed records, the length and CRC of their part of it; the marker is listed too */
+static struct { uint32_t n; int listed[OM_PGS_LIST]; uint32_t len, crc; int marker; } s_body;
 static uint8_t s_save_hdr[OM_BUP_HDR];
 static const uint8_t k_pad[4] = { 0, 0, 0, 0 };
 static uint32_t pad_of(uint32_t size) { return (4u - (size & 3u)) & 3u; }
-
-static int read_record(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
-{
-    om_yield();
-    return om_bram_read(name, buf, cap, d);
-}
 
 /* the save file of a record just read into chk: its header, its data and the padding */
 static uint32_t save_crc(uint32_t crc, const om_bup_dir *d)
@@ -95,12 +89,13 @@ static int collect(om_pgs_bak *r)
     uint32_t n, i;
     int rc;
     om_bup_dir d;
-    s_body.n = s_body.len = s_body.crc = 0;
+    memset(&s_body, 0, sizeof s_body);
     om_yield();
     if ((rc = om_bram_list(s_env->list, OM_PGS_LIST, &n)) != 0) return rc;
     for (i = 0; i < n; i++) {
-        if (!om_bup_name_norm(name, s_env->list[i].name) || !strcmp(name, OM_PGS_MARKER)) continue;
-        rc = read_record(name, s_env->chk, OM_PGS_REC, &d);
+        if (!om_bup_name_norm(name, s_env->list[i].name)) continue;
+        if (!strcmp(name, OM_PGS_MARKER)) { s_body.marker = 1; continue; }
+        rc = record_read(name, s_env->chk, OM_PGS_REC, &d);
         if (rc == OM_BUP_BROKEN || rc == OM_BUP_NOTFOUND) { r->torn++; continue; }
         if (rc) return rc;
         if (OM_PGS_BAK_HDR + (s_body.n + 1u) * OM_PGS_BAK_ENT > OM_PGS_REC) return OM_E_TABLESIZE;
@@ -130,7 +125,9 @@ static int put_header(uint32_t seq, const char *date)
     memset(name, 0, 12);
     memcpy(name, OM_PGS_MARKER, 11);
     memset(marker, 0, sizeof marker);
-    rc = read_record(name, (uint8_t *)marker, sizeof marker - 1, &d);
+    om_yield();
+    rc = om_bram_read(name, (uint8_t *)marker, sizeof marker - 1, &d);
+    if (rc && s_body.marker) rc = record_read(name, (uint8_t *)marker, sizeof marker - 1, &d);
     if (rc && rc != OM_BUP_NOTFOUND && rc != OM_BUP_BROKEN && rc != OM_E_FULL) return rc;
     for (k = 0; !rc && k < 23 && marker[k] && marker[k] != '\n'; k++) h[40 + k] = (uint8_t)marker[k];
     return 0;
@@ -154,7 +151,7 @@ static int start_record(source *s)
     om_bup_dir d;
     int rc;
     if (!om_bup_name_norm(name, s_env->list[s_body.listed[s->record]].name)) return OM_E_FIELD;
-    if ((rc = read_record(name, s_env->chk, OM_PGS_REC, &d)) != 0) return rc;
+    if ((rc = record_read(name, s_env->chk, OM_PGS_REC, &d)) != 0) return rc;
     s->crc = save_crc(s->crc, &d);
     s->size = d.datasize;
     start_part(s, PART_HEADER, s_save_hdr, OM_BUP_HDR);

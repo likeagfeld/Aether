@@ -26,7 +26,7 @@ const char *om_sv_why(int r)
 
 /* --- the console and the cartridge -------------------------------------------------------------------------------- */
 static uint32_t device_of(int dev) { return dev == OM_SV_CART ? 1u : 0u; }
-static int library_rc(int rc) { return rc > 0 ? OM_SV_LIB(rc) : rc; }
+static int library_rc(int rc) { return rc == OM_BRAM_E_UNSTEADY ? OM_SV_LIB(0) : rc > 0 ? OM_SV_LIB(rc) : rc; }
 
 static int select_device(om_sv *v, int dev)
 {
@@ -178,7 +178,7 @@ static int load(om_sv *v, const om_sv_item *x, uint32_t *len, om_bup_dir *d)
     if (x->dev == OM_SV_SD) return sv_read_save(v, x, len, d);
     if ((rc = select_device(v, x->dev)) != 0) return rc;
     if (x->d.datasize + OM_BUP_HDR + 4u > v->bigcap) return OM_SVR_TOOBIG;
-    if ((rc = om_bram_read(x->d.name, v->big + OM_BUP_HDR, v->bigcap - OM_BUP_HDR, d)) != 0)
+    if ((rc = record_read(x->d.name, v->big + OM_BUP_HDR, v->bigcap - OM_BUP_HDR, d)) != 0)
         return rc == OM_E_FULL ? OM_SVR_TOOBIG : library_rc(rc);
     memcpy(d->name, x->d.name, 12);
     if ((rc = om_bup_encode_hdr(d, v->big)) != OM_OK) return rc;

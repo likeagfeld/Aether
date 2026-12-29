@@ -75,7 +75,7 @@ static void walk(const char *abs, const char *rel, char **lines, int *n)
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
         snprintf(a, sizeof a, "%s/%s", abs, e->d_name);
         snprintf(r, sizeof r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
-        stat(a, &st);
+        if (stat(a, &st) || !strcmp(r, "_QUARANTINE/DAMAGED")) continue;     /* an image: only after a cut or a tear */
         if (S_ISDIR(st.st_mode)) {
             if (strncmp(r, "_QUARANTINE", 11)) {        /* quarantine folders are numbered by when they happen */
                 l = (char *)malloc(strlen(r) + 3);
@@ -494,7 +494,7 @@ static int reserved_ok(void)
         int k = fake_bram_find(r[i].n);
         if (k < 0 || memcmp(fake_bram_data(k, &br), content(r[i].size, r[i].seed), r[i].size) || br) bad++;
     }
-    snprintf(cmd, sizeof cmd, "grep -rlaE 'PSEUDO__SAT|SAVRING_001|_CARTDMPHDR' %s/aether >/dev/null 2>&1", root);
+    snprintf(cmd, sizeof cmd, "grep -rlaE --exclude=MEMORY.BKR 'PSEUDO__SAT|SAVRING_001|_CARTDMPHDR' %s/aether >/dev/null 2>&1", root);
     if (!system(cmd)) bad++;
     return bad == 0;
 }

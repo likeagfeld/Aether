@@ -272,6 +272,23 @@ int om_bram_delete(const char name[12])
 }
 
 const om_bram_unit *om_bram_units(void) { static om_bram_unit u[3] = { { 1, 1 } }; return u; }
+/* bram.h om_bram_image: not the chip's layout, but every record, damaged ones too, is in it */
+int om_bram_image(uint8_t out[OM_BRAM_IMAGE])
+{
+    uint32_t at = 0;
+    int i;
+    FAULT('G');
+    memset(out, 0, OM_BRAM_IMAGE);
+    for (i = 0; i < s_n; i++) {
+        const om_bup_dir *d = &s_r[i].d;
+        if (at + sizeof *d + d->datasize > OM_BRAM_IMAGE) break;
+        memcpy(out + at, d, sizeof *d);
+        memcpy(out + at + sizeof *d, s_r[i].data, d->datasize);
+        at += (uint32_t)sizeof *d + d->datasize;
+    }
+    return 0;
+}
+
 uint32_t om_bram_lib_entry(void) { return 0x7D600u; }
 int om_bram_reset_mode(void) { return 1; }
 

@@ -20,12 +20,6 @@ int bram_list(uint32_t *n)
     return rc;
 }
 
-int bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
-{
-    om_yield();
-    return om_bram_read(name, buf, cap, d);
-}
-
 int bram_write(const om_bup_dir *d, const uint8_t *data)
 {
     int rc;
@@ -60,7 +54,7 @@ int bram_read_listed(uint32_t i, char name[12], om_bup_dir *d)
 {
     int rc;
     if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-    rc = bram_read(name, g_env->chk, OM_PGS_REC, d);
+    rc = record_read(name, g_env->chk, OM_PGS_REC, d);
     if (s_listed && i < OM_PGS_LIST && (!rc || rc == OM_BUP_BROKEN)) s_state[i] = rc ? DAMAGED : INTACT;
     return rc;
 }

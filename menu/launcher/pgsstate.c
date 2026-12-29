@@ -74,7 +74,8 @@ int marker_read(session *m)
     int rc;
     memset(m, 0, sizeof *m);
     bram_name(name, OM_PGS_MARKER);
-    rc = bram_read(name, line, sizeof line, &d);
+    om_yield();
+    rc = om_bram_read(name, line, sizeof line, &d);
     if (rc == OM_BUP_NOTFOUND) return 0;
     if (rc == OM_E_FULL || rc == OM_BUP_BROKEN) { m->has = 1; return OM_E_FIELD; }
     if (rc) return rc;

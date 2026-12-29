@@ -2,6 +2,8 @@
  * BSD-3-Clause. */
 #include "pgsparts.h"
 
+#define DAMAGED_DIR OM_PGS_QUAR "/DAMAGED"
+
 /* Cleared by CLEAR (every write to the memory comes after it), by quarantine_foreign and at the start of a run; a
  * resume sets it only by running the check again itself. */
 uint8_t g_memory_verified;
@@ -36,7 +38,7 @@ static int is_in_memory(const om_bup_dir *d, uint32_t len, uint32_t records, int
     *found = 0;
     for (i = 0; i < records && !*found; i++) {
         if (s_accounted[i] || !om_bup_name_norm(name, g_env->list[i].name) || memcmp(name, d->name, 12)) continue;
-        if ((rc = bram_read(name, g_env->chk, OM_PGS_REC, &m)) != 0) return rc == OM_BUP_BROKEN ? OM_E_CRC : rc;
+        if ((rc = record_read(name, g_env->chk, OM_PGS_REC, &m)) != 0) return rc == OM_BUP_BROKEN ? OM_E_CRC : rc;
         if (m.datasize == d->datasize && len == OM_BUP_HDR + d->datasize
             && !memcmp(g_env->chk, g_env->rec + OM_BUP_HDR, d->datasize)
             && !memcmp(m.comment, d->comment, OM_BUP_COMMENT)
@@ -192,6 +194,27 @@ static int account_from(const char *dir, uint32_t *left)
             (*left)--;
         }
     }
+    return 0;
+}
+
+uint8_t g_memory_imaged;
+int keep_damaged(void)
+{
+    char dir[OM_PGS_DIR], path[PATHMAX], name[12];
+    uint32_t records, i, n;
+    int rc = 0;
+    if (g_memory_imaged) return 0;
+    if ((rc = bram_list(&records)) != 0) return rc;
+    for (i = 0; i < records && !rc; i++)
+        if (!om_pgs_reserved(g_env->list[i].name)) rc = bram_check_listed(i, name);
+    if (rc != OM_BUP_BROKEN) return rc;
+    if ((rc = om_bram_image(g_env->rec)) != 0) return rc;
+    if ((rc = quarantine_next(DAMAGED_DIR, &n)) != 0) return rc;
+    put_num(put_text(dir, DAMAGED_DIR "/"), n, 1);
+    if ((rc = card_mkdirs(dir)) != 0) return rc;
+    card_path(path, dir, "MEMORY.BKR");
+    if ((rc = om_sdw_write_file(path, g_env->rec, OM_BRAM_IMAGE, 1, g_env->scr, g_env->gap, 0)) != 0) return rc;
+    g_memory_imaged = 1;
     return 0;
 }
 

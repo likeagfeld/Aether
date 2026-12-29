@@ -14,7 +14,7 @@ static struct {
 } s_newer;
 static uint32_t s_nslot;                                /* of g_held.slot */
 
-void ops_begin(void) { s_newer.ok = 0; g_memory_verified = 0; }
+void ops_begin(void) { s_newer.ok = 0; g_memory_verified = g_memory_imaged = 0; }
 
 /* --- archive ------------------------------------------------------------------------------------------------------ */
 /* writes the generation the plan chose and never touches a file that is there; 0: the current set equals the memory */
@@ -163,7 +163,7 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
     if (rc) return rc;
     if (marker && (rc = record_there(OM_PGS_MARKER, &d, &has)) != 0) return rc;
     if (marker && !has) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
-    if (need <= room) return 0;
+    if (need <= room) return keep_damaged();            /* here the memory is untouched yet */
     om_pgs_fit_msg(line, sizeof line, need, info.blocksize);
     return swap_fail(OM_OP_CHECK_FITS, OM_E_FULL, line);
 }
@@ -176,13 +176,12 @@ static int clear_memory(void)
     int rc, verified = g_memory_verified;
     g_memory_verified = 0;
     if (!verified && (rc = memory_on_card()) != 0) return rc;    /* nothing is deleted that is not on the card */
-    if ((rc = bram_list(&records)) != 0) return rc;
+    if ((rc = keep_damaged()) != 0 || (rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
         if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-        if (om_pgs_reserved(name)) continue;
-        rc = bram_delete(name);
-        if (rc && rc != OM_BUP_NOTFOUND) return rc;
+        if (!om_pgs_reserved(name) && (rc = bram_delete(name)) != 0) return rc;
     }
+    g_memory_imaged = 1;                                /* from here on it holds only what the card gave */
     return 0;
 }
 

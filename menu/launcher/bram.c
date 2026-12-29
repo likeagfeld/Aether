@@ -169,6 +169,15 @@ int om_bram_delete(const char name[12])
     return reset_on(BUP_Delete(s_dev, (Uint8 *)n));
 }
 
+int om_bram_image(uint8_t out[OM_BRAM_IMAGE])
+{
+    const volatile uint8_t *chip = (const volatile uint8_t *)0x20180001u;       /* a byte-wide chip at odd addresses */
+    uint32_t i;
+    for (i = 0; i < OM_BRAM_IMAGE; i++) out[i] = chip[2u * i];
+    for (i = 0; i < OM_BRAM_IMAGE; i++) if (out[i] != chip[2u * i]) return OM_BRAM_E_UNSTEADY;
+    return 0;
+}
+
 #ifdef OM_SV_POPUP
 static void raw_head(uint32_t dev, uint8_t out[OM_BUP_RAW])
 {

@@ -46,7 +46,6 @@ extern struct scan { char dir[OM_PGS_DIR]; uint32_t n; uint8_t ok, strict; } g_s
 /* pgsbram.c: the console's memory, its listing kept until something is written */
 void bram_forget(void);
 int bram_list(uint32_t *n);                             /* into g_env->list */
-int bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
 int bram_write(const om_bup_dir *d, const uint8_t *data);
 int bram_delete(const char name[12]);
 void bram_name(char out[12], const char *name);
@@ -106,6 +105,9 @@ extern uint8_t g_memory_verified;                       /* the archive holds the
 int verify_folder(const char *dir, const char *follows, int unfinished);
 int archived_folder(const char *dir, char out[OM_PGS_DIR]);
 int plan_generation(const om_pgs_op *ops, uint32_t n);
+/* An image of the whole memory on the card when a record in it is damaged: before one is deleted or written over. */
+int keep_damaged(void);
+extern uint8_t g_memory_imaged;                         /* by this swap */
 int memory_on_card(void);                               /* 0, or OM_PGS_E_FOREIGN: a record has no copy there */
 
 /* pgsops.c: the operations of a plan (pgsplan.h) */
@@ -116,6 +118,7 @@ int quarantine_memory(const char *dir);
 /* pgsswap.c: a plan run from its first operation or from the journal, and undone when it fails */
 int run_swap(int undo, uint32_t from, uint8_t phase, int resumed);
 int resume_swap(void);
+int quarantine_next(const char *parent, uint32_t *n);   /* the number of a new folder in it */
 int quarantine_foreign(void);                           /* the memory is not what Aether left */
 void stamp_loaded(void);
 #endif

@@ -131,6 +131,16 @@ int card_read_head(const char *path, void *buf, uint32_t n)
     return (uint32_t)got == n ? 0 : OM_E_SHORT;
 }
 
+int record_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
+{
+    int rc;
+    om_yield();
+    rc = om_bram_read(name, buf, cap, d);
+    if (rc != OM_BUP_BROKEN && rc != OM_BUP_NOTFOUND) return rc;
+    om_yield();
+    return om_bram_read(name, buf, cap, d) == rc ? rc : OM_BRAM_E_UNSTEADY;
+}
+
 int record_there(const char name[12], om_bup_dir *d, int *there)
 {
     uint8_t none[4];
