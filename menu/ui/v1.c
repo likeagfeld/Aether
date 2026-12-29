@@ -1,7 +1,7 @@
 /* menu/ui/v1.c -- see v1.h. Command layouts per VDP1_Manual.txt (ST-013-R3) chapter 6-7: CMDCTRL bits 3-0 = 0 normal
  * sprite, 1 scaled sprite, 4 polygon, 8 user clipping coordinate set; a scaled sprite with zoom point 0 takes its
- * upper-left (XA,YA) and lower-right (XC,YC) corners. CMDSRCA = texture address / 8, CMDSIZE = (w / 8) << 8 | h
- * (HWF-06), CMDCOLR = LUT address / 8 or an RGB code, CMDGRDA = Gouraud table address / 8. BSD-3-Clause.
+ * upper-left (XA,YA) and lower-right (XC,YC) corners. CMDSRCA = texture address / 8, CMDSIZE = (w / 8) << 8 | h,
+ * CMDCOLR = LUT address / 8 or an RGB code, CMDGRDA = Gouraud table address / 8. BSD-3-Clause.
  *
  * aligned(4) and in sbuild's SGL_LONG_TABLES: SGL reads the SPRITE it is given with long loads; a table at 2 mod 4
  * hung slSynch once (debug-folders-vdp1-hang.md). One entry per command a frame, so SGL may keep a pointer until
@@ -11,15 +11,15 @@
 #include "v1.h"
 
 #define OM_V1_MAX 240u              /* < MAX_POLYGONS 256 (menu/runtime/workarea.c); marquee bands use ~20 each */
-#define OX 160                      /* SGL's local-coordinate origin is the screen centre (HWF-42, emulator-tier) */
+#define OX 160                      /* SGL's local-coordinate origin is the screen centre (emulator-tier) */
 #define OY 112
 
 SPRITE om_v1_cmd[OM_V1_MAX] __attribute__((aligned(4)));
 static uint32_t s_n, s_dropped;
 
-/* M6 Task 5: the safe-area transform for the commands that follow (NULL = identity). While it is set, every rectangle
+/* the safe-area transform for the commands that follow (NULL = identity). While it is set, every rectangle
  * goes through om_safe_rect_u and every vertex through om_safe_xu/om_safe_yu (unclamped: a part partly off screen keeps
- * its size), and a normal sprite becomes a scaled sprite of its mapped rectangle (HWF-59: two vertices A and C, zoom
+ * its size), and a normal sprite becomes a scaled sprite of its mapped rectangle (two vertices A and C, zoom
  * point 0000B, nearest-dot sampling with HSS = 0). */
 static const om_safe *s_safe;
 void om_v1_set_safe(const om_safe *t) { s_safe = t && !t->ident ? t : 0; }
@@ -212,7 +212,7 @@ void om_v1_clip(int x0, int y0, int x1, int y1, int z)
         om_safe_rect(s_safe, x0, y0, x1, y1, r);
         x0 = r[0]; y0 = r[1]; x1 = r[2]; y1 = r[3];
     }
-    c->XA = (Sint16)x0; c->YA = (Sint16)y0;            /* clipping coordinates are not local (HWF-42) */
+    c->XA = (Sint16)x0; c->YA = (Sint16)y0;            /* clipping coordinates are not local */
     c->XC = (Sint16)x1; c->YC = (Sint16)y1;
     submit(c);
 }

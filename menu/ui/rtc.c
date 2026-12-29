@@ -1,4 +1,4 @@
-/* menu/ui/rtc.c -- SMPC RTC through INTBACK status (HWF-27), polled once a second through SGL's own command path so it
+/* menu/ui/rtc.c -- SMPC RTC through INTBACK status, polled once a second through SGL's own command path so it
  * cannot collide with SGL's per-frame INTBACK for the pads:
  *  - slGetStatus() is slRequestCommand(SMPC_GETSTS, SMPC_NO_WAIT) (SL_DEF.H:1550). It never touches an SMPC register:
  *    measured this session in LIBSGL.A sglH00.o, _slRequestCommand (+0xa44) takes SGL's SMPC semaphore with tas.b
@@ -8,8 +8,8 @@
  *    :5825-5848 "Return Value OK: Successful NG: Failed"; disassembly: SLPROG returns T-1, so 0 = got it). The brief's
  *    `if (slGetStatus())` would therefore be true on FAILURE; this file tests `== OK` instead.
  *  - ST-238-R1 :5825-5848: "The settings are reflected in the data starting from the second frame after the settings
- *    are made", so Smpc_Status is read two frames after an accepted request (HWF-16).
- *  - The mode is persistent (HWF-40, traced in review-11): _slExecGetStatus sets SmpcControlFlag bit 1, the per-frame
+ *    are made", so Smpc_Status is read two frames after an accepted request.
+ *  - The mode is persistent (traced): _slExecGetStatus sets SmpcControlFlag bit 1, the per-frame
  *    _slSmpcCashSend (sglH00 +0x698) re-issues the INTBACK every frame through _slComPrmIntBack (sglH04 +0x0, IREG0-2
  *    from 0x060FFFA8), and only _slIntBackCancel (+0x49e) clears the bit. main.c:88 set it at boot, so after boot the
  *    once-a-second request rewrites an identical word and is effectively a no-op; Smpc_Status is fresh every frame.
@@ -18,7 +18,7 @@
 #include "sgl.h"
 #include "rtc.h"
 
-#define OM_RTC_IS_BCD 1             /* HWF-27 CONFIRMED: SGL mirrors OREG4-7 raw BCD (sglH03.o _slGetSmpcStatus) */
+#define OM_RTC_IS_BCD 1             /* confirmed: SGL mirrors OREG4-7 raw BCD (sglH03.o _slGetSmpcStatus) */
 #define OM_RTC_SETTLE 2             /* frames from an accepted request to valid data (ST-238-R1 slGetStatus remarks) */
 
 static uint16_t s_frames = 59;

@@ -1,10 +1,10 @@
 /* menu/ui/vdp2theme.c -- see vdp2theme.h.
  * Why VDP2 colour calculation and not VDP1 (decision D1, docs/decisions/m3-transparency.md): VDP1 half-transparency
- * replaces where the frame-buffer MSB is 0 (HWF-32; ST-013-R3 §6.3), which is every pixel where VDP2 shows through --
+ * replaces where the frame-buffer MSB is 0 (ST-013-R3 §6.3), which is every pixel where VDP2 shows through --
  * a VDP1 panel would be opaque over the theme background. MESH is out too: it draws a fixed 50 % checkerboard with no
  * ratio (VDP1_Manual.txt:3549-3551), so it cannot follow panel_alpha. NBG2's colour calculation blends with the image
- * below it (NBG1) at the theme's ratio (HWF-31). VRAM writes are 16-bit (HWF-28). BSD-3-Clause.
- * SGL boots with RBG0 on and A0/B0 reserved for it in RAMCTL (HWF-41); RDBS only applies while RBG0 is displayed, so
+ * below it (NBG1) at the theme's ratio. VRAM writes are 16-bit. BSD-3-Clause.
+ * SGL boots with RBG0 on and A0/B0 reserved for it in RAMCTL; RDBS only applies while RBG0 is displayed, so
  * om_v2_init turns RBG0 off. _slInitScroll also DMAs font into A0 for RBG0 at slInitSystem; om_v2_init runs after it. */
 #include <string.h>
 #include "bgfmt.h"                                     /* before sgl.h: SGL.H:28 #defines `pal` (om_bg.pal) */
@@ -13,14 +13,14 @@
 #include "vdp2theme.h"
 #include "yield.h"
 
-static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }          /* HWF-30 */
+static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }
 
 /* Panels: pixel-exact rectangles on NBG2's 8x8 cells. Chars 0-15 are solid in palette-2 colour 0-15 (0 =
  * transparent); a cell that a rectangle only partly covers gets a char drawn for it from a cache of chars 16-255 (the
  * rest of A0 below the map at +0x2000, plan D4). Rectangles are staged between om_v2_rects_begin and om_v2_rects_end;
- * an unchanged list costs nothing, and end writes only the map cells that differ from what is shown (review-13
- * minor 3: no mid-frame clear). A soft rectangle (the cover's drop shadow) fades over 3 px with a 2x2 ordered dither,
- * since NBG2 has one colour-calculation ratio (HWF-31) and so no per-pixel alpha. */
+ * an unchanged list costs nothing, and end writes only the map cells that differ from what is shown (no
+ * mid-frame clear). A soft rectangle (the cover's drop shadow) fades over 3 px with a 2x2 ordered dither,
+ * since NBG2 has one colour-calculation ratio and so no per-pixel alpha. */
 #define V2_W 40
 #define V2_H 28
 #define V2_RECTS 8
@@ -38,10 +38,10 @@ static uint32_t s_ndyn, s_nlive;             /* high-water mark; live entries */
 static void map_put(int i, int j, unsigned cell)
 {
     volatile Uint16 *map = (volatile Uint16 *)OM_V2_N2MAP;
-    map[j * 64 + i] = (Uint16)((OM_V2_N2PAL << 12) | (cell & 0xFFFu));   /* 1-word PN: pal 15-12, char 11-0 (HWF-09) */
+    map[j * 64 + i] = (Uint16)((OM_V2_N2PAL << 12) | (cell & 0xFFFu));   /* 1-word PN: pal 15-12, char 11-0 */
 }
 
-/* Review-13a fix-plan 6: rects_end queues its map writes; the V-blank hook writes them, so a panel never changes while
+/* rects_end queues its map writes; the V-blank hook writes them, so a panel never changes while
  * the display reads it. Writes are idempotent, so the CPU may also flush a list the hook has not run yet. */
 #define PEND_MAX 512u                     /* more changed cells than this in one end: written at once */
 static uint16_t s_pend_idx[PEND_MAX], s_pend_val[PEND_MAX];
@@ -57,7 +57,7 @@ static void pend_flush(void)
 
 static void char_put(unsigned c, const uint8_t *pat)
 {
-    volatile Uint16 *cel = (volatile Uint16 *)OM_V2_N2CEL + 16u * c;   /* 32 B a char, 4 bpp (HWF-05, HWF-28) */
+    volatile Uint16 *cel = (volatile Uint16 *)OM_V2_N2CEL + 16u * c;   /* 32 B a char, 4 bpp */
     unsigned i;
     for (i = 0; i < 16; i++)
         cel[i] = (Uint16)((pat[2 * i] << 8) | pat[2 * i + 1]);
@@ -66,7 +66,7 @@ static void char_put(unsigned c, const uint8_t *pat)
 static volatile uint32_t s_vblanks;
 uint32_t om_v2_vblanks(void) { return s_vblanks; }
 
-/* Hardware flicker instrument (vdp2theme.h). TVSTAT bit 3 = VBLANK (HWF-10). EDSR (VDP1 0x100010) bit 0 = BEF, "the end
+/* Hardware flicker instrument (vdp2theme.h). TVSTAT bit 3 = VBLANK. EDSR (VDP1 0x100010) bit 0 = BEF, "the end
  * bit in previous frame has been fetched", copied from CEF at each frame change (VDP1_Manual.txt:2359-2385); SGL's own
  * slDynamicFrame reads that register (LIBSGL sglC16.o: `mov.w @(16,r2)`, r2 = 0x25D00000). No FRT read here: the main
  * loop's two-byte FRC reads (uitext.c) would be torn by an interrupt that reads it too. */
@@ -232,7 +232,7 @@ static unsigned cell_char(int cx, int cy)
 
 static uint32_t s_dirty[V2_H][2];                                  /* a bit a cell (32-bit: no libgcc shifts) */
 static int s_dirty_any, s_nobudget;
-#define V2_CELL_BUDGET 8                                           /* cells recomputed a frame (review-13a fix-plan 6) */
+#define V2_CELL_BUDGET 8                                           /* cells recomputed a frame */
 #define V2_RECT_OVERLAY 3          /* the view's overlay panel slot: its cells are never budgeted */
 
 #define V2_RECT_SHADOW 2           /* the cover's drop shadow slot: never budgeted either (hw-flicker-report.md) */
@@ -270,7 +270,7 @@ static void span_of(const v2rect *r, v2span *q)
 }
 
 static void mark(const v2rect *o, const v2rect *n)
-{   /* review-13a fix-plan 6: the symmetric difference of a moved rectangle -- cells either one touches, except cells in
+{   /* the symmetric difference of a moved rectangle -- cells either one touches, except cells in
      * the solid interior of both (same colour): a slide recomputes its moving edges, not the whole union box. Integer
      * cell ranges only (measured: a per-cell test cost ~3 ms a change on Mednafen) */
     v2span so, sn, *q[2];
@@ -352,7 +352,7 @@ void om_v2_rects_end(void)
                 if (c != s_shown[j][i]) {
                     if (q < PEND_MAX) {
                         s_pend_idx[q] = (uint16_t)(j * 64 + i);
-                        s_pend_val[q] = (uint16_t)((OM_V2_N2PAL << 12) | (c & 0xFFFu));   /* 1-word PN (HWF-09) */
+                        s_pend_val[q] = (uint16_t)((OM_V2_N2PAL << 12) | (c & 0xFFFu));   /* 1-word PN */
                         q++;
                     } else {
                         map_put(i, j, c);                          /* a full redraw (first frame) */
@@ -384,7 +384,7 @@ void om_v2_init(void)
     uint32_t c, i, j;
     for (c = 0; c < V2_DYN0; c++) {                            /* chars 0-15: solid colour c; 0 is transparent */
         for (i = 0; i < 32; i++)
-            pat[i] = (uint8_t)(c * 0x11u);                     /* 4 bpp, high nibble = left pixel (HWF-05) */
+            pat[i] = (uint8_t)(c * 0x11u);                     /* 4 bpp, high nibble = left pixel */
         char_put(c, pat);
     }
     for (j = 0; j < 64; j++)                                   /* the whole 64x64 page clear */
@@ -393,11 +393,11 @@ void om_v2_init(void)
     for (j = 0; j < V2_H; j++)
         for (i = 0; i < V2_W; i++)
             s_shown[j][i] = 0;
-    slColRAMMode(CRM16_1024);                                  /* HWF-30 */
-    slBitMapNbg1(COL_TYPE_256, BM_512x256, (void *)OM_V2_BMP); /* HWF-28 */
-    slBMPaletteNbg1(OM_V2_BMP_PAL);                            /* HWF-30 */
+    slColRAMMode(CRM16_1024);
+    slBitMapNbg1(COL_TYPE_256, BM_512x256, (void *)OM_V2_BMP);
+    slBMPaletteNbg1(OM_V2_BMP_PAL);
     slCharNbg2(COL_TYPE_16, CHAR_SIZE_1x1);
-    /* coladr 0: no supplementary palette bits, so the palette is PN bits 15-12 = OM_V2_N2PAL (HWF-41) */
+    /* coladr 0: no supplementary palette bits, so the palette is PN bits 15-12 = OM_V2_N2PAL */
     slPageNbg2((void *)OM_V2_N2CEL, 0, PNB_1WORD | CN_12BIT);
     slPlaneNbg2(PL_SIZE_1x1);
     slMapNbg2((void *)OM_V2_N2MAP, (void *)OM_V2_N2MAP, (void *)OM_V2_N2MAP, (void *)OM_V2_N2MAP);
@@ -407,10 +407,10 @@ void om_v2_init(void)
     slPrioritySpr0(6);                                         /* covers and the logo over panels */
     slPriorityNbg2(5);                                         /* panels over the background */
     slPriorityNbg1(4);
-    slScrCycleSet(OM_V2_CYC_A0, OM_V2_CYC_A1, OM_V2_CYC_B0, OM_V2_CYC_B1);   /* HWF-29; not slScrAutoDisp (gotcha #7) */
-    slColorCalc(CC_RATE | CC_TOP | NBG2ON);                    /* HWF-31: CCRTMD=0, ratio from the top screen (NBG2) */
-    slColorCalcOn(NBG2ON);                                     /* HWF-31: N2CCEN (ST-238's slColorCalc/On split) */
-    /* slScrDisp only sets the ON bits and clears the OFF bits it is given, and SGL boots with RBG0 on (HWF-41), so
+    slScrCycleSet(OM_V2_CYC_A0, OM_V2_CYC_A1, OM_V2_CYC_B0, OM_V2_CYC_B1);   /* not slScrAutoDisp */
+    slColorCalc(CC_RATE | CC_TOP | NBG2ON);                    /* CCRTMD=0, ratio from the top screen (NBG2) */
+    slColorCalcOn(NBG2ON);                                     /* N2CCEN (ST-238's slColorCalc/On split) */
+    /* slScrDisp only sets the ON bits and clears the OFF bits it is given, and SGL boots with RBG0 on, so
      * RBG0OFF must be explicit or RBG0's RDBS claim on A0/B0 hides NBG1/NBG2. SPRON is not a BGON field. */
     slScrDisp(NBG0ON | NBG1ON | NBG2ON | NBG3OFF | RBG0OFF);
 }
@@ -421,12 +421,12 @@ const om_theme *om_v2_theme(void) { return &s_theme; }
 void om_v2_apply_colors(const om_theme *t)
 {
     s_theme = *t;
-    *cram(OM_CRAM_TEXT) = t->text;                             /* SGL font dots are {0,1} (HWF-30) */
+    *cram(OM_CRAM_TEXT) = t->text;                             /* SGL font dots are {0,1} */
     *cram(OM_CRAM_TEXT_HI) = t->text_hi;                       /* slCurColor(OM_TEXT_HI_PAL), see vdp2theme.h */
     *cram(16u * OM_V2_N2PAL + OM_V2_COL_PANEL) = t->panel;     /* CRAM 33 */
     *cram(16u * OM_V2_N2PAL + OM_V2_COL_CURSOR) = t->cursor;   /* CRAM 34 */
     *cram(16u * OM_V2_N2PAL + OM_V2_COL_SHADOW) = 0x0000;      /* CRAM 35: the cover's drop shadow, black at the ratio */
-    slColRateNbg2(om_cc_ratio(t->panel_alpha));                /* HWF-31 */
+    slColRateNbg2(om_cc_ratio(t->panel_alpha));
     /* ratio 0 is still 31:1, so a 100 % panel turns NBG2's colour calculation off to be truly opaque.
      * slColorCalcOn writes the whole per-screen enable byte of CCCTL (LIBSGL sglB021.o); NBG2 is the only CC screen. */
     slColorCalcOn(t->panel_alpha >= 100 ? 0 : NBG2ON);
@@ -440,7 +440,7 @@ static void fill_rows(const uint8_t *idx_of_row, int per_row_index)
         const uint8_t *row = per_row_index ? 0 : idx_of_row + y * OM_BG_W;
         for (x = 0; x < OM_BG_W; x += 2) {
             uint8_t a = row ? row[x] : idx_of_row[y], b = row ? row[x + 1] : idx_of_row[y];
-            bmp[y * 256u + x / 2u] = (Uint16)((a << 8) | b);    /* 512-byte stride; left pixel = high byte (HWF-28) */
+            bmp[y * 256u + x / 2u] = (Uint16)((a << 8) | b);    /* 512-byte stride; left pixel = high byte */
         }
     }
 }
@@ -448,7 +448,7 @@ static void fill_rows(const uint8_t *idx_of_row, int per_row_index)
 void om_v2_bg_gradient(uint16_t top, uint16_t bottom)
 {   /* a dark gradient spans only a few RGB555 steps (e.g. blue 5 -> 1), which showed as hard bands (one
      * near y 113). Each pixel now takes a 4x4 ordered dither between the two nearest steps of each channel, in 1/16
-     * steps; the few distinct colours that result become the bitmap's palette (HWF-28, HWF-30). */
+     * steps; the few distinct colours that result become the bitmap's palette. */
     static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     volatile Uint16 *bmp = (volatile Uint16 *)OM_V2_BMP;
     uint16_t cols[256] = { 0 };
@@ -484,7 +484,7 @@ void om_v2_bg_gradient(uint16_t top, uint16_t bottom)
         }
         {
             Uint16 w0 = (Uint16)((row[0] << 8) | row[1]), w1 = (Uint16)((row[2] << 8) | row[3]);
-            for (x = 0; x < OM_BG_W / 2u; x += 2) {                /* 512-byte stride, left pixel high (HWF-28) */
+            for (x = 0; x < OM_BG_W / 2u; x += 2) {                /* 512-byte stride, left pixel high */
                 bmp[y * 256u + x] = w0;
                 bmp[y * 256u + x + 1u] = w1;
             }
@@ -495,8 +495,8 @@ void om_v2_bg_gradient(uint16_t top, uint16_t bottom)
 }
 
 uint16_t om_v2_bg_at(int x, int y)
-{   /* the NBG1 bitmap's colour at (x, y): 8 bpp index (512-byte stride, HWF-28) -> palette 1 (HWF-30). Under a
-     * safe-area transform (M6 Task 5) (x, y) is a design point: the pixel actually behind it on screen is sampled. */
+{   /* the NBG1 bitmap's colour at (x, y): 8 bpp index (512-byte stride) -> palette 1. Under a
+     * safe-area transform (x, y) is a design point: the pixel actually behind it on screen is sampled. */
     volatile Uint16 *bmp = (volatile Uint16 *)OM_V2_BMP;
     Uint16 w;
     if (s_safe) {

@@ -1,5 +1,5 @@
 /* menu/ui/pad.c -- SGL pad data is active-low (SGL302 SAMPLE/S_9_1/MAIN.C:54-62); PER_DGT_* per
- * SL_DEF.H:1250-1262 (HWF-14). Returned masks use pressed = 1. BSD-3-Clause. */
+ * SL_DEF.H:1250-1262. Returned masks use pressed = 1. BSD-3-Clause. */
 #include "pad.h"
 #include "hang.h"
 #include "vdp2theme.h"
@@ -74,7 +74,7 @@ Uint16 om_pad_poll(void)
 
 int om_pad_soft_reset(Uint16 held)
 {
-    const Uint16 m = PER_DGT_TA | PER_DGT_TB | PER_DGT_TC | PER_DGT_ST;   /* A+B+C+Start (spec §7.5, HWF-21) */
+    const Uint16 m = PER_DGT_TA | PER_DGT_TB | PER_DGT_TC | PER_DGT_ST;   /* A+B+C+Start */
     return (held & m) == m;
 }
 

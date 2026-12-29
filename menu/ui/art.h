@@ -26,7 +26,7 @@ void om_art_jp_lut(uint16_t fg, uint16_t bg);           /* RGB555 text colour an
 int om_art_loading(void);                               /* a selection's art is not on screen yet (shimmer) */
 uint32_t om_art_serial(void);                           /* changes whenever the shown image changes (fade-in) */
 const char *om_art_message(void);
-/* coordinator fix round 1, Task 15, point 2: cancel any in-flight art job and force a fresh
+/* Cancel any in-flight art job and force a fresh
  * re-request of the current selection. Call this when something else may have overwritten
  * OM_LW_STAGE underneath the job (e.g. a failed LAUNCHER.BIN prepare). */
 void om_art_invalidate(void);
@@ -34,7 +34,7 @@ void om_art_invalidate(void);
  * scratch until the next om_art_tick; the cache's finished slots stay */
 uint8_t *om_art_lend(void);
 #define OM_ART_LEND_BYTES 53760u
-/* Ruling M3-R52, the cover cache (art.c's header): */
+/* The cover cache (art.c's header): */
 int om_art_cache_claim(void);          /* after the UI pool is laid out: C2 joins if the pool's top is free (1) */
 int om_art_cache_slots(void);          /* VRAM cover slots in use by the cache (4 or 5) */
 uint32_t om_art_cache_hits(void);      /* selections shown straight from the cache */

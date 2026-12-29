@@ -57,5 +57,5 @@ char *om_itoa(char *buf, int v)
 
 int om_tv_is_pal(void)
 {
-    return (*(volatile Uint16 *)0x25F80004) & 1;   /* VDP2 TVSTAT bit0 = PAL (HWF-10) */
+    return (*(volatile Uint16 *)0x25F80004) & 1;   /* VDP2 TVSTAT bit0 = PAL */
 }

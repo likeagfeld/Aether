@@ -1,18 +1,18 @@
-/* menu/ui/vdp2theme.h -- theme rendering on VDP2 (spec §7.2, decision D1): NBG1 = BG.BIN bitmap, NBG2 = the panels
- * (pixel-exact since Task 13a) with colour calculation against NBG1, NBG0 = SGL's ASCII text (boot and fatal screens).
- * The cursor bar moved to VDP1 in Task 13a (a Gouraud quad that glides per pixel; menu/views/folders.c). BSD-3-Clause. */
+/* menu/ui/vdp2theme.h -- theme rendering on VDP2 (decision D1): NBG1 = BG.BIN bitmap, NBG2 = the panels
+ * (pixel-exact) with colour calculation against NBG1, NBG0 = SGL's ASCII text (boot and fatal screens).
+ * The cursor bar is VDP1's (a Gouraud quad that glides per pixel; menu/views/folders.c). BSD-3-Clause. */
 #ifndef OM_VDP2THEME_H
 #define OM_VDP2THEME_H
 #include <stdint.h>
 #include "safearea.h"
 #include "theme.h"
-#define OM_V2_COL_PANEL   1u        /* palette-2 colour indices (CRAM 32 + n, HWF-30) */
+#define OM_V2_COL_PANEL   1u        /* palette-2 colour indices (CRAM 32 + n) */
 #define OM_V2_COL_CURSOR  2u
 #define OM_V2_COL_SHADOW  3u
-/* slCurColor palette for text_hi: SGL's NBG0 is 256-colour, so slCurColor(c) colours text from CRAM word 256c + dot (HWF-41);
- * c = 1 would hit the NBG1 bitmap palette (256..511), c = 2 -> word 513, which nothing else uses (HWF-30 corrected). */
+/* slCurColor palette for text_hi: SGL's NBG0 is 256-colour, so slCurColor(c) colours text from CRAM word 256c + dot;
+ * c = 1 would hit the NBG1 bitmap palette (256..511), c = 2 -> word 513, which nothing else uses. */
 #define OM_TEXT_HI_PAL    2u
-#define OM_CRAM_TEXT      1u        /* NBG0 dot 1 under slCurColor(0) (HWF-30: SGL font dots are {0,1}) */
+#define OM_CRAM_TEXT      1u        /* NBG0 dot 1 under slCurColor(0) (SGL font dots are {0,1}) */
 #define OM_CRAM_TEXT_HI   (256u * OM_TEXT_HI_PAL + 1u)
 void om_v2_init(void);
 void om_v2_apply_colors(const om_theme *t);
@@ -36,7 +36,7 @@ uint32_t om_v2_vblanks(void);                 /* V-blanks counted by the hook */
  * last om_v2_hwstat_reset (the Folders view's start). The diagnostics screen (page 2) shows it. */
 typedef struct {
     uint32_t vbl;          /* hooks counted (fields) */
-    uint32_t late_in;      /* hook entered with TVSTAT VBLANK already clear (HWF-10): SGL's blank-in work ran long */
+    uint32_t late_in;      /* hook entered with TVSTAT VBLANK already clear: SGL's blank-in work ran long */
     uint32_t late_out;     /* hook left with VBLANK clear after writing map cells: writes reached the active display */
     uint32_t max_w;        /* most map cells one hook wrote */
     uint32_t cpu_flush;    /* rects_end flushed a list the hook had not written yet (written during the display) */

@@ -1,4 +1,4 @@
-/* menu/ui/text.h -- VDP2 text through SGL slPrint (NBG0 ASCII cells, 40x28 at 320x224; HWF-24). BSD-3-Clause. */
+/* menu/ui/text.h -- VDP2 text through SGL slPrint (NBG0 ASCII cells, 40x28 at 320x224). BSD-3-Clause. */
 #ifndef OM_TEXT_H
 #define OM_TEXT_H
 #include <stdint.h>

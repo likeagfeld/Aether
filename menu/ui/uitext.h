@@ -2,7 +2,7 @@
  * 16-colour LUT in the UI pool of VDP1 VRAM (omlayout.h OM_VRAM_UI). om_ut_text rasterises a string with a face
  * (menu/src/uifont.c) into a 4 bpp buffer and uploads it, only when the face or string changed; om_ut_colors writes the
  * LUT, only when the colours changed. The LUT ramps from the colour UNDER the text to the text colour: VDP1 has no
- * per-pixel alpha, so the anti-aliasing is pre-blended against the known backdrop (index 0 stays transparent, HWF-02).
+ * per-pixel alpha, so the anti-aliasing is pre-blended against the known backdrop (index 0 stays transparent).
  * Drawing is a raw lookup-table sprite (menu/ui/v1.c). BSD-3-Clause. */
 #ifndef OM_UITEXT_H
 #define OM_UITEXT_H
@@ -36,7 +36,7 @@ int om_ut_alloc(om_ut *t, int cap, int h);              /* OM_E_FULL if the pool
 int om_ut_text(om_ut *t, int face, const char *s, int clipw);
 uint32_t om_ut_key(int face, const char *s, int clipw);
 int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8);   /* a FIT element, letter-spaced */
-/* Review-13a fix-plan 2: rasterisation is budgeted in time, not count. The view sets the frame's budget and asks in
+/* Rasterisation is budgeted in time, not count. The view sets the frame's budget and asks in
  * priority order (selected row > details > visible rows > breadcrumb > prefetch); a request past it returns -1. */
 void om_ut_budget_us(int32_t us);
 int32_t om_ut_budget_left(void);
@@ -66,7 +66,7 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
  * and its clipped edges faded over OM_UT_FADE px -- the right edge whenever the text runs past it, the left edge once
  * it has started to scroll (off > 0). The fade is LUT banding: three 4 px bands each side redraw the same texture
  * inside their own user clip with a band LUT at 3/4, 2/4 and 1/4 strength, so nothing is re-rasterised per frame.
- * All of one marquee's clips and parts share Z `z` and rely on submission order at equal Z (HWF-42). */
+ * All of one marquee's clips and parts share Z `z` and rely on submission order at equal Z. */
 void om_ut_marquee(const om_ut *t, int x, int x0, int x1, int y0, int y1, int base, int32_t off, int32_t period, int z);
 /* Scaled into (x0,y0)-(x1,y1) inclusive: the favourite star's pop. */
 void om_ut_draw_scaled(const om_ut *t, int x0, int y0, int x1, int y1, uint16_t pmod, int z);

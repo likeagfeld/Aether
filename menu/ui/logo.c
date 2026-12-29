@@ -1,6 +1,6 @@
 /* menu/ui/logo.c -- see logo.h. 40x25 RGB555 VDP1 sprite (menu/app/assets/logo.bin, tools/omsat/gen_logo.py; SEGA
  * artwork, credited in CREDITS.md) at OM_VRAM_LOGO. Drawn as a raw normal-sprite command (menu/ui/v1.c) at the
- * mockup's header position (10,8), RGB mode with code 0x0000 transparent (SPdis clear), ECdis (HWF-01, HWF-03).
+ * mockup's header position (10,8), RGB mode with code 0x0000 transparent (SPdis clear), ECdis.
  * logo.bin v2 carries 4-bit alpha after the words; the upload blends edge pixels with the NBG1 backdrop
  * behind the header logo (menu/src/logoblend.c), so it is redone when the backdrop changes (om_logo_rebind).
  * the loading screen's footer has its own 22x15 logo (footlogo.bin, 24 wide, carried in BIGLOGO.BIN's data region),
@@ -36,7 +36,7 @@ static uint16_t bg_at(void *ctx, int x, int y)
 /* EDSR (VDP1 0x100010) bit 1 = CEF: "the end bit in current frame has been fetched and plotting is ended"; while it is
  * set, "VRAM can be accessed without the overhead for stopping drawing" (VDP1_Manual.txt:2323-2352). It is cleared at
  * the next frame change, so a texture written now is not read by the list VDP1 is drawing. Whether SGL starts a new
- * draw before the next slSynch is not verified here (hardware check line, docs/m3-hardware-check.md M6 section). */
+ * draw before the next slSynch is not verified here (to be checked on hardware). */
 #define EDSR (*(volatile Uint16 *)0x25D00010)
 #define CEF_WAIT_POLLS 2000000u    /* a backstop only, should V-blanks not be counted: the bound is two V-blanks */
 
@@ -48,7 +48,7 @@ static void wait_vdp1_idle(void)
 }
 
 static void upload(om_backdrop_fn bg)
-{   /* byte-wise reads (om_be16): objcopy -I binary gives no alignment; VDP1 VRAM writes are 16-bit (HWF-23) */
+{   /* byte-wise reads (om_be16): objcopy -I binary gives no alignment; VDP1 VRAM writes are 16-bit */
     om_logo_blend_direct(om_logo, om_logo + LOGO_WORDS, (int)OM_LOGO_W, (int)OM_LOGO_H, OM_BX(LOGO)->x0,
                          OM_BX(LOGO)->y0, bg, 0, (volatile uint16_t *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_LOGO));
 }
@@ -60,7 +60,7 @@ void om_logo_footer(const uint8_t *file, uint32_t len)
     volatile Uint16 *f = (volatile Uint16 *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_FOOTLOGO);
     const uint8_t *px = om_biglogo_foot(file, len);
     uint32_t i;
-    for (i = 0; i < OM_FOOTLOGO_W * OM_FOOTLOGO_H; i++)       /* byte-wise reads, 16-bit writes (HWF-23); none: */
+    for (i = 0; i < OM_FOOTLOGO_W * OM_FOOTLOGO_H; i++)       /* byte-wise reads, 16-bit writes; none: */
         f[i] = px ? om_be16(px + 2u * i) : 0u;                /* transparent, never the VRAM left there */
 }
 

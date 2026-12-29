@@ -1,5 +1,5 @@
 /* menu/ui/vdp1tex.c -- see vdp1tex.h. TEXTURE = {Hsize, Vsize, CGadr = VRAM byte address / 8,
- * HVsize = ((w & 0x1F8) << 5) | h} exactly as SGL.H:29 TEXDEF builds it (HWF-06). Addresses: omlayout.h (HWF-08). */
+ * HVsize = ((w & 0x1F8) << 5) | h} exactly as SGL.H:29 TEXDEF builds it. Addresses: omlayout.h. */
 #include "omlayout.h"
 #include "vdp1tex.h"
 

@@ -1,6 +1,6 @@
-/* menu/ui/uitext.c -- see uitext.h. VDP1 VRAM writes are 16-bit (HWF-23); a LUT sits on a 0x20 boundary and a texture
- * on an 8-byte one (VDP1_Manual.txt 5.1-5.2), 4 bpp with the high nibble the left pixel (HWF-05); LUT words are RGB
- * codes with bit 15 set (HWF-01), word 0 is unused because code 0 is transparent with SPdis clear (HWF-02).
+/* menu/ui/uitext.c -- see uitext.h. VDP1 VRAM writes are 16-bit; a LUT sits on a 0x20 boundary and a texture
+ * on an 8-byte one (VDP1_Manual.txt 5.1-5.2), 4 bpp with the high nibble the left pixel; LUT words are RGB
+ * codes with bit 15 set, word 0 is unused because code 0 is transparent with SPdis clear.
  * BSD-3-Clause. */
 #include "sgl.h"
 #include "anim.h"
@@ -10,7 +10,7 @@
 #include "uitext.h"
 #include "v1.h"
 
-#define RAS_MAX_W 504u                      /* CMDSIZE width field: 6 bits of w / 8 (HWF-06) */
+#define RAS_MAX_W 504u                      /* CMDSIZE width field: 6 bits of w / 8 */
 #define RAS_MAX_H 21u                       /* the tallest face (hero, 16 + 5) */
 static uint8_t s_ras[RAS_MAX_W / 2 * RAS_MAX_H] __attribute__((aligned(4)));
 static uint32_t s_pool = OM_VRAM_UI, s_end = OM_VRAM_UI_END;   /* s_end: lowered by om_ut_pool_cap */
@@ -164,7 +164,7 @@ int om_ut2_alloc(om_ut2 *d, int cap, int h)
 }
 
 int om_ut2_text(om_ut2 *d, int face, const char *s, int clipw)
-{   /* review-13a I7: a slot rewritten while it is on screen is double-buffered -- the new text goes to the back slot
+{   /* a slot rewritten while it is on screen is double-buffered -- the new text goes to the back slot
      * (not drawn in the list VDP1 is drawing now) and becomes the front only once it is complete */
     om_ut *b = &d->s[d->front ^ 1u];
     uint32_t k = om_ut_key(face, s, clipw);

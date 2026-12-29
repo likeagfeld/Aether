@@ -1,5 +1,5 @@
-/* menu/ui/fade.h -- screen fades through VDP2 color offset A (SGL slColOffset*), Task 13b fix round 1,
- * shared with Task 13c. mask = SGL's color-offset screen bits (NBG0ON..NBG3ON, RBG0ON, SPRON, BACKON). The caller owns
+/* menu/ui/fade.h -- screen fades through VDP2 color offset A (SGL slColOffset*),
+ * shared with the loading screen. mask = SGL's color-offset screen bits (NBG0ON..NBG3ON, RBG0ON, SPRON, BACKON). The caller owns
  * slScrDisp. Durations follow the anim= setting (om_anim_frames: off = instant). BSD-3-Clause. */
 #ifndef OM_FADE_H
 #define OM_FADE_H

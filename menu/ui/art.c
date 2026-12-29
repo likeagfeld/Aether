@@ -1,14 +1,14 @@
-/* menu/ui/art.c -- see art.h. Since Task 13a the view draws the art as raw VDP1 commands (menu/ui/v1.c): the hero as a
- * scaled RGB sprite, CL32KRGB|ECdis (HWF-01, HWF-03), into the layout table's cover box; the JP title as a 16-colour
- * lookup-table sprite, CL16Look|ECdis, CMDCOLR = LUT address / 8 (HWF-04, HWF-05), whose LUT ramps from the details
- * card's colour to the text colour. VRAM writes are 16-bit only (HWF-23). The NO ART card is vector-drawn by the view.
+/* menu/ui/art.c -- see art.h. The view draws the art as raw VDP1 commands (menu/ui/v1.c): the hero as a
+ * scaled RGB sprite, CL32KRGB|ECdis, into the layout table's cover box; the JP title as a 16-colour
+ * lookup-table sprite, CL16Look|ECdis, CMDCOLR = LUT address / 8, whose LUT ramps from the details
+ * card's colour to the text colour. VRAM writes are 16-bit only. The NO ART card is vector-drawn by the view.
  *
- * Ruling M3-R52, the cover cache: the art lives in up to 5 VDP1 VRAM slots (the old A/B pair plus C0, C1 below SGL's
+ * The cover cache: the art lives in up to 5 VDP1 VRAM slots (the old A/B pair plus C0, C1 below SGL's
  * GouraudRAM and, if the UI pool leaves room, C2 at its top; omlayout.h), each a hero + a JP bitmap, with LRU bookkeeping
  * in menu/src/artcache.c. A cache hit just points the cover sprite at its slot: no SD read, no upload, no debounce. A
- * miss waits the 150 ms rest (spec §7.4), then the job reads and decodes into the HWRAM canvas and uploads it in 4
- * chunks (review-13a fix-plan 8) into a slot that is neither shown nor holding anything newer -- the previous image
- * stays on screen until the new one is complete (spec §7.4). While the cursor rests, the idle frames prefetch the
+ * miss waits the 150 ms rest, then the job reads and decodes into the HWRAM canvas and uploads it in 4
+ * chunks into a slot that is neither shown nor holding anything newer -- the previous image
+ * stays on screen until the new one is complete. While the cursor rests, the idle frames prefetch the
  * items around it (om_art_prefetch, cur, +1, -1, +2, -2); a prefetch is dropped the moment the cursor moves, unless
  * it is for the new selection. One art file at a time (the 2-file rule: the music + this): ART.PAK stays open between
  * jobs, so a cursor move costs no path resolution (big-card stutter, 2026-11-23); om_art_invalidate closes it before any
@@ -44,7 +44,7 @@ typedef char cache_fits[OM_VRAM_CACHE0 + OM_VRAM_CACHE_SLOT <= OM_VRAM_GOUR &&
                         OM_VRAM_CACHE1 + OM_VRAM_CACHE_SLOT <= OM_VRAM_CACHE0 &&
                         OM_VRAM_CACHE2 + OM_VRAM_CACHE_SLOT <= OM_VRAM_CACHE1 &&
                         OM_VRAM_CACHE1 >= OM_VRAM_UI_END &&
-                        OM_VRAM_GOUR + 8u * OM_VRAM_GOUR_N <= 0x7FF00u ? 1 : -1];   /* SGL GouraudRAM (HWF-08) */
+                        OM_VRAM_GOUR + 8u * OM_VRAM_GOUR_N <= 0x7FF00u ? 1 : -1];   /* SGL GouraudRAM */
 
 static om_artcache s_ac;
 static om_artjob s_job;
@@ -78,12 +78,12 @@ __attribute__((cold, noinline, optimize("Os"))) int om_art_init(void)
 {
     uint16_t lut[16];
     uint32_t i, v;
-    for (i = 0; i < 16; i++) {                                  /* 0 transparent; 1..15 black -> white (HWF-02) */
+    for (i = 0; i < 16; i++) {                                  /* 0 transparent; 1..15 black -> white */
         v = (i * 31u + 7u) / 15u;
         lut[i] = i ? (uint16_t)(0x8000u | (v << 10) | (v << 5) | v) : 0;
     }
     vram16(OM_VRAM_LUT, lut, 16);
-    s_debounce = om_debounce_frames(om_tv_is_pal() ? 5000u : 5994u, 150u);   /* HWF-10, HWF-11 */
+    s_debounce = om_debounce_frames(om_tv_is_pal() ? 5000u : 5994u, 150u);
     if (!s_debounce) s_debounce = 1;
     om_ac_init(&s_ac, NSLOT - 1);                               /* C2 joins once the UI pool has been laid out */
     s_job.fd = -1;
@@ -177,7 +177,7 @@ static void job_done(void);
 static void job_start(const om_card *c, const om_tree *t, uint32_t key, int pf)
 {
     const om_artpak *art = c->art_rc ? NULL : &c->art;
-    uint8_t *stage = (uint8_t *)OM_CT(OM_LW_STAGE);             /* HWF-12 */
+    uint8_t *stage = (uint8_t *)OM_CT(OM_LW_STAGE);
     uint16_t idx = (uint16_t)(key & 0xFFFFu);
     s_job_key = key;
     s_job_pf = (uint8_t)pf;
@@ -378,7 +378,7 @@ int om_art_jp(uint32_t *tex, int *w, int *h)
 
 void om_art_jp_lut(uint16_t fg, uint16_t bg)
 {   /* the JP-title LUT ramps from the details card's colour to the text colour, like the UI text (no dark
-     * halo); 0 stays transparent (HWF-02) */
+     * halo); 0 stays transparent */
     uint16_t lut[16];
     uint32_t i;
     lut[0] = 0;
