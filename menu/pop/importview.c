@@ -57,14 +57,14 @@ static void import_scan(const om_pgs_prog *progress)
 
 static void import_run(const om_ps *saves, const om_pgs_prog *progress)
 {
-    uint32_t saves_done = progress->saves_done > saves->isaves ? saves->isaves : progress->saves_done;
+    uint32_t saves_done = progress->saves_done > saves->picked_saves ? saves->picked_saves : progress->saves_done;
     uint32_t game = progress->games_done < progress->games_total ? progress->games_done + 1u : progress->games_done;
     pop_side side;
     char line[64], sizes[24];
     a_of_b(line, "Game ", game, progress->games_total);
     progress_line(0, line, progress->game, g_style.txt, progress->games_done, progress->games_total);
-    a_of_b(line, "Saves ", saves_done, saves->isaves);
-    progress_line(1, line, 0, g_style.txt, saves_done, saves->isaves);
+    a_of_b(line, "Saves ", saves_done, saves->picked_saves);
+    progress_line(1, line, 0, g_style.txt, saves_done, saves->picked_saves);
     sizes[0] = 0;
     if (progress->file_total)
         pop_cat(pop_cat_n(pop_cat(pop_cat_n(sizes, progress->file_done / 1024u), " / "),
@@ -82,22 +82,22 @@ static void import_run(const om_ps *saves, const om_pgs_prog *progress)
 static void pick_row(const om_ps *saves, int i)
 {   /* row 0: the import itself */
     const om_pbox *list = BOX(PB_LIST_S);
-    int at = saves->itop + i;
+    int at = saves->pick_top + i;
     const om_isc_row *game;
-    pop_row row = pop_row_bar(list, i, at == saves->irow);
+    pop_row row = pop_row_bar(list, i, at == saves->pick_row);
     char value[24];
     if (!at) {
-        pop_cat_count(value, saves->ipicked, " game", " games");
+        pop_cat_count(value, saves->n_picked, " game", " games");
         pop_row_value(&row, value, list->x1 - 5, g_style.acc2);
         pop_row_name(&row, "Import the ticked games", list->x0 + 19, list->x1 - 8 - g_slot.row_value[i].w,
                      row.sel ? g_style.txt : g_style.acc2);
         return;
     }
-    game = &saves->iw->rows[at - 1];
+    game = &saves->import->rows[at - 1];
     tick_pill(list->x0 + 3, row.y + 4, game->on);
     pop_cat_count(value, game->n, " save", " saves");
     pop_row_value(&row, value, list->x1 - 5, g_style.dim);
-    pop_row_name(&row, saves->iw->u.scan.title[at - 1], list->x0 + 22, list->x1 - 8 - g_slot.row_value[i].w,
+    pop_row_name(&row, saves->import->u.scan.title[at - 1], list->x0 + 22, list->x1 - 8 - g_slot.row_value[i].w,
                  row.sel ? g_style.txt : game->on ? g_style.row : g_style.dim);
 }
 
@@ -107,17 +107,17 @@ static void import_pick(const om_ps *saves)
     pop_side side;
     char line[64];
     int i;
-    if (saves->in) {
-        for (i = 0; i < (int)OM_PD_SAVE_ROWS && saves->itop + i <= saves->in; i++) pick_row(saves, i);
-        pop_scroll_thumb(list, saves->itop, saves->in + 1u, OM_PD_SAVE_ROWS);
+    if (saves->n_games) {
+        for (i = 0; i < (int)OM_PD_SAVE_ROWS && saves->pick_top + i <= saves->n_games; i++) pick_row(saves, i);
+        pop_scroll_thumb(list, saves->pick_top, saves->n_games + 1u, OM_PD_SAVE_ROWS);
     } else if (!om_ps_pending(saves))
-        pop_note(saves->msgk == OM_PSM_ERR ? "The card did not answer" : "No Kai or Rings saves on the card", list);
+        pop_note(saves->msg_kind == OM_PSM_ERR ? "The card did not answer" : "No Kai or Rings saves on the card", list);
     pop_side_open(&side, PB_SIDE_S);
     pop_side_title(&side, "FROM RINGS / KAI", g_style.acc2);
     if (om_ps_pending(saves)) return;
-    pop_cat(a_of_b(line, "", saves->ipicked, saves->in), " games ticked");
+    pop_cat(a_of_b(line, "", saves->n_picked, saves->n_games), " games ticked");
     pop_side_line(&side, line, g_style.txt);
-    pop_cat_count(line, saves->isaves, " save to copy", " saves to copy");
+    pop_cat_count(line, saves->picked_saves, " save to copy", " saves to copy");
     pop_side_line(&side, line, g_style.dim);
     pop_side_wrap(&side, "Copies only: their folders stay as they are.", g_style.dim);
     pop_side_wrap(&side, pop_keys("\1 ticks a game. Start imports."), g_style.dim);
@@ -155,7 +155,7 @@ static void side_skipped(pop_side *side, const char *path)
 
 static void import_done(const om_ps_iwork *work)
 {
-    const om_pgs_imp *result = &work->ir;
+    const om_pgs_imp *result = &work->result;
     pop_side side;
     result_rows(result);
     pop_side_open(&side, PB_SIDE_S);
@@ -174,36 +174,37 @@ static void import_done(const om_ps_iwork *work)
         pop_side_title(&side, "IMPORT DONE", GREEN);
         pop_side_wrap(&side, "SAVES/IMPORT.TXT has these counts.", g_style.dim);
     }
-    if (work->skip[0]) side_skipped(&side, work->skip);
+    if (work->first_skipped[0]) side_skipped(&side, work->first_skipped);
 }
 
 /* --- the page --- */
 static void bottom_line(const om_ps *saves)
 {
-    if (saves->ist == OM_PSI_SCAN && saves->istop) pop_message("Stopping...", g_style.gold);
-    else if (saves->ist == OM_PSI_SCAN) pop_footer(PF_IMP_SCAN);
-    else if (saves->ist == OM_PSI_RUN && saves->istop) pop_message("Stopping after this file...", g_style.gold);
-    else if (saves->ist == OM_PSI_RUN) pop_footer(PF_IMP_RUN);
-    else if (saves->msgk != OM_PSM_NONE)
-        pop_message(saves->msg, saves->msgk == OM_PSM_ERR ? g_style.err : g_style.txt);
-    else pop_footer(saves->ist == OM_PSI_DONE ? PF_IMP_DONE : saves->in ? PF_IMP_PICK : PF_IMP_NONE);
+    if (saves->import_step == OM_PSI_SCAN && saves->stop_asked) pop_message("Stopping...", g_style.gold);
+    else if (saves->import_step == OM_PSI_SCAN) pop_footer(PF_IMP_SCAN);
+    else if (saves->import_step == OM_PSI_RUN && saves->stop_asked)
+        pop_message("Stopping after this file...", g_style.gold);
+    else if (saves->import_step == OM_PSI_RUN) pop_footer(PF_IMP_RUN);
+    else if (saves->msg_kind != OM_PSM_NONE)
+        pop_message(saves->msg, saves->msg_kind == OM_PSM_ERR ? g_style.err : g_style.txt);
+    else pop_footer(saves->import_step == OM_PSI_DONE ? PF_IMP_DONE : saves->n_games ? PF_IMP_PICK : PF_IMP_NONE);
 }
 
 void draw_import(const om_pop_state *g)
 {
     const om_ps *saves = &g->ps;
-    const om_pgs_prog *progress = &saves->iw->ip;
+    const om_pgs_prog *progress = &saves->import->progress;
     pop_panel();
     pop_header(g, "IMPORT SAVES", "Rings and Kai saves");
-    if (saves->ist == OM_PSI_RUN || saves->ist == OM_PSI_DONE) {
-        uint32_t done = progress->saves_done, total = saves->isaves;
+    if (saves->import_step == OM_PSI_RUN || saves->import_step == OM_PSI_DONE) {
+        uint32_t done = progress->saves_done, total = saves->picked_saves;
         char words[40];
         pop_cat(a_of_b(words, "", done > total ? total : done, total), " saves");
         pop_meter(words, done, total, g_style.acc2);
     }
-    switch (saves->ist) {
+    switch (saves->import_step) {
     case OM_PSI_RUN:  import_run(saves, progress); break;
-    case OM_PSI_DONE: import_done(saves->iw); break;
+    case OM_PSI_DONE: import_done(saves->import); break;
     case OM_PSI_SCAN: import_scan(progress); break;
     default:          import_pick(saves); break;
     }

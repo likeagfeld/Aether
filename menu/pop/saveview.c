@@ -76,26 +76,26 @@ static void save_row(const om_sv *sv, const om_ps *saves, int i)
 static const char *why_empty(const om_ps *saves)
 {
     if (saves->list_rc)
-        return om_sv_unformatted(saves->v, saves->tab) ? pop_keys("Not formatted, so no saves: \1 formats it")
+        return om_sv_unformatted(saves->sv, saves->tab) ? pop_keys("Not formatted, so no saves: \1 formats it")
                                                        : om_sv_why(saves->list_rc);
     if (saves->tab != OM_SV_SD) return "No saves here";
-    return saves->sdlev ? "This set is empty" : "No saves on the card for this game";
+    return saves->in_set ? "This set is empty" : "No saves on the card for this game";
 }
 
 static void save_list(const om_sv *sv, const om_ps *saves)
 {
     const om_pbox *list = BOX(PB_LIST_S);
     int i;
-    for (i = 0; i < (int)OM_PD_SAVE_ROWS && saves->top + i < saves->nrow; i++) save_row(sv, saves, i);
-    pop_scroll_thumb(list, saves->top, saves->nrow, OM_PD_SAVE_ROWS);
-    if (!saves->nrow) pop_note(why_empty(saves), list);
+    for (i = 0; i < (int)OM_PD_SAVE_ROWS && saves->top + i < saves->n_rows; i++) save_row(sv, saves, i);
+    pop_scroll_thumb(list, saves->top, saves->n_rows, OM_PD_SAVE_ROWS);
+    if (!saves->n_rows) pop_note(why_empty(saves), list);
 }
 
 /* --- the side panel --- */
 static void side_action(pop_side *side, const om_ps *saves, uint16_t i)
 {
     const om_pbox *box = side->box;
-    int sel = i == saves->act;
+    int sel = i == saves->act_row;
     uint16_t bg = sel ? pop_bar_bg() : g_style.ov_eff, ink = g_style.txt;
     if (saves->acts[i] == OM_PSA_DELETE) ink = saves->armed && sel ? g_style.gold : g_style.err;
     if (sel) pop_quad(box->x0 + 1, side->y, box->x1 - 2, side->y + OM_PD_ROW_H - 1, bg, Z_POP_BAR);
@@ -106,7 +106,7 @@ static void side_action(pop_side *side, const om_ps *saves, uint16_t i)
 
 static void side_actions(pop_side *side, const om_ps *saves)
 {
-    const om_sv_item *save = &saves->sel;
+    const om_sv_item *save = &saves->chosen;
     int two_lines = side->box->y1 - 2 * OM_PD_ROW_H + 1;
     char line[NAME_LEN + 1], comment[COMMENT_LEN + 3];
     uint16_t i;
@@ -115,7 +115,7 @@ static void side_actions(pop_side *side, const om_ps *saves)
     comment[0] = 0;
     if (save->d.comment[0]) pop_cat_quoted(comment, save->d.comment, COMMENT_LEN);
     pop_side_line(side, comment, g_style.dim);
-    for (i = 0; i < saves->nact && pop_side_fits(side); i++) side_action(side, saves, i);
+    for (i = 0; i < saves->n_acts && pop_side_fits(side); i++) side_action(side, saves, i);
     if (side->y < two_lines) side->y = two_lines;
     pop_side_wrap(side, save->dev == OM_SV_SD ? "Delete asks twice; the older set keeps a copy."
                   : "Delete asks twice and backs up first.", g_style.dim);
@@ -200,8 +200,8 @@ static void save_side(const om_sv *sv, const om_ps *saves)
 static void folder_row(const om_ps *saves, int i)
 {   /* row 0: the import (psave.h) */
     const om_pbox *list = BOX(PB_LIST_S);
-    int at = saves->gtop + i;
-    pop_row row = pop_row_bar(list, i, at == saves->grow);
+    int at = saves->folder_top + i;
+    pop_row row = pop_row_bar(list, i, at == saves->folder_row);
     if (at) save_icon(list->x0 + 6, row.y + 2, 1, row.bg);
     pop_row_name(&row, at ? om_ps_folder_name(saves, (uint16_t)(at - 1)) : "Import from Rings / Kai...", list->x0 + 19,
                  list->x1 - 6, pop_row_ink(&row));
@@ -213,20 +213,20 @@ static void save_folders(const om_ps *saves)
     pop_side side;
     char line[40];
     uint32_t i;
-    for (i = 0; i < OM_PD_SAVE_ROWS && saves->gtop + i <= saves->nfold; i++) folder_row(saves, (int)i);
-    pop_scroll_thumb(list, saves->gtop, saves->nfold + 1u, OM_PD_SAVE_ROWS);
-    if (!saves->nfold && saves->gtop + 1u < OM_PD_SAVE_ROWS)
+    for (i = 0; i < OM_PD_SAVE_ROWS && saves->folder_top + i <= saves->n_folders; i++) folder_row(saves, (int)i);
+    pop_scroll_thumb(list, saves->folder_top, saves->n_folders + 1u, OM_PD_SAVE_ROWS);
+    if (!saves->n_folders && saves->folder_top + 1u < OM_PD_SAVE_ROWS)
         pop_text(&g_slot.row[1], OM_FACE_SMALL, "No saves on the card yet", list->x1 - list->x0 - 10, g_style.dim,
                  g_style.ov_eff, list->x0 + 6, pop_base(list->y0 + OM_PD_ROW_H + 1), 0);
     pop_side_open(&side, PB_SIDE_S);
     pop_side_title(&side, "GAMES", g_style.acc2);
-    pop_cat_count(line, saves->nfold, " folder of saves", " folders of saves");
+    pop_cat_count(line, saves->n_folders, " folder of saves", " folders of saves");
     pop_side_line(&side, line, g_style.txt);
-    if (!saves->grow) {
+    if (!saves->folder_row) {
         pop_side_wrap(&side, pop_keys("\1 picks Rings and Kai saves to copy into Aether."), g_style.dim);
         return;
     }
-    pop_side_line(&side, om_ps_folder(saves, (uint16_t)(saves->grow - 1u)), g_style.dim);
+    pop_side_line(&side, om_ps_folder(saves, (uint16_t)(saves->folder_row - 1u)), g_style.dim);
     pop_side_line(&side, pop_keys("\1 opens its saves."), g_style.dim);
     pop_side_wrap(&side, "Console and Cartridge list every save.", g_style.dim);
 }
@@ -238,7 +238,7 @@ static blocks device_blocks(const om_ps *saves)
 {   /* a cartridge's BUP_Stat is slow: asked only when the tab, the list or an operation's result changed */
     static uint32_t s_asked_for;
     static blocks s_answer;
-    uint32_t now = (uint32_t)saves->tab | (uint32_t)saves->nrow << 2 | (uint32_t)saves->msgk << 12
+    uint32_t now = (uint32_t)saves->tab | (uint32_t)saves->n_rows << 2 | (uint32_t)saves->msg_kind << 12
                    | (uint32_t)(uint8_t)saves->msg[0] << 16 | (uint32_t)saves->page << 24 | 1u << 31;
     om_bram_info info;
     uint32_t free_blocks = 0, block_size = 0;
@@ -259,8 +259,8 @@ static blocks meter_of(const om_ps *saves, char words[40])
     words[0] = 0;
     if (saves->page == OM_PS_GAMES) return device;
     if (saves->tab == OM_SV_SD) {
-        if (saves->sdlev) pop_cat_count(words, saves->nrow, " save", " saves");
-        else pop_cat_count(words, saves->nsets, " save set", " save sets");
+        if (saves->in_set) pop_cat_count(words, saves->n_rows, " save", " saves");
+        else pop_cat_count(words, saves->n_sets, " save set", " save sets");
     } else if (!saves->list_rc) {
         device = device_blocks(saves);
         if (device.total) pop_cat(pop_cat_n(pop_cat(pop_cat_n(words, device.used), " / "), device.total), " blocks");
@@ -270,11 +270,11 @@ static blocks meter_of(const om_ps *saves, char words[40])
 
 static void bottom_line(const om_ps *saves)
 {
-    int in_set = saves->tab == OM_SV_SD && saves->sdlev, sets = saves->tab == OM_SV_SD && !saves->sdlev;
+    int in_set = saves->tab == OM_SV_SD && saves->in_set, sets = saves->tab == OM_SV_SD && !saves->in_set;
     if (saves->page != OM_PS_GAMES && om_ps_pending(saves)) pop_message("Working - keep the power on", g_style.gold);
-    else if (saves->msgk != OM_PSM_NONE)
-        pop_message(saves->msg, saves->msgk == OM_PSM_ERR ? g_style.err
-                    : saves->msgk == OM_PSM_ASK && saves->page != OM_PS_GAMES ? g_style.gold : g_style.txt);
+    else if (saves->msg_kind != OM_PSM_NONE)
+        pop_message(saves->msg, saves->msg_kind == OM_PSM_ERR ? g_style.err
+                    : saves->msg_kind == OM_PSM_ASK && saves->page != OM_PS_GAMES ? g_style.gold : g_style.txt);
     else if (saves->page == OM_PS_GAMES) pop_footer(PF_SAVE_GAMES);
     else if (saves->page == OM_PS_ACT) pop_footer(PF_SAVE_ACT);
     else if (sets) pop_footer(saves->global ? PF_SAVE_SETS_B : PF_SAVE_SETS);

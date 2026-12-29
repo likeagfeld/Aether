@@ -213,12 +213,12 @@ static uint32_t p_key(uint16_t press, uint16_t rep)
             om_yield_draw_fn = d0;
         } else
             om_ps_run(&g->ps);
-        return g->ps.msgk == OM_PSM_ERR ? OM_POP_SFX_ERR : OM_POP_SFX_OK;
+        return g->ps.msg_kind == OM_PSM_ERR ? OM_POP_SFX_ERR : OM_POP_SFX_OK;
     }
     if (!press) return om_ps_idle(&g->ps), 0u;        /* an unnamed folder read for its first save, one a frame */
     f = om_ps_key(&g->ps, (uint16_t)(k & (OM_PS_K_U | OM_PS_K_D | OM_PS_K_L | OM_PS_K_R | OM_PS_K_S | OM_PS_K_A |
                                           OM_PS_K_B | OM_PS_K_REP)));
-    if (g->ps.msgk == OM_PSM_ERR && (f & OM_PS_OK)) return OM_POP_SFX_ERR;   /* "Tick a game first", ... */
+    if (g->ps.msg_kind == OM_PSM_ERR && (f & OM_PS_OK)) return OM_POP_SFX_ERR;   /* "Tick a game first", ... */
     return ((f & OM_PS_CLOSE) ? OM_POP_CLOSED : 0) | sfx_of(f);
 }
 

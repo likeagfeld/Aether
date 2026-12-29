@@ -70,7 +70,7 @@ int main(void)
     {
         om_ps p;
         memset(&p, 0, sizeof p);
-        p.nact = OM_PSA_N;
+        p.n_acts = OM_PSA_N;
         for (i = 0; i < OM_PSA_N; i++) p.acts[i] = (uint8_t)i;
         for (i = 0; i < OM_PSA_N; i++) {
             const char *s = om_ps_act_label(&p, (uint16_t)i);
@@ -79,7 +79,7 @@ int main(void)
         }
         p.armed = 1;
         for (i = 0; i < OM_PSA_N; i++) {
-            p.act = (uint16_t)i;
+            p.act_row = (uint16_t)i;
             CHECK(w(om_ps_act_label(&p, (uint16_t)i)) <= bw(PB_SIDE_S) - OM_PD_SIDE_PAD);
         }
     }
