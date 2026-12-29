@@ -24,7 +24,7 @@ class Combo(unittest.TestCase):
             raise unittest.SkipTest("no host cc")
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = os.path.join(cls.tmp.name, "ccombo")
-        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-Wno-int-to-pointer-cast",
+        subprocess.check_call([cc, "-std=c99", "-Wall", "-Werror", "-D_POSIX_C_SOURCE=200809L", "-DSB_P2LINK", "-Wno-int-to-pointer-cast",
                                "-I", os.path.join(HERE, "stub"), "-I", SB, "-o", cls.exe,
                                "-include", os.path.join(HERE, "stub", "host_smpc.h"),
                                "-DREG8(a)=host_smpc[(a) - 0x20100000u]",
@@ -81,6 +81,60 @@ class Combo(unittest.TestCase):
 
     def test_one_read_short_of_the_hold(self):
         self.assertEqual(self.fires([(f, ABCS) for f in range(0, 8)] + [(8, A)]), [])
+
+
+class Port2(unittest.TestCase):
+    """Port 2 may hold the WiFi adapter in place of a pad. To the SMPC the adapter has no ID of its own: at rest all
+    its lines are high (an empty port, F0H); read inside one of its frames it can show a digital pad's ID with
+    buttons that nobody holds (PORT2-POLLING.md section 3). So a program whose link is the adapter says so
+    (pad_port2_link) and port 2 is then neither asked for nor read."""
+    C_, Y, Z, DOWN = 2, 0x2000, 0x1000, 32
+    PHANTOM = B | C_ | UP | DOWN | Y | Z        # what the adapter's two moving lines can spell (R and L stay high)
+
+    def q(self, lines):
+        out = subprocess.run([Combo.exe], input="".join(l + "\n" for l in lines).encode(), stdout=subprocess.PIPE,
+                             check=True).stdout.decode().splitlines()
+        return [tuple(int(x, 16) for x in l.split()[2:]) for l in out if l.startswith("h ")]
+
+    @classmethod
+    def setUpClass(cls):
+        Combo.setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        Combo.tearDownClass()
+
+    def test_the_adapter_inside_a_frame_is_not_a_pad_when_the_link_has_port_2(self):
+        self.assertEqual(self.q(["q 1 %x a %x 1" % (A, self.PHANTOM)]), [(A, 0xC8)])
+
+    def test_the_adapter_at_rest_is_an_empty_port(self):
+        self.assertEqual(self.q(["q 1 %x n 0 0" % A, "q 2 %x n 0 1" % A]), [(A, 0x08), (A, 0xC8)])
+
+    def test_a_pad_on_port_2_is_read_without_the_link(self):
+        self.assertEqual(self.q(["q 1 %x p %x 0" % (A, START | UP)]), [(A | START | UP, 0x08)])
+
+    def test_nothing_on_port_2(self):
+        self.assertEqual(self.q(["q 1 %x n 0 0" % (A | UP)]), [(A | UP, 0x08)])
+
+    def test_a_multitap_on_port_2_is_as_before(self):
+        # as before this change: a multitap's pads are not read (pad_collect takes directly connected pads only)
+        self.assertEqual(self.q(["q 1 %x m %x 0" % (A, START)]), [(A, 0x08)])
+
+    def test_the_link_given_back_reads_port_2_again(self):
+        self.assertEqual(self.q(["q 1 0 p %x 1" % START, "q 2 0 p %x 0" % START]), [(0, 0xC8), (START, 0x08)])
+
+    def test_an_older_answers_bytes_are_not_read_as_port_2(self):
+        # 0-byte mode leaves port 2's block out: what lies behind port 1's is an older answer (here a pad, all held)
+        self.assertEqual(self.q(["q 1 %x n 0 1" % UP]), [(UP, 0xC8)])
+
+    def test_the_answer_is_read_as_it_was_asked(self):
+        # the link given back, or taken, between the request and its answer: the answer still has the asked layout
+        self.assertEqual(self.q(["q 1 %x n 0 2" % UP]), [(UP, 0xC8)])
+        self.assertEqual(self.q(["q 1 %x p %x 3" % (UP, START)]), [(UP | START, 0x08)])
+
+    def test_without_the_link_set_the_adapter_inside_a_frame_would_be_read(self):
+        # the control: this is what the flag is for (and why the link sets it before its first frame)
+        self.assertEqual(self.q(["q 1 %x a %x 0" % (A, self.PHANTOM)]), [(A | self.PHANTOM, 0x08)])
 
 
 class Wired(unittest.TestCase):

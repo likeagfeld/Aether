@@ -52,7 +52,7 @@ public class AetherFeedTests
     [Fact]
     public void Not_ready_another_compat_and_a_bad_entry_are_not_offered_and_say_why()
     {
-        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", ready: false), Entry("SBB", "00000002", compat: 3),
+        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", ready: false), Entry("SBB", "00000002", compat: 4),
                                       Entry("SBC", "XYZ"), Entry("SBD", "00000004", bps: "../evil.bps"), Entry("SBE", "00000005")))!;
         Assert.Equal(["SBE"], f.Offered.Select(g => g.Disc));
         Assert.Contains(f.Notes, n => n.StartsWith("SBA: not ready", StringComparison.Ordinal));
@@ -62,11 +62,11 @@ public class AetherFeedTests
 
     [Fact]
     public void Discs_on_either_boot_chain_are_offered_and_a_feed_past_us_says_update_first()
-    {   // aether_compat: 1 the old boot chain's discs, 2 our own (AETHER/SB.BIN); Beta 5/6 offer only 1 and leave a 2 out
+    {   // aether_compat: 1 the old boot chain's discs, 2 our own (AETHER/SB.BIN), 3 with blocks; an older one leaves a newer out
         // with "needs another Card Manager"; min_card_manager above ours offers nothing and says to update first
-        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", compat: 1), Entry("SBB", "00000002", compat: 2)))!;
-        Assert.Equal(["SBA", "SBB"], f.Offered.Select(g => g.Disc));
-        Assert.Equal(2, AetherFeed.FeedCompat);
+        var f = AetherFeed.Parse(Feed(Entry("SBA", "00000001", compat: 1), Entry("SBB", "00000002", compat: 2), Entry("SBC", "00000003", compat: 3)))!;
+        Assert.Equal(["SBA", "SBB", "SBC"], f.Offered.Select(g => g.Disc));
+        Assert.Equal(3, AetherFeed.FeedCompat);
         string ahead = "{\"format\":1,\"min_card_manager\":" + (AetherFeed.FeedCompat + 1) + ",\"games\":[" + Entry("SBB", "00000002", compat: 2) + "]}";
         var late = AetherFeed.Parse(ahead)!;
         Assert.Empty(late.Offered);

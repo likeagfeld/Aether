@@ -39,10 +39,19 @@ class Committed(unittest.TestCase):
         lock = {d["disc"] for d in mk.sb_games(os.path.join(REPO, "games.json"))["discs"] if d["method"] == "lockstep"}
         feed = {e["disc"]: e for e in doc["games"]}
         self.assertTrue(lock and lock <= set(feed))
-        self.assertGreater(mk.FEED_COMPAT, 1)
+        self.assertGreater(mk.OWN_BOOT, 1)
         for d in lock:
-            self.assertEqual(feed[d]["aether_compat"], mk.FEED_COMPAT, d)
-        self.assertEqual(doc.get("min_card_manager"), mk.FEED_COMPAT)
+            self.assertIn(feed[d]["aether_compat"], (mk.OWN_BOOT, mk.FEED_COMPAT), d)
+        self.assertEqual(doc.get("min_card_manager"), mk.OWN_BOOT)
+
+    def test_a_disc_with_blocks_hides_no_other_game(self):
+        """A Card Manager that does not read layout 3 leaves that game out by its own number; min_card_manager 3 would leave it
+        with no game at all."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "games.json")
+            mk.save_feed({"format": 1, "games": [{"disc": "SBA", "aether_compat": mk.OWN_BOOT},
+                                                 {"disc": "SBB", "aether_compat": mk.FEED_COMPAT}]}, path)
+            self.assertEqual(mk.load_feed(path)["min_card_manager"], mk.OWN_BOOT)
 
     def test_only_the_ready_list_is_ready(self):
         feed = mk.load_feed(os.path.join(REPO, "aether", "games.json"))["games"]

@@ -14,6 +14,7 @@
 #include "aether/screen.h"
 #include "smpcpad.h"
 #include "satcmd.h"
+#include "p2bus.h"
 #include "satret.h"
 #include "verline.h"
 
@@ -80,7 +81,10 @@ static void link_close(void)
 {
     if (g_open) saturn_io_release();
     g_open = false;
+    p2bus_end();
 }
+
+#include "p2dial.h"
 
 /* The library's own waits: the card goes on under them. */
 static uint32_t dial_clock(void* u)
@@ -89,9 +93,9 @@ static uint32_t dial_clock(void* u)
     static bool was;
     (void)u;
     bool vb = (TVSTAT & 0x0008) != 0;
-    if (vb && !was) { fields++; screen_vblank(); }
+    if (vb && !was) { fields++; screen_vblank(); p2dial_field(); }
     was = vb;
-    return fields * 1000u / g_fps;
+    return p2dial_ms(fields * 1000u / g_fps);
 }
 
 static bool link_init(saturn_io_mode_t mode, const char* number, uint8_t div)
@@ -106,6 +110,8 @@ static bool link_init(saturn_io_mode_t mode, const char* number, uint8_t div)
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = div;
     if (mode == SATURN_IO_MODE_DIAL) cfg.advanced.clock_ms = dial_clock;
+    (void)p2bus_choose();
+    while (p2bus_asks()) tick_quiet();
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     return true;
@@ -198,16 +204,23 @@ static int rejoin(void)
     return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
 }
 
-static bool dial_open(uint8_t div)
+#ifdef SB_P2LINK
+static bool link_open(saturn_io_mode_t mode, const char* number, uint8_t div)
 {
-    return link_init(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div) && saturn_io_open() == SATURN_IO_OK;
+    return (link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK) ||
+           (p2dial_late() && link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK);
 }
+#else
+#define link_open(mode, number, div) (link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK)
+#endif
+
+static bool dial_open(uint8_t div) { return link_open(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div); }
 
 /* Re-attaches to a helper call left up (the MiSTer keeps it across a disc change), else dials the helper. */
 static void connect(void)
 {
     say("Looking for the modem" ELL);
-    if (!link_init(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte)) || saturn_io_open() != SATURN_IO_OK) {
+    if (!link_open(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte))) {
         down("No modem found", true);
         return;
     }
@@ -221,7 +234,16 @@ static void connect(void)
         down("No modem found", true);
         return;
     }
-    if (saturn_io_connect() != SATURN_IO_OK) {
+    p2dial_begin();
+    bool up = saturn_io_connect() == SATURN_IO_OK;
+#ifdef SB_P2LINK
+    if (p2dial_end(up)) {
+        connect();
+        p2dial_again(false);
+        return;
+    }
+#endif
+    if (!up) {
         down("Your DreamPi or PC didn't answer", true);
         return;
     }

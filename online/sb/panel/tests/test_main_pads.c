@@ -8,6 +8,7 @@
 
 static uint8_t g_smpc[0x80];
 #define REG8(a) g_smpc[(a) & 0x7Fu]
+#define SB_P2LINK                /* both modems: pad_port2_link is there */
 #include "smpcpad.c"
 #include "panel.h"
 #include "fake_sbc.h"
@@ -76,6 +77,12 @@ static void line(void)
                          t3[6] = { 0x02, 0x16, 0xFF, 0xFF, 0xFF, 0xFF };
     panel_init(&PN, &host);
     CHECK(pads(0x16, 0xFF, PAD_A) == PAD_A && g_pad_ids == 2 && g_pad_id[0] == 0x16 && g_pad_id[1] == 0xFF, "our own pages take it");
+    pad_port2_link = true;                           /* the WiFi adapter has port 2: asked for port 1 only */
+    pad_begin();
+    CHECK(pads(0x16, 0x02, PAD_A) == PAD_A && g_pad_ids == 1 && g_pad_id[0] == 0x16, "nothing is read as port 2's");
+    pad_port2_link = false;
+    pad_begin();
+    CHECK(pads(0x16, 0x02, PAD_A) == PAD_A && g_pad_ids == 2 && g_pad_id[1] == 0x02, "port 2 again");
     for (int i = 0; i < 3; i++) {                    /* port 1 alone */
         (void)pads(0x16, 0xFF, 0); CHECK(up(first[i]), "%s: analog", first[i]);
         (void)pads(0x16, 0x02, 0); CHECK(up(first[i]), "%s: port 2 does not play", first[i]);

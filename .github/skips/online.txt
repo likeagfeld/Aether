@@ -487,3 +487,4 @@ online/tools:test_launcher_vblank.EveryDisc.test_every_built_discs_named_ip_take
 online/tools:test_no_added_old_bytes.EveryFeedDisc.test_no_feed_disc_gains_old_bytes	AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with
 online/tools:test_no_boot_library.EveryLockstepDiscIsTheFeeds.test_built_with_no_library_matches_the_feed	AETHER_SOURCES: the retail images to build from
 online/tools:test_no_old_file_patched.EveryFeedDisc.test_no_feed_disc_writes_an_old_network_file	AETHER_SOURCES and AETHER_OLD_FILES: the retail images and the old files to compare with
+online/tools:test_plain.Plain.test_the_programs_are_byte_for_byte_those_of_before	needs the SH-2 toolchain and SATURN_LIBS

@@ -11,5 +11,7 @@ SECTIONS
     .data   : { *(.data .data.*) }
     . = ALIGN(4);
     .bss (NOLOAD) : { *(.bss .bss.* COMMON) }
+    _launcher_end = .;
     /DISCARD/ : { *(.comment) }
 }
+ASSERT(_launcher_end <= 0x00202000, "the launcher runs into LAUNCHER_FILE (launch.h)")

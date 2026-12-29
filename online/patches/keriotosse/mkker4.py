@@ -27,6 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import hookroom  # noqa: E402
 from disclayout import (AREAS, IP_FIRST_READ, USER, Disc, all_areas_ip, finish, listing, md5,  # noqa: E402,F401
                         put32, read_files, rewrite_file, split_hook, symbols, system_area, u32)
 from mkdisc import parse_cue, track01_md5  # noqa: E402,F401
@@ -100,6 +101,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
     front.args(ap)
+    hookroom.args(ap)
     ap.add_argument("--name", default="SBKER4")
     a = ap.parse_args()
 
@@ -122,6 +124,7 @@ def main():
     # KERI/ is the retail root, unchanged: the game reads it by its boot directory (the switchboard's dir_fid).
     blobs = front.blobs(a)
     disc.cut()
+    hookroom.leave(a, disc, hf)
     disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_NAME, sysip[:IP_FILE], GAME_ID, TITLE, extra=[(HOOK_NAME, hf)])
     hook_lba = disc.record(HOOK_NAME)[2]
     kip = keri_ip(sysip, text2, sym, hook_lba, len(hf), zlib.crc32(hf))

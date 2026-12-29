@@ -16,6 +16,7 @@ SB = os.path.join(REPO, "sb")                                   # the switchboar
 # (file, function): every place that dials SB_HELPER_CODE itself, and those that dial through sbdte.c's dte_dial
 DIALS = (("linktest/main.c", "dial"),)
 DTE_DIALS = (("main.c", "helper_dial"), ("lobby/main.c", "connect"))
+OPENS = {"main.c": ("dial_open_once",), "lobby/main.c": ("dial_open", "link_open")}      # what opens the line for dte_dial
 
 
 def read(path):
@@ -25,10 +26,10 @@ def read(path):
 
 def body(path, name):
     src = read(path)
-    m = re.search(r"^(?:static )?(?:COLD )?\w+ %s\([^\n]*\)\n\{\n(.*?)^\}\n" % name, src, re.M | re.S)
+    m = re.search(r"^(?:static )?(?:COLD )?\w+ %s\([^\n]*?\)(?:\n\{\n(?P<b>.*?)^\}| (?P<one>\{ [^\n]* \}))\n" % name, src, re.M | re.S)
     if not m:
         raise AssertionError("%s: no function %s" % (path, name))
-    return m.group(1)
+    return m["b"] or m["one"]
 
 
 class Sequence(unittest.TestCase):
@@ -39,7 +40,7 @@ class Sequence(unittest.TestCase):
             at = [b.find(s) for s in ("saturn_io_open()", "nlc_modem_reset(", "saturn_io_connect()")]
             self.assertTrue(-1 < at[0] < at[1] < at[2], "%s %s: open %d, reset %d, connect %d" % (path, name, *at))
         for path, name in DTE_DIALS:        # dial_open opens the helper's line, dte_dial then resets the modem
-            b, o = body(path, name), body(path, "dial_open")
+            b, o = body(path, name), "".join(body(path, n) for n in OPENS[path])
             self.assertTrue("SB_HELPER_CODE" in o and "saturn_io_open()" in o, path)
             self.assertTrue(-1 < b.find("dte_dial(&g_dte, dial_open)") < b.rfind("saturn_io_connect()"), path)
         b = body("sbdte.c", "dte_dial")

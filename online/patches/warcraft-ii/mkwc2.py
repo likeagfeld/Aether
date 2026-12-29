@@ -25,6 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import hookroom  # noqa: E402
 import mkdisc  # noqa: E402
 from disclayout import (AREAS, IP_FIRST_READ, USER, Disc, all_areas_ip, boot_info, dir_record, finish,  # noqa: E402,F401
                         iso_key, listing, md5, pack_dir, put32, raw_records, read_files, split_hook, symbols, u32,
@@ -140,6 +141,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
     front.args(ap)
+    hookroom.args(ap)
     ap.add_argument("--name", default="SBWC2")
     a = ap.parse_args()
 
@@ -167,6 +169,7 @@ def main():
     disc.write_ip(system_ip(sysip))
     blobs = front.blobs(a)                  # our loader and the switchboard image's slot (own_tree takes it from here)
     disc.cut()
+    hookroom.leave(a, disc, hf)
     hook_lba, kip = lay_out(disc, blobs, hf, lambda lba: wc2_ip(sysip, text2, sym, lba, len(hf), zlib.crc32(hf)))
     cue = disc.write(a.outdir, a.name)
     check = finish(a, cue, blobs, IP_NAME, kip, GAME_DIR, "1.BIN")

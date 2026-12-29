@@ -31,6 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import hookroom  # noqa: E402
 import onlinesave  # noqa: E402
 from disclayout import (AREAS, IP_FIRST_READ, USER, Disc, all_areas_ip, finish, listing, md5,  # noqa: E402,F401
                         put32, read_files, rewrite_file, split_hook, symbols, system_area, u32, write_at)
@@ -196,6 +197,7 @@ def main():
     ap.add_argument("outdir")
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"), help="the hook (hook.sym beside it)")
     front.args(ap)
+    hookroom.args(ap)
     ap.add_argument("--name", default="SBTDD3")
     a = ap.parse_args()
 
@@ -230,6 +232,7 @@ def main():
     # directories through their own ".." (the retail root's LBA).
     blobs = front.blobs(a)
     disc.cut()
+    hookroom.leave(a, disc, hf)
     disc.lay_out(blobs, GAME_DIR, INFO_DIR, IP_NAME, sysip[:IP_FILE], GAME_ID, TITLE, extra=[(HOOK_NAME, hf)])
     hook_lba = disc.record(HOOK_NAME)[2]
     kip = tdd_ip(sysip, text2, sym, hook_lba, len(hf), zlib.crc32(hf))

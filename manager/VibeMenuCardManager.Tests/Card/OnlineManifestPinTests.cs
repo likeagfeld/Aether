@@ -130,7 +130,19 @@ public class OnlineManifestPinTests(RoomDiscVectors v) : IClassFixture<RoomDiscV
         var third = new BodyMd5s(file);
         Assert.NotNull(Refusal(card, rows, third));
         Assert.Single(third.Reads);
-        Assert.Contains(" -\n", File.ReadAllText(file));                        // kept as "not a whole disc of ours"
+        string no = " -" + AetherFeed.FeedCompat + "\n";
+        Assert.Contains(no, File.ReadAllText(file));                            // kept as "not a whole disc of ours"
+        var fourth = new BodyMd5s(file);
+        Assert.NotNull(Refusal(card, rows, fourth));
+        Assert.Empty(fourth.Reads);
+        // the same from a Card Manager that read fewer layouts, or from Beta 7, which wrote "-": the disc is looked at again
+        foreach (string old in new[] { " -\n", " -" + (AetherFeed.FeedCompat - 1) + "\n" })
+        {
+            File.WriteAllText(file, Md5("A") + old);
+            var again = new BodyMd5s(file);
+            Assert.Equal(Body("A"), again.Of(Md5("A"), Path.Combine(v.Dir!, "A", TrackName)));
+            Assert.Single(again.Reads);
+        }
         // a file that does not read counts as empty
         File.WriteAllText(file, "junk\n\n" + Md5("A") + " zz\n");
         Assert.NotNull(new BodyMd5s(file).Of(Md5("A"), Path.Combine(v.Dir!, "A", TrackName)));

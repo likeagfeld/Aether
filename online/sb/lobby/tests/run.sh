@@ -29,9 +29,9 @@ if [ -z "${NO_SWITCH:-}" ]; then     # the sanitizer only marks every store, as 
     cc $FLAGS -O1 -Wno-unused-parameter -o "$OUT/test_switch" "$OUT/test_switch.o" "$OUT/switch_hw.o" $REST
     "$OUT/test_switch"
 fi
-sed -n -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '/^#define KNOCK_FIELDS /,/^#define LEAVE_FIELDS /p' \
+sed -n -e '/^#include "p2dial.h"$/p' -e '/^#define TITLE /p' -e '/^#define CAPS /p' -e '/^#define ELL /p' -e '/^#define KNOCK_FIELDS /,/^#define LEAVE_FIELDS /p' \
     -e '/^static bool cd_raises(/,/^}$/p' -e '/^static bool satiator_here(void)$/,/^}$/p' -e '/^static void offer_satiator(void)$/,/^}$/p' \
-    -e '/^static void down(/,/^}$/p' -e '/^static bool hello(/,/^}$/p' -e '/^static int rejoin(void)$/,/^}$/p' -e '/^static bool dial_open(/,/^}$/p' -e '/^static void connect(void)$/,/^}$/p' \
+    -e '/^static void down(/,/^}$/p' -e '/^static bool hello(/,/^}$/p' -e '/^static int rejoin(void)$/,/^}$/p' -e '/^static bool link_open(/,/^}$/p' -e '/^static bool dial_open(/p' -e '/^static void connect(void)$/,/^}$/p' \
     -e '/^static void leave_disc(void)$/,/^}$/p' \
     "$SB/lobby/main.c" > "$OUT/connect.inc"
 cc $FLAGS -I"$TOP/.." -I"$OUT" -o "$OUT/test_connect" "$SB/lobby/tests/test_connect.c"

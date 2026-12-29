@@ -144,7 +144,8 @@ class Wiring(unittest.TestCase):
         first = [x.strip().split(";")[0] for x in body.split("\n")[2:4]]
         self.assertEqual(first, ["disc_ids()", "(void)igr_keep()"])     # disc_ids only reads, before .data changes
         launch = self.src("launch.c")
-        self.assertIn("    U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);\n    if (p->lockstep) igr_diag_launch();", launch)
+        self.assertEqual(launch.count("U32(IP_HOOK) ="), 1)
+        self.assertLess(launch.index("    U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);\n"), launch.index("    if (p->lockstep) igr_diag_launch();"))
         hello = main[main.index("static bool helper_hello(void)"):]
         hello = hello[:hello.index("\n}\n")]
         self.assertLess(hello.index("hello_here(name)"), hello.index("igr_diag_keep_line(line, IGR_FRONT)"))

@@ -31,6 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
 import front  # noqa: E402
+import hookroom  # noqa: E402
 import mkdisc  # noqa: E402
 from disclayout import (IP_FIRST_READ, LOADER_ADDR, USER, Disc, dir_record, iso_key, md5, pack_dir, put32,  # noqa: E402,F401
                         raw_records, rewrite_file, split_hook, symbols, u32, write_at)
@@ -80,6 +81,7 @@ def main():
     ap.add_argument("--hook", default=str(HERE / "build" / "hook.bin"))
     ap.add_argument("--name", default="BM8")
     front.args(ap)                  # --loader: ours; mkdisc.py --own-boot --keep-retail then fills AETHER/SB.BIN
+    hookroom.args(ap)
     a = ap.parse_args()
 
     disc = Disc(a.cue)
@@ -104,6 +106,7 @@ def main():
     dsc = mkdisc.desc_text(dict(mkdisc.disc_desc(t1, disc.root)[0], info=None, ip=NEW_IP, lib=None, launcher=None))
 
     disc.cut()
+    hookroom.leave(a, disc, hf)
     root, old_dir, sb_dir = disc.append(bytes(1)), disc.append(bytes(1)), disc.append(bytes(1))
     hook_lba = disc.append(hf)
     bip = bomb_ip(disc.file(IP_NAME)[1], text2, sym, hook_lba, len(hf), zlib.crc32(hf))

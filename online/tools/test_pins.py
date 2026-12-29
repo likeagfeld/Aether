@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,6 +22,11 @@ class Pins(unittest.TestCase):
 
     def test_no_hook_changed_under_its_id(self):
         self.assertEqual([p for d in LOCKSTEP for p in pins.source_problems(d)], [])
+
+    def test_the_discs_for_both_modems(self):
+        table = pins.load(adapter=True)
+        self.assertEqual({d: r["id"] for d, r in table.items()}, mkonline.ADAPTER_IDS)
+        self.assertEqual([p for d in table for p in pins.source_problems(d, adapter=True)], [])
 
     def test_no_newest_id_is_held_to_fewer_seats(self):
         sys.path.insert(0, str(HERE.parent / "helper"))
@@ -55,6 +61,22 @@ class Sources(unittest.TestCase):
         self.assertEqual(self.moved("warcraft-ii/glue/lockstep.c", "\n#include", "\nint more;\n#include"), ["SBWC2"])
         self.assertGreater(len(self.moved("common/lsnet.h", "#endif", "int more;\n#endif")), 20)
 
+    def test_a_games_row_moves_only_its_own_disc(self):
+        import adapterfile
+        both = {d: pins.source_sum(d, self.root, adapter=True) for d in mkonline.ADAPTER_IDS}
+        with mock.patch.dict(adapterfile.GAMES, {"dodonpachi": adapterfile.GAMES["dodonpachi"]._replace(padw=1)}):
+            self.assertEqual([d for d in both if pins.source_sum(d, self.root, adapter=True) != both[d]], ["SBDDP"])
+
+    def test_the_adapters_module_moves_the_discs_that_have_it(self):
+        def sums(adapter):
+            return {d: pins.source_sum(d, self.root, adapter=adapter) for d in mkonline.ADAPTER_IDS}
+        for name, a, b in (("common/p2link.h", "#endif", "int more;\n#endif"), ("common/p2hook.h", "#endif", "int more;\n#endif"),
+                           ("common/p2mod/p2mod.c", "\n#include", "\nint more;\n#include"), ("common/p2mod/p2mod.ld", "SECTIONS", "SECTIONS X")):
+            plain, both = sums(False), sums(True)
+            self.edit(name, a, b)
+            self.assertEqual(sums(False), plain, name)
+            self.assertEqual([d for d in both if sums(True)[d] == both[d]], [], name)
+
     def test_what_is_not_in_the_disc_does_not(self):
         self.assertEqual(self.moved("blast-chamber/hook.c", "\n#include", "\n/* a \"note\" */   // another\n\n#include"), [])
         self.assertEqual(self.moved("blast-chamber/mkbc.py", "\nimport", "\n# a note\n\nimport"), [])
@@ -84,6 +106,16 @@ class Built(unittest.TestCase):
         self.assertEqual(table["SBX"]["sources"], "t")
         pins.put(table, "SBX", "00000002", "0000000B", "u")
         self.assertEqual(table["SBX"], {"id": "00000002", "data": "0000000B", "sources": "u"})
+
+    def test_a_disc_nobody_has_built_yet(self):
+        """Its id and its sources are there, its data comes with the first build; from then on it is held to that."""
+        table = {}
+        pins.put(table, "SBX", "00000001", None, "s")
+        self.assertEqual(pins.disc_problems(table["SBX"], "00000001", "0000000A"), [])
+        pins.put(table, "SBX", "00000001", "0000000A", "s")
+        self.assertEqual(table["SBX"], self.ROW)
+        with self.assertRaises(SystemExit):
+            pins.put(table, "SBX", "00000001", None, "s")
 
     def test_the_file_is_as_record_writes_it(self):
         self.assertEqual(pins.FILE.read_bytes().replace(b"\r", b"").decode(), pins.text(json.loads(pins.FILE.read_text(encoding="utf-8"))))

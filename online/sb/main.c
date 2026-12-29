@@ -16,6 +16,8 @@
 #define IGR_FRONT 1
 #define FRONT_JOINING "Joining Aether Online..."
 #include "nlc.h"
+#include "p2bus.h"
+#include "p2file.h"
 #include "panel.h"
 #include "sbc.h"
 #include "sbdte.h"
@@ -56,8 +58,8 @@ typedef struct {
     uint32_t lib_size, ip_size, fld_size;
 } fd_payload_t;
 
-/* mkdisc.py --own-boot: the payload carries no copies (lib_size = ip_size = 0) and its last block, fld_size long, names
- * the files on this disc instead; a size 0 is no file (no library; our launcher). */
+/* mkdisc.py --own-boot: the payload carries no copies (ip_size = 0; lib_size = 0 too, or the blocks', p2file.h) and its
+ * last block, fld_size long, names the files on this disc instead; a size 0 is no file (no library; our launcher). */
 typedef struct {
     char     magic[4];          /* "AOF1" */
     uint32_t ip_lba, ip_size, lib_lba, lib_size, launcher_lba, launcher_size;
@@ -124,7 +126,13 @@ static bool payload_ok(void)
     const uint8_t* ip = end + align4(P->lib_size);
     const uint8_t* fld = ip + align4(P->ip_size);
     const fd_files_t* f = (const fd_files_t*)fld;
+#ifdef SB_P2LINK
+    bool named = !P->ip_size && P->fld_size == sizeof(fd_files_t) && memcmp(f->magic, "AOF1", 4) == 0;
+    p2file_here((const uint32_t*)end, named ? P->lib_size : 0, P->match_id);
+    if (named) {
+#else
     if (!P->lib_size && !P->ip_size && P->fld_size == sizeof(fd_files_t) && memcmp(f->magic, "AOF1", 4) == 0) {
+#endif
         g_lib = (launch_file_t){ 0, f->lib_lba, f->lib_size };
         g_ip = (launch_file_t){ 0, f->ip_lba, f->ip_size };
         g_launcher = (launch_file_t){ 0, f->launcher_lba, f->launcher_size };
@@ -596,6 +604,7 @@ static void own_call(bool master, const char* number, const char* caption)
     cfg.dial_timeout_secs = master ? 40 : 150;
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = LINK_MODEM;   /* the game's own library takes this call over, at its own speed */
+    (void)p2bus_choose();
     if (saturn_io_init(&cfg) != SATURN_IO_OK) { set_result("The modem did not start", 0); return; }
     saturn_io_status_t st = saturn_io_connect();
     if (st != SATURN_IO_OK) {
@@ -628,10 +637,16 @@ static bool        g_helper_expected;
 static dte_t       g_dte = { .div = LINK_MODEM, .src = LINK_DEFAULT };
 static bool        g_named;           /* g_me is the helper's name, not the payload's default */
 
+#ifdef SB_P2LINK
+static const char* g_note;            /* more than the status holds, for a page of its own; pages show it once */
+static int adapter_ok(void) { return p2file_how() == P2FILE_GOOD; }
+#endif
+
 static bool link_open(void)
 {
     if (g_open) return true;
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
+    while (p2bus_asks()) tick_quiet();
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
@@ -643,10 +658,25 @@ static bool link_open(void)
     return true;
 }
 
+static void link_close(void);
+#include "p2dial.h"
+
+#ifdef SB_P2LINK
+static bool link_open_late(void)
+{
+    if (g_open) return true;
+    (void)p2bus_choose();
+    return link_open() || (p2dial_late() && link_open());
+}
+#else
+#define link_open_late link_open
+#endif
+
 static void link_close(void)
 {
     if (g_open) saturn_io_release();
     g_open = false;
+    p2bus_end();
 }
 
 static const char* own_game(int i, uint32_t* id) { (void)i; *id = P->match_id; return my_title(); }
@@ -705,9 +735,9 @@ static uint32_t dial_clock(void* u)
 {
     (void)u;
     bool vb = (TVSTAT & 0x0008) != 0;
-    if (vb && !g_dial_vb) { g_dial_fields++; screen_vblank(); }
+    if (vb && !g_dial_vb) { g_dial_fields++; screen_vblank(); p2dial_field(); }
     g_dial_vb = vb;
-    return g_dial_fields * 1000u / g_fps;
+    return p2dial_ms(g_dial_fields * 1000u / g_fps);
 }
 
 static bool dial_open(uint8_t div)
@@ -722,6 +752,8 @@ static bool dial_open(uint8_t div)
     cfg.advanced.use_irq = false;
     cfg.advanced.fixed_baud_divisor = div;
     cfg.advanced.clock_ms = dial_clock;
+    (void)p2bus_choose();
+    while (p2bus_asks()) tick_quiet();
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     /* open first: connect() alone would power-cycle the modem through the SMPC */
@@ -729,13 +761,30 @@ static bool dial_open(uint8_t div)
     return true;
 }
 
+#ifdef SB_P2LINK
+static bool dial_open_late(uint8_t div) { return dial_open(div) || (p2dial_late() && dial_open(div)); }
+#else
+#define dial_open_late dial_open
+#endif
+
+static bool helper_boot(void);
+
 /* Dial the helper's code; false leaves no call up and the library released. */
 static bool helper_dial(void)
 {
     say(words("Calling the helper...", CALLING));
-    if (!dte_dial(&g_dte, dial_open)) return false;
+    if (!dte_dial(&g_dte, dial_open_late)) return false;
     uint32_t t0 = dial_clock(0);
-    if (saturn_io_connect() != SATURN_IO_OK) {
+    p2dial_begin();
+    saturn_io_status_t st = saturn_io_connect();
+#ifdef SB_P2LINK
+    if (p2dial_end(st == SATURN_IO_OK)) {
+        bool on = helper_boot();
+        p2dial_again(false);
+        return on;
+    }
+#endif
+    if (st != SATURN_IO_OK) {
         /* the modem's own wait for carrier (S7) ran out: nothing answered. A quick refusal is a "no". */
         if (dial_clock(0) - t0 >= 10000u) g_helper_expected = true;
         link_close();
@@ -755,21 +804,47 @@ static int rejoin(void)
     return sbc_error == SB_E_CALL_ENDED ? -1 : 0;
 }
 
+#ifdef SB_P2LINK
+/* An adapter this disc has no (good) block for, or one with older firmware, and no NetLink that answers either: the player reads what to do, and nobody is called.
+ * Never while a call may be up. */
+static bool old_disc(void)
+{
+    bool at = false;
+    if (!p2bus_unused() && !p2bus_older()) return false;
+    if (g_open) (void)nlc_modem_reset(&at);
+    if (at) return false;
+    link_close();
+    if (p2bus_older()) {
+        g_why = "Update your WiFi adapter";
+    } else if (p2file_how() == P2FILE_BAD) {
+        g_why = "Damaged disc: make it again";
+        g_note = "The WiFi adapter part of this disc is damaged. Make it again in the Aether Card Manager.";
+    } else {
+        g_why = "Update your disc for the adapter";
+        g_note = "This disc has no WiFi adapter part yet. Update it in the Aether Card Manager.";
+    }
+    return true;
+}
+#else
+#define old_disc() false
+#endif
+
 /* Re-attach to a helper call left up, or dial one. A call left up that is not the helper's is ended first. */
 static bool helper_boot(void)
 {
-    if (!link_open()) return false;
+    if (!link_open_late()) { (void)old_disc(); return false; }
     if (saturn_io_modem_dcd() == 1) {
         say(words("Rejoining the helper...", CALLING));
         if (dte_reattach(&g_dte, rejoin)) return true;
         if (saturn_io_modem_dcd() == 1) {
             dte_drop(&g_dte, helper_hang_up);
+            if (old_disc()) return false;
             link_close();
             g_helper_expected = true;
             return false;
         }
     }
-    return helper_dial();
+    return !old_disc() && helper_dial();
 }
 
 static void helper_leave(void)
@@ -976,6 +1051,10 @@ static void __attribute__((noreturn)) panel_ui(void)
     } else if (g_helper && !g_me[0]) {
         panel_rename(&PN);
     }
+#ifdef SB_P2LINK
+    if (g_note) panel_message(&PN, "WiFi adapter", g_note);
+    g_note = 0;
+#endif
     for (;;) {
         uint32_t f = g_frames;
         while (f == g_frames) tick_quiet();
@@ -1107,6 +1186,9 @@ int main(uint32_t said)
         screen_version(g_ver_full, g_ver_mid);
     }
     bool ok = payload_ok();                 /* finds the title */
+#ifdef SB_P2LINK
+    p2bus_need = adapter_ok;                /* an adapter without the disc's own file for it is not used */
+#endif
     screen_live(my_title());                /* the card fades and pulses from the frame clock */
     screen_init();
     if (no_guard()) g_pn_host.exit_row = 0; /* no menu to go back to */

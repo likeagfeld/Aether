@@ -314,5 +314,35 @@ class ReleaseNames(unittest.TestCase):
             self.assertLessEqual(len(name.encode("ascii")), len(name))
 
 
+class Rename(unittest.TestCase):
+    def test_a_file_in_another_folder_stays_there(self):
+        """A cue may name its files with their folder; the rename would take the player's own track away."""
+        with tempfile.TemporaryDirectory() as tmp:
+            own, work = Path(tmp) / "own", Path(tmp) / "work"
+            own.mkdir()
+            work.mkdir()
+            track = own / "Game (Track 2).bin"
+            for name in (str(track), "../own/Game (Track 2).bin"):
+                track.write_bytes(b"audio")
+                (work / "one.bin").write_bytes(b"data")
+                cue = work / "g.cue"
+                cue.write_text('FILE "one.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                               'FILE "%s" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:02:00\n' % name)
+                with self.assertRaises(SystemExit):
+                    mkonline.rename_disc(cue, "New")
+                self.assertTrue(track.is_file() and (work / "one.bin").is_file())
+
+    def test_a_read_only_track_is_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode, links in ((0o644, 2), (0o444, 1)):
+                src, dst = Path(tmp) / ("s%o" % mode), Path(tmp) / ("d%o" % mode)
+                src.write_bytes(b"audio")
+                src.chmod(mode)
+                mkdisc.link_or_copy(src, dst)
+                self.assertEqual((dst.read_bytes(), src.stat().st_nlink), (b"audio", links))
+                self.assertTrue(dst.stat().st_mode & 0o200)
+                src.chmod(0o644)
+
+
 if __name__ == "__main__":
     unittest.main()

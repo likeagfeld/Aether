@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "p2bus.h"
+#include "p2file.h"
 #include "launch.h"
 
 static void put32(uint8_t* p, uint32_t v)
@@ -56,6 +58,7 @@ void launch_reset_hook(volatile uint32_t* cell, const volatile uint32_t* rom)
 
 #define IP_ADDR          0x06002000u
 #define IP_HOOK          0x06002270u   /* the IP calls through this word */
+#define IP_LAST          0x06002DB8u   /* and at its end through this one */
 #define LAUNCHER_ADDR    IGR_FLD
 #define BIOS_IP_COPY     0x06000C00u
 #define BIOS_IP_PARAMS   0x060002A0u
@@ -114,6 +117,9 @@ static void put_file(uint32_t addr, const launch_file_t* f, uint32_t file)
     if (r) { s_gone(); EXECDMP(); }
 }
 
+/* A lockstep launch over the NetLink says how its disc reads went: these lines go to its address and wait for it. */
+#define SAYS(p) ((p)->lockstep && !p2bus_on())
+
 static void __attribute__((noreturn)) enter_ip(void)
 {
     __asm__ volatile(
@@ -143,7 +149,7 @@ void launch_game(const launch_t* p)
     put_str(INIT_STR_ADDR, p->init_cmd);
     if (p->redial_cmd) put_str(REDIAL_STR_ADDR, p->redial_cmd);
 
-    put_file(LIB_ADDR, &p->lib, p->lockstep ? CDF_LAUNCH_LIB : 0);
+    put_file(LIB_ADDR, &p->lib, SAYS(p) ? CDF_LAUNCH_LIB : 0);
     if (p->lib.size && !p->lockstep) {
         launch_record(p, rec, REDIAL_STR_ADDR, INIT_STR_ADDR);
         memcpy((void*)LIB_ADDR, rec, REC_SIZE);
@@ -156,7 +162,16 @@ void launch_game(const launch_t* p)
     BIOS_SLOT_300(0x42, 0); BIOS_SLOT_300(0x4D, 0);
     for (uint32_t n = 4; n <= 31; n++) BIOS_SLOT_310(n, 0);
 
-    put_file(IP_ADDR, &p->ip, p->lockstep ? CDF_LAUNCH_IP : 0);    /* a relayed call would pass the line to the peer */
+    put_file(IP_ADDR, &p->ip, SAYS(p) ? CDF_LAUNCH_IP : 0);    /* a relayed call would pass the line to the peer */
+#ifdef SB_P2LINK
+    if (p->lockstep && p2bus_on() && !p2file_apply()) {     /* the hook would find no modem */
+        s_gone();
+        p2bus_end();
+        memcpy((void*)LAUNCHER_ADDR, launcher_image, (size_t)(launcher_image_end - launcher_image));
+        U8(CCR) = (uint8_t)(U8(CCR) | 0x10);
+        ((void (*)(void))U32(LAUNCHER_ADDR + LAUNCHER_SORRY))();
+    }
+#endif
     if (p->lockstep) {                      /* after the IP: a mailbox may sit in its tail */
         U32(p->mailbox) = p->seed;
         U32(p->mailbox - 4) = p->session_seed;
@@ -172,10 +187,17 @@ void launch_game(const launch_t* p)
         put_file(LAUNCHER_ADDR, &p->launcher, 0);
     } else {
         memcpy((void*)LAUNCHER_ADDR, launcher_image, (size_t)(launcher_image_end - launcher_image));
-        U32(LAUNCHER_ADDR + 4u) = p->lockstep;                  /* launcher.c: say why a read failed */
+        U32(LAUNCHER_ADDR + LAUNCHER_SAYS) = SAYS(p);                      /* launcher.c: say why a read failed */
     }
     U32(IP_HOOK) = igr_read_vector(LAUNCHER_ADDR);
+#ifdef SB_P2LINK
+    if (p->lockstep && p2bus_on()) {
+        p2file_hand((uint32_t*)LAUNCHER_FILE);
+        U32(IP_LAST) = LAUNCHER_ADDR + LAUNCHER_LAST;  /* launcher_last */
+    }
+#endif
     if (p->lockstep) igr_diag_launch();     /* the helper is in lockstep mode: a relayed call would pass it to the peer */
+    p2bus_end();                            /* the game starts its pads with port 2 as it knows it */
     s_gone();
 
     /* The game's SYS_INIT chains the word it finds here: this disc's own patch would then call itself at Reset. */

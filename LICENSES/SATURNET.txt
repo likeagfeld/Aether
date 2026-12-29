@@ -1,0 +1,13 @@
+Based on SATURNET by shurBAYO (Los SaturninoS): controller port 2 link, modem firmware and game patches. SATURNET is built on SAROO Link by Hudson Brendon (99retro).
+
+SATURNET 0.7.1, Copyright (C) 2026 shurBAYO, is licensed under the GNU General Public License, version 3 only.
+The full text is GPL-3.0.txt in this folder.
+
+What comes from it here: the link to the WiFi adapter in controller port 2, online/patches/common/p2link.h.
+
+Each program that is built with that file is a combined work under GPL-3.0-only:
+
+- the online room's program on a disc, when it is built with P2LINK (online/sb);
+- the adapter's module that such a disc loads beside the game (online/patches/common/p2mod).
+
+The files that go into them keep their own licenses. A disc built without the adapter contains neither.

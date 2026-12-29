@@ -24,6 +24,11 @@ enum { PAD_B = 1, PAD_C = 2, PAD_A = 4, PAD_START = 8,
 void           pad_ids_read(void);
 extern uint8_t g_pad_id[PAD_IDS];
 extern int     g_pad_ids;
+#ifdef SB_P2LINK
+extern bool pad_port2_link;      /* the link has port 2 (the WiFi adapter): it is neither asked for nor read */
+#else
+#define pad_port2_link false     /* a program of the NetLink alone */
+#endif
 extern bool g_pad_busy;          /* an INTBACK is in flight: pad_collect() owes its answer */
 
 bool     smpc_idle(void);        /* waits a bounded time for the SMPC */

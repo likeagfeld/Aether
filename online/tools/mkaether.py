@@ -23,7 +23,7 @@ Deterministic: the same discs make the same files.
 
 check: for each entry, the patch is there with its sha256 and its BPS header says the listed source Track 01 size;
 the source Track 01 md5 is games.json's for that disc; the target Track 01 md5 is one games.json lists for it
-(track01_md5 or track01_md5_probe); aether_compat is sbhelper's or FEED_COMPAT, and min_card_manager the highest; the match id and seats are
+(track01_md5 or track01_md5_probe); aether_compat is sbhelper's, OWN_BOOT or FEED_COMPAT, and min_card_manager the highest up to OWN_BOOT; the match id and seats are
 games.json's; aether_ready is true exactly for AETHER_READY, lite for AETHER_LITE and played is PLAYED's date; source.product and source.region are there; version and changes are there,
 and an entry whose target md5 differs from the committed feed's (git HEAD) has a higher version. So a disc rebuilt without its patch, or a patch for a disc that is no longer published, fails.
 
@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkrooms  # noqa: E402
 from mkdisc import unread_sectors  # noqa: E402
 import mkdisc  # noqa: E402
+import roomdisc  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ONLINE = os.path.dirname(HERE)          # Aether's online/: aether/ (the feed), games.json, helper/
@@ -56,8 +57,11 @@ SECTOR, USER = 2352, 2048
 FORMAT = 1
 # An entry's aether_compat is the disc layout a Card Manager must read to list the disc it makes (the Card Manager's
 # AetherFeed.FeedCompat): 1 the old boot chain's (XBAND/ folder; sbhelper's AETHER_COMPAT, which Beta 5/6 require),
-# FEED_COMPAT our own boot chain's (AETHER/SB.BIN). The feed's min_card_manager is the highest one it carries.
-FEED_COMPAT = 2
+# OWN_BOOT our own boot chain's (AETHER/SB.BIN), FEED_COMPAT the same with blocks in the game's data (roomdisc.py). The feed's
+# min_card_manager is the highest one it carries, OWN_BOOT at most: a Card Manager that does not know FEED_COMPAT leaves out
+# those games only, by their own number.
+OWN_BOOT = 2
+FEED_COMPAT = 3
 AREAS = "JTUBKAEL"
 
 # The discs the Card Manager offers, by the user's choice; an untested one shows "Not yet played on real Saturns".
@@ -592,9 +596,20 @@ def own_boot(track1: bytes) -> bool:
         return False
 
 
+def disc_layout(track1: bytes) -> int:
+    """The aether_compat of a Track 01 on our own boot chain."""
+    t = mkdisc.Track.__new__(mkdisc.Track)
+    t.data = bytearray(track1)
+    try:
+        data = roomdisc.read_room(t).data
+    except SystemExit:
+        return OWN_BOOT                 # no lockstep disc
+    return FEED_COMPAT if roomdisc.blocks(data) else OWN_BOOT
+
+
 def save_feed(doc, path=None):
     doc["games"].sort(key=lambda e: e["disc"])
-    top = max([e.get("aether_compat", 1) for e in doc["games"]] or [1])
+    top = min(OWN_BOOT, max([e.get("aether_compat", 1) for e in doc["games"]] or [1]))
     if top > 1:
         doc["min_card_manager"] = top
     else:
@@ -666,7 +681,7 @@ def make(disc, retail, built, hardware, ready=None, notes="", games=None, feed=N
     with open(os.path.join(pdir, disc + ".bps"), "wb") as f:
         f.write(patch)
     if compat is None:
-        compat = FEED_COMPAT if own_boot(built1) else aether_compat()
+        compat = disc_layout(built1) if own_boot(built1) else aether_compat()
     entry = {"disc": disc, "title": pub["disc_title"], "display_name": display_name, "match_id": pub["match_id"], "seats": pub["seats"],
              "min_players": pub["min_players"], "players_per_saturn": pub["players_per_saturn"],
              "aether_ready": disc in ready_set if ready is None else bool(ready), "lite": disc in lite_set, "aether_compat": compat,
@@ -800,7 +815,7 @@ def check(feed=None, patches=None, games=None, compat=None, ready_set=AETHER_REA
         for k in ("match_id", "seats", "min_players", "players_per_saturn"):
             if e.get(k) != pub.get(k):
                 out.append("%s: %s %r is not games.json's %r" % (d, k, e.get(k), pub.get(k)))
-        if e.get("aether_compat") not in (compat, FEED_COMPAT):
+        if e.get("aether_compat") not in (compat, OWN_BOOT, FEED_COMPAT):
             out.append("%s: aether_compat %r is not sbhelper's %d" % (d, e.get("aether_compat"), compat))
         bad = name_problem(e.get("display_name"))
         if bad:

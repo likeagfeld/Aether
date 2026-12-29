@@ -60,6 +60,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     }
 
     byte[] Disc(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, name, TrackName));
+    byte[] Bad(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, "bad-" + name + ".track"));
     byte[] Program(string name) => File.ReadAllBytes(Path.Combine(v.Dir!, name + ".bin"));
 
     /// <summary>A copy of a made-up disc's Track 01 in a folder of its own; the journal beside it.</summary>
@@ -85,6 +86,10 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     [InlineData("B")]
     [InlineData("N")]
     [InlineData("NB")]
+    [InlineData("S")]           // FDP4
+    [InlineData("D")]           // FDP5
+    [InlineData("P")]           // two blocks in the game's data
+    [InlineData("PB")]
     public void A_disc_is_read_as_the_disc_tool_reads_it(string name)
     {
         NeedsDiscs();
@@ -114,6 +119,8 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     [InlineData("A", "b", "B")]         // a longer program: the game's data moves, the stamp is written anew
     [InlineData("B", "a", "A")]         // and back: the first disc again
     [InlineData("N", "b", "NB")]        // a disc without a stamp gets none
+    [InlineData("P", "b", "PB")]        // blocks are kept as they are, also one nobody knows
+    [InlineData("PB", "a", "P")]
     public void An_update_in_place_gives_the_disc_the_disc_tool_writes(string from, string program, string to)
     {
         NeedsDiscs();
@@ -130,6 +137,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     [SkippableTheory]
     [InlineData("A", "B")]
     [InlineData("N", "NB")]
+    [InlineData("P", "PB")]
     public void Cut_after_any_sector_the_disc_never_says_ids_that_are_not_its_own_and_the_journal_finishes_it(string from, string to)
     {
         NeedsDiscs();
@@ -137,10 +145,10 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         var plan = RoomDisc.Plan(before, b)!;
         // the order: the stamp cleared and the size 0, then the area, then the size, then the stamp
         Assert.Equal(plan.Select(w => w.Step), plan.Select(w => w.Step).Order());
-        Assert.Equal(from == "A" ? new[] { 1, 2, 3, 4 } : new[] { 1, 2, 3 }, plan.Select(w => w.Step).Distinct());
+        Assert.Equal(from != "N" ? new[] { 1, 2, 3, 4 } : new[] { 1, 2, 3 }, plan.Select(w => w.Step).Distinct());
         var room = RoomDisc.ReadRoom(before);
         Assert.Equal(room.Area / 2048, plan.Count(w => w.Step == 2));
-        if (from == "A") Assert.Equal((DiscStamp.Lba, DiscStamp.Lba), (plan[0].Lba, plan[^1].Lba));
+        if (from != "N") Assert.Equal((DiscStamp.Lba, DiscStamp.Lba), (plan[0].Lba, plan[^1].Lba));
         for (int cut = 1; cut <= plan.Count; cut++)
         {
             using var t = new TempCard();
@@ -153,7 +161,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
             var said = DiscStamp.Read(track) is { } f ? DiscStamp.Parse(f) : null;
             Assert.True(said == null || whole, $"cut after sector {cut} of {plan.Count}: the disc says ids ({said}) and is not the finished disc");
             if (cut < plan.Count) Assert.False(whole, $"cut after sector {cut}");
-            if (from == "A" && cut < plan.Count) Assert.True(said == null, $"cut after sector {cut}: a stamp is on a disc that is not finished");
+            if (from != "N" && cut < plan.Count) Assert.True(said == null, $"cut after sector {cut}: a stamp is on a disc that is not finished");
             // SB.BIN has no size from the first step's end to the third: nothing reads half a program as a disc
             if (cut >= plan.Count(w => w.Step == 1) && cut < plan.Count(w => w.Step <= 2) + 1)
                 Assert.Throws<RoomDiscException>(() => RoomDisc.ReadRoom(now));
@@ -211,6 +219,18 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
             ("is damaged", Damaged(a, room.Lba + room.Area / 2048 - 1), b),                                  // a sector of the area past the program
             ("not", File.ReadAllBytes(Path.Combine(old.Dir, "T SWITCHBOARD SWITCHBOARD (Track 01).bin")), b),   // the older layout
             ("not one of our online discs", new byte[2352 * 40], b),
+            ("made by a newer version", Bad("long"), b),                                                     // blocks whose lengths do not add up
+            ("made by a newer version", Bad("short"), b),
+            ("made by a newer version", Bad("none"), b),
+            ("made by a newer version", Bad("wrap"), b),
+            ("the disc's own game data cannot be read", Bad("sum-long"), b),                                 // and the sum of them
+            ("the disc's own game data cannot be read", Bad("sum-short"), b),
+            ("the disc's own game data cannot be read", Bad("sum-wrap"), b),
+            ("the disc's own game data cannot be read", Bad("sum-odd"), b),
+            ("the disc's own game data cannot be read", Bad("bare"), b),
+            ("is another game's", Bad("other"), b),
+            ("this disc needs a newer room program", Disc("P"), Program("old")),                             // one from before the blocks
+            ("too big for this disc", Disc("P"), [.. b, .. new byte[RoomDisc.ReadRoom(Disc("P")).Area]]),
         };
         foreach (var (why, disc, program) in cases)
         {
@@ -229,6 +249,7 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     [SkippableTheory]
     [InlineData("A", "B")]
     [InlineData("N", "NB")]
+    [InlineData("P", "PB")]
     public void Cut_at_any_sector_of_the_update_and_of_the_put_back_the_disc_can_still_be_finished_either_way(string from, string to)
     {
         NeedsDiscs();

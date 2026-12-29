@@ -25,8 +25,11 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | Rudger | Aether Online's switchboard, helper and game hooks; saturn-libs | saturn-libs: MIT; switchboard: BSD-3-Clause |
 | Bo Bayles | Burning Rangers' co-op patch and smooth camera (https://bbayles.com) | used with permission |
 | eaudunord | The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and matchmaking server | none stated |
+| shurBAYO (Los SaturninoS) | SATURNET: the WiFi adapter's link in controller port 2 | GPL-3.0 |
 | Felinni Marinas | Saturn Rings cover project | none stated |
 | libretro-thumbnails contributors | Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
+
+Based on SATURNET by shurBAYO (Los SaturninoS): controller port 2 link, modem firmware and game patches. SATURNET is built on SAROO Link by Hudson Brendon (99retro).
 
 Third-party libraries, fonts, cover art and data keep their own licenses; see `LICENSES/` and the release's NOTICE file.
 

@@ -471,7 +471,10 @@ def parse_cue(cue):
 
 
 def link_or_copy(src, dst):
+    """A read-only file is copied: a link would be read-only too, and in the way when the disc is built again."""
     try:
+        if not os.stat(src).st_mode & 0o200:
+            raise OSError
         os.link(src, dst)
     except OSError:
         shutil.copyfile(src, dst)
@@ -650,6 +653,8 @@ def main():
                     "unreferenced (no library is loaded, the launcher is ours)")
     ap.add_argument("--save-default", help="FILE: a BupDir (36 bytes) and data the host shares when it has no save "
                                            "NAME (bup_dir() makes one; needs --save)")
+    ap.add_argument("--adapter", metavar="HOOK.BIN", help="the game's built hook: the disc also gets what its room program needs "
+                    "to start it on the WiFi adapter (adapterfile.py)")
     ap.add_argument("--room", metavar="NEW.BIN", help="put this room program in a finished online disc, no other option "
                     "(roomdisc.py: exit code 3 when it is there already)")
     a = ap.parse_args()
@@ -727,20 +732,37 @@ def main():
     if a.save_default and not a.save:
         raise SystemExit("--save-default needs --save")
     default = Path(a.save_default).read_bytes() if a.save_default else None
+    ad = None
+    if a.adapter:
+        if not (a.own_boot and a.mailbox):
+            raise SystemExit("--adapter is for a lockstep disc on our own boot chain")
+        import adapterfile
+        hf = next((r for r in records(t1, root_lba, root_size) if r[1] == "HOOK.BIN"), None)
+        ad = adapterfile.Adapter(a.adapter, ip, (hf[2], t1.extent(*hf[2:4])) if hf else None,
+                                 t1.extent(*first[2:4]))
+    extra = []                          # the game's hook file for the adapter: the sectors its patch step left free behind HOOK.BIN
+    if ad and ad.hookfile:
+        at, n = hf[2] + -(-hf[3] // USER), -(-len(ad.hookfile) // USER)
+        if (at + n) * SECTOR > len(t1.data) or not iso_extents(t1.data)[1].isdisjoint(range(at, at + n)) or any(t1.extent(at, n * USER)):
+            raise SystemExit("no room for the adapter's hook file behind HOOK.BIN: its patch step needs --adapter too")
+        extra = [(adapterfile.HOOKFILE, at, ad.hookfile)]
+    block = ad.block(match_id, extra[0][1] if extra else 0) if ad else b""     # what the room program needs for the WiFi adapter (roomdisc.py's blocks)
     payload = struct.pack(PAYLOAD_FMT, b"FDP5" if default is not None else b"FDP4" if a.save else b"FDP3" if a.mailbox else b"FDP2",
                           game_id, match_id, dir_fid, track_no,
                           len(a.direct), title.encode("ascii")[:31], field(a.dial, 24), field(a.wait, 24),
                           b"".join(d.ljust(24, b"\x00") for d in direct),
-                          field(a.name.upper(), 13)[:12], *((0, 0, FILES_SIZE) if a.own_boot else
+                          field(a.name.upper(), 13)[:12], *((len(block), 0, FILES_SIZE) if a.own_boot else
                                                            (len(lib), len(ip), len(fld))))
     if a.mailbox:
         payload += struct.pack(">I", int(a.mailbox, 16))
     if a.save:
         payload += save_tail(a.save, default)
     image = Path(a.image).read_bytes()
+    if block and adapterfile.READER not in image:
+        raise SystemExit("--adapter needs a room program built with P2LINK=1")
     if a.own_boot:
         disc_files = b"AOF1" + struct.pack(">6I", ip_rec[2], len(ip), 0, 0, 0, 0)    # no library; our launcher
-        blob = pad4(image) + payload + disc_files
+        blob = pad4(image) + payload + block + disc_files
     else:
         blob = pad4(image) + payload + pad4(lib) + pad4(ip) + pad4(fld)
     cover = cover_at(len(blob), -(-xb_size // USER) * USER)
@@ -765,6 +787,11 @@ def main():
     t1.write_user(xb_rec_sector, bytes(sec))
     append_record(t1, root_lba, root_size, "COVER.BIN;1", xb_lba + cover // USER, COVER_SIZE,
                   sec[xb_rec_off:xb_rec_off + 33])
+
+    for n, lba, data in extra:
+        for k in range(-(-len(data) // USER)):
+            t1.write_user(lba + k, data[k * USER:(k + 1) * USER].ljust(USER, b"\0"))
+        append_record(t1, root_lba, root_size, n + ";1", lba, len(data), sec[xb_rec_off:xb_rec_off + 33])
 
     if a.loader:
         put_loader(t1, Path(a.loader).read_bytes())
@@ -801,6 +828,10 @@ def main():
     assert not body or (roomdisc.read_stamp(check) and roomdisc.check_disc(check) == (body, True)), "verify failed (build id)"
     cv = find(check, root_lba, root_size, "COVER.BIN")
     assert cv[2:4] == (xb_lba + cover // USER, COVER_SIZE) and not any(check.extent(*cv[2:4])), "verify failed (COVER.BIN)"
+    for n, lba, data in extra:
+        got = find(check, root_lba, root_size, n)
+        assert got[2:4] == (lba, len(data)) and check.extent(*got[2:4]) == data, "verify failed (%s)" % n
+        print("adapter  %s %d B at lba %d" % (n, len(data), lba))
     print("game     %s (id %08X), dir %s fid %d, track %d" % (title, game_id, game_dir, dir_fid, track_no))
     print("route    dial %s, wait %s" % (a.dial, a.wait))
     print("match id %08X (first game file %s)" % (match_id, first[1]))

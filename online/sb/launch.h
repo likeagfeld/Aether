@@ -26,6 +26,14 @@
 #define REC_INIT        0x2Cu   /* the modem init line's address */
 #define REC_NAMES       0x30u   /* both names, NUL-terminated, when they fit */
 
+/* The launcher's table: its entry, a flag, its part at the end of the IP, and the player's words for a game that is not what the
+ * adapter block was made for, which go back to the menu (launcher.c). */
+#define LAUNCHER_SAYS 4u
+#define LAUNCHER_LAST 8u
+#define LAUNCHER_SORRY 12u
+/* Where launch.c leaves the adapter block (p2file.h) for the launcher, behind it. */
+#define LAUNCHER_FILE 0x00202000u
+
 /* A file the launch puts in place: a copy in the payload (mem), else size bytes at lba on this disc; size 0: none. */
 typedef struct {
     const uint8_t* mem;
