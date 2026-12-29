@@ -36,13 +36,18 @@ static int frame_in_box(om_ut *t, const char *text, int clipw)
 static int frame(om_ut *t, const char *text) { return frame_in_box(t, text, 0); }
 
 static void a_narrow_slot(void)
-{   /* always as wide as it can get: its text may change in any frame, a counter's in every one */
+{   /* it only grows while it is on screen: a counter that changes in every frame waits when it gets a digit more */
     static om_ut t;
-    static const char *const counted[] = { "9 KB", "10 KB", "1024 KB", "1 KB" };
-    int i;
+    char count[16];
+    int i, waited = 0;
     CHECK_INT(om_ut_alloc(&t, 64, 12), 0);
-    for (i = 0; i < 40; i++) CHECK_INT(frame(&t, counted[i % 4]), 3);
-    CHECK_INT(frame(&t, counted[3]), 2);
+    for (i = 1; i < 1025; i++) {
+        snprintf(count, sizeof count, "%d KB", i);
+        waited += frame(&t, count) != 3;
+    }
+    CHECK(waited <= 3);
+    CHECK_INT(frame(&t, "On"), 3);
+    CHECK_INT(frame(&t, "On"), 2);
 }
 
 static void a_wide_slot(void)

@@ -127,16 +127,16 @@ static int holds(const om_ut *t, text_keys keys, int clipw)
 
 /* VDP1 may draw the last list once more after a late frame. A texture changed under it shows the new text a frame early,
  * but noise if its width changed: so a width stays where it can, and changes only when no list on screen has it */
-#define FIXED_WIDTH_CAP 128u
-#define WIDTH_KEPT      64u
+#define NARROW_CAP 128u
+#define WIDTH_KEPT 64u                                 /* a wide slot's: the rest is cleared and written for nothing */
 
 static int on_screen(const om_ut *t) { return t->listed && t->listed >= om_v1_shown(); }
 
 static uint16_t texture_width(const om_ut *t, int w)
 {
-    uint16_t w8 = (uint16_t)(w ? (w + 7) & ~7 : 8);
-    if (t->cap <= FIXED_WIDTH_CAP) return t->cap;
-    return on_screen(t) && w8 < t->w8 && t->w8 - w8 <= (int)WIDTH_KEPT ? t->w8 : w8;
+    int narrow = t->cap <= NARROW_CAP, step = narrow ? 16 : 8, w8 = w ? (w + step - 1) & -step : step;
+    if (w8 > t->cap) w8 = t->cap;
+    return on_screen(t) && w8 < t->w8 && (narrow || t->w8 - w8 <= (int)WIDTH_KEPT) ? t->w8 : (uint16_t)w8;
 }
 
 static int leave_out(om_ut *t)
