@@ -16,7 +16,7 @@ typedef struct {
     uint16_t fg, bg, fade, c3;  /* LUT inputs last written (c3: the badge letter colour) */
     uint32_t whole_key;         /* the key without a clip width, when the whole text is in the texture; else 0 */
     uint32_t listed, taken;     /* the last command lists that draw it, and that om_ut_pick chose it for */
-    uint8_t stale;              /* its text is to change: not drawn until it has */
+    uint32_t left_out;          /* the command list it is left out of: its new text could not be written yet */
     uint8_t face, asc, lut_ok, blut_ok;   /* blut_ok: the band LUTs match the main LUT (written on first marquee use) */
 } om_ut;
 
@@ -28,7 +28,7 @@ void om_ut_pool_swap(uint32_t *pool, uint32_t *end);
 int om_ut_pool_cap(uint32_t end);                       /* no allocation past end from now on (OM_E_FULL if one is) */
 int om_ut_alloc(om_ut *t, int cap, int h);              /* OM_E_FULL if the pool is out of room */
 /* Rasterise s in face if anything changed: 1 done, 0 unchanged, -1 not now: the frame's raster time is spent, or the
- * texture is on screen. The text is then not drawn: ask again in the next frame. clipw > 0: FADE, cut at clipw px; < 0: MARQUEE in a box of -clipw px; 0: FIT. Never an ellipsis */
+ * texture is on screen in another width. This frame then draws no text there: ask again in the next one. clipw > 0: FADE, cut at clipw px; < 0: MARQUEE in a box of -clipw px; 0: FIT. Never an ellipsis */
 #define OM_UT_FADE 12
 int om_ut_text(om_ut *t, int face, const char *s, int clipw);
 uint32_t om_ut_key(int face, const char *s, int clipw);

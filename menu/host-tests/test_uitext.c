@@ -1,5 +1,5 @@
-/* menu/host-tests/test_uitext.c -- a text never changes its texture while VDP1 may still draw it: a frame that comes late
- * has the last list drawn once more (uitext.h). BSD-3-Clause. */
+/* menu/host-tests/test_uitext.c -- a text's texture never changes its width while VDP1 may still draw it: a frame that comes
+ * late has the last list drawn once more (uitext.c). BSD-3-Clause. */
 #include <sys/mman.h>
 #include "th.h"
 #include "uitext.h"
@@ -35,22 +35,26 @@ static int frame_in_box(om_ut *t, const char *text, int clipw)
 }
 static int frame(om_ut *t, const char *text) { return frame_in_box(t, text, 0); }
 
-static void a_text_that_changes(void)
-{
+static void a_narrow_slot(void)
+{   /* always as wide as it can get: its text may change in any frame, a counter's in every one */
     static om_ut t;
-    static const char *const cycled[] = { "Vol 1", "Vol 2", "Vol 3", "Vol 4" };
+    static const char *const counted[] = { "9 KB", "10 KB", "1024 KB", "1 KB" };
     int i;
     CHECK_INT(om_ut_alloc(&t, 64, 12), 0);
-    CHECK_INT(frame(&t, "Vol 10"), 3);
-    CHECK_INT(frame(&t, "Vol 10"), 2);
-    CHECK_INT(frame(&t, "Vol 9"), 0);                   /* left out once, so no list has it any more */
-    CHECK_INT(frame(&t, "Vol 9"), 3);
-    CHECK_INT(frame(&t, "Vol 8"), 0);
-    CHECK_INT(frame(&t, "Vol 9"), 2);                   /* changed back: the texture is still right */
-    for (i = 0; i < 4; i++) {                           /* a new text every frame: written only when no list has it */
-        int did = frame(&t, cycled[i]);
-        CHECK(did == 0 || did == 3);
-    }
+    for (i = 0; i < 40; i++) CHECK_INT(frame(&t, counted[i % 4]), 3);
+    CHECK_INT(frame(&t, counted[3]), 2);
+}
+
+static void a_wide_slot(void)
+{
+    static om_ut t;
+    CHECK_INT(om_ut_alloc(&t, 304, 12), 0);
+    CHECK_INT(frame(&t, "Working"), 3);
+    CHECK_INT(frame(&t, "Saving"), 3);                  /* a little shorter: in the width it has */
+    CHECK_INT(frame(&t, "Working - keep the power on"), 0);   /* wider: left out once, so no list has it any more */
+    CHECK_INT(frame(&t, "Working - keep the power on"), 3);
+    CHECK_INT(frame(&t, "OK"), 0);                      /* much shorter */
+    CHECK_INT(frame(&t, "Working - keep the power on"), 2);   /* changed back: the texture is still right */
 }
 
 static void the_same_text_in_another_box(void)
@@ -60,23 +64,36 @@ static void the_same_text_in_another_box(void)
     CHECK_INT(frame_in_box(&t, "Sega Rally", 100), 3);
     CHECK_INT(frame_in_box(&t, "Sega Rally", -100), 2);
     CHECK_INT(frame_in_box(&t, "Sega Rally", 90), 2);
-    CHECK_INT(frame_in_box(&t, "Sega Rally", 20), 0);   /* cut now */
-    CHECK_INT(frame_in_box(&t, "Sega Rally", 20), 3);
-    CHECK_INT(frame_in_box(&t, "Sega Rally", 100), 0);  /* and whole again */
-    CHECK_INT(frame_in_box(&t, "Sega Rally", 100), 3);
+    CHECK_INT(frame_in_box(&t, "Sega Rally", 20), 3);   /* cut now */
+    CHECK_INT(frame_in_box(&t, "Sega Rally", 100), 3);  /* and whole again */
 }
 
 static void written_before_the_list_begins(void)
 {   /* the menu's rows: the frame that showed the old text is over, so one frame without it is enough */
     static om_ut t;
-    CHECK_INT(om_ut_alloc(&t, 64, 12), 0);
-    CHECK_INT(frame(&t, "Vol 1"), 3);
+    CHECK_INT(om_ut_alloc(&t, 304, 12), 0);
+    CHECK_INT(frame(&t, "Panzer"), 3);
     s_shown = s_list;                                   /* om_v1_synched */
-    CHECK_INT(om_ut_text(&t, OM_FACE_SMALL, "Vol 2", 0), -1);
+    CHECK_INT(om_ut_text(&t, OM_FACE_SMALL, "Panzer Dragoon Saga (Disc 1)", 0), -1);
     s_list++;
+    s_drawn = 0;
     om_ut_draw(&t, 0, 0, 0, 0);
+    CHECK_INT(s_drawn, 0);
     s_shown = s_list;
-    CHECK_INT(om_ut_text(&t, OM_FACE_SMALL, "Vol 2", 0), 1);
+    CHECK_INT(om_ut_text(&t, OM_FACE_SMALL, "Panzer Dragoon Saga (Disc 1)", 0), 1);
+}
+
+static void a_refused_text_nobody_asks_for_again(void)
+{   /* a row's slot asked for the row twelve below, which is then not wanted: it still has its own name */
+    static om_ut t;
+    CHECK_INT(om_ut_alloc(&t, 304, 12), 0);
+    CHECK_INT(frame(&t, "Panzer"), 3);
+    s_shown = s_list;
+    CHECK_INT(om_ut_text(&t, OM_FACE_SMALL, "Panzer Dragoon Saga (Disc 1)", 0), -1);
+    next_frame();
+    next_frame();
+    om_ut_draw(&t, 0, 0, 0, 0);
+    CHECK_INT(s_drawn, 1);
 }
 
 static void the_double_slot_comes_back(void)
@@ -124,9 +141,11 @@ int main(void)
     /* the free-running timer's registers, 0xFFFFFE12-0xFFFFFE16 */
     CHECK(mmap((void *)(uintptr_t)0xFFFFF000u, 0x1000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0)
           != MAP_FAILED);
-    a_text_that_changes();
+    a_narrow_slot();
+    a_wide_slot();
     the_same_text_in_another_box();
     written_before_the_list_begins();
+    a_refused_text_nobody_asks_for_again();
     the_double_slot_comes_back();
     a_list_that_scrolls();
     return th_done("test_uitext");
