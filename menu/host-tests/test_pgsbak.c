@@ -322,8 +322,7 @@ static void import_tests(void)
     CHECK_INT(ncopy, (want + 1) / 8);                                  /* a moving count on the step screen */
     CHECK(exists("aether/SAVES/IMPORT.TXT"));
     CHECK(!exists("aether/SAVES/_BACKUP"));                          /* Kai's general set is not a game's */
-    CHECK(exists("aether/SAVES/T-900/SLOT12_SAVE.BUP"));             /* Rings slot 12, the game's only saves: slot 0
-                                                                      * */
+    CHECK(exists("aether/SAVES/T-900/SLOT12_SAVE.BUP"));             /* Rings slot 12, its only saves: slot 0 */
     CHECK(!exists("aether/SAVES/T-901/SAVRING.BUP"));                /* the reserved marker */
     CHECK(!exists("aether/SAVES/T-000[JU]/SLOT.TXT"));
     CHECK_STR(note, "");
