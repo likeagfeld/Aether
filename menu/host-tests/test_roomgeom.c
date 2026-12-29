@@ -601,5 +601,25 @@ int main(void)
         om_ondraw_hl(&u, &l);
         CHECK_INT(u.hl.kind, OM_HL_ROOM); CHECK_INT(u.hl.flags, OM_HLF_MINE);
     }
+    {   /* four in NEXT UP and nobody watching: all four stand still, in the rows the empty groups leave */
+        int i, k, n[2] = { 0, 0 }, y[2][8] = { { 0 } };
+        room_case(4, 4, 0);
+        u.sel = 0;
+        for (k = 0; k < 2; k++) {
+            om_ondraw(&u, &l, &sty, 256, s_f++);
+            s_nb = 0; s_nstr = 0;
+            om_ondraw(&u, &l, &sty, 256, s_f += 300);
+            for (i = 0; i < s_nb; i++)
+                if (s_b[i].txt && s_b[i].x0 == 208 && s_b[i].y0 > 126 && n[k] < 8) y[k][n[k]++] = s_b[i].y0;
+        }
+        CHECK_INT(n[0], 4); CHECK_INT(n[1], 4);
+        CHECK(!memcmp(y[0], y[1], sizeof y[0]));
+    }
+    {   /* two members with one place in the queue: one of them shows, nothing is read past the list */
+        room_case(4, 2, 0);
+        u.sel = 0;
+        u.room.m[u.room.n - 1].queue = u.room.m[u.room.n - 2].queue;
+        om_ondraw(&u, &l, &sty, 256, s_f++);
+    }
     return th_done("test_roomgeom");
 }

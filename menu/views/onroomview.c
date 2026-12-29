@@ -172,7 +172,7 @@ static void member_row(const om_member *who, int place, int y, int selected)
 typedef struct { int count, first_place, rows, y, clear_y; } group_window;   /* clear_y: the first row not masked */
 
 static void groups_lay_out(const om_room *room, group_window win[GROUPS])
-{   /* 2 + 2 rows, or 1 + 1 + 1 with the invited; an empty group gives its rows to the next */
+{   /* 2 + 2 rows, or 1 + 1 + 1 with the invited; an empty group gives its rows to the next, or to one alone above it */
     int i, place = 0, y = GROUPS_Y;
     memset(win, 0, GROUPS * sizeof *win);
     for (i = 0; i < room->n; i++)
@@ -180,7 +180,7 @@ static void groups_lay_out(const om_room *room, group_window win[GROUPS])
     win[NEXT_UP].rows = win[WATCHING].rows = win[INVITED].count ? 1 : 2;
     win[INVITED].rows = 1;
     if (!win[NEXT_UP].count) win[WATCHING].rows += win[NEXT_UP].rows;
-    if (!win[WATCHING].count) win[INVITED].rows += win[WATCHING].rows;
+    if (!win[WATCHING].count) win[win[INVITED].count ? INVITED : NEXT_UP].rows += win[WATCHING].rows;
     for (i = 0; i < GROUPS; i++) {
         if (!win[i].count) continue;
         win[i].first_place = place;
@@ -207,6 +207,7 @@ static void group_draw(const om_room *room, group_window *win, int selected)
         int k = loops ? (first + i) % (win->count + 1) : first + i, y = win->y + ROW_H * i - scrolled, member;
         if (k >= win->count || (i == win->rows && !scrolled) || y + 9 > GROUPS_BOTTOM) continue;
         member = om_onui_room_nth(room, (uint8_t)(win->first_place + k));
+        if (member < 0) continue;                       /* two members with one place in the queue: the other shows */
         member_row(&room->m[member], k, y, member == selected);
     }
 }
