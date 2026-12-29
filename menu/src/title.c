@@ -1,4 +1,4 @@
-/* menu/src/title.c -- see title.h. Output is ASCII only: the v1 font is ASCII (spec §5.3). BSD-3-Clause. */
+/* menu/src/title.c -- see title.h. Output is ASCII only, as the font is. BSD-3-Clause. */
 #include <string.h>
 #include "title.h"
 

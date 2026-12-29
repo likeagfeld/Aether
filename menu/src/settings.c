@@ -168,8 +168,8 @@ void om_settings_other(om_settings *s)
 int om_settings_parse(om_settings *s, const char *text, uint32_t len)
 {
     int rc = om_ini_parse(text, len, on_kv, s);
-    /* "saves_first=" (none) means never decided -- what every card the M6 writer touched before this task
-     * holds next to its "saves=off" -- so it reads as the new default (on, Share). */
+    /* "saves_first=" (none) means never decided, so a "saves=off" beside it (older files) reads as the default: on,
+     * Share. */
     if (s->saves_first == OM_SVF_NONE) {
         s->saves = 1;
         s->saves_first = OM_SVF_SHARE;

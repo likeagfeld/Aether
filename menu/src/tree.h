@@ -1,5 +1,4 @@
-/* menu/src/tree.h -- the game list's model (spec §7.4): per-folder item lists, cursor memory, paging, scrollbar.
- * BSD-3-Clause. */
+/* menu/src/tree.h -- the game list's model: per-folder item lists, cursor memory, paging, scrollbar. BSD-3-Clause. */
 #ifndef TREE_H
 #define TREE_H
 #include <stdint.h>

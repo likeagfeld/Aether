@@ -9,7 +9,7 @@ static int put_str(char dst[256], const char *s)
 {
     size_t n = strlen(s);
     if (n > 255)
-        return OM_E_FIELD;   /* spec §2: paths <= 255 bytes */
+        return OM_E_FIELD;   /* paths <= 255 bytes */
     memset(dst, 0, 256);
     memcpy(dst, s, n);
     return OM_OK;

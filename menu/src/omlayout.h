@@ -39,7 +39,8 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_VRAM_JP_A           0x29000u
 #define OM_VRAM_JP_B           0x29A00u
 #define OM_VRAM_LUT            0x2A400u               /* 16 x 16-bit */
-#define OM_VRAM_PLACEHOLDER    0x2A420u               /* SENTINEL ONLY: not uploaded; its range is now BOOTANIM, VERTAG, FOOTLOGO */
+#define OM_VRAM_PLACEHOLDER    0x2A420u               /* SENTINEL ONLY: not uploaded; its range is BOOTANIM, VERTAG,
+                                                       * FOOTLOGO */
 #define OM_VRAM_BOOTANIM       0x2A420u               /* boot only: 2 x 176x128 8 bpp = 45,056 B, ends 0x35420 */
 #define OM_VRAM_SAVER          OM_VRAM_BOOTANIM
 #define OM_VRAM_VERTAG_L       0x35420u               /* the startup tag (menu/ui/vertag.c): its LUT (32 B) */
@@ -74,7 +75,7 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_FOOTLOGO_H          15u
 #define OM_SNDRAM              0x25A00000u            /* sound RAM, cache-through, 512 KB, 16-bit access */
 #define OM_CRAM                0x25F00000u            /* VDP2 colour RAM, word n at +2n */
-#define OM_V2_N2CEL            0x25E00000u            /* VRAM A0: NBG2 panel cells 0..2, 32 B each (plan D4) */
+#define OM_V2_N2CEL            0x25E00000u            /* VRAM A0: NBG2 panel cells 0..2, 32 B each */
 #define OM_V2_N2MAP            0x25E02000u            /* A0 + 0x2000: NBG2 map, one 1-word 64x64 page */
 #define OM_V2_BMP              0x25E40000u            /* VRAM B0: NBG1 512x256 8-bpp bitmap, 0x20000 B */
 #define OM_V2_BMP_PAL          1u                     /* bitmap palette 1 -> CRAM words 256..511 */

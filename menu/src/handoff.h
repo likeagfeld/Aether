@@ -1,5 +1,5 @@
-/* menu/src/handoff.h -- menu -> LAUNCHER.BIN hand-off block (at OM_LW_HANDOFF) and the LAUNCHER.BIN
- * 4 KB file header (spec §7.1 launch steps 1-2). Native SH-2 struct; the header is big-endian. BSD-3-Clause. */
+/* menu/src/handoff.h -- menu -> LAUNCHER.BIN hand-off block (at OM_LW_HANDOFF) and the LAUNCHER.BIN 4 KB file header.
+ * Native SH-2 struct; the header is big-endian. BSD-3-Clause. */
 #ifndef HANDOFF_H
 #define HANDOFF_H
 #include <stdint.h>
@@ -19,10 +19,10 @@
 /* l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete
  * round trip (menu/launcher/bramtest.h) and continues by itself. */
 #define OM_HO_TEST_BRAM        0x10u
-/* The Kai/Rings import runs in Manage saves' popup in 0.2 (pop/psave.c): the flag stays only so
- * LAUNCHER.BIN (lseq.c) refuses an older menu's import request with a message instead of treating it as a launch. */
+/* The Kai/Rings import runs in Manage saves' popup (pop/psave.c): the flag stays only so LAUNCHER.BIN (lseq.c)
+ * refuses an older menu's import request with a message instead of treating it as a launch. */
 #define OM_HO_IMPORT           0x20u
-/* Tidy saves is gone in 0.1: the flag stays only so LAUNCHER.BIN (lseq.c) refuses an older menu's Tidy request with a
+/* Tidy saves is gone: the flag stays only so LAUNCHER.BIN (lseq.c) refuses an older menu's Tidy request with a
  * message instead of treating it as a launch. Nothing sets it. */
 #define OM_HO_TIDY             0x40u
 /* Launch Options > Cheats -- LAUNCHER.BIN runs the cheat editor for `ckey` (image = the

@@ -1,5 +1,5 @@
-/* menu/src/onver.h -- Aether Online: game versions on the card (spec §6). A game can be there several times, by region
- * and type; only Aether Online versions are used in rooms, and joining needs the room's exact version. BSD-3-Clause. */
+/* menu/src/onver.h -- Aether Online: game versions on the card. A game can be there several times, by region and
+ * type; only Aether Online versions are used in rooms, and joining needs the room's exact version. BSD-3-Clause. */
 #ifndef OM_ONVER_H
 #define OM_ONVER_H
 #include <stdint.h>

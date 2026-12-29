@@ -1,8 +1,5 @@
-/* menu/src/onini.h -- /aether/ONLINE.INI, key-based (the per-console divisor plan, task A1, #20). One line a key,
- * "key=value\n", in a fixed order and width, so the bytes older Aether builds read stay put: at_start at 9, pop_all at
- * 19, ret at 25; then dte (the divisor the call was dialled at, 4|8), modem (Online settings' Modem speed: 0 Auto, 8,
- * 4) and ati (the modem's ATI0 answer's FNV-1a, 8 hex digits). Parse takes the keys present (the old 21- and 27-byte
- * files too) and ignores a bad value; compose writes every key. Pure; host-tested: test_onini.c. BSD-3-Clause. */
+/* menu/src/onini.h -- /aether/ONLINE.INI, one "key=value\n" a line, in a fixed order and width: older Aether builds
+ * read at_start at byte 9, pop_all at 19, ret at 25, so new keys go after them. test_onini.c. BSD-3-Clause. */
 #ifndef OM_ONINI_H
 #define OM_ONINI_H
 #include <stdint.h>

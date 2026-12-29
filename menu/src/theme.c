@@ -10,7 +10,7 @@ static const struct {
     uint32_t text, text_hi, panel, cursor, top, bottom;
     uint8_t alpha;
 } k_builtin[OM_THEME_BUILTINS] = {
-    /* The mockup's dim text (140,152,175) has no om_theme field yet (visual-polish task). */
+    /* The dim text's color (140,152,175) has no om_theme field. */
     { "saturn",   0xE8EEF8, 0x78C8FF, 0x080C1A, 0x409CFF, 0x1C3C8C, 0x0A1438, 55 },
     { "aether",   0xE6E6E6, 0x5AC8FA, 0x1E1E1E, 0x3C3C3C, 0x202020, 0x383838, 80 },
 };

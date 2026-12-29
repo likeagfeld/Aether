@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 enum { OM_MQ_FITS, OM_MQ_SCROLL, OM_MQ_FADE };
-/* Review-13a I1: what a marquee element does -- fits; scrolls (its whole texture fits the raster cap); or, wider than
- * the cap, is rasterised at box width and fade-cut (it never draws past its box). */
+/* what a marquee element does -- fits; scrolls (its whole texture fits the raster cap); or, wider than the cap, is
+ * rasterised at box width and fade-cut (it never draws past its box). */
 int om_marquee_mode(int text_w, int box_w, int cap);
 
 #define OM_MQ_GAP   24           /* px between the end of the text and its next copy */

@@ -3,7 +3,7 @@
 #define OM_PADKIND_H
 #include <stdint.h>
 
-/* Both values are kept only so this header matches the brief's enum exactly. */
+/* SGL cannot tell a digital 3D pad from a standard one: OM_PAD_3D_DIGITAL and OM_PAD_OTHER are never returned. */
 enum { OM_PAD_NONE, OM_PAD_STD, OM_PAD_3D_DIGITAL, OM_PAD_3D_ANALOG, OM_PAD_OTHER, OM_PAD_UNKNOWN };
 
 #define OM_PADKIND_TRUSTED 1

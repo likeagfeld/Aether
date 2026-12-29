@@ -1,5 +1,4 @@
-/* menu/src/match.h -- product-code matcher (one spec, two implementations; the other is
- * tools/omsat/match.py). BSD-3-Clause. */
+/* menu/src/match.h -- product-code matcher; it must agree with tools/omsat/match.py. BSD-3-Clause. */
 #ifndef MATCH_H
 #define MATCH_H
 #include <stdint.h>

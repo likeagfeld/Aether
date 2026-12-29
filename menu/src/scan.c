@@ -76,7 +76,7 @@ static int join(char *dst, const char *a, const char *b)
 {
     size_t la = strlen(a), lb = strlen(b);
     if (la + (la ? 1 : 0) + lb > 255)
-        return -1;                     /* spec §2: paths <= 255 bytes; skipped and counted */
+        return -1;                     /* paths <= 255 bytes; skipped and counted */
     memcpy(dst, a, la);
     if (la) dst[la++] = '/';
     memcpy(dst + la, b, lb + 1);

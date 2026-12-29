@@ -110,14 +110,14 @@ void om_meta_line(const om_lib_entry *e, const om_game *g, const char *genre, co
         cat_u(out, cap, e->disc_total);
     }
     om_area_codes(e, g, ip, codes);
-    for (i = 0; codes[i]; i++) {                                   /* every area in words (addendum 6) */
+    for (i = 0; codes[i]; i++) {                                   /* every area in words */
         part(out, cap);
         cat(out, cap, om_area_name(codes[i]));
     }
 }
 
 void om_crumb(const char *path, char *out, uint32_t cap)
-{   /* the whole path, never abbreviated: the view marquees it when it is wider than its box (addendum 3) */
+{   /* the whole path, never abbreviated: the view marquees it when it is wider than its box */
     const char *q = path;
     if (!cap)
         return;
@@ -198,7 +198,7 @@ void om_load_meta(const om_lib_entry *e, const om_game *g, const char *genre, co
         cat_u(l2, cap2, e->disc_total);
     }
     om_area_codes(e, g, ip, codes);
-    for (i = 0; codes[i]; i++) {                                   /* every area in words (addendum 6) */
+    for (i = 0; codes[i]; i++) {                                   /* every area in words */
         part(l2, cap2);
         cat(l2, cap2, om_area_name(codes[i]));
     }

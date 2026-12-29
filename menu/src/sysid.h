@@ -1,5 +1,4 @@
-/* menu/src/sysid.h -- Saturn System ID (IP.BIN 0x000-0x0FF) per ST-040-R4 §4.2; raw offsets per contract v1
- * clarification 4. BSD-3-Clause. */
+/* menu/src/sysid.h -- Saturn System ID (IP.BIN 0x000-0x0FF) per ST-040-R4 §4.2; raw offsets. BSD-3-Clause. */
 #ifndef SYSID_H
 #define SYSID_H
 #include <stdint.h>

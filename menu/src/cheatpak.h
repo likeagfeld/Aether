@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define OM_CH_MAX_CHEATS 255u
-#define OM_CH_MAX_CODES  512u          /* 0.2: 256 -> 512 */
+#define OM_CH_MAX_CODES  512u
 #define OM_CH_MAX_NAME   30u
 /* The universal cheat engine's hand-off cap: at most 30 enabled codes per launch, 8 B each (the editor enforces it). */
 #define OM_CH_MAX_ACTIVE 30u
@@ -13,7 +13,7 @@
 #define OM_CP_REC_HDR  20u
 #define OM_CH_MAX_POOL 12288u          /* version 3: a record's variants pool, at most */
 #define OM_CP_MAX_REC  16384u
-#define OM_CP_MAX_FILE 0x01000000u   /* 16 MB: a sanity limit only, nothing holds the whole file (0.1: 114,688 B) */
+#define OM_CP_MAX_FILE 0x01000000u   /* 16 MB: a sanity limit only, nothing holds the whole file */
 #define OM_CP_VERSION  3u               /* written by tools/omsat/cheatpak.py; 1, 2 and 3 read */
 #define OM_CP_TAIL_HDR 28u
 #define OM_CP_PIECE    (85u * OM_CP_ROW)                   /* 2,040 B of index per read (libsatiator: <= 2 KB) */
@@ -32,7 +32,7 @@ int om_cp_jhl_ok(const uint8_t *rec);
 #define OM_CP_G_LOCJHL 0x10u
 #define OM_CP_G_JNOCH  0x20u         /* JHL cannot arm this game's cheats: no room in its IP, or it resets the vectors */
 #define OM_CP_G_JONE   0x40u         /* under JHL the in-game reset and the cheats do not both fit: the cheats win */
-#define OM_CP_G_NOCWX  0x80u         /* measured: the cheats do not arm under CWX either, or the game does not run there */
+#define OM_CP_G_NOCWX  0x80u         /* the cheats do not arm under CWX either, or the game does not run there */
 /* The in-game reset never fits under JHL, the cheats do. */
 #define OM_CP_G_JNOIGR (OM_CP_G_JNOCH | OM_CP_G_JONE)
 /* Launch Options' notice before the launch: flags (om_cp_rec_flags), jhl = the launch resolves to JHL,

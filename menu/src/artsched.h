@@ -1,5 +1,5 @@
-/* menu/src/artsched.h -- spec §7.4 "Art loading": read only after the cursor rests ~150 ms; double-buffered, the old
- * image stays until the new one is complete. BSD-3-Clause. */
+/* menu/src/artsched.h -- art loading: read only after the cursor rests ~150 ms; double-buffered, the old image stays
+ * until the new one is complete. BSD-3-Clause. */
 #ifndef ARTSCHED_H
 #define ARTSCHED_H
 #include <stdint.h>

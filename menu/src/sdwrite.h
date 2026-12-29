@@ -1,4 +1,4 @@
-/* menu/src/sdwrite.h -- the only SD write path in M6. BSD-3-Clause. */
+/* menu/src/sdwrite.h -- the only SD write path. BSD-3-Clause. */
 #ifndef OM_SDWRITE_H
 #define OM_SDWRITE_H
 #include <stdint.h>

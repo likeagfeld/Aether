@@ -30,7 +30,7 @@ static inline uint8_t om_ovc_act(uint16_t row) { return (uint8_t)(row < OM_ACT_I
 #define OM_OV_SOUND   8     /* music on/off or volume, or the sfx switch moved: apply it now */
 #define OM_OV_ANIM    16    /* anim= moved (full / reduced / off): apply it now */
 #define OM_OV_PAD     32    /* the button map changed: rebuild hints and badges */
-#define OM_OV_SAFE    64    /* overscan changed: apply now -- M3.5's bit */
+#define OM_OV_SAFE    64    /* overscan changed: apply now */
 #define OM_OV_SAVER   128   /* the saver timeout changed */
 #define OM_OV_PGSAVE  512   /* the game panel changed: write PERGAME.INI on close */
 #define OM_OV_SAVEMGR 4096  /* Manage saves was chosen: the caller hands off to the save manager (game panel: that game) */
@@ -58,12 +58,12 @@ int om_overlay_bind_tick(om_overlay *o, int was_waiting, uint32_t vb, uint32_t *
 /* the overlay moved (the view's sound): the wait's clock alone is no change, or a wait sounds every frame */
 int om_overlay_changed(const om_overlay *was, const om_overlay *now);
 /* The game panel edits the om_pergame the caller holds, and only on an explicit Left / Right / A (never on
- * a cursor move: Kai's cursor bug). */
+ * a cursor move). */
 void om_overlay_open_game(om_overlay *o, om_pergame *g);
 /* after om_overlay_open_game: n (2..) discs to choose from, sel the shown one; n < 2: no Disc row. A game with no id
  * gets Launch and Disc (nothing remembered) */
 void om_overlay_game_discs(om_overlay *o, const om_pergame *g, uint8_t n, uint8_t sel);
 int om_overlay_key_game(om_overlay *o, uint16_t keys, om_pergame *g);
-/* the held keys (OM_K_*) each frame the panel is open: A arms only once released (hardware report on 3c64908) */
+/* the held keys (OM_K_*) each frame the panel is open: A arms only once released */
 void om_overlay_game_held(om_overlay *o, uint16_t held);
 #endif

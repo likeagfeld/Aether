@@ -31,7 +31,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     case OM_SC_LOBBY:
         if (u->hl.kind == OM_HL_PEER && !strcmp(u->hl.name, u->me))
             ;                                              /* our own row (om_glue_peer's first): nothing for A */
-        else if (u->hl.kind == OM_HL_PEER)                 /* A opens the player's card (audit B7) */
+        else if (u->hl.kind == OM_HL_PEER)                 /* A opens the player's card */
             n = bar(out, n, "APlayer card\0");
         else
             n = bar(out, n, "AOpen\0");
@@ -71,10 +71,10 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         return bar(out, n, u->nogame ? "YPick game\0XInvite\0BLeave\0" : "YChange game\0XInvite\0BLeave\0");
     }
     case OM_SC_PLAYERS:
-        return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");   /* F3.5 */
+        return bar(out, 0, u->sess.in_room && u->is_host ? "AInvite\0BDone\0" : "AOpen\0BBack\0");
     case OM_SC_SETTINGS:                                   /* F1.b6; G.3 on a row that opens */
         return bar(out, 0, u->sel == 4 || u->sel == 5 ? "AOpen\0BBack\0" : "AChange\0BBack\0");
-    case OM_SC_PLAYER: return bar(out, 0, "AOK\0BBack\0");   /* F2.3 */
+    case OM_SC_PLAYER: return bar(out, 0, "AOK\0BBack\0");
     case OM_SC_TERMS: return bar(out, 0, "BBack\0");          /* G.4 */
     case OM_SC_CONNECT:
         if (u->ret) return bar(out, 0, "BStay offline\0");   /* back from a room's game */

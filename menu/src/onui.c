@@ -614,12 +614,12 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if (u->hl.kind == OM_HL_CLASSIC) { to_library(u); u->classic = 1; }   /* the library's Classic Online
                                                             * folder (onnet.c OM_ON_F_CLASSIC; the Classic list is gone) */
         else if (u->hl.kind == OM_HL_ROOM) dialog(u, OM_DL_JOINQ, "", "");   /* Play, Watch or Cancel */
-        else { u->inv_after = 0; new_room(u); }                     /* New room: open now, its game picked inside */
+        else { u->inv_after = 0; new_room(u); }                     /* New room: open, its game picked inside */
         return;
     case OM_SC_PLAYERS:
         if (pk & OM_PK_B) to(u, u->sess.in_room ? OM_SC_ROOM : OM_SC_LOBBY, 0);
         else if ((pk & OM_PK_A) && u->hl.kind == OM_HL_PEER) {
-            if (u->sess.in_room && u->is_host) invite(u, &u->hl);    /* F3.5: Invite (the host's: audit B4) */
+            if (u->sess.in_room && u->is_host) invite(u, &u->hl);    /* Invite (the host's) */
             else open_card(u, OM_SC_PLAYERS);
         }
         return;
@@ -629,11 +629,11 @@ void om_onui_press(om_onui *u, uint16_t pk)
         else if (!(pk & OM_PK_A) || u->sel >= n) return;
         else if (r[u->sel] == OM_PR_NEW && u->sess.in_room && u->back != OM_SC_ROOM)
             dialog(u, OM_DL_CANT_JOIN, k_leave_first, "");
-        else if (r[u->sel] == OM_PR_NEW) {                         /* the room, then the invite (audit B6) */
+        else if (r[u->sel] == OM_PR_NEW) {                         /* the room, then the invite */
             u->inv_after = (uint8_t)(u->card.id + 1u);
             strcpy(u->sent, u->card.name);
             new_room(u);
-        } else if (r[u->sel] == OM_PR_ASK) {                       /* their room: joined (B6: it opened the list) */
+        } else if (r[u->sel] == OM_PR_ASK) {                       /* their room: joined */
             om_room_init(&u->room, u->card.name, s_ncard ? &s_card[0].g : &k_dflt2, 0);
             om_room_join(&u->room, u->me, 0);
             enter_room(u, 0);
@@ -696,7 +696,7 @@ void om_onui_event(om_onui *u, const om_lev *e)
         if (u->sess.st == OM_SS_CONNECTING) { om_sess_failed(&u->sess); u->check_step = e->step; }
         else if (u->sess.st == OM_SS_RECONNECTING) {
             om_sess_failed(&u->sess);
-            if (u->sess.st == OM_SS_OFF) { offline(u); dialog(u, OM_DL_RECONNECT_FAILED, "", ""); }   /* audit B9 */
+            if (u->sess.st == OM_SS_OFF) { offline(u); dialog(u, OM_DL_RECONNECT_FAILED, "", ""); }
         }
         break;
     case OM_LE_NAME_TAKEN:
@@ -720,14 +720,14 @@ void om_onui_event(om_onui *u, const om_lev *e)
                                                             * the card's list stays) */
         if (u->sc == OM_SC_CHANGE_GAME && e->step) u->n_games = e->step;
         break;
-    case OM_LE_LEFT:                                       /* audit B1: a refused JOIN, removed, the room closed */
+    case OM_LE_LEFT:                                       /* a refused JOIN, removed, the room closed */
         if (!u->sess.in_room) break;
         u->sess.in_room = 0;
         u->is_host = 0;
         if (u->sc == OM_SC_ROOM || u->sc == OM_SC_PLAYERS || u->sc == OM_SC_PLAYER || u->sc == OM_SC_CHANGE_GAME)
             to(u, OM_SC_LOBBY, 0);
         /* fall through */
-    case OM_LE_REFUSED: {                                  /* audit B3: the helper's reason, never silence */
+    case OM_LE_REFUSED: {                                  /* the helper's reason, never silence */
         static const char *const k[] = { "That player isn't linked", 0, "That room is full", 0, 0, 0, 0, 0, 0, "Only the host can do that",
                                          "That room is gone", "That room is by invite only",
                                          "That room is playing a game", "Pick a game first",

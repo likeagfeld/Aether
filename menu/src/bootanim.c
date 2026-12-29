@@ -6,7 +6,7 @@
 uint32_t om_ba_head_bytes(const uint8_t *buf, uint32_t have)
 {
     if (have < OM_HEADER_SIZE) return 0;
-    return om_be32(buf + 0x10) + om_be32(buf + 0x14);           /* table offset + table size (§5.1) */
+    return om_be32(buf + 0x10) + om_be32(buf + 0x14);           /* table offset + table size */
 }
 
 int om_ba_open(om_ba *a, const uint8_t *buf, uint32_t have, uint32_t file_size)

@@ -1,4 +1,4 @@
-/* menu/src/saver.h -- decision 8. BSD-3-Clause. */
+/* menu/src/saver.h -- the screensaver. BSD-3-Clause. */
 #ifndef OM_SAVER_H
 #define OM_SAVER_H
 #include <stdint.h>
