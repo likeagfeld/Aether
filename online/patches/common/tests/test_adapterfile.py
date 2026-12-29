@@ -254,7 +254,7 @@ class AdapterFile(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 adapterfile.Adapter(self.game, self.ip(), None, bad)
 
-    def pieces(self, more=((0x06000D00, 0x06000D40, ("p2_x",)), (0x060D3000, 0x060D3010, ("p2_y",))), codes=(b"\x11" * 60, b"\x22" * 16)):
+    def pieces(self, more=((0x06000D00, 0x06000D40, ("p2_x",)), (0x060D3000, 0x060D3010, ("p2_y",))), codes=(b"\x11" * 60, b"\x22" * 16), root=0):
         """A game whose module lies in three places; its first file (at 06004000) holds the hook."""
         build = self.tmp / "patches/common/p2mod/build"
         game = self.tmp / "patches/split/build"
@@ -264,7 +264,7 @@ class AdapterFile(unittest.TestCase):
         shutil.copytree(build / "thegame", build / "split", dirs_exist_ok=True)
         self.addCleanup(adapterfile.GAMES.pop, "split", None)
         g = adapterfile.GAMES["thegame"]
-        adapterfile.GAMES["split"] = g._replace(pieces=((g.base, g.end, ()),) + tuple(more))
+        adapterfile.GAMES["split"] = g._replace(pieces=((g.base, g.end, ()),) + tuple(more), root=root)
         for i, code in enumerate((self.module,) + tuple(codes)):
             (build / ("split/p2mod.%d" % i)).write_bytes(code)
         (build / "split/p2mod.flags").write_text(adapterfile.flags("split") + "\n")
@@ -301,6 +301,16 @@ class AdapterFile(unittest.TestCase):
             bad[at] ^= 0x40
             self.assertEqual(self.put(bytes(bad), ip)[0], "bad", at)
 
+    def test_no_piece_over_the_games_directory(self):
+        """0x06000CCC: the disc's directory the game reads its files from, for a game whose files are not in the root as well."""
+        y = (0x060D3000, 0x060D3010, ("p2_y",))
+        for at, root, right in ((0x06000CC0, 0, False), (0x06000CCC, 0, False), (0x06000CD0, 0, True), (0x06000CC0, 1, True)):
+            build = lambda: self.pieces(((at, at + 64, ("p2_x",)), y), root=root)
+            if right:
+                build()
+            else:
+                self.assertRaises(SystemExit, build)
+
     def test_pieces_that_are_not_right_end_the_build(self):
         y = (0x060D3000, 0x060D3010, ("p2_y",))
         for more, codes in ((((0x06000D00, 0x06000D38, ("p2_x",)), y), (b"\x11" * 60, b"\x22" * 16)),       # longer than its range
@@ -313,7 +323,7 @@ class AdapterFile(unittest.TestCase):
         ip = bytearray(self.head(0x1000))
         ip[0xE88:0xE88 + 14] = bytes.fromhex("9323e0002300e010230060f6df10")        # an IP that writes 0x06000D00-0x06000D57 at its start (NiGHTS)
         for at, right in ((0x06000CC4, False), (0x06000D54, False), (0x06000CC0, True), (0x06000D58, True)):
-            self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16))
+            self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16), root=1)
             build = lambda: adapterfile.Adapter(self.tmp / "patches/split/build/hook.bin", bytes(ip), None, bytes(0x100) + self.hook)
             if right:
                 build()

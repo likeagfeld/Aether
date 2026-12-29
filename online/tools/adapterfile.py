@@ -25,6 +25,7 @@ IP_ADDR, FIRST_READ, IP_LAST = 0x06002000, 0xF0, 0xDB8  # where the IP goes; its
                                 # the last call before the game (sb/launch.c)
 # The module's rings and link state (p2mod/build.sh): the far end of the second SH-2's first stack, which starts at 06001000 and grows down
 STATE, STATE_END = 0x06000C00, 0x06000CC0
+DIRECTORY = (0x06000CCC, 0x06000CD0)     # the menu leaves here where on the disc the game's files are, and the game's file library reads it
 # What some IPs do first, after the launcher: they copy their own 88 bytes (this is how they begin) over the boot ROM's routine that *(0x06000260) names.
 IP_COPY, IP_COPIED = bytes.fromhex("9323e0002300e010230060f6df10"), (0x06000D00, 0x06000D58)
 LAUNCHER, LAUNCHER_END = 0x00200000, 0x00202000 + MAX    # sb/launch.h LAUNCHER_FILE
@@ -57,7 +58,8 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None))
+# root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -83,7 +85,7 @@ GAMES = {
     "manx-tt": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, port=((0x06046D9C, "2B90D15B", "0009D15B"), (0x06046DA4, "D15A2190",
          "D15A0009"), (0x06046DA8, "D15A2120", "D15A0009"), (0x060476BC, "00090202", "00090002"),)),
     # pieces: the main stack came down to 0x06001BE8, and a visit takes 250 bytes more
-    "nights": Game(0x06001010, 0x06001A80, 4, 24, 8, dense=1, waits=1, pieces=((0x06001010, 0x06001A80, ()), (0x06000CC0, 0x06000D00,
+    "nights": Game(0x06001010, 0x06001A80, 4, 24, 8, dense=1, root=1, waits=1, pieces=((0x06001010, 0x06001A80, ()), (0x06000CC0, 0x06000D00,
          ("p2m_sysres_c", )), (0x06000D58, 0x06000FE0, ("ls_p2_end", "p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c", )))),
     # seen: set by its V-BLANK-IN routine (0x0600FF58), cleared by V-BLANK-OUT's (0x06010020), waited for at 0x0600F0CE
     "street-fighter-alpha": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, seen=0x060391E6, waits=1),
@@ -327,6 +329,8 @@ class Adapter:
             if at + len(code) > hi or not code or len(code) % 4:
                 raise SystemExit("the module's %d bytes at %08X do not fit into what the game leaves free" % (len(code), at))
         apart(self.pieces)
+        if not self.game.root and any(at < DIRECTORY[1] and at + len(code) > DIRECTORY[0] for at, code in self.pieces):
+            raise SystemExit("a piece of the module lies over the game's directory at %08X" % DIRECTORY[0])
         self.ip, self.first = len(ip), (struct.unpack_from(">I", ip, FIRST_READ)[0], len(first or b""))
         self.record, self.hookfile, self.jumps, self.late = None, None, [], []
         if self.game.pieces and IP_COPY in ip and any(at < IP_COPIED[1] and at + len(code) > IP_COPIED[0] for at, code in self.pieces):
