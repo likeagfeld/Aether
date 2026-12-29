@@ -73,7 +73,7 @@ int main(void)
     CHECK_INT(om_mus_open(&u, m, OM_MUS_HEAD, n), OM_E_CRC);
     free(m);
     free(mu); free(sf);
-    {   /* NiGHTS IGR report (BGM.MUS READ rc -120): a timed-out music read is retried once, then silence, no message */
+    {   /* a timed-out music read is retried once, then silence, no message */
         uint8_t t = 0;
         CHECK_INT(OM_MUS_RETRIES, 1);
         CHECK_INT(om_mus_retry(&t, OM_SD_TIMEOUT), OM_MUS_RETRY);
@@ -86,15 +86,14 @@ int main(void)
         CHECK_INT(om_mus_retry(&t, OM_SD_TIMEOUT), OM_MUS_RETRY);   /* after a timeout the Satiator may be out of */
         CHECK_INT(om_mus_retry(&t, OM_E_SHORT), OM_MUS_QUIET);      /* step: a short read or a status byte is quiet too */
     }
-    {   /* hardware 2026-11-27: after the quiet failure the music comes back once the Satiator answers again */
+    {   /* after the quiet failure the music comes back once the Satiator answers again */
         CHECK_INT(om_mus_recover(7, 7, 100000, 120), 0);           /* no command completed since: no reopen (another hold) */
         CHECK_INT(om_mus_recover(7, 8, 119, 120), 0);              /* it answers, but not 2 s yet */
         CHECK_INT(om_mus_recover(7, 8, 120, 120), 1);              /* it answers and 2 s have passed: reopen */
         CHECK_INT(om_mus_recover(0xFFFFFFFFu, 0, 120, 120), 1);    /* the counter's wrap */
     }
-    {   /* the status line of a music failure that is shown (audio.c mus_status). A card without BGM.MUS is a working
-         * card (the user, 2026-12-24): "Music not installed", plain -- no "rc", which would make it an error that
-         * stays up (anim.h). Anything else keeps its name and code */
+    {   /* the status line of a music failure. A card without BGM.MUS is a working card: "Music not installed", with
+         * no "rc", which would make it an error that stays up (anim.h). Anything else keeps its name and code */
         char m[48];
         om_mus_msg(m, sizeof m, 0, OM_SD_NOFILE);
         CHECK_STR(m, "Music not installed"); CHECK(strstr(m, " rc ") == NULL);

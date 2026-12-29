@@ -1,4 +1,4 @@
-/* menu/host-tests/test_remap.c -- the action -> button table (#18). BSD-3-Clause. */
+/* menu/host-tests/test_remap.c -- the action -> button table. BSD-3-Clause. */
 #include "th.h"
 #include "remap.h"
 

@@ -1,4 +1,4 @@
-/* menu/host-tests/test_overlay.c -- the settings and filter overlays' key handling (spec §7.5 Y/Z/Start). */
+/* menu/host-tests/test_overlay.c -- the settings and filter overlays' key handling (Y / Z / Start). */
 #include "th.h"
 #include "anim.h"
 #include "overlay.h"

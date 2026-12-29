@@ -1,9 +1,5 @@
-/* menu/host-tests/test_popslots.c -- the popups' text slots (pgeom.c om_pd_slots, the list pdraw.c allocates from) in
- * the VDP1 range they share: summed exactly as pdraw.c's alloc does (om_pd_slot_bytes, About's logo too), they fit
- * OM_PD_POOL_BYTES (else the popup does not open at all); no slot is narrower than before the marquees (pdraw.c at
- * 20e6002); and at their worst -- the longest names GAMES.DB holds and the widest a field allows (a game's title cut to
- * OM_PG_TITLE_MAX, a cheat's OM_CH_MAX_NAME, a save's 11-byte name and 10-byte comment, every save error) -- each text
- * shows at least as much as it did, cut or scrolled by uitext.c's rule (text_impl's lim). BSD-3-Clause. */
+/* menu/host-tests/test_popslots.c -- the popups' text slots (pgeom.c om_pd_slots) fit OM_PD_POOL_BYTES, else a popup
+ * does not open at all, and the longest texts show at least as much as with the old slots below. BSD-3-Clause. */
 #include "th.h"
 #include "cheatpak.h"
 #include "gamesdb.h"
@@ -15,7 +11,7 @@
 #include "uiline.h"
 
 #ifndef POOL_LIMIT
-#define POOL_LIMIT OM_PD_POOL_BYTES                 /* -DPOOL_LIMIT=n: the RED run (a pool too small must fail) */
+#define POOL_LIMIT OM_PD_POOL_BYTES                 /* -DPOOL_LIMIT=n: to see that a pool too small fails */
 #endif
 
 typedef struct { uint32_t bytes; int cap[PS_N][16]; } plan;
@@ -27,9 +23,8 @@ static int add(void *ctx, int id, int i, int cap, int h)
     return 0;
 }
 
-/* uitext.c text_impl: what of a text w px wide shows in a box of bw px from a slot of cap px -- a FADE element (cut at
- * the box, or the slot), or a MARQUEE one (whole when it fits the slot, scrolling; else cut at the box). Returns the
- * px a reader can see over time. */
+/* as uitext.c's text_impl: the px a reader can see over time of a text w px wide, in a box of bw px from a slot of
+ * cap px. FADE: cut at the box or the slot; MARQUEE: whole when it fits the slot, else cut at the box */
 static int shown(int w, int bw, int cap, int marquee)
 {
     if (!marquee) { int lim = bw < cap ? bw : cap; return w < lim ? w : lim; }
@@ -68,8 +63,8 @@ int main(void)
                   *sd = &om_pd_box[PB_SIDE_S];
     int i, title_bw = tb->x1 - tb->x0 + 1, note_bw = (ls->x1 - 5) - (ls->x0 + 6) + 1, side_bw = sd->x1 - sd->x0 - 7;
     char w40[64], w30[40], w11[16], q12[16], l1[64], l2[64];
-    /* pdraw.c at 20e6002 (before the marquees): the title 256, every row 168, the side lines 112 (all cut with a fade
-     * but the selected row and the footer's message) */
+    /* the old slots (before the marquees): the title 256, every row 168, the side lines 112 (all cut with a fade but
+     * the selected row and the footer's message) */
     const int old_title = 256, old_row = 168, old_side = 112;
 
     /* 1. the pool: both sets, exactly as allocated, within the range (and the mutation: one byte less must fail) */

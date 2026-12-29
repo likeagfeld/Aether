@@ -1,7 +1,5 @@
-/* menu/host-tests/test_layout.c -- controller addenda 2-4: the one layout table, per screen state (list,
- * settings open, filter open): every child inside its parent minus the parent's padding, no sibling overlap unless
- * declared layered, everything inside the 8 px overscan-safe area; and every text element measured with the real UI
- * faces either fits its box or is a marquee/fade element -- never cut with an ellipsis. BSD-3-Clause. */
+/* menu/host-tests/test_layout.c -- the layout table per screen state: children inside their parents, no undeclared
+ * overlap, all inside the 8 px safe area, every text fits its box or is a marquee/fade. BSD-3-Clause. */
 #include "th.h"
 #include "clock.h"
 #include "layout.h"
@@ -153,13 +151,12 @@ int main(void)
         const om_face *f = &om_face_label8;
         int p1 = om_uf_width_tracked(f, OM_VERSION_TAG, 0), p2 = om_uf_width_tracked(f, OM_VERSION_LINE2, 0), wl, wc;
         int pb = om_uf_width_tracked(f, OM_VERSION_LINE2_WIDEST, 0);   /* a numbered beta's line, up to BETA 99 */
-        int pen = pb > p1 ? pb : p1;                               /* two lines (2026-12-02): the wider one's extent */
+        int pen = pb > p1 ? pb : p1;                               /* two lines: the wider one's extent */
         CHECK(p2 <= pb);                                           /* this build's line is never wider than the widest */
         CHECK(p1 <= 96 && pb <= 96);                               /* each line's texture cap (vertag.c VT_CAP) */
         printf("vertag: \"%s\" %d px, \"%s\" %d px (widest \"%s\" %d px) of 96\n", OM_VERSION_TAG, p1,
                OM_VERSION_LINE2, p2, OM_VERSION_LINE2_WIDEST, pb);
-        /* the loading screen's counts line (x up to ISTL_TEXT's right edge) ends above the two-line tag (2026-12-02:
-         * "0 covers" ran under it) */
+        /* the loading screen's counts line (x up to ISTL_TEXT's right edge) ends above the two-line tag */
         CHECK(OM_ISTL_CNT_MID + om_uf_height(&om_face_small) / 2 < OM_BX(VERTAG)->y0);
         CHECK_INT(OM_BX(VERTAG)->x0, 320 - OM_SAFE_BOOT - pen);
         CHECK_INT(OM_BX(VERTAG)->x1, 319 - OM_SAFE_BOOT);
@@ -193,10 +190,10 @@ int main(void)
     CHECK(om_uf_width(&om_face_small, "Loader") + 4 + om_uf_width(&om_face_small, "Auto (CWX, database)") <=
           OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);
     CHECK(om_uf_width(&om_face_small, "Cheats") + 4 + om_uf_width(&om_face_small, "Cheats need CWX loader \xE2\x80\xBA") <=
-          OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);   /* 0.2: the longer JHL notices are marquees (test_ovpages) */
+          OM_BX(OV_GBAR)->x1 - OM_BX(OV_GBAR)->x0 - 8);   /* the longer JHL notices are marquees (test_ovpages) */
     CHECK(OM_BX(OV_TITLE)->x0 + om_uf_width(&om_face_title, "Launch Options") + 6 + 40 <= OM_BX(OV_TITLE)->x1);
     CHECK(OM_BX(OVERLAY)->pad_x >= 6 && OM_BX(DETAILS)->pad_x >= 6 && OM_BX(LIST)->pad_x >= 6);
-    /* the cover shapes: tall 100x156; square (JP, folder art) 100x100 centred in the same column (addendum 2) */
+    /* the cover shapes: tall 100x156; square (JP, folder art) 100x100 centred in the same column */
     CHECK_INT(om_box_w(OM_B_COVER_TALL), 100); CHECK_INT(OM_BX(COVER_TALL)->y1 - OM_BX(COVER_TALL)->y0 + 1, 156);
     CHECK_INT(om_box_w(OM_B_COVER_SQ), 100); CHECK_INT(OM_BX(COVER_SQ)->y1 - OM_BX(COVER_SQ)->y0 + 1, 100);
     CHECK_INT(OM_BX(COVER_SQ)->y0 - OM_BX(COVER_TALL)->y0, OM_BX(COVER_TALL)->y1 - OM_BX(COVER_SQ)->y1);
@@ -223,7 +220,7 @@ int main(void)
     CHECK(om_uf_width(&om_face_small, "In Game Reset") + 4 + om_uf_width(&om_face_small, "Reduced") <=
           OM_BX(OV_VALUE)->x1 - OM_BX(OV_LABEL)->x0 + 1);
     CHECK(OM_BX(OV_VALUE)->x0 - OM_BX(OV_LABEL)->x1 >= 4);
-    x = OM_BX(BRAND)->x0 + om_icon_wordmark.w;                    /* the Aether wordmark icon (D2) */
+    x = OM_BX(BRAND)->x0 + om_icon_wordmark.w;                    /* the Aether wordmark icon */
     CHECK(x - 1 <= OM_BX(BRAND)->x1);
     CHECK(OM_HDR_MID - 6 >= OM_BX(BRAND)->y0 - 2 && OM_HDR_MID - 6 + om_icon_wordmark.h - 1 <= OM_BX(BRAND)->y1 + 2);
     x = om_ui_hint_layout(bx, lx);                                 /* the footer hints end inside the strip */
@@ -239,7 +236,7 @@ int main(void)
         }
     om_count_line(2048, 3077, buf, sizeof buf); fits(OM_FACE_SMALL, buf, OM_B_CRUMB_COUNT);
     om_count_line(0, 3077, buf, sizeof buf); fits(OM_FACE_SMALL, buf, OM_B_CRUMB_COUNT);
-    /* flags (addendum 6): the list's flag column and the filter's flag column hold a 12 px flag */
+    /* flags: the list's flag column and the filter's flag column hold a 12 px flag */
     CHECK(om_box_w(OM_B_ROW_FLAG) >= OM_FLAG_TEX_W);
     CHECK(om_box_w(OM_B_OV_RFLAG) >= OM_FLAG_W);
     CHECK(OM_BX(ROW_FLAG)->x1 <= OM_BX(ROWS)->x1 && OM_BX(ROW_FLAG)->x0 > OM_BX(ROW_STAR)->x1);
@@ -258,7 +255,7 @@ int main(void)
     memset(&e, 0, sizeof e); memset(&g, 0, sizeof g);
     g.date = 19980000u; g.players = 10; g.region = 0x1F; e.disc = 4; e.disc_total = 4;
     om_meta_line(&e, &g, genre31, NULL, buf, sizeof buf);
-    CHECK(strstr(buf, "Latin") == NULL && strstr(buf, "Brazil") != NULL);   /* five areas in words (addendum 6) */
+    CHECK(strstr(buf, "Latin") == NULL && strstr(buf, "Brazil") != NULL);   /* five areas in words */
     dynamic(OM_FACE_SMALL, buf, OM_B_DET_META, OM_T_MARQUEE);
     om_crumb("/Shooters/Classic/A Very Long Folder Name For A Breadcrumb", buf, sizeof buf);
     dynamic(OM_FACE_SMALL, buf, OM_B_CRUMB_PATH, OM_T_MARQUEE);
@@ -345,8 +342,8 @@ int main(void)
             CHECK_INT(om_marquee_mode(om_box_w(boxes[i]), om_box_w(boxes[i]), 504), OM_MQ_FITS);
         }
     }
-    {   /* a card without music (the user, 2026-12-24): its status line whole in the footer's pill, with the mark of
-         * a line that times out (folders.c pill_w: the text + 22) */
+    {   /* a card without music: its status line whole in the footer's pill, with the mark of a line that times out
+         * (folders.c pill_w: the text + 22) */
         static const char k[] = "Music not installed";
         printf("DBG \"%s\": %d px + 22 of %d\n", k, om_uf_width(&om_face_small, k), om_box_w(OM_B_TOAST));
         CHECK(om_uf_width(&om_face_small, k) + 22 <= om_box_w(OM_B_TOAST));

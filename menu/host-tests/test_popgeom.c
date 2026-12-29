@@ -1,8 +1,5 @@
-/* menu/host-tests/test_popgeom.c -- the popups' layout (menu/pop/pgeom.c): every box inside the panel, the header's
- * parts inside the header, no two text boxes overlapping (the user caught overlapping text in a draft of the mockup),
- * the rows filling their lists exactly at the small face's height, and every fixed string at its widest -- the spaced
- * labels with the widest meter beside them, the tabs, the save options (armed too), each footer's hints -- fitting the
- * box it is drawn in; then the date and size formats. BSD-3-Clause. */
+/* menu/host-tests/test_popgeom.c -- the popups' layout (menu/pop/pgeom.c): every box inside the panel, no text boxes
+ * overlap, every fixed string at its widest fits its box; then the date and size formats. BSD-3-Clause. */
 #include <ctype.h>
 #include "th.h"
 #include "pgeom.h"

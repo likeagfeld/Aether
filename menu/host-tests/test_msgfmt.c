@@ -2,11 +2,8 @@
 #include "th.h"
 #include "msgfmt.h"
 
-/* Reproduces the OLD, buggy line-building that menu/ui/art.c's finish() and menu/views/folders.c's
- * launch_selected() used before this fix: append the reason, then " rc ", then the number, each
- * capped only by the line's remaining width -- so a long-enough reason eats the whole line and the
- * rc never gets appended at all. Neither call site contains this code any more (both now call
- * om_msg_rc); kept here only to demonstrate the bug the new helper fixes. */
+/* How the line must not be built: the reason, then " rc ", then the number, each cut only at the line's end, so a
+ * long reason leaves no room for the number. Only here to compare with om_msg_rc. */
 static void old_buggy(char *out, uint32_t cap, const char *prefix, const char *reason, int rc)
 {
     char t[12], num[12];
@@ -25,15 +22,12 @@ static void old_buggy(char *out, uint32_t cap, const char *prefix, const char *r
 int main(void)
 {
     char out[41];
-    /* The coordinator's exact worst case: menu/ui/art.c's BOX.TGA prefix plus the longest
-     * om_tga_strerror() reason. Measured this session: strlen("ART: BOX.TGA ") == 13,
-     * strlen("TGA bit depth not supported") == 27 -- together exactly 40, so the OLD code's
-     * appends of " rc " and the number both have zero room left and vanish silently. */
+    /* menu/ui/art.c's BOX.TGA prefix (13 characters) and the longest om_tga_strerror() reason (27) fill the 40
+     * exactly, so nothing is left for the number */
     const char *prefix = "ART: BOX.TGA ";
     const char *reason = "TGA bit depth not supported";
 
-    /* RED, demonstrated against the old approach (not against current code, which no longer
-     * contains it -- see the comment on old_buggy() above): the rc is dropped entirely. */
+    /* the old way drops the rc entirely */
     old_buggy(out, sizeof out, prefix, reason, -120);
     CHECK_INT((int)strlen(out), 40);
     CHECK(strstr(out, "-120") == NULL);                    /* the bug: the rc is gone */
@@ -45,9 +39,8 @@ int main(void)
     CHECK_INT((int)strlen(out), 40);
     CHECK(strstr(out, " rc -120") != NULL);
 
-    /* The longest rc the coordinator named: a 4-digit negative. Suffix " rc -9999" is 9 chars, one
-     * more than " rc -120", so one less byte of reason survives (18 instead of 19) -- the rc is
-     * still fully intact and the line is still exactly full. */
+    /* A 4-digit negative rc: " rc -9999" is one character longer than " rc -120", so one less of the reason survives,
+     * and the line is still exactly full */
     om_msg_rc(out, sizeof out, prefix, reason, -9999);
     CHECK_INT((int)strlen(out), 40);
     CHECK(strstr(out, " rc -9999") != NULL);
@@ -60,9 +53,7 @@ int main(void)
     om_msg_rc(out, sizeof out, "X: ", "", -1);
     CHECK_STR(out, "X:  rc -1");
 
-    /* folders.c's own prefix ("LAUNCH FAILED: LAUNCHER.BIN ", 28 chars, measured this session with
-     * `printf '%s' ... | wc -c`) + a long om_strerror() text + the longest rc: still never drops
-     * the rc. */
+    /* folders.c's own prefix (28 characters), a long reason and the longest rc: the rc is still there */
     om_msg_rc(out, sizeof out, "LAUNCH FAILED: LAUNCHER.BIN ", "some very long error description text", -9999);
     CHECK_INT((int)strlen(out), 40);
     CHECK(strstr(out, " rc -9999") != NULL);
@@ -72,9 +63,8 @@ int main(void)
     om_msg_rc(out, 1, "anything", "anything", -1);
     CHECK_INT(out[0], 0);
 
-    /* Pathological: prefix alone already fills the whole line, longer than cap permits. The rc
-     * suffix still gets priority over everything else -- the reason is dropped first, then the
-     * prefix itself is cut down to "0", but " rc -5" survives intact. */
+    /* The prefix alone is longer than the line: the reason goes first, then the prefix is cut to "0", but " rc -5"
+     * survives */
     om_msg_rc(out, 8, "0123456789", "reason", -5);
     CHECK_INT((int)strlen(out), 7);
     CHECK(strstr(out, " rc -5") != NULL);

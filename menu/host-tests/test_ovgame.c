@@ -1,6 +1,5 @@
-/* menu/host-tests/test_ovgame.c -- the per-game panel edits only on an explicit toggle (Kai's cursor bug,
- * research_rings_vs_kai §3.5), Reset to defaults asks twice, the list wraps on a fresh press and stops on a held one,
- * Manage saves and Cheats hand off. BSD-3-Clause. */
+/* menu/host-tests/test_ovgame.c -- the per-game panel edits only on an explicit toggle, Reset to defaults asks twice,
+ * the list wraps on a fresh press and stops on a held one, Manage saves and Cheats hand off. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "overlay.h"
@@ -14,10 +13,10 @@ int main(void)
     int f, i;
     om_pergame_default(&g, "MK-81045@U");
     om_overlay_open_game(&o, &g);
-    CHECK_INT(o.kind, OM_OV_GAME); CHECK_INT(o.row, OM_OGR_LAUNCH);       /* highlighted by default (user decision) */
+    CHECK_INT(o.kind, OM_OV_GAME); CHECK_INT(o.row, OM_OGR_LAUNCH);       /* highlighted by default */
     CHECK_INT(om_overlay_key_game(&o, OM_K_RIGHT, &g), 0);                /* Launch: Left/Right do nothing */
     CHECK_INT(om_overlay_key_game(&o, OM_K_LEFT, &g), 0);
-    /* hardware report on 3c64908 (A launched every game at once): the A that opened the panel, still held, or seen
+    /* the A that opened the panel, still held, or seen
      * again by the read-ahead's pad peeks while held, never launches -- A counts only after it was released */
     om_overlay_game_held(&o, OM_K_A);
     CHECK_INT(om_overlay_key_game(&o, OM_K_A, &g), 0);
@@ -46,8 +45,8 @@ int main(void)
     CHECK_INT(om_overlay_key_game(&o, OM_K_A, &g), OM_OV_CHEATS);
     CHECK_INT(g.cheats, OM_PG_DEFAULT);
     CHECK_INT(o.dirty, 0);
-    /* 2026-11-25 (user): On or Off, never Default again -- the shown value (the global one with no choice: defs, here
-     * cheats off) flips into the game's own choice; only Reset to defaults clears it */
+    /* On or Off, never Default again: the shown value (the global one with no choice: defs, here cheats off) flips
+     * into the game's own choice; only Reset to defaults clears it */
     CHECK_INT(o.defs, 0);
     CHECK_INT(om_overlay_key_game(&o, OM_K_RIGHT, &g), 0);
     CHECK_INT(g.cheats, OM_PG_ON);
@@ -130,8 +129,8 @@ int main(void)
         CHECK_INT(om_overlay_key_game(&o, OM_K_A, &n), OM_OV_LAUNCH);
         CHECK_INT(om_overlay_key_game(&o, OM_K_B, &n), OM_OV_CLOSED);     /* nothing to save */
     }
-    {   /* 2026-11-27: a multi-disc game's Disc row, right under Launch: Left / Right / A cycle the choices (dirty: the
-         * choice is remembered), the rows below one down, the panel one row taller than fits (it scrolls) */
+    {   /* a multi-disc game's Disc row, right under Launch: Left / Right / A cycle the choices (dirty: the choice is
+         * remembered), the rows below one down, the panel one row taller than fits (it scrolls) */
         om_pergame d;
         om_pergame_default(&d, "T-1234G@J");
         om_overlay_open_game(&o, &d);

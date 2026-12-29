@@ -1,5 +1,5 @@
-/* menu/host-tests/test_marquee.c -- the marquee's timing and offset maths (controller addendum 3): no motion when the
- * text fits; 1.0 s hold; ~30 px/s average with eased ends; a continuous wrap at text width + 24 px. BSD-3-Clause. */
+/* menu/host-tests/test_marquee.c -- the marquee's timing and offset maths: no motion when the text fits; 1.0 s hold;
+ * ~30 px/s average with eased ends; a continuous wrap at text width + 24 px. BSD-3-Clause. */
 #include "th.h"
 #include "marquee.h"
 

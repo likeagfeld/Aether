@@ -125,7 +125,7 @@ int main(void)
         CHECK(t.visible && t.sticky);
         CHECK_STR(t.msg, err);
         CHECK_INT(om_toast_offer(&t, err, 3, 0), 0);                         /* the same post is not re-shown */
-        /* M2: an automatic post never replaces a visible rc error; it shows after input dismisses the error */
+        /* an automatic post never replaces a visible rc error; it shows after input dismisses the error */
         CHECK_INT(om_toast_offer(&t, "ART: BOX.TGA x", 4, 1), 0);
         CHECK_STR(t.msg, err);
         om_toast_input(&t);

@@ -34,8 +34,8 @@ int main(void)
         }
     }
     CHECK(om_face_get(99) == &om_face_item);
-    {   /* the interstitial centers its label on the pen's end = advances + tracking x (n - 1), no trailing
-         * tracking (task-13d brief) */
+    {   /* the interstitial centers its label on the pen's end = advances + tracking x (n - 1), no trailing tracking
+         * */
         const char *lab = "LOADING YOUR LIBRARY", *p = lab;
         int pen8 = 0, n = 0, g2;
         static uint8_t big[192 / 2 * 22];
@@ -88,7 +88,7 @@ int main(void)
     CHECK_INT(om_icon_badge_a.h, 11); CHECK_INT(om_icon_badge_a.w, 12); CHECK_INT(om_icon_badge_st.w, 18);
     CHECK_INT(om_icon_folder.w, 9); CHECK_INT(om_icon_folder.h, 8);
 
-    /* flags (addendum 6): all eight area codes, the flag in columns 4..15, opaque, an opaque palette */
+    /* flags: all eight area codes, the flag in columns 4..15, opaque, an opaque palette */
     {
         static const char codes[] = "JTUBKAEL";
         for (f = 0; f < 8; f++) {
@@ -102,7 +102,7 @@ int main(void)
         CHECK(om_flag_for('Z') == NULL);
     }
 
-    /* fade-clip (addendum 3): a 12 px ramp to nothing at the cut, nothing touched before it */
+    /* fade-clip: a 12 px ramp to nothing at the cut, nothing touched before it */
     memset(buf, 0, sizeof buf);
     for (y = 0; y < 16; y++) memset(buf + y * 32, 0xFF, 32);     /* full coverage everywhere */
     om_uf_fade(buf, 64, 16, 52, 12);

@@ -77,7 +77,7 @@ int main(void)
     CHECK_INT(om_tga_decode(f, o + 12, cv, &in), OM_TGA_E_TYPE);
     CHECK_STR(om_tga_strerror(OM_TGA_E_TYPE), "TGA type not supported");
 
-    /* --- hostile-input RED tests (lessons from earlier reviews) --- */
+    /* --- hostile input --- */
 
     /* a zero width (and, separately, zero height) must be refused, not divide-by-zero or wrap */
     o = hdr(2, 0, 0, 0, 0, 4, 24, 0x20);
@@ -85,11 +85,8 @@ int main(void)
     o = hdr(2, 0, 0, 0, 4, 0, 24, 0x20);
     CHECK_INT(om_tga_decode(f, o + 48, cv, &in), OM_TGA_E_SIZE);
 
-    /* a declared width*height*bpp that overflows a 32-bit product if computed naively: w=h=46341, bpp=16
-     * gives w*h*2 = 4297064962 = 97666 (mod 2^32) -- a tiny wrapped "need" a short file would satisfy.
-     * Both w and h are already far over the hero canvas (160x160 / 128x200), so this must come back
-     * OM_TGA_E_SIZE, not a false OM_OK from a wrapped size check (and must not crash or read OOB; this
-     * whole test file runs clean under ASan). */
+    /* w * h * bpp overflows 32 bits: 46341 x 46341 x 2 wraps to 97666, which a short file would satisfy. Both sides
+     * are far over the canvas, so this must be OM_TGA_E_SIZE */
     o = hdr(2, 0, 0, 0, 46341, 46341, 16, 0x20);
     CHECK_INT(om_tga_decode(f, o + 64, cv, &in), OM_TGA_E_SIZE);
 
@@ -99,15 +96,12 @@ int main(void)
     f[0] = 40; f[2] = 2; f[12] = 2; f[14] = 2; f[16] = 24; f[17] = 0x20;
     CHECK_INT(om_tga_decode(f, 18 + 30, cv, &in), OM_TGA_E_SHORT);
 
-    /* colour map past EOF: type 1, 8 bpp, a 100-entry 24-bit colour map (300 bytes) declared, but the
-     * buffer stops 1 byte short of the full map -- must be rejected before any colour-map byte is read,
-     * not just before the (nonexistent) pixel data. */
+    /* colour map past the end: 100 entries of 24 bits declared, the buffer stops 1 byte short of them: refused before
+     * any colour-map byte is read */
     o = hdr(1, 0, 100, 24, 1, 1, 8, 0x20);
     CHECK_INT(om_tga_decode(f, o + 299, cv, &in), OM_TGA_E_SHORT);
 
-    /* an 8-bit image with an out-of-range palette index, isolated from the earlier colour-map test above:
-     * a 1-entry colour map (cmfirst defaults to 0, cmlen=1, so index 0 is the only valid index) and a
-     * pixel byte of 5. */
+    /* an 8-bit image with a palette index out of range: a 1-entry colour map and a pixel byte of 5 */
     o = hdr(1, 0, 1, 24, 1, 1, 8, 0x20);
     f[o++] = 0; f[o++] = 0; f[o++] = 0;                       /* the one colour-map entry */
     f[o++] = 5;                                               /* pixel index, out of range */

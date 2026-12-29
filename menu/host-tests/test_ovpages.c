@@ -1,7 +1,5 @@
-/* menu/host-tests/test_ovpages.c -- the settings list scrolls (OM_OV_VIS rows), the new rows
- * edit their keys, the Controls page binds a pressed button (swap on conflict, Start or 5 s cancel) and resets, and
- * the fixed buttons always reach "Reset all". Rows after Safe area: Loader and Soft reset come before Last game.
- * BSD-3-Clause. */
+/* menu/host-tests/test_ovpages.c -- the settings list scrolls and its rows edit their keys; the Controls page binds a
+ * pressed button (Start or 5 s cancel) and resets, and the fixed buttons always reach "Reset all". BSD-3-Clause. */
 #include "th.h"
 #include "layout.h"
 #include "loader.h"
@@ -18,9 +16,8 @@ int main(void)
     om_settings s;
     int i, f;
     om_settings_default(&s);
-    /* ovdraw.c's Settings labels are 56 px wide textures; "In Game Reset" has a 72 px slot, "Start on Last Game" 88 px
-     * and "Manage / Import Saves" 104 px (both reach past OV_LABEL into the value column: their values are short and
-     * right-aligned), the game panel's labels (Manage saves, Reset to defaults) 80 px */
+    /* ovdraw.c's Settings labels are 56 px wide textures, with wider slots for "In Game Reset" (72), "Start on Last
+     * Game" (88) and "Manage / Import Saves" (104); the game panel's labels are 80 */
     printf("label widths: Manage / Import Saves %d px (104), Animations %d px (pool 56), Reset to defaults %d px (80)\n",
            om_uf_width(&om_face_small, "Manage / Import Saves"), om_uf_width(&om_face_small, "Animations"),
            om_uf_width(&om_face_small, "Reset to defaults"));
@@ -48,14 +45,14 @@ int main(void)
         static const char *const lw[3] = { "Auto (CWX, database: may fail)", "Auto (JHL, database: may fail)",
                                            "Auto (JHL, CWX not available)" };
         for (i = 0; i < 8; i++) CHECK(om_uf_width(&om_face_small, gl[i]) <= glcap[i]);
-        CHECK(om_uf_width(&om_face_small, "Aether Online") <= glcap[5]);   /* 2026-12-02: an Aether Online disc's row 0 */
+        CHECK(om_uf_width(&om_face_small, "Aether Online") <= glcap[5]);   /* an Aether Online disc's row 0 */
         /* the Disc row's widest value fits OV_VALUE (116 px) */
         CHECK(om_uf_width(&om_face_small, "< Disc 9 of 9 >") <= 116 && om_uf_width(&om_face_small, "< Disc 9 (alt) >") <= 116);
         CHECK(om_uf_width(&om_face_title, "Launch Options") <= 104);
         CHECK(om_uf_width(&om_face_title, "Settings") <= 56 && om_uf_width(&om_face_title, "Controls") <= 56);
         CHECK(om_uf_width(&om_face_title, "Filter") <= 56);
         for (i = 0; i < 3; i++) CHECK(om_uf_width(&om_face_small, lw[i]) <= 136);
-        /* 0.2 (user wording, 2026-11-30): the Cheats and In Game Reset rows' JHL notices, whole in their 256 px slots */
+        /* the Cheats and In Game Reset rows' JHL notices, whole in their 256 px slots */
         printf("notice widths: %d %d %d %d px (256)\n",
                om_uf_width(&om_face_small, "CHEATS NOT SUPPORTED FOR THIS GAME ›"),
                om_uf_width(&om_face_small, "Cheats need CWX loader ›"),
@@ -65,24 +62,20 @@ int main(void)
         CHECK(om_uf_width(&om_face_small, "Cheats need CWX loader ›") <= 256);
         CHECK(om_uf_width(&om_face_small, "Off  ·  In-game reset is off while cheats are on") <= 256);
         CHECK(om_uf_width(&om_face_small, "Default  ·  In-game reset is off while cheats are on") <= 256);
-        /* Gungriffon under JHL (user wording, 2026-11-30): whole in its slot; past its label it marquees (below) */
+        /* Gungriffon under JHL: whole in its slot; past its label it marquees (below) */
         printf("JHL no-IGR width: %d px (256)\n", om_uf_width(&om_face_small, "Off: JHL not supported"));
         CHECK(om_uf_width(&om_face_small, "Off: JHL not supported") <= 256);
         CHECK(om_uf_width(&om_face_small, "Press A again") <= 120);
-        CHECK(om_uf_width(&om_face_small, "64 of 64 on \xE2\x80\xBA") <= 120);   /* 2026-11-25: the Cheats row's count */
+        CHECK(om_uf_width(&om_face_small, "64 of 64 on \xE2\x80\xBA") <= 120);   /* the Cheats row's count */
         CHECK(om_uf_width(&om_face_small, "None \xE2\x80\xBA") <= 120);
         CHECK(om_uf_width(&om_face_small, "JHL (CWX not available)") <= 120);
-        /* 2026-11-30: the Pad row's slot (VAL_CAP, 256 px) holds each shipped compat note whole (controller_compat.json,
-         * at most NOTE_MAX 46 bytes on a card): the texture is cut at its width, the marquee only scrolls what fits */
+        /* the Pad row's slot (VAL_CAP, 256 px) holds each shipped compat note whole (controller_compat.json, at most
+         * NOTE_MAX 46 bytes on a card): the texture is cut at its width, the marquee only scrolls what fits */
         CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad drops to CD player") <= 256);
         CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad breaks boot, input") <= 256);
     }
-    {   /* hardware video 2026-11-30 (Gungriffon under JHL): "In Game R[Off:] JHL not supported" -- every value a row
-         * can show never touches its label. row_d draws a value right-aligned at OV_VALUE.x1 when it fits the row's
-         * value box (om_ov_value_x0 .. OV_VALUE.x1), else marquees / fade-cuts it inside that box: either way the
-         * drawn text starts OM_OV_VGAP px or more past the label's end, and a marqueed value fits its slot's texture
-         * whole (ovdraw.c VAL_CAP: else the marquee scrolls a cut string). Game panel: labels at OV_GBAR.x0 + 4;
-         * Settings: OV_BAR.x0 + 4. */
+    {   /* no value a row can show touches its label: right-aligned or cut inside its box, it starts OM_OV_VGAP px or
+         * more past the label's end. A scrolling value must fit its texture, or the marquee scrolls a cut string */
         static const char *const pg3[3] = { "Default", "On", "Off" };
         static const char *const cheats[] = { "CHEATS NOT SUPPORTED FOR THIS GAME \xE2\x80\xBA",
                                               "Cheats need CWX loader \xE2\x80\xBA", "Stopped last time \xE2\x80\xBA",
@@ -248,7 +241,7 @@ int main(void)
     CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_C);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), 0);                             /* a fresh wait counts from zero */
     CHECK_INT(o.bindt, 0);
-    {   /* hardware 2026-12-07: a ringing until the button came -- the wait's clock is no change, so no sound a frame */
+    {   /* the wait's clock is no change: no sound every frame until the button comes */
         om_overlay was = o;
         uint32_t last = 0, vb = 1;
         CHECK_INT(om_overlay_bind_tick(&o, 0, vb, &last, 0), 0);
@@ -272,7 +265,7 @@ int main(void)
     CHECK_INT(press(&o, OM_K_BTN(OM_BTN_B), &s), OM_OV_PAD);
     CHECK_INT(s.pad.btn[OM_ACT_BACK], OM_BTN_B); CHECK_INT(s.pad.btn[OM_ACT_INFO], OM_BTN_C);
     press(&o, OM_K_UP, &s);
-    /* 2026-11-23: no Info row (C does nothing on the game list): row 2 is Favorite, the page has 7 actions + Reset */
+    /* no Info row (C does nothing on the game list): row 2 is Favorite, the page has 7 actions + Reset */
     CHECK_INT(OM_OVC_COUNT, 8); CHECK_INT(om_ovc_act(1), OM_ACT_BACK); CHECK_INT(om_ovc_act(2), OM_ACT_FAV);
     CHECK_INT(om_ovc_act(6), OM_ACT_PGDN);
     press(&o, OM_K_DOWN, &s); press(&o, OM_K_DOWN, &s);
