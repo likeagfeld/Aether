@@ -122,6 +122,19 @@ GAMES = {
     "burning-rangers": Game(0x06001010, 0x060016C4, 4, 24, 8, dense=1, root=1, waits=1, seen=(0x060FFC02, 0x80),
          pieces=((0x06001010, 0x060016C4, ()), (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000FB0, ("ls_p2_end", "p2_off",
          "ls_p2_vec1", "p2m_wr_c", )), (0x060D30F4, 0x060D3600, ("p2_visit", "p2_bits", )))),
+    # pieces: in play something writes 0x06001BD0-0x06001BF7 and 0x06000F90-0x06000FDF, and the IP 0x06000D00-0x06000D57 at its start
+    # code: the hook has no ls_rd and ls_wr of its own, so each place that touches the modem is named. Those in its second part, which the
+    # game's program brings along, are put right by the new ls_lsr
+    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, pieces=((0x06001010, 0x06001A80, ()),
+         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c",
+         "ls_p2_at"))), code=(("ls_lsr", 0x0,
+         "D210E600D110632060332160C8028D11643CD30ED50E853C670377016073813C60638036E700632060332170C8018B0391062419000B604363502160AFF30009",
+         "D1086212D00832008B09D008210271B4D0072102D0071101D107D0082102D103412BE4140600313025895019{p2m_rd}4D0BE418C880E00006002FC48032E008"),
+         ("ls_out", 0x0, "D104655CD004E2002150D1042120402B0009000925895001", "4F222F46655CD003400B6453D00264F6402B4F26{p2m_wr}"),
+         ("ls_send", 0x54, "D223E45AD9232210E200D12321208483", "D223420B6413E45AD922000900098483"), ("ls_send", 0xB0, "2210E200D10D2120",
+         "420B641300090009"), ("ls_send", 0xE4, "25895001", "{p2m_wr}"), ("ls_rx", 0x38, "6D10D16B69DC2120", "410BE4006D0E69DC"),
+         ("ls_rx", 0x1E4, "25895001", "{p2m_rd}"), ("hook_ovl", 0x88, "D22060702230C801", "D220470BE414C801"), ("hook_ovl", 0xB8,
+         "671364502260AFE4", "6713470BE400AFE4"), ("hook_ovl", 0x104, "25895015", "{p2m_rd}"),)),
 }
 
 
