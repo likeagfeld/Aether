@@ -46,23 +46,32 @@ static int is_foreign(om_sv *v, uint32_t nonce)
     return strcmp(gid, v->mgid) || slot != v->mslot || active_nonce != nonce;
 }
 
-/* the library's Init, both devices' state, the console's marker and Kai's */
-static void open_devices(om_sv *v)
+/* whose saves the console's memory holds */
+static int read_markers(om_sv *v)
 {
     uint8_t *buf = v->e->rec;
     om_bup_dir d;
     uint32_t nonce;
-    v->marker = v->kai = v->foreign = 0;
-    v->con_rc = om_bram_init(v->e->lib, v->e->work);
-    v->cart_rc = v->con_rc ? v->con_rc : om_bram_use(1);
-    if (v->con_rc) return;
-    om_bram_use(0);
-    if (om_bram_read(OM_PGS_MARKER, buf, OM_PGS_REC, &d) == 0
-        && om_pgs_marker_parse(buf, d.datasize, v->mgid, &v->mslot, &nonce, 0) == OM_OK) {
+    int rc, there;
+    if ((rc = om_bram_use(0)) != 0) return rc;
+    rc = om_bram_read(OM_PGS_MARKER, buf, OM_PGS_REC, &d);
+    if (rc && rc != OM_BUP_NOTFOUND && rc != OM_BUP_BROKEN) return rc;
+    if (rc == OM_BUP_BROKEN) v->foreign = 1;            /* as the save swap reads it (pgsrun.c) */
+    if (!rc && om_pgs_marker_parse(buf, d.datasize, v->mgid, &v->mslot, &nonce, 0) == OM_OK) {
         v->marker = 1;
         v->foreign = (uint8_t)is_foreign(v, nonce);
     }
-    v->kai = om_bram_read(OM_PGS_KAI_MARKER, buf, OM_PGS_REC, &d) == 0;
+    if ((rc = record_there(OM_PGS_KAI_MARKER, &d, &there)) == 0) v->kai = (uint8_t)there;
+    return rc;
+}
+
+/* the library's Init, both devices' state, the console's marker and Kai's */
+static void open_devices(om_sv *v)
+{
+    v->marker = v->kai = v->foreign = 0;
+    v->con_rc = om_bram_init(v->e->lib, v->e->work);
+    v->cart_rc = v->con_rc ? v->con_rc : om_bram_use(1);
+    if (!v->con_rc) v->con_rc = read_markers(v);
 }
 
 int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uint32_t bigcap, om_sv_item *items,
@@ -227,11 +236,13 @@ static int keep_copy(om_sv *v, int dev, const char name[12])
 }
 
 /* --- copying and deleting ----------------------------------------------------------------------------------------- */
-static int has_record(om_sv *v, int dev, const char name[12], om_bup_dir *d)
+static int has_record(om_sv *v, int dev, const char name[12], om_bup_dir *d, int *has)
 {
-    if (select_device(v, dev)) return 0;
-    memset(d, 0, sizeof *d);
-    return om_bram_read(name, v->e->chk, 0, d) != OM_BUP_NOTFOUND;     /* there: OM_E_FULL, as no byte is asked for */
+    int rc;
+    *has = 0;
+    if ((rc = select_device(v, dev)) != 0) return rc;
+    if ((rc = record_there(name, d, has)) != 0 || *has) return library_rc(rc);
+    return library_rc(record_there(name, d, has));      /* "not there": written without a copy, so asked twice */
 }
 
 /* the console holds this set: its game folder and slot are the marker's */
@@ -258,14 +269,14 @@ int om_sv_copy(om_sv *v, const om_sv_item *x, int to, int confirm)
     om_bup_dir d, old;
     om_bram_info info;
     uint32_t len;
-    int rc;
+    int rc, has;
     if (to != OM_SV_CON && to != OM_SV_CART) return OM_E_FIELD;
     if (v->journal) return OM_SVR_JOURNAL;
     if (to == x->dev) return OM_E_FIELD;
     if (to == OM_SV_CON && (rc = may_go_to_console(v, x)) != 0) return rc;
     if ((rc = load(v, x, &len, &d)) != 0) return rc;
-    if (select_device(v, to)) return OM_SVR_NODEV;
-    if (has_record(v, to, d.name, &old)) {
+    if ((rc = has_record(v, to, d.name, &old, &has)) != 0) return rc;
+    if (has) {
         if (!confirm) return OM_SV_ASK;
         if ((rc = keep_copy(v, to, d.name)) != 0) return rc;
         if ((rc = load(v, x, &len, &d)) != 0) return rc;          /* the copy went through the same buffers */
@@ -300,8 +311,9 @@ int om_sv_set_loaded(om_sv *v, uint32_t si)
 int om_sv_in_console(om_sv *v, const om_sv_item *x, om_sv_item *con)
 {
     om_bup_dir d;
+    int has;
     if (x->dev != OM_SV_SD || !om_sv_set_loaded(v, x->set)) return 0;
-    if (!has_record(v, OM_SV_CON, x->d.name, &d)) return 0;
+    if (has_record(v, OM_SV_CON, x->d.name, &d, &has) || !has) return 0;
     memset(con, 0, sizeof *con);
     con->d = d;
     memcpy(con->d.name, x->d.name, 12);

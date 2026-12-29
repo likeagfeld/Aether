@@ -50,7 +50,6 @@ int bram_list(uint32_t *n);                             /* into g_env->list */
 int bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
 int bram_write(const om_bup_dir *d, const uint8_t *data);
 int bram_delete(const char name[12]);
-int bram_has(const char *name);
 void bram_name(char out[12], const char *name);
 int bram_fingerprint(uint32_t *fp, uint16_t *records);
 int bram_read_listed(uint32_t i, char name[12], om_bup_dir *d);        /* into g_env->chk; OM_BUP_BROKEN: damaged */
@@ -92,10 +91,9 @@ int set_scan(int op, const char *dir, uint32_t *n, int strict);
 int set_scan_current(int op, const char *dir, uint32_t *n, int strict, char current[OM_PGS_DIR]);
 int set_has_copy(const char *dir, uint32_t len);        /* a file with the bytes of g_env->rec */
 int set_or_alt_has_copy(const char *dir, uint32_t len);
-enum { VERSION_SKIP, VERSION_FILL, VERSION_ALTERNATE };
-/* What a save file (g_env->rec) of a current set is for, given the console's memory now. < 0: an error; the backup
- * library's codes (above 0) come out as they are, so its 1 and 2 read as FILL and ALTERNATE. */
-int version_use(uint32_t len, int is_main, int *torn);
+/* what a save file of a current set is for, given the console's memory now; torn: the memory's own is damaged */
+typedef struct { enum { VERSION_SKIP, VERSION_FILL, VERSION_ALTERNATE } use; int torn; } version_verdict;
+int version_use(uint32_t len, int is_main, version_verdict *v);         /* the file is in g_env->rec; 0 or an error */
 int copy_memory_to(const char *dir, const char *follows);
 /* the files a current set and its ALT/ hold (candidates), or a slot's loaded records (slot_records) */
 typedef struct { uint8_t hdr[OM_BUP_HDR]; char file[OM_PGS_FNAME]; uint8_t alternate, use; } candidate;

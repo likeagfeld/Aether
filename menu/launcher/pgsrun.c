@@ -138,18 +138,19 @@ static int weigh_card_copies(const char *current, uint32_t n, uint32_t *need)
 {
     char path[PATHMAX];
     uint32_t i, len, id;
-    int rc, torn, use, had_list = versions_listed();
+    int rc, had_list = versions_listed();
+    version_verdict v;
     *need = 0;
     for (i = 0; i < n; i++) {
         candidate_path(path, current, i);
         if ((rc = card_read(path, g_env->rec, &len)) != 0) return load_failed(rc);
-        if ((use = version_use(len, !g_held.version[i].alternate, &torn)) < 0) return load_failed(use);
-        if (use == VERSION_ALTERNATE && !g_held.version[i].alternate && file_version(g_env->rec, len, &id)
+        if ((rc = version_use(len, !g_held.version[i].alternate, &v)) != 0) return load_failed(rc);
+        if (v.use == VERSION_ALTERNATE && !g_held.version[i].alternate && file_version(g_env->rec, len, &id)
             && !version_was_told(id)) {
             differs_notice(g_journal.s.want_gid);
             version_add_told(id);
         }
-        if (use == VERSION_FILL) *need += header_blocks(g_env->rec);
+        if (v.use == VERSION_FILL) *need += header_blocks(g_env->rec);
         else if (!had_list) note_older_version(len);
     }
     return 0;
@@ -159,13 +160,14 @@ static int write_card_copies(const char *current, uint32_t n)
 {
     char path[PATHMAX];
     uint32_t i, len;
-    int rc, torn, use;
+    int rc;
+    version_verdict v;
     om_bup_dir d;
     for (i = 0; i < n; i++) {
         candidate_path(path, current, i);
         if ((rc = card_read(path, g_env->rec, &len)) != 0) return load_failed(rc);
-        if ((use = version_use(len, !g_held.version[i].alternate, &torn)) < 0) return load_failed(use);
-        if (use != VERSION_FILL) continue;
+        if ((rc = version_use(len, !g_held.version[i].alternate, &v)) != 0) return load_failed(rc);
+        if (v.use != VERSION_FILL) continue;
         if ((rc = om_bup_decode_hdr(g_env->rec, len, &d)) != 0) return load_failed(rc);
         if ((rc = bram_write(&d, g_env->rec + OM_BUP_HDR)) != 0) return load_failed(rc);
     }
@@ -370,12 +372,14 @@ static void begin(const om_pgs_env *e, om_pgs_result *r)
 
 static int run(const request *want)
 {
-    int rc, journal, idle, stop;
+    int rc, journal, idle, stop, kai;
+    om_bup_dir d;
     if ((rc = read_journal(&journal)) != 0) return rc;
     if ((rc = is_idle(journal, want, &idle)) != 0) return rc;
     if (idle && !g_env->backup) return 0;
     if ((rc = open_memory(idle, &stop)) != 0 || stop) return rc;
-    if (bram_has(OM_PGS_KAI_MARKER)) {                  /* Kai holds a game's set in the memory; the journal stays */
+    if ((rc = record_there(OM_PGS_KAI_MARKER, &d, &kai)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
+    if (kai) {                                          /* Kai holds a game's set in the memory; the journal stays */
         g_result->paused = 1;
         swap_notice("SAVES: KAI'S PSEUDO_BRAM IN BRAM, NO SWAP");
         return 0;

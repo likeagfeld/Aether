@@ -23,6 +23,8 @@ int fake_bram_writes;           /* BUP_Write + BUP_Delete calls that reached the
 int fake_bram_raw_sig[2], fake_bram_raw_flaky[2];
 extern int fake_dead;
 int fake_mutate(void);
+int fake_fault(char kind, int library);     /* fake_satiator.c: one count over the card's commands and these */
+#define FAULT(kind) do { int _f = fake_fault(kind, 1); if (_f) return _f; } while (0)
 
 static uint32_t blocks_of(uint32_t size) { return (size + 4u + 57u) / 58u + (uint32_t)fake_bram_extra; }
 
@@ -103,6 +105,7 @@ int om_bram_use(uint32_t dev)
     int k;
     fake_bram_calls++;
     if (!s_init) return OM_BRAM_E_NOINIT;
+    FAULT('U');
     if (dev > 1u || (dev && !fake_bram_cart)) return OM_BRAM_E_NOUNIT;
     if ((int)dev != s_dev) {                    /* swap the two record tables */
         memcpy(t, s_r, sizeof t); memcpy(s_r, s_other, sizeof t); memcpy(s_other, t, sizeof t);
@@ -155,6 +158,7 @@ int om_bram_init(uint8_t *lib, uint8_t *work)
     fake_bram_inits++;
     fake_bram_calls++;
     if (fake_dead) return OM_BRAM_E_SMPC;
+    FAULT('B');
     s_init = 1;
     return fake_bram_unformat ? OM_BUP_UNFORMAT : 0;
 }
@@ -164,6 +168,7 @@ int om_bram_info_get(uint32_t datasize, om_bram_info *i)
     fake_bram_calls++;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    FAULT('I');
     if (fake_bram_stat_rc) return fake_bram_stat_rc;
     memset(i, 0, sizeof *i);
     i->totalblock = TOTAL; i->blocksize = 64; i->totalsize = TOTAL * 64u;
@@ -190,6 +195,7 @@ int om_bram_list(om_bup_dir *out, uint32_t cap, uint32_t *n)
     *n = 0;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    FAULT('L');
     for (i = 0; i < s_n && (uint32_t)i < cap; i++) out[i] = s_r[i].d;
     *n = (uint32_t)s_n;
     return (uint32_t)s_n > cap ? OM_E_TABLESIZE : 0;
@@ -202,6 +208,7 @@ int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
     fake_bram_reads++;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    FAULT('R');
     if ((k = find(name)) == -2) return OM_E_FIELD;
     if (k < 0) return OM_BUP_NOTFOUND;
     *d = s_r[k].d;
@@ -219,6 +226,7 @@ int om_bram_write(const om_bup_dir *d, const uint8_t *data)
     fake_bram_calls++;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    FAULT('W');
     if ((k = find(d->name)) == -2) return OM_E_FIELD;
     have = TOTAL - used() + (k >= 0 ? s_r[k].d.blocks : 0u);
     if (need > have) {
@@ -251,6 +259,7 @@ int om_bram_delete(const char name[12])
     fake_bram_calls++;
     if (!s_init) return OM_BRAM_E_NOINIT;
     if (fake_dead) return OM_BUP_NON;
+    FAULT('D');
     if ((k = find(name)) == -2) return OM_E_FIELD;
     if (k < 0) return OM_BUP_NOTFOUND;
     fake_bram_writes++;

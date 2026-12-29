@@ -89,7 +89,8 @@ static int alternates_are_copies(const char *dir, const char *follows)
 int verify_folder(const char *dir, const char *follows, int unfinished)
 {
     uint32_t records, files, i, len, intact, matched = 0, carried = 0;
-    int rc, found, torn;
+    int rc, found;
+    version_verdict v;
     om_bup_dir d;
     if ((rc = bram_list(&records)) != 0) return rc;
     if ((rc = card_list(dir, &files)) != 0) return rc;
@@ -102,8 +103,8 @@ int verify_folder(const char *dir, const char *follows, int unfinished)
         if ((rc = is_in_memory(&d, len, records, &found)) != 0) return rc;
         if (found) { matched++; continue; }
         if (carried == OM_PGS_LIST || strlen(file) >= OM_PGS_FNAME) return OM_E_CRC;
-        if ((rc = version_use(len, 1, &torn)) < 0) return rc;
-        if (rc != VERSION_FILL) return OM_E_CRC;
+        if ((rc = version_use(len, 1, &v)) != 0) return rc;
+        if (v.use != VERSION_FILL) return OM_E_CRC;
         if ((rc = bram_list(&records)) != 0) return rc;
         strcpy(g_env->taken[carried++], file);           /* checked below, once this listing is read */
     }

@@ -88,6 +88,9 @@ EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c
 # the save manager (svmgr.c) over the same fakes, with the BRAM backup it runs before a console save goes
 EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/svcard.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
+# the save swap and the save manager with an error at one command
+EXTRA_test_saveerr := $(EXTRA_test_svmgr)
+CFLAGS_test_saveerr := -DOM_SV_POPUP
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
 EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c
 CFLAGS_test_psave := -I../pop -DOM_SV_POPUP

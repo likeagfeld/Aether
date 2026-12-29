@@ -110,7 +110,9 @@ int versions_append(uint32_t len1, int keep, uint32_t *len)
     from = n;
     for (i = 0; i < records; i++) {
         if (!om_bup_name_norm(name, g_env->list[i].name) || om_pgs_reserved(name)) continue;
-        if (bram_read(name, g_env->chk, OM_PGS_REC, &d)) continue;     /* damaged: no version to list */
+        rc = bram_read(name, g_env->chk, OM_PGS_REC, &d);
+        if (rc == OM_BUP_BROKEN) continue;              /* no version to list */
+        if (rc) return rc;
         n = put_new_id(from, n, om_pgs_rec_id(name, d.date, d.datasize, om_crc32(0, g_env->chk, d.datasize)));
     }
     for (i = 0; keep && i < s_nloaded; i++) n = put_new_id(from, n, s_loaded[i]);

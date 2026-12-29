@@ -149,7 +149,8 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
     om_bram_info info;
     char line[OM_PGS_MSG];
     uint32_t records, i, room, need = 0;
-    int rc = 0, marker = 0;
+    int rc = 0, marker = 0, has = 0;
+    om_bup_dir d;
     if ((rc = om_bram_info_get(0, &info)) != 0) return rc;
     if ((rc = bram_list(&records)) != 0) return rc;
     room = info.freeblock;
@@ -160,7 +161,8 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
         else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) rc = need_of_folder(ops[i].dir, &need);
     }
     if (rc) return rc;
-    if (marker && !bram_has(OM_PGS_MARKER)) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
+    if (marker && (rc = record_there(OM_PGS_MARKER, &d, &has)) != 0) return rc;
+    if (marker && !has) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
     if (need <= room) return 0;
     om_pgs_fit_msg(line, sizeof line, need, info.blocksize);
     return swap_fail(OM_OP_CHECK_FITS, OM_E_FULL, line);

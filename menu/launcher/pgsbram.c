@@ -46,15 +46,6 @@ int bram_delete(const char name[12])
 
 void bram_name(char out[12], const char *name) { memset(out, 0, 12); memcpy(out, name, strlen(name)); }
 
-int bram_has(const char *name)
-{
-    char nm[12];
-    uint8_t none[4];
-    om_bup_dir d;
-    bram_name(nm, name);
-    return bram_read(nm, none, 0, &d) != OM_BUP_NOTFOUND;     /* there: OM_E_FULL, as no byte is asked for */
-}
-
 int bram_fingerprint(uint32_t *fp, uint16_t *records)
 {
     uint32_t n, counted;

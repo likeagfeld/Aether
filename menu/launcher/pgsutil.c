@@ -121,6 +121,16 @@ int card_read_head(const char *path, void *buf, uint32_t n)
     return (uint32_t)got == n ? 0 : OM_E_SHORT;
 }
 
+int record_there(const char name[12], om_bup_dir *d, int *there)
+{
+    uint8_t none[4];
+    int rc;
+    om_yield();
+    rc = om_bram_read(name, none, 0, d);
+    *there = rc != OM_BUP_NOTFOUND;
+    return !*there || rc == OM_E_FULL ? 0 : rc;         /* there: OM_E_FULL, as no byte is asked for */
+}
+
 int ends_with(const char *name, const char *ext)
 {
     uint32_t n = (uint32_t)strlen(name);

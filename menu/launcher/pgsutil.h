@@ -3,6 +3,7 @@
 #ifndef OM_PGSUTIL_H
 #define OM_PGSUTIL_H
 #include <stdint.h>
+#include "bram.h"
 #include "carddir.h"
 #include "satiator.h"
 
@@ -35,6 +36,8 @@ int is_dot_entry(void);                                 /* ENTRY is "." or ".." 
 typedef int (*entry_fn)(void *ctx, uint32_t len);
 int card_each(const char *path, entry_fn fn, void *ctx);
 int card_read_head(const char *path, void *buf, uint32_t n);   /* buf: 4-aligned; OM_E_SHORT: fewer than n bytes */
+/* a record of the console's memory or the cartridge, its entry in d; 0 or an error */
+int record_there(const char name[12], om_bup_dir *d, int *there);
 int ends_with(const char *name, const char *ext);       /* ext: 4 characters, lower case */
 
 /* the version id (pgsplan.h om_pgs_rec_id) of a save file's bytes; 0: its record name is none */
