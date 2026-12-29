@@ -1,5 +1,5 @@
 /* SGL work area, menu-sized. Layout and symbol set from SGL302 SAMPLE/WORKAREA/WORKAREA.C;
- * only MAX_* and WORK_AREA changed. Occupies 0x060F0000-0x060F99F8 (ledger: docs/ledger.md). */
+ * only MAX_* and WORK_AREA changed. Occupies 0x060F0000-0x060F99F8. */
 #include "sl_def.h"
 
 #define SystemWork    0x060ffc00

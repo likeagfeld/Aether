@@ -1,4 +1,4 @@
-/* FIX ROUND 1 (Controller Ruling R10, docs/ledger.md "Build findings" #5): the entry at 0x06004000 is
+/* FIX ROUND 1 (Controller Ruling R10): the entry at 0x06004000 is
  * SGL's OWN SGL_Start (LIBSGL.A, sglI00.o, section SLSTART) -- not a function of ours. Per
  * SGL302 SAMPLE/COMMON/SL.LNK (ENTRY ___Start) and S_2_2/MAKEFILE (`-e ___Start`, links only cinit.o,
  * no user object contributes to SLSTART): SGL_Start sets r15 = MasterStack, SR, the cache control
