@@ -10,9 +10,6 @@ public sealed partial record MenuSettings
 {
     public const int MaxBytes = 8192;
     public const string Buttons = "ABCXYZLR";
-    public static int[] SaverMinutes => [.. All.Single(d => d.Key == "saver").Choices.Select(c => c.Number)];
-    public static string[] PadKeys => [.. All.Where(d => d.Kind == SettingKind.Button).Select(d => d.Key)];
-    public static string[] PadLabels => [.. All.Where(d => d.Kind == SettingKind.Button).Select(d => d.Label)];
 
     /// <summary>The button for each action, in the order of the pad_ settings; each button exactly once.</summary>
     public string Pad { get; init; } = Buttons;

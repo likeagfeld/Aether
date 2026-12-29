@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Menu settings…": the console menu's settings, with its keys, values and defaults (Core.Formats.MenuSettings).
+// "Menu settings…": the console menu's settings, a row for each that has a section in contract/settings.json.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -17,7 +17,6 @@ public sealed class SettingsWindow : Window
     readonly StackPanel _panel = new() { Spacing = 6, Margin = new Thickness(16) };
     readonly IReadOnlyList<string> _themes, _genres;
 
-    public const string SavesOtherTip = "Aether is launched from another menu on this card. Off: games use the saves now in the console";
     readonly bool _otherMenu;
 
     /// <param name="otherMenu">The card starts Aether from another menu: "Per-game saves" is then that mode's own setting,
@@ -87,61 +86,81 @@ public sealed class SettingsWindow : Window
         var v = Value;
         if (v.Note != null)
             _panel.Children.Add(new TextBlock { Text = v.Note, TextWrapping = TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn") });
-        Section("Look and sound");
-        var themes = _themes.Contains(v.Theme, StringComparer.OrdinalIgnoreCase) ? _themes : [.. _themes, v.Theme];
-        Row("Theme", Pick(themes, themes.ToList().FindIndex(t => string.Equals(t, v.Theme, StringComparison.OrdinalIgnoreCase)), i => Value = Value with { Theme = themes[i] }));
-        Row("Music", Switch(v.Music, b => Value = Value with { Music = b }));
-        Row("Music volume", Pick([.. Enumerable.Range(1, 10).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))], v.MusicVol - 1,
-                                 i => Value = Value with { MusicVol = i + 1 }), "10 is the full level; each step down is 3 dB quieter");
-        if (MainWindow.MusicSettingsRow() is { } music) Row(VibeMenuCardManager.Core.Music.MusicText.Title, music);   // the music file itself
-        Row("Sound effects", Switch(v.Sfx, b => Value = Value with { Sfx = b }));
-        Row("Clock", Pick(["12 hour", "24 hour"], v.Clock24 ? 1 : 0, i => Value = Value with { Clock24 = i == 1 }));
-        Row("Animations", Pick(["Full", "Reduced", "Off"], v.Anim, i => Value = Value with { Anim = i }));
-        Row("Screen margin (overscan)", Pick(["Off", "8 px", "16 px", "24 px"], v.Overscan, i => Value = Value with { Overscan = i }),
-            "The margin the menu keeps clear of the screen's edge; 8 px is the layout as designed");
-        Row("Screensaver", Pick(["Off", "1 minute", "3 minutes", "5 minutes"], Array.IndexOf(MenuSettings.SaverMinutes, v.SaverMin) is int si and >= 0 ? si : 3,
-                                i => Value = Value with { SaverMin = MenuSettings.SaverMinutes[i] }));
+        foreach (var (title, text) in MenuSettings.Sections)
+        {
+            Section(title);
+            if (text != null)
+                _panel.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 11.5, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
+            foreach (var d in MenuSettings.All.Where(d => d.Section == title)) SettingRow(d);
+        }
+    }
 
-        Section("Game list");
-        Row("Sort", Pick(["A-Z", "Genre", "Region", "Year"], v.Sort, i => Value = Value with { Sort = i }));
+    void SettingRow(Setting d)
+    {
+        if (d.Key == "saves" && _otherMenu) d = MenuSettings.All.Single(o => o.Key == "saves_other");
+        Control c = d.Kind switch
+        {
+            SettingKind.Text when d.Key == "theme" => ThemePick(d),
+            SettingKind.Text when d.Key == "filter_genre" => GenrePick(d),
+            SettingKind.Text => throw new NotSupportedException($"{d.Key}: a text needs a row of its own here"),
+            SettingKind.Regions => RegionBoxes(d),
+            SettingKind.Button => ButtonPick(d),
+            SettingKind.Number => Pick([.. Enumerable.Range(d.Min, d.Max - d.Min + 1).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))],
+                                       d.Get(Value) - d.Min, i => Value = d.Set(Value, d.Min + i)),
+            SettingKind.Switch when d.Choices == Setting.OffOn => Switch(d.Get(Value) != 0, on => Value = d.Set(Value, on ? 1 : 0)),
+            _ => ChoicePick(d),
+        };
+        if (d.Key is "saves" or "saves_other") SavesSwitch = (ToggleSwitch)c;
+        Row(d.Label, c, d.Tip);
+        if (d.Key == "music_vol" && MainWindow.MusicSettingsRow() is { } music) Row(VibeMenuCardManager.Core.Music.MusicText.Title, music);   // the music file itself
+    }
+
+    ComboBox ChoicePick(Setting d)
+    {
+        var offered = d.Choices.Where(c => c.Label != null).ToList();
+        int now = offered.FindIndex(c => c.Number == d.Get(Value));
+        if (now < 0) now = offered.FindIndex(c => c.Number == d.Default);
+        return Pick([.. offered.Select(c => c.Label!)], now, i => Value = d.Set(Value, offered[i].Number));
+    }
+
+    /// <summary>The themes on the card, and the one in the settings when it is not among them.</summary>
+    ComboBox ThemePick(Setting d)
+    {
+        string now = d.GetText(Value);
+        var themes = _themes.Contains(now, StringComparer.OrdinalIgnoreCase) ? _themes : [.. _themes, now];
+        return Pick(themes, themes.ToList().FindIndex(t => string.Equals(t, now, StringComparison.OrdinalIgnoreCase)), i => Value = d.SetText(Value, themes[i]));
+    }
+
+    ComboBox GenrePick(Setting d)
+    {
+        string now = d.GetText(Value);
         var genres = new List<string> { "All genres" };
         genres.AddRange(_genres);
-        if (v.FilterGenre != "" && !_genres.Contains(v.FilterGenre)) genres.Add(v.FilterGenre);
-        Row("Genre filter", Pick(genres, v.FilterGenre == "" ? 0 : genres.IndexOf(v.FilterGenre), i => Value = Value with { FilterGenre = i == 0 ? "" : genres[i] }));
+        if (now != "" && !_genres.Contains(now)) genres.Add(now);
+        return Pick(genres, now == "" ? 0 : genres.IndexOf(now), i => Value = d.SetText(Value, i == 0 ? "" : genres[i]));
+    }
+
+    StackPanel RegionBoxes(Setting d)
+    {
         var regions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         for (int b = 0; b < 5; b++)
         {
             int bit = 1 << b;
-            var cb = new CheckBox { Content = "JTUEB"[b].ToString(), IsChecked = (v.FilterRegion & bit) != 0 };
-            cb.IsCheckedChanged += (_, _) => Value = Value with { FilterRegion = cb.IsChecked == true ? Value.FilterRegion | bit : Value.FilterRegion & ~bit };
+            var cb = new CheckBox { Content = "JTUEB"[b].ToString(), IsChecked = (d.Get(Value) & bit) != 0 };
+            cb.IsCheckedChanged += (_, _) => Value = d.Set(Value, cb.IsChecked == true ? d.Get(Value) | bit : d.Get(Value) & ~bit);
             regions.Children.Add(cb);
         }
-        Row("Region filter", regions, "None ticked: every region. Several: any of them");
-        Row("Start on the last game played", Switch(v.Reselect, b => Value = Value with { Reselect = b }));
+        return regions;
+    }
 
-        Section("Launching games");
-        Row("Loader", Pick(["Auto", "CWX", "JHL"], v.Loader, i => Value = Value with { Loader = i }), "Auto uses the game's compatibility hint, else CWX; a game's own choice wins");
-        Row("In-game reset", Switch(v.Igr, b => Value = Value with { Igr = b }), "A+B+C+Start inside a game goes back to Aether, where the loader supports it");
-        if (_otherMenu) Row("Per-game saves", SavesSwitch = Switch(v.SavesOther, b => Value = Value with { SavesOther = b }), SavesOtherTip);
-        else Row("Per-game saves", SavesSwitch = Switch(v.Saves, b => Value = Value with { Saves = b }));
-        Row("A slot's first use", Pick(["Move", "Share"], v.SavesFirst == 1 ? 0 : 1, i => Value = Value with { SavesFirst = i == 0 ? 1 : 2 }),
-            "Share: the slot starts with a copy of the general saves. Move: it takes them");
-        Row("Cheats", Switch(v.Cheats, b => Value = Value with { Cheats = b }));
-        Row("Firmware check", Switch(v.FwCheck, b => Value = Value with { FwCheck = b }), "Warn when the Satiator firmware is older than the oldest one Aether was tested on");
-
-        Section("Buttons");
-        _panel.Children.Add(new TextBlock { Text = "Each action has its own button; giving one a button another has swaps the two. Start, the D-pad and A+B+C+Start are fixed.",
-                                            TextWrapping = TextWrapping.Wrap, FontSize = 11.5, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
-        var buttons = MenuSettings.Buttons.Select(c => c.ToString()).ToList();
-        for (int a = 0; a < MenuSettings.PadKeys.Length; a++)
+    ComboBox ButtonPick(Setting d)
+    {
+        int action = MenuSettings.All.Where(o => o.Kind == SettingKind.Button).ToList().IndexOf(d);
+        return Pick([.. MenuSettings.Buttons.Select(c => c.ToString())], d.Get(Value), i =>
         {
-            int act = a;
-            Row(MenuSettings.PadLabels[a], Pick(buttons, MenuSettings.Buttons.IndexOf(v.Pad[a]), i =>
-            {
-                if (Value.Pad[act] == MenuSettings.Buttons[i]) return;
-                Value = Value.Assign(act, MenuSettings.Buttons[i]);
-                Avalonia.Threading.Dispatcher.UIThread.Post(Build);     // giving a button to one action swaps it with another's: show that one's new button too
-            }));
-        }
+            if (d.Get(Value) == i) return;
+            Value = Value.Assign(action, MenuSettings.Buttons[i]);
+            Avalonia.Threading.Dispatcher.UIThread.Post(Build);     // giving a button to one action swaps it with another's: show that one's new button too
+        });
     }
 }

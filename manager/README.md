@@ -40,6 +40,10 @@ An edit in the window changes only the `CardLoad`; `Stage()`, called before the 
 3. `MainWindow.Database.cs`: the same field in the database entry dialog.
 4. If the menu is to show it: `UserEdits.Apply`, which puts the edits into `GAMES.DB`.
 
+## Adding a menu setting
+
+`contract/settings.json`, from which `MenuSettings.List.cs` is made and the settings window has its rows: `menu/README.md`, "Adding a setting".
+
 ## Building and testing
 
 - `sh tools/managertest.sh` runs all tests in Docker (about a minute); `sh tools/managertest.sh CardBuilderTests` runs those with that in their name.

@@ -2,6 +2,8 @@
 // Menu settings and per-game options in the window (headless): the settings window swaps buttons rather than
 // doubling one up, Done stages only a change; the inspector's per-game options stage into PERGAME.INI; Save changes
 // writes both.
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.UI;
@@ -42,6 +44,10 @@ public class SettingsUiTests
             sw.Set(sw.Value.Assign(1, 'A'));
             sw.Done();
             Assert.Equal("BACXYZLR", sw.Result!.Pad);
+
+            // a card sorted by discs in the menu showed "Year" here
+            var multi = new SettingsWindow(MenuSettings.Parse("sort=multi\n"), ["saturn"], []);
+            Assert.Contains("Multi-disc", multi.GetLogicalDescendants().OfType<ComboBox>().Select(c => c.SelectedItem));
 
             var w = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [], Ask = (_, _, _) => Task.FromResult(true) };
             w.AllowFixedVolumeForTests(VolumeResolver.Resolve(card.Dir).Id!);

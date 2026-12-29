@@ -31,7 +31,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 
 | File | Written by | Read by |
 |---|---|---|
-| `SETTINGS.INI` | the menu, the Card Manager | both |
+| `SETTINGS.INI` (its settings: `contract/settings.json`) | the menu, the Card Manager | both |
 | `FAVS.TXT`, `RECENT.TXT` | the menu; the Card Manager when it renames or moves games | both |
 | `PERGAME.INI` | the menu, the Card Manager | both |
 | `USEREDIT.INI` | the Card Manager | both; the menu (`LIBUPD.BIN`) only the sections `[MATCH]` and `[DISCSETS]` |
@@ -45,9 +45,8 @@ The Card Manager has its own code for each of these (`manager/VibeMenuCardManage
 
 ## Adding a setting
 
-1. `src/settings.h`: the field. `src/settings.c`: its default, its key in `on_kv`, in `k_managed` (else the old line stays in the file as well) and in `om_settings_merge`.
-2. `src/overlay.h`: the row. `src/overlay.c` `settings_key`: what its keys do.
-3. `views/ovdraw.c`: its label, the label's width in `setting_label_cap`, its value in `setting_value`.
-4. If it takes effect at once: `apply_changed` in `views/gamelist.c`.
-5. `app/fake/fakepad.c`: scripts that count presses down to a row below the new one.
-6. `manager/VibeMenuCardManager.Core/Formats/MenuSettings.cs`: until then the Card Manager keeps the line but doesn't show it.
+1. `contract/settings.json`: the setting, where its line is to stand in the file, with its row in the Card Manager (`"manager"`). Then `cd tools && python -m omsat.gen_settings`. That is all for reading, keeping and writing it in both programs, and for the Card Manager's window. The code uses it as `s->key`.
+2. If the menu shows it: its row in `src/overlay.h`, what its keys do in `src/overlay.c` (`settings_key`), its label, the label's width (`setting_label_cap`) and its value (`setting_value`) in `views/ovdraw.c`, and the scripts in `app/fake/fakepad.c` that count presses down to a row below it.
+3. If it takes effect at once: `apply_changed` in `views/gamelist.c`.
+
+`host-tests/test_settings.c` and the Card Manager's `MenuSettingsTests.cs` each hold a whole file: the new line goes there too.
