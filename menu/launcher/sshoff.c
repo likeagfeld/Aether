@@ -1,5 +1,5 @@
 /* menu/launcher/sshoff.c -- see sshoff.h. Register map: SMPC at 0x20100000 (cache-through), IREG0 +0x01, COMREG +0x1F,
- * OREG31 +0x5F, SR +0x61, SF +0x63 (HWF-14; smpcpad.c). TVSTAT 0x25F80004 (HWF-10). BSD-3-Clause. */
+ * OREG31 +0x5F, SR +0x61, SF +0x63 (smpcpad.c). TVSTAT 0x25F80004. BSD-3-Clause. */
 #include "sshoff.h"
 #include "smpcwait.h"
 

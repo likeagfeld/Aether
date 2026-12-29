@@ -1016,7 +1016,7 @@ static int summary(om_pgs_imp *r)
         o = cat_u(cat(o, " conflicts="), r->conflicts, 1);
         o = cat_u(cat(o, " older="), r->older, 1);
         o = cat_u(cat(o, " cart_only="), r->cart, 1);
-        o = cat_u(cat(o, " alternates="), r->alternates, 1);   /* M6 Task 24c */
+        o = cat_u(cat(o, " alternates="), r->alternates, 1);
         cat(o, "\n");
         {   /* line 1, then every skipped save named (24c) */
             uint32_t n = (uint32_t)strlen(line);

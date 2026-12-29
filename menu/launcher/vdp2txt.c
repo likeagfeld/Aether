@@ -3,7 +3,7 @@
 #include "font8x8_basic.h"
 #include "vdp2txt.h"
 
-#define REG(o)    (*(volatile uint16_t *)(0x25F80000u + (o)))     /* HWF-09 */
+#define REG(o)    (*(volatile uint16_t *)(0x25F80000u + (o)))
 #define VRAM16    ((volatile uint16_t *)0x25E00000u)
 #define CRAM16    ((volatile uint16_t *)0x25F00000u)
 #define MAP_OFF   0x00000u
@@ -12,7 +12,7 @@
 
 int om_txt_ready;      /* om_txt_init has run: before it, VDP2 is still the menu's (or lgfx.h's) */
 
-void om_txt_display(int on) { REG(0x000) = on ? 0x8000 : 0x0000; }   /* TVMD DISP, 320x224 (HWF-09) */
+void om_txt_display(int on) { REG(0x000) = on ? 0x8000 : 0x0000; }   /* TVMD DISP, 320x224 */
 
 void om_txt_clear(void)
 {
@@ -26,7 +26,7 @@ void om_txt_init(void)
     uint32_t i, g, y, x;
     om_txt_ready = 1;
     om_txt_display(0);
-    for (i = 0x00E; i <= 0x11E; i += 2)                         /* clear RAMCTL..the last register (HWF-09) */
+    for (i = 0x00E; i <= 0x11E; i += 2)                         /* clear RAMCTL..the last register */
         REG(i) = 0;
     REG(0x010) = 0x04FF;                                        /* CYCA0L: T0 NBG0 PN, T1 NBG0 CG */
     REG(0x012) = 0xFFFF;
@@ -47,7 +47,7 @@ void om_txt_init(void)
         for (y = 0; y < 8; y++) {
             uint8_t row = (uint8_t)font8x8_basic[g][y];
             uint16_t w0 = 0, w1 = 0;
-            for (x = 0; x < 4; x++) {                           /* 4 bpp: high nibble = left pixel (HWF-05) */
+            for (x = 0; x < 4; x++) {                           /* 4 bpp: high nibble = left pixel */
                 w0 |= (uint16_t)(((row >> x) & 1u) << (12 - 4 * x));
                 w1 |= (uint16_t)(((row >> (x + 4)) & 1u) << (12 - 4 * x));
             }

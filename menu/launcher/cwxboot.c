@@ -27,7 +27,7 @@ void om_cwx_go(void) __attribute__((noreturn));
 
 #define SECT        2048u
 #define BIOS_ROM    ((const uint8_t *)0x20000000u)  /* cache-through */
-#define STALL_VBL   600                            /* no new sector for 10 s: the read failed (HWF-11) */
+#define STALL_VBL   600                            /* no new sector for 10 s: the read failed */
 #define SMPC_SF     (*(volatile uint8_t *)0x20100063u)
 #define V2(o)       (*(volatile uint16_t *)(0x25F80000u + (o)))
 #define V1(o)       (*(volatile uint16_t *)(0x25D00000u + (o)))
@@ -89,7 +89,7 @@ static void om_cwx_stage(int igr, const om_chk_plan *chk)
     uint32_t len = (uint32_t)(__igr_stub_end - __igr_stub_start), i, s;
     const uint32_t *src = (const uint32_t *)__igr_stub_lma;
     if (igr) {
-        for (i = 0; i < len / 4u; i++)                          /* Task 20a's stub image, byte for byte */
+        for (i = 0; i < len / 4u; i++)                          /* the stub image, byte for byte */
             ((uint32_t *)__cwx_img)[i] = src[i];
         om_igr_ret_patch((uint32_t *)__cwx_img);
         __cwx_res.dst = (uint32_t)__igr_stub_start;
@@ -145,7 +145,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     __cwx_par[1] = p->data;
     __cwx_par[2] = (p->size + 3u) & ~3u;
     /* SYS_EXECDMP -> the guard, armed or not (Astal, igrguard.c): the stub while it is intact, otherwise a
-     * console reset (B1, HWF-80: the BIOS CD player cannot run after a CWX boot). */
+     * console reset (the BIOS CD player cannot run after a CWX boot). */
     memcpy(__igr_guard_start, __igr_guard_lma, (size_t)(__igr_guard_end - __igr_guard_start));
     *(volatile uint32_t *)OM_IGR_EXECDMP = (uint32_t)om_igr_guard;
     if (arm || (chk && s_chlen))
@@ -153,7 +153,7 @@ static void __attribute__((noreturn)) handoff(const om_cwx_plan *p, int arm, con
     om_boot_handover();
     if (chk && s_chlen)
         SYS_SETSINT(chk->vec, (void *)chk->place);
-    __asm__ volatile ("mov.l   1f,r1\n\t"                       /* CCR <- 0x11 (CP | CE), HWF-13, as hop.c */
+    __asm__ volatile ("mov.l   1f,r1\n\t"                       /* CCR <- 0x11 (CP | CE), as hop.c */
                       "mov     #17,r0\n\t"
                       "mov.b   r0,@r1\n\t"
                       "bra     2f\n\t"

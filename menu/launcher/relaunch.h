@@ -29,7 +29,7 @@ typedef struct {
     int (*clock320)(void);                    /* SYS_CHGSYSCK(0) first: 0, or OM_RET_CLK_E_VEC when the BIOS slots refused */
     void (*screen)(void);                     /* the launcher's text screen, after the clock change */
     int (*sndoff)(void);                      /* SMPC SNDOFF: the game's 68000 stopped */
-    void (*cd_stop)(void);                    /* the CD play stopped before the launch's s_mode(s_api) (HWF-56) */
+    void (*cd_stop)(void);                    /* the CD play stopped before the launch's s_mode(s_api) */
     int (*exists)(const char *path);
     int (*run)(const char *image);            /* om_run_launch of the menu disc, its path relative to "/" */
     int (*sysres)(void);

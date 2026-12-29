@@ -24,7 +24,7 @@
 
 void om_hop_to_official(void);
 
-static uint8_t s_area = 4;            /* exit A's region when the hand-off block was rejected (HWF-15: USA/CANADA) */
+static uint8_t s_area = 4;            /* exit A's region when the hand-off block was rejected (USA/CANADA) */
 
 static void hex(char *o, uint32_t v, int digits)
 {
@@ -262,7 +262,7 @@ void om_fail_screen(const om_lerr *first)
         if (om_smpc_pad_ok() && om_cgest_step(&cg, p, OM_PAD_C)) {  /* real reads only: also SYSRES's window */
             int rrc;
             say("resetting the console...", 0);
-            rrc = om_smpc_sysres();                               /* HWF-53; the SCSP was silenced at the hand-off */
+            rrc = om_smpc_sysres();                               /* the SCSP was silenced at the hand-off */
             om_msg_rc(line, sizeof line, "RESET CONSOLE FAILED", "", rrc);
             say(line, 2);                             /* stays: `shown` is the PAD line's own flag */
             continue;
@@ -278,7 +278,7 @@ void om_fail_screen(const om_lerr *first)
             om_msg_rc(line, sizeof line, "RESET CONSOLE FAILED", "", rrc);
             say(line, 2);
         }
-        if (newly & OM_PAD_B) {                                   /* HWF-58: the hop to the official menu fails on FW163 */
+        if (newly & OM_PAD_B) {                                   /* the hop to the official menu fails on FW163 */
             int rrc;
             say("resetting the console...", 0);
             rrc = om_smpc_sysres();
@@ -302,7 +302,7 @@ static int ret_resenab(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(OM_SMPC
  * It resets VDP1/VDP2/SCU/SCSP and the slave, keeps Work RAM and the CD block; the US ROM's entry (0xCB0) then runs the
  * SCU set-up at *0x0600032C, which leaves VBR 0x06000000 and the game's SCU mask: the launcher's table and the stub's
  * mask go back. */
-static uint16_t ret_tvstat(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }   /* TVSTAT (HWF-10) */
+static uint16_t ret_tvstat(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }   /* TVSTAT */
 static int ret_clock(void)
 {
     if (!om_ret_clk_ok(*(volatile uint32_t *)0x06000320u, *(volatile uint32_t *)0x06000328u,

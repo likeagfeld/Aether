@@ -3,7 +3,7 @@
 #include "fake_cdc.h"                                    /* host tests: LIBCD and the registers modeled (fake_cdc.c) */
 #else
 #include "sega_cdc.h"
-#define CD_HIRQ (*(volatile uint16_t *)0x25890008u)     /* HWF-18 */
+#define CD_HIRQ (*(volatile uint16_t *)0x25890008u)
 #define CD_CR1  (*(volatile uint16_t *)0x25890018u)
 #define CD_CR2  (*(volatile uint16_t *)0x2589001Cu)
 #define CD_CR3  (*(volatile uint16_t *)0x25890020u)
@@ -12,9 +12,9 @@
 #endif
 #include "cdblk.h"
 #include "vbwait.h"
-#define CD_RST_ALL 0xFC                                  /* reset mode, every "initialise" bit (HWF-17) */
+#define CD_RST_ALL 0xFC                                  /* reset mode, every "initialise" bit */
 #define SPINS 20000000u                                  /* register-poll cap (iterations) */
-#define FRAMES 600                                       /* om_txt_wait_vblank cap: 10 s at 60 Hz (HWF-11) */
+#define FRAMES 600                                       /* om_txt_wait_vblank cap: 10 s at 60 Hz */
 #define SETTLE 256u                                      /* loop turns between CMOK and reading a raw command's answer:
                                                           * the CD block sets CMOK before CR1-CR4 hold it (a MiSTer,
                                                           * 2026-12-23, a disc's own reader: 0 of 8 starts with about
@@ -50,7 +50,7 @@ static int cdc_fail(int step, Sint32 err)
 }
 
 /* Wait for HIRQ CMOK before a command (bounded): LIBCD refuses one with CDC_ERR_CMDBUSY while the last has not ended
- * (SEGA_CDC.H:115; HWF-45). */
+ * (SEGA_CDC.H:115). */
 static void cmok(void)
 {
     uint32_t t;
@@ -65,7 +65,7 @@ static void ended(uint16_t flag)
 }
 
 /* LIBCD refuses the next get-and-delete or delete with CDC_ERR_CMDBUSY until EHST has been seen; on the
- * console EHST comes some time after CDC_DataEnd, on Mednafen at once (HWF-79). */
+ * console EHST comes some time after CDC_DataEnd, on Mednafen at once. */
 static void host_io_end(void)
 {
     uint32_t t;
@@ -97,7 +97,7 @@ int om_cd_reset(int rc_out[4])
 
 int om_cd_init_for_boot(int rc_out[4])
 {
-    *(volatile uint32_t *)0x06000278u = 0;               /* as jhloader.c:12-13 (BIOS work words; HWF-19) */
+    *(volatile uint32_t *)0x06000278u = 0;               /* as jhloader.c:12-13 (BIOS work words) */
     *(volatile uint32_t *)0x0600027Cu = 0;
     return om_cd_reset(rc_out);
 }
@@ -116,7 +116,7 @@ static int auth_once(uint16_t *status)
         if ((rc = raw_cmd(0xE100, 0x0000, 0x0000, 0x0000, 0))) return rc;
         { uint32_t k; for (k = 0; k < SETTLE; k++) CD_SETTLE_TURN(); }
         *status = CD_CR2;
-        if (*status == 4) return 0;                      /* a Saturn disc (measured 0x0004 on every Satiator launch, HWF-55) */
+        if (*status == 4) return 0;                      /* a Saturn disc (measured 0x0004 on every Satiator launch) */
         if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game,
                                                           * return-to-frontend.md §5a C2): never boot on it */
         om_txt_wait_vblank();                            /* 0: not yet */
@@ -152,7 +152,7 @@ int om_cd_stream_start(int32_t fad, int32_t n)
     CDC_PLY_STYPE(&ply) = CDC_PTYPE_FAD;
     CDC_PLY_SFAD(&ply) = fad;
     CDC_PLY_ETYPE(&ply) = CDC_PTYPE_FAD;
-    CDC_PLY_EFAS(&ply) = n;                                          /* end position = sector count (HWF-17) */
+    CDC_PLY_EFAS(&ply) = n;                                          /* end position = sector count */
     CDC_PLY_PMODE(&ply) = CDC_PM_DFL;
     cmok();
     return (e = CDC_CdPlay(&ply)) == CDC_ERR_OK ? 0 : cdc_fail(2, e);
@@ -194,7 +194,7 @@ int32_t om_cd_sector_fad(int32_t spos)
     return (e = CDC_GetSctInfo(0, spos, &sct)) == CDC_ERR_OK ? (int32_t)CDC_SCT_FAD(&sct) : cdc_fail(12, e);
 }
 
-/* Delete Sector Data (HWF-56: the sectors after them move up). */
+/* Delete Sector Data (the sectors after them move up). */
 int om_cd_drop(int32_t n)
 {
     Sint32 e;
@@ -204,7 +204,7 @@ int om_cd_drop(int32_t n)
     return 0;
 }
 
-/* HWF-56: a seek with "no change" pauses the play (the drive keeps its position and spin); the default position stops
+/* a seek with "no change" pauses the play (the drive keeps its position and spin); the default position stops
  * it. Selector commands do not touch the drive, so a restart pauses first. */
 int om_cd_pause(void)
 {
@@ -221,7 +221,7 @@ int om_cd_stream_stop(void)
     Sint32 e;
     int rc[4];
     int first = 0, i;
-    CDC_POS_PTYPE(&pos) = CDC_PTYPE_DFL;                             /* the default position: stop the play (HWF-56) */
+    CDC_POS_PTYPE(&pos) = CDC_PTYPE_DFL;                             /* the default position: stop the play */
     cmok();
     if ((e = CDC_CdSeek(&pos)) != CDC_ERR_OK) first = cdc_fail(7, e);
     om_cd_reset(rc);                                                 /* always: drop the buffer, disconnect the drive */

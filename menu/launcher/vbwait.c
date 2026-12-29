@@ -1,6 +1,6 @@
 /* menu/launcher/vbwait.c -- see vbwait.h. Moved from vdp2txt.c. The wait is bounded in time on the SH7604 FRC
  * (frcgap.h: OM_FRCGAP_MAX_US, or its poll cap), as lgap.c's gap is: with the display off TVSTAT's VBLANK does not
- * toggle (HWF-76 (c), lseq.c), and the old bound of 2 x 2,000,000 TVSTAT polls took seconds a call, so a cap counted
+ * toggle (lseq.c), and the old bound of 2 x 2,000,000 TVSTAT polls took seconds a call, so a cap counted
  * in these waits (jhboot.c OM_BOOT_FRAMES, cdblk.c's) ran for many minutes: the step-9 return hang's black screen
  * (2026-12-10). FRC and TCR as lgap.c reads them. BSD-3-Clause. */
 #include <stdint.h>
@@ -15,7 +15,7 @@ uint8_t om_vbw_tcr(void);
 #define FRC_RD()    om_vbw_frc()
 #define TCR_RD()    om_vbw_tcr()
 #else
-#define TVSTAT_RD() (*(volatile uint16_t *)0x25F80004u)            /* TVSTAT (HWF-09) */
+#define TVSTAT_RD() (*(volatile uint16_t *)0x25F80004u)            /* TVSTAT */
 static uint16_t frc_rd(void)
 {
     uint8_t hi = *(volatile uint8_t *)0xFFFFFE12;                   /* FRC, high byte first (lgap.c) */
@@ -32,7 +32,7 @@ void om_txt_wait_vblank(void)
     om_frcgap g;
     om_frcgap_start_us(&g, FRC_RD(), 10000u * div[TCR_RD() & 3u] * 1000u / 26874u,    /* us10k, as lgap.c */
                        (TVSTAT_RD() & 0x0001) ? OM_VBWAIT_PAL_US : OM_VBWAIT_NTSC_US);  /* one field: TVSTAT bit 0 PAL */
-    while (TVSTAT_RD() & 0x0008)                                    /* TVSTAT bit3 VBLANK (HWF-10): out of this one */
+    while (TVSTAT_RD() & 0x0008)                                    /* TVSTAT bit3 VBLANK: out of this one */
         if (om_frcgap_step(&g, FRC_RD())) return;
     while (!(TVSTAT_RD() & 0x0008))                                 /* then into the next */
         if (om_frcgap_step(&g, FRC_RD())) return;

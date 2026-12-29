@@ -4,8 +4,8 @@
 #include <stdint.h>
 #include "bupfile.h"
 
-#define OM_BRAM_LIB_BYTES  16384u     /* "The size of the library is 16 Kbytes" (HWF-70) */
-#define OM_BRAM_WORK_BYTES 8192u      /* "A work area size of 8192 bytes is required" (HWF-70) */
+#define OM_BRAM_LIB_BYTES  16384u     /* "The size of the library is 16 Kbytes" */
+#define OM_BRAM_WORK_BYTES 8192u      /* "A work area size of 8192 bytes is required" */
 #define OM_BRAM_GUARD      4u         /* a canary word after each buffer, checked after BUP_Init */
 /* the caller's buffers: 4-aligned, OM_BRAM_LIB_BYTES + OM_BRAM_GUARD and OM_BRAM_WORK_BYTES + OM_BRAM_GUARD */
 #define OM_BRAM_BUF_BYTES  (OM_BRAM_LIB_BYTES + OM_BRAM_WORK_BYTES + 2u * OM_BRAM_GUARD)

@@ -1,4 +1,4 @@
-/* menu/launcher/pgsbak.h -- M6 Task 24. BSD-3-Clause. */
+/* menu/launcher/pgsbak.h -- see pgsbak.c. BSD-3-Clause. */
 #ifndef OM_PGSBAK_H
 #define OM_PGSBAK_H
 #include <stdint.h>

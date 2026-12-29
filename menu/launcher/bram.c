@@ -151,7 +151,7 @@ int om_bram_write(const om_bup_dir *d, const uint8_t *data)
     BupDir w;
     if (!s_ok) return OM_BRAM_E_NOINIT;
     if (!(n = nm(d->name))) return OM_E_FIELD;
-    memcpy(&w, d, sizeof w);                           /* BUP_Write takes all but blocksize as input (HWF-72) */
+    memcpy(&w, d, sizeof w);                           /* BUP_Write takes all but blocksize as input */
     memcpy(w.filename, n, 12);
     if ((rc = reset_off()) != 0) return rc;
     rc = reset_on(BUP_Write(s_dev, &w, (volatile Uint8 *)data, OFF));
@@ -192,7 +192,7 @@ int om_bram_format_blank(uint32_t dev)
     if (rc != OM_BUP_UNFORMAT) return rc ? rc : OM_BRAM_E_FORMATTED;
     if (!om_bram_raw_blank(dev)) return OM_BRAM_E_FORMATTED;
     if ((rc = reset_off()) != 0) return rc;
-    rc = reset_on(BUP_Format(s_dev));                 /* 0 or BUP_WRITE_PROTECT (HWF-72) */
+    rc = reset_on(BUP_Format(s_dev));                 /* 0 or BUP_WRITE_PROTECT */
     if (rc) return rc;
     return BUP_Stat(s_dev, 0, &s_stat);
 }

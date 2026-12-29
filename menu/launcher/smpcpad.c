@@ -16,7 +16,7 @@ static uint8_t s_read_ok;           /* the last om_smpc_pad() read the pad insid
 static uint16_t tvstat(void *ctx)
 {
     (void)ctx;
-    return *(volatile uint16_t *)0x25F80004u;                       /* TVSTAT (HWF-10) */
+    return *(volatile uint16_t *)0x25F80004u;                       /* TVSTAT */
 }
 
 static int hw_intback(void *ctx, uint16_t *pressed)

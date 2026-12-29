@@ -8,7 +8,7 @@
 #define OM_SMPC_E_VBLANK   -60        /* no V-BLANK-IN edge within the cap */
 #define OM_SMPC_E_DELAY    -61        /* HBLANK edges did not arrive within the cap */
 #define OM_SMPC_E_WINDOW   -62        /* V-BLANK-OUT came before the delay ended: skip this field */
-#define OM_TV_VBLANK       0x0008u    /* TVSTAT bit3 (HWF-10) */
+#define OM_TV_VBLANK       0x0008u    /* TVSTAT bit3 */
 #define OM_TV_HBLANK       0x0004u    /* TVSTAT bit2 (ST-058-R2 VDP2_Manual.txt:1505-1510) */
 
 /* Returns 0 when INTBACK may be issued now, else one of the codes above. tvstat() returns the TVSTAT word. */

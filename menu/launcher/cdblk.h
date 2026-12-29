@@ -11,7 +11,7 @@
 #define OM_CD_E_CDC      -46
 #define OM_CD_E_AUTHTYPE -47   /* GET_AUTH ended on a disc type other than 4 (a Saturn disc): a stale sector (cdblk.c) */
 int om_cd_reset(int rc_out[4]);         /* AbortFile, DataEnd, ResetSelector, SetSctLen 2048 (rc of each) */
-int om_cd_init_for_boot(int rc_out[4]); /* om_cd_reset + the BIOS work words jhboot needs (HWF-19): launcher only */
+int om_cd_init_for_boot(int rc_out[4]); /* om_cd_reset + the BIOS work words jhboot needs: launcher only */
 #define OM_CD_AUTH_TRIES 3      /* AUTH then GET_AUTH, again while it ends on a stale type (R11 #20 2026-12-11) */
 int om_cd_auth(uint16_t *status);
 int om_cd_read(uint8_t *dst, int32_t fad, int32_t n);   /* blocking: start, wait for n sectors, take */
@@ -24,7 +24,7 @@ void om_cd_clear_error(void);int om_cd_stream_start(int32_t fad, int32_t n);
 int32_t om_cd_stream_count(void);
 int om_cd_take(uint8_t *dst, int32_t n);
 int om_cd_stream_stop(void);             /* stop the play + om_cd_reset, the reset even if the stop failed */
-int om_cd_pause(void);                   /* pause the play (CdSeek "no change", HWF-56): it stops feeding the selector */
+int om_cd_pause(void);                   /* pause the play (CdSeek "no change"): it stops feeding the selector */
 int32_t om_cd_sector_fad(int32_t spos);  /* FAD of waiting sector spos of partition 0 (CDC_GetSctInfo), or OM_CD_E_CDC */
 int om_cd_drop(int32_t n);               /* delete the first n waiting sectors of partition 0 (CDC_DelSctData) */
 int32_t om_cd_last_error(void);

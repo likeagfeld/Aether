@@ -335,7 +335,7 @@ static int read_file(const char *p, uint8_t *buf, uint32_t *len)
     return 0;
 }
 
-/* M6 Task 24b: /aether/<dir>'s current set (savegen.h: its newest complete generation, else its own files), as a
+/* /aether/<dir>'s current set (savegen.h: its newest complete generation, else its own files), as a
  * folder below /aether/; *g = the generation (0 = <dir> itself) */
 static om_gen_scr s_gs;
 #define CUR_N 6u
@@ -872,8 +872,7 @@ static int carry_cur(const char *dir, const char *carry, uint32_t *t)
 }
 
 /* --- the ops ---------------------------------------------------------------------------------------------------- */
-/* Files already there are kept and a record already there byte for byte is not written again (Task 24b:
- * add-only -- a resume continues where a cut stopped). carry: see carry_cur */
+/* Files already there are kept and a record already there byte for byte is not written again (* add-only -- a resume continues where a cut stopped). carry: see carry_cur */
 static int copy_bram(const char *dir, const char *carry)
 {
     char p[PATHMAX], nm[12];

@@ -113,7 +113,7 @@ static void wait_vblank(void)
     }
 }
 
-/* --- DMA (HWF-50) -------------------------------------------------------------------------------------------------- */
+/* --- DMA -------------------------------------------------------------------------------------------------- */
 static uint32_t phys(uint32_t a) { return a & 0x07FFFFFFu; }
 static int dma_busy(void) { return (*SCU_DSTA & DSTA_D0) != 0u; }
 static void dma_frame(uint32_t vram)
@@ -142,7 +142,7 @@ static void dma_wait(void)
     }
 }
 static void flip(int b)
-{   /* NBG1's bitmap base, B0 or B1 (map offset in 0x20000 units, HWF-28); called in a V-blank */
+{   /* NBG1's bitmap base, B0 or B1 (map offset in 0x20000 units); called in a V-blank */
     REG(0x03C) = (uint16_t)((b ? 3u : 2u) << 4);
     s.disp = b;
     om_lg_disp = (uint8_t)b;
@@ -236,7 +236,7 @@ static int pre_open(void)
         volatile uint16_t *sr = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_OFF);
         uint16_t *o = (uint16_t *)&d;
         uint32_t i, head;
-        for (i = 0; i < sizeof d / 2u; i++) o[i] = sr[i];               /* 16-bit accesses (HWF-33) */
+        for (i = 0; i < sizeof d / 2u; i++) o[i] = sr[i];               /* 16-bit accesses */
         for (i = 0; i < 4u; i++) sr[i] = 0;                              /* read once: never a stale one later */
         if (!om_lbp_ok(&d) || d.size > OM_LG_FILE_MAX - 4u || d.file < OM_LUI_END || d.file + d.hw > OM_LG_PIX)
             return -1;

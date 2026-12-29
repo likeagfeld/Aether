@@ -163,7 +163,7 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
        return tr->auth_rc;
    if ((ret = emulate_bios_loadcd_read(region_string, tr)) < 0)
        return ret;
-   tr->hirq_in = om_cd_hirq();                    // HWF-55 evidence: DCHG (0x0020) must be clear here
+   tr->hirq_in = om_cd_hirq();                    // DCHG (0x0020) must be clear here
    om_igr_set_cheats(0, 0, 0, 0, 0, 0);
    cheats = jhl_cheats(chk) != 0;
    if (igr || cheats) {

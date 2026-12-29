@@ -8,14 +8,14 @@ volatile int om_lui_ok;                /* lgfx.h: .lui is in High Work RAM, inta
 void lstart_c(void)
 {
     char *p;
-    volatile uint32_t *d = (volatile uint32_t *)((uintptr_t)__lui_start | 0x20000000u);   /* cache-through, HWF-12 */
+    volatile uint32_t *d = (volatile uint32_t *)((uintptr_t)__lui_start | 0x20000000u);   /* cache-through */
     const uint32_t *s = __lui_lma;
     uint32_t i, n = (uint32_t)(uintptr_t)__lui_longs;
     for (p = _bss_start; p < _bss_end; p++)
         *p = 0;
     for (i = 0; i < n; i++)
         d[i] = s[i];
-    *(volatile uint8_t *)0xFFFFFE92u = 0x11;   /* CCR <- CP | CE: no stale line for the code just copied (HWF-13) */
+    *(volatile uint8_t *)0xFFFFFE92u = 0x11;   /* CCR <- CP | CE: no stale line for the code just copied */
     om_lui_ok = 1;
     lmain();
     for (;;)

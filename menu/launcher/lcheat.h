@@ -6,7 +6,7 @@
 #include "handoff.h"
 #include "lseq.h"
 
-#define OM_LCH_PATH "/aether/CHEATS.PAK"   /* menu/app/sd.h OM_PATH_CHEATPAK (SPEC §5.15) */
+#define OM_LCH_PATH "/aether/CHEATS.PAK"   /* menu/app/sd.h OM_PATH_CHEATPAK */
 
 /* In API mode: h->ckey's record -> *p (p->status: OM_CHS_*; OFF when h->cheats is 0, NEED_CWX under JHL). Writes the
  * one-line result at (x, y). Never stops the launch. */

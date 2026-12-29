@@ -36,7 +36,7 @@
 #endif
 _Static_assert(!((OM_LSEQ_RETURN | OM_LSEQ_TRIP) & OM_HO_KNOWN_FLAGS), "a menu's block must never carry the return flags");
 
-#define SWAP_FRAMES 600                                           /* each half of the disc-swap wait: 10 s (HWF-11) */
+#define SWAP_FRAMES 600                                           /* each half of the disc-swap wait: 10 s */
 #define FRT_TIER (*(volatile uint8_t *)0xFFFFFE10u)                /* SH7604_Hardware.txt:12775 */
 
 static uint32_t s_arg[76];                                        /* 4-aligned names for s_* (satiator.c:114-125) */
@@ -88,7 +88,7 @@ void om_l1g_halt(void)
 
 void om_restore_vdp1(void)
 {
-    volatile uint16_t *dst = (volatile uint16_t *)OM_CT(OM_VDP1_VRAM);   /* HWF-12, HWF-23 */
+    volatile uint16_t *dst = (volatile uint16_t *)OM_CT(OM_VDP1_VRAM);
     volatile uint16_t *src = (volatile uint16_t *)OM_CT(OM_LW_SNAPSHOT);
     uint32_t i;
     for (i = 0; i < OM_VDP1_BYTES / 2; i++)
@@ -152,7 +152,7 @@ static void pace_on(int on)
     om_yield_draw_fn = on ? pace_draw : 0;
     s_wait_fn = on ? pace_wait : 0;
 }
-#define LS_TVSTAT ((volatile uint16_t *)0x25F80004u)    /* bit 3 VBLANK (HWF-10) */
+#define LS_TVSTAT ((volatile uint16_t *)0x25F80004u)    /* bit 3 VBLANK */
 static void gap_rest(void)
 {
     if (om_lg_on && om_lui_ok && !s_pacing && !(*LS_TVSTAT & 0x0008u) && om_lg_preloaded()) {
@@ -587,7 +587,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     }
 #endif
     step(4, "reset interrupts, cart hook");
-    om_vec_to_entry();                                             /* SYS_SETSINT writes VBR + 4n (HWF-26) */
+    om_vec_to_entry();                                             /* SYS_SETSINT writes VBR + 4n */
     om_reset_interrupts();
     if (!test) {
         cart = s_find_cartridge();                                 /* main.c:169-171, API mode, before s_emulate */
@@ -623,10 +623,10 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
 #endif
     screens_stop(cwx);
     om_lui_ok = 0;                                                 /* .lui is gone from here on (lgfx.h) */
-    step(9, cwx ? "boot (CWX)" : "boot (JHL)");                    /* M6 Task 17 */
+    step(9, cwx ? "boot (CWX)" : "boot (JHL)");
     om_igr_set_area(area);                                         /* the in-game reset's return (igr.h) */
     if (!om_lg_used && !s_quiet)                                   /* else the eye's last frame stays up */
-        om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);   /* M6 Task 20a */
+        om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);
     if (!cwx)
         om_txt_display(0);
 #ifdef OM_L1_HARNESS
@@ -652,7 +652,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_txt_display(1);
     if (!test) {
         om_cd_spin_cap(200000u);                                   /* stop the read's play and reset the selector */
-        om_cd_stream_stop();                                       /* before the API switch (HWF-56; relaunch.c) */
+        om_cd_stream_stop();                                       /* before the API switch (relaunch.c) */
         om_cd_spin_cap(0);
         s_mode(s_api);                                             /* failed: restore order (main.c:181-182) */
         s_emulate(al(""));

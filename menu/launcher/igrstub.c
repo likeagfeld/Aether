@@ -47,7 +47,7 @@ extern char om_igr_path[];
 #define EFLS        0x0200u
 #define MPED        0x0800u
 #define TVMD        0x25F80000u        /* VDP2: DISP = bit 15 */
-#define TVSTAT      0x25F80004u        /* bit 3 VBLANK (HWF-10), bit 2 HBLANK */
+#define TVSTAT      0x25F80004u        /* bit 3 VBLANK, bit 2 HBLANK */
 #define BGON        0x25F80020u
 #define BKTAU       0x25F800ACu        /* back screen table address, upper (BKCLMD = bit 15: 0 = one color) */
 #define CCCTL       0x25F800ECu
@@ -63,7 +63,7 @@ extern char om_igr_path[];
 #define CCR         0xFFFFFE92u
 #define LW_BODY     (0x20000000u | OM_IGR_RET_LOAD)   /* cache-through: the jump follows a purge */
 #define LW_MARK     (0x20000000u | OM_IGR_RET_MARK)
-#define SMPC_IREG0  0x20100001u        /* HWF-14 */
+#define SMPC_IREG0  0x20100001u
 #define SMPC_COMREG 0x2010001Fu
 #define SMPC_SR     0x20100061u
 #define SMPC_SF     0x20100063u
@@ -84,7 +84,7 @@ extern char om_igr_path[];
 #define POLLS       60000u             /* poll backstop per frame of cap */
 #define POLLS_SHIFT 16                 /* the same, about, as a shift */
 #define SMPC_FRAMES 10u
-#define SYSRES_LINES 6u                /* >= 6 scan lines (~380 us) after V-BLANK-IN: "300 us after" (HWF-53) */
+#define SYSRES_LINES 6u                /* >= 6 scan lines (~380 us) after V-BLANK-IN: "300 us after" */
 #define LINE_POLLS  0x100000u          /* backstop only: 6 lines are about 380 us */
 #define READ_B      2048u              /* satiator.h S_MAXBUF */
 #define OP(x)       ((uint32_t)(int16_t)(x))   /* a command word sign-extended: a 2-byte literal (CR1-CR4 are 16-bit) */
@@ -95,7 +95,7 @@ extern char om_igr_path[];
 #define STAGE(c)    ((void)0)
 #endif
 
-/* The stub's state lives at a fixed address in the ST-040 master-stack range (HWF-20), below the stub's own stack
+/* The stub's state lives at a fixed address in the ST-040 master-stack range, below the stub's own stack
  * (r15 = 0x06002000): the stub must fit the 1,352 B logo area. */
 typedef struct { uint32_t frames, fcap; uint16_t prev; } igr_ctx;
 #ifdef IGR_HOST_TEST
@@ -271,7 +271,7 @@ static IGR_ONCE int to_launcher(void)
     igr_t_jump(0x06000000u, OM_IGR_RET_LOAD);
     return 0;
 #else
-    W8(CCR, 0x11u);                    /* CP | CE: no stale line for the body (HWF-13) */
+    W8(CCR, 0x11u);                    /* CP | CE: no stale line for the body */
     __asm__ volatile("ldc %0,vbr\n\tjmp @%1\n\tnop" : : "r"(0x06000000u), "r"(OM_IGR_RET_LOAD) : "memory");
     __builtin_unreachable();
 #endif

@@ -13,7 +13,7 @@ __attribute__((section(".hop"), noinline, noreturn)) void om_hop_to_official(voi
     __asm__ volatile ("ldc %0,sr" : : "r"(sr));
     if ((*get_mpeg_rom)(2, 2, 0x200000) < 0)
         for (;;) *back = 0x001F;          /* red back screen: a visible failure that runs no overwritten code */
-    __asm__ volatile ("mov.l   1f,r1\n\t"            /* CCR, HWF-13 */
+    __asm__ volatile ("mov.l   1f,r1\n\t"            /* CCR */
                       "mov     #17,r0\n\t"           /* 0x11 = CP | CE */
                       "mov.b   r0,@r1\n\t"
                       "bra     2f\n\t"

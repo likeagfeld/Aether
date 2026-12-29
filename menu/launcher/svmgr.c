@@ -137,7 +137,7 @@ int om_sv_folder_hint(om_sv *v, const char *folder, char out[12])
     if (cat(d, sizeof d, "SAVES", folder) || strlen(d) + OM_GEN_SUFFIX + 10 > sizeof cur ||
         om_gen_cur(d, cur, &g, &s_gs) != 0 || s_opendir(al(cur)) < 0)
         return OM_SVR_BAD;
-    while ((n = s_stat(NULL, st, (int)sizeof s_st - 4)) > 0) {   /* drained in full (HWF-22); the first save kept */
+    while ((n = s_stat(NULL, st, (int)sizeof s_st - 4)) > 0) {   /* drained in full; the first save kept */
         st->name[n] = 0;
         if (!f[0] && !(st->attrib & AM_DIR) && ends_bup(st->name) && (uint32_t)n < sizeof f) strcpy(f, st->name);
     }
