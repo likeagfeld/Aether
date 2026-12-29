@@ -107,6 +107,13 @@ GAMES = {
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
+    "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
+    "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "puzzle-bobble-3": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "shadows-of-the-tusk": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "virtua-fighter-remix": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "worldwide-soccer-98": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
     # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
     "blast-chamber": Game(0x06001010, 0x06001C00, 2, idle=0x0600D3D8, span=0x4E4, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
