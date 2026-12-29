@@ -83,10 +83,10 @@ typedef struct {
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
     char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
     uint8_t nseq;                           /* and its number (sb_room_t news_seq: a new one is shown) */
-    uint32_t hold;
+    uint32_t hold;                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
     uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
     uint8_t cd;                             /* a start counted (until the room's start is over) */
-    uint8_t ms_known;                       /* the last ROOM carried the start's ms */                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
+    uint8_t ms_known;                       /* the last ROOM carried the start's ms */
     link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
     uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
