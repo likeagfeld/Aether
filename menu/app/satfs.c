@@ -196,7 +196,7 @@ int om_satfs_root_fp(om_scan_work *w, uint32_t *fp)
     if (len == SAT_ETIMEDOUT)
         return om_sd_err(len);
     if (a.used < a.cap)
-        a.buf[a.used] = 0;                      /* the names end here (LIBUPD.BIN reads them: libupd.c root_names) */
+        a.buf[a.used] = 0;                      /* the names end here (LIBUPD.BIN reads them: libupd.c read_root_names) */
     *fp = om_fpacc_finish(&a);
     return OM_OK;
 }
