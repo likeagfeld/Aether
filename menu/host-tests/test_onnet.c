@@ -35,18 +35,18 @@ static void failures(void)
 {
     reset("WARY"); s_modem = 0;                                    /* no modem */
     go_online();
-    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.check_step, OM_STEP_MODEM); CHECK_INT(u.sess.st, OM_SS_OFF);
+    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(om_call_step(), OM_STEP_MODEM); CHECK_INT(u.sess.st, OM_SS_OFF);
     CHECK_INT(g.stage, OM_GS_OFF);
     reset("WARY"); s_call = 0;                                     /* the call failed */
     go_online();
-    CHECK_INT(u.check_step, OM_STEP_PC); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK(s_hangups >= 1);
+    CHECK_INT(om_call_step(), OM_STEP_PC); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK(s_hangups >= 1);
     reset("WARY"); s_silent = 1;                                   /* nobody answers HELLO */
     go_online();
     frames(600);
-    CHECK_INT(u.check_step, OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF);
+    CHECK_INT(om_call_step(), OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF);
     reset("WARY"); s_caps = SB_CAPS | SB_CAP_MENU;                 /* a helper with no rooms: too old */
     go_online();
-    CHECK_INT(u.check_step, OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF);
+    CHECK_INT(om_call_step(), OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF);
     reset("WARY"); s_taken = 1;                                    /* the name is taken: the name step */
     go_online();
     CHECK_INT(u.sc, OM_SC_NAME); CHECK_INT(u.dl, OM_DL_NAME_TAKEN); CHECK_INT(g.stage, OM_GS_NAME);
@@ -103,7 +103,7 @@ static void stepping(void)
     }
     if ((n = step_frames()) > worst) worst = n;                    /* the 4th: the step fails */
     CHECK_INT(worst, (int)g_fps + 1);
-    CHECK_INT(u.check_step, OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(g.stage, OM_GS_OFF);
+    CHECK_INT(om_call_step(), OM_STEP_LOBBY); CHECK_INT(u.sess.st, OM_SS_OFF); CHECK_INT(g.stage, OM_GS_OFF);
     CHECK_INT(s_nsent, 4);
     for (k = 0; k < s_nsent; k++) {
         CHECK_INT(s_sent[k][0], SB_T_HELLO); CHECK_INT(s_sent[k][1], s_sent[0][1]);   /* one seq */
@@ -316,9 +316,9 @@ static void debug_mode(void)
     frames(120);
     CHECK_INT(om_glue_pad(g_frames), 0);
     s_caps |= SB_CAP_DEBUG;
-    om_on_via = OM_VIA_PICKED;
+    om_call_goes_over(OM_VIA_PICKED);
     u.act.kind = OM_LA_DISCONNECT; frames(1);
-    CHECK_INT(om_on_via, OM_VIA_NETLINK);                          /* the next call asks for the WiFi adapter first again */
+    CHECK_INT(om_call_via(), OM_VIA_NETLINK);                          /* the next call asks for the WiFi adapter first again */
     om_onui_init(&u, "WARY");
     go_online();
     CHECK_INT(g.stage, OM_GS_ONLINE);

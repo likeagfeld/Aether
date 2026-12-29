@@ -6,32 +6,13 @@
 
 void om_istl_online_draw(const char *label, const char *line, uint32_t q12);   /* interstitial.h (it pulls sgl.h) */
 
-char om_ondraw_why[40];
-
 void on_connect_view(const om_onui *ui)
 {   /* the start-up's scene again, its line and its bar telling how far the call has come */
-    static const char *const k_busy[3] = { "Looking for the modem" ELLIPSIS, "Calling your DreamPi or PC" ELLIPSIS,
-                                           "Joining the lobby" ELLIPSIS };
-    static const char *const k_failed[3] = { "No WiFi adapter or modem", "Your DreamPi or PC didn't answer",
-                                             "Couldn't join the lobby" };
-    static char why[64];
-    int adapter = om_on_via == OM_VIA_ADAPTER || om_on_via == OM_VIA_BOTH;
-    int modem = om_on_via == OM_VIA_HELD || om_on_via == OM_VIA_PICKED;     /* with an adapter there: it says so */
-    int step = ui->check_step > 2 ? 2 : ui->check_step;
-    const char *line = k_failed[step];
-    if (ui->sess.st != OM_SS_OFF) {
-        line = step != 1 ? k_busy[step] : adapter ? "Calling over the WiFi adapter" ELLIPSIS
-             : modem ? "Calling over the modem" ELLIPSIS : k_busy[1];
-        om_istl_online_draw("GETTING YOU ONLINE", line, (uint32_t)(step + 1) * 1024u);
-        return;
-    }
-    if (step == 1 && adapter) line = "Your WiFi adapter got no answer";
-    if (!step && om_on_via == OM_VIA_OLD) line = "Update your WiFi adapter";
-    else if (!step && om_ondraw_why[0]) {
-        strcat(strcpy(why, "No adapter or modem: "), om_ondraw_why);
-        line = why;
-    }
-    om_istl_online_draw("NOT CONNECTED", line, (uint32_t)step * 1024u);
+    int step = om_call_step() > OM_STEP_LOBBY ? OM_STEP_LOBBY : om_call_step();
+    if (ui->sess.st != OM_SS_OFF)
+        om_istl_online_draw("GETTING YOU ONLINE", om_call_busy_line(), (uint32_t)(step + 1) * 1024u);
+    else
+        om_istl_online_draw("NOT CONNECTED", om_call_failed_line(), (uint32_t)step * 1024u);
 }
 
 #define KEY_SPACING 96                                  /* the key rows' letter spacing (track8): about 19 px a key */

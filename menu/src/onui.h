@@ -40,7 +40,6 @@ typedef struct om_onui {
     char me[OM_NAME_MAX + 1];
     uint8_t is_host;
     const char *dl_title, *dl_line;        /* the open dialog's words (constants) */
-    uint8_t check_step;                    /* OM_STEP_* reached while connecting */
     uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
     uint8_t host, host_game;

@@ -39,6 +39,5 @@ void om_ondraw_hl(om_onui *u, const om_odlobby *l);
  * popup, the saver or the loading screen may have overwritten, are made again) */
 void om_ondraw(const om_onui *u, const om_odlobby *l, const om_style *s, uint16_t vis, uint32_t frame);
 void om_ondraw_fps(uint32_t fps);                      /* the marquees' rate x100 (6000 until set); 0: they never scroll */
-extern char om_ondraw_why[40];
 char *om_od_num(char *o, uint32_t v);                 /* v in decimal at o, terminated; returns the end */
 #endif

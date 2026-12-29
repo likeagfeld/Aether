@@ -83,7 +83,7 @@ void onui_start_call(om_onui *ui)
 {
     om_sess_connect(&ui->sess);
     onui_ask_link(ui, OM_LA_CONNECT, 0, 0);
-    ui->check_step = OM_STEP_MODEM;
+    om_call_at(OM_STEP_MODEM);
     ui->sc = OM_SC_CONNECT;
 }
 

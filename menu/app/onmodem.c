@@ -30,25 +30,9 @@ uint8_t om_nh_div(void) { return s_divisor; }
 uint16_t modem_bps(void) { return s_open ? (uint16_t)saturn_io_get_stats().baud_rate : 0; }
 void modem_forget(void) { s_open = 0; }
 
-static char *put_hex(char *o, uint8_t v)
-{
-    static const char k_digit[] = "0123456789ABCDEF";
-    *o++ = ' ';
-    *o++ = k_digit[v >> 4];
-    *o++ = k_digit[v & 15u];
-    *o = 0;
-    return o;
-}
-
 static int modem_error(char what, int status)
-{   /* the connect screen's "N0 00 40": the step, saturn-io's status, the SMPC's two registers */
-    char *o = om_ondraw_why;
-    *o++ = what;
-    if (status < 0) { *o++ = '-'; status = -status; }
-    if (status >= 10) *o++ = (char)('0' + status / 10 % 10);
-    *o++ = (char)('0' + status % 10);
-    o = put_hex(o, SMPC_SF);
-    put_hex(o, SMPC_SR);
+{
+    om_call_modem_error(what, status, SMPC_SF, SMPC_SR);
     return -1;
 }
 
@@ -86,13 +70,13 @@ int om_nh_modem(void)
     int st;
     if (!s_looking) {
         om_nh_hangup();
-        om_ondraw_why[0] = 0;
+        om_call_modem_sought();
         s_looking = 1;
     }
     if (!om_p2_step(s_looking == 2)) return OM_NH_WAIT;
     saturn_io_detect_begin(&d, modem_clock(0), 0, 0);
     do r = saturn_io_detect_step(&d, modem_clock(0)); while (r == SATURN_IO_DETECT_PENDING);
-    if (r != SATURN_IO_DETECT_PRESENT && s_looking == 1 && om_on_via == OM_VIA_NETLINK) {
+    if (r != SATURN_IO_DETECT_PRESENT && s_looking == 1 && om_call_via() == OM_VIA_NETLINK) {
         s_looking = 2;
         return OM_NH_WAIT;
     }

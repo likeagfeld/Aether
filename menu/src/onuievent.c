@@ -16,13 +16,13 @@ static void connect_step_done(om_onui *ui, uint8_t step)
 {
     if (ui->sess.st != OM_SS_CONNECTING) return;
     if (step == OM_STEP_LOBBY && !ui->me[0]) {
-        ui->check_step = OM_STEP_NAME;
+        om_call_at(OM_STEP_NAME);
         onui_name_open(ui, "");
     } else if (step == OM_STEP_LOBBY || step == OM_STEP_NAME) {
         om_sess_connected(&ui->sess);
         onui_go_to(ui, OM_SC_LOBBY, 0);
         if (ui->host && !ui->sync) onui_make_held_room(ui);
-    } else ui->check_step = (uint8_t)(step + 1);
+    } else om_call_at((uint8_t)(step + 1));
 }
 
 static void connect_step_failed(om_onui *ui, uint8_t step)
@@ -30,7 +30,7 @@ static void connect_step_failed(om_onui *ui, uint8_t step)
     uint8_t was = ui->sess.st;
     if (was != OM_SS_CONNECTING && was != OM_SS_RECONNECTING) return;
     om_sess_failed(&ui->sess);
-    if (was == OM_SS_CONNECTING) ui->check_step = step;
+    if (was == OM_SS_CONNECTING) om_call_at(step);
     else if (ui->sess.st == OM_SS_OFF) {
         onui_go_offline(ui);
         onui_open_dialog(ui, OM_DL_RECONNECT_FAILED, "", "");

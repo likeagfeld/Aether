@@ -45,7 +45,7 @@ static void console(uint8_t there, uint8_t call)
 {
     om_p2_give();
     s_look = 0; s_sr = 0xC0; s_mode = s_kept = s_refuse = s_lag = 0;
-    s_there = there; s_call = call; om_on_via = OM_VIA_NETLINK; s_older = s_from = s_late = s_knocks = s_wrong = s_ends = 0;
+    s_there = there; s_call = call; om_call_goes_over(OM_VIA_NETLINK); s_older = s_from = s_late = s_knocks = s_wrong = s_ends = 0;
     memset(s_nl, 0xFF, sizeof s_nl);
 }
 static int s_late_ask;
@@ -70,7 +70,7 @@ int main(void)
     console(1, 0);                                      /* an adapter: it keeps the port until it is given back */
     s_late = 3;
     n = choose(20); CHECK(n > 0 && n <= 9);
-    CHECK_INT(om_on_via, OM_VIA_ADAPTER);
+    CHECK_INT(om_call_via(), OM_VIA_ADAPTER);
     CHECK_INT(s_on, 1); CHECK_INT(s_kept, 3); CHECK_INT(s_wrong, 0);
     CHECK_INT(om_p2_step(0), 1); CHECK_INT(s_knocks, 1); /* asked again: not knocked again */
     om_p2_give();
@@ -91,26 +91,26 @@ int main(void)
     CHECK_INT(s_knocks, 0); CHECK_INT(s_mode, 0);
 
     console(1, 0); plug_netlink(0); choose(20);         /* both, no call: the adapter */
-    CHECK_INT(s_on, 1); CHECK_INT(om_on_via, OM_VIA_BOTH);
-    om_p2_give(); om_on_via = OM_VIA_PICKED;            /* X Use the modem: at once, and SGL keeps the port */
+    CHECK_INT(s_on, 1); CHECK_INT(om_call_via(), OM_VIA_BOTH);
+    om_p2_give(); om_call_goes_over(OM_VIA_PICKED);            /* X Use the modem: at once, and SGL keeps the port */
     s_knocks = 0; CHECK_INT(om_p2_step(0), 1);
-    CHECK_INT(s_knocks, 0); CHECK_INT(s_mode, 0); CHECK_INT(om_on_via, OM_VIA_PICKED);
+    CHECK_INT(s_knocks, 0); CHECK_INT(s_mode, 0); CHECK_INT(om_call_via(), OM_VIA_PICKED);
     console(1, 1); plug_netlink(1); choose(20); CHECK_INT(s_on, 1);    /* both with one: the adapter */
     console(1, 1); plug_netlink(0); choose(20); CHECK_INT(s_on, 1);
 
     console(0, 0); s_late_ask = 1; n = choose(400);     /* no NetLink either: asked for about 3 s */
-    CHECK(n > 150 && n < 220); CHECK_INT(s_mode, 0); CHECK_INT(om_on_via, OM_VIA_NETLINK);
+    CHECK(n > 150 && n < 220); CHECK_INT(s_mode, 0); CHECK_INT(om_call_via(), OM_VIA_NETLINK);
     console(1, 0); s_from = 40; choose(400);            /* it answers late */
-    CHECK_INT(s_on, 1); CHECK_INT(om_on_via, OM_VIA_ADAPTER);
+    CHECK_INT(s_on, 1); CHECK_INT(om_call_via(), OM_VIA_ADAPTER);
     s_late_ask = 0;                                     /* else nobody waits for it, and the NetLink is not looked at */
     console(1, 0); s_from = 40; s_nl_reads = 0; n = choose(400);
     CHECK_INT(s_nl_reads, 0);
     CHECK(n > 0 && n <= 5); CHECK_INT(s_on, 0);
     console(0, 0); s_older = 1; n = choose(400);        /* older firmware */
-    CHECK(n > 0 && n <= 5); CHECK_INT(om_on_via, OM_VIA_OLD); CHECK_INT(s_mode, 0);
+    CHECK(n > 0 && n <= 5); CHECK_INT(om_call_via(), OM_VIA_OLD); CHECK_INT(s_mode, 0);
 
     console(1, 0); plug_netlink(1); choose(20);         /* the call is the NetLink's */
-    CHECK_INT(om_on_via, OM_VIA_HELD);
+    CHECK_INT(om_call_via(), OM_VIA_HELD);
     CHECK_INT(s_on, 0); CHECK_INT(s_mode, 0); CHECK_INT(s_wrong, 0);
     return th_done("test_onport2");
 }

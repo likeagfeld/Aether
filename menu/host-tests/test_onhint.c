@@ -100,9 +100,9 @@ int main(void)
     u.ret = 0;
     u.sess.st = OM_SS_OFF;
     bar(&u, "A Try again|B Back");
-    om_on_via = OM_VIA_BOTH;                                  /* the WiFi adapter failed, a NetLink is there */
+    om_call_goes_over(OM_VIA_BOTH);                                  /* the WiFi adapter failed, a NetLink is there */
     bar(&u, "A Try again|X Use the modem|B Back");
-    om_on_via = OM_VIA_NETLINK;
+    om_call_goes_over(OM_VIA_NETLINK);
     u.sc = OM_SC_NAME;
     bar(&u, "A Type|B Delete|X Cancel|ST Done");             /* the first time too */
     u.sc = OM_SC_ROOM; u.dl = OM_DL_HELP;

@@ -25,7 +25,6 @@ static uint32_t s_asked;
 void tick_quiet(void) { g_frames++; }
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 uint32_t om_v2_vblanks(void) { if (++s_asked % 64u == 0) g_frames++; return g_frames; }
-char om_ondraw_why[40];
 int om_p2_step(int late) { (void)late; return 1; }                      /* no adapter (test_onport2.c) */
 void om_p2_give(void) {}
 om_onini g_on_ini;

@@ -56,7 +56,7 @@ static void go_online(void)
     om_onui_init(&u, "WARY");                                     /* named: no name step; a failed step */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_FAIL, OM_STEP_PC);
-    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.check_step, OM_STEP_PC); CHECK_INT(u.sess.st, OM_SS_OFF);
+    CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(om_call_step(), OM_STEP_PC); CHECK_INT(u.sess.st, OM_SS_OFF);
     om_onui_press(&u, OM_PK_B);
     CHECK_INT(u.sc, OM_SC_LIBRARY);                               /* F1.b2: back, offline */
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_B);  /* cancel while connecting */
@@ -348,17 +348,17 @@ static void editor(void)
     CHECK_INT(u.sc, OM_SC_CONNECT); CHECK_INT(u.sess.st, OM_SS_OFF);
     u.act.kind = OM_LA_NONE;
     om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.sess.st, OM_SS_CONNECTING); CHECK_INT(u.act.kind, OM_LA_CONNECT); CHECK_INT(u.check_step, OM_STEP_MODEM);
+    CHECK_INT(u.sess.st, OM_SS_CONNECTING); CHECK_INT(u.act.kind, OM_LA_CONNECT); CHECK_INT(om_call_step(), OM_STEP_MODEM);
     {   /* X Use the modem: only after a failed step over an adapter with a NetLink beside it; B forgets the choice */
         uint8_t via;
         for (via = OM_VIA_NETLINK; via <= OM_VIA_OLD; via++) {
-            om_on_via = via;
+            om_call_goes_over(via);
             u.act.kind = OM_LA_NONE;
-            om_onui_press(&u, OM_PK_X); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(om_on_via, via);  /* still calling */
+            om_onui_press(&u, OM_PK_X); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(om_call_via(), via);  /* still calling */
             u.sess.st = OM_SS_OFF;
             om_onui_press(&u, OM_PK_X);
             CHECK_INT(u.act.kind, via == OM_VIA_BOTH ? OM_LA_CONNECT : OM_LA_NONE);
-            CHECK_INT(om_on_via, via == OM_VIA_BOTH ? OM_VIA_PICKED : via);
+            CHECK_INT(om_call_via(), via == OM_VIA_BOTH ? OM_VIA_PICKED : via);
             u.sess.st = OM_SS_CONNECTING;
         }
     }

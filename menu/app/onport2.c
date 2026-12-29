@@ -67,7 +67,7 @@ static int port2_out(void)
 static int use_netlink(uint8_t via)
 {
     om_p2_give();
-    om_on_via = via;
+    om_call_goes_over(via);
     return 1;
 }
 
@@ -75,7 +75,7 @@ int om_p2_step(int late)
 {   /* 0: again next frame; 1: the modem is chosen. Without an adapter the NetLink's registers are not touched here */
     int nl;
     if (s_port == P2_SGLS) {
-        if (om_on_via == OM_VIA_PICKED) return 1;
+        if (om_call_via() == OM_VIA_PICKED) return 1;
         s_seen = s_frames = 0;
         if (sgl_port2(PORT_OUT)) s_port = P2_LEAVING;
         return 0;
@@ -98,6 +98,6 @@ int om_p2_step(int late)
     nl = netlink();
     if (!p2bus_on()) return use_netlink(OM_VIA_NETLINK);
     if (nl == 2 && !(saturn_uart_bus_read(UART_MSR) & 0x80u)) return use_netlink(OM_VIA_HELD);
-    om_on_via = nl ? OM_VIA_BOTH : OM_VIA_ADAPTER;
+    om_call_goes_over(nl ? OM_VIA_BOTH : OM_VIA_ADAPTER);
     return 1;
 }

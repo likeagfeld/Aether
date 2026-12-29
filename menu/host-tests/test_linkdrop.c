@@ -19,7 +19,6 @@ uint32_t g_frames, g_fps = 60;
 void tick_quiet(void) { g_frames++; }
 bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 uint32_t om_v2_vblanks(void) { return g_frames; }
-char om_ondraw_why[40];
 int om_p2_step(int late) { (void)late; return 1; }                      /* no adapter (test_onport2.c) */
 void om_p2_give(void) {}
 
