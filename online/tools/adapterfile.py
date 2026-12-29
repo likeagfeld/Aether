@@ -82,6 +82,8 @@ GAMES = {
     # pieces: the main stack came down to 0x06001BE8, and a visit takes 250 bytes more
     "nights": Game(0x06001010, 0x06001A80, 4, 24, 8, dense=1, waits=1, pieces=((0x06001010, 0x06001A80, ()), (0x06000CC0, 0x06000D00,
          ("p2m_sysres_c", )), (0x06000D58, 0x06000FE0, ("ls_p2_end", "p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c", )))),
+    # seen: set by its V-BLANK-IN routine (0x0600FF58), cleared by V-BLANK-OUT's (0x06010020), waited for at 0x0600F0CE
+    "street-fighter-alpha": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, seen=0x060391E6, waits=1),
 }
 
 
