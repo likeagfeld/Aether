@@ -2197,7 +2197,9 @@ static void debug_mode(void)
     frames(120);
     CHECK_INT(om_glue_pad(g_frames), 0);
     s_caps |= SB_CAP_DEBUG;
+    om_on_via = OM_VIA_PICKED;
     u.act.kind = OM_LA_DISCONNECT; frames(1);
+    CHECK_INT(om_on_via, OM_VIA_NETLINK);                          /* the next call asks for the WiFi adapter first again */
     om_onui_init(&u, "WARY");
     go_online();
     CHECK_INT(g.stage, OM_GS_ONLINE);

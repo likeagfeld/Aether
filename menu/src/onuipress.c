@@ -51,12 +51,19 @@ static void press_library(om_onui *ui, uint16_t keys)
     else onui_go_to(ui, OM_SC_LOBBY, 0);
 }
 
+uint8_t om_on_via;
+
 static void press_connect(om_onui *ui, uint16_t keys)
 {
     if (keys & OM_PK_B) {
         onui_go_offline(ui);
         onui_ask_link(ui, OM_LA_DISCONNECT, 0, 0);
-    } else if ((keys & OM_PK_A) && ui->sess.st == OM_SS_OFF) onui_start_call(ui);   /* a step failed: Try again */
+    } else if (ui->sess.st != OM_SS_OFF) return;
+    else if (keys & OM_PK_A) onui_start_call(ui);       /* a step failed: Try again */
+    else if ((keys & OM_PK_X) && om_on_via == OM_VIA_BOTH) {
+        om_on_via = OM_VIA_PICKED;
+        onui_start_call(ui);
+    }
 }
 
 static void open_highlighted(om_onui *ui)

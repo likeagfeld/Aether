@@ -123,6 +123,10 @@ extern uint8_t g_slowed;                                /* a call at 28800 answe
 uint16_t modem_bps(void);                               /* 0: no call */
 void modem_forget(void);                                /* the modem is the game's now */
 
+/* onport2.c: the WiFi adapter on controller port 2, looked for before the NetLink */
+int om_p2_step(int late);                                /* 0: again next frame; 1: the modem is chosen. late: asked for 3 s */
+void om_p2_give(void);                                  /* port 2 is SGL's again; the adapter keeps its call */
+
 /* onprefs.c: ONLINE.INI */
 extern om_onini g_on_ini;                               /* as last read or written */
 extern uint8_t g_on_ini_ok;                             /* the card answered for it */

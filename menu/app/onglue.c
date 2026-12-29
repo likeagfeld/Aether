@@ -288,7 +288,8 @@ static void modem_step(om_glue *g, om_onui *ui, uint32_t frame)
         if ((int32_t)(frame - g->connect_from) < 0) return;
         ui->ret = 0;
     }
-    if ((r = om_nh_modem()) < 0) {
+    if ((r = om_nh_modem()) == OM_NH_WAIT) return;
+    if (r < 0) {
         step_failed(g, ui, OM_STEP_MODEM);
         return;
     }
