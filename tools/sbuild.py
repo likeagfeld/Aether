@@ -397,14 +397,16 @@ POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's p
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
 POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
 POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c", "ponline.c",
-                    "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c"})
+                    "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
+                    "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
 POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")
 
 
 DIAG_CRC_UNSET = 0x44494121                   # menu/app/popup.h: om_diag_crc's placeholder
-DIAG_SRCS = frozenset({"pdiag.c", "psetup.c", "ptrip.c",   # and the console setup run (once a boot), room for the cheats
+DIAG_SRCS = frozenset({"pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c",
+                       "psetup.c", "ptrip.c",   # and the console setup run (once a boot), room for the cheats
                        "pon.c", "ponline.c", "onlineview.c"})
 DIAG_SHARED = frozenset({"launcher_bram.o", "pop_psmpc.o",          # the setup run's backup-RAM probe (bram.c); Manage saves' too
                          "pop_popaint.o", "pop_pgeom.o"})   # what the popups are drawn with: only its functions (--gc-sections)
@@ -481,7 +483,7 @@ def _link_overlay(out: Path, pout: Path, name: str, objs: list, lib: Path, menu_
 # kept in the menu although only the overlay reads it (the CRC word sbuild patches)
 POP_MENU_KEEP = ("_om_pop_crc", "_om_diag_crc",
                  "_om_fw_rc", "_om_fw_string",   # the console setup run (psetup.c) reads the firmware the boot read
-                 # the diagnostics screen (pop/pdiag.c) reads the menu's counters through these getters
+                 # the diagnostics screen (pop/pdiagpages.c) reads the menu's counters through these getters
                  "_om_text_cut_count", "_om_frames_missed", "_om_ut_pool_used", "_om_art_cache_slots",
                  "_om_v1_count",
                  "_om_v2_hwstat", "_om_audio_boot_vblanks", "_om_boot_timing_get", "_om_fw_status",
@@ -489,7 +491,7 @@ POP_MENU_KEEP = ("_om_pop_crc", "_om_diag_crc",
                  "_s_mkdir", "_s_chdir", "_s_get_bootloader_version",
                  "_s_truncate")                  # 0.2: the Cheats popup's append (src/cheatfile.c) cuts a torn entry
 POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
-                        "_s_get_bootloader_version"})   # the diagnostics' BL line (pop/pdiag.c)
+                        "_s_get_bootloader_version"})   # the diagnostics' BL line (pop/pdiagpages.c)
 # menu objects reviewed as safe to copy into the overlay (no file state, or state the menu never sets either)
 POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_impscan.o",
                             "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o",
