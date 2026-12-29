@@ -164,5 +164,6 @@ def test_music_trim_start_and_music_trim(tmp_path):
 
 def test_menu_music_fades_in_over_3_s():
     src = "".join((sound.ROOT / "menu" / "app" / n).read_text(encoding="utf-8") for n in ("audio.c", "audiomusic.c"))
-    assert "audio_music_key_on(g_audio_fade_from_silence ? g_audio_vblank_rate * 3u : g_audio_vblank_rate / 4u)" in src
-    assert src.count("g_audio_fade_from_silence = 1") >= 3          # menu start, Music on, the resume after a cancelled launch
+    assert "audio_play_start(&s_music, s_fade_from_silence ? g_audio_vblank_rate * 3u : g_audio_vblank_rate / 4u)" in src
+    assert src.count("s_fade_from_silence = 1") == 2     # menu start, start_over
+    assert src.count(" start_over();") == 3              # Music on, a quiet failure over, back from a cancelled launch

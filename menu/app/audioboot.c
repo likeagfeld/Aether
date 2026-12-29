@@ -6,114 +6,137 @@
 #include "isodir.h"
 #include "msgfmt.h"
 #include "om_fmt.h"
+#include "omlayout.h"
 #include "text.h"
-#include "vdp2theme.h"
 
-#define SFX_BASE      0x30000u
+#define CHANT_BASE    RING_L            /* until the music starts */
+#define CHANT_MAX     (RING_END - RING_L)
+#define SFX_BASE      RING_END
 #define SFX_END       0x40000u
-#define CHANT_BASE    0x10000u
-#define BOOT_VBLANKS       180u           /* SOUND.BIN: 3 s for the whole boot load */
+#define BOOT_VBLANKS  180u              /* 3 s for the whole boot load */
+#define FAD0          150u              /* the FAD of LBA 0 */
+#define ROOT_SECTORS  8u
+#define BANK_SECTORS  64u
 
 static char s_boot_msg[48];
-static uint32_t s_boot_vblanks;
+static uint32_t s_boot_vblanks, s_deadline;
 
-static void boot_fail(const char *what, int rc)
+static int boot_fail(const char *what, int rc)
 {
     om_msg_rc(s_boot_msg, sizeof s_boot_msg, "SOUND: ", what, rc);
+    return rc;
 }
 
-__attribute__((cold, noinline, optimize("Os")))
-static int cd_read(uint8_t *dst, uint32_t fad, uint32_t n, uint32_t deadline)
+static uint32_t sectors_of(uint32_t size) { return (size + OM_SECTOR - 1u) / OM_SECTOR; }
+
+static int cd_read(uint8_t *dst, uint32_t lba, uint32_t n)
 {   /* bounded like bootplay.c's read_now: stream n sectors, a V-blank at a time */
-    int rc;
-    if ((rc = om_cd_stream_start((int32_t)fad, (int32_t)n)) != 0) return rc;
+    int rc = om_cd_stream_start((int32_t)(FAD0 + lba), (int32_t)n);
+    if (rc) return rc;
     for (;;) {
-        int32_t c = om_cd_stream_count();
-        if (c < 0) return c;
-        if ((uint32_t)c >= n) return om_cd_take(dst, (int32_t)n);
-        if ((int32_t)(now() - deadline) >= 0) return OM_CD_E_WAIT;
+        int32_t have = om_cd_stream_count();
+        if (have < 0) return have;
+        if ((uint32_t)have >= n) return om_cd_take(dst, (int32_t)n);
+        if ((int32_t)(now() - s_deadline) >= 0) return OM_CD_E_WAIT;
         slSynch();
     }
 }
 
-__attribute__((cold, noinline, optimize("Os")))
-static int load_clips(const uint8_t *buf, uint32_t size)
+static void copy_to_sndram(uint32_t dst, const uint8_t *src, uint32_t len)
+{   /* 16-bit stores */
+    volatile uint16_t *d = (volatile uint16_t *)(OM_SNDRAM + dst);
+    uint32_t i;
+    for (i = 0; i + 1u < len; i += 2u) *d++ = (uint16_t)((src[i] << 8) | src[i + 1]);
+    if (len & 1u) *d = (uint16_t)(src[len - 1u] << 8);
+}
+
+static int load_clips(const uint8_t *bank, uint32_t size)
 {
     om_sndfile file;
     om_snd_clip clip;
     uint32_t i, sfx_at = SFX_BASE;
-    int rc;
-    if ((rc = om_sndfile_open(&file, buf, size, size)) != 0) return rc;
+    int rc = om_sndfile_open(&file, bank, size, size);
+    if (rc) return rc;
     for (i = 0; i < file.count; i++) {
+        uint32_t at;
         if ((rc = om_sndfile_clip(&file, i, &clip)) != 0) return rc;
         if (clip.id > OM_SND_CHANT || (clip.flags & OM_SND_LOOP)) return OM_E_FIELD;
-        if (clip.id == OM_SND_CHANT) {
-            if (clip.len > RING_R + 0x10000u - CHANT_BASE) return OM_E_FULL;
-            g_audio_clip_at[clip.id] = CHANT_BASE;
-        } else {
-            if (sfx_at + clip.len > SFX_END) return OM_E_FULL;
-            g_audio_clip_at[clip.id] = sfx_at;
-            sfx_at += (clip.len + 1u) & ~1u;
-        }
-        audio_copy16(g_audio_clip_at[clip.id], buf + file.data_off + clip.off, clip.len);
-        g_audio_clip[clip.id] = clip;
-        g_audio_has_clip[clip.id] = 1;
+        at = clip.id == OM_SND_CHANT ? CHANT_BASE : sfx_at;
+        if (at + clip.len > (clip.id == OM_SND_CHANT ? CHANT_BASE + CHANT_MAX : SFX_END)) return OM_E_FULL;
+        if (clip.id != OM_SND_CHANT) sfx_at += (clip.len + 1u) & ~1u;
+        copy_to_sndram(at, bank + file.data_off + clip.off, clip.len);
+        audio_add_clip(&clip, at);
     }
     return OM_OK;
 }
 
-/* The CD read timing it measures (s_boot_vblanks) is I/O-bound, not sensitive to -Os vs -O2 codegen. */
-__attribute__((cold, noinline, optimize("Os")))
-int om_audio_boot(uint8_t *work, uint32_t cap, om_disc_file *also)
-{
-    uint32_t started, deadline, lba, size, root_sectors, i;
-    int rc, cd_answer[4];
-    if (also) { also->len = 0; also->rc = OM_AUDIO_E_NOTTRIED; }
-    g_audio_vblank_rate = om_tv_is_pal() ? 50u : 60u;
-    slIntFunction(om_v2_vblank);                               /* the V-blank count every budget reads */
-    started = now();
-    deadline = started + BOOT_VBLANKS;
-    for (i = 0; i < 30u && slSoundOff() != OK; i++)            /* SMPC SNDOFF through SGL's queue */
-        slSynch();
-    if (i == 30u) { boot_fail("SNDOFF NOT ACCEPTED", OM_E_FULL); return OM_E_FULL; }
-    slSynch(); slSynch(); slSynch();                           /* issued with SGL's next SMPC transfer */
+static int hold_68k(void)
+{   /* SMPC SNDOFF through SGL's queue */
+    uint32_t i;
+    for (i = 0; i < 30u && slSoundOff() != OK; i++) slSynch();
+    if (i == 30u) return boot_fail("SNDOFF NOT ACCEPTED", OM_E_FULL);
+    slSynch(); slSynch(); slSynch();                    /* issued with SGL's next SMPC transfer */
     g_audio_68k_held = 1;
-    audio_scsp_init();
-    om_cd_spin_cap(100000u);                                   /* bootplay.c's cap: ms per wedged command, not s */
+    return 0;
+}
+
+static int read_root(uint8_t *root, uint32_t *sectors)
+{
+    uint32_t lba, size;
+    int rc, cd_answer[4];
     while (!om_cd_ready()) {
-        if ((int32_t)(now() - deadline) >= 0) { rc = OM_CD_E_CMOK; boot_fail("CD BLOCK BUSY", rc); goto out; }
+        if ((int32_t)(now() - s_deadline) >= 0) return boot_fail("CD BLOCK BUSY", OM_CD_E_CMOK);
         slSynch();
     }
     om_cd_reset(cd_answer);
-    if ((rc = cd_read(work, 150u + OM_ISO_PVD_LBA, 1, deadline)) != 0) { boot_fail("PVD READ", rc); goto out; }
-    if ((rc = om_iso_root(work, &lba, &size)) != 0) { boot_fail("PVD", rc); goto out; }
-    root_sectors = (size + OM_SECTOR - 1u) / OM_SECTOR;
-    if (root_sectors > 8u) root_sectors = 8u;
-    if ((rc = cd_read(work, 150u + lba, root_sectors, deadline)) != 0) { boot_fail("ROOT DIR READ", rc); goto out; }
-    if (also) {   /* found in the root still in work, read first (it sits before SOUND.BIN on the disc) */
-        uint32_t also_fad, also_size;
-        int also_rc = om_iso_find(work, root_sectors * OM_SECTOR, also->name, &also_fad, &also_size);
-        if (!also_rc && !also_size) also_rc = OM_E_SHORT;
-        if (!also_rc && (also_size + OM_SECTOR - 1u) / OM_SECTOR * OM_SECTOR > also->cap) also_rc = OM_E_FULL;
-        if (!also_rc) also_rc = cd_read(also->dst, 150u + also_fad, (also_size + OM_SECTOR - 1u) / OM_SECTOR, deadline);
-        also->len = also_rc ? 0 : also_size;
-        also->rc = also_rc;
+    if ((rc = cd_read(root, OM_ISO_PVD_LBA, 1)) != 0) return boot_fail("PVD READ", rc);
+    if ((rc = om_iso_root(root, &lba, &size)) != 0) return boot_fail("PVD", rc);
+    *sectors = sectors_of(size) > ROOT_SECTORS ? ROOT_SECTORS : sectors_of(size);
+    if ((rc = cd_read(root, lba, *sectors)) != 0) return boot_fail("ROOT DIR READ", rc);
+    return 0;
+}
+
+static void read_also(const uint8_t *root, uint32_t root_sectors, om_disc_file *also)
+{   /* before SOUND.BIN, as it lies on the disc */
+    uint32_t lba, size;
+    int rc = om_iso_find(root, root_sectors * OM_SECTOR, also->name, &lba, &size);
+    if (!rc && !size) rc = OM_E_SHORT;
+    if (!rc && sectors_of(size) * OM_SECTOR > also->cap) rc = OM_E_FULL;
+    if (!rc) rc = cd_read(also->dst, lba, sectors_of(size));
+    also->len = rc ? 0 : size;
+    also->rc = rc;
+}
+
+static int read_bank(uint8_t *work, uint32_t cap, uint32_t root_sectors)
+{   /* work holds the root, then the bank */
+    uint32_t lba, size;
+    int rc = om_iso_find(work, root_sectors * OM_SECTOR, OM_SOUND_BIN, &lba, &size);
+    if (rc) return boot_fail("SOUND.BIN NOT ON THE DISC", rc);
+    if (size > cap || size > BANK_SECTORS * OM_SECTOR) return boot_fail("SOUND.BIN TOO BIG", OM_E_FULL);
+    if ((rc = cd_read(work, lba, sectors_of(size))) != 0) return boot_fail("SOUND.BIN READ", rc);
+    return (rc = load_clips(work, size)) != 0 ? boot_fail("SOUND.BIN", rc) : 0;
+}
+
+int om_audio_boot(uint8_t *work, uint32_t cap, om_disc_file *also)
+{
+    uint32_t started, root_sectors = 0;
+    int rc;
+    if (also) { also->len = 0; also->rc = OM_AUDIO_E_NOTTRIED; }
+    g_audio_vblank_rate = om_tv_is_pal() ? 50u : 60u;
+    slIntFunction(om_v2_vblank);                        /* the V-blank count every budget reads */
+    started = now();
+    s_deadline = started + BOOT_VBLANKS;
+    if ((rc = hold_68k()) != 0) return rc;
+    audio_scsp_init();
+    om_cd_spin_cap(100000u);                            /* bootplay.c's cap: ms per wedged command, not s */
+    if (!(rc = read_root(work, &root_sectors))) {
+        if (also) read_also(work, root_sectors, also);
+        rc = read_bank(work, cap, root_sectors);
     }
-    if ((rc = om_iso_find(work, root_sectors * OM_SECTOR, OM_SOUND_BIN, &lba, &size)) != 0) {
-        boot_fail("SOUND.BIN NOT ON THE DISC", rc);
-        goto out;
-    }
-    if (size > cap || size > 64u * OM_SECTOR) { rc = OM_E_FULL; boot_fail("SOUND.BIN TOO BIG", rc); goto out; }
-    if ((rc = cd_read(work, 150u + lba, (size + OM_SECTOR - 1u) / OM_SECTOR, deadline)) != 0) {
-        boot_fail("SOUND.BIN READ", rc);
-        goto out;
-    }
-    if ((rc = load_clips(work, size)) != 0) boot_fail("SOUND.BIN", rc);
-out:
     om_cd_stream_stop();
     om_cd_spin_cap(0);
-    memset(work, 0, cap < 64u * OM_SECTOR ? cap : 64u * OM_SECTOR);   /* the animation gets its arena back clean */
-    s_boot_vblanks = now() - started; /* the boot load's cost in V-blanks (om_audio_boot_vblanks) */
+    memset(work, 0, cap < BANK_SECTORS * OM_SECTOR ? cap : BANK_SECTORS * OM_SECTOR);   /* the animation's, clean */
+    s_boot_vblanks = now() - started;
     return rc;
 }
 
