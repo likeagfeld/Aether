@@ -511,7 +511,8 @@ SATIO = ROOT / "menu" / "lib" / "saturn-io"
 ON_BASE, ON_END = 0x00226000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c", "linkspeed.c", "linkheld.c")
-ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
+ONLINE_MSRC = frozenset({"onui.c", "onuipress.c", "onuidialog.c", "onuiname.c", "onuiroom.c", "onuievent.c", "onuiwords.c",
+                         "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
                          "onart.c", "onroom.c", "onpick.c", "onatsync.c", "ondte.c",
                          "onstamp.c"})   # a disc's stamp for the helper: its reader and ROOM_DO's trailer (ongluedisc.c)
 # menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails

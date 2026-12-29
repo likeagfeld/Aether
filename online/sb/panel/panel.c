@@ -888,7 +888,7 @@ static void room_rows(panel_t* p)
     line(p, R_BACK, 0, "Back");
 }
 
-/* ---- a Lite disc's room: Aether's room screen (its menu/src/onui.c and onhint.c), every place a row ---- */
+/* ---- a Lite disc's room: Aether's room screen (its menu/src/onuiroom.c and onhint.c), every place a row ---- */
 
 enum { LA_TAKE, LA_WATCH, LA_WAIT, LA_UNWAIT, LA_MOVE, LA_BENCH, LA_KICK, LA_CARD };
 
@@ -2114,7 +2114,7 @@ static int room_select(panel_t* p, const panel_row_t* r)
     return PANEL_EV_NONE;
 }
 
-/* ---- a Lite room's buttons: Aether's onui.c (press_room, room_acts, room_act, om_onui_room_nav) ---- */
+/* ---- a Lite room's buttons: Aether's onuiroom.c (onui_press_room, choose_place, onui_do_action, om_onui_room_nav) ---- */
 
 static int lrow(const panel_t* p, int kind, uint32_t arg)
 {
@@ -2393,7 +2393,7 @@ static int select_row(panel_t* p, const panel_row_t* r)
 }
 
 #ifdef SB_FRONT_AETHER
-/* ---- the name keyboard: Aether's (menu/src/onui.c key_move, press_name) ---- */
+/* ---- the name keyboard: Aether's (menu/src/onuiname.c key_move, onui_press_name) ---- */
 
 const char panel_keys[] = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ_";
 static const uint8_t k_row0[5] = { 0, 10, 20, 30, PANEL_KEY_LT };

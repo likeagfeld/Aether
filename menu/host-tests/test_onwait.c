@@ -1,4 +1,4 @@
-/* menu/host-tests/test_onwait.c -- a room's wait line and watchers (onui.c): after the seats the line in its order
+/* menu/host-tests/test_onwait.c -- a room's wait line and watchers (onuiroom.c): after the seats the line in its order
  * (NEXT UP), those watching, the invited; A on ourselves switches, and the cursor follows us. BSD-3-Clause. */
 #include "th.h"
 #include "onui.h"
