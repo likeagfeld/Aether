@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "contract" / "settings.json"
 C_HEADER = ROOT / "menu" / "src" / "settings_list.h"
 C_TABLE = ROOT / "menu" / "src" / "settings_list.c"
+CS_TABLE = ROOT / "manager" / "VibeMenuCardManager.Core" / "Formats" / "MenuSettings.List.cs"
 
 GENERATED = "GENERATED from contract/settings.json by `cd tools && python -m omsat.gen_settings`; do not edit."
 BUTTONS = "ABCXYZLR"            # remap.h OM_BTN_*
@@ -171,9 +172,55 @@ def c_table(data: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+# --- the Card Manager -------------------------------------------------------------------------------------------------
+def cs_name(s: dict) -> str:
+    return "".join(w.capitalize() for w in field(s).split("_"))
+
+
+def cs_property(s: dict) -> str:
+    value = number(s, s["default"])
+    kind, start = {"text": ("string", quoted(s["default"])), "switch": ("bool", "true" if value else "false")}.get(
+        s["kind"], ("int", str(value)))
+    return f"    /// <summary>{s['what'][0].upper()}{s['what'][1:]}.</summary>\n    public {kind} {cs_name(s)} {{ get; init; }} = {start};"
+
+
+def cs_row(s: dict, button: int) -> str:
+    name, kind = cs_name(s), s["kind"]
+    get, put = {"switch": (f"s => s.{name} ? 1 : 0", f"{name} = v != 0"),
+                "button": (f"s => Buttons.IndexOf(s.Pad[{button}])", f"Pad = WithButton(s.Pad, {button}, v)")}.get(
+        kind, (f"s => s.{name}", f"{name} = v"))
+    parts = [f"Default = {number(s, s['default'])}"] if kind != "text" else []
+    parts += [f"{w.capitalize()} = {s[w]}" for w in ("min", "max") if w in s]
+    parts += ["Reported = true"] if s.get("unknown") == "reported" else []
+    parts += ["OnlyWhenOn = true"] if "written" in s else []
+    parts += [f"{w.capitalize()} = {quoted(s['manager'][w])}" for w in ("section", "label", "tip") if w in s["manager"]]
+    head = f'        new("{s["key"]}", SettingKind.{kind.capitalize()}, {get}, (s, v) => s with {{ {put} }})'
+    body = "            { " + ", ".join(parts)
+    if "choices" in s:
+        rows = [f"new({quoted(c['value'])}, {number(s, c['value'])}, {quoted(c.get('manager')).replace('NULL', 'null')})"
+                for c in choices(s)]
+        body += ",\n              Choices = [" + ", ".join(rows) + "]"
+    return f"{head}\n{body} }},"
+
+
+def cs_table(data: dict) -> str:
+    known = [s for s in data["settings"] if "manager" in s]
+    pad = [s for s in known if s["kind"] == "button"]
+    out = [f"// {GENERATED}", "// Aether Card Manager, GPL-3.0-or-later.", "namespace VibeMenuCardManager.Core.Formats;", "",
+           "public sealed partial record MenuSettings", "{"]
+    out += [cs_property(s) for s in known if s["kind"] != "button"]
+    out += ["", "    /// <summary>The settings window's sections, with the text under a title.</summary>",
+            "    public static readonly IReadOnlyList<(string Title, string? Text)> Sections =", "    [",
+            *[f"        ({quoted(s['title'])}, {quoted(s.get('text')).replace('NULL', 'null')})," for s in data["sections"]],
+            "    ];", "", "    /// <summary>Every setting, in the order the file is written.</summary>",
+            "    public static readonly IReadOnlyList<Setting> All =", "    ["]
+    out += [cs_row(s, pad.index(s) if s in pad else -1) for s in known]
+    return "\n".join([*out, "    ];", "}"]) + "\n"
+
+
 def make(data: dict | None = None) -> dict[Path, str]:
     data = data or load()
-    return {C_HEADER: c_header(data), C_TABLE: c_table(data)}
+    return {C_HEADER: c_header(data), C_TABLE: c_table(data), CS_TABLE: cs_table(data)}
 
 
 if __name__ == "__main__":

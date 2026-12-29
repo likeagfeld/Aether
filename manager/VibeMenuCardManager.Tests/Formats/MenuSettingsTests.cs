@@ -80,6 +80,17 @@ public class MenuSettingsTests
         Assert.False(MenuSettings.Parse("[T-1]\nx=1\n[]\nmusic=off\n").Music);
     }
 
+    [Fact]
+    public void Every_choice_of_every_setting_in_the_list_is_written_and_read_back()
+    {
+        foreach (var d in MenuSettings.All.Where(d => d.Kind is SettingKind.Switch or SettingKind.Choice))
+            foreach (var c in d.Choices.Where(c => c.Value != ""))                              // saves_first left empty is read as Share
+            {
+                var back = MenuSettings.Parse(d.Set(new MenuSettings(), c.Number).Merge(""));
+                Assert.Equal((d.Key, c.Number, null), (d.Key, d.Get(back), back.Note));
+            }
+    }
+
     static string Card(TempCard c, string settings, string pergame)
     {
         Directory.CreateDirectory(Path.Combine(c.Dir, "aether"));
