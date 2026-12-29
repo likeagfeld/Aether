@@ -45,6 +45,8 @@ static int held_back, keeps_free;
 static unsigned short picture_due;
 #define LS_P2_SEEN_BITS due_bits
 static unsigned short due_bits = 0xFFFF;
+#define LS_P2_LETS lets
+static int lets;                                /* a visit lets in what the program under it let in */
 static unsigned long asks;                      /* the long in the game's pad routine */
 static int sf_left, sf_reads;                   /* the SMPC is at work for that many reads of SF */
 #define LS_P2_ASK (&asks)
@@ -1278,6 +1280,19 @@ static void held_up(void)
 }
 
 /* The visits stop when V-blank ends between two. */
+static void the_mask(void)
+{
+    unsigned long level;
+
+    for (level = 0; level < 16; level++) {
+        lets = 0;
+        CHECK(LS_P2_MASK(0x700000F1ul, level << 4 | 1) == 0x700000D1ul, "level %lu under a visit: %08lX", level, (unsigned long)LS_P2_MASK(0x700000F1ul, level << 4 | 1));
+        lets = 1;
+        CHECK(LS_P2_MASK(0x700000F1ul, level << 4) == (0x70000001ul | level << 4), "level %lu let in: %08lX", level, (unsigned long)LS_P2_MASK(0x700000F1ul, level << 4));
+    }
+    lets = 0;
+}
+
 static void short_vblank(void)
 {
     int i;
@@ -1398,6 +1413,7 @@ int main(void)
     an_end_before_it_began();
     held_up();
     wrong_bits();
+    the_mask();
     if (!LS_P2_LATE) {
         both_ways(0);
         both_ways(400);

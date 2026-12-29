@@ -39,6 +39,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
+# lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
@@ -59,7 +60,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -104,7 +105,8 @@ GAMES = {
     "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1),
     "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "virtual-on": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
-    "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # lets: the SMPC's answer comes in during a visit, and while it waits V-BLANK-OUT does too
+    "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, lets=1),
     # port: the title computes its fire for 14 ms of every field. In 240 lines a visit ends 0.9 ms after V-BLANK-OUT, where the step begins, and
     # the title ran at half speed. The fire's inner loop (0x06016AAC) with 27 instructions a point instead of 31; it writes the same bytes
     "death-tank": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, port=((0x06016AA8,
@@ -175,6 +177,8 @@ def flags(name):
     if g.seen:
         seen, bits = g.seen if isinstance(g.seen, tuple) else (g.seen, 0)
         out += [("LS_P2_SEEN", seen)] + ([("LS_P2_SEEN_BITS", bits)] if bits else [])
+    if g.lets:
+        out.append(("LS_P2_LETS", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
