@@ -7,7 +7,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 | `0.BIN` | `app/`, `views/`, `ui/`, `src/`, `runtime/` | the menu itself, on Aether's disc image |
 | `ONLINE.BIN` | `app/on*.c` (without `online.c`), `views/on*.c` (without `onlinerow.c`), `src/on*.c`, `../online` | the Aether Online screens and the link; loaded when they open |
 | `POPUP.BIN`, `DIAG.BIN` | `pop/` | Cheats, Manage saves, About; the hidden diagnostics screen |
-| `LIBUPD.BIN` | `app/libupd.c` | brings the game list up to date at the start |
+| `LIBUPD.BIN` | `app/libupd*.c` (without `libupdld.c`) | brings the game list up to date at the start |
 | `LAUNCHER.BIN` | `launcher/` | swaps the saves and starts the game; the way back to Aether |
 
 ## Where things are

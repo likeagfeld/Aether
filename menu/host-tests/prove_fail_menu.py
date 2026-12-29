@@ -33,7 +33,7 @@ M = [
  ("R1 the CREATE's answer not kept", "menu/app/onglueact.c", "    if (handle < 0) return ENTER_REFUSED;", "    if (handle < 0) return ENTER_NONE;", "test_onnet"),
  ("R4 a taken room does not end the 10 s", "menu/app/onglueact.c", "    if (result == ENTER_TAKEN) g->left = 0;", "    if (result == ENTER_TAKEN && g->left == OM_GLUE_LEFT_DUE) { g->left = 1; g->left_at = g_frames; }", "test_onnet"),
  ("R4 Ask to join's answer not kept", "menu/app/onglueact.c", "            return entered(room_do_game(g, SB_RO_JOIN, room->handle, 0, room->handle, room->game));", "            return room_do_game(g, SB_RO_JOIN, room->handle, 0, room->handle, room->game), ENTER_NONE;", "test_onnet"),
- ("R4 an answered INVITE does not end the 10 s", "menu/app/onglueact.c", "    if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;\n", "", "test_onnet"),
+ ("R4 an answered INVITE does not end the 10 s", "menu/app/onglueact.c", "    if (g->left != OM_GLUE_LEFT_DUE) g->left = 0;\n", "    (void)g;\n", "test_onnet"),
  ("R4 an accepted invite's answer not kept", "menu/app/onglueact.c", "    if (yes) return entered(room_do_game(g, SB_RO_ANSWER, handle, yes, handle, listed_room_game(g, handle)));", "    if (yes) return room_do_game(g, SB_RO_ANSWER, handle, yes, handle, listed_room_game(g, handle)), ENTER_NONE;", "test_onnet"),
  ("R3 the owed LEAVE tried on a dead line", "menu/app/onglue.c", "!g->due && !g->misses && frame != g->left_at", "!g->due && frame != g->left_at", "test_onnet"),
  ("R3 the old call's misses kept for the new call", "menu/app/onglue.c", "g->tries = g->no_reattach = g->misses = 0;", "g->tries = g->no_reattach = 0;", "test_onnet"),

@@ -563,9 +563,10 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
 
 
 LU_CRC_UNSET = 0x4C555021                    # menu/app/libupd.h: om_libupd_crc's placeholder, replaced in 0.BIN
-# Its entry (libupd.c) and the card scan, the merge and the disc sets (src scan.c, libfix.c, pulled from an
+# Its entry (libupd.c) and parts, and the card scan, the merge and the disc sets (src scan.c, libfix.c, pulled from an
 # archive of the menu's own objects) live there; the menu keeps the loader (libupdld.c).
-LIBUPD_APP = frozenset({"libupd.c"})
+LIBUPD_APP = frozenset({"libupd.c", "libupdkeep.c", "libupdmerge.c", "libupdpart.c", "libupdrows.c", "libupdscan.c",
+                        "libupduser.c"})
 # The menu's state the overlay must bind to, never copy: satfs.c's scan table (its progress hook draws the
 # loading screen's frames during a scan), sd.c's buffers, yield.c's hook, libsatiator's command state
 LU_MENU_KEEP = ("_om_libupd_crc", "_om_satfs",

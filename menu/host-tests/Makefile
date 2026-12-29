@@ -16,11 +16,13 @@ CFLAGS_test_desc := -Wno-error
 # 2026-11-24 (the lid swap): the launcher's descriptors for one disc or a set, through the real cue2desc (warnings as test_desc)
 EXTRA_test_ldesc := ../launcher/cdparse.c ../launcher/cue2desc.c ../launcher/ldesc.c
 CFLAGS_test_ldesc := -Wno-error
-EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c fake_satiator.c
+# LIBUPD.BIN's files (tools/sbuild.py LIBUPD_APP)
+LIBUPD  := $(addprefix ../app/,libupd.c libupdkeep.c libupdmerge.c libupdpart.c libupdrows.c libupdscan.c libupduser.c)
+EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c $(LIBUPD) fake_satiator.c
 # 2026-12-02: a stale LIBRARY.IDX brought up to date by the console (libupd.h), scan_tree.json as a card
 EXTRA_test_libupd := $(EXTRA_test_card)
 # boot-animation gaps (2026-11-23): the real card load over a big fake card, on fake_satiator's virtual clock
-EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c fake_satiator.c fake_drive.c
+EXTRA_test_bootgaps := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c $(LIBUPD) ../app/persist.c fake_satiator.c fake_drive.c
 # 2026-12-02: the loading screen's frame pacing (framepace.h) over the same start-up, frame gaps and total time
 EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # the REAL vendored satiator.c, built with its SAT_HOST_TEST shim (see that
@@ -36,7 +38,7 @@ EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../a
                     $(addprefix ../app/,onidx.c oncache.c ontitles.c onpicker.c onlink.c)
 CFLAGS_test_hang1 := -DSAT_HOST_TEST $(ONPARTS) -I../../online/helper/tests/stub
 # the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
-EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
+EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c $(LIBUPD) ../app/persist.c ../app/drive.c
 CFLAGS_test_drive := -DSAT_HOST_TEST -Istub -I../views -I../ui
 EXTRA_test_launch := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/launch.c fake_satiator.c
 EXTRA_test_artdisc := $(SDW) ../app/sd.c ../app/artjob.c fake_cdstream.c fake_satiator.c
@@ -102,7 +104,7 @@ CFLAGS_test_ponline := -I../pop
 # 2026-12-03: its folder art -- the shipped logos baked into DIAG.BIN (tools/omsat/pontiles.py), else read from ART.PAK
 EXTRA_test_ponbake := ../pop/pon.c ../pop/ponline.c $(GEN)/pontiles.c
 CFLAGS_test_ponbake := -I../pop -I../ui -I../views -Istub -DOM_SV_POPUP
-EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c
+EXTRA_test_fakefs := $(SDW) ../app/fake/fakesat.c ../app/sd.c ../app/satfs.c ../app/card.c $(LIBUPD)
 CFLAGS_test_fakefs := -I../app/fake
 # 2026-11-23 hardware report (a 699-name card root hung the library load): the real loader over a large fake card
 EXTRA_test_bigcard := $(EXTRA_test_fakefs)
