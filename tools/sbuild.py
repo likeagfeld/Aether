@@ -53,7 +53,8 @@ COLD_OS = frozenset({
     "menu/src/slotpick.c", "menu/src/pgsplan.c",
     "menu/src/savegen.c",   # the slot status's reader rule (once per picker key, like slotpick.c)
     "menu/src/impscan.c",   # the import picker's scan and IMPORT.SEL (once per Settings > Import)
-    "menu/app/main.c", "menu/ui/vertag.c", "menu/src/logoblend.c", "menu/src/biosid.c", "menu/src/cheatpak.c",
+    "menu/app/main.c", "menu/ui/vertag.c", "menu/src/logoblend.c", "menu/src/biosid.c",
+    "menu/src/cheatpak.c", "menu/src/cheatrec.c", "menu/src/cheatvar.c", "menu/src/cheatarm.c",
     "menu/app/cheats.c", "menu/src/bupfile.c", "menu/app/satfs.c", "menu/src/msgfmt.c", "menu/src/saver.c",
     "menu/src/fwver.c", "menu/src/msort.c", "menu/app/persist.c",
     "menu/src/discset.c",
@@ -496,7 +497,8 @@ POP_MENU_KEEP = ("_om_pop_crc", "_om_diag_crc",
 POP_DUP_OK = frozenset({"_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "_s_unlink",
                         "_s_get_bootloader_version"})   # the diagnostics' BL line (pop/pdiagpages.c)
 # menu objects reviewed as safe to copy into the overlay (no file state, or state the menu never sets either)
-POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_impscan.o",
+POP_ARCHIVE_OK = frozenset({"app_cheats.o", "satiator_satiator.o", "src_bupfile.o", "src_cheatpak.o", "src_cheatrec.o",
+                            "src_cheatvar.o", "src_cheatarm.o", "src_impscan.o",
                             "src_pgsplan.o", "src_savegen.o", "src_sdwrite.o", "app_setupw.o", "src_setupid.o",
                             "src_biosid.o", "src_fwver.o",    # the diagnostics' BIOS and firmware lines (const tables)
                             "src_cheatfile.o",    # 0.2: the Cheats popup's card file (one static path buffer)
@@ -1463,7 +1465,8 @@ def build_launcher(l1: bool = False, igr_test: str | None = None, ret_diag: str 
     _fresh(out)
     srcs = [*(p for p in sorted(LAUNCHER.glob("*.c")) if p.name not in POPUP_ENGINES), MSRC / "om_fmt.c", MSRC / "handoff.c", MSRC / "msgfmt.c", MSRC / "padgest.c",
             MSRC / "isodir.c", MSRC / "bupfile.c", MSRC / "sdwrite.c", MSRC / "pgsplan.c", MSRC / "gameid.c",
-            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "cheatfile.c",
+            MSRC / "frcgap.c", MSRC / "savegen.c", MSRC / "impscan.c", MSRC / "cheatpak.c", MSRC / "cheatrec.c", MSRC / "cheatvar.c",
+            MSRC / "cheatarm.c", MSRC / "cheatfile.c",
             MSRC / "marquee.c",
             MSRC / "loadbg.c", MSRC / "bootanim.c", MSRC / "uifont.c", MSRC / "uifont_data.c", MSRC / "biglogo.c",
             MSRC / "logoblend.c", MSRC / "yield.c",
