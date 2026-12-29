@@ -152,9 +152,14 @@ CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
-EXTRA_test_onnet := $(GLUE) $(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) ../../online/sbc.c ../../online/sbframe.c
 # OM_GLUE_CAP_SEATS: a stand-in for the helper's bit (onglue.h: 0 there)
-CFLAGS_test_onnet := $(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
+ONNET_TESTS := test_onnet test_onpoll test_onlinkroom test_oncount test_oninvite test_onremove test_onleave test_onload \
+               test_onbrowse test_ondisc test_onmygames
+define onnet_test
+EXTRA_$(1) := $$(GLUE) $$(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) ../../online/sbc.c ../../online/sbframe.c
+CFLAGS_$(1) := $$(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
+endef
+$(foreach t,$(ONNET_TESTS),$(eval $(call onnet_test,$(t))))
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
