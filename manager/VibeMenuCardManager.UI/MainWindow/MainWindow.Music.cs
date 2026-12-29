@@ -8,7 +8,6 @@
 //   - Menu settings > Menu music: the same download when it is still missing, then the music alone onto the open card.
 // Every line the player sees is in Core/Music/MusicText.cs.
 using Avalonia.Controls;
-using Avalonia.Threading;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Music;
 

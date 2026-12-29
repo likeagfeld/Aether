@@ -147,7 +147,7 @@ def main(argv=None) -> int:
     images = {p.name for p in (ROOT / "docs" / "images").iterdir() if p.is_file()}
     problems = check((ROOT / "README.md").read_text(encoding="utf-8"), (ROOT / "CREDITS.md").read_text(encoding="utf-8"),
                      a.notes.read_text(encoding="utf-8") if a.notes else None, aetherfeed.offered(doc), h.game_seats,
-                     h.K_LOCKSTEP, version, images, _text(["manager/VibeMenuCardManager.UI/*.cs"]),
+                     h.K_LOCKSTEP, version, images, _text(["manager/VibeMenuCardManager.UI/**/*.cs"]),
                      _text(["menu/src/*.c", "menu/app/*.c", "menu/views/*.c"]), a.final)
     for p in problems:
         print("PROBLEM: " + p)
