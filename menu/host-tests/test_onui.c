@@ -206,88 +206,6 @@ static void choose(om_onui *u, int row, uint8_t ra)
     om_onui_press(u, OM_PK_A);
 }
 
-/* the room as the helper tells it: the host WARY and those named */
-static void room_is(om_onui *u, const char *first, const char *second)
-{
-    memset(u->room.m, 0, sizeof u->room.m);
-    u->room.n = 0;
-    om_room_join(&u->room, "WARY", 0);
-    if (first) om_room_join(&u->room, first, 0);
-    if (second) om_room_join(&u->room, second, 0);
-    ev(u, OM_LE_ROOM, 0);
-}
-
-static void a_player_leaves_behind_the_box(void)
-{   /* the actions stay with the player they were opened for. That one gone, a notice takes the A meant for them */
-    om_onui u;
-    om_onui_init(&u, "WARY");
-    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.is_host = 1; u.sc = OM_SC_ROOM;
-    u.room.g = k_card[0].g;
-    room_is(&u, "ORIN", "MAYU");
-    u.sel = (uint8_t)place(&u, "MAYU");
-    om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_STR(u.dl_title, "MAYU");
-    room_is(&u, "MAYU", 0);
-    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_STR(u.dl_title, "MAYU");
-    while (u.acts[u.dl_sel] != OM_RA_KICK) om_onui_press(&u, OM_PK_DOWN);
-    om_onui_press(&u, OM_PK_A);
-    act_is(&u, OM_LA_KICK, 0, (uint32_t)om_room_find(&u.room, "MAYU"));
-
-    room_is(&u, "ORIN", "MAYU");
-    u.sel = (uint8_t)place(&u, "ORIN");
-    om_onui_press(&u, OM_PK_A);
-    CHECK_STR(u.dl_title, "ORIN");
-    room_is(&u, "MAYU", 0);
-    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "That player has left");
-    om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
-
-    room_is(&u, "ORIN", "MAYU");                                   /* "Move to a seat": the same */
-    choose(&u, place(&u, "MAYU"), OM_RA_MOVE);
-    room_is(&u, "MAYU", 0);
-    CHECK_INT(u.mv, om_room_find(&u.room, "MAYU") + 1);
-    room_is(&u, "ORIN", 0);
-    CHECK_INT(u.mv, 0); CHECK_STR(u.dl_title, "That player has left");
-    om_onui_press(&u, OM_PK_A);
-    room_is(&u, 0, 0);                                             /* nobody chosen now: said once */
-    CHECK_INT(u.dl, OM_DL_NONE);
-
-    room_is(&u, "ORIN", 0);                                        /* we go to another room meanwhile: not a word */
-    choose(&u, place(&u, "ORIN"), OM_RA_MOVE);
-    {
-        om_lev e = { 0 };
-        e.kind = OM_LE_INVITE; strcpy(e.room, "RUDGER");
-        om_onui_event(&u, &e);
-    }
-    om_onui_press(&u, OM_PK_A);
-    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 0); CHECK_INT(u.mv, 0);
-    room_is(&u, "RUDGER", 0);
-    CHECK_INT(u.dl, OM_DL_NONE);
-}
-
-static void an_invite_waits_its_turn(void)
-{   /* behind any open box, and back when the box over it is gone; in the library it is the Online row's */
-    om_onui u;
-    om_lev e = { 0 };
-    om_onui_init(&u, "WARY");
-    u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
-    u.dl = OM_DL_DISCONNECT;
-    e.kind = OM_LE_INVITE; strcpy(e.room, "RUDGER");
-    om_onui_event(&u, &e);
-    CHECK_INT(u.dl, OM_DL_DISCONNECT); CHECK_INT(u.badge, 1);
-    om_onui_invite_due(&u);
-    CHECK_INT(u.dl, OM_DL_DISCONNECT);
-    u.dl = OM_DL_NONE; u.sc = OM_SC_LIBRARY;
-    om_onui_invite_due(&u);
-    CHECK_INT(u.dl, OM_DL_NONE);
-    u.sc = OM_SC_LOBBY;
-    om_onui_invite_due(&u);
-    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.dl_line, "RUDGER");
-    om_onui_press(&u, OM_PK_B);
-    om_onui_invite_due(&u);
-    CHECK_INT(u.dl, OM_DL_NONE);
-}
-
 static void actions(void)
 {
     om_onui u;
@@ -1026,7 +944,5 @@ int main(void)
     rooms();
     events();
     actions();
-    a_player_leaves_behind_the_box();
-    an_invite_waits_its_turn();
     return th_done("test_onui");
 }

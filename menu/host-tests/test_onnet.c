@@ -848,7 +848,7 @@ static void translate(void)
     r.g.min_players = 3; r.g.per_saturn = 2;
     s.handle = 2; s.seats = 4; s.flags = SB_RF_PRIVATE; s.phase = SB_PH_PLAYING; s.n = 5;
     s.row[0].seat = 0; s.row[0].flags = SB_M_HOST; strcpy(s.row[0].name, "AL"); s.row[0].ping = 24;
-    s.row[1].seat = 1; strcpy(s.row[1].name, "BO");
+    s.row[1].seat = 1; strcpy(s.row[1].name, "BO"); s.row[1].idx = 7;
     s.row[2].seat = 2; strcpy(s.row[2].name, "BO");               /* a second seat, the same Saturn */
     s.row[3].seat = SB_SEAT_NONE; s.row[3].line = 2; strcpy(s.row[3].name, "CY");
     s.row[4].seat = SB_SEAT_INVITED; strcpy(s.row[4].name, "DI");
@@ -861,6 +861,7 @@ static void translate(void)
     CHECK_INT(r.m[3].role, OM_RM_INVITED);
     CHECK_INT(r.m[0].st, OM_ST_PLAYING);
     CHECK_INT(r.m[0].ping, 24);                                    /* the helper's ping for the row */
+    CHECK_INT(r.m[1].peer, 7);
     s.dmode = SB_DM_NONE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_ADAPTIVE);   /* an older helper's: adaptive */
     s.dmode = SB_DM_FIXED; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_FIXED);
     s.dmode = SB_DM_EDGE; om_glue_room_of(&s, &r); CHECK_INT(r.dmode, OM_DM_EDGE);   /* Per player, as the page's */

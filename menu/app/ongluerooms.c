@@ -121,6 +121,7 @@ static int member_of_row(const sb_member_t *row, om_room *room)
         at = room->n++;
         m = &room->m[at];
         strncpy(m->name, row->name, OM_NAME_MAX);
+        m->peer = row->idx;
         m->role = OM_RM_PLAYER;
         if (row->seat == SB_SEAT_INVITED) m->role = OM_RM_INVITED;
         else if (row->seat == SB_SEAT_NONE) m->role = OM_RM_WATCHER;
