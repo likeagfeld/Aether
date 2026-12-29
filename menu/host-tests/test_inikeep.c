@@ -27,11 +27,11 @@ const om_card_bufs g_bufs = { .work = &s_work };
 __typeof__(s_diag) s_diag;                             /* satiator.c's */
 om_onui g_on_ui;
 uint8_t g_players_ask;
-uint32_t g_silent_since, g_next_unasked, g_frames;
 static int s_pop, s_said;
 int om_pop_active(void) { return s_pop; }
 int sd_free(void) { return 1; }
 int card_silent(void) { return 0; }
+int card_gap(void) { return 0; }
 void card_asked(uint32_t t) { (void)t; }
 void om_art_invalidate(void) { }
 void om_status_soft(const char *t) { (void)t; s_said++; }

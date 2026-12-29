@@ -1,21 +1,16 @@
 /* menu/app/onpicker.c -- Change game: the room's games as the library's list, and A on one of them. BSD-3-Clause. */
 #include "onparts.h"
-#include <string.h>
 #include "anim.h"
 #include "onabi.h"
 #include "onpick.h"
-#include "sbc.h"
 #include "status.h"
 
 uint8_t g_pick_ready, g_pick_changed, g_pick_checking, g_pick_gen, g_games_due;
-static uint16_t s_pick_lib[OM_GLUE_PICK];
 uint16_t g_not_all_lib[OM_GLUE_GAMES];
+static uint16_t s_pick_lib[OM_GLUE_PICK];               /* g_on_link.gid's games as library entries */
 
-
-/* Change game with the games not read: one read for the press, whatever went before (after OM_IDX_TRIES too, or
- * nothing would ever ask again). 0: not answered, no list to show (om_onui_no_card) */
 int pick_cache_read(void)
-{
+{   /* the player's: one try, after OM_IDX_TRIES too, or nothing would ever ask again. 0: not answered */
     if (!g_cache_ok) { card_ask_begin(); cache_read(); card_ask_end(); }
     return g_cache_ok;
 }
@@ -46,38 +41,48 @@ void pick_list_card(void)
 }
 
 void pick_list(void)
-{   /* Change game's list: the card's games, once read; a card that is not answering: said, and back on the room */
+{
     if (g_on_ui.sc != OM_SC_CHANGE_GAME || g_pick_ready) return;
-    if (!g_cache_ok && !om_glue_quiet(&g_on_link)) return;            /* its read: between POLLs */
+    if (!g_cache_ok && !om_glue_quiet(&g_on_link)) return;         /* its read: between POLLs */
     if (pick_cache_read()) pick_list_card();
     else om_onui_no_card(&g_on_ui);
 }
 
+void pick_answer(void)
+{
+    if (!g_pick_ready || g_on_link.games_gen == g_pick_gen) return;
+    g_pick_gen = g_on_link.games_gen;
+    if (g_on_link.ngames) {
+        pick_map();
+        g_pick_changed = 1;
+    } else
+        pick_list_card();                               /* none read: the card's list stays */
+    g_pick_checking = 0;
+}
+
 int pick_refused(uint16_t at)
-{   /* A on a game not everyone has: who, as far as the helper's flags tell (onglue.c om_glue_missing). One player,
-     * and we host: asked whether to remove them and play it (onui.h om_onui_remove_q) */
-    char t[OM_TOAST_MSG];
+{   /* one player lacks it, and we host: asked whether to remove them and play it */
+    char line[OM_TOAST_MSG];
     int k = om_onpick_match(g_not_all_lib, g_on_link.nnot, at);
     const char *who = om_glue_lacker(&g_on_link, &g_on_ui, k);
     if (who) {
         om_onui_remove_q(&g_on_ui, who, g_on_link.nid[k]);
-        if (g_on_ui.dl == OM_DL_REMOVE) {
-            /* its title: one read, on the next quiet frame ("this game" until then) */
+        if (g_on_ui.dl == OM_DL_REMOVE) {               /* its title: read on the next quiet frame */
             if (!*title_of(g_on_link.nid[k], 0)) { g_title_asked = g_on_link.nid[k]; g_title_missing = 1; }
             return 1;
         }
     }
-    om_status_show(om_glue_missing(&g_on_link, &g_on_ui, k, t, sizeof t));
+    om_status_show(om_glue_missing(&g_on_link, &g_on_ui, k, line, sizeof line));
     return 0;
 }
 
 uint32_t pick_take(uint16_t at)
-{   /* the list's A on a row it takes: that row's place in s_pick_lib; on another row, who lacks it */
+{
     int k = om_onpick_find(at);
-    if (g_on_ui.sc == OM_SC_CHANGE_GAME && k < 0) return pick_refused(at) ? OM_ON_F_OK : 0; /* asked: as a pick taken */
-    if (k < 0 || g_on_ui.sc != OM_SC_CHANGE_GAME) return OM_ON_F_BACK;
+    if (g_on_ui.sc != OM_SC_CHANGE_GAME) return OM_ON_F_BACK;
+    if (k < 0) return pick_refused(at) ? OM_ON_F_OK : 0;
     g_on_ui.sel = (uint8_t)k;
     om_onui_press(&g_on_ui, OM_PK_A);
-    link_pressed(0);
+    link_pressed();
     return OM_ON_F_OK;
 }

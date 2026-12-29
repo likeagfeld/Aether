@@ -866,7 +866,7 @@ int main(void)
     for (k = 0; k < 4; k++) {                                  /* the player's connect, then three redials */
         uint32_t id;
         int i;
-        if (!k) my_connect();
+        if (!k) g_my_games_asked = 1;
         for (i = 0; i < g_n_my_games; i++) (void)my_game_at(i, &id);
         idx_close(); g_players_ask = 0;                            /* (link_tick, after the HELLO's step) */
         CHECK_INT((int)g_ncmd - r, 1); CHECK_INT(s_diag.tmo, 1); CHECK_INT(g_unanswered, 0);
@@ -875,7 +875,7 @@ int main(void)
     {   /* ... and a second connect of the player's: one more, no more */
         uint32_t id;
         int i;
-        my_connect();
+        g_my_games_asked = 1;
         for (i = 0; i < g_n_my_games; i++) (void)my_game_at(i, &id);
         idx_close(); g_players_ask = 0;
         CHECK_INT((int)g_ncmd - r, 2); CHECK_INT(s_diag.tmo, 2);

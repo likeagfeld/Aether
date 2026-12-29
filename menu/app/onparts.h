@@ -10,6 +10,7 @@
 #include "onglue.h"
 #include "onini.h"
 #include "onui.h"
+#include "sbc.h"
 
 extern om_card g_card;                                  /* the menu's */
 
@@ -25,7 +26,7 @@ extern uint32_t g_host_id;
 void link_init(void);
 void link_touched(void);                                /* a person pressed something: not idle (POLL) */
 void link_tick(void);
-void link_pressed(uint8_t st0);
+void link_pressed(void);                                /* what the press asked for (g_on_ui.act) */
 uint32_t host(uint16_t at);                             /* Host online with library entry at */
 uint32_t picked(void);                                  /* A in Change game's list */
 void game_list(void);                                   /* after a press: Change game's list, when it opened */
@@ -48,6 +49,7 @@ extern uint32_t g_next_unasked;                         /* the frame from which 
 extern uint8_t g_unanswered;                            /* such reads the card did not answer */
 extern uint8_t g_players_ask;                           /* a read the player asked for is under way */
 int card_silent(void);
+int card_gap(void);                                     /* 1: too soon after an unanswered one */
 int card_hold(void);                                    /* 1: no read that nobody asked for */
 void card_asked(uint32_t t);                            /* after a command; t: s_diag.tmo before it */
 void card_ask_begin(void);                              /* a player's ask: one try, whatever the card did before */
@@ -59,19 +61,21 @@ extern uint32_t g_once_key;
 int idx_read(uint32_t off, void *dst, uint32_t len);
 void idx_close(void);
 void idx_size_read(void);
-int idx_scan(int (*each)(const om_idx_line *l, void *ctx), void *ctx);
-int idx_scan_asked(int (*each)(const om_idx_line *l, void *ctx), void *ctx);
-int idx_scan_once(uint32_t key, int (*each)(const om_idx_line *l, void *ctx), void *ctx);
+typedef int (*idx_each_fn)(const om_idx_line *l, void *ctx);
+int idx_scan(idx_each_fn each, void *ctx);              /* 0, < 0 a read failed */
+int idx_scan_asked(idx_each_fn each, void *ctx);        /* the player's: one try */
+int idx_scan_once(uint32_t key, idx_each_fn each, void *ctx);      /* asked again and again: one such try a minute */
 void terms_load(uint8_t which);                         /* TERMS.TXT's lines the draw asked for */
 
-/* onlib.c. A library entry 0xFFFF: none */
+/* onlib.c */
+#define NO_ENTRY 0xFFFFu                                /* of a library entry */
 extern uint16_t g_cover_lib;                            /* our room's game's entry, */
 extern uint32_t g_cover_id;                             /* resolved for this game */
 extern om_onart g_covers;                               /* the listed rooms' games */
 uint16_t lib_dir(const char *dir);                      /* a disc's entry, by its folder */
 const char *lib_path(uint16_t e);                       /* its image, as satfs.c takes it */
 void cover_set(uint8_t hold);
-void rows_covers(void);
+void rows_covers(void);                                 /* onto g_on_lobby's rows */
 
 /* oncache.c: the card's online games by id */
 extern uint32_t g_cache_id[OM_GLUE_PICK];
@@ -87,9 +91,8 @@ uint16_t lib_cached(uint32_t id);
 uint16_t lib_of(uint32_t id, void *ctx);
 const char *my_game_at(int i, uint32_t *id);
 void games_load(void);
-void my_connect(void);
 void helper_games(void);                                /* no drive of our own: what the helper can load here */
-uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp);   /* onglue.h om_glue_disc_fn */
+uint8_t disc_stamp(uint32_t id, int asked, uint8_t *stamp);        /* onglue.h om_glue_disc_fn */
 
 /* ontitles.c */
 extern uint8_t g_n_titles, g_title_used, g_title_missing;     /* g_title_missing: a title is to be read */
@@ -107,7 +110,8 @@ extern uint16_t g_not_all_lib[OM_GLUE_GAMES];           /* the games not everyon
 int pick_cache_read(void);
 void pick_map(void);
 void pick_list_card(void);
-void pick_list(void);
+void pick_list(void);                                   /* made once Change game opens */
+void pick_answer(void);                                 /* the helper's GAMES came */
 int pick_refused(uint16_t at);
 uint32_t pick_take(uint16_t at);                        /* the list's A; OM_ON_F_* */
 
