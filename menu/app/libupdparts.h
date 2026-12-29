@@ -26,6 +26,8 @@ typedef char lu_list_fits[(NEW_NAMES_OFF + sizeof(om_listing) <= NEW_INDEX_OFF) 
 
 typedef struct { uint32_t crc; char product[12]; } product_rec;   /* an image's path, its IP.BIN's product number */
 
+typedef struct { om_card *card; const om_card_bufs *bufs; om_status_fn status; void *status_ctx; } lu_run;
+
 static inline int same_ignoring_case(const char *a, const char *b)
 {
     for (; *a && *b; a++, b++)
@@ -33,12 +35,30 @@ static inline int same_ignoring_case(const char *a, const char *b)
     return *a == *b;
 }
 
-/* libupd.c: written unless something did not read */
-void lu_save_index(om_card *card, const om_card_bufs *bufs, om_status_fn st, void *ctx, uint32_t len);
+/* an index read in place (libidx.h's layout) */
+static inline const uint8_t *lu_entry(const om_libidx *index, uint32_t i) { return index->table + 32 * i; }
+static inline uint8_t lu_discs(const om_libidx *index, uint32_t i) { return lu_entry(index, i)[0x11]; }
+static inline const char *lu_path(const om_libidx *index, uint32_t i)
+{ return index->pool + om_be32(lu_entry(index, i) + 0x14); }
+static inline uint16_t lu_entry_row(const om_libidx *index, uint32_t i) { return om_be16(lu_entry(index, i) + 0x18); }
+static inline uint16_t lu_flags(const om_libidx *index, uint32_t i) { return om_be16(lu_entry(index, i) + 0x1A); }
+static inline const char *lu_title(const om_libidx *index, uint32_t i)
+{ return index->pool + om_be32(lu_entry(index, i) + 0x1C); }
+static inline const char *lu_row_path(const om_libidx *index, uint32_t row)
+{ return index->pool + om_be32(index->fold + 8 * row); }
+static inline uint16_t lu_row_parent(const om_libidx *index, uint32_t row)
+{ return om_be16(index->fold + 8 * row + 4); }
+static inline const char *lu_nth_path(const om_libidx *index, uint32_t i)   /* the entries, then the folder rows */
+{ return i < index->count ? lu_path(index, i) : lu_row_path(index, i - index->count); }
+static inline uint32_t lu_file_len(const uint8_t *file) { return om_be32(file + 0x38) + 4; }
 
-/* libupdkeep.c */
-extern uint32_t g_n_known, g_titles_used;               /* 0: no whole scan over an index with the player's data */
+/* libupd.c: written unless something did not read */
+void lu_save_index(const lu_run *run, uint32_t len);
+
+/* libupdkeep.c: a whole scan over an index with the player's data */
+void lu_forget_index(void);
 int lu_remember_index(const om_libidx *index);          /* 0: no room for all */
+uint32_t lu_titles_size(void);
 void lu_note_unread(const char *path);                  /* the image did not read in this scan */
 const char *lu_kept_title(const char *path);
 /* a game that did not read has less in the new index than in the stale one: its path there, NULL when there is none */
@@ -48,7 +68,8 @@ int lu_a_title_is_gone(const om_libidx *index);         /* a titled game the new
 /* libupduser.c */
 extern om_ds_user g_user[];                             /* the images the player put in a set, or in none */
 extern uint32_t g_n_user;
-extern int g_user_read, g_user_unread;                  /* unread: the file is there and did not read */
+extern int g_user_unread;                               /* the file is there and did not read: the sets are not known */
+void lu_forget_useredit(void);
 void lu_read_useredit(void);                            /* once a run */
 int lu_user_placed(const char *path);
 void lu_apply_matches(const om_libidx *index);          /* [MATCH] keys written into the index */
@@ -65,25 +86,22 @@ typedef struct {
     uint8_t full, has_box, lists;                       /* full: scanned again whole; lists: times the scan listed it */
 } changed_row;
 extern changed_row g_changes[ROWS_MAX];
-void lu_check_rows(om_card *card, const om_card_bufs *bufs, const uint8_t *keep);
+/* the folder rows of the index listed until the clock runs out; keep: which entries, then rows, are on the card */
+void lu_check_rows(const lu_run *run, const uint8_t *keep);
 int lu_is_under(const char *path, const char *dir);     /* dir itself too */
-int lu_is_under_any(const char *path, const char *const *list, uint32_t n);
-int lu_is_dropped(const char *path);
+int lu_is_dropped(const char *path);                    /* gone, or in what is scanned again */
 
-/* libupdscan.c: om_scan_fs calls over another card, ctx a scan_filter; on: only the changed rows and root are listed */
-typedef struct { const om_scan_fs *base; const om_listing *root; uint32_t n_products; int on; } scan_filter;
-int lu_filtered_list(void *ctx, const char *path, om_listing *out);
-int lu_sysid_noted(void *ctx, const char *path, om_sysid *out);
-int lu_cue_files_passed(void *ctx, const char *path, char *out, uint32_t cap);
-void lu_progress_passed(void *ctx, uint32_t dirs, uint32_t images);
+/* libupdscan.c: the card scanned into out, the player's matches in it. root NULL: the whole card, else only the changed
+ * rows and these names of the root (an empty list: none). *n_products: IP.BIN products left in STAGE */
+int lu_scan(const lu_run *run, const om_listing *root, uint8_t *out, uint32_t cap, om_libidx *scanned,
+            uint32_t *n_products);
 
-/* libupdmerge.c: the merge in the work area, copied into bufs->lib with card->lib opened on it; same: nothing changed.
- * n_products: the scan's, in STAGE */
-int lu_merge(om_card *card, const om_card_bufs *bufs, const om_libidx *old, const uint8_t *keep,
-             const om_libidx *new_index, uint32_t n_products, int root_box, uint32_t *len, int *same);
-uint32_t lu_round_up_8(uint32_t n);
+/* libupdmerge.c: the merge in the work area, copied into bufs->lib with card->lib opened on it. old, keep: NULL after a
+ * whole scan. root_box: 1 the root has a BOX.TGA, -1 unknown. same: nothing changed */
+int lu_merge(const lu_run *run, const om_libidx *old, const uint8_t *keep, const om_libidx *scanned,
+             uint32_t n_products, int root_box, uint32_t *len, int *same);
 
 /* libupdpart.c */
 #define SCAN_WHOLE_CARD 1
-int lu_update_index(om_card *card, const om_card_bufs *bufs, om_status_fn st, void *ctx, int root_changed);
+int lu_update_index(const lu_run *run, int root_changed);
 #endif

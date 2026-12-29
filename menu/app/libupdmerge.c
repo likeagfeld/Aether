@@ -1,92 +1,118 @@
-/* menu/app/libupdmerge.c -- the scan's games, the kept rows and the player's sets as one index. BSD-3-Clause. */
+/* menu/app/libupdmerge.c -- the scan's games, the kept rows and the player's sets as one index (libfix.h).
+ * BSD-3-Clause. */
 #include <string.h>
 #include "libupdparts.h"
-#include "libfix.h"
 #include "satfs.h"
 
-uint32_t lu_round_up_8(uint32_t n) { return (n + 7u) & ~7u; }   /* 8: the host's pointers too */
+#define ARENA_MIN 8192u                     /* below it no merge fits */
 
-/* The lu_merge into the work area, copied into bufs->lib (card->lib opened on it). n_products: the scan's IP.BIN
- * products (STAGE). */
-int lu_merge(om_card *card, const om_card_bufs *bufs, const om_libidx *old, const uint8_t *keep,
-                 const om_libidx *new_index,
-                 uint32_t n_products, int root_box, uint32_t *len, int *same)
+typedef char product_text[12];
+
+/* what om_lf_merge needs of each entry, in the work area after the merged index */
+typedef struct {
+    const char **scanned_products, **titles;    /* the scan's entries' */
+    const char **kept_products;                 /* the old index's: NULL: not read */
+    product_text *kept_text;
+    uint8_t *kept_discs;                        /* disc n and m */
+    uint32_t used;                              /* the work area's bytes */
+} merge_lists;
+
+static uint32_t round_up_8(uint32_t n) { return (n + 7u) & ~7u; }   /* 8: the host's pointers too */
+
+static void *take(const lu_run *run, merge_lists *lists, uint32_t size)
 {
-    uint8_t *work = (uint8_t *)bufs->work, *arena, *old_discs = NULL;
-    uint32_t n_old = old ? old->count : 0, n_new = new_index ? new_index->count : 0, i, j, cap, off, touched = 0;
-    const char **new_products, **old_products = NULL;
-    char (*old_product_text)[12];
-    om_lf_in in;
-    int rc;
-    memset(&in, 0, sizeof in);
-    cap = 64 + 32 * (n_old + n_new) + 8 * (1 + (old ? old->nfolders : 0) + (new_index ? new_index->nfolders : 0)) +
-          (old ? old->pool_size : 0) + (new_index ? new_index->pool_size : 0) + (old ? 0 : g_titles_used) + 8;
-    /* the merged index can be no bigger */
-    if (cap > bufs->lib_cap - 4) cap = bufs->lib_cap - 4;
-    off = lu_round_up_8(cap);
-    new_products = (const char **)(void *)(work + off);
-    off += lu_round_up_8((uint32_t)sizeof *new_products * n_new + 8);
-    old_products = (const char **)(void *)(work + off);
-    off += lu_round_up_8((uint32_t)sizeof *old_products * n_old + 8);
-    old_discs = work + off;
-    off += lu_round_up_8(2 * n_old + 8);
-    old_product_text = (char (*)[12])(void *)(work + off);
-    off += lu_round_up_8(12 * n_old + 8);
-    if (off + 8192 > sizeof *bufs->work) return OM_E_FULL;
-    for (i = 0; i < n_new; i++) {
-        const char *path = new_index->pool + om_be32(new_index->table + 32 * i + 0x14);
-        uint32_t crc = om_crc32(0, path, (uint32_t)strlen(path));
-        const product_rec *r = (const product_rec *)(const void *)STAGE;
-        uint8_t total = new_index->table[32 * i + 0x11];
-        new_products[i] = "";
-        for (j = 0; j < n_products; j++)
-            if (r[j].crc == crc) { new_products[i] = r[j].product; break; }
-        if (new_products[i][0] > ' ' && total >= 2 && total <= 9) touched |= 1u << total;
-    }
-    for (i = 0; i < n_old; i++) {
-        uint8_t total = old->table[32 * i + 0x11];
-        if (!keep[i] && total >= 2 && total <= 9) touched |= 1u << total;
-    }
-    for (i = 0; i < n_old; i++) {
-        const uint8_t *r = old->table + 32 * i;
-        const char *path = old->pool + om_be32(r + 0x14);
-        om_sysid sid;
-        old_products[i] = NULL;
-        if (!keep[i] || !((touched >> r[0x11]) & 1u || lu_user_placed(path))) continue;
-        if (om_satfs()->sysid(om_satfs()->ctx, path, &sid) == 0) {
-            memcpy(old_product_text[i], sid.product, 11);
-            old_product_text[i][11] = 0;
-            old_discs[2 * i] = sid.disc; old_discs[2 * i + 1] = sid.disc_total;
+    void *room = (uint8_t *)run->bufs->work + lists->used;
+    lists->used += round_up_8(size + 8);
+    return room;
+}
+
+static uint32_t merged_cap(const lu_run *run, const om_libidx *old, const om_libidx *scanned)
+{   /* the merged index can be no bigger */
+    uint32_t n = 0, rows = 1, strings = old ? 0 : lu_titles_size();
+    if (old) { n += old->count; rows += old->nfolders; strings += old->pool_size; }
+    if (scanned) { n += scanned->count; rows += scanned->nfolders; strings += scanned->pool_size; }
+    n = 64 + 32 * n + 8 * rows + strings + 8;
+    return n > run->bufs->lib_cap - 4 ? run->bufs->lib_cap - 4 : n;
+}
+
+static const char *product_of(const char *path, uint32_t n_products)
+{
+    const product_rec *noted = (const product_rec *)(const void *)STAGE;
+    uint32_t crc = om_crc32(0, path, (uint32_t)strlen(path)), i;
+    for (i = 0; i < n_products; i++) if (noted[i].crc == crc) return noted[i].product;
+    return "";
+}
+
+static uint32_t sets_of(uint32_t discs) { return discs >= 2 && discs <= 9 ? 1u << discs : 0; }
+
+/* The disc sets that may change, a bit for each number of discs: those of the games added and of the games gone. */
+static uint32_t touched_sets(const om_libidx *old, const uint8_t *keep, const om_libidx *scanned,
+                             const merge_lists *lists)
+{
+    uint32_t touched = 0, i;
+    for (i = 0; scanned && i < scanned->count; i++)
+        if (lists->scanned_products[i][0] > ' ') touched |= sets_of(lu_discs(scanned, i));
+    for (i = 0; old && i < old->count; i++) if (!keep[i]) touched |= sets_of(lu_discs(old, i));
+    return touched;
+}
+
+static void read_kept_products(const om_libidx *old, const uint8_t *keep, uint32_t touched, merge_lists *lists)
+{   /* the kept games of those sets, and the player's: their IP.BIN again */
+    uint32_t i;
+    for (i = 0; i < old->count; i++) {
+        const char *path = lu_path(old, i);
+        om_sysid id;
+        lists->kept_products[i] = NULL;
+        if (!keep[i] || !((touched >> lu_discs(old, i)) & 1u || lu_user_placed(path))) continue;
+        if (om_satfs()->sysid(om_satfs()->ctx, path, &id) == 0) {
+            memcpy(lists->kept_text[i], id.product, 11);
+            lists->kept_text[i][11] = 0;
+            lists->kept_discs[2 * i] = id.disc;
+            lists->kept_discs[2 * i + 1] = id.disc_total;
         } else {
-            old_product_text[i][0] = 0;
-            old_discs[2 * i] = old_discs[2 * i + 1] = 1;            /* unreadable: disc 1 of 1, as the scan has it */
+            lists->kept_text[i][0] = 0;
+            lists->kept_discs[2 * i] = lists->kept_discs[2 * i + 1] = 1;   /* as the scan has an unreadable image */
         }
-        old_products[i] = old_product_text[i];
+        lists->kept_products[i] = lists->kept_text[i];
         om_lu_last.reread++;
     }
-    {   /* an image scanned again (its folder changed) keeps its title (CardRebuilder: titles by path) */
-        const char **titles = (const char **)(void *)(work + off);
-        off += lu_round_up_8((uint32_t)sizeof *titles * n_new + 8);
-        for (i = 0; i < n_new; i++) {
-            const char *path = new_index->pool + om_be32(new_index->table + 32 * i + 0x14);
-            titles[i] = old ? NULL : lu_kept_title(path);
-            for (j = 0; j < n_old; j++) {
-                const uint8_t *r = old->table + 32 * j;
-                if (!keep[j] && (om_be16(r + 0x1A) & OM_LIB_TITLE) && !strcmp(old->pool + om_be32(r + 0x14), path)) {
-                    titles[i] = old->pool + om_be32(r + 0x1C);
-                    break;
-                }
-            }
-        }
-        in.ntitle = titles;
+}
+
+static const char *title_before(const om_libidx *old, const uint8_t *keep, const char *path)
+{   /* an image scanned again (its folder changed) keeps its title */
+    uint32_t i;
+    if (!old) return lu_kept_title(path);
+    for (i = 0; i < old->count; i++)
+        if (!keep[i] && (lu_flags(old, i) & OM_LIB_TITLE) && !strcmp(lu_path(old, i), path)) return lu_title(old, i);
+    return NULL;
+}
+
+int lu_merge(const lu_run *run, const om_libidx *old, const uint8_t *keep, const om_libidx *scanned,
+             uint32_t n_products, int root_box, uint32_t *len, int *same)
+{
+    uint8_t *merged = (uint8_t *)run->bufs->work, *lib = run->bufs->lib;
+    uint32_t n_old = old ? old->count : 0, n_scanned = scanned ? scanned->count : 0, i;
+    uint32_t cap = merged_cap(run, old, scanned);
+    merge_lists lists = { .used = round_up_8(cap) };
+    om_lf_in in = { .old = old, .keep = keep, .nw = scanned, .user = g_user, .nuser = g_n_user, .root_box = root_box,
+                    .fp = run->card->card_fp };
+    int rc;
+    in.nprod = lists.scanned_products = take(run, &lists, (uint32_t)sizeof(char *) * n_scanned);
+    lists.kept_products = take(run, &lists, (uint32_t)sizeof(char *) * n_old);
+    in.kdisc = lists.kept_discs = take(run, &lists, 2 * n_old);
+    lists.kept_text = take(run, &lists, (uint32_t)sizeof(product_text) * n_old);
+    if (lists.used + ARENA_MIN > sizeof *run->bufs->work) return OM_E_FULL;
+    for (i = 0; i < n_scanned; i++) lists.scanned_products[i] = product_of(lu_path(scanned, i), n_products);
+    if (n_old) {
+        read_kept_products(old, keep, touched_sets(old, keep, scanned, &lists), &lists);
+        in.kprod = lists.kept_products;
     }
-    arena = work + off;
-    in.old = old; in.keep = keep; in.nw = new_index; in.nprod = new_products; in.root_box = root_box;
-    in.fp = card->card_fp;
-    in.kprod = n_old ? old_products : NULL; in.kdisc = old_discs; in.user = g_user; in.nuser = g_n_user;
-    if ((rc = om_lf_merge(&in, work, cap, len, arena, (uint32_t)sizeof *bufs->work - off)) != OM_OK) return rc;
-    *same = old && *len == om_be32(bufs->lib + 0x38) + 4 && !memcmp(work, bufs->lib, *len);
-    if (*same) return OM_OK;                               /* bufs->lib and card->lib as they were */
-    memcpy(bufs->lib, work, *len);
-    return om_libidx_open(&card->lib, bufs->lib, *len);
+    in.ntitle = lists.titles = take(run, &lists, (uint32_t)sizeof(char *) * n_scanned);
+    for (i = 0; i < n_scanned; i++) lists.titles[i] = title_before(old, keep, lu_path(scanned, i));
+    rc = om_lf_merge(&in, merged, cap, len, merged + lists.used, (uint32_t)sizeof *run->bufs->work - lists.used);
+    if (rc != OM_OK) return rc;
+    *same = old && *len == lu_file_len(lib) && !memcmp(merged, lib, *len);
+    if (*same) return OM_OK;                /* lib and card->lib as they were */
+    memcpy(lib, merged, *len);
+    return om_libidx_open(&run->card->lib, lib, *len);
 }

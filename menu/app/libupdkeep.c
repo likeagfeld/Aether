@@ -3,96 +3,110 @@
 #include <string.h>
 #include "libupdparts.h"
 
-#define KNEW_OFF  KEEP_OFF                  /* a whole scan: what the stale index knew of each game */
-#define TITLES_OFF (KNEW_OFF + 4u * OM_SCAN_MAXENT) /* ... and its titles, to 112K */
+#define KNEW_OFF   KEEP_OFF                 /* a word for each game: its path's CRC, the low bits KNEW_* */
+#define TITLES_OFF (KNEW_OFF + 4u * OM_SCAN_MAXENT)   /* to STRINGS_OFF; each a CRC, the path, the title, to 4 bytes */
 
-/* a whole scan's: a word for each game of the stale index: its path's CRC, the low bits what that index knew of it */
-#define KNEW_KEY    1u                        /* its GAMES.DB key */
-
-#define KNEW_SET    2u                        /* its disc set */
-#define KNEW_DISCS  4u                        /* its discs' number */
-#define KNEW_UNREAD 8u                        /* it did not read in this scan */
+#define KNEW_KEY    1u                      /* its GAMES.DB key */
+#define KNEW_SET    2u                      /* its disc set */
+#define KNEW_DISCS  4u                      /* its discs' number */
+#define KNEW_UNREAD 8u                      /* it did not read in this scan */
 #define KNEW_BITS   15u
 #define s_known ((uint32_t *)(void *)(STAGE + KNEW_OFF))
 
-/* g_titles_used: bytes of titles, each a CRC, the path, the title, to 4 bytes */
-uint32_t g_n_known, g_titles_used;
+static uint32_t s_n_known, s_titles_used;
+
+typedef struct { uint32_t at, crc; const char *path, *title; } kept_title;
+
+void lu_forget_index(void) { s_n_known = s_titles_used = 0; }
+
+uint32_t lu_titles_size(void) { return s_titles_used; }
+
+static uint32_t path_crc(const char *path) { return om_crc32(0, path, (uint32_t)strlen(path)); }
+
+static uint32_t facts_of(const om_libidx *index, uint32_t i)
+{
+    static const uint8_t no_key[16];
+    uint32_t facts = 0;
+    if (memcmp(lu_entry(index, i), no_key, 16)) facts |= KNEW_KEY;
+    if (lu_flags(index, i) >> 4) facts |= KNEW_SET;
+    if (lu_discs(index, i) > 1) facts |= KNEW_DISCS;
+    return facts;
+}
+
+static int keep_title(const char *path, uint32_t crc, const char *title)
+{
+    uint32_t path_len = (uint32_t)strlen(path) + 1, title_len = (uint32_t)strlen(title) + 1;
+    uint8_t *kept = STAGE + TITLES_OFF + s_titles_used;
+    if (s_titles_used + 4 + path_len + title_len + 3 > STRINGS_OFF - TITLES_OFF) return 0;
+    memcpy(kept, &crc, 4);
+    memcpy(kept + 4, path, path_len);
+    memcpy(kept + 4 + path_len, title, title_len);
+    s_titles_used += (4 + path_len + title_len + 3) & ~3u;
+    return 1;
+}
+
+static int next_title(kept_title *kept)
+{   /* kept->at: 0 for the first; 0 returned: no more */
+    const char *start = (const char *)STAGE + TITLES_OFF + kept->at;
+    if (kept->at >= s_titles_used) return 0;
+    memcpy(&kept->crc, start, 4);
+    kept->path = start + 4;
+    kept->title = kept->path + strlen(kept->path) + 1;
+    kept->at += (uint32_t)(kept->title + strlen(kept->title) + 1 - start + 3) & ~3u;
+    return 1;
+}
+
+int lu_remember_index(const om_libidx *index)
+{
+    uint32_t i;
+    int all = index->count <= OM_SCAN_MAXENT;
+    for (i = 0; i < index->count && i < OM_SCAN_MAXENT; i++) {
+        uint32_t crc = path_crc(lu_path(index, i));
+        s_known[s_n_known++] = (crc & ~KNEW_BITS) | facts_of(index, i);
+        if ((lu_flags(index, i) & OM_LIB_TITLE) && !keep_title(lu_path(index, i), crc, lu_title(index, i))) all = 0;
+    }
+    return all;
+}
 
 void lu_note_unread(const char *path)
 {
     uint32_t i, crc;
-    if (!g_n_known) return;
-    crc = om_crc32(0, path, (uint32_t)strlen(path)) & ~KNEW_BITS;
-    for (i = 0; i < g_n_known; i++) if ((s_known[i] & ~KNEW_BITS) == crc) s_known[i] |= KNEW_UNREAD;
-}
-
-static uint32_t row_facts(const uint8_t *row)
-{
-    static const uint8_t no_key[16];
-    return (memcmp(row, no_key, 16) ? KNEW_KEY : 0) | (om_be16(row + 0x1A) >> 4 ? KNEW_SET : 0) | (row[0x11] > 1
-                                                                      ? KNEW_DISCS : 0);
-}
-
-/* What a whole scan cannot find again, kept before it writes over the stale index: the titles. 0: no room for all. */
-int lu_remember_index(const om_libidx *index)
-{
-    uint32_t i, all = index->count <= OM_SCAN_MAXENT;
-    for (i = 0; i < index->count && i < OM_SCAN_MAXENT; i++) {
-        const uint8_t *row = index->table + 32 * i;
-        const char *path = index->pool + om_be32(row + 0x14), *title = index->pool + om_be32(row + 0x1C);
-        uint32_t path_len = (uint32_t)strlen(path) + 1, title_len = (uint32_t)strlen(title) + 1,
-            crc = om_crc32(0, path, path_len - 1);
-        uint8_t *kept = STAGE + TITLES_OFF + g_titles_used;
-        s_known[g_n_known++] = (crc & ~KNEW_BITS) | row_facts(row);
-        if (!(om_be16(row + 0x1A) & OM_LIB_TITLE)) continue;
-        if (g_titles_used + 4 + path_len + title_len + 3 > STRINGS_OFF - TITLES_OFF) { all = 0; continue; }
-        memcpy(kept, &crc, 4);
-        memcpy(kept + 4, path, path_len);
-        memcpy(kept + 4 + path_len, title, title_len);
-        g_titles_used += (4 + path_len + title_len + 3) & ~3u;
-    }
-    return (int)all;
+    if (!s_n_known) return;
+    crc = path_crc(path) & ~KNEW_BITS;
+    for (i = 0; i < s_n_known; i++) if ((s_known[i] & ~KNEW_BITS) == crc) s_known[i] |= KNEW_UNREAD;
 }
 
 const char *lu_kept_title(const char *path)
 {
-    uint32_t at = 0, crc, kept_crc;
-    if (!g_titles_used) return NULL;
-    crc = om_crc32(0, path, (uint32_t)strlen(path));
-    while (at < g_titles_used) {
-        const char *kept = (const char *)STAGE + TITLES_OFF + at, *title = kept + 4 + strlen(kept + 4) + 1;
-        memcpy(&kept_crc, kept, 4);
-        if (kept_crc == crc && !strcmp(kept + 4, path)) return title;
-        at += (uint32_t)(title + strlen(title) + 1 - kept + 3) & ~3u;
-    }
+    kept_title kept = { 0 };
+    uint32_t crc;
+    if (!s_titles_used) return NULL;
+    crc = path_crc(path);
+    while (next_title(&kept)) if (kept.crc == crc && !strcmp(kept.path, path)) return kept.title;
     return NULL;
 }
 
-/* a game that did not read has less in the new index than in the stale one: its path there, NULL when there is none */
 const char *lu_game_that_lost(const om_libidx *index)
 {
-    uint32_t i, j;
-    for (i = 0; i < g_n_known; i++) {
-        if (!(s_known[i] & KNEW_UNREAD)) continue;
-        for (j = 0; j < index->count; j++) {
-            const uint8_t *row = index->table + 32 * j;
-            const char *path = index->pool + om_be32(row + 0x14);
-            if ((om_crc32(0, path, (uint32_t)strlen(path)) & ~KNEW_BITS) != (s_known[i] & ~KNEW_BITS)) continue;
-            if (s_known[i] & (KNEW_KEY | KNEW_SET | KNEW_DISCS) & ~row_facts(row)) return path;
+    uint32_t known, i;
+    for (known = 0; known < s_n_known; known++) {
+        if (!(s_known[known] & KNEW_UNREAD)) continue;
+        for (i = 0; i < index->count; i++) {
+            const char *path = lu_path(index, i);
+            if ((path_crc(path) & ~KNEW_BITS) != (s_known[known] & ~KNEW_BITS)) continue;
+            if (s_known[known] & (KNEW_KEY | KNEW_SET | KNEW_DISCS) & ~facts_of(index, i)) return path;
         }
     }
     return NULL;
 }
 
-/* a titled game the new index does not have */
 int lu_a_title_is_gone(const om_libidx *index)
 {
-    uint32_t at = 0, j;
-    while (at < g_titles_used) {
-        const char *kept = (const char *)STAGE + TITLES_OFF + at, *title = kept + 4 + strlen(kept + 4) + 1;
-        for (j = 0; j < index->count && strcmp(index->pool + om_be32(index->table + 32 * j + 0x14), kept + 4); j++) ;
-        if (j == index->count) return 1;
-        at += (uint32_t)(title + strlen(title) + 1 - kept + 3) & ~3u;
+    kept_title kept = { 0 };
+    uint32_t i;
+    while (next_title(&kept)) {
+        for (i = 0; i < index->count && strcmp(lu_path(index, i), kept.path); i++) ;
+        if (i == index->count) return 1;
     }
     return 0;
 }
