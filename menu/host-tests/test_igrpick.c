@@ -60,7 +60,7 @@ int main(void)
     }
 
     /* --- the source: an Aether Online disc started from the library is armed as a room's game is, by the rule
-     * ONLINE.INI's ret=1 is written by (s_ret_link); any other library launch keeps the player's settings */
+     * ONLINE.INI's ret=1 is written by; any other library launch keeps the player's settings */
     {
         uint32_t n;
         char *src = (char *)th_load("../views/folders.c", &n);

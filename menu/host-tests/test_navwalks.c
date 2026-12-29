@@ -76,7 +76,7 @@ int main(void)
     src = th_load("../views/folders.c", &src_n);
     src[src_n] = 0;
     CHECK_INT(count((const char *)src, "om_info_load("), 1);
-    /* a multi-disc game: game_gid reads the set's lead disc first, then the game's own, in one loop */
+    /* a multi-disc game: the set's lead disc is read first, then the game's own, in one loop */
     CHECK(strstr((const char *)src, "ip = om_info_find(at);\n        if (!ip && om_info_load(x, at) == 0)") != NULL);
     printf("test_navwalks: om_info_load call sites in folders.c: %d (want 1, game_gid)\n", count((const char *)src, "om_info_load("));
 
