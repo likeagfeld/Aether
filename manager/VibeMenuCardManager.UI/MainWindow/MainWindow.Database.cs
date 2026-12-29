@@ -110,7 +110,7 @@ public sealed partial class MainWindow
         {
             var typed = new Core.Formats.UserEditRecord
             { Title = got.Title.Trim(), Genre = got.Genre.Trim(), Year = got.Year, Region = got.Region.Trim().ToUpperInvariant(), Players = got.Players };
-            var e = Core.Formats.UserEdits.FromForm(typed, cur, rec, Load.Db.Genres);
+            var e = Core.Formats.UserEdits.FromForm(typed, cur, SavedEdits(row.Key), rec, Load.Db.Genres);
             if (e.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = e;
             Status.Text = $"Staged: the database entry for {row.FileName} (written at Save changes).";
         }

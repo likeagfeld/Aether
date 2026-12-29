@@ -578,6 +578,26 @@ public class CardManagerWindowTests
     }
 
     [Fact]
+    public async Task Reset_edits_after_an_unsaved_match_takes_back_the_matched_games_edits_too()
+    {
+        using var card = new TempCard();
+        var (k1, k2) = MakeSmallCard(card.Dir);
+        await HeadlessApp.Run(() =>
+        {
+            var w = Window(card.Dir, true);
+            w.OpenCard(card.Dir);
+            var row = w.Load!.Rows.Single(r => r.Key == k1);
+            w.GameList.SelectedItem = row;
+            row.MatchOverride = k2;
+            w.Load.UserEdits[k2] = new UserEditRecord { Title = "Other" };
+            w.ResetEditsForTests();
+            Assert.Equal(k1, row.Key);
+            Assert.Equal(0, CardEdits.CountChanges(w.Load));
+            return Task.FromResult("");
+        });
+    }
+
+    [Fact]
     public async Task A_metadata_field_matching_the_DB_value_is_not_staged_as_an_override()
     {
         using var card = new TempCard();

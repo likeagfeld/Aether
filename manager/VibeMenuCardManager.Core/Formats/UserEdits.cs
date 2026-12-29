@@ -25,21 +25,30 @@ public sealed record UserEditRecord
 
 public static class UserEdits
 {
-    /// <summary>What a form's values make of a game's edits. A value left as it was keeps the player's edit, though the
-    /// card's GAMES.DB says the same since the last save; one put back to GAMES.DB's, or emptied, is no edit.</summary>
-    public static UserEditRecord FromForm(UserEditRecord typed, UserEditRecord before, GameRecord? record, IReadOnlyList<string> genres)
+    /// <summary>What a form's values make of a game's edits: `staged` as they are now, `saved` as on the card. A saved edit
+    /// stays when it is typed again, though GAMES.DB says the same by then; what else GAMES.DB says is no edit.</summary>
+    public static UserEditRecord FromForm(UserEditRecord typed, UserEditRecord staged, UserEditRecord saved, GameRecord? record, IReadOnlyList<string> genres)
     {
-        static string Text(string typed, string before, string? inDatabase) => typed == before ? before : typed == inDatabase ? "" : typed;
-        static int Number(int typed, int before, int? inDatabase) => typed == before ? before : typed == inDatabase ? 0 : typed;
-        static string Letters(string region) => region == "" ? "" : GamesDb.RegionLettersFrom(GamesDb.RegionFlagsFrom(region));
-        bool sameRegion = Letters(typed.Region) == Letters(before.Region);
-        return before with
+        string Text(Func<UserEditRecord, string> field, string? inDatabase)
         {
-            Title = Text(typed.Title, before.Title, record?.TitleEn),
-            Genre = Text(typed.Genre, before.Genre, record == null ? null : genres.ElementAtOrDefault(record.Genre)),
-            Year = Number(typed.Year, before.Year, record?.Year),
-            Region = sameRegion ? before.Region : record != null && GamesDb.RegionFlagsFrom(typed.Region) == record.RegionFlags ? "" : typed.Region,
-            Players = Number(typed.Players, before.Players, record?.Players),
+            string now = field(typed);
+            return now == field(staged) || now == field(saved) ? now : now == inDatabase ? "" : now;
+        }
+        int Number(Func<UserEditRecord, int> field, int? inDatabase)
+        {
+            int now = field(typed);
+            return now == field(staged) || now == field(saved) ? now : now == inDatabase ? 0 : now;
+        }
+        int region = GamesDb.RegionFlagsFrom(typed.Region);
+        string? sameRegion = new[] { staged.Region, saved.Region }.FirstOrDefault(r => (r == "") == (typed.Region == "") && GamesDb.RegionFlagsFrom(r) == region);
+        string title = Text(e => e.Title, record?.TitleEn);
+        return staged with
+        {
+            Title = title == "" && staged.New ? staged.Title : title,      // the player's own entry is nothing without its title
+            Genre = Text(e => e.Genre, record == null ? null : genres.ElementAtOrDefault(record.Genre)),
+            Year = Number(e => e.Year, record?.Year),
+            Region = sameRegion ?? (region == record?.RegionFlags ? "" : typed.Region),
+            Players = Number(e => e.Players, record?.Players),
         };
     }
 

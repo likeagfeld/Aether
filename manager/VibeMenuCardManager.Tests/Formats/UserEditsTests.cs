@@ -40,8 +40,8 @@ public class UserEditsTests
         Assert.False(e.IsEmpty);
         Assert.Equal(e, e.Copy());
         Assert.Equal(e, UserEdits.Parse(UserEdits.Write(new Dictionary<string, UserEditRecord> { ["T-1"] = e }))["T-1"]);
-        Assert.Equal(e, UserEdits.FromForm(e, e, null, []));
-        Assert.Equal(e, UserEdits.FromForm(e, e, new GameRecord { Key = "T-1", TitleEn = e.Title, Year = e.Year, Players = e.Players, RegionFlags = GamesDb.RegionFlagsFrom(e.Region) }, [e.Genre]));
+        Assert.Equal(e, UserEdits.FromForm(e, e, new(), null, []));
+        Assert.Equal(e, UserEdits.FromForm(e, e, new(), new GameRecord { Key = "T-1", TitleEn = e.Title, Year = e.Year, Players = e.Players, RegionFlags = GamesDb.RegionFlagsFrom(e.Region) }, [e.Genre]));
     }
 
     [Fact]
@@ -50,8 +50,26 @@ public class UserEditsTests
         var record = new GameRecord { Key = "T-1", TitleEn = "Saved title", Genre = 0, Year = 1996, Players = 2, RegionFlags = GamesDb.RegionFlagsFrom("JU") };
         var before = new UserEditRecord { Title = "Saved title", New = true };
         var typed = new UserEditRecord { Title = "Saved title", Genre = "Action", Year = 1997, Players = 2, Region = "UJ" };
-        Assert.Equal(new UserEditRecord { Title = "Saved title", Year = 1997, New = true }, UserEdits.FromForm(typed, before, record, ["Action"]));
-        Assert.Equal("", UserEdits.FromForm(typed with { Title = "" }, before, record, ["Action"]).Title);
+        Assert.Equal(new UserEditRecord { Title = "Saved title", Year = 1997, New = true }, UserEdits.FromForm(typed, before, before, record, ["Action"]));
+        Assert.Equal("", UserEdits.FromForm(typed with { Title = "" }, before with { New = false }, before, record, ["Action"]).Title);
+    }
+
+    [Theory]
+    [MemberData(nameof(FieldNames))]
+    public void A_saved_edit_typed_again_after_another_is_the_saved_edit(string name)
+    {
+        if (name == nameof(UserEditRecord.New)) return;            // no form has it
+        var saved = Full(name);
+        var record = new GameRecord { Key = "T-1", TitleEn = saved.Title, Year = saved.Year, Players = saved.Players, RegionFlags = GamesDb.RegionFlagsFrom(saved.Region) };
+        var other = new UserEditRecord { Title = "y", Genre = "y", Year = 3, Region = "E", Players = 3 };
+        Assert.Equal(saved, UserEdits.FromForm(saved, other, saved, record, [saved.Genre]));
+    }
+
+    [Fact]
+    public void The_players_own_entry_keeps_its_title_when_the_box_is_emptied()
+    {
+        var own = new UserEditRecord { Title = "Mine", New = true };
+        Assert.Equal(own, UserEdits.FromForm(new(), own, own, null, []));
     }
 
     [Fact]

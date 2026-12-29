@@ -326,7 +326,8 @@ public sealed partial class MainWindow
         int.TryParse((EntryPlayersBox.Text ?? "").Trim(), out int players);
         var existing = Load.UserEdits.GetValueOrDefault(row.Key) ?? new Core.Formats.UserEditRecord();
         var typed = new Core.Formats.UserEditRecord { Title = title, Genre = genre, Region = region, Year = year, Players = players };
-        var edited = Core.Formats.UserEdits.FromForm(typed, existing, record, Load.Db.Genres);
+        var edited = Core.Formats.UserEdits.FromForm(typed, existing, SavedEdits(row.Key), record, Load.Db.Genres);
+        if (title == "" && edited.New) EntryTitleBox.Text = edited.Title;
         if (edited != existing)
         {
             Stage();
@@ -335,6 +336,9 @@ public sealed partial class MainWindow
             RefreshUndoRedoMenu();
         }
     }
+
+    /// <summary>The game's edits as they are on the card.</summary>
+    Core.Formats.UserEditRecord SavedEdits(string key) => Load?.OriginalUserEdits.GetValueOrDefault(key) ?? new();
 
     string SavesSummary(GameRow row)
     {
@@ -392,17 +396,18 @@ public sealed partial class MainWindow
     {
         if (SelectedGame is not GameRow row || Load == null) return;
         Stage();
+        string stagedKey = row.Key;                    // of a match or an own entry that is taken back here too
         row.TitleOverride = row.OriginalTitleOverride;
         row.Favorite = row.OriginalFavorite;
         row.Loader = row.OriginalLoader;
         row.MatchOverride = row.OriginalMatchOverride;
         row.PendingCover = null;
         row.RestoreCoverStaged = false;
-        if (row.Key != "")
+        foreach (string key in new[] { stagedKey, row.Key }.Where(k => k != "").Distinct())
         {
-            if (Load.OriginalUserEdits.TryGetValue(row.Key, out var orig)) Load.UserEdits[row.Key] = orig.Copy();
-            else Load.UserEdits.Remove(row.Key);
-            Load.CheatEdits.Remove(row.Key);
+            if (Load.OriginalUserEdits.TryGetValue(key, out var orig)) Load.UserEdits[key] = orig.Copy();
+            else Load.UserEdits.Remove(key);
+            Load.CheatEdits.Remove(key);
         }
         Load.PerGameEdits.Remove(row.GameIdIni);
         InvalidateCover(row);
