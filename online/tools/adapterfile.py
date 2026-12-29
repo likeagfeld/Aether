@@ -52,7 +52,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # waits: 1, a packet waits for the next V-BLANK-IN (common/p2hook.h LS_P2_WAITS): for a game that steps every field and has no 2.3 ms to spare
 # free: 1, it looks for V-blank itself, as its fades do: now and then a field without a visit (LS_P2_FREE; waits has it too)
 # seen: a 16 bit word that the game's V-BLANK-IN routine sets when the main program waits for it, and V-BLANK-OUT's clears: no visit in such a field, for
-# the word is set once and the wait would never end (LS_P2_SEEN)
+# the word is set once and the wait would never end (LS_P2_SEEN). Or (the word, its bits that say so)
 # port: ((address, the longs there, the longs that come there), ...) in the game's first file: writes of its own to port 2's registers, which would
 # cut off a visit they come into; a wait that must see V-blank itself, while a visit may hide a short one (240 lines: 1.46 ms) from the main program
 # code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
@@ -135,7 +135,8 @@ def flags(name):
     if g.waits:
         out.append(("LS_P2_WAITS", 1))
     if g.seen:
-        out.append(("LS_P2_SEEN", g.seen))
+        seen, bits = g.seen if isinstance(g.seen, tuple) else (g.seen, 0)
+        out += [("LS_P2_SEEN", seen)] + ([("LS_P2_SEEN_BITS", bits)] if bits else [])
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

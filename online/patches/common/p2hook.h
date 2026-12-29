@@ -89,6 +89,9 @@ static int __attribute__((noinline)) ls_p2_at(void)
 #define LS_P2_FILM 0                        /* a movie plays: 1; 2: and it waits for its frame change, after which it clears a flag that the draw end
                                              * sets. A visit now could hold the clear up past the draw end, and it would wait for ever */
 #endif
+#ifndef LS_P2_SEEN_BITS
+#define LS_P2_SEEN_BITS 0xFFFF              /* of LS_P2_SEEN's word */
+#endif
 #ifndef LS_P2_PADS
 #define LS_P2_PADS 160                      /* one in the picture at this line, before the pads are read */
 #endif
@@ -206,7 +209,7 @@ LS_FN void ls_p2_field(void)
     if (film > 1)
         return;
 #ifdef LS_P2_SEEN
-    if (*(volatile unsigned short *)LS_P2_SEEN) {   /* a word the game's own routine set for this V-blank only: the main program has to see it */
+    if (*(volatile unsigned short *)LS_P2_SEEN & LS_P2_SEEN_BITS) {   /* a word the game's own routine set for this V-blank only: the main program has to see it */
         P2H.went = 0;
         return;
     }
