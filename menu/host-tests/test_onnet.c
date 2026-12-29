@@ -727,6 +727,7 @@ static void reattach_divisor(void)
  * room any more: the lobby; back is used once */
 static void back_to_room(void)
 {
+    int i;
     reset("WARY");
     s_in_room = 1; s_room_gen++;
     g.back = 1;
@@ -761,6 +762,12 @@ static void back_to_room(void)
     s_news = ""; s_room_gen++;                                     /* the helper's news runs out behind the open box */
     frames(120);
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_silent = 1;                                                  /* nor does a redial take them */
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    CHECK_INT(u.sess.st, OM_SS_RECONNECTING);
+    s_silent = 0;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
     s_news = "Cancelled by the host";
     om_onui_press(&u, OM_PK_A);
     reset("WARY");                                                 /* the same, an invite already waiting: the news

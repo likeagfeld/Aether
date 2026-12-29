@@ -251,6 +251,18 @@ static void a_player_leaves_behind_the_box(void)
     om_onui_press(&u, OM_PK_A);
     room_is(&u, 0, 0);                                             /* nobody chosen now: said once */
     CHECK_INT(u.dl, OM_DL_NONE);
+
+    room_is(&u, "ORIN", 0);                                        /* we go to another room meanwhile: not a word */
+    choose(&u, place(&u, "ORIN"), OM_RA_MOVE);
+    {
+        om_lev e = { 0 };
+        e.kind = OM_LE_INVITE; strcpy(e.room, "RUDGER");
+        om_onui_event(&u, &e);
+    }
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 0); CHECK_INT(u.mv, 0);
+    room_is(&u, "RUDGER", 0);
+    CHECK_INT(u.dl, OM_DL_NONE);
 }
 
 static void actions(void)

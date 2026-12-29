@@ -40,6 +40,7 @@ void onui_go_to(om_onui *ui, uint8_t screen, uint8_t row)
 {
     ui->sc = screen;
     ui->sel = row;
+    ui->mv = 0;
 }
 
 void onui_to_library(om_onui *ui) { onui_go_to(ui, OM_SC_LIBRARY, 0); }
@@ -159,7 +160,9 @@ void om_onui_returned(om_onui *ui, int back, const char *news)
     if (ui->dl != OM_DL_NONE) return;
     if (!back) { returned_without_room(ui); return; }
     if (ui->sess.in_room && ui->sc == OM_SC_LOBBY) onui_go_to(ui, OM_SC_ROOM, 0);
-    if (back == OM_RET_BACK && news && *news) onui_notice(ui, news);
+    if (back != OM_RET_BACK || !news || !*news) return;
+    strncpy(ui->note, news, sizeof ui->note - 1);       /* the box's own: the room's news goes on changing */
+    onui_notice(ui, ui->note);
 }
 
 void om_onui_count(om_onui *ui, uint8_t seconds)
