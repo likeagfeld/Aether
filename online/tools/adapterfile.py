@@ -39,6 +39,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
+# lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
@@ -59,20 +60,27 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
     "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
-    "battle-garegga": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place
+    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "decathlete": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
-    "guardian-force": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
+    # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
+    "guardian-force": Game(0x06001010, 0x06001C00, 2, idle=0x060103F0, span=0x52C, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "radiant-silvergun": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     # until 24: a movie flag, 0x0604F218, is set in the picture; the draw end comes 19.8 ms after it
-    "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1),
+    # idle, span: its wait for the next frame; the character choice ends its steps in V-blank. pieces: with that the module is too long for one place
+    "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, idle=0x06012808, span=0xC, chain=1, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     # its wait for the picture has to see V-blank, 1.46 ms in 240 lines, and a visit hides it: the game's wait and the hook's look at the
     # finished picture first now
     "die-hard": Game(0x06001010, 0x06001C00, 2, chain=0, dense=1, waits=1, port=((0x06029E40,
@@ -99,12 +107,16 @@ GAMES = {
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "blast-chamber": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
+    # V-BLANK-OUT, or it lasts a field longer. pieces: with that the module is too long for one place
+    "blast-chamber": Game(0x06001010, 0x06001C00, 2, idle=0x0600D3D8, span=0x4E4, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "megamix": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1),
     "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "virtual-on": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
-    "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # lets: the SMPC's answer comes in during a visit, and while it waits V-BLANK-OUT does too
+    "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, lets=1),
     # port: the title computes its fire for 14 ms of every field. In 240 lines a visit ends 0.9 ms after V-BLANK-OUT, where the step begins, and
     # the title ran at half speed. The fire's inner loop (0x06016AAC) with 27 instructions a point instead of 31; it writes the same bytes
     "death-tank": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, port=((0x06016AA8,
@@ -175,6 +187,8 @@ def flags(name):
     if g.seen:
         seen, bits = g.seen if isinstance(g.seen, tuple) else (g.seen, 0)
         out += [("LS_P2_SEEN", seen)] + ([("LS_P2_SEEN_BITS", bits)] if bits else [])
+    if g.lets:
+        out.append(("LS_P2_LETS", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

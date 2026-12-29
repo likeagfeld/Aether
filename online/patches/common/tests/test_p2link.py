@@ -77,6 +77,8 @@ HOOK_MUTATIONS = (
     ("a hook's own chain is taken for the game's routine", "p2hook.h", "    if (v->chain)\n        *v->chain = cur;\n    else\n", ""),
     ("the end takes the vector from a hook's chain", "p2hook.h", "        if (!v->chain)\n            LS_P2_SLOT_W", "        LS_P2_SLOT_W"),
     ("late: a visit while the game is at work", "p2hook.h", "&& !P2H.wait && ++P2H.none <= LS_P2_NONE)", "&& 0)"),
+    ("late: a visit keeps out what the game let in", "p2hook.h", "(LS_P2_LETS ? (was) & 0xF0 : 0xD0)", "(LS_P2_LETS ? 0xD0 : 0xD0)"),
+    ("late: every game's visits let all in", "p2hook.h", "(LS_P2_LETS ? (was) & 0xF0 : 0xD0)", "((was) & 0xF0)"),
     ("late: a load has no visit at all", "p2hook.h", "&& !P2H.wait && ++P2H.none <= LS_P2_NONE)", "&& !P2H.wait)"),
     ("late: a wait has no visit at V-BLANK-IN", "p2hook.h", "&& !P2H.wait && ++P2H.none", "&& ++P2H.none"),
     ("late: a wait never ends", "p2hook.h", "        P2H.wait = P2H.info & 0x80;", "        P2H.wait |= P2H.info & 0x80;"),

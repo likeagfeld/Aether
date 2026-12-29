@@ -107,6 +107,11 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #ifndef LS_P2_LATE
 #define LS_P2_LATE 0
 #endif
+#ifndef LS_P2_LETS
+#define LS_P2_LETS 0                        /* 1: a visit lets in what the interrupted program let in. The SCU offers the CPU one interrupt at a time,
+                                             * and one below level 14 that has to wait (Winter Heat: the SMPC's answer) keeps V-BLANK-OUT out */
+#endif
+#define LS_P2_MASK(sr, was) (((sr) & ~0xF0UL) | (LS_P2_LETS ? (was) & 0xF0 : 0xD0))     /* SR during a visit */
 #define P2_MORE() (LS_P2_LATE ? ls_p2_on == LS_P2_UP : LS_P2_VBLANK() != 0)
 enum { LS_P2_NEW, LS_P2_UP, LS_P2_OVER };   /* over: nothing begins it again before the next launch */
 typedef void (*ls_p2_fn)(void);
@@ -115,10 +120,11 @@ struct ls_p2_v {
     signed char low;                /* V-BLANK-IN's: a status read has seen the picture since it last came, or since the last visit */
     signed char came;               /* the game's routine runs: TVSTAT as it began | 80; bit 3 clear, it was held up into the picture */
     signed char on;                 /* the first one's: LS_P2_NEW, UP, OVER; the module is loaded anew at every launch: NEW */
+    unsigned char sr;               /* LS_P2_LETS: SR's low byte of what it interrupted */
     unsigned long pc;               /* what it interrupted */
     volatile ls_p2_fn *chain;       /* a hook that chains itself into this vector (ls_vbl.h): its ls_vbl_orig. game is its ls_vbl_isr */
 };
-volatile struct ls_p2_v ls_p2_v[2] __attribute__((section(".data"))) = { { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 } };   /* V-BLANK-IN, V-BLANK-OUT */
+volatile struct ls_p2_v ls_p2_v[2] __attribute__((section(".data"))) = { { 0, 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0, 0 } };   /* V-BLANK-IN, V-BLANK-OUT */
 #define ls_p2_on ls_p2_v[0].on
 #ifdef LS_P2_HANG
 static signed char p2_hung;
@@ -249,7 +255,7 @@ void __attribute__((used)) ls_p2_isr_c(volatile struct ls_p2_v *v)
     }
     sr = p2_mask();
     if (LS_P2_LATE)                 /* the visit is longer than V-blank: V-BLANK-OUT (level 14) comes in between */
-        P2_UNMASK((sr & ~0xF0UL) | 0xD0);
+        P2_UNMASK(LS_P2_MASK(sr, v->sr));
     ls_p2_field();
     P2_UNMASK(sr);
 }
@@ -278,6 +284,10 @@ __asm__(".text\n"
         "  mov.w r0,@(4,r1)\n"         /* low 0, came */
         "  mov.l @(16,r15),r0\n"      /* under SR, v, r0 and r1 */
         "  mov.l r0,@(8,r1)\n"
+#if LS_P2_LETS
+        "  mov.l @(20,r15),r0\n"
+        "  mov.b r0,@(7,r1)\n"
+#endif
         "  mova 1f,r0\n"
         "  mov.l r0,@-r15\n"
         "  mov.l @r1,r0\n"
