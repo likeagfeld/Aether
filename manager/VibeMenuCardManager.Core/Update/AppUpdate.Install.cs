@@ -16,7 +16,7 @@ public static partial class AppUpdate
     /// file.</summary>
     public const string WorkName = ".aether-update";
 
-    /// <summary>compares file names as this system does</summary>
+    /// <summary>Compares file names as this system does.</summary>
     static StringComparer Names => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
     /// <summary>True for a path that stays inside the app's folder and outside the updater's.</summary>

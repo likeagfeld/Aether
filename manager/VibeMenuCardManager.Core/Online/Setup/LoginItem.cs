@@ -71,7 +71,7 @@ public sealed class LoginItem
         "[Desktop Entry]\nType=Application\nName=Aether Online\nComment=The Aether Online helper and the NetLink tunnel\n" +
         "Exec=" + string.Join(' ', Command(root).Select(DesktopWord)) + "\nTerminal=false\nNoDisplay=true\n";
 
-    /// <summary>launchd on a Mac; on Linux systemd when it answers, else an autostart entry. A service set up earlier
+    /// <summary>On a Mac launchd; on Linux systemd when it answers, else an autostart entry. A service set up earlier
     /// counts by its file: over ssh systemd does not answer, and there must never be a second item beside it.</summary>
     public static async Task<LoginKind> KindAsync(ILocalRunner run, LocalOs os, string configHome, CancellationToken ct = default)
     {

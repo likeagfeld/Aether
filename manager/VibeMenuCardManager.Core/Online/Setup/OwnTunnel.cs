@@ -33,7 +33,7 @@ public static class OwnTunnel
     public static string? RootOverrideForTests;
     public static string TunnelDir(string root) => Path.Combine(root, "tunnel");
 
-    /// <summary>git's id for a file's contents.</summary>
+    /// <summary>The id git gives a file's contents.</summary>
     public static string BlobSha(byte[] b) =>
         Convert.ToHexStringLower(SHA1.HashData([.. Encoding.ASCII.GetBytes("blob " + b.Length + "\0"), .. b]));
 

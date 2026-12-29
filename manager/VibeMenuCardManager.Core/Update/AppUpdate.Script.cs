@@ -6,7 +6,7 @@ namespace VibeMenuCardManager.Core.Update;
 
 public static partial class AppUpdate
 {
-    /// <summary>the waits between tries of a rename: a virus scanner lets go of a file after some seconds</summary>
+    /// <summary>The waits between tries of a rename: a virus scanner lets go of a file after some seconds.</summary>
     static readonly int[] Waits = [250, 500, 1000, 2000, 4000, 8000];
 
     /// <summary>The first words of the file the updater puts into the app's folder while it works; started by hand, that
@@ -113,7 +113,7 @@ public static partial class AppUpdate
         WriteDurable(path, [.. utf8.GetPreamble(), .. utf8.GetBytes(script)]);
     }
 
-    /// <summary>the script's last line</summary>
+    /// <summary>The script's last line.</summary>
     const string ScriptEnd = "# " + ListEnd;
 
     /// <summary>True when the script is whole; one that a power cut shortened would do only half of its work.</summary>

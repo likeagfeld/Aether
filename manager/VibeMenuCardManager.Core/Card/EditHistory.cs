@@ -17,16 +17,16 @@ public sealed class EditSnapshot
     public required string? PendingRestoreFrom;
     public required List<(string CardPath, byte[] Data)> PendingRestoreRawFiles;
     public required List<DiscSetEdit> DiscSets;
-    /// <summary>each edit makes a new record, so copying the list is enough</summary>
+    /// <summary>Each edit makes a new record, so copying the list is enough.</summary>
     public required Dictionary<string, CheatRecord> CheatEdits;
     public required MenuSettings? SettingsEdit;
     public required Dictionary<string, PerGameEntry> PerGameEdits;
     public required List<StagedTheme> PendingThemes;
-    /// <summary>immutable records, so copying the list is enough</summary>
+    /// <summary>Immutable records, so copying the list is enough.</summary>
     public required List<BucketMove> BucketMoves;
     public required List<PendingAdd> PendingAdds;
     public required List<Online.PendingOnlineDisc> PendingOnlineDiscs;
-    /// <summary>immutable records, so copying the list is enough</summary>
+    /// <summary>Immutable records, so copying the list is enough.</summary>
     public required List<Online.OnlineRenameItem> OnlineRenames;
 }
 

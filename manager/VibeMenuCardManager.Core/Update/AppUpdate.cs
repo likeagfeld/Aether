@@ -8,7 +8,7 @@ namespace VibeMenuCardManager.Core.Update;
 public static partial class AppUpdate
 {
     public const string LatestUrl = "https://api.github.com/repos/likeagfeld/Aether/releases/latest";
-    /// <summary>every release, the newest first; only a pre-release build asks for this</summary>
+    /// <summary>Every release, the newest first; only a pre-release build asks for this.</summary>
     public const string ListUrl = "https://api.github.com/repos/likeagfeld/Aether/releases?per_page=20";
     public const string ReleasesPage = "https://github.com/likeagfeld/Aether/releases";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);

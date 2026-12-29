@@ -9,7 +9,7 @@ namespace VibeMenuCardManager.Core.Card;
 
 public static partial class AetherBuild
 {
-    /// <summary>a build made without git says "dev"; ReleaseAssembler.BuildOf wants a commit</summary>
+    /// <summary>A build made without git says "dev"; ReleaseAssembler.BuildOf wants a commit.</summary>
     [GeneratedRegex(CardPaths.BuildWord + @" [0-9]+\.[0-9]+[0-9A-Za-z.]* dev(?![0-9A-Za-z])(?: beta[1-9][0-9]?(?![0-9A-Za-z]))?")] private static partial Regex DevRe();
 
     /// <summary>The menu image's whole build text; null when it has none or cannot be read.</summary>

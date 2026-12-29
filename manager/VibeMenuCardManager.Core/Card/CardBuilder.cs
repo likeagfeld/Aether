@@ -1,5 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Builds a card's LIBRARY.IDX, GAMES.DB and ART.PAK from its discs; must give the same bytes as tools/omsat/cardbuild.py.
+// Builds a card's LIBRARY.IDX, GAMES.DB and ART.PAK from its discs. Must give the same bytes as tools/omsat/cardbuild.py,
+// but for the Japanese titles' bitmaps (TitleRenderer).
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
