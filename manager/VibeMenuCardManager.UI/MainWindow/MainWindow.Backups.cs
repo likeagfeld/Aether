@@ -1,8 +1,8 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // The main window: the card's backups on this PC, and restoring one.
 using Avalonia.Threading;
-using VibeMenuCardManager.Core.Card;
 using System.Diagnostics;
+using VibeMenuCardManager.Core.Card;
 
 namespace VibeMenuCardManager.UI;
 

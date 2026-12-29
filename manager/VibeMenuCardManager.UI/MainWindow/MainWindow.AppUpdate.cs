@@ -4,9 +4,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using System.Diagnostics;
 using VibeMenuCardManager.Core.About;
 using VibeMenuCardManager.Core.Backup;
-using System.Diagnostics;
 
 namespace VibeMenuCardManager.UI;
 
