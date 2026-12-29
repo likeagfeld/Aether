@@ -76,13 +76,15 @@ COLD_OS = frozenset({
     "menu/src/layout.c", "menu/ui/text.c",
     "menu/src/bgfmt.c", "menu/src/slaveoff.c", "menu/src/padkind.c", "menu/app/boottime.c",
     "menu/app/bootline.c",  # the diagnostics' boot animation lines: DIAG.BIN's (POP_ARCHIVE_OK), once a visit
+    "menu/app/audioboot.c", # SOUND.BIN read once a boot, paced by the disc
     "menu/app/sd.c", "menu/app/libupdld.c",   # a card command's setup, and once a load
 })
 HOT = frozenset({
     "menu/views/gamelist.c", "menu/views/listrows.c", "menu/views/details.c", "menu/views/status.c", "menu/views/frame.c",
     "menu/views/frametime.c", "menu/views/style.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
     "menu/src/title.c", "menu/src/uiline.c",
-    "menu/src/loadbg.c", "menu/app/audio.c", "menu/src/sndmix.c", "menu/ui/art.c", "menu/app/artjob.c",
+    "menu/src/loadbg.c", "menu/app/audio.c", "menu/app/audioscsp.c", "menu/app/audiosfx.c", "menu/app/audioplay.c",
+    "menu/app/audiomusic.c", "menu/src/sndmix.c", "menu/ui/art.c", "menu/app/artjob.c",
     "menu/ui/vdp2theme.c", "menu/views/interstitial.c", "menu/views/istlscene.c", "menu/views/ovdraw.c",
     "menu/views/loading.c", "menu/views/preload.c", "menu/views/loadfilm.c", "menu/views/loaddraw.c", "menu/views/loadsteps.c",
 })
@@ -400,7 +402,8 @@ POP_OS = frozenset({"psetup.c", "pmain.c", "psave.c", "psavenames.c", "psaveimpo
                     "pgeom.c", "ponline.c", "pdraw.c", "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
                     "pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
-POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
+POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "app_audioscsp.o", "app_audioboot.o",
+                     "app_audiosfx.o", "app_audioplay.o", "app_audiomusic.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")
 
 

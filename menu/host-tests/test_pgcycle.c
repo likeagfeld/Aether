@@ -63,7 +63,7 @@ int main(void)
     memset(&e, 0, sizeof e);
     strcpy(e.key, "GS-9001"); e.disc = 1; e.path = "Racing/Daytona USA/daytona.cue"; e.title = "";
     om_info_reset();
-    music = om_sd_open("/aether/MUSIC/BGM.MUS");                  /* audio.c: the stream stays open */
+    music = om_sd_open("/aether/MUSIC/BGM.MUS");                  /* audiomusic.c: the stream stays open */
     CHECK(music >= 0);
     CHECK(art_job(&a, &e));                                        /* the cover is up before the first A */
     for (c = 0; c < 200; c++) {

@@ -87,7 +87,7 @@ static void path_time(void)
 #endif
 }
 
-volatile s_diag_t s_diag;   /* satiator.h: the real exec_cmd's counters (audio.c reads ok); never moved here */
+volatile s_diag_t s_diag;   /* satiator.h: the real exec_cmd's counters (audiomusic.c reads ok); never moved here */
 uint8_t s_absent;
 volatile s_cmdlog_t s_cmdlog; /* satiator.h: hang.c shows it (the fake issues no commands: empty) */
 

@@ -321,7 +321,7 @@ OM_COLD void panel_save(void)
         for (i = 0; i < 8; i++) h[i] = hexd[(crc >> (28 - 4 * i)) & 15];
         h[8] = 0;
         strcat(line, h);
-        om_text_put(0, 22, line, 40);          /* row 23 is the audio line (audio.c) */
+        om_text_put(0, 22, line, 40);          /* row 23 is the audio line (audiomusic.c) */
     }
 #endif
 }

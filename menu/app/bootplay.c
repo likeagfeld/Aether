@@ -69,7 +69,7 @@ static uint32_t upload(uint32_t slot, const uint8_t *pix, uint32_t bytes)
 om_bootplay_diag g_bootplay;
 
 void om_bootanim_event(int ev)
-{   /* the chant starts here (menu/app/audio.c); the frame and V-blank are in g_bootplay */
+{   /* the chant starts here (menu/app/audiosfx.c); the frame and V-blank are in g_bootplay */
     if (ev == OM_BOOTEV_CHANT) { g_bootplay.chant_events++; om_audio_chant(); }
     else if (ev == OM_BOOTEV_DONE) g_bootplay.done_events++;
 }
