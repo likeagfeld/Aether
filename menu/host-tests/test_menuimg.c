@@ -57,7 +57,7 @@ int main(void)
         if (f) fclose(f);
         s_src[n] = 0;
         CHECK(n > 1000 && n < sizeof s_src - 1);
-        CHECK(strstr(s_src, "om_img_note_run(&s_ps.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, "
+        CHECK(strstr(s_src, "om_img_note_run(&g_prefs.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, "
                             "om_img_note, save_settings);") != NULL);
     }
     {   /* the note's own lines (the source: fwcheck.c is not built for the host): the user's wording of 2026-12-17,
@@ -116,13 +116,13 @@ int main(void)
         int calls = 0;
         if (f) fclose(f);
         s_src[n] = 0;
-        CHECK(strstr(s_src, "static void saves_mode(int ask)\n{\n    if (!s_ps.set.other && om_img_other(om_pop_image_alt(), "
-                            "ask, om_sd_exists)) om_settings_other(&s_ps.set);\n}") != NULL);
-        CHECK(strstr(s_src, "        saves_mode(!om_card_return);\n        om_img_note_run(") != NULL);
-        CHECK(strstr(s_src, "    s_slot_ask = 0;\n    saves_mode(1);\n") != NULL);                     /* launch_opts */
-        CHECK(strstr(s_src, "    saves_mode(1);\n    s_ov.defs = (uint8_t)((om_saves_want(s_ps.set.saves,") != NULL);
-        CHECK(strstr(s_src, "                saves_mode(1);\n                om_overlay_open(&s_ov, OM_OV_SETTINGS,") != NULL);
-        for (p = s_src; (p = strstr(p, "s_ps.set.saves,")) != NULL; p++) calls++;
+        CHECK(strstr(s_src, "static void settle_saves_mode(int ask)\n{\n    if (!g_prefs.set.other && om_img_other(om_pop_image_alt(), "
+                            "ask, om_sd_exists)) om_settings_other(&g_prefs.set);\n}") != NULL);
+        CHECK(strstr(s_src, "        settle_saves_mode(!om_card_return);\n        om_img_note_run(") != NULL);
+        CHECK(strstr(s_src, "    s_ask_slot = 0;\n    settle_saves_mode(1);\n") != NULL);                     /* launch_opts */
+        CHECK(strstr(s_src, "    settle_saves_mode(1);\n    g_overlay.defs = (uint8_t)((om_saves_want(g_prefs.set.saves,") != NULL);
+        CHECK(strstr(s_src, "                settle_saves_mode(1);\n                om_overlay_open(&g_overlay, OM_OV_SETTINGS,") != NULL);
+        for (p = s_src; (p = strstr(p, "g_prefs.set.saves,")) != NULL; p++) calls++;
         CHECK_INT(calls, 2);                                             /* the two readers: a third needs its own call */
     }
     {   /* the image is built with the volume identifier the loader knows it by */

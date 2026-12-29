@@ -4,7 +4,7 @@
  * rest ran 4 of them in one frame (the IP.BIN read) and every cover job 2-3 more (BOX.TGA stat+open, ART.PAK open).
  * Gates:
  *   G1 the rest frame issues at most 1 path command: folders.c's navigation loop never reads IP.BIN (om_info_load is
- *      reached only from game_gid, i.e. the launch panel and the launch), and a cover job's first frame opens at most
+ *      reached only from read_game_gid, i.e. the launch panel and the launch), and a cover job's first frame opens at most
  *      one file, with no stat;
  *   G2 a game whose cover is in ART.PAK costs 0 path commands once ART.PAK is open -- even with LIBRARY.IDX's BOX flag
  *      set, as the card builder sets it (the user's BOX.TGA is already the ART.PAK cover, bdf5540).
@@ -81,13 +81,13 @@ int main(void)
     put(root, "Homebrew/BOX.TGA", tga, 30);
     CHECK_INT(om_artpak_open(&a, pak, pak_n, pak_n), OM_OK);
 
-    /* G1 (source): the navigation loop never reads IP.BIN; game_gid (launch panel, launch) is the one caller */
+    /* G1 (source): the navigation loop never reads IP.BIN; read_game_gid (launch panel, launch) is the one caller */
     src = th_load("../views/folders.c", &src_n);
     src[src_n] = 0;
     CHECK_INT(count((const char *)src, "om_info_load("), 1);
-    /* 2026-11-24 (multi-disc): game_gid reads the set's lead disc first, then the game's own, in one loop */
+    /* 2026-11-24 (multi-disc): read_game_gid reads the set's lead disc first, then the game's own, in one loop */
     CHECK(strstr((const char *)src, "ip = om_info_find(at);\n        if (!ip && om_info_load(x, at) == 0)") != NULL);
-    printf("test_navwalks: om_info_load call sites in folders.c: %d (want 1, game_gid)\n", count((const char *)src, "om_info_load("));
+    printf("test_navwalks: om_info_load call sites in folders.c: %d (want 1, read_game_gid)\n", count((const char *)src, "om_info_load("));
 
     /* G2: GS-9001 has its cover in ART.PAK and the BOX flag set (the card builder packs the user's BOX.TGA) */
     memset(&e, 0, sizeof e);

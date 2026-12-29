@@ -1,6 +1,6 @@
 /* menu/host-tests/test_igrpick.c -- om_igr_want (menu/src/loader.h/.c) decides whether to arm the
  * in-game reset for a launch: OM_CF_NOIGR (gamesdb.h) forces it off; otherwise an explicit per-game choice
- * (OM_PG_ON/OM_PG_OFF, pergame.h) wins; otherwise the global setting (settings.h s_ps.set.igr). Also om_igr_panel,
+ * (OM_PG_ON/OM_PG_OFF, pergame.h) wins; otherwise the global setting (settings.h g_prefs.set.igr). Also om_igr_panel,
  * the per-game panel's Soft reset value text. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
@@ -62,16 +62,16 @@ int main(void)
     }
 
     /* --- the launch's wiring (source): an Aether Online disc started from the library is armed as a room's game is.
-     * launch_opts is given folders.c's one "this launch comes back on its call" rule (s_ret_link: a room, or a disc
+     * launch_opts is given folders.c's one "this launch comes back on its call" rule (s_returns_online: a room, or a disc
      * of the Aether Online bucket), the rule ONLINE.INI's ret=1 is written by: the menu never waits for a return
      * whose stub it did not seal. Any other library launch passes 0 and keeps the player's settings. ----------- */
     {
         uint32_t n;
         char *src = (char *)th_load("../views/folders.c", &n);
         src[n] = 0;
-        CHECK(strstr(src, "s_ret_link = (uint8_t)(room || om_browse_in_aether(&s_b, row));") != NULL);
-        CHECK(strstr(src, "om_launch_igr(s_ret_link, s_ps.set.igr, per_igr, cflags)") != NULL);
-        CHECK(strstr(src, "om_launch_cheats(s_ret_link, s_ps.set.cheats, per_ch)") != NULL);
+        CHECK(strstr(src, "s_returns_online = (uint8_t)(room || om_browse_in_aether(&g_list, row));") != NULL);
+        CHECK(strstr(src, "om_launch_igr(s_returns_online, g_prefs.set.igr, per_igr, cflags)") != NULL);
+        CHECK(strstr(src, "om_launch_cheats(s_returns_online, g_prefs.set.cheats, per_ch)") != NULL);
         CHECK(strstr(src, "om_launch_igr(room,") == NULL);
         CHECK(strstr(src, "om_launch_cheats(room,") == NULL);
     }
