@@ -19,31 +19,31 @@ int fake_bram_find(const char *name);
 const uint8_t *fake_bram_data(int i, int *broken);
 extern int fake_bram_writes, fake_bram_unformat, fake_bram_formats;
 
-static const om_drive k_card = { "card", OM_DRV_READS | OM_DRV_WRITES | OM_DRV_STARTS, 0, 0, 0, 0 };
+static const om_drive k_fake_card = { "card", OM_DRV_READS | OM_DRV_WRITES | OM_DRV_STARTS, 0, 0, 0, 0 };
 static const om_drive k_none = { "none", OM_DRV_KEEPS, 0, 0, 0, 0 };
 const om_drive *om_drive_now;
 static om_scan_work s_work;
 const om_card_bufs g_bufs = { .work = &s_work };
 
 __typeof__(s_diag) s_diag;                             /* satiator.c's */
-static om_onui s_u;
-static om_onini s_ini;
-static uint8_t s_ini_ok, s_prefs, s_iplayer;
-static uint32_t s_iwait, s_inext, g_frames;
+static om_onui g_on_ui;
+static om_onini g_on_ini;
+static uint8_t g_on_ini_ok, g_on_ini_tries, s_players_ask;
+static uint32_t s_silent_since, s_next_unasked, g_frames;
 static int s_pop, s_said;
 static int om_pop_active(void) { return s_pop; }
 static int sd_free(void) { return 1; }
-static int idx_silent(void) { return 0; }
-static void idx_asked(uint32_t t) { (void)t; }
+static int card_silent(void) { return 0; }
+static void card_asked(uint32_t t) { (void)t; }
 static void om_art_invalidate(void) { }
 static void om_status_soft(const char *t) { (void)t; s_said++; }
 #include "onnet_ini.inc"
 
 static void boot(void)
 {   /* a power-on: only what was kept is left */
-    memset(&s_ini, 0xA5, sizeof s_ini);
-    s_prefs = 0;
-    om_onui_init(&s_u, "GARY");
+    memset(&g_on_ini, 0xA5, sizeof g_on_ini);
+    g_on_ini_tries = 0;
+    om_onui_init(&g_on_ui, "GARY");
     prefs_load();
 }
 
@@ -60,18 +60,18 @@ static void is(const char *want)
 static void both_ways(int always)
 {
     boot();
-    CHECK_INT(s_u.modem, 0); CHECK_INT(s_ini.dte, 8); CHECK_INT(s_ini_ok, 1);
-    CHECK_INT(s_u.at_start, always ? OM_AT_ALWAYS : 0);
-    s_u.modem = 4; s_u.pop_all = 0; s_prefs = 2;           /* the player's Modem speed */
+    CHECK_INT(g_on_ui.modem, 0); CHECK_INT(g_on_ini.dte, 8); CHECK_INT(g_on_ini_ok, 1);
+    CHECK_INT(g_on_ui.at_start, always ? OM_AT_ALWAYS : 0);
+    g_on_ui.modem = 4; g_on_ui.pop_all = 0; g_on_ini_tries = 2;           /* the player's Modem speed */
     prefs_due();
-    CHECK_INT(s_prefs, 0);
+    CHECK_INT(g_on_ini_tries, 0);
     is("at_start=0\npop_all=0\nret=0\ndte=8\nmodem=4\nati=00000000\n");
-    s_ini.dte = 4; s_ini.ati = 0x1234ABCDu; s_prefs = 1;   /* a call's own (om_nh_report) */
+    g_on_ini.dte = 4; g_on_ini.ati = 0x1234ABCDu; g_on_ini_tries = 1;   /* a call's own (om_nh_report) */
     prefs_due();
     is("at_start=0\npop_all=0\nret=0\ndte=4\nmodem=4\nati=1234ABCD\n");
     boot();
-    CHECK_INT(s_u.modem, 4); CHECK_INT(s_u.pop_all, 0); CHECK_INT(s_ini.dte, 4); CHECK(s_ini.ati == 0x1234ABCDu);
-    CHECK_INT(s_u.at_start, always ? OM_AT_ALWAYS : 0);
+    CHECK_INT(g_on_ui.modem, 4); CHECK_INT(g_on_ui.pop_all, 0); CHECK_INT(g_on_ini.dte, 4); CHECK(g_on_ini.ati == 0x1234ABCDu);
+    CHECK_INT(g_on_ui.at_start, always ? OM_AT_ALWAYS : 0);
 }
 
 int main(void)
@@ -90,19 +90,19 @@ int main(void)
     CHECK(access(path, F_OK) != 0);
     online_ret_mark();                                     /* leaving with nothing to write writes nothing */
     CHECK_INT(fake_bram_writes, 2);
-    s_u.modem = 8; s_prefs = 2; s_pop = 1;
+    g_on_ui.modem = 8; g_on_ini_tries = 2; s_pop = 1;
     prefs_due(); online_ret_mark();                        /* never over an open box's memory */
     CHECK_INT(fake_bram_writes, 2);
     s_pop = 0;
     online_ret_mark();                                     /* left before it was written: not lost */
     boot();
-    CHECK_INT(s_u.modem, 8); CHECK_INT(s_ini.ret, 0); CHECK_INT(s_ini.dte, 4);
+    CHECK_INT(g_on_ui.modem, 8); CHECK_INT(g_on_ini.ret, 0); CHECK_INT(g_on_ini.dte, 4);
 
     fake_bram_reset();
     fake_bram_put(OM_KEEP_ONLINE, (const uint8_t *)old, 21, 1);   /* the first no-card builds' record */
     boot();
-    CHECK_INT(s_u.pop_all, 0); CHECK_INT(s_u.modem, 0); CHECK_INT(s_ini.dte, 8); CHECK_INT(s_u.at_start, OM_AT_ALWAYS);
-    s_u.modem = 4; s_prefs = 2;
+    CHECK_INT(g_on_ui.pop_all, 0); CHECK_INT(g_on_ui.modem, 0); CHECK_INT(g_on_ini.dte, 8); CHECK_INT(g_on_ui.at_start, OM_AT_ALWAYS);
+    g_on_ui.modem = 4; g_on_ini_tries = 2;
     prefs_due();
     is("at_start=1\npop_all=0\nret=0\ndte=8\nmodem=4\nati=00000000\n");
 
@@ -113,9 +113,9 @@ int main(void)
         fake_bram_put("FILLER", rest, 509u * 58u - 4u, 1);
         boot();
         w = fake_bram_writes;
-        s_ini.dte = 4; s_prefs = 1; prefs_due(); CHECK_INT(s_said, 0);
-        s_u.modem = 4; s_prefs = 2; prefs_due(); CHECK_INT(s_said, 1);
-        s_u.modem = 8; s_prefs = 2; prefs_due(); CHECK_INT(s_said, 1);
+        g_on_ini.dte = 4; g_on_ini_tries = 1; prefs_due(); CHECK_INT(s_said, 0);
+        g_on_ui.modem = 4; g_on_ini_tries = 2; prefs_due(); CHECK_INT(s_said, 1);
+        g_on_ui.modem = 8; g_on_ini_tries = 2; prefs_due(); CHECK_INT(s_said, 1);
         CHECK_INT(fake_bram_writes, w);
         is("at_start=1\npop_all=0\n");
         s_said = 0;
@@ -124,15 +124,15 @@ int main(void)
     fake_bram_unformat = 1;                                /* never formatted; said for the player's change only */
     w = fake_bram_writes;
     boot();
-    CHECK_INT(s_u.modem, 0);
-    s_prefs = 1; prefs_due(); CHECK_INT(s_said, 0);
-    s_prefs = 2; prefs_due(); CHECK_INT(s_said, 1);
+    CHECK_INT(g_on_ui.modem, 0);
+    g_on_ini_tries = 1; prefs_due(); CHECK_INT(s_said, 0);
+    g_on_ini_tries = 2; prefs_due(); CHECK_INT(s_said, 1);
     CHECK_INT(fake_bram_writes, w); CHECK_INT(fake_bram_formats, 0);
     fake_bram_unformat = 0;
     w = fake_bram_writes;
     CHECK(fake_bram_data(fake_bram_find(OM_KEEP_ONLINE), &broken) != NULL);
 
-    om_drive_now = &k_card;
+    om_drive_now = &k_fake_card;
     CHECK_INT(mkdir(dir, 0755), 0);
     both_ways(0);
     online_ret_mark();

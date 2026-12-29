@@ -196,16 +196,16 @@ $(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
 $(GEN)/onnet_idx.inc: ../app/onnet.c
 	mkdir -p $(GEN)
 	sed -n -e '/^#define IDX_PATH /,/^static uint16_t lib_dir(/{/^static uint16_t lib_dir(/!p}' \
-	       -e '/^static uint32_t s_cid\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
-	       -e '/^static uint8_t s_ngames;/,/^static om_idx_cur s_mgc;/p' \
-	       -e '/^#define RT_POOL /,/^\/\* the helper.s LOAD (onglue.c keeps/{/^\/\* the helper.s LOAD (onglue.c keeps/!p}' \
+	       -e '/^static uint32_t s_cache_id\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
+	       -e '/^static uint8_t s_n_my_games;/,/^static om_idx_cur s_my_games;/p' \
+	       -e '/^#define TITLE_POOL /,/^\/\* the helper.s LOAD (onglue.c keeps/{/^\/\* the helper.s LOAD (onglue.c keeps/!p}' \
 	       -e '/^static void link_shutdown(void)$$/,/^}$$/p' \
 	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
-	       -e '/^static uint32_t s_fid;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
+	       -e '/^static uint32_t s_find_id;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
 $(GEN)/test_hang1: $(GEN)/onnet_idx.inc
 $(GEN)/onnet_drop.inc: ../app/onnet.c
 	mkdir -p $(GEN)
-	sed -n -e '/^static saturn_io_uart_addr_t s_addr;/,/^static om_atsync s_ats;/{/^static om_atsync s_ats;/!p;}' \
+	sed -n -e '/^static saturn_io_uart_addr_t s_uart;/,/^static om_atsync s_at_sync;/{/^static om_atsync s_at_sync;/!p;}' \
 	       -e '/^void om_nh_hangup(void)$$/,/^}$$/p' $< > $@
 $(GEN)/test_linkdrop: $(GEN)/onnet_drop.inc
 $(GEN)/onnet_ini.inc: ../app/onnet.c
@@ -214,7 +214,7 @@ $(GEN)/onnet_ini.inc: ../app/onnet.c
 $(GEN)/test_inikeep: $(GEN)/onnet_ini.inc
 $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	mkdir -p $(GEN)
-	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
+	sed -n -e '/^static int pick_refused(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_fill(void)$$/,/^}$$/p' $< > $@
 $(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # menu/src is compiled once for each set of -D and -f flags a test asks for: obj/<the flags>/

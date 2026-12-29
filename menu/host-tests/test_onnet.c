@@ -3110,23 +3110,24 @@ static void browse_then_classic(void)
     }
 }
 
-/* onnet.c's lobby_of (cut out of it by the Makefile): what the screens' lists get of the helper's STATE and ROOMS */
-#define s_g g
-#define s_u u
-static om_odlobby s_l;
-static om_onart s_oa;
-static int s_io;
+/* onnet.c's lobby_fill (cut out of it by the Makefile): what the screens' lists get of the helper's STATE and ROOMS */
+#define g_on_link g
+#define g_on_ui u
+#define s_n_online s_players
+static om_odlobby g_on_lobby;
+static om_onart s_covers;
+static int s_modem_open;
 typedef struct { uint32_t baud_rate; } stats_t;
 static stats_t saturn_io_get_stats(void) { stats_t s = { 14400 }; return s; }
 static const char *title_of(uint32_t id, int ask) { (void)ask; return id == 0x12345678u ? "Sega Rally" : ""; }
-/* ... and its missing (Change game's A on a row the list does not take), with the library's side as stand-ins: rows
+/* ... and its pick_refused (Change game's A on a row the list does not take), with the library's side as stand-ins: rows
  * 100 and 101 are the helper's first and second not-everyone game, any other row none of them */
 #ifndef OM_TOAST_MSG
 #define OM_TOAST_MSG 64u
 #endif
-static uint16_t s_nlib[2];
-static uint32_t s_rt_pick;
-static uint8_t s_rt_miss;
+static uint16_t s_not_all_lib[2];
+static uint32_t s_title_asked;
+static uint8_t s_title_missing;
 static char s_toast[OM_TOAST_MSG];
 static int t_match(const uint16_t *list, uint8_t n, uint16_t at) { (void)list; return at >= 100 && at < 100 + n ? at - 100 : -1; }
 static void t_status(const char *s) { strncpy(s_toast, s, sizeof s_toast - 1); }
@@ -3135,8 +3136,9 @@ static void t_status(const char *s) { strncpy(s_toast, s, sizeof s_toast - 1); }
 #include "onnet_lobby.inc"
 #undef om_onpick_match
 #undef om_status_show
-#undef s_g
-#undef s_u
+#undef g_on_link
+#undef g_on_ui
+#undef s_n_online
 static void lists_from_the_helper(void)
 {
     in_rudgers_room();
@@ -3147,26 +3149,26 @@ static void lists_from_the_helper(void)
     memset(g.rooms.room, 0, 2 * sizeof g.rooms.room[0]);
     g.rooms.room[0].handle = 5; g.rooms.room[0].flags = SB_RF_MINE; strcpy(g.rooms.room[0].host_name, "RUDGER");
     g.rooms.room[1].handle = 9; g.rooms.room[1].flags = SB_RF_PLAYING; strcpy(g.rooms.room[1].host_name, "CARA");
-    lobby_of();
-    CHECK_INT(s_l.nr, 2); CHECK_INT(s_l.np, 2);
-    CHECK_INT(s_l.r[0].flags, OM_ODR_MINE); CHECK_INT(s_l.r[1].flags, OM_ODR_PLAYING);   /* ours marked, theirs not */
-    CHECK_STR(s_l.p[0].host ? s_l.p[0].host : "", "RUDGER");
-    CHECK_STR(s_l.p[1].name, "BEN"); CHECK_INT(s_l.p[1].where, OM_ODP_ROOM);
-    CHECK_STR(s_l.p[1].host ? s_l.p[1].host : "", "CARA");
+    lobby_fill();
+    CHECK_INT(g_on_lobby.nr, 2); CHECK_INT(g_on_lobby.np, 2);
+    CHECK_INT(g_on_lobby.r[0].flags, OM_ODR_MINE); CHECK_INT(g_on_lobby.r[1].flags, OM_ODR_PLAYING);   /* ours marked, theirs not */
+    CHECK_STR(g_on_lobby.p[0].host ? g_on_lobby.p[0].host : "", "RUDGER");
+    CHECK_STR(g_on_lobby.p[1].name, "BEN"); CHECK_INT(g_on_lobby.p[1].where, OM_ODP_ROOM);
+    CHECK_STR(g_on_lobby.p[1].host ? g_on_lobby.p[1].host : "", "CARA");
     /* the helper gives every room 12 places and tells a game's own seats only for our own room: other rooms' seats
      * read 0, "not known", unless its WELCOME says ROOMS has the game's (OM_GLUE_CAP_SEATS, a stand-in bit) */
     g.rooms.room[1].seats = 12; g.rooms.room[1].taken = 3;
-    lobby_of();
-    CHECK_INT(s_l.r[1].seats, 0); CHECK_INT(s_l.r[1].taken, 0);
+    lobby_fill();
+    CHECK_INT(g_on_lobby.r[1].seats, 0); CHECK_INT(g_on_lobby.r[1].taken, 0);
     sbc_helper_caps |= OM_GLUE_CAP_SEATS;
     g.rooms.room[1].seats = 4; g.rooms.room[1].taken = 3;
-    lobby_of();
-    CHECK_INT(s_l.r[1].seats, 4); CHECK_INT(s_l.r[1].taken, 3);
+    lobby_fill();
+    CHECK_INT(g_on_lobby.r[1].seats, 4); CHECK_INT(g_on_lobby.r[1].taken, 3);
     sbc_helper_caps &= ~OM_GLUE_CAP_SEATS;
-    CHECK(s_l.pick == 0);                                          /* no question open: no title asked for */
+    CHECK(g_on_lobby.pick == 0);                                          /* no question open: no title asked for */
     u.dl = OM_DL_REMOVE; u.rm_game = 0x12345678u;                  /* the host's question: its game's title */
-    lobby_of();
-    CHECK_STR(s_l.pick ? s_l.pick : "(null)", "Sega Rally");
+    lobby_fill();
+    CHECK_STR(g_on_lobby.pick ? g_on_lobby.pick : "(null)", "Sega Rally");
     u.dl = OM_DL_NONE;
 }
 
@@ -3175,26 +3177,26 @@ static void asks_the_host(void)
     int n0;
     two_room();
     n0 = s_dos;
-    s_toast[0] = 0; s_rt_pick = 0; s_rt_miss = 0;
-    CHECK_INT(missing(100), 1);                                    /* Winter Heat: BEN alone lacks it -- asked */
+    s_toast[0] = 0; s_title_asked = 0; s_title_missing = 0;
+    CHECK_INT(pick_refused(100), 1);                                    /* Winter Heat: BEN alone lacks it -- asked */
     CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_STR(u.rm, "BEN"); CHECK_INT(u.rm_game, 0xAAAA0002u);
     CHECK_STR(s_toast, ""); CHECK_INT(u.sc, OM_SC_ROOM);
-    CHECK_INT(s_rt_pick, 0xAAAA0002u); CHECK_INT(s_rt_miss, 1);    /* its title: read once, on a quiet frame */
+    CHECK_INT(s_title_asked, 0xAAAA0002u); CHECK_INT(s_title_missing, 1);    /* its title: read once, on a quiet frame */
     frames(2);
     CHECK_INT(s_dos, n0);                                          /* nothing sent by asking */
     om_onui_press(&u, OM_PK_A);                                    /* Cancel */
     CHECK_INT(u.dl, OM_DL_NONE);
-    u.sc = OM_SC_CHANGE_GAME; s_rt_pick = 0; s_rt_miss = 0;
-    CHECK_INT(missing(101), 0);                                    /* Death Tank: someone else has it -- the line, as before */
+    u.sc = OM_SC_CHANGE_GAME; s_title_asked = 0; s_title_missing = 0;
+    CHECK_INT(pick_refused(101), 0);                                    /* Death Tank: someone else has it -- the line, as before */
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(s_toast, "Not everyone here has this game");
-    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(s_rt_miss, 0);
+    CHECK_INT(u.sc, OM_SC_CHANGE_GAME); CHECK_INT(s_title_missing, 0);
     s_toast[0] = 0;
-    CHECK_INT(missing(7), 0); CHECK_STR(s_toast, "Not available online"); CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(pick_refused(7), 0); CHECK_STR(s_toast, "Not available online"); CHECK_INT(u.dl, OM_DL_NONE);
     g.nid[0] = 0x12345678u;                                        /* a game whose title is known: no read asked */
-    CHECK_INT(missing(100), 1); CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_INT(s_rt_miss, 0); CHECK_INT(s_rt_pick, 0);
+    CHECK_INT(pick_refused(100), 1); CHECK_INT(u.dl, OM_DL_REMOVE); CHECK_INT(s_title_missing, 0); CHECK_INT(s_title_asked, 0);
     om_onui_press(&u, OM_PK_A);
     u.sc = OM_SC_CHANGE_GAME; u.is_host = 0; s_toast[0] = 0;       /* not the host: the line */
-    CHECK_INT(missing(100), 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(s_toast, "BEN doesn't have this game");
+    CHECK_INT(pick_refused(100), 0); CHECK_INT(u.dl, OM_DL_NONE); CHECK_STR(s_toast, "BEN doesn't have this game");
     s_in_room = 0; s_room_gen++;
     frames(60);
 }
