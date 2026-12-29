@@ -47,7 +47,7 @@ static int32_t qsin(uint32_t a)
 enum { P_BACK, P_FRONT, P_ERASE, P_SKIP };
 static int ex(uint32_t a) { return (int)((g.rx * qsin(a + 64u)) >> 14); }
 static int ey(uint32_t a) { return (int)((g.ry * qsin(a)) >> 14); }
-static int ox(uint32_t a) { return g.cx + OM_ISTL_TX(ex(a), ey(a)); }  /* tilted as the menu's (istlgeom.h, D9) */
+static int ox(uint32_t a) { return g.cx + OM_ISTL_TX(ex(a), ey(a)); }  /* tilted as the menu's (istlgeom.h) */
 static int oy(uint32_t a) { return g.cy + OM_ISTL_TY(ex(a), ey(a)); }
 /* the far half (qsin < 0) is drawn behind the logo, and not at all inside the planet's circle: the line-art logo is
  * open in the middle (interstitial.c behind_planet) */

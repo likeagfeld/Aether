@@ -34,16 +34,12 @@ typedef struct {
     int (*run)(const char *image);            /* om_run_launch of the menu disc, its path relative to "/" */
     int (*sysres)(void);
     void (*say)(const char *what, int rc);
-    int (*resenab)(void);                     /* SMPC RESENAB: Reset -> NMI -> the launcher's error screen (R11 #20 C) */
+    int (*resenab)(void);                     /* SMPC RESENAB: Reset -> NMI -> the launcher's error screen */
     int (*resd)(void);                        /* om_smpc_resd, first of all: 0 Reset on, 1 off, < 0 not read */
 } om_return_ops;
 int om_return(const om_return_ops *o);        /* returns only if SYSRES failed too: its rc */
 #define OM_RET_CLK_E_VEC (-70)                /* the BIOS's clock-change slots do not look like its own: not called */
-/* The return's boot hand-off (jhboot.c boot_disc, just before om_boot_handover; ret = h->flags & OM_LSEQ_RETURN, resd =
- * om_ret_resd(), the mode om_return read before anything changed it): the Reset button put back as the return found it
- * once C's RESENAB has served its window. RESDISA only when it was off (1); on (0) or unread (< 0): left on, nothing
- * issued. cmd_b is om_smpc_cmd_b (SF idle checked, bounded). 0 (nothing to do, or taken), else its rc, said once; the
- * boot goes on either way. */
+/* The mode of the Reset button that om_return read before anything changed it: 0 on, 1 off, < 0 not read. */
 int om_ret_resd(void);
 /* The return's boot of the menu disc: the warm entry, which comes back only on failure (its rc), then the CD play it may
  * have left running stopped, then the BIOS boot. */
@@ -53,6 +49,8 @@ typedef struct {
     int (*bios)(void);
 } om_ret_boot_ops;
 int om_ret_boot(const om_ret_boot_ops *o);    /* the BIOS boot's rc */
+/* Just before the return's BIOS hand-off: RESDISA only if resd says Reset was off (1); on or unread: left on. 0, or
+ * cmd_b's rc, said once; the boot goes on either way. ret: h->flags & OM_LSEQ_RETURN */
 int om_ret_boot_resdisa(int ret, int resd, int (*cmd_b)(uint8_t cmd), void (*say)(const char *what, int rc));
 /* SYS_CHGSYSCK's slots: *0x06000320 (the entry), *0x06000328 (the clock routine), *0x0600032C (the SCU set-up after it) */
 int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after);

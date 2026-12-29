@@ -129,12 +129,12 @@ typedef struct { char n[48][OM_PGS_FNAME]; uint32_t c; } bl_t;   /* a folder's .
 #define NRC 192u
 #define NVV 256u
 typedef struct {
-    fold_t dst, q, alt;                               /* alt: a slot's ALT/ (fix I8) */
+    fold_t dst, q, alt;                               /* alt: a slot's ALT/ */
     char skip[4096];                                  /* every save file left out: "skipped <why> <path>" lines */
     bl_t a, b;                                        /* hs_match */
     uint32_t esize[OM_PGS_ENTS];                      /* E->ents[i]'s file size (a listing) */
     uint32_t gimp[GIMP_MAX];                          /* the _GENERAL versions this run (genlist_add) */
-    char conf_alt[PATHMAX];                           /* the set's ALT/ a high slot's conflict goes to (fix I8) */
+    char conf_alt[PATHMAX];                           /* the set's ALT/ a high slot's conflict goes to */
     char made[PATHMAX];                               /* the folder chain this run last made (mkdirs) */
     char first[PATHMAX];                              /* om_pgs_import_first_skip's */
     om_gen_scr gs;                                    /* savegen.h's listing buffers */
@@ -499,7 +499,7 @@ static int merge_slot(const char *dest, uint32_t slot, const srcf *src, uint32_t
         uint32_t g;
         if ((rc = om_gen_cur(dst, cur, &g, &W->gs)) != 0) return rc;
         if (alt == 1) cat(cur + strlen(cur), "/ALT");   /* kept as alternates (never loaded) */
-        s_alt_mode = (uint8_t)alt;                  /* 2 (fix I8): a conflict goes to this set's ALT/, never dropped */
+        s_alt_mode = (uint8_t)alt;                  /* 2: a conflict goes to this set's ALT/, never dropped */
         strcpy(W->conf_alt, cur);
         cat(W->conf_alt + strlen(W->conf_alt), "/ALT");
         W->alt.scanned = 0;
@@ -582,7 +582,7 @@ static int merge_class(uint8_t cls, const char *dst, const char *qd, const srcf 
                 if ((same = same_rec(p, w->hdr, r2, h2)) < 0) return same;
             }
             if (same) { RI->present++; gimp_note(p); continue; }
-            if (any && s_alt_mode == 2) {           /* fix I8: a high slot's conflicting save -> ALT/, never dropped */
+            if (any && s_alt_mode == 2) {           /* a high slot's conflicting save -> ALT/, never dropped */
                 int qi2, in_alt = 0;
                 if (!W->alt.scanned && (rc = fold_scan(&W->alt, W->conf_alt)) != 0) return rc;
                 for (qi2 = fold_find(&W->alt, nm); qi2 >= 0 && !in_alt; qi2 = fold_find_from(&W->alt, nm, (uint32_t)qi2 + 1)) {
@@ -716,7 +716,7 @@ static int import_product1(const char *P)
     dst_t dl[64];
     srcf src[SRC_MAX];
     uint32_t i, k, nd = 0, ns, slot;
-    uint32_t rcmask = 0;                              /* Rings slots 1..19 of this product (24c: 10..19 too) */
+    uint32_t rcmask = 0;                              /* Rings slots 1..19 of this product */
     int rc, kai_po = -1, rings_po = -1, vv_po = 0;
     for (i = 0; i < s_vv.n; i++) if (!strcmp(s_vv.v[i], P)) vv_po = 1;    /* Aether's own product-only folder */
     for (i = 0; i < s_vv.n; i++) {                   /* Aether's own region folders: each one a destination */
@@ -875,7 +875,7 @@ static int import_all(void)
     if ((rc = list(OM_PGS_KAI_ROOT, add_dir, &s_ka)) != 0) return rc;
     for (i = k = 0; i < s_ka.n; i++)                  /* Kai writes its folders sanitized: anything else is not one */
         if (!om_pgs_imp_folder(s_ka.v[i], f) && !strcmp(f, s_ka.v[i])) { if (k != i) memmove(s_ka.v[k], s_ka.v[i], NAMEW); k++; }
-        else {                                       /* 24c: each of its saves counted and named */
+        else {                                       /* each of its saves counted and named */
             char p[PATHMAX];
             jp(p, OM_PGS_KAI_ROOT, s_ka.v[i]);
             if ((rc = skip_tree(p, s_ka.v[i][0] == '_' ? "general-set-backup" : "not-a-game-folder", 1)) != 0) return rc;
@@ -884,8 +884,8 @@ static int import_all(void)
     if ((rc = list(OM_PGS_RINGS_ROOT, add_dir, &s_rb)) != 0) return rc;
     for (i = k = 0; i < s_rb.n; i++) {
         if ((slot = om_pgs_rings_slot(s_rb.v[i])) != 0) {
-            if (slot <= 19) {                        /* its game folders, listed now (one listing at a time); 24c:
-                                                      * 10..19 too (place_high) */
+            if (slot <= 19) {                        /* its game folders, listed now (one listing at a time); 10..19
+                                                      * too (place_high) */
                 names t = { pool + NKA + NRB + NRC, 0, NVV, 0 };        /* VV's room, borrowed before VV is listed */
                 char p[PATHMAX];
                 uint32_t j;
@@ -1003,7 +1003,7 @@ int om_pgs_import_pick(const om_pgs_env *e, void *work, const char *sel, uint32_
     return rc;
 }
 
-/* IMPORT.TXT: the counts, then every skipped save named (24c) */
+/* IMPORT.TXT: the counts, then every skipped save named */
 static int summary(om_pgs_imp *r)
 {
     char line[160], *o;
@@ -1018,7 +1018,7 @@ static int summary(om_pgs_imp *r)
         o = cat_u(cat(o, " cart_only="), r->cart, 1);
         o = cat_u(cat(o, " alternates="), r->alternates, 1);
         cat(o, "\n");
-        {   /* line 1, then every skipped save named (24c) */
+        {   /* line 1, then every skipped save named */
             uint32_t n = (uint32_t)strlen(line);
             memcpy(E->rec, line, n);
             memcpy(E->rec + n, W->skip, s_nskip);

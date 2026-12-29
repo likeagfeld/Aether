@@ -198,7 +198,7 @@ __asm__(
     "    .global ___igr_data\n"
     "    .align 2\n"
     "_om_igr_hook:\n"                      /* *(*(0x06002270)): staged anywhere (om_igr_place), so position-free */
-    "    mov.l   r5,@-r15\n"                 /* r4-r7 reach the BIOS read as the security code left them (M2) */
+    "    mov.l   r5,@-r15\n"                 /* r4-r7 reach the BIOS read as the security code left them */
     "    mov.l   r6,@-r15\n"
     "    mova    ___igr_data,r0\n"
     "    mov     r0,r3\n"                    /* r3: the data longs (igr.c D_*) to the end */
@@ -229,7 +229,7 @@ __asm__(
     "    mov.l   14f,r0\n"
     "    mov.l   15f,r1\n"
     "    mov.l   r0,@r1\n"                   /* *(0x0600026C) = the guard; it enters the stub while intact */
-    "7:  mov.l   @(20,r3),r6\n"              /* Kai's cheat block (0.2, Task C): its length (0: none) */
+    "7:  mov.l   @(20,r3),r6\n"              /* Kai's cheat block: its length (0: none) */
     "    tst     r6,r6\n"
     "    bt      5f\n"
     "    mov.l   @(16,r3),r2\n"              /* its place */

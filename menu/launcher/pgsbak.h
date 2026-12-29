@@ -43,7 +43,7 @@ typedef struct om_pgs_prog {
 } om_pgs_prog;
 /* a text bar of width cells ('#' done, '-' to go) then " nnn%": width + 5 chars + NUL in out */
 void om_pgs_bar(char *out, uint32_t width, uint32_t done, uint32_t total);
-/* the first save file the last import skipped ("" for none), for the result screen (24c) */
+/* the first save file the last import skipped ("" for none), for the result screen */
 const char *om_pgs_import_first_skip(void);
 
 typedef struct {

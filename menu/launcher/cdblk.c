@@ -15,10 +15,8 @@
 #define CD_RST_ALL 0xFC                                  /* reset mode, every "initialise" bit */
 #define SPINS 20000000u                                  /* register-poll cap (iterations) */
 #define FRAMES 600                                       /* om_txt_wait_vblank cap: 10 s at 60 Hz */
-#define SETTLE 256u                                      /* loop turns between CMOK and reading a raw command's answer:
-                                                          * the CD block sets CMOK before CR1-CR4 hold it (a MiSTer,
-                                                          * 2026-12-23, a disc's own reader: 0 of 8 starts with about
-                                                          * 5 instructions between, 5 of 5 with 256 turns) */
+#define SETTLE 256u                                      /* loop turns between CMOK and reading CR1-CR4: the CD block
+                                                          * sets CMOK before they hold the answer */
 
 static int32_t s_last;                                   /* step * 100 - CDC error of the last failure (0 = none) */
 static uint32_t s_spins = SPINS;                         /* cap of the cmok()/ended() polls (om_cd_spin_cap) */
@@ -116,9 +114,9 @@ static int auth_once(uint16_t *status)
         if ((rc = raw_cmd(0xE100, 0x0000, 0x0000, 0x0000, 0))) return rc;
         { uint32_t k; for (k = 0; k < SETTLE; k++) CD_SETTLE_TURN(); }
         *status = CD_CR2;
-        if (*status == 4) return 0;                      /* a Saturn disc (measured 0x0004 on every Satiator launch) */
-        if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game,
-                                                          * return-to-frontend.md §5a C2): never boot on it */
+        if (*status == 4) return 0;                      /* a Saturn disc */
+        if (*status) return OM_CD_E_AUTHTYPE;            /* another type: a stale sector (held buffers after a game):
+                                                          * never boot on it */
         om_txt_wait_vblank();                            /* 0: not yet */
     }
     return OM_CD_E_AUTH;
@@ -130,7 +128,7 @@ int om_cd_auth(uint16_t *status)
 {
     int rc = 0, t, reset_rc[4];
     for (t = 0; t < OM_CD_AUTH_TRIES; t++) {
-        if (t) om_cd_reset(reset_rc);                    /* the held buffers cleared before AUTH again (R11 #20) */
+        if (t) om_cd_reset(reset_rc);                    /* the held buffers cleared before AUTH again */
         if ((rc = auth_once(status)) == 0 || rc == OM_CD_E_AUTH)
             break;
     }

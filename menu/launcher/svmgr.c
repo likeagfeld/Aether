@@ -247,7 +247,8 @@ static int read_rec(const char *path, uint8_t *buf, uint32_t cap, uint32_t *len,
     return om_bup_decode_hdr(buf, *len, d) == OM_OK ? 0 : OM_SVR_BAD;
 }
 
-/* the set's files: main (alt 0) or ALT/ (alt 1), each decoded; the §5.16 winner per record name for the main set */
+/* the set's files: main (alt 0) or ALT/ (alt 1), each decoded; for the main set the winner per record name
+ * (om_bup_prefer) */
 static int list_set(om_sv *v, uint32_t si, int alt)
 {
     s_stat_t *st = (s_stat_t *)s_st;
@@ -284,7 +285,7 @@ static int list_set(om_sv *v, uint32_t si, int alt)
             continue;
         }
         om_bup_encode_hdr(&x->d, v->e->rec);
-        for (j = first; j < k && !alt; j++)                       /* the same record twice: keep the §5.16 winner */
+        for (j = first; j < k && !alt; j++)                       /* the same record twice: keep the winner */
             if (!memcmp(v->it[j].d.name, x->d.name, 12)) {
                 uint8_t hj[OM_BUP_HDR];
                 om_bup_encode_hdr(&v->it[j].d, hj);

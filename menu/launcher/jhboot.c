@@ -159,7 +159,7 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    // region free boot
    om_cd_init_for_boot(tr->init_rc);
    tr->auth_rc = om_cd_auth(&tr->auth_status);   // upstream ignores the auth result; we act on it: no boot without a
-   if (tr->auth_rc != 0)                          // Saturn disc's auth, after om_cd_auth's tries (R11 #20 2026-12-11)
+   if (tr->auth_rc != 0)                          // Saturn disc's auth, after om_cd_auth's tries
        return tr->auth_rc;
    if ((ret = emulate_bios_loadcd_read(region_string, tr)) < 0)
        return ret;
@@ -177,9 +177,8 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
    }
    if ((igr && tr->igr != OM_IGR_OK) || (chk && chk->status == OM_CHS_NOHOOK))
        igr_off_notice(igr && tr->igr != OM_IGR_OK ? tr->igr : -1, chk && chk->status == OM_CHS_NOHOOK);
-   // the return (R11 #20 C): its RESENAB served up to here (Reset -> NMI -> the launcher's error screen); from the
-   // hand-off on, the Reset button as the return found it: RESDISA only if it was off then (om_ret_resd, read before
-   // the clock change); on or unread, left on. A normal launch issues nothing.
+   // the return: from here on the Reset button is as the return found it: RESDISA only if it was off then (relaunch.h
+   // om_ret_boot_resdisa). A normal launch issues nothing.
    (void)om_ret_boot_resdisa(is_return, om_ret_resd(), om_smpc_cmd_b, boot_say);
    om_boot_handover();
    do {
@@ -196,9 +195,8 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
 }
 
 int om_boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_chk_plan *chk, int is_return)
-{  // the trace is written live into s_last_trace, so the error screen of an exception (the user's Reset, an NMI)
-   // during the boot shows how far it got: auth status, loops, the last loadcd_boot answer (the step-9 return hang,
-   // 2026-12-10: its NMI screen's trace rows were all zero because the copy came only after boot_disc returned)
+{  // the trace is written live into s_last_trace, so the error screen of an exception during the boot (Reset's NMI)
+   // shows how far it got
    int ret = boot_disc(region_string, &s_last_trace, igr, chk, is_return);
    s_last_trace.boot_rc = ret;
    s_last_trace.hirq = om_cd_hirq();

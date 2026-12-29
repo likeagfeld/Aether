@@ -29,9 +29,8 @@
 #endif
 #define OM_IGR_COL_CD       0x001Fu       /* red: the CD block quiesced (from screen()) */
 #define OM_IGR_COL_SAT      0xFF80u       /* light blue: the Satiator commands (auth, emulation stop, disc gone) */
-#define OM_IGR_COL_LOAD     0x48FCu       /* magenta: LAUNCHER.BIN's load (armed); not cyan 0xFFE0 (like 0xFF80 on a TV)
-                                           * nor green 0x0200 (G16 only: may read as black); the stub's Reset Selector
-                                           * pool word, so no new literal */
+#define OM_IGR_COL_LOAD     0x48FCu       /* magenta: LAUNCHER.BIN's load; a word the stub's pool already has. Not
+                                           * cyan 0xFFE0 (like 0xFF80 on a TV) nor green 0x0200 (may read as black) */
 #define OM_IGR_COL_SYSRES   0xFFFFu       /* white: the SYSRES fallback */
 uint32_t om_igr_bios_execdmp_of(uint32_t v);
 
