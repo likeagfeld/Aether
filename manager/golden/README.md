@@ -2,4 +2,4 @@
 
 Expected outputs for the save import and Tidy saves, checked against the console's own C code compiled for the host.
 
-pinned: 0ceef8b (the console import, sources.txt); 1803dd1 (tools/omsat, omsat_sources.txt)
+pinned: 0ceef8b (the console import, sources.txt); 3a81e5d (tools/omsat, omsat_sources.txt)
