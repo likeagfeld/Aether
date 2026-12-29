@@ -163,6 +163,9 @@ CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../l
 # a call nobody answers on, hung up at its own speed: onmodem.c's om_nh_drop over the same bus
 EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
 CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem) $(ONPARTS) -DTVSTAT=0u
+# every register access of a call, in its order
+EXTRA_test_modembus := $(EXTRA_test_linkdrop)
+CFLAGS_test_modembus := $(CFLAGS_test_linkdrop)
 # Aether Online's screens (tools/sbuild.py ONLINE_VIEWS)
 ONVIEWS := $(addprefix ../views/,ondraw.c onpaint.c onsignal.c onconnect.c onlobby.c onlists.c onroomview.c ondialog.c)
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real screens and popup slot layout over a VRAM model
