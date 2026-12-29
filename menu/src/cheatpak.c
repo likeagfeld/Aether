@@ -4,152 +4,153 @@
 #include "om_fmt.h"
 #include "pergame.h"
 
-int om_cp_header(const uint8_t *b, om_cp_hdr *h)
+int om_cp_header(const uint8_t *head, om_cp_hdr *out)
 {
-    uint32_t tsize, i;
-    if (memcmp(b, "OMSATCHT", 8))
+    uint32_t table_size, i;
+    if (memcmp(head, "OMSATCHT", 8))
         return OM_E_MAGIC;
-    if (om_be16(b + 8) < 1 || om_be16(b + 8) > OM_CP_VERSION)
+    if (om_be16(head + 8) < 1 || om_be16(head + 8) > OM_CP_VERSION)
         return OM_E_VERSION;
-    if (om_be16(b + 10) != OM_HEADER_SIZE)
+    if (om_be16(head + 10) != OM_HEADER_SIZE)
         return OM_E_HDRSIZE;
-    h->count = om_be32(b + 0x0C);
-    tsize = om_be32(b + 0x14);
-    h->data_off = om_be32(b + 0x18);
-    h->table_crc = om_be32(b + 0x24);
-    if (om_be32(b + 0x10) != OM_HEADER_SIZE || h->count > OM_CP_MAX_FILE / OM_CP_ROW || tsize != h->count * OM_CP_ROW
-        || h->data_off != OM_HEADER_SIZE + tsize)
+    out->count = om_be32(head + 0x0C);
+    table_size = om_be32(head + 0x14);
+    out->data_off = om_be32(head + 0x18);
+    out->table_crc = om_be32(head + 0x24);
+    if (om_be32(head + 0x10) != OM_HEADER_SIZE || out->count > OM_CP_MAX_FILE / OM_CP_ROW ||
+        table_size != out->count * OM_CP_ROW
+        || out->data_off != OM_HEADER_SIZE + table_size)
         return OM_E_TABLESIZE;
-    if (!om_in_range(h->data_off, om_be32(b + 0x1C), OM_CP_MAX_FILE))
+    if (!om_in_range(out->data_off, om_be32(head + 0x1C), OM_CP_MAX_FILE))
         return OM_E_RANGE;
-    h->data_end = h->data_off + om_be32(b + 0x1C);
+    out->data_end = out->data_off + om_be32(head + 0x1C);
     for (i = 0x28; i < OM_HEADER_SIZE; i++)
-        if (b[i])
+        if (head[i])
             return OM_E_RANGE;
     return OM_OK;
 }
 
 const uint8_t *om_cp_scan(const uint8_t *rows, uint32_t n, const char *key)
 {
-    char k[16];
+    char padded[16];
     size_t len = strlen(key);
     if (len > 16)
         return 0;
-    memset(k, 0, sizeof k);
-    memcpy(k, key, len);
+    memset(padded, 0, sizeof padded);
+    memcpy(padded, key, len);
     for (; n; n--, rows += OM_CP_ROW)
-        if (!memcmp(rows, k, 16))
+        if (!memcmp(rows, padded, 16))
             return rows;
     return 0;
 }
 
-static void key16(char k[16], const char *key)
+static void pad_key(char padded[16], const char *key)
 {
-    size_t n = strlen(key);
-    memset(k, 0, 16);
-    memcpy(k, key, n > 16 ? 16 : n);
+    size_t len = strlen(key);
+    memset(padded, 0, 16);
+    memcpy(padded, key, len > 16 ? 16 : len);
 }
 
 void om_cp_tail_hdr(uint8_t out[OM_CP_TAIL_HDR], const char *key, uint32_t len, uint32_t crc)
 {
     memcpy(out, "OMCT", 4);
-    key16((char *)out + 4, key);
+    pad_key((char *)out + 4, key);
     om_put32(out + 20, len);
     om_put32(out + 24, crc);
 }
 
-static int rec_check(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n);
+static int check_record(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n);
 
 int om_cp_find(om_cp_rd_fn rd, void *ctx, uint32_t size, const char *key, uint8_t *stage, om_cp_hit *hit, int strict)
 {
-    om_cp_hdr h;
-    uint32_t done = 0, crc = 0, n, p, off = 0, len = 0, wcrc = 0;
+    om_cp_hdr head;
+    uint32_t done = 0, crc = 0, rows, at, rec_at = 0, rec_len = 0, tail_crc = 0;
     const uint8_t *row;
-    char k[16];
-    int rc, found = 0, tail = 0;
+    char padded[16];
+    int rc, found = 0, in_tail = 0;
     memset(hit, 0, sizeof *hit);
     if (size < OM_HEADER_SIZE)
         return OM_E_RANGE;
-    if ((rc = rd(ctx, 0, stage, OM_HEADER_SIZE)) < 0 || (rc = om_cp_header(stage, &h)) < 0)
+    if ((rc = rd(ctx, 0, stage, OM_HEADER_SIZE)) < 0 || (rc = om_cp_header(stage, &head)) < 0)
         return rc;
     hit->version = om_be16(stage + 8);
-    if (h.data_end > size)
+    if (head.data_end > size)
         return OM_E_RANGE;
-    while (done < h.count) {
-        n = h.count - done > OM_CP_PIECE / OM_CP_ROW ? OM_CP_PIECE / OM_CP_ROW : h.count - done;
-        if ((rc = rd(ctx, OM_HEADER_SIZE + done * OM_CP_ROW, stage, n * OM_CP_ROW)) < 0)
+    while (done < head.count) {
+        rows = head.count - done > OM_CP_PIECE / OM_CP_ROW ? OM_CP_PIECE / OM_CP_ROW : head.count - done;
+        if ((rc = rd(ctx, OM_HEADER_SIZE + done * OM_CP_ROW, stage, rows * OM_CP_ROW)) < 0)
             return rc;
-        crc = om_crc32(crc, stage, n * OM_CP_ROW);
-        if (!found && (row = om_cp_scan(stage, n, key)) != 0) {
-            if ((rc = om_cp_row(&h, row, &off, &len)) < 0)
+        crc = om_crc32(crc, stage, rows * OM_CP_ROW);
+        if (!found && (row = om_cp_scan(stage, rows, key)) != 0) {
+            if ((rc = om_cp_row(&head, row, &rec_at, &rec_len)) < 0)
                 return rc;
             found = 1;
         }
-        done += n;
+        done += rows;
     }
-    if (crc != h.table_crc)
+    if (crc != head.table_crc)
         return OM_E_CRC;
-    key16(k, key);
-    p = h.data_end;
+    pad_key(padded, key);
+    at = head.data_end;
     if (hit->version >= 2)
-        while (p + OM_CP_TAIL_HDR <= size) {         /* the first entry that does not check ends the tail */
-            uint32_t el, ec;
+        while (at + OM_CP_TAIL_HDR <= size) {         /* the first entry that does not check ends the tail */
+            uint32_t entry_len, entry_crc;
             int mine;
-            if ((rc = rd(ctx, p, stage, OM_CP_TAIL_HDR)) < 0)
+            if ((rc = rd(ctx, at, stage, OM_CP_TAIL_HDR)) < 0)
                 return rc;
             if (memcmp(stage, "OMCT", 4))
                 break;
-            el = om_be32(stage + 20);
-            ec = om_be32(stage + 24);
-            mine = !memcmp(stage + 4, k, 16);
-            if (el > OM_CP_MAX_REC || (el & 3u) || el > size - p - OM_CP_TAIL_HDR)
+            entry_len = om_be32(stage + 20);
+            entry_crc = om_be32(stage + 24);
+            mine = !memcmp(stage + 4, padded, 16);
+            if (entry_len > OM_CP_MAX_REC || (entry_len & 3u) || entry_len > size - at - OM_CP_TAIL_HDR)
                 break;
             if (strict || mine) {
-                if (el && (rc = rd(ctx, p + OM_CP_TAIL_HDR, stage, el)) < 0)
+                if (entry_len && (rc = rd(ctx, at + OM_CP_TAIL_HDR, stage, entry_len)) < 0)
                     return rc;
-                if (om_crc32(0, stage, el) != ec)
+                if (om_crc32(0, stage, entry_len) != entry_crc)
                     break;
-                if (el) {
-                    uint32_t a, b;
-                    if (rec_check(stage, el, &a, &b) < 0)
+                if (entry_len) {
+                    uint32_t on, total;
+                    if (check_record(stage, entry_len, &on, &total) < 0)
                         break;
                 }
             }
             if (mine) {
-                found = el != 0;
-                tail = 1;
-                off = p + OM_CP_TAIL_HDR;
-                len = el;
-                wcrc = ec;
+                found = entry_len != 0;
+                in_tail = 1;
+                rec_at = at + OM_CP_TAIL_HDR;
+                rec_len = entry_len;
+                tail_crc = entry_crc;
             }
-            p += OM_CP_TAIL_HDR + el;
+            at += OM_CP_TAIL_HDR + entry_len;
         }
-    hit->end = p;
+    hit->end = at;
     if (!found)
         return 0;
-    if ((rc = rd(ctx, off, stage, len)) < 0)
+    if ((rc = rd(ctx, rec_at, stage, rec_len)) < 0)
         return rc;
-    if (tail && om_crc32(0, stage, len) != wcrc)
+    if (in_tail && om_crc32(0, stage, rec_len) != tail_crc)
         return OM_E_CRC;
-    hit->len = len;
+    hit->len = rec_len;
     return 1;
 }
 
-int om_cp_row(const om_cp_hdr *h, const uint8_t *row, uint32_t *off, uint32_t *len)
+int om_cp_row(const om_cp_hdr *head, const uint8_t *row, uint32_t *off, uint32_t *len)
 {
     *off = om_be32(row + 16);
     *len = om_be32(row + 20);
-    if ((*off & 3) || *len > OM_CP_MAX_REC || *off < h->data_off || !om_in_range(*off, *len, h->data_end))
+    if ((*off & 3) || *len > OM_CP_MAX_REC || *off < head->data_off || !om_in_range(*off, *len, head->data_end))
         return OM_E_RANGE;
     return OM_OK;
 }
 
-static int name_ok(const uint8_t *p, uint32_t n)
+static int name_ok(const uint8_t *name, uint32_t len)
 {
-    if (n < 1 || n > OM_CH_MAX_NAME)
+    if (len < 1 || len > OM_CH_MAX_NAME)
         return 0;
-    while (n--)
-        if (p[n] < 0x20 || p[n] > 0x7E)
+    while (len--)
+        if (name[len] < 0x20 || name[len] > 0x7E)
             return 0;
     return 1;
 }
@@ -175,418 +176,431 @@ int om_cp_notice(uint8_t flags, int jhl, int cheats_on)
     return OM_CPN_NONE;
 }
 
-#define TB(nv) (((uint32_t)(nv) + 7u) >> 3)
-#define AB(nv) (((uint32_t)(nv) + 1u) >> 1)
-static const uint8_t k_amt[OM_CH_AMOUNTS] = { 0, 1, 10, 50, 99 };   /* 0: the source's own value */
-static uint32_t fld_w(uint8_t m) { return ((m & OM_CV_A16) ? 2u : (m & OM_CV_A32) ? 4u : 0u) + ((m & OM_CV_VAL) ? 2u : 0u); }
-static uint32_t idx_w(uint32_t nlabels) { return nlabels > 255u ? 2u : 1u; }
+#define TICK_BYTES(nv) (((uint32_t)(nv) + 7u) >> 3)
+#define AMOUNT_BYTES(nv) (((uint32_t)(nv) + 1u) >> 1)
+static const uint8_t k_amounts[OM_CH_AMOUNTS] = { 0, 1, 10, 50, 99 };   /* 0: the source's own value */
+static uint32_t field_bytes(uint8_t m) { return ((m & OM_CV_A16) ? 2u : (m & OM_CV_A32) ? 4u : 0u) + ((m & OM_CV_VAL)
+                                                                      ? 2u : 0u); }
+static uint32_t index_bytes(uint32_t nlabels) { return nlabels > 255u ? 2u : 1u; }
 /* one variant's bytes, from the block's masks (blk at its nvar byte, n codes) */
-static uint32_t blk_w(const uint8_t *blk, uint32_t n, uint32_t iw)
+static uint32_t variant_bytes(const uint8_t *block, uint32_t codes, uint32_t index_size)
 {
-    uint32_t w = iw, j;
-    for (j = 0; j < n; j++) w += fld_w(blk[2u + j]);
-    return w;
+    uint32_t bytes = index_size, j;
+    for (j = 0; j < codes; j++) bytes += field_bytes(block[2u + j]);
+    return bytes;
 }
 /* the block's bytes before its variants: nvar, kind, the masks, the ticks, the amounts */
-static uint32_t blk_head(const uint8_t *blk, uint32_t n)
+static uint32_t head_bytes(const uint8_t *block, uint32_t codes)
 {
-    return 2u + n + TB(blk[0]) + ((blk[1] & OM_CK_AMOUNTS) ? AB(blk[0]) : 0u);
+    return 2u + codes + TICK_BYTES(block[0]) + ((block[1] & OM_CK_AMOUNTS) ? AMOUNT_BYTES(block[0]) : 0u);
 }
-static uint32_t lab_idx(const uint8_t *vb, uint32_t iw)
+static uint32_t label_index(const uint8_t *variant, uint32_t index_size)
 {
-    return iw == 2u ? om_be16(vb) : (vb[0] == 0xFFu ? 0xFFFFu : vb[0]);
+    return index_size == 2u ? om_be16(variant) : (variant[0] == 0xFFu ? 0xFFFFu : variant[0]);
 }
 /* code j of a variant (vb its bytes past the label index) over the template code t */
-static om_ch_code fields(om_ch_code t, uint8_t m, const uint8_t **q)
+static om_ch_code variant_code(om_ch_code code, uint8_t mask, const uint8_t **at)
 {
-    if (m & OM_CV_A16) { t.addr = (t.addr & 0xFFFF0000u) | om_be16(*q); *q += 2; }
-    else if (m & OM_CV_A32) { t.addr = om_be32(*q); *q += 4; }
-    if (m & OM_CV_VAL) { t.value = om_be16(*q); *q += 2; }
-    return t;
+    if (mask & OM_CV_A16) { code.addr = (code.addr & 0xFFFF0000u) | om_be16(*at); *at += 2; }
+    else if (mask & OM_CV_A32) { code.addr = om_be32(*at); *at += 4; }
+    if (mask & OM_CV_VAL) { code.value = om_be16(*at); *at += 2; }
+    return code;
 }
 static om_ch_code code_at(const uint8_t *p)
 {
-    om_ch_code c;
-    c.addr = om_be32(p);
-    c.value = om_be16(p + 4);
-    c.cmd = p[6];
-    return c;
+    om_ch_code code;
+    code.addr = om_be32(p);
+    code.value = om_be16(p + 4);
+    code.cmd = p[6];
+    return code;
 }
 
-static int rec_check(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n)
+static int check_record(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n)
 {
-    uint8_t cnt[OM_CH_MAX_CHEATS], fl[OM_CH_MAX_CHEATS];
-    uint32_t p = OM_CP_REC_HDR, i, j, k, nch, ln, sum = 0, cp, ci = 0;
-    int var = 0;
+    uint8_t counts[OM_CH_MAX_CHEATS], flags[OM_CH_MAX_CHEATS];
+    uint32_t at = OM_CP_REC_HDR, i, j, k, n_cheats, name_len, sum = 0, codes_at, first_code = 0;
+    int has_variants = 0;
     *on = *n = 0;
     if (len < OM_CP_REC_HDR || (len & 3) || len > OM_CP_MAX_REC)
         return OM_E_FIELD;
     if (om_crc32(0, rec + 4, len - 4) != om_be32(rec))
         return OM_E_CRC;
-    if ((nch = rec[11]) > OM_CH_MAX_CHEATS || om_be16(rec + 16) > OM_CH_MAX_CODES)
+    if ((n_cheats = rec[11]) > OM_CH_MAX_CHEATS || om_be16(rec + 16) > OM_CH_MAX_CODES)
         return OM_E_FIELD;
-    for (i = 0; i < nch; i++, p += 3 + ln) {
+    for (i = 0; i < n_cheats; i++, at += 3 + name_len) {
         uint8_t f, c;
-        if (p + 3 > len || p + 3 + (ln = rec[p + 2]) > len || !name_ok(rec + p + 3, ln))
+        if (at + 3 > len || at + 3 + (name_len = rec[at + 2]) > len || !name_ok(rec + at + 3, name_len))
             return OM_E_FIELD;
-        f = rec[p];
-        c = rec[p + 1];
+        f = rec[at];
+        c = rec[at + 1];
         if (c ? (f & OM_CH_HEADER) != 0 : (f & (OM_CH_HEADER | OM_CH_ON)) != OM_CH_HEADER)
             return OM_E_FIELD;
         if (f & OM_CH_VAR) {
             if (!(rec[10] & OM_CP_G_VAR) || (f & (OM_CH_HEADER | OM_CH_USER)))
                 return OM_E_FIELD;
-            var = 1;
+            has_variants = 1;
         }
-        cnt[i] = c;
-        fl[i] = f;
+        counts[i] = c;
+        flags[i] = f;
         sum += c;
         if (!(f & (OM_CH_HEADER | OM_CH_REQ))) {
             ++*n;
             if (f & OM_CH_ON) ++*on;
         }
     }
-    if (sum != om_be16(rec + 16) || p + 8u * sum > len)
+    if (sum != om_be16(rec + 16) || at + 8u * sum > len)
         return OM_E_FIELD;
-    cp = p;
-    p += 8u * sum;
+    codes_at = at;
+    at += 8u * sum;
     if (rec[10] & OM_CP_G_VAR) {
         const uint8_t *pool;
-        uint32_t np, q = 2, nl, iw;
-        if (!var || p + 2u > len || (np = om_be16(rec + p)) < 2u || np > OM_CH_MAX_POOL || np > len - p - 2u)
+        uint32_t pool_len, pool_at = 2, n_labels, index_size;
+        if (!has_variants || at + 2u > len || (pool_len = om_be16(rec + at)) < 2u || pool_len > OM_CH_MAX_POOL ||
+            pool_len > len - at - 2u)
             return OM_E_FIELD;
-        pool = rec + p + 2;
-        if ((nl = om_be16(pool)) == 0xFFFFu)
+        pool = rec + at + 2;
+        if ((n_labels = om_be16(pool)) == 0xFFFFu)
             return OM_E_FIELD;
-        for (k = 0; k < nl; k++, q += 1u + ln)
-            if (q >= np || q + 1u + (ln = pool[q]) > np || !name_ok(pool + q + 1, ln))
+        for (k = 0; k < n_labels; k++, pool_at += 1u + name_len)
+            if (pool_at >= pool_len || pool_at + 1u + (name_len = pool[pool_at]) > pool_len ||
+                !name_ok(pool + pool_at + 1, name_len))
                 return OM_E_FIELD;
-        iw = idx_w(nl);
-        for (i = 0; i < nch; ci += cnt[i], i++) {
-            uint32_t c = cnt[i], nv, w, tb, any = 0;
-            const uint8_t *vb;
-            if (!(fl[i] & OM_CH_VAR))
+        index_size = index_bytes(n_labels);
+        for (i = 0; i < n_cheats; first_code += counts[i], i++) {
+            uint32_t c = counts[i], n_variants, size, tick_bytes, any = 0;
+            const uint8_t *variants;
+            if (!(flags[i] & OM_CH_VAR))
                 continue;
-            if (q + 2u + c > np || (nv = pool[q]) < 2u || (pool[q + 1u] & (uint8_t)~OM_CK_AMOUNTS))
+            if (pool_at + 2u + c > pool_len || (n_variants = pool[pool_at]) < 2u ||
+                (pool[pool_at + 1u] & (uint8_t)~OM_CK_AMOUNTS))
                 return OM_E_FIELD;
             for (j = 0; j < c; j++)
-                if ((pool[q + 2u + j] & ~7u) || (pool[q + 2u + j] & 3u) == 3u)
+                if ((pool[pool_at + 2u + j] & ~7u) || (pool[pool_at + 2u + j] & 3u) == 3u)
                     return OM_E_FIELD;
-            w = blk_w(pool + q, c, iw);
-            tb = TB(nv);
-            if (q + 2u + c + tb > np)
+            size = variant_bytes(pool + pool_at, c, index_size);
+            tick_bytes = TICK_BYTES(n_variants);
+            if (pool_at + 2u + c + tick_bytes > pool_len)
                 return OM_E_FIELD;
-            for (k = 0; k < tb; k++) any |= pool[q + 2u + c + k];
-            if ((nv & 7u) && (pool[q + 1u + c + tb] >> (nv & 7u)))
+            for (k = 0; k < tick_bytes; k++) any |= pool[pool_at + 2u + c + k];
+            if ((n_variants & 7u) && (pool[pool_at + 1u + c + tick_bytes] >> (n_variants & 7u)))
                 return OM_E_FIELD;                      /* a tick past the variants */
-            if (!any != !(fl[i] & OM_CH_ON))
+            if (!any != !(flags[i] & OM_CH_ON))
                 return OM_E_FIELD;                      /* on is "a variant ticked" */
-            if (pool[q + 1u] & OM_CK_AMOUNTS) {         /* amounts: one code of command 01 or 03, each nibble one of
-                                                         * k_amt, the spare nibble 0 */
-                const uint8_t *ab = pool + q + 2u + c + tb;
-                uint8_t cmd = rec[cp + 8u * ci + 6u];
-                if (c != 1u || (cmd != 0x01u && cmd != 0x03u) || q + 2u + c + tb + AB(nv) > np)
+            if (pool[pool_at + 1u] & OM_CK_AMOUNTS) { /* amounts: one code of command 01 or 03, each nibble one of
+                                                         * k_amounts, the spare nibble 0 */
+                const uint8_t *amounts = pool + pool_at + 2u + c + tick_bytes;
+                uint8_t cmd = rec[codes_at + 8u * first_code + 6u];
+                if (c != 1u || (cmd != 0x01u && cmd != 0x03u) ||
+                    pool_at + 2u + c + tick_bytes + AMOUNT_BYTES(n_variants) > pool_len)
                     return OM_E_FIELD;
-                for (k = 0; k < nv; k++)
-                    if (((ab[k >> 1] >> (4u * (k & 1u))) & 15u) >= OM_CH_AMOUNTS)
+                for (k = 0; k < n_variants; k++)
+                    if (((amounts[k >> 1] >> (4u * (k & 1u))) & 15u) >= OM_CH_AMOUNTS)
                         return OM_E_FIELD;
-                if ((nv & 1u) && (ab[nv >> 1] >> 4))
+                if ((n_variants & 1u) && (amounts[n_variants >> 1] >> 4))
                     return OM_E_FIELD;
             }
-            vb = pool + q + blk_head(pool + q, c);
-            if (nv * w > np - (q + blk_head(pool + q, c)))
+            variants = pool + pool_at + head_bytes(pool + pool_at, c);
+            if (n_variants * size > pool_len - (pool_at + head_bytes(pool + pool_at, c)))
                 return OM_E_FIELD;
-            for (k = 0; k < nv; k++) {
-                uint32_t li = lab_idx(vb + k * w, iw);
-                if (li != 0xFFFFu && li >= nl)
+            for (k = 0; k < n_variants; k++) {
+                uint32_t label = label_index(variants + k * size, index_size);
+                if (label != 0xFFFFu && label >= n_labels)
                     return OM_E_FIELD;
             }
             {   /* the code table is the first variant's (the template) */
-                const uint8_t *f0 = vb + iw;
+                const uint8_t *first = variants + index_size;
                 for (j = 0; j < c; j++) {
-                    om_ch_code t = code_at(rec + cp + 8u * (ci + j)), v = fields(t, pool[q + 2u + j], &f0);
-                    if (v.addr != t.addr || v.value != t.value)
+                    om_ch_code code = code_at(rec + codes_at + 8u * (first_code + j)), varied = variant_code(code,
+                                                                      pool[pool_at + 2u + j], &first);
+                    if (varied.addr != code.addr || varied.value != code.value)
                         return OM_E_FIELD;
                 }
             }
-            q += blk_head(pool + q, c) + nv * w;
+            pool_at += head_bytes(pool + pool_at, c) + n_variants * size;
         }
-        if (q != np)
+        if (pool_at != pool_len)
             return OM_E_FIELD;
-        p += 2u + np;
-    } else if (var)
+        at += 2u + pool_len;
+    } else if (has_variants)
         return OM_E_FIELD;
-    if (len - p > 3)
+    if (len - at > 3)
         return OM_E_FIELD;
-    for (; p < len; p++)
-        if (rec[p])
+    for (; at < len; at++)
+        if (rec[at])
             return OM_E_FIELD;
     return OM_OK;
 }
 
 int om_cp_count(const uint8_t *rec, uint32_t len, uint32_t *on, uint32_t *n)
 {
-    return rec_check(rec, len, on, n);
+    return check_record(rec, len, on, n);
 }
 
 /* a decoded variant cheat's pieces (its block in f->pool) */
-static const uint8_t *ticks_of(const om_ch_file *f, const om_ch_cheat *c) { return f->pool + c->voff + 2u + c->count; }
-static const uint8_t *var_at(const om_ch_file *f, const om_ch_cheat *c, uint32_t v)
+static const uint8_t *ticks_of(const om_ch_file *file,
+                               const om_ch_cheat *cheat) { return file->pool + cheat->voff + 2u + cheat->count; }
+static const uint8_t *variant_at(const om_ch_file *file, const om_ch_cheat *cheat, uint32_t variant)
 {
-    return f->pool + c->voff + blk_head(f->pool + c->voff, c->count)
-           + v * blk_w(f->pool + c->voff, c->count, idx_w(f->nlabels));
+    return file->pool + cheat->voff + head_bytes(file->pool + cheat->voff, cheat->count)
+           + variant * variant_bytes(file->pool + cheat->voff, cheat->count, index_bytes(file->nlabels));
 }
 
-int om_ch_has_amounts(const om_ch_file *f, uint32_t i)
+int om_ch_has_amounts(const om_ch_file *file, uint32_t i)
 {
-    return i < f->ncheats && f->cheat[i].nvar && (f->pool[f->cheat[i].voff + 1u] & OM_CK_AMOUNTS) != 0;
+    return i < file->ncheats && file->cheat[i].nvar && (file->pool[file->cheat[i].voff + 1u] & OM_CK_AMOUNTS) != 0;
 }
 
-uint32_t om_ch_amount(const om_ch_file *f, uint32_t i, uint32_t v)
+uint32_t om_ch_amount(const om_ch_file *file, uint32_t i, uint32_t v)
 {
-    const om_ch_cheat *c = &f->cheat[i];
-    if (!om_ch_has_amounts(f, i) || v >= c->nvar)
+    const om_ch_cheat *cheat = &file->cheat[i];
+    if (!om_ch_has_amounts(file, i) || v >= cheat->nvar)
         return 0;
-    return (ticks_of(f, c)[TB(c->nvar) + (v >> 1)] >> (4u * (v & 1u))) & 15u;
+    return (ticks_of(file, cheat)[TICK_BYTES(cheat->nvar) + (v >> 1)] >> (4u * (v & 1u))) & 15u;
 }
 
-uint16_t om_ch_amount_value(const om_ch_file *f, uint32_t i, uint32_t v)
+uint16_t om_ch_amount_value(const om_ch_file *file, uint32_t i, uint32_t v)
 {
-    const om_ch_cheat *c = &f->cheat[i];
-    uint32_t a = om_ch_amount(f, i, v);
-    om_ch_code k;
-    if (i >= f->ncheats || !c->nvar || v >= c->nvar)
+    const om_ch_cheat *cheat = &file->cheat[i];
+    uint32_t amount = om_ch_amount(file, i, v);
+    om_ch_code code;
+    if (i >= file->ncheats || !cheat->nvar || v >= cheat->nvar)
         return 0;
     {
-        const uint8_t *q = var_at(f, c, v) + idx_w(f->nlabels);
-        k = fields(f->code[c->first], f->pool[c->voff + 2u], &q);
+        const uint8_t *fields_at = variant_at(file, cheat, v) + index_bytes(file->nlabels);
+        code = variant_code(file->code[cheat->first], file->pool[cheat->voff + 2u], &fields_at);
     }
-    if (!a)
-        return k.value;
-    return (uint16_t)(k_amt[a] > (k.cmd == 0x03u ? 0xFFu : 0xFFFFu) ? (k.cmd == 0x03u ? 0xFFu : 0xFFFFu) : k_amt[a]);
+    if (!amount)
+        return code.value;
+    return (uint16_t)(k_amounts[amount] > (code.cmd == 0x03u ? 0xFFu : 0xFFFFu) ? (code.cmd == 0x03u ? 0xFFu : 0xFFFFu)
+                      : k_amounts[amount]);
 }
 
-int om_ch_amount_step(om_ch_file *f, uint32_t i, uint32_t v, int dir)
+int om_ch_amount_step(om_ch_file *file, uint32_t i, uint32_t v, int dir)
 {
     /* the choices in order of the value they write; one the same as the source's is shown once (as the source's) */
-    om_ch_cheat *c;
-    uint8_t idx[OM_CH_AMOUNTS], *t;
-    uint16_t val[OM_CH_AMOUNTS], src, x;
-    uint32_t n = 0, k, m, a, pos = 0;
-    if (!om_ch_has_amounts(f, i) || v >= (c = &f->cheat[i])->nvar)
+    om_ch_cheat *cheat;
+    uint8_t choice[OM_CH_AMOUNTS], *nibbles;
+    uint16_t value[OM_CH_AMOUNTS], own_value, written;
+    uint32_t n = 0, k, m, amount, pos = 0;
+    if (!om_ch_has_amounts(file, i) || v >= (cheat = &file->cheat[i])->nvar)
         return OM_E_FIELD;
-    a = om_ch_amount(f, i, v);
-    t = f->pool + c->voff + 2u + c->count + TB(c->nvar) + (v >> 1);
-    *t = (uint8_t)(*t & ~(15u << (4u * (v & 1u))));
-    src = om_ch_amount_value(f, i, v);                 /* the nibble cleared: the source's value */
+    amount = om_ch_amount(file, i, v);
+    nibbles = file->pool + cheat->voff + 2u + cheat->count + TICK_BYTES(cheat->nvar) + (v >> 1);
+    *nibbles = (uint8_t)(*nibbles & ~(15u << (4u * (v & 1u))));
+    own_value = om_ch_amount_value(file, i, v);                 /* the nibble cleared: the source's value */
     for (k = 0; k < OM_CH_AMOUNTS; k++) {
         if (k) {
-            *t = (uint8_t)(*t | (k << (4u * (v & 1u))));
-            x = om_ch_amount_value(f, i, v);          /* clamped as the launch writes it */
-            *t = (uint8_t)(*t & ~(15u << (4u * (v & 1u))));
-            if (x == src) continue;
+            *nibbles = (uint8_t)(*nibbles | (k << (4u * (v & 1u))));
+            written = om_ch_amount_value(file, i, v);          /* clamped as the launch writes it */
+            *nibbles = (uint8_t)(*nibbles & ~(15u << (4u * (v & 1u))));
+            if (written == own_value) continue;
         } else
-            x = src;
-        for (m = n; m && val[m - 1] > x; m--) { val[m] = val[m - 1]; idx[m] = idx[m - 1]; }
-        val[m] = x;
-        idx[m] = (uint8_t)k;
+            written = own_value;
+        for (m = n; m && value[m - 1] > written; m--) { value[m] = value[m - 1]; choice[m] = choice[m - 1]; }
+        value[m] = written;
+        choice[m] = (uint8_t)k;
         n++;
     }
-    for (k = 0; k < n; k++) if (idx[k] == 0u) pos = k; /* a choice shown as the source's (hidden: the same value):
+    for (k = 0; k < n; k++) if (choice[k] == 0u) pos = k; /* a choice shown as the source's (hidden: the same value):
                                                          * from the source's place */
-    for (k = 0; k < n; k++) if (idx[k] == a) pos = k;
+    for (k = 0; k < n; k++) if (choice[k] == amount) pos = k;
     pos = dir > 0 ? (pos + 1u) % n : (pos + n - 1u) % n;
-    *t = (uint8_t)(*t | (idx[pos] << (4u * (v & 1u))));
+    *nibbles = (uint8_t)(*nibbles | (choice[pos] << (4u * (v & 1u))));
     return OM_OK;
 }
 
-int om_ch_ticked(const om_ch_file *f, uint32_t i, uint32_t v)
+int om_ch_ticked(const om_ch_file *file, uint32_t i, uint32_t v)
 {
-    const om_ch_cheat *c;
-    if (i >= f->ncheats || !(c = &f->cheat[i])->nvar || v >= c->nvar)
+    const om_ch_cheat *cheat;
+    if (i >= file->ncheats || !(cheat = &file->cheat[i])->nvar || v >= cheat->nvar)
         return 0;
-    return (ticks_of(f, c)[v >> 3] >> (v & 7u)) & 1u;
+    return (ticks_of(file, cheat)[v >> 3] >> (v & 7u)) & 1u;
 }
 
-uint32_t om_ch_nticked(const om_ch_file *f, uint32_t i)
+uint32_t om_ch_nticked(const om_ch_file *file, uint32_t i)
 {
     uint32_t v, n = 0;
-    for (v = 0; i < f->ncheats && v < f->cheat[i].nvar; v++)
-        n += (uint32_t)om_ch_ticked(f, i, v);
+    for (v = 0; i < file->ncheats && v < file->cheat[i].nvar; v++)
+        n += (uint32_t)om_ch_ticked(file, i, v);
     return n;
 }
 
-int om_ch_tick(om_ch_file *f, uint32_t i, uint32_t v, int on)
+int om_ch_tick(om_ch_file *file, uint32_t i, uint32_t v, int on)
 {
-    om_ch_cheat *c;
-    uint8_t *t;
-    if (i >= f->ncheats || !(c = &f->cheat[i])->nvar || v >= c->nvar)
+    om_ch_cheat *cheat;
+    uint8_t *ticks;
+    if (i >= file->ncheats || !(cheat = &file->cheat[i])->nvar || v >= cheat->nvar)
         return OM_E_FIELD;
-    t = f->pool + c->voff + 2u + c->count + (v >> 3);
-    if (on) *t = (uint8_t)(*t | (1u << (v & 7u)));
-    else *t = (uint8_t)(*t & ~(1u << (v & 7u)));
-    if (om_ch_nticked(f, i)) c->flags |= OM_CH_ON;
-    else c->flags &= (uint8_t)~OM_CH_ON;
+    ticks = file->pool + cheat->voff + 2u + cheat->count + (v >> 3);
+    if (on) *ticks = (uint8_t)(*ticks | (1u << (v & 7u)));
+    else *ticks = (uint8_t)(*ticks & ~(1u << (v & 7u)));
+    if (om_ch_nticked(file, i)) cheat->flags |= OM_CH_ON;
+    else cheat->flags &= (uint8_t)~OM_CH_ON;
     return OM_OK;
 }
 
-om_ch_code om_ch_code_of(const om_ch_file *f, uint32_t i, uint32_t v, uint32_t j)
+om_ch_code om_ch_code_of(const om_ch_file *file, uint32_t i, uint32_t v, uint32_t j)
 {
-    const om_ch_cheat *c;
-    const uint8_t *q;
-    om_ch_code r = { 0, 0, 0 };
+    const om_ch_cheat *cheat;
+    const uint8_t *fields_at;
+    om_ch_code code = { 0, 0, 0 };
     uint32_t k;
-    if (i >= f->ncheats || j >= (c = &f->cheat[i])->count)
-        return r;                                      /* no such code: an address of 0 (om_chk_code_ok refuses it) */
-    r = f->code[c->first + j];
-    if (!c->nvar || v >= c->nvar)
-        return r;
-    q = var_at(f, c, v) + idx_w(f->nlabels);
+    if (i >= file->ncheats || j >= (cheat = &file->cheat[i])->count)
+        return code; /* no such code: an address of 0 (om_chk_code_ok refuses it) */
+    code = file->code[cheat->first + j];
+    if (!cheat->nvar || v >= cheat->nvar)
+        return code;
+    fields_at = variant_at(file, cheat, v) + index_bytes(file->nlabels);
     for (k = 0; k <= j; k++) {
-        om_ch_code t = fields(f->code[c->first + k], f->pool[c->voff + 2u + k], &q);
-        if (k == j) r = t;
+        om_ch_code varied = variant_code(file->code[cheat->first + k], file->pool[cheat->voff + 2u + k], &fields_at);
+        if (k == j) code = varied;
     }
-    if (om_ch_has_amounts(f, i))
-        r.value = om_ch_amount_value(f, i, v);       /* the chosen amount: the value only, the address as it is */
-    return r;
+    if (om_ch_has_amounts(file, i))
+        code.value = om_ch_amount_value(file, i, v);       /* the chosen amount: the value only, the address as it is */
+    return code;
 }
 
-int om_ch_label(const om_ch_file *f, uint32_t i, uint32_t v, char out[OM_CH_MAX_NAME + 1])
+int om_ch_label(const om_ch_file *file, uint32_t i, uint32_t v, char out[OM_CH_MAX_NAME + 1])
 {
-    const om_ch_cheat *c;
-    uint32_t li, p = 2, k;
+    const om_ch_cheat *cheat;
+    uint32_t label, at = 2, k;
     out[0] = 0;
-    if (i >= f->ncheats || !(c = &f->cheat[i])->nvar || v >= c->nvar)
+    if (i >= file->ncheats || !(cheat = &file->cheat[i])->nvar || v >= cheat->nvar)
         return 0;
-    if ((li = lab_idx(var_at(f, c, v), idx_w(f->nlabels))) == 0xFFFFu || li >= f->nlabels)
+    if ((label = label_index(variant_at(file, cheat, v), index_bytes(file->nlabels))) == 0xFFFFu ||
+        label >= file->nlabels)
         return 0;
-    for (k = 0; k < li; k++)
-        p += 1u + f->pool[p];
-    if (p >= f->npool || f->pool[p] > OM_CH_MAX_NAME || p + 1u + f->pool[p] > f->npool)
+    for (k = 0; k < label; k++)
+        at += 1u + file->pool[at];
+    if (at >= file->npool || file->pool[at] > OM_CH_MAX_NAME || at + 1u + file->pool[at] > file->npool)
         return 0;                                      /* only a decoded record's pool reaches here: never true */
-    memcpy(out, f->pool + p + 1, f->pool[p]);
-    out[f->pool[p]] = 0;
+    memcpy(out, file->pool + at + 1, file->pool[at]);
+    out[file->pool[at]] = 0;
     return 1;
 }
 
-int om_cp_decode(const uint8_t *rec, uint32_t len, om_ch_file *f)
+int om_cp_decode(const uint8_t *rec, uint32_t len, om_ch_file *file)
 {
-    uint32_t p = OM_CP_REC_HDR, i, j, sum = 0, on, n;
+    uint32_t at = OM_CP_REC_HDR, i, j, sum = 0, on, n;
     int rc;
-    memset(f, 0, sizeof *f);
-    if ((rc = rec_check(rec, len, &on, &n)) < 0)
+    memset(file, 0, sizeof *file);
+    if ((rc = check_record(rec, len, &on, &n)) < 0)
         return rc == OM_E_CRC ? OM_E_CRC : OM_E_FIELD;
-    f->master_addr = om_be32(rec + 4);
-    f->master_value = om_be16(rec + 8);
-    f->flags = rec[10];
-    f->ncheats = rec[11];
-    f->location = om_be32(rec + 12);
-    f->ncodes = om_be16(rec + 16);
-    f->cache4 = om_be16(rec + 18);
-    for (i = 0; i < f->ncheats; i++) {
-        om_ch_cheat *c = &f->cheat[i];
-        uint32_t ln = rec[p + 2];
-        c->flags = (uint8_t)(rec[p] & ~OM_CH_VAR);
-        c->nvar = (rec[p] & OM_CH_VAR) ? 1u : 0u;      /* its count from the pool, below */
-        memcpy(c->name, rec + p + 3, ln);
-        c->first = (uint16_t)sum;
-        c->count = rec[p + 1];
-        sum += c->count;
-        p += 3 + ln;
+    file->master_addr = om_be32(rec + 4);
+    file->master_value = om_be16(rec + 8);
+    file->flags = rec[10];
+    file->ncheats = rec[11];
+    file->location = om_be32(rec + 12);
+    file->ncodes = om_be16(rec + 16);
+    file->cache4 = om_be16(rec + 18);
+    for (i = 0; i < file->ncheats; i++) {
+        om_ch_cheat *cheat = &file->cheat[i];
+        uint32_t name_len = rec[at + 2];
+        cheat->flags = (uint8_t)(rec[at] & ~OM_CH_VAR);
+        cheat->nvar = (rec[at] & OM_CH_VAR) ? 1u : 0u;      /* its count from the pool, below */
+        memcpy(cheat->name, rec + at + 3, name_len);
+        cheat->first = (uint16_t)sum;
+        cheat->count = rec[at + 1];
+        sum += cheat->count;
+        at += 3 + name_len;
     }
-    for (j = 0; j < sum; j++, p += 8)
-        f->code[j] = code_at(rec + p);
-    if (f->flags & OM_CP_G_VAR) {                      /* checked: walk the blocks for each one's place */
-        uint32_t q = 2, k, iw;
-        f->npool = om_be16(rec + p);
-        memcpy(f->pool, rec + p + 2, f->npool);
-        f->nlabels = om_be16(f->pool);
-        for (k = 0; k < f->nlabels; k++)
-            q += 1u + f->pool[q];
-        iw = idx_w(f->nlabels);
-        for (i = 0; i < f->ncheats; i++) {
-            om_ch_cheat *c = &f->cheat[i];
-            if (!c->nvar)
+    for (j = 0; j < sum; j++, at += 8)
+        file->code[j] = code_at(rec + at);
+    if (file->flags & OM_CP_G_VAR) {                      /* checked: walk the blocks for each one's place */
+        uint32_t pool_at = 2, k, index_size;
+        file->npool = om_be16(rec + at);
+        memcpy(file->pool, rec + at + 2, file->npool);
+        file->nlabels = om_be16(file->pool);
+        for (k = 0; k < file->nlabels; k++)
+            pool_at += 1u + file->pool[pool_at];
+        index_size = index_bytes(file->nlabels);
+        for (i = 0; i < file->ncheats; i++) {
+            om_ch_cheat *cheat = &file->cheat[i];
+            if (!cheat->nvar)
                 continue;
-            c->voff = (uint16_t)q;
-            c->nvar = f->pool[q];
-            q += blk_head(f->pool + q, c->count) + c->nvar * blk_w(f->pool + q, c->count, iw);
+            cheat->voff = (uint16_t)pool_at;
+            cheat->nvar = file->pool[pool_at];
+            pool_at += head_bytes(file->pool + pool_at,
+                                  cheat->count) + cheat->nvar * variant_bytes(file->pool + pool_at, cheat->count,
+                                                                      index_size);
         }
     }
     return OM_OK;
 }
 
-int om_cp_encode(const om_ch_file *f, uint8_t *out, uint32_t cap, uint32_t *n)
+int om_cp_encode(const om_ch_file *file, uint8_t *out, uint32_t cap, uint32_t *n)
 {
-    uint32_t p = OM_CP_REC_HDR, i, j, sum = 0;
-    int var = 0;
-    if (f->ncheats > OM_CH_MAX_CHEATS || f->ncodes > OM_CH_MAX_CODES)
+    uint32_t at = OM_CP_REC_HDR, i, j, sum = 0;
+    int has_variants = 0;
+    if (file->ncheats > OM_CH_MAX_CHEATS || file->ncodes > OM_CH_MAX_CODES)
         return OM_E_FIELD;
-    for (i = 0; i < f->ncheats; i++) {
-        const om_ch_cheat *c = &f->cheat[i];
-        uint32_t ln = (uint32_t)strlen(c->name);
-        if (!name_ok((const uint8_t *)c->name, ln) || c->count > 255 || c->first != sum || (c->flags & OM_CH_VAR)
-            || (c->count ? (c->flags & OM_CH_HEADER) != 0 : (c->flags & (OM_CH_HEADER | OM_CH_ON)) != OM_CH_HEADER)
-            || (c->nvar && ((c->flags & (OM_CH_HEADER | OM_CH_USER)) || !f->npool
-                            || !om_ch_nticked(f, i) != !(c->flags & OM_CH_ON))))
+    for (i = 0; i < file->ncheats; i++) {
+        const om_ch_cheat *cheat = &file->cheat[i];
+        uint32_t name_len = (uint32_t)strlen(cheat->name);
+        if (!name_ok((const uint8_t *)cheat->name, name_len) || cheat->count > 255 || cheat->first != sum ||
+            (cheat->flags & OM_CH_VAR)
+            || (cheat->count ? (cheat->flags & OM_CH_HEADER) != 0
+                : (cheat->flags & (OM_CH_HEADER | OM_CH_ON)) != OM_CH_HEADER)
+            || (cheat->nvar && ((cheat->flags & (OM_CH_HEADER | OM_CH_USER)) || !file->npool
+                            || !om_ch_nticked(file, i) != !(cheat->flags & OM_CH_ON))))
             return OM_E_FIELD;
-        if (p + 3 + ln > cap)
+        if (at + 3 + name_len > cap)
             return OM_E_FULL;
-        out[p] = (uint8_t)(c->flags | (c->nvar ? OM_CH_VAR : 0u));
-        out[p + 1] = (uint8_t)c->count;
-        out[p + 2] = (uint8_t)ln;
-        memcpy(out + p + 3, c->name, ln);
-        p += 3 + ln;
-        if (c->nvar)
-            var = 1;
-        sum += c->count;
+        out[at] = (uint8_t)(cheat->flags | (cheat->nvar ? OM_CH_VAR : 0u));
+        out[at + 1] = (uint8_t)cheat->count;
+        out[at + 2] = (uint8_t)name_len;
+        memcpy(out + at + 3, cheat->name, name_len);
+        at += 3 + name_len;
+        if (cheat->nvar)
+            has_variants = 1;
+        sum += cheat->count;
     }
-    if (sum != f->ncodes)
+    if (sum != file->ncodes)
         return OM_E_FIELD;
-    if (p + 8 * sum + 3 + (var ? 2u + f->npool : 0u) > cap)
+    if (at + 8 * sum + 3 + (has_variants ? 2u + file->npool : 0u) > cap)
         return OM_E_FULL;
-    for (j = 0; j < sum; j++, p += 8) {
-        om_put32(out + p, f->code[j].addr);
-        om_put16(out + p + 4, f->code[j].value);
-        out[p + 6] = f->code[j].cmd;
-        out[p + 7] = 0;
+    for (j = 0; j < sum; j++, at += 8) {
+        om_put32(out + at, file->code[j].addr);
+        om_put16(out + at + 4, file->code[j].value);
+        out[at + 6] = file->code[j].cmd;
+        out[at + 7] = 0;
     }
-    if (var) {                                         /* version 3: the pool as read (only the ticks change) */
-        om_put16(out + p, f->npool);
-        memcpy(out + p + 2, f->pool, f->npool);
-        p += 2u + f->npool;
+    if (has_variants) { /* version 3: the pool as read (only the ticks change) */
+        om_put16(out + at, file->npool);
+        memcpy(out + at + 2, file->pool, file->npool);
+        at += 2u + file->npool;
     }
-    while (p & 3)
-        out[p++] = 0;
-    if (p > OM_CP_MAX_REC)
+    while (at & 3)
+        out[at++] = 0;
+    if (at > OM_CP_MAX_REC)
         return OM_E_FULL;
-    om_put32(out + 4, f->master_addr);
-    om_put16(out + 8, f->master_value);
-    out[10] = (uint8_t)((f->flags & ~OM_CP_G_VAR) | (var ? OM_CP_G_VAR : 0u));
-    out[11] = (uint8_t)f->ncheats;
-    om_put32(out + 12, f->location);
-    om_put16(out + 16, f->ncodes);
-    om_put16(out + 18, f->cache4);
-    om_put32(out, om_crc32(0, out + 4, p - 4));
-    *n = p;
+    om_put32(out + 4, file->master_addr);
+    om_put16(out + 8, file->master_value);
+    out[10] = (uint8_t)((file->flags & ~OM_CP_G_VAR) | (has_variants ? OM_CP_G_VAR : 0u));
+    out[11] = (uint8_t)file->ncheats;
+    om_put32(out + 12, file->location);
+    om_put16(out + 16, file->ncodes);
+    om_put16(out + 18, file->cache4);
+    om_put32(out, om_crc32(0, out + 4, at - 4));
+    *n = at;
     return OM_OK;
 }
 
-uint32_t om_ch_enabled_codes(const om_ch_file *f, uint8_t out8[][8], uint32_t cap)
+uint32_t om_ch_enabled_codes(const om_ch_file *file, uint8_t out8[][8], uint32_t cap)
 {
     uint32_t n = 0, i, j, v;
-    for (i = 0; i < f->ncheats; i++) {
-        const om_ch_cheat *c = &f->cheat[i];
-        for (v = 0; v < (c->nvar ? c->nvar : 1u); v++) {
-            if (c->nvar ? !om_ch_ticked(f, i, v) : !(c->flags & OM_CH_ON))
+    for (i = 0; i < file->ncheats; i++) {
+        const om_ch_cheat *cheat = &file->cheat[i];
+        for (v = 0; v < (cheat->nvar ? cheat->nvar : 1u); v++) {
+            if (cheat->nvar ? !om_ch_ticked(file, i, v) : !(cheat->flags & OM_CH_ON))
                 continue;
-            for (j = 0; j < c->count; j++) {
-                om_ch_code cd = om_ch_code_of(f, i, v, j);
+            for (j = 0; j < cheat->count; j++) {
+                om_ch_code code = om_ch_code_of(file, i, v, j);
                 if (n >= cap)
                     return n;
-                om_put32(out8[n], cd.addr);
-                om_put16(out8[n] + 4, cd.value);
-                out8[n][6] = cd.cmd;
+                om_put32(out8[n], code.addr);
+                om_put16(out8[n] + 4, code.value);
+                out8[n][6] = code.cmd;
                 out8[n][7] = 0;
                 n++;
             }
