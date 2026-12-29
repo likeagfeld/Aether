@@ -185,7 +185,7 @@ class AdapterFile(unittest.TestCase):
             0x06003000 + len(self.hook), name, 0x06003000 + len(code)))
         build = self.tmp / "patches/common/p2mod/build"
         shutil.copytree(build / "thegame", build / "own", dirs_exist_ok=True)
-        (build / "own/p2mod.sym").write_text((build / "thegame/p2mod.sym").read_text() + "%08x T _p2m_hang\n" % (BASE + 160))
+        (build / "own/p2mod.sym").write_text((build / "thegame/p2mod.sym").read_text() + "%08x T _p2m_hang\n%08x T _p2m_zero\n" % (BASE + 160, BASE + 164))
         self.addCleanup(adapterfile.GAMES.pop, "own", None)
         adapterfile.GAMES["own"] = adapterfile.GAMES["thegame"]._replace(**kw)
         (build / "own/p2mod.flags").write_text(adapterfile.flags("own") + "\n")
@@ -241,6 +241,15 @@ class AdapterFile(unittest.TestCase):
         (self.tmp / "patches/common/p2mod/build/own/p2mod.bin").write_bytes(wrong)
         with self.assertRaises(SystemExit):
             adapterfile.Adapter(hook, ip)
+
+    def test_a_hook_that_clears_the_modules_place(self):
+        """As Astal's: its boot calls zero() by an address in its pool, and the module's own comes there, which knows the module's range."""
+        code = bytes(range(0x30, 0x3C)) + struct.pack(">I", 0x06003010) + b"\x77" * 8
+        want = code[:12] + struct.pack(">I", BASE + 164) + code[16:]
+        self.assertEqual(self.own(code, "hook_boot", code=(("hook_boot", 12, "06003010", "{p2m_zero}"),)), want)
+        g = adapterfile.GAMES["own"]
+        self.assertIn("-DLS_P2_ZERO=0x%08X -DLS_P2_ZERO_N=%d" % (g.base, g.end - g.base), adapterfile.flags("own"))
+        self.assertNotIn("LS_P2_DIRECT", adapterfile.flags("own"))
 
     def test_a_hook_that_hangs_up_by_the_register_itself(self):
         """As WarCraft II's: mov.l lit,r3; mov.b @r3,r0; and #-2,r0; mov.b r0,@r3; mov.l lit2,r3 ... lit."""

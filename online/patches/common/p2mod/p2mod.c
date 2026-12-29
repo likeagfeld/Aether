@@ -81,6 +81,16 @@ void __attribute__((used)) p2m_hang_c(void)
 }
 #endif
 
+#ifdef LS_P2_ZERO
+/* In place of common/zero.h's zero(), for a hook that clears the memory the module lies in: all but the module's own range. */
+void __attribute__((used)) p2m_zero(unsigned long *p, unsigned long *end, unsigned long sp)
+{
+    for (; p < end; p++)
+        if (((unsigned long)p + 0x400 < sp || (unsigned long)p > sp + 0x100) && (unsigned long)p - LS_P2_ZERO >= LS_P2_ZERO_N)
+            *p = 0;
+}
+#endif
+
 /* The caller keeps every register but the r0 of a read: r5 is where it lies. T is kept too. */
 __asm__(".text\n  .align 2\n"
 #ifdef LS_P2_DIRECT

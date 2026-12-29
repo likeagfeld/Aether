@@ -117,6 +117,11 @@ GAMES = {
 }
 
 
+def direct(g):
+    """Does the hook call the module's p2m_rd or p2m_wr itself?"""
+    return "{p2m_rd}" in str(g.code) or "{p2m_wr}" in str(g.code)
+
+
 def flags(name):
     """What patches/common/p2mod/build.sh builds this game's module with: its address, then the compiler's defines."""
     g = GAMES[name]
@@ -135,8 +140,10 @@ def flags(name):
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
         out.append(("LS_P2_HANG", 1))
-    if "{p2m_" in str(g.code):
+    if direct(g):
         out.append(("LS_P2_DIRECT", 1))
+    if "{p2m_zero}" in str(g.code):
+        out += [("LS_P2_ZERO", g.base), ("LS_P2_ZERO_N", g.end - g.base)]
     if g.pieces:
         out.append(("P2_PIECES", len(g.pieces)))
     return " ".join(["0x%08X" % g.base] + (["-ffunction-sections"] if g.pieces else []) + ["-D%s=%s" % (k, v if v < 256 else "0x%08X" % v) for k, v in out])
@@ -266,6 +273,8 @@ def own_patches(elf, sym, game, module):
         for entry in ("p2m_rd", "p2m_wr"):              # "{p2m_rd}" in what comes there: the module's address of it
             if "{%s}" % entry in new:
                 new = new.replace("{%s}" % entry, "%08X" % module[entry + "0"])      # called without the jump: with its r0 of its own
+        if "{p2m_zero}" in new:                         # the hook's zero() clears the module's place: the module's own in its stead
+            new = new.replace("{p2m_zero}", "%08X" % module["p2m_zero"])
         old, new, at = bytes.fromhex(old), bytes.fromhex(new), sym.get(name, 0) + off
         if name not in sym or at % 4 or not old or len(old) % 4 or len(old) != len(new) or code_at(elf, at, len(old)) != old:
             raise SystemExit("%s + %X is not as the adapter's patch expects" % (name, off))
@@ -304,7 +313,7 @@ class Adapter:
             raise SystemExit("%s: its module was built for other pieces than GAMES has: run patches/common/p2mod/build.sh %s" % (name, name))
         m = symbols(build / "p2mod.sym")
         module = bytearray((build / ("p2mod.0" if self.game.pieces else "p2mod.bin")).read_bytes())     # with the module's words
-        for f in ("p2m_rd", "p2m_wr") if "{p2m_" in str(self.game.code) else ():        # bra to the entry; mov.l r0,@-r15
+        for f in ("p2m_rd", "p2m_wr") if direct(self.game) else ():        # bra to the entry; mov.l r0,@-r15
             at = m[f + "0"]
             if module[at - self.game.base:][:4] != struct.pack(">2H", 0xA000 | (m[f] - at - 4) // 2 & 0xFFF, 0x2F06):
                 raise SystemExit("%s: the module's %s0 does not lead to %s" % (name, f, f))
