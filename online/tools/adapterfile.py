@@ -310,6 +310,8 @@ class Adapter:
             struct.pack_into(">I8xI", module, m["ls_p2_v"] - self.game.base + 16 * self.game.chain, isr, sym["ls_vbl_orig"])
             elf = hook.with_suffix(".elf").read_bytes()
             chain = [code_at(elf, at - 8, 24) for at in words_at(elf, isr)]
+            if hookfile and code_at(elf, isr, 24) == hookfile[1][:24]:      # it stands first in HOOK.BIN: the IP's words are where it reads the file to
+                chain = [c for c in chain if c is None or c in hookfile[1] or c not in ip]
             if not chain or None in chain:
                 raise SystemExit("%s: the hook's chain was not found" % name)
         self.module = bytes(module) + bytes(-len(module) % 4)

@@ -155,6 +155,24 @@ class AdapterFile(unittest.TestCase):
             f = adapterfile.Adapter(hook, self.head(0xF00) + struct.pack(">3I", 777, len(code), zlib.crc32(code)) + bytes(100), (777, code))
             self.assertEqual([f.hookfile[n + k:n + k + 4] for k in (12, 40)], [stub, stub])
 
+    def test_the_address_the_ip_reads_the_hooks_file_to_is_no_vector(self):
+        """The chain's routine stands first in HOOK.BIN: the part in the IP that reads the file has the same address, and keeps it."""
+        hook, code = self.chained(1)
+        game, isr = hook.parent, struct.pack(">I", 0x06003000)
+        code = code.replace(struct.pack(">I", 0x06003008), isr)
+        reads = b"\xE1" * 8 + isr + b"\xE2" * 12
+        (game / "hook.elf").write_bytes(self.an_elf(0x06002F40, reads + bytes(0xC0 - 24) + code))
+        sym = game / "hook.sym"
+        sym.write_text(sym.read_text().replace("%08x T _ls_vbl_isr" % 0x06003008, "%08x T _ls_vbl_isr" % 0x06003000))
+        ip = self.head(0xF00) + struct.pack(">3I", 777, len(code), zlib.crc32(code)) + bytes(52) + reads + bytes(100)
+        a = adapterfile.Adapter(hook, ip, (777, code))
+        said, ram = self.put(a.block(ID, 4321), ip)
+        self.assertEqual(said, "ok")
+        self.assertEqual(ram[0x2F40:0x2F58], reads)
+        self.assertEqual([a.hookfile[len(self.hook) + k:][:4] for k in (12, 40)], [struct.pack(">I", BASE + 24)] * 2)
+        with self.assertRaises(SystemExit):             # another routine's address in the IP would be a vector set there: not known, no disc
+            adapterfile.Adapter(self.chained(1)[0], ip, (777, code))
+
     def own(self, body, name, **kw):
         """The hook with a function NAME of these bytes behind it, and the module's entry for a hang-up."""
         code = self.hook + body
