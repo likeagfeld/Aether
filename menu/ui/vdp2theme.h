@@ -1,6 +1,5 @@
-/* menu/ui/vdp2theme.h -- theme rendering on VDP2 (decision D1): NBG1 = BG.BIN bitmap, NBG2 = the panels
- * (pixel-exact) with colour calculation against NBG1, NBG0 = SGL's ASCII text (boot and fatal screens).
- * The cursor bar is VDP1's (a Gouraud quad that glides per pixel; menu/views/listrows.c). BSD-3-Clause. */
+/* menu/ui/vdp2theme.h -- theme rendering on VDP2: NBG1 = BG.BIN's bitmap, NBG2 = the panels, blended with it by
+ * colour calculation, NBG0 = SGL's ASCII text. The cursor bar is VDP1's (menu/views/listrows.c). BSD-3-Clause. */
 #ifndef OM_VDP2THEME_H
 #define OM_VDP2THEME_H
 #include <stdint.h>
@@ -19,10 +18,8 @@ void om_v2_apply_colors(const om_theme *t);
 const om_theme *om_v2_theme(void);           /* the colours last applied (the VDP1 UI pre-blends with them) */
 void om_v2_bg_gradient(uint16_t top, uint16_t bottom);
 int om_v2_bg_load(const uint8_t *buf, uint32_t len);
-/* Pixel-exact panels on NBG2: stage up to 8 rectangles (inclusive, screen pixels, painted in order) per
- * frame; end draws edge cells as cached chars and writes only the map cells that changed. soft = the 3 px dithered
- * edge of a drop shadow. An empty rectangle (x1 < x0) is "absent" but keeps its index, so a slot's other contents
- * are compared against the same slot from frame to frame. */
+/* Panels on NBG2: up to 8 rectangles a frame (inclusive, screen pixels, painted in order). soft = a drop shadow's 3
+ * px dithered edge. An empty one (x1 < x0) keeps its index: each is compared with the same index of the last frame */
 void om_v2_rects_begin(void);
 void om_v2_rect(int x0, int y0, int x1, int y1, unsigned col, int soft);
 void om_v2_rects_end(void);
@@ -32,8 +29,8 @@ uint16_t om_v2_bg_at(int x, int y);           /* RGB555 of the NBG1 background a
 void om_v2_set_safe(const om_safe *t);
 void om_v2_vblank(void);                      /* the V-blank hook (slIntFunction): counts blanks, applies map writes */
 uint32_t om_v2_vblanks(void);                 /* V-blanks counted by the hook */
-/* Hardware flicker instrument (2026-11-19, hw-flicker-report.md): what the V-blank hook and rects_end saw since the
- * last om_v2_hwstat_reset (the game list's start). The diagnostics screen (page 2) shows it. */
+/* Flicker counters: what the V-blank hook and rects_end saw since the last om_v2_hwstat_reset (the game list's
+ * start). The diagnostics screen (page 2) shows them. */
 typedef struct {
     uint32_t vbl;          /* hooks counted (fields) */
     uint32_t late_in;      /* hook entered with TVSTAT VBLANK already clear: SGL's blank-in work ran long */

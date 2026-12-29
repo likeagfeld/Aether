@@ -41,8 +41,8 @@ extern om_bootplay_diag g_bootplay;         /* the diagnostics page reads this *
 
 #define OM_BP_ARENA 245760u          /* ring 128 KB + head 8 KB + 2 frames + wrap 16 KB + 2 shadows (bootplay.c) */
 int om_bootplay(uint8_t *arena, uint32_t len, int counter);
-/* before om_bootplay: the intro is skipped as a button pressed at its first check would skip it (the boot after a room's
- * game with the call kept, main.c: the return is too slow, 2026-12-10) */
+/* before om_bootplay: the intro is skipped as a button pressed at its first check would skip it (the boot after a
+ * room's game with the call kept, main.c) */
 void om_bootplay_skip(void);
 /* After om_bootplay the screen is black through the color offset; the start-up interstitial (menu/views/interstitial.c)
  * fades up from there. */

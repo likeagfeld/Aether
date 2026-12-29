@@ -1,4 +1,4 @@
-/* menu/pop/ptrip.c -- DIAG.BIN's part of the cheat trip marker (0.2; popabi.h om_pop_setup_req, the menu's sd.h,
+/* menu/pop/ptrip.c -- DIAG.BIN's part of the cheat trip marker (popabi.h om_pop_setup_req, the menu's sd.h,
  * igrstub.c), run first in the console setup run. BSD-3-Clause. */
 #include <string.h>
 #include "popabi.h"
@@ -14,10 +14,8 @@
 void om_ptrip(const om_pop_setup_req *q);
 void om_ptrip_apply(const om_pop_setup_req *q, const char *gid, const char *title);
 
-/* 0.2, the cheat trip (sd.h, igrstub.c). The marker first, made when absent (a card the installer has not updated):
- * without it a trip's in-game reset has no folder to leave the Satiator in. Then, after a trip: the notice, and
- * cheat_trip=1 in the game's PERGAME.INI section (Launch Options' "Stopped last time"); an unreadable or corrupt file
- * gets the notice only (the panel's own save backs a corrupt one up). Uses the arena's first 33 KB. */
+/* the cheat trip (sd.h, igrstub.c). The marker first: without it a trip's in-game reset has no folder to leave the
+ * Satiator in. A corrupt PERGAME.INI gets the notice only (the panel's save backs it up). Uses 33 KB of arena */
 #define PG_NEW_AT (OM_PERGAME_MAX_BYTES + 4u)
 static const char k_mark[] = "Aether: the in-game reset leaves the Satiator in this folder when cheats stopped.\r\n";
 

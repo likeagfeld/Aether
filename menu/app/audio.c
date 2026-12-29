@@ -359,7 +359,7 @@ static void mus_status(const char *what, int rc)
 {
     char msg[48];
     om_mus_msg(msg, sizeof msg, what, rc);
-    om_status_soft(msg);                               /* never over an error or a launch outcome (I1) */
+    om_status_soft(msg);                               /* never over an error or a launch outcome */
 }
 
 static void mus_close(void)
@@ -512,7 +512,7 @@ void om_audio_tick(void)
         if (s_fd < 0 && mus_open() != 0) break;
         if (s_fd >= 0 && s_mstate != M_FAILED) {
             mus_silence();
-            key_off(SL_CHANT);                                 /* review-sound M1: off before the ring overwrites it */
+            key_off(SL_CHANT);                                 /* off before the ring overwrites it */
             ring_start();
             s_mstate = M_PRIME;
             if (!s_vb0) s_vb0 = now();
@@ -662,8 +662,8 @@ void om_audio_event(unsigned ev)
     case OM_AEV_MUSIC_RESUME:
         s_vstate = M_OFF;
         mus_silence();
-        if (s_mstate == M_FAILED) break;                       /* I1: a failure stays latched until Music off/on (a
-                                                                * quiet one: om_audio_tick's M_FAILED case) */
+        if (s_mstate == M_FAILED) break;                       /* a failure stays latched until Music off/on (a quiet
+                                                                * one: om_audio_tick's M_FAILED case) */
         s_mstate = M_OFF;
         if (s_want) { s_fade_in_long = 1; s_mstate = M_OPEN; }
         break;
@@ -682,7 +682,7 @@ void om_audio_event(unsigned ev)
 uint32_t om_audio_events(unsigned ev) { return ev < OM_AEV_COUNT ? s_count[ev] : 0; }
 
 uint32_t om_audio_scream_len(void)
-{   /* final M3 round: the loading screen times the scream to end its minimum time */
+{   /* the loading screen times the scream to end its minimum time */
     const om_snd_clip *c = &s_clip[OM_SND_SCREAM];
     if (!s_inited || !s_sfx_on || !s_have[OM_SND_SCREAM]) return 0;
     return om_snd_vblanks(c->samples, c->oct, c->fns, s_vps);
@@ -746,8 +746,8 @@ int om_audio_sndram_borrow(void)
     rlen = 0x4000u << ((w >> 7) & 3u);                         /* RBL: 16 KB << code */
     for (n = 0; n < 512u && !mpro; n++)                        /* any non-zero step: a microprogram */
         mpro = SCSP_MPRO[n] != 0;
-    if (mpro && borrowed(rbase, rlen))                         /* review-sound M8: dead by construction now (RBP_PARK */
-        return OM_AUDIO_E_DSP;                                 /* is never borrowed), kept as a guard for future edits */
+    if (mpro && borrowed(rbase, rlen))                         /* cannot happen while RBP_PARK */
+        return OM_AUDIO_E_DSP;                                 /* is never borrowed: a guard for future edits */
     s_playing = 0;
     for (n = 0; n < 32u; n++) {                                /* key off what reads a borrowed byte: [SA, SA + LEA) */
         volatile uint16_t *s = SCSP_SLOT(n);

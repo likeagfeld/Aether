@@ -291,17 +291,11 @@ void om_fail_screen(const om_lerr *first)
 /* the in-game reset's return (igrstub.c, no SYSRES: the NetLink call stays up): Aether launched as exit A does */
 static int ret_sndoff(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(0x07); }   /* SNDOFF, in the INTBACK window */
 static int ret_sysres(void) { (void)om_smpc_pad(); return om_smpc_sysres(); }
-/* R11 #20 2026-12-12 (C): RESENAB (the power-on default is RESDISA, SMPC_Manual.txt:1354-1375), in the INTBACK window;
- * om_smpc_cmd_b waits SF clear before and after. Undone only if Reset was off when the return began: om_return reads
- * the mode first (om_smpc_resd, as bram.c) and the JHL boot issues RESDISA just before the BIOS hand-off when it was
- * off; on, or unread, it stays on (relaunch.h om_ret_boot_resdisa). */
+/* RESENAB (the power-on default is RESDISA, SMPC_Manual.txt:1354-1375), in the INTBACK window: Reset then reaches the
+ * error screen. Undone just before the BIOS hand-off if Reset was off (relaunch.h om_ret_boot_resdisa) */
 static int ret_resenab(void) { (void)om_smpc_pad(); return om_smpc_cmd_b(OM_SMPC_RESENAB); }
-/* A 704/352-mode game leaves the SMPC clock at 28 MHz and the BIOS boot of autoboot.iso zeroes SYS_GETSYSCK, so Aether's
- * slInitSystem skips the change and VDP2's 320 mode runs off the wrong clock: the screen shakes (2026-12-11). The change
- * through the boot ROM (ST-169-R1 p.31: never CKCHG320 directly), master SH-2 only, SR still all masked from the stub.
- * It resets VDP1/VDP2/SCU/SCSP and the slave, keeps Work RAM and the CD block; the US ROM's entry (0xCB0) then runs the
- * SCU set-up at *0x0600032C, which leaves VBR 0x06000000 and the game's SCU mask: the launcher's table and the stub's
- * mask go back. */
+/* A 704/352-mode game leaves the SMPC clock at 28 MHz and the BIOS boot zeroes SYS_GETSYSCK, so slInitSystem leaves
+ * it and the 320 mode shakes. Changed only through the boot ROM (ST-169-R1 p.31: never CKCHG320 directly) */
 static uint16_t ret_tvstat(void *ctx) { (void)ctx; return *(volatile uint16_t *)0x25F80004u; }   /* TVSTAT */
 static int ret_clock(void)
 {
@@ -310,6 +304,7 @@ static int ret_clock(void)
         return OM_RET_CLK_E_VEC;
     (void)om_intback_wait(ret_tvstat, 0);                     /* 300 us after V-BLANK-IN (ST-169-R1 p.28); the ROM
                                                                  routine only polls SF */
+    /* resets VDP1/VDP2/SCU/SCSP and the slave SH-2, keeps Work RAM and the CD block; the stub left SR masked */
     SYS_CHGSYSCK(0);                                          /* 320 mode: >= 100 ms */
     om_vec_install();
     *(volatile uint32_t *)0x25FE00A0u = 0xBFFFu;              /* SCU IMS: every source masked, as the stub left it */

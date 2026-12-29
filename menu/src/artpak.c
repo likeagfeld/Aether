@@ -69,7 +69,7 @@ int om_artpak_find(const om_artpak *a, const char *key, uint8_t disc, om_art_ent
 static int find_with(const om_artpak *a, const char *key, uint8_t disc, uint8_t bit, om_art_entry *e)
 {
     if (disc && om_artpak_find(a, key, disc, e) && (e->flags & bit))
-        return 1;                      /* spec §5.6 step 2: (key, disc) */
+        return 1;                      /* (key, disc) */
     return om_artpak_find(a, key, 0, e) && (e->flags & bit);   /* step 3: (key, 0) */
 }
 
@@ -122,7 +122,7 @@ int om_art_check(const om_artpak *a, const om_art_entry *e)
 void om_folder_key(const char *path, char out[10])
 {
     static const char hx[] = "0123456789ABCDEF";
-    uint32_t h = 0x811C9DC5u;          /* FNV-1a-32, spec §5.2 Folder art */
+    uint32_t h = 0x811C9DC5u;          /* FNV-1a-32 */
     int i;
     while (*path) {
         h ^= (uint8_t)*path++;

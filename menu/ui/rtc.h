@@ -1,4 +1,4 @@
-/* menu/ui/rtc.h -- the top-bar clock source (spec §7.4). BSD-3-Clause. */
+/* menu/ui/rtc.h -- the top-bar clock source. BSD-3-Clause. */
 #ifndef OM_RTC_H
 #define OM_RTC_H
 #include "clock.h"

@@ -1,10 +1,5 @@
-/* menu/pop/pdiag.c -- see menu/views/diag.h. Runs from DIAG.BIN (popabi.h; the menu calls it through om_pop_diag):
- * its file statics are the overlay's .bss, zeroed before each visit, and nothing here is in .data (a write there would
- * change the image's CRC and cost the next popup a reload). Measures everything once at entry (so the screen never changes under the
- * user mid-read), then just redraws on a page flip and polls for the dismiss. Nothing here submits a VDP1
- * command or touches a VDP2 register: like menu/app/fatal.c's screens, NBG0 text (priority 7, om_v2_init) draws
- * over whatever the game list left on screen, so there is no display state to restore on exit. BSD-3-Clause.
- */
+/* menu/pop/pdiag.c -- see menu/views/diag.h. In DIAG.BIN: nothing in .data (a write there changes the image's CRC,
+ * and the next popup reloads). NBG0 text only, no VDP1 or VDP2 state to restore. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "satiator.h"
@@ -16,16 +11,14 @@
 #include "version.h"
 #include "frametime.h"
 #include "loadbg.h"         /* OM_LBG_E_DMA: the loading background's DMA-timeout rc (om_load_out.bg_rc) */
-#include "msgfmt.h"         /* om_msg_rc: a "prefix + reason + rc" line that never truncates the rc itself, only
-                             * the reason -- MEASURED this session (emulator capture) that a plain strcat chain
-                             * can push the actual OK/FAIL past column 40 and off the visible 40x28 screen */
+#include "msgfmt.h"         /* om_msg_rc: cuts the reason, never the rc (only 40 columns are visible) */
 #include "pad.h"
 #include "text.h"
 #include "art.h"
 #include "omlayout.h"       /* OM_SNDRAM, OM_VRAM_UI/_END (uitext.c's pool) */
 #include "uitext.h"         /* om_ut_pool_used */
 #include "v1.h"             /* om_v1_count/om_v1_dropped (VDP1 command list, not drawn into from here) */
-#include "vdp2theme.h"      /* om_v2_hwstat (the 2026-11-19 hardware flicker instrument) */
+#include "vdp2theme.h"      /* om_v2_hwstat (the flicker counters) */
 #include "diag.h"
 #include "popabi.h"
 #include "biosid.h"         /* the BIOS line on page 1 */
@@ -45,7 +38,7 @@
 /* --- The boot-step timings (menu/app/boottime.h, om_boot_timing_get) and SOUND.BIN's boot load
  * (om_audio_boot_vblanks): this page is their one display. */
 static void put_boot_steps(char *line, const om_boot_timing *t, int ms)
-{   /* "VBL a b c d e f" or "MS a b c d e f" (the total moved to a line of its own, so each fits 34
+{   /* "VBL a b c d e f" or "MS a b c d e f" (the total has a line of its own, so each fits 34
      * columns) */
     char n1[12];
     uint32_t k;
@@ -60,18 +53,14 @@ static void put_boot_steps(char *line, const om_boot_timing *t, int ms)
 /* --- SD read throughput: /aether/ART.PAK, or the first of a short, fixed fallback list that actually opens
  * (never a full card scan from inside a diagnostic screen) --------------------------------------------------- */
 
-#define OM_DIAG_READ_MS   1500u                  /* brief: "for about 1.5 s" */
+#define OM_DIAG_READ_MS   1500u
 #define OM_DIAG_CHUNK     2048u                  /* S_MAXBUF: <= 2048 B per s_read (satiator.h) */
 #define OM_DIAG_CHUNK_CAP 4000u                  /* hard backstop: 4000 * 2 KB = 8 MB, far past any 1.5 s read;
                                                    * guarantees termination independent of the elapsed-time math */
 
 typedef struct { int rc; uint32_t bytes, us; const char *path; int fake; } om_diag_sd;
 
-/* A single FRC diff never spans more than one chunk read, so it can never see more than one 16-bit wrap
- * (om_ut_frc_us's own contract -- see menu/ui/uitext.c's identical per-chunk accumulation). Accumulating many
- * short diffs into a uint32_t microsecond total (which itself wraps only after ~71 minutes) is the same
- * technique menu/views/loading.c uses for s_bg.dec_us/st_us: measuring the SUM of short brackets, never one
- * long bracket, to avoid the "does my bracket enclose the whole thing it names" trap. */
+/* each FRC difference spans one chunk read: at most one 16-bit wrap (om_ut_frc_us's contract); r->us is their sum */
 static void sd_read_bench(om_diag_sd *r, uint8_t *buf)
 {
     static const char *const cand[] = { OM_PATH_ARTPAK, OM_PATH_LOADBG, OM_PATH_LIBIDX, OM_PATH_GAMESDB };
@@ -97,9 +86,8 @@ static void sd_read_bench(om_diag_sd *r, uint8_t *buf)
         int n = s_read(fd, buf, (int)OM_DIAG_CHUNK);
         r->us += om_ut_frc_us((uint16_t)(om_ut_frc() - t0));
         if (n < 0) { r->rc = om_sd_err(n); break; }
-        if (n == 0) {                              /* EOF (the fake card's files are far under 1.5 s of KB/s):
-                                                      * wrap and keep reading the same bytes -- correct on hardware
-                                                      * too, and the point here is sustained throughput, not EOF */
+        if (n == 0) {                              /* the file's end: read again from its start; what counts is the
+                                                    * rate */
             if (s_seek(fd, 0, C_SEEK_SET) < 0) break;
             continue;
         }
@@ -109,9 +97,8 @@ static void sd_read_bench(om_diag_sd *r, uint8_t *buf)
     s_close(fd);
 }
 
-/* --- SD write sanity: /aether/DIAG.TMP, 4 KB through the one write path (sdwrite.h: 2,044 B synced chunks,
- * read back and compared), then deleted (s_unlink: a plain buffer_write + simplecall, satiator.c). buf: the 2 KB
- * scratch, then the 4 KB of data. --------------------------------------------------------------------------------- */
+/* --- SD write check: /aether/DIAG.TMP, 4 KB through the one write path (sdwrite.h), read back, then deleted. buf:
+ * the 2 KB scratch, then the 4 KB of data */
 
 #define OM_DIAG_TMP_PATH "/aether/DIAG.TMP"
 
@@ -123,14 +110,12 @@ static int sd_write_check(uint8_t *buf)
     for (i = 0; i < 2u * OM_DIAG_CHUNK; i++)
         data[i] = (uint8_t)((i >> 11) * 97u + i);
     rc = om_sdw_write_file(OM_DIAG_TMP_PATH, data, 2u * OM_DIAG_CHUNK, 1, buf, om_sd_gap, 0);
-    k = s_unlink(om_sd_path(OM_DIAG_TMP_PATH));               /* review-final-m3 M2: never left behind */
+    k = s_unlink(om_sd_path(OM_DIAG_TMP_PATH));               /* never left behind */
     return rc ? rc : k < 0 && k != -FR_NO_FILE ? om_sd_err(k) : 0;
 }
 
-/* --- SCSP sound RAM: one scratch word inside the unclaimed 0x40000-0x77FFF (menu/app/audio.h /
- * menu/views/loading.c cite the same range for the same reason -- it is only EVER borrowed during an active
- * loading-screen run, which cannot be concurrent with the game list this screen is entered from). Never
- * 0x30000-0x3FFFF (built-in SFX) or 0x78000+ (SGL's own PCM_Work). Write, read back two patterns, restore. --- */
+/* --- SCSP sound RAM: one word in 0x40000-0x77FFF, written, read back and restored. Only the loading screen borrows
+ * that range, never while this screen is up. Never 0x30000-0x3FFFF (SFX) or 0x78000+ (SGL's PCM_Work) */
 
 #define OM_DIAG_SCSP_OFF 0x40000u
 
@@ -173,18 +158,13 @@ static const char *area_name(uint8_t a)
     }
 }
 
-/* --- free HWRAM / VDP1 pool ----------------------------------------------------------------------------------
- * The menu's _end (app.ld's `_end = .;`, a local symbol the overlay's link cannot see): handed over in the request by
- * popup.c, which reads it as newlib's `extern char end[];`. 0x060F0000 is app.ld's own ASSERT ceiling and
- * tools/sbuild.py's HW_END_MAX (the SGL work area start). */
+/* --- free HWRAM: the menu's _end comes in the request, as the overlay's link cannot see it. 0x060F0000 is app.ld's
+ * ASSERT ceiling and tools/sbuild.py's HW_END_MAX (the SGL work area's start) */
 static uint32_t s_end;
 #define OM_DIAG_HW_END_MAX 0x060F0000u
 
-/* --- rendering -------------------------------------------------------------------------------------------------
- * Three pages of plain NBG0 text (menu/ui/text.h), measured once at entry (so nothing on screen changes while the user
- * is reading it) and redrawn only on a page flip. The pages follow the Safe area (an NBG0 inset of margin/8
- * cells, so 34 columns and 22 rows at 24 px); every line is built to fit 34 columns, and putw wraps one that would not
- * at a space onto the next row rather than cut it. Page 2's last row counts what was cut anyway (om_text_cut_count). */
+/* --- pages of NBG0 text, redrawn only on a page flip. A line fits 34 columns (22 rows: the Safe area's inset at 24
+ * px); putw wraps a longer one at a space. Page 2's last row counts what was cut anyway */
 
 static int s_cols;                   /* 40 - 2 * the inset (set at entry) */
 static uint32_t s_cut0;              /* om_text_cut_count at entry */
@@ -222,9 +202,7 @@ static void banner(int page)
     om_text_put(0, 1, "L/R: PAGE    OTHER BUTTON: EXIT", 40);
 }
 
-/* CRC-32 of the 512 KB boot ROM, read cache-through, measured once at entry. The time is
- * the sum of short FRC brackets (one per 4 KB slice, so each bracket sees at most one 16-bit wrap -- sd_read_bench's
- * rule). */
+/* CRC-32 of the 512 KB boot ROM, read cache-through, once at entry; timed a 4 KB slice at a time, as sd_read_bench */
 static uint32_t s_bios_crc, s_bios_us;
 static void bios_measure(void)
 {
@@ -238,12 +216,8 @@ static void bios_measure(void)
     s_bios_crc = crc;
 }
 
-/* The peripheral ID byte SGL's INTBACK put in
- * its table for the first device on each port, raw (PerDigital.id, SL_DEF.H; per SMPC_Manual.txt Table 3.10 the
- * high nibble is the type, the low the data size: 0x02 = standard digital pad), its extension size byte, and how many
- * devices SGL counts on the port. SGL keeps 15 table entries per port (a multitap's maximum): port 2's first device
- * is entry 15 -- measured on Mednafen 1.32.1 with a pad in each port (task-20a-report.md): entries 0 and 15 read
- * 0x02, entries 1-14 0xFF. Redrawn every frame, on its own row (s_pad_row), at most 34 columns. */
+/* Each port's first device, live: its raw peripheral ID (SMPC_Manual.txt Table 3.10: high nibble the type, low the
+ * data size), its extension size and SGL's count. SGL keeps 15 entries a port, so port 2's first is entry 15 */
 static void draw_pads(void)
 {
     char line[48], n1[12];
@@ -337,10 +311,8 @@ static void draw_page0(uint8_t area, const om_diag_sd *rd, int wr_rc)
         om_msg_rc(line, 35, "  FAIL: ", om_strerror(rd->rc), rd->rc);   /* the rc survives truncation; the name
                                                                          * (never the number) is cut if it must be */
     } else {
-        uint32_t ms = rd->us / 1000u;                  /* 32-bit only: bytes * 1000 can overflow at the CHUNK_CAP
-                                                         * ceiling (~8 MB), so divide by ms, not multiply by 1000 --
-                                                         * also avoids a libgcc 64-bit divide (menu/ui/uitext.c's
-                                                         * own note on SH-2 division being a library call) */
+        uint32_t ms = rd->us / 1000u;                  /* not bytes * 1000: that overflows 32 bits near the CHUNK_CAP
+                                                        * ceiling */
         kbps = ms ? rd->bytes / ms : 0u;               /* B/ms == KB/s */
         strcpy(line, "  ");
         om_itoa(n1, (int)rd->bytes);
@@ -355,8 +327,7 @@ static void draw_page0(uint8_t area, const om_diag_sd *rd, int wr_rc)
     }
     y = putw(y, line);
 
-    /* the path (OM_DIAG_TMP_PATH) is deliberately not echoed: the line exists to show OK/FAIL (measured, emulator
-     * capture: with the path the verdict fell off the screen) */
+    /* the path (OM_DIAG_TMP_PATH) is deliberately not echoed: with it the OK/FAIL verdict falls off the screen */
     if (wr_rc == 0) {
         strcpy(line, "SD WRITE+READ 4KB: OK");
 #ifdef OMSAT_FAKECARD
@@ -418,12 +389,12 @@ static void draw_page1(void)
     om_text_clear();
     banner(1);
 
-    om_text_put(0, 2, "LOADING BG, LAST RUN:", 40);    /* 13c's background, the last loading run this session */
+    om_text_put(0, 2, "LOADING BG, LAST RUN:", 40);    /* the loading background, the last run since the start */
     if (!s_load.have)
         y = putw(3, "  NO LAUNCH YET THIS SESSION");
     else {
-        /* 13c's own fps (s_bg.g.fps) is file-static in loading.c and not in om_load_out, so it is not shown; LATE and
-         * the DMA timeout come first (the brief asks for them by name) */
+        /* the background's own fps (s_bg.g.fps) is file-static in loading.c and not in om_load_out, so it is not
+         * shown */
         strcpy(line, "  LATE ");
         om_itoa(n1, (int)s_load.bg_late);
         strcat(line, n1);
@@ -502,8 +473,8 @@ static void draw_page1(void)
     strcat(line, scsp_check() ? "OK" : "FAIL");
     y = putw(y, line);
 
-    {   /* 2026-11-19 hardware flicker (hw-flicker-report.md): the V-blank hook's NBG2 map writes, rects_end's budget
-         * and VDP1 transfer-over, since the menu started (vdp2theme.h om_v2_stat) */
+    {   /* flicker: the V-blank hook's NBG2 map writes, rects_end's budget and VDP1 transfer-over, since the menu
+         * started (vdp2theme.h om_v2_stat) */
         const om_v2_stat *s = om_v2_hwstat();
         y = putw(y, "NBG2/VDP1 SINCE MENU START:");
         strcpy(line, "VBL ");
@@ -536,13 +507,8 @@ static void draw_page1(void)
 }
 
 #ifdef OMSAT_SDTEST
-/* --- page 4: the SD stress test, rings_vs_kai §4 tests 2, 3 and 6 for hardware session H2 (the
- * --sdtest disc only: it does not fit the shipping image's HWRAM floor) ---------------------
- * Runs only on request (A, then A again), writes only /aether/SDTEST/ and deletes it afterwards. Counters are
- * redrawn every 10 writes straight into NBG0 (slPrint, no slSynch), so condition GAP0 really has no wait between
- * writes; each condition's V-blank total (om_v2_hwstat, the V-blank hook's own count) is printed with it, so the gap
- * is measured, not assumed. A firmware stall that exec_cmd's bounded wait recovers from is counted as T (rc -120,
- * OM_SD_TIMEOUT), apart from other failures (F); a true freeze is a counter that stops. */
+/* --- page 4: the SD stress test (the --sdtest disc only: it does not fit the shipping image's HWRAM). Runs on
+ * request (A, then A again), writes only /aether/SDTEST/ and deletes it afterwards */
 
 #define OM_SDT_DIR "/aether/SDTEST"
 #define OM_SDT_N   500u
@@ -589,7 +555,7 @@ static void cat_u(char *line, const char *label, uint32_t v)
 
 static void draw_t2(int c, int y)
 {
-    char line[64];                   /* review I2 audit: room for every field at 10 digits (61 B) */
+    char line[64];                   /* room for every field at 10 digits (61 B) */
     strcpy(line, "T2 GAP");
     line[6] = (char)('0' + c); line[7] = 0;
     cat_u(line, " ", s_sdt.t2[c][0]);
@@ -627,7 +593,7 @@ static void sdt_run(uint8_t *w)
     static const uint8_t lens[6] = { 1, 2, 3, 5, 6, 7 };
     static const om_sdw_gap_fn gaps[3] = { 0, gap1, gap2 };
     uint8_t *scr = w, *dat = w + 2048, *rb = w + 4096;
-    char name[40], leaf[12];          /* "T2_0.BIN" + NUL = 9 B (was 8) */
+    char name[40], leaf[12];          /* "T2_0.BIN" + NUL = 9 B */
     uint32_t c, i, len, v0;
     int rc, fd;
     om_sdw_stats st;
@@ -643,6 +609,7 @@ static void sdt_run(uint8_t *w)
             strcpy(leaf, "T2_0.BIN");
             leaf[3] = (char)('0' + i % 10u);
             sdt_fill(dat, 1000, i + c * OM_SDT_N);
+            /* no slSynch in this loop: with GAP0 there is no wait between the writes */
             if (gaps[c]) gaps[c]();
             rc = om_sdw_write_file(sdt_name(name, leaf), dat, 1000, 1, scr, gaps[c], 0);
             s_sdt.t2[c][rc == 0 ? 0 : rc == OM_SD_TIMEOUT ? 2 : 1]++;
@@ -693,9 +660,8 @@ static void sdt_run(uint8_t *w)
         s_sdt.mean_us = st.chunks ? st.sum_us / st.chunks : 0;
         s_sdt.frc_ms = st.sum_us / 1000u;
     }
-    /* test 6 (last: an odd-length read could upset the transfer state): reads of 1, 2, 3, 5, 6, 7 B at file offsets
-     * 0..3 into an aligned buffer with 16 guard bytes each side. libsatiator moves whole words, so up to 3 bytes past
-     * the length are rewritten by design (PAD, sd.c's 4-byte slack); GUARD counts damage beyond that */
+    /* test 6, last, as an odd-length read could upset the transfer state: odd lengths at offsets 0..3, 16 guard bytes
+     * each side. libsatiator moves whole words: up to 3 bytes past the length change (PAD); GUARD counts more */
     sdt_clean(name, leaf, 16);                                         /* everything so far, before test 6 */
     sdt_fill(dat, 64, 6);
     if (om_sdw_write_file(sdt_name(name, leaves[1]), dat, 64, 1, scr, gap1, 0) == 0
@@ -721,7 +687,7 @@ static void sdt_run(uint8_t *w)
 
 static void draw_page3(void)
 {
-    char line[64];                   /* review I2 audit: the ODD READ line reaches 56 B at 10 digits */
+    char line[64];                   /* the ODD READ line reaches 56 B at 10 digits */
     int c;
     om_text_clear();
     banner(3);
@@ -769,9 +735,7 @@ void om_pdiag(const om_pop_diag_req *q)
     int wr_rc;
     int page = 0;
 
-    /* Measure once, before the screen is even drawn: a plain-text screen that could change under the reader is
-     * worse than one that is slow to appear, and every call below is already individually time-bounded
-     * (satiator.c's own exec_cmd HIRQ-wait cap; the chunk-count/elapsed-time caps above). */
+    /* measured before the screen is drawn, so nothing changes under the reader; every call is bounded in time */
     bios_measure();
     if (work_cap >= 4u * OM_DIAG_CHUNK) {            /* 2 KB scratch + 4 KB (sd_write_check); page 4 needs 8 KB */
         sd_read_bench(&rd, scratch);
@@ -782,27 +746,14 @@ void om_pdiag(const om_pop_diag_req *q)
         wr_rc = OM_E_FIELD;
     }
 
-    /* MEASURED this session (emulator capture): without this, the entry combo's own L+R -- held long enough to
-     * cross pad.c's OM_PAD_REPEAT_DELAY (18 frames) by the time this screen opens, since gamelist.c's hook keeps
-     * holding them through the whole hold-then-Start sequence -- auto-repeats on this loop's very first
-     * om_pad_poll and is read as a fresh R press, flipping straight to page 2 before the user ever sees page 1.
-     * om_pad_prime() (pad.h: "a button held across a screen change is not a fresh press on the next screen's
-     * first om_pad_poll") is the documented fix for exactly this, used the same way at every other screen change
-     * in this codebase (menu/app/bootplay.c, and this file's own exit path below) -- it was missing here, on
-     * entry, where it matters most since L+R are the two buttons this screen's own entry combo just used. */
+    /* the entry combo's L + R are still held, past the repeat delay: without this the first om_pad_poll reads a fresh
+     * R and flips to page 2 */
     om_pad_prime();
     om_text_set_inset(om_safe_margin(g_om_safe.level) / 8);   /* the pages follow the Safe area */
     s_cols = 40 - 2 * (om_safe_margin(g_om_safe.level) / 8);
     s_cut0 = om_text_cut_count();
     draw_page0(area, &rd, wr_rc);
-    /* om_pad_prime() stops the auto-repeat that was ALREADY past its delay from firing on this loop's first
-     * poll, but a real person's fingers are not the fake script: someone who keeps holding L+R (or the whole
-     * combo) past the 18-frame repeat delay AFTER page 1 is first shown would still auto-repeat R into an
-     * unrequested page flip a moment later. `armed` closes that residual case: L and R are only honored once
-     * both have been seen fully released at least once since this screen opened, so a repeat on a hold that
-     * never actually released cannot be mistaken for the deliberate press the brief's "L/R page" means. The
-     * `--diag page2` capture script's own 10-tick released gap before its scripted R press already satisfies this, so
-     * it needed no change for this fix (confirmed by re-capturing after this change). */
+    /* L and R count only once both have been seen released: a combo still held would auto-repeat into a page flip */
     {
         int armed = 0;
         for (;;) {
@@ -845,8 +796,7 @@ void om_pdiag(const om_pop_diag_req *q)
 }
 
 /* DIAG.BIN's header (popabi.h OM_DIAG_MAGIC; pop.ld puts .pophdr first): the diagnostics, the console setup run and
- * (2026-12-02) the Aether Online popup (pon.c: popup.c om_pop_open loads DIAG.BIN for OM_POP_ONLINE), linked by
- * tools/sbuild.py build_popup as its own overlay, loaded by popup.c om_pop_diag_ready / om_pop_open */
+ * the Aether Online popup, linked by tools/sbuild.py build_popup as an overlay of their own */
 extern char __pop_img_len[], __pop_bss_start[], __pop_bss_end[];
 int om_psetup(const om_pop_setup_req *q);   /* psetup.c, linked into DIAG.BIN */
 int om_pon_open(const om_pop_req *r, char *why, uint32_t why_cap);   /* pon.c, linked into DIAG.BIN */

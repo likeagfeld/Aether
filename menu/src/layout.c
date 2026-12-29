@@ -14,7 +14,7 @@ const om_box_pair om_box_layered[] = {
     P(ROW_FTITLE, ROW_FLAG),
     P(ROW_FTITLE, ROW_ICON),
     P(BAR, ROWS),                /* the cursor bar sits under the selected row */
-    P(BAR, SCROLL),              /* the mockup's scrollbar runs at the bar's right end */
+    P(BAR, SCROLL),              /* the scrollbar runs at the bar's right end */
     P(COVER_TALL, COVER_SQ),     /* one cover shape at a time */
     P(SHADOW, COVER),            /* the drop shadow under the card */
     P(OV_BAR, OV_LABEL),         /* the overlay's highlight under its row */
@@ -28,12 +28,12 @@ const om_box_pair om_box_layered[] = {
     P(OV_GBAR, OV_VALUE),
     P(OV_LABEL, OV_COVER),       /* Settings' labels use the column the game panel gives its cover */
     P(OV_BAR, OV_VALUE),
-    P(OV_BAR, OV_RFLAG),         /* filter: the region toggles use the rows below Genre (addendum 6) */
+    P(OV_BAR, OV_RFLAG),         /* filter: the region toggles use the rows below Genre */
     P(OV_BAR, OV_RNAME),
     P(OV_LABEL, OV_RFLAG),
     P(OV_LABEL, OV_RNAME),
     P(OV_VALUE, OV_RNAME),
-    P(HINTS, TOAST),             /* the toast slides up over the hints and replaces them (addendum 1) */
+    P(HINTS, TOAST),             /* the toast slides up over the hints and replaces them */
     P(LD_HINT, LD_STATUS),       /* loading: a named error or a background notice replaces the cancel hint */
     P(LD_COVER_TALL, LD_COVER_SQ),   /* one cover shape at a time */
     P(LD_SHADOW, LD_COVER_TALL), /* the drop shadow under the cover */
@@ -88,8 +88,8 @@ const om_ui_text om_ui_fixed[] = {
     F("Reset to defaults", SMALL, OV_LABEL, FIT),
     F("Press A again", SMALL, OV_LABEL, FIT),
     F("Default \xE2\x80\xBA", SMALL, OV_VALUE, FIT),          /* Cheats: its value, then the arrow that opens it */
-    F("Cheats need CWX loader \xE2\x80\xBA", SMALL, OV_VALUE, FIT),   /* 0.2 (user wording); the longer JHL notices
-                                                                        * are marquees in 256 px slots (test_ovpages) */
+    F("Cheats need CWX loader \xE2\x80\xBA", SMALL, OV_VALUE, FIT),   /* the longer JHL notices are marquees in 256 px
+                                                                       * slots (test_ovpages) */
     F("Default", SMALL, OV_VALUE, FIT),
     F("Ask", SMALL, OV_VALUE, FIT),
     F("Controls", TITLE, OV_TITLE, FIT),
@@ -115,15 +115,15 @@ const om_ui_text om_ui_fixed[] = {
     F("Auto", SMALL, OV_VALUE, FIT),
     F("CWX", SMALL, OV_VALUE, FIT),
     F("JHL", SMALL, OV_VALUE, FIT),
-    F("Japan", SMALL, OV_RNAME, FIT),           /* the filter's region toggles, flag + name (addendum 6) */
+    F("Japan", SMALL, OV_RNAME, FIT),           /* the filter's region toggles, flag + name */
     F("Asia", SMALL, OV_RNAME, FIT),
     F("USA", SMALL, OV_RNAME, FIT),
     F("Europe", SMALL, OV_RNAME, FIT),
     F("Brazil", SMALL, OV_RNAME, FIT),
     F("L/R or A: change \xC2\xB7 B/Start: close, save", SMALL, OV_HINT, FIT),   /* each hint pair is one line */
     F("L/R move \xC2\xB7 A toggle \xC2\xB7 Z/B: close, apply", SMALL, OV_HINT, FIT),
-    /* the loading screen. The step in progress is followed by U+2026 (the mockup's "Starting game..."): a
-     * progress mark, not a cut -- test_layout checks every step fits with it. */
+    /* the loading screen. The step in progress is followed by U+2026, a progress mark, not a cut: test_layout checks
+     * every step fits with it. */
     F("NOW LOADING", LABEL, LD_LABEL, FIT),     /* drawn letter-spaced: test_layout measures it tracked too */
     F("Reading disc image", SMALL, LD_STEPS, FIT),
     F("Preparing launcher", SMALL, LD_STEPS, FIT),
@@ -154,7 +154,7 @@ void om_ovhint_text(char *out, uint8_t which, const om_remap *m)
 int om_box_w(int box) { return om_boxes[box].x1 - om_boxes[box].x0 + 1; }
 
 int om_ui_hint_layout(int16_t badge_x[OM_NHINTS], int16_t label_x[OM_NHINTS])
-{   /* mockup: badge (wpx + 1) wide, wpx 11 or 17 (ST); label 3 px after it; 9 px to the next badge */
+{   /* badge (wpx + 1) wide, wpx 11 or 17 (ST); label 3 px after it; 9 px to the next badge */
     int i, x = om_boxes[OM_B_HINTS].x0;
     for (i = 0; i < OM_NHINTS; i++) {
         int wpx = i == 5 ? 17 : 11;

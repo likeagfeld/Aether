@@ -87,7 +87,7 @@ int om_return(const om_return_ops *o)
     if ((rc = o->sndoff()) != 0)
         o->say("SOUND CPU NOT STOPPED", rc);
     o->say("returning to Aether: stopping the CD...", 0);
-    o->cd_stop();                             /* play stopped before the API switch (R11 #20 2026-12-11) */
+    o->cd_stop();                             /* play stopped before the API switch */
     if ((rc = o->resenab()) != 0)             /* again, just before the launch that ends in the BIOS boot */
         o->say("RESET BUTTON NOT ENABLED", rc);
     rc = o->run(menu_disc(o->exists));

@@ -27,7 +27,7 @@ int om_tree_build(om_tree *t, const om_libidx *l)
             return OM_E_FIELD;               /* parents precede children (clarification 7): no cycles */
         depth[i] = (uint8_t)(i ? depth[fo.parent] + 1 : 0);
         if (depth[i] > OM_MAX_DEPTH)
-            return OM_E_FIELD;               /* spec §7.4: depth <= 8 */
+            return OM_E_FIELD;               /* depth <= 8 */
     }
     for (f = 0; f < l->nfolders; f++) {
         om_yield();                              /* folders x entries: the start-up screen's frames (yield.h) */

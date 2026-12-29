@@ -69,7 +69,7 @@ void om_bootplay_line(char out[41], int which)
         i = app(out, i, " RST");
         i = appn(out, i, (int)d->restarts);
         i = app(out, i, d->crc_last > 0 ? " CRC OK" : d->crc_last < 0 ? " CRC BAD" : " CRC -");
-    } else if (which == 4 && (d->restarts || d->dropped || d->resyncs || d->chant_late)) {   /* HW report 11-19 */
+    } else if (which == 4 && (d->restarts || d->dropped || d->resyncs || d->chant_late)) {
         static const char why[] = "-CTSI";                       /* OM_BS_WHY_*: count, take, stall, sector info */
         char c[2];
         c[0] = why[d->rst_why < 5u ? d->rst_why : 0]; c[1] = 0;

@@ -1,4 +1,4 @@
-/* menu/launcher/lseq.h -- the launch sequence (spec §7.1 launch step 3). BSD-3-Clause. */
+/* menu/launcher/lseq.h -- the launch sequence. BSD-3-Clause. */
 #ifndef OM_LSEQ_H
 #define OM_LSEQ_H
 #include <stdint.h>

@@ -1,10 +1,5 @@
-/* menu/pop/pdraw.h -- the popups' view (mockup 2026-11-25, popups.html; About 2026-11-27, after the Card Manager's
- * About window): one large panel over the dimmed menu, in front of everything the menu draws -- a header (the game's
- * cover, a spaced label, the title, a faint tilted Aether ring with its comet, a meter; About: the logo on its navy
- * tile and the lines beside it), Manage saves' tabs, a list and a side panel, a footer of button hints that a message
- * replaces. The boxes and fixed strings are pgeom.h's (checked by test_popgeom.c; About's pabout.h, test_pabout.c).
- * Text textures live in VDP1 VRAM's saver range (omlayout.h OM_VRAM_SAVER), idle while a popup is open (the menu holds
- * its saver off). BSD-3-Clause. */
+/* menu/pop/pdraw.h -- the popups' view: one panel over the dimmed menu (boxes: pgeom.h, pabout.h). Its text textures
+ * are in OM_VRAM_SAVER, so the menu must hold its saver off while a popup is open. BSD-3-Clause. */
 #ifndef OM_PDRAW_H
 #define OM_PDRAW_H
 #include <stdint.h>

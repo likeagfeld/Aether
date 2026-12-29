@@ -27,7 +27,7 @@ int om_chk_code_ok(uint32_t addr, uint8_t cmd)
         return OM_CHV_ODD;
     if (in(addr, OM_RES_BASE, STUB_E))
         return OM_CHV_BLOB;
-    if (in(addr, HW_LO, STUB_E))                    /* 0.2: was LOW_E; past the stub it is the game's IP */
+    if (in(addr, HW_LO, STUB_E))                    /* past the stub it is the game's IP */
         return OM_CHV_GUARD;
     return OM_CHV_OK;
 }
@@ -50,8 +50,8 @@ uint32_t om_chk_place(uint32_t location)
     uint32_t a = location;
     if (!a || in(a, STUB, STUB_E))
         return OM_RES_BASE;
-    /* Kai's ct_config_t starts with its bootstrap, whose two mov.l @(disp,pc) literals sit at +40/+44: the
-     * block needs long-word alignment only (the brief asked for 16; 4 keeps Kai's 0x0602B308, Virtual Hydlide JP) */
+    /* Kai's ct_config_t starts with its bootstrap, whose two mov.l @(disp,pc) literals sit at +40/+44: the block
+     * needs long-word alignment only (not 16: Kai's 0x0602B308, Virtual Hydlide JP, is allowed) */
     if ((a & 3u) || a < PLACE_LO || a + OM_CHK_MAX > HW_HI || over(a, OM_CHK_MAX, STACKS_LO, 0x06002000u))
         return 0;
     if (a != OM_RES_BASE && over(a, OM_CHK_MAX, 0x06002000u, LOW_E))   /* the IP and the stub: only our block */
@@ -214,7 +214,7 @@ int om_chk_jhl_check(om_chk_plan *p, uint16_t (*rom16)(uint32_t))
         return p->status;
     if (!in(p->master, OM_CHK_DISP_LO, OM_CHK_DISP_HI) || rom16(OM_CHK_DISP_LO - OM_CHK_ROM_OFF) != 0x2F16u ||
         rom16(OM_CHK_DISP_LO - OM_CHK_ROM_OFF + 2u) != 0xD118u)
-        return p->status = OM_CHS_NOTSUP;              /* not the retail BIOS's dispatcher (research F1) */
+        return p->status = OM_CHS_NOTSUP;              /* not the retail BIOS's dispatcher */
     p->saved = rom16(rm);
     if (!om_chk_op_safe(p->saved, rom16(rm - 2u)))
         return p->status = OM_CHS_NOTSUP;

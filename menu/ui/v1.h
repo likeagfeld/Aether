@@ -1,8 +1,5 @@
-/* menu/ui/v1.h -- raw VDP1 commands through SGL's slSetSprite (ST-238-R1 slSetSprite: "set altered sprites that cannot be
- * created with the library functions or ... a window that affects specific sprites only"). Coordinates are screen
- * pixels (0,0 = top-left of the 320x224 screen); v1.c converts them to the local coordinates SGL sets.
- * Each call appends one command for this frame; om_v1_begin starts the frame. Z orders the commands: SGL sorts by Z
- * and draws the farthest first, so bigger z = further back (OM_Z_* below). BSD-3-Clause. */
+/* menu/ui/v1.h -- raw VDP1 commands through SGL's slSetSprite, in screen pixels (0,0 = top-left). om_v1_begin starts
+ * the frame, each call appends one command. SGL draws the farthest first: bigger z = further back. BSD-3-Clause. */
 #ifndef OM_V1_H
 #define OM_V1_H
 #include <stdint.h>
@@ -28,7 +25,7 @@
 
 #define OM_V1_CLIP     0x0400u      /* PMOD Clip = 1, Cmod = 0: draw inside the user clip only (VDP1_Manual.txt:3480-3492) */
 #define OM_V1_CLIP_OUT 0x0600u      /* PMOD Clip = 1, Cmod = 1: draw OUTSIDE the user clip (VDP1_Manual.txt:3480-3500) */
-#define OM_V1_HALF     0x0003u      /* PMOD CC = 3, half-transparency: VDP1-over-VDP1 only (decision D1) */
+#define OM_V1_HALF     0x0003u      /* PMOD CC = 3, half-transparency: VDP1-over-VDP1 only */
 
 void om_v1_begin(void);
 /* the safe-area transform applied to the commands that follow; NULL (or an identity level) = drawn as given.
@@ -36,13 +33,11 @@ void om_v1_begin(void);
 void om_v1_set_safe(const om_safe *t);
 uint32_t om_v1_count(void);
 uint32_t om_v1_dropped(void);                /* commands refused since boot because the list was full */
-/* A normal sprite, top-left at (x, y), w a multiple of 8. lut != 0: 16-colour lookup-table mode, CMDCOLR = lut / 8;
- * lut == 0: RGB mode. Both with ECdis (the 4 bpp end code 0xF is full coverage) and SPdis clear,
- * so code 0 is transparent. */
+/* A normal sprite, top-left at (x, y), w a multiple of 8. lut != 0: 16-colour lookup-table mode, else RGB. ECdis set
+ * (the 4 bpp end code 0xF is full coverage) and SPdis clear, so code 0 is transparent */
 void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z);
-/* A normal sprite in 256-color bank mode (8 bpp, CMDPMOD color mode 4): dot d is written to the frame buffer as
- * bank | d (bank's low 8 bits zero, VDP1_Manual.txt:1172-1199), ECdis and SPdis set so every dot, 0 and 0xFF
- * included, is drawn: an opaque rectangle (the boot animation). */
+/* A normal sprite in 256-color bank mode: dot d is written as bank | d (bank's low 8 bits zero,
+ * VDP1_Manual.txt:1172-1199). ECdis and SPdis set: every dot, 0 and 0xFF included, is drawn (the boot animation) */
 void om_v1_sprite_bank(int x, int y, uint32_t tex, int w, int h, uint16_t bank, int z);
 /* A scaled sprite drawn into the box (x0,y0)-(x1,y1) inclusive; gour != 0 applies that Gouraud table (VDP1 RGB parts
  * only, VDP1_Manual.txt Gouraud Shading). */

@@ -76,7 +76,7 @@ static const char *dup_str(om_libw *w, const char *s)
     if (n == 1)
         return "";
     if (n > 256 || w->pool_len + n > w->pool_cap)
-        return NULL;                 /* spec §2: paths <= 255 bytes */
+        return NULL;                 /* paths <= 255 bytes */
     p = w->pool + w->pool_len;
     memcpy(p, s, n);
     w->pool_len += n;
@@ -198,8 +198,7 @@ int om_is_hidden_name(const char *name, int at_root)
         return 0;
     if (ieq(name, OM_CARD_NAME) || ieq(name, OM_CARD_OLD_NAME) || ieq(name, "openmenu")   /* "openmenu" kept hidden -- an old card folder */
         || ieq(name, "menu.bin")
-        /* the Card Manager's final review I-6: Pseudo Saturn Kai's save tree, /SAVES/BRAM/..., read only
-         * by Settings > Import -- never a game folder */
+        /* Pseudo Saturn Kai's save tree, /SAVES/BRAM/..., read only by Settings > Import -- never a game folder */
         || ieq(name, "saves")
         || ieq(name, "region.txt") || ieq(name, "ar_backup.bin")
         || ieq(name, "out.desc") || (ipre(name, "out") && name[3] >= '1' && name[3] <= '9' && ieq(name + 4, ".desc")))

@@ -176,7 +176,7 @@ int om_cwx_boot(om_boot_trace *tr, int igr, om_chk_plan *chk)
     memset(tr, 0, sizeof *tr);
     tr->igr = OM_IGR_E_OFF;
     om_cd_reset(tr->init_rc);
-    if ((rc = tr->auth_rc = om_cd_auth(&tr->auth_status)) != 0)    /* no boot without a Saturn disc's auth (R11 #20) */
+    if ((rc = tr->auth_rc = om_cd_auth(&tr->auth_status)) != 0)    /* no boot without a Saturn disc's auth */
         goto out;
     zero16(OM_CWX_HW_LO, OM_CWX_HW_END - OM_CWX_HW_LO);
     if ((rc = tr->read_rc = om_cd_read(ip, 150, 16)) < 0)

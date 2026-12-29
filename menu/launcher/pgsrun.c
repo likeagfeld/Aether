@@ -9,7 +9,7 @@
 #include "yield.h"
 
 #define ROOT OM_CARD_ROOT
-/* A failed chdir or check, or no env.rel: absolute names, as before (s_rootn = strlen(ROOT)). */
+/* A failed chdir or check, or no env.rel: absolute names (s_rootn = strlen(ROOT)). */
 static uint32_t s_rootn = sizeof ROOT - 1;
 /* Never ".." (exFAT folders have no dot entries). */
 static char s_cwd[OM_PGS_DIR];
@@ -622,7 +622,7 @@ typedef struct { uint8_t hdr[OM_BUP_HDR]; char file[OM_PGS_FNAME]; uint32_t bloc
 static slotrec s_sw[OM_PGS_ENTS];
 
 /* 1 when /aether/<dir> holds a "*.BUP" byte-identical to E->rec (len); reads into E->chk, lists into E->ents */
-#define OM_PGS_ALT "ALT"                 /* a generation's alternates (I7): never loaded */
+#define OM_PGS_ALT "ALT"                 /* a generation's alternates: never loaded */
 static int has_copy(const char *dir, uint32_t len);
 /* has_copy in /aether/<dir> or its ALT/ */
 static int has_copy2(const char *dir, uint32_t len)
@@ -681,7 +681,7 @@ static int dl_load(const char *dir)
         rc = txt_read(OM_PGS_GENLIST, &len);
         if (rc == OM_SDW_NOFILE) return 0;
         if (rc) return rc;
-        {   /* fix I9: the "I" line, the imported versions never loaded, wherever it is */
+        {   /* the "I" line, the imported versions never loaded, wherever it is */
             uint32_t a, b;
             for (a = 0; a < len; a = b + 1) {
                 for (b = a; b < len && E->chk[b] != '\n'; b++) ;
@@ -697,7 +697,7 @@ static int dl_load(const char *dir)
         if (rc) return rc;
         for (k = 0; k < len && E->chk[k] != '\n'; k++) ;
     }
-    if (!strcmp(dir, OM_PGS_GENERAL))               /* fix I9: GENLIST's "R" line may follow its "I" line */
+    if (!strcmp(dir, OM_PGS_GENERAL))               /* GENLIST's "R" line may follow its "I" line */
         while (k + 1 < len && E->chk[k + 1] != 'R') {
             for (k++; k < len && E->chk[k] != '\n'; k++) ;
         }
@@ -706,7 +706,7 @@ static int dl_load(const char *dir)
     for (k += 2; k + 9 <= len && E->chk[k] == ' ' && s_ndl < OM_PGS_LIST; k += 9)
         if (hexv(E->chk + k + 1, &v)) s_dl[s_ndl++] = v;
     while (k < len && E->chk[k] != '\n') k++;
-    if (k + 2 < len && E->chk[k + 1] == 'A')        /* line 3: the announced alternates (24c) */
+    if (k + 2 < len && E->chk[k + 1] == 'A')        /* line 3: the announced alternates */
         for (k += 2; k + 9 <= len && E->chk[k] == ' ' && s_nan < AN_MAX; k += 9)
             if (hexv(E->chk + k + 1, &v)) s_an[s_nan++] = v;
     return 0;
@@ -761,11 +761,11 @@ static int cand_act(uint32_t len, int is_main, int *torn)
         uint32_t id = om_pgs_rec_id(cn, om_be32(E->rec + 0x28), om_be32(E->rec + 0x2C),
                                     om_crc32(0, E->rec + OM_BUP_HDR, len - OM_BUP_HDR)), q;
         for (q = 0; q < s_nimp && s_imp[q] != id; q++) ;
-        if (q < s_nimp) return ACT_ALT;             /* fix I9: an import into _GENERAL, never loaded: kept both */
-        if (s_dl_mode != 1) return ACT_SKIP;       /* no list: the session's own older copy (C2) */
-        if (dl_has(id)) return ACT_SKIP;            /* loaded this session: BRAM's copy is newer (C2) */
+        if (q < s_nimp) return ACT_ALT;             /* an import into _GENERAL, never loaded: kept both */
+        if (s_dl_mode != 1) return ACT_SKIP;       /* no list: the session's own older copy */
+        if (dl_has(id)) return ACT_SKIP;            /* loaded this session: BRAM's copy is newer */
     }
-    return ACT_ALT;                                 /* an import that differs: kept both (I7) */
+    return ACT_ALT;                                 /* an import that differs: kept both */
 }
 
 /* "<gid>:" on the first 40-column row, the rest on the second (lseq.c shows a notice over two rows) */
@@ -814,7 +814,7 @@ static void cand_path(char p[PATHMAX], const char *cur, uint32_t i)
     path(p, s_sw[i].blocks ? alt : cur, "", s_sw[i].file);
 }
 
-/* E->rec (len)'s version id, and whether its alternate was announced already (24c) */
+/* E->rec (len)'s version id, and whether its alternate was announced already */
 static uint32_t rec_id_of(uint32_t len)
 {
     char cn[12];
@@ -1026,7 +1026,8 @@ static int op_verify(const char *dir, uint8_t ph, uint8_t i)
     int rc;
     if (ph == 0 && !s_j.g && s_bram_ok) return 0;   /* plan_gen verified this very set, nothing was written since */
     if (ph == 0 && (rc = dl_load(dir)) != 0) return rc;   /* (from /aether: ACTIVE.TXT is read once a run) */
-    cd_slot(dir, s_j.fn);                           /* option A (s_j.fn: BRAM's records when it was planned) */
+    cd_slot(dir, s_j.fn);                           /* the set's folder as the working folder (s_j.fn: BRAM's records
+                                                     * when it was planned) */
     if ((rc = arch_dir(dir, gd)) != 0) return rc;
     if (ph == 0) {
         if (s_j.g) {
@@ -1060,7 +1061,7 @@ static int plan_gen(const om_pgs_op *ops, uint32_t n)
     if ((rc = dl_load(ops[i].dir)) != 0) return rc;
     cd_slot(ops[i].dir, s_j.fn);                    /* option A: home again at the first journal line */
     if ((rc = cur_of(ops[i].dir, cd, &g)) != 0) return rc;
-    if ((rc = verify_dir2(cd, cd, 0)) == 0) {     /* nothing to write: every record there stays current (I6) */
+    if ((rc = verify_dir2(cd, cd, 0)) == 0) {     /* nothing to write: every record there stays current */
         uint32_t nb, k, n;
         char nm[12];
         s_bram_ok = 1;
@@ -1399,13 +1400,13 @@ static int reconcile_load(void)
             cand_path(p, cd, i);
             if ((rc = read_file(p, E->rec, &len)) != 0) return fail(OM_OP_LOAD_DIR_TO_BRAM, rc, 0);
             if ((act = cand_act(len, !s_sw[i].blocks, &torn)) < 0) return fail(OM_OP_LOAD_DIR_TO_BRAM, act, 0);
-            if (act == ACT_ALT && !s_sw[i].blocks && k == 0 && !announced(len)) {   /* I7: kept both */
+            if (act == ACT_ALT && !s_sw[i].blocks && k == 0 && !announced(len)) {   /* kept both */
                 differs_notice(s_j.s.want_gid);
                 if (s_nan < AN_MAX) s_an[s_nan++] = rec_id_of(len);
             }
             if (act != ACT_MAIN) {
-                /* fix 3 (C2): with no list before, a card version that lost to BRAM's copy is listed (active_refresh),
-                 * so the next archive treats it as this session's too */
+                /* with no list before, a card version that lost to BRAM's copy is listed (active_refresh), so the
+                 * next archive treats it as this session's too */
                 if (k == 0 && mode0 && s_ndl < OM_PGS_LIST && (rc = bram_list(&nb)) == 0 && list_find(E->rec, nb) >= 0) {
                     char cn[12];
                     memcpy(cn, E->rec + 0x10, 11);
@@ -1842,7 +1843,7 @@ static int run_all(const om_pgs_env *e, uint8_t saves, uint8_t slot, const char 
         if ((rc = read_marker(&m)) != 0 && rc != OM_E_FIELD) return fail(OM_OP_COUNT, rc, 0);
         if (!rc && (rc = read_active(&a)) != 0 && rc != OM_E_FIELD) return fail(OM_OP_COUNT, rc, 0);
         if (a.has) s_prev = a.nonce;
-        /* R3: a marker counts only with its own ACTIVE.TXT; ACTIVE.TXT without a marker means the marker was lost */
+        /* a marker counts only with its own ACTIVE.TXT; ACTIVE.TXT without a marker means the marker was lost */
         if (rc || (m.has && (!a.has || strcmp(m.gid, a.gid) || m.slot != a.slot || m.nonce != a.nonce))
             || (!m.has && a.has)) {
             if (tries) return fail(OM_OP_COUNT, OM_E_FIELD, "SAVES: MARKER STILL FOREIGN");

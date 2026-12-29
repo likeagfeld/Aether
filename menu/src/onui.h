@@ -29,7 +29,7 @@ typedef struct { uint8_t kind, id, flags; char name[OM_NAME_MAX + 1]; } om_onhl;
 enum { OM_HLF_PLAYING = 1, OM_HLF_PRIVATE = 2, OM_HLF_MINE = 4 };   /* a room's flags (ondraw.h OM_ODR_* agree) */
 enum { OM_HLP_LOBBY, OM_HLP_ROOM, OM_HLP_PLAYING, OM_HLP_LOADING, OM_HLP_RETURNING, OM_HLP_RECONNECTING,
        OM_HLP_OFFLINE };                            /* a player's place (ondraw.h OM_ODP_* agree) */
-/* a player's card (F2.3, F2.b1, F2.b2): its rows */
+/* a player's card: its rows */
 enum { OM_PR_ASK, OM_PR_NEW, OM_PR_MINE };
 
 typedef struct om_onui {
@@ -117,9 +117,8 @@ int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch n
 #define OM_ON_COUNTDOWN 1
 #endif
 void om_onui_count(om_onui *u, uint8_t n);
-/* the call's first room read is in. back 0, a redial: in a room the helper held, "Rejoin?" (Leave it: then a held New
- * room). OM_RET_BACK, the boot after the room's own game: the room, and its news as a notice. OM_RET_STARTING (2026-12-22,
- * the user): a redial whose held room's game is already starting -- no question, the room; the load follows from it */
+/* the call's first room read is in. back 0, a redial into a held room: "Rejoin?"; OM_RET_BACK, the boot after the
+ * room's game: the room and its news; OM_RET_STARTING, a redial while the room's game starts: the room */
 enum { OM_RET_BACK = 1, OM_RET_STARTING = 2 };
 void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
@@ -127,23 +126,17 @@ void om_onui_returned(om_onui *u, int back, const char *news);
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 /* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
 #define OM_ONUI_NO_CARD "The SD card isn't answering"
-/* a Per player start the helper refused with its code 29 (E_OLD_HELPER: a member's DreamPi or PC software is too old).
- * The room's news names the player ("Per player: update NAME's helper"); it is behind this box, so it does not count
- * down while a box is open (onglue.c) and reads after OK. Title: one line of the box in the title face; line: 200 px */
+/* the helper's refusal 29 (E_OLD_HELPER: a member's DreamPi or PC software is too old). The room's news names the
+ * player and waits behind the box until OK (onglue.c). Title: one line in the title face; line: 200 px */
 #define OM_ONUI_E_OLD_HELPER 29
 #define OM_ONUI_OLD_HELPER   "Per player needs an update"
 #define OM_ONUI_OLD_HELPER_2 "OK shows who. Or pick another DELAY."
 void om_onui_no_card(om_onui *u);
-/* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc -- the player's own, another player's
- * the host tried to seat, or a host whose helper cannot check. Its reason is the room's news line; this is the
- * dialog beside it. One line for all of them: the helper sends the same number whoever's disc is behind, and the
- * shared client drops the row bits that would tell (sbc.c: SB_W_UPDATE), so "Update your disc to join" (the user,
- * 2026-12-24) would be false for a host and for a guest whose host is behind (review, 2026-12-24) */
+/* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc; the room's news line has the reason.
+ * One text for all: the menu cannot tell whose disc it is, so "Update your disc" could be false */
 #define OM_ONUI_DISC "This room needs matching discs"
-/* Change game's A on a game that one player in the room lacks (the user, 2026-12-23: the HOST is asked; nobody is
- * moved by the menu itself): "BEN doesn't have <title>" / "Remove BEN and play it?", on Cancel. Remove: the link
- * takes who out of the room, then sets the game (OM_LA_SETGAME, a 1, b game); Cancel: the room, nothing sent. Only for the
- * host, on Change game, with no box open; else nothing. game: the link's id for it (never a screen row) */
+/* Change game's A on a game that who lacks: the host is asked, on Cancel. Remove: the link takes who out, then sets
+ * the game (OM_LA_SETGAME, a 1, b game). Only for the host, on Change game, no box open. game: the link's id */
 #define OM_ONUI_LACKS     " doesn't have "
 #define OM_ONUI_LACKS_IT  "this game"     /* in the title's place while it is not read */
 #define OM_ONUI_REMOVE_1  "Remove "

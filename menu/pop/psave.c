@@ -239,9 +239,8 @@ static void imp_count(om_ps *p)
         if (p->iw->rows[i].on) { p->ipicked++; p->isaves += p->iw->rows[i].n; }
 }
 
-/* the import's callbacks (pgsbak.h om_pgs_env prog / cancel, impscan.h om_isc_prog_fn): the progress kept for the
- * view, the pump's frame; a stop asked once stays asked (the scan stops before its next listing, the import at its next
- * point between two files) */
+/* the import's callbacks: the progress for the view, the pump's frame. A stop asked once stays asked, and is taken at
+ * the next point between two files */
 static om_ps *s_ip;
 static int pumped(void)
 {   /* the frames go on after a stop is asked: the file in flight is finished first */
@@ -249,7 +248,7 @@ static int pumped(void)
     return s_ip->istop;
 }
 static int scan_prog(const char *path, uint32_t done, uint32_t total)
-{   /* the scan's progress (hardware 2026-11-27: a listing can take seconds on a big card): folder n of N, its name */
+{   /* the scan's progress (a listing can take seconds on a big card): folder n of N, its name */
     om_pgs_prog *g = &s_ip->iw->ip;
     const char *b = strrchr(path, '/');
     g->games_done = done;
@@ -308,8 +307,8 @@ static void imp_go(om_ps *p)
     om_pgs_import_pick(&e, w->u.work, w->sel, (uint32_t)len, &w->ir, note);   /* the view says it from w->ir */
     s_ip = 0;
     f = om_pgs_import_first_skip();                              /* its folder and file, never cut mid-name: */
-    w->skip[0] = 0;                                              /* ".../_BACKUP/ASTRA_SS_01.BUP" (hardware 2026-11-27: */
-    if ((n = (uint32_t)strlen(f)) != 0) {                        /* the launcher showed "aves/_BACKUP/...") */
+    w->skip[0] = 0;                                              /* ".../_BACKUP/ASTRA_SS_01.BUP" */
+    if ((n = (uint32_t)strlen(f)) != 0) {
         const char *s = strrchr(f, '/');
         while (s && s > f && s[-1] != '/') s--;                  /* back to the folder's start */
         if (s && s > f) strcat(w->skip, "\xE2\x80\xA6/");

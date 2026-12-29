@@ -1,4 +1,4 @@
-/* menu/app/themes.h -- the theme list behind the settings overlay (spec §7.6). BSD-3-Clause. */
+/* menu/app/themes.h -- the theme list behind the settings overlay. BSD-3-Clause. */
 #ifndef OM_THEMES_H
 #define OM_THEMES_H
 #include <stdint.h>

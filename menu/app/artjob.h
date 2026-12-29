@@ -1,5 +1,5 @@
-/* menu/app/artjob.h -- the incremental art loader for one highlighted item (spec §5.6, §7.4). Portable: reads
- * through sd.c, decodes into an om_art_out canvas; menu/ui/art.c copies the canvas into VDP1 VRAM. BSD-3-Clause. */
+/* menu/app/artjob.h -- the incremental art loader for one highlighted item. Portable: reads through sd.c, decodes
+ * into an om_art_out canvas; menu/ui/art.c copies the canvas into VDP1 VRAM. BSD-3-Clause. */
 #ifndef OM_ARTJOB_H
 #define OM_ARTJOB_H
 #include <stdint.h>
@@ -8,7 +8,7 @@
 #include "omlayout.h"
 #include "tga.h"
 
-#define OM_AJ_READS_PER_STEP 1   /* floor(8 ms / 8.2 ms) at 245 KB/s (user's card, FW163), at least 1 */
+#define OM_AJ_READS_PER_STEP 1   /* floor(8 ms / 8.2 ms) at 245 KB/s (measured, firmware 163), at least 1 */
 #define OM_AJ_SECTORS 3          /* from the disc: at most so many a step, those that have arrived */
 #define OM_AJ_CD_WAIT 600        /* steps without a sector before the read is given up */
 #define OM_HERO_PLACEHOLDER  0

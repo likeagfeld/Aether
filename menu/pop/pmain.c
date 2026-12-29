@@ -1,7 +1,5 @@
-/* menu/pop/pmain.c -- POPUP.BIN's entry points (popabi.h): the header the menu checks, open / key / draw / close, and
- * the I/O around the models (pcheat.h, psave.h; About's, pabout.h, needs none). Runs in LWRAM at OM_LW_LBG, with the
- * menu's code (menu.elf's symbols) underneath; its buffers are the lent card-scan work area and its own .bss.
- * BSD-3-Clause. */
+/* menu/pop/pmain.c -- POPUP.BIN's entry points (popabi.h) and the I/O around the models. Runs in LWRAM at OM_LW_LBG
+ * with the menu's code underneath; its buffers are the lent card-scan work area and its .bss. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "audio.h"
@@ -39,7 +37,7 @@ _Static_assert(OM_PS_ROWS * sizeof(om_sv_item) + OM_POP_FOLDERS * OM_PGS_DIR <= 
 _Static_assert(sizeof(om_ch_file) <= 53760u, "cheats > the canvas");
 _Static_assert(sizeof(om_sv_item) % 4u == 0, "the folder table must stay 4-aligned");
 _Static_assert(T_SV_OFF % 4u == 0 && T_END <= 53760u, "om_sv and the folders' names > the canvas");
-static uint32_t s_al[16];                             /* names handed to libsatiator: 4-aligned (HWF) */
+static uint32_t s_al[16];                             /* names handed to libsatiator: 4-aligned */
 static char s_date[16];
 
 static const char *al(const char *p)
@@ -54,13 +52,8 @@ static const char *al(const char *p)
 /* between SD write chunks and the BRAM backup's steps: the music's refill (the menu's frame is not running) */
 static void gap(void) { om_audio_tick(); }
 
-/* --- Manage saves > Import from Rings / Kai: its frames while it runs (psave.h IMPORT) -------------------------
- * The scan and the import run inside one key call. At most once a V-blank the menu draws a frame (popabi.h pump: the
- * list, this popup's progress on top, the pad's poll -- the hang watchdog's beat); the user's stop is kept until the
- * engine asks at its next point between two files. The pacer is the import's om_yield (yield.h: before each SD path
- * command and 2 KB read, between whole libsatiator calls), where the music is refilled too -- never while a file is
- * open for writing (om_yield_wr) -- and its om_yield_draw (inside a listing: no SD command at all, so no music), its
- * write gap and its progress callback (frames only). */
+/* --- the import's frames (psave.h): the scan and the import run inside one key call, so at most once a V-blank the
+ * menu draws a frame here (its pad poll is the hang watchdog's beat); a stop waits for the end of a file */
 static uint32_t s_pvb;
 static uint8_t s_pstop;
 static int pace(void)
@@ -72,7 +65,8 @@ static int pace(void)
     }
     return s_pstop;
 }
-static void pace_draw(void) { (void)pace(); }
+static void pace_draw(void) { (void)pace(); } /* inside a listing: a frame only, no SD command */
+/* before a path command or a 2 KB read: the music's refill too, but never while a file is open for writing */
 static void pace_cmd(void)
 {
     if (!om_yield_wr) om_audio_tick_low();

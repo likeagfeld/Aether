@@ -1,4 +1,4 @@
-/* menu/src/title.h -- display title (spec §5.6 title order) and the three detail lines (spec §7.4). BSD-3-Clause. */
+/* menu/src/title.h -- display title and the three detail lines. BSD-3-Clause. */
 #ifndef TITLE_H
 #define TITLE_H
 #include <stdint.h>

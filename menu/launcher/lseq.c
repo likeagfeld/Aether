@@ -137,8 +137,8 @@ static void pace_draw(void)
     om_lg_pump(0);
     s_pacing = 0;
 }
-/* 0.2, the full-speed eye (lgread.h): exec_cmd's waits for the card (satiator.h s_wait_fn) -- the eye decodes there,
- * in slices that end when the card answers; no SD command */
+/* the full-speed eye (lgread.h): exec_cmd's waits for the card (satiator.h s_wait_fn) -- the eye decodes there, in
+ * slices that end when the card answers; no SD command */
 static void pace_wait(volatile uint16_t *hirq, uint16_t bit)
 {
     if (!om_lg_on || !om_lui_ok || s_pacing) return;
@@ -355,7 +355,7 @@ static void swap_prog(const om_pgs_prog *p)
     om_txt_puts(1, 20, p->file_total ? l : "                                       ", 1);
 }
 
-/* the swap's timing for a hardware session: "SWAP 2941MS ROOT 85000US REL 3000US" on the page's last line (row 21) */
+/* the swap's timing, for a hardware test: "SWAP 2941MS ROOT 85000US REL 3000US" on the page's last line (row 21) */
 static char *put_dec(char *o, uint32_t v)
 {
     char d[10];
@@ -376,8 +376,8 @@ static void swap_time(const om_pgs_result *r)
     else om_txt_puts(1, 21, l, 0);
 }
 
-/* The arena comes from the heap (launcher.ld counts it in the floor) and goes back before step 4, after
- * the last backup-library call (bram.h review M9: no BUP call once the library's buffer is freed). */
+/* The arena comes from the heap (launcher.ld counts it in the floor) and goes back before step 4, after the last
+ * backup-library call: no BUP call once the library's buffer is freed. */
 static int save_swap(const om_handoff *h, om_lerr *e)
 {
     static om_pgs_result r;
@@ -392,9 +392,9 @@ static int save_swap(const om_handoff *h, om_lerr *e)
     env.gap = gap_beat;
     env.say = pgs_say;
     env.prog = swap_prog;
-    env.nonce = om_lnonce;                                         /* fix round 1 (R3) */
-    /* The always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never
-     * stops the launch. user decision: the Kai/Rings import runs only on request (Manage saves' popup, menu side). */
+    env.nonce = om_lnonce;
+    /* The always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never stops the
+     * launch. The Kai/Rings import runs only on request (Manage saves' popup, menu side). */
     om_smpc_rtc(date);                                             /* "" when the clock was never set */
     env.backup = 1;
     env.date = date;
@@ -496,18 +496,18 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
     om_l1g_pre();
 #endif
     slave_off();
-    if (h->flags & OM_HO_SAVEMGR)                                  /* POPUP.BIN's now; an older menu asked */
+    if (h->flags & OM_HO_SAVEMGR)                                  /* POPUP.BIN's; an older menu asked */
         return fail(e, 0, OM_E_FIELD, "Manage saves runs in the menu now", "copy Aether's files again");
-    if (h->flags & OM_HO_TIDY)                                     /* gone in 0.1: an older menu asked for it */
+    if (h->flags & OM_HO_TIDY)                                     /* gone: an older menu asked for it */
         return fail(e, 0, OM_E_FIELD, "Tidy saves is not in this version", "copy Aether's files again");
-    if (h->flags & OM_HO_IMPORT)                                   /* 0.2: Manage saves' popup; an older menu asked */
+    if (h->flags & OM_HO_IMPORT)                                   /* Manage saves' popup; an older menu asked */
         return fail(e, 0, OM_E_FIELD, "Import runs in Manage saves now", "copy Aether's files again");
-    if (h->flags & OM_HO_CHEATS)                                   /* POPUP.BIN's now; an older menu asked */
+    if (h->flags & OM_HO_CHEATS)                                   /* POPUP.BIN's; an older menu asked */
         return fail(e, 0, OM_E_FIELD, "Cheats run in the menu now", "copy Aether's files again");
     if (!region)
         return fail(e, 0, area, "Unknown SMPC area code", "see HWF-15");
 #ifdef OM_L1_HARNESS
-    if (h->flags & OM_HO_TEST_BRAM) {                              /* l1_lbtest (emulator) only: review I1 */
+    if (h->flags & OM_HO_TEST_BRAM) {                              /* l1_lbtest (emulator) only */
         step(1, "BRAM self-test (L1)");
         om_bram_selftest(1);
     }
@@ -567,7 +567,7 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         volatile const uint32_t *sw = (volatile const uint32_t *)OM_CT(OM_L1_SWEEP);
         uint16_t rw = *(volatile const uint16_t *)OM_L1_SWEEP_EN;
         if (f && (cwx ? om_l1_sweep_plan_cwx(sw[0], sw[1], rw, f, &s_chk) : om_l1_sweep_plan(sw[0], sw[1], rw, f, &s_chk))) {
-            static char l[41] = "SWEEP AT 00000000 VEC 00 ";      /* 0.2, the JHL / CWX location sweep (l1sweep.h) */
+            static char l[41] = "SWEEP AT 00000000 VEC 00 ";      /* the JHL / CWX location sweep (l1sweep.h) */
             uint32_t k;
             for (k = 0; k < 8u; k++) l[9 + k] = "0123456789ABCDEF"[(s_chk.place >> (28u - 4u * k)) & 15u];
             l[22] = (char)('0' + s_chk.vec / 10u); l[23] = (char)('0' + s_chk.vec % 10u);
@@ -645,8 +645,8 @@ int om_run_launch(const om_handoff *h, om_lerr *e)
         rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
     else
         rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0,
-                          (h->flags & OM_LSEQ_RETURN) != 0);       /* om_boot_handover runs inside, before loadcd_boot
-                                                                    * (a return: Reset's mode back before it); 0.2: JHL cheats too */
+                          (h->flags & OM_LSEQ_RETURN) != 0);       /* om_boot_handover runs inside, before
+                                                                    * loadcd_boot; JHL cheats too */
     set_sr_mask(15);                                               /* back to the launcher's state (all masked) */
     om_vec_install();
     om_txt_display(1);

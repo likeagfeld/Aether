@@ -1,30 +1,5 @@
-/* menu/pop/psave.h -- the Manage saves popup's model (mockup 2026-11-25, popups.html): the tabs Console / Cartridge /
- * Card over svmgr.h's operations, which it only calls -- every rule stays theirs (the add-only card, the .BKP before a
- * console save goes or is written over, SD -> console only into this game's set or the general one, nothing written
- * while a save swap is unfinished). Pure C over svmgr; host-tested by test_psave.c over fake_bram.c and
- * fake_satiator.c. The view (pdraw.c) only reads it.
- *  - LIST: Left/Right change the tab (Console, Cartridge, Card); Up/Down the row; A on a save turns the side panel
- *    into its options; on the Card tab the rows are first its save sets (newest first, the console's own tagged
- *    "loaded", alternates as their own row), A opens a set, B goes back to the sets. B on the top level closes the
- *    popup (Settings' manager: back to the game list).
- *    An unformatted Console or Cartridge tab (2026-11-27) lists no save: A asks "Press A again", a second A formats
- *    it (svmgr.h om_sv_format: only an unformatted device, so nothing is lost), and the tab shows it empty; any move
- *    or B disarms.
- *  - ACT: the save's options (Copy to the card, Copy to the console / the cartridge, Back up now, Delete...). Delete
- *    asks twice (the row reads "Press A again"); a copy over a save of the same name asks the same way. Any move or
- *    B disarms; B goes back to the list.
- *  - GAMES (Settings > Manage / Import Saves): row 0 is "Import from Rings / Kai" (A: the IMPORT page), then the card's
- *    save folders (grow 1.. is fold[grow - 1]); A opens one (its Card tab), B closes.
- *  - IMPORT (2026-11-27: the Kai / Rings import runs here, in the menu, not as a launcher hand-off): the card is
- *    scanned (impscan.h: a row per game with saves to import, every one ticked; the folder read now and a bar, B stops
- *    it with nothing written), then the picker -- row 0 starts the
- *    import of the ticked games (as Start does), A on a game ticks / unticks it, B goes back with nothing written.
- *    The import is pgsbak.h om_pgs_import_pick, every rule its own (copies only, never over or instead of a save on
- *    the card, IMPORT.TXT last); while it runs the view shows its progress, and the pump (the menu's frame) says when
- *    the user asks it to stop -- it stops between two files, never inside one. The result page has IMPORT.TXT's
- *    counts; A or B goes back to the folders, read again (the new ones listed). With a save swap unfinished
- *    (JOURNAL.TXT) nothing is imported, as nothing else here is written then.
- * An operation runs one frame after A (om_ps_pending / om_ps_run), so the view can show "Working..." first. BSD-3-Clause. */
+/* menu/pop/psave.h -- the Manage saves popup's model over svmgr.h's operations, whose rules it leaves to them. An
+ * operation runs one frame after A (om_ps_run), so the view can show "Working..." first. BSD-3-Clause. */
 #ifndef OM_PSAVE_H
 #define OM_PSAVE_H
 #include <stdint.h>
@@ -36,7 +11,11 @@
 #define OM_PS_ROWS   300u                 /* list rows (svmgr's items, or sets) */
 #define OM_PS_TITLE  40u                  /* a game's shown name (a folder's, a picker row's) */
 #define OM_PS_MSG    80u
+/* the pages: a tab's list (the Card tab's: sets, then a set's saves), a save's options, Settings' save folders, the
+ * import. Delete, Format and a copy over a save ask twice (armed); any move or B disarms */
 enum { OM_PS_LIST, OM_PS_ACT, OM_PS_GAMES, OM_PS_IMP };
+/* the import (pgsbak.h om_pgs_import_pick) stops between two files, never inside one; nothing is imported while a
+ * save swap is unfinished (JOURNAL.TXT) */
 enum { OM_PSI_SCAN, OM_PSI_PICK, OM_PSI_RUN, OM_PSI_DONE };   /* the IMPORT page's steps */
 enum { OM_PSA_TO_CARD, OM_PSA_TO_CON, OM_PSA_TO_CART, OM_PSA_BACKUP_ALL, OM_PSA_DELETE, OM_PSA_N };
 enum { OM_PSM_NONE, OM_PSM_OK, OM_PSM_ERR, OM_PSM_ASK };
@@ -108,10 +87,8 @@ void om_ps_run(om_ps *p);                 /* runs it; the message says how it we
 void om_ps_row(const om_ps *p, uint16_t r, const om_sv_item **it, const om_ps_set **st);
 const char *om_ps_act_label(const om_ps *p, uint16_t i);   /* "Copy to the card", ..., "Press A again" */
 const char *om_ps_folder(const om_ps *p, uint16_t i);      /* save folder i (GAMES row i + 1), or NULL */
-/* 2026-11-27 (folders named by their codes): a game's shown name, as the game list names it -- GAMES.DB through
- * match.h's om_match (the MK- prefix, -50 suffixes, aliases; the area from "[..]"), "_GENERAL" "General saves"; a
- * folder it cannot name reads by its first save, "DEATHTANK (CD0000001)" (svmgr.h om_sv_folder_hint, om_ps_idle), a picker row
- * by its code. out: OM_PS_TITLE. 1 = named from GAMES.DB */
+/* a game's shown name: from GAMES.DB (match.h om_match), "_GENERAL" as "General saves"; else by its first save,
+ * "DEATHTANK (CD0000001)", a picker row by its code. out: OM_PS_TITLE. 1 = named from GAMES.DB */
 int om_ps_title(const om_ps *p, const char *code, char out[OM_PS_TITLE]);
 /* Settings' manager: GAMES.DB (or NULL) and the folders' names table (fcap entries); the names are made now and after
  * each import (the folders read again) */

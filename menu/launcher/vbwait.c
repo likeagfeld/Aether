@@ -1,8 +1,5 @@
-/* menu/launcher/vbwait.c -- see vbwait.h. Moved from vdp2txt.c. The wait is bounded in time on the SH7604 FRC
- * (frcgap.h: OM_FRCGAP_MAX_US, or its poll cap), as lgap.c's gap is: with the display off TVSTAT's VBLANK does not
- * toggle (lseq.c), and the old bound of 2 x 2,000,000 TVSTAT polls took seconds a call, so a cap counted
- * in these waits (jhboot.c OM_BOOT_FRAMES, cdblk.c's) ran for many minutes: the step-9 return hang's black screen
- * (2026-12-10). FRC and TCR as lgap.c reads them. BSD-3-Clause. */
+/* menu/launcher/vbwait.c -- see vbwait.h. Bounded in time on the SH7604 FRC (frcgap.h): with the display off TVSTAT's
+ * VBLANK does not toggle, and jhboot.c and cdblk.c count their caps in these waits. BSD-3-Clause. */
 #include <stdint.h>
 #include "frcgap.h"
 #include "vbwait.h"

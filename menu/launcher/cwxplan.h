@@ -6,7 +6,7 @@
 #define OM_CWX_IP        0x06002000u   /* the IP's home (ST-040-R4 §4.3 1st Read range base) */
 #define OM_CWX_IP_MIN    0x1000u       /* the smallest IP size (ST-040-R4 §4.3): never under the program */
 #define OM_CWX_IP_ENTRY  0x06002100u   /* the IP code after the 256 B System ID (Kai bootstub_ipprog.S ip_ptr) */
-#define OM_CWX_HW_LO     0x06004000u   /* Kai hram_reset() start (soft_reset.c, m6-research.md row 5); LWRAM temp */
+#define OM_CWX_HW_LO     0x06004000u   /* Kai hram_reset() start (soft_reset.c); LWRAM temp */
 #define OM_CWX_HW_END    0x06100000u
 #define OM_CWX_LW_LO     0x00200000u
 #define OM_CWX_TAIL      0x002FF000u   /* .cwxtail (launcher.ld): the hand-off code, the hook, the staged image */
@@ -36,9 +36,8 @@ int om_cwx_first(const uint8_t *dir, uint32_t len, uint32_t *lba, uint32_t *size
 #define OM_CWX_WARM_INIT 0xE80u
 #define OM_CWX_WARM_AIP  0xF00u
 uint32_t om_cwx_warm_entry(const uint8_t *ip, uint32_t ip_len);
-/* The BIOS work-area cells a BIOS start sets and a direct boot must, from the same ROM words its start-up table copies.
- * Offsets in High Work RAM. SYS_INIT (a disc's IP) hangs its patch on OM_BIOS_NMIHOOK, the Reset button's hook, and calls
- * what was there before it: run twice with no BIOS start between, it would call itself and Reset hang the console. */
+/* BIOS work-area cells (offsets in High Work RAM) that a direct boot must set, as a BIOS start does from the same ROM
+ * words. SYS_INIT hangs its patch on OM_BIOS_NMIHOOK and calls what was there: run twice without that, Reset hangs */
 #define OM_BIOS_PATCHHOME 0x260u       /* where SYS_INIT puts its patch */
 #define OM_BIOS_IPPAR     0x2A0u       /* the disc's IP header E0H-FFH: +0x0C is the slave SH-2's stack */
 #define OM_BIOS_IPPAR_N   0x20u

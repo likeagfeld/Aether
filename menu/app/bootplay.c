@@ -31,7 +31,7 @@
 #define SX          ((320 - (int)OM_BA_MAX_W) / 2)
 /* The frame is lifted by that much; the asset is unchanged. */
 #define LIFT        6
-#define RESYNC_MAX  3u                             /* frames that failed to decode, each re-read once (HW report 11-19) */
+#define RESYNC_MAX  3u                             /* frames that failed to decode, each re-read once */
 
 typedef struct {
     uint8_t ring[RING];
@@ -216,7 +216,7 @@ static void draw(void *ctx)
     if (s_draw_slot >= 0)
         om_v1_sprite_bank(SX, (224 - (int)s_draw_h) / 2 - LIFT, OM_VRAM_BOOTANIM + (uint32_t)s_draw_slot * OM_BA_MAX_PIX,
                           (int)OM_BA_MAX_W, (int)s_draw_h, BANK, 100);
-    om_vertag_draw(0x0000u, 256u, 90);               /* "FARKUS 0.1" bottom right, on the black backdrop */
+    om_vertag_draw(0x0000u, 256u, 90);               /* the startup tag bottom right, on the black backdrop */
 }
 
 /* Pump until `bytes` are in: 0, WAIT_SKIP (a button), WAIT_LATE (the deadline passed) or OM_BS_E_STALL. */
@@ -408,7 +408,7 @@ fail:                                                /* nothing (more) to show: 
     om_fade_black(SPRON | BACKON | NBG0ON);
 out:
     if (rc == OM_CD_E_CDC || rc == OM_BP_E_STALL) g_bootplay.cdc = om_cd_last_error();
-    if (started && om_cd_stream_stop() != 0 && !rc) g_bootplay.cdc = om_cd_last_error();  /* I3: always reset */
+    if (started && om_cd_stream_stop() != 0 && !rc) g_bootplay.cdc = om_cd_last_error();  /* always reset */
     om_cd_spin_cap(0);
     g_bootplay.underruns = p.underruns;
     g_bootplay.fallback_reason = p.reason;

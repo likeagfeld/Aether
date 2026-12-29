@@ -73,7 +73,7 @@ static void next_after_cover(om_artjob *j)
 }
 
 static int start_cover_pak(om_artjob *j)
-{   /* spec §5.6 steps 1-2; 1 = the job reads the cover from ART.PAK */
+{   /* 1 = the job reads the cover from ART.PAK */
     if (j->art && j->key[0] && om_artpak_cover(j->art, j->key, j->disc, &j->cover)) {
         int rc = om_art_check(j->art, &j->cover);
         if (rc == OM_OK) rc = plan_entry(j, &j->cover);
@@ -109,7 +109,7 @@ void om_artjob_start(om_artjob *j, const om_artpak *art, const om_lib_entry *e, 
         j->want_jp = 1;
     if (start_cover_pak(j))
         return;
-    if (e->flags & OM_LIB_BOX) {                                    /* spec §5.6 step 3: no ART.PAK cover */
+    if (e->flags & OM_LIB_BOX) {                                    /* no ART.PAK cover */
         const char *slash = strrchr(e->path, '/');
         size_t dl = slash ? (size_t)(slash - e->path) : 0;
         if (1 + dl + (dl ? 1u : 0u) + 7 + 1 > sizeof j->box) {

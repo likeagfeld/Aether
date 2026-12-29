@@ -1,5 +1,5 @@
-/* menu/src/fakefs.h -- OMFAKEFS, the test-only card image the --app-fake build embeds (plan D6): big-endian header
- * "OMFAKEFS", u32 count, u32 0, then count x { char path[256]; u32 offset; u32 size }, then data. BSD-3-Clause. */
+/* menu/src/fakefs.h -- OMFAKEFS, the test-only card image the --app-fake build embeds: big-endian header "OMFAKEFS",
+ * u32 count, u32 0, then count x { char path[256]; u32 offset; u32 size }, then data. BSD-3-Clause. */
 #ifndef OM_FAKEFS_H
 #define OM_FAKEFS_H
 #include <stdint.h>

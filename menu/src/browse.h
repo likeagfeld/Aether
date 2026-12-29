@@ -1,5 +1,5 @@
-/* menu/src/browse.h -- the game list model with spec §7.4's virtual roots above the card tree, plus sort and
- * filter (§7.6). Replaces direct om_tree navigation in the view; om_tree still holds the card structure. BSD-3-Clause. */
+/* menu/src/browse.h -- the game list model with the virtual roots above the card tree, plus sort and filter; om_tree
+ * holds the card structure. BSD-3-Clause. */
 #ifndef OM_BROWSE_H
 #define OM_BROWSE_H
 #include <stdint.h>
@@ -23,7 +23,7 @@ static inline const char *om_bk_name(int k)
     return k == OM_BK_AETHER ? "AetherOnlineGames" : k == OM_BK_CLASSIC ? "Classic Online" : "Online Homebrew";
 }
 
-/* the classic bucket's folder before 2026-12-17, still found until the Card Manager's next save renames it */
+/* the classic bucket's older folder name, still found until the Card Manager's next save renames it */
 static inline const char *om_bk_old_name(int k)
 {
     return k == OM_BK_CLASSIC ? "XBAND & NetLink" : 0;

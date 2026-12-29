@@ -1,11 +1,4 @@
-/* menu/ui/v1.c -- see v1.h. Command layouts per VDP1_Manual.txt (ST-013-R3) chapter 6-7: CMDCTRL bits 3-0 = 0 normal
- * sprite, 1 scaled sprite, 4 polygon, 8 user clipping coordinate set; a scaled sprite with zoom point 0 takes its
- * upper-left (XA,YA) and lower-right (XC,YC) corners. CMDSRCA = texture address / 8, CMDSIZE = (w / 8) << 8 | h,
- * CMDCOLR = LUT address / 8 or an RGB code, CMDGRDA = Gouraud table address / 8. BSD-3-Clause.
- *
- * aligned(4) and in sbuild's SGL_LONG_TABLES: SGL reads the SPRITE it is given with long loads; a table at 2 mod 4
- * hung slSynch once (debug-folders-vdp1-hang.md). One entry per command a frame, so SGL may keep a pointer until
- * slSynch without a later command overwriting it. */
+/* menu/ui/v1.c -- see v1.h. Command layouts per VDP1_Manual.txt (ST-013-R3) chapters 6-7. BSD-3-Clause. */
 #include "sgl.h"
 #include "omlayout.h"
 #include "v1.h"
@@ -14,13 +7,13 @@
 #define OX 160                      /* SGL's local-coordinate origin is the screen centre (emulator-tier) */
 #define OY 112
 
+/* aligned(4), also in sbuild's SGL_LONG_TABLES: SGL reads it with long loads, and one at 2 mod 4 hung slSynch. One
+ * entry per command a frame, as SGL may keep the pointer until slSynch */
 SPRITE om_v1_cmd[OM_V1_MAX] __attribute__((aligned(4)));
 static uint32_t s_n, s_dropped;
 
-/* the safe-area transform for the commands that follow (NULL = identity). While it is set, every rectangle
- * goes through om_safe_rect_u and every vertex through om_safe_xu/om_safe_yu (unclamped: a part partly off screen keeps
- * its size), and a normal sprite becomes a scaled sprite of its mapped rectangle (two vertices A and C, zoom
- * point 0000B, nearest-dot sampling with HSS = 0). */
+/* the safe-area transform for the commands that follow (NULL = identity). Unclamped: a part partly off screen keeps
+ * its size. A normal sprite becomes a scaled sprite of its mapped rectangle */
 static const om_safe *s_safe;
 void om_v1_set_safe(const om_safe *t) { s_safe = t && !t->ident ? t : 0; }
 
@@ -64,9 +57,8 @@ static SPRITE *next(int z, uint16_t ctrl)
     return c;
 }
 
-/* was toFIXED((Sint32)c->DMMY), i.e. (FIXED)(65536.0 * z) in soft double (libgcc fp-bit: ~2 KB of HWRAM, this the
- * menu's only runtime double). Same value for every Uint16: z < 0x8000 is exact (z << 16), larger saturates in
- * __fixdfsi to 0x7FFFFFFF (normal_exp > 30), kept so. */
+/* as toFIXED((Sint32)c->DMMY) for every Uint16, without its soft double (~2 KB of HWRAM): z < 0x8000 is exact, larger
+ * saturates */
 static void submit(SPRITE *c)
 {
     Uint32 z = c->DMMY;

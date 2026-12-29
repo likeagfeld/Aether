@@ -1,20 +1,12 @@
-/* menu/pop/ponline.h -- the Aether Online popup's model (popabi.h OM_POP_ONLINE; user request 2026-12-02): A on the
- * library's Aether Online row opens it in place of connecting at once. Its first item, the default, connects (or, when
- * already online, opens the Online screens): what A on the row did before. Below it, the card's three online folders
- * as tiles, in the user's order: Aether Online Games, Classic Online, Online Homebrew (browse.h OM_BK_* order, so a
- * tile's index is its bucket). A folder that is missing or has no games is dimmed: A on it only says so. Pure C,
- * shared by pdraw.c and test_ponline.c. BSD-3-Clause. */
+/* menu/pop/ponline.h -- the Aether Online popup's model: connect (the default), then the card's online folders as
+ * tiles, a tile's index its OM_BK_* bucket; one with no games is dimmed, A only says so. Pure C. BSD-3-Clause. */
 #ifndef OM_PONLINE_H
 #define OM_PONLINE_H
 #include <stdint.h>
 
 #define OM_PO_NT 3u                         /* the folder tiles */
 
-/* the layout (screen pixels before the safe-area transform, inside pgeom.h's PB_PANEL; test_ponline.c checks it):
- * a header band with the Aether logo and "AETHER" over "ONLINE" (the loading footer's lockup) and the status pill; the
- * connect item; the three tiles,
- * each its folder art (64 x 64, from the 160 x 160 FOLDER art in ART.PAK), its name and its count; the note line; the
- * popups' footer (PB_FOOT) */
+/* the layout (screen pixels before the safe-area transform, inside pgeom.h's PB_PANEL; test_ponline.c checks it) */
 #define OM_PO_HDR_Y1   44                   /* the header band: PB_HDR's top and sides, down to here */
 #define OM_PO_LOGO_X   20                   /* the loading footer's logo (omlayout.h OM_VRAM_FOOTLOGO, 24 x 15, in VRAM) */
 #define OM_PO_LOGO_Y   22
@@ -74,9 +66,8 @@ int om_po_ready(const om_po *p, uint32_t t);          /* tile t has games */
 const char *om_po_title(const om_po *p);              /* the first item's line */
 const char *om_po_note(const om_po *p);               /* the line under the tiles: what the selection does */
 void om_po_count(const om_po *p, uint32_t t, char out[16]);   /* "12 games", "1 game", "No games yet" */
-/* the games inside card folder `folder` (any depth) of LIBRARY.IDX's table (n rows of 32 B: +0x10 the disc, +0x18 the
- * entry's folder) over the tree's parents (nfolders of them): a multi-disc game once (disc 0 or 1), as
- * om_libidx_games counts; 0 for folder 0 (none) */
+/* the games in card folder `folder` (any depth) of LIBRARY.IDX's table (n rows of 32 B: +0x10 the disc, +0x18 the
+ * entry's folder), a multi-disc game once; parent: the tree's nfolders parents. 0 for folder 0 (none) */
 uint16_t om_po_games(const uint8_t *table, uint32_t n, const uint16_t *parent, uint32_t nfolders, uint16_t folder);
 #define OM_PO_EMPTY_NOTE "No games yet. Add some with the Card Manager"
 #endif

@@ -24,8 +24,8 @@ extern const uint32_t om_uifont_bytes;
 const om_icon *om_act_badge(uint8_t act);
 char om_act_letter(uint8_t act);   /* its button's letter under the current map (status.c) */
 
-/* Region flags (addendum 6): 16x8 4 bpp, the 12x8 flag in columns 4..15 (RGB codes). In
- * IP.BIN area-code order J T U B K A E L. rgb[i] is LUT entry i + 1. */
+/* Region flags: 16x8 4 bpp, the 12x8 flag in columns 4..15 (RGB codes). In IP.BIN area-code order J T U B K A E L.
+ * rgb[i] is LUT entry i + 1. */
 #define OM_NFLAGS 8
 #define OM_FLAG_TEX_W 16
 #define OM_FLAG_W 12

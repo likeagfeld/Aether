@@ -6,7 +6,7 @@
 #include "om_fmt.h"
 #include "settings.h"
 
-static const char *const k_vroot[OM_VR_COUNT] = { "Favorites", "Recently Played", "A-Z", "Genre", "Region" };   /* American spelling (addendum 7) */
+static const char *const k_vroot[OM_VR_COUNT] = { "Favorites", "Recently Played", "A-Z", "Genre", "Region" };
 static const char *const k_region[5] = { "Japan", "Asia (NTSC)", "North America", "Europe/PAL", "Brazil" };  /* bits J T U E B */
 
 
@@ -155,7 +155,7 @@ static void rebuild(om_browse *b)
         uint32_t nother = 0;
         if (f == 0 && b->online) add(b, OM_IT_ONLINE, 0);              /* Aether Online: the first row */
         if (f == 0)
-            for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* spec §7.4: above the card tree */
+            for (i = 0; i < OM_VR_COUNT; i++) add(b, OM_IT_VROOT, (uint16_t)i);   /* above the card tree */
         for (i = t->start[f]; i < (uint32_t)t->start[f] + t->count[f]; i++) {   /* the folders */
             uint16_t x = t->items[i].idx, r;
             if (t->items[i].kind == 0) {
@@ -427,7 +427,7 @@ void om_browse_label(const om_browse *b, const om_item *it, char *out, uint32_t 
     else if (it->kind == OM_IT_ONLINE) { app(out, 0, cap, "Aether Online"); return; }   /* a row, not a folder */
     else if (it->kind == OM_IT_HEAD) { app(out, 0, cap, "Not everyone has these"); return; }
     else o = app(out, 0, cap, sub_name(b, b->loc.vroot, it->idx, letter));
-    app(out, o, cap, "/");                                   /* the folder glyph (ASCII font, M2) */
+    app(out, o, cap, "/");                                   /* the folder glyph (ASCII font) */
 }
 
 void om_browse_path(const om_browse *b, char *out, uint32_t cap)

@@ -1,4 +1,4 @@
-/* menu/src/tga.h -- BOX.TGA decoder (spec §5.6 step 1) into the 25,600-pixel RGB555 hero canvas. BSD-3-Clause. */
+/* menu/src/tga.h -- BOX.TGA decoder into the 25,600-pixel RGB555 hero canvas. BSD-3-Clause. */
 #ifndef TGA_H
 #define TGA_H
 #include <stdint.h>

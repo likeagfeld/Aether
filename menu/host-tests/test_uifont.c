@@ -34,8 +34,7 @@ int main(void)
         }
     }
     CHECK(om_face_get(99) == &om_face_item);
-    {   /* the interstitial centers its label on the pen's end = advances + tracking x (n - 1), no trailing tracking
-         * */
+    {   /* the interstitial centers its label on the pen's end = advances + tracking x (n - 1), none after the last */
         const char *lab = "LOADING YOUR LIBRARY", *p = lab;
         int pen8 = 0, n = 0, g2;
         static uint8_t big[192 / 2 * 22];

@@ -5,7 +5,7 @@
 #include "sd.h"
 #include "yield.h"
 
-static uint32_t s_path[76];      /* 304 B, 4-aligned: paths <= 255 B (spec §2) */
+static uint32_t s_path[76];      /* 304 B, 4-aligned: paths <= 255 B */
 static uint32_t s_stat_buf[76];
 
 int om_sd_err(int fr) { return fr < 0 ? -100 + fr : fr; }

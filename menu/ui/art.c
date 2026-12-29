@@ -1,18 +1,5 @@
-/* menu/ui/art.c -- see art.h. The view draws the art as raw VDP1 commands (menu/ui/v1.c): the hero as a
- * scaled RGB sprite, CL32KRGB|ECdis, into the layout table's cover box; the JP title as a 16-colour
- * lookup-table sprite, CL16Look|ECdis, CMDCOLR = LUT address / 8, whose LUT ramps from the details
- * card's colour to the text colour. VRAM writes are 16-bit only. The NO ART card is vector-drawn by the view.
- *
- * The cover cache: the art lives in up to 5 VDP1 VRAM slots (the old A/B pair plus C0, C1 below SGL's
- * GouraudRAM and, if the UI pool leaves room, C2 at its top; omlayout.h), each a hero + a JP bitmap, with LRU bookkeeping
- * in menu/src/artcache.c. A cache hit just points the cover sprite at its slot: no SD read, no upload, no debounce. A
- * miss waits the 150 ms rest, then the job reads and decodes into the HWRAM canvas and uploads it in 4
- * chunks into a slot that is neither shown nor holding anything newer -- the previous image
- * stays on screen until the new one is complete. While the cursor rests, the idle frames prefetch the
- * items around it (om_art_prefetch, cur, +1, -1, +2, -2); a prefetch is dropped the moment the cursor moves, unless
- * it is for the new selection. One art file at a time (the 2-file rule: the music + this): ART.PAK stays open between
- * jobs, so a cursor move costs no path resolution (big-card stutter, 2026-11-23); om_art_invalidate closes it before any
- * other SD file opens. BSD-3-Clause. */
+/* menu/ui/art.c -- see art.h. Covers live in up to 5 VDP1 VRAM slots (menu/src/artcache.c); a miss is read once the
+ * cursor rests and uploaded into a slot that is not shown. VRAM writes are 16-bit only. BSD-3-Clause. */
 #include <string.h>
 #include "sgl.h"
 #include "art.h"
@@ -47,6 +34,8 @@ typedef char cache_fits[OM_VRAM_CACHE0 + OM_VRAM_CACHE_SLOT <= OM_VRAM_GOUR &&
                         OM_VRAM_GOUR + 8u * OM_VRAM_GOUR_N <= 0x7FF00u ? 1 : -1];   /* SGL GouraudRAM */
 
 static om_artcache s_ac;
+/* one art file at a time (the 2-file rule: the music and this). ART.PAK stays open between jobs, so om_art_invalidate
+ * must close it before any other SD file opens */
 static om_artjob s_job;
 static om_art_out s_out __attribute__((aligned(4)));
 typedef char lend_size[sizeof s_out == OM_ART_LEND_BYTES ? 1 : -1];
@@ -118,9 +107,8 @@ static void job_cancel(void)
 }
 
 void om_art_invalidate(void)
-{   /* before a synchronous SD write, a launch, the diagnostics screen or a theme load (which stages through OM_LW_STAGE):
-     * the job's file closes, and ART.PAK, which stays open across jobs (artjob.c); the VRAM cache stays valid (nothing
-     * here writes VDP1 VRAM) */
+{   /* before a synchronous SD write, a launch, the diagnostics or a theme load (it stages through OM_LW_STAGE):
+     * closes the job's file and ART.PAK, which stays open across jobs; the VRAM cache stays valid */
     job_cancel();
     om_artjob_release();
 }
@@ -145,9 +133,8 @@ void om_art_theme_changed(void)
 }
 
 static int tile_start(const om_card *c, unsigned vr)
-{   /* a virtual root's built-in tile, decoded straight into the canvas from VRTILES.BIN, which card.c read into LWRAM
-     * with GAMES.DB (no longer HWRAM .rodata; no SD read here); colors from the current theme. Without the file
-     * the cover is NO ART and the status line names it ("ART: VRTILES.BIN <reason> rc <n>"). */
+{   /* a virtual root's built-in tile, in the theme's colors, from VRTILES.BIN (card.c read it into LWRAM: no SD read
+     * here). Without the file the cover is NO ART and the status line names it */
     const om_theme *th = om_v2_theme();
     uint16_t roles[OM_VRT_ROLES];
     int rc;
@@ -260,12 +247,11 @@ void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel)
     else if (s_still < 0xFFFFu) s_still++;
     if (!om_art_hold && s_job_on && !s_upload && s_job_key != id &&
         (!s_job_pf || (id != OM_ART_NONE && om_ac_find(&s_ac, id) < 0 && !om_ac_noart(&s_ac, id))))
-        job_cancel();                                           /* the cursor moved: a load for another item goes, and
-                                                                 * a prefetch yields to a selection that needs reading
-                                                                 * (one still in the window is kept: om_art_prefetch
-                                                                 * drops it once it leaves the window) */
+        /* the cursor moved: a load for another item goes, and a prefetch yields to a selection that needs reading
+         * (one still in the window stays: om_art_prefetch drops it later) */
+        job_cancel();
     if (s_job_on && s_job_key == id) s_job_pf = 0;              /* a prefetch for the new selection becomes its load */
-    if (id == OM_ART_NONE) {                                    /* a bucket: no art (spec §5.6 step 4) */
+    if (id == OM_ART_NONE) {                                    /* a bucket: no art */
         if (s_shown != OM_ART_NONE || s_slot >= 0) { show(OM_ART_NONE, -1); s_msg[0] = 0; }
     } else if (s_shown != id) {
         int k = om_ac_find(&s_ac, id);
@@ -321,8 +307,8 @@ __attribute__((optimize("Os"))) void om_art_prefetch(const om_card *c, const om_
 }
 
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall)
-{   /* the view draws it (raw VDP1 scaled sprite, menu/ui/v1.c) into the mockup's 100x156 slot. Returns 0 for
-     * "no art" (the view draws NO ART) */
+{   /* the view draws it (raw VDP1 scaled sprite, menu/ui/v1.c) into a 100x156 slot. Returns 0 for "no art" (the view
+     * draws NO ART) */
     if (s_slot < 0 || (s_ac.meta[s_slot] & 0x80u)) {
         *tex = 0; *w = *h = 0; *tall = 0;
         return 0;

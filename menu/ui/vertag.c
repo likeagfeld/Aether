@@ -24,7 +24,7 @@ typedef char vt_fits[OM_VRAM_VERTAG_T + 2 * VT_LINE <= OM_VRAM_VERTAG_END ? 1 : 
 
 void om_vertag_init(void)
 {   /* each line rasterised on the stack and sent once, here: nothing draws from 0x35E10.. until the first
-     * om_vertag_draw, so no list VDP1 is drawing can read it while it is written (review-final-m3 M10) */
+     * om_vertag_draw, so no list VDP1 is drawing can read it while it is written */
     const om_face *f = &om_face_label8;
     uint8_t ras[VT_LINE] __attribute__((aligned(4)));
     int ink, h, k;
@@ -49,7 +49,7 @@ void om_vertag_draw(uint16_t bg, uint32_t a256, int z)
     int i, k, base;
     if (!s_ok || !a256) return;
     if (a256 > 256u) a256 = 256u;
-    /* review-final-m3 M10: the LUT is sent only when it changes (the backdrop or the fade level moves) */
+    /* the LUT is sent only when it changes (the backdrop or the fade level moves) */
     if (bg != s_lut_bg || a256 != s_lut_a) {
         uint16_t lut[16];
         lut[0] = 0;

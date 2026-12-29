@@ -1,5 +1,5 @@
-/* menu/src/settings.h -- SETTINGS.INI. Only the global section is modelled here; the
- * merge-writer keeps every other line ([<key>] sections for M6, unknown keys, comments) byte-for-byte. BSD-3-Clause. */
+/* menu/src/settings.h -- SETTINGS.INI. Only the global section is modelled here; the merge-writer keeps every other
+ * line ([<key>] sections, unknown keys, comments) byte-for-byte. BSD-3-Clause. */
 #ifndef OM_SETTINGS_H
 #define OM_SETTINGS_H
 #include <stdint.h>
@@ -25,9 +25,8 @@ typedef struct {
     uint8_t fw_check;      /* 1 = check the Satiator firmware against the tested minimum (default 1) */
     uint8_t pad_bad;       /* 1 = the pad_* keys named one button twice: defaults used */
     uint8_t img_note;      /* 1 = the "launched from another menu" note was shown (img_note=on; absent = not yet) */
-    /* Per-game saves while Aether is launched from another menu: their own choice (saves_other=on; absent = off, the
-     * default there: the other menu's saves in the console are left alone). saves= stays the main-menu choice, so a
-     * card that changes mode finds each choice as the player left it. om_settings_other makes saves this run's. */
+    /* per-game saves while launched from another menu: their own choice (saves_other=on; absent = off, so the other
+     * menu's saves are left alone); saves= stays the main-menu choice. om_settings_other makes saves this run's */
     uint8_t saves_other;
     uint8_t other;         /* 1 = om_settings_other was applied: saves is the other-menu choice */
     uint8_t saves_main;    /* then: the file's saves= value, written back as it was */

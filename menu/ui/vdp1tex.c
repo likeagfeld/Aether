@@ -6,7 +6,7 @@
 #define HV(w, h) ((Uint16)((((w) & 0x1F8) << 5) | (h)))
 
 /* aligned(4): SGL's slave reads TEXTURE+4 with one mov.l (EntryZbuf); at 2 mod 4 it takes an address error and
- * slSynch hangs (SH7604 HW manual 4.3.1; debug-folders-vdp1-hang.md). sbuild check_sgl_tables gates it. */
+ * slSynch hangs (SH7604 HW manual 4.3.1). sbuild check_sgl_tables gates it. */
 TEXTURE om_tex[OM_TEX_COUNT] __attribute__((aligned(4))) = {
     { 160, 160, OM_VRAM_HERO_A >> 3, HV(160, 160) },
     { 128, 200, OM_VRAM_HERO_A >> 3, HV(128, 200) },

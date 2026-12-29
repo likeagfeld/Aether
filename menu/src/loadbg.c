@@ -18,7 +18,7 @@ static void entry(const om_lbg *g, uint32_t i, uint32_t *off, uint32_t *len, uin
 uint32_t om_lbg_head_bytes(const uint8_t *file, uint32_t have)
 {
     if (have < OM_HEADER_SIZE) return 0;
-    return om_be32(file + 0x10) + om_be32(file + 0x14);       /* table offset + table size (§5.1) */
+    return om_be32(file + 0x10) + om_be32(file + 0x14);       /* table offset + table size */
 }
 
 int om_lbg_open(om_lbg *g, const uint8_t *file, uint32_t have, uint32_t file_size)

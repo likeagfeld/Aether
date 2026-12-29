@@ -1,5 +1,5 @@
-/* menu/src/libsort.h -- spec §7.6 sorting (A-Z, genre, region, year) and combinable genre/region filters over
- * LIBRARY.IDX entries, keyed once per card load. BSD-3-Clause. */
+/* menu/src/libsort.h -- sorting (A-Z, genre, region, year) and combinable genre/region filters over LIBRARY.IDX
+ * entries, keyed once per card load. BSD-3-Clause. */
 #ifndef OM_LIBSORT_H
 #define OM_LIBSORT_H
 #include <stdint.h>

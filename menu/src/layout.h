@@ -6,8 +6,7 @@
 #include "uifont.h"
 
 enum { OM_BK_REGION, OM_BK_PANEL, OM_BK_TEXT, OM_BK_DECOR };
-/* OM_S_LOADING: the loading screen, a screen of its own (loading_mockup_render.py); OM_S_MENU = the Folders
- * view in any of its states. */
+/* OM_S_LOADING: the loading screen, a screen of its own; OM_S_MENU = the Folders view in any of its states. */
 /* They show before SETTINGS.INI is read, so they sit inside the largest safe area (OM_SAFE_BOOT, 24 px) at
  * every overscan= level. */
 enum { OM_S_LIST = 1, OM_S_SETTINGS = 2, OM_S_FILTER = 4, OM_S_OVERLAY = 6, OM_S_MENU = 7, OM_S_LOADING = 8,
@@ -92,7 +91,7 @@ typedef struct { int8_t a, b; } om_box_pair;
 extern const om_box_pair om_box_layered[];
 extern const uint32_t om_box_layered_count;
 
-/* Spacing inside the boxes (mockup) */
+/* Spacing inside the boxes */
 #define OM_ROW_H         14          /* 8 rows of 14 px from ROWS.y0 */
 #define OM_HDR_MID       20          /* middle lines ("lm" anchor) of the one-line texts */
 #define OM_CRUMB_MID     41
@@ -109,24 +108,23 @@ static inline int om_ov_value_x0(int lx, int lw)
     int x = lx + lw + OM_OV_VGAP;
     return x > om_boxes[OM_B_OV_VALUE].x0 ? x : om_boxes[OM_B_OV_VALUE].x0;
 }
-#define OM_OV_RROW0      68          /* filter: the five region toggles, 14 px rows from here (addendum 6) */
+#define OM_OV_RROW0      68          /* filter: the five region toggles, 14 px rows from here */
 #define OM_OV_RROW_H     14
 #define OM_OV_HINT_MID   188         /* one hint line: a pair of hints side by side */
 #define OM_SHADOW_DX     3           /* the soft shadow's offset from the art (2 px soft edge outside) */
 #define OM_SHADOW_DY     1           /* the footer starts at y 203, so the shadow ends by 202 */
 
-/* The loading screen (loading_mockup_render.py at native 320x224; deviations forced by the 8 px safe area are
- * in task-13c-report.md): baselines and line pitches inside the LD_ boxes. */
+/* The loading screen: baselines and line pitches inside the LD_ boxes. */
 #define OM_LD_LABEL_BASE  55         /* "NOW LOADING", label face, letter-spaced by OM_LD_TRACK8 / 8 px */
-#define OM_LD_TRACK8      13         /* mockup: 1.6 px between letters */
-#define OM_LD_TITLE_BASE  82         /* hero face: line 1 baseline (mockup cap top 70), line 2 OM_LD_TITLE_LH below */
+#define OM_LD_TRACK8      13         /* 1.6 px between letters */
+#define OM_LD_TITLE_BASE  82         /* hero face: line 1 baseline, line 2 OM_LD_TITLE_LH below */
 #define OM_LD_TITLE_LH    20
 #define OM_LD_META_MID    116        /* small face, "lm" middles 116 and 129 */
 #define OM_LD_META_LH     13
 #define OM_LD_STEP_MID    148        /* the three steps: middles 148, 159, 170 (dot 6 x 6 from y mid - 3) */
 #define OM_LD_STEP_H      11
-#define OM_LD_HINT_MID    194        /* mockup 197: moved up 3 px so the footer ends inside the safe area */
-#define OM_LD_BRAND_MID   207        /* mockup 211, logo 22 x 15 at y 204: both moved up 4 px (safe area ends at 215) */
+#define OM_LD_HINT_MID    194        /* so that the footer ends inside the safe area */
+#define OM_LD_BRAND_MID   207        /* logo 22 x 15 (the safe area ends at 215) */
 #define OM_LD_SLIDE       30         /* the cover slides in from 30 px to the right while its tilt settles */
 
 /* Text elements: FIT = always fits (asserted), MARQUEE = scrolls inside its box when wider, FADE = cut
@@ -136,10 +134,10 @@ typedef struct { const char *s; uint8_t face, box, mode; } om_ui_text;
 extern const om_ui_text om_ui_fixed[];          /* every fixed string the views draw */
 extern const uint32_t om_ui_fixed_count;
 
-/* Footer hints (mockup): badge (0 A, 1 B, 2 X, 3 Y, 4 Z, 5 ST) and label. */
+/* Footer hints: badge (0 A, 1 B, 2 X, 3 Y, 4 Z, 5 ST) and label. */
 #define OM_NHINTS 6
 extern const char *const om_ui_hint_label[OM_NHINTS];
-/* Lays the footer out like the mockup from HINTS.x0: badge x and label x per hint; returns the right edge (exclusive). */
+/* Lays the footer out from HINTS.x0: badge x and label x per hint; returns the right edge (exclusive). */
 int om_ui_hint_layout(int16_t badge_x[OM_NHINTS], int16_t label_x[OM_NHINTS]);
 /* the footer hint i's action (remap.h), so its badge follows the button map; hint 5 (Settings) is Start,
  * fixed (-> OM_ACT_COUNT). */

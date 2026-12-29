@@ -1,4 +1,4 @@
-/* menu/app/fake/fakesat.h -- --app-fake only (plan D6). BSD-3-Clause. */
+/* menu/app/fake/fakesat.h -- --app-fake only. BSD-3-Clause. */
 #ifndef OM_FAKESAT_H
 #define OM_FAKESAT_H
 #include <stdint.h>

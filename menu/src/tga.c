@@ -36,8 +36,7 @@ int om_tga_decode(const uint8_t *f, uint32_t len, uint16_t *canvas, om_tga_info 
         return OM_TGA_E_BPP;
     if (!w || !h)
         return OM_TGA_E_SIZE;
-    /* In the brief's own statement order this never reaches a bad read only because the canvas-size check
-     * immediately afterwards. */
+    /* checked before any product of w and h: w * h * bytespp could overflow 32 bits */
     info->layout = (uint8_t)(w * 100 >= h * 85 ? OM_TGA_SQUARE : OM_TGA_TALL);
     cw = info->layout == OM_TGA_SQUARE ? 160 : 128;
     ch = info->layout == OM_TGA_SQUARE ? 160 : 200;

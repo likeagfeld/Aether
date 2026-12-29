@@ -69,7 +69,7 @@ int om_cf_load(const char *key, uint8_t *stage, uint32_t cap, om_ch_file *f)
     int rc, dn;
     if (cap < OM_CP_STAGE || ((uintptr_t)stage & 3u))
         return OM_E_FIELD;
-    if ((rc = find(key, stage, &h, &dn, 1, 0)) <= 0)   /* strict: what a save would build on (review 4) */
+    if ((rc = find(key, stage, &h, &dn, 1, 0)) <= 0)   /* strict: what a save would build on */
         return rc;
     return (rc = om_cp_decode(stage, h.len, f)) < 0 ? rc : 1;
 }
@@ -114,7 +114,7 @@ int om_cf_put(const char *key, const om_ch_file *f, uint8_t *scratch, uint32_t c
     if (rc == OM_SDW_NOFILE) {
         int rn = stat_size(1, &size);
         if (rn != OM_OK && rn != OM_SDW_NOFILE)
-            return rn;                                  /* never a new empty file over a .NEW not seen (review 1) */
+            return rn;                                  /* never a new empty file over a .NEW not seen */
         if (rn == OM_OK) {
             char from[64];
             strcpy(from, OM_CF_PATH ".NEW");
@@ -138,7 +138,7 @@ int om_cf_put(const char *key, const om_ch_file *f, uint8_t *scratch, uint32_t c
     /* 1. where the entry goes */
     if ((rc = find(key, stage, &h, &dn, 1, &size)) < 0)
         return rc;
-    /* 2. a 0.1 file: version 2 first (bytes 8-11: the version, then the unchanged header size) */
+    /* 2. a version 1 file: version 2 first (bytes 8-11: the version, then the unchanged header size) */
     if (h.version == 1) {
         om_put16(wr, OM_CP_VERSION);
         om_put16(wr + 2, OM_HEADER_SIZE);

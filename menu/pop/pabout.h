@@ -1,8 +1,5 @@
-/* menu/pop/pabout.h -- the About popup's model (Settings > About; popabi.h OM_POP_ABOUT): the credits of CREDITS.md
- * as one name line and its "project (link) | licence" line each, wrapped to the list's width at open, and the list's
- * scroll. Pure C (the width of a piece of text comes from the caller), shared by pdraw.c and test_pabout.c, which also
- * checks every credit against CREDITS.md. Its layout: the boxes below (screen pixels before the safe-area transform),
- * inside the popups' panel (pgeom.h PB_PANEL). BSD-3-Clause. */
+/* menu/pop/pabout.h -- the About popup's model (popabi.h OM_POP_ABOUT): CREDITS.md's credits, wrapped to the list's
+ * width at open, and the list's scroll. Pure C; test_pabout.c checks the credits against CREDITS.md. BSD-3-Clause. */
 #ifndef OM_PABOUT_H
 #define OM_PABOUT_H
 #include <stdint.h>

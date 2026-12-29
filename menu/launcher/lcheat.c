@@ -53,7 +53,7 @@ void om_lch_load(const om_handoff *h, om_chk_plan *p, int x, int y)
             om_chk_default_master(s_f);
             if (h->loader == OM_LDR_CWX)
                 om_chk_plan_make(s_f, p);
-            else if (om_chk_plan_jhl(s_f, p) == OM_CHS_ARMED)    /* 0.2: armed by the JHL hook (igr.c) */
+            else if (om_chk_plan_jhl(s_f, p) == OM_CHS_ARMED)    /* armed by the JHL hook (igr.c) */
                 (void)om_chk_jhl_check(p, om_chk_bios_rom16);       /* this BIOS: said now, not after the boot */
         }
     }

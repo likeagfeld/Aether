@@ -28,7 +28,7 @@ int32_t om_anim_dist(int32_t px, uint8_t mode);
 
 /* RGB555 (bit 15 kept from a) mixes: t in 0..256 from a to b. */
 uint16_t om_c555_mix(uint16_t a, uint16_t b, uint32_t t256);
-/* VDP2 colour calculation (D1): top over second at CCRT ratio r (0..31): top*(31-r)/32 + second*(r+1)/32. */
+/* VDP2 colour calculation: top over second at CCRT ratio r (0..31): top*(31-r)/32 + second*(r+1)/32. */
 uint16_t om_c555_cc(uint16_t top, uint16_t second, uint8_t r);
 /* 0x00RRGGBB -> RGB555 with bit 15 set (a VDP1 RGB code). */
 uint16_t om_c555_rgb(uint32_t rgb);
