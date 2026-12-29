@@ -79,6 +79,9 @@ GAMES = {
     # latch, with which a read of EXTEN latches no line
     "manx-tt": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, port=((0x06046D9C, "2B90D15B", "0009D15B"), (0x06046DA4, "D15A2190",
          "D15A0009"), (0x06046DA8, "D15A2120", "D15A0009"), (0x060476BC, "00090202", "00090002"),)),
+    # pieces: the main stack came down to 0x06001BE8, and a visit takes 250 bytes more
+    "nights": Game(0x06001010, 0x06001A80, 4, 24, 8, dense=1, waits=1, pieces=((0x06001010, 0x06001A80, ()), (0x06000CC0, 0x06000D00,
+         ("p2m_sysres_c", )), (0x06000D58, 0x06000FE0, ("ls_p2_end", "p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c", )))),
 }
 
 

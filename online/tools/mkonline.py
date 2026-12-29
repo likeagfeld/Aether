@@ -343,7 +343,7 @@ NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
 ADAPTER_IDS = {"SBBOMB": "A3215DBE", "SBCOTTON": "1D3B04CE", "SBDDP": "A22C6474", "SBFPS": "14478C47", "SBGAREG": "AF41537E",
                "SBDEC": "14071EF0", "SBFV": "B2F55A26", "SBGFORCE": "D5DA9258", "SBRSG": "BA602E22", "SBCHO": "BE21AC84",
-               "SBDHL": "72081C65", "SBMANX": "07EB393A"}
+               "SBDHL": "72081C65", "SBMANX": "07EB393A", "SBNIGHT": "A4A436D2"}
 
 
 def pinned_id(name):
