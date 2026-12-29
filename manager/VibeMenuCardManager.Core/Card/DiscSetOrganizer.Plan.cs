@@ -39,7 +39,7 @@ public static partial class DiscSetOrganizer
         {
             if (set.Split || _members.Count < 2) { _plan.Errors.Add("a disc set needs at least two images to organize"); return; }
             if (_folderName == "") { _plan.Errors.Add("the set's folder needs a name"); return; }
-            foreach (var m in _members.Where(m => !File.Exists(H(root, m.Path))))
+            foreach (var m in _members.Where(m => !File.Exists(HostPath(root, m.Path))))
                 _plan.Errors.Add($"{m.Path} is not on the card");
         }
 
@@ -47,7 +47,7 @@ public static partial class DiscSetOrganizer
         bool Claim(string path)
         {
             if (_destinations.Contains(path) || taken?.Contains(path) == true) { _plan.Errors.Add($"two moves would land on {path}"); return false; }
-            if (File.Exists(H(root, path)) || Directory.Exists(H(root, path))) { _plan.Errors.Add($"{path} already exists on the card (nothing is ever moved onto it)"); return false; }
+            if (File.Exists(HostPath(root, path)) || Directory.Exists(HostPath(root, path))) { _plan.Errors.Add($"{path} already exists on the card (nothing is ever moved onto it)"); return false; }
             _destinations.Add(path);
             return true;
         }

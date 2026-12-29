@@ -16,15 +16,15 @@ public sealed record OnlineSourceFound(OnlineGame Game, OnlinePatch Patch, strin
     {
         get
         {
-            var b = Base;
-            if (Image?.Track1.Iso == true && b?.Tosec is string t)
+            var disc = Base;
+            if (Image?.Track1.Iso == true && disc?.Tosec is string tosec)
             {
-                string r = t.Contains("(JP)", StringComparison.Ordinal) || t.Contains("(Japan", StringComparison.Ordinal) ? " JP"
-                         : t.Contains("(US)", StringComparison.Ordinal) || t.Contains("(USA", StringComparison.Ordinal) ? " US"
-                         : t.Contains("(EU)", StringComparison.Ordinal) || t.Contains("(Europe", StringComparison.Ordinal) ? " EU" : "";
-                return "TOSEC" + r;
+                string region = tosec.Contains("(JP)", StringComparison.Ordinal) || tosec.Contains("(Japan", StringComparison.Ordinal) ? " JP"
+                              : tosec.Contains("(US)", StringComparison.Ordinal) || tosec.Contains("(USA", StringComparison.Ordinal) ? " US"
+                              : tosec.Contains("(EU)", StringComparison.Ordinal) || tosec.Contains("(Europe", StringComparison.Ordinal) ? " EU" : "";
+                return "TOSEC" + region;
             }
-            return b?.Redump != null ? "Redump" : "your image";
+            return disc?.Redump != null ? "Redump" : "your image";
         }
     }
 }
@@ -135,14 +135,14 @@ public static partial class OnlinePatcher
             return (null, $"{name} is not a Saturn disc image this can read: choose its .cue, .iso or .ccd, with all its files beside it.");
         long size = opened.Track1.RawLength;
         uint? crc = null;
-        foreach (var p in game.Patches.Where(p => p.SourceSize == size))
+        foreach (var patch in game.Patches.Where(patch => patch.SourceSize == size))
         {
             crc ??= opened.Track1Crc(token);
-            if (crc == p.SourceCrc)
+            if (crc == patch.SourceCrc)
             {
-                var f = new OnlineSourceFound(game, p, image, opened);
-                string what = f.Image!.Track1.Iso && f.Base?.Tosec is string ts ? ts : f.Base?.Redump ?? need;
-                return (f, $"Matches {what} - {f.Label}");
+                var found = new OnlineSourceFound(game, patch, image, opened);
+                string what = found.Image!.Track1.Iso && found.Base?.Tosec is string ts ? ts : found.Base?.Redump ?? need;
+                return (found, $"Matches {what} - {found.Label}");
             }
         }
         var header = Sid(opened);
@@ -162,16 +162,16 @@ public static partial class OnlinePatcher
                       (global::VibeMenuCardManager.Core.About.AppLog.Say(".", retail?.Track01Crc is uint c ? $" (Track 01: {retail.Track01Size:N0} bytes, CRC32 {c:X8}; yours: {size:N0} bytes{(crc is uint mine2 ? $", CRC32 {mine2:X8}" : "")})." : ".")));
     }
 
-    static Disc.SystemId? Sid(SourceImage img)
+    static Disc.SystemId? Sid(SourceImage image)
     {
         try
         {
-            var t = img.Track1;
-            using var f = File.OpenRead(t.File);
-            f.Position = t.Offset;
-            var b = new byte[2352];
-            int n = f.Read(b, 0, b.Length);
-            return Disc.SystemIdReader.FromImageStart(b.AsSpan(0, n));
+            var track = image.Track1;
+            using var f = File.OpenRead(track.File);
+            f.Position = track.Offset;
+            var start = new byte[2352];
+            int n = f.Read(start, 0, start.Length);
+            return Disc.SystemIdReader.FromImageStart(start.AsSpan(0, n));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }

@@ -179,7 +179,7 @@ public sealed partial class MainWindow
         Busy(true);
         using var music = await MenuMusicStep(root);   // the menu music first, when the player wants it (MainWindow.Music.cs)
         Status.Text = "Building...";
-        var p = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList,
+        var options = new PipelineOptions(release, Opt(CoversZip), Opt(ArtCache), Download.IsChecked == true, FontPath: FontPath, OnlineGames: OnlineList,
                                     Mode: choice?.Mode, RestoreOtherMenu: choice?.RestoreOtherMenu ?? false, MenuBin: menuBin,
                                     MenuBinSha256: OfficialMenuPin.BinSha256);
         if (target.Volume.Identity is not string identity) { Status.Text = $"{root}: this drive could not be identified, nothing was written."; Busy(false); return; }
@@ -191,7 +191,7 @@ public sealed partial class MainWindow
         var meter = Meter();
         try
         {
-            var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, p, BuildDate(DateTime.Now), identity, meter: meter, cancel: token, freeSpace: FreeSpaceFor); });
+            var r = await Task.Run(() => { WorkStarted?.Invoke(); return CardPipeline.Run(root, options, BuildDate(DateTime.Now), identity, meter: meter, cancel: token, freeSpace: FreeSpaceFor); });
             var s = r.Build.Report["scan"]!;
             string built = (r.Folder is { Moved: true } mf ? global::VibeMenuCardManager.Core.About.AppLog.Say($"Updated the card's Aether folder (backed up to {mf.BackupDir}). ", $"Moved /vibemenu to /aether ({mf.Files} files, backed up to {mf.BackupDir}). ") : "") +
                           global::VibeMenuCardManager.Core.About.AppLog.Say($"Built and installed: {s["denominator"]}.",

@@ -184,10 +184,10 @@ public static partial class OnlinePatcher
         var written = new List<string>();
         try
         {
-            var d = await PrepareAsync(http, found, temp, token, sources, CardNames(fs.Root)).ConfigureAwait(false);
-            await Task.Run(() => WriteDisc(fs, d, written, token, note), token).ConfigureAwait(false);
-            string folder = "/" + d.To;
-            return new OnlineDiscMade(d.Game, folder, folder + "/" + Path.GetFileName(d.To) + ".cue",
+            var disc = await PrepareAsync(http, found, temp, token, sources, CardNames(fs.Root)).ConfigureAwait(false);
+            await Task.Run(() => WriteDisc(fs, disc, written, token, note), token).ConfigureAwait(false);
+            string folder = "/" + disc.To;
+            return new OnlineDiscMade(disc.Game, folder, folder + "/" + Path.GetFileName(disc.To) + ".cue",
                                       [.. written.Skip(1).Select(Path.GetFileName).OfType<string>()]);
         }
         catch

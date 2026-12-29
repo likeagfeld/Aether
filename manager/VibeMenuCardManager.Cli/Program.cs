@@ -100,7 +100,7 @@ public static partial class Program
         // --out may not exist yet: check the nearest folder above it before creating anything, then --out itself.
         string probe = Path.GetFullPath(outDir);
         while (!Directory.Exists(probe) && Path.GetDirectoryName(probe) is string up) probe = up;
-        if (Guard(probe, allowFixed, systemVolumes, err, out int grc) is not CardTarget pt) return grc;
+        if (Guard(probe, allowFixed, systemVolumes, err, out int guardCode) is not CardTarget pt) return guardCode;
         GamesDbData db;
         try { db = GamesDb.Read(File.ReadAllBytes(gamesdb)); }
         catch (Exception e) when (e is IOException or VibeMenuCardManager.Core.Formats.FormatException) { err.WriteLine($"{gamesdb}: {e.Message}"); return 1; }
@@ -111,9 +111,9 @@ public static partial class Program
             r = DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(x => x.Key), db.Aliases, date), date);   // puts the disc sets in
             if (r.Data.Length > LibraryIndex.ConsoleMax) { err.WriteLine($"LIBRARY.IDX {r.Data.Length} B is over the menu's {LibraryIndex.ConsoleMax} B"); return 1; }
             Directory.CreateDirectory(outDir);
-            if (Guard(outDir, allowFixed, systemVolumes, err, out grc) is not CardTarget ot) return grc;
-            if (ot.Volume.Id != pt.Volume.Id) { err.WriteLine($"{outDir}: it is not on the volume that was checked ({pt.Volume.Id})"); return 1; }
-            new CardFs(outDir, ot.Volume.Identity).WriteReplace("/LIBRARY.IDX", r.Data);   // replaced as a whole, since --out can be a card's /aether
+            if (Guard(outDir, allowFixed, systemVolumes, err, out guardCode) is not CardTarget outTarget) return guardCode;
+            if (outTarget.Volume.Id != pt.Volume.Id) { err.WriteLine($"{outDir}: it is not on the volume that was checked ({pt.Volume.Id})"); return 1; }
+            new CardFs(outDir, outTarget.Volume.Identity).WriteReplace("/LIBRARY.IDX", r.Data);   // replaced as a whole, since --out can be a card's /aether
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)   // a read-only --out, or a card pulled out
         {
@@ -128,7 +128,7 @@ public static partial class Program
     /// <summary>Builds a card's lists and installs Aether, after the same checks of the drive as in the window.</summary>
     static int BuildVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
-        string? release = null, zip = null, cache = null, date = null, font = null;
+        string? release = null, coversZip = null, artCache = null, date = null, font = null;
         bool download = false, compat = true, allowFixed = false;
         var folderArt = new Dictionary<string, string>();
         var prefer = new Dictionary<string, string>();
@@ -143,8 +143,8 @@ public static partial class Program
             switch (k)
             {
                 case "--release": release = v; break;
-                case "--covers-zip": zip = v; break;
-                case "--art-cache": cache = v; break;
+                case "--covers-zip": coversZip = v; break;
+                case "--art-cache": artCache = v; break;
                 case "--date": date = v; break;
                 case "--font": font = v; break;
                 case "--folder-art" or "--art-prefer":
@@ -158,14 +158,14 @@ public static partial class Program
             }
         }
         if (release == null) { err.WriteLine("build: --release DIR is required"); return 2; }
-        uint d = date != null && uint.TryParse(date, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var dd)
-            ? dd : BuildDate(DateTime.Now);
-        if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
+        uint buildDate = date != null && uint.TryParse(date, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var given)
+            ? given : BuildDate(DateTime.Now);
+        if (Guard(a[1], allowFixed, systemVolumes, err, out int guardCode) is not CardTarget t) return guardCode;
         if (CardFolderMigration.Detect(t.Root) == CardFolderState.Both) { err.WriteLine(CardFolderMigration.BothMessage(t.Root)); return 1; }
         o.WriteLine(t.Describe("Build an Aether card", CardFolderMigration.BuildWrites(t.Root)));
         try
         {
-            var r = CardPipeline.Run(t.Root, new PipelineOptions(release, zip, cache, download, folderArt, prefer, compat, font), d, t.Volume.Identity);
+            var r = CardPipeline.Run(t.Root, new PipelineOptions(release, coversZip, artCache, download, folderArt, prefer, compat, font), buildDate, t.Volume.Identity);
             if (CardBuilder.JpWarning(r.Build) is string jw) err.WriteLine("warning: " + jw);
             var s = r.Build.Report["scan"]!;
             o.WriteLine($"{s["denominator"]}: {s["matched"]} matched; covers {r.Build.Report["covers"]!.ToJsonString()}; JP titles {r.Build.Report["jp"]!["rendered"]}");

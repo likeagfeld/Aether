@@ -277,15 +277,15 @@ public sealed partial class MainWindow
             MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = row.Key != "";
             DetailTitle.Text = row.DisplayTitle(db, Load?.UserEdits);
             DetailCode.Text = row.Code;
-            db.TryGetValue(row.Key, out var rec);
+            db.TryGetValue(row.Key, out var record);
             var edit = row.Key != "" ? Load!.UserEdits.GetValueOrDefault(row.Key) : null;
-            MetaTitleBox.Text = edit?.Title is { Length: > 0 } et ? et : (rec?.TitleEn ?? "");
+            MetaTitleBox.Text = edit?.Title is { Length: > 0 } et ? et : (record?.TitleEn ?? "");
             // This field edits GAMES.DB's region, not the disc's own area codes; those are only the placeholder.
-            DetailRegion.Text = edit?.Region is { Length: > 0 } er ? er : (rec != null ? GamesDb.RegionLettersFrom(rec.RegionFlags) : "");
+            DetailRegion.Text = edit?.Region is { Length: > 0 } er ? er : (record != null ? GamesDb.RegionLettersFrom(record.RegionFlags) : "");
             DetailRegion.PlaceholderText = row.RegionText != "" ? $"disc: {row.RegionText}" : "e.g. U, JU";
-            DetailGenre.Text = edit?.Genre is { Length: > 0 } eg ? eg : (rec != null && rec.Genre != 0xFF && rec.Genre < Load!.Db.Genres.Count ? Load.Db.Genres[rec.Genre] : "");
-            DetailYear.Text = (edit?.Year > 0 ? edit.Year : rec?.Year) is int yr and > 0 ? yr.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
-            MetaPlayersBox.Text = (edit?.Players > 0 ? edit.Players : rec?.Players) is int pl and > 0 ? pl.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            DetailGenre.Text = edit?.Genre is { Length: > 0 } eg ? eg : (record != null && record.Genre != 0xFF && record.Genre < Load!.Db.Genres.Count ? Load.Db.Genres[record.Genre] : "");
+            DetailYear.Text = (edit?.Year > 0 ? edit.Year : record?.Year) is int yr and > 0 ? yr.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            MetaPlayersBox.Text = (edit?.Players > 0 ? edit.Players : record?.Players) is int pl and > 0 ? pl.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
             SetPathText("/" + row.Path);
             DetailChips.Children.Clear();
             foreach (string chip in new[] { RegionLabel(row), row.Code, DetailGenre.Text, DetailYear.Text })
@@ -294,19 +294,19 @@ public sealed partial class MainWindow
                     Child = new TextBlock { Text = chip, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text"), FontSize = 11, FontWeight = FontWeight.SemiBold } });
             DetailSaves.Text = SavesSummary(row);
             FavoriteButton.IsChecked = row.Favorite;
-            RenameToDbButton.IsEnabled = rec != null && rec.TitleEn != "" && row.TitleOverride != rec.TitleEn;
+            RenameToDbButton.IsEnabled = record != null && record.TitleEn != "" && row.TitleOverride != record.TitleEn;
             DatabaseEntryButton.Content = row.Key == "" ? "Add to database…" : "Edit database entry…";
             CheatsButton.IsEnabled = row.Key != "";
-            var pg = row.GameIdIni != "" ? CardEditSession.PerGameOf(Load!, row.GameIdIni) : null;
+            var options = row.GameIdIni != "" ? CardEditSession.PerGameOf(Load!, row.GameIdIni) : null;
             static int Tri(string v) => v switch { "on" => 1, "off" => 2, _ => 0 };
-            PgSaves.SelectedIndex = Tri(pg?.Saves ?? "default");
-            PgCheats.SelectedIndex = Tri(pg?.Cheats ?? "default");
-            PgIgr.SelectedIndex = Tri(pg?.Igr ?? "default");
-            PgSlot.SelectedIndex = pg?.Slot == "ask" ? 10 : int.TryParse(pg?.Slot, out int sl) && sl is >= 0 and <= 9 ? sl : 0;
-            PgSaves.IsEnabled = PgCheats.IsEnabled = PgIgr.IsEnabled = PgSlot.IsEnabled = pg != null;
+            PgSaves.SelectedIndex = Tri(options?.Saves ?? "default");
+            PgCheats.SelectedIndex = Tri(options?.Cheats ?? "default");
+            PgIgr.SelectedIndex = Tri(options?.Igr ?? "default");
+            PgSlot.SelectedIndex = options?.Slot == "ask" ? 10 : int.TryParse(options?.Slot, out int sl) && sl is >= 0 and <= 9 ? sl : 0;
+            PgSaves.IsEnabled = PgCheats.IsEnabled = PgIgr.IsEnabled = PgSlot.IsEnabled = options != null;
             ToolTip.SetTip(CheatsButton, row.Key != "" ? null : "Cheats are kept by the game's database entry: match it to a game first");
 
-            string hintLabel = rec != null && rec.LoaderHint == 1 ? "JHL" : "CWX";
+            string hintLabel = record != null && record.LoaderHint == 1 ? "JHL" : "CWX";
             LoaderBox.ItemsSource = new[] { "Auto", "JHL", "CWX" };
             LoaderBox.SelectedIndex = row.Loader switch { "jhl" => 1, "cwx" => 2, _ => 0 };
             LoaderHintText.Text = $"Auto uses {hintLabel}" + (hintLabel == "JHL" ? " for this disc" : "");
@@ -321,25 +321,25 @@ public sealed partial class MainWindow
     public void CommitMetaEdit()
     {
         if (_loadingDetails || Load == null || _selectedFolderPath != null || SelectedGame is not GameRow row || row.Key == "") return;
-        DbByKey().TryGetValue(row.Key, out var rec);
+        DbByKey().TryGetValue(row.Key, out var record);
         string title = (MetaTitleBox.Text ?? "").Trim();
         string genre = (DetailGenre.Text ?? "").Trim();
         string region = (DetailRegion.Text ?? "").Trim().ToUpperInvariant();
         int.TryParse((DetailYear.Text ?? "").Trim(), out int year);
         int.TryParse((MetaPlayersBox.Text ?? "").Trim(), out int players);
-        var e = new Core.Formats.UserEditRecord
+        var edited = new Core.Formats.UserEditRecord
         {
-            Title = rec != null && title == rec.TitleEn ? "" : title,
-            Genre = rec != null && Load.Db.Genres.ElementAtOrDefault(rec.Genre) == genre ? "" : genre,
-            Region = rec != null && GamesDb.RegionFlagsFrom(region) == rec.RegionFlags ? "" : region,
-            Year = rec != null && year == rec.Year ? 0 : year,
-            Players = rec != null && players == rec.Players ? 0 : players,
+            Title = record != null && title == record.TitleEn ? "" : title,
+            Genre = record != null && Load.Db.Genres.ElementAtOrDefault(record.Genre) == genre ? "" : genre,
+            Region = record != null && GamesDb.RegionFlagsFrom(region) == record.RegionFlags ? "" : region,
+            Year = record != null && year == record.Year ? 0 : year,
+            Players = record != null && players == record.Players ? 0 : players,
         };
         var existing = Load.UserEdits.GetValueOrDefault(row.Key) ?? new Core.Formats.UserEditRecord();
-        if (!e.SameAs(existing))
+        if (!edited.SameAs(existing))
         {
             Stage();
-            if (e.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = e;
+            if (edited.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = edited;
             UpdateStatusCounts();
         }
     }
@@ -362,10 +362,10 @@ public sealed partial class MainWindow
     {
         if (Load == null || SelectedGame is not GameRow row || row.GameIdIni == "") return;
         static string Tri(int i) => i switch { 1 => "on", 2 => "off", _ => "default" };
-        var cur = CardEditSession.PerGameOf(Load, row.GameIdIni);
+        var now = CardEditSession.PerGameOf(Load, row.GameIdIni);
         string saves = Tri(PgSaves.SelectedIndex), cheats = Tri(PgCheats.SelectedIndex), igr = Tri(PgIgr.SelectedIndex);
         string slot = PgSlot.SelectedIndex == 10 ? "ask" : Math.Max(0, PgSlot.SelectedIndex).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if ((cur.Saves, cur.Slot, cur.Cheats, cur.Igr) == (saves, slot, cheats, igr)) return;
+        if ((now.Saves, now.Slot, now.Cheats, now.Igr) == (saves, slot, cheats, igr)) return;
         Stage();
         Load.PerGameEdits[row.GameIdIni] = new Core.Formats.PerGameEntry { Id = row.GameIdIni, Saves = saves, Slot = slot, Cheats = cheats, Igr = igr };
         UpdateStatusCounts();

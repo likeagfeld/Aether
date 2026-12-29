@@ -30,21 +30,21 @@ public static class CardPipeline
     /// <summary>The required files the release folder lacks.</summary>
     public static List<string> CheckRelease(string release, bool compat)
     {
-        var o = ReleaseRequired.Where(f => !File.Exists(Path.Combine(release, f))).ToList();
-        if (compat && !File.Exists(Path.Combine(release, "compat", "loader_compat.json"))) o.Add("compat/loader_compat.json");
-        return o;
+        var missing = ReleaseRequired.Where(f => !File.Exists(Path.Combine(release, f))).ToList();
+        if (compat && !File.Exists(Path.Combine(release, "compat", "loader_compat.json"))) missing.Add("compat/loader_compat.json");
+        return missing;
     }
 
-    public static BuildOptions BuildOptionsFor(PipelineOptions p)
+    public static BuildOptions BuildOptionsFor(PipelineOptions options)
     {
-        string R(string f) => Path.Combine(p.Release, f);
-        var jp = JsonDocument.Parse(File.ReadAllText(R("jp_titles.json"))).RootElement.EnumerateObject()
+        string ReleaseFile(string f) => Path.Combine(options.Release, f);
+        var japaneseTitles = JsonDocument.Parse(File.ReadAllText(ReleaseFile("jp_titles.json"))).RootElement.EnumerateObject()
                              .ToDictionary(x => x.Name, x => x.Value.GetString() ?? "");
-        string? Opt(string f) => File.Exists(R(f)) ? R(f) : null;
-        return new BuildOptions(File.ReadAllBytes(R("GAMES.DB")), jp, p.CoversZip, p.FontPath,
-            p.ArtCache != null ? new RemoteArt(p.ArtCache, p.Download) : null, p.FolderArt, p.ArtPrefer, p.Compat,
-            Opt("compat/loader_compat.json"), Opt("compat/controller_compat.json"), Opt("compat/save_tools.json"),
-            OnlineGames: p.OnlineGames);
+        string? Optional(string f) => File.Exists(ReleaseFile(f)) ? ReleaseFile(f) : null;
+        return new BuildOptions(File.ReadAllBytes(ReleaseFile("GAMES.DB")), japaneseTitles, options.CoversZip, options.FontPath,
+            options.ArtCache != null ? new RemoteArt(options.ArtCache, options.Download) : null, options.FolderArt, options.ArtPrefer, options.Compat,
+            Optional("compat/loader_compat.json"), Optional("compat/controller_compat.json"), Optional("compat/save_tools.json"),
+            OnlineGames: options.OnlineGames);
     }
 
     public enum MenuPairState { NotInstalled, Current, Mismatched }
@@ -54,14 +54,14 @@ public static class CardPipeline
     public static (MenuPairState State, string? Reason) MenuPair(string card, string release)
     {
         if (MenuImage.Active(card) is not string active) return (MenuPairState.NotInstalled, null);
-        string iso = Path.Combine(card, active.Replace('/', Path.DirectorySeparatorChar)), lnc = Path.Combine(card, "aether", "LAUNCHER.BIN");
+        string image = Path.Combine(card, active.Replace('/', Path.DirectorySeparatorChar)), launcher = Path.Combine(card, "aether", "LAUNCHER.BIN");
         static string Sha(string p) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(p)));
-        if (!File.Exists(lnc)) return (MenuPairState.Mismatched, "the card's Aether files are incomplete");
-        bool isoSame = Sha(iso) == Sha(Path.Combine(release, "autoboot.iso"));
-        bool lncSame = Sha(lnc) == Sha(Path.Combine(release, "LAUNCHER.BIN"));
-        if (isoSame && lncSame) return DataAge(card, release) is string old ? (MenuPairState.Mismatched, old) : (MenuPairState.Current, null);
-        return (MenuPairState.Mismatched, isoSame ? "the card's Aether files do not match each other"
-                                          : lncSame ? "the card's Aether files do not match each other"
+        if (!File.Exists(launcher)) return (MenuPairState.Mismatched, "the card's Aether files are incomplete");
+        bool imageSame = Sha(image) == Sha(Path.Combine(release, "autoboot.iso"));
+        bool launcherSame = Sha(launcher) == Sha(Path.Combine(release, "LAUNCHER.BIN"));
+        if (imageSame && launcherSame) return DataAge(card, release) is string old ? (MenuPairState.Mismatched, old) : (MenuPairState.Current, null);
+        return (MenuPairState.Mismatched, imageSame ? "the card's Aether files do not match each other"
+                                          : launcherSame ? "the card's Aether files do not match each other"
                                           : "the card's Aether files differ from this version's");
     }
 

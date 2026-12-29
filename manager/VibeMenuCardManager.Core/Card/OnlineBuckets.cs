@@ -34,19 +34,19 @@ public static partial class OnlineBuckets
     static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
     static string Name(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[(i + 1)..] : p;
     static string Join(string a, string b) => a == "" ? b : a + "/" + b;
-    static string H(string root, string sd) => sd == "" ? root : Path.Combine(root, sd.Replace('/', Path.DirectorySeparatorChar));
+    static string HostPath(string root, string cardPath) => cardPath == "" ? root : Path.Combine(root, cardPath.Replace('/', Path.DirectorySeparatorChar));
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True for a real product code. A blank one, or one whose digits are all zero, is homebrew's.</summary>
     public static bool IsRetailCode(string? product)
     {
-        string p = (product ?? "").Trim().ToUpperInvariant();
-        if (p == "") return false;
+        string code = (product ?? "").Trim().ToUpperInvariant();
+        if (code == "") return false;
         int firstDigit = 0;
-        while (firstDigit < p.Length && !char.IsAsciiDigit(p[firstDigit])) firstDigit++;
-        if (firstDigit == p.Length || firstDigit > 5) return false;     // no digits, or too many letters before them
-        if (!p[..firstDigit].All(c => char.IsAsciiLetterUpper(c) || c == '-')) return false;
-        return p[firstDigit..].Any(c => c is >= '1' and <= '9');
+        while (firstDigit < code.Length && !char.IsAsciiDigit(code[firstDigit])) firstDigit++;
+        if (firstDigit == code.Length || firstDigit > 5) return false;   // no digits, or too many letters before them
+        if (!code[..firstDigit].All(c => char.IsAsciiLetterUpper(c) || c == '-')) return false;
+        return code[firstDigit..].Any(c => c is >= '1' and <= '9');
     }
 
     /// <summary>The region folder of a disc in Classic Online: by its area code when it names one region, else by its
@@ -58,9 +58,9 @@ public static partial class OnlineBuckets
         bool japan = area.Contains('J'), usa = area.Contains('U');
         if (japan && !usa) return BucketTarget.Japan;
         if (usa && !japan) return BucketTarget.Usa;
-        string p = sid.Product.Trim().ToUpperInvariant();
-        if (p.StartsWith("GS-") || p.StartsWith("HSS-") || p.StartsWith("SG-") || p.StartsWith("GS ")) return BucketTarget.Japan;
-        if (p.StartsWith("T-") && p.TrimEnd().EndsWith('G')) return BucketTarget.Japan;
+        string code = sid.Product.Trim().ToUpperInvariant();
+        if (code.StartsWith("GS-") || code.StartsWith("HSS-") || code.StartsWith("SG-") || code.StartsWith("GS ")) return BucketTarget.Japan;
+        if (code.StartsWith("T-") && code.TrimEnd().EndsWith('G')) return BucketTarget.Japan;
         return BucketTarget.Usa;
     }
 
@@ -87,10 +87,10 @@ public static partial class OnlineBuckets
 
     /// <summary>The online folder a path is in, by the folder alone: a patched disc keeps its retail product code, so the
     /// code cannot tell them apart.</summary>
-    public static OnlineKind BucketOf(string sdPath)
+    public static OnlineKind BucketOf(string cardPath)
     {
-        string top = sdPath.TrimStart('/').Split('/')[0];
-        if (!sdPath.TrimStart('/').Contains('/')) return OnlineKind.None;   // a loose image in the root
+        string top = cardPath.TrimStart('/').Split('/')[0];
+        if (!cardPath.TrimStart('/').Contains('/')) return OnlineKind.None;   // a loose image in the root
         return Same(top, ClassicFolder) || Same(top, OldClassicFolder) ? OnlineKind.Classic : Same(top, AetherFolder) ? OnlineKind.AetherOnline
              : Same(top, HomebrewFolder) ? OnlineKind.Homebrew : OnlineKind.None;
     }
@@ -103,9 +103,9 @@ public static partial class OnlineBuckets
     /// <summary>The name without the "!_" that sorts it to the top.</summary>
     public static string CleanName(string name)
     {
-        string s = name.Trim().TrimStart('!', '_', ' ').TrimEnd('!', '_', ' ');
-        s = DiscSetOrganizer.CleanFolderName(s);
-        return s == "" ? DiscSetOrganizer.CleanFolderName(name) : s;
+        string clean = name.Trim().TrimStart('!', '_', ' ').TrimEnd('!', '_', ' ');
+        clean = DiscSetOrganizer.CleanFolderName(clean);
+        return clean == "" ? DiscSetOrganizer.CleanFolderName(name) : clean;
     }
 
     /// <summary>A card path as it is after the staged moves.</summary>

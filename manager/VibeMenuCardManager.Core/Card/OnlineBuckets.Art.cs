@@ -31,8 +31,8 @@ public static partial class OnlineBuckets
         var stale = new List<OnlineKind>();
         foreach (var (bucket, hashes) in OldFolderArt)
         {
-            string dir = H(root, RootOf(bucket));
-            if (bucket == OnlineKind.Classic && !Directory.Exists(dir)) dir = H(root, OldClassicFolder);   // not renamed yet
+            string dir = HostPath(root, RootOf(bucket));
+            if (bucket == OnlineKind.Classic && !Directory.Exists(dir)) dir = HostPath(root, OldClassicFolder);   // not renamed yet
             if (!Directory.Exists(dir)) continue;
             string? png = Directory.EnumerateFiles(dir).FirstOrDefault(f => Same(Path.GetFileName(f), "FOLDER.PNG"));
             if (png == null) continue;
@@ -47,7 +47,7 @@ public static partial class OnlineBuckets
     /// <summary>True when an online folder has a disc in it but no art; a save then adds ours.</summary>
     public static bool FolderArtMissing(string root, OnlineKind bucket)
     {
-        string dir = H(root, RootOf(bucket));
+        string dir = HostPath(root, RootOf(bucket));
         try
         {
             if (!Directory.Exists(dir)) return false;

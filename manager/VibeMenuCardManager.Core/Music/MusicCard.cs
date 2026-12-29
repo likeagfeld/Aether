@@ -12,13 +12,13 @@ public sealed class MusicCard
     /// <summary>True when the card has the right music; a copy not seen before is read whole once.</summary>
     public static bool Has(string card, MusicFile f, MusicCache cache)
     {
-        string p = FileOn(card);
+        string path = FileOn(card);
         try
         {
-            if (!File.Exists(p) || new FileInfo(p).Length != f.Size) return false;
-            if (cache.KnownOnCard(p, f)) return true;
-            if (MusicCache.HashAsync(p, default).GetAwaiter().GetResult() != f.Sha256) return false;
-            cache.RememberCard(p, f);
+            if (!File.Exists(path) || new FileInfo(path).Length != f.Size) return false;
+            if (cache.KnownOnCard(path, f)) return true;
+            if (MusicCache.HashAsync(path, default).GetAwaiter().GetResult() != f.Sha256) return false;
+            cache.RememberCard(path, f);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
@@ -47,11 +47,11 @@ public sealed class MusicCard
     {
         try
         {
-            if (MusicManifest.Current is not { } m) return;
+            if (MusicManifest.Current is not { } music) return;
             var cache = MusicCache.Default;
-            var i = new FileInfo(FileOn(card));
-            if (i.Exists && i.Length == m.File.Size && i.LastWriteTimeUtc >= sinceUtc.AddSeconds(-2) && cache.Find(m.File) != null)
-                cache.RememberCard(i.FullName, m.File);
+            var onCard = new FileInfo(FileOn(card));
+            if (onCard.Exists && onCard.Length == music.File.Size && onCard.LastWriteTimeUtc >= sinceUtc.AddSeconds(-2) && cache.Find(music.File) != null)
+                cache.RememberCard(onCard.FullName, music.File);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

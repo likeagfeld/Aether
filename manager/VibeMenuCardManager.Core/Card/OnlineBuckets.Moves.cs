@@ -20,7 +20,7 @@ public static partial class OnlineBuckets
     public static string FreeName(string root, string parent, string name, ISet<string> taken)
     {
         string free = name;
-        for (int n = 2; taken.Contains(Join(parent, free)) || File.Exists(H(root, Join(parent, free))) || Directory.Exists(H(root, Join(parent, free))); n++)
+        for (int n = 2; taken.Contains(Join(parent, free)) || File.Exists(HostPath(root, Join(parent, free))) || Directory.Exists(HostPath(root, Join(parent, free))); n++)
             free = $"{name} ({n})";
         return free;
     }
@@ -58,13 +58,13 @@ public static partial class OnlineBuckets
             return null;
         }
 
-        bool Exists(string path) => File.Exists(H(root, path)) || Directory.Exists(H(root, path));
+        bool Exists(string path) => File.Exists(HostPath(root, path)) || Directory.Exists(HostPath(root, path));
 
         void MakeFolders(string path)
         {
-            if (path == "" || _newFolders.Contains(path) || Directory.Exists(H(root, path))) return;
+            if (path == "" || _newFolders.Contains(path) || Directory.Exists(HostPath(root, path))) return;
             MakeFolders(Dir(path));
-            if (File.Exists(H(root, path))) { Plan.Errors.Add($"{path} is a file on the card, not a folder"); return; }
+            if (File.Exists(HostPath(root, path))) { Plan.Errors.Add($"{path} is a file on the card, not a folder"); return; }
             Plan.Steps.Add(new MoveStep("mkdir", "", path));
             _newFolders.Add(path);
         }
@@ -81,7 +81,7 @@ public static partial class OnlineBuckets
         bool MoveFolder(BucketMove move, string from)
         {
             if (!Claim(move.To)) return false;
-            string host = H(root, from);
+            string host = HostPath(root, from);
             var files = Directory.Exists(host)
                 ? Directory.EnumerateFiles(host, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(host, f)).ToList() : [];
             int deepest = files.Select(f => f.Split(Path.DirectorySeparatorChar).Length).DefaultIfEmpty(0).Max();
@@ -123,17 +123,17 @@ public static partial class OnlineBuckets
     /// Empty when there is no old folder.</summary>
     public static List<BucketMove> ClassicRename(string root)
     {
-        string old = H(root, OldClassicFolder);
+        string old = HostPath(root, OldClassicFolder);
         if (!Directory.Exists(old)) return [];
-        bool homebrew = Directory.Exists(H(root, OldHomebrewFolder));   // MigrationMoves asks the player about these
-        if (!homebrew && !Directory.Exists(H(root, ClassicFolder)) && !File.Exists(H(root, ClassicFolder)))
+        bool homebrew = Directory.Exists(HostPath(root, OldHomebrewFolder));   // MigrationMoves asks the player about these
+        if (!homebrew && !Directory.Exists(HostPath(root, ClassicFolder)) && !File.Exists(HostPath(root, ClassicFolder)))
             return [new BucketMove(OldClassicFolder, ClassicFolder, true)];
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var moves = new List<BucketMove>();
         foreach (var sub in Directory.EnumerateDirectories(old).Select(Path.GetFileName).OfType<string>().Order(StringComparer.OrdinalIgnoreCase))
         {
             if (Same(sub, Homebrew)) continue;
-            if (!Directory.Exists(H(root, ClassicFolder + "/" + sub)))
+            if (!Directory.Exists(HostPath(root, ClassicFolder + "/" + sub)))
             {
                 moves.Add(new BucketMove(OldClassicFolder + "/" + sub, ClassicFolder + "/" + sub, true));
                 continue;
@@ -152,9 +152,9 @@ public static partial class OnlineBuckets
     /// yet, else game by game.</summary>
     public static List<BucketMove> MigrationMoves(string root)
     {
-        string old = H(root, OldHomebrewFolder);
+        string old = HostPath(root, OldHomebrewFolder);
         if (!Directory.Exists(old)) return [];
-        if (!Directory.Exists(H(root, HomebrewFolder)) && !File.Exists(H(root, HomebrewFolder)))
+        if (!Directory.Exists(HostPath(root, HomebrewFolder)) && !File.Exists(HostPath(root, HomebrewFolder)))
             return [new BucketMove(OldHomebrewFolder, HomebrewFolder, true)];
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var moves = new List<BucketMove>();

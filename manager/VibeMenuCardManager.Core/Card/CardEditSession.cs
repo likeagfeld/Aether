@@ -44,18 +44,18 @@ public static class CardEditSession
     {
         if (load.LibraryPaths == null || load.Problem != null) return (0, false);
         var lib = load.LibraryPaths;
-        int n = load.Rows.Where(r => !r.Removed && r.Key != "" && lib.ContainsKey(r.Path)
+        int games = load.Rows.Where(r => !r.Removed && r.Key != "" && lib.ContainsKey(r.Path)
                                      && !Art.CoverLookup.HasCover(load.ArtData, r.Key, r.Disc) && coverable(r))
                          .Select(r => r.DiscTotal > 1 ? "*" + r.Folder + "*" + r.Key : r.Path).Distinct(StringComparer.Ordinal).Count();
         bool newer = false;
         try
         {
-            var idx = new FileInfo(Path.Combine(load.Root, "aether", "LIBRARY.IDX"));
+            var index = new FileInfo(Path.Combine(load.Root, "aether", "LIBRARY.IDX"));
             var art = new FileInfo(Path.Combine(load.Root, "aether", "ART.PAK"));
-            newer = idx.Exists && (!art.Exists || idx.LastWriteTimeUtc > art.LastWriteTimeUtc);
+            newer = index.Exists && (!art.Exists || index.LastWriteTimeUtc > art.LastWriteTimeUtc);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return (n, newer);
+        return (games, newer);
     }
 
     /// <summary>The keys whose entries by the player changed since the card was opened.</summary>
@@ -63,14 +63,14 @@ public static class CardEditSession
     {
         var keys = new HashSet<string>(load.UserEdits.Keys);
         keys.UnionWith(load.OriginalUserEdits.Keys);
-        var o = new List<string>();
+        var changed = new List<string>();
         foreach (var k in keys)
         {
             var now = load.UserEdits.GetValueOrDefault(k) ?? new Formats.UserEditRecord();
             var was = load.OriginalUserEdits.GetValueOrDefault(k) ?? new Formats.UserEditRecord();
-            if (!now.SameAs(was)) o.Add(k);
+            if (!now.SameAs(was)) changed.Add(k);
         }
-        return o;
+        return changed;
     }
 
     /// <summary>The database key the player chose for each path, for the rebuild and USEREDIT.INI's [MATCH].</summary>
@@ -80,63 +80,63 @@ public static class CardEditSession
     /// <summary>Everything Save changes will do, for the player to confirm.</summary>
     public static List<string> Describe(CardLoad load)
     {
-        var o = new List<string>();
+        var lines = new List<string>();
         int renamed = load.Rows.Count(r => !r.Removed && r.TitleOverride != r.OriginalTitleOverride);
-        if (renamed > 0) o.Add($"{renamed} title override(s)");
+        if (renamed > 0) lines.Add($"{renamed} title override(s)");
         int favd = load.Rows.Count(r => !r.Removed && r.Favorite != r.OriginalFavorite);
-        if (favd > 0) o.Add($"{favd} favorite change(s)");
+        if (favd > 0) lines.Add($"{favd} favorite change(s)");
         int loaderd = load.Rows.Count(r => !r.Removed && r.Loader != r.OriginalLoader);
-        if (loaderd > 0) o.Add($"{loaderd} loader choice(s)");
+        if (loaderd > 0) lines.Add($"{loaderd} loader choice(s)");
         int covers = load.Rows.Count(r => !r.Removed && (r.PendingCover != null || r.RestoreCoverStaged));
-        if (covers > 0) o.Add($"{covers} cover change(s) in BOX.TGA");
+        if (covers > 0) lines.Add($"{covers} cover change(s) in BOX.TGA");
         int folderArt = load.Folders.Count(f => f.Dirty);
-        if (folderArt > 0) o.Add($"{folderArt} folder art change(s) (FOLDER.PNG written or removed)");
+        if (folderArt > 0) lines.Add($"{folderArt} folder art change(s) (FOLDER.PNG written or removed)");
         int matched = load.Rows.Count(r => !r.Removed && r.MatchOverride != r.OriginalMatchOverride);
-        if (matched > 0) o.Add($"{matched} game match change(s)");
+        if (matched > 0) lines.Add($"{matched} game match change(s)");
         int meta = ChangedUserEditKeys(load).Count;
-        if (meta > 0) o.Add($"{meta} game detail edit(s) (title/genre/year/region/players)");
+        if (meta > 0) lines.Add($"{meta} game detail edit(s) (title/genre/year/region/players)");
         if (load.PendingRecovery != null)
-            o.Add($"finish an organize that was cut off: move {load.PendingRecovery.Count(s => s.Kind == "move")} item(s) back where they were");
+            lines.Add($"finish an organize that was cut off: move {load.PendingRecovery.Count(s => s.Kind == "move")} item(s) back where they were");
         var organize = load.DiscSets.Where(s => s.Organize && !s.Split).ToList();
         if (organize.Count > 0)
-            o.Add($"organize {organize.Count} disc set(s) into one folder each ({string.Join(", ", organize.Select(s => s.FolderName))}): " +
+            lines.Add($"organize {organize.Count} disc set(s) into one folder each ({string.Join(", ", organize.Select(s => s.FolderName))}): " +
                   "files are MOVED on the card, not copied, nothing is deleted; a PC backup of your saves and settings is taken first");
         int setCovers = load.DiscSets.Count(s => s.Cover != null);
-        if (setCovers > 0) o.Add($"{setCovers} disc set cover(s) (BOX.TGA in each disc's folder)");
-        if (DiscSetsChanged(load)) o.Add("disc set changes (for swapping discs with the lid)");
-        if (ChangedCheatKeys(load).Count is int ck and > 0) o.Add($"cheat changes for {ck} game(s)");
-        if (SettingsChanged(load)) o.Add("the menu's settings");
-        if (load.PendingThemes.Count > 0) o.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
-        if (ChangedPerGame(load).Count is int pg and > 0) o.Add($"per-game options for {pg} game(s)");
+        if (setCovers > 0) lines.Add($"{setCovers} disc set cover(s) (BOX.TGA in each disc's folder)");
+        if (DiscSetsChanged(load)) lines.Add("disc set changes (for swapping discs with the lid)");
+        if (ChangedCheatKeys(load).Count is int ck and > 0) lines.Add($"cheat changes for {ck} game(s)");
+        if (SettingsChanged(load)) lines.Add("the menu's settings");
+        if (load.PendingThemes.Count > 0) lines.Add($"{load.PendingThemes.Count} new theme(s) in /aether/THEMES ({string.Join(", ", load.PendingThemes.Select(t => t.Name))})");
+        if (ChangedPerGame(load).Count is int pg and > 0) lines.Add($"per-game options for {pg} game(s)");
         if (load.BucketMoves.Count > 0)
-            o.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.ClassicFolder}, Aether Online): " +
+            lines.Add($"move {load.BucketMoves.Count} game(s) or folder(s) for the online buckets ({OnlineBuckets.ClassicFolder}, Aether Online): " +
                   "files are MOVED on the card, not copied, nothing is deleted, your saves stay where they are; a PC backup of your saves and settings is taken first");
         var renames = OnlineRenamesToRun(load);
         if (renames.Count > 0)
-            o.Add($"rename {renames.Count} Aether Online game(s) to their names ({string.Join(", ", renames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
+            lines.Add($"rename {renames.Count} Aether Online game(s) to their names ({string.Join(", ", renames.Take(5).Select(r => "/" + r.OldFolder + " -> /" + r.NewFolder))}" +
                   (renames.Count > 5 ? ", ..." : "") + "): files are MOVED on the card, not copied, nothing is deleted (the old .cue is kept as .cue.bak), " +
                   "each file checked after the move, your saves stay where they are; a PC backup of your saves and settings is taken first");
         if (load.PendingAdds.Count > 0)
-            o.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
+            lines.Add($"copy {load.PendingAdds.Count} disc image(s) from this PC onto the card ({load.PendingAdds.Sum(a => a.Bytes) / 1_048_576} MB): " +
                   string.Join(", ", load.PendingAdds.Take(5).Select(a => "/" + a.To)) + (load.PendingAdds.Count > 5 ? ", ..." : ""));
         if (load.StaleBucketArt.Count > 0)
-            o.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
+            lines.Add($"update the folder logo (FOLDER.PNG) of {string.Join(", ", load.StaleBucketArt.Select(b => "/" + OnlineBuckets.RootOf(b)))} " +
                   "to the current one (an earlier Card Manager's; a logo you made yourself is never replaced)");
         if (load.PendingRoomUpdate is string cutOff)       // when lobby updates are skipped, the save puts this disc back: a write the player must be told about
-            o.Add(load.SkipLobby ? Online.RoomUpdateText.PlanPutBack(Online.RoomUpdateText.Name(cutOff)) : Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
+            lines.Add(load.SkipLobby ? Online.RoomUpdateText.PlanPutBack(Online.RoomUpdateText.Name(cutOff)) : Online.RoomUpdateText.Plan(Online.RoomUpdateText.Name(cutOff)));
         if (LobbyToUpdate(load) > 0)       // by name: the player agrees to a write into each of these discs
-            o.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
+            lines.Add(Online.RoomUpdateText.PlanLobby([.. load.LobbyUpdates.Where(u => !load.LobbyRefused.Contains(u.Folder)).Select(u => u.Title)]));
         if (load.UnlistedOnlineDiscs.Count > 0)
-            o.Add($"add {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand to the menu's Online list ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
+            lines.Add($"add {load.UnlistedOnlineDiscs.Count} online disc(s) copied in by hand to the menu's Online list ({string.Join(", ", load.UnlistedOnlineDiscs.Take(5).Select(f => "/" + f))})");
         if (load.OnlineArtMissing)
-            o.Add($"add the folder logo (FOLDER.PNG) to /{OnlineBuckets.AetherFolder}");
+            lines.Add($"add the folder logo (FOLDER.PNG) to /{OnlineBuckets.AetherFolder}");
         if (load.PendingOnlineDiscs.Count > 0)
-            o.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
+            lines.Add($"write {load.PendingOnlineDiscs.Count} Aether Online disc(s) ({string.Join(", ", load.PendingOnlineDiscs.Select(d => "/" + d.To))}, " +
                   $"{load.PendingOnlineDiscs.Sum(d => d.Bytes) / 1_048_576} MB), made from your own images (they are only read), and add them to the menu's Online list");
-        if (load.PendingRestoreFrom is string snap) o.Add($"restoring the PC backup from {snap}" +
+        if (load.PendingRestoreFrom is string snap) lines.Add($"restoring the PC backup from {snap}" +
             (load.PendingRestoreRawFiles.Count > 0 ? $" ({load.PendingRestoreRawFiles.Count} file(s) written as they were: cheats and saves)" : ""));
-        o.Add("then rebuild Aether's game list and covers so the menu sees the changes");
-        return o;
+        lines.Add("then rebuild Aether's game list and covers so the menu sees the changes");
+        return lines;
     }
 
     public static bool HasChanges(CardLoad load) =>
@@ -182,29 +182,29 @@ public static class CardEditSession
     public static List<MovePlan> OrganizePlans(string root, CardLoad load)
     {
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var o = new List<MovePlan>();
+        var plans = new List<MovePlan>();
         foreach (var set in load.DiscSets.Where(s => s.Organize && !s.Split))
         {
-            var p = DiscSetOrganizer.Plan(root, set, taken);
-            foreach (var st in p.Steps) taken.Add(st.To);
-            o.Add(p);
+            var plan = DiscSetOrganizer.Plan(root, set, taken);
+            foreach (var step in plan.Steps) taken.Add(step.To);
+            plans.Add(plan);
         }
-        return o;
+        return plans;
     }
 
     /// <summary>Every plan of moves in this save: the disc sets first, then the online folders.</summary>
     public static List<MovePlan> MovePlans(string root, CardLoad load)
     {
-        var o = OrganizePlans(root, load);
+        var plans = OrganizePlans(root, load);
         if (load.BucketMoves.Count > 0)
         {
-            var taken = new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase);
-            o.Add(OnlineBuckets.Plan(root, load.BucketMoves, taken));
+            var taken = new HashSet<string>(plans.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase);
+            plans.Add(OnlineBuckets.Plan(root, load.BucketMoves, taken));
         }
         if (OnlineRenamesToRun(load) is { Count: > 0 } renames)
-            o.Add(Online.OnlineRename.Moves(root, renames,
-                                           new HashSet<string>(o.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase)));
-        return o;
+            plans.Add(Online.OnlineRename.Moves(root, renames,
+                                           new HashSet<string>(plans.SelectMany(p => p.Steps).Select(st => st.To), StringComparer.OrdinalIgnoreCase)));
+        return plans;
     }
 
     /// <summary>True when this save moves games on the card.</summary>

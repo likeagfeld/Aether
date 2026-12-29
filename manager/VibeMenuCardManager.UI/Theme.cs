@@ -69,10 +69,10 @@ public static partial class AppTheme
     public static readonly FontFamily AppFont = new("Inter,Segoe UI");
 
     /// <summary>Binds a property to a color of the current theme, for use in statements.</summary>
-    public static T Bind<T>(this T o, AvaloniaProperty prop, string name) where T : AvaloniaObject
+    public static T Bind<T>(this T target, AvaloniaProperty prop, string name) where T : AvaloniaObject
     {
-        o[!prop] = Dyn(name);
-        return o;
+        target[!prop] = Dyn(name);
+        return target;
     }
 
     static Setter DynSetter(AvaloniaProperty prop, string name) => new(prop, Dyn(name));
@@ -80,9 +80,9 @@ public static partial class AppTheme
     /// <summary>The hatched texture of a missing cover, drawn as a path so that it follows a theme switch.</summary>
     public static Control Hatch(double w, double h)
     {
-        var g = new StreamGeometry();
-        using (var c = g.Open())
-            for (double x = -h; x < w; x += 8) { c.BeginFigure(new Point(x, h), false); c.LineTo(new Point(x + h, 0)); c.EndFigure(false); }
-        return new Avalonia.Controls.Shapes.Path { Data = g, Width = w, Height = h, ClipToBounds = true, StrokeThickness = 1, [!Shape.StrokeProperty] = Dyn("HatchLine") };
+        var lines = new StreamGeometry();
+        using (var drawing = lines.Open())
+            for (double x = -h; x < w; x += 8) { drawing.BeginFigure(new Point(x, h), false); drawing.LineTo(new Point(x + h, 0)); drawing.EndFigure(false); }
+        return new Avalonia.Controls.Shapes.Path { Data = lines, Width = w, Height = h, ClipToBounds = true, StrokeThickness = 1, [!Shape.StrokeProperty] = Dyn("HatchLine") };
     }
 }

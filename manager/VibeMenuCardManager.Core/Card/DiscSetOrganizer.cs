@@ -51,7 +51,7 @@ public static partial class DiscSetOrganizer
     static string Dir(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[..i] : "";
     static string Name(string p) => p.LastIndexOf('/') is int i and >= 0 ? p[(i + 1)..] : p;
     static string Join(string a, string b) => a == "" ? b : a + "/" + b;
-    static string H(string root, string sd) => sd == "" ? root : Path.Combine(root, sd.Replace('/', Path.DirectorySeparatorChar));
+    static string HostPath(string root, string cardPath) => cardPath == "" ? root : Path.Combine(root, cardPath.Replace('/', Path.DirectorySeparatorChar));
     static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     static bool IsImage(string n) => n.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) || n.EndsWith(".iso", StringComparison.OrdinalIgnoreCase);
 
@@ -63,73 +63,73 @@ public static partial class DiscSetOrganizer
     }
 
     /// <summary>The images in a folder that count as games, by CardScanner's rule.</summary>
-    static List<string> GameImages(FsSource src, string root, string dir)
+    static List<string> GameImages(FsSource card, string root, string dir)
     {
-        string h = H(root, dir);
-        if (!Directory.Exists(h)) return [];
-        var imgs = Directory.EnumerateFiles(h).Select(Path.GetFileName).OfType<string>().Where(IsImage).ToList();
+        string folder = HostPath(root, dir);
+        if (!Directory.Exists(folder)) return [];
+        var images = Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Where(IsImage).ToList();
         var consumed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var c in imgs.Where(n => n.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
-            foreach (var f in src.CueFiles(Join(dir, c))) if (!Same(f, c)) consumed.Add(f);
-        return [.. imgs.Where(n => !consumed.Contains(n))];
+        foreach (var cue in images.Where(n => n.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
+            foreach (var f in card.CueFiles(Join(dir, cue))) if (!Same(f, cue)) consumed.Add(f);
+        return [.. images.Where(n => !consumed.Contains(n))];
     }
 
     /// <summary>An image with the files its .cue names in the same folder.</summary>
     public static List<string> FilesOf(string root, string image)
     {
-        var o = new List<string> { Name(image) };
-        if (!image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)) return o;
-        string h = H(root, Dir(image));
-        var names = Directory.Exists(h) ? Directory.EnumerateFiles(h).Select(Path.GetFileName).OfType<string>().ToList() : [];
+        var files = new List<string> { Name(image) };
+        if (!image.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)) return files;
+        string folder = HostPath(root, Dir(image));
+        var names = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().ToList() : [];
         foreach (var f in new FsSource(root).CueFiles(image))
-            if (names.FirstOrDefault(n => Same(n, f)) is string real && !o.Any(x => Same(x, real))) o.Add(real);
-        return o;
+            if (names.FirstOrDefault(n => Same(n, f)) is string real && !files.Any(x => Same(x, real))) files.Add(real);
+        return files;
     }
 
     /// <summary>True when a game has its folder to itself, by CardScanner's rule.</summary>
     public static bool OwnFolder(string root, string image)
     {
-        string d = Dir(image);
-        if (d == "" || Directory.EnumerateDirectories(H(root, d)).Any()) return false;
-        var imgs = GameImages(new FsSource(root), root, d);
-        return imgs.Count == 1 && Same(imgs[0], Name(image));
+        string folder = Dir(image);
+        if (folder == "" || Directory.EnumerateDirectories(HostPath(root, folder)).Any()) return false;
+        var images = GameImages(new FsSource(root), root, folder);
+        return images.Count == 1 && Same(images[0], Name(image));
     }
 
-    static List<string> ImagesUnder(FsSource src, string root, string dir)
+    static List<string> ImagesUnder(FsSource card, string root, string dir)
     {
-        var o = GameImages(src, root, dir).Select(n => Join(dir, n)).ToList();
-        foreach (var sub in Directory.EnumerateDirectories(H(root, dir)))
-            o.AddRange(ImagesUnder(src, root, Join(dir, Path.GetFileName(sub))));
-        return o;
+        var images = GameImages(card, root, dir).Select(n => Join(dir, n)).ToList();
+        foreach (var sub in Directory.EnumerateDirectories(HostPath(root, dir)))
+            images.AddRange(ImagesUnder(card, root, Join(dir, Path.GetFileName(sub))));
+        return images;
     }
 
     static string CommonFolder(IEnumerable<string> dirs)
     {
-        string? c = null;
+        string? common = null;
         foreach (var d in dirs)
         {
-            if (c == null) { c = d; continue; }
-            var a = c.Split('/'); var b = d.Split('/');
-            int n = 0;
-            while (n < a.Length && n < b.Length && a[n] == b[n]) n++;
-            c = string.Join('/', a.Take(n));
+            if (common == null) { common = d; continue; }
+            var commonParts = common.Split('/'); var parts = d.Split('/');
+            int same = 0;
+            while (same < commonParts.Length && same < parts.Length && commonParts[same] == parts[same]) same++;
+            common = string.Join('/', commonParts.Take(same));
         }
-        return c ?? "";
+        return common ?? "";
     }
 
     static List<string> Groups(string s)
     {
-        var o = new List<string>();
+        var groups = new List<string>();
         for (int i = 0; i < s.Length; i++)
         {
             char close = s[i] == '(' ? ')' : s[i] == '[' ? ']' : '\0';
             if (close == '\0') continue;
-            int j = s.IndexOf(close, i + 1);
-            if (j < 0) break;
-            o.Add(s[(i + 1)..j].Trim());
-            i = j;
+            int end = s.IndexOf(close, i + 1);
+            if (end < 0) break;
+            groups.Add(s[(i + 1)..end].Trim());
+            i = end;
         }
-        return o;
+        return groups;
     }
 
     static string Stem(string root, string image) =>
@@ -139,61 +139,61 @@ public static partial class DiscSetOrganizer
     /// and the first one's has not.</summary>
     public static Dictionary<DiscSetMember, string> DiscFolders(string root, DiscSetEdit set)
     {
-        var o = new Dictionary<DiscSetMember, string>();
+        var folders = new Dictionary<DiscSetMember, string>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var grp in set.Members.GroupBy(m => m.Disc).OrderBy(g => g.Key))
+        foreach (var sameDisc in set.Members.GroupBy(m => m.Disc).OrderBy(g => g.Key))
         {
-            var lead = grp.FirstOrDefault(m => !m.Alt) ?? grp.First();
-            string baseName = $"Disc {grp.Key}";
-            o[lead] = baseName;
+            var lead = sameDisc.FirstOrDefault(m => !m.Alt) ?? sameDisc.First();
+            string baseName = $"Disc {sameDisc.Key}";
+            folders[lead] = baseName;
             used.Add(baseName);
             var leadGroups = Groups(Stem(root, lead.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in grp.Where(m => m != lead))
+            foreach (var m in sameDisc.Where(m => m != lead))
             {
                 var extra = Groups(Stem(root, m.Path)).Where(g => g != "" && !leadGroups.Contains(g)).ToList();
                 string label = CleanFolderName(extra.Count > 0 ? string.Join(", ", extra) : "alternate");
                 if (label == "") label = "alternate";
-                string n = $"{baseName} ({label})";
-                for (int k = 2; !used.Add(n); k++) n = $"{baseName} ({label} {k})";
-                o[m] = n;
+                string folderName = $"{baseName} ({label})";
+                for (int k = 2; !used.Add(folderName); k++) folderName = $"{baseName} ({label} {k})";
+                folders[m] = folderName;
             }
         }
-        return o;
+        return folders;
     }
 
     /// <summary>Every file the moves carry along; Windows cannot rename a folder while a file in it is open.</summary>
     public static IEnumerable<string> HostFilesMoved(string root, MovePlan plan)
     {
-        foreach (var s in plan.Steps.Where(s => s.Kind == "move"))
+        foreach (var step in plan.Steps.Where(step => step.Kind == "move"))
         {
-            string h = H(root, s.From);
-            if (Directory.Exists(h)) foreach (var f in Directory.EnumerateFiles(h, "*", SearchOption.AllDirectories)) yield return f;
-            else if (File.Exists(h)) yield return h;     // a file that an earlier step brings is not there yet
+            string moved = HostPath(root, step.From);
+            if (Directory.Exists(moved)) foreach (var f in Directory.EnumerateFiles(moved, "*", SearchOption.AllDirectories)) yield return f;
+            else if (File.Exists(moved)) yield return moved;     // a file that an earlier step brings is not there yet
         }
     }
 
     public static string JournalText(IEnumerable<MovePlan> plans)
     {
-        var sb = new StringBuilder("# Aether Card Manager: a disc-set organize in progress. If this file is still here, the\n" +
+        var text = new StringBuilder("# Aether Card Manager: a disc-set organize in progress. If this file is still here, the\n" +
                                    "# next Save changes in the Card Manager moves everything back.\n");
-        foreach (var s in plans.SelectMany(p => p.Steps))
-            sb.Append(s.Kind).Append('\t').Append(s.From).Append('\t').Append(s.To).Append('\n');
-        return sb.ToString();
+        foreach (var step in plans.SelectMany(p => p.Steps))
+            text.Append(step.Kind).Append('\t').Append(step.From).Append('\t').Append(step.To).Append('\n');
+        return text.ToString();
     }
 
     /// <summary>The steps in the card's journal; null when there is none.</summary>
     public static List<MoveStep>? ReadJournal(string root)
     {
-        string h = H(root, Journal);
-        if (!File.Exists(h)) return null;
-        var o = new List<MoveStep>();
-        foreach (var line in File.ReadAllText(h, Encoding.UTF8).Replace("\r\n", "\n").Split('\n'))
+        string file = HostPath(root, Journal);
+        if (!File.Exists(file)) return null;
+        var steps = new List<MoveStep>();
+        foreach (var line in File.ReadAllText(file, Encoding.UTF8).Replace("\r\n", "\n").Split('\n'))
         {
             if (line == "" || line[0] == '#') continue;
-            var f = line.Split('\t');
-            if (f.Length == 3 && f[0] is "mkdir" or "move" or CueKind) o.Add(new MoveStep(f[0], f[1], f[2]));
+            var fields = line.Split('\t');
+            if (fields.Length == 3 && fields[0] is "mkdir" or "move" or CueKind) steps.Add(new MoveStep(fields[0], fields[1], fields[2]));
         }
-        return o;
+        return steps;
     }
 
     /// <summary>The plan that undoes a cut-off save: the journal's steps backwards, but only those the card shows were
@@ -204,28 +204,28 @@ public static partial class DiscSetOrganizer
         static bool Under(string p, string x) =>
             Same(p, x) || (p.Length > x.Length && p[x.Length] == '/' && p.StartsWith(x, StringComparison.OrdinalIgnoreCase));
         // is `p` there after the moves planned so far: follow them back to the card as it is now
-        bool at(string p)
+        bool IsThere(string p)
         {
             for (int k = plan.Steps.Count - 1; k >= 0; k--)
             {
-                var m = plan.Steps[k];
-                if (m.Kind != "move") continue;
-                if (Under(p, m.To)) p = m.From + p[m.To.Length..];
-                else if (Under(p, m.From)) return false;
+                var move = plan.Steps[k];
+                if (move.Kind != "move") continue;
+                if (Under(p, move.To)) p = move.From + p[move.To.Length..];
+                else if (Under(p, move.From)) return false;
             }
-            return File.Exists(H(root, p)) || Directory.Exists(H(root, p));
+            return File.Exists(HostPath(root, p)) || Directory.Exists(HostPath(root, p));
         }
         for (int i = journal.Count - 1; i >= 0; i--)
         {
-            var s = journal[i];
-            if (s.Kind == "move" && at(s.To) && !at(s.From)) plan.Steps.Add(new MoveStep("move", s.To, s.From));
-            else if (s.Kind == "mkdir" && Directory.Exists(H(root, s.To))) plan.Steps.Add(new MoveStep("rmdir", "", s.To));
-            else if (s.Kind == CueKind)
+            var step = journal[i];
+            if (step.Kind == "move" && IsThere(step.To) && !IsThere(step.From)) plan.Steps.Add(new MoveStep("move", step.To, step.From));
+            else if (step.Kind == "mkdir" && Directory.Exists(HostPath(root, step.To))) plan.Steps.Add(new MoveStep("rmdir", "", step.To));
+            else if (step.Kind == CueKind)
             {   // the old .cue's path before all the steps in front of this line
-                string p = s.From;
+                string p = step.From;
                 for (int j = i - 1; j >= 0; j--)
-                    if (journal[j] is { Kind: "move" } m && Under(p, m.To)) p = m.From + p[m.To.Length..];
-                plan.Images[s.To] = p;
+                    if (journal[j] is { Kind: "move" } move && Under(p, move.To)) p = move.From + p[move.To.Length..];
+                plan.Images[step.To] = p;
             }
         }
         return plan;

@@ -167,19 +167,19 @@ public static partial class OnlinePatcher
     /// <summary>The files in a disc's folder that are not part of the disc, such as BOX.TGA.</summary>
     static List<string> NotDisc(string dir)
     {
-        var disc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var discFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = Directory.GetFiles(dir);
         // the .cue.bak and .cue.tmp of a rename are part of the disc
-        disc.UnionWith(files.Select(f => Path.GetFileName(f)).Where(n => n.EndsWith(".cue.bak", StringComparison.OrdinalIgnoreCase) ||
+        discFiles.UnionWith(files.Select(f => Path.GetFileName(f)).Where(n => n.EndsWith(".cue.bak", StringComparison.OrdinalIgnoreCase) ||
                                                                          n.EndsWith(".cue.tmp", StringComparison.OrdinalIgnoreCase) ||
                                                                          n.Equals(ReplacedMarker, StringComparison.OrdinalIgnoreCase)));
         foreach (var cue in files.Where(f => f.EndsWith(".cue", StringComparison.OrdinalIgnoreCase)))
         {
-            disc.Add(Path.GetFileName(cue));
-            foreach (var l in File.ReadAllText(cue, Encoding.Latin1).Split('\n'))
-                if (FileLine().Match(l.TrimEnd('\r')) is { Success: true } m) disc.Add(Path.GetFileName(m.Groups[2].Value));
+            discFiles.Add(Path.GetFileName(cue));
+            foreach (var line in File.ReadAllText(cue, Encoding.Latin1).Split('\n'))
+                if (FileLine().Match(line.TrimEnd('\r')) is { Success: true } m) discFiles.Add(Path.GetFileName(m.Groups[2].Value));
         }
-        return [.. files.Where(f => !disc.Contains(Path.GetFileName(f)))];
+        return [.. files.Where(f => !discFiles.Contains(Path.GetFileName(f)))];
     }
 
     /// <summary>The hidden folder that keeps an updated disc's old version until the save is done.</summary>
@@ -191,10 +191,10 @@ public static partial class OnlinePatcher
     /// <summary>The folder that file names; null when there is none, or when it is no plain name.</summary>
     static string? MarkedNew(string aside)
     {
-        string m = Path.Combine(aside, ReplacedMarker);
-        if (!File.Exists(m)) return null;
-        string n = File.ReadAllText(m, Encoding.UTF8).Trim();
-        return n.Length == 0 || n is "." or ".." || n.IndexOfAny(['/', '\\', ':']) >= 0 ? null : n;
+        string marker = Path.Combine(aside, ReplacedMarker);
+        if (!File.Exists(marker)) return null;
+        string name = File.ReadAllText(marker, Encoding.UTF8).Trim();
+        return name.Length == 0 || name is "." or ".." || name.IndexOfAny(['/', '\\', ':']) >= 0 ? null : name;
     }
 
     /// <summary>The folder's only .cue; null when it has none or several.</summary>

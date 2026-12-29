@@ -85,14 +85,14 @@ public sealed partial class MainWindow : Window
 
     async Task PickFolder(TextBox into, string title, Action<string>? then = null)
     {
-        string? p;
-        if (PickFolderForTests != null) p = await PickFolderForTests(title);
+        string? path;
+        if (PickFolderForTests != null) path = await PickFolderForTests(title);
         else
         {
             var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
-            p = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+            path = picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
         }
-        if (p != null) { into.Text = p; then?.Invoke(p); }
+        if (path != null) { into.Text = path; then?.Invoke(path); }
     }
 
     async Task<string?> PickFolderPath(string title)

@@ -14,17 +14,17 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
     /// <summary>A field's value; "" for a hidden field, so that it never reaches the issue.</summary>
     public string V(string id)
     {
-        var f = Form.All.FirstOrDefault(x => x.Id == id);
+        var field = Form.All.FirstOrDefault(x => x.Id == id);
         string raw = (Values.GetValueOrDefault(id) ?? "").Trim();
-        return f == null || FeedbackForms.Shown(f, i => (Values.GetValueOrDefault(i) ?? "").Trim()) ? raw : "";
+        return field == null || FeedbackForms.Shown(field, i => (Values.GetValueOrDefault(i) ?? "").Trim()) ? raw : "";
     }
 
     /// <summary>The labels of the required fields that are still empty.</summary>
     public List<string> Missing()
     {
-        var m = Form.All.Where(f => f.Required && V(f.Id) == "").Select(f => f.Label.TrimEnd('?')).ToList();
-        if (V("saturn-model") == FeedbackForms.OtherModel && V("saturn-model-other") == "") m.Add("Other model (describe)");
-        return m;
+        var missing = Form.All.Where(f => f.Required && V(f.Id) == "").Select(f => f.Label.TrimEnd('?')).ToList();
+        if (V("saturn-model") == FeedbackForms.OtherModel && V("saturn-model-other") == "") missing.Add("Other model (describe)");
+        return missing;
     }
 
     public string Title()
@@ -41,8 +41,8 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
     /// <summary>The report as text: the type's own sections, the setup, the card, the game, then the versions.</summary>
     public string Body()
     {
-        var b = new StringBuilder();
-        void Section(string h, string v) { b.Append("### ").Append(h).Append("\n\n").Append(v == "" ? "_No response_" : v).Append("\n\n"); }
+        var text = new StringBuilder();
+        void Section(string heading, string value) { text.Append("### ").Append(heading).Append("\n\n").Append(value == "" ? "_No response_" : value).Append("\n\n"); }
         foreach (var f in Form.Fields)
             Section(f.Label, f.Id == "photo" && V(f.Id) != "" ? V(f.Id) + "\n\n(Drag the file into this issue to attach it.)" : V(f.Id));
         var setup = Form.Setup.Where(f => f.Id is not ("card" or "game" or "game-details") && V(f.Id) != "").Select(f => $"- {f.Label}: {V(f.Id)}").ToList();
@@ -50,11 +50,11 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
         if (V("card") != "") Section("SD card", V("card"));
         if (V("game-details") != "") Section("Game", V("game-details"));
         if (DetectedRaw != "")
-            b.Append("<details><summary>Detected setup (Aether's DIAG.TXT)</summary>\n\n```\n").Append(DetectedRaw).Append("\n```\n</details>\n\n");
+            text.Append("<details><summary>Detected setup (Aether's DIAG.TXT)</summary>\n\n```\n").Append(DetectedRaw).Append("\n```\n</details>\n\n");
         Section("Aether version", AetherVersion);
         Section("Card Manager version", CardManagerVersion);
         Section("Operating system", Os);
-        return b.ToString().TrimEnd() + "\n";
+        return text.ToString().TrimEnd() + "\n";
     }
 }
 
@@ -77,10 +77,10 @@ public static class FeedbackUrl
         string title = r.Title(), body = r.Body();
         var fields = r.Fields();
         var freeText = r.Form.All.Where(f => f.Multi || f.Id == "photo").Select(f => f.Id).ToHashSet();
-        string Make(IEnumerable<(string Id, string Value)> fs, string? bd) =>
+        string Make(IEnumerable<(string Id, string Value)> values, string? bodyText) =>
             $"{NewIssue}?template={r.Form.Template}&labels={r.Form.Label}&title={Uri.EscapeDataString(title)}" +
-            string.Concat(fs.Where(f => f.Value != "").Select(f => $"&{f.Id}={Uri.EscapeDataString(f.Value)}")) +
-            (bd != null ? $"&body={Uri.EscapeDataString(bd)}" : "");
+            string.Concat(values.Where(f => f.Value != "").Select(f => $"&{f.Id}={Uri.EscapeDataString(f.Value)}")) +
+            (bodyText != null ? $"&body={Uri.EscapeDataString(bodyText)}" : "");
         string full = Make(fields, body);
         if (Fits(full)) return (full, false);
         string noBody = Make(fields, null);
