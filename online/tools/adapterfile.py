@@ -27,7 +27,7 @@ IP_ADDR, FIRST_READ, IP_LAST = 0x06002000, 0xF0, 0xDB8  # where the IP goes; its
 STATE, STATE_END = 0x06000C00, 0x06000CC0
 DIRECTORY = (0x06000CCC, 0x06000CD0)     # the menu leaves here where on the disc the game's files are, and the game's file library reads it
 # What some IPs do first, after the launcher: they copy their own 88 bytes (this is how they begin) over the boot ROM's routine that *(0x06000260) names.
-IP_COPY, IP_COPIED = bytes.fromhex("9323e0002300e010230060f6df10"), (0x06000D00, 0x06000D58)
+IP_COPY, IP_COPIED = bytes.fromhex("060002dc06000260"), (0x06000D00, 0x06000D58)     # the two addresses its code for it has, one behind the other
 LAUNCHER, LAUNCHER_END = 0x00200000, 0x00202000 + MAX    # sb/launch.h LAUNCHER_FILE
 PATCHES = Path(__file__).resolve().parent.parent / "patches"
 

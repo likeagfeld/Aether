@@ -333,7 +333,7 @@ class AdapterFile(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.pieces(more, codes)
         ip = bytearray(self.head(0x1000))
-        ip[0xE88:0xE88 + 14] = bytes.fromhex("9323e0002300e010230060f6df10")        # an IP that writes 0x06000D00-0x06000D57 at its start (NiGHTS)
+        ip[0xE60:0xE68] = bytes.fromhex("060002dc06000260")        # an IP that writes 0x06000D00-0x06000D57 at its start: NiGHTS, Guardian Heroes
         for at, right in ((0x06000CC4, False), (0x06000D54, False), (0x06000CC0, True), (0x06000D58, True)):
             self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16), root=1)
             build = lambda: adapterfile.Adapter(self.tmp / "patches/split/build/hook.bin", bytes(ip), None, bytes(0x100) + self.hook)
