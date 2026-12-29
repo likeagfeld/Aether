@@ -206,6 +206,48 @@ static void choose(om_onui *u, int row, uint8_t ra)
     om_onui_press(u, OM_PK_A);
 }
 
+/* the room as the helper tells it: the host WARY and those named */
+static void room_is(om_onui *u, const char *first, const char *second)
+{
+    memset(u->room.m, 0, sizeof u->room.m);
+    u->room.n = 0;
+    om_room_join(&u->room, "WARY", 0);
+    if (first) om_room_join(&u->room, first, 0);
+    if (second) om_room_join(&u->room, second, 0);
+    ev(u, OM_LE_ROOM, 0);
+}
+
+static void a_player_leaves_behind_the_box(void)
+{   /* the actions stay with the player they were opened for, and close when that one is gone */
+    om_onui u;
+    om_onui_init(&u, "WARY");
+    u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.is_host = 1; u.sc = OM_SC_ROOM;
+    u.room.g = k_card[0].g;
+    room_is(&u, "ORIN", "MAYU");
+    u.sel = (uint8_t)place(&u, "MAYU");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_STR(u.dl_title, "MAYU");
+    room_is(&u, "MAYU", 0);
+    CHECK_INT(u.dl, OM_DL_ROOM_ACT); CHECK_STR(u.dl_title, "MAYU");
+    while (u.acts[u.dl_sel] != OM_RA_KICK) om_onui_press(&u, OM_PK_DOWN);
+    om_onui_press(&u, OM_PK_A);
+    act_is(&u, OM_LA_KICK, 0, (uint32_t)om_room_find(&u.room, "MAYU"));
+
+    room_is(&u, "ORIN", "MAYU");
+    u.sel = (uint8_t)place(&u, "ORIN");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_STR(u.dl_title, "ORIN");
+    room_is(&u, "MAYU", 0);
+    CHECK_INT(u.dl, OM_DL_NONE);
+
+    room_is(&u, "ORIN", "MAYU");                                   /* "Move to a seat": the same */
+    choose(&u, place(&u, "MAYU"), OM_RA_MOVE);
+    room_is(&u, "MAYU", 0);
+    CHECK_INT(u.mv, om_room_find(&u.room, "MAYU") + 1);
+    room_is(&u, "ORIN", 0);
+    CHECK_INT(u.mv, 0);
+}
+
 static void actions(void)
 {
     om_onui u;
@@ -944,5 +986,6 @@ int main(void)
     rooms();
     events();
     actions();
+    a_player_leaves_behind_the_box();
     return th_done("test_onui");
 }

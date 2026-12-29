@@ -267,7 +267,7 @@ static void room_keep(om_glue *g, om_onui *ui, const sb_room_t *room, uint32_t f
     g->refusal = room->note;
     g->room_handle = room->handle;
     g->room_game = room->game;
-    memcpy(g->news, room->news, sizeof g->news);
+    if (*room->news) memcpy(g->news, room->news, sizeof g->news);   /* run out at the helper, a box may still show it */
     if (!room->handle) return;
     ui->nogame = !room->game;
     if (fresh) news_show(g, ui);

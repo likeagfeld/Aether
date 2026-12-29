@@ -758,6 +758,10 @@ static void back_to_room(void)
     go_online();
     frames(120);
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_news = ""; s_room_gen++;                                     /* the helper's news runs out behind the open box */
+    frames(120);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Cancelled by the host");
+    s_news = "Cancelled by the host";
     om_onui_press(&u, OM_PK_A);
     reset("WARY");                                                 /* the same, an invite already waiting: the news
                                                                     * first, then the invite */

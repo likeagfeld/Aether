@@ -52,6 +52,7 @@ static void invite_sent(om_onui *ui, int only_asked)
 }
 
 #define FIRST_REASON 6u                 /* the helper's refusals from this number on (sbc.h SB_E_*) */
+#define E_NO_ROOM    16u
 #define E_DISC       28u
 
 static const char *reason_of(uint8_t code)
@@ -65,6 +66,8 @@ static const char *reason_of(uint8_t code)
     if (code < FIRST_REASON || code >= FIRST_REASON + sizeof reasons / sizeof reasons[0]) return 0;
     return reasons[code - FIRST_REASON];
 }
+
+void om_onui_join_gone(om_onui *ui) { onui_notice(ui, reason_of(E_NO_ROOM)); }
 
 static void refused(om_onui *ui, uint8_t code)
 {
@@ -93,6 +96,7 @@ void om_onui_event(om_onui *ui, const om_lev *event)
     case OM_LE_GAMES:                   /* step: the helper's playable rows; none read: the card's list stays */
         if (ui->sc == OM_SC_CHANGE_GAME && event->step) ui->n_games = event->step;
         break;
+    case OM_LE_ROOM: onui_follow_member(ui); break;
     case OM_LE_LEFT: left_room(ui, event->step); break;
     case OM_LE_REFUSED: refused(ui, event->step); break;
     case OM_LE_RECONNECTED: om_sess_connected(&ui->sess); break;

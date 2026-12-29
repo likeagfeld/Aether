@@ -60,7 +60,8 @@ typedef struct om_onui {
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
     uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onpicker.c); A picks row sel, 0 the
                                             * room's own game */
-    int8_t act_m;                          /* their member (-1: an open seat) */
+    int8_t act_m;                          /* their member (-1: an open seat), */
+    char act_name[OM_NAME_MAX + 1];        /* and its name: its place in the list changes when others leave */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
@@ -129,6 +130,7 @@ void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 #define OM_ONUI_OLD_HELPER   "Per player needs an update"
 #define OM_ONUI_OLD_HELPER_2 "OK shows who. Or pick another DELAY."
 void om_onui_no_card(om_onui *u);
+void om_onui_join_gone(om_onui *u);                     /* the room Play / Watch asks about is no longer listed */
 /* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc; the room's news line has the reason.
  * One text for all: the menu cannot tell whose disc it is, so "Update your disc" could be false */
 #define OM_ONUI_DISC "This room needs matching discs"

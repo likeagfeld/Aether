@@ -116,7 +116,7 @@ static void n_draw(const om_style *style, uint16_t vis, uint32_t frame, uint32_t
 {
     om_ondraw_fps(fps);
     terms_tick();
-    if (g_on_ui.dl == OM_DL_NONE) om_ondraw_hl(&g_on_ui, &g_on_lobby);
+    om_ondraw_hl(&g_on_ui, &g_on_lobby);
     om_ondraw(&g_on_ui, &g_on_lobby, style, vis, frame);
 }
 

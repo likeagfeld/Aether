@@ -96,8 +96,17 @@ static void choose_place(om_onui *ui)
     ui->act_m = (int8_t)i;
     ui->act_seat = seat;
     if (n == 1) { onui_do_action(ui, actions[0]); return; }
-    onui_open_dialog(ui, OM_DL_ROOM_ACT, member ? member->name : "Open seat", "");
+    if (member) strcpy(ui->act_name, member->name);
+    onui_open_dialog(ui, OM_DL_ROOM_ACT, member ? ui->act_name : "Open seat", "");
     ui->dl_sel = 0;
+}
+
+void onui_follow_member(om_onui *ui)
+{   /* the actions and "Move to a seat" stay with their player, and end when that one has left */
+    if (ui->act_m < 0) return;
+    ui->act_m = (int8_t)om_room_find(&ui->room, ui->act_name);
+    if (ui->mv) ui->mv = (uint8_t)(ui->act_m + 1);
+    if (ui->act_m < 0 && ui->dl == OM_DL_ROOM_ACT) ui->dl = OM_DL_NONE;
 }
 
 static void change_waiting(om_onui *ui, int wait)
@@ -118,7 +127,7 @@ static void open_member_card(om_onui *ui, const char *name)
 }
 
 void onui_do_action(om_onui *ui, uint8_t action)
-{   /* m[] is as it was when the dialog opened */
+{
     const char *who = ui->act_m >= 0 ? ui->room.m[ui->act_m].name : "";
     uint8_t member = (uint8_t)ui->act_m;
     switch (action) {

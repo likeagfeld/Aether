@@ -32,7 +32,8 @@ typedef struct {
 uint8_t om_ondraw_rows(const om_onui *u, const om_odlobby *l);
 /* the Lobby's first player row (Right jumps to it, Left back to the rooms) */
 uint8_t om_ondraw_lobby_players(const om_odlobby *l);
-/* what the highlighted row is (u->hl), from the screen showing and its lists: before each press and draw */
+/* what the highlighted row is (u->hl), from the screen showing and its lists: before each press and draw. Under a box it
+ * stays, and the cursor follows the room a join box asks about */
 void om_ondraw_hl(om_onui *u, const om_odlobby *l);
 /* once a frame while an Online screen or dialog shows; frame: the menu's frame counter (a gap: the textures, which a
  * popup, the saver or the loading screen may have overwritten, are made again) */
