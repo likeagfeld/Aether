@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Edit disc set" (the user-approved disc-set mockup, section 2): which image is which disc, which of two versions of a
-// disc launches, the game's name, "Organize files on the card" with its folder name, and one cover for the set. Each
-// slot shows what its disc's header says; a mismatch warns and never blocks. The bottom shows the card now and after
-// the organize (DiscSetOrganizer.Plan, read-only). Apply only stages: nothing reaches the card before Save changes.
+// "Edit disc set": which image is which disc, and whether to put them in one folder. Only stages; Save changes writes.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -45,9 +42,9 @@ public sealed class DiscSetWindow : Window
     public readonly TextBlock ApplyHint = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     RgbaImage? _cover;
 
-    /// <summary>The staged set when Apply was pressed (null: cancelled).</summary>
+    /// <summary>The staged set when Apply was pressed; null when cancelled.</summary>
     public DiscSetEdit? Result { get; private set; }
-    /// <summary>The current plan's preview (tests read it): the set's folder and each image's path after the organize.</summary>
+    /// <summary>The folder and paths the set gets when its files are organized, as the preview shows them.</summary>
     public MovePlan? Plan { get; private set; }
 
     public DiscSetWindow(CardLoad load, DiscSetEdit start, Func<Task<RgbaImage?>>? pickCover = null)
@@ -65,8 +62,7 @@ public sealed class DiscSetWindow : Window
         Width = 1080; Height = 760; MinWidth = 820; MinHeight = 560;
         AppTheme.ApplyToWindow(this);
         Content = Layout();
-        // the Text property itself, not TextChanged (raised later, on the dispatcher): the preview and the Apply gate
-        // follow every change at once
+        // Watch the property, not TextChanged: that comes later, and Apply must know about every change at once.
         NameBox.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
         FolderBox.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) Refresh(); };
         OrganizeSwitch.IsCheckedChanged += (_, _) => Refresh();
@@ -77,12 +73,12 @@ public sealed class DiscSetWindow : Window
         Refresh();
     }
 
-    // ---------- the model operations (the buttons call these; tests call them directly) ----------
+    // the tests call these operations directly
 
     public int SlotCount => _slots.Count;
     public (string Path, int Disc, bool Alt) SlotAt(int i) => (_slots[i].Row.Path, _slots[i].Disc, _slots[i].Alt);
 
-    /// <summary>Puts slot i on disc number n (1-9); it launches for n when no other image there does.</summary>
+    /// <summary>Makes slot i disc number n (1-9). It becomes the one that starts when no other image has that number.</summary>
     public void SetDisc(int i, int n)
     {
         if (n is < 1 or > 9 || _slots[i].Disc == n) return;
@@ -93,14 +89,13 @@ public sealed class DiscSetWindow : Window
         Refresh();
     }
 
-    /// <summary>Slot i is the image that launches for its disc number; the others with that number become alternates.</summary>
+    /// <summary>Makes slot i the image that starts for its disc number; the others with that number become alternates.</summary>
     public void SetLaunch(int i)
     {
         foreach (var o in _slots.Where(o => o.Disc == _slots[i].Disc)) o.Alt = o != _slots[i];
         Refresh();
     }
 
-    /// <summary>Slot i becomes an alternate of disc n.</summary>
     public void MarkAlternate(int i, int n)
     {
         if (n is < 1 or > 9) return;
@@ -117,7 +112,7 @@ public sealed class DiscSetWindow : Window
         Refresh();
     }
 
-    /// <summary>An image of the card added as the next disc (its header's number when that one is free).</summary>
+    /// <summary>Adds an image of the card as the next disc, with its header's number when that is free.</summary>
     public void Add(GameRow row)
     {
         if (_slots.Any(s => s.Row == row)) return;
@@ -129,7 +124,7 @@ public sealed class DiscSetWindow : Window
 
     public void SetCoverForTests(RgbaImage? img) { _cover = img; Refresh(); }
 
-    /// <summary>Every disc number has exactly one image that launches.</summary>
+    /// <summary>Gives every disc number exactly one image that starts.</summary>
     void FixLeads()
     {
         foreach (var g in _slots.GroupBy(s => s.Disc))
@@ -148,15 +143,13 @@ public sealed class DiscSetWindow : Window
         Cover = _cover,
     };
 
-    /// <summary>Apply: the staged set, or null (with ApplyHint saying why) when it is not one yet.</summary>
+    /// <summary>Returns the staged set, or null with the reason in ApplyHint when it is not complete.</summary>
     public DiscSetEdit? Commit()
     {
         Refresh();
         if (!ApplyButton.IsEnabled) return null;
         return Result = Draft();
     }
-
-    // ---------- the view ----------
 
     Control Layout()
     {
@@ -334,7 +327,7 @@ public sealed class DiscSetWindow : Window
         }
         else AfterTree.Text = organize ? "(a set needs at least two disc numbers)" : "(not organized: the files stay where they are)";
 
-        // a cover needs a folder of the set's own for every disc: organized, or each disc in its own folder already
+        // one cover for the set needs folders that hold nothing else
         bool coverOk = organize || _slots.All(s => s.Row.OwnFolder);
         CoverButton.IsEnabled = coverOk && _pickCover != null;
         ToolTip.SetTip(CoverButton, coverOk ? "One cover for the set: BOX.TGA in each disc's folder" : "Organize the set first: some discs share a folder with other games");

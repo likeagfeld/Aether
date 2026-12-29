@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Help > Send feedback: a bug, a feature request or a user-experience issue, as a short form that opens a prefilled
-// GitHub "new issue" page for the Aether repo -- the matching issue form (.github/ISSUE_TEMPLATE/bug.yml, feature.yml,
-// ux.yml), its fields filled by their ids, the whole report also in body= for a blank issue. A "Your setup" section
-// (open for a bug or a UX issue) asks for the console, its health and mods, the cartridge, both controller ports, link,
-// video and the Satiator, fills in the open card, and attaches a picked game with its Launch Options. No token, nothing
-// is sent from here: the browser shows the issue and the user submits it.
+// Help > Send feedback: a form that opens a filled-in GitHub issue in the browser. Nothing is sent from here.
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia;
@@ -19,13 +14,12 @@ namespace VibeMenuCardManager.UI;
 
 public enum FeedbackKind { Bug, Feature, Ux }
 
-/// <summary>A field shown only while `Id`'s value is (or, for checkboxes, includes) one of `Values`.</summary>
+/// <summary>Shows a field only while the field `Id` has one of `Values`.</summary>
 public sealed record FeedbackWhen(string Id, string[] Values);
 
-/// <param name="Id">the issue form's field id</param>
-/// <param name="Choices">a dropdown's (or the checkboxes') options, exactly the form's; null for text</param>
-/// <param name="Help">a line of help under the label (the form's description)</param>
-/// <param name="Group">its heading in "Your setup" ("" = one of the type's own fields)</param>
+/// <param name="Id">The field's id in the issue form (.github/ISSUE_TEMPLATE).</param>
+/// <param name="Choices">The options, exactly as in the form; null for text.</param>
+/// <param name="Group">Its heading in "Your setup"; "" for one of the type's own fields.</param>
 public sealed record FeedbackField(string Id, string Label, bool Required, bool Multi, string Placeholder, string[]? Choices = null,
                                    string Help = "", FeedbackWhen? When = null, string Group = "", bool Checks = false);
 
@@ -35,14 +29,13 @@ public sealed record FeedbackForm(FeedbackKind Kind, string Name, string Templat
     public IEnumerable<FeedbackField> All => Fields.Concat(Setup);
 }
 
-/// <summary>What the Card Manager knows and fills in: the open card, and its games with their details.</summary>
-/// <param name="Detected">the console's own DIAG.TXT on the open card (what Aether detected at start-up), else null</param>
+/// <summary>What the form can fill in from the open card. `Detected` is the console's own DIAG.TXT, or null.</summary>
 public sealed record FeedbackContext(string CardText, IReadOnlyList<(string Name, string Details)> Games, ConsoleSetup? Detected = null)
 {
     public static readonly FeedbackContext None = new("", []);
 }
 
-/// <summary>DIAG.TXT's answers as "Your setup" values (only what it knows; the user checks and corrects them).</summary>
+/// <summary>Turns DIAG.TXT into answers for "Your setup", which the player can correct.</summary>
 public static class DetectedSetup
 {
     public const string PadHint = "(a 3D Control Pad in digital (+) mode also shows as this)";
@@ -102,7 +95,7 @@ public static class DetectedSetup
         }
     }
 
-    /// <summary>DIAG.TXT as it was read, one KEY=VALUE per line, capped for the link.</summary>
+    /// <summary>DIAG.TXT, one KEY=VALUE a line, cut to `max` characters so that the link stays short.</summary>
     public static string RawText(ConsoleSetup d, int max = 1500)
     {
         string t = string.Join("\n", d.Raw.Select(kv => $"{kv.Key}={kv.Value}"));
@@ -118,7 +111,7 @@ public static class FeedbackForms
     const string PhotoHint = "Optional: the photo's file name; drag it into the issue page";
     static readonly FeedbackField Photo = new("photo", "Photo or screenshot", false, false, PhotoHint);
 
-    // ---- generated from one spec with the three issue forms (FeedbackTests checks they match) ----
+    // Generated together with the three issue forms, which must say the same (FeedbackTests checks it).
     static FeedbackField[] SetupFields(FeedbackKind k) =>
     [
         new("saturn-model", "Saturn model", k == FeedbackKind.Bug || k == FeedbackKind.Ux, false, "Choose your console", ["Model 1 (oval buttons)", "Model 2 (round buttons)", "Japanese white", "Japanese grey", "Japanese skeleton", "Hi-Saturn (Hitachi)", "V-Saturn (Victor)", "Samsung Saturn", "Sega Saturn with a modded BIOS or region switch", "I don't know", "Other (describe)"], "Look at the console's shape (oval or round Power/Reset buttons) and the model number on the label underneath (e.g. MK-80000, HST-3200, HST-3220).", null, "Console"),
@@ -161,7 +154,7 @@ public static class FeedbackForms
         .. (k is FeedbackKind.Bug or FeedbackKind.Ux ? new FeedbackField[] { new("game", "Which game?", false, false, "Pick a game from the open card", [], "", null, "Which game?") } : []),
         .. (k is FeedbackKind.Bug or FeedbackKind.Ux ? new FeedbackField[] { new("game-details", "The game and its Launch Options", false, true, "Filled in when you pick a game", null, "", null, "Which game?") } : []),
     ];
-    // ---- end of generated ----
+    // end of the generated part
 
     public static readonly FeedbackForm Bug = new(FeedbackKind.Bug, "Bug", "bug.yml", "bug", "[Bug] ", "Something doesn't work as it should.",
     [
@@ -192,19 +185,19 @@ public static class FeedbackForms
     public static readonly FeedbackForm[] All = [Bug, Feature, Ux];
     public static FeedbackForm For(FeedbackKind k) => All.Single(f => f.Kind == k);
 
-    /// <summary>Whether `f` applies given the other values (a field with no condition always does).</summary>
+    /// <summary>True when the field applies with the other fields' values.</summary>
     public static bool Shown(FeedbackField f, Func<string, string> value) =>
         f.When is not { } w || value(w.Id).Split("; ", StringSplitOptions.RemoveEmptyEntries).Intersect(w.Values).Any();
 }
 
-/// <param name="Values">field id -> what the user entered (checkboxes: the checked options joined by "; ")</param>
-/// <param name="DetectedRaw">the console's DIAG.TXT lines, for a collapsed "Detected setup" block ("" = none)</param>
+/// <param name="Values">Field id to answer; ticked options are joined by "; ".</param>
+/// <param name="DetectedRaw">DIAG.TXT's lines for a folded block; "" when there are none.</param>
 public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<string, string> Values, string AetherVersion, string CardManagerVersion, string Os,
                                     string DetectedRaw = "")
 {
     public FeedbackForm Form => FeedbackForms.For(Kind);
 
-    /// <summary>A field's value; "" for one whose condition is not met (a hidden field never reaches the issue).</summary>
+    /// <summary>A field's value; "" for a hidden field, so that it never reaches the issue.</summary>
     public string V(string id)
     {
         var f = Form.All.FirstOrDefault(x => x.Id == id);
@@ -212,7 +205,7 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
         return f == null || FeedbackForms.Shown(f, i => (Values.GetValueOrDefault(i) ?? "").Trim()) ? raw : "";
     }
 
-    /// <summary>The required fields still empty, by label (empty list: ready to send).</summary>
+    /// <summary>The labels of the required fields that are still empty.</summary>
     public List<string> Missing()
     {
         var m = Form.All.Where(f => f.Required && V(f.Id) == "").Select(f => f.Label.TrimEnd('?')).ToList();
@@ -227,12 +220,11 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
         return Form.TitlePrefix + first;
     }
 
-    /// <summary>Every field and the automatic ones, each id with its value (the form's own prefill).</summary>
+    /// <summary>Every field with its value, as the link fills in the form.</summary>
     public List<(string Id, string Value)> Fields() =>
         [.. Form.All.Select(f => (f.Id, V(f.Id))), ("aether-version", AetherVersion), ("card-manager-version", CardManagerVersion), ("os", Os)];
 
-    /// <summary>The type's own sections, then one compact "Setup" block (a line per answered setup question), the card
-    /// and the game as their own sections, then the versions.</summary>
+    /// <summary>The report as text: the type's own sections, the setup, the card, the game, then the versions.</summary>
     public string Body()
     {
         var b = new StringBuilder();
@@ -255,18 +247,17 @@ public sealed record FeedbackReport(FeedbackKind Kind, IReadOnlyDictionary<strin
 public static class FeedbackUrl
 {
     public const string NewIssue = "https://github.com/likeagfeld/Aether/issues/new";
-    /// <summary>GitHub refuses very long URLs (about 8 KB); stay well under it.</summary>
+    /// <summary>GitHub refuses links longer than about 8 KB.</summary>
     public const int MaxLength = 7500;
-    /// <summary>Signed out, GitHub sends the link, escaped again, to its login page, which fails (HTTP 500) past about 7,500
-    /// characters (measured 2026-12-16); the login address is kept to this.</summary>
+    /// <summary>When signed out, GitHub puts the link, escaped again, into its login page's address, which fails past about
+    /// 7,500 characters.</summary>
     public const int LoginRedirectMax = 6000;
     public static int SignedOutLength(string url) => ("https://github.com/login?return_to=" + Uri.EscapeDataString(url)).Length;
     static bool Fits(string url) => url.Length <= MaxLength && SignedOutLength(url) <= LoginRedirectMax;
     public const string TruncatedNote = " [cut to fit the link: please paste the rest here]";
 
-    /// <summary>The prefilled new-issue URL for the report's own form, and whether a field had to be cut to fit
-    /// MaxLength: every field and the whole body first; too long, the body goes (the form still has every field);
-    /// still too long, the free-text fields are cut to one common length, each cut one saying so.</summary>
+    /// <summary>The link that opens the filled-in issue, and whether something was left out. Too long, it first drops the
+    /// whole-report text, then cuts the free-text fields to one length.</summary>
     public static (string Url, bool Truncated) Build(FeedbackReport r)
     {
         string title = r.Title(), body = r.Body();
@@ -311,14 +302,14 @@ public sealed class FeedbackWindow : Window
     readonly Dictionary<string, Control> _inputs = [];
     readonly Dictionary<string, Control> _rows = [];
     readonly Dictionary<string, TextBlock> _hints = [];
-    /// <summary>"Detected by Aether on ..." at the top of "Your setup" (hidden with no DIAG.TXT).</summary>
+    /// <summary>"Detected by Aether on ..." at the top of "Your setup"; hidden without DIAG.TXT.</summary>
     public readonly TextBlock DetectedNote = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Acc2"), TextWrapping = TextWrapping.Wrap, IsVisible = false, Margin = new Thickness(0, 4, 0, 0) };
     bool _building, _prefilled;
 
-    /// <summary>The detection hint shown under a field ("" = none), e.g. Port 1's PAD caveat.</summary>
+    /// <summary>The hint shown under a field; "" when there is none.</summary>
     public string Hint(string id) => _hints.TryGetValue(id, out var t) && t.IsVisible ? t.Text ?? "" : "";
 
-    /// <summary>The last URL opened (tests); OpenUrlForTests opens it instead of the browser, per window.</summary>
+    /// <summary>Tests: the last link opened. OpenUrlForTests takes it in place of the browser.</summary>
     public string? LastUrl { get; private set; }
     public Action<string>? OpenUrlForTests;
 
@@ -328,13 +319,12 @@ public sealed class FeedbackWindow : Window
         set => KindBox.SelectedIndex = Array.FindIndex(FeedbackForms.All, f => f.Kind == value);
     }
 
-    /// <summary>The current form's input for a field id (a TextBox, a ComboBox, or the checkboxes' panel).</summary>
+    /// <summary>The input control of a field.</summary>
     public Control Input(string id) => _inputs[id];
 
-    /// <summary>Whether a field is on screen now (a conditional one only while its condition holds).</summary>
     public bool IsShown(string id) => _rows.TryGetValue(id, out var r) && r.IsVisible;
 
-    /// <summary>Sets a field: a TextBox's text, a dropdown's option, or the checkboxes named in "A; B".</summary>
+    /// <summary>Fills a field: a text, an option, or the ticked options as "A; B".</summary>
     public void Set(string id, string value)
     {
         switch (_inputs[id])
@@ -357,9 +347,8 @@ public sealed class FeedbackWindow : Window
         _ => "",
     };
 
-    /// <param name="aetherVersion">the whole Aether build for the report (MainWindow.AetherBuildForReport: the open card's
-    /// "Aether 0.1 &lt;sha&gt; &lt;date&gt;"), else null (the bundled one is reported).</param>
-    /// <param name="context">the open card and its games, filled in and offered by the form (null: no card open).</param>
+    /// <param name="aetherVersion">The open card's Aether build; null reports the bundled one.</param>
+    /// <param name="context">The open card and its games; null when no card is open.</param>
     public FeedbackWindow(string? aetherVersion = null, FeedbackKind kind = FeedbackKind.Bug, FeedbackContext? context = null)
     {
         _ctx = context ?? FeedbackContext.None;
@@ -447,7 +436,7 @@ public sealed class FeedbackWindow : Window
                              MinHeight = fld.Multi ? 64 : 0, MaxHeight = fld.Multi ? 160 : double.PositiveInfinity };
     }
 
-    /// <summary>The chosen type's fields; anything already entered into a field of the same id carries over.</summary>
+    /// <summary>Builds the chosen type's fields; answers already given carry over by id.</summary>
     void BuildFields()
     {
         var kept = _inputs.Keys.ToDictionary(k => k, Value);
@@ -481,8 +470,7 @@ public sealed class FeedbackWindow : Window
         }
         foreach (var (id, v) in kept) if (v != "" && _inputs.ContainsKey(id)) Set(id, v);
         if (_inputs.GetValueOrDefault("card") is TextBox card && (card.Text ?? "") == "") card.Text = _ctx.CardText;
-        // DIAG.TXT's answers, once, into fields still empty: everything stays editable and a later type change keeps
-        // whatever is there now (the user's own edits included)
+        // Fill in DIAG.TXT's answers once and only into empty fields, so that the player's own edits stay.
         if (!_prefilled && _ctx.Detected is { } d)
         {
             _prefilled = true;
@@ -495,7 +483,7 @@ public sealed class FeedbackWindow : Window
             if (_hints.TryGetValue(p, out var h) && port is { IsMultitap: false, Devices: ["PAD"] or ["pad"] })
             { h.Text = "Detected: Control Pad " + DetectedSetup.PadHint; h.IsVisible = true; }
         }
-        // open for a bug or a UX issue (some of it is required there); a feature request may leave it closed
+        // a bug or UX report needs some of these fields
         SetupSection.IsExpanded = Kind != FeedbackKind.Feature;
         _building = false;
         UpdateVisibility();
@@ -511,7 +499,7 @@ public sealed class FeedbackWindow : Window
     public FeedbackReport Report() => new(Kind, _inputs.Keys.ToDictionary(k => k, Value), AetherVersion, CardManagerVersion, Os,
                                           _ctx.Detected is { } d ? DetectedSetup.RawText(d) : "");
 
-    /// <summary>Checks the required fields, then opens the prefilled issue and closes; else names what is missing.</summary>
+    /// <summary>Opens the filled-in issue and closes, or names the required fields that are empty.</summary>
     public bool Submit()
     {
         var r = Report();
@@ -522,7 +510,7 @@ public sealed class FeedbackWindow : Window
         (OpenUrlForTests ?? AboutWindow.OpenUrl)(url);
         if (truncated)
         {
-            // The full text goes to the clipboard so "paste the rest" is one Ctrl+V on the issue page.
+            // the clipboard gets the whole text, for when the link had to be cut
             _ = Clipboard?.SetTextAsync(r.Body());
             Problem.Text = "The report was long, so the issue page has the first part. The full report is on the clipboard: paste it there.";
             return true;

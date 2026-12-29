@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Saturn-menu look in two themes, Dark (the default: the original deep-blue look, user-approved mockup
-// cm-mockup2.html) and Light. Every color the app uses lives in a Palette here, so nothing drifts and nothing is a per-control
-// hack. A palette is installed as one ResourceDictionary in Application.Resources (looked up before Fluent's own
-// theme resources), and every control reads it through a DynamicResource ("Aether.<Name>" for our colors, Fluent's
-// own keys for the control templates' states), so View > Theme switches every open window live: AppTheme.Use swaps
-// the dictionary and Fluent's RequestedThemeVariant (the native menus, scrollbars and flyouts) together. The OS
-// light/dark setting is never followed; Dark is the default.
+// Every color of the app, in a dark and a light theme. Controls read them as live resources, so a theme switch shows at once.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -20,14 +14,13 @@ namespace VibeMenuCardManager.UI;
 
 public enum ThemeKind { Light, Dark }
 
-/// <summary>One theme's colors. Every brush is immutable (shared safely across windows and threads); the same
-/// instance is both the AppTheme.X property and the "Aether.X" resource value, so a test can compare by reference.</summary>
+/// <summary>One theme's colors. Its brushes are immutable, so windows and threads can share them.</summary>
 public sealed class Palette
 {
     public required ThemeKind Kind { get; init; }
     public required Color TextColor { get; init; }
     public required IBrush WindowBackground { get; init; }
-    /// <summary>The window background's lightest and darkest points (contrast tests composite against both).</summary>
+    /// <summary>The background's lightest and darkest colors, for the contrast tests.</summary>
     public required Color[] BackgroundStops { get; init; }
     public required IBrush Panel { get; init; }
     public required BoxShadows PaneShadow { get; init; }
@@ -84,8 +77,8 @@ public sealed class Palette
 
     public IBrush PrepareDone => ButtonBg;
 
-    /// <summary>A new dictionary of the "Aether.*" keys plus the Fluent overrides (a dictionary has one owner, and a
-    /// headless test session builds a new Application per test).</summary>
+    /// <summary>The theme as resources: the "Aether.*" keys and Fluent's own. Makes a new dictionary each time, as one can
+    /// only have one owner.</summary>
     public ResourceDictionary BuildResources() => AppTheme.BuildResources(this);
 }
 
@@ -113,12 +106,11 @@ public static class AppTheme
     static IEffect Shadow(double y, double blur, uint rgb, double opacity) =>
         new ImmutableDropShadowEffect(0, y, blur, Color.FromUInt32(0xff000000 | rgb), opacity);
 
-    // Shared by both themes: white text on these passes 4.5:1 at every stop (the old #4db5ff/#5fd28f tops did not).
+    // white text on these has a contrast of at least 4.5:1, in both themes
     static readonly IBrush Primary = V(0xff1f74d6, 0xff0b58b0), PrimaryHover = V(0xff1b6dcc, 0xff0a52a4), PrimaryPressed = V(0xff0b58b0, 0xff0a4d9a);
     static readonly IBrush Prepare = V(0xff168546, 0xff11703b), PrepareHover = V(0xff137a40, 0xff0e6534), PreparePressed = V(0xff11703b, 0xff0d5f31);
 
-    /// <summary>Clean and crisp: a near-white cool-grey window, white panes with a hairline border and a soft navy
-    /// shadow, navy text, the Saturn blue darkened for contrast on white.</summary>
+    /// <summary>The light theme.</summary>
     public static readonly Palette Light = new()
     {
         Kind = ThemeKind.Light,
@@ -175,9 +167,7 @@ public static class AppTheme
         ReflectionOpacity = 0.18,
     };
 
-    /// <summary>The original Saturn-menu look (deep navy gradient, translucent panes, light-blue accents), with the
-    /// contrast fixes: a calmer hover and selection fill, a slightly lighter Muted, darker pill fills, a slightly
-    /// deeper top-left glow (muted text sits right on it in the dialogs), and button gradients white text reads on.</summary>
+    /// <summary>The dark theme, which is the default.</summary>
     public static readonly Palette Dark = new()
     {
         Kind = ThemeKind.Dark,
@@ -242,7 +232,7 @@ public static class AppTheme
     public static ThemeKind Parse(string? s) =>
         string.Equals(s, "light", StringComparison.OrdinalIgnoreCase) ? ThemeKind.Light : ThemeKind.Dark;
 
-    /// <summary>Makes `kind` the app's theme, live: every open window re-reads its DynamicResources.</summary>
+    /// <summary>Makes `kind` the theme of every open window.</summary>
     public static void Use(ThemeKind kind)
     {
         Current = For(kind);
@@ -255,11 +245,11 @@ public static class AppTheme
         }
     }
 
-    /// <summary>A binding to the current theme's "Aether.<name>" resource, for a property that must follow a theme
-    /// switch: <c>new TextBlock { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") }</c>.</summary>
+    /// <summary>Binds a property to a color of the current theme, so that it follows a switch:
+    /// <c>[!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted")</c>.</summary>
     public static DynamicResourceExtension Dyn(string name) => new("Aether." + name);
 
-    // The current palette's values, for code that computes with them (and the tests).
+    // the current theme's values, for code that computes with them
     public static Color TextColor => Current.TextColor;
     public static IBrush WindowBackground => Current.WindowBackground;
     public static IBrush Panel => Current.Panel;
@@ -297,11 +287,8 @@ public static class AppTheme
         return r;
     }
 
-    /// <summary>Fluent's ControlThemes set state colors (":disabled", ":pointerover", ":focus", ":pressed",
-    /// ":checked") at StyleTrigger priority on their template parts, which beats a plain Style Setter on the control
-    /// every time -- so the one override that reaches every state is the DynamicResource key each state reads.
-    /// Confirmed against this Avalonia version's real keys (a resource-key dump of FluentTheme; some plausible names do
-    /// not exist, e.g. "ComboBoxPlaceholderForeground" is actually "ComboBoxPlaceHolderForeground").</summary>
+    /// <summary>Fluent sets the colors of states (hover, pressed, disabled) with a priority no plain style can beat, so its
+    /// own resource keys are replaced. Check a key's exact spelling: a wrong one does nothing and gives no error.</summary>
     static void OverrideFluentResources(ResourceDictionary r, Palette p)
     {
         void Set(IBrush b, params string[] keys) { foreach (var k in keys) r[k] = b; }
@@ -319,7 +306,7 @@ public static class AppTheme
         Set(p.FieldBgFocused, "TextControlBackgroundFocused");
         Set(p.FieldBgDisabled, "TextControlBackgroundDisabled");
         Set(p.Muted, "TextControlButtonForeground", "TextControlButtonForegroundPointerOver", "TextControlButtonForegroundPressed");
-        r["TextControlPlaceholderOpacity"] = 1.0;   // Fluent fades the watermark further; Watermark is already the dimmed color
+        r["TextControlPlaceholderOpacity"] = 1.0;   // Fluent would fade the already dim color once more
         r["TextControlSelectionHighlightColor"] = p.Kind == ThemeKind.Dark ? S(0xff2f6fc4) : S(0xffb9d4f5);
 
         Set(p.Text, "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed");
@@ -394,8 +381,7 @@ public static class AppTheme
         Set(p.FieldBg, "ToggleSwitchFillOff");
         Set(p.FieldBgHover, "ToggleSwitchFillOffPointerOver", "ToggleSwitchFillOffPressed");
 
-        // The Expander (the Inspector's "More", the feedback form's "Your setup"): Fluent's near-white header and
-        // content fills were the one off-theme box in the dark look.
+        // the Expander, whose Fluent colors are nearly white in the dark theme
         Set(p.Text, "ExpanderHeaderForeground", "ExpanderHeaderForegroundPointerOver", "ExpanderHeaderForegroundPressed");
         Set(p.Disabled, "ExpanderHeaderForegroundDisabled", "ExpanderChevronForegroundDisabled");
         Set(p.ButtonBg, "ExpanderHeaderBackground");
@@ -412,7 +398,7 @@ public static class AppTheme
         Set(p.PressedOverlay, "ExpanderChevronBackgroundPressed");
         Set(clear, "ExpanderChevronBorderBrushPointerOver", "ExpanderChevronBorderBrushPressed");
 
-        // Menus (the menu bar's drop-downs and the list's right-click menu) and tooltips: our own opaque surfaces.
+        // menus and tooltips need opaque backgrounds
         Set(p.PopupBg, "MenuFlyoutPresenterBackground", "ToolTipBackground");
         Set(p.Line, "MenuFlyoutPresenterBorderBrush", "ToolTipBorderBrush");
         Set(p.Text, "MenuFlyoutItemForeground", "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed", "ToolTipForeground");
@@ -424,7 +410,7 @@ public static class AppTheme
             "MenuFlyoutItemKeyboardAcceleratorTextForegroundPressed", "MenuFlyoutSubItemChevron");
         Set(p.Text, "MenuFlyoutSubItemChevronPointerOver", "MenuFlyoutSubItemChevronPressed", "MenuFlyoutSubItemChevronSubMenuOpened");
 
-        // Scroll bar thumbs: 3:1 against the pane in both themes (Fluent's light thumb is fainter than that on white).
+        // scrollbar thumbs, with a contrast of 3:1 in both themes (Fluent's light one has less)
         var thumb = p.Kind == ThemeKind.Dark ? Color.FromUInt32(0xff8fa6d0) : Color.FromUInt32(0xff8593ab);
         r["ScrollBarThumbBackgroundColor"] = thumb;
         r["ScrollBarPanningThumbBackgroundColor"] = thumb;
@@ -433,12 +419,10 @@ public static class AppTheme
         Set(p.Text, "ScrollBarButtonArrowForegroundPointerOver", "ScrollBarButtonArrowForegroundPressed");
     }
 
-    /// <summary>Punch-list round, "Use Inter if it's available, else Segoe UI, consistently": one comma-separated
-    /// FontFamily, which is how Avalonia itself expresses a fallback chain. Set once, on each Window.</summary>
+    /// <summary>The app's font, with the one to use where Inter is missing.</summary>
     public static readonly FontFamily AppFont = new("Inter,Segoe UI");
 
-    /// <summary>Binds `prop` on `o` to the current theme's "Aether.<name>" (for statements; initializers use
-    /// <c>[!Prop] = Dyn(name)</c>).</summary>
+    /// <summary>Binds a property to a color of the current theme, for use in statements.</summary>
     public static T Bind<T>(this T o, AvaloniaProperty prop, string name) where T : AvaloniaObject
     {
         o[!prop] = Dyn(name);
@@ -447,8 +431,7 @@ public static class AppTheme
 
     static Setter DynSetter(AvaloniaProperty prop, string name) => new(prop, Dyn(name));
 
-    /// <summary>The "no cover" texture: a diagonal hatch in the theme's own line color over the placeholder fill,
-    /// drawn as a stroked Path (so its color is a live resource like everything else), clipped to w x h.</summary>
+    /// <summary>The hatched texture of a missing cover, drawn as a path so that it follows a theme switch.</summary>
     public static Control Hatch(double w, double h)
     {
         var g = new StreamGeometry();
@@ -457,8 +440,7 @@ public static class AppTheme
         return new Avalonia.Controls.Shapes.Path { Data = g, Width = w, Height = h, ClipToBounds = true, StrokeThickness = 1, [!Shape.StrokeProperty] = Dyn("HatchLine") };
     }
 
-    /// <summary>The window-level part of the look (background, default text color, pane/button/textbox/combobox
-    /// styles), shared by every window in this app so none ever reverts to bare Fluent chrome.</summary>
+    /// <summary>Styles a window; every window calls this, or it shows Fluent's own look.</summary>
     public static void ApplyToWindow(Window w)
     {
         w[!TemplatedControl.BackgroundProperty] = Dyn("WindowBackground");
@@ -481,9 +463,7 @@ public static class AppTheme
                         new Setter(Button.BorderThicknessProperty, new Thickness(1)), new Setter(Button.CornerRadiusProperty, new CornerRadius(8)),
                         DynSetter(Button.ForegroundProperty, "Text"), new Setter(Button.PaddingProperty, new Thickness(10, 5)) },
         });
-        // The two call-to-action buttons (Save changes, Prepare; class "primary"/"prepare"): white on their own
-        // gradient in every state but disabled, which Fluent's template would otherwise flatten to the plain button
-        // fill on hover/press.
+        // The two main buttons keep their gradient in every state but disabled; Fluent would replace it on hover.
         foreach (var (cls, key) in new[] { ("primary", "PrimaryButton"), ("prepare", "PrepareButton") })
         {
             w.Styles.Add(new Style(x => x.OfType<Button>().Class(cls))
@@ -514,10 +494,8 @@ public static class AppTheme
         });
     }
 
-    /// <summary>The per-list part of the look (transparent background, readable row text, the blue-gradient selected
-    /// bar with its accent edge, a quiet hover), shared by every ListBox in this app. Fluent's ListBoxItem template
-    /// paints its own selected/hover fill on PART_ContentPresenter from shared System* brushes (not per-control keys),
-    /// so these target that part directly. Also tightens Fluent's tall default item padding.</summary>
+    /// <summary>Styles a list. Fluent paints a row's selected and hover fill on the template part PART_ContentPresenter, so
+    /// the styles target that.</summary>
     public static void ApplyToList(ListBox list)
     {
         list.Background = Brushes.Transparent;
@@ -540,8 +518,8 @@ public static class AppTheme
         {
             Setters = { DynSetter(ContentPresenter.BackgroundProperty, "Selection"), DynSetter(ContentPresenter.ForegroundProperty, "Text"),
                         DynSetter(ContentPresenter.BorderBrushProperty, "Acc"), new Setter(ContentPresenter.BorderThicknessProperty, new Thickness(3, 0, 0, 0)),
-                        // the accent edge takes its 3px out of the left padding, so a selected row is no wider than
-                        // the others (it pushed the list into a horizontal scroll bar)
+                        // the edge takes its 3 px from the padding, or a selected row is wider than the list and a
+                        // scrollbar appears
                         new Setter(ContentPresenter.PaddingProperty, new Thickness(3, 1, 6, 1)) },
         });
     }

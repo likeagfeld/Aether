@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Menu settings…": the console menu's own Settings (SETTINGS.INI) on the PC, with exactly the menu's keys, values and
-// defaults (Core.Formats.MenuSettings, a port of menu/src/settings.c). The button map stays a permutation, as on the
-// console: giving an action a button another action has swaps the two. Done stages the settings (one Ctrl+Z); Save
-// changes writes them with the menu's own merge, keeping every other line of the file.
+// "Menu settings…": the console menu's settings, with its keys, values and defaults (Core.Formats.MenuSettings).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,7 +11,7 @@ namespace VibeMenuCardManager.UI;
 public sealed class SettingsWindow : Window
 {
     public MenuSettings Value { get; private set; }
-    /// <summary>The settings when Done was pressed with a change (null: cancelled or unchanged).</summary>
+    /// <summary>The changed settings when Done was pressed; null when cancelled or unchanged.</summary>
     public MenuSettings? Result { get; private set; }
     readonly MenuSettings _start;
     readonly StackPanel _panel = new() { Spacing = 6, Margin = new Thickness(16) };
@@ -23,8 +20,8 @@ public sealed class SettingsWindow : Window
     public const string SavesOtherTip = "Aether is launched from another menu on this card. Off: games use the saves now in the console";
     readonly bool _otherMenu;
 
-    /// <param name="otherMenu">the card launches Aether from another menu: the Per-game saves switch is that mode's
-    /// own choice (off until turned on), and the main-menu choice is left as it is.</param>
+    /// <param name="otherMenu">The card starts Aether from another menu: "Per-game saves" is then that mode's own setting,
+    /// and the main-menu one stays as it is.</param>
     public SettingsWindow(MenuSettings start, IReadOnlyList<string> themes, IReadOnlyList<string> genres, bool otherMenu = false)
     {
         _otherMenu = otherMenu;
@@ -74,7 +71,7 @@ public sealed class SettingsWindow : Window
         return c;
     }
 
-    /// <summary>The Per-game saves switch (tests).</summary>
+    /// <summary>Tests: the "Per-game saves" switch.</summary>
     public ToggleSwitch? SavesSwitch { get; private set; }
 
     ToggleSwitch Switch(bool on, Action<bool> set)
@@ -143,7 +140,7 @@ public sealed class SettingsWindow : Window
             {
                 if (Value.Pad[act] == MenuSettings.Buttons[i]) return;
                 Value = Value.Assign(act, MenuSettings.Buttons[i]);
-                Avalonia.Threading.Dispatcher.UIThread.Post(Build);     // the swapped action's box shows its new button
+                Avalonia.Threading.Dispatcher.UIThread.Post(Build);     // giving a button to one action swaps it with another's: show that one's new button too
             }));
         }
     }

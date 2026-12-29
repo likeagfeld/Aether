@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// File > "Restore from backup…" (PC backup/restore): pick a PC snapshot, see what differs from
-// the card as it stands, stage the restore. Staging only mutates the already-open CardLoad in memory
-// (Core.Backup.CardRestore.Stage) -- nothing reaches the card until the user runs Save changes, through the same
-// CardWriteGuard confirmation every other edit goes through.
+// File > "Restore from backup…": what a backup would change, and staging it. Only Save changes writes to the card.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -22,8 +19,7 @@ public sealed class RestoreWindow : Window
     public readonly Button StageButton = new() { Content = "Stage restore", IsEnabled = false };
     public readonly TextBlock Hint = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
 
-    /// <summary>The diff shown for whichever snapshot is selected right now (tests read this instead of walking
-    /// ListBoxItem visuals, same convention as ProblemsWindow.Shown).</summary>
+    /// <summary>The differences shown for the selected backup.</summary>
     public List<RestoreDiffEntry> Shown { get; private set; } = [];
 
     public RestoreWindow(MainWindow owner, CardLoad load, List<SnapshotInfo> snapshots)
@@ -91,14 +87,12 @@ public sealed class RestoreWindow : Window
         StageButton.IsEnabled = Shown.Any(e => e.Action == RestoreAction.WillRestore);
     }
 
-    /// <summary>Tests: runs the same staging Clicking StageButton would, without needing a routed-event/visual-tree
-    /// dance just to fire a Button's Click handler (TreeAndProblemsTests' FixProblem follows the same convention).</summary>
     public void StageForTests() => Stage();
 
     void Stage()
     {
         if (Snapshots.SelectedItem is not SnapshotInfo snap) return;
-        _owner.StageForUndo();   // so Ctrl+Z reverts the restore like any other edit, not a lingering half-state
+        _owner.StageForUndo();   // so that Ctrl+Z takes the restore back
         var result = CardRestore.Stage(_load, _root, snap);
         int applied = result.Count(e => e.Action == RestoreAction.WillRestore);
         _owner.RefreshAfterRestore();

@@ -10,7 +10,7 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class OnlineSetupWindow
 {
-    // Manage: Aether's own NetLink tunnel (Windows)
+    // the tunnel's card in Manage
     public Border TunnelCard { get; private set; } = null!;
     public readonly ComboBox TunnelPorts = new() { MinWidth = 120 };
     public readonly Button TunnelInstallButton = new() { Content = "Install / update tunnel" };
@@ -22,18 +22,16 @@ public sealed partial class OnlineSetupWindow
     public readonly TextBlock TunnelNote = new() { TextWrapping = TextWrapping.Wrap };
     public readonly StatusDot TunnelDot = new();
     public readonly TextBlock TunnelState = new() { Text = "Stopped", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
-    /// <summary>The log follows new lines; scrolling up pauses it, ticking it again resumes.</summary>
+    /// <summary>Follows new lines in the log; scrolling up switches it off.</summary>
     public readonly CheckBox TunnelFollow = new() { Content = "Follow new lines", IsChecked = true };
     OnlineHelperController? _ctl;
     bool _ownCtl;
-    /// <summary>The tunnel's one owner (shared with the top bar when the main window passed it).</summary>
+    /// <summary>The tunnel's one owner, shared with the top bar when there is one.</summary>
     public OnlineHelperController? TunnelController => _ctl;
     bool OwnTunnelHere => _d.Tunnel != null;
-    /// <summary>Windows with the own tunnel's one-folder setup: no Python, folder or netlink fields at all.</summary>
+    /// <summary>True when this computer is set up in one folder: then there are no fields for Python or folders.</summary>
     bool OwnSetupHere => OwnTunnelHere && _d.Tunnel!.NewSetup != null;
     bool _ownTarget;
-
-    // ---------------------------------------------------------------- Manage: the own NetLink tunnel
 
     void ShowTunnelCard()
     {
@@ -75,7 +73,7 @@ public sealed partial class OnlineSetupWindow
         finally { SetBusy(null); }
     }
 
-    /// <summary>Start: the helper, then the tunnel once the helper answers; both run or neither does.</summary>
+    /// <summary>Starts the helper, then the tunnel; both run or neither does.</summary>
     public async Task<bool> StartTunnel()
     {
         if (_ctl == null) return false;
@@ -105,7 +103,7 @@ public sealed partial class OnlineSetupWindow
         if (_d.CopyText != null) await _d.CopyText(TunnelLogText());
     }
 
-    /// <summary>Save log…: the log so far to a file the user picks (for a bug report); false when cancelled or failed.</summary>
+    /// <summary>Saves the log to a file the player picks; false when cancelled or failed.</summary>
     public async Task<bool> SaveTunnelLog()
     {
         var name = "aether-netlink-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".log";

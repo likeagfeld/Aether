@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Saves on the card (read only) and the Kai/Rings import. SavesWindow lists /aether/SAVES by game -- named by the
-// build's matcher, else by the saves' own record names -- with each slot's generations, the current one marked, and
-// its alternates and cart-only saves (Core.Saves.SaveBrowser). There is deliberately no copy, move or slot action:
-// choosing between save sets stays explicit and manual. ImportWindow is the console's Settings > Import picker on the
-// PC: every game with Kai or Rings saves (Core.Saves.ImportScan), ticked; Import takes a PC backup, asks the usual
-// card-write confirmation, then runs the console's own import rules (Core.Saves.SaveImporter: add-only, never over a
-// .BUP, IMPORT.TXT) with progress and Cancel between files, and shows the console's result counts.
+// Two windows: the saves on the card (read only on purpose: no copy or move), and the import from the Kai or Rings menu.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -130,7 +124,8 @@ public sealed class ImportWindow : Window
     public readonly TextBlock Heading = new() { FontSize = 18, FontWeight = FontWeight.Bold, Text = "Import saves from Kai and Rings" };
     CancellationTokenSource? _cts;
 
-    /// <summary>The console's result labels, in its order (the launcher's old import screen's; the popup's, pop/pgeom.c om_pd_imp_lab, names the fifth "Older copies kept apart").</summary>
+    /// <summary>The names of the import's counts, in the console's order and words (menu/pop/pgeom.c, om_pd_imp_lab, but
+    /// for the fifth).</summary>
     public static readonly string[] Labels = ["Copied from Kai", "Copied from Rings", "Already on the card", "Conflicts (yours kept)",
                                               "Older copies to quarantine", "Skipped (see IMPORT.TXT)", "Cart-only", "Kept as alternates"];
 
@@ -174,7 +169,7 @@ public sealed class ImportWindow : Window
 
     static TextBlock T(string s) => new() { Text = s, TextWrapping = TextWrapping.Wrap, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
 
-    /// <summary>The game's name for a scan key: the build's matcher over GAMES.DB (a product id, no areas).</summary>
+    /// <summary>The game's name for a product code found by the import.</summary>
     string NameOf(string key, Core.Match.Matcher m, Dictionary<string, Core.Formats.GameRecord> db) =>
         key == ImportScan.General ? "General saves (no game of their own)"
         : m.Match(key, "").Key is string k && db.TryGetValue(k, out var r) && r.TitleEn != "" ? r.TitleEn : key;

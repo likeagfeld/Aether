@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Make a theme from a picture…": an image becomes a menu theme (Core.Art.ThemeMaker: BG.BIN + THEME.INI), previewed
-// as the menu draws it -- the 320 x 224 background as BG.BIN holds it (255 colours, RGB555), a list panel in the panel
-// colour at its opacity, text, highlight and cursor in theirs. Add stages it for /aether/THEMES/<name>/ (written at
-// Save changes; an existing theme is never written over), and can make it the menu's theme.
+// "Make a theme from a picture…": previews the theme as the menu draws it and stages it (Core.Art.ThemeMaker).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -29,7 +26,7 @@ public sealed class ThemeWindow : Window
     public readonly TextBlock Hint = new() { TextWrapping = TextWrapping.Wrap };
     public readonly Button AddButton = new() { Content = "Add theme (written on Save changes)", Classes = { "primary" }, IsEnabled = false };
 
-    /// <summary>The theme to stage, and whether to make it the menu's theme (null: cancelled).</summary>
+    /// <summary>The theme to stage, and whether the menu should use it; null when cancelled.</summary>
     public (StagedTheme Theme, bool UseNow)? Result { get; private set; }
 
     public ThemeWindow(IReadOnlyCollection<string> takenNames, Func<Task<RgbaImage?>>? pickImage)

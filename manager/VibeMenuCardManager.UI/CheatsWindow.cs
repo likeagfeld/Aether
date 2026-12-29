@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Cheats…": one game's cheats with the console editor's rules (Core.Formats.CheatEditor, menu/launcher/chedit.c):
-// switch any cheat on or off within the slots a launch takes; add a cheat (its name, then its first code); rename,
-// delete and edit the codes of your own cheats (Kai's are read only); a code is ADDRESS:VALUE:TYPE and is refused with
-// the console's reason. Deleting asks twice, as on the console. A variant cheat (CHEATS.PAK version 3: one cheat for a
-// family of characters, items or values) shows "N on ›" and its checklist beside the list: tick any number (within the
-// slots), an Amount for each ticked one where the cheat sets a count (1, 10, 50, 99 or the list's own), Search, Tick
-// all / Clear -- as the console's checklist.
-// Done stages the record (one Ctrl+Z); it is written into CHEATS.PAK at Save changes.
+// "Cheats…": one game's cheats, with the console editor's rules (Core.Formats.CheatEditor, menu/launcher/chedit.c).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -20,7 +13,7 @@ public sealed class CheatsWindow : Window
     readonly bool _readOnly;
     int _armed = -1, _armedCode = -1;
     public CheatRecord Record { get; private set; }
-    /// <summary>The record when Done was pressed with a change (null: cancelled or nothing changed).</summary>
+    /// <summary>The changed cheats when Done was pressed; null when cancelled or unchanged.</summary>
     public CheatRecord? Result { get; private set; }
     readonly CheatRecord _start;
 
@@ -37,15 +30,14 @@ public sealed class CheatsWindow : Window
     public readonly Button EditCodeButton = new() { Content = "Change code" };
     public readonly Button DeleteCodeButton = new() { Content = "Delete code" };
     public readonly Button DoneButton = new() { Content = "Done (written on Save changes)", Classes = { "primary" } };
-    /// <summary>The selected family's checklist: a row a variant (a tick, and an Amount where it has them).</summary>
+    /// <summary>The variants of the selected family, with a tick each and an amount where they have one.</summary>
     public readonly ListBox VariantList = new();
     public readonly TextBox SearchBox = new() { PlaceholderText = "Item name", Width = 180 };
     public readonly Button TickAllButton = new() { Content = "Tick all" };
     public readonly Button ClearButton = new() { Content = "Clear" };
     public readonly TextBlock ChecklistTitle = new() { FontSize = 16, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
-    /// <summary>The checklist beside the list (shown for a variant family).</summary>
+    /// <summary>The checklist beside the list, shown for a cheat with variants.</summary>
     public readonly Border Checklist = new() { Width = 380, Margin = new Thickness(0, 0, 16, 0), IsVisible = false };
-    /// <summary>The edit panel under the list (name, code, the codes, Done).</summary>
     public readonly Panel EditPanel;
     bool _showing;
 
@@ -70,8 +62,7 @@ public sealed class CheatsWindow : Window
         SearchBox.PropertyChanged += (_, e) => { if (e.Property == TextBox.TextProperty) ShowCodes(); };
         TickAllButton.Click += (_, _) => TickAll(true);
         ClearButton.Click += (_, _) => TickAll(false);
-        // 2026-11-30 (user report): grids, not docks -- at 760x640 the docked checklist (its list's MinHeight 200) was
-        // arranged past its slot over the edit panel. Its rows: title + search, the items (they scroll), the buttons.
+        // Grids, not DockPanels: a docked checklist grew over the edit panel in a small window.
         Checklist.Child = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children =
         {
             new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6), Children =
@@ -98,7 +89,7 @@ public sealed class CheatsWindow : Window
             SlotsText,
         } };
         if (readOnly) head.Children.Add(new TextBlock { Text = "Read only: " + (readOnlyWhy ?? "this card's cheats could not be read"), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Warn"), TextWrapping = TextWrapping.Wrap });
-        // the edit panel: its rows fixed but the codes list, which takes what height is left (at least 60 px)
+        // only the list of codes takes the height that is left, at least 60 px
         EditPanel = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto,Auto"), RowSpacing = 8, Margin = new Thickness(16, 8),
                                ClipToBounds = true, [Grid.RowProperty] = 2, Children =
         {
@@ -110,8 +101,7 @@ public sealed class CheatsWindow : Window
             Message.Also(m => Grid.SetRow(m, 5)),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, [Grid.RowProperty] = 6, Children = { cancel, DoneButton } },
         } };
-        // head; the cheat list with the checklist beside it (at least 160 px, clipped: a wrapped title never reaches
-        // the edit panel); the edit panel. Grid rows never overlap, and MinHeight keeps every row its minimum.
+        // MinHeight keeps every row its minimum, and the clipping keeps the checklist off the edit panel.
         var middle = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ClipToBounds = true, [Grid.RowProperty] = 1, Children =
         {
             new Border { Margin = new Thickness(16, 0), Child = CheatList },
@@ -155,12 +145,12 @@ public sealed class CheatsWindow : Window
                 continue;
             }
             if (c.Variants != null)
-            {   // a family: "Name · N on ›", its checklist beside the list when selected
+            {   // a cheat with variants
                 items.Add(new TextBlock { Text = $"{c.Name}   ·   {c.Variants.Count(v => v.On)} on ›", Margin = new Thickness(4, 4, 0, 4) });
                 continue;
             }
             if ((c.Flags & CheatPak.CReq) != 0)
-            {   // required: on with any other cheat (the console's "Auto"), never switched
+            {   // a required cheat is on together with any other and is never switched by hand
                 items.Add(new TextBlock { Text = $"{c.Name}   ·   on with any other cheat", Margin = new Thickness(4, 4, 0, 4), [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") });
                 continue;
             }
@@ -204,7 +194,7 @@ public sealed class CheatsWindow : Window
                     var choices = CheatEditor.AmountChoices(c, v);
                     var combo = new ComboBox { ItemsSource = choices.Select(x => x.Value.ToString()).ToList(), IsEnabled = !_readOnly, MinWidth = 70,
                                                SelectedIndex = Math.Max(0, choices.FindIndex(x => x.Index == vs[v].Amount)) };
-                    if (choices.FindIndex(x => x.Index == vs[v].Amount) < 0)         // the source's value, as one of them
+                    if (choices.FindIndex(x => x.Index == vs[v].Amount) < 0)         // the source's own value, when it is none of the choices
                         combo.SelectedIndex = choices.FindIndex(x => x.Index == 0);
                     combo.SelectionChanged += (_, _) =>
                     {
@@ -229,23 +219,23 @@ public sealed class CheatsWindow : Window
         _showing = false;
     }
 
-    // ---- the operations (the buttons call these; tests call them directly) ----
+    // the tests call these operations directly
 
     public bool Toggle(int i) => Try(() => CheatEditor.Toggle(Record, i), i);
 
-    /// <summary>The selected family's variant v's amount becomes the choice a (an index into CheatPak.Amounts).</summary>
+    /// <summary>Sets the amount of variant v; `a` is an index into CheatPak.Amounts.</summary>
     public bool SetAmount(int v, int a) =>
         CheatList.SelectedIndex is int i and >= 0 && Try(() => CheatEditor.SetAmount(Record, i, v, a), i);
 
-    /// <summary>Tick all (in order, while the slots last) or clear the selected family.</summary>
+    /// <summary>Ticks the selected family's variants in order while there are free slots, or clears them all.</summary>
     public bool TickAll(bool on) =>
         CheatList.SelectedIndex is int i and >= 0 && Try(() => CheatEditor.TickAll(Record, i, on, ShownVariants()), i);
 
-    /// <summary>The variants the checklist shows (the Search filter applied), in order.</summary>
+    /// <summary>The variants the search leaves in the checklist, in order.</summary>
     List<int> ShownVariants() => [.. ((IEnumerable<Control>?)VariantList.ItemsSource ?? [])
         .Select(row => row is Grid g && g.Children.OfType<CheckBox>().FirstOrDefault() is { Tag: int v } ? v : -1).Where(v => v >= 0)];
 
-    /// <summary>The selected variant cheat's variant v ticked or not (the console's A), within the slots.</summary>
+    /// <summary>Ticks or clears variant v, as long as there are free slots.</summary>
     public bool TickVariant(int v, bool on) =>
         CheatList.SelectedIndex is int i and >= 0 && Try(() => CheatEditor.TickVariant(Record, i, v, on), i);
 
@@ -257,7 +247,7 @@ public sealed class CheatsWindow : Window
 
     public bool Rename(string name) => CheatList.SelectedIndex is int i and >= 0 && Try(() => CheatEditor.Rename(Record, i, name));
 
-    /// <summary>Asks twice, as the console's Z does: the first press only arms it.</summary>
+    /// <summary>Asks twice, as the console does: the first press only arms it.</summary>
     public bool DeleteCheat()
     {
         if (CheatList.SelectedIndex is not (int i and >= 0)) return false;

@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Convert disc images…": CHD (with the user's own chdman) and CloneCD (.ccd/.img) to CUE/BIN in a folder the user
-// picks, never over a file (Core.Disc.DiscConvert). CDI and MDS/MDF are named with the tools that can convert them.
+// "Convert disc images…": CHD (with the player's own chdman) and CloneCD to CUE/BIN, never over a file (Core.Disc.DiscConvert).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;

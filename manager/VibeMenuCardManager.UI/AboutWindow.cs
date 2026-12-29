@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The About dialog (design spec §8.2, §10): the product, its version and licence, and the full credits -- every section
-// and row of the repository's CREDITS.md (Core.About.Credits, embedded at build time). The authorship line and repo
-// link (user's choice) sit above all of that.
+// The About window: version, licence, and every credit in the repository's CREDITS.md (Core.About.Credits).
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -16,26 +14,26 @@ public sealed class AboutWindow : Window
     public const string TagText = "by FARKUS & RUDGER";
     public const string RepoUrl = "https://github.com/likeagfeld/Aether/";
 
-    /// <summary>The logo loaded and shown (the embedded Assets/about_lockup.png), for the smoke test.</summary>
+    /// <summary>Tests: true when the logo was found and is shown.</summary>
     public bool LogoShown { get; }
 
-    /// <summary>The credit rows shown, for the smoke test.</summary>
+    /// <summary>Tests: the number of credit rows shown.</summary>
     public int RowsShown { get; }
 
-    /// <summary>The authorship line and the repo link, for the smoke test (and in tests, to click it without
-    /// actually opening a browser: see OpenUrl).</summary>
+    /// <summary>The line with the author and the link to the repository.</summary>
     public readonly TextBlock CreatedByLine;
     public readonly TextBlock RepoLink;
-    /// <summary>"Build 2026-11-27 15:32 UTC · c33b131 · pre-release" under the version (hidden when unknown).</summary>
+    /// <summary>The build under the version, such as "Build 2026-11-27 15:32 UTC · c33b131 · pre-release"; hidden when
+    /// unknown.</summary>
     public readonly TextBlock BuildLine;
     public readonly TextBlock VersionLine;
-    /// <summary>"by FARKUS & RUDGER": the menu's startup tag, its first line (menu/src/version.h OM_VERSION_TAG).</summary>
+    /// <summary>The menu's own credit line (menu/src/version.h, OM_VERSION_TAG).</summary>
     public readonly TextBlock TagLine;
 
-    /// <summary>Tests click the link this way, rather than constructing a synthetic pointer event.</summary>
+    /// <summary>Tests: clicks the link.</summary>
     public void ClickRepoLink() => OpenUrl(RepoUrl);
 
-    /// <summary>Tests replace this so clicking the link does not actually launch a browser.</summary>
+    /// <summary>Tests replace this so that no browser opens.</summary>
     public static Action<string> OpenUrl = DefaultOpenUrl;
 
     static void DefaultOpenUrl(string url)
@@ -53,7 +51,7 @@ public sealed class AboutWindow : Window
         var list = new StackPanel { Margin = new Avalonia.Thickness(16), Spacing = 6 };
         CreatedByLine = new TextBlock { Text = CreatedByText, FontWeight = FontWeight.SemiBold };
         try
-        {   // the Aether logo (mark, AETHER, saturn; Assets/about_lockup.png at 2x) on the dialog's dark panel
+        {   // the Aether logo on the window's dark panel
             using var s = Avalonia.Platform.AssetLoader.Open(new Uri("avares://AetherCardManager/Assets/about_lockup.png"));
             LogoShown = true;
             list.Children.Add(new Border
@@ -72,12 +70,11 @@ public sealed class AboutWindow : Window
         RepoLink.PointerPressed += (_, _) => OpenUrl(RepoUrl);
         list.Children.Add(CreatedByLine);
         list.Children.Add(RepoLink);
-        // "Aether Card Manager 0.3 beta 1" on a numbered beta (BuildInfo.Beta, manager/release/BETA)
+        // a numbered beta says so, as in "Aether Card Manager 0.3 beta 1" (manager/release/BETA)
         VersionLine = new TextBlock { Text = $"{Credits.Product} {VibeMenuCardManager.Core.Update.BuildInfo.Running().DisplayVersion}", FontSize = 20, FontWeight = FontWeight.SemiBold, Margin = new Avalonia.Thickness(0, 10, 0, 0) };
         list.Children.Add(VersionLine);
         TagLine = new TextBlock { Text = TagText, FontWeight = FontWeight.SemiBold };
         list.Children.Add(TagLine);
-        // the build identity (Directory.Build.props): which build of this version this is, for updates and bug reports
         BuildLine = new TextBlock { Text = VibeMenuCardManager.Core.Update.BuildInfo.Running().Describe(), FontSize = 12, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
         BuildLine.IsVisible = BuildLine.Text != "";
         list.Children.Add(BuildLine);

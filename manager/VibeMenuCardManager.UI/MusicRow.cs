@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The menu music's row: one line of text, a progress bar while the music is checked or downloaded, and its buttons
-// (Add, Pause or Resume, Cancel). It only draws a Core.Music.MusicModel; the same row is the body of the card
-// preparation's music window (MusicWindow) and the "Menu music" row of Menu settings.
+// The menu music's row: a text, a progress bar and its buttons for a Core.Music.MusicModel. Also the body of MusicWindow.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -18,16 +16,16 @@ public sealed class MusicRow : StackPanel
     public readonly Button AddButton = new() { Classes = { "primary" } };
     public readonly Button PauseButton = new() { Content = MusicText.Pause, IsVisible = false };
     public readonly Button CancelButton = new() { Content = MusicText.Cancel, IsVisible = false };
-    /// <summary>"Not now" (the offer) or "Close" (after a failure): only in the window.</summary>
+    /// <summary>"Not now" for the offer, "Close" after a failure; only in the window.</summary>
     public readonly Button OtherButton = new() { Content = MusicText.NotNow, IsVisible = false };
 
     public MusicModel? Model { get; private set; }
-    /// <summary>What the Add button does (the window: start the download; Menu settings: add it to the open card).</summary>
+    /// <summary>What the Add button does: download, or in Menu settings add the music to the open card.</summary>
     public Func<Task>? Add;
-    /// <summary>No Add button (the window after a failure: its line and Close). Refresh owns the button, and a
-    /// Refresh the model posted earlier may run after the host's own code.</summary>
+    /// <summary>Hides the Add button for good. A flag, because a Refresh the model posted earlier would show the button
+    /// again.</summary>
     public bool AddHidden;
-    /// <summary>A line of the host's own in place of the model's (a card write's result).</summary>
+    /// <summary>A line shown in place of the model's, such as the result of a card write.</summary>
     public string? Said { get; private set; }
 
     public MusicRow()
@@ -54,7 +52,7 @@ public sealed class MusicRow : StackPanel
 
     public void Say(string line) { Said = line; Refresh(); }
 
-    /// <summary>Draws the model as it is now (tests call it; the app gets here from the model's Changed).</summary>
+    /// <summary>Shows the model as it is now.</summary>
     public void Refresh()
     {
         if (Model is not { } m) return;
@@ -71,14 +69,14 @@ public sealed class MusicRow : StackPanel
     }
 }
 
-/// <summary>The card preparation's music window: the offer ("Add the menu music (945 MB, one time)" / "Not now"), then
-/// the download with Pause and Cancel. It closes by itself when the music is on this PC.</summary>
+/// <summary>The window that offers the music while a card is prepared, then shows the download. Closes by itself when the
+/// music has arrived.</summary>
 public static class MusicWindow
 {
-    /// <summary>Tests: called when the window has opened, with the window and its row.</summary>
+    /// <summary>Tests: called with the window and its row once it is open.</summary>
     public static Action<Window, MusicRow>? OpenedForTests;
 
-    /// <returns>Accepted: the player said yes (or was not asked); Path: the music on this PC, null when it is not.</returns>
+    /// <returns>Accepted: the player said yes, or was not asked. Path: the music on this PC, or null.</returns>
     public static async Task<(bool Accepted, string? Path)> Run(Window owner, MusicModel model, string? card, bool offer)
     {
         var row = new MusicRow { Margin = new Thickness(16) };
@@ -93,7 +91,7 @@ public static class MusicWindow
             row.OtherButton.IsVisible = false;
             path = await model.EnsureAsync(card);
             if (path != null) { w.Close(); return; }
-            row.AddHidden = true;                            // a failure: its line, and Close
+            row.AddHidden = true;                            // a failure shows its line and Close only
             row.Refresh();
             row.OtherButton.Content = MusicText.Close;
             row.OtherButton.IsVisible = true;
@@ -102,7 +100,7 @@ public static class MusicWindow
         row.Add = () => work = Go();
         row.OtherButton.IsVisible = offer;
         row.OtherButton.Click += (_, _) => w.Close();
-        w.Closing += (_, _) => model.Cancel();               // the window's own X while it downloads: a Cancel
+        w.Closing += (_, _) => model.Cancel();               // closing the window cancels the download
         w.Opened += (_, _) => OpenedForTests?.Invoke(w, row);
         if (!offer) w.Opened += (_, _) => work = Go();
         await w.ShowDialog(owner);

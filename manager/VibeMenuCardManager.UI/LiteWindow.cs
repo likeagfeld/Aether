@@ -1,17 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Aether Online Lite: make a disc for another drive or burning": its own tool, apart from "Make Aether Online discs"
-// (which puts discs on an Aether card). For a burned CD-R on a modded Saturn, a Rhea/Phoebe, MODE, Fenrir or a Satiator on
-// another menu: the Lite disc is its own online client (its game's rooms, A+B+C+Start reboots it back into the room).
-//   Left, LITE GAMES: the feed games that play from a plain disc (OnlineLite: the feed's "lite", else its fallback),
-//   "Check for new games" (the feed again) and "Check for updates in a folder…".
-//   Right, the picked game: cover, title, chips, the dump it is made from, then 1 "Choose your disc image…" (checked as
-//   the card's Make window checks it: vanilla Redump or TOSEC only), "One .bin file" for drives that need a single file,
-//   and 2 "Make disc": the feed's patch applied in a work folder and Track 01 checked against the feed's target, then
-//   ALWAYS a folder picker for where to save it (any writable path, a network share too; never a remembered folder); a
-//   folder that already has the disc asks Replace / Choose another folder / Cancel; the copy is checked file by file
-//   (OnlinePatcher.CopyDisc) and the finished card shows the final path. Nothing here touches an Aether card.
-//   Updates: the discs in a folder the user picks (OnlineLiteUpdates.Find), each "Update available: <version> -
-//   <changes>" (the card's words) with Update, which asks for the vanilla image and swaps the remade disc in, checked.
+// "Aether Online Lite": makes an online disc for burning or another drive, in a folder the player picks. Never touches a card.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -25,18 +13,19 @@ namespace VibeMenuCardManager.UI;
 
 public enum LiteConflict { Replace, Another, Cancel }
 
-/// <summary>What the Lite window does through the main window (the feed, the patch, the work folder).</summary>
+/// <summary>What this window gets from the main window: the list, the patches and the work folder.</summary>
 public sealed class LiteDeps
 {
     public required OnlineGames List { get; init; }
     public required Func<OnlineGame, Bitmap?> Art { get; init; }
     public required Func<OnlineGame, string> Name { get; init; }
     public required Func<OnlineGame, string, Task<(OnlineSourceFound? Found, string Message)>> Check { get; init; }
-    /// <summary>The disc made and checked in a work folder (throws OnlinePatchException).</summary>
+    /// <summary>Makes and checks the disc in a work folder; throws OnlinePatchException.</summary>
     public required Func<OnlineSourceFound, bool, Task<OnlineFolderDisc>> Prepare { get; init; }
-    /// <summary>The made disc copied into a folder, every file checked (replace: over a disc of its name there).</summary>
+    /// <summary>Copies the made disc into a folder and checks every file; the last argument allows replacing a disc of that
+    /// name.</summary>
     public required Func<OnlineFolderDisc, string, bool, Task<OnlineFolderDisc>> Copy { get; init; }
-    /// <summary>The made disc's work folder removed.</summary>
+    /// <summary>Deletes the made disc's work folder.</summary>
     public required Action<OnlineFolderDisc> Discard { get; init; }
     public required Func<string, Task<List<LiteDisc>>> FindUpdates { get; init; }
     public required Func<LiteDisc, OnlineSourceFound, Task<OnlineFolderDisc>> Update { get; init; }
@@ -60,7 +49,7 @@ public sealed class LiteWindow : Window
     public readonly TextBlock CheckNewText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
     public readonly TextBlock ResultTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     public readonly TextBlock Result = new() { TextWrapping = TextWrapping.Wrap };
-    /// <summary>The updates found in a folder (Check for updates in a folder…), one row each.</summary>
+    /// <summary>One row for each disc found in the folder.</summary>
     public readonly StackPanel UpdateRows = new() { Spacing = 8 };
     public readonly TextBlock UpdatesTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, FontSize = 15 };
     readonly Border _resultCard = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), IsVisible = false };
@@ -73,18 +62,18 @@ public sealed class LiteWindow : Window
     readonly StackPanel _updates = new() { Spacing = 12, IsVisible = false };
     readonly TextBlock _empty = new() { Text = "Pick a game", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Opacity = 0.6 };
 
-    /// <summary>Tests: the save folder picker (null: the system's; null result: cancelled).</summary>
+    /// <summary>Tests answer the picker for the folder to save in; null = cancelled.</summary>
     public Func<Task<string?>>? PickSaveFolder;
-    /// <summary>Tests: the answer when the folder already has the disc (its path).</summary>
+    /// <summary>Tests answer what to do when the folder already has the disc.</summary>
     public Func<string, Task<LiteConflict>>? AskConflict;
-    /// <summary>Tests: the folder picker of Check for updates in a folder.</summary>
+    /// <summary>Tests answer the folder picker of "Check for updates in a folder…".</summary>
     public Func<Task<string?>>? PickUpdatesFolder;
-    /// <summary>Tests: the disc image picker (Choose, and an update's image).</summary>
+    /// <summary>Tests answer the picker for a disc image.</summary>
     public Func<OnlineGame, Task<string?>>? PickImage;
 
     public OnlineSourceFound? Matched { get; private set; }
     public bool Done { get; private set; }
-    /// <summary>Where the last disc was saved (its folder).</summary>
+    /// <summary>The folder the last disc was saved in.</summary>
     public string? SavedFolder { get; private set; }
     public IReadOnlyList<LiteDisc> UpdateDiscs { get; private set; } = [];
     public OnlineGame? Game => Games.SelectedItem as OnlineGame;
@@ -97,7 +86,7 @@ public sealed class LiteWindow : Window
         AppTheme.ApplyToWindow(this);
         AppTheme.ApplyToList(Games);
         Games.ItemsSource = deps.List.Games.OrderBy(g => g.Patches.Count == 0).ToList();
-        Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => g == null ? new Panel() : Row(g), supportsRecycling: false);   /* a recycled row is built once with no item */
+        Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => g == null ? new Panel() : Row(g), supportsRecycling: false);   /* a recycled row is first built without an item */
         Games.SelectionChanged += (_, _) => OnPicked();
         ChooseButton.Click += async (_, _) => await Choose();
         MakeButton.Click += async (_, _) => await Make();
@@ -244,7 +233,7 @@ public sealed class LiteWindow : Window
         ChooseButton.Classes.Set("primary", true);
     }
 
-    /// <summary>Picks a game in the list (tests and screenshots).</summary>
+    /// <summary>Tests: picks a game in the list.</summary>
     public void SelectGame(string title) => Games.SelectedItem = (Games.ItemsSource as IEnumerable<OnlineGame>)?.FirstOrDefault(g => g.Title == title);
 
     async Task<string?> ImageFor(OnlineGame g)
@@ -269,7 +258,7 @@ public sealed class LiteWindow : Window
         if (Game is { } g && await ImageFor(g) is string p) await CheckImage(p);
     }
 
-    /// <summary>Checks an image against the picked game and shows the answer.</summary>
+    /// <summary>Checks an image against the picked game and shows the result.</summary>
     public async Task CheckImage(string path)
     {
         if (Game is not { } g) return;
@@ -286,8 +275,8 @@ public sealed class LiteWindow : Window
         MakeButton.IsVisible = found != null;
     }
 
-    /// <summary>Make disc: the disc made and checked in a work folder, then a folder picker (every time) for where to save it;
-    /// a folder that has the disc already asks Replace / Choose another folder / Cancel.</summary>
+    /// <summary>Makes the disc in a work folder, then always asks where to save it. When the disc is already there it asks
+    /// what to do.</summary>
     public async Task Make()
     {
         if (Matched is not { } f || Game is not { } g) return;
@@ -361,7 +350,7 @@ public sealed class LiteWindow : Window
         return answer;
     }
 
-    /// <summary>"Check for new games": the feed again; the list shown is kept when it cannot be had.</summary>
+    /// <summary>Fetches the list again; the one shown stays when that fails.</summary>
     public async Task CheckForNewGames()
     {
         if (_d.Refresh == null) return;
@@ -387,7 +376,7 @@ public sealed class LiteWindow : Window
         if (folder != null) await CheckUpdatesIn(folder);
     }
 
-    /// <summary>The Lite discs in `folder`, each with its update (the card's words) or "Up to date", and Update.</summary>
+    /// <summary>Lists the Lite discs in a folder, each with its update or "Up to date".</summary>
     public async Task CheckUpdatesIn(string folder)
     {
         Games.SelectedItem = null;
@@ -425,8 +414,7 @@ public sealed class LiteWindow : Window
         return Card(panel).Also(c => c.Tag = d);
     }
 
-    /// <summary>Update: the disc remade from the user's vanilla image (asked for) and swapped in, checked; the row says
-    /// how it went. False when it was not updated.</summary>
+    /// <summary>Makes the disc again from the player's own image and swaps it in. False when it was not updated.</summary>
     public async Task<bool> UpdateDisc(LiteDisc d)
     {
         var row = UpdateRows.Children.OfType<Border>().FirstOrDefault(r => ReferenceEquals(r.Tag, d));

@@ -14,14 +14,14 @@ public sealed partial class OnlineSetupWindow
 {
     bool _pythonLooked;
 
-    // 1 Where: the platform cards
+    // step 1, Where: one card for each kind of computer
     readonly Dictionary<Platform, Button> _cards = [];
     public Platform Selected { get; private set; }
     public IReadOnlyDictionary<Platform, Button> PlatformCards => _cards;
     readonly UniformGrid _cardGrid = new() { Columns = 4 };
     public readonly TextBlock DetailTitle = new() { FontSize = 15, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
     public readonly TextBlock DetailText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12.5 };
-    // SSH (DreamPi, and a Mac or Linux PC that is not this one)
+    // over SSH: a DreamPi, or another Mac or Linux PC
     public readonly TextBox Address = new() { PlaceholderText = "192.168.1.50 or dreampi.local" };
     public readonly TextBox SshPort = new() { Text = "22" };
     public readonly TextBox User = new() { Text = "pi" };
@@ -51,7 +51,8 @@ public sealed partial class OnlineSetupWindow
     public readonly TextBlock WhereError = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
     readonly StackPanel _whereButtons;
     Control _netlinkField = null!;
-    /// <summary>The old "your own netlink folder" choice: gone on Windows (Aether's own tunnel instead), kept elsewhere.</summary>
+    /// <summary>Tests: whether the field for the player's own netlink folder shows; not on Windows, which gets a tunnel of
+    /// its own.</summary>
     public bool NetlinkFieldVisible => _netlinkField.IsVisible;
     Control _pythonField = null!;
     public bool PythonFieldVisible => _pythonField.IsVisible;
@@ -110,7 +111,7 @@ public sealed partial class OnlineSetupWindow
         _cardGrid.Children.Add(PlatformCard(Platform.Linux, "Linux", "A Linux PC running netlink.py (the NetLink tunnel)."));
         _cardGrid.SizeChanged += (_, e) => _cardGrid.Columns = e.NewSize.Width >= 640 ? 4 : 2;
 
-        // SSH form
+        // over SSH
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,110") };
         row.Children.Add(Field("Address", Address, null, "address"));
         var portField = Field("SSH port", SshPort, null, "port");
@@ -153,7 +154,7 @@ public sealed partial class OnlineSetupWindow
         } };
     }
 
-    /// <summary>Is this platform this computer (installed here) or another one (over SSH, or the Windows steps)?</summary>
+    /// <summary>True when this platform means this computer.</summary>
     bool IsHere(Platform p) => p != Platform.DreamPi && p == FromOs(_d.ThisOs);
 
     public void Choose(Platform p)
@@ -223,14 +224,14 @@ public sealed partial class OnlineSetupWindow
         Show(Page.Where);
     }
 
-    /// <summary>Tests: whether a field's problem line is shown, and its text.</summary>
+    /// <summary>Tests: whether a field's problem is shown.</summary>
     public bool FieldProblemShown(string key) => _fieldErrors.TryGetValue(key, out var e) && e.IsVisible;
     public string FieldProblemText(string key) => _fieldErrors.TryGetValue(key, out var e) ? e.Text ?? "" : "";
 
     bool FieldProblem(string key, string text)
     {
         Control? at = null;
-        if (key == "python" && PythonFound is { Ok: false }) at = PythonStatus;      // it says so already, just above
+        if (key == "python" && PythonFound is { Ok: false }) at = PythonStatus;      // it already says so in the line above
         else if (_fieldErrors.TryGetValue(key, out var e)) { e.Text = text; e.IsVisible = true; at = e; }
         _firstProblem ??= at;
         WhereError.Text = "Fix what is marked above, then continue.";
@@ -240,8 +241,6 @@ public sealed partial class OnlineSetupWindow
     }
 
     Control? _firstProblem;
-
-    // ---------------------------------------------------------------- the other Windows PC
 
     public async Task CopyOneLiner()
     {

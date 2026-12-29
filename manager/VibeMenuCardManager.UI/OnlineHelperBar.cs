@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The top bar's "Online helper" pill and its gear popup, on every screen next to Save changes. On Windows the pill
-// drives Aether's own NetLink tunnel through the one OnlineHelperController (the same one Set up Aether Online >
-// Manage uses): one click starts or stops the helper and the tunnel together; a COM port another program holds is
-// refused ("COM3 busy"), never taken. The gear holds the COM port (remembered), "Start when the Card Manager opens"
-// (off by default), Show log, Check for updates, Repair and Uninstall (both confirmed), and both parts' status.
-// Changing the port while running asks first. On a Mac or Linux PC it shows the installed helper's status only (no
-// COM port or tunnel there); clicking it opens Manage.
+// The "Online helper" button at the top and its gear popup: starts and stops the helper and the tunnel (OnlineHelperController).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -18,26 +12,26 @@ namespace VibeMenuCardManager.UI;
 
 public sealed class OnlineHelperBarDeps
 {
-    /// <summary>Windows: the tunnel's one controller; null on a Mac or Linux PC.</summary>
+    /// <summary>The tunnel's one controller on Windows; null on a Mac or Linux PC.</summary>
     public OnlineHelperController? Controller { get; init; }
     public LocalOs Os { get; init; } = LocalSetup.ThisOs;
     public required UiSettings Settings { get; init; }
     public Action<UiSettings>? SaveSettings { get; init; }
-    /// <summary>Opens Set up Aether Online (the wizard, or Manage when installed).</summary>
+    /// <summary>Opens the setup window: the wizard, or Manage when it is installed.</summary>
     public required Func<Task> OpenSetup { get; init; }
-    /// <summary>(title, text) -> yes.</summary>
+    /// <summary>Asks a yes/no question: (title, text).</summary>
     public required Func<string, string, Task<bool>> Ask { get; init; }
-    /// <summary>Check for updates: the helper's update, and eaudunord's latest tunnel.</summary>
+    /// <summary>Updates the helper and the tunnel.</summary>
     public Func<Task>? Update { get; init; }
-    /// <summary>Repair / Reinstall (asked first by the bar).</summary>
+    /// <summary>Installs both again; the bar asks first.</summary>
     public Func<Task>? Repair { get; init; }
-    /// <summary>Uninstall (asked first by the bar).</summary>
+    /// <summary>Removes both; the bar asks first.</summary>
     public Func<Task>? Uninstall { get; init; }
-    /// <summary>Mac/Linux: the installed helper's status (null: not set up).</summary>
+    /// <summary>The installed helper's status on a Mac or Linux PC; null when it is not set up.</summary>
     public Func<Task<SetupStatus?>>? HelperStatus { get; init; }
     public Func<string, Task>? CopyText { get; init; }
     public Func<string, Task<string?>>? SaveAs { get; init; }
-    /// <summary>Shows a window (the log); default Show().</summary>
+    /// <summary>Shows the log's window; null means Show().</summary>
     public Func<Window, Task>? ShowWindow { get; init; }
 }
 
@@ -52,10 +46,9 @@ public sealed class OnlineHelperBar : StackPanel
     public readonly StatusDot PillDot = new();
     public readonly TextBlock PillText = new() { VerticalAlignment = VerticalAlignment.Center };
     public readonly Button Gear = new() { Content = "⚙", Padding = new Thickness(8, 5), CornerRadius = new CornerRadius(14) };
-    /// <summary>The dot's colour key (Placeholder, Gold, Green, Warn).</summary>
+    /// <summary>The dot's color, by its name in the theme (Placeholder, Gold, Green, Warn).</summary>
     public string PillColor { get; private set; } = "Placeholder";
 
-    // the gear popup
     public readonly StackPanel Popup = new() { Spacing = 10, Width = 300, Margin = new Thickness(4) };
     public readonly ComboBox PortCombo = new() { MinWidth = 140 };
     public readonly Button RefreshPortsButton = new() { Content = "↻" };
@@ -110,21 +103,21 @@ public sealed class OnlineHelperBar : StackPanel
         Use(deps.Controller);
     }
 
-    /// <summary>Points the bar at a controller (the main window's one; tests swap in their own).</summary>
+    /// <summary>Connects the bar to a controller: the main window's one, or a test's.</summary>
     public void Use(OnlineHelperController? ctl)
     {
         if (_ctl != null) _ctl.Changed -= OnChanged;
         _ctl = ctl;
         if (_ctl != null) _ctl.Changed += OnChanged;
         PortRow.IsVisible = _ctl != null;
-        AutoStartCheck.IsVisible = _ctl != null && !_ctl.Deps.StartsAtLogin;      // a log-in item starts by itself
+        AutoStartCheck.IsVisible = _ctl != null && !_ctl.Deps.StartsAtLogin;      // with a log-in item it starts by itself anyway
         FillPorts();
         Render();
     }
 
     void OnChanged() => Dispatcher.UIThread.Post(Render);
 
-    /// <summary>After each Render (the helper's state changed): the main window's setup badge follows it.</summary>
+    /// <summary>Raised after each Render, so that the main window's setup badge follows.</summary>
     public event Action? Rendered;
 
     void Save() => (_d.SaveSettings ?? (s => s.Save()))(_d.Settings);
@@ -143,7 +136,7 @@ public sealed class OnlineHelperBar : StackPanel
         finally { _settingPort = false; }
     }
 
-    /// <summary>Paints the pill and the status line from the current state.</summary>
+    /// <summary>Shows the current state on the button and in the popup.</summary>
     public void Render()
     {
         string text, color, tip;
@@ -180,7 +173,7 @@ public sealed class OnlineHelperBar : StackPanel
         ToolTip.SetTip(Pill, tip);
     }
 
-    /// <summary>Mac/Linux: re-reads the installed helper's status. Windows: re-reads whether the tunnel is installed.</summary>
+    /// <summary>Reads again whether it is installed (Windows) or how the helper is (Mac, Linux).</summary>
     public async Task RefreshAsync()
     {
         if (_ctl != null) { _ctl.Refresh(); Render(); return; }
@@ -192,7 +185,8 @@ public sealed class OnlineHelperBar : StackPanel
         Render();
     }
 
-    /// <summary>The pill's click: set up when nothing is installed, else start or stop both (Windows) or open Manage.</summary>
+    /// <summary>The button's click: opens the setup when nothing is installed, else starts or stops both (Windows) or opens
+    /// Manage.</summary>
     public async Task ClickPill()
     {
         if (_ctl == null || _ctl.State == HelperState.NotSetUp) { await _d.OpenSetup(); await RefreshAsync(); return; }
@@ -207,8 +201,7 @@ public sealed class OnlineHelperBar : StackPanel
         Render();
     }
 
-    /// <summary>The COM port chosen. While running it asks first and never switches silently; declined puts the
-    /// running port back.</summary>
+    /// <summary>Changes the COM port. While running it asks first; a "no" puts the running port back in the box.</summary>
     public async Task ChoosePortAsync(string com)
     {
         if (_ctl == null) return;
@@ -232,8 +225,8 @@ public sealed class OnlineHelperBar : StackPanel
         Save();
     }
 
-    /// <summary>The main window opened: starts both when "Start when the Card Manager opens" is ticked (a busy port
-    /// just shows on the pill; no dialog at start-up).</summary>
+    /// <summary>Starts both when "Start when the Card Manager opens" is ticked. A busy port shows on the button, not in a
+    /// dialog.</summary>
     public async Task OnOpenedAsync()
     {
         await RefreshAsync();
@@ -248,7 +241,7 @@ public sealed class OnlineHelperBar : StackPanel
 
     HelperLogWindow? _log;
 
-    /// <summary>Show log: the live log of both parts in its own small window, with Copy and Save.</summary>
+    /// <summary>Shows the log of both parts in a window of its own.</summary>
     public async Task ShowLog()
     {
         if (_log is { IsVisible: true }) { _log.Activate(); return; }
@@ -280,7 +273,7 @@ public sealed class OnlineHelperBar : StackPanel
     }
 }
 
-/// <summary>The helper's and the tunnel's live log in a small window: monospace, follows new lines, Copy and Save.</summary>
+/// <summary>A small window with the helper's and the tunnel's log, which follows new lines.</summary>
 public sealed class HelperLogWindow : Window
 {
     readonly OnlineHelperController? _ctl;

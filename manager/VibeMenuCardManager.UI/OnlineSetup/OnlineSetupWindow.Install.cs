@@ -10,7 +10,7 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class OnlineSetupWindow
 {
-    // 2 Preview
+    // step 2, Preview
     public readonly TextBlock PreviewTitle = new() { FontSize = 20, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
     public readonly TextBlock PreviewNote = new() { TextWrapping = TextWrapping.Wrap };
     public readonly StackPanel PlanList = new() { Spacing = 10 };
@@ -26,7 +26,7 @@ public sealed partial class OnlineSetupWindow
     readonly Expander _details = new() { Header = "What the installer printed", IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _raw = Mono();
 
-    // 3 Install
+    // step 3, Install
     public readonly TextBlock InstallTitle = new() { Text = "Installing", FontSize = 20, FontWeight = FontWeight.Bold };
     public readonly StackPanel StepList = new() { Spacing = 8 };
     public readonly Border ReadyCard = new() { IsVisible = false };
@@ -94,9 +94,7 @@ public sealed partial class OnlineSetupWindow
         ProblemCard.IsVisible = true;
     }
 
-    // ---------------------------------------------------------------- 1 and 2: connect, trust, preview
-
-    /// <summary>Continue (or Manage): this computer with its checked choices, or SSH to a DreamPi, Mac or Linux PC.</summary>
+    /// <summary>Goes on with the chosen computer: this one, or one over SSH.</summary>
     public async Task Start(bool manage)
     {
         WhereError.IsVisible = false;
@@ -155,7 +153,7 @@ public sealed partial class OnlineSetupWindow
         var o = new LocalOptions(os, root, PythonFound?.Path, OwnTunnelHere ? null : NetlinkDir.Text?.Trim(), sudo);
         var problems = o.Validate();
         if (manage) { problems.Remove("sudo"); problems.Remove("python"); }
-        // Aether's own tunnel runs in its own venv: a Python that cannot make one is refused before anything is installed
+        // a Python that cannot make a venv is refused before anything is installed
         if (!manage && OwnTunnelHere && !problems.ContainsKey("python") && o.Python != null && _d.Tunnel!.CheckVenv is { } venv
             && await venv(o.Python) is { } noVenv)
             problems["python"] = noVenv;
@@ -257,8 +255,6 @@ public sealed partial class OnlineSetupWindow
         if (InstallButton.IsVisible) InstallButton.Focus();
     }
 
-    // ---------------------------------------------------------------- 3: install
-
     void StepUpdate(SetupStep s)
     {
         if (!_stepRows.TryGetValue(s.Id, out var row))
@@ -324,7 +320,7 @@ public sealed partial class OnlineSetupWindow
             if (ok) ShowPortStep();
             return ok;
         }
-        // the older per-Python installer: Aether's own NetLink tunnel beside the helper
+        // the installer that uses the player's Python leaves the tunnel out: install it now
         if (ok && TunnelCard.IsVisible) ok = await InstallTunnel();
         return ok;
     }

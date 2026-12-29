@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Prepare on a card without Aether / the card panel's switch: how Aether starts on this card (Core.Card.MenuImage). Aether
-// as the main menu (/autoboot.iso), or launched from another menu (/aether/Aether.iso, the other menu keeps
-// /autoboot.iso). An update keeps the card's mode: there the window only offers the official menu.bin (AskMode false).
-// The notes that go with the choice: saves stay with the other menu, the other menu can be put back from its backup,
-// a card with no /menu.bin can get the official one (downloaded, never bundled), and an unofficial /menu.bin may not
-// start Aether at power-on.
+// Asks how Aether starts on this card: as the main menu, or from another menu (Core.Card.MenuImage).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -14,15 +9,13 @@ using VibeMenuCardManager.Core.Install;
 
 namespace VibeMenuCardManager.UI;
 
-/// <param name="Current">the card's mode now (null: no Aether on it).</param>
-/// <param name="Default">the choice selected first.</param>
-/// <param name="OtherMenuBackup">the user's other menu that a switch to OtherMenu can put back (MenuImage.RestorableBackup).</param>
-/// <param name="MenuBin">what the card's /menu.bin is.</param>
-/// <param name="AskMode">the mode question itself (a card without Aether, or the card panel's switch); false: an update
-/// keeps the card's mode and only the official menu.bin is offered.</param>
+/// <param name="Current">The card's mode now; null without Aether.</param>
+/// <param name="Default">The choice selected at first.</param>
+/// <param name="OtherMenuBackup">The player's other menu that OtherMenu can put back.</param>
+/// <param name="AskMode">False for an update: it keeps the mode and only offers the official menu.bin.</param>
 public sealed record InstallContext(MenuMode? Current, MenuMode Default, string? OtherMenuBackup, MenuBinKind MenuBin, bool AskMode = true);
 
-/// <param name="GetOfficialMenu">download the official Satiator menu (only acted on when the card has no /menu.bin).</param>
+/// <param name="GetOfficialMenu">Download the official Satiator menu; without effect when the card has a menu.bin.</param>
 public sealed record InstallChoice(MenuMode Mode, bool RestoreOtherMenu, bool GetOfficialMenu);
 
 public sealed class InstallChoiceWindow : Window
@@ -59,9 +52,9 @@ public sealed class InstallChoiceWindow : Window
             TextWrapping = TextWrapping.Wrap,
         };
         GetMenuBin.IsVisible = ctx.MenuBin == MenuBinKind.Missing;
-        MainOption.IsVisible = OtherOption.IsVisible = ctx.AskMode;     // an update keeps the card's mode
+        MainOption.IsVisible = OtherOption.IsVisible = ctx.AskMode;
         (ctx.Default == MenuMode.OtherMenu ? OtherOption : MainOption).IsChecked = true;
-        // one of the two, also before the window is shown (the group is kept here, not left to the visual tree)
+        // this keeps exactly one of the two on even before the window is shown, when the buttons' own group does not work yet
         MainOption.IsCheckedChanged += (_, _) => { if (MainOption.IsChecked == true) OtherOption.IsChecked = false; Refresh(); };
         OtherOption.IsCheckedChanged += (_, _) => { if (OtherOption.IsChecked == true) MainOption.IsChecked = false; Refresh(); };
         Refresh();
@@ -84,12 +77,12 @@ public sealed class InstallChoiceWindow : Window
     void Refresh()
     {
         bool other = OtherOption.IsChecked == true, ask = _ctx.AskMode;
-        SavesNote.IsVisible = ask && other && _ctx.Current != MenuMode.OtherMenu;     // shown once: when this mode is chosen
+        SavesNote.IsVisible = ask && other && _ctx.Current != MenuMode.OtherMenu;     // only when this mode is newly chosen
         RestoreOther.IsVisible = ask && other && _ctx.OtherMenuBackup != null;
         UnofficialNote.IsVisible = ask && !other && _ctx.MenuBin == MenuBinKind.Other;
     }
 
-    /// <summary>What the window would answer now.</summary>
+    /// <summary>The answer the window would give now.</summary>
     public InstallChoice Choice()
     {
         bool other = OtherOption.IsChecked == true;
@@ -97,7 +90,7 @@ public sealed class InstallChoiceWindow : Window
                                  GetMenuBin.IsVisible && GetMenuBin.IsChecked == true);
     }
 
-    /// <summary>The choice, or null when cancelled.</summary>
+    /// <summary>Shows the window; null when cancelled.</summary>
     public static async Task<InstallChoice?> Ask(Window owner, InstallContext ctx)
     {
         var w = new InstallChoiceWindow(ctx);

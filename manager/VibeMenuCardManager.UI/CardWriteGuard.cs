@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The one gate before any write to a real card, shared by every action that writes one (the save
-// import now, the installer next): the target is resolved to its real volume (CardTarget / VolumeResolver), a system
-// volume or an unresolvable target is refused outright, a fixed disk needs the user's explicit override for that
-// resolved volume, and anything else is named -- drive, volume label, the Aether version on it, and what will be
-// written -- for the user to confirm or cancel.
+// The one check before every write to a card: refuses a system drive, and asks the player with the target's real drive named.
 using Avalonia.Controls;
 using Avalonia.Layout;
 using VibeMenuCardManager.Core.Card;
@@ -12,12 +8,13 @@ namespace VibeMenuCardManager.UI;
 
 public static class CardWriteGuard
 {
-    /// <summary>The confirmation step itself; tests replace it (no dialog on the headless platform).</summary>
+    /// <summary>Asks the player; tests replace it, as they have no dialogs.</summary>
     public delegate Task<bool> Ask(Window owner, string title, string text);
 
     public static Ask Dialog = ShowDialog;
 
-    /// <summary>null when the user agreed; otherwise why nothing will be written.</summary>
+    /// <summary>Null when the player agreed, else why nothing will be written. A fixed disk also needs the player's
+    /// explicit permission for that drive.</summary>
     public static async Task<string?> Check(Window owner, CardTarget t, string action, IEnumerable<string> writes, Ask? ask = null)
     {
         if (t.Refusal != null) return t.Refusal;

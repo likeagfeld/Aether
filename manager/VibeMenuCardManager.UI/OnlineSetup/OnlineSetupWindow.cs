@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Set up Aether Online": the helper on a DreamPi or a computer, in four steps (Where, Preview, Install, Test), and Manage.
-// Passwords live only in this window: never saved or logged, their bytes zeroed when it closes (Setup/Secret).
+// "Set up Aether Online" in four steps, and Manage. Passwords stay in this window: never saved, never logged, wiped on closing.
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -76,7 +75,7 @@ public sealed partial class OnlineSetupWindow : Window
             if (_ctl == null) return;
             _ctl.Changed -= OnTunnelEvent;
             _ctl.Line -= OnTunnelLine;
-            if (_ownCtl && !tunStartsAtLogin) _ = _ctl.StopAsync();                  // a shared one keeps running, and so does a log-in item
+            if (_ownCtl && !tunStartsAtLogin) _ = _ctl.StopAsync();                  // a shared one goes on running, and so does a log-in item
         };
         TestButton.Click += async (_, _) => await Test();
         PageLink.Click += (_, _) => { if (_target?.PageUrl is { } u) Open(u); };
@@ -121,8 +120,6 @@ public sealed partial class OnlineSetupWindow : Window
         IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, FontSize = 11.5, MaxHeight = 260, MinHeight = 120,
         FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace"),
     };
-
-    // ---------------------------------------------------------------- the look
 
     static TextBlock Caps(string t) => new() { Text = t, FontSize = 10.5, FontWeight = FontWeight.Bold, LetterSpacing = 1.2, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted") };
 
@@ -171,7 +168,7 @@ public sealed partial class OnlineSetupWindow : Window
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
-    /// <summary>A platform's little picture: drawn, in the theme's accent, on a pill tile.</summary>
+    /// <summary>The drawn picture of a kind of computer.</summary>
     static Control Glyph(Platform p)
     {
         Control inner = p switch
@@ -258,8 +255,6 @@ public sealed partial class OnlineSetupWindow : Window
             s,
         } };
     }
-
-    // ---------------------------------------------------------------- navigation
 
     public void Show(Page page)
     {

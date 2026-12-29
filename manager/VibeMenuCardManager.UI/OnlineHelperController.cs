@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// On a Mac or Linux the same object drives the log-in item instead (LoginRun): Start and Stop there start and stop
-// what runs at log-in, and a Card Manager that opens while it runs takes it up (AdoptAsync).
-// The one owner of Aether's own NetLink tunnel on this Windows PC (the helper and eaudunord's tunnel, run together by
-// a TunnelSupervisor): the main window's top bar and Set up Aether Online > Manage both drive this one object, so there
-// is never a second copy fighting over the modem's COM port. Start refuses a port another program holds (the user's
-// own netlink.py is never stopped); the chosen port is remembered.
+// The one owner of this PC's NetLink tunnel, shared by the top bar and the setup window.
 using VibeMenuCardManager.Core.Online.Setup;
 
 namespace VibeMenuCardManager.UI;
@@ -25,16 +20,16 @@ public sealed class OnlineHelperController
         _state = Installed ? HelperState.Stopped : HelperState.NotSetUp;
     }
 
-    /// <summary>The state changed (raised on whatever thread changed it: post to the UI thread).</summary>
+    /// <summary>The state changed. Raised on any thread: post to the window's.</summary>
     public event Action? Changed;
-    /// <summary>A log line from the helper or the tunnel, tagged [helper] / [tunnel] / [aether].</summary>
+    /// <summary>A log line, tagged [helper], [tunnel] or [aether].</summary>
     public event Action<string>? Line;
 
     public OwnTunnelDeps Deps => _t;
     public string Root => _t.Root;
     public HelperState State => _state;
     public string? Com { get; private set; }
-    /// <summary>Why it is Busy or Failed, in plain words.</summary>
+    /// <summary>Why the state is Busy or Failed, in plain words.</summary>
     public string? Reason { get; private set; }
     public bool Installed => File.Exists(Path.Combine(OwnTunnel.TunnelDir(_t.Root), "tunnel.py"));
     public bool Running => _sup is { Running: true };
@@ -43,7 +38,6 @@ public sealed class OnlineHelperController
     public IReadOnlyList<string> Ports() => _t.Ports();
     public string? RememberedCom => _settings?.OnlineTunnelCom;
 
-    /// <summary>Both parts, e.g. "helper ✓ tunnel ✓".</summary>
     public string PartsText => Running ? "helper ✓ tunnel ✓" : "helper — tunnel —";
 
     void Set(HelperState s, string? reason = null)
@@ -52,15 +46,15 @@ public sealed class OnlineHelperController
         Changed?.Invoke();
     }
 
-    /// <summary>Re-reads the state after an install or uninstall.</summary>
+    /// <summary>Reads the state again after an install or uninstall.</summary>
     public void Refresh()
     {
         if (Running) return;
         Set(Installed ? HelperState.Stopped : HelperState.NotSetUp);
     }
 
-    /// <summary>Starts the helper, then the tunnel on `com`; both run or neither does. False (with Reason) when the
-    /// tunnel is not installed, the port is held by another program or missing, or a part failed to start.</summary>
+    /// <summary>Starts the helper, then the tunnel on `com`; both run or neither does. False, with Reason, when it cannot:
+    /// a port that another program holds is never taken.</summary>
     public async Task<bool> StartAsync(string com)
     {
         if (Running) return true;
@@ -82,8 +76,8 @@ public sealed class OnlineHelperController
         return await RunAsync(com);
     }
 
-    /// <summary>A Mac or Linux: the log-in item already runs the helper and the tunnel (it started them at log-in, or
-    /// an earlier Card Manager did): taken up as it is, nothing restarted. False when it does not run.</summary>
+    /// <summary>Takes over a helper and tunnel that a log-in item already runs on a Mac or Linux PC, without a restart.
+    /// False when it does not run.</summary>
     public async Task<bool> AdoptAsync()
     {
         if (Running || _state == HelperState.Starting || _t.RunningPort == null || !Installed) return Running;
@@ -116,14 +110,14 @@ public sealed class OnlineHelperController
         Set(Installed ? HelperState.Stopped : HelperState.NotSetUp);
     }
 
-    /// <summary>Stops, then starts again on `com` (the COM port changed while running).</summary>
+    /// <summary>Starts again on another port.</summary>
     public async Task<bool> RestartOnAsync(string com)
     {
         await StopAsync();
         return await StartAsync(com);
     }
 
-    /// <summary>Stops both, then deletes Aether's own tunnel folder (never a user's own).</summary>
+    /// <summary>Stops both, then deletes Aether's own tunnel folder, never one of the player's.</summary>
     public async Task UninstallAsync()
     {
         await OwnTunnel.UninstallAsync(_sup, _t.Root);

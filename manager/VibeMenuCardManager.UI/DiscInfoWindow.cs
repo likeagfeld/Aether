@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Disc info…" (read only): one image's IP.BIN fields, its .cue tracks, its files and sizes, and the GAMES.DB entry it
-// matched with the loader hint and compatibility notes the menu uses (Core.Disc.DiscInfo).
+// "Disc info…": one image's header, tracks, files and its GAMES.DB entry, read only (Core.Disc.DiscInfo).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -11,7 +10,7 @@ namespace VibeMenuCardManager.UI;
 
 public sealed class DiscInfoWindow : Window
 {
-    /// <summary>The window's rows as (section, label, value), in order (tests read these).</summary>
+    /// <summary>The window's rows, in order, for the tests.</summary>
     public List<(string Section, string Label, string Value)> Rows { get; } = [];
 
     static string Bytes(long n) => n < 0 ? "missing" : n >= 1 << 20 ? $"{n / 1048576.0:F1} MB ({n:N0} B)" : $"{n:N0} B";

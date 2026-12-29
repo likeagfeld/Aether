@@ -10,7 +10,7 @@ namespace VibeMenuCardManager.UI;
 
 public sealed partial class OnlineSetupWindow
 {
-    // 4 Test
+    // step 4, Test
     public readonly Button TestButton = new() { Content = "Run the test", Classes = { "primary" } };
     public readonly StackPanel TestList = new() { Spacing = 10 };
     public readonly Border TestSummary = new() { IsVisible = false };
@@ -34,14 +34,14 @@ public sealed partial class OnlineSetupWindow
     public readonly TextBox LogText = Mono();
     public readonly TextBlock ManageNote = new() { TextWrapping = TextWrapping.Wrap, IsVisible = false };
 
-    // after an own-tunnel install: the modem's COM port, found and confirmed, before Test
+    // the modem's COM port, confirmed after an install and before Test
     public readonly Border PortStep = new() { IsVisible = false };
     public readonly ComboBox PortStepCombo = new() { MinWidth = 140 };
     public readonly TextBlock PortStepNote = new() { TextWrapping = TextWrapping.Wrap };
     public readonly Button ConfirmPortButton = new() { Content = "Use this port", Classes = { "primary" } };
     public readonly Button DetectPortButton = new() { Content = "Look again" };
 
-    /// <summary>What the helper's service does about updates (aether_service.py: CHECK_S 900, swaps only while idle).</summary>
+    /// <summary>When the helper takes an update; must say what online/service/aether_service.py does.</summary>
     public static string UpdateText(string source) => source switch
     {
         "r11" => "This helper takes its updates from another source, not from Aether. It checks every 15 minutes and updates only between games.",
@@ -49,7 +49,7 @@ public sealed partial class OnlineSetupWindow
         _ => "The helper updates itself: it checks every 15 minutes and switches to a new version only between games, never during a call or a game.",
     };
 
-    /// <summary>Where the running service takes its updates from, as the Manage page says it.</summary>
+    /// <summary>Where the helper takes its updates from, in words.</summary>
     public static string SourceText(string source) => source switch
     {
         "r11" => "Another source (set by hand)",
@@ -117,8 +117,6 @@ public sealed partial class OnlineSetupWindow
         return new StackPanel { Spacing = 16, Children = { ManageTitle, Card(grid), r11, TunnelCard, actions, ManageNote, LogText } };
     }
 
-    // ---------------------------------------------------------------- 4: test
-
     public async Task GoTest()
     {
         Show(Page.Test);
@@ -166,8 +164,6 @@ public sealed partial class OnlineSetupWindow
         SetState(bad == 0 ? "ready" : "attention");
     }
 
-    // ---------------------------------------------------------------- Manage
-
     public async Task RefreshStatus()
     {
         if (_target == null) { ManageTitle.Text = "Connect first"; ManageNote.Text = "Choose where the helper runs and click Manage."; ManageNote.IsVisible = true; return; }
@@ -192,8 +188,6 @@ public sealed partial class OnlineSetupWindow
         if (!failed) SetState(st.Badge);
     }
 
-    // ---------------------------------------------------------------- after install: the modem's COM port
-
     void ShowPortStep()
     {
         PortStep.IsVisible = true;
@@ -201,7 +195,7 @@ public sealed partial class OnlineSetupWindow
         DetectPort();
     }
 
-    /// <summary>Looks for the modem (it answers AT, then AT+FCLASS=8) and picks its port; else lists the ports.</summary>
+    /// <summary>Looks for the modem and picks its port; lists the ports when there is none.</summary>
     public void DetectPort()
     {
         if (_d.Tunnel is not { } t) return;
@@ -223,7 +217,7 @@ public sealed partial class OnlineSetupWindow
         }
     }
 
-    /// <summary>Use this port: remembered for Start, and Test can go on.</summary>
+    /// <summary>Keeps the chosen port for Start and lets Test go on.</summary>
     public void ConfirmPort()
     {
         if (PortStepCombo.SelectedItem is not string com) { PortStepNote.Text = "Choose the modem's port first."; return; }

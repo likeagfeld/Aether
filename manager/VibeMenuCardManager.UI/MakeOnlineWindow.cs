@@ -1,21 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Make Aether Online discs": pick a game, choose your image, Make disc, done -- in the main window's own look (panes,
-// the inspector's cover and chips, its cards, pills and buttons; one primary action at a time).
-//   Left, GAMES: every game on the Aether Online games list (as fetched, else bundled), each with its cover from the
-//   library's cover pack, its players and the region it needs; a game whose patch is not published yet is dimmed,
-//   "Coming soon", and the games that can be made come first.
-//   Right, the picked game: its cover, title and chips, the dump it is made from (the list's `base`: Redump, TOSEC), then
-//   1 "Choose your disc image…" (.cue, .iso, .ccd; a .chd gets the one-line fix), checked against the game
-//   (OnlinePatcher.Check: the data track through the cue, a merged .bin, a .ccd/.img, a TOSEC .iso rebuilt as raw Mode 1)
-//   with the answer in a card (a match, or what is wrong and the fix in one sentence: the other region's release, not a
-//   clean retail dump), and 2 "Make disc": the patch (bundled with the app; a newer game's downloaded) applied (the image only read), the disc staged into
-//   AetherOnlineGames/<game>/ for Save changes (Ctrl+Z, ONLINE.IDX refreshed), and a finished card that says so.
-//   "Check for new games" fetches the games list from the feed again (a game published since shows up; offline or a
-//   list that does not verify keeps the one shown).
-//   "Find it on this PC…" looks through a folder for the game's dump (OnlinePatcher.Survey).
-//   A disc is made only onto the open card (the user, 2026-12-11): the main window asks for the SD card before this
-//   window opens. A card closed while it is open shows a banner ("Open card…" runs the main window's open flow and the
-//   window carries on: the picked game and the checked image stay); Make disc waits for a card. No disc is made on the PC.
+// "Make Aether Online discs": pick a game, choose an image, and stage the patched disc for the open card (OnlinePatcher).
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
@@ -50,7 +34,7 @@ public sealed class MakeOnlineWindow : Window
     public readonly TextBlock ResultTitle = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold };
     public readonly TextBlock ImageText = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
     public const string NoCardMessage = "No card open. Open your Aether card to add discs to it";
-    /// <summary>The no-card banner at the top (hidden while a card is open).</summary>
+    /// <summary>The banner at the top while no card is open.</summary>
     public readonly Border NoCardBanner = new() { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 10), BorderThickness = new Thickness(1), Margin = new Thickness(14, 0, 14, 10) };
     public readonly TextBlock NoCardText = new() { Text = NoCardMessage, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     public readonly TextBlock NoCardHint = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center,
@@ -62,7 +46,7 @@ public sealed class MakeOnlineWindow : Window
     readonly Image _cover = new() { Width = 120, Height = 170, Stretch = Stretch.Uniform };
     readonly Border _coverHolder = new() { Width = 120, Height = 170, CornerRadius = new CornerRadius(6), ClipToBounds = true };
     readonly TextBlock _title = new() { FontSize = 18, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap };
-    /// <summary>"Update available: &lt;version&gt; - &lt;changes&gt;" for a game whose disc on the card is not the feed's.</summary>
+    /// <summary>"Update available: &lt;version&gt; - &lt;changes&gt;", when the card's disc is not the list's newest.</summary>
     public readonly TextBlock UpdateText = new() { TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, IsVisible = false };
     readonly Func<OnlineGame, string?> _updateOf, _remembered;
     readonly WrapPanel _chips = new();
@@ -72,7 +56,7 @@ public sealed class MakeOnlineWindow : Window
     readonly TextBlock _empty = new() { Text = "Pick a game", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 80, 0, 0), Opacity = 0.6 };
 
     public OnlineSourceFound? Matched { get; private set; }
-    /// <summary>The game made in this window last (the finished state).</summary>
+    /// <summary>True once the picked game's disc has been made in this window.</summary>
     public bool Done { get; private set; }
     public OnlineGame? Game => Games.SelectedItem as OnlineGame;
 
@@ -94,7 +78,7 @@ public sealed class MakeOnlineWindow : Window
         AppTheme.ApplyToWindow(this);
         AppTheme.ApplyToList(Games);
         ShowList(list);
-        Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => g == null ? new Panel() : Row(g), supportsRecycling: false);   /* a recycled row is built once with no item */
+        Games.ItemTemplate = new FuncDataTemplate<OnlineGame>((g, _) => g == null ? new Panel() : Row(g), supportsRecycling: false);   /* a recycled row is first built without an item */
         Games.SelectionChanged += (_, _) => OnPicked();
         ChooseButton.Click += async (_, _) => await Choose();
         MakeButton.Click += async (_, _) => await Make();
@@ -119,10 +103,9 @@ public sealed class MakeOnlineWindow : Window
         OnPicked();
     }
 
-    /// <summary>Whether a card is open (the main window's, asked each time).</summary>
     public bool CardOpen => _cardOpen();
 
-    /// <summary>The banner, the footer and the buttons for the card state; the picked game and its checked image stay.</summary>
+    /// <summary>Shows whether a card is open; the picked game and its checked image stay.</summary>
     public void RefreshCardState()
     {
         bool card = CardOpen;
@@ -133,8 +116,7 @@ public sealed class MakeOnlineWindow : Window
         MakeButton.IsVisible = MakeButton.IsEnabled = card && ready;
     }
 
-    /// <summary>The banner's "Open card…": the main window's open flow, then this window carries on (null: a card is
-    /// open now; otherwise why not, shown in the banner).</summary>
+    /// <summary>Opens a card from the banner. When that fails, the banner says why.</summary>
     public async Task OpenCard()
     {
         if (_openCard == null) return;
@@ -150,7 +132,6 @@ public sealed class MakeOnlineWindow : Window
 
     Control Layout(Bitmap? logo)
     {
-        // the header: the Aether Online mark, the title and what this does, in one line of plain English
         var head = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };
         if (logo != null) head.Children.Add(new Image { Source = logo, Width = 44, Height = 26.5, VerticalAlignment = VerticalAlignment.Center,
                                                         Margin = new Thickness(0, 0, 14, 0) }.Also(i => DockPanel.SetDock(i, Dock.Left)));
@@ -174,7 +155,7 @@ public sealed class MakeOnlineWindow : Window
         left.Children.Add(checkNew);
         left.Children.Add(new ScrollViewer { Content = Games, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled });
 
-        // the picked game, as the library's inspector shows a game: cover, title, chips, then the two steps
+        // the picked game: cover, title and chips, then the two steps
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         _coverHolder.Child = _cover;
         top.Children.Add(_coverHolder);
@@ -232,7 +213,7 @@ public sealed class MakeOnlineWindow : Window
         CornerRadius = new CornerRadius(10), Padding = new Thickness(12), BorderThickness = new Thickness(1), [!Border.BorderBrushProperty] = AppTheme.Dyn("Line"), Child = child,
     };
 
-    /// <summary>The picked game's chips, as shown.</summary>
+    /// <summary>Tests: the picked game's chips.</summary>
     public IEnumerable<string> ChipTexts => _chips.Children.OfType<Border>().Select(b => (b.Child as TextBlock)?.Text ?? "");
 
     static Border Chip(string text, string fg = "Text") => new()
@@ -245,7 +226,7 @@ public sealed class MakeOnlineWindow : Window
 
     static string RegionOf(OnlineGame g) => g.Base.FirstOrDefault()?.Region.ToUpperInvariant() switch { "U" => "USA", "J" => "Japan", "E" => "Europe", var r => r ?? "" };
 
-    /// <summary>The dump a game is made from, as the list names it: its Redump name (and TOSEC's, when the list has one).</summary>
+    /// <summary>The names of the image a game is made from: Redump's, and TOSEC's when the list has one.</summary>
     public static string Expected(OnlineGame g)
     {
         var b = g.Base.FirstOrDefault();
@@ -254,10 +235,10 @@ public sealed class MakeOnlineWindow : Window
         return $"{b.Redump} (Redump)" + (b.Tosec != null ? $" or {b.Tosec} (TOSEC)" : "");
     }
 
-    /// <summary>What the image matched (the games list's base): OnlineSourceFound.Label.</summary>
+    /// <summary>The name of the image that was matched.</summary>
     public static string MatchLabel(OnlineSourceFound f) => f.Label;
 
-    /// <summary>"SATURN BOMBERMAN" -> "Saturn Bomberman"; a build tag (H8, W17, 4P, II) kept as it is.</summary>
+    /// <summary>Turns "SATURN BOMBERMAN" into "Saturn Bomberman"; build tags (H8, W17, 4P, II) stay as they are.</summary>
     public static string Pretty(string t) => string.Join(' ', t.Split(' ').Select(w =>
         w.Length <= 3 && w.Any(char.IsAsciiDigit) || w is "II" or "III" ? w : w.Length == 0 ? w : w[0] + w[1..].ToLowerInvariant()));
 
@@ -341,7 +322,7 @@ public sealed class MakeOnlineWindow : Window
     void ShowList(OnlineGames list) =>
         Games.ItemsSource = OnlineGameNames.OnePerDisc(list.Games).OrderBy(g => g.Patches.Count == 0).ToList();
 
-    /// <summary>"Check for new games": the list fetched from the feed again; the one shown is kept when it cannot be had.</summary>
+    /// <summary>Fetches the list again; the one shown stays when that fails.</summary>
     public async Task CheckForNewGames()
     {
         if (_refresh == null) return;
@@ -356,14 +337,14 @@ public sealed class MakeOnlineWindow : Window
                 ShowList(list);
                 if (picked != null) SelectGame(picked);
                 int added = ((Games.ItemsSource as IEnumerable<OnlineGame>) ?? []).Count(g => g.Patches.Count > 0 && !before.Contains(g.MatchId));
-                CheckNewText.Text = added > 0 ? $"{added} new game(s) added." : "You have the latest games.";   // new by match id: the feed replaces the list
+                CheckNewText.Text = added > 0 ? $"{added} new game(s) added." : "You have the latest games.";   // counted by match id, since the fetched list replaces the old one
             }
             else CheckNewText.Text = "Could not check right now (offline?). The games shown still work.";
         }
         finally { CheckNewButton.IsEnabled = true; }
     }
 
-    /// <summary>Picks a game in the list (tests and screenshots).</summary>
+    /// <summary>Tests: picks a game in the list.</summary>
     public void SelectGame(string title) => Games.SelectedItem = (Games.ItemsSource as IEnumerable<OnlineGame>)?.FirstOrDefault(g => g.Title == title);
 
     async Task Choose()
@@ -376,7 +357,7 @@ public sealed class MakeOnlineWindow : Window
         if (files.Count > 0 && files[0].TryGetLocalPath() is string p) await CheckImage(p);
     }
 
-    /// <summary>Checks an image against the picked game and shows the answer.</summary>
+    /// <summary>Checks an image against the picked game and shows the result.</summary>
     public async Task CheckImage(string path)
     {
         if (Game is not { } g) return;
@@ -410,7 +391,7 @@ public sealed class MakeOnlineWindow : Window
         await FindInFolder(dir);
     }
 
-    /// <summary>Looks in a folder for the picked game's dump.</summary>
+    /// <summary>Looks in a folder for the picked game's image.</summary>
     public async Task FindInFolder(string dir)
     {
         if (Game is not { } g) return;
@@ -420,9 +401,8 @@ public sealed class MakeOnlineWindow : Window
         else ShowResult("!", "Warn", "Not found in that folder", s.Notes.TryGetValue(g, out var note) ? note : $"Nothing in {dir} is {Expected(g)}.");
     }
 
-    /// <summary>Makes the matched disc (staged: Save changes writes it).</summary>
-    /// <summary>Update in one click: the picked game remade from the retail image remembered for it (checked as Choose
-    /// checks it, then Make). False, and the window asks for the image, when none is remembered or the file is gone.</summary>
+    /// <summary>Makes the picked game's disc again from the image it was made from last. False when that image is unknown
+    /// or gone; the window then asks for it.</summary>
     public async Task<bool> UpdateNow()
     {
         if (Game is not { } g) return false;

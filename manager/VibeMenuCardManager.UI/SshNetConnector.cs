@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Aether Online setup's SSH, through SSH.NET (MIT, github.com/sshnet/SSH.NET): password login, the host key shown to
-// the caller before the password is sent, commands with stdin (sudo -S), uploads over SFTP. Core/Online/Setup's
-// ISshConnector; the tests use a fake DreamPi instead.
+// The online setup's SSH connection through SSH.NET; the host key is shown to the player before the password is sent.
 using System.Net.Sockets;
 using Renci.SshNet;
 using Renci.SshNet.Common;

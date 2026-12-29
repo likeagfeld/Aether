@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The window's own layout preferences ("remember the user's splitter positions across launches").
-// Never card data -- this never touches an SD card, and holds nothing from one.
+// The app's own settings on this PC. Nothing here comes from a card or goes to one.
 using System.Text.Json;
 
 namespace VibeMenuCardManager.UI;
@@ -9,36 +8,35 @@ public sealed class UiSettings
 {
     public double? TreePaneWidth { get; set; }
     public double? DetailsPaneWidth { get; set; }
-    /// <summary>Look for a newer Card Manager on GitHub at start (Help > Check for updates on start).</summary>
+    /// <summary>Look for a newer Card Manager at the start.</summary>
     public bool CheckForUpdates { get; set; } = true;
-    /// <summary>View > Theme: "Dark" (the default, also for a missing or unknown value) or "Light".</summary>
+    /// <summary>"Dark" or "Light"; a missing or unknown value means Dark.</summary>
     public string? Theme { get; set; }
-    /// <summary>Convert disc images: where the user's own chdman (MAME) is, when it is not on the PATH.</summary>
+    /// <summary>The player's own chdman, when it is not on the PATH.</summary>
     public string? ChdmanPath { get; set; }
-    /// <summary>Set up Aether Online: the DreamPi last connected to (never its password).</summary>
+    /// <summary>The DreamPi connected to last; its password is never kept.</summary>
     public string? OnlineSetupHost { get; set; }
     public int? OnlineSetupPort { get; set; }
     public string? OnlineSetupUser { get; set; }
-    /// <summary>This computer's install: the folder aether-sbhelper goes in, the Python, the NetLink tunnel folder.</summary>
+    /// <summary>The folder the helper was installed in on this computer.</summary>
     public string? OnlineSetupRoot { get; set; }
     public string? OnlineSetupPython { get; set; }
     public string? OnlineSetupNetlinkDir { get; set; }
-    /// <summary>The modem's COM port for Aether's own NetLink tunnel (Windows), remembered.</summary>
+    /// <summary>The modem's COM port for the tunnel (Windows).</summary>
     public string? OnlineTunnelCom { get; set; }
-    /// <summary>Start the online helper (and on Windows the tunnel) when the Card Manager opens; off by default.</summary>
+    /// <summary>Start the online helper when the Card Manager opens.</summary>
     public bool OnlineAutoStart { get; set; }
-    /// <summary>The sidebar badge: null (not set up), "ready" or "attention", as the setup window last found it.</summary>
+    /// <summary>What the setup window found last: "ready", "attention", or null (not set up).</summary>
     public string? OnlineSetupState { get; set; }
-    /// <summary>The one-time "Play online?" card was dismissed (or the setup opened from it).</summary>
+    /// <summary>The "Play online?" card was closed, or used once.</summary>
     public bool OnlineWelcomeDismissed { get; set; }
-    /// <summary>The retail image each online game was last made from (the feed's disc name -> path): Update in one click.</summary>
+    /// <summary>The retail image each online game was last made from, by the list's disc name.</summary>
     public Dictionary<string, string> OnlineImages { get; set; } = new();
-    /// <summary>The offer to import an older version's settings was answered (it is made once).</summary>
+    /// <summary>The one offer to import an older version's settings was answered.</summary>
     public bool OlderImportOffered { get; set; }
 
-    /// <summary>Tests: a path under the scratch/temp area, never the real per-user settings file. Per
-    /// async flow (each test its own): parallel test classes setting and clearing it around awaits never see each
-    /// other's file.</summary>
+    /// <summary>Tests: a scratch file in place of the per-user one. Set per async flow, so that parallel tests never share
+    /// it.</summary>
     public static string? PathOverrideForTests { get => Override.Value; set => Override.Value = value; }
     static readonly AsyncLocal<string?> Override = new();
 
@@ -47,7 +45,6 @@ public sealed class UiSettings
 
     static string Path_() => VibeMenuCardManager.Core.Backup.AppDataDir.Guard(PathOverrideForTests ?? DefaultPath());
 
-    /// <summary>The settings file this flow reads and writes.</summary>
     public static string ResolvedPath => Path_();
 
     public static UiSettings Load()
