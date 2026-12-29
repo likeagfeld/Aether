@@ -40,10 +40,12 @@ class AdapterFile(unittest.TestCase):
         cls.elf.write_bytes(cls.an_elf(at, cls.hook))
         (game / "hook.sym").write_text("%08x T _hook_start\n%08x t _ls_rd\n%08x t _ls_wr\n%08x t _ls_sysres\n" % (
             at, at + 8, at + 32, at + 96))
-        cls.module = bytes(range(200)) + bytes(20)
+        cls.module = bytearray(bytes(range(200)) + bytes(20))
+        cls.module[140:148] = struct.pack(">4H", 0xA000 | (0 - 140 - 4) // 2 & 0xFFF, 0x2F06, 0xA000 | (60 - 144 - 4) // 2 & 0xFFF, 0x2F06)     # p2m_rd0, p2m_wr0
+        cls.module = bytes(cls.module)
         (mod / "p2mod.bin").write_bytes(cls.module)
         (mod / "p2mod.sym").write_text("".join("%08x T _%s\n" % (BASE + a, n) for a, n in (
-            (0, "p2m_rd"), (60, "p2m_wr"), (120, "p2m_sysres"), (200, "p2m_par"))))
+            (0, "p2m_rd"), (60, "p2m_wr"), (120, "p2m_sysres"), (140, "p2m_rd0"), (144, "p2m_wr0"), (200, "p2m_par"))))
         cls.keep = adapterfile.PATCHES, dict(adapterfile.GAMES)
         adapterfile.PATCHES = cls.tmp / "patches"
         adapterfile.GAMES["thegame"] = adapterfile.Game(BASE, BASE + 224, 4, 24, 8, 0x06007000, 0x40, movie=("ls_wr", 5, 0x06008000))
@@ -210,11 +212,13 @@ class AdapterFile(unittest.TestCase):
                 self.own(code, "waiting", code=((name, off, old, new),))
 
     def test_a_hook_without_functions_of_its_own_for_the_modem(self):
-        """As Guardian Heroes': its reads and writes stand in other functions, and GAMES names each place, with the module's address in it."""
+        """As Guardian Heroes': its reads and writes stand in other functions, and GAMES names each place, with the module's address in it:
+        p2m_rd0 and p2m_wr0, for p2m_rd takes r0 from the stack, where only the jump puts it."""
         code = bytes(range(0x30, 0x4C))
         there = (("waiting", 4, code[4:8].hex(), "{p2m_rd}"), ("waiting", 12, code[12:16].hex(), "{p2m_wr}"))
-        want = code[:4] + struct.pack(">I", BASE) + code[8:12] + struct.pack(">I", BASE + 60) + code[16:]
+        want = code[:4] + struct.pack(">I", BASE + 140) + code[8:12] + struct.pack(">I", BASE + 144) + code[16:]
         self.assertEqual(self.own(code, "waiting", code=there), want)
+        self.assertIn("-DLS_P2_DIRECT=1", adapterfile.flags("own"))
         hook = self.tmp / "patches/own/build/hook.bin"
         sym = hook.with_suffix(".sym")
         sym.write_text("".join(x for x in sym.read_text().splitlines(True) if "ls_rd" not in x and "ls_wr" not in x))
@@ -229,6 +233,14 @@ class AdapterFile(unittest.TestCase):
             else:
                 with self.assertRaises(SystemExit):
                     adapterfile.Adapter(hook, ip)
+        adapterfile.GAMES["own"] = adapterfile.GAMES["own"]._replace(code=there)
+        (self.tmp / "patches/common/p2mod/build/own/p2mod.flags").write_text(adapterfile.flags("own") + "\n")
+        adapterfile.Adapter(hook, ip)
+        wrong = bytearray(self.module)
+        wrong[141] += 0x38                                  # the linker's own mistake with a global symbol
+        (self.tmp / "patches/common/p2mod/build/own/p2mod.bin").write_bytes(wrong)
+        with self.assertRaises(SystemExit):
+            adapterfile.Adapter(hook, ip)
 
     def test_a_hook_that_hangs_up_by_the_register_itself(self):
         """As WarCraft II's: mov.l lit,r3; mov.b @r3,r0; and #-2,r0; mov.b r0,@r3; mov.l lit2,r3 ... lit."""

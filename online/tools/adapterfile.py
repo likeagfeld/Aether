@@ -135,6 +135,8 @@ def flags(name):
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
         out.append(("LS_P2_HANG", 1))
+    if "{p2m_" in str(g.code):
+        out.append(("LS_P2_DIRECT", 1))
     if g.pieces:
         out.append(("P2_PIECES", len(g.pieces)))
     return " ".join(["0x%08X" % g.base] + (["-ffunction-sections"] if g.pieces else []) + ["-D%s=%s" % (k, v if v < 256 else "0x%08X" % v) for k, v in out])
@@ -262,7 +264,8 @@ def own_patches(elf, sym, game, module):
 
     for name, off, old, new in game.code:
         for entry in ("p2m_rd", "p2m_wr"):              # "{p2m_rd}" in what comes there: the module's address of it
-            new = new.replace("{%s}" % entry, "%08X" % module[entry])
+            if "{%s}" % entry in new:
+                new = new.replace("{%s}" % entry, "%08X" % module[entry + "0"])      # called without the jump: with its r0 of its own
         old, new, at = bytes.fromhex(old), bytes.fromhex(new), sym.get(name, 0) + off
         if name not in sym or at % 4 or not old or len(old) % 4 or len(old) != len(new) or code_at(elf, at, len(old)) != old:
             raise SystemExit("%s + %X is not as the adapter's patch expects" % (name, off))
@@ -301,6 +304,10 @@ class Adapter:
             raise SystemExit("%s: its module was built for other pieces than GAMES has: run patches/common/p2mod/build.sh %s" % (name, name))
         m = symbols(build / "p2mod.sym")
         module = bytearray((build / ("p2mod.0" if self.game.pieces else "p2mod.bin")).read_bytes())     # with the module's words
+        for f in ("p2m_rd", "p2m_wr") if "{p2m_" in str(self.game.code) else ():        # bra to the entry; mov.l r0,@-r15
+            at = m[f + "0"]
+            if module[at - self.game.base:][:4] != struct.pack(">2H", 0xA000 | (m[f] - at - 4) // 2 & 0xFFF, 0x2F06):
+                raise SystemExit("%s: the module's %s0 does not lead to %s" % (name, f, f))
         sym = symbols(hook.with_suffix(".sym"))
         inline = [f for f in ("ls_rd", "ls_wr") if f not in sym]
         if inline and not all("{p2m_%s}" % f[3:] in "".join(c[3] for c in self.game.code) for f in inline):
