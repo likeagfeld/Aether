@@ -6,7 +6,7 @@
 # 1. all this script prints, and the row that "pins.py record --adapter GAME DISC.cue" writes;
 # 2. a play over the NetLink on two emulated consoles, with 0x06000C08-0x06000CC0 and 0x06001010-0x06001C00 filled with a pattern as the
 #    game starts: which bytes had changed when both had left it with A+B+C+START;
-# 3. from a console with the adapter: the helper's log from START until both are back in the room, and what was seen on the screen.
+# 3. from a console with the adapter (2 is done for the seven games of that row): the helper's log from START until both are back in the room, and what was seen on the screen.
 set -euo pipefail
 [ $# = 3 ] || { sed -n 2,4p "$0"; exit 2; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
