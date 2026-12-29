@@ -1,7 +1,7 @@
 #!/bin/sh
 # menu/host-tests/depcheck.sh -- a test binary must go stale when any file it is built from changes
 # (an EXTRA_ source, a fake, or a header outside menu/src), so `make run` never runs an old binary.
-# Run inside omsat-build from the repo root: sh menu/host-tests/depcheck.sh
+# Run from the repo root, where a gcc 12 is: sh menu/host-tests/depcheck.sh
 set -e
 cd "$(dirname "$0")"
 GEN=../../build/host-tests

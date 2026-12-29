@@ -1,10 +1,8 @@
-# menu/host-tests/Makefile -- host GCC tests for menu/src (run from the repo root: sh tools/hosttest.sh)
+# The menu's tests on the host's GCC. From the repo root: sh tools/hosttest.sh [test_browse ...]
 CC      ?= gcc
 GEN     := ../../build/host-tests
 SRC     := ../src
-# No AddressSanitizer: under this machine's WSL2 kernel (6.6.114) ASan binaries die at start-up in an endless
-# "AddressSanitizer:DEADLYSIGNAL" loop (measured while writing this plan: test_artpak and test_tree; the same
-# sources pass without ASan; setarch -R is refused in the container). UBSan stays on and aborts on error.
+# No AddressSanitizer: its binaries hang at start-up under WSL2 in the container.
 CFLAGS  := -std=gnu99 -Wall -Wextra -Werror -O1 -g -fsanitize=undefined -fno-sanitize-recover=undefined \
            -I$(SRC) -I$(GEN) -I. -I../lib/satiator -I../launcher -I../app -I../../online
 TESTS   := $(basename $(wildcard test_*.c))
@@ -176,7 +174,7 @@ CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 # a numbered beta build (tools/sbuild.py passes -DOM_BETA from manager/release/BETA)
 CFLAGS_test_betatag := -DOM_BETA=7
 
-.PHONY: run clean FORCE
+.PHONY: run clean FORCE $(TESTS)
 run: $(addprefix $(GEN)/,$(TESTS))
 	@set -e; for t in $(TESTS); do $(GEN)/$$t; done; echo "host-tests: $(words $(TESTS)) binaries passed"
 
@@ -191,7 +189,7 @@ $(GEN)/test_libupd: $(GEN)/libupd_cases.inc
 
 $(GEN)/pontiles.c $(GEN)/ponheroes.inc: ../../tools/omsat/pontiles.py $(wildcard ../../manager/VibeMenuCardManager.Core/Online/Art/*_folder.png)
 	mkdir -p $(GEN)
-	cd ../../tools && python3 -m omsat.pontiles --c ../build/host-tests/pontiles.c --heroes ../build/host-tests/ponheroes.inc
+	cd ../../tools && python3 -m omsat.pontiles --c $(abspath $(GEN))/pontiles.c --heroes $(abspath $(GEN))/ponheroes.inc
 $(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
 $(GEN)/onnet_idx.inc: ../app/onnet.c
 	mkdir -p $(GEN)
@@ -217,16 +215,38 @@ $(GEN)/onnet_lobby.inc: ../app/onnet.c
 	sed -n -e '/^static int missing(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_of(void)$$/,/^}$$/p' $< > $@
 $(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
-# A binary is rebuilt whenever any file it is built from changes (depcheck.sh): its EXTRA_ sources are prerequisites,
-# and each build writes $@.d, gcc's list of every file the sources include (-M, not -MM: the stubs are <sgl.h>)
-# (a function: a literal % in the rule's prerequisites would take the stem)
-extra_srcs = $(filter %.c,$(EXTRA_$1))
-.SECONDEXPANSION:
-$(GEN)/%: %.c $(SRCS) $(SDW) $(GEN)/cases.inc $$(call extra_srcs,$$*) $$(if $$(wildcard $$@.d),,FORCE)
-	$(CC) $(CFLAGS) $(CFLAGS_$*) -o $@ $< $(SRCS) $(EXTRA_$*)
-	$(CC) $(CFLAGS) $(CFLAGS_$*) -M -MP -MT $@ $< $(SRCS) $(call extra_srcs,$*) > $@.d
+# menu/src is compiled once for each set of -D and -f flags a test asks for: obj/<the flags>/
+empty :=
+space := $(empty) $(empty)
+switches = $(filter -D% -f%,$(CFLAGS_$1))
+objdir = $(GEN)/obj/$(or $(subst $(space),,$(subst =,_,$(call switches,$1))),plain)
+objs = $(patsubst %.c,$(call objdir,$1)/%.o,$(notdir $2))
+define src_rules
+$1/%.o: $(SRC)/%.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $2 -MD -MP -c -o $$@ $$<
+$1/%.o: ../../online/%.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $2 -MD -MP -c -o $$@ $$<
+endef
+tests_in = $(foreach t,$(TESTS),$(if $(filter $1,$(call objdir,$t)),$t))
+$(foreach d,$(sort $(foreach t,$(TESTS),$(call objdir,$t))),$(eval $(call src_rules,$d,$(call switches,$(firstword $(call tests_in,$d))))))
 
--include $(wildcard $(GEN)/*.d)
+# A test's own sources (EXTRA_) are compiled with it; $@.d lists every file they include (-M, not -MM: the stubs are
+# <sgl.h>), so it is rebuilt when one changes (depcheck.sh)
+own_srcs = $(filter-out $(SDW),$(filter %.c,$(EXTRA_$1)))
+linked = $(call objs,$1,$(SRCS) $(filter $(SDW),$(EXTRA_$1)))
+$(TESTS): %: $(GEN)/%
+	$<
+
+# kept: make would drop them as intermediate
+.SECONDARY:
+.SECONDEXPANSION:
+$(GEN)/%: %.c $(GEN)/cases.inc $$(call linked,$$*) $$(call own_srcs,$$*) $$(if $$(wildcard $$@.d),,FORCE)
+	$(CC) $(CFLAGS) $(CFLAGS_$*) -o $@ $< $(call linked,$*) $(call own_srcs,$*) $(filter-out %.c,$(EXTRA_$*))
+	$(CC) $(CFLAGS) $(CFLAGS_$*) -M -MP -MT $@ $< $(call own_srcs,$*) > $@.d
+
+-include $(wildcard $(GEN)/*.d $(GEN)/obj/*/*.d)
 # a binary built before its .d existed is rebuilt once
 FORCE:
 

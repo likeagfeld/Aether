@@ -90,7 +90,7 @@ static uint32_t make_card(uint32_t n, uint32_t fp_delta, uint32_t *len, uint32_t
     for (i = 0; i < n - s_unlisted; i++) {
         om_lib_entry e;
         memset(&e, 0, sizeof e);
-        snprintf(path, sizeof path, "%s/game.iso", names[i]);
+        snprintf(path, sizeof path, "%.*s/game.iso", (int)sizeof names[i] - 1, names[i]);
         e.path = path; e.title = ""; e.folder = 0; e.image_type = 2; e.disc = e.disc_total = 1;
         CHECK_INT(om_libw_entry(&w, &e), OM_OK);
     }
@@ -98,7 +98,7 @@ static uint32_t make_card(uint32_t n, uint32_t fp_delta, uint32_t *len, uint32_t
     add("aether/GAMES.DB", g, gn);
     add("aether/LIBRARY.IDX", idx, ilen);
     for (i = 0; i < n; i++) {
-        snprintf(path, sizeof path, "%s/game.iso", names[i]);
+        snprintf(path, sizeof path, "%.*s/game.iso", (int)sizeof names[i] - 1, names[i]);
         add(path, none, 0);
     }
     *len = finish();

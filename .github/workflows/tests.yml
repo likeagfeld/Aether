@@ -122,7 +122,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: python .github/skips/guard.py check online
 
-  # menu/host-tests on Debian 12's GCC 12.2, the compiler tools/hosttest.sh uses (its image adds only the SH-2 one).
+  # menu/host-tests on Debian 12's GCC 12, as tools/hosttest.sh
   menu:
     if: ${{ !inputs.mutation && (inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',menu,')) }}
     runs-on: ubuntu-24.04
