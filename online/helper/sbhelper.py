@@ -714,6 +714,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0x84E21295: "BLAST CHAMBER", 0x35D0E4A3: "FIGHTERS MEGAMIX", 0xD00E85D1: "SEGA RALLY CHAMP. PLUS",
                  0xC2596FFE: "VIRTUA FIGHTER 2", 0xFA6315FF: "VIRTUAL-ON", 0x9FCB0153: "WINTER HEAT",
                  0x1EC6F407: "DEATH TANK ZWEI", 0x44E8334D: "DUKE NUKEM 3D", 0xEFFEF4D1: "ASTAL",
+                 0xEF512B0B: "BURNING RANGERS",
                  # new games, not in the feed yet
                  0x3B09E3F1: "ASTAL", 0xE793BA00: "ASTAL", 0x3155C7D5: "DUKE NUKEM 3D", 0xAF9B9A41: "DUKE NUKEM 3D", 0x97D81060: "SONIC R", 0x824C4DCA: "SONIC R", 0x1A85B79A: "NIGHTS INTO DREAMS", 0xF64DBC6E: "NIGHTS INTO DREAMS", 0x2396A42F: "MANX TT SUPERBIKE", 0x8F7C4442: "MANX TT SUPERBIKE", 0xACC84B4C: "STREET RACER EXTRA", 0xC38E1058: "STREET RACER EXTRA",
                  0x54511DA7: "VIRTUA RACING",
@@ -731,6 +732,7 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 and C0392131 (its next two); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4, 0xC0392131: 4}
+ROOM_ID_PAD[0xEF512B0B] = 4             # the same game's disc for both modems
 # discs made before their game took more players: Worldwide Soccer 98's, Sega Rally's
 ROOM_ID_SEATS = {0x835BB211: 2, 0x19DA08F9: 2, 0x9EE6F8F9: 2, 0x4B57DD4E: 2, 0xF9CEEDE8: 2}
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone

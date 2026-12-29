@@ -117,6 +117,11 @@ GAMES = {
     # behind the hook: the main stack comes down to 0x06001BB4. code: the hook clears all RAM behind itself as it starts, but for the module
     "astal": Game(0x060F9000, 0x060FA000, 2, dense=1, waits=1, code=(("hook_boot", 0x170, "060F5F80",
          "{p2m_zero}"),)),    # its hook clears all behind itself at the start
+    # pieces: the two consoles' stacks leave less than one module's room in any one place. seen: the frame countdown is below 0, and the main
+    # program has to leave its wait (0x060068D8) before V-BLANK-OUT, or the next frame lasts two fields longer
+    "burning-rangers": Game(0x06001010, 0x060016C4, 4, 24, 8, dense=1, root=1, waits=1, seen=(0x060FFC02, 0x80),
+         pieces=((0x06001010, 0x060016C4, ()), (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000FB0, ("ls_p2_end", "p2_off",
+         "ls_p2_vec1", "p2m_wr_c", )), (0x060D30F4, 0x060D3600, ("p2_visit", "p2_bits", )))),
 }
 
 
