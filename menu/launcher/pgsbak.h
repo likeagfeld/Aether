@@ -1,4 +1,5 @@
-/* menu/launcher/pgsbak.h -- see pgsbak.c. BSD-3-Clause. */
+/* menu/launcher/pgsbak.h -- the backup of the console's memory (pgsbak.c) and the import of Kai's and Rings' saves
+ * (pgsimp.c). BSD-3-Clause. */
 #ifndef OM_PGSBAK_H
 #define OM_PGSBAK_H
 #include <stdint.h>
@@ -55,12 +56,13 @@ typedef struct {
 } om_pgs_bak;
 /* the backup library must be initialized (om_bram_init). date: "YYYYMMDD-HHMMSS" or "" (clock not set). 0 always. */
 int om_pgs_backup(const om_pgs_env *e, const char *date, om_pgs_bak *r, char notice[OM_PGS_MSG]);
-/* 1: the working folder is /aether (a save swap's run took env.rel, pgsrun.c): the backup names its folders from
+/* 1: the working folder is /aether (a save swap's run took env.rel, pgscard.c): the backup names its folders from
  * there; 0 (the default): absolute */
 void om_pgs_backup_rel(int on);
 
 /* pure helpers (host-tested) */
-int om_pgs_bak_name(char *out, uint32_t cap, uint32_t seq, const char *date, const char *ext);  /* "00012-<date><ext>" */
+/* "00012-<date><ext>" */
+int om_pgs_bak_name(char *out, uint32_t cap, uint32_t seq, const char *date, const char *ext);
 uint32_t om_pgs_bak_seq(const char *file, int *complete);   /* the seq of "<seq>[-...].BKP|.TMP"; 0 = not one */
 /* om_pgs_imp_folder, om_pgs_rings_slot: impscan.h */
 #endif

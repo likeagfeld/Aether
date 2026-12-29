@@ -75,6 +75,8 @@ EXTRA_test_sdseq := $(SDW) ../app/sd.c fake_satiator.c
 # the save swap (launcher/pgsparts.h says which file has what) and the backup it makes first
 SWAP := $(addprefix ../launcher/,pgsrun.c pgsswap.c pgsops.c pgscheck.c pgsset.c pgsvers.c pgsstate.c pgsbram.c pgscard.c \
                                  pgsutil.c pgsbak.c)
+# the import from Kai and Rings (launcher/pgsimp.h)
+IMPORT := $(addprefix ../launcher/,pgsimp.c pgsimpgame.c pgsimpslot.c pgsimpfile.c)
 # the per-game-save executor over the BRAM and SD fakes
 EXTRA_test_pgsrun := $(SDW) $(SWAP) fake_bram.c fake_satiator.c
 # hardware 2026-11-24 (a very long save swap on the big card): the Satiator commands of each launch, against budgets
@@ -82,9 +84,9 @@ EXTRA_test_pgscost := $(EXTRA_test_pgsrun)
 # the same sweep with absolute names (the swap's fallback when its chdir does not take)
 EXTRA_test_pgsrun_abs := $(EXTRA_test_pgsrun)
 # the Kai/Rings import and the BRAM backup, with the clock's formatter (smpcwait.c)
-EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 # the save manager (svmgr.c) over the same fakes, with the BRAM backup it runs before a console save goes
-EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c $(SWAP) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
 EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c

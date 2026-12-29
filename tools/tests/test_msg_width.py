@@ -42,8 +42,10 @@ STR = r'"((?:[^"\\]|\\.)*)"'
 
 
 def test_launcher_import_notices_fit_with_a_margin():
-    s = (MENU / "launcher" / "pgsbak.c").read_text(encoding="utf-8")
-    long = [t for t in re.findall(r'strcpy\(notice,\s*' + STR, s) if len(t) > 38]
+    s = (MENU / "launcher" / "pgsimp.c").read_text(encoding="utf-8")
+    notices = re.findall(r'strcpy\(notice,\s*' + STR, s)
+    assert notices, "gate would pass vacuously"
+    long = [t for t in notices if len(t) > 38]
     assert not long, f"import notices over 38 columns: {long}"
 
 
