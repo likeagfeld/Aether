@@ -40,7 +40,7 @@ public sealed class MovePlan
     }
 }
 
-public static class DiscSetOrganizer
+public static partial class DiscSetOrganizer
 {
     public const string Journal = "aether/DISCSET.JNL";
     /// <summary>A journal line that moves nothing: it says that a new .cue is the same disc as an old one, so that a
@@ -159,97 +159,6 @@ public static class DiscSetOrganizer
             }
         }
         return o;
-    }
-
-    /// <summary>The moves that bring the set into one folder. A plan with Errors must not run; one without Steps has
-    /// nothing to do. `taken` are the destinations of the same save's other plans.</summary>
-    public static MovePlan Plan(string root, DiscSetEdit set, ISet<string>? taken = null)
-    {
-        var plan = new MovePlan { SetName = set.Name };
-        var src = new FsSource(root);
-        string folderName = CleanFolderName(set.FolderName);
-        var members = set.Members.Where(m => m.Disc is >= 1 and <= 9).ToList();
-        if (set.Split || members.Count < 2) { plan.Errors.Add("a disc set needs at least two images to organize"); return plan; }
-        if (folderName == "") { plan.Errors.Add("the set's folder needs a name"); return plan; }
-        foreach (var m in members.Where(m => !File.Exists(H(root, m.Path))))
-            plan.Errors.Add($"{m.Path} is not on the card");
-        if (!plan.Ok) return plan;
-
-        var dests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var made = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool Free(string sd)
-        {
-            if (dests.Contains(sd) || taken?.Contains(sd) == true) { plan.Errors.Add($"two moves would land on {sd}"); return false; }
-            if (File.Exists(H(root, sd)) || Directory.Exists(H(root, sd))) { plan.Errors.Add($"{sd} already exists on the card (nothing is ever moved onto it)"); return false; }
-            dests.Add(sd);
-            return true;
-        }
-
-        var own = members.ToDictionary(m => m, m => OwnFolder(root, m.Path));
-        string common = CommonFolder(members.Select(m => Dir(m.Path)));
-        var memberPaths = members.Select(m => m.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // The set's own folder already. It must also look like one (loose discs, the set's name, or "Disc N" folders), or a
-        // folder such as "Games" that happens to hold nothing else would be renamed.
-        bool dedicated = common != "" && ImagesUnder(src, root, common).All(memberPaths.Contains)
-                         && members.All(m => Dir(m.Path) == common || Dir(Dir(m.Path)) == common)
-                         && (members.Any(m => Dir(m.Path) == common) || Same(Name(common), folderName)
-                             || members.All(m => Name(Dir(m.Path)).StartsWith("Disc ", StringComparison.OrdinalIgnoreCase)));
-        string target;
-        if (dedicated)
-        {
-            target = Join(Dir(common), folderName);
-            if (common != target)
-            {
-                if (Same(common, target)) target = common;                // only upper and lower case differ: leave it
-                else if (Free(target)) plan.Steps.Add(new MoveStep("move", common, target));
-            }
-        }
-        else
-        {
-            string parent = CommonFolder(members.Select(m => Dir(own[m] ? Dir(m.Path) : m.Path)));
-            target = Join(parent, folderName);
-            if (Free(target)) { plan.Steps.Add(new MoveStep("mkdir", "", target)); made.Add(target); }
-        }
-        plan.SetFolder = target;
-        if (LibraryIndex.IsHiddenName(folderName, Dir(target) == ""))
-            plan.Errors.Add($"\"{folderName}\" is a name the card scan hides; pick another folder name");
-        if (target.Split('/').Length > CardScanner.MaxDepth)
-            plan.Errors.Add($"{target} is more than {CardScanner.MaxDepth} folders deep, where the card scan stops");
-        if (!plan.Ok) return plan;
-
-        var names = DiscFolders(root, set);
-        foreach (var m in members.OrderBy(m => m.Disc).ThenBy(m => m.Alt))
-        {
-            string cur = plan.Remap(m.Path);
-            string dd = Join(target, names[m]);
-            if (Same(Dir(cur), dd)) { plan.Images[m.Path] = cur; continue; }
-            if (own[m] && !Same(Dir(cur), target))
-            {
-                if (!Free(dd)) continue;
-                plan.Steps.Add(new MoveStep("move", Dir(cur), dd));
-            }
-            else
-            {
-                if (!made.Contains(dd))
-                {
-                    if (!Free(dd)) continue;
-                    plan.Steps.Add(new MoveStep("mkdir", "", dd));
-                    made.Add(dd);
-                }
-                var files = FilesOf(root, m.Path);
-                if (m.Path.EndsWith(".cue", StringComparison.OrdinalIgnoreCase) && files.Count - 1 < src.CueFiles(m.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count())
-                {
-                    plan.Errors.Add($"{m.Path} names a track file that is not beside it; move that disc into a folder of its own first");
-                    continue;
-                }
-                foreach (var f in files)
-                    if (Free(Join(dd, f))) plan.Steps.Add(new MoveStep("move", Join(Dir(cur), f), Join(dd, f)));
-            }
-            string after = plan.Remap(m.Path);
-            if (Encoding.UTF8.GetByteCount(after) > 255) plan.Errors.Add($"{after} would be longer than the 255 bytes a card path can have");
-            plan.Images[m.Path] = after;
-        }
-        return plan;
     }
 
     /// <summary>Every file the moves carry along; Windows cannot rename a folder while a file in it is open.</summary>

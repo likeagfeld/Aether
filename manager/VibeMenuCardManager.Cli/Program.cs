@@ -182,93 +182,6 @@ public static partial class Program
         { err.WriteLine($"build failed: {e.Message}"); return 1; }
     }
 
-    /// <summary>Tests: another official menu, and HTTP without the network.</summary>
-    internal static (OfficialMenu Pin, HttpMessageHandler Http)? OfficialMenuForTests;
-
-    static int InstallVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
-    {
-        var opt = new Dictionary<string, string>();
-        var themes = new Dictionary<string, string>();
-        bool allowFixed = false, restoreOther = false, officialMenu = false;
-        for (int i = 2; i < a.Length; i++)
-        {
-            if (a[i] == "--allow-fixed") { allowFixed = true; continue; }
-            if (a[i] == "--restore-other-menu") { restoreOther = true; continue; }
-            if (a[i] == "--official-menu") { officialMenu = true; continue; }
-            if (i + 1 >= a.Length || !a[i].StartsWith("--", StringComparison.Ordinal)) { err.Write(Usage); return 2; }
-            if (a[i] == "--theme")
-            {
-                int eq = a[i + 1].IndexOf('=');
-                if (eq <= 0) { err.WriteLine($"--theme {a[i + 1]}: give NAME=DIR"); return 2; }
-                themes[a[i + 1][..eq]] = a[i + 1][(eq + 1)..];
-            }
-            else opt[a[i][2..]] = a[i + 1];
-            i++;
-        }
-        foreach (var k in new[] { "iso", "launcher", "data", "vrtiles" })
-            if (!opt.ContainsKey(k)) { err.WriteLine($"install: --{k} is required"); return 2; }
-        MenuMode? mode = null;
-        if (opt.TryGetValue("mode", out var ms))
-        {
-            if (ms == "main") mode = MenuMode.Main;
-            else if (ms == "other-menu") mode = MenuMode.OtherMenu;
-            else { err.WriteLine($"install: --mode {ms}: give main or other-menu"); return 2; }
-        }
-        if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
-        // Only a GAMES.DB that a card build filled: the raw one would start every disc with CWX. This command copies --data
-        // as it is.
-        string gdbPath = Path.Combine(opt["data"], "GAMES.DB");
-        if (File.Exists(gdbPath))
-        {
-            bool filled;
-            try { filled = Compat.Filled(File.ReadAllBytes(gdbPath)); }
-            catch (Exception e) when (e is Core.Formats.FormatException or ArgumentException or IndexOutOfRangeException)
-            { err.WriteLine($"GAMES.DB does not read ({e.Message}): build it for this card with omsat.cardbuild"); return 1; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
-            if (!filled) { err.WriteLine("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild"); return 1; }
-            if (GamesDb.FileVersion(File.ReadAllBytes(gdbPath)) != GamesDb.Version)   // the menu reads no other version
-            { err.WriteLine("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild"); return 1; }
-        }
-        // the official menu, only when asked for and missing: downloaded and checked before anything is written
-        var pin = OfficialMenuForTests?.Pin ?? OfficialMenu.Pinned;
-        string? menuBin = null;
-        if (officialMenu && pin.Kind(t.Root) == MenuBinKind.Missing)
-        {
-            try
-            {
-                using var http = OfficialMenuForTests is { } f ? new HttpClient(f.Http, disposeHandler: false) : new HttpClient();
-                byte[] bin = pin.FetchAsync(http).GetAwaiter().GetResult();
-                menuBin = Path.Combine(Path.GetTempPath(), "aether-menu-" + Guid.NewGuid().ToString("N") + ".bin");
-                File.WriteAllBytes(menuBin, bin);
-            }
-            catch (Exception e) when (e is OfficialMenuException or IOException or UnauthorizedAccessException)
-            { err.WriteLine($"the official Satiator menu could not be downloaded ({e.Message}): nothing was written"); return 1; }
-        }
-        try
-        {
-            var r = Installer.Install(a[1], new InstallSources(opt["iso"], opt["launcher"], opt["data"], opt["vrtiles"],
-                opt.GetValueOrDefault("loadbg"), opt.GetValueOrDefault("music"), themes,
-                Mode: mode ?? MenuImage.Mode(t.Root) ?? MenuMode.Main, RestoreOtherMenu: restoreOther,
-                MenuBin: menuBin, MenuBinSha256: pin.BinSha256), null, t.Volume.Identity);
-            if (r.OldOpenMenuFolder)
-                o.WriteLine("note: an old /openmenu/ folder exists on this card -- it is no longer used (Aether now reads /aether/) and was left untouched.");
-            foreach (var b in r.Backups) o.WriteLine("backed up: " + b);
-            foreach (var w in r.Warnings) err.WriteLine("warning: " + w);
-            o.WriteLine("installed: " + string.Join(", ", r.Copied));
-            o.WriteLine(r.Image == MenuImage.Alt ? $"image: /{MenuImage.Alt} (Aether starts from your other menu)" : $"image: /{MenuImage.Main} (Aether is your main menu)");
-            if (r.Restored != null) o.WriteLine($"restored: your other menu is back at power-on (from {r.Restored})");
-            o.WriteLine(r.MenuBinWritten ? "menu.bin: added the official Satiator menu"
-                        : r.MenuBinPresent ? "menu.bin: present, unchanged" : "menu.bin: not on this card (--official-menu adds the official one)");
-            return 0;
-        }
-        catch (InstallException e) { err.WriteLine(e.Message); return 1; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
-        finally
-        {
-            if (menuBin != null) try { File.Delete(menuBin); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
     static int Header(string image, TextWriter o, TextWriter err)
     {
         var s = File.Exists(image) ? SystemIdReader.ReadImage(image) : null;
@@ -310,5 +223,4 @@ public static partial class Program
         catch (ReleaseException e) { err.WriteLine(e.Message); return 1; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"assemble-release stopped: {e.Message}"); return 1; }
     }
-
 }

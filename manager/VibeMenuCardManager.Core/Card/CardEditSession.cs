@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Opening a card, and what its staged edits come to: which files change, what moves. CardSave writes them.
-using System.Text;
+// What the edits staged on an open card come to: which files change, what moves. CardReader opens the card, CardSave writes it.
 using VibeMenuCardManager.Core.Formats;
 using VibeMenuCardManager.Core.Saves;
 
@@ -8,125 +7,8 @@ namespace VibeMenuCardManager.Core.Card;
 
 public static class CardEditSession
 {
-    /// <summary>Makes sure `folders` has a row for every folder in `path`. CardScanner leaves out folders that hold a
-    /// single game; the window still shows them, so these rows are for it alone and never reach LIBRARY.IDX.</summary>
-    static int EnsureFolder(List<FolderRow> folders, Dictionary<string, int> indexByPath, string path)
-    {
-        if (indexByPath.TryGetValue(path, out var idx)) return idx;
-        string parent = path.LastIndexOf('/') is int i and >= 0 ? path[..i] : "";
-        int parentIdx = EnsureFolder(folders, indexByPath, parent);
-        folders.Add(new FolderRow { Path = path, Parent = parentIdx });
-        return indexByPath[path] = folders.Count - 1;
-    }
-
-    public static CardLoad Load(string root, uint date)
-    {
-        string gdbPath = Path.Combine(root, "aether", "GAMES.DB");
-        switch (CardFolderMigration.Detect(root))
-        {   // a card with the old /vibemenu folder: nothing can be edited until Update card has moved it
-            case CardFolderState.Old:
-                return new CardLoad { Root = root, Problem = $"{root} was set up before the Aether rename: its menu folder is /vibemenu. " +
-                                                             "Click Update card: it backs the folder up to this PC, checks the copy, and renames it to /aether." };
-            case CardFolderState.Both:
-                return new CardLoad { Root = root, Problem = CardFolderMigration.BothMessage(root) };
-        }
-        if (!File.Exists(gdbPath))
-            return new CardLoad { Root = root, Problem = $"{root} is not set up for Aether yet. Click Prepare SD Card for Aether to set it up, then open it here." };
-
-        var gdb = File.ReadAllBytes(gdbPath);
-        GamesDbData db;
-        try { db = GamesDb.Read(gdb); }
-        catch (Formats.FormatException e) { return new CardLoad { Root = root, Problem = global::VibeMenuCardManager.Core.About.AppLog.Say($"{root}: Aether's game list on this card is damaged. Update the card to rebuild it.", $"{root}: /aether/GAMES.DB is corrupt ({e.Message}).") }; }
-
-        var res = CardScanner.Scan(new FsSource(root), db.Records.Select(r => r.Key), db.Aliases, date);
-
-        LibraryIndexData? lib = null;
-        string libPath = Path.Combine(root, "aether", "LIBRARY.IDX");
-        if (File.Exists(libPath)) { try { lib = LibraryIndex.Read(File.ReadAllBytes(libPath)); } catch (Formats.FormatException) { } }
-        // A save was cut off while it moved games: the images are at their new paths, but the menu's files still name the
-        // old ones. Look each row up by the path the recovery puts it back to.
-        var journal = DiscSetOrganizer.ReadJournal(root);
-        var recovery = journal != null ? DiscSetOrganizer.Recovery(root, journal) : null;
-        string Was(string p) => recovery == null ? p : recovery.Images.TryGetValue(p, out var q) ? q : recovery.Remap(p);
-        var overrideByPath = lib?.Entries.Where(e => e.TitleOverride != "").ToDictionary(e => e.Path, e => e.TitleOverride)
-                              ?? new Dictionary<string, string>();
-
-        string favsPath = Path.Combine(root, "aether", "FAVS.TXT");
-        string favsText = File.Exists(favsPath) ? File.ReadAllText(favsPath, Encoding.ASCII) : "";
-        var known = res.Entries.Select(e => Was(e.Path)).ToHashSet();
-        var favs = PathList.Parse(favsText, PathList.FavsMax, known).Paths.ToHashSet();
-
-        string recentPath = Path.Combine(root, "aether", "RECENT.TXT");
-        string recentText = File.Exists(recentPath) ? File.ReadAllText(recentPath, Encoding.ASCII) : "";
-        var recentPaths = PathList.Parse(recentText, PathList.RecentMax, known).Paths;
-
-        string perGamePath = Path.Combine(root, "aether", "PERGAME.INI");
-        string perGameText = File.Exists(perGamePath) ? File.ReadAllText(perGamePath, Encoding.ASCII) : "";
-        var perGame = PerGameIni.Parse(perGameText).ToDictionary(g => g.Id);
-
-        string artPath = Path.Combine(root, "aether", "ART.PAK");
-        byte[]? artPak = File.Exists(artPath) ? File.ReadAllBytes(artPath) : null;
-        Formats.ArtPakData? artData = null;
-        if (artPak != null) { try { artData = Formats.ArtPak.Read(artPak); } catch (Formats.FormatException) { } }
-
-        string userEditPath = Path.Combine(root, "aether", "USEREDIT.INI");
-        string userEditText = File.Exists(userEditPath) ? File.ReadAllText(userEditPath, Encoding.UTF8) : "";   // UTF-8, because a path in it need not be ASCII
-        var userEdits = Formats.UserEdits.Parse(userEditText);
-        var userEditsLive = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
-        var userEditsOriginal = userEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
-        var matchByPath = Formats.MatchOverrides.Parse(userEditText);
-        var discSets = Formats.DiscSetOverrides.Parse(userEditText);
-        string settingsPath = Path.Combine(root, "aether", "SETTINGS.INI");
-        string settingsText = File.Exists(settingsPath) ? Encoding.Latin1.GetString(File.ReadAllBytes(settingsPath)) : "";   // one character for each byte
-        var cheatPak = Formats.CheatPak.ReadCardCopy(Path.Combine(root, "aether"));
-        Dictionary<string, Formats.CheatRecord>? cheatRecords = [];
-        string? cheatError = null;
-        if (cheatPak != null)
-            try { cheatRecords = Formats.CheatPak.Read(cheatPak); }
-            catch (Exception e) when (e is Formats.FormatException or ArgumentException) { cheatRecords = null; cheatError = e.Message; }
-
-        var rows = res.Entries.Select(e =>
-        {
-            var sid = res.SystemIds.GetValueOrDefault(e.Path);
-            string gid = sid != null ? GameId.Ini(sid.ProductField, sid.AreaField) ?? "" : "";
-            string loader = gid != "" && perGame.TryGetValue(gid, out var pg) ? pg.Loader : "auto";
-            string ov = overrideByPath.GetValueOrDefault(Was(e.Path), "");
-            bool fav = favs.Contains(Was(e.Path));
-            bool hasArt = e.HasBox || Art.CoverLookup.HasCover(artData, e.Key, e.Disc);
-            string match = matchByPath.GetValueOrDefault(Was(e.Path), "");
-            return new GameRow
-            {
-                Path = e.Path, OriginalPath = e.Path, ScanKey = e.Key, Disc = e.Disc, DiscTotal = e.DiscTotal,
-                AreaFlags = e.AreaFlags, FolderId = e.FolderId, HasBox = e.HasBox, HasArt = hasArt,
-                OwnFolder = res.OwnFolder.GetValueOrDefault(e.Path), Sid = sid, GameIdIni = gid,
-                TitleOverride = ov, OriginalTitleOverride = ov, Favorite = fav, OriginalFavorite = fav,
-                Loader = loader, OriginalLoader = loader, MatchOverride = match, OriginalMatchOverride = match,
-            };
-        }).ToList();
-
-        var folders = res.Folders.Select(f => new FolderRow { Path = f.Path, Parent = f.Parent }).ToList();
-        var indexByPath = new Dictionary<string, int>();
-        for (int i = 0; i < folders.Count; i++) indexByPath[folders[i].Path] = i;
-        foreach (var row in rows) EnsureFolder(folders, indexByPath, row.Folder);
-
-        return new CardLoad
-        {
-            Root = root, GamesDbBytes = gdb, Db = db, ArtPak = artPak, ArtData = artData, Rows = rows, Folders = folders,
-            UserEdits = userEditsLive, OriginalUserEdits = userEditsOriginal,
-            FavsText = favsText, RecentPaths = recentPaths, PerGameText = perGameText, Fingerprint = res.Fingerprint, CueMissing = res.CueMissing,
-            CheatsOn = Formats.CheatPak.OnCounts(cheatPak),
-            CheatPakBytes = cheatPak, CheatRecords = cheatRecords, CheatError = cheatError,
-            SettingsText = settingsText, Settings = Formats.MenuSettings.Parse(settingsText),
-            LibraryPaths = lib?.Entries.GroupBy(e => e.Path, StringComparer.Ordinal).ToDictionary(g => g.Key, g => (g.First().DiscTotal, g.First().Key), StringComparer.Ordinal),
-            DiscSets = discSets, OriginalDiscSetsText = Formats.DiscSetOverrides.Write(discSets),
-            StaleBucketArt = OnlineBuckets.StaleFolderArt(root),
-            BucketMoves = OnlineBuckets.ClassicRename(root),
-            UnlistedOnlineDiscs = OnlineIndex.Unlisted(root),
-            PendingRoomUpdate = Online.RoomUpdates.Pending(root),
-            OnlineArtMissing = OnlineBuckets.FolderArtMissing(root, OnlineKind.AetherOnline),
-            PendingRecovery = journal,
-        };
-    }
+    /// <summary>Opens a card. When it cannot be used, Problem says why.</summary>
+    public static CardLoad Load(string root, uint date) => new CardReader(root, date).Read();
 
     /// <summary>Says how the card's games differ from LIBRARY.IDX, or null. The console only scans again when the names in
     /// the card's root change, so a game added inside a folder shows up only after a rebuild.</summary>

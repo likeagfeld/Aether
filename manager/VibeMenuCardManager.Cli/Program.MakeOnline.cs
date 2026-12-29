@@ -66,93 +66,101 @@ public static partial class Program
         string data = Core.Backup.AppDataDir.Get();
         list ??= LoadList(http, data, o);
         var all = list.Games.Where(g => g.Patches.Count > 0).ToList();
-        var games = all.Where(OnlineLite.Is).ToList();
-        if (a.Game is string q)
-        {
-            if (all.Where(g => Named(g, q)).FirstOrDefault(g => !OnlineLite.Is(g)) is { } other)
-            {
-                err.WriteLine($"{OnlineNames.For(other)} does not play from a plain disc yet (Aether Online Lite): make it on your Aether card " +
-                              $"instead. Lite games: {LiteNames(all)}.");
-                return 1;
-            }
-            games = games.Where(g => Named(g, q)).ToList();
-            if (games.Count == 0)
-            {
-                err.WriteLine($"No game on the Aether Online list is called {q}. The list has: " +
-                              string.Join(", ", all.Select(g => $"{g.Disc ?? g.Folder} ({OnlineNames.For(g)})")));
-                return 1;
-            }
-        }
-
-        var found = new List<OnlineSourceFound>();
-        if (Directory.Exists(a.Source))
-        {
-            OnlineSurvey s;
-            try { s = OnlinePatcher.Survey(new OnlineGames { Games = games, Origin = list.Origin }, a.Source); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"{a.Source}: {e.Message}"); return 1; }
-            found.AddRange(s.Found);
-            foreach (var (g, note) in s.Notes) err.WriteLine($"{OnlineNames.For(g)}: {note}");
-            if (found.Count == 0 && OnlinePatcher.Find(new OnlineGames { Games = [.. all.Except(games)], Origin = list.Origin }, a.Source)
-                                                 .FirstOrDefault() is { } notLite)
-            {
-                err.WriteLine($"{Path.GetFileName(notLite.Source)} is {OnlineNames.For(notLite.Game)}, which does not play from a plain disc yet " +
-                              $"(Aether Online Lite): make it on your Aether card instead. Lite games: {LiteNames(all)}.");
-                return 1;
-            }
-            if (found.Count == 0) { err.WriteLine($"No image in {a.Source} is one an Aether Online disc is made from."); return 1; }
-        }
-        else if (File.Exists(a.Source))
-        {
-            var why = new List<string>();
-            foreach (var g in games)
-            {
-                var (f, message) = OnlinePatcher.Check(g, a.Source);
-                if (f != null) found.Add(f); else why.Add(message);
-            }
-            if (found.Count == 0 && all.Except(games).FirstOrDefault(g => OnlinePatcher.Check(g, a.Source).Found != null) is { } notLite)
-            {
-                err.WriteLine($"{Path.GetFileName(a.Source)} is {OnlineNames.For(notLite)}, which does not play from a plain disc yet (Aether Online " +
-                              $"Lite): make it on your Aether card instead. Lite games: {LiteNames(all)}.");
-                return 1;
-            }
-            if (found.Count == 0)
-            {
-                // when one game was asked for, its own reason; else that of the game the image looks like
-                err.WriteLine(why.Count == 1 ? why[0] : why.FirstOrDefault(m => !m.StartsWith("This is another disc", StringComparison.Ordinal))
-                                                      ?? $"{Path.GetFileName(a.Source)} is not the retail image of any game on the Aether Online list.");
-                return 1;
-            }
-        }
+        if (LiteGames(a.Game, all, err) is not { } games) return 1;
+        List<OnlineSourceFound>? found;
+        if (Directory.Exists(a.Source)) found = FindInFolder(a.Source, games, all, list.Origin, err);
+        else if (File.Exists(a.Source)) found = FindInImage(a.Source, games, all, err);
         else { err.WriteLine($"{a.Source}: no such file or folder"); return 1; }
-
+        if (found == null) return 1;
         int failed = 0;
-        foreach (var f in found)
-        {
-            string name = OnlineNames.Unique(OnlineNames.For(f.Game), OnlinePatcher.FolderNames(a.Out));
-            if (a.DryRun)
-            {
-                o.WriteLine($"Would make {name} in {Path.Combine(a.Out, name)}{(a.SingleBin ? " (one .bin)" : "")}, from {f.Source} ({f.Label}).");
-                continue;
-            }
-            o.WriteLine($"Making {OnlineNames.For(f.Game)} from {f.Source} ({f.Label})...");
-            try
-            {
-                using var pack = Core.Art.CoverPack.OpenDefault();
-                var from = covers ?? new LiteCovers(Core.Formats.BuiltInDb.Load(), pack);
-                var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data), covers: from).GetAwaiter().GetResult();
-                // say what the disc itself says, never what the list does
-                var back = OnlinePatcher.ReadBack(made, from.For(f.Game));
-                o.WriteLine($"Made {OnlineNames.For(f.Game)}: {made.Cue}");
-                o.WriteLine(back.Cover ? $"  Track 01 read back: md5 {back.Written}. It holds the game's cover; without it the md5 is {back.AsListed}, the games list's."
-                                       : $"  Track 01 read back: md5 {back.Written}{(f.Game.TargetMd5 != null ? ", the games list's" : "")}.");
-            }
-            catch (Exception e) when (e is OnlinePatchException or IOException or UnauthorizedAccessException)
-            {
-                err.WriteLine($"{OnlineNames.For(f.Game)} was not made: {e.Message}");
-                failed++;
-            }
-        }
+        foreach (var source in found)
+            if (!MakeOnlineDisc(http, data, a, source, covers, o, err)) failed++;
         return failed == 0 ? 0 : 1;
+    }
+
+    // Each of these three returns null when there is nothing to make, with the reason printed.
+
+    /// <summary>The games on the list that play from a plain disc, or only the one the player asked for.</summary>
+    static List<OnlineGame>? LiteGames(string? asked, List<OnlineGame> all, TextWriter err)
+    {
+        var games = all.Where(OnlineLite.Is).ToList();
+        if (asked is not string q) return games;
+        if (all.Where(g => Named(g, q)).FirstOrDefault(g => !OnlineLite.Is(g)) is { } other)
+        {
+            err.WriteLine($"{OnlineNames.For(other)} does not play from a plain disc yet (Aether Online Lite): make it on your Aether card " +
+                          $"instead. Lite games: {LiteNames(all)}.");
+            return null;
+        }
+        games = games.Where(g => Named(g, q)).ToList();
+        if (games.Count == 0)
+        {
+            err.WriteLine($"No game on the Aether Online list is called {q}. The list has: " +
+                          string.Join(", ", all.Select(g => $"{g.Disc ?? g.Folder} ({OnlineNames.For(g)})")));
+            return null;
+        }
+        return games;
+    }
+
+    static List<OnlineSourceFound>? FindInFolder(string folder, List<OnlineGame> games, List<OnlineGame> all, string origin, TextWriter err)
+    {
+        OnlineSurvey survey;
+        try { survey = OnlinePatcher.Survey(new OnlineGames { Games = games, Origin = origin }, folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"{folder}: {e.Message}"); return null; }
+        foreach (var (g, note) in survey.Notes) err.WriteLine($"{OnlineNames.For(g)}: {note}");
+        if (survey.Found.Count > 0) return survey.Found;
+        if (OnlinePatcher.Find(new OnlineGames { Games = [.. all.Except(games)], Origin = origin }, folder).FirstOrDefault() is { } notLite)
+            err.WriteLine($"{Path.GetFileName(notLite.Source)} is {OnlineNames.For(notLite.Game)}, which does not play from a plain disc yet " +
+                          $"(Aether Online Lite): make it on your Aether card instead. Lite games: {LiteNames(all)}.");
+        else err.WriteLine($"No image in {folder} is one an Aether Online disc is made from.");
+        return null;
+    }
+
+    static List<OnlineSourceFound>? FindInImage(string image, List<OnlineGame> games, List<OnlineGame> all, TextWriter err)
+    {
+        var found = new List<OnlineSourceFound>();
+        var why = new List<string>();
+        foreach (var g in games)
+        {
+            var (match, message) = OnlinePatcher.Check(g, image);
+            if (match != null) found.Add(match); else why.Add(message);
+        }
+        if (found.Count > 0) return found;
+        if (all.Except(games).FirstOrDefault(g => OnlinePatcher.Check(g, image).Found != null) is { } notLite)
+            err.WriteLine($"{Path.GetFileName(image)} is {OnlineNames.For(notLite)}, which does not play from a plain disc yet (Aether Online " +
+                          $"Lite): make it on your Aether card instead. Lite games: {LiteNames(all)}.");
+        else   // when one game was asked for, its own reason; else that of the game the image looks like
+            err.WriteLine(why.Count == 1 ? why[0] : why.FirstOrDefault(m => !m.StartsWith("This is another disc", StringComparison.Ordinal))
+                                                  ?? $"{Path.GetFileName(image)} is not the retail image of any game on the Aether Online list.");
+        return null;
+    }
+
+    /// <summary>Makes one disc, or says what a dry run would make; false when it failed.</summary>
+    static bool MakeOnlineDisc(HttpClient http, string data, MakeOnlineArgs a, OnlineSourceFound f, LiteCovers? covers, TextWriter o, TextWriter err)
+    {
+        string name = OnlineNames.Unique(OnlineNames.For(f.Game), OnlinePatcher.FolderNames(a.Out));
+        if (a.DryRun)
+        {
+            o.WriteLine($"Would make {name} in {Path.Combine(a.Out, name)}{(a.SingleBin ? " (one .bin)" : "")}, from {f.Source} ({f.Label}).");
+            return true;
+        }
+        o.WriteLine($"Making {OnlineNames.For(f.Game)} from {f.Source} ({f.Label})...");
+        try
+        {
+            using var pack = Core.Art.CoverPack.OpenDefault();
+            var from = covers ?? new LiteCovers(Core.Formats.BuiltInDb.Load(), pack);
+            var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data), covers: from).GetAwaiter().GetResult();
+            // say what the disc itself says, never what the list does
+            var back = OnlinePatcher.ReadBack(made, from.For(f.Game));
+            o.WriteLine($"Made {OnlineNames.For(f.Game)}: {made.Cue}");
+            o.WriteLine(back.Cover ? $"  Track 01 read back: md5 {back.Written}. It holds the game's cover; without it the md5 is {back.AsListed}, the games list's."
+                                   : $"  Track 01 read back: md5 {back.Written}{(f.Game.TargetMd5 != null ? ", the games list's" : "")}.");
+            return true;
+        }
+        catch (Exception e) when (e is OnlinePatchException or IOException or UnauthorizedAccessException)
+        {
+            err.WriteLine($"{OnlineNames.For(f.Game)} was not made: {e.Message}");
+            return false;
+        }
     }
 
     const string LiteUpdatesUsage = "usage: vmcm lite-updates <folder> [--apply --image <image|folder>]\n";
