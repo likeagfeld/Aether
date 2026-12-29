@@ -27,7 +27,7 @@ IP_ADDR, FIRST_READ, IP_LAST = 0x06002000, 0xF0, 0xDB8  # where the IP goes; its
 STATE, STATE_END = 0x06000C00, 0x06000CC0
 DIRECTORY = (0x06000CCC, 0x06000CD0)     # the menu leaves here where on the disc the game's files are, and the game's file library reads it
 # What some IPs do first, after the launcher: they copy their own 88 bytes (this is how they begin) over the boot ROM's routine that *(0x06000260) names.
-IP_COPY, IP_COPIED = bytes.fromhex("9323e0002300e010230060f6df10"), (0x06000D00, 0x06000D58)
+IP_COPY, IP_COPIED = bytes.fromhex("060002dc06000260"), (0x06000D00, 0x06000D58)     # the two addresses its code for it has, one behind the other
 LAUNCHER, LAUNCHER_END = 0x00200000, 0x00202000 + MAX    # sb/launch.h LAUNCHER_FILE
 PATCHES = Path(__file__).resolve().parent.parent / "patches"
 
@@ -52,7 +52,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # waits: 1, a packet waits for the next V-BLANK-IN (common/p2hook.h LS_P2_WAITS): for a game that steps every field and has no 2.3 ms to spare
 # free: 1, it looks for V-blank itself, as its fades do: now and then a field without a visit (LS_P2_FREE; waits has it too)
 # seen: a 16 bit word that the game's V-BLANK-IN routine sets when the main program waits for it, and V-BLANK-OUT's clears: no visit in such a field, for
-# the word is set once and the wait would never end (LS_P2_SEEN)
+# the word is set once and the wait would never end (LS_P2_SEEN). Or (the word, its bits that say so)
 # port: ((address, the longs there, the longs that come there), ...) in the game's first file: writes of its own to port 2's registers, which would
 # cut off a visit they come into; a wait that must see V-blank itself, while a visit may hide a short one (240 lines: 1.46 ms) from the main program
 # code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
@@ -114,7 +114,50 @@ GAMES = {
     # free: its fades wait 64 times to see V-blank, and a slow adapter's visits would hide it every time
     "duke-nukem-3d": Game(0x060052F0, 0x06005B00, 0, dense=1, free=1, pieces=((0x060052F0, 0x06005B00, ()), (0x06004190, 0x06004800,
          ("p2_visit", "p2m_rd_c", "p2m_wr_c", )))),
+    # behind the hook: the main stack comes down to 0x06001BB4. code: the hook clears all RAM behind itself as it starts, but for the module
+    "astal": Game(0x060F9000, 0x060FA000, 2, dense=1, waits=1, code=(("hook_boot", 0x170, "060F5F80",
+         "{p2m_zero}"),)),    # its hook clears all behind itself at the start
+    # pieces: the two consoles' stacks leave less than one module's room in any one place. seen: the frame countdown is below 0, and the main
+    # program has to leave its wait (0x060068D8) before V-BLANK-OUT, or the next frame lasts two fields longer
+    "burning-rangers": Game(0x06001010, 0x060016C4, 4, 24, 8, dense=1, root=1, waits=1, seen=(0x060FFC02, 0x80),
+         pieces=((0x06001010, 0x060016C4, ()), (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000FB0, ("ls_p2_end", "p2_off",
+         "ls_p2_vec1", "p2m_wr_c", )), (0x060D30F4, 0x060D3600, ("p2_visit", "p2_bits", )))),
+    # pieces: in play something writes 0x06001BD0-0x06001BF7 and 0x06000F90-0x06000FDF, and the IP 0x06000D00-0x06000D57 at its start
+    # code: the hook has no ls_rd and ls_wr of its own, so each place that touches the modem is named. Those in its second part, which the
+    # game's program brings along, are put right by the new ls_lsr
+    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, pieces=((0x06001010, 0x06001A80, ()),
+         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c",
+         "ls_p2_at"))), code=(("ls_lsr", 0x0,
+         "D210E600D110632060332160C8028D11643CD30ED50E853C670377016073813C60638036E700632060332170C8018B0391062419000B604363502160AFF30009",
+         "D1086212D00832008B09D008210271B4D0072102D0071101D107D0082102D103412BE4140600313025895019{p2m_rd}4D0BE418C880E00006002FC48032E008"),
+         ("ls_out", 0x0, "D104655CD004E2002150D1042120402B0009000925895001", "4F222F46655CD003400B6453D00264F6402B4F26{p2m_wr}"),
+         ("ls_send", 0x54, "D223E45AD9232210E200D12321208483", "D223420B6413E45AD922000900098483"), ("ls_send", 0xB0, "2210E200D10D2120",
+         "420B641300090009"), ("ls_send", 0xE4, "25895001", "{p2m_wr}"), ("ls_rx", 0x38, "6D10D16B69DC2120", "410BE4006D0E69DC"),
+         ("ls_rx", 0x1E4, "25895001", "{p2m_rd}"), ("hook_ovl", 0x88, "D22060702230C801", "D220470BE414C801"), ("hook_ovl", 0xB8,
+         "671364502260AFE4", "6713470BE400AFE4"), ("hook_ovl", 0x104, "25895015", "{p2m_rd}"),)),
+    # own: its V-BLANK-IN routine, set anew at every load of the game's
+    "keriotosse": Game(0x06001010, 0x06001C00, 2, chain=1, dense=1, waits=1, own=((0, "ker_vbl_isr", "ker_vbl_orig"),)),
+    # ask: the hook's wait on leaving asks for the pads with 0AH
+    "legend-of-oasis": Game(0x06001010, 0x06001C00, 2, dense=1, ask=1, waits=1),
+    # pieces: with a visit the main stack comes down to 0x06001BD6 or lower. 0x0603C574-0x0603C83B is the tail of the game's table of 256
+    # interrupt routines, of which it sets 64, 65, 71 and 77 alone
+    "sonic-r": Game(0x06001020, 0x060016B4, 2, 24, 8, dense=1, root=1, waits=1, pieces=((0x06001020, 0x060016B4, ()), (0x0603C574, 0x0603C83C,
+         ("p2m_sysres_c", "p2m_rd_c", "p2m_wr_c")), (0x06000D58, 0x06000FC0, ("ls_p2_begin", "ls_p2_isr_c", "ls_p2_vblank", "ls_p2_room",
+         "ls_p2_line", "ls_p2_at")), (0x06001800, 0x06001A80, ("p2_begin", "p2_left", "p2_rd", "p2_wr", "p2_pump*", "ls_p2_end", "p2_off",
+         "ls_p2_vec1")))),
+    # asks: the game's one pad request, in 0BOOT.DAT. until 24: with 100 the module would be 28 bytes too long for its place
+    "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210)),
+    # padw 12: a packet carries twelve bytes. idle, span: its two waits, 0x06004628 and 0x06004670; two visits take 6.7 ms, and a step that has
+    # much to do got a third picture. own: its V-BLANK-IN routine. asks: its request, in 1.BIN
+    "warcraft-ii": Game(0x06001010, 0x06001C00, 12, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1,
+         pieces=((0x06001010, 0x06001C00, ()), (0x06000CD0, 0x06000F60, ("p2m_sysres_c", "ls_p2_end", "p2_off", "p2_begin", "ls_p2_begin",
+         "ls_p2_vec1", "ls_p2_room", "ls_p2_vblank"))), own=((0, "xb_vbl_isr", "xb_vbl_orig"),), asks=(0x0604AA24, 0xE10A2210, 0xE1082210)),
 }
+
+
+def direct(g):
+    """Does the hook call the module's p2m_rd or p2m_wr itself?"""
+    return "{p2m_rd}" in str(g.code) or "{p2m_wr}" in str(g.code)
 
 
 def flags(name):
@@ -130,13 +173,16 @@ def flags(name):
     if g.waits:
         out.append(("LS_P2_WAITS", 1))
     if g.seen:
-        out.append(("LS_P2_SEEN", g.seen))
+        seen, bits = g.seen if isinstance(g.seen, tuple) else (g.seen, 0)
+        out += [("LS_P2_SEEN", seen)] + ([("LS_P2_SEEN_BITS", bits)] if bits else [])
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
         out.append(("LS_P2_HANG", 1))
-    if "{p2m_" in str(g.code):
+    if direct(g):
         out.append(("LS_P2_DIRECT", 1))
+    if "{p2m_zero}" in str(g.code):
+        out += [("LS_P2_ZERO", g.base), ("LS_P2_ZERO_N", g.end - g.base)]
     if g.pieces:
         out.append(("P2_PIECES", len(g.pieces)))
     return " ".join(["0x%08X" % g.base] + (["-ffunction-sections"] if g.pieces else []) + ["-D%s=%s" % (k, v if v < 256 else "0x%08X" % v) for k, v in out])
@@ -154,6 +200,14 @@ def script(name):
     return ("ENTRY(_p2m_rd)\nSECTIONS\n{\n    .state 0x%08X (NOLOAD) : { *(.state) }\n    ASSERT(SIZEOF(.state) <= 0x%X, \"STATE_END\")\n" % (STATE, STATE_END - STATE) +
             named + "    .p0 0x%08X : { *(.text .text.*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) . = ALIGN(4); }\n" % g.base +
             "    ASSERT(ADDR(.p0) + SIZEOF(.p0) <= 0x%08X, \"piece 0 is too long\")\n    /DISCARD/ : { *(.comment) *(.eh_frame*) }\n}\n" % g.end)
+
+
+def clear_of_first(to, first, pieces):
+    """The first file, read to the address to, leaves the launcher, the state and the pieces their places. The launcher writes the pieces
+    behind that read: one may lie in the file where that has nothing but zeros."""
+    for lo, hi, may in [(LAUNCHER, LAUNCHER_END, 0), (STATE, STATE_END, 0)] + [(at, at + len(code), 1) for at, code in pieces]:
+        if to < hi and to + len(first) > lo and not (may and to <= lo and hi <= to + len(first) and not any(first[lo - to:hi - to])):
+            raise SystemExit("the game's first file is read over the launcher or the module")
 
 
 def symbols(path):
@@ -266,6 +320,8 @@ def own_patches(elf, sym, game, module):
         for entry in ("p2m_rd", "p2m_wr"):              # "{p2m_rd}" in what comes there: the module's address of it
             if "{%s}" % entry in new:
                 new = new.replace("{%s}" % entry, "%08X" % module[entry + "0"])      # called without the jump: with its r0 of its own
+        if "{p2m_zero}" in new:                         # the hook's zero() clears the module's place: the module's own in its stead
+            new = new.replace("{p2m_zero}", "%08X" % module["p2m_zero"])
         old, new, at = bytes.fromhex(old), bytes.fromhex(new), sym.get(name, 0) + off
         if name not in sym or at % 4 or not old or len(old) % 4 or len(old) != len(new) or code_at(elf, at, len(old)) != old:
             raise SystemExit("%s + %X is not as the adapter's patch expects" % (name, off))
@@ -304,7 +360,7 @@ class Adapter:
             raise SystemExit("%s: its module was built for other pieces than GAMES has: run patches/common/p2mod/build.sh %s" % (name, name))
         m = symbols(build / "p2mod.sym")
         module = bytearray((build / ("p2mod.0" if self.game.pieces else "p2mod.bin")).read_bytes())     # with the module's words
-        for f in ("p2m_rd", "p2m_wr") if "{p2m_" in str(self.game.code) else ():        # bra to the entry; mov.l r0,@-r15
+        for f in ("p2m_rd", "p2m_wr") if direct(self.game) else ():        # bra to the entry; mov.l r0,@-r15
             at = m[f + "0"]
             if module[at - self.game.base:][:4] != struct.pack(">2H", 0xA000 | (m[f] - at - 4) // 2 & 0xFFF, 0x2F06):
                 raise SystemExit("%s: the module's %s0 does not lead to %s" % (name, f, f))
@@ -346,9 +402,7 @@ class Adapter:
             raise SystemExit("the IP's last call is not the boot ROM's: the module cannot be put in place")
         if first:
             to = struct.unpack_from(">I", ip, FIRST_READ)[0] & 0x07FFFFFF
-            for lo, hi in [(LAUNCHER, LAUNCHER_END), (STATE, STATE_END)] + [(at, at + len(code)) for at, code in self.pieces]:
-                if to < hi and to + len(first) > lo:
-                    raise SystemExit("the game's first file is read over the launcher or the module")
+            clear_of_first(to, first, self.pieces)
         jumps = {f: jump(m[e]) for f, e in (("ls_rd", "p2m_rd"), ("ls_wr", "p2m_wr"), ("ls_sysres", "p2m_sysres")) if f in places}
         if "cdf_line" in places:            # its report on a disc read waits for the NetLink, and the helper would not get it
             jumps["cdf_line"] = RTS
