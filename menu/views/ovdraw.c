@@ -377,29 +377,24 @@ static FOR_SIZE void draw_controls(const panel_look *look, const om_overlay *o, 
 
 static FOR_SIZE const char *setting_value(int row, const om_settings *set, const char *theme_name, char text[32])
 {
-    static const char *const k_anim[3] = { "Full", "Reduced", "Off" };
     switch (row) {
     case OM_OVR_THEME:                                     /* "saturn" -> "Saturn" */
         strncpy(text, theme_name, 31);
         text[31] = 0;
         if (text[0] >= 'a' && text[0] <= 'z') text[0] = (char)(text[0] - 32);
         return text;
-    case OM_OVR_CLOCK: return set->clock24 ? "24h" : "12h";
+    case OM_OVR_CLOCK: return om_setting_label(OM_SET_CLOCK, set->clock24);
     case OM_OVR_MUSIC:                                     /* the switch and the volume in one row */
         if (!set->music) return "Off";
         strcpy(text, "Vol ");
         write_number(text + 4, set->music_vol >= 1 && set->music_vol <= 10 ? set->music_vol : 10);
         return text;
     case OM_OVR_SFX: return k_off_on[set->sfx != 0];
-    case OM_OVR_ANIM: return k_anim[set->anim < 3 ? set->anim : 0];
-    case OM_OVR_SAFE: return om_safe_label(set->overscan);
-    case OM_OVR_LOADER: return om_loader_label(set->loader);
+    case OM_OVR_ANIM: return om_setting_label(OM_SET_ANIM, set->anim);
+    case OM_OVR_SAFE: return om_setting_label(OM_SET_OVERSCAN, set->overscan);
+    case OM_OVR_LOADER: return om_setting_label(OM_SET_LOADER, set->loader);
     case OM_OVR_RESELECT: return set->reselect ? "Select" : "Off";
-    case OM_OVR_SAVER:
-        if (!set->saver_min) return "Off";
-        strcpy(text, "5 min");
-        text[0] = om_saver_key(set->saver_min)[0];
-        return text;
+    case OM_OVR_SAVER: return om_setting_label(OM_SET_SAVER, set->saver_min);
     case OM_OVR_IGR: return k_off_on[set->igr != 0];
     case OM_OVR_SAVES: return k_off_on[set->saves != 0];
     default: return ARROW;                                 /* opens a page or a popup */

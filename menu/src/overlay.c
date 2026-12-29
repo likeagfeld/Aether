@@ -128,7 +128,7 @@ static int settings_key(om_overlay *o, uint16_t k, om_settings *s)
         if (!step && !(k & OM_K_A)) return 0;
         o->dirty = 1;
         if (o->row == OM_OVR_RESELECT) { s->reselect = (uint8_t)!s->reselect; return 0; }
-        s->saver_min = om_saver_next(s->saver_min, step < 0 ? -1 : 1);
+        s->saver_min = om_setting_next(OM_SET_SAVER, s->saver_min, step);
         return OM_OV_SAVER;
     }
     if (o->row == OM_OVR_IGR) {                       /* Soft reset On/Off, saved on close */

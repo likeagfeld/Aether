@@ -82,7 +82,7 @@ static void set_key(om_pergame *g, uint8_t k, const char *v)
         g->cheat_trip = v[0] == '1' && !v[1];
     } else if (k == K_LOADER) {
         for (i = 0; i < OM_LDR_COUNT; i++)
-            if (ieq(v, om_loader_key(i))) g->loader = i;
+            if (ieq(v, om_setting_value(OM_SET_LOADER, i))) g->loader = i;
     } else {
         uint8_t *f = k == K_SAVES ? &g->saves : k == K_CHEATS ? &g->cheats : &g->igr;
         for (i = 0; i < 3; i++)
@@ -103,7 +103,7 @@ static const char *val_of(const om_pergame *g, uint8_t k, char digit[3])
         return digit;
     case K_TITLE: return g->title[0] ? g->title : NULL;
     case K_TRIP: return g->cheat_trip ? "1" : NULL;
-    case K_LOADER: return g->loader && g->loader < OM_LDR_COUNT ? om_loader_key(g->loader) : NULL;
+    case K_LOADER: return g->loader && g->loader < OM_LDR_COUNT ? om_setting_value(OM_SET_LOADER, g->loader) : NULL;
     case K_SLOT:
         if (g->slot == OM_PG_SLOT_ASK) return "ask";
         if (!g->slot || g->slot > 9) return NULL;

@@ -2,8 +2,7 @@
 #ifndef OM_ANIM_H
 #define OM_ANIM_H
 #include <stdint.h>
-
-enum { OM_ANIM_FULL, OM_ANIM_REDUCED, OM_ANIM_OFF, OM_ANIM_COUNT };
+#include "settings_list.h"      /* OM_ANIM_* */
 
 #define OM_Q 4096                /* Q12: 1.0 */
 

@@ -2,11 +2,7 @@
  * BSD-3-Clause. */
 #include "safearea.h"
 static const uint8_t k_m[OM_OVS_COUNT] = { 0, 8, 16, 24 };
-static const char *const k_key[OM_OVS_COUNT] = { "off", "8", "16", "24" };
-static const char *const k_label[OM_OVS_COUNT] = { "Off", "8 px", "16 px", "24 px" };
 int om_safe_margin(uint8_t level) { return level < OM_OVS_COUNT ? k_m[level] : 8; }
-const char *om_safe_key(uint8_t level) { return k_key[level < OM_OVS_COUNT ? level : OM_OVS_STD]; }
-const char *om_safe_label(uint8_t level) { return k_label[level < OM_OVS_COUNT ? level : OM_OVS_STD]; }
 
 om_safe g_om_safe = { OM_OVS_STD, 1, OM_SAFE_DESIGN };
 

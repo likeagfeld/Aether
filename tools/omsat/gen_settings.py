@@ -1,4 +1,4 @@
-"""`python -m omsat.gen_settings` checks contract/settings.json, the list of both programs' settings."""
+"""`python -m omsat.gen_settings` makes both programs' tables of the settings from contract/settings.json."""
 from __future__ import annotations
 
 import json
@@ -6,7 +6,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "contract" / "settings.json"
+C_HEADER = ROOT / "menu" / "src" / "settings_list.h"
+C_TABLE = ROOT / "menu" / "src" / "settings_list.c"
 
+GENERATED = "GENERATED from contract/settings.json by `cd tools && python -m omsat.gen_settings`; do not edit."
 BUTTONS = "ABCXYZLR"            # remap.h OM_BTN_*
 KINDS = ("text", "switch", "choice", "number", "regions", "button")
 WORDS = {"key", "field", "kind", "default", "min", "max", "choices", "constants", "unknown", "written", "what", "menu",
@@ -96,5 +99,84 @@ def quoted(text: str | None) -> str:
     return "NULL" if text is None else json.dumps(text)
 
 
+# --- the menu ---------------------------------------------------------------------------------------------------------
+def c_id(s: dict) -> str:
+    return "OM_SET_" + s["key"].upper()
+
+
+def c_enum(names: list[str]) -> list[str]:
+    """An enum, wrapped at WIDTH."""
+    lines, line = [], "enum { "
+    for i, n in enumerate(names):
+        word = n + (" };" if i + 1 == len(names) else ",")
+        if len(line) + len(word) > WIDTH:
+            lines.append(line.rstrip())
+            line = "       "
+        line += word + " "
+    return [*lines, line.rstrip()]
+
+
+def c_field(s: dict) -> str:
+    kind = f"char {field(s)}[{s['max'] + 1}];" if s["kind"] == "text" else f"uint8_t {field(s)};"
+    return f"    {kind:<24}/* {s['what']} */"
+
+
+def c_header(data: dict) -> str:
+    settings = data["settings"]
+    out = [f"/* {GENERATED} */", "#ifndef OM_SETTINGS_LIST_H", "#define OM_SETTINGS_LIST_H",
+           "/* a setting's place in om_setting_list */", *c_enum([c_id(s) for s in settings] + ["OM_SET_COUNT"]), ""]
+    for s in settings:
+        if constants(s):
+            out += c_enum([*constants(s), s["constants"].split(": ")[0] + "_COUNT"])
+    fields = [c_field(s) for s in settings if s["kind"] != "button"]
+    wide = max(map(len, fields)) + 1
+    out += ["", "/* om_settings' fields for these settings; the buttons are its pad */", f"{'#define OM_SETTINGS_FIELDS':<{wide}}\\",
+            *[f"{f:<{wide}}\\" for f in fields[:-1]], fields[-1], "#endif"]
+    return "\n".join(out) + "\n"
+
+
+def c_choices(s: dict) -> tuple[str, list[str]]:
+    """The name of a setting's choices, and their definition."""
+    if s["kind"] == "text":
+        return f"k_{s['key']}", [f"static const om_choice k_{s['key']}[] = {{ {{ {quoted(s['default'])}, NULL, 0 }} }};"]
+    if s["kind"] not in ("choice", "switch"):
+        return "NULL", []
+    if "choices" not in s:
+        return "k_switch", []
+    kept = constants(s) or [str(number(s, c["value"])) for c in choices(s)]
+    rows = [f"    {{ {quoted(c['value'])}, {quoted(c.get('menu'))}, {n} }}," for c, n in zip(choices(s), kept)]
+    return f"k_{s['key']}", [f"static const om_choice k_{s['key']}[] = {{", *rows, "};"]
+
+
+def c_row(s: dict) -> str:
+    at = f"pad.btn[OM_ACT_{s['key'].removeprefix('pad_').upper()}]" if s["kind"] == "button" else field(s)
+    low = s.get("min", 0)
+    high = s["max"] if "max" in s else len(choices(s)) if s["kind"] in ("choice", "switch") else 0
+    flags = [f for f, on in (("OM_SETF_REPORT", s.get("unknown") == "reported"), ("OM_SETF_WHEN_ON", "written" in s)) if on]
+    return (f"    [{c_id(s)}] = {{ {quoted(s['key'])}, {c_choices(s)[0]}, OM_KIND_{s['kind'].upper()}, "
+            f"offsetof(om_settings, {at}),\n        {number(s, s['default'])}, {low}, {high}, {' | '.join(flags) or 0} }},")
+
+
+def c_table(data: dict) -> str:
+    settings = data["settings"]
+    out = [f"/* {GENERATED} */", "#include <stddef.h>", '#include "settings.h"', "",
+           "static const om_choice k_switch[] = { "
+           + ", ".join(f"{{ {quoted(c['value'])}, {quoted(c['menu'])}, {i} }}" for i, c in enumerate(ON_OFF)) + " };"]
+    for s in settings:
+        out += c_choices(s)[1]
+    out += ["", "/* key, choices, kind, its field, default, min, max, flags */",
+            "const om_setting om_setting_list[OM_SET_COUNT] = {", *map(c_row, settings), "};", "",
+            "const char *const om_button_label[OM_ACT_COUNT] = {",
+            *[f"    {quoted(s['manager']['label'])}," for s in settings if s["kind"] == "button"], "};"]
+    return "\n".join(out) + "\n"
+
+
+def make(data: dict | None = None) -> dict[Path, str]:
+    data = data or load()
+    return {C_HEADER: c_header(data), C_TABLE: c_table(data)}
+
+
 if __name__ == "__main__":
-    print(f"{SOURCE.relative_to(ROOT)}: {len(load()['settings'])} settings, no mistakes")
+    for path, text in make().items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {path.relative_to(ROOT)}")

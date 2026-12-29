@@ -10,6 +10,11 @@ from omsat.gen_settings import ROOT, SettingsError, field
 LIST = gen_settings.load()
 
 
+@pytest.mark.parametrize("path", gen_settings.make(), ids=lambda p: p.name)
+def test_the_committed_table_is_what_the_list_gives(path):
+    assert path.read_text(encoding="utf-8") == gen_settings.make()[path], "run `cd tools && python -m omsat.gen_settings`"
+
+
 def broken(which, words):
     data = copy.deepcopy(LIST)
     next(s for s in data["settings"] if s["key"] == which).update(words)
