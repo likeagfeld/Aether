@@ -1,6 +1,5 @@
-/* menu/host-tests/test_fakefs.c -- the OMFAKEFS reader, then the fake libsatiator driving the REAL card loader
- * (menu/app/card.c, satfs.c, sd.c) to a LIBRARY.IDX whose fingerprint matches -- what the Saturn fake build does.
- * BSD-3-Clause. */
+/* menu/host-tests/test_fakefs.c -- the OMFAKEFS reader, then the fake libsatiator driving the real card loader to a
+ * LIBRARY.IDX whose fingerprint matches, as the Saturn fake build does. BSD-3-Clause. */
 #include "th.h"
 #include "card.h"
 #include "fakefs.h"
@@ -125,8 +124,8 @@ int main(void)
     CHECK(fd >= 0);
     CHECK_INT(s_write(fd, buf32, S_MAXBUF + 1), -FR_INVALID_PARAMETER);
     s_close(fd);
-    /* s_stat's statsize < 9 guard (matches satiator.c:291-292). Before the fix,
-     * fill_stat's `statsize - 9` went negative here and became a huge size_t memcpy length. */
+    /* s_stat's statsize < 9 guard (as satiator.c's): without it
+     * fill_stat's `statsize - 9` is negative here, a huge size_t memcpy length. */
     CHECK_INT(s_stat(NULL, (s_stat_t *)stbuf, 8), -FR_INVALID_PARAMETER);
     CHECK_INT(s_reset_to_satiator(), -1);                    /* never jumps into the BIOS in the fake build */
     free(g); free(l);

@@ -79,12 +79,10 @@ int main(void)
     m = th_dup(f, n); m[5] ^= 1;
     CHECK_INT(om_libidx_open(&l, m, n), OM_E_MAGIC); free(m);
 
-    /* --- hostile-input RED tests (lesson from the Tasks 3+4 review) --- */
+    /* --- hostile input --- */
 
-    /* 1. wrapped count: count*32 overflows u32 to a tiny, CRC-valid table_size (0x08000000 * 32 wraps
-     * to 0). A crafted 77-byte file: 64-byte header, 0-byte table, 8-byte folder section (one root row),
-     * 1-byte pool, 4-byte fingerprint. The division-based guard in om_libidx_open must reject this before
-     * any loop walks l->count (134,217,728) entries. */
+    /* 1. count * 32 wraps to 0 (0x08000000 * 32), a CRC-valid table_size: om_libidx_open must reject this 77-byte
+     * file before any loop walks 134,217,728 entries */
     {
         uint8_t w1[77];
         memset(w1, 0, sizeof w1);
@@ -119,9 +117,7 @@ int main(void)
     }
     om_put32(m + 0x24, om_crc32(0, m + 64, 32 * 4));
     CHECK_INT(om_libidx_open(&l, m, n), OM_E_FIELD); free(m);
-    /* 3. unterminated string in the pool: the pool's last byte (required 0 by clarification 3's
-     * NUL-terminated-pool invariant) is overwritten with a non-NUL byte. No table mutation, so the
-     * table CRC stays valid; only the pool-terminator check is exercised. */
+    /* 3. unterminated string: the pool's last byte must be NUL. The table is untouched, so its CRC stays valid */
     m = th_dup(f, n);
     {
         om_libidx l0;
@@ -130,8 +126,8 @@ int main(void)
     }
     CHECK_INT(om_libidx_open(&l, m, n), OM_E_FIELD); free(m);
     free(f);
-    /* 4. path over 255 bytes: the writer must refuse a path longer than spec §2's 255-byte limit, both
-     * for a folder path and for an entry path. A 255-byte path is the boundary and must still succeed. */
+    /* 4. path over 255 bytes: the writer must refuse a path longer than the format's 255-byte limit, both for a
+     * folder path and for an entry path. A 255-byte path is the boundary and must still succeed. */
     {
         static om_lib_entry ent2[2];
         static uint16_t order2[2];

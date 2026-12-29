@@ -1,14 +1,5 @@
-/* menu/host-tests/test_pgcycle.c -- hardware report on 3c64908 (the user's SAROO card, a 703-name root): A on a game,
- * then B, many times in a row, eventually froze VibeMenu. This walks the SD side of 200 launch-panel open/close cycles
- * through the real art job (artjob.c, ART.PAK kept open across jobs since f66770f), the real IP.BIN read the panel
- * makes on open (info.c om_info_load -> satfs.c om_satfs_sysid), the PERGAME.INI read (sd.c) and the LOADBG.BIN
- * read-ahead's open / read / pause, in folders.c's order, with the music's stream file held open throughout, over the
- * fake libsatiator on a card with the user's 703-name root. Gates, every cycle:
- *   - at most 2 files open at once (the music + one), and none left open but the music after the close;
- *   - no growth: the IP.BIN read happens once (info.c caches it), path commands per cycle stay constant;
- *   - no stuck state: every art job ends, every read succeeds.
- * menu/views/loading.c (SGL) is not host-built: its read-ahead's file use is mirrored (preload_step: one open, 2 KB
- * reads, om_loading_preload_pause closes). BSD-3-Clause. */
+/* menu/host-tests/test_pgcycle.c -- the SD side of 200 launch-panel open/close cycles on a card with 703 names in its
+ * root: at most 2 files open, only the music's stays open, constant cost per cycle. BSD-3-Clause. */
 #include <sys/stat.h>
 #include "th.h"
 #include "artjob.h"

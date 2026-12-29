@@ -1,12 +1,5 @@
-/* menu/host-tests/test_libupd.c -- a stale LIBRARY.IDX brought up to date by the console (libupd.h; user report
- * 2026-12-02: a card changed since the Card Manager last indexed it was rescanned at every start-up, as the menu never
- * wrote the index). The REAL om_card_load (card.c, libupd.c, libfix.c, satfs.c, sd.c, sdwrite.c) over fake_satiator.c,
- * on contract/fixtures/scan_tree.json written out as a card, then games added and removed (gen_libupd.py's variants).
- * Gates: the updated LIBRARY.IDX is byte for byte the card builders' index of the changed card (tools/omsat scan +
- * disc sets + the user's titles by path; the Card Manager's ports are pinned to the same goldens), build date 0; only
- * the new root names are listed and read; the next start-up reads it with no scan; a power cut at any write step
- * leaves a whole index (old or new) and the next start-up finishes the job; DiscSets.Assign matches discsets.json;
- * the time of a 1-game add on an 842-game card. BSD-3-Clause. */
+/* menu/host-tests/test_libupd.c -- the console brings a stale LIBRARY.IDX up to date (libupd.h): byte for byte the
+ * card builders' index, only the new names read, and a power cut at any write leaves a whole index. BSD-3-Clause. */
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -455,8 +448,8 @@ static void game(const char *rel, const char *product, const char *device)
     sysid_file(rel, &s);
 }
 
-/* 2026-12-22: discs sorted into a folder a letter in a bucket: a late start-up lists the bucket and 8 of them, no more;
- * the round robin still reaches every one, and a start-up in time lists every row */
+/* discs sorted into a folder a letter in a bucket: a late start-up lists the bucket and 8 of them, no more; the round
+ * robin still reaches every one, and a start-up in time lists every row */
 static void letters(const om_card_bufs *b)
 {
     char p[100];
@@ -475,9 +468,8 @@ static void letters(const om_card_bufs *b)
     CHECK_INT(boot(b), OM_OK);
     printf("test_libupd: 26 letter folders in a bucket: a late start-up lists %u rows\n", (unsigned)om_lu_last.checked);
     CHECK_INT(om_lu_last.checked, 1 + 8 + 1);                 /* the bucket, 8 of its folders, one of the round robin */
-    /* the 8 are not the same 8 each time: they go on from where the last late start-up stopped (LIBCHK.BIN's second
-     * word), so a game put in any letter's folder, the last one too, is found within 4 late start-ups (26 / 8, rounded
-     * up), each of at most the same 10 listings (before: always A to H, and Z waited for the round robin: 18 more) */
+    /* the 8 go on from where the last late start-up stopped (LIBCHK.BIN's second word), so a game put in any letter's
+     * folder is found within 4 late start-ups (26 / 8, rounded up), each of at most the same 10 listings */
     for (i = 25; i >= 0; i--) {
         snprintf(p, sizeof p, "Classic Online/%c/New/game.iso", 'A' + i);
         game(p, "T-0000X", "CD-1/1");
@@ -566,9 +558,8 @@ static void letters(const om_card_bufs *b)
     rm("aether/LIBCHK.BIN");
 }
 
-/* 2026-12-22: USEREDIT.INI is on the card and does not read at an update (games added, the index kept): the user's sets
- * are not known, so the new list is shown and LIBRARY.IDX is left as it is (saved, it would have the new games with no
- * sets and keys of the user's, and the next start-up would take that index as right); the start-up that reads it saves */
+/* USEREDIT.INI is on the card and does not read at an update: the new list is shown but not saved, as LIBRARY.IDX
+ * would lack the user's sets and keys and the next start-up would trust it; the start-up that reads it saves */
 static void update_no_useredit(const om_card_bufs *b)
 {
     char p[700];
@@ -686,9 +677,8 @@ static void whole_base(const om_card_bufs *b)
     many("All", "New", 480);
 }
 
-/* 2026-12-22: the update cannot take in the change (FALLBACK) and the whole card is scanned: saved too, with every title
- * and disc set, so the next start-up is quick (before: "user data" in the old index kept it from being saved, and every
- * start-up scanned it all again; any card with a two-disc game has some) */
+/* the update cannot take in the change (FALLBACK) and the whole card is scanned: saved too, with every title and disc
+ * set, so the next start-up is quick */
 static void whole_scan(const om_card_bufs *b)
 {
     om_card_bufs small = *b;
@@ -840,8 +830,8 @@ static void root700(const om_card_bufs *b)
     quick(b, "a card of 700 root folders", 0);
 }
 
-/* 2026-12-22: many games copied on by hand at once, on a card whose root a whole scan cannot hold: taken in, saved, and the
- * next start-up quick (before: "stale", the new games not shown, the same work again at every start-up) */
+/* many games copied on by hand at once, on a card whose root a whole scan cannot hold: taken in, saved, and the next
+ * start-up quick */
 static void many_added(const om_card_bufs *b)
 {
     root700(b);
@@ -926,9 +916,8 @@ int main(void)
     s_bdirs = BASE_DIRS; s_bsys = BASE_SYS; s_bcm = BASE_CM; s_bcmn = sizeof BASE_CM; s_ue = "";
     rm("aether/USEREDIT.INI");
 
-    /* 2026-12-03: games added and removed INSIDE folders the index lists (no root name changes, so the fingerprint
-     * stays): each folder row is listed at start-up; the changed ones (a nested online bucket, Homebrew, Racing) are
-     * scanned again, the index made as the Card Manager makes it, renames inside them kept */
+    /* games added and removed inside folders the index lists (the root's fingerprint stays): each folder row is
+     * listed at start-up, the changed ones are scanned again, renames inside them kept */
     card(N1_DIRS, N1_SYS);
     put("aether/LIBRARY.IDX", N1_CM, sizeof N1_CM);
     CHECK_INT(boot(&b), OM_OK);
@@ -993,10 +982,8 @@ int main(void)
         om_lu_now = NULL;
         rm("aether/LIBCHK.BIN");
     }
-    /* 2026-12-10 (the AETHER card): a disc added to /AetherOnlineGames (SBLINK) waited for the round robin to reach
-     * that row: past the deadline, one row a start-up, ~32 start-ups on the user's 37 rows, and Aether Online could not
-     * load it meanwhile ("the Saturn cannot load it"). The online buckets' rows are listed at every start-up, first, the
-     * deadline or not; the round robin goes on as before (its cursor moves one row) */
+    /* a disc added to /AetherOnlineGames: the online folders' rows are listed first at every start-up, the deadline
+     * or not; the round robin over the other rows goes on as before (its cursor moves one row) */
     {
         uint32_t i, fb = 0, cur[2] = { 0, 0 }, n, nx;
         uint8_t *f;
@@ -1014,7 +1001,7 @@ int main(void)
         om_lu_now = clock_frames;
         om_lu_deadline = 0;
         CHECK_INT(boot(&b), OM_OK);                           /* a late start-up */
-        CHECK(same_file("aether/LIBRARY.IDX", O2_CM, sizeof O2_CM));   /* RED before: one round-robin row only */
+        CHECK(same_file("aether/LIBRARY.IDX", O2_CM, sizeof O2_CM));
         CHECK_INT(bucket_rows(), 4);                          /* AetherOnlineGames, Classic Online, its Japan and USA */
         CHECK_INT(om_lu_last.checked, 4 + 1);                 /* the buckets, then one row of the round robin */
         nx = 0;                                               /* the round robin skips the buckets it checked first */
@@ -1025,7 +1012,7 @@ int main(void)
         om_lu_now = NULL;
         rm("aether/LIBCHK.BIN");
     }
-    /* 2026-12-18: a disc added by hand to a subfolder of a bucket (Classic Online/USA) is found by a late start-up too, not
+    /* a disc added by hand to a subfolder of a bucket (Classic Online/USA) is found by a late start-up too, not only
      * when the round robin reaches that row */
     {
         uint32_t i, fu = 0, cur[2] = { 0, 0 };

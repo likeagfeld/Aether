@@ -1,7 +1,5 @@
-/* menu/host-tests/test_setup.c -- /aether/DIAG.TXT is written only when the setup differs (menu/app/setupw.c through
- * the real sd.c/sdwrite.c over fake_satiator.c, which enforces 4-byte alignment and libsatiator's 2 KB per call): the
- * same setup on a later boot (only DATE= moved) issues no write, unlink or rename; a changed field or a missing file
- * is written and verified; a failed read writes nothing; nothing outside /aether/DIAG.TXT is touched. BSD-3-Clause. */
+/* menu/host-tests/test_setup.c -- /aether/DIAG.TXT is written only when the setup differs (menu/app/setupw.c): not
+ * for a new DATE= alone, not after a failed read, and no other file is touched. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <dirent.h>

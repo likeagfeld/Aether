@@ -21,7 +21,7 @@ int main(void)
     CHECK_INT(it[0].kind, 0); CHECK_INT(it[0].idx, 2);
     CHECK_INT(it[1].kind, 0); CHECK_INT(it[1].idx, 1);
     CHECK_INT(it[2].kind, 1); CHECK_INT(it[2].idx, 3);
-    CHECK_INT(om_tree_back(&t), 0);                       /* B at the root does nothing (spec §7.4) */
+    CHECK_INT(om_tree_back(&t), 0);                       /* B at the root does nothing */
     CHECK_INT(om_tree_enter(&t), 1);                      /* A on RPG */
     CHECK_INT(t.cur, 2);
     it = om_tree_items(&t, &cnt);

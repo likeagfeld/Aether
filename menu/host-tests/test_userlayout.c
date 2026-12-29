@@ -1,12 +1,5 @@
-/* menu/host-tests/test_userlayout.c -- 2026-11-20 hardware report: Region and Year sort in Games/ disagreed with what
- * the list shows. The values below are the user's own card (build/release/card, made by omsat.cardbuild from E:\ --
- * the same 36 retail discs as G:\Saturn Games plus the classic online set): per entry the LIBRARY.IDX area bits (from the
- * disc's IP.BIN), the GAMES.DB region bits, and the IP.BIN area string and date the details card reads once the game
- * is selected. Region: the flag the list shows must be the region the sort groups by, before AND after the IP.BIN
- * is loaded (it used to flip to the IP string's first canonical letter: Golden Axe "UTJ" and every classic online disc
- * "JTUBKAEL" showed Japan while sorted under USA; Grandia's patched IP "U" showed USA while sorted under Japan).
- * Year: the year the details card shows must be the year the sort uses (GAMES.DB had year 0 everywhere, so the
- * year sort was title order; cardbuild now writes the IP.BIN year into the card's GAMES.DB). BSD-3-Clause. */
+/* menu/host-tests/test_userlayout.c -- on a real card's 36 discs, the region flag and year shown are the ones the
+ * sort uses, before and after the disc's IP.BIN is read (whose area string can differ: "UTJ"). BSD-3-Clause. */
 #include "th.h"
 #include "layout.h"
 #include "libsort.h"
@@ -44,7 +37,7 @@ static void setup(uint32_t i, om_lib_entry *e, om_game *g, om_sysid *ip, int db_
     memset(e, 0, sizeof *e); memset(g, 0, sizeof *g); memset(ip, 0, sizeof *ip);
     e->area = u->area; e->disc = e->disc_total = 1; e->path = u->title; e->title = "";
     g->region = u->region; g->title_en = u->title;
-    if (db_year)                                                  /* a card built by the fixed cardbuild */
+    if (db_year)                                                  /* a card whose GAMES.DB has the years */
         g->date = (uint32_t)((u->ip_date[0] - '0') * 1000 + (u->ip_date[1] - '0') * 100 + (u->ip_date[2] - '0') * 10 +
                              (u->ip_date[3] - '0')) * 10000u;   /* v2: a year-only date */
     strcpy(ip->area, u->ip_area); strcpy(ip->date, u->ip_date);
@@ -105,8 +98,8 @@ int main(void)
         CHECK(om_region_primary(c.key[idx[i - 1]].region) <= om_region_primary(c.key[idx[i]].region));
     CHECK_STR(c.key[idx[0]].title, "Body Special 264 ~Girls in Motion Puzzle Vol. 2~");
     CHECK_STR(c.key[idx[N - 1]].title, "Frankenstein - Through the Eyes of the Monster");
-    {   /* a card built before the fix (GAMES.DB year 0): the details card still shows the IP.BIN year, the sort cannot
-         * know it -- documented, the remedy is re-running cardbuild */
+    {   /* a card whose GAMES.DB has year 0: the details card still shows the IP.BIN year, the sort cannot know it;
+         * the remedy is re-running cardbuild */
         om_lib_entry e; om_game g; om_sysid ip;
         char out[200];
         setup(1, &e, &g, &ip, 0);

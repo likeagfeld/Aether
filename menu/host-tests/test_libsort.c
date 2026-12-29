@@ -1,5 +1,5 @@
-/* menu/host-tests/test_libsort.c -- sort modes and filters (spec §7.6). Unit keys are built by hand; the fixture
- * check proves key extraction from tiny.library.idx + tiny.games.db. BSD-3-Clause. */
+/* menu/host-tests/test_libsort.c -- sort modes and filters. Unit keys are built by hand; the fixture check proves key
+ * extraction from tiny.library.idx + tiny.games.db. BSD-3-Clause. */
 #include "th.h"
 #include "gamesdb.h"
 #include "libsort.h"
@@ -40,14 +40,10 @@ int main(void)
     om_sort_entries(&c, OM_SORT_YEAR, idx, 5, tmp);     /* 1994 Beta, 1994 beta (title tie -> "Beta" < "beta"), 1995, 1996, unknown */
     CHECK_INT(idx[0], 4); CHECK_INT(idx[1], 2); CHECK_INT(idx[2], 3); CHECK_INT(idx[3], 0); CHECK_INT(idx[4], 1);
 
-    /* fix: the primary bit of a multi-region game is picked in uiline.c's canonical area order (J,T,U,B,E --
-     * Brazil before Europe), not plain bit order (J,T,U,E,B), so a game whose only flag the UI would show is
-     * "Brazil" (region E|B, no J/T/U) sorts with the other Brazil-primary games, not with "Europe" ones. The
-     * group RANK stays J,T,U,E,B (k_region[]/the Region vroot's bucket order) -- only which single bit
-     * represents a multi-region game changes, see entry 6 below move from the Europe group (old) to the
-     * Brazil group (new) while pure-Europe entry 5 and pure-Brazil entry 7 are unaffected. */
+    /* a multi-region game's one area is picked in the order the UI shows flags (J,T,U,B,E: Brazil before Europe), so
+     * entry 6 sorts with Brazil; the groups themselves stay in the order J,T,U,E,B */
     key(5, "EuroOnly", 1990, 0, 0x08);          /* E only */
-    key(6, "BrazEuro", 1990, 0, 0x18);          /* E+B -> primary Brazil now (was Europe) */
+    key(6, "BrazEuro", 1990, 0, 0x18);          /* E+B -> primary Brazil */
     key(7, "BrazOnly", 1990, 0, 0x10);          /* B only */
     c.n = 8;
     for (i = 0; i < 8; i++) idx[i] = (uint16_t)i;
@@ -83,11 +79,8 @@ int main(void)
     CHECK_INT(c.genre_by_rank[0], 3); CHECK_INT(c.genre_by_rank[1], 1);
     CHECK_INT(c.genre_by_rank[2], 0); CHECK_INT(c.genre_by_rank[3], 2);
     CHECK_INT(c.genre_rank[0xFF], 255);
-    {   /* fix: a GAMES.DB hit whose own region is 0 falls back to the LIBRARY.IDX area bits, the same
-         * fallback uiline.c's om_area_codes uses for the flag (`g->region ? g->region : e->area`) -- T-4507G
-         * (Grandia, table index 2: table is sorted by key, "GS-7103" < "GS-9001" < "T-4507G" < "T-8113H") is
-         * zeroed here and library entry 1 (Grandia disc 1) given area U, so the fixed key must show U, not
-         * "no region" as entry 1 did above with the unmodified fixture (region 0x01, J, from GAMES.DB). */
+    {   /* a GAMES.DB hit whose own region is 0 falls back to the LIBRARY.IDX area bits, as the flag does: T-4507G's
+         * region (table index 2) is zeroed and library entry 1 given area U, so the key must show U */
         uint8_t *gm = th_dup(fg, ng), *lm = th_dup(fl, nl);
         om_gamesdb db2;
         om_libidx l2;
@@ -104,10 +97,8 @@ int main(void)
     om_sortctx_build(&c, &l, NULL);   /* no GAMES.DB: folder / file names and override titles, no genres */
     CHECK_STR(kname(0), "Daytona USA"); CHECK_INT(c.key[0].genre, 0xFF); CHECK_INT(c.key[0].region, 0x0F);
     CHECK_INT(c.ngenre, 0);
-    {   /* 2026-11-23 user decision: A-Z sorts by the name the list shows (2026-11-27: the image's folder or file name
-         * only -- a user title in GAMES.DB 0x28 bit0 or LIBRARY.IDX shows in the info line), never by GAMES.DB's title (Satiator Rings' model: a single-game
-         * folder's game by the folder's name, a file by its exact name). Keys are GS-9001 "Daytona USA",
-         * T-8113H "Alien Trilogy" and GS-7103 "Virtua Fighter 2"; by DB title the order would be 2, 1, 0. */
+    {   /* A-Z sorts by the name the list shows (the image's folder or file name), never by GAMES.DB's title: by DB
+         * title the order would be 2, 1, 0 */
         om_lib_entry entbuf[4], e;
         uint16_t order[4];
         om_lib_folder fold[4];
@@ -143,7 +134,7 @@ int main(void)
         om_put32(gm + 0x24, om_crc32(0, gm + 64, 44 * db.count));
         CHECK_INT(om_gamesdb_open(&db2, gm, ng), OM_OK);
         om_sortctx_build(&c, &l2, &db2);
-        CHECK_STR(kname(1), "Zeta Racing");                       /* 2026-11-27: a user title names no row either */
+        CHECK_STR(kname(1), "Zeta Racing");                       /* a user title names no row either */
         for (i = 0; i < 3; i++) idx[i] = (uint16_t)i;
         om_sort_entries(&c, OM_SORT_AZ, idx, 3, tmp);             /* alien.iso, Echo, Zeta Racing, as before */
         CHECK_INT(idx[0], 2); CHECK_INT(idx[1], 0); CHECK_INT(idx[2], 1);

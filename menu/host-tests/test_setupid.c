@@ -1,6 +1,5 @@
 /* menu/host-tests/test_setupid.c -- the console setup file's detectors and text (menu/src/setupid.c) over fake
- * readings: SMPC status/area/RTC and peripheral IDs, the cartridge ID byte, A-bus CS0 headers, VDP2 TVSTAT, BUP_Stat
- * results. BSD-3-Clause. */
+ * readings of the SMPC, the cartridge ID, A-bus headers, TVSTAT and BUP_Stat. BSD-3-Clause. */
 #include "th.h"
 #include "setupid.h"
 #include "settings.h"
@@ -149,7 +148,7 @@ int main(void)
     r.fw = "16\x01\n3";                               /* never a control character or a line break in a value */
     CHECK(has(text(&r), "SATIATOR_FW_RAW=16??3"));
 
-    /* boot cartridge headers in CS0 (ST-040-R4 §4.2 layout) */
+    /* boot cartridge headers in CS0 */
     base(&r, cs0);
     memset(cs0, ' ', 0x80);
     memcpy(cs0, "SEGA SEGASATURN SEGA TP KAI     PSKAI_6545V6.545", 48);

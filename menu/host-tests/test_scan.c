@@ -20,7 +20,7 @@ static int f_list(void *ctx, const char *path, om_listing *l)
     return -1;
 }
 
-/* 2026-11-23 (clarification 7, cue dedupe): the fixture's FILE names, NUL-separated, as om_satfs_cue_files gives them */
+/* the fixture's FILE names, NUL-separated, as om_satfs_cue_files gives them */
 static int no_cues;    /* mutation switch: a filesystem that reports no FILE names */
 static int f_cue_files(void *ctx, const char *path, char *out, uint32_t cap)
 {
@@ -97,7 +97,7 @@ static int f_sysid(void *ctx, const char *path, om_sysid *s)
 
 static int f_sysid_never(void *ctx, const char *path, om_sysid *s) { (void)ctx; (void)path; (void)s; return -1; }
 
-static char longname[300];     /* a single name far over the spec §2 255-byte path limit */
+static char longname[300];     /* a single name far over the 255-byte path limit */
 
 static int f_list_long_file(void *ctx, const char *path, om_listing *l)
 {
@@ -115,13 +115,8 @@ static int f_list_long_dir(void *ctx, const char *path, om_listing *l)
     return -1;
 }
 
-/* A linear chain 9 folders deep (root + L1..L8). Per the established fact "game-dir classification
- * happens before the depth/folder-cap gates, matching the Python scanner" (and tools/omsat/cardscan.py's
- * own scan(): it calls src.listdir(sub) on every candidate subdirectory, including one past the depth cap,
- * purely to classify it), L9's own directory IS listed once -- what must never happen is L9 being entered
- * as a folder row (added to the folder table / recursed into), which is what CPATH stops one entry short
- * of: L9 has an empty listing (CPATH[9]), so this also proves L9's own children, if it had any, are never
- * discovered. */
+/* A chain of folders one deeper than the cap (root + L1..L8, then L9). L9 is still listed once, to tell whether it is
+ * a game folder, as tools/omsat/cardscan.py does, but never becomes a folder row. */
 static const char *const CPATH[10] = {
     "", "L1", "L1/L2", "L1/L2/L3", "L1/L2/L3/L4", "L1/L2/L3/L4/L5", "L1/L2/L3/L4/L5/L6",
     "L1/L2/L3/L4/L5/L6/L7", "L1/L2/L3/L4/L5/L6/L7/L8", "L1/L2/L3/L4/L5/L6/L7/L8/L9"
@@ -138,8 +133,8 @@ static int f_list_chain(void *ctx, const char *path, om_listing *l)
     return -1;              /* any path outside this chain is a test-construction error */
 }
 
-/* Aether launched from another menu (2026-12-17): the other menu at /autoboot.iso, Aether's own image at
- * /aether/Aether.iso (any case); one game. Neither image is a game, and /aether is never entered */
+/* Aether launched from another menu: the other menu at /autoboot.iso, Aether's own image at /aether/Aether.iso (any
+ * case); one game. Neither image is a game, and /aether is never entered */
 static const char *alt_folder = "aether";
 static int alt_entered;
 static int f_list_alt(void *ctx, const char *path, om_listing *l)
@@ -173,12 +168,8 @@ int main(void)
     CHECK_INT(om_scan(&fs, &db, &w, ST_BUILD_DATE, out, sizeof out, &olen, &rep), OM_OK);
     CHECK_INT(olen, n);
     CHECK(olen == n && memcmp(out, gold, n) == 0);           /* byte-identical to tools/omsat/cardscan.py */
-    /* contract/fixtures/scan_tree.json's SCAN_TREE has a depth-9 chain under "Deep" (measured against the
-     * committed golden: header count=9, nfolders=13 via tools/omsat.binfmt.unpack_header, and independently
-     * reproduced by running tools/omsat/cardscan.py's scan() directly on scan_tree.json this session). Deep,
-     * L2..L8 (depth 1..8) are entered as folder rows (8 folders); L2/.../L9 (depth 9) is not,
-     * which is exactly the 1 folder this report must count as skipped. 2026-11-23 (Satiator Rings' model): RPG/Grandia
-     * (two images) is a folder row too: 14. */
+    /* scan_tree.json has a depth-9 chain under "Deep": Deep and L2..L8 are folder rows, L9 is the 1 skipped folder.
+     * RPG/Grandia (two images) is a folder row too */
     CHECK_INT(rep.entries, 9); CHECK_INT(rep.matched, 4); CHECK_INT(rep.folders, 14);
     CHECK_INT(rep.unreadable, 0); CHECK_INT(rep.list_errors, 0); CHECK_INT(rep.skipped_folders, 1);
     printf("test_scan: %u entries (%u matched) in %u folders (%u skipped)\n",
@@ -209,9 +200,9 @@ int main(void)
     drop_box = 0;
     CHECK_INT(om_scan(&fs, &db, &w, ST_BUILD_DATE, out, 100, &olen, &rep), OM_E_FULL);
     CHECK_INT(om_scan(&fs, NULL, &w, ST_BUILD_DATE, out, sizeof out, &olen, &rep), OM_OK);
-    CHECK_INT(rep.matched, 0);                               /* no GAMES.DB: still lists (spec §5.6) */
+    CHECK_INT(rep.matched, 0);                               /* no GAMES.DB: still lists */
 
-    /* hostile: a name over 255 bytes (spec §2) must be skipped and counted, never read out of bounds */
+    /* hostile: a name over 255 bytes must be skipped and counted, never read out of bounds */
     memset(longname, 'A', sizeof longname - 5);
     memcpy(longname + sizeof longname - 5, ".iso", 5);
     {
@@ -260,9 +251,8 @@ int main(void)
         CHECK_INT(om_scan(&rf, NULL, &w, ST_BUILD_DATE, out, sizeof out, &olen, &rep), OM_E_FIELD);
     }
 
-    /* hostile: a callback that fails mid-scan, on a non-root folder -- the scan must not abort, the failed
-     * folder is counted in list_errors, and the rest of the card is still produced as a valid, well-formed
-     * image (unlike the root case above, which has nothing to fall back on and must propagate). */
+    /* a folder listing that fails mid-scan, not at the root: the scan goes on, the folder is counted in list_errors,
+     * and the rest of the card still makes a valid image */
     {
         om_scan_fs mf = { NULL, f_list_fail_mid, f_sysid, NULL, NULL };
         fail_path = "Racing";

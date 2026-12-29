@@ -1,5 +1,5 @@
-/* menu/host-tests/test_gameid.c -- product + area symbols -> the PERGAME.INI id and the SAVES folder name
- * (Kai's rule, docs/research/m6-research.md §1.2). BSD-3-Clause. */
+/* menu/host-tests/test_gameid.c -- product + area symbols -> the PERGAME.INI id and the SAVES folder name (Kai's
+ * rule). BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "gameid.h"

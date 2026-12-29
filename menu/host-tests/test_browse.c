@@ -1,7 +1,5 @@
-/* menu/host-tests/test_browse.c -- virtual roots over tiny.library.idx + tiny.games.db.
- * Entries: 0 Daytona USA (Racing, JTUE, 1995, folder Racing), 1/2 Grandia d1/d2 (RPG, J, folder RPG),
- * 3 unknown.iso (at the root, no DB match, no region; its LIBRARY.IDX override MY HOMEBREW names no row, 2026-11-27). 2026-11-23 (Satiator Rings' model): a card
- * folder lists its folders first, by name (om_title_cmp: "Racing" < "RPG", not raw bytes), then its files. */
+/* menu/host-tests/test_browse.c -- the browser's lists over tiny.library.idx + tiny.games.db. Entries: 0 Daytona USA
+ * (JTUE, folder Racing), 1/2 Grandia d1/d2 (J, folder RPG), 3 unknown.iso (at the root, no DB match, no region). */
 #include "th.h"
 #include "browse.h"
 #include "onpick.h"
@@ -37,9 +35,9 @@ int main(void)
     CHECK_INT(it[5].kind, OM_IT_FOLDER); CHECK_INT(it[5].idx, 1);      /* Racing: "Daytona USA" sorts first */
     CHECK_INT(it[6].kind, OM_IT_FOLDER); CHECK_INT(it[6].idx, 2);      /* RPG: "Grandia" */
     CHECK_INT(it[7].kind, OM_IT_GAME); CHECK_INT(it[7].idx, 3);
-    lab(buf); CHECK_STR(buf, "Favorites/");                       /* addendum 7: American spelling */
+    lab(buf); CHECK_STR(buf, "Favorites/");                       /* American spelling */
     om_browse_path(&b, buf, sizeof buf); CHECK_STR(buf, "/");
-    CHECK_INT(om_browse_back(&b), 0);                              /* B at the root does nothing (spec §7.4) */
+    CHECK_INT(om_browse_back(&b), 0);                              /* B at the root does nothing */
     CHECK_INT(om_browse_enter(&b), 1);                             /* Favourites: sorted A-Z -> Daytona, unknown.iso */
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 2); CHECK_INT(it[0].idx, 0); CHECK_INT(it[1].idx, 3);
@@ -85,9 +83,8 @@ int main(void)
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 3);
     om_browse_back(&b); om_browse_back(&b);
-    om_browse_set(&b, OM_SORT_AZ, OM_FILTER_ANY, 1u << 2);         /* U only: game 3 has no region: hidden; the
-                                                                     * folder rows Racing and RPG are never filtered
-                                                                     * (2026-11-23, Satiator Rings' model) */
+    om_browse_set(&b, OM_SORT_AZ, OM_FILTER_ANY, 1u << 2);         /* U only: game 3 has no region: hidden; the folder
+                                                                    * rows are never filtered */
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 7);
     CHECK_INT(b.cur, 4);                                           /* "Region" still selected */
@@ -122,7 +119,7 @@ int main(void)
     om_browse_path(&b, buf, sizeof buf); CHECK_STR(buf, "/RPG");
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 2); CHECK_INT(it[0].kind, OM_IT_GAME);
-    om_plist_toggle(&favs, 3);                                     /* favourites now [0] */
+    om_plist_toggle(&favs, 3);                                     /* favourites [0] */
     om_browse_back(&b); om_browse_move(&b, -10); om_browse_enter(&b);
     it = om_browse_items(&b, &n);
     CHECK_INT(n, 1);
@@ -139,11 +136,8 @@ int main(void)
     CHECK_INT(n, 1); CHECK_INT(b.cur, 0);                          /* cursor clamped, never past the end */
     free(fl); free(fg);
 
-    {   /* 2026-11-23, Satiator Rings' browse model on the user's card (G:\SATIATOR BACKUP\!_LEISURE SUIT LARRY):
-         * LARRY 1 (one .cue, no subfolder) is a single-game folder: an entry of its parent, named and listed as the
-         * folder, A acts on its game. LARRY 6 (game.cue + OLD\) opens as a list: OLD (itself a single-game folder,
-         * lsl6.cue) first with the folders, then game.cue, named by its exact file name. Built as the scanners lay
-         * the card out (contract clarification 7). */
+    {   /* a folder with one game and no subfolder (LARRY 1) is an entry of its parent, named as the folder; LARRY 6
+         * (game.cue + OLD\) opens as a list: OLD first with the folders, then game.cue by its file name */
         om_lib_entry entbuf[8], e;
         uint16_t order[8];
         om_lib_folder fold[8];
@@ -226,13 +220,8 @@ int main(void)
         it = om_browse_items(&b, &n);
         CHECK(n == 0 || it[0].kind != OM_IT_ONLINE);                   /* the Multi-disc list: games only */
     }
-    {   /* 2026-12-02 the online buckets: the card root's AetherOnlineGames, "Classic Online" (Japan, USA inside, ordinary
-         * folders) and "Online Homebrew" are not listed at the root (the user's design: the Aether Online row's popup
-         * opens them, om_browse_open_bucket); B climbs back to the root. Membership is the PATH: a patched copy keeps
-         * the retail product code (11 of 11 retail/patched pairs on the user's card), so the retail copy in Games/
-         * stays there and the patched one in the classic bucket, neither merged into the other; both are in A-Z. Reveal
-         * (New room's picker) and replay (the return from a tool) still reach a game inside a bucket. The first block
-         * (no bucket folders: 8 rows) is the card without them. */
+    {   /* the Aether Online folders are not listed at the root (their popup opens them; B climbs back). The path
+         * decides: a patched copy has the retail product code and must stay apart. First: a card without them */
         static om_lib_entry entbuf[16], e;
         static uint16_t order[16];
         static om_lib_folder fold[16];
@@ -350,8 +339,8 @@ int main(void)
         CHECK_INT(om_browse_in_aether(&b2, aog), 1); CHECK_INT(om_browse_in_aether(&b2, retail), 0);
         CHECK_INT(om_browse_in_aether(&b2, patched), 0); CHECK_INT(om_browse_in_aether(&b2, coup), 0);
         CHECK_INT(om_browse_in_aether(&b2, 0xFFFF), 0);
-        /* #20 lab (2026-12-05): R11's link test disc (IP.BIN product SB-LINK) is a tool, not a room game: a plain
-         * Launch row even in AetherOnlineGames; every other disc there stays room-only, and outside it nothing is */
+        /* the link test disc (IP.BIN product SB-LINK) is a tool, not a room game: a plain Launch row even in
+         * AetherOnlineGames; every other disc there stays room-only, and outside it nothing is */
         CHECK_INT(om_browse_room_only(&b2, aog, "MK-81022"), 1);
         CHECK_INT(om_browse_room_only(&b2, aog, NULL), 1);                         /* an unreadable header: a room's */
         CHECK_INT(om_browse_room_only(&b2, aog, OM_LINKTEST_PRODUCT), 0);
@@ -391,10 +380,8 @@ int main(void)
         CHECK_INT(om_browse_open_bucket(&b2, OM_BK_HOMEBREW), 0);
         CHECK_INT(om_browse_in_aether(&b2, 0), 0);
     }
-    {   /* 2026-12-03 a room's Change game (the user's two-Saturn test), onpick.c's fill in the browser's list:
-         * AetherOnlineGames' games, any depth; the room's games everyone has first (room[0], the room's own, on top;
-         * the others A-Z), then a heading the cursor steps over and the rest, which A does not take (4); the cursor on
-         * the first row; close_fill the root */
+    {   /* a room's Change game list (onpick.c): the games everyone has first, the room's own on top, then a heading
+         * the cursor steps over and the rest, which A does not take (4) */
         static om_lib_entry entbuf[8], e;
         static uint16_t order[8];
         static om_lib_folder fold[12];

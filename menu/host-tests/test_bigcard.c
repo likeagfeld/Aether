@@ -1,7 +1,5 @@
-/* menu/host-tests/test_bigcard.c -- a large card through the REAL loader (card.c, satfs.c, sd.c, scan.c) over the fake
- * libsatiator. Hardware report 2026-11-23 (build c4aa847): a 699-name card root froze "LOADING YOUR LIBRARY" for over two
- * minutes. The root listing kept 482 of 698 names (OM_SCAN_NAMEBUF, 16 KB), so the root fingerprint never matched the
- * PC's LIBRARY.IDX and the console started a full card scan that draws no frames. BSD-3-Clause. */
+/* menu/host-tests/test_bigcard.c -- a card with about 700 names in its root through the real loader (card.c, satfs.c,
+ * sd.c, scan.c) over the fake libsatiator: its LIBRARY.IDX is used, not a full scan. BSD-3-Clause. */
 #include "th.h"
 #include "card.h"
 #include "fakefs.h"
@@ -71,9 +69,8 @@ static uint32_t s_prog_last_img;
 static void prog(void *ctx, uint32_t dirs, uint32_t images) { (void)ctx; (void)dirs; s_prog_calls++; s_prog_last_img = images; }
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 
-/* n root game folders "Synthetic Game Title NNNN (USA)" (31 B: this card's root averaged 34.8 B a name, measured on the
- * G:\SATIATOR BACKUP mirror, 24,258 B over 698 names), one game.iso each, and a LIBRARY.IDX listing them with
- * fingerprint fp_delta + the true one. Returns the LIBRARY.IDX size. */
+/* n game folders in the root, "Synthetic Game Title NNNN (USA)" (31 B, near a real card's average), one game.iso
+ * each, and a LIBRARY.IDX listing them with the true fingerprint + fp_delta. Returns the LIBRARY.IDX size. */
 static uint32_t s_unlisted;    /* the last folders the LIBRARY.IDX does not list (games added since it was written) */
 static uint32_t make_card(uint32_t n, uint32_t fp_delta, uint32_t *len, uint32_t *true_fp)
 {
@@ -123,8 +120,8 @@ int main(void)
     blob = malloc(1u << 20);
     data = malloc(1u << 20);
 
-    /* Python's tools/omsat/libidx.py card_fingerprint over the 2,048 synthetic names (computed this session):
-     * pins the reference to the PC side, so the card loads below compare against what cardbuild writes. */
+    /* Python's tools/omsat/libidx.py card_fingerprint over the 2,048 synthetic names: pins the reference to the PC
+     * side, so the card loads below compare against what cardbuild writes. */
     make_card(2048, 0, &len, &fp);
     CHECK_INT(fp, 0x6A925CCBu);
 
@@ -139,12 +136,8 @@ int main(void)
     CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
     CHECK_INT(c.lib.count, 2048);
 
-    /* 3. mutation: the same 700-folder card with a stale LIBRARY.IDX. 2026-12-02 (libupd.h): only the root names the
-     * index does not list are scanned, so a stale index of this card is brought up to date; more new names than the
-     * scan's listing holds (600 here) are taken in a listing's worth at a time (2026-12-22; before, the stale index was
-     * kept). With no room for the new index it must never produce a silently partial library: the stale index is
-     * kept, named. (The fake card keeps at most 5 KB a written file, so these updates are not saved: each load reads
-     * the card's own LIBRARY.IDX.) */
+    /* 3. the 700-folder card with a stale LIBRARY.IDX: only the names it does not list are scanned; with no room for
+     * the new index the stale one stays, never a partial library. (The fake card saves no file over 5 KB.) */
     CHECK_INT(load(700, 1, &c, sizeof lib), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_UPDATED);
     CHECK_INT(c.lib.count, 700);
@@ -226,9 +219,8 @@ int main(void)
         om_tree_items(&tree, &n);
         CHECK_INT(n, 7);                                            /* 1, 301, ..., 1801 */
     }
-    /* 4. a small stale card: brought up to date with only the root names its index does not list scanned (the last 3
-     * folders), the scan reporting progress after every folder it reads, so the Saturn can draw frames (main.c). Last:
-     * this index fits the fake card's 5 KB write store and stays there for the later loads. */
+    /* 4. a small stale card: only the last 3 folders are scanned, with progress after every folder read, so the
+     * Saturn can draw frames. Last, as this index fits the fake card's 5 KB write store and stays there. */
     s_unlisted = 3;
     om_satfs_set_progress(prog);
     CHECK_INT(load(40, 1, &c, sizeof lib), OM_OK);

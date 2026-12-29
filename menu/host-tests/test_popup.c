@@ -1,8 +1,5 @@
-/* menu/host-tests/test_popup.c -- the real menu/app/popup.c reading its overlays out of the menu's disc image on the
- * fake card (sd.c over fake_satiator): POPUP.BIN, and DIAG.BIN, the diagnostics' own overlay (0.2: moved out of
- * POPUP.BIN for room). A disc without DIAG.BIN, or with another build's, names it and returns at once -- the screen
- * is never entered; a good one runs with its .bss zeroed; POPUP.BIN is read back after it (the two share OM_LW_LBG).
- * The LWRAM window and its cache-through alias are one host memory mapped at both addresses. BSD-3-Clause. */
+/* menu/host-tests/test_popup.c -- the real menu/app/popup.c reads POPUP.BIN and DIAG.BIN out of the menu's disc
+ * image: a missing or another build's file is named and never entered. The two share OM_LW_LBG. BSD-3-Clause. */
 #define _GNU_SOURCE
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -58,7 +55,7 @@ static uint32_t image(uint8_t *b, const char *magic, uint32_t len, int diag)
     h.img_len = len;
     h.bss_start = OM_LW_LBG + len;
     h.bss_end = h.bss_start + BSS_LEN;
-    if (diag) { h.diag = diag_entry; h.setup = setup_entry; }   /* 0.2: the setup run is DIAG.BIN's too */
+    if (diag) { h.diag = diag_entry; h.setup = setup_entry; }   /* the setup run is DIAG.BIN's too */
     else { h.open = p_open; h.key = p_key; h.draw = p_draw; h.close = p_close; }
     for (i = 0; i < len; i++) b[i] = (uint8_t)(i * 7u + (uint8_t)magic[5]);
     memcpy(b, &h, sizeof h);
@@ -80,9 +77,8 @@ static void put_rec(uint8_t *r, const char *name, uint32_t lba, uint32_t size, i
 static uint8_t s_pop[6000], s_diag[3000];
 static uint32_t s_pop_crc, s_diag_crc;
 
-/* an image at name (relative to the card's root): PVD, the root directory, POPUP.BIN when pop, DIAG.BIN when diag.
- * s_volid: the PVD's volume identifier (ECMA-119 8.4.6: 32 bytes at 40, space-padded) -- Aether's own (sbuild.py),
- * or another menu's */
+/* an image at name (relative to the card's root): PVD, root directory, POPUP.BIN when pop, DIAG.BIN when diag.
+ * s_volid: the PVD's volume identifier, Aether's own or another menu's */
 static const char *s_volid = OM_IMG_VOLID;
 static void put_iso_at(const char *name, int pop, int diag)
 {
@@ -235,8 +231,8 @@ int main(void)
     om_drive_now = &k_card;
     put_iso(0);
 
-    /* 2026-12-02 (speed): a copy that passed its full CRC is used again with no second CRC until a writer of OM_LW_LBG
-     * clears om_lw_lbg_seal (the art job's reads, om_artjob_release, LOADBG.BIN's LW reads, a load: om_fmt.h) */
+    /* a copy that passed its full CRC is used again with no second CRC until a writer of OM_LW_LBG clears
+     * om_lw_lbg_seal (the art job's reads, om_artjob_release, LOADBG.BIN's LW reads, a load: om_fmt.h) */
     CHECK_INT(om_pop_ready(scratch), 0);
     CHECK_INT(om_lw_lbg_seal, 1);
     lw()[100] ^= 0x5A;                                             /* a write that did not clear the mark: */
@@ -256,10 +252,10 @@ int main(void)
     CHECK_INT(om_lw_lbg_seal, 0);
     om_pop_crc = s_pop_crc;
 
-    /* hardware 2026-12-17: Aether launched from Kai, Kai at /autoboot.iso (no POPUP.BIN there), Aether at
-     * /aether/Aether.iso -- Settings > About said "no POPUP.BIN rc -170". The popups come from Aether's own image */
+    /* launched from Kai, with Kai at /autoboot.iso (no POPUP.BIN there) and Aether at /aether/Aether.iso: the popups
+     * come from Aether's own image */
     CHECK_INT(om_pop_image_alt(), 0);                              /* every load so far: /autoboot.iso */
-    s_volid = "SatiatorMenuKai";                                   /* Kai's own (read from its image, 2026-12-24) */
+    s_volid = "SatiatorMenuKai";                                   /* Kai's own (read from its image) */
     put_iso_at("autoboot.iso", 0, 0);                              /* the other menu's image */
     s_volid = OM_IMG_VOLID;
     om_pop_image_forget();                                         /* another card: a new run */
@@ -277,11 +273,8 @@ int main(void)
     CHECK(!memcmp(lw(), OM_DIAG_MAGIC, 8));
     CHECK_INT(om_pop_image_alt(), 1);
 
-    /* 2026-12-24 (speed): where the image is costs a main-menu card nothing. A path command (an open, a named stat) is
-     * the long one on a big card (yield.h), and a main-menu card had one more of them at every load: now a load there
-     * is one open and no stat, as before there were two places; launched from another menu, the run's first load
-     * opens /autoboot.iso, does not find its file there, and goes to /aether/Aether.iso -- once: every load after it
-     * is one open. The printed lines are the model's (fake_satiator.c: reads at 296 KB/s, another command 1 ms). */
+    /* finding the image is cheap: started as the main menu, every load is one open and no stat; launched from another
+     * menu, the first load tries /autoboot.iso, then /aether/Aether.iso, and every later load is one open */
     {
         int p0, s0, k;
         uint64_t u0;
@@ -327,10 +320,8 @@ int main(void)
     om_pop_image_forget();
     CHECK_INT(om_pop_diag_ready(scratch, why, sizeof why), 0);     /* DIAG.BIN: not in /autoboot.iso */
     CHECK_INT(om_pop_image_alt(), 1);
-    /* review 2026-12-24: another menu's image that carries a file of the same name is not Aether's image. The run
-     * must not settle on it: the next file (here DIAG.BIN, only in Aether's image) was then looked for in the other
-     * menu's image alone and reported missing. The image is known by its volume identifier, in the sector the load
-     * reads anyway: no card command more */
+    /* another menu's image with a file of the same name is not Aether's: settling on it would make the next file
+     * (DIAG.BIN) go missing. The image is known by its volume identifier, read with no extra card command */
     s_volid = "AETHERX";                                           /* a longer name is another name */
     put_iso_at("autoboot.iso", 1, 0);
     s_volid = OM_IMG_VOLID;
