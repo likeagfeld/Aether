@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The menu music on this PC: <app-data>/music/<sha256>/BGM.MUS, fetched once and used for every card and by every
-// later version (the app-data folder is the one the settings and the PC backups are in, never under the program's own
-// folder). BGM.MUS.part is a download on its way; a file gets its final name only after its SHA-256 matched the pin.
-// state.json beside them: whether the player wants the music, and which card copies were already checked.
+// The menu music on this PC, in the app-data folder, so that it is downloaded only once for all cards and versions.
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -16,18 +13,18 @@ public sealed class MusicCache(string root)
     public static MusicCache Default => OverrideForTests ?? new(Path.Combine(Backup.AppDataDir.Get(), "music"));
 
     static readonly AsyncLocal<MusicCache?> Override = new();
-    /// <summary>Tests: a cache of the test's own, for this flow only.</summary>
+    /// <summary>Tests: a cache of their own, for this flow only.</summary>
     public static MusicCache? OverrideForTests { get => Override.Value; set => Override.Value = value; }
 
     public string PathOf(MusicFile f) => Path.Combine(Root, f.Sha256, f.Name);
     public string PartOf(MusicFile f) => PathOf(f) + ".part";
-    /// <summary>The piece a download is on: checked, joined to the part, then deleted.</summary>
+    /// <summary>The piece being downloaded.</summary>
     public string PieceOf(MusicFile f) => PathOf(f) + ".piece";
-    /// <summary>Beside the part: how much of it is whole, checked pieces (its size and time then).</summary>
+    /// <summary>A note of how much of the part is made of checked pieces.</summary>
     public string JoinedOf(MusicFile f) => PartOf(f) + ".ok";
     string MarkOf(MusicFile f) => PathOf(f) + ".ok";
 
-    /// <summary>How much of the file a download has brought so far (0: none).</summary>
+    /// <summary>How much of the file is here so far.</summary>
     public long PartBytes(MusicFile f)
     {
         try { return (File.Exists(PartOf(f)) ? new FileInfo(PartOf(f)).Length : 0) + (File.Exists(PieceOf(f)) ? new FileInfo(PieceOf(f)).Length : 0); }
@@ -40,8 +37,8 @@ public sealed class MusicCache(string root)
         return FormattableString.Invariant($"{i.Length} {i.LastWriteTimeUtc.Ticks}");
     }
 
-    /// <summary>The music on this PC, checked: its path, or null when it is not here. A file that changed since it was
-    /// checked is checked again, and one that does not match the pin is deleted.</summary>
+    /// <summary>The path of the music when it is here and right, else null. A changed file is checked again and deleted
+    /// when it is wrong.</summary>
     public string? Find(MusicFile f)
     {
         string p = PathOf(f);
@@ -60,7 +57,7 @@ public sealed class MusicCache(string root)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>A file's SHA-256 (lower-case hex), read in pieces so it can be stopped and can tell how far it is.</summary>
+    /// <summary>A file's SHA-256, with progress and a way to stop.</summary>
     public static async Task<string> HashAsync(string path, CancellationToken token, IProgress<long>? progress = null)
     {
         using var h = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -75,7 +72,7 @@ public sealed class MusicCache(string root)
         return Convert.ToHexStringLower(h.GetHashAndReset());
     }
 
-    /// <summary>The download's part becomes the cached file. Only called once its size and SHA-256 matched.</summary>
+    /// <summary>Gives the finished download its final name. Only call this once size and SHA-256 were right.</summary>
     internal string Accept(MusicFile f)
     {
         File.Move(PartOf(f), PathOf(f), overwrite: true);
@@ -83,9 +80,7 @@ public sealed class MusicCache(string root)
         return PathOf(f);
     }
 
-    /// <summary>Takes a copy of the music from somewhere else on this PC or from a card (an older version's release
-    /// folder, a card prepared before), so it is not downloaded again: copied in while its SHA-256 is worked out, and
-    /// kept only when it is the pinned file. False: not there, or not that file.</summary>
+    /// <summary>Takes a copy from elsewhere on this PC or from a card, but only when it is exactly the right file.</summary>
     public async Task<bool> AdoptAsync(MusicFile f, string candidate, IProgress<(long Done, long Total)>? progress = null, CancellationToken token = default)
     {
         string tmp = PathOf(f) + ".adopt";
@@ -125,7 +120,7 @@ public sealed class MusicCache(string root)
         }
     }
 
-    /// <summary>Removes what a download left (the player gave it up for good).</summary>
+    /// <summary>Deletes what a download left.</summary>
     public void DropPart(MusicFile f)
     {
         Install.Installer.TryDelete(PartOf(f));
@@ -133,7 +128,7 @@ public sealed class MusicCache(string root)
         Install.Installer.TryDelete(JoinedOf(f));
     }
 
-    // ---- manifest.json: the manifest last read from main, when it named a newer music version than the build's ----
+    // the newest manifest read from main
 
     string ManifestPath => Path.Combine(Root, "manifest.json");
 
@@ -154,7 +149,7 @@ public sealed class MusicCache(string root)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    // ---- state.json ----
+    // what the player answered, and which copies were checked
 
     string StatePath => Path.Combine(Root, "state.json");
 
@@ -174,8 +169,8 @@ public sealed class MusicCache(string root)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The player's answer to "Add the menu music": null until asked; true, and every later card preparation
-    /// goes on with the download by itself; false ("Not now"), and it is only offered in Menu settings.</summary>
+    /// <summary>The player's answer: null before the question; true downloads without asking again; false offers it only in
+    /// Menu settings.</summary>
     public bool? Wanted
     {
         get => State()["wanted"] is JsonValue v && v.TryGetValue(out bool b) ? b : null;
@@ -184,8 +179,8 @@ public sealed class MusicCache(string root)
 
     static string CardKey(string cardFile, MusicFile f) => f.Sha256[..16] + " " + Stamp(cardFile);
 
-    /// <summary>A card's music file that was already checked against the pin (by its size and time: a card's 945 MB
-    /// are read once, not at every update).</summary>
+    /// <summary>True when a card's copy was checked before and has not changed since; reading 945 MB each time would take
+    /// too long.</summary>
     public bool KnownOnCard(string cardFile, MusicFile f)
     {
         try { return State()["cards"] is JsonArray a && a.Any(x => x?.GetValue<string>() == CardKey(cardFile, f)); }

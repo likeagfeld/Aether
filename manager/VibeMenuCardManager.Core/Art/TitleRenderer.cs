@@ -1,25 +1,5 @@
-// Aether Card Manager, GPL-3.0-or-later.
-// JP-title bitmaps for ART.PAK (contract/SPEC.md §5.2: 4 bpp, high nibble = left pixel, row stride w/2, width a multiple
-// of 8, height 16 here) rendered from Noto Sans JP (Google, SIL OFL 1.1; Directory.Build.targets fetches it at build
-// time). A port of tools/omsat/jpfont.py render_jp and _place (M6 Task 18d, c7ae17e; contract/SPEC.md §5.2 "Vertical
-// layout"):
-// - the largest size of 14..10 px whose ink fits OM_JP_CANVAS_W (160, the menu's JP panel) and is at most 16 rows tall,
-//   else 10 px resampled horizontally (Lanczos, never cropped) to exactly 160 (Ruling M2-R6);
-// - the text drawn at x 0 with its baseline at a fixed row per size (Pillow's "ls" anchor; BASELINE: 14/13/12 px row 13,
-//   11/10 px row 12) on a canvas 32 rows taller above and below; ink that still overhangs the 16 rows is shifted in by
-//   the fewest rows, never cut;
-// - the width is the ink's right edge rounded up to 8;
-// - a title whose ink is taller than the bitmap even at 10 px gets no bitmap: TitleTooTallException (4cdfc7b; the
-//   builder reports it in jp.too_tall), never a clipped or squashed one.
-// The six steps of SPEC §5.2 "Vertical layout" (4cdfc7b) map to RenderJp (1 width, 4 too tall, 6 width out) and Place
-// (2 baseline, B = base(px) + floor((H - 16) / 2); 3 ink rows on the padded canvas; 5 shift).
-// Glyphs are drawn as filled outlines (glyph paths + DrawPath): measured this session, a path fill's coverage matches
-// FreeType's (Pillow's) within 2 % of ink, where SkiaSharp's DrawText was 36 % heavier. Each glyph sits at a whole-pixel
-// pen position (advances rounded, as FreeType's hinted advances are), which brought the long titles closer. Not byte-identical with
-// Pillow (different rasterizers, hinting, and the static Regular instance against Pillow's variable font at wght 400):
-// TitleRendererTests compares within measured bounds.
-// Before 18d the baseline sat at the font's ascent (row 17 at 14 px of a 16-row bitmap) and cut off the bottom of most
-// ideographs, in Python and here alike; TitleRendererTests now proves no ink is clipped (the Python test's oracle).
+// Aether Card Manager, GPL-3.0-or-later. The font is Noto Sans JP (Google, SIL OFL 1.1).
+// Draws Japanese titles as bitmaps, like tools/omsat/jpfont.py; not byte for byte, but within the difference the tests allow.
 using SkiaSharp;
 
 namespace VibeMenuCardManager.Core.Art;
@@ -27,17 +7,17 @@ namespace VibeMenuCardManager.Core.Art;
 public sealed class FontMissingException(string path)
     : Exception($"Noto Sans JP is not at {path}: build the Card Manager online once (Directory.Build.targets fetches it), or pass the font's path");
 
-/// <summary>jpfont.py TooTall: the title's ink is taller than the bitmap even at 10 px (SPEC §5.2): no JP bitmap.</summary>
+/// <summary>The title is taller than the bitmap even at 10 px, so it gets none.</summary>
 public sealed class TitleTooTallException(int height) : Exception($"JP title ink is over {height} rows even at 10 px");
 
 public sealed class TitleRenderer : IDisposable
 {
-    public const int MaxW = 160;          // menu/src/omlayout.h OM_JP_CANVAS_W (tools/omsat/jpfont.py OM_JP_CANVAS_W)
+    public const int MaxW = 160;          // OM_JP_CANVAS_W in menu/src/omlayout.h and jpfont.py
     public const int Height = 16;
     static readonly int[] Sizes = [14, 13, 12, 11, 10];
-    /// <summary>jpfont.py BASELINE (SPEC §5.2 vertical layout): the baseline row of each size in a 16-row bitmap.</summary>
+    /// <summary>The row of the baseline for each size, in a bitmap of 16 rows; the same table as in jpfont.py.</summary>
     public static readonly IReadOnlyDictionary<int, int> Baseline = new Dictionary<int, int> { [14] = 13, [13] = 13, [12] = 13, [11] = 12, [10] = 12 };
-    const int Pad = 32;                   // jpfont.py _PAD: the canvas margin above and below the bitmap
+    const int Pad = 32;                   // empty rows above and below while drawing, so that no ink is lost
 
     readonly SKTypeface _tf;
 
@@ -54,7 +34,7 @@ public sealed class TitleRenderer : IDisposable
 
     SKFont Font(int px) => new(_tf, px) { Edging = SKFontEdging.Antialias, Hinting = SKFontHinting.Normal, Subpixel = false };
 
-    /// <summary>Pillow's ascent for the "la" anchor: the font's ascender in pixels, rounded up.</summary>
+    /// <summary>The font's height above the baseline, rounded up.</summary>
     public int Ascent(int px)
     {
         using var f = Font(px);
@@ -62,9 +42,8 @@ public sealed class TitleRenderer : IDisposable
         return (int)MathF.Ceiling(-m.Ascent);
     }
 
-    /// <summary>The text's outline at px, each glyph placed at a whole-pixel pen position (FreeType's hinted advances,
-    /// which Pillow's basic layout adds up: each advance rounded to a pixel), baseline at row y (default: Ascent(px),
-    /// Pillow's "la" anchor, which getbbox measures with).</summary>
+    /// <summary>The text's outline. Each glyph starts at a whole pixel, as in Pillow; drawn as an outline because DrawText
+    /// comes out much bolder.</summary>
     SKPath TextPath(SKFont f, string text, int px, float? baseline = null)
     {
         var glyphs = f.GetGlyphs(text);
@@ -84,7 +63,7 @@ public sealed class TitleRenderer : IDisposable
         return path;
     }
 
-    /// <summary>The ink's right edge at px (Pillow's getbbox(text)[2]): the outline's tight bounds, rounded up.</summary>
+    /// <summary>The right edge of the ink, rounded up.</summary>
     public int InkRight(string text, int px)
     {
         using var f = Font(px);
@@ -92,7 +71,7 @@ public sealed class TitleRenderer : IDisposable
         return path.IsEmpty ? 0 : (int)MathF.Ceiling(path.TightBounds.Right);
     }
 
-    /// <summary>The text at px as 8-bit coverage, w columns by rows rows, its baseline at row baseline.</summary>
+    /// <summary>The text as one byte a pixel, with its baseline at the given row.</summary>
     internal byte[] Raster(string text, int px, int w, int rows, float baseline)
     {
         var info = new SKImageInfo(w, rows, SKColorType.Gray8, SKAlphaType.Opaque);
@@ -110,7 +89,7 @@ public sealed class TitleRenderer : IDisposable
         return o;
     }
 
-    /// <summary>Pillow getbbox of an 8-bit image: (left, top, right, bottom) of its nonzero pixels, null when none.</summary>
+    /// <summary>The edges of the ink, or null when there is none.</summary>
     static (int L, int T, int R, int B)? Bbox(byte[] g, int w, int rows)
     {
         int l = w, t = rows, r = 0, b = 0;
@@ -122,13 +101,12 @@ public sealed class TitleRenderer : IDisposable
 
     enum PlaceKind { Placed, NoInk, TooTall }
 
-    /// <summary>jpfont.py _place: the text at px on a canvas `width` wide, baseline at baselines[px] + (height - 16) / 2;
-    /// the height-row coverage and the ink's right edge; NoInk; or TooTall (its ink is taller than height). Ink that
-    /// overhangs the top or bottom is shifted in by the minimum, never cut.</summary>
+    /// <summary>Draws the text at one size. Ink over the top or bottom edge is moved in by as few rows as possible, never
+    /// cut; taller ink than the bitmap gives TooTall.</summary>
     (PlaceKind Kind, byte[] Img, int Right) Place(string text, int px, int width, int height, IReadOnlyDictionary<int, int> baselines)
     {
         int rows = height + 2 * Pad;
-        var tall = Raster(text, px, width, rows, Pad + baselines[px] + (int)Math.Floor((height - 16) / 2.0));   // step 2: floor, as Python's //
+        var tall = Raster(text, px, width, rows, Pad + baselines[px] + (int)Math.Floor((height - 16) / 2.0));   // rounded down, as Python's //
         if (Bbox(tall, width, rows) is not var (_, bt, br, bb)) return (PlaceKind.NoInk, [], 0);
         int top = bt - Pad, bot = bb - Pad;
         if (bot - top > height) return (PlaceKind.TooTall, [], 0);
@@ -145,7 +123,7 @@ public sealed class TitleRenderer : IDisposable
         return o;
     }
 
-    /// <summary>4 bpp: the top nibble of each pixel, high nibble = left pixel.</summary>
+    /// <summary>Packs to 4 bits a pixel, the left one in the high half.</summary>
     public static byte[] Pack4(byte[] g) => Pack4(g, nibbleSwap: false);
 
     internal static byte[] Pack4(byte[] g, bool nibbleSwap)
@@ -156,11 +134,10 @@ public sealed class TitleRenderer : IDisposable
         return o;
     }
 
-    /// <summary>The 8-bit coverage a 4-bpp bitmap stands for (level n -> n * 17), for tests and previews.</summary>
+    /// <summary>Unpacks again, for tests and previews.</summary>
     public static byte[] Unpack4(byte[] d) => d.SelectMany(b => new[] { (byte)((b >> 4) * 17), (byte)((b & 15) * 17) }).ToArray();
 
-    /// <summary>The title placed at px (the vertical layout, no size search): null when the text has no ink or its ink
-    /// is taller than the bitmap. Tests use it for the one-size-off render.</summary>
+    /// <summary>The title at one size, or null when it has no ink or does not fit.</summary>
     public Formats.ArtJpTitle? Render(string text, int px, int maxW = MaxW, int height = Height)
     {
         var (kind, img, right) = Place(text, px, 1024, height, Baseline);
@@ -169,12 +146,12 @@ public sealed class TitleRenderer : IDisposable
         return new Formats.ArtJpTitle(w, height, Pack4(Crop(img, 1024, w, height)));
     }
 
-    /// <summary>render_jp: the title, the px used (null when it was scaled) and whether it was scaled to MaxW; a title
-    /// with no ink gives null; one too tall even at 10 px throws TitleTooTallException.</summary>
+    /// <summary>The title at the largest size that fits, else squeezed to MaxW. Null without ink; throws
+    /// TitleTooTallException when it is too tall.</summary>
     public (Formats.ArtJpTitle? Title, int? Px, bool Scaled) RenderJp(string text) => RenderJp(text, Height, Baseline);
 
-    /// <param name="height">the bitmap's rows (16 on the card; tests take 12, as test_jpfont.py does)</param>
-    /// <param name="baselines">the baseline table (tests take the old placement's, to exercise the shift rule)</param>
+    /// <param name="height">The bitmap's rows, 16 on a card.</param>
+    /// <param name="baselines">Tests: another table of baselines.</param>
     internal (Formats.ArtJpTitle? Title, int? Px, bool Scaled) RenderJp(string text, int height, IReadOnlyDictionary<int, int> baselines)
     {
         foreach (int px in Sizes)
@@ -190,7 +167,7 @@ public sealed class TitleRenderer : IDisposable
         var (k2, img2, right2) = Place(text, 10, bw, height, baselines);
         if (k2 == PlaceKind.NoInk) return (null, null, false);
         if (k2 == PlaceKind.TooTall) throw new TitleTooTallException(height);
-        var ink = Crop(img2, bw, right2, height);                 // trims only blank margin past the ink, never content
+        var ink = Crop(img2, bw, right2, height);                 // only empty columns are cut off
         var scaled = PilResample.Resize(ink, right2, height, 1, MaxW, height);
         return (new Formats.ArtJpTitle(MaxW, height, Pack4(scaled)), null, true);
     }

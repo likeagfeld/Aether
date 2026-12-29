@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The app's own update: the download, checked against its size and the release's SHA256SUMS.txt.
+// The app's own update: the download, checked by its size and the release's SHA256SUMS.txt.
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -10,12 +10,8 @@ public static partial class AppUpdate
 {
     public const string SumsName = "SHA256SUMS.txt";
 
-    /// <summary>The package this platform installs in place (package.ps1: AetherCardManager-&lt;rid&gt;-&lt;ver&gt;[-beta&lt;N&gt;].zip
-    /// on Windows, .tar.gz on Linux); null on macOS (the .app zip is installed by the user: the release page opens) or when
-    /// the release lacks it. Up to 0.3 beta 6 the names were AetherCardManager-&lt;ver&gt;-&lt;rid&gt;: those versions find no
-    /// package of theirs in a release with these names and open the release page, so their updater (which renames the
-    /// whole folder, the player's files with it) never runs on one; and a release with the old names is not for this
-    /// updater's layout.</summary>
+    /// <summary>The package for this platform; null when there is none, and on macOS, where the player installs it. Never
+    /// accept the old names (version before platform): this updater does not fit those packages.</summary>
     public static ReleaseAsset? AssetFor(ReleaseInfo r, string rid)
     {
         string? ext = rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip"
@@ -25,7 +21,7 @@ public static partial class AppUpdate
         return r.Assets.FirstOrDefault(a => name.IsMatch(a.Name));
     }
 
-    /// <summary>SHA256SUMS.txt ("&lt;hex&gt;  &lt;name&gt;" lines, sha256sum's format): the hash for `name`, else null.</summary>
+    /// <summary>The hash of a file in SHA256SUMS.txt, or null.</summary>
     public static string? SumFor(string sums, string name)
     {
         foreach (var line in sums.Replace("\r", "").Split('\n'))
@@ -36,27 +32,22 @@ public static partial class AppUpdate
         return null;
     }
 
-    /// <summary>How the package's download gives up: `Stall` with nothing arriving ends one try (never a limit on the
-    /// whole download: 1.2 GB takes an hour on a slow line); after `Tries` tries in a row that brought nothing new it
-    /// stops, each try `RetryWait` longer after the one before.</summary>
+    /// <summary>`Stall` limits the silence, never the whole download; after `Tries` tries without anything new it gives up,
+    /// waiting `RetryWait` longer each time.</summary>
     public sealed record DownloadOptions(TimeSpan Stall, int Tries, TimeSpan RetryWait)
     {
         public static readonly DownloadOptions Default = new(TimeSpan.FromSeconds(60), 5, TimeSpan.FromSeconds(2));
     }
 
-    /// <summary>One line into the update's log (the app's part and the updater script's go to the same file).</summary>
+    /// <summary>Writes a line to the update's log, which the updater script uses too.</summary>
     public static void Log(string path, string text)
     {
         try { File.AppendAllText(path, DateTime.Now.ToString("s") + " " + text.ReplaceLineEndings(" ") + Environment.NewLine); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Downloads `asset` into `dir` and checks it: its size against the release's, and its SHA-256 against
-    /// the release's SHA256SUMS.txt when the release has one. It is written to &lt;name&gt;.part as it arrives (never
-    /// held in memory) and renamed once it checks out. A connection that drops or stalls is taken up again from the
-    /// byte it stopped at, and what arrived is kept for the next try when it gives up; a .part left by an earlier run
-    /// that then fails the check is deleted and the file fetched once more from the start. Every failure is an
-    /// UpdateException (but `token`'s own cancel).</summary>
+    /// <summary>Downloads the package to a ".part" file, checks it, then renames it. Goes on where an earlier try stopped,
+    /// and starts over once when the result is wrong. Every failure is an UpdateException.</summary>
     public static async Task<string> DownloadVerifiedAsync(HttpClient http, ReleaseInfo r, ReleaseAsset asset, string dir, CancellationToken token = default,
                                                            IProgress<(long Done, long Total)>? progress = null, DownloadOptions? options = null, Action<string>? log = null)
     {
@@ -83,7 +74,7 @@ public static partial class AppUpdate
         }
         if (File.Exists(path))
         {
-            // an earlier try's finished download (the install was refused or failed): checked like a new one, used again
+            // finished earlier, but the install failed: check it again and use it
             if (await MismatchAsync(path, asset, want, token).ConfigureAwait(false) == null)
             {
                 log?.Invoke($"{asset.Name} is already downloaded and checks out: used again");
@@ -106,9 +97,8 @@ public static partial class AppUpdate
         return path;
     }
 
-    /// <summary>Refuses (UpdateException) an update there is no room for, before anything is downloaded: the package
-    /// goes to `tmpDir` (less what is already there) and is unpacked into the app's folder (about 1.3 times its size).
-    /// `free`: the free bytes of a volume by its root, null when it cannot be told (then it is not refused).</summary>
+    /// <summary>Throws UpdateException when there is no room for the package or, about 1.3 times as large, for what is in
+    /// it. `free` gives null when unknown.</summary>
     public static void CheckSpace(string appDir, string tmpDir, long package, long downloaded, Func<string, long?>? free = null)
     {
         if (package <= 0) return;
@@ -128,7 +118,7 @@ public static partial class AppUpdate
 
     static string N(long n) => n.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>What is wrong with the downloaded file (its size, its SHA-256), else null.</summary>
+    /// <summary>What is wrong with the downloaded file, or null.</summary>
     static async Task<string?> MismatchAsync(string file, ReleaseAsset asset, string? want, CancellationToken token)
     {
         long size = new FileInfo(file).Length;
@@ -140,8 +130,8 @@ public static partial class AppUpdate
         return want == got ? null : global::VibeMenuCardManager.Core.About.AppLog.Say($"the download is damaged: not installed", $"{asset.Name}'s SHA-256 is {got}, {SumsName} says {want}: not installed");
     }
 
-    /// <summary>Brings `part` to the asset's full size, however many connections that takes. True when it went on from
-    /// a part that was there before this call (one from an earlier run, which may be of another build).</summary>
+    /// <summary>Downloads until the file has its full size. True when it went on from an earlier run's part, which may be
+    /// from another build.</summary>
     internal static async Task<bool> FetchAsync(HttpClient http, ReleaseAsset asset, string part, CancellationToken token,
                                        IProgress<(long Done, long Total)>? progress, DownloadOptions o, Action<string>? log)
     {
@@ -169,12 +159,12 @@ public static partial class AppUpdate
                             cr.From == have && (asset.Size < 0 || cr.Length == asset.Size);
                 if (!rest)
                 {
-                    // The part is deleted only when the answer says it cannot be gone on from: 416, or a 206 for another
-                    // range or another file. Any other error passes (a 503, a proxy): the part stays for the next try.
+                    // Delete the part only when the server says it cannot be continued: 416, or another range or file.
+                    // After any other error it stays.
                     if (have > 0 && resp.StatusCode is System.Net.HttpStatusCode.RequestedRangeNotSatisfiable or System.Net.HttpStatusCode.PartialContent) { File.Delete(part); earlier = false; }
                     if (resp.StatusCode != System.Net.HttpStatusCode.OK) throw new HttpRequestException($"the server answered {(int)resp.StatusCode}");
-                    // 200: the whole file (a server that knows no ranges) replaces the part -- when it is the package. A
-                    // 200 of another length is something else (a Wi-Fi login page) and replaces nothing.
+                    // The whole file replaces the part only when it has the package's length: a login page of a Wi-Fi
+                    // network also answers 200.
                     if (asset.Size >= 0 && resp.Content.Headers.ContentLength != asset.Size && (have > 0 || resp.Content.Headers.ContentLength != null))
                         throw new HttpRequestException(resp.Content.Headers.ContentLength is long sent ? $"the server sent {N(sent)} B that are not the package"
                                                                                                          : "the server sent something that is not the package");

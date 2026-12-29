@@ -1,12 +1,12 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Every line about the menu music that a player reads, in one place (the window, the settings row, the command line).
+// Every line about the menu music that a player reads.
 using System.Globalization;
 
 namespace VibeMenuCardManager.Core.Music;
 
 public static class MusicText
 {
-    /// <summary>"945 MB" (binary megabytes, as file managers on Windows show them; never "0 MB").</summary>
+    /// <summary>Such as "945 MB", counted as Windows does; never "0 MB".</summary>
     public static string Mb(long bytes) => Math.Max(1, bytes / 1048576).ToString(CultureInfo.InvariantCulture) + " MB";
 
     public const string Title = "Menu music";
@@ -28,7 +28,7 @@ public static class MusicText
     public const string InPlace = "Putting the menu music in place";
     public const string Added = "The menu music was added to this card.";
 
-    // why not (each fits after "The card has no menu music yet: " and after "The menu music was not added: ")
+    // each must fit after "The card has no menu music yet: " and "The menu music was not added: "
     public const string Cancelled = "the download was cancelled";
     public const string DidNotFinish = "the download did not finish. Check the connection and try again: it goes on from where it stopped";
     public const string Damaged = "the downloaded file was damaged. Try again";

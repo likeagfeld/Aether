@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The app's own update: which release is newer. No connection, no release or a 404 all read as "can't check", never as an error.
+// The app's own update: finds a newer release on GitHub. When that cannot be asked it says so; it is never an error.
 using System.Net.Http.Headers;
 using System.Text.Json;
 
@@ -8,17 +8,16 @@ namespace VibeMenuCardManager.Core.Update;
 public static partial class AppUpdate
 {
     public const string LatestUrl = "https://api.github.com/repos/likeagfeld/Aether/releases/latest";
-    /// <summary>Every release, pre-releases included, newest first (only a pre-release build asks for this).</summary>
+    /// <summary>every release, the newest first; only a pre-release build asks for this</summary>
     public const string ListUrl = "https://api.github.com/repos/likeagfeld/Aether/releases?per_page=20";
     public const string ReleasesPage = "https://github.com/likeagfeld/Aether/releases";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(6);
 
-    /// <summary>The latest release, or null whenever it cannot be known (offline, timeout, 404, private repo, rate
-    /// limit, a body that does not parse) -- the caller shows "up to date / can't check", never an error.</summary>
+    /// <summary>The latest release; null whenever it cannot be known.</summary>
     public static async Task<ReleaseInfo?> LatestAsync(HttpClient http, CancellationToken token = default) =>
         await GetJsonAsync(http, LatestUrl, token).ConfigureAwait(false) is string json ? ParseOne(json) : null;
 
-    /// <summary>Every published release (drafts skipped), pre-releases included; null when it cannot be known.</summary>
+    /// <summary>Every published release, also pre-releases; null when it cannot be known.</summary>
     public static async Task<List<ReleaseInfo>?> ListAsync(HttpClient http, CancellationToken token = default)
     {
         if (await GetJsonAsync(http, ListUrl, token).ConfigureAwait(false) is not string json) return null;
@@ -76,7 +75,7 @@ public static partial class AppUpdate
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
     }
 
-    /// <summary>The release with its version.json read (its build), else unchanged (compared by version alone).</summary>
+    /// <summary>Adds the build from the release's version.json, when it has one.</summary>
     static async Task<ReleaseInfo> WithBuildAsync(HttpClient http, ReleaseInfo r, CancellationToken token)
     {
         if (r.Assets.FirstOrDefault(a => a.Name == BuildInfo.AssetName) is not { } asset) return r;
@@ -95,8 +94,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Whether `r` is a newer build than `current`: a higher version, or the same version built later (both
-    /// build times known). A final build is only ever offered finals.</summary>
+    /// <summary>True for a higher version, or the same version built later. A final build is only offered final ones.</summary>
     public static bool IsNewer(ReleaseInfo r, BuildInfo current)
     {
         if (!current.Prerelease && (r.Prerelease || r.Build?.Prerelease == true)) return false;
@@ -105,10 +103,7 @@ public static partial class AppUpdate
         return r.Build?.Stamp is string remote && current.Stamp is string mine && string.CompareOrdinal(remote, mine) > 0;
     }
 
-    /// <summary>The update check: /releases/latest (the newest final); a pre-release build also reads the release
-    /// list, so it hears of a newer pre-release (and of the final when /latest has none yet). Each candidate's
-    /// version.json gives its build, so the final 0.1 is offered to a pre-release 0.1 built before it; a release
-    /// without one is compared by version alone.</summary>
+    /// <summary>Looks for a newer release. A pre-release build also looks at pre-releases.</summary>
     public static async Task<UpdateCheck> CheckAsync(HttpClient http, BuildInfo current, CancellationToken token = default)
     {
         var found = new List<ReleaseInfo>();
@@ -126,7 +121,7 @@ public static partial class AppUpdate
         return new UpdateCheck(best, reached);
     }
 
-    /// <summary>A release newer than `current`, else null.</summary>
+    /// <summary>The release when it is newer than `current`, else null.</summary>
     public static ReleaseInfo? Newer(ReleaseInfo? latest, string current) =>
         latest != null && AppVersion.Compare(latest.Version, current) > 0 ? latest : null;
 }

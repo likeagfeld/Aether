@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The menu music is not in the Card Manager's package: it is one file, fetched once per PC. It lies in this
-// repository's main branch as pieces (music/<music version>/BGM.MUS.001 ...: GitHub takes no file over 100 MiB), which
-// are downloaded one by one and joined. Which file that is, is pinned in the build: Music/music-manifest.json
-// (embedded) names it, its size and its SHA-256, and each piece with its own. The same file on main is read before a
-// download: when it names a newer music version, that one is kept on this PC and followed from then on (main has only
-// the newest pieces). manager/release/music_manifest.py cuts the pieces and writes the manifest; a packaged build is
-// refused while it is empty or unpinned (Music/Music.targets). Nothing downloaded is ever run, and nothing that does
-// not match the manifest reaches a card.
+// Which menu music belongs to this build: its size, checksum and pieces (manager/release/music_manifest.py writes the file).
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -15,31 +8,29 @@ namespace VibeMenuCardManager.Core.Music;
 
 public sealed class MusicException(string message, Exception? inner = null) : Exception(message, inner);
 
-/// <param name="Sha256">lower-case hex.</param>
+/// <param name="Sha256">In small hex letters.</param>
 public sealed record MusicFile(string Name, long Size, string Sha256);
 
-/// <summary>One piece of the file, as it lies on main: joined in the manifest's order they are the file.</summary>
+/// <summary>One piece of the file; joined in the manifest's order they are the whole.</summary>
 public sealed record MusicPiece(string Name, long Size, string Sha256);
 
-/// <param name="BaseUrl">ends in '/': a piece (or, with no pieces, the file) is at BaseUrl + its name.</param>
+/// <param name="BaseUrl">Ends in '/'; the pieces' names follow it.</param>
 public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
 {
-    /// <summary>The file's pieces in order (none: the file is fetched whole from BaseUrl, a test server or a mirror).</summary>
+    /// <summary>The pieces in order; none means that the file is fetched whole.</summary>
     public IReadOnlyList<MusicPiece> Pieces { get; init; } = [];
-    /// <summary>Which music this is, counted up with every new one: main's manifest replaces this build's when its is higher.</summary>
+    /// <summary>Counted up with each new music: main's manifest replaces this build's when it is higher.</summary>
     public int MusicVersion { get; init; } = 1;
 
-    /// <summary>GitHub warns about a file over 50 MiB and takes none over 100 MiB: a piece stays under the first.</summary>
+    /// <summary>GitHub warns above 50 MiB and refuses files over 100 MiB.</summary>
     public const long MaxPiece = 50L * 1024 * 1024;
-    /// <summary>This file on main: read before a download, so a build follows a newer music version.</summary>
+    /// <summary>The manifest on main, read before a download.</summary>
     public const string OnMain = "https://raw.githubusercontent.com/likeagfeld/Aether/main/manager/VibeMenuCardManager.Core/Music/music-manifest.json";
-    /// <summary>Where the menu reads its music (menu/app/audio.h OM_PATH_MUSIC), as the installer has always put it
-    /// there (Install/Installer.cs, tools/omsat/install.py).</summary>
+    /// <summary>Where the menu looks for its music (menu/app/audio.h, OM_PATH_MUSIC).</summary>
     public const string CardPath = "aether/MUSIC/BGM.MUS";
     public const string FileName = "BGM.MUS";
     public const string ResourceName = "music-manifest.json";
-    /// <summary>Another place to fetch the same file from (a mirror, a test server): the pinned size and SHA-256
-    /// still decide what is accepted.</summary>
+    /// <summary>Names another place to fetch from; size and sha256 must be right all the same.</summary>
     public const string UrlVariable = "AETHER_MUSIC_URL";
 
     [GeneratedRegex("^https://raw\\.githubusercontent\\.com/likeagfeld/Aether/main/music/([1-9][0-9]*)/$")]
@@ -51,13 +42,12 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
 
     public string Url => (Elsewhere ?? BaseUrl) + File.Name;
     public string PieceUrl(MusicPiece p) => (Elsewhere ?? BaseUrl) + p.Name;
-    /// <summary>Where the newest manifest is read from: main, or the other place's own copy (music-manifest.json).</summary>
+    /// <summary>Where the newest manifest is read from.</summary>
     public static string ManifestUrl => Elsewhere is string o ? o + ResourceName : OnMain;
 
-    /// <summary>The size as the player reads it: "945 MB".</summary>
     public string SizeText => MusicText.Mb(File.Size);
 
-    /// <summary>Why this manifest text is not a pinned one (empty: it is). The same rules as Music.targets and
+    /// <summary>What is wrong with a manifest; empty when it is good. The same rules as in Music.targets and
     /// music_manifest.py --check.</summary>
     public static IReadOnlyList<string> Problems(string json)
     {
@@ -99,7 +89,7 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
         return o;
     }
 
-    /// <summary>The manifest, or null when the text is not a pinned one.</summary>
+    /// <summary>Reads a manifest; null when anything is wrong with it.</summary>
     public static MusicManifest? Parse(string json)
     {
         if (Problems(json).Count > 0) return null;
@@ -114,7 +104,7 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
         };
     }
 
-    /// <summary>The embedded manifest's text (null: this build carries none).</summary>
+    /// <summary>The one built into this program, or null.</summary>
     public static string? EmbeddedText()
     {
         using var s = typeof(MusicManifest).GetTypeInfo().Assembly.GetManifestResourceStream(ResourceName);
@@ -125,28 +115,23 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
 
     static readonly Lazy<MusicManifest?> Once = new(() => EmbeddedText() is string t ? Parse(t) : null);
 
-    /// <summary>What this build pins; null in a build whose manifest is empty (a developer's build): then there is
-    /// no menu music to offer and nothing about it is shown.</summary>
+    /// <summary>This build's music. Null in a developer's build without one: then nothing about music is shown.</summary>
     public static MusicManifest? Pinned => Once.Value;
 
     static readonly AsyncLocal<MusicManifest?> Override = new();
-    /// <summary>Tests: a made-up file on a local server, for this flow only.</summary>
+    /// <summary>Tests: a made file on a local server, for this flow only.</summary>
     public static MusicManifest? OverrideForTests { get => Override.Value; set => Override.Value = value; }
 
-    /// <summary>Of this build's manifest and the one last read from main (kept in `cache`): the newer music version.
-    /// A build that pins none has none.</summary>
+    /// <summary>The newer of this build's manifest and the one kept from main.</summary>
     public static MusicManifest? Newest(MusicManifest? pinned, MusicCache cache) =>
         pinned != null && cache.Manifest() is { } kept && kept.MusicVersion > pinned.MusicVersion ? kept : pinned;
 
-    /// <summary>What a run offers when no test brought its own: this build's pin, or main's newer one once it was read.
-    /// A test run sets it to none as it starts (Tests/TestAppData.cs), so no test prepares a card with the real music,
-    /// 945 MB on GitHub.</summary>
+    /// <summary>What to offer. A test run sets this to give none, so that no test downloads the real music.</summary>
     public static Func<MusicManifest?> Source { get; set; } = () => Newest(Pinned, MusicCache.Default);
 
     public static MusicManifest? Current => OverrideForTests ?? Source();
 
-    /// <summary>The manifest at `url` (main's), when it is a pinned one: its text and what it says. Null whenever it
-    /// cannot be read or is not one: the caller goes on with what it has.</summary>
+    /// <summary>Reads the manifest at `url`; null when that fails, and the caller goes on with what it has.</summary>
     public static async Task<(string Json, MusicManifest Manifest)?> ReadAsync(HttpClient http, string url, CancellationToken token = default)
     {
         try
@@ -165,12 +150,12 @@ public sealed partial record MusicManifest(string BaseUrl, MusicFile File)
         }
     }
 
-    /// <summary>Before a download: main's manifest is read, and when it names a newer music version than `have` it is
-    /// kept in `cache` and returned. Main only has the newest pieces, so a build must follow it. Else `have`.</summary>
+    /// <summary>Reads main's manifest before a download and keeps it when it is newer. Main has only the newest pieces, so
+    /// a build must follow it.</summary>
     public static async Task<MusicManifest> FollowMainAsync(HttpClient http, MusicManifest have, MusicCache cache, string? url = null, Action<string>? log = null,
                                                             CancellationToken token = default)
     {
-        // a manifest that is not main's own (a test's, a mirror with the whole file) is not followed
+        // only main's own manifest is followed, not a test's or a mirror's
         if (have.Pieces.Count == 0 || (url == null && !MainUrl().IsMatch(have.BaseUrl))) return have;
         if (await ReadAsync(http, url ?? ManifestUrl, token).ConfigureAwait(false) is not { } main || main.Manifest.MusicVersion <= have.MusicVersion) return have;
         log?.Invoke($"main has music version {main.Manifest.MusicVersion} (this PC had {have.MusicVersion}): followed from now on");

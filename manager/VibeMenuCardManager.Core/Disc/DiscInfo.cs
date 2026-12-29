@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Disc info" for one image on the card (read only): its IP.BIN fields (SystemIdReader), the tracks its .cue lists
-// (mode, start, size -- a track's size from the next track's INDEX 01 in the same file, else to the file's end), the
-// files with their sizes, and the GAMES.DB entry it matched with its loader hint and compatibility notes (SPEC §5.3
-// 0x2E, 0x2F, 0x30, 0x34).
+// Everything the "Disc info" window shows about one image; reads only.
 using System.Globalization;
 using System.Text;
 using VibeMenuCardManager.Core.Formats;
@@ -25,7 +22,7 @@ public static class DiscInfo
         "MODE1/2048" => 2048, "MODE2/2336" => 2336, "MODE2/2324" => 2324, "CDG" => 2448, _ => 2352,
     };
 
-    /// <summary>The .cue's tracks: FILE, TRACK nn MODE, INDEX 01 mm:ss:ff (75 frames a second).</summary>
+    /// <summary>The .cue's tracks. A track ends where the next one in its file starts, else at the file's end.</summary>
     public static List<CueTrack> Tracks(string cueText, Func<string, long?> fileSize)
     {
         var raw = new List<(int N, string Mode, string File, long? Sector)>();
@@ -89,7 +86,7 @@ public static class DiscInfo
         return o;
     }
 
-    /// <summary>One image (SD path, no leading '/') on a card at root, with the key the scan or the user matched it to.</summary>
+    /// <summary>Reads one image on the card, with the database key it was matched to.</summary>
     public static DiscInfoData Read(string root, string sdPath, GamesDbData db, string key)
     {
         string host = Path.Combine(root, sdPath.Replace('/', Path.DirectorySeparatorChar));

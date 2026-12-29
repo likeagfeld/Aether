@@ -1,26 +1,20 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A quiet PC-side backup of everything a card rebuild cannot recreate, taken whenever a card is opened (coordinator
-// round, "PC backup/restore"): USEREDIT.INI, every user BOX.TGA and FOLDER.PNG/.JPG/.TGA (card-relative paths kept),
-// FAVS.TXT, PERGAME.INI, /aether/CHEATS.PAK (when present) and the whole /aether/SAVES tree. Reads the card only,
-// never writes to it; everything it writes lives under the per-user app-data folder, never on the card. GAMES.DB,
-// LIBRARY.IDX and ART.PAK are deliberately excluded -- a rebuild always recreates them from the files above.
+// Copies what a rebuild cannot make again (saves, settings, the player's own covers) from the card to this PC. Only reads the card.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Backup;
 
-/// <summary>One file as a snapshot's manifest records it: its card-relative path (forward slashes, no leading '/')
-/// and its content hash, which is what "nothing changed since the last snapshot" and the restore diff both compare.</summary>
+/// <summary>One file of a backup, by its card path without a leading '/'.</summary>
 public sealed record ManifestEntry(string CardPath, string Sha256, long Size);
 
 public sealed record Manifest(List<ManifestEntry> Files)
 {
-    /// <summary>The same manifest, keyed by path, for a diff or a "does this match the last snapshot" check.</summary>
+    /// <summary>The files by path.</summary>
     public Dictionary<string, ManifestEntry> ByPath => Files.ToDictionary(f => f.CardPath, f => f);
 
-    /// <summary>Order-independent: two manifests with the same (path, hash, size) set are the same snapshot in
-    /// everything that matters, even if Files was built by walking the disk in a different order.</summary>
+    /// <summary>True when both have the same files, in any order.</summary>
     public bool SameContentAs(Manifest other)
     {
         if (Files.Count != other.Files.Count) return false;
@@ -34,7 +28,7 @@ public sealed record SnapshotInfo(string Dir, DateTime Time, Manifest Manifest)
     public string Name => Path.GetFileName(Dir);
 }
 
-/// <summary>The result of opening a card: either a new snapshot was written, or the last one already matches (no-op).</summary>
+/// <summary>Created is false when the last backup has the same files already.</summary>
 public sealed record BackupResult(bool Created, string CardFolder, string? SnapshotDir, int Files, long Bytes);
 
 public static class CardBackup
@@ -42,15 +36,15 @@ public static class CardBackup
     const string ManifestFile = "manifest.json";
     public const int KeepSnapshots = 10;
 
-    /// <summary>Every file a snapshot copies when present on the card, besides the BOX.TGA/FOLDER.* walk and the
-    /// SAVES tree (below) -- GAMES.DB/LIBRARY.IDX/ART.PAK are not here on purpose: a rebuild always recreates them.</summary>
+    /// <summary>Copied when they are there, besides the covers and the saves. GAMES.DB, LIBRARY.IDX and ART.PAK are left
+    /// out: a rebuild makes them.</summary>
     public static readonly string[] FixedFiles =
         ["/aether/USEREDIT.INI", "/aether/FAVS.TXT", "/aether/PERGAME.INI", "/aether/CHEATS.PAK", "/aether/SETTINGS.INI"];
 
     static readonly string[] FolderArtNames = ["FOLDER.PNG", "FOLDER.JPG", "FOLDER.TGA"];
 
-    /// <summary>Tests: a folder under the scratch/temp area, never the real per-user app-data folder. Per async
-    /// flow (each test its own), so parallel tests never share it.</summary>
+    /// <summary>Tests: a scratch folder in place of the real one. Set per async flow, so that parallel tests never share
+    /// it.</summary>
     public static string? RootOverrideForTests { get => RootOverride.Value; set => RootOverride.Value = value; }
     static readonly AsyncLocal<string?> RootOverride = new();
 
@@ -59,8 +53,7 @@ public static class CardBackup
 
     public static string Root() => RootOverrideForTests ?? DefaultRoot();
 
-    /// <summary>"Backups/&lt;label&gt;-&lt;volume serial&gt;" (Card.CardTarget.Inspect's own label/serial, so this
-    /// never duplicates the volume-identification logic CardWriteGuard already relies on). No label -> "card".</summary>
+    /// <summary>The card's own folder name: its label and serial number, "card" without a label.</summary>
     public static string CardFolderName(Card.CardTarget target)
     {
         string label = string.IsNullOrWhiteSpace(target.VolumeLabel) ? "card" : target.VolumeLabel!;
@@ -80,9 +73,7 @@ public static class CardBackup
         return sb.Length == 0 ? "_" : sb.ToString();
     }
 
-    /// <summary>Every card-relative path ("/aether/FAVS.TXT", "Games/Foo/BOX.TGA", "/aether/SAVES/.../x") this
-    /// backup copies, in the order they will be hashed/copied. Walking the disk directly (not CardLoad's in-memory
-    /// model) so a file Explorer dropped onto the card is still backed up even before the next Refresh.</summary>
+    /// <summary>Every file a backup copies. Read from the disk, so that files added outside this program are included.</summary>
     public static List<string> CollectFiles(string root)
     {
         var o = new List<string>();
@@ -96,8 +87,7 @@ public static class CardBackup
         return o;
     }
 
-    /// <summary>Every BOX.TGA and FOLDER.PNG/.JPG/.TGA anywhere on the card except inside /aether (that tree's own
-    /// files are handled by FixedFiles/the SAVES walk, and GAMES.DB's own art lives in ART.PAK, not loose files).</summary>
+    /// <summary>Every BOX.TGA and FOLDER picture outside /aether.</summary>
     static IEnumerable<string> WalkArt(string root)
     {
         var o = new List<string>();
@@ -130,7 +120,7 @@ public static class CardBackup
 
     static string Sha256Hex(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
-    /// <summary>Hashes every file CollectFiles names, right now, on the card.</summary>
+    /// <summary>The card's files now, with their hashes.</summary>
     public static Manifest BuildManifest(string root)
     {
         var files = new List<ManifestEntry>();
@@ -138,7 +128,7 @@ public static class CardBackup
         {
             byte[] data;
             try { data = File.ReadAllBytes(Host(root, p)); }
-            catch (IOException) { continue; }       // vanished between the listing and the read: skip, not fatal
+            catch (IOException) { continue; }       // gone since the listing: skip it
             catch (UnauthorizedAccessException) { continue; }
             files.Add(new ManifestEntry(p, Sha256Hex(data), data.LongLength));
         }
@@ -154,14 +144,13 @@ public static class CardBackup
         try
         {
             var m = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(p));
-            // a snapshot taken before the Aether rename names the menu's folder /vibemenu: read as /aether (the card's
-            // folder now); ReadSnapshotFile finds its files under the old name
+            // An old backup calls the menu's folder /vibemenu; ReadSnapshotFile finds its files under that name.
             return m == null ? null : new Manifest(m.Files.Select(f => f with { CardPath = Renamed(f.CardPath) }).ToList());
         }
         catch (JsonException) { return null; }
     }
 
-    /// <summary>Every snapshot under a card's own backup folder, newest first (the timestamp name sorts correctly).</summary>
+    /// <summary>A card's backups, the newest first; their names sort by time.</summary>
     public static List<SnapshotInfo> ListSnapshots(string cardFolder)
     {
         if (!Directory.Exists(cardFolder)) return [];
@@ -178,9 +167,7 @@ public static class CardBackup
         return o;
     }
 
-    /// <summary>Takes a new snapshot of `root` under its own card folder, unless the last snapshot already has the
-    /// exact same files/hashes (then nothing is written: BackupResult.Created is false). Prunes down to the newest
-    /// KeepSnapshots afterward. Read-only on the card: every byte it touches there is a read.</summary>
+    /// <summary>Makes a backup unless the last one has the same files, then deletes the oldest ones.</summary>
     public static BackupResult Snapshot(string root, Card.CardTarget target, DateTime nowUtc, Card.ProgressMeter? meter = null)
     {
         meter?.Step("Backing up your saves and settings to this PC", 0);
@@ -206,8 +193,7 @@ public static class CardBackup
         return new BackupResult(true, cardFolder, snap, now.Files.Count, now.Files.Sum(f => f.Size));
     }
 
-    /// <summary>Keeps only the newest KeepSnapshots snapshot folders under a card's backup folder (local pruning
-    /// only -- this never touches the card).</summary>
+    /// <summary>Deletes all but the newest KeepSnapshots backups on this PC.</summary>
     public static void Prune(string cardFolder)
     {
         if (!Directory.Exists(cardFolder)) return;
@@ -216,17 +202,17 @@ public static class CardBackup
             try { Directory.Delete(d, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>A snapshot file's bytes, by its card-relative path as the manifest recorded it.</summary>
+    /// <summary>A file out of a backup.</summary>
     public static byte[] ReadSnapshotFile(string snapshotDir, string cardPath)
     {
         string F(string cp) => Path.Combine(snapshotDir, "files", cp.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
         string p = F(cardPath), old = Card.CardPaths.Root + "/";
         if (!File.Exists(p) && cardPath.StartsWith(old, StringComparison.Ordinal))
-            p = F("/" + Card.CardPaths.OldFolder + "/" + cardPath[old.Length..]);   // a pre-rename snapshot
+            p = F("/" + Card.CardPaths.OldFolder + "/" + cardPath[old.Length..]);   // the menu's folder had its old name then
         return File.ReadAllBytes(p);
     }
 
-    /// <summary>"/vibemenu/X" (a pre-rename snapshot's path) as "/aether/X"; anything else unchanged.</summary>
+    /// <summary>A path with the menu's old folder name, under the new one.</summary>
     public static string Renamed(string cardPath)
     {
         string old = "/" + Card.CardPaths.OldFolder + "/";

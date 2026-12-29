@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The theme converter: an image becomes a menu theme, /aether/THEMES/<name>/THEME.INI + BG.BIN, in the existing format
-// (contract/SPEC.md §5.5 THEME.INI, §5.7 BG.BIN; tools/omsat/theme.py writes the same): the picture fitted into
-// 320 x 224 with black bars (never stretched, Lanczos as Pillow's ImageOps.contain), reduced to 255 colours by a
-// deterministic median cut with no dithering, palette entries RGB555 with bit 15 clear, pixel indices 1-255 (0 is
-// reserved). THEME.INI carries the name, author, the text / highlight / panel / cursor colours, the panel's opacity
-// (0-100) and bg=BG.BIN; the colours default to theme.py's and can be taken from the picture.
+// Makes a menu theme (THEME.INI and BG.BIN) from a picture, in the format of tools/omsat/theme.py.
 using System.Text;
 using VibeMenuCardManager.Core.Formats;
 
@@ -15,17 +10,16 @@ public sealed record ThemeColors(string Text = "E8EEF8", string TextHi = "78C8FF
 public static class ThemeMaker
 {
     public static readonly byte[] Magic = "OMSATBGI"u8.ToArray();
-    /// <summary>The menu lists 16 themes, its two built-ins among them (themes.c OM_THEMES_MAX): 14 folders of THEMES.</summary>
+    /// <summary>The menu lists 16 themes (OM_THEMES_MAX), two of them its own.</summary>
     public const int MaxCardThemes = 14;
     public const int W = 320, H = 224, PalOff = 64, PalSize = 512, PixOff = PalOff + PalSize, PixSize = W * H, FileSize = PixOff + PixSize;
 
-    /// <summary>A theme folder name the menu lists (themes.c: 1-31 characters, not starting '.') and every card file
-    /// system accepts; "" when nothing usable is left.</summary>
+    /// <summary>A folder name the menu lists and every system accepts, 1 to 31 characters; "" when nothing is left.</summary>
     public static string CleanName(string name)
     {
         var bad = new HashSet<char>(['<', '>', ':', '"', '/', '\\', '|', '?', '*']);
         string s = new string([.. (name ?? "").Where(c => c >= ' ' && c < 0x7F && !bad.Contains(c))]);
-        // trimmed after the cut, until stable: the menu trims theme= (ini.c), and Windows drops a trailing dot
+        // trimmed again after the cut: the menu drops spaces at the ends, Windows a dot at the end
         for (string prev = ""; prev != s;) { prev = s; s = (s.Length > 31 ? s[..31] : s).Trim(' ', '.'); }
         return s;
     }
@@ -37,12 +31,12 @@ public static class ThemeMaker
         foreach (var v in new[] { c.Text, c.TextHi, c.Panel, c.Cursor })
             if (!Hex(v)) throw new ArgumentException($"colour {v} is not RRGGBB hex");
         if (c.PanelAlpha is < 0 or > 100) throw new ArgumentException("the panel opacity is a percentage, 0-100");
-        author = new string([.. (author ?? "").Where(ch => ch is >= ' ' and < (char)0x7F)]).Trim();      // one plain ASCII line
+        author = new string([.. (author ?? "").Where(ch => ch is >= ' ' and < (char)0x7F)]).Trim();      // one line of ASCII
         return $"name={name}\nauthor={author}\ntext={c.Text.ToUpperInvariant()}\ntext_hi={c.TextHi.ToUpperInvariant()}\npanel={c.Panel.ToUpperInvariant()}\n" +
                $"panel_alpha={c.PanelAlpha}\ncursor={c.Cursor.ToUpperInvariant()}\nbg=BG.BIN\n";
     }
 
-    /// <summary>The picture fitted inside 320 x 224 (aspect kept), centred on black.</summary>
+    /// <summary>The picture fitted into 320 x 224, centered on black.</summary>
     public static RgbaImage Fit(RgbaImage img)
     {
         double k = Math.Min((double)W / img.W, (double)H / img.H);
@@ -55,14 +49,14 @@ public static class ThemeMaker
             for (int x = 0; x < w; x++)
             {
                 int s = (y * w + x) * 4, d = ((oy + y) * W + ox + x) * 4;
-                int a = rs[s + 3];                                           // transparent parts go to black, as convert("RGB") over a black canvas
+                int a = rs[s + 3];                                           // transparent parts become black
                 o[d] = (byte)(rs[s] * a / 255); o[d + 1] = (byte)(rs[s + 1] * a / 255); o[d + 2] = (byte)(rs[s + 2] * a / 255);
             }
         return new RgbaImage(W, H, o);
     }
 
-    /// <summary>Median cut to at most `colors` boxes (split the box with the widest channel range at its median), each
-    /// box's mean its colour; pixels map to their box. Deterministic.</summary>
+    /// <summary>Reduces the picture to at most `colors` colors, always in the same way: the group with the widest range is
+    /// split at its median.</summary>
     public static (List<(byte R, byte G, byte B)> Palette, byte[] Index) Quantize(RgbaImage img, int colors = 255)
     {
         int n = img.W * img.H;
@@ -108,19 +102,19 @@ public static class ThemeMaker
 
     public static ushort Rgb555(int r, int g, int b) => (ushort)((b >> 3) << 10 | (g >> 3) << 5 | r >> 3);
 
-    /// <summary>BG.BIN (72,256 B) for the picture.</summary>
+    /// <summary>The picture as BG.BIN.</summary>
     public static byte[] EncodeBg(RgbaImage picture, uint buildDate)
     {
         var (pal, idx) = Quantize(Fit(picture));
         var table = new byte[PalSize + PixSize];
         for (int i = 0; i < pal.Count; i++) Be.Put16(table, 2 * (i + 1), Rgb555(pal[i].R, pal[i].G, pal[i].B));
-        for (int i = 0; i < PixSize; i++) table[PalSize + i] = (byte)(idx[i] + 1);    // indices 1-255: 0 is reserved
+        for (int i = 0; i < PixSize; i++) table[PalSize + i] = (byte)(idx[i] + 1);    // 0 is reserved
         var h = new CommonHeader(Magic, 1, PalOff, (uint)table.Length, 0, 0, buildDate, CommonHeader.Crc32(table),
                                  [(PalOff, PalSize), (PixOff, PixSize), (0, 0)]);
         return [.. h.Pack(), .. table];
     }
 
-    /// <summary>BG.BIN back to an RGBA picture (RGB555 expanded), checked as the menu checks it.</summary>
+    /// <summary>BG.BIN as a picture again, checked as the menu checks it.</summary>
     public static RgbaImage DecodeBg(byte[] data)
     {
         if (data.Length != FileSize) throw new Formats.FormatException($"BG.BIN is {data.Length} B, expected {FileSize}");
@@ -137,8 +131,8 @@ public static class ThemeMaker
         return new RgbaImage(W, H, o);
     }
 
-    /// <summary>Colours taken from the picture: the panel from its darkest large box, the highlight and cursor from its
-    /// most saturated one, light text for a dark panel; the user can change any of them.</summary>
+    /// <summary>Suggests colors from the picture: the panel from its darkest large area, highlight and cursor from its
+    /// strongest color.</summary>
     public static ThemeColors FromPicture(RgbaImage picture)
     {
         var (pal, idx) = Quantize(Fit(picture), 16);

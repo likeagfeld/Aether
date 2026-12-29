@@ -1,8 +1,5 @@
 // Aether Card Manager (vmcm), GPL-3.0-or-later.
-// vmcm lists: the rebuild Save changes runs (CardEditSession.Apply: CardRebuilder.Run over the card's own load, with the
-// bundled cover pack), for a card whose games were put on or taken off by a script or a copy. It writes GAMES.DB,
-// LIBRARY.IDX and ART.PAK and nothing else: no staged edit, no FAVS.TXT, PERGAME.INI, USEREDIT.INI or SETTINGS.INI, no
-// save, no online list (python -m omsat online-idx writes ONLINE.IDX and ONLINE.MAN).
+// vmcm lists: writes a card's GAMES.DB, LIBRARY.IDX and ART.PAK again, and nothing else, after games were copied by hand.
 using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Formats;
@@ -17,7 +14,6 @@ public static partial class Program
         "                                         rebuild the card's GAMES.DB, LIBRARY.IDX and ART.PAK as Save changes does,\n" +
         "                                         after games were copied onto it or removed; nothing else is written\n";
 
-    /// <summary>The three files Save changes rebuilds, from the card as it stands.</summary>
     static readonly string[] ListFiles = ["/aether/GAMES.DB", "/aether/LIBRARY.IDX", "/aether/ART.PAK"];
 
     static int ListsVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
@@ -42,7 +38,7 @@ public static partial class Program
             if (load.Problem != null) { err.WriteLine(load.Problem); return 1; }
             if (load.PendingRecovery != null)
             { err.WriteLine($"{t.Root}: an earlier organize was cut off: open the card in the Card Manager and save once, then run this again"); return 1; }
-            // as Apply: each path's title, the staged matches and the disc sets, with nothing staged
+            // as a save does it when nothing is staged
             var overrides = load.Rows.Where(r => !r.Removed).GroupBy(r => r.Path)
                                 .ToDictionary(g => g.Key, g => g.Select(r => r.TitleOverride).FirstOrDefault(x => x != "") ?? "");
             var matches = CardEditSession.MatchOverrides(load);

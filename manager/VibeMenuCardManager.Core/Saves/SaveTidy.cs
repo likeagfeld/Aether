@@ -1,4 +1,4 @@
-// Aether Card Manager, GPL-3.0-or-later. From menu/launcher/tidy.c and r1.c (BSD-3-Clause); their functions keep their names here.
+// Aether Card Manager, GPL-3.0-or-later. From the menu's former tidy.c and r1.c (BSD-3-Clause), names kept.
 // Removes duplicate saves, each only after an identical copy was read. Must do exactly what the console does (manager/golden).
 namespace VibeMenuCardManager.Core.Saves;
 

@@ -1,15 +1,11 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The credits the About dialog shows: CREDITS.md, embedded at build time (VibeMenuCardManager.Core.csproj) and parsed
-// here, so the dialog can never drift from the file. CREDITS.md fix round: one table ("Credited for source code or
-// inspiration"), the creator line and a closing pointer to LICENSES/ and the release's NOTICE file -- bundled
-// dependency names (Avalonia, SkiaSharp, Noto Sans JP, cover sources, Kai's cheat data...) moved there
-// (About/NoticeFile.cs), since they are not in CREDITS.md any more.
+// The About window's credits, read from the repository's CREDITS.md, which is built into this program.
 using System.Reflection;
 
 namespace VibeMenuCardManager.Core.About;
 
-/// <param name="Section">the CREDITS.md heading the entry is under.</param>
-/// <param name="Columns">the row's cells after Who (the project or work with its link, then the license).</param>
+/// <param name="Section">The heading the row is under.</param>
+/// <param name="Columns">The cells after the name.</param>
 public sealed record Credit(string Section, string Who, IReadOnlyList<string> Columns);
 
 public sealed record CreditSection(string Title, IReadOnlyList<string> Header, IReadOnlyList<Credit> Rows, string Prose);
@@ -20,10 +16,10 @@ public static class Credits
     public const string Version = "0.3";
     public const string License = "GPL-3.0-or-later (derived from GD MENU Card Manager, GPL-3.0)";
 
-    /// <summary>CREDITS.md's one table.</summary>
+    /// <summary>The sections CREDITS.md must have.</summary>
     public static readonly string[] Sections = ["Credited for source code or inspiration"];
 
-    /// <summary>The credits every About screen must carry, by the name CREDITS.md gives them.</summary>
+    /// <summary>The names that must be credited, as CREDITS.md writes them.</summary>
     public static readonly string[] Required =
     [
         "mrneo240, megavolt85, sbstnc", "Derek Pascarella (ateam)", "sonik-br", "abrasive (James Laird-Wah)", "retrohead",
@@ -38,7 +34,7 @@ public static class Credits
         return r.ReadToEnd();
     }
 
-    /// <summary>Every "## " section of a CREDITS.md text: its table (header, rows) and its other lines.</summary>
+    /// <summary>Reads each "## " section: its table and its other lines.</summary>
     public static List<CreditSection> Parse(string md)
     {
         var o = new List<CreditSection>();
@@ -59,7 +55,7 @@ public static class Credits
             if (line.StartsWith('|'))
             {
                 var cells = line.Trim('|').Split('|').Select(c => c.Trim()).ToList();
-                if (cells.All(c => c.Length > 0 && c.All(ch => ch is '-' or ':'))) continue;          // |---|---|
+                if (cells.All(c => c.Length > 0 && c.All(ch => ch is '-' or ':'))) continue;          // the line under a table's header
                 if (header == null) { header = cells; continue; }
                 rows.Add(new Credit(title, cells[0], cells.Skip(1).ToList()));
                 continue;
@@ -72,9 +68,8 @@ public static class Credits
 
     public static List<CreditSection> All() => Parse(Markdown());
 
-    /// <summary>The checks the About dialog's credits must pass; the failures (empty = complete): the one table,
-    /// complete rows, and every required credit. Bundled dependencies are NOTICE.txt's job (About/NoticeFile.cs),
-    /// not CREDITS.md's.</summary>
+    /// <summary>What is missing from the credits; empty when they are complete. What a package bundles belongs into
+    /// NOTICE.txt instead (NoticeFile.cs).</summary>
     public static List<string> Check(List<CreditSection> sections)
     {
         var bad = new List<string>();

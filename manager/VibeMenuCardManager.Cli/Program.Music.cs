@@ -1,6 +1,5 @@
 // Aether Card Manager (vmcm), GPL-3.0-or-later.
-// vmcm music: the menu music onto this PC (downloaded once, resumed where an earlier run stopped, checked against the
-// build's pin) and, with a card, onto that card alone. vmcm build takes the music along by itself once it is here.
+// vmcm music: downloads the menu music to this PC and, with a card given, puts it on that card.
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Music;
 
@@ -45,7 +44,7 @@ public static partial class Program
         };
         string? path = model.EnsureAsync(target?.Root).GetAwaiter().GetResult();
         if (path == null) { err.WriteLine(model.Line); return 1; }
-        m = model.Manifest;                                              // main's, when it had a newer music version
+        m = model.Manifest;                                              // main's, when it had newer music
         o.WriteLine(MusicText.OnPc);
         if (target == null) return 0;
         if (MusicCard.Has(target.Root, m.File, cache)) { o.WriteLine(MusicText.OnCard); return 0; }

@@ -1,15 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// NOTICE.txt (packaging): full attributions for everything a package bundles -- the .NET libraries, the
-// Noto Sans JP font, the cover sources the bundled cover pack draws on, and Pseudo Saturn Kai's cheat data -- so
-// license obligations are met without CREDITS.md carrying paths, versions or licenses for things that are not
-// "credited for source code or inspiration" (that table's own, narrower job). Generated into every package's root
-// by manager/release/package.ps1; never committed itself.
+// The text of NOTICE.txt, the licences and authors of everything a package bundles; manager/release/package.ps1 writes it.
 namespace VibeMenuCardManager.Core.About;
 
 public static class NoticeFile
 {
-    /// <summary>Every bundled dependency's name, checked by NoticeFileTests to be in Text() (name only -- this is
-    /// not a license-text validator, just "did we forget to mention it").</summary>
+    /// <summary>Every bundled thing's name; a test checks that Text() mentions it.</summary>
     public static readonly string[] Required =
     [
         "Avalonia", "SkiaSharp", "HarfBuzzSharp", "System.IO.Hashing", ".NET runtime",

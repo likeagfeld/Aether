@@ -1,25 +1,19 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Fetching the menu music into the cache: room is checked first, on this PC and on the card it is meant for, before a
-// byte is asked for. The file lies on main in pieces: each arrives as BGM.MUS.piece through the app update's own range
-// download (it goes on from the byte a dropped or stalled connection stopped at, and what an earlier try left is taken
-// up again), is checked against its own SHA-256 and only then joined to BGM.MUS.part. The whole file's SHA-256 is
-// then checked against the pin, and only a file that matches gets its name: a download that fails or stops leaves
-// checked pieces to go on from, never a music file. Nothing fetched is ever run.
+// Downloads the menu music in pieces, each checked before it is joined; goes on where an earlier download stopped.
 using VibeMenuCardManager.Core.Update;
 
 namespace VibeMenuCardManager.Core.Music;
 
 public static class MusicDownload
 {
-    /// <summary>The free bytes of the volume a folder is on (null: cannot be told, and then nothing is refused).</summary>
+    /// <summary>The free space where a folder is; null when unknown, which then stops nothing.</summary>
     public static long? Free(string dir)
     {
         try
         {
             string at = Path.GetFullPath(dir);
             while (!Directory.Exists(at) && Path.GetDirectoryName(at) is { Length: > 0 } up) at = up;
-            // Windows: the volume by its root. Elsewhere a card is a folder under / (/Volumes/SD, /media/me/SD) and the
-            // root would be the system disk: the folder itself is asked.
+            // Ask for the folder itself except on Windows: elsewhere its root would be the system disk.
             return new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(at) ?? at : at).AvailableFreeSpace;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
@@ -27,13 +21,12 @@ public static class MusicDownload
 
     static long Margin(long need) => need + Math.Max(1_000_000, need / 20);
 
-    /// <summary>Before anything is fetched: why there is no room for the music (null: there is). On this PC the part
-    /// still to come; on the card (when one is given and it does not hold the file's place already) the whole file,
-    /// because a card write keeps the old copy until the new one is whole.</summary>
+    /// <summary>Why there is no room, or null. The card needs room for the whole file, as the old copy stays until the new
+    /// one is whole.</summary>
     public static string? SpaceProblem(MusicManifest m, MusicCache cache, string? card, Func<string, long?>? free = null)
     {
         free ??= Free;
-        // a piece is on the disk twice for a moment, as itself and joined
+        // for a moment a piece is there twice, alone and joined
         long pc = Margin(Math.Max(0, m.File.Size - cache.PartBytes(m.File)) + (m.Pieces.Count > 0 ? m.Pieces.Max(p => p.Size) : 0));
         if (cache.Find(m.File) == null && free(cache.Root) is long havePc && havePc < pc)
             return MusicText.NoRoomOnPc(pc, havePc);
@@ -43,9 +36,8 @@ public static class MusicDownload
         return null;
     }
 
-    /// <summary>The music in the cache, downloading whatever of it is not there yet: its path. A MusicException says
-    /// in the player's words why not (the technical line goes to `log`); a cancel is `token`'s own
-    /// OperationCanceledException, and what arrived stays for the next try.</summary>
+    /// <summary>Brings the music here and returns its path. Throws MusicException with the reason for the player; after a
+    /// cancel, what arrived stays.</summary>
     public static async Task<string> FetchAsync(HttpClient http, MusicManifest m, MusicCache cache, IProgress<(long Done, long Total)>? progress = null,
                                                 CancellationToken token = default, AppUpdate.DownloadOptions? options = null, Action<string>? log = null)
     {
@@ -79,8 +71,7 @@ public static class MusicDownload
         public void Report((long Done, long Total) v) => to.Report((before + v.Done, total));
     }
 
-    /// <summary>How much of the part is whole pieces that are still the manifest's (the rest is cut off): what an
-    /// earlier run joined is kept, but only what checks out. A part untouched since its last piece was joined is not
+    /// <summary>How much of the part consists of right pieces; the rest is cut off. A part nothing has touched since is not
     /// read again.</summary>
     static async Task<long> KeptAsync(MusicManifest m, MusicCache cache, CancellationToken token)
     {
@@ -125,7 +116,7 @@ public static class MusicDownload
             {
                 before = next;
                 next += p.Size;
-                if (next <= kept) continue;                              // joined by an earlier run
+                if (next <= kept) continue;                              // joined earlier
                 var asset = new ReleaseAsset(p.Name, m.PieceUrl(p), p.Size);
                 for (bool again = false; ; again = true)
                 {
@@ -142,7 +133,7 @@ public static class MusicDownload
                     Install.Installer.TryDelete(one);
                     if (!earlier || again) throw new MusicException(MusicText.Damaged);
                 }
-                // joined: the piece stays until the part holds it whole, so a run cut off here loses nothing
+                // the piece stays until the part has it whole, so that a cut loses nothing
                 await using (var i = new FileStream(one, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, useAsync: true))
                 await using (var j = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1 << 20, useAsync: true))
                 {

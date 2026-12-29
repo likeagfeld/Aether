@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A raw CD-ROM Mode 1 sector (2,352 bytes) from its 2,048 bytes of user data: sync, the MSF header (LBA + 150, BCD,
-// mode 1), the data, the EDC and the P and Q parity (ECM's tables, the CD-ROM standard's polynomials). A port of
-// tools/omsat/mode1.py mode1_sector, so a TOSEC .iso (Track 01's user data) rebuilds the Redump Track 01 the
-// Aether Online patches are made against.
+// Builds a raw CD sector from its 2,048 bytes of data, with the checksums. The same bytes as tools/omsat/mode1.py.
 namespace VibeMenuCardManager.Core.Disc;
 
 public static class Mode1Sector
@@ -48,7 +45,7 @@ public static class Mode1Sector
 
     static byte Bcd(int v) => (byte)(((v / 10) << 4) | (v % 10));
 
-    /// <summary>Writes the raw sector for `lba` with `user` (2,048 bytes) into `sec` (2,352 bytes).</summary>
+    /// <summary>Writes the raw sector number `lba` into `sec` (2,352 bytes).</summary>
     public static void Build(int lba, ReadOnlySpan<byte> user, Span<byte> sec)
     {
         sec[..Size].Clear();

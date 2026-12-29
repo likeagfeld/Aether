@@ -1,11 +1,6 @@
-// Aether Card Manager, GPL-3.0-or-later.
-// Pillow's Lanczos resize, reproduced so the Card Manager's covers are byte-identical to tools/omsat's (which resize
-// with PIL Image.LANCZOS). A port of Pillow 12.2.0 src/libImaging/Resample.c (precompute_coeffs,
-// normalize_coeffs_8bpc, ImagingResampleHorizontal/Vertical_8bpc, ImagingResampleInner: PRECISION_BITS 22, the clip8
-// table) and of src/PIL/Image.py resize's RGBA handling (premultiplied through Convert.c rgbA2rgba / rgba2rgbA).
-// Pillow: Copyright (c) 1997-2011 Secret Labs AB, (c) 1995-2011 Fredrik Lundh and contributors, (c) 2010 Jeffrey A.
-// Clark (Alex) and contributors; MIT-CMU (HPND). CREDITS.md credits it in the Pillow row ("Pillow 12.2.0 Lanczos
-// resample and RGBA convert", added in 7a21938).
+// Aether Card Manager, GPL-3.0-or-later. From Pillow 12.2.0 (Resample.c, Image.py, Convert.c; MIT-CMU, HPND):
+// (c) 1997-2011 Secret Labs AB, (c) 1995-2011 Fredrik Lundh and contributors, (c) 2010 Jeffrey A. Clark (Alex) and contributors.
+// Pillow's Lanczos resize, exactly, so that covers have the same bytes as those tools/omsat makes.
 namespace VibeMenuCardManager.Core.Art;
 
 public static class PilResample
@@ -21,8 +16,7 @@ public static class PilResample
 
     static double Lanczos(double x) => -3.0 <= x && x < 3.0 ? Sinc(x) * Sinc(x / 3) : 0.0;
 
-    /// <summary>precompute_coeffs + normalize_coeffs_8bpc: per output pixel, its first input pixel, count and the
-    /// fixed-point weights.</summary>
+    /// <summary>For each output pixel: its first input pixel, how many it takes, and their weights.</summary>
     static (int[] Bounds, int[] Kk, int KSize) Coeffs(int inSize, float in0, float in1, int outSize)
     {
         double scale = (double)(in1 - in0) / outSize, filterscale = scale < 1.0 ? 1.0 : scale;
@@ -54,16 +48,14 @@ public static class PilResample
         return (bounds, ik, ksize);
     }
 
-    /// <summary>clip8: the 22-bit fixed-point sum to a byte (Pillow's table covers -640..639; anything outside a
-    /// byte saturates).</summary>
+    /// <summary>The 22-bit fixed-point sum as a byte, cut off at both ends.</summary>
     static byte Clip8(int v)
     {
         int i = v >> PrecisionBits;
         return i < 0 ? (byte)0 : i > 255 ? (byte)255 : (byte)i;
     }
 
-    /// <summary>ImagingResampleInner with LANCZOS on an 8-bit image of `bands` interleaved channels (1 = L, 4 = RGBA/RGBa),
-    /// box = the whole image. The horizontal pass runs first, over the rows the vertical pass uses.</summary>
+    /// <summary>Resizes an image of `bands` channels, first across, then down: the order matters for the rounding.</summary>
     public static byte[] Resize(byte[] src, int w, int h, int bands, int ow, int oh)
     {
         bool needH = ow != w, needV = oh != h;
@@ -109,8 +101,8 @@ public static class PilResample
         return ReferenceEquals(img, src) ? (byte[])src.Clone() : img;
     }
 
-    /// <summary>Image.resize on an RGBA image: premultiply (rgbA2rgba), resample, unpremultiply (rgba2rgbA); the same
-    /// size is a plain copy.</summary>
+    /// <summary>Resizes an RGBA image. The colors are multiplied by alpha for it and divided again, as Pillow does; the
+    /// same size is a copy.</summary>
     public static byte[] ResizeRgba(byte[] rgba, int w, int h, int ow, int oh)
     {
         if (ow == w && oh == h) return (byte[])rgba.Clone();

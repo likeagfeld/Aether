@@ -1,5 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The app's own update: unpacking it beside the app and planning which files change. Only files the package lists are ever touched.
+// The app's own update: unpacks the package and plans which files change. Only files that a package lists are ever touched.
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -8,41 +8,36 @@ namespace VibeMenuCardManager.Core.Update;
 
 public static partial class AppUpdate
 {
-    /// <summary>The package's own list of its files, at its top: a line a file, "&lt;sha256&gt;  &lt;path&gt;" ('/' between
-    /// folders, LF, sha256sum's format; the list itself is not in it; manager/release/unixpack.py writes it). An
-    /// installed copy keeps it, so the next update knows which files in the folder are the Card Manager's and whether
-    /// the player has changed one; everything else there is the player's and is never touched.</summary>
+    /// <summary>The package's list of its own files, one "&lt;sha256&gt;  &lt;path&gt;" a line
+    /// (manager/release/unixpack.py). Everything in the folder that is not in it belongs to the player.</summary>
     public const string ManifestName = "aether-files.txt";
-    /// <summary>The updater's own folder inside the app's folder: the new version is unpacked into its "new", the old
-    /// version's files step aside into its "old" as the new ones go in, and the plan and the updater script are in it,
-    /// so a cut-off update can be finished from there. The one folder the updater deletes whole, and only when it no
-    /// longer holds the only copy of an old file.</summary>
+    /// <summary>The updater's folder inside the app's: "new" has the new files, "old" those they replaced, with the plan
+    /// and the script beside them. The only folder it ever deletes whole, and only when "old" is not the only copy of a
+    /// file.</summary>
     public const string WorkName = ".aether-update";
 
-    /// <summary>File names as the file system here tells them apart.</summary>
+    /// <summary>compares file names as this system does</summary>
     static StringComparer Names => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-    /// <summary>A manifest line the updater may act on: a relative path that stays inside the folder and outside the
-    /// updater's own.</summary>
+    /// <summary>True for a path that stays inside the app's folder and outside the updater's.</summary>
     static bool Listable(string rel) =>
         rel.Length > 0 && !rel.Any(c => char.IsControl(c) || c is '\\' or ':') && !rel.StartsWith('/') &&
         rel.Split('/') is var parts && parts.All(p => p is not ("" or "." or "..") && p.Trim() == p) && !Names.Equals(parts[0], WorkName);
 
-    /// <summary>Every file under `dir`, '/'-separated, sorted.</summary>
+    /// <summary>Every file below a folder, sorted, with '/' between folders.</summary>
     public static List<string> Files(string dir) =>
         [.. Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f).Replace(Path.DirectorySeparatorChar, '/'))
                      .Order(StringComparer.Ordinal)];
 
-    /// <summary>A file's SHA-256, lower-case hex.</summary>
+    /// <summary>A file's SHA-256 in small hex letters.</summary>
     public static string Sha(string file)
     {
         using var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
         return Convert.ToHexStringLower(SHA256.HashData(f));
     }
 
-    /// <summary>`dir`'s list of the Card Manager's own files, each with its SHA-256; null when there is none, it cannot
-    /// be read, or a line is not "&lt;sha256&gt;  &lt;path&gt;" with a path the updater may act on: then nothing in the
-    /// folder can be told from the player's files.</summary>
+    /// <summary>The list in a folder; null when it is missing or any line is wrong. Without it nothing there can be told
+    /// from the player's files.</summary>
     public static Dictionary<string, string>? Manifest(string dir)
     {
         try
@@ -62,27 +57,27 @@ public static partial class AppUpdate
 
     static string Work(string appDir) => Path.Combine(appDir.TrimEnd(Path.DirectorySeparatorChar, '/'), WorkName);
 
-    /// <summary>Why the updater's folder in `appDir` may not be cleared, else null: an updater script is at work in it
-    /// right now, or an update was cut off and its "old" holds the only copy of files of the installed version.</summary>
+    /// <summary>Why the updater's folder must not be cleared now, or null: a script is at work in it, or it has the only
+    /// copy of the installed files.</summary>
     public static string? Blocked(string appDir)
     {
         string work = Work(appDir), old = Path.Combine(work, "old");
         try
         {
-            // the Windows script holds "lock" open; the sh one keeps its process id in lock.d
+            // the Windows script holds "lock" open, the other one writes its process id into lock.d
             if (File.Exists(Path.Combine(work, "lock")))
                 try { using var probe = new FileStream(Path.Combine(work, "lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
                 catch (IOException) { return "an update is being installed right now"; }
             if (File.Exists(Path.Combine(work, "lock.d", "pid")) && int.TryParse(File.ReadAllText(Path.Combine(work, "lock.d", "pid")).Trim(), out int pid))
                 try
                 {
-                    // (after a power cut that number can be any process's: only an updater script counts)
+                    // after a power cut any process can have that id: only an updater script counts
                     using var p = System.Diagnostics.Process.GetProcessById(pid);
                     string line = $"/proc/{pid}/cmdline";
                     if (!p.HasExited && (!File.Exists(line) || File.ReadAllText(line).Contains(ScriptName(false), StringComparison.Ordinal))) return "an update is being installed right now";
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
-            // ("clear": the script was clearing the folder, nothing in it is needed any more)
+            // "clear": the script was deleting the folder, so nothing in it is needed
             if (!File.Exists(Path.Combine(work, "clear")) && Directory.Exists(old) && Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories).Any())
                 return global::VibeMenuCardManager.Core.About.AppLog.Say($"an earlier update was cut off half way. Update again: that finishes it first", $"an earlier update was cut off half way, and files of the installed version are in {old}. Update again: that finishes it or puts them back first");
             return null;
@@ -90,12 +85,11 @@ public static partial class AppUpdate
         catch (UnauthorizedAccessException e) { return e.Message; }
     }
 
-    /// <summary>Unpacks a verified package into the updater's folder inside the app's (same volume: each file then
-    /// goes in with one rename), a single top folder in the package lifted away, and checks that the package's list
-    /// names exactly its files. Returns that folder. Refused (Blocked) while the updater's folder may not be cleared.</summary>
-    /// <summary>Tests: run on the unpacking thread once the package is unpacked, before its folder is renamed.</summary>
+    /// <summary>Tests: runs right after a package was unpacked, on the same thread.</summary>
     [ThreadStatic] internal static Action? AfterUnpackForTests;
 
+    /// <summary>Unpacks a checked package into the updater's folder and checks its list against its files. On the same
+    /// drive, so that each file later needs only a rename. Throws when Blocked.</summary>
     public static string Stage(string package, string appDir)
     {
         string work = Work(appDir), staged = Path.Combine(work, "new");
@@ -109,13 +103,12 @@ public static partial class AppUpdate
             System.Formats.Tar.TarFile.ExtractToDirectory(gz, staged, overwriteFiles: true);
         }
         else throw new UpdateException($"{Path.GetFileName(package)}: not a package this updater unpacks");
-        // package.ps1 packs one folder (AetherCardManager/, <rid>/): its contents are the app's folder
+        // a package has one folder at its top: its contents are what is wanted
         var subs = Directory.GetDirectories(staged);
         if (subs.Length == 1 && Directory.GetFiles(staged).Length == 0)
         {
             AfterUnpackForTests?.Invoke();
-            // Windows renames no folder while a file in it is open, and a virus scan or the indexer opens freshly
-            // unpacked programs for a moment: tried again, as the updater does for its own moves
+            // Try again for a while: a virus scanner may have a new file open, and Windows then refuses to rename its folder.
             string lifted = Path.Combine(work, "lift");
             Patiently(() => Directory.Move(subs[0], lifted));
             Patiently(() => Directory.Delete(staged));
@@ -138,17 +131,15 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Removes the updater's own folder from the app's (a staged version that will not be installed); left
-    /// alone while it may not be cleared (Blocked).</summary>
+    /// <summary>Deletes the updater's folder, unless it is Blocked.</summary>
     public static void Unstage(string appDir)
     {
         try { if (Blocked(appDir) == null) Clear(appDir.TrimEnd(Path.DirectorySeparatorChar, '/')); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The installed version's list of its own files. An UpdateException when the folder has none, or when
-    /// the updater's own folder cannot be made in it (an AppImage's read-only mount, a folder the player may not write
-    /// to): the update is refused before anything is downloaded.</summary>
+    /// <summary>The installed version's list. Throws UpdateException, before any download, when there is none or the folder
+    /// cannot be written.</summary>
     public static Dictionary<string, string> Installed(string appDir)
     {
         const string page = "Download the new version from the release page and unpack it into a new, empty folder";
@@ -160,29 +151,23 @@ public static partial class AppUpdate
         return mine;
     }
 
-    /// <param name="Swap">files both versions have, with other contents: the installed one steps aside, the new one goes in.</param>
-    /// <param name="Put">files only the new version has.</param>
-    /// <param name="Drop">files of the installed version that the new one no longer has: removed.</param>
-    /// <param name="Keep">files of the installed version the player has changed (not the bytes its list names) that the
-    /// new version replaces: the player's copy is kept in the folder under `Kept`.</param>
-    /// <param name="Same">files that are the same in both versions: not touched at all.</param>
+    /// <param name="Swap">In both versions, with other contents.</param>
+    /// <param name="Put">Only in the new version.</param>
+    /// <param name="Drop">Only in the installed version: removed.</param>
+    /// <param name="Keep">Changed by the player and replaced: their copy is kept as `Kept`.</param>
+    /// <param name="Same">The same in both: not touched.</param>
     public sealed record UpdatePlan(IReadOnlyList<string> Swap, IReadOnlyList<string> Put, IReadOnlyList<string> Drop,
                                     IReadOnlyList<(string Path, string Kept)> Keep, int Same);
 
-    /// <summary>The order files go in: the program itself last (and back first when an update is undone), so the app
-    /// that is there starts, and can finish or undo a cut-off update, for as much of the update as possible.</summary>
+    /// <summary>The program itself is replaced last and put back first, so that for as long as possible there is one that
+    /// starts.</summary>
     static int Rank(string rel) =>
         rel.Contains('/') || !rel.StartsWith("AetherCardManager", StringComparison.OrdinalIgnoreCase) ? 0
         : rel.Equals("AetherCardManager", StringComparison.OrdinalIgnoreCase) || rel.Equals("AetherCardManager.exe", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
 
-    /// <summary>What installing the staged version does to the app's folder, file by file, written to the updater's
-    /// folder for the script (swap.txt, put.txt, drop.txt, keep.txt). Only files in the installed version's list or
-    /// the new one's are in it: the folder itself is never renamed or deleted, and a file that is in neither list is
-    /// never moved, replaced or removed. A file both lists name with the same SHA-256 is not touched (so a file the
-    /// player changed stays as it is while the shipped one does not change); one the player changed and the new version
-    /// replaces is kept beside it under another name; one they changed and the new version drops stays where it is.
-    /// Where a player's file would be touched the update is refused (UpdateException) with nothing changed: no list of
-    /// the installed version's files, or a file or folder of the player's with the name of a new file.</summary>
+    /// <summary>Plans the install file by file and writes the plan for the script. A file in neither list is never touched,
+    /// and one the player changed is kept under another name. Throws UpdateException, with nothing changed, when a new file
+    /// would land on one of the player's.</summary>
     public static UpdatePlan Plan(string appDir, string staged)
     {
         appDir = appDir.TrimEnd(Path.DirectorySeparatorChar, '/');
@@ -205,15 +190,15 @@ public static partial class AppUpdate
                 if (File.Exists(At(rel[..i])) && !(mine.ContainsKey(rel[..i]) && !theirs.ContainsKey(rel[..i])))
                     throw new UpdateException($"{At(rel[..i])} is a file, and the new version has a folder of that name. {elsewhere}");
             if (!File.Exists(At(rel))) { put.Add(rel); continue; }
-            if (mine[rel] == sha) { same++; continue; }             // the shipped file did not change: whatever is there stays
+            if (mine[rel] == sha) { same++; continue; }             // the release did not change it: whatever is there stays
             string have = Sha(At(rel));
             if (have == sha) { same++; continue; }
             swap.Add(rel);
             if (have != mine[rel]) keep.Add((rel, KeptName(appDir, rel, taken)));
         }
-        // the list goes in first: from then on the folder says which version's files it is getting
+        // the list goes in first, so that the folder always says which version it is getting
         if (Sha(At(ManifestName)) != Sha(Path.Combine(staged, ManifestName))) swap.Insert(0, ManifestName);
-        // a dropped file the player changed is theirs now: it stays (it is in no list any more)
+        // a file the player changed is theirs once the new version drops it
         var drop = mine.Keys.Where(rel => !theirs.ContainsKey(rel) && File.Exists(At(rel)) && Sha(At(rel)) == mine[rel]).Order(StringComparer.Ordinal).ToList();
         string work = Path.GetDirectoryName(staged)!;
         string Sum(string rel) => (Names.Equals(rel, ManifestName) ? Sha(Path.Combine(staged, ManifestName)) : theirs[rel]) + "  " + rel;
@@ -221,16 +206,16 @@ public static partial class AppUpdate
         WriteList(Path.Combine(work, "put.txt"), put);
         WriteList(Path.Combine(work, "drop.txt"), drop);
         WriteList(Path.Combine(work, "keep.txt"), keep.Select(k => k.Path + "\t" + k.Kept));
-        WriteList(Path.Combine(work, "swap.txt"), swap);        // last: the script does nothing without it
+        WriteList(Path.Combine(work, "swap.txt"), swap);        // last: without it the script does nothing
         return new UpdatePlan(swap, put, drop, keep, same);
     }
 
-    /// <summary>The last line of each of the plan's lists (no file's name: a listed path never starts with '/'). The
-    /// script requires it: a list that a power cut left empty or cut short has none, and is not trusted.</summary>
+    /// <summary>The last line of each list. The script does not trust a list without it: a power cut may have cut it
+    /// short.</summary>
     public const string ListEnd = "/end";
 
-    /// <summary>A list of the plan, on the disk before this returns: the script moves files moments later, and after a
-    /// power cut those moves must not be there without the list that says what they were.</summary>
+    /// <summary>Writes a list through to the disk: after a power cut there must be no moved file without the list that says
+    /// so.</summary>
     static void WriteList(string path, IEnumerable<string> lines) => WriteDurable(path, Encoding.UTF8.GetBytes(string.Concat(lines.Select(l => l + "\n")) + ListEnd + "\n"));
 
     static void WriteDurable(string path, byte[] bytes)
@@ -240,8 +225,8 @@ public static partial class AppUpdate
         f.Flush(flushToDisk: true);
     }
 
-    /// <summary>The name a player's changed copy of a shipped file is kept under, beside it: "BGM (your changed
-    /// copy).MUS", with a number when that is taken.</summary>
+    /// <summary>The name the player's changed copy is kept under: "BGM (your changed copy).MUS", with a number when that is
+    /// taken.</summary>
     static string KeptName(string appDir, string rel, HashSet<string> taken)
     {
         string dir = rel.Contains('/') ? rel[..(rel.LastIndexOf('/') + 1)] : "", name = rel[dir.Length..];
@@ -254,10 +239,8 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>What to tell the player about a &lt;folder&gt;.old beside the app's folder, else null (none there, or
-    /// not a Card Manager's). 0.1, 0.2 and the 0.3 betas renamed the whole folder to that at an update, the player's
-    /// own files with it. This version never deletes or changes it: it says where it is and what in it is not one of
-    /// this version's own files (the old version left no list of its own, so a file only it had counts too).</summary>
+    /// <summary>What to tell the player about the ".old" folder that early versions left with their own files in it; null
+    /// when there is none. It is never changed.</summary>
     public static string? OldFolderNotice(string appDir)
     {
         try

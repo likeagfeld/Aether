@@ -1,11 +1,5 @@
 // Aether Card Manager (vmcm), GPL-3.0-or-later.
-// vmcm make-online: Aether Online Lite's disc for another drive or for burning, for players without the Card Manager's
-// window. The games list is R11's live feed (AetherFeed), the copy kept in the app-data folder when offline (the same
-// patches, sha256 checks and kept copies as the app); only its Lite games (OnlineLite). The player's image (a .cue, .iso
-// or .ccd, or a folder searched as "Find it on this PC" does) is checked against each game (OnlinePatcher.Check / Survey:
-// vanilla Redump or TOSEC only) and each match made with OnlinePatcher.MakeToFolderAsync into <out>/<Title> (Aether)/
-// (made and checked in a work folder, then copied with every file checked). Writes only to --out.
-// vmcm lite-updates: the Lite discs in a folder and their updates (OnlineLiteUpdates); --apply remakes them.
+// vmcm make-online makes an online disc for burning or another drive; vmcm lite-updates finds and makes newer ones.
 using VibeMenuCardManager.Core.Online;
 
 namespace VibeMenuCardManager.Cli;
@@ -16,7 +10,7 @@ public static partial class Program
 
     internal sealed record MakeOnlineArgs(string Source, string Out, bool SingleBin, string? Game, bool DryRun)
     {
-        /// <summary>The verb's arguments in any order; null when they do not read (one image or folder, --out required).</summary>
+        /// <summary>Reads the arguments, in any order; null when they are wrong.</summary>
         public static MakeOnlineArgs? Parse(string[] a)
         {
             if (a.Length == 0 || a[0] != "make-online") return null;
@@ -40,7 +34,7 @@ public static partial class Program
         }
     }
 
-    /// <summary>A game named by --game: its disc code, title, display name or the name it is made under (any case).</summary>
+    /// <summary>True when the game's disc code, title or shown name is `q`, in any case.</summary>
     static bool Named(OnlineGame g, string q) =>
         new[] { g.Disc, g.Title, g.DisplayName, g.Name, g.Folder, OnlineNames.For(g), OnlineNames.For(g).Replace(" (Aether)", "", StringComparison.Ordinal) }
             .Any(n => n != null && n.Equals(q.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -48,7 +42,7 @@ public static partial class Program
     static string LiteNames(IEnumerable<OnlineGame> games) =>
         string.Join(", ", games.Where(OnlineLite.Is).Select(OnlineNames.For)) is { Length: > 0 } n ? n : "none yet";
 
-    /// <summary>R11's live feed, else the kept copy (AetherFeed.LoadAsync, as the app loads it), said in one line.</summary>
+    /// <summary>Fetches the list, or takes the kept one, and says which.</summary>
     static OnlineGames LoadList(HttpClient http, string data, TextWriter o)
     {
         var list = AetherFeed.LoadAsync(http, data).GetAwaiter().GetResult();
@@ -61,9 +55,9 @@ public static partial class Program
         return list;
     }
 
-    /// <param name="list">tests: the games list (null: R11's live feed, else the kept copy).</param>
-    /// <param name="handler">tests: the feed's HTTP (null: the network).</param>
-    /// <param name="covers">tests: where the covers come from (null: the bundled pack).</param>
+    /// <param name="list">Tests: a list in place of the fetched one.</param>
+    /// <param name="handler">Tests: HTTP without the network.</param>
+    /// <param name="covers">Tests: where covers come from.</param>
     internal static int MakeOnlineVerb(string[] args, TextWriter o, TextWriter err, OnlineGames? list, HttpMessageHandler? handler,
                                        LiteCovers? covers = null)
     {
@@ -123,7 +117,7 @@ public static partial class Program
             }
             if (found.Count == 0)
             {
-                // one game asked for (or on the list): its own reason; else the reason of a game the image is (its product code)
+                // when one game was asked for, its own reason; else that of the game the image looks like
                 err.WriteLine(why.Count == 1 ? why[0] : why.FirstOrDefault(m => !m.StartsWith("This is another disc", StringComparison.Ordinal))
                                                       ?? $"{Path.GetFileName(a.Source)} is not the retail image of any game on the Aether Online list.");
                 return 1;
@@ -146,7 +140,7 @@ public static partial class Program
                 using var pack = Core.Art.CoverPack.OpenDefault();
                 var from = covers ?? new LiteCovers(Core.Formats.BuiltInDb.Load(), pack);
                 var made = OnlinePatcher.MakeToFolderAsync(http, f, a.Out, a.SingleBin, PatchSources.Feed(data), covers: from).GetAwaiter().GetResult();
-                // what is said of the disc is read from the disc, never from the games list
+                // say what the disc itself says, never what the list does
                 var back = OnlinePatcher.ReadBack(made, from.For(f.Game));
                 o.WriteLine($"Made {OnlineNames.For(f.Game)}: {made.Cue}");
                 o.WriteLine(back.Cover ? $"  Track 01 read back: md5 {back.Written}. It holds the game's cover; without it the md5 is {back.AsListed}, the games list's."
@@ -163,8 +157,8 @@ public static partial class Program
 
     const string LiteUpdatesUsage = "usage: vmcm lite-updates <folder> [--apply --image <image|folder>]\n";
 
-    /// <summary>vmcm lite-updates: the Lite discs in a folder (OnlineLiteUpdates.Find) and their updates; --apply remakes
-    /// each from the user's vanilla image (--image: the image, or a folder holding it) and swaps it in, checked.</summary>
+    /// <summary>Lists the discs in a folder with their updates; with --apply it makes them again from the player's own
+    /// images.</summary>
     internal static int LiteUpdatesVerb(string[] args, TextWriter o, TextWriter err, OnlineGames? list, HttpMessageHandler? handler)
     {
         string? folder = null, image = null;

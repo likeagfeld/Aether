@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The crash log: an exception nothing caught is written as plain text (the time, this build, the system, the exception
-// with its stack) into the app-data folder as crash-<UTC time>.log, the newest few kept; the next start says where it
-// is, once, so the player can send it. A background task's error that nothing looked at does not end the app: it goes
-// to error-<UTC time>.log and is not announced. The home folder is written as "~" everywhere in the text. Nothing here
-// ever throws: a crash log that cannot be written is simply not written.
+// Writes an exception nothing caught into the app-data folder, for the player to send. Nothing here ever throws.
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -29,7 +25,7 @@ public static partial class CrashLog
     [GeneratedRegex(@"(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/\s:""'<>|]+", RegexOptions.IgnoreCase)]
     private static partial Regex HomeShape();
 
-    /// <summary>`text` with the home folder (this one, and any C:\Users\name or /home/name in it) written as "~".</summary>
+    /// <summary>The text with every home folder in it written as "~", since the player may share it.</summary>
     public static string Shorten(string text, string? home)
     {
         if (!string.IsNullOrEmpty(home))
@@ -40,7 +36,7 @@ public static partial class CrashLog
         return HomeShape().Replace(text, "~");
     }
 
-    /// <summary>The log's text, lines ending in LF, at most MaxChars.</summary>
+    /// <summary>The log's text, at most MaxChars.</summary>
     public static string Text(Exception x, Kind kind, BuildInfo build, DateTime utc, string? home)
     {
         var s = new StringBuilder();
@@ -56,8 +52,8 @@ public static partial class CrashLog
         return text.Length <= MaxChars ? text : text[..(MaxChars - 20)] + "\n... (cut short)\n";
     }
 
-    /// <summary>Writes the log into `dir` and returns its path; null when it could not be written, or when this very
-    /// exception was written already (a handler that sees it again after a catch wrote it).</summary>
+    /// <summary>Writes a log and returns its path; null when that failed, or when this same exception was written
+    /// already.</summary>
     public static string? Write(string dir, Exception x, Kind kind, BuildInfo build, DateTime utc, string? home)
     {
         try
@@ -80,8 +76,7 @@ public static partial class CrashLog
         catch (Exception) { return null; }
     }
 
-    /// <summary>The logs of one kind in `dir`, oldest first (the names order by time; a "-2" of the same second by its
-    /// write time).</summary>
+    /// <summary>The logs of one kind, the oldest first.</summary>
     static List<string> Logs(string dir, Kind kind) =>
         Directory.Exists(dir)
             ? Directory.GetFiles(dir, Prefix(kind) + "*.log")
@@ -93,7 +88,7 @@ public static partial class CrashLog
     public static string Notice(string path) =>
         $"The Card Manager closed unexpectedly last time. If you report it, send this file: {path}";
 
-    /// <summary>At a start: the Notice for the newest crash log, when it has not been said yet; else null.</summary>
+    /// <summary>That line for the newest crash log, once; null when it was shown already or there is none.</summary>
     public static string? TakeNotice(string dir)
     {
         try
@@ -113,15 +108,14 @@ public static partial class CrashLog
         catch (Exception) { return null; }
     }
 
-    /// <summary>Writes a log for this running app into `dir` (now, this build, this user's home shortened).</summary>
+    /// <summary>Writes a log for the running app.</summary>
     public static string? WriteNow(string dir, Exception x, Kind kind)
     {
         try { return Write(dir, x, kind, BuildInfo.Running(), DateTime.UtcNow, Home()); }
         catch (Exception) { return null; }
     }
 
-    /// <summary>The app's entry point calls this once: from then on an exception nothing catches (any thread) is
-    /// written as a crash log before the app ends, and a task's error nobody looked at as an error log.</summary>
+    /// <summary>Call once at the start: writes a log for every exception nothing catches, on any thread.</summary>
     public static void Install(string dir)
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>

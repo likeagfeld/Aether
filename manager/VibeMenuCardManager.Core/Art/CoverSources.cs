@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The cover sources tools/omsat/cardbuild.py draws on, ported from tools/omsat/coverzip.py and artsrc.py:
-// - CoverZip: the Rings Cover Project zip (Felinni Marinas and the Rings Cover Project contributors), indexed by
-//   normalised member stem and read one member at a time (the real archive is 1.6 GB);
-// - RemoteArt: the retrohead Satiator box server and libretro-thumbnails, through a cache directory whose layout is
-//   artsrc's (sha256(url)[:24] + ".bin" for a hit, ".miss" for a 404, ".url"), so a cache tools/omsat filled works here
-//   and a build can run offline (download: false = the cache only).
+// The places covers come from: the Cover Project's zip and two websites with a cache (tools/omsat/coverzip.py and artsrc.py).
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -43,8 +38,7 @@ public sealed partial class CoverZip : IDisposable
         Indexed = _index.Values.Sum(v => v.Count);
     }
 
-    /// <summary>norm_stem: the file name without .png/.jpg/.jpeg/.cue/.iso, [bracketed] groups dropped, lower-cased,
-    /// whitespace collapsed.</summary>
+    /// <summary>A file name for comparing: without its extension and [groups], in small letters, with single spaces.</summary>
     public static string NormStem(string name)
     {
         string stem = name[(name.LastIndexOf('/') + 1)..];
@@ -54,9 +48,8 @@ public sealed partial class CoverZip : IDisposable
         return string.Join(' ', stem.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    /// <summary>One name under several region folders (d51022a; on the real archive every one a "(Europe)" file in both
-    /// EU/ and US/): the copy in the name's own region folder wins; else, when every copy has the same CRC, any copy
-    /// (the sorted first); else none.</summary>
+    /// <summary>Of several files with one name: the one in its own region's folder; else any when all are the same; else
+    /// none.</summary>
     string? Pick(List<string> hits)
     {
         foreach (var h in hits)
@@ -68,8 +61,8 @@ public sealed partial class CoverZip : IDisposable
         return crcs == 1 ? hits.Order(StringComparer.Ordinal).First() : null;
     }
 
-    /// <summary>find: the one member whose stem is the image's, dropping the last parenthesised group while more than
-    /// one is left (the region group is never dropped); null when absent or ambiguous.</summary>
+    /// <summary>The one file for an image's name, leaving out the last (group) while more than one is left; null when none
+    /// or several fit.</summary>
     public string? Find(string imageStem)
     {
         string s = NormStem(imageStem);
@@ -111,7 +104,7 @@ public sealed partial class RemoteArt(string cache, bool download = false, Func<
     public const string Libretro = "https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Saturn/master/Named_Boxarts/";
     static readonly (char Code, string Name)[] RegionName = [('U', "USA"), ('J', "Japan"), ('E', "Europe"), ('B', "Brazil"), ('T', "Taiwan")];
 
-    /// <summary>artsrc RETROHEAD_REJECT: a retrohead 2d/ cover that is the wrong release for its product number.</summary>
+    /// <summary>Covers that are known to be the wrong release for their product code.</summary>
     public static readonly Dictionary<string, string> RetroheadReject = new()
     {
         ["MK-81070"] = "2d/ holds the PAL Saturn Bomberman front (black spine) for the US product number; 3d/ and libretro " +
@@ -135,7 +128,7 @@ public sealed partial class RemoteArt(string cache, bool download = false, Func<
         return o;
     }
 
-    /// <summary>urllib.parse.quote with its default safe "/": RFC 3986 unreserved bytes kept, everything else %XX.</summary>
+    /// <summary>Escapes a URL as Python's quote() does, or the cache made by tools/omsat would not be found.</summary>
     public static string Quote(string s)
     {
         var o = new StringBuilder();

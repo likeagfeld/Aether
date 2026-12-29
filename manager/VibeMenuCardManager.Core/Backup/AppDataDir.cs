@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The per-user app-data folder (%AppData%\AetherCardManager on Windows): PC backups, UI settings. Before the Aether
-// rename (2026-11-25) it was VibeMenuCardManager; the first start after it moves that folder across (one rename on the
-// same volume), so earlier snapshots and settings are kept. If the move cannot be made the old folder is used as is.
+// The app-data folder with the settings and backups. A folder with the program's old name is renamed once, or used as it is.
 namespace VibeMenuCardManager.Core.Backup;
 
 public static class AppDataDir
@@ -12,20 +10,17 @@ public static class AppDataDir
 
     static string? _testRun;
 
-    /// <summary>Resolved once a session, so the folder never changes under a running app. In a test run, the test
-    /// folder (UseForTestRun), never the real one.</summary>
+    /// <summary>The folder, the same for the whole run; in a test run always the test's own.</summary>
     public static string Get() => _testRun ?? Guard(Once.Value);
 
-    /// <summary>Tests: called once as the test assembly loads. The whole process then uses `root` for everything that
-    /// lives in the app-data folder, and Guard refuses the real folder for the rest of the run.</summary>
+    /// <summary>Tests: called once before anything else. From then on `root` is the folder, and the real one is refused.</summary>
     public static void UseForTestRun(string root)
     {
         Directory.CreateDirectory(root);
         _testRun = root;
     }
 
-    /// <summary>`path`, unless this is a test run and it is in the real per-user folder: then it throws, so no test
-    /// can ever read or write the user's settings, backups or known hosts.</summary>
+    /// <summary>Returns `path`, or throws when a test run would touch the player's real folder.</summary>
     public static string Guard(string path)
     {
         if (_testRun == null) return path;
@@ -40,7 +35,7 @@ public static class AppDataDir
         return path;
     }
 
-    /// <summary>base/AetherCardManager, after moving base/VibeMenuCardManager there when only the old one exists.</summary>
+    /// <summary>The folder inside `base`, after the rename of the old one when only that exists.</summary>
     public static string Resolve(string @base)
     {
         string now = Path.Combine(@base, Name), old = Path.Combine(@base, OldName);

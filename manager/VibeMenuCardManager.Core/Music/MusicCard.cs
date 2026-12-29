@@ -1,13 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The menu music on a card: /aether/MUSIC/BGM.MUS, where the menu reads it and the installer has always put it.
-//   - ForInstall: a card preparation or update takes the cached music along in the installer's own transaction
-//     (Install/Installer.cs: staged, renamed into place, undone on failure), unless the card holds that file already.
-//   - Add: the music alone onto a card that has Aether, in the same three steps and with the same transient names:
-//     the copy is staged as BGM.MUS.omsat-new (written through, its SHA-256 worked out as it goes; Cancel is honoured
-//     here and removes it), then the old file steps aside as BGM.MUS.omsat-old and the new one takes its name, and a
-//     failed rename puts the old file back. The card is re-resolved before the copy and before every rename.
-// A card without the file is a working card: the menu says "Music not installed" once on its status line and
-// stays quiet (menu/app/audiomusic.c music_open, menu/src/sndfmt.c om_mus_retry).
+// Puts the menu music on a card (/aether/MUSIC/BGM.MUS), with an install or alone. A card without it works all the same.
 using System.Security.Cryptography;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Install;
@@ -18,8 +10,7 @@ public sealed class MusicCard
 {
     public static string FileOn(string card) => Path.Combine(card, "aether", "MUSIC", MusicManifest.FileName);
 
-    /// <summary>Whether the card holds the pinned music: by its size first; a copy not seen before is read once
-    /// (its SHA-256) and remembered.</summary>
+    /// <summary>True when the card has the right music; a copy not seen before is read whole once.</summary>
     public static bool Has(string card, MusicFile f, MusicCache cache)
     {
         string p = FileOn(card);
@@ -34,27 +25,25 @@ public sealed class MusicCard
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    /// <summary>CardPipeline's sources with the cached music added, when the release folder brings none, this build
-    /// pins one, it is on this PC, the card does not hold it already (945 MB are not copied again at an update) and
-    /// has room for it: a card too full for the music is still prepared, without it.</summary>
+    /// <summary>Adds the music from this PC to an install, unless the card has it or has no room: then the card is prepared
+    /// without it.</summary>
     public static InstallSources ForInstall(InstallSources src, string card, long freeBytes)
     {
         if (src.Music != null || MusicManifest.Current is not { } m) return src;
         var cache = MusicCache.Default;
         if (cache.Find(m.File) is not string cached || Has(card, m.File, cache)) return src;
-        // the pipeline's figure is the volume of the path's root: off Windows that is the system disk (a card is a
-        // folder under /), so the card's own free bytes are asked too and the smaller figure counts
+        // Ask the card's own folder too: except on Windows, `freeBytes` may be the system disk's.
         long free = (FreeForTests ?? MusicDownload.Free)(card) is long own ? Math.Min(freeBytes, own) : freeBytes;
         var with = src with { Music = cached };
         return Installer.PreCheck(card, with, free).Any(p => p.StartsWith("Not enough free space", StringComparison.Ordinal)) ? src : with;
     }
 
     static readonly AsyncLocal<Func<string, long?>?> FreeOverride = new();
-    /// <summary>Tests: the card's own free bytes, as ForInstall asks for them.</summary>
+    /// <summary>Tests: the card's free space.</summary>
     internal static Func<string, long?>? FreeForTests { get => FreeOverride.Value; set => FreeOverride.Value = value; }
 
-    /// <summary>After a card preparation that had the cached music to give: a card copy of the pinned size written
-    /// since `sinceUtc` came from that checked file, so the next update need not read 945 MB back to know it.</summary>
+    /// <summary>Remembers that an install since `sinceUtc` wrote the right file, so that the next update need not read
+    /// it.</summary>
     public static void NoteInstalled(string card, DateTime sinceUtc)
     {
         try
@@ -68,11 +57,10 @@ public sealed class MusicCard
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>Test hooks (fault injection): before every rename (commit and undo) and before every piece of the
-    /// staged copy (its offset).</summary>
+    /// <summary>Tests: called before every rename and every piece of the copy.</summary>
     internal Action<string, string>? BeforeRename;
     internal Action<long>? BeforePiece;
-    /// <summary>Tests: what the card resolves to now (a card swapped between the copy and a rename).</summary>
+    /// <summary>Tests: which card the folder leads to now.</summary>
     internal Func<string>? IdentityNow;
 
     public string? ConfirmedIdentity { get; init; }
@@ -80,8 +68,8 @@ public sealed class MusicCard
     public CancellationToken Cancel { get; init; }
     public Func<string, long?>? FreeSpace { get; init; }
 
-    /// <summary>The music alone onto a card that has Aether. Returns what is left to tidy (an old copy that could not
-    /// be deleted); a MusicException says in the player's words why nothing was added, and then the card is as it was.</summary>
+    /// <summary>Puts the music alone on a card with Aether, and returns what could not be cleaned up. When it throws
+    /// MusicException, the card is as it was.</summary>
     public static List<string> Add(string card, string source, MusicFile f, MusicCache cache, string? confirmedIdentity = null,
                                    ProgressMeter? meter = null, CancellationToken cancel = default, Func<string, long?>? free = null) =>
         new MusicCard { ConfirmedIdentity = confirmedIdentity, Meter = meter, Cancel = cancel, FreeSpace = free }.Run(card, source, f, cache);
@@ -118,7 +106,7 @@ public sealed class MusicCard
                 try { Directory.Delete(dir); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
 
-        // 1. stage: the copy under a transient name; nothing old is touched (Cancel is safe here)
+        // 1. copy under another name; nothing old is touched, so Cancel is safe
         int pieces = (int)((f.Size + (1 << 20) - 1) >> 20);
         Meter?.Step(MusicText.CopyingToCard, pieces, canCancel: true);
         string got;
@@ -149,7 +137,7 @@ public sealed class MusicCard
         }
         catch (CardChangedException e)
         {
-            // the target now resolves to another card: nothing more is touched there
+            // the folder leads to another card now: touch nothing there
             throw new MusicException(MusicText.NotAdded(e.Message), e);
         }
         catch (OperationCanceledException)
@@ -165,7 +153,7 @@ public sealed class MusicCard
         if (got != f.Sha256) { Drop(); throw new MusicException(MusicText.NotAdded(MusicText.Damaged)); }
         if (Cancel.IsCancellationRequested) { Drop(); throw new MusicException(MusicText.CardCancelled); }
 
-        // 2. commit: the old file steps aside, the new one takes its name; 3. undo: a failed rename puts the old one back
+        // 2. rename: the old file aside, the new one into place, and back again on a failure
         string? held = null;
         Meter?.Step(MusicText.InPlace, 0, canCancel: false);
         try

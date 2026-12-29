@@ -1,6 +1,5 @@
-// Aether Card Manager (vmcm), GPL-3.0-or-later. Derived from GD MENU Card Manager (sonik-br, Derek Pascarella /
-// ateam; design spec §8). One verb per Core operation; the verbs arrive with their plan tasks
-// (docs/superpowers/plans/2026-11-22-m4-card-manager.md).
+// Aether Card Manager (vmcm), GPL-3.0-or-later. Derived from GD MENU Card Manager (sonik-br, Derek Pascarella / ateam).
+// The command line: one command for each thing Core can do.
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Disc;
 using VibeMenuCardManager.Core.Formats;
@@ -43,17 +42,16 @@ public static partial class Program
 
     public static int Main(string[] args)
     {
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;   // review-1 m-1
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;   // numbers and dates must not depend on the system's language
         return Run(args, Console.Out, Console.Error);
     }
 
-    /// <summary>YYYYMMDD from the Gregorian date parts (DateTime's properties are always Gregorian), never from a
-    /// culture's calendar (th-TH would give 2569xxxx: review-1 m-1).</summary>
+    /// <summary>The date as YYYYMMDD in the Gregorian calendar, whatever the system's is.</summary>
     public static uint BuildDate(DateTime t) => (uint)(t.Year * 10000 + t.Month * 100 + t.Day);
 
     public static int Run(string[] args, TextWriter o, TextWriter err) => Run(args, o, err, null);
 
-    /// <param name="systemVolumes">tests only: the volumes refused as system volumes (default: the real ones).</param>
+    /// <param name="systemVolumes">Tests: the drives refused as the system's.</param>
     internal static int Run(string[] args, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
         if (args.Length >= 1 && args[0] == "make-online") return MakeOnlineVerb(args, o, err, null, null);
@@ -63,7 +61,7 @@ public static partial class Program
         if (args.Length >= 1 && args[0] == "assemble-release") return AssembleVerb(args, o, err);
         if (args.Length >= 1 && args[0] == "music") return MusicVerb(args, o, err, systemVolumes);
         if (args.Length == 2 && args[0] == "header") return Header(args[1], o, err);
-        if (args.Length == 1 && args[0] == "notice") { o.Write(Core.About.NoticeFile.Text()); return 0; }   // packaging: NOTICE.txt
+        if (args.Length == 1 && args[0] == "notice") { o.Write(Core.About.NoticeFile.Text()); return 0; }   // for packaging: NOTICE.txt
         if (args.Length >= 2 && args[0] == "install") return InstallVerb(args, o, err, systemVolumes);
         if (args.Length is 4 or 5 && args[0] == "rollback-folder" && args[2] == "--backup" && (args.Length == 4 || args[4] == "--allow-fixed"))
         {
@@ -77,10 +75,9 @@ public static partial class Program
         return 2;
     }
 
-    /// <summary>The one gate before any CLI write, the CLI side of the UI's CardWriteGuard: the
-    /// target resolved to its volume; a system volume or an unresolvable target refused; a fixed disk only with
-    /// --allow-fixed. null (rc says why, already printed) or the target, whose Volume.Identity every write is pinned to
-    /// (re-verified before each file).</summary>
+    /// <summary>The check before every write, like the window's CardWriteGuard: refuses a system drive, and a fixed one
+    /// without --allow-fixed. Null when refused, with the reason printed; else every write must stay on this
+    /// target.</summary>
     static CardTarget? Guard(string root, bool allowFixed, IReadOnlyList<string>? systemVolumes, TextWriter err, out int rc)
     {
         rc = 1;
@@ -100,8 +97,7 @@ public static partial class Program
 
     static int Scan(string card, string gamesdb, string outDir, bool allowFixed, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
-        // --out may not exist yet: its nearest existing folder is checked before anything is created, then --out itself
-        // is pinned once it exists (on the same volume)
+        // --out may not exist yet: check the nearest folder above it before creating anything, then --out itself.
         string probe = Path.GetFullPath(outDir);
         while (!Directory.Exists(probe) && Path.GetDirectoryName(probe) is string up) probe = up;
         if (Guard(probe, allowFixed, systemVolumes, err, out int grc) is not CardTarget pt) return grc;
@@ -112,14 +108,14 @@ public static partial class Program
         try
         {
             uint date = BuildDate(DateTime.Now);
-            r = DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(x => x.Key), db.Aliases, date), date);   // SPEC §5.4 sets
+            r = DiscSets.Apply(CardScanner.Scan(new FsSource(card), db.Records.Select(x => x.Key), db.Aliases, date), date);   // puts the disc sets in
             if (r.Data.Length > LibraryIndex.ConsoleMax) { err.WriteLine($"LIBRARY.IDX {r.Data.Length} B is over the menu's {LibraryIndex.ConsoleMax} B"); return 1; }
             Directory.CreateDirectory(outDir);
             if (Guard(outDir, allowFixed, systemVolumes, err, out grc) is not CardTarget ot) return grc;
             if (ot.Volume.Id != pt.Volume.Id) { err.WriteLine($"{outDir}: it is not on the volume that was checked ({pt.Volume.Id})"); return 1; }
-            new CardFs(outDir, ot.Volume.Identity).WriteReplace("/LIBRARY.IDX", r.Data);   // write-then-replace: --out may be the card's /aether
+            new CardFs(outDir, ot.Volume.Identity).WriteReplace("/LIBRARY.IDX", r.Data);   // replaced as a whole, since --out can be a card's /aether
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)   // a read-only --out, a pulled card
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)   // a read-only --out, or a card pulled out
         {
             err.WriteLine($"scan stopped: {e.Message}");
             return 1;
@@ -129,9 +125,7 @@ public static partial class Program
         return 0;
     }
 
-    /// <summary>M4's "an empty SD card becomes a working card": the card's games scanned, matched and packed, then
-    /// Aether installed -- after the same volume checks as the UI's CardWriteGuard (a system volume or an unresolvable
-    /// target refused; a fixed disk only with --allow-fixed, which then names the volume it applies to).</summary>
+    /// <summary>Builds a card's lists and installs Aether, after the same checks of the drive as in the window.</summary>
     static int BuildVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
     {
         string? release = null, zip = null, cache = null, date = null, font = null;
@@ -184,11 +178,11 @@ public static partial class Program
         }
         catch (InstallException e) { err.WriteLine(e.Message); return 1; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or VibeMenuCardManager.Core.Formats.FormatException
-                                       or System.Text.Json.JsonException or ArgumentException)   // a malformed release
+                                       or System.Text.Json.JsonException or ArgumentException)   // a damaged release
         { err.WriteLine($"build failed: {e.Message}"); return 1; }
     }
 
-    /// <summary>Tests: the official menu's pin and the HTTP handler its download uses (never the network in a test).</summary>
+    /// <summary>Tests: another official menu, and HTTP without the network.</summary>
     internal static (OfficialMenu Pin, HttpMessageHandler Http)? OfficialMenuForTests;
 
     static int InstallVerb(string[] a, TextWriter o, TextWriter err, IReadOnlyList<string>? systemVolumes)
@@ -221,8 +215,8 @@ public static partial class Program
             else { err.WriteLine($"install: --mode {ms}: give main or other-menu"); return 2; }
         }
         if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
-        // omsat.install's rule: only a GAMES.DB the card build filled (Compat.Filled) -- a raw build/db one makes every
-        // disc "CWX (auto)" on the console. This command copies --data as given; Update card always builds its own.
+        // Only a GAMES.DB that a card build filled: the raw one would start every disc with CWX. This command copies --data
+        // as it is.
         string gdbPath = Path.Combine(opt["data"], "GAMES.DB");
         if (File.Exists(gdbPath))
         {
@@ -232,10 +226,10 @@ public static partial class Program
             { err.WriteLine($"GAMES.DB does not read ({e.Message}): build it for this card with omsat.cardbuild"); return 1; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"install failed: {e.Message}"); return 1; }
             if (!filled) { err.WriteLine("GAMES.DB has no loader rules: build it for this card with omsat.cardbuild"); return 1; }
-            if (GamesDb.FileVersion(File.ReadAllBytes(gdbPath)) != GamesDb.Version)   // SPEC §5.3.1: the menu reads v2 only
+            if (GamesDb.FileVersion(File.ReadAllBytes(gdbPath)) != GamesDb.Version)   // the menu reads no other version
             { err.WriteLine("GAMES.DB is format version 1, which the menu refuses: build it for this card with omsat.cardbuild"); return 1; }
         }
-        // the official Satiator menu, only when asked and the card has none: downloaded and checked before anything is written
+        // the official menu, only when asked for and missing: downloaded and checked before anything is written
         var pin = OfficialMenuForTests?.Pin ?? OfficialMenu.Pinned;
         string? menuBin = null;
         if (officialMenu && pin.Kind(t.Root) == MenuBinKind.Missing)
@@ -286,9 +280,7 @@ public static partial class Program
         return 0;
     }
 
-    /// <summary>contract/SPEC.md §5.17 Import, run on the PC. 0 done, 1 stopped (run it again), 2 nothing to import.</summary>
-    /// <summary>Final review I-2: the release folder Build card takes, from a checkout's build outputs (ReleaseAssembler).
-    /// It writes only the new --out folder on this PC, never a card.</summary>
+    /// <summary>Puts a release folder together from a checkout (ReleaseAssembler). Writes only to --out on this PC.</summary>
     static int AssembleVerb(string[] a, TextWriter o, TextWriter err)
     {
         string? outDir = null, repo = ".", from = null;
@@ -319,7 +311,4 @@ public static partial class Program
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { err.WriteLine($"assemble-release stopped: {e.Message}"); return 1; }
     }
 
-    // "tidy-saves" and "import-saves" are removed for 0.1 (the user: too broad and dangerous / needs the same UI
-    // sophistication as the in-menu save manager, same reasoning as the Card Manager UI's own removal of Tidy
-    // saves/Import from Kai/Rings). Core.Saves.SaveTidy/SaveImporter are untouched, just unreached from here.
 }

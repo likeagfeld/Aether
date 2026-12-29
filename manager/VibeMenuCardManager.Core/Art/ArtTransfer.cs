@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Cover export and import. Export writes each game's cover as it is on the card -- its own BOX.TGA at full size, else
-// its ART.PAK hero (the size the menu shows) -- to PNG files in a folder on the PC, named "<name> [<code>].png", never
-// over an existing file. Import matches a folder of images to the card's games by file name: a "[<code>]" in the
-// name, else the whole name equal to a game's product code, its database key, its shown name, its file name or its
-// folder's name (case and spacing aside). Matched images go through the same pipeline as Change cover (a staged
-// BOX.TGA for a game in a folder of its own, written at Save changes); a game sharing its folder is reported, never
-// given a shared BOX.TGA.
+// Exports the card's covers as PNG files, and matches a folder of images to the card's games.
 using System.Text.RegularExpressions;
 using VibeMenuCardManager.Core.Card;
 using VibeMenuCardManager.Core.Formats;
@@ -26,7 +20,7 @@ public static partial class ArtTransfer
 
     static string Norm(string s) => string.Join(' ', s.ToUpperInvariant().Split([' ', '_', '\t'], StringSplitOptions.RemoveEmptyEntries));
 
-    /// <summary>A file name Windows, macOS and Linux all accept.</summary>
+    /// <summary>A file name that Windows, macOS and Linux all accept.</summary>
     public static string SafeName(string s)
     {
         var bad = Path.GetInvalidFileNameChars().Concat(['<', '>', ':', '"', '/', '\\', '|', '?', '*']).ToHashSet();
@@ -34,7 +28,7 @@ public static partial class ArtTransfer
         return o == "" ? "cover" : o.Length > 120 ? o[..120] : o;
     }
 
-    /// <summary>The cover the card has for a game: its own folder's BOX.TGA, else its ART.PAK entry; null for none.</summary>
+    /// <summary>The cover on the card: the game's own BOX.TGA, else ART.PAK's; null for none.</summary>
     public static RgbaImage? CardCover(CardLoad load, GameRow row)
     {
         if (row.HasBox)
@@ -46,7 +40,7 @@ public static partial class ArtTransfer
         return CoverLookup.FromArtPak(load.ArtData, row.Key, row.Disc);
     }
 
-    /// <summary>Every game's cover into outDir as PNG ("&lt;name&gt; [&lt;code&gt;].png"); a name taken gets " (2)", " (3)"...</summary>
+    /// <summary>Writes every cover as "&lt;name&gt; [&lt;code&gt;].png", with " (2)" and so on when the name is taken.</summary>
     public static ExportResult Export(CardLoad load, string outDir, IReadOnlyDictionary<string, GameRecord> db, ProgressMeter? meter = null,
                                       CancellationToken token = default)
     {
@@ -73,7 +67,7 @@ public static partial class ArtTransfer
         return new ExportResult(written, none);
     }
 
-    /// <summary>Which image of inDir goes to which game.</summary>
+    /// <summary>Which image goes to which game.</summary>
     public static ImportPlan Plan(CardLoad load, string inDir, IReadOnlyDictionary<string, GameRecord> db)
     {
         var rows = load.Rows.Where(r => !r.Removed).ToList();

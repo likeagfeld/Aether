@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// What the window shows about the menu music and what its buttons do, without a window: bringing the music onto this
-// PC (a copy found on this PC or on the card is taken; else room is checked and it is downloaded), with Pause, Resume
-// and Cancel. The view (UI/MusicRow.cs) only draws Line, Done/Total and the buttons this allows.
+// What the menu music's row shows and what its buttons do; UI/MusicRow.cs draws it.
 using VibeMenuCardManager.Core.Update;
 
 namespace VibeMenuCardManager.Core.Music;
@@ -11,18 +9,18 @@ public enum MusicStep { Idle, Checking, Downloading, Paused, Ready, Failed }
 public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<HttpClient> http, Func<string, long?>? free = null,
                                AppUpdate.DownloadOptions? options = null)
 {
-    /// <summary>What is fetched: the manifest given, or main's once EnsureAsync found a newer music version there.</summary>
+    /// <summary>What is fetched: the given manifest, or main's when that is newer.</summary>
     public MusicManifest Manifest { get; private set; } = manifest;
-    /// <summary>Tests: where main's manifest is read from (a local server).</summary>
+    /// <summary>Tests: where main's manifest is read from.</summary>
     public string? MainManifestUrl { get; init; }
     public MusicCache Cache { get; } = cache;
 
     public MusicStep Step { get; private set; }
     public long Done { get; private set; }
     public long Total => Manifest.File.Size;
-    /// <summary>Why the music is not on this PC (a MusicText reason), after Failed.</summary>
+    /// <summary>Why the music is not here, after Failed.</summary>
     public string? Problem { get; private set; }
-    /// <summary>Other places a copy may be (an older version's release folder): taken in place of a download.</summary>
+    /// <summary>Other places on this PC where a copy may be.</summary>
     public IReadOnlyList<string> Elsewhere { get; init; } = [];
 
     public bool CanPause => Step == MusicStep.Downloading;
@@ -30,7 +28,7 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
     public bool CanCancel => Step is MusicStep.Checking or MusicStep.Downloading or MusicStep.Paused;
     public bool Busy => CanCancel;
 
-    /// <summary>The one line the row shows.</summary>
+    /// <summary>The line the row shows.</summary>
     public string Line => Step switch
     {
         MusicStep.Checking => MusicText.Checking,
@@ -41,12 +39,12 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
         _ => MusicText.Offer(Manifest),
     };
 
-    /// <summary>Raised on whatever thread the work is on: a view posts it to its own.</summary>
+    /// <summary>Raised on any thread: a window must post it to its own.</summary>
     public event Action? Changed;
 
     readonly object _lock = new();
     CancellationTokenSource? _run;
-    TaskCompletionSource<bool>? _paused;      // true: resume, false: cancel
+    TaskCompletionSource<bool>? _paused;      // true goes on, false cancels
     bool _pause, _cancel;
 
     void Set(MusicStep s, string? problem = null)
@@ -91,8 +89,8 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
 
     readonly HashSet<string> _tried = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A copy that is already on this PC or on the card, checked and taken into the cache: its path, or null
-    /// when there is none (each place is read once). No question is needed for this and nothing is downloaded.</summary>
+    /// <summary>Takes a copy that is on this PC or the card already, without a question or a download; null when there is
+    /// none.</summary>
     public async Task<string?> TakeAsync(string? card = null)
     {
         var f = Manifest.File;
@@ -125,8 +123,8 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
         return null;
     }
 
-    /// <summary>The music on this PC: its path, or null with Problem set. `card`: the card it is meant for (its own
-    /// copy is taken when it is the pinned file, and its free space is checked before a download starts).</summary>
+    /// <summary>Brings the music here and returns its path, or null with Problem set. `card` is the one it is for, whose
+    /// room is checked first.</summary>
     public async Task<string?> EnsureAsync(string? card = null)
     {
         lock (_lock) { _cancel = _pause = false; }
@@ -134,7 +132,7 @@ public sealed class MusicModel(MusicManifest manifest, MusicCache cache, Func<Ht
         {
             if (await TakeAsync(card).ConfigureAwait(false) is string taken) return taken;
             if (Step == MusicStep.Failed) return null;
-            // a download lies ahead: main is asked which music it has now (it only keeps the newest pieces)
+            // before a download, ask main for its newest music: older pieces are gone from there
             if (Manifest.Pieces.Count > 0)
                 using (var ask = http())
                     Manifest = await MusicManifest.FollowMainAsync(ask, Manifest, Cache, MainManifestUrl, Log).ConfigureAwait(false);

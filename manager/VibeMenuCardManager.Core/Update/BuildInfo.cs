@@ -1,16 +1,13 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A build's identity: its version, the UTC time it was built (yyyyMMdd.HHmm, which orders as text), its commit and
-// whether it is a pre-release. The running app reads its own from the assembly (Directory.Build.props writes
-// InformationalVersion "0.1+20261127.1532.c33b131" and an AetherPrerelease metadata attribute); a release describes
-// its build in a version.json asset (package.ps1), so two builds of the same version can be told apart.
+// A build's version, time and commit, so that two builds of one version can be told apart (Directory.Build.props, version.json).
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Update;
 
-/// <param name="Stamp">the UTC build time, yyyyMMdd.HHmm; null when unknown (a Debug build, an older release).</param>
-/// <param name="Beta">the numbered beta (manager/release/BETA, package.ps1 -Beta), 0 for none.</param>
+/// <param name="Stamp">The build time in UTC as yyyyMMdd.HHmm, which sorts as text; null when unknown.</param>
+/// <param name="Beta">The beta's number, 0 for none.</param>
 public sealed partial record BuildInfo(string Version, string? Stamp, string? Commit, bool Prerelease, int Beta = 0)
 {
     public const string AssetName = "version.json";
@@ -20,7 +17,7 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
     static string? CleanStamp(string? s) => s != null && StampShape().IsMatch(s) ? s : null;
     static string? CleanCommit(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    /// <summary>"0.1+20261127.1532.c33b131" (either part may be missing: "0.1+.c33b131", "0.1+20261127.1532.", "0.1").</summary>
+    /// <summary>Reads "0.1+20261127.1532.c33b131"; the time or the commit may be missing.</summary>
     public static BuildInfo FromInformationalVersion(string info, bool prerelease, int beta = 0)
     {
         int plus = info.IndexOf('+');
@@ -30,7 +27,7 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
         return new BuildInfo(version, CleanStamp(m.Groups[1].Value), CleanCommit(m.Groups[2].Value), prerelease, CleanBeta(beta));
     }
 
-    /// <summary>This app's own build (Core's assembly carries the same identity as every project of the build).</summary>
+    /// <summary>The running program's build.</summary>
     public static BuildInfo Running()
     {
         var asm = typeof(BuildInfo).Assembly;
@@ -42,10 +39,10 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
 
     static int CleanBeta(int n) => n is > 0 and <= 99 ? n : 0;
 
-    /// <summary>"0.3 beta 1" for a numbered beta, else the version.</summary>
+    /// <summary>Such as "0.3 beta 1", else the version alone.</summary>
     public string DisplayVersion => Beta > 0 ? $"{Version} beta {Beta}" : Version;
 
-    /// <summary>A release's version.json ({"version","beta","build","commit","prerelease"}; "beta" only on a beta), else null.</summary>
+    /// <summary>Reads a release's version.json; null when it is wrong.</summary>
     public static BuildInfo? FromJson(string json)
     {
         try
@@ -61,7 +58,7 @@ public sealed partial record BuildInfo(string Version, string? Stamp, string? Co
         catch (JsonException) { return null; }
     }
 
-    /// <summary>"Build 20261127.1532 · c33b131 · pre-release" for About; "" when nothing is known.</summary>
+    /// <summary>Such as "Build 20261127.1532 · c33b131 · pre-release"; "" when nothing is known.</summary>
     public string Describe()
     {
         var parts = new List<string>();

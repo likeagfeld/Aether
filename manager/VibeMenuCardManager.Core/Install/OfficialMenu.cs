@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The official Satiator menu (/menu.bin), offered only when a card has none: both Aether modes need it (it auto-boots
-// /autoboot.iso). Never bundled: downloaded from info.satiator.net at a pinned version, the zip and the menu.bin inside
-// it both checked against pinned SHA-256s. v71 is the one proven on hardware (firmware 163, 2026-12-17).
+// Downloads the official Satiator menu for a card without one, at a fixed version and checked by its sha256; it is never bundled.
 using System.IO.Compression;
 using System.Security.Cryptography;
 
@@ -21,7 +19,7 @@ public sealed record OfficialMenu(string Url, string ZipSha256, string BinSha256
 
     static string Sha(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
 
-    /// <summary>The card's /menu.bin: none, the pinned official one (by hash), or anything else.</summary>
+    /// <summary>What the card's /menu.bin is: none, the official one, or another.</summary>
     public MenuBinKind Kind(string root)
     {
         string p = Path.Combine(root, "menu.bin");
@@ -29,7 +27,7 @@ public sealed record OfficialMenu(string Url, string ZipSha256, string BinSha256
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return MenuBinKind.Other; }
     }
 
-    /// <summary>Downloads the zip and returns its menu.bin, both hashes checked; throws OfficialMenuException otherwise.</summary>
+    /// <summary>Downloads it and returns menu.bin; throws OfficialMenuException when anything is wrong.</summary>
     public async Task<byte[]> FetchAsync(HttpClient http, CancellationToken token = default)
     {
         byte[] zip;

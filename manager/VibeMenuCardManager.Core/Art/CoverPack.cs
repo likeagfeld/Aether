@@ -1,21 +1,16 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// COVERS.PAK (tools/omsat/coverpack.py write_coverpack/read_coverpack/read_cover): the PC-side cover pack the Card
-// Manager ships next to its exe, built offline from the Rings Cover Project zip, retrohead2d/3d and libretro.
-// Deliberately not an OMSAT on-disc format (no sector alignment, no CommonHeader): a simple 32-byte header, a UTF-8
-// JSON index, then the cover blobs. Blobs are read lazily, one Stream.Seek per request, so opening a pack never reads
-// its ~90 MB of image data; only the header and the (small) JSON index are read up front.
+// Reads COVERS.PAK, the pack of covers next to the program, made by tools/omsat/coverpack.py. Pictures are read one at a time.
 using System.Text;
 using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Art;
 
-/// <param name="FallbackRegion">set when the code has no cover of its own regions and this entry shows the same game's
-/// cover from another region (coverpack.py): the area letter U, J or E of that cover; else "".</param>
-/// <param name="FallbackFrom">with FallbackRegion: the GAMES.DB key the shown cover belongs to.</param>
+/// <param name="FallbackRegion">The region (U, J or E) when this is another region's cover, else "".</param>
+/// <param name="FallbackFrom">The database key of the game that cover belongs to.</param>
 public sealed record CoverPackEntry(string Source, string Format, int Offset, int Size, int Width, int Height, uint Crc32,
                                     string FallbackRegion = "", string FallbackFrom = "")
 {
-    /// <summary>"US", "JP" or "EU" for a region-fallback cover (the "&lt;REGION&gt; cover" tag), else null.</summary>
+    /// <summary>"US", "JP" or "EU" for another region's cover, else null.</summary>
     public string? FallbackLabel => FallbackRegion switch { "U" => "US", "J" => "JP", "E" => "EU", "" => null, var x => x };
 }
 
@@ -32,11 +27,10 @@ public sealed class CoverPackData : IDisposable
         _stream = stream; _dataOff = dataOff; BuildDate = buildDate; _codes = codes;
     }
 
-    /// <summary>Every cover kept for `code` (coverproject/retrohead2d/retrohead3d/libretro, any that exist), else empty.</summary>
+    /// <summary>Every cover for a code; empty when there is none.</summary>
     public IReadOnlyList<CoverPackEntry> For(string code) => _codes.TryGetValue(code, out var l) ? l : [];
 
-    /// <summary>Reads and CRC-checks one entry's blob, one seek, decoded only when the caller actually wants that
-    /// cover (lazy: a 1,217-code pack is not decoded up front).</summary>
+    /// <summary>Reads and checks one picture.</summary>
     public byte[] Blob(CoverPackEntry e)
     {
         var buf = new byte[e.Size];
@@ -64,11 +58,10 @@ public static class CoverPack
     const int HeaderSize = 32;
     const ushort Version = 1;
 
-    /// <summary>Where a packaged build keeps COVERS.PAK: "covers/COVERS.PAK" next to the running exe.</summary>
+    /// <summary>Where a package keeps the pack.</summary>
     public static string DefaultPath() => Path.Combine(AppContext.BaseDirectory, "covers", "COVERS.PAK");
 
-    /// <summary>Opens the default path, or null when it is not there (packaging has not shipped it yet, or a dev
-    /// build has no copy) -- never throws for a missing file; a corrupt one still throws Formats.FormatException.</summary>
+    /// <summary>Opens that file; null when it is missing. Throws FormatException when it is damaged.</summary>
     public static CoverPackData? OpenDefault()
     {
         string p = DefaultPath();
@@ -77,8 +70,7 @@ public static class CoverPack
 
     public static CoverPackData Open(string path) => ReadHeaderAndIndex(File.OpenRead(path));
 
-    /// <summary>For tests: a whole in-memory pack (small synthetic packs only -- a real ~90 MB pack should use
-    /// Open(path) so its blobs are not all loaded into managed memory at once).</summary>
+    /// <summary>Tests: a small pack in memory. Never use this for the real one of about 90 MB.</summary>
     public static CoverPackData Read(byte[] data) => ReadHeaderAndIndex(new MemoryStream(data, writable: false));
 
     static CoverPackData ReadHeaderAndIndex(Stream s)

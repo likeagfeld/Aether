@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Import settings from an older version". No version of the Card Manager keeps anything of the player's beside the
-// program: settings (ui-settings.json), PC backups (Backups), the DreamPi's known key (known-hosts.json) and the online
-// choices (online-leave.json, online-made) are in the per-user app-data folder, which every version shares, so a new
-// version in a new folder has them at once. The import is for such a folder that is somewhere else: the one from
-// before the rename when both exist, or a copy from another PC or user. Only those names are copied (never logs or
-// cached lists); a file here is replaced only by a newer one, and a setting only while it is still at its default here.
+// Takes settings and backups over from another folder of a Card Manager: one with its old name, or one from another PC.
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -16,11 +11,10 @@ public static class OlderVersion
     static readonly string[] Files = ["known-hosts.json", "online-leave.json"];
     static readonly string[] Dirs = ["Backups", "online-made"];
 
-    /// <summary>What an import did: the files taken and the ones left as they are here (paths with '/'), and the
-    /// sentence for the player.</summary>
+    /// <summary>What was taken, what was left as it is, and the sentence for the player.</summary>
     public sealed record Report(string Source, IReadOnlyList<string> Imported, IReadOnlyList<string> Kept, string Text);
 
-    /// <summary>True when `folder` holds what a Card Manager keeps for the player.</summary>
+    /// <summary>True when the folder has something of a Card Manager's.</summary>
     public static bool Holds(string folder) =>
         File.Exists(Path.Combine(folder, SettingsName)) || Files.Any(f => File.Exists(Path.Combine(folder, f))) ||
         Dirs.Any(d => Directory.Exists(Path.Combine(folder, d)) && Directory.EnumerateFiles(Path.Combine(folder, d), "*", SearchOption.AllDirectories).Any());
@@ -33,8 +27,7 @@ public static class OlderVersion
         string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
                       OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    /// <summary>`picked` itself, or the app-data folder inside it (someone chose its parent), when one holds
-    /// something; else null.</summary>
+    /// <summary>The chosen folder, or the app-data folder inside it; null when neither has anything.</summary>
     static string? SourceIn(string picked)
     {
         try
@@ -48,8 +41,8 @@ public static class OlderVersion
         return null;
     }
 
-    /// <summary>Folders on this PC that hold an older version's settings and are not `appData`: the app-data folder
-    /// under its other name, and any folder beside the program's (or left by an earlier update) that holds some.</summary>
+    /// <summary>The folders on this PC with an older version's settings: the app-data folder's old name, and those beside
+    /// the program.</summary>
     public static IReadOnlyList<string> Find(string appDir, string appData)
     {
         var found = new List<string>();
@@ -71,9 +64,8 @@ public static class OlderVersion
         return found;
     }
 
-    /// <summary>Takes the customisations in `picked` into `appData`. `defaultSettings` is a new version's settings file
-    /// as it is before anything is chosen: a setting here is replaced only while it still has that value.
-    /// `settingsFile`: the settings file in use, when it is not appData's own.</summary>
+    /// <summary>Copies them into `appData`. A file here is replaced only by a newer one, and a setting only while it still
+    /// has the value in `defaultSettings`, which the player has then not chosen.</summary>
     public static Report Import(string picked, string appData, string defaultSettings, string? settingsFile = null)
     {
         if (Same(picked, appData))
@@ -136,8 +128,7 @@ public static class OlderVersion
     static string Left(List<string> kept) => kept.Count == 0 ? ""
         : $" {(kept.Count == 1 ? "1 file was" : kept.Count + " files were")} kept as it is here (newer here): {string.Join(", ", kept.Take(5))}{(kept.Count > 5 ? ", ..." : "")}.";
 
-    /// <summary>True when the settings file here changed: the whole file when there is none here (or it cannot be
-    /// read), else each value of the older file whose setting here is absent or still the default.</summary>
+    /// <summary>Merges the older settings into those here; true when something changed.</summary>
     static bool MergeSettings(string from, string to, string defaultSettings)
     {
         JsonObject? Read(string text) { try { return JsonNode.Parse(text) as JsonObject; } catch (JsonException) { return null; } }
@@ -154,7 +145,7 @@ public static class OlderVersion
         bool changed = false;
         foreach (var (key, value) in older)
         {
-            if (here.ContainsKey(key) && !(defaults.ContainsKey(key) && Eq(here[key], defaults[key]))) continue;   // chosen here
+            if (here.ContainsKey(key) && !(defaults.ContainsKey(key) && Eq(here[key], defaults[key]))) continue;   // the player chose this one here
             if (here.ContainsKey(key) && Eq(here[key], value)) continue;
             here[key] = value?.DeepClone();
             changed = true;

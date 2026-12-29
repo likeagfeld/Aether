@@ -1,19 +1,18 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The product-code matcher, contract/SPEC.md §6 (v3): cleanup, normalise, split, skeleton,
-// skeleton_forms, suffix_base, choose, match. A port of tools/omsat/match.py; contract/fixtures/match_cases.json is its executable form.
+// Finds a disc's key in GAMES.DB; the same rules as tools/omsat/match.py (contract/fixtures/match_cases.json).
 using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Match;
 
-/// <param name="Candidates">matched: every candidate considered, sorted; unmatched: the tied survivors.</param>
+/// <param name="Candidates">All that were considered; without a match, those that were equally good.</param>
 public sealed record MatchResult(string? Key, string? How, IReadOnlyList<string> Candidates);
 
 public sealed partial class Matcher
 {
-    // A version spilled from IP.BIN 0x2A into the product field: "T-29002G V", "GS-9055 V1", "MK-81029V1".
+    // a version that ran over into the product field: "T-29002G V", "GS-9055 V1", "MK-81029V1"
     [GeneratedRegex("(\\s+V\\d?|(?<=\\d)V\\d)$")] private static partial Regex VersionSpill();
     [GeneratedRegex("-(50|18)$")] private static partial Regex Suffix();
-    // A -50/-18 suffix, or the same digits with the dash lost ("MK-8109150", "T-12003H50").
+    // the ending -50 or -18, also without its dash: "MK-8109150", "T-12003H50"
     [GeneratedRegex("-?(50|18)$")] private static partial Regex AnySuffix();
     [GeneratedRegex("^([A-Z]+)0+(?=[1-9])")] private static partial Regex LeadingZeros();
 
@@ -25,7 +24,7 @@ public sealed partial class Matcher
 
     public Matcher(IEnumerable<string> keys, IReadOnlyDictionary<string, string> aliases) : this(keys, aliases, false) { }
 
-    /// <summary>noAreaFilter: the mutation demo's broken matcher (choose() step 1 dropped).</summary>
+    /// <summary>Tests: `noAreaFilter` leaves out the first rule on purpose.</summary>
     internal Matcher(IEnumerable<string> keys, IReadOnlyDictionary<string, string> aliases, bool noAreaFilter)
     {
         _noAreaFilter = noAreaFilter;
@@ -48,8 +47,7 @@ public sealed partial class Matcher
 
     public static string Cleanup(string product) => VersionSpill().Replace(product.TrimEnd(), "");
 
-    /// <summary>k less a trailing -50/-18 or dashless 50/18, or null when it ends with neither or would leave fewer
-    /// than 4 characters.</summary>
+    /// <summary>The code without that ending; null when it has none, or when fewer than 4 characters would be left.</summary>
     public static string? SuffixBase(string k)
     {
         var m = AnySuffix().Match(k);
@@ -69,7 +67,7 @@ public sealed partial class Matcher
     {
         string sk = Skeleton(b);
         if (sk.StartsWith("MK", StringComparison.Ordinal)) return [sk, sk[2..]];
-        // a third-party code written without its "T-": "12512H" ~ "T-12512H"
+        // a code written without its "T-": "12512H" for "T-12512H"
         if (sk.Length > 1 && sk[0] == 'T' && char.IsAsciiDigit(sk[1])) return [sk, sk[1..]];
         return [sk];
     }
@@ -104,7 +102,7 @@ public sealed partial class Matcher
         return fam;
     }
 
-    /// <summary>SPEC §6 match(): product = IP.BIN 0x20's 10 characters, area = 0x40's area symbols.</summary>
+    /// <summary>Matches a product code (10 characters) and an area field as they are in the disc's header.</summary>
     public MatchResult Match(string product, string area)
     {
         string k = Keys.Normalise(Cleanup(product));

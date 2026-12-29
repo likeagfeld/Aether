@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Big-endian field access: every multi-byte field in every Aether and Kai format is big-endian (SH-2 native; design
-// spec §2, contract/SPEC.md §5.16).
+// Reads and writes numbers with the high byte first, as all of Aether's and Kai's files have them.
 using System.Buffers.Binary;
 
 namespace VibeMenuCardManager.Core;
@@ -12,13 +11,13 @@ public static class Be
     public static void Put32(Span<byte> b, int off, uint v) => BinaryPrimitives.WriteUInt32BigEndian(b[off..], v);
     public static void Put16(Span<byte> b, int off, ushort v) => BinaryPrimitives.WriteUInt16BigEndian(b[off..], v);
 
-    /// <summary>Unsigned byte order of two strings' UTF-8 encodings (C strcmp on the bytes a card holds).</summary>
+    /// <summary>Compares two texts by their UTF-8 bytes, as the console does.</summary>
     public static int CompareBytes(string a, string b) =>
         System.Text.Encoding.UTF8.GetBytes(a).AsSpan().SequenceCompareTo(System.Text.Encoding.UTF8.GetBytes(b));
 
     public static readonly IComparer<string> ByteOrder = Comparer<string>.Create(CompareBytes);
 
-    /// <summary>ASCII-only case-insensitive equality (bupfile.c / pgsplan.c ieq): only a-z fold.</summary>
+    /// <summary>True when they are equal with only a-z and A-Z taken as the same.</summary>
     public static bool AsciiIEq(string a, string b)
     {
         if (a.Length != b.Length) return false;

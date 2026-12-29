@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Card Manager's own log, card-manager.log in the per-user app-data folder: the technical detail behind a line
-// the player sees in plain words (which file, which sizes, which check), for a support thread. The screen never
-// shows it. Each different line is written once a session, the file is flushed every second or two (never on the
-// caller's time), and it starts again when it passes 1 MB (the one before is kept as card-manager.old.log).
+// The program's own log, card-manager.log in the app-data folder: the technical side of what the player is told in plain words.
 using VibeMenuCardManager.Core.Backup;
 
 namespace VibeMenuCardManager.Core.About;
@@ -19,7 +16,7 @@ public static class AppLog
 
     public static string PathOf() => Path.Combine(AppDataDir.Get(), Name);
 
-    /// <summary>`plain` (what the player is shown), with `detail` (what a support thread needs) kept in the log.</summary>
+    /// <summary>Logs `detail` and returns `plain`, the line for the player.</summary>
     public static string Say(string plain, string detail)
     {
         Write(detail == plain ? plain : plain + " | " + detail);
@@ -38,10 +35,10 @@ public static class AppLog
         }
     }
 
-    /// <summary>This session's lines so far (tests read them).</summary>
+    /// <summary>Tests: this session's lines.</summary>
     public static IReadOnlyList<string> Lines() { lock (Gate) return [.. All]; }
 
-    /// <summary>What is waiting, written now (also at the timer's tick).</summary>
+    /// <summary>Writes the waiting lines now instead of at the timer's next tick.</summary>
     public static void Flush()
     {
         List<string> lines;

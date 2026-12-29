@@ -1,6 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later. From menu/launcher/pgsbak.c (BSD-3-Clause); its functions keep their names here.
-// Copies saves from Pseudo Saturn Kai and Satiator Rings. Must do exactly what the console does (manager/golden); never
-// changes the originals.
+// Copies saves from Pseudo Saturn Kai and Satiator Rings as the console does (manager/golden); never changes the originals.
 namespace VibeMenuCardManager.Core.Saves;
 
 public static class SaveImporter

@@ -1,4 +1,4 @@
-// Aether Card Manager, GPL-3.0-or-later. The folder rules are Pseudo Saturn Kai's (cafe-alpha, GPL-2.0) and Satiator Rings'
+// Aether Card Manager, GPL-3.0-or-later. Folder rules: Pseudo Saturn Kai (cafe-alpha, GPL-2.0), Satiator Rings (retrohead).
 // Turns the names of Kai's and Rings' save folders into ours, as menu/launcher/pgsbak.c does.
 using System.Text;
 

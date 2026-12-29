@@ -1,13 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Staging a PC backup snapshot back onto the open card ("PC backup/restore"). This never writes
-// to the card by itself: Plan() is a read-only diff (for "pick a snapshot, see what differs"), and Stage() only
-// mutates the in-memory CardLoad session -- the same staged-edit model every other edit in this app uses -- so
-// nothing reaches the card until the user runs Save changes through CardWriteGuard, same as any other edit.
-// USEREDIT.INI/FAVS.TXT/PERGAME.INI merge into the live session fields Apply() already regenerates those files
-// from (so a restore and an unrelated in-progress edit combine correctly); BOX.TGA/FOLDER.* restore into the same
-// PendingCover fields the cover picker uses; CHEATS.PAK and the /aether/SAVES tree have no staged-edit model of
-// their own, so they are queued as raw tracked writes (CardLoad.PendingRestoreRawFiles) that Apply() writes verbatim
-// -- after explicitly refusing to ever write "/menu.bin" or any path outside what a snapshot can contain.
+// Stages a backup's files into the open card, like any other edit. Only Save changes writes them, and never /menu.bin.
 using System.Text;
 using VibeMenuCardManager.Core.Art;
 using VibeMenuCardManager.Core.Card;
@@ -24,9 +16,8 @@ public static class CardRestore
 
     static string Sha256Hex(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
 
-    /// <summary>Whether `cardPath` (one of CardBackup.CollectFiles' own shapes) has a safe place to stage into right
-    /// now, and why not when it doesn't -- a shared (multi-game) folder's BOX.TGA has no single owning GameRow, the
-    /// same rule Save changes itself enforces (CardEditSession.Apply, "never overwrite a shared or root cover").</summary>
+    /// <summary>Whether a file can be restored, else why not. A shared folder's BOX.TGA cannot: it belongs to several
+    /// games.</summary>
     static (bool Ok, string Reason) CanStage(CardLoad load, string cardPath)
     {
         if (CardBackup.FixedFiles.Contains(cardPath)) return (true, "USEREDIT.INI/FAVS.TXT/PERGAME.INI/CHEATS.PAK");
@@ -48,9 +39,7 @@ public static class CardRestore
         return (false, "not a file this app restores");
     }
 
-    /// <summary>A read-only diff of a snapshot against the card as it stands right now (CardLoad's own Rows/Folders,
-    /// for the OwnFolder/FolderRow lookups CanStage needs -- the raw bytes are still read straight off disk, since
-    /// GAMES.DB/LIBRARY.IDX only ever describe games, never the USEREDIT.INI/FAVS.TXT/SAVES bytes themselves).</summary>
+    /// <summary>What the backup would change on the card now; reads only.</summary>
     public static List<RestoreDiffEntry> Plan(CardLoad load, string root, SnapshotInfo snap)
     {
         var o = new List<RestoreDiffEntry>();
@@ -67,9 +56,7 @@ public static class CardRestore
         return o;
     }
 
-    /// <summary>Stages every WillRestore entry from Plan() into `load` -- merged into the normal staged-edit fields
-    /// where one exists, else queued as a raw tracked write -- and returns the same diff for the confirmation/summary.
-    /// Never touches the card; the caller still runs Save changes (CardWriteGuard) to actually write anything.</summary>
+    /// <summary>Stages everything Plan says will be restored and returns the same list. The card is not touched.</summary>
     public static List<RestoreDiffEntry> Stage(CardLoad load, string root, SnapshotInfo snap)
     {
         var plan = Plan(load, root, snap);
@@ -91,7 +78,7 @@ public static class CardRestore
                 case "/aether/CHEATS.PAK":
                     StageRaw(load, e.CardPath, data);
                     break;
-                case "/aether/SETTINGS.INI":                      // the menu's settings: back as they were
+                case "/aether/SETTINGS.INI":                      // the menu's settings
                     load.SettingsEdit = Formats.MenuSettings.Parse(Encoding.Latin1.GetString(data));
                     break;
                 default:
@@ -105,8 +92,8 @@ public static class CardRestore
         return plan;
     }
 
-    /// <summary>True when `key`'s live USEREDIT.INI record already differs from what Load() actually read off the
-    /// card -- an edit staged in this session but not yet saved, which a restore must never silently discard.</summary>
+    /// <summary>True when the player changed this game's entry since the card was opened; a restore must not throw that
+    /// away.</summary>
     static bool HasUnsavedUserEdit(CardLoad load, string key)
     {
         var now = load.UserEdits.GetValueOrDefault(key) ?? new Formats.UserEditRecord();
@@ -118,9 +105,7 @@ public static class CardRestore
     {
         string text = Encoding.UTF8.GetString(data);
         var backupEdits = Formats.UserEdits.Parse(text);
-        // Replace from the backup, key by key, EXCEPT a key with an unsaved edit right now (HasUnsavedUserEdit):
-        // a plain wholesale replace would otherwise silently discard an edit the user made after opening the card
-        // and before choosing Restore, just because the backup predates it.
+        // Key by key and not as a whole: an edit that is not saved yet stays.
         var keys = new HashSet<string>(backupEdits.Keys);
         keys.UnionWith(load.UserEdits.Keys);
         var merged = new Dictionary<string, Formats.UserEditRecord>();
@@ -132,7 +117,7 @@ public static class CardRestore
         load.UserEdits = merged;
         var matchByPath = Formats.MatchOverrides.Parse(text);
         foreach (var row in load.Rows.Where(r => !r.Removed && r.MatchOverride == r.OriginalMatchOverride))
-            row.MatchOverride = matchByPath.GetValueOrDefault(row.Path, "");        // the disc sets likewise, unless this session already changed them
+            row.MatchOverride = matchByPath.GetValueOrDefault(row.Path, "");        // the disc sets too, unless they were changed since the card was opened
         if (!Card.CardEditSession.DiscSetsDirty(load)) load.DiscSets = Formats.DiscSetOverrides.Parse(text);
     }
 
@@ -140,8 +125,7 @@ public static class CardRestore
     {
         string text = Encoding.ASCII.GetString(data);
         var favs = Formats.PathList.Parse(text, Formats.PathList.FavsMax).Paths.ToHashSet();
-        // Same rule as MatchOverride above: a row whose Favorite is already staged differently from what Load()
-        // read keeps that unsaved choice; only a row nobody has touched this session is replaced from the backup.
+        // A favorite the player changed since the card was opened stays as well.
         foreach (var row in load.Rows.Where(r => !r.Removed && r.Favorite == r.OriginalFavorite))
             row.Favorite = favs.Contains(row.Path);
     }
@@ -150,7 +134,7 @@ public static class CardRestore
     {
         string rel = cardPath.TrimStart('/');
         RgbaImage img;
-        try { img = RgbaImage.Decode(data); } catch (Formats.FormatException) { return; }   // corrupt backup: skip, don't throw away the rest
+        try { img = RgbaImage.Decode(data); } catch (Formats.FormatException) { return; }   // damaged in the backup: leave it out, restore the rest
         if (Path.GetFileName(rel).Equals("BOX.TGA", StringComparison.OrdinalIgnoreCase))
         {
             string folder = rel.Length > "BOX.TGA".Length ? rel[..^"/BOX.TGA".Length] : "";
@@ -168,7 +152,7 @@ public static class CardRestore
 
     static void StageRaw(CardLoad load, string cardPath, byte[] data)
     {
-        if (cardPath.Equals("/menu.bin", StringComparison.OrdinalIgnoreCase)) return;   // never, even from a corrupt manifest
+        if (cardPath.Equals("/menu.bin", StringComparison.OrdinalIgnoreCase)) return;   // never, even when a damaged list names it
         load.PendingRestoreRawFiles.RemoveAll(f => f.CardPath == cardPath);
         load.PendingRestoreRawFiles.Add((cardPath, data));
     }

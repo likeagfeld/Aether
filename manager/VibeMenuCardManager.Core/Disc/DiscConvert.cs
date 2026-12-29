@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Converting disc images the Satiator cannot load into CUE/BIN, on the PC, into a folder the user picks, never over a
-// file (every output is created new; a failure or a cancel removes only the files this conversion made):
-//  - CHD: through the user's own chdman (MAME, "chdman extractcd"); the Card Manager never ships it. Found on PATH or
-//    where the user points; without it the image is reported, not converted.
-//  - CCD/IMG/SUB (CloneCD): done here. The .img is raw 2,352-byte sectors, so it becomes the .bin as is (copied, not
-//    moved) and the .cue is written from the .ccd's [TRACK n] MODE= and INDEX n= entries. A second session is refused.
-//  - CDI (DiscJuggler) and MDS/MDF (Alcohol 120%): closed formats with no licence-clean, documented path here; they are
-//    reported with the tools that can convert them, and left alone.
+// Converts CHD and CloneCD images to CUE/BIN in a folder on this PC, never over a file. Other forms are only named.
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -26,7 +19,7 @@ public static class DiscConvert
         _ => ConvertKind.Other,
     };
 
-    /// <summary>chdman: the user's choice when it exists, else the first on PATH; null when there is none.</summary>
+    /// <summary>The player's own chdman, else the first on the PATH, else null; it is never shipped.</summary>
     public static string? FindChdman(string? userPath, string? pathVar = null)
     {
         if (!string.IsNullOrWhiteSpace(userPath) && File.Exists(userPath)) return userPath;
@@ -41,8 +34,7 @@ public static class DiscConvert
 
     static string Msf(long lba) => $"{lba / 4500:00}:{lba / 75 % 60:00}:{lba % 75:00}";
 
-    /// <summary>The .cue for a CloneCD .ccd (its tracks, their modes and indexes); throws FormatException with the
-    /// reason when the .ccd is not one this can convert.</summary>
+    /// <summary>The .cue for a CloneCD image; throws FormatException, with the reason, when it cannot be converted.</summary>
     public static string CueFromCcd(string ccdText, string binName)
     {
         var tracks = new SortedDictionary<int, (int Mode, SortedDictionary<int, long> Index)>();
@@ -82,7 +74,7 @@ public static class DiscConvert
         return sb.ToString();
     }
 
-    /// <summary>Converts one image into outDir. Never overwrites; on any failure or cancel the files it made are removed.</summary>
+    /// <summary>Converts one image. After a failure or a cancel only the files it made are deleted.</summary>
     public static ConvertResult Convert(string source, string outDir, string? chdman, ProgressMeter? meter = null, CancellationToken token = default)
     {
         string stem = Path.GetFileNameWithoutExtension(source);
@@ -129,8 +121,7 @@ public static class DiscConvert
             // CHD through chdman
             if (chdman == null) return Fail("CHD needs chdman (part of MAME): install it or point the Card Manager at chdman, then convert again.");
             meter?.Step($"Converting {Path.GetFileName(source)} with chdman", 100);
-            // both names claimed first (created new, so never someone else's file), then chdman fills them (-f: these two
-            // files only, which this conversion just made)
+            // Create both files first, so that they are ours for certain; only then may chdman overwrite them (-f).
             foreach (var f in new[] { cue, bin }) { new FileStream(f, FileMode.CreateNew, FileAccess.Write).Dispose(); made.Add(f); }
             var psi = new ProcessStartInfo(chdman) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { "extractcd", "-i", source, "-o", cue, "-ob", bin, "-f" }) psi.ArgumentList.Add(a);
