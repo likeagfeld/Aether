@@ -100,8 +100,11 @@ GAMES = {
     # The next seven: 0x06000C08-0x06000CC0 and 0x06001010-0x06001C00 stayed whole in one play each over the NetLink, two emulated consoles, 6,504
     # to 18,001 steps; Street Racer, Virtua Racing, Sexy Parodius, Batsugun and Elevator Action had values changed from outside to get far. NOT
     # MEASURED: a play with the adapter, the pads' requests, the time a visit takes from the game, the draw end: 24 and 8 until then
-    "street-racer": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
+    # until 38: 240 lines, and its own V-BLANK-IN routine takes up to 1.06 ms: a visit over at line 24 was cut off before the end of a whole exchange
+    "street-racer": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1),
+    # lets: it asks for status and pads at once and tells the two answers apart by counting them from one V-BLANK-OUT to the next. A visit held the
+    # first up past V-BLANK-OUT, and the game took the status for its pads
+    "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, lets=1),
     "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),

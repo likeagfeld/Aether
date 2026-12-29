@@ -558,5 +558,34 @@ class FirstFile(unittest.TestCase):
             adapterfile.clear_of_first(adapterfile.STATE - 4, bytes(16), [])
 
 
+
+class Limits(unittest.TestCase):
+    """LS_P2_UNTIL is a line of the picture, and a picture of 240 lines begins 0.96 ms sooner after V-BLANK-IN than one of 224."""
+    BEGINS = {224: 2415, 240: 1460}     # the picture, in us after V-BLANK-IN
+    FULL = 2330                         # us of an exchange with 8 bytes each way (emulated)
+    # lines of the picture, and the latest a V-BLANK-IN visit began in play or in menus, us after V-BLANK-IN: the game's own routine runs first
+    MEASURED = {"street-racer": (240, 1060)}
+    # tried with 24 as they are, few exchanges cut: Cho Aniki 5 of 5,527, Manx TT 8 of 10,811, Guardian Heroes 83 of 5,570, all in loads
+    TRIED = {"cho-aniki", "manx-tt", "nights", "street-fighter-alpha", "sonic-r", "three-dirty-dwarves", "burning-rangers", "guardian-heroes",
+             "virtua-racing"}
+    # 24 and 8 put in, and nobody has said yet how many lines they show: a name leaves this list for MEASURED or TRIED, never without a play
+    OPEN = {"puzzle-fighter", "sexy-parodius", "salamander", "batsugun", "elevator-action", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
+            "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
+
+    def test_a_short_limit_leaves_room_for_a_whole_exchange(self):
+        short = {n for n, g in adapterfile.GAMES.items() if g.until < 50}
+        self.assertEqual(short, set(self.MEASURED) | self.TRIED | self.OPEN)
+        for name, (lines, latest) in self.MEASURED.items():
+            with self.subTest(name):
+                ends = self.BEGINS[lines] + adapterfile.GAMES[name].until * 63.56
+                self.assertGreaterEqual(ends, latest + self.FULL + 300)
+                self.assertLess(ends, 4000)     # the time after V-BLANK-IN that a game with its own draw end routine is known to do without
+
+    def test_a_game_that_counts_the_smpcs_answers_gets_them_in_a_visit(self):
+        """Virtua Racing asks for status and pads at once and tells them apart by counting: the first has to come before V-BLANK-OUT."""
+        self.assertEqual({n for n, g in adapterfile.GAMES.items() if g.lets}, {"winter-heat", "virtua-racing"})
+        self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
+
+
 if __name__ == "__main__":
     unittest.main()
