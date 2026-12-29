@@ -104,6 +104,11 @@ GAMES = {
     # the title ran at half speed. The fire's inner loop (0x06016AAC) with 27 instructions a point instead of 31; it writes the same bytes
     "death-tank": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, port=((0x06016AA8,
          "645334DCD21A605363406123062C7101071C633C666C677C7202336C012C337C611C331C23388D07430973FF43118900E3002430D00F05347801740138A78FE175017901", "645334DCD21A325C634066246724633C666C677C6120336C337C611C331C23388D07430973FF43118900E3002430D01105347801740172FF38A78FE57501000900097901"),)),
+    # pieces: the game writes all over 0x06001010-0x06001C00 while it loads. The retail disc's network library's place is free, but for the hook,
+    # the session's save at 0x06004800-0x060052EB and the stack, which comes down to 0x06006158 in a level load
+    # free: its fades wait 64 times to see V-blank, and a slow adapter's visits would hide it every time
+    "duke-nukem-3d": Game(0x060052F0, 0x06005B00, 0, dense=1, free=1, pieces=((0x060052F0, 0x06005B00, ()), (0x06004190, 0x06004800,
+         ("p2_visit", "p2m_rd_c", "p2m_wr_c", )))),
 }
 
 
