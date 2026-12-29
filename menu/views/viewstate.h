@@ -20,7 +20,7 @@ extern om_persist g_prefs;
 extern om_overlay g_overlay;
 extern om_clock g_clock;
 #define DRIVE_CAN(what) ((om_drive_now->can & (what)) != 0)       /* OM_DRV_* */
-extern uint32_t g_fps, g_frame;
+extern uint32_t g_fps_x100, g_frame;
 extern uint32_t g_content_serial; /* bumped when favourites or the card data under the view change */
 extern uint8_t g_overlay_shown, g_scroll_held; /* the overlay drawn, on its way out too; Up or Down held */
 void sd_quiet(void);

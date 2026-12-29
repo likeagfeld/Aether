@@ -38,7 +38,7 @@ static const uint8_t k_slot_w8[SLOT_CLASSES] = { W_TITLE / 8, W_WIDE / 8, W_MEDI
 static om_ut s_badge[N_BADGES], s_digit[N_DIGITS];
 static const om_icon *s_badge_shown[N_BADGES];
 static om_ut s_table[N_TABLES];                         /* colour tables alone: these have no texture */
-static uint8_t s_next_slot[SLOT_CLASSES], s_tables_used;   /* this frame's */
+static uint8_t s_first_slot[SLOT_CLASSES], s_next_slot[SLOT_CLASSES], s_tables_used;   /* this frame's */
 enum { SLOTS_NOT_MADE, SLOTS_MADE, SLOTS_TOO_MANY };
 static uint8_t s_slots;
 
@@ -82,9 +82,9 @@ static void slots_lost(void)
 {
     int k, i;
     for (k = 0; k < SLOT_CLASSES; k++)
-        for (i = 0; i < k_slot_count[k]; i++) { k_slots[k][i].key = 0; k_slots[k][i].lut_ok = 0; }
+        for (i = 0; i < k_slot_count[k]; i++) { om_ut_forget(&k_slots[k][i]); }
     for (i = 0; i < N_BADGES; i++) { s_badge_shown[i] = 0; s_badge[i].lut_ok = 0; }
-    for (i = 0; i < N_DIGITS; i++) { s_digit[i].key = 0; s_digit[i].lut_ok = 0; }
+    for (i = 0; i < N_DIGITS; i++) { om_ut_forget(&s_digit[i]); }
     for (i = 0; i < N_TABLES; i++) s_table[i].lut_ok = 0;
 }
 
@@ -118,8 +118,9 @@ int on_paint_begin(const om_style *style, uint16_t fade, uint32_t frame, uint32_
     s_connecting = (uint8_t)connecting;
     s_last_frame = g_on_frame = frame;
     if (selection != s_selected_key) { s_selected_key = selection; s_selected_at = frame; }
-    memset(s_next_slot, 0, sizeof s_next_slot);
-    if (connecting) s_next_slot[SLOT_WIDE] = WIDE_PAST_SCENE;
+    memset(s_first_slot, 0, sizeof s_first_slot);
+    if (connecting) s_first_slot[SLOT_WIDE] = WIDE_PAST_SCENE;
+    memcpy(s_next_slot, s_first_slot, sizeof s_next_slot);
     s_tables_used = 0;
     g_layer = 0;
     colours_set(style);
@@ -172,23 +173,28 @@ void on_text_in_table(om_ut slot, int x, int base, uint32_t table)
 int on_text_face(int class, int face, const char *s, int x, int base, int spacing)
 {
     om_ut *slot;
-    int max_w = g_text_max_w, align = g_text_align, scroll = g_text_scroll;
+    int clip_w, max_w = g_text_max_w, align = g_text_align, scroll = g_text_scroll;
     g_text_max_w = 0; g_text_align = TEXT_LEFT; g_text_scroll = 0;
     if (!s || !*s) return 0;
     if (s_next_slot[class] >= k_slot_count[class]) class = spare_class(class, s, max_w, spacing);
     if (class == SLOT_CLASSES) return 0;
-    slot = &k_slots[class][s_next_slot[class]++];
-    if (scroll && max_w > 0 && !align && !spacing && g_on_fps) {   /* as the library's (marquee.c, uitext.h) */
+    scroll = scroll && max_w > 0 && !align && !spacing && g_on_fps;
+    if (spacing == 1) spacing = 8;
+    clip_w = spacing ? 0 : scroll || max_w <= 0 || max_w > (int)k_slot_w8[class] * 8 ? (int)k_slot_w8[class] * 8 : max_w;
+    slot = om_ut_pick(k_slots[class] + s_first_slot[class], k_slot_count[class] - s_first_slot[class], face, s, clip_w, spacing);
+    if (!slot) return 0;
+    s_next_slot[class]++;
+    if (scroll) {   /* as the library's (marquee.c, uitext.h) */
         int32_t offset;
-        om_ut_text(slot, face, s, slot->cap);
+        om_ut_text(slot, face, s, clip_w);
         om_ut_colors(slot, s_pen_ink, s_pen_paper, g_text_fade);
         offset = om_marquee_off(g_on_frame - s_selected_at, slot->w, max_w, g_on_fps);
         om_ut_draw_box(slot, x, x + max_w - 1, base, 0, offset, om_marquee_period(slot->w, max_w), 0,
                        LAYER(Z_ON_TEXT) + 1, LAYER(Z_ON_TEXT));
         return slot->w;
     }
-    if (spacing) om_ut_text_tracked(slot, face, s, spacing > 1 ? spacing : 8);
-    else om_ut_text(slot, face, s, max_w <= 0 || max_w > slot->cap ? slot->cap : max_w);
+    if (spacing) om_ut_text_tracked(slot, face, s, spacing);
+    else om_ut_text(slot, face, s, clip_w);
     om_ut_colors(slot, s_pen_ink, s_pen_paper, g_text_fade);
     if (align == TEXT_RIGHT) x = x + 1 - slot->w;
     else if (align == TEXT_CENTRE) x -= slot->w / 2;

@@ -36,13 +36,13 @@ static void about_header(void)
 {
     uint16_t bg = pop_header_bg();
     om_v1_sprite(OM_PA_LOGO_X, OM_PA_LOGO_Y, s_logo + 32u, OM_PA_LOGO_W, OM_PA_LOGO_H, s_logo, 0, Z_POP_ICON);
-    pop_spaced_text(&g_slot.label, "ABOUT", g_style.acc2, bg, OM_PA_TEXT_X, OM_PA_BASE_LABEL);
-    header_line(&g_slot.by, OM_FACE_LABEL, OM_PA_BY, g_style.txt, OM_PA_BASE_BY);
-    header_line(&g_slot.link, OM_FACE_SMALL, OM_PA_LINK, g_style.acc2, OM_PA_BASE_LINK);
+    pop_spaced_text(&g_slot.label, "ABOUT", g_pop_style.acc2, bg, OM_PA_TEXT_X, OM_PA_BASE_LABEL);
+    header_line(&g_slot.by, OM_FACE_LABEL, OM_PA_BY, g_pop_style.txt, OM_PA_BASE_BY);
+    header_line(&g_slot.link, OM_FACE_SMALL, OM_PA_LINK, g_pop_style.acc2, OM_PA_BASE_LINK);
     pop_quad(OM_PA_TEXT_X, OM_PA_BASE_LINK + 2, OM_PA_TEXT_X + g_slot.link.w - 1, OM_PA_BASE_LINK + 2,
-             pop_mix(bg, g_style.acc2, 150), Z_POP_BAR);
-    header_line(&g_slot.title, OM_FACE_TITLE, OM_VERSION_TAG, g_style.txt, OM_PA_BASE_VER);
-    header_line(&g_slot.meter, OM_FACE_SMALL, OM_VERSION_LINE2, g_style.row, OM_PA_BASE_VER2);
+             pop_mix(bg, g_pop_style.acc2, 150), Z_POP_BAR);
+    header_line(&g_slot.title, OM_FACE_TITLE, OM_VERSION_TAG, g_pop_style.txt, OM_PA_BASE_VER);
+    header_line(&g_slot.meter, OM_FACE_SMALL, OM_VERSION_LINE2, g_pop_style.row, OM_PA_BASE_VER2);
 }
 
 static void credit_line(const om_pa *about, int i)
@@ -52,16 +52,16 @@ static void credit_line(const om_pa *about, int i)
     char text[LINE_CAP];
     pop_cat_max(text, line->s, line->len);
     pop_text(&g_slot.about_row[(about->top + i) % OM_PA_ROWS], name ? OM_FACE_LABEL : OM_FACE_SMALL, text,
-             OM_PA_LIST_X1 - OM_PA_LIST_X0 + 1, name ? g_style.txt : g_style.row, g_style.ov_eff, OM_PA_LIST_X0,
+             OM_PA_LIST_X1 - OM_PA_LIST_X0 + 1, name ? g_pop_style.txt : g_pop_style.row, g_pop_style.ov_eff, OM_PA_LIST_X0,
              pop_base(OM_PA_LIST_Y0 + i * OM_PA_ROW_H), 0);
 }
 
 static void credits_thumb(const om_pa *about)
 {
     int height = (int)about->rows * OM_PA_ROW_H, y = OM_PA_LIST_Y0 + height * about->top / about->n;
-    pop_quad(OM_PA_THUMB_X, OM_PA_LIST_Y0, OM_PA_THUMB_X + 1, OM_PA_LIST_Y0 + height - 1, pop_tint(g_style.txt, 40),
+    pop_quad(OM_PA_THUMB_X, OM_PA_LIST_Y0, OM_PA_THUMB_X + 1, OM_PA_LIST_Y0 + height - 1, pop_tint(g_pop_style.txt, 40),
              Z_POP_BAR);
-    pop_quad(OM_PA_THUMB_X, y, OM_PA_THUMB_X + 1, y + height * about->rows / about->n - 1, g_style.dim, Z_POP_BAR - 1);
+    pop_quad(OM_PA_THUMB_X, y, OM_PA_THUMB_X + 1, y + height * about->rows / about->n - 1, g_pop_style.dim, Z_POP_BAR - 1);
 }
 
 void draw_about(const om_pa *about)
@@ -69,7 +69,7 @@ void draw_about(const om_pa *about)
     int i;
     pop_panel_to(OM_PA_HDR_Y1);
     about_header();
-    pop_spaced_text(&g_slot.heading, OM_PA_HEADING, g_style.acc2, g_style.ov_eff, OM_PA_LIST_X0,
+    pop_spaced_text(&g_slot.heading, OM_PA_HEADING, g_pop_style.acc2, g_pop_style.ov_eff, OM_PA_LIST_X0,
                     pop_base(OM_PA_HEAD_Y));
     for (i = 0; i < about->rows && about->top + i < about->n; i++) credit_line(about, i);
     if (about->n > about->rows) credits_thumb(about);

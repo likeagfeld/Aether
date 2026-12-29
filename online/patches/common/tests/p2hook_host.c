@@ -43,6 +43,8 @@ static unsigned long idle_at, idle_span, pc;     /* the game's own idle code; wh
 static int held_back, keeps_free;
 #define LS_P2_SEEN (&picture_due)
 static unsigned short picture_due;
+#define LS_P2_SEEN_BITS due_bits
+static unsigned short due_bits = 0xFFFF;
 static unsigned long asks;                      /* the long in the game's pad routine */
 static int sf_left, sf_reads;                   /* the SMPC is at work for that many reads of SF */
 #define LS_P2_ASK (&asks)
@@ -328,7 +330,13 @@ static void a_word_for_one_vblank(void)
         picture_due = i % 20 < 15;
         CHECK(visits_of(0x06003C44, 2) == !picture_due, "field %d, the word %d", i, picture_due);
     }
-    held_back = picture_due = 0;
+    for (due_bits = 0x80, i = 0; i < 12; i++) {     /* one bit of a word that is never 0: a countdown that has gone below 0 */
+        if (i == 6)
+            packet_of(0xA6, 0x00);
+        picture_due = i % 3 == 2 ? 0x02FF : 0x0201 - i % 3;
+        CHECK(visits_of(0x06003C44, 2) == (i % 3 != 2), "field %d, the countdown %04X", i, picture_due);
+    }
+    held_back = picture_due = 0, due_bits = 0xFFFF;
 }
 
 /* A game that looks for V-blank itself, while a visit in V-BLANK-IN lasts longer than a short one (240 lines: 1.46 ms), would never see it and stand

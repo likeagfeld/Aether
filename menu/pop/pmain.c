@@ -6,6 +6,7 @@
 #include "carddir.h"
 #include "omlayout.h"
 #include "pdraw.h"
+#include "popaint.h"
 #include "popabi.h"
 #include "satiator.h"
 #include "smpcpad.h"
@@ -164,7 +165,8 @@ static uint32_t key_cheats(uint16_t k)
     uint16_t row = e->row, crow = e->crow, field = e->field;
     uint32_t ckey = k & (OM_CK_U | OM_CK_D | OM_CK_L | OM_CK_R | OM_CK_A | OM_CK_B | OM_CK_X | OM_CK_Y | OM_CK_Z
                          | OM_CK_TL | OM_CK_TR);
-    if (g->saving) {                                   /* B was pressed last frame: "Saving..." is on screen */
+    if (g->saving && pop_message_due()) return 0;
+    if (g->saving) {                                   /* B was pressed, and "Saving..." is on screen */
         g->saving = 0;
         if (om_pc_save(&g->pc, gap, g->msg, sizeof g->msg) == 0) return OM_POP_CLOSED | OM_POP_SAVED | OM_POP_SFX_BACK;
         g->save_failed = 1;                            /* shown; a second B leaves without saving */
@@ -200,7 +202,8 @@ static uint32_t p_key(uint16_t press, uint16_t rep)
         f = om_pa_key(&g->pa, (uint16_t)(k & (OM_PA_K_U | OM_PA_K_D | OM_PA_K_L | OM_PA_K_R | OM_PA_K_B | OM_PA_K_REP)));
         return (f & OM_PA_CLOSE) ? OM_POP_CLOSED | OM_POP_SFX_BACK : (f & OM_PA_MOVED) ? OM_POP_SFX_MOVE : 0;
     }
-    if (om_ps_pending(&g->ps)) {                       /* "Working..." was drawn last frame */
+    if (om_ps_pending(&g->ps) && pop_message_due()) return 0;
+    if (om_ps_pending(&g->ps)) {                       /* "Working..." is on screen */
         if (g->ps.page == OM_PS_IMP) {                 /* the scan or the import: frames while it runs */
             void (*y0)(void) = om_yield_fn, (*d0)(void) = om_yield_draw_fn;
             s_pstop = 0;

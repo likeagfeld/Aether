@@ -25,7 +25,7 @@ typedef struct {
     om_ut by, link, heading, about_row[OM_PA_ROWS];     /* About */
 } pop_slots;
 extern pop_slots g_slot;
-extern om_style g_style;                                /* the theme's colours */
+extern om_style g_pop_style;                                /* the theme's colours */
 extern uint32_t g_pop_fps;                              /* x100; 0: Animations Off, nothing scrolls */
 extern uint16_t g_pop_vis;                              /* the frame's: 256 the texts are fully there, 0 not at all */
 int pop_paint_open(const om_pop_req *req, int (*slots)(om_pd_slotfn make, void *ctx));   /* 0 or OM_E_FULL */
@@ -72,13 +72,14 @@ void pop_header(const om_pop_state *g, const char *label, const char *title);   
 void pop_meter(const char *words, uint32_t used, uint32_t total, uint16_t bar_colour);   /* total 0: no bar */
 void pop_footer(int which);                             /* PF_* */
 void pop_message(const char *words, uint16_t colour);   /* in the footer's place */
+int pop_message_due(void);                              /* the last frame had no room for it yet: draw one more */
 
 /* a list's rows */
-typedef struct { int i, y, sel; uint16_t bg; } pop_row; /* i: its slot; bg: the colour under its text */
-pop_row pop_row_bar(const om_pbox *list, int i, int sel);
+typedef struct { int slot, y, sel; uint16_t bg; } pop_row;  /* bg: the colour under its text */
+pop_row pop_row_bar(const om_pbox *list, int i, int item, int sel);   /* the i-th shown; its item keeps its slot when the list scrolls */
 void pop_row_name(const pop_row *row, const char *s, int x, int x1, uint16_t fg);
 void pop_row_value(const pop_row *row, const char *s, int x1, uint16_t fg);      /* it ends at x1 */
-static inline uint16_t pop_row_ink(const pop_row *row) { return row->sel ? g_style.txt : g_style.row; }
+static inline uint16_t pop_row_ink(const pop_row *row) { return row->sel ? g_pop_style.txt : g_pop_style.row; }
 void pop_note(const char *s, const om_pbox *list);      /* an empty list's */
 void pop_scroll_thumb(const om_pbox *list, uint32_t top, uint32_t n, uint32_t shown);
 

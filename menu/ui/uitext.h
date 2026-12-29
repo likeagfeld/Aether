@@ -14,8 +14,9 @@ typedef struct {
     uint16_t w8, w;             /* the current texture width (multiple of 8) and the drawn width */
     uint16_t full_w;            /* the string's whole width (> w when it was cut to its clip width and faded) */
     uint16_t fg, bg, fade, c3;  /* LUT inputs last written (c3: the badge letter colour) */
-    uint32_t listed;            /* the last command list that draws it (om_v1_lists) */
-    uint8_t stale;              /* its text is to change: not drawn until it has */
+    uint32_t whole_key;         /* the key without a clip width, when the whole text is in the texture; else 0 */
+    uint32_t listed, taken;     /* the last command lists that draw it, and that om_ut_pick chose it for */
+    uint32_t left_out;          /* the command list it is left out of: its new text could not be written yet */
     uint8_t face, asc, lut_ok, blut_ok;   /* blut_ok: the band LUTs match the main LUT (written on first marquee use) */
 } om_ut;
 
@@ -26,12 +27,16 @@ uint32_t om_ut_pool_used(void);                         /* bytes of OM_VRAM_UI h
 void om_ut_pool_swap(uint32_t *pool, uint32_t *end);
 int om_ut_pool_cap(uint32_t end);                       /* no allocation past end from now on (OM_E_FULL if one is) */
 int om_ut_alloc(om_ut *t, int cap, int h);              /* OM_E_FULL if the pool is out of room */
-/* Rasterise s in face if anything changed: 1 done, 0 unchanged, -1 the frame's raster time is spent (the old texture
- * stays). clipw > 0: FADE, cut at clipw px; < 0: MARQUEE in a box of -clipw px; 0: FIT. Never an ellipsis */
+/* Rasterise s in face if anything changed: 1 done, 0 unchanged, -1 not now: the frame's raster time is spent, or the
+ * texture is on screen in another width. This frame then draws no text there: ask again in the next one. clipw > 0: FADE, cut at clipw px; < 0: MARQUEE in a box of -clipw px; 0: FIT. Never an ellipsis */
 #define OM_UT_FADE 12
 int om_ut_text(om_ut *t, int face, const char *s, int clipw);
 uint32_t om_ut_key(int face, const char *s, int clipw);
+void om_ut_forget(om_ut *t);                            /* its texture was overwritten: written again at the next ask */
 int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8);   /* a FIT element, letter-spaced */
+/* which of n slots to write s into: the one that has it already, else one that has been off screen the longest. No slot
+ * twice in one frame */
+om_ut *om_ut_pick(om_ut *slots, int n, int face, const char *s, int clipw, int track8);
 /* Rasterisation is budgeted in time, not count. The view sets the frame's budget and asks in
  * priority order (selected row > details > visible rows > breadcrumb > prefetch); a request past it returns -1. */
 void om_ut_budget_us(int32_t us);

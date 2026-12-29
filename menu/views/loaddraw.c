@@ -61,11 +61,7 @@ void load_texts_lost(void)
                                      &s_step_name[1], &s_step_name[2], &s_step_active[0], &s_step_active[1],
                                      &s_step_active[2], &s_hint, &s_status, &s_no_art };
     uint32_t i;
-    for (i = 0; i < sizeof k_slot / sizeof k_slot[0]; i++) {
-        k_slot[i]->key = 0;
-        k_slot[i]->lut_ok = 0;
-        k_slot[i]->blut_ok = 0;
-    }
+    for (i = 0; i < sizeof k_slot / sizeof k_slot[0]; i++) om_ut_forget(k_slot[i]);
 }
 
 /* the background's average colour under each text: what its colour table ramps from */

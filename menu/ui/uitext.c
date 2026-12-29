@@ -72,14 +72,14 @@ int om_ut_alloc(om_ut *t, int cap, int h)
     t->blut = cap >= 128 ? s_pool + bytes - 96u : 0;
     t->tex = s_pool + 32u;
     s_pool += bytes;
-    t->key = 0;
+    t->key = t->whole_key = 0;
     t->cap = (uint16_t)cap;
     t->h = (uint16_t)h;
     t->w8 = 8;
     t->w = 0;
     t->lut_ok = 0;
-    t->listed = 0;
-    t->stale = 0;
+    t->listed = t->taken = 0;
+    t->left_out = 0;
     t->face = 0;
     t->asc = 0;
     return OM_OK;
@@ -93,55 +93,98 @@ static uint32_t hash(int face, const char *s)
     return h ? h : 1u;
 }
 
-uint32_t om_ut_key(int face, const char *s, int clipw)
+static uint32_t clipped_key(uint32_t hashed, int clipw)
 {
-    uint32_t k = hash(face, s) ^ ((uint32_t)clipw * 0x9E3779B1u);
+    uint32_t k = hashed ^ ((uint32_t)clipw * 0x9E3779B1u);
     return k ? k : 1u;
+}
+
+uint32_t om_ut_key(int face, const char *s, int clipw) { return clipped_key(hash(face, s), clipw); }
+
+void om_ut_forget(om_ut *t) { t->key = t->whole_key = 0; t->lut_ok = t->blut_ok = 0; }
+
+typedef struct { uint32_t clipped, whole; } text_keys;
+
+static text_keys keys_of(int face, const char *s, int clipw, int track8)
+{
+    uint32_t spacing = (uint32_t)track8 * 0x85EBCA6Bu, hashed = hash(face, s);
+    text_keys keys = { clipped_key(hashed, clipw) ^ spacing, clipped_key(hashed, 0) ^ spacing };
+    return keys;
+}
+
+static int width_limit(const om_ut *t, int w, int clipw)
+{
+    if (clipw > 0) return clipw < t->cap ? clipw : t->cap;                                  /* FADE: cut at its box */
+    if (clipw < 0 && om_marquee_mode(w, -clipw, t->cap) == OM_MQ_FADE) return -clipw;       /* MARQUEE in that box */
+    return t->cap;
+}
+
+static int holds(const om_ut *t, text_keys keys, int clipw)
+{
+    return t->key == keys.clipped ||
+           (t->whole_key && t->whole_key == keys.whole && t->full_w <= width_limit(t, t->full_w, clipw));
+}
+
+/* VDP1 may draw the last list once more after a late frame. A texture changed under it shows the new text a frame early,
+ * but noise if its width changed: so a width stays where it can, and changes only when no list on screen has it */
+#define NARROW_CAP 128u
+#define WIDTH_KEPT 64u                                 /* a wide slot's: the rest is cleared and written for nothing */
+
+static int on_screen(const om_ut *t) { return t->listed && t->listed >= om_v1_shown(); }
+
+static uint16_t texture_width(const om_ut *t, int w)
+{
+    int narrow = t->cap <= NARROW_CAP, step = narrow ? 16 : 8, w8 = w ? (w + step - 1) & -step : step;
+    if (w8 > t->cap) w8 = t->cap;
+    return on_screen(t) && w8 < t->w8 && (narrow || t->w8 - w8 <= (int)WIDTH_KEPT) ? t->w8 : (uint16_t)w8;
+}
+
+static int leave_out(om_ut *t)
+{
+    int list_begun = om_v1_list() != om_v1_shown();
+    t->left_out = om_v1_list() + (list_begun ? 0u : 1u);
+    return -1;
 }
 
 static int text_impl(om_ut *t, int face, const char *s, int clipw, int track8)
 {
     const om_face *f = om_face_get(face);
-    uint32_t k = om_ut_key(face, s, clipw) ^ ((uint32_t)track8 * 0x85EBCA6Bu), bytes, i;
-    uint16_t t0;
+    text_keys keys = keys_of(face, s, clipw, track8);
+    uint32_t bytes, i;
+    uint16_t t0, w8;
     int w, lim;
-    if (k == t->key) {
-        t->stale = 0;
+    if (holds(t, keys, clipw)) {
+        t->key = keys.clipped;
+        t->left_out = 0;
         return 0;
     }
-    t->stale = 1;
-    if (t->listed && t->listed + 1u >= om_v1_lists())
-        return -1;                                     /* a late frame draws the last list again, over its textures */
     if (s_budget_us <= 0 && s_frame_rasters)
-        return -1;                                     /* this frame's raster time is spent */
+        return leave_out(t);                           /* this frame's raster time is spent */
     t0 = frc();
     w = om_uf_width_tracked(f, s, track8);
-    if (clipw > 0)
-        lim = clipw < t->cap ? clipw : t->cap;         /* a FADE element: cut at its box */
-    else if (clipw < 0)                                /* a MARQUEE element in a box of -clipw px */
-        lim = om_marquee_mode(w, -clipw, t->cap) == OM_MQ_FADE ? -clipw : t->cap;
-    else
-        lim = t->cap;
+    lim = width_limit(t, w, clipw);
+    w8 = texture_width(t, w > lim ? lim : w);
+    if (on_screen(t) && w8 != t->w8) return leave_out(t);
     /* estimate the cost BEFORE rasterising (measured on Mednafen: ~1.3 us a texture byte,
      * e.g. 5,586 us for 504 x 17) and refuse what the frame's budget cannot take -- unless it is the frame's first */
     if (s_frame_rasters) {
-        int ww = w > lim ? lim : w;
-        int32_t est = (int32_t)(((uint32_t)((ww + 7) & ~7) / 2u * t->h * 13u) / 10u) + 100;
+        int32_t est = (int32_t)(((uint32_t)w8 / 2u * t->h * 13u) / 10u) + 100;
         if (est > s_budget_us) {
             s_budget_us = 0;                           /* the frame is full: later (lower priority) asks stop early */
-            return -1;
+            return leave_out(t);
         }
     }
     s_frame_rasters++;
-    t->stale = 0;
-    t->key = k;
+    t->left_out = 0;
+    t->key = keys.clipped;
+    t->whole_key = w <= lim ? keys.whole : 0;
     t->face = (uint8_t)face;
     t->asc = f->asc;
     t->full_w = (uint16_t)w;
     if (w > lim)
         w = lim;                                       /* cut, faded below: never abbreviated */
     t->w = (uint16_t)w;
-    t->w8 = (uint16_t)(w ? (w + 7) & ~7 : 8);
+    t->w8 = w8;
     bytes = (uint32_t)t->w8 / 2u * t->h;
     for (i = 0; i < bytes; i++)
         s_ras[i] = 0;
@@ -161,6 +204,21 @@ static int text_impl(om_ut *t, int face, const char *s, int clipw, int track8)
 int om_ut_text(om_ut *t, int face, const char *s, int clipw) { return text_impl(t, face, s, clipw, 0); }
 int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8) { return text_impl(t, face, s, 0, track8); }
 
+om_ut *om_ut_pick(om_ut *slots, int n, int face, const char *s, int clipw, int track8)
+{
+    text_keys keys = keys_of(face, s, clipw, track8);
+    om_ut *best = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        om_ut *t = &slots[i];
+        if (t->taken == om_v1_list()) continue;
+        if (holds(t, keys, clipw)) { best = t; break; }
+        if (!best || t->listed < best->listed) best = t;
+    }
+    if (best) best->taken = om_v1_list();
+    return best;
+}
+
 int om_ut2_alloc(om_ut2 *d, int cap, int h)
 {
     int rc = om_ut_alloc(&d->s[0], cap, h);
@@ -176,7 +234,7 @@ int om_ut2_text(om_ut2 *d, int face, const char *s, int clipw)
     uint32_t k = om_ut_key(face, s, clipw);
     if (d->s[d->front].key == k)
         return 0;
-    if (b->key != k && om_ut_text(b, face, s, clipw) < 0)
+    if (om_ut_text(b, face, s, clipw) < 0)
         return -1;
     d->front ^= 1u;
     d->s[d->front].lut_ok = 0;                         /* its LUT is written before it is first drawn */
@@ -189,6 +247,7 @@ void om_ut_icon(om_ut *t, const om_icon *ic)
     t->w = t->full_w = ic->w;
     t->w8 = (uint16_t)((ic->w + 7) & ~7);
     t->key = 1;
+    t->whole_key = 0;
     t->asc = 0;
     bytes = (uint32_t)t->w8 / 2u * t->h;
     for (i = 0; i < bytes; i++)
@@ -200,11 +259,13 @@ void om_ut_icon(om_ut *t, const om_icon *ic)
 /* (i * 256 + 7) / 15 for the 4bpp ramp: a table, as SH-2 division is a libgcc call */
 static const uint16_t k_ramp[16] = { 0, 17, 34, 51, 68, 85, 102, 119, 137, 154, 171, 188, 205, 222, 239, 256 };
 
+static int left_out_now(const om_ut *t) { return t->left_out && t->left_out >= om_v1_list(); }
+
 void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256)
 {
     uint16_t lut[16], top;
     uint32_t i;
-    if (t->stale)
+    if (left_out_now(t))
         return;
     if (t->lut_ok && t->fg == fg && t->bg == bg && t->fade == fade256)
         return;
@@ -253,9 +314,9 @@ void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter)
 
 static int drawable(const om_ut *t)
 {
-    if (!t->key || !t->w || t->stale)
+    if (!t->key || !t->w || left_out_now(t))
         return 0;
-    ((om_ut *)t)->listed = om_v1_lists();
+    ((om_ut *)t)->listed = om_v1_list();
     return 1;
 }
 
@@ -310,6 +371,7 @@ void om_ut_flag(om_ut *t, const om_flag *f)
     if (t->key == (uint32_t)f->code && t->w)
         return;
     t->key = (uint32_t)f->code;
+    t->whole_key = 0;
     t->w = t->full_w = OM_FLAG_TEX_W;
     t->w8 = OM_FLAG_TEX_W;
     t->asc = 0;

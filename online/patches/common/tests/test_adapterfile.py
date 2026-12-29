@@ -185,7 +185,7 @@ class AdapterFile(unittest.TestCase):
             0x06003000 + len(self.hook), name, 0x06003000 + len(code)))
         build = self.tmp / "patches/common/p2mod/build"
         shutil.copytree(build / "thegame", build / "own", dirs_exist_ok=True)
-        (build / "own/p2mod.sym").write_text((build / "thegame/p2mod.sym").read_text() + "%08x T _p2m_hang\n" % (BASE + 160))
+        (build / "own/p2mod.sym").write_text((build / "thegame/p2mod.sym").read_text() + "%08x T _p2m_hang\n%08x T _p2m_zero\n" % (BASE + 160, BASE + 164))
         self.addCleanup(adapterfile.GAMES.pop, "own", None)
         adapterfile.GAMES["own"] = adapterfile.GAMES["thegame"]._replace(**kw)
         (build / "own/p2mod.flags").write_text(adapterfile.flags("own") + "\n")
@@ -241,6 +241,15 @@ class AdapterFile(unittest.TestCase):
         (self.tmp / "patches/common/p2mod/build/own/p2mod.bin").write_bytes(wrong)
         with self.assertRaises(SystemExit):
             adapterfile.Adapter(hook, ip)
+
+    def test_a_hook_that_clears_the_modules_place(self):
+        """As Astal's: its boot calls zero() by an address in its pool, and the module's own comes there, which knows the module's range."""
+        code = bytes(range(0x30, 0x3C)) + struct.pack(">I", 0x06003010) + b"\x77" * 8
+        want = code[:12] + struct.pack(">I", BASE + 164) + code[16:]
+        self.assertEqual(self.own(code, "hook_boot", code=(("hook_boot", 12, "06003010", "{p2m_zero}"),)), want)
+        g = adapterfile.GAMES["own"]
+        self.assertIn("-DLS_P2_ZERO=0x%08X -DLS_P2_ZERO_N=%d" % (g.base, g.end - g.base), adapterfile.flags("own"))
+        self.assertNotIn("LS_P2_DIRECT", adapterfile.flags("own"))
 
     def test_a_hook_that_hangs_up_by_the_register_itself(self):
         """As WarCraft II's: mov.l lit,r3; mov.b @r3,r0; and #-2,r0; mov.b r0,@r3; mov.l lit2,r3 ... lit."""
@@ -333,7 +342,7 @@ class AdapterFile(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.pieces(more, codes)
         ip = bytearray(self.head(0x1000))
-        ip[0xE88:0xE88 + 14] = bytes.fromhex("9323e0002300e010230060f6df10")        # an IP that writes 0x06000D00-0x06000D57 at its start (NiGHTS)
+        ip[0xE60:0xE68] = bytes.fromhex("060002dc06000260")        # an IP that writes 0x06000D00-0x06000D57 at its start: NiGHTS, Guardian Heroes
         for at, right in ((0x06000CC4, False), (0x06000D54, False), (0x06000CC0, True), (0x06000D58, True)):
             self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16), root=1)
             build = lambda: adapterfile.Adapter(self.tmp / "patches/split/build/hook.bin", bytes(ip), None, bytes(0x100) + self.hook)
@@ -536,6 +545,17 @@ class AdapterFile(unittest.TestCase):
             ip[0xF0:0xF4] = struct.pack(">I", to)
             with self.assertRaises(SystemExit):
                 adapterfile.Adapter(self.game, bytes(ip), None, bytes(0x3000))
+
+
+class FirstFile(unittest.TestCase):
+    def test_a_piece_lies_in_it_only_where_it_has_zeros(self):
+        first = b"\x09" * 64 + bytes(32) + b"\x09" * 32
+        adapterfile.clear_of_first(0x06004000, first, [(0x06004040, bytes(32)), (0x06001010, bytes(64)), (0x06004080, bytes(8))])
+        for at, n in (0x0600403C, 8), (0x0600405C, 8), (0x06003FFC, 8), (0x0600407C, 8):
+            with self.subTest(hex(at)), self.assertRaises(SystemExit):
+                adapterfile.clear_of_first(0x06004000, first, [(at, bytes(n))])
+        with self.assertRaises(SystemExit):
+            adapterfile.clear_of_first(adapterfile.STATE - 4, bytes(16), [])
 
 
 if __name__ == "__main__":

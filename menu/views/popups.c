@@ -34,6 +34,7 @@ static OM_COLD int popup_frame(void)
     draw_frame(g_view_card, g_view_tree);
     om_fade_veil(VEIL_MASK, g_veil[0], g_veil[1], g_veil[2]);
     slSynch();
+    om_v1_synched();
     p = om_pad_poll();
     held = om_pad_held();
     return (om_remap_acts(&g_prefs.set.pad, p, k_button_mask) & (1u << OM_ACT_BACK)) != 0 || om_pad_soft_reset(held);
@@ -74,7 +75,7 @@ OM_COLD int open_popup(const om_card *c, const om_card_bufs *bufs, enum popup wh
     r.arena_cap = (uint32_t)sizeof *bufs->work;
     r.tables = om_art_lend();                              /* the art job dropped; finished covers stay on screen */
     r.tables_cap = OM_ART_LEND_BYTES;
-    r.fps = g_prefs.set.anim == OM_ANIM_OFF ? 0u : g_fps; /* 0: Animations Off, the popup's text never scrolls */
+    r.fps = g_prefs.set.anim == OM_ANIM_OFF ? 0u : g_fps_x100; /* 0: Animations Off, the popup's text never scrolls */
     r.pump = popup_frame;
     if (which == POPUP_ONLINE) {                                       /* the Aether Online popup (pop/ponline.h) */
         uint32_t k;

@@ -147,7 +147,7 @@ static OM_COLD void start_notes(void)
 
 OM_COLD void start_screen(om_card *c, const om_tree *t, const om_card_bufs *bufs)
 {
-    g_fps = om_tv_is_pal() ? 5000u : 5994u;
+    g_fps_x100 = om_tv_is_pal() ? 5000u : 5994u;
     alloc_textures();
     load_lists(c, t);
     start_notes();
@@ -173,7 +173,7 @@ OM_COLD void start_screen(om_card *c, const om_tree *t, const om_card_bufs *bufs
         open_online(bufs, g_boot_online == OM_OB_BACK ? OM_ON_KEY_BACK : OM_ON_KEY_AUTO);
     om_boot_step_begin(OM_BT_RASTER);                              /* until the loop's first frame is shown */
     om_v2_hwstat_reset();
-    om_idle_init(&g_idle, om_idle_vblanks(g_prefs.set.saver_min, g_fps), om_v2_vblanks());
+    om_idle_init(&g_idle, om_idle_vblanks(g_prefs.set.saver_min, g_fps_x100), om_v2_vblanks());
 }
 
 void relist(om_card *c, om_tree *t)

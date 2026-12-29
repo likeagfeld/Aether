@@ -18,7 +18,7 @@ static uint32_t s_saver_frames;       /* saver frames since it started: the logo
 
 void idle_rearm(void)
 {
-    om_idle_set(&g_idle, om_idle_vblanks(g_prefs.set.saver_min, g_fps), om_v2_vblanks());
+    om_idle_set(&g_idle, om_idle_vblanks(g_prefs.set.saver_min, g_fps_x100), om_v2_vblanks());
 }
 
 OM_COLD void saver_start(const om_card *c, const om_tree *t)

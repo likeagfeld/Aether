@@ -179,6 +179,9 @@ CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
 EXTRA_test_uitext := ../ui/uitext.c
 CFLAGS_test_uitext := -I../ui -I../views -Istub -Wno-int-to-pointer-cast
 CFLAGS_test_diagtitle := -I../pop
+# the Online screens' texts over the real uitext.c, frame by frame
+EXTRA_test_onsteady := $(ONVIEWS) ../ui/uitext.c
+CFLAGS_test_onsteady := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := $(ONVIEWS)
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all

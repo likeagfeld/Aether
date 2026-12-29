@@ -55,7 +55,7 @@ om_browse g_list;
 om_persist g_prefs;
 om_overlay g_overlay;
 om_clock g_clock;
-uint32_t g_fps, g_frame;
+uint32_t g_fps_x100, g_frame;
 uint32_t g_content_serial;                  /* bumped when favourites or the card data under the view change */
 uint8_t g_overlay_shown, g_scroll_held;   /* the overlay drawn, on its way out too; Up or Down held */
 

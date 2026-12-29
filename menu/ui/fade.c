@@ -3,6 +3,7 @@
 #include "anim.h"
 #include "fade.h"
 #include "text.h"
+#include "v1.h"
 
 static void set(int v) { slColOffsetA((Sint16)v, (Sint16)v, (Sint16)v); }
 static int16_t s_veil[3];                             /* om_fade_veil's offset now on (R, G, B; 0: none) */
@@ -37,6 +38,7 @@ void om_fade(uint16_t mask, int from, int to, uint16_t ms, uint8_t anim, om_fade
         set(from + (to - from) * (int)i / (int)n);
         if (each) each(ctx);
         slSynch();
+        om_v1_synched();
     }
     set(to);
     if (to == 0) slColOffsetOff(mask);
