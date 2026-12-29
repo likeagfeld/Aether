@@ -18,9 +18,9 @@ int om_saver_begin(uint32_t seed, int margin)
 {
     const uint8_t *tbl;
     uint32_t tlen;
-    om_art_invalidate();                                       /* the art job's fd closed: OM_LW_STAGE is free (HWF-12) */
+    om_art_invalidate();                                       /* the art job's fd closed: OM_LW_STAGE is free */
     s_rc = om_istl_logo(&tbl, &tlen);                          /* BIGLOGO.BIN, its CRC checked again */
-    if (!s_rc)                                                 /* edges over black, the saver's backdrop (HWF-23) */
+    if (!s_rc)                                                 /* edges over black, the saver's backdrop */
         s_rc = om_biglogo_blend(tbl, tlen, (uint8_t *)OM_CT(OM_LW_STAGE), OM_LW_STAGE_MAX, 0, 0, 0, 0,
                                 (volatile uint16_t *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_SAVER));
     om_saver_init(&s_sv, OM_BIGLOGO_W, OM_BIGLOGO_H, margin, margin, 319 - margin, 223 - margin, seed);

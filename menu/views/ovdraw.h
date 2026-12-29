@@ -7,7 +7,7 @@
 #include "uiview.h"
 void om_ovdraw_style(const om_style *s);
 void om_ovdraw_alloc(void (*alloc)(om_ut *t, int cap, int h));
-void om_ovdraw_prewarm(void);                  /* rasterise the fixed strings once (review-13a round 2 b) */
+void om_ovdraw_prewarm(void);                  /* rasterise the fixed strings once */
 /* the overlays' hint lines name the mapped buttons: rasterized at boot (prewarm, default map), after
  * SETTINGS.INI is read, and whenever the map changes (OM_OV_PAD) -- never per frame */
 void om_ovdraw_hints(const om_remap *m);

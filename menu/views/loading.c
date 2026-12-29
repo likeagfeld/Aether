@@ -27,7 +27,7 @@
 #ifdef OMSAT_FAKECARD
 #include "fakesat.h"                 /* the --pglong-script marker */
 #endif
-#ifdef OMSAT_FAKECARD                /* integration (M3-R40/M3-R45): only with `fakecard --diag`, like 13d's lines */
+#ifdef OMSAT_FAKECARD                /* integration: only with `fakecard --diag`, like 13d's lines */
 #define LD_VERBOSE om_boot_diag()    /* the fake build prints the frame counter and the step events on NBG0 */
 #else
 #define LD_VERBOSE 0
@@ -50,7 +50,7 @@
 #define REFL_H      (REFL_BANDS * REFL_BAND)
 #define OM_VRAM_REFL OM_LDT_REFL         /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
 #define REFL_CRAM   768u             /* its 3-3-2 palette: CRAM 768-1023 (the boot animation's, free here) */
-#define REFL_DC_HI  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot (HWF-44) */
+#define REFL_DC_HI  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot */
 #define REFL_PR     0x2000u
 #define REFL_PRIO   5                /* its priority: above NBG1 (4); equal to NBG2, where sprites win (Table 11.1) */
 
@@ -91,7 +91,7 @@ static struct {
     uint8_t mig_bad;                 /* the copy cannot be made (the music region not borrowed): no descriptor */
 } s_pre;
 
-/* the LW region (loadbg.h): OM_LW_LBG, written and checked through the cache-through alias (HWF-12),
+/* the LW region (loadbg.h): OM_LW_LBG, written and checked through the cache-through alias,
  * decoded through the cached one after its lines are purged */
 #define LW_CT      ((uint8_t *)(uintptr_t)OM_CT(OM_LW_LBG))
 #define LW_C       ((const uint8_t *)(uintptr_t)OM_LW_LBG)
@@ -215,7 +215,7 @@ static volatile uint16_t *sr_word(uint32_t v)
 }
 
 static void sr_put(uint32_t v, const uint8_t *src, uint32_t n)
-{   /* n bytes (v, n even) into sound RAM, 16-bit writes (HWF-33) */
+{   /* n bytes (v, n even) into sound RAM, 16-bit writes */
     uint32_t k;
     for (k = 0; k < n; k += 2)
         *sr_word(v + k) = (uint16_t)((src[k] << 8) | src[k + 1]);
@@ -330,7 +330,7 @@ static __attribute__((noinline, optimize("Os"))) uint32_t lw_len(void)
 }
 
 static __attribute__((noinline, optimize("Os"))) int mig_piece(void)
-{   /* one 2 KB piece of LW to OM_LBP_LW, 16-bit writes (HWF-33); 1 = done with the piece, 0 = cannot now */
+{   /* one 2 KB piece of LW to OM_LBP_LW, 16-bit writes; 1 = done with the piece, 0 = cannot now */
     uint32_t n = lw_len(), c, k;
     const uint8_t *src;
     volatile uint16_t *d;
@@ -434,7 +434,7 @@ static struct {
 } s_bg;
 static uint16_t s_bgc[6];            /* the average background under: label, title, meta, steps, hint, brand */
 
-static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }   /* HWF-30 */
+static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }
 
 static uint16_t avg_under(int x0, int y0, int x1, int y1)
 {   /* the keyframe's mean color inside a screen box (every 4th pixel), as a VDP1 RGB code */
@@ -462,7 +462,7 @@ static void text_bgs(void)
     }
 }
 
-/* --- the translucent reflection (HWF-48) --------------------------------------------------------------------------- */
+/* --- the translucent reflection --------------------------------------------------------------------------- */
 static int s_refl_w;                 /* the width the reflection texture was built for (0: none) */
 
 static void refl_build(int rows, int tall)
@@ -487,7 +487,7 @@ static void refl_build(int rows, int tall)
                 uint8_t q8 = (uint8_t)((r >> 2) << 5 | (g >> 2) << 2 | (b >> 3));
                 px[k] = !(c & 0x8000u) ? 0 : q8 ? q8 : 1;               /* 0 = transparent (an empty cover pixel) */
             }
-            dst[(y * w + xx) >> 1] = (Uint16)(px[0] << 8 | px[1]);   /* 16-bit writes (HWF-23) */
+            dst[(y * w + xx) >> 1] = (Uint16)(px[0] << 8 | px[1]);   /* 16-bit writes */
         }
     }
     for (xx = 1; xx < 256; xx++) {                                   /* index -> RGB555 (index 1 = also black) */
@@ -568,15 +568,15 @@ static void bg_fallback(void)
 #define STAGE_END_US 10500            /* a staging DMA is waited for until then, else polled next V-blank */
 #define DMA_VBL      30u              /* V-blanks a DMA may take before it is a failure */
 #define XFER_LAST_US 13000            /* a frame DMA starts no later than this into the frame (else next V-blank) */
-#define SCU_REG(o)   ((volatile uint32_t *)(0x25FE0000u + (o)))   /* SCU_Manual.txt 3.2 (HWF-50) */
+#define SCU_REG(o)   ((volatile uint32_t *)(0x25FE0000u + (o)))   /* SCU_Manual.txt 3.2 */
 #define SCU_D0W      SCU_REG(0x04)
 #define SCU_D0AD     SCU_REG(0x0C)
 #define SCU_D0EN     SCU_REG(0x10)
 #define SCU_D0MD     SCU_REG(0x14)
 #define SCU_DSTA     SCU_REG(0x7C)
 #define DSTA_D0      0x00010030u      /* D0BK (16), D0WT (5), D0MV (4): level 0 not stopped */
-#define BMP_A1       0x25E20000u      /* VDP2 VRAM bank A1: the second NBG1 bitmap (HWF-49) */
-#define CYC_A1_NBG1  0x55EEEEEEu      /* A1 while it holds a bitmap: NBG1 character reads x2, CPU (as B0, HWF-29) */
+#define BMP_A1       0x25E20000u      /* VDP2 VRAM bank A1: the second NBG1 bitmap */
+#define CYC_A1_NBG1  0x55EEEEEEu      /* A1 while it holds a bitmap: NBG1 character reads x2, CPU (as B0) */
 enum { P_STAGE, P_STAGE_DMA, P_DECODE, P_XFER, P_XFER_DMA };
 
 static int bg_entry_in(void)
@@ -640,7 +640,7 @@ static void bg_flip(uint32_t b)
 static int bg_dbuf_start(void)
 {   /* the keyframe into both bitmaps (black: blocking, bounded), A1's cycle pattern, B0 on screen */
     int rc;
-    slScrCycleSet(OM_V2_CYC_A0, CYC_A1_NBG1, OM_V2_CYC_B0, OM_V2_CYC_B1);   /* HWF-49 */
+    slScrCycleSet(OM_V2_CYC_A0, CYC_A1_NBG1, OM_V2_CYC_B0, OM_V2_CYC_B1);
     s_bg.dbuf = 1;                   /* from here bg_dbuf_end restores A1, even after a failure below */
     if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
     {
@@ -1364,7 +1364,7 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
         strcat(s, "\xE2\x80\xA6");                       /* "..." as one glyph: the step in progress */
         om_ut_text(&s_stepa[i], OM_FACE_SMALL, s, 0);
     }
-    if (g->art) {                                        /* the translucent reflection (HWF-48), built while black */
+    if (g->art) {                                        /* the translucent reflection, built while black */
         uint32_t tex;
         int w, h, tall;
         if (om_art_hero(&tex, &w, &h, &tall))

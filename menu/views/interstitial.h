@@ -16,7 +16,7 @@ void om_istl_counts(uint32_t games, uint32_t folders, uint32_t covers);
 void om_istl_status(void);                   /* a chance to draw between blocking work: a frame when due (framepace.h) */
 void om_istl_frame(void);                    /* a frame (one slSynch) */
 /* After om_istl_begin, before the first SD step: frames until the logo and the background are fully up (FADE_IN,
- * 250 ms; at least two slSynch, HWF-16), so a long blocking step never holds them part-way. */
+ * 250 ms; at least two slSynch), so a long blocking step never holds them part-way. */
 void om_istl_fade_in(void);                  /* ... and from its end to om_istl_ready, paces the loads (yield.h) */
 #ifdef OMSAT_FAKECARD
 void om_istl_gt_phase(int ph);               /* fake build: the boot-gap trace's phase (0x30 = after the card load) */

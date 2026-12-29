@@ -444,7 +444,7 @@ static int logo_upload(uint8_t *scratch, uint32_t len)
     const uint8_t *tbl;
     uint32_t tlen;
     int rc = om_istl_logo(&tbl, &tlen);
-    if (!rc)                                                   /* 16-bit VDP1 VRAM writes (HWF-23) */
+    if (!rc)                                                   /* 16-bit VDP1 VRAM writes */
         rc = om_biglogo_blend(tbl, tlen, scratch, len, CX - LOGO_W / 2, CY - LOGO_H / 2, istl_bg, 0,
                               (volatile uint16_t *)(OM_CT(OM_VDP1_VRAM) + V_LOGO));
     return rc;
@@ -475,7 +475,7 @@ int om_istl_begin(uint8_t *scratch, uint32_t len)
     slColOffsetBUse(SPRON);
     slColOffsetAUse(NBG1ON | BACKON);
     slColOffsetOn(SPRON | NBG1ON | BACKON);
-    slScrDisp(NBG0ON | NBG1ON | NBG2ON | NBG3OFF | RBG0OFF);   /* as om_v2_init (HWF-41) */
+    slScrDisp(NBG0ON | NBG1ON | NBG2ON | NBG3OFF | RBG0OFF);   /* as om_v2_init */
     s_t0 = s_last = om_v2_vblanks();
     bg_up(s_t0);                                               /* the built-in gradient: up with the logo */
     om_boot_begin(hook);
@@ -589,7 +589,7 @@ static void nbg2_ratio(uint16_t pan)
     const om_theme *t = om_v2_theme();
     uint8_t r = t->panel_alpha >= 100 ? 0 : om_cc_ratio(t->panel_alpha);
     slColRateNbg2((Uint16)(31 - (((31 - r) * pan) >> 8)));
-    slColorCalcOn(pan >= 256 && t->panel_alpha >= 100 ? 0 : NBG2ON);   /* as om_v2_apply_colors (HWF-31) */
+    slColorCalcOn(pan >= 256 && t->panel_alpha >= 100 ? 0 : NBG2ON);   /* as om_v2_apply_colors */
 }
 
 void om_istl_menu_tick(void)

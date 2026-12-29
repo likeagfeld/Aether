@@ -382,7 +382,7 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
             case OM_OVR_SAVER:  if (!s->saver_min) value = "Off";
                                 else { sv[0] = om_saver_key(s->saver_min)[0]; value = sv; }
                                 break;
-            case OM_OVR_IGR:    value = s->igr ? "On" : "Off"; break;         /* M6 Task 20a */
+            case OM_OVR_IGR:    value = s->igr ? "On" : "Off"; break;
             case OM_OVR_SAVES:  value = s->saves ? "On" : "Off"; lab = &s_glabel[GL_SAVES]; break;
             case OM_OVR_SAVEMGR: value = ARROW; break;            /* its own, wider label (not the panel's) */
             default:            value = ARROW; break;              /* Controls, About: open a page */

@@ -67,18 +67,18 @@
 #endif
 
 /* code that runs once per event (a launch, a key press, a list load), never per frame,
- * is optimized for size, out of line (folders.c is otherwise -O2; docs/ledger.md) */
+ * is optimized for size, out of line (folders.c is otherwise -O2) */
 #define OM_COLD __attribute__((cold, noinline, optimize("Os")))
 #define NSLOT 12                 /* rows top-2 .. top+9: 8 visible, one sliding in at each end, one prefetched */
 #define LIST_SLIDE 60            /* px a new list slides in from on folder enter / back */
-#define OM_RASTER_BUDGET_US 2500 /* review-13a fix-plan 2: rasterisation time a frame (the first is always allowed) */
+#define OM_RASTER_BUDGET_US 2500 /* rasterisation time a frame (the first is always allowed) */
 #define OM_RASTER_BUDGET_OV_US 1000 /* while the overlay slides, its NBG2 cells come first (N1) */
 
 static char s_status[OM_TOAST_MSG], s_status_next[OM_TOAST_MSG];
 /* The body may not reach LOADBG.BIN's LW region, which the loading screen is still playing from while the
  * body is read (a larger LAUNCHER.BIN on the card fails with OM_E_RANGE, launch.c). */
 static om_launch_bufs s_lb = { NULL, (uint8_t *)OM_CT(OM_LAUNCHER_LOAD), OM_LAUNCHER_BODY_CAP,
-                               (om_handoff *)OM_CT(OM_LW_HANDOFF) };   /* HWF-12 */
+                               (om_handoff *)OM_CT(OM_LW_HANDOFF) };
 typedef char lhdr_fits[OM_LNCH_HDR <= OM_ART_LEND_BYTES ? 1 : -1];
 static const om_launch_bufs *launch_bufs(void)
 {
@@ -190,12 +190,12 @@ uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t a255)
 }
 
 static uint16_t eff(uint16_t panel, int x, int y)
-{   /* a panel pixel as the screen shows it: NBG2 over NBG1 at the theme ratio (HWF-31, D1) */
+{   /* a panel pixel as the screen shows it: NBG2 over NBG1 at the theme ratio (D1) */
     return (uint16_t)(om_c555_cc(panel, om_v2_bg_at(x, y), Sty.ratio) | 0x8000u);
 }
 
 static void gouraud_lr(int slot, uint16_t l, uint16_t r, uint16_t *base)
-{   /* a horizontal Gouraud fade l -> r: COLR = the midpoint, the table +-half the difference (HWF-43) */
+{   /* a horizontal Gouraud fade l -> r: COLR = the midpoint, the table +-half the difference */
     int ch[3][2], i;
     uint16_t m = 0x8000u, gl, gr;
     for (i = 0; i < 3; i++) {
@@ -248,7 +248,7 @@ static void hair_update(uint16_t f256)
 }
 
 static void bar_update(uint16_t f256)
-{   /* the cursor bar's Gouraud quad toward the list panel (Task 13d's fade); 256 = as style_update set it */
+{   /* the cursor bar's Gouraud quad toward the list panel; 256 = as style_update set it */
     gouraud_lr(OM_G_BAR, (uint16_t)(om_c555_mix(Sty.list_eff, Sty.bar_l, f256) | 0x8000u),
                (uint16_t)(om_c555_mix(Sty.list_eff, Sty.bar_r, f256) | 0x8000u), &s_bar_base);
 }
@@ -257,7 +257,7 @@ static OM_COLD void style_update(void)
 {
     const om_theme *t = om_v2_theme();
     uint16_t panel = (uint16_t)(t->panel | 0x8000u), txt = (uint16_t)(t->text | 0x8000u);
-    om_v2_set_safe(&g_om_safe);                                   /* M6 Task 5: sample the backdrop where it shows */
+    om_v2_set_safe(&g_om_safe);                                   /* sample the backdrop where it shows */
     Sty.panel = panel;
     s_veil_op = 0xFFFFu;                                          /* a new backdrop: the veil follows it */
     Sty.ratio = t->panel_alpha >= 100 ? 0 : om_cc_ratio(t->panel_alpha);
@@ -497,7 +497,7 @@ static void prepare_selected(const om_card *c, int full)
     } else if (full && !s_held && anim_marquee(1) && om_ut2_front(&s_sel)->w < om_ut2_front(&s_sel)->full_w)
         om_ut2_text(&s_sel, OM_FACE_SEL, buf, -clip_w(s_sel_nd, om_box_w(box)));
     om_ut_colors(om_ut2_front(&s_sel), Sty.txt, bar_at(om_boxes[box].x0), s_in);
-    if (s_in < 256 && s_selflag.key) {                             /* Task 13d's fade-in */
+    if (s_in < 256 && s_selflag.key) {                             /* the start-up's fade-in */
         uint16_t n;
         const om_flag *fl = flag_of(c, &om_browse_items(&s_b, &n)[s_b.cur]);
         if (fl) om_ut_flag_colors(&s_selflag, fl, bar_at(OM_BX(ROW_FLAG)->x0 + 8), s_in);
@@ -505,7 +505,7 @@ static void prepare_selected(const om_card *c, int full)
 }
 
 static void prepare_rows(const om_card *c, int prefetch)
-{   /* visible rows top-1..top+8; prefetch (idle budget only): top-2 and top+9 (fix-plan 5) */
+{   /* visible rows top-1..top+8; prefetch (idle budget only): top-2 and top+9 */
     uint16_t n;
     int i, lo = (int)s_b.top - (prefetch ? 2 : 1), hi = (int)s_b.top + (int)OM_ROWS + (prefetch ? 1 : 0);
     uint16_t fade = list_fade();
@@ -907,7 +907,7 @@ static void draw_cover(const om_card *c, int32_t vis, int ov_on, int ov_dx)
     int32_t in = om_tween_value(&s_cover_in);
     uint16_t g;
     uint16_t pm = ov_on ? OM_V1_CLIP_OUT : 0;
-    if (vis > s_in) vis = s_in;                                    /* Task 13d's fade-in, as the overlay's fade-out */
+    if (vis > s_in) vis = s_in;                                    /* the start-up's fade-in, as the overlay's fade-out */
     if (vis <= 0)
         return;
     if (ov_on) {
@@ -918,7 +918,7 @@ static void draw_cover(const om_card *c, int32_t vis, int ov_on, int ov_dx)
     om_art_hero(&tex, &w, &h, &t);
     if (in > vis) in = vis;
     rise = (int)((256 - om_tween_value(&s_cover_in)) * om_anim_dist(4, s_ps.set.anim) / 256);
-    dark = (int)(-16 * (256 - in) / 256);                          /* Gouraud floor is -16 of 31 (HWF-43) */
+    dark = (int)(-16 * (256 - in) / 256);                          /* Gouraud floor is -16 of 31 */
     g = om_v1_gour_delta(dark, dark, dark);
     om_v1_gouraud(OM_VRAM_GOUR + 8u * OM_G_COVER, g, g, g, g);
     om_v1_quad(b->x0 - 1, b->y0 - 1 + rise, b->x1 + 1, b->y1 + 1 + rise,
@@ -1146,7 +1146,7 @@ static OM_COLD void recent_written(void *ctx, char *msg, uint32_t cap)
 }
 
 /* the panel's code runs on a key press, never per frame: GCC's cold attribute optimizes it for size
- * (folders.c is otherwise -O2; docs/ledger.md, measures the saving) */
+ * (folders.c is otherwise -O2) */
 #define PG_COLD OM_COLD
 static void save_settings(void);
 
@@ -1910,11 +1910,11 @@ static OM_COLD void load_run(om_card *c, const om_tree *t, const om_card_bufs *b
             om_folders_status("Fake build: would hand off now");
 #endif
     }
-    om_audio_event(OM_AEV_MUSIC_RESUME);                   /* Task 15 */
+    om_audio_event(OM_AEV_MUSIC_RESUME);
     s_sr_latch = 1;
 #ifdef OMSAT_FAKECARD
     s_diag_reset = 1;
-    if (om_boot_diag()) {   /* only with `fakecard --diag` (M3-R40/M3-R45) */
+    if (om_boot_diag()) {   /* only with `fakecard --diag` */
         char line[41], n[12];
         strcpy(line, "LOAD R");
         strcat(line, om_itoa(n, out.result));
@@ -1997,7 +1997,7 @@ static OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, co
     s_launch_idx = idx;
     s_launch_pick = 0xFFFFu;
     s_go_row = 0xFFFFu;
-    om_audio_event(OM_AEV_SELECT);                         /* Task 15 */
+    om_audio_event(OM_AEV_SELECT);
     om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* the music fades out here */
     om_art_invalidate();                                   /* an in-flight art job closes its file: one SD file at a time */
     launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
@@ -2049,7 +2049,7 @@ static void saver_frame(void)
     slColOffsetB((Sint16)v, (Sint16)v, (Sint16)v);
     om_v1_begin();
     om_saver_draw();
-    slSynch();                                                 /* one per loop iteration (HWF-16) */
+    slSynch();                                                 /* one per loop iteration */
 }
 
 static OM_COLD void saver_stop(const om_card *c, const om_tree *t)
@@ -2064,7 +2064,7 @@ static OM_COLD void saver_stop(const om_card *c, const om_tree *t)
     memset(s_ph, 0, sizeof s_ph);
 }
 
-/* The remappable buttons, in remap.h's OM_BTN_* order (SL_DEF.H:1250-1262, HWF-14). */
+/* The remappable buttons, in remap.h's OM_BTN_* order (SL_DEF.H:1250-1262). */
 static const uint16_t k_btn_mask[OM_BTN_COUNT] = { PER_DGT_TA, PER_DGT_TB, PER_DGT_TC, PER_DGT_TX, PER_DGT_TY,
                                                    PER_DGT_TZ, PER_DGT_TL, PER_DGT_TR };
 #define ACT(a) (1u << (a))
@@ -2139,10 +2139,10 @@ static OM_COLD void show_theme(uint16_t i)
     char msg[41];
     int rc;
     ph_mark pm = ph_now();
-    om_art_invalidate();                                     /* themes stage through OM_LW_STAGE (HWF-12) */
+    om_art_invalidate();                                     /* themes stage through OM_LW_STAGE */
     rc = om_themes_apply(i, (uint8_t *)OM_CT(OM_LW_STAGE), OM_LW_STAGE_MAX, msg);
     om_art_theme_changed();                                  /* the virtual-folder tiles take the new colors */
-    if (rc && !msg[0])                                       /* Task 11 hand-off: a failure never blanks the line */
+    if (rc && !msg[0])                                       /* a failure never blanks the line */
         om_msg_rc(msg, sizeof msg, "THEME: ", om_strerror(rc), rc);
     if (rc || msg[0])
         om_folders_status(msg);
@@ -2204,10 +2204,10 @@ static OM_COLD void load_lists(om_card *c, const om_tree *t)
     const om_gamesdb *db = c->db_rc ? NULL : &c->db;
     /* The sort build moved after the other two (it reads neither) so step 5 is one span. */
     om_boot_step_begin(OM_BT_PERSIST);
-    /* OM_LW_STAGE is free here: no art job has started yet (HWF-12). s_b's scratch arrays are only borrowed. */
+    /* OM_LW_STAGE is free here: no art job has started yet. s_b's scratch arrays are only borrowed. */
     om_persist_load(&s_ps, &c->lib, s_b.scratch, s_b.tmp, (uint8_t *)OM_CT(OM_LW_STAGE), OM_LW_STAGE_MAX);
     om_safe_set(&g_om_safe, s_ps.set.overscan);                    /* before the logo rebind below */
-    read_active();                                                 /* M6 Task 24 */
+    read_active();
     om_boot_step_end(OM_BT_PERSIST);
     om_boot_step_begin(OM_BT_BG);
     om_themes_scan();
@@ -2416,7 +2416,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
                      om_anim_frames(150, s_ps.set.anim, 0, s_fps));
     }
     uint16_t t0 = om_ut_frc();
-    om_v1_set_safe(&g_om_safe);                                    /* M6 Task 5 (see above); hair_update samples too */
+    om_v1_set_safe(&g_om_safe);                                    /* hair_update samples too */
     om_v2_set_safe(&g_om_safe);
     {   /* the interstitial's glide and sequenced fade-in (its own V-blank clock) */
         uint16_t w0 = s_word, i0 = s_in;
@@ -2432,7 +2432,7 @@ static void frame_draw(const om_card *c, const om_tree *t)
     if (s_ps.set.anim == OM_ANIM_OFF)
         ov_dx = 0;
     om_toast_offer(&s_toast, s_status, s_status_serial, s_status_auto);   /* by serial, every post */
-    /* review-13a fix-plan 2: rasterise by priority within the frame's time budget */
+    /* rasterise by priority within the frame's time budget */
     om_ut_budget_us(om_tween_active(&s_ov_slide) ? OM_RASTER_BUDGET_OV_US : OM_RASTER_BUDGET_US);
     prepare_toast();
     prepare_selected(c, 0);
@@ -2626,7 +2626,7 @@ static OM_COLD void online_row(const om_card_bufs *bufs, uint16_t key)
 void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs)
 {
     uint16_t held_n = 0;
-    s_fps = om_tv_is_pal() ? 5000u : 5994u;                       /* HWF-10, HWF-11 */
+    s_fps = om_tv_is_pal() ? 5000u : 5994u;
     alloc_slots();
     load_lists(c, t);
     {
@@ -2666,7 +2666,7 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
         online_row(bufs, s_boot_ob == OM_OB_BACK ? OM_ON_KEY_BACK : OM_ON_KEY_AUTO);
     om_boot_step_begin(OM_BT_RASTER);                              /* step 6: this loop's first frame, shown */
     om_v2_hwstat_reset();                                          /* the diag screen's NBG2/VDP1 counters: the menu's */
-    om_idle_init(&s_idle_t, om_idle_vblanks(s_ps.set.saver_min, s_fps), om_v2_vblanks());   /* M6 Task 14 */
+    om_idle_init(&s_idle_t, om_idle_vblanks(s_ps.set.saver_min, s_fps), om_v2_vblanks());
     for (;;) {
         ph_mark pm = ph_now();
         Uint16 p, held;
@@ -2942,12 +2942,12 @@ void om_folders_run(om_card *c, om_tree *t, Uint8 area, const om_card_bufs *bufs
                     om_art_prefetch(c, t, pit, pn, s_b.cur);       /* idle frames only (art.c decides) */
             } else if (!HAS(OM_DRV_READS) && s_ov.kind == OM_OV_GAME && !om_pop_active())
                 om_art_tick(c, t, sel);                            /* the panel reads no file here: its cover may still come */
-            if (om_istl_menu_visible())                            /* Task 14/15 + 13d: the first fade-in starts as */
+            if (om_istl_menu_visible())                            /* the first fade-in starts as */
                 om_audio_menu_start(s_ps.set.music, s_ps.set.music_vol, s_ps.set.sfx);   /* the list appears; idempotent */
             OM_HANG(OM_HT_AUDIO);
             om_audio_tick();                                       /* the music's 2 KB refills */
             if (strcmp(last, om_art_message())) {
-                /* review-10 Important 1: an art error clears once art loads again, but only while the status line
+                /* an art error clears once art loads again, but only while the status line
                  * still shows that art message -- a FAVS/RECENT/launch message stays as the last event. */
                 if (om_art_message()[0])
                     status_auto(om_art_message());
