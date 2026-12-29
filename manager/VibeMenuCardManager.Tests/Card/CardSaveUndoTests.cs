@@ -96,6 +96,34 @@ public class CardSaveUndoTests
         Assert.Contains("Could NOT undo", Fails(fs, load).Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cancelled_save_says_what_it_could_not_undo(bool cardTakenOut)
+    {
+        using var home = new TempCard();
+        string dir = Path.Combine(home.Dir, "card");
+        Directory.CreateDirectory(dir);
+        var load = DiscSetEditorTests.StageOrganize(dir, DiscSetEditorTests.Policenauts(dir));
+        load.PendingRestoreRawFiles.Add(("/aether/SAVES/A/B.BUP", TempCard.DataBytes(1, 64)));
+        var before = home.Manifest();
+        using var cancel = new CancellationTokenSource();
+        void Progress(string step)
+        {
+            if (!step.StartsWith("RESTORED", StringComparison.Ordinal)) return;
+            if (cardTakenOut) Directory.Move(dir, dir + " taken out");
+            cancel.Cancel();
+        }
+        void Save() => CardEditSession.Apply(new CardFs(dir), load, 20261229, Progress, cancel.Token);
+        if (cardTakenOut)
+        {
+            Assert.Equal("Save changes was cancelled. Could NOT undo: the card is not there any more", Assert.Throws<ApplyStoppedException>(Save).Message);
+            return;
+        }
+        Assert.ThrowsAny<OperationCanceledException>(Save);
+        Assert.Equal(before, home.Manifest());
+    }
+
     static void PointAt(string link, string target)
     {
         if (Directory.Exists(link)) Directory.Delete(link);              // the link only

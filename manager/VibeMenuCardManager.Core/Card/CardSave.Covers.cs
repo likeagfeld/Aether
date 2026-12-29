@@ -98,7 +98,7 @@ sealed partial class CardSave
         if (art != null)
         {
             MakeFolder(folder);
-            if (!File.Exists(png)) UndoFile(png, null);
+            if (!File.Exists(png)) UndoFile(png, Now(png));
             fs.WriteReplace("/" + (folder == "" ? "" : folder + "/") + "FOLDER.PNG", CoverEncoder.EncodePng(art));
         }
         // listed again: on a card FOLDER.PNG has just replaced a folder.png, whatever its case was

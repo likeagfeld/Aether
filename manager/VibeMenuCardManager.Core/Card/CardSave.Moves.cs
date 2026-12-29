@@ -143,11 +143,16 @@ sealed partial class CardSave
         {
             token.ThrowIfCancellationRequested();
             var written = new List<string>();
-            _undo.Add(() => { fs.Verify(); Online.OnlinePatcher.Unwrite(written); });
+            void Unwrite()
+            {
+                Online.OnlinePatcher.Unwrite(written);
+                written.Clear();                       // only once: the old disc may be back under the same name
+            }
+            _undo.Add(Unwrite);
             if (Online.OnlinePatcher.WriteDisc(fs, d, written, token, n => { _report.Steps.Add($"NOTE: {n}"); progress?.Invoke($"NOTE: {n}"); }) is string aside)
             {   // an update: the old disc comes back when the save is undone, and goes when it is done
                 string old = fs.Host("/" + d.Replaces);
-                _undo.Add(() => { fs.Verify(); Online.OnlinePatcher.Unwrite(written); Online.OnlinePatcher.PutBack(aside, old); });
+                _undo.Add(() => { Unwrite(); Online.OnlinePatcher.PutBack(aside, old); });
                 _replacedAside.Add(aside);
             }
             Say($"ONLINE DISC: /{d.To}");
@@ -158,7 +163,7 @@ sealed partial class CardSave
     void RemoveJournalAndOldDiscs()
     {
         // a journal left behind would undo a finished save: when it cannot be deleted, undo the whole save
-        if (_journalOurs || load.PendingRecovery != null) File.Delete(fs.Host("/" + DiscSetOrganizer.Journal));
+        if (_journalOurs || load.PendingRecovery != null) fs.Delete("/" + DiscSetOrganizer.Journal);
         foreach (var aside in _replacedAside)        // the save is done: updated discs' old versions go; what fails here, the next write clears
             try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }

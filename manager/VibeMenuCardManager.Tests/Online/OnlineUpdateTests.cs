@@ -318,24 +318,26 @@ public class OnlineUpdateTests
     }
 
     // A save with an update undone (a write after it fails): the old disc back as it was, no marker left in it.
-    [Fact]
-    public async Task An_undone_update_puts_the_old_disc_back_as_it_was()
+    [Theory]
+    [InlineData(Old)]
+    [InlineData(New)]                       // the update keeps the folder's name
+    public async Task An_undone_update_puts_the_old_disc_back_as_it_was(string name)
     {
         using var card = new TempCard();
         using var pc = new TempCard();
         using var work = new TempCard();
-        var s = Make(card, pc);
+        var s = Make(card, pc, oldName: name);
         string online = Path.Combine(s.Card, "AetherOnlineGames");
-        var before = Snapshot(Path.Combine(online, Old));
+        var before = Snapshot(Path.Combine(online, name));
         var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
         var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
-                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
+                                                 OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + name)) with { Replaces = "AetherOnlineGames/" + name };
         var load = CardEditSession.Load(s.Card, 20261211);
         load.PendingOnlineDiscs.Add(d);
         var fs = new CardFs(s.Card) { FailWrite = "/aether/FAVS.TXT.NEW" };
         Assert.ThrowsAny<IOException>(() => CardEditSession.Apply(fs, load, 20261211, null, CancellationToken.None, onlineGames: s.List));
-        Assert.Equal([Old], Directory.GetDirectories(online).Select(Path.GetFileName));
-        Assert.Equal(before, Snapshot(Path.Combine(online, Old)));
+        Assert.Equal([name], Directory.GetDirectories(online).Select(Path.GetFileName));
+        Assert.Equal(before, Snapshot(Path.Combine(online, name)));
     }
 
     // An update copies the old folder's own files, never a renamed disc's set-aside .cue (.cue.bak) or a new .cue not moved in (.cue.tmp).

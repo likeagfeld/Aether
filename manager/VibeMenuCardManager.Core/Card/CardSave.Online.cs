@@ -38,7 +38,7 @@ sealed partial class CardSave
     void WriteDiagnosticsDisc()
     {
         token.ThrowIfCancellationRequested();
-        _report.Steps.AddRange(Online.DiagnosticsDisc.Ensure(fs, (diagnostics ?? Online.DiagnosticsDisc.Current)(), WriteTracked));
+        _report.Steps.AddRange(Online.DiagnosticsDisc.Ensure(fs, (diagnostics ?? Online.DiagnosticsDisc.Current)(), WriteTracked, MakeFolder));
     }
 
     void WriteOnlineIndex()

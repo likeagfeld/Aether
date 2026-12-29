@@ -154,6 +154,7 @@ public sealed class CardFs
             try { File.Delete(Host(nw)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             throw;
         }
+        Verify();
         File.Delete(Host(sdPath));
         Rename(nw, sdPath);
     }

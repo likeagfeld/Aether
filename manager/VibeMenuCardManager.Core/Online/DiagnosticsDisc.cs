@@ -32,13 +32,15 @@ public static class DiagnosticsDisc
         return m.ToArray();
     }
 
-    /// <summary>Writes the disc unless the card has it already, and removes copies under an older name. `write` is a save's
-    /// own writer, which can be undone. Returns what changed.</summary>
-    public static List<string> Ensure(Saves.CardFs fs, byte[]? bin, Action<string, byte[]>? write = null)
+    /// <summary>Writes the disc unless the card has it already, and removes copies under an older name. `write` and
+    /// `makeFolder` are a save's own, which can be undone. Returns what changed.</summary>
+    public static List<string> Ensure(Saves.CardFs fs, byte[]? bin, Action<string, byte[]>? write = null,
+                                      Action<string>? makeFolder = null)
     {
         var steps = new List<string>();
         if (bin == null) return steps;
         write ??= fs.WriteReplace;
+        makeFolder ??= fs.MkDir;
         string name = Name, dir = $"/{Folder}/{name}", binPath = $"{dir}/{name} (Track 1).bin", cuePath = $"{dir}/{name}.cue";
         var cue = Encoding.ASCII.GetBytes($"FILE \"{name} (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n");
         fs.Verify();
@@ -46,8 +48,7 @@ public static class DiagnosticsDisc
                     && fs.ReadAll(cuePath).AsSpan().SequenceEqual(cue);
         if (!same)
         {
-            fs.MkDir($"/{Folder}");
-            fs.MkDir(dir);
+            makeFolder(dir);
             write(binPath, bin);
             write(cuePath, cue);
             steps.Add($"{name}: written");

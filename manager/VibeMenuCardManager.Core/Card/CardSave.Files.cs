@@ -15,7 +15,7 @@ sealed partial class CardSave
             if (cardPath.Equals("/menu.bin", StringComparison.OrdinalIgnoreCase)) continue;
             CheckCardAndCancel();
             string? dir = cardPath.LastIndexOf('/') is int i and > 0 ? cardPath[..i] : null;
-            if (dir != null) MakeFolder(dir.TrimStart('/'));        // a new card may not have the save's folder yet
+            if (dir != null) MakeFolder(dir);        // a new card may not have the save's folder yet
             WriteTracked(cardPath, data);
             Say($"RESTORED: {cardPath}");
         }
@@ -85,7 +85,7 @@ sealed partial class CardSave
             CheckCardAndCancel();
             string dir = "/aether/THEMES/" + th.Name;
             if (!fs.Absent(dir)) throw new IOException($"a theme called {th.Name} is already on the card: give the new one another name");
-            MakeFolder(dir.TrimStart('/'));
+            MakeFolder(dir);
             WriteTracked(dir + "/BG.BIN", th.BgBin);
             WriteTracked(dir + "/THEME.INI", th.ThemeIni);
             _report.Steps.Add($"THEME: {th.Name}");

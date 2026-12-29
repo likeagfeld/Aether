@@ -42,19 +42,24 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
             UpdateLobbies();
             return _report;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException e)
         {
-            Rollback();
-            DropJournal();
-            throw;
+            string notUndone = Undo();
+            if (notUndone == "") throw;
+            throw new ApplyStoppedException("Save changes was cancelled." + notUndone, e);
         }
         catch (Exception e)
         {
-            Rollback();
-            DropJournal();
-            throw new ApplyStoppedException($"Save changes stopped ({e.Message}); every staged edit before the rebuild was undone." +
-                (_report.Stranded.Count > 0 ? $" Could NOT undo: {string.Join("; ", _report.Stranded)}" : ""), e);
+            throw new ApplyStoppedException($"Save changes stopped ({e.Message}); every staged edit before the rebuild was undone." + Undo(), e);
         }
+    }
+
+    /// <summary>Undoes the save. Returns what to tell the player when something could not be undone, else "".</summary>
+    string Undo()
+    {
+        Rollback();
+        DropJournal();
+        return _report.Stranded.Count > 0 ? $" Could NOT undo: {string.Join("; ", _report.Stranded)}" : "";
     }
 
     void CheckCardAndCancel()
@@ -72,15 +77,15 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
     /// <summary>Called before a file is written: if the save fails, `host` gets `before` back, or goes when that is null.</summary>
     void UndoFile(string host, byte[]? before) => _undo.Add(() =>
     {
-        fs.Verify();                                   // another card may be in the reader by now
         if (File.Exists(host + ".NEW")) File.Delete(host + ".NEW");   // the console would finish it as a write that was cut off
         if (before == null) { if (File.Exists(host)) File.Delete(host); }
         else if (!File.Exists(host) || !File.ReadAllBytes(host).AsSpan().SequenceEqual(before)) File.WriteAllBytes(host, before);
     });
 
     /// <summary>Makes a folder and those above it. If the save fails, the ones that were not there go again.</summary>
-    void MakeFolder(string path)
+    void MakeFolder(string sdPath)
     {
+        string path = sdPath.TrimStart('/');
         var missing = new List<string>();
         for (string d = path; d != "" && fs.Absent("/" + d); d = d.LastIndexOf('/') is int i and >= 0 ? d[..i] : "") missing.Insert(0, d);
         foreach (var d in missing)
@@ -89,7 +94,6 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
             string host = fs.Host("/" + d);
             _undo.Add(() =>
             {
-                fs.Verify();
                 if (Directory.Exists(host) && !Directory.EnumerateFileSystemEntries(host).Any()) Directory.Delete(host);
             });
         }
@@ -109,7 +113,13 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
     void Rollback()
     {
         for (int i = _undo.Count - 1; i >= 0; i--)
-            try { _undo[i](); } catch (Exception e) { if (!_report.Stranded.Contains(e.Message)) _report.Stranded.Add(e.Message); }
+            try
+            {
+                fs.Verify();                           // another card may be in the reader by now
+                if (!Directory.Exists(fs.Root)) throw new IOException("the card is not there any more");
+                _undo[i]();
+            }
+            catch (Exception e) { if (!_report.Stranded.Contains(e.Message)) _report.Stranded.Add(e.Message); }
     }
 
     /// <summary>Deletes this save's journal once every move is undone; while one could not be, it stays for the next
