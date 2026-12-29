@@ -1,4 +1,4 @@
-/* menu/host-tests/test_onnet.c -- Aether Online's link (menu/app/onglue.c) with the real client (online/sbc.c) and
+/* menu/host-tests/test_onnet.c -- Aether Online's link (menu/app/onglue*.c) with the real client (online/sbc.c) and
  * the real onui, over a fake UART; the helper's side is scripted here frame by frame. BSD-3-Clause. */
 #include "th.h"
 #include <saturn_io/net.h>

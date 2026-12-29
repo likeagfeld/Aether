@@ -14,7 +14,7 @@
 // missing file and an empty one the same: no games). A line's title is the disc's own payload title (read_disc's,
 // games.json's disc_title), since the menu sends it as MY_GAMES and the helper matches by this title (lockstep or relay);
 // else the games list's name for the disc's match id (OnlineGame.Name), else the library's name for it (Names). The
-// optional third column is what players see (the menu's l.display, onglue.c om_idx_scan): the list's name with its
+// optional third column is what players see (the menu's l.display, onidxscan.c om_idx_scan): the list's name with its
 // region removed (Display), left out when there is none or it equals the title.
 //
 // Art: an online disc needs no mapping. mkdisc.py rewrites only XBAND.BIN's extent and its directory record, and the

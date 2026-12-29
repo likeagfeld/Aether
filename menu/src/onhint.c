@@ -20,7 +20,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
 {
     uint8_t n = 0;
     if (u->dl == OM_DL_HELP) return bar(out, 0, "RClose\0BClose\0");
-    if (OM_ON_COUNTDOWN && u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
+    if (u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
     if (u->dl != OM_DL_NONE)
         return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
                            u->dl == OM_DL_REJOIN ? "AOK\0BCancel\0" : "AOK\0");

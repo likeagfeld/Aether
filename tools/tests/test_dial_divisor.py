@@ -15,7 +15,7 @@ def body(path, head):
 
 
 def test_no_fixed_divisor_left_in_our_client():
-    for p in ("online/sbc.h", "online/sb/sbc.h", "menu/app/onmodem.c", "menu/app/onglue.c"):
+    for p in ("online/sbc.h", "online/sb/sbc.h", "menu/app/onmodem.c", "menu/app/onglue.c", "menu/app/onglueact.c"):
         assert "SB_UART_DIVISOR" not in text(p), p
 
 

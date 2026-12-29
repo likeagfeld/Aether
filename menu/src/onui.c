@@ -584,7 +584,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
         return;
     }
     if ((pk & OM_PK_A) && (u->sc == OM_SC_LOBBY || u->sc == OM_SC_PLAYERS) && u->hl.kind == OM_HL_PEER &&
-        !strcmp(u->hl.name, u->me)) return;                /* our own row (onglue.c om_glue_peer's first): nothing */
+        !strcmp(u->hl.name, u->me)) return;                /* our own row (ongluerooms.c om_glue_peer's first): nothing */
     switch (u->sc) {
     case OM_SC_LIBRARY:
         if (u->sel != 0 || !(pk & OM_PK_A)) return;

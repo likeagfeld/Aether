@@ -29,9 +29,10 @@ EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
 # ONLINE.BIN's own files (tools/sbuild.py ONLINE_APP) build for the host; a test links what it calls of them
 ONPARTS := -ffunction-sections -fdata-sections -Wl,--gc-sections -Istub_art -I../ui -I../views -I../../online
+GLUE    := $(addprefix ../app/,onglue.c ongluerooms.c ongluedisc.c onglueact.c onidxscan.c)
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
 # satiator.c and sd.c and the overlay's card reads
-EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c \
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/satfs.c $(GLUE) \
                     $(addprefix ../app/,onidx.c oncache.c ontitles.c onpicker.c onlink.c)
 CFLAGS_test_hang1 := -DSAT_HOST_TEST $(ONPARTS) -I../../online/helper/tests/stub
 # the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
@@ -149,7 +150,7 @@ CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
-EXTRA_test_onnet := ../app/ongames.c ../app/onglue.c ../app/onlobbyfill.c ../app/onpicker.c ../../online/sbc.c ../../online/sbframe.c
+EXTRA_test_onnet := $(GLUE) $(addprefix ../app/,ongames.c onlobbyfill.c onpicker.c) ../../online/sbc.c ../../online/sbframe.c
 # OM_GLUE_CAP_SEATS: a stand-in for the helper's bit (onglue.h: 0 there)
 CFLAGS_test_onnet := $(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)

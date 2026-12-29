@@ -510,7 +510,7 @@ ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc'
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c", "linkspeed.c", "linkheld.c")
 ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
                          "onart.c", "onroom.c", "onpick.c", "onatsync.c", "ondte.c",
-                         "onstamp.c"})   # a disc's stamp for the helper: its reader and ROOM_DO's trailer (onglue.c)
+                         "onstamp.c"})   # a disc's stamp for the helper: its reader and ROOM_DO's trailer (ongluedisc.c)
 # menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails
 # ONLINE.BIN's link, it never runs stale)
 ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
@@ -518,7 +518,8 @@ ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_
                 "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
                 "_om_satfs_stamp")   # a disc's stamp for the helper (oncache.c disc_stamp)
 ONLINE_APP = frozenset({"onnet.c", "onlink.c", "onfakelink.c", "onidx.c", "onlib.c", "oncache.c", "ontitles.c", "onpicker.c",
-                        "onlobbyfill.c", "onmodem.c", "onprefs.c", "onglue.c", "ongames.c"})   # onparts.h: which is which
+                        "onlobbyfill.c", "onmodem.c", "onprefs.c", "ongames.c", "onglue.c", "ongluerooms.c",
+                        "ongluedisc.c", "onglueact.c", "onidxscan.c"})   # onparts.h, onglueparts.h: which is which
 ONLINE_VIEWS = frozenset({"ondraw.c", "onpaint.c", "onsignal.c", "onconnect.c", "onlobby.c", "onlists.c", "onroomview.c",
                           "ondialog.c"})   # the screens drawn (VDP1, the menu's text and quads)
 

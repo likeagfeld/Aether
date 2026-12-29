@@ -268,7 +268,7 @@ void on_dialog(const om_onui *ui, const om_odlobby *lobby)
 {
     message m;
     g_layer = DIALOG_LAYER;
-    if (OM_ON_COUNTDOWN && ui->dl == OM_DL_COUNT) { countdown_box(ui, lobby); return; }
+    if (ui->dl == OM_DL_COUNT) { countdown_box(ui, lobby); return; }
     if (ui->dl == OM_DL_ROOM_ACT) { actions_box(ui); return; }
     if (ui->dl == OM_DL_JOINQ && ui->sel >= 1 && ui->sel <= lobby->nr) { join_box(ui, &lobby->r[ui->sel - 1]); return; }
     message_words(&m, ui, lobby);

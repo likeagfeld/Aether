@@ -43,7 +43,7 @@ typedef struct om_onui {
     uint8_t game;                          /* the card row of our new room's game (OM_ONUI_NOGAME: none) */
     uint8_t nogame;                        /* our room has no game yet: Start waits for one */
     uint8_t host, host_game;
-    uint8_t sync;                          /* the call's first room read is due (onglue.c): New room waits for it */
+    uint8_t sync;                          /* the call's first room read is due (ongluerooms.c): New room waits for it */
     char inv[OM_NAME_MAX + 1];             /* the room (its host) of the invite waiting */
     om_lact act;                           /* the press's request for the link (OM_LA_NONE: none); the glue clears it */
     char edit[OM_NAME_MAX + 1];
@@ -113,9 +113,6 @@ void om_onui_press(om_onui *u, uint16_t pk);
 uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
-#ifndef OM_ON_COUNTDOWN
-#define OM_ON_COUNTDOWN 1
-#endif
 void om_onui_count(om_onui *u, uint8_t n);
 /* the call's first room read is in. back 0, a redial into a held room: "Rejoin?"; OM_RET_BACK, the boot after the
  * room's game: the room and its news; OM_RET_STARTING, a redial while the room's game starts: the room */

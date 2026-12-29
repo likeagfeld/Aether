@@ -13,7 +13,7 @@ the switchboard's games.json); a disc not listed there gets 2 / 2 / 1. A line's 
 (read_disc's, games.json's disc_title): the menu sends it to the helper as MY_GAMES and the helper matches by this title
 (lockstep or relay); else the feed's retail name for the disc's match id (source.release),
 else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional third column is what players see (the
-menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
+menu's l.display, onidxscan.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
 when there is none or it equals the title. The optional fourth is the loader a room launch boots the disc with, by
 title as RULES (LOADERS), written only when it is not the default JHL (the third column then empty when it has none). Every disc gets its line, whole: the menu
 streams the file (onidx.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is

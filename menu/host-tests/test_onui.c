@@ -644,7 +644,7 @@ static void screens(void)
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sess.st, OM_SS_ONLINE);
 }
 
-/* our own row in the Lobby's players (onglue.c om_glue_peer, row 0): A on it does nothing */
+/* our own row in the Lobby's players (ongluerooms.c om_glue_peer, row 0): A on it does nothing */
 static void own_row(void)
 {
     om_onui u;
@@ -906,7 +906,7 @@ static void remove_prompt(void)
     om_onui_press(&u, OM_PK_LEFT);
     om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_ROOM);
-    act_is(&u, OM_LA_SETGAME, 1, 0xAAAA0002u);                     /* one request: BEN out, then that game (onglue.c) */
+    act_is(&u, OM_LA_SETGAME, 1, 0xAAAA0002u);                     /* one request: BEN out, then that game (onglueact.c) */
     CHECK_INT(u.room.n, 2);                                        /* the helper's ROOM takes him off the screen */
     u.sc = OM_SC_CHANGE_GAME; u.is_host = 0;                       /* never a guest's question */
     om_onui_remove_q(&u, "BEN", 5); CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.sc, OM_SC_CHANGE_GAME);
