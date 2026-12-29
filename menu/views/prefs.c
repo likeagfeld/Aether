@@ -121,13 +121,13 @@ void apply_theme(uint16_t i)
 void close_overlay(const om_card *c, int flags, uint8_t kind)
 {
     if (kind == OM_OV_FILTER) {
-        if (g_overlay.genre != genre_rank_of(c)) {               /* else it stays, also one this card has no games of */
+        if (g_overlay.ngenre) {                                  /* none: GAMES.DB can't be read, the saved genre stays */
             const char *g = g_overlay.genre < 0 ? "" : genre_name_at(c, g_overlay.genre);
             strncpy(g_prefs.set.filter_genre, g, sizeof g_prefs.set.filter_genre - 1);
             g_prefs.set.filter_genre[sizeof g_prefs.set.filter_genre - 1] = 0;
         }
         apply_sort_filter(c);
-        om_status_show(g_prefs.set.filter_region || g_prefs.set.filter_genre[0] ? "FILTER ON" : "FILTER OFF");
+        om_status_show(g_list.filter_region || g_list.filter_genre != OM_FILTER_ANY ? "FILTER ON" : "FILTER OFF");
     }
     if (flags & OM_OV_CHANGED)
         save_settings();
