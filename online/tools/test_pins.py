@@ -107,6 +107,16 @@ class Built(unittest.TestCase):
         pins.put(table, "SBX", "00000002", "0000000B", "u")
         self.assertEqual(table["SBX"], {"id": "00000002", "data": "0000000B", "sources": "u"})
 
+    def test_a_disc_nobody_has_built_yet(self):
+        """Its id and its sources are there, its data comes with the first build; from then on it is held to that."""
+        table = {}
+        pins.put(table, "SBX", "00000001", None, "s")
+        self.assertEqual(pins.disc_problems(table["SBX"], "00000001", "0000000A"), [])
+        pins.put(table, "SBX", "00000001", "0000000A", "s")
+        self.assertEqual(table["SBX"], self.ROW)
+        with self.assertRaises(SystemExit):
+            pins.put(table, "SBX", "00000001", None, "s")
+
     def test_the_file_is_as_record_writes_it(self):
         self.assertEqual(pins.FILE.read_bytes().replace(b"\r", b"").decode(), pins.text(json.loads(pins.FILE.read_text(encoding="utf-8"))))
 

@@ -8,6 +8,7 @@ mkonline.py builds a disc with its pinned id whatever the hook is, so two copies
 rebuild.py compares a built disc with its row; test_pins.py compares the sources, with no disc and no compiler.
 The discs for both modems (mkonline.py ADAPTER_IDS) have theirs in pins_adapter.json, with the adapter's module in the sum:
   pins.py record --adapter DISC BUILT.cue ...
+DISC - instead of a cue: a disc nobody has built yet. Its row has no data; the first build's is recorded.
 A hook changed: give the game a new id in mkonline.py (NEXT_IDS; the old one to RETIRED_IDS) and helper/sbhelper.py, rebuild, record.
 Sources changed but the disc did not: record alone."""
 import hashlib
@@ -98,7 +99,7 @@ def source_problems(disc, adapter=False):
 
 def disc_problems(row, match_id, data):
     """A built disc's game data under an id that was given for other data. A new id has no row until it is recorded (test_pins.py)."""
-    if row and row["id"] == match_id and row["data"] != data:
+    if row and row["id"] == match_id and row["data"] not in (None, data):
         return ["the game data changed (%s, was %s) under the unchanged id %s: it needs a new match id" % (data, row["data"], match_id)]
     return []
 
@@ -129,7 +130,7 @@ def main(argv):
         sys.exit(__doc__)
     table = load(adapter) if file.is_file() else {}
     for disc, cue in zip(argv[1::2], argv[2::2]):
-        match_id, data = disc_ids(mkonline.first_file(Path(cue)))
+        match_id, data = (mkonline.pinned_id(disc), None) if cue == "-" else disc_ids(mkonline.first_file(Path(cue)))
         if match_id != mkonline.pinned_id(disc):
             sys.exit("%s: the disc's id is %s, the pinned one %s" % (disc, match_id, mkonline.pinned_id(disc)))
         put(table, disc, match_id, data, source_sum(disc, adapter=adapter))

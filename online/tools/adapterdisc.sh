@@ -2,6 +2,11 @@
 # One game's disc for the NetLink and the WiFi adapter, from the player's own image. Usage: adapterdisc.sh GAME IMAGE.cue OUTDIR
 # GAME: a code of mkonline.py list (SBDAY). Builds the room program, the game's hook and its adapter module in the toolchain image,
 # then the disc. Every byte the patches replace is compared with the image; one that differs, or another image, ends the build.
+# For a game whose row in adapterfile.py says NOT MEASURED, please send back:
+# 1. all this script prints, and the row that "pins.py record --adapter GAME DISC.cue" writes;
+# 2. a play over the NetLink on two emulated consoles, with 0x06000C08-0x06000CC0 and 0x06001010-0x06001C00 filled with a pattern as the
+#    game starts: which bytes had changed when both had left it with A+B+C+START;
+# 3. from a console with the adapter: the helper's log from START until both are back in the room, and what was seen on the screen.
 set -euo pipefail
 [ $# = 3 ] || { sed -n 2,4p "$0"; exit 2; }
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

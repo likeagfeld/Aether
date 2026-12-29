@@ -84,6 +84,16 @@ GAMES = {
          ("p2m_sysres_c", )), (0x06000D58, 0x06000FE0, ("ls_p2_end", "p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c", )))),
     # seen: set by its V-BLANK-IN routine (0x0600FF58), cleared by V-BLANK-OUT's (0x06010020), waited for at 0x0600F0CE
     "street-fighter-alpha": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, seen=0x060391E6, waits=1),
+    # The next seven were built without their discs: the module fits and the hook's places are found, nothing more is known. NOT MEASURED: whether
+    # 0x06000C08-0x06000CC0 and 0x06001010-0x06001C00 stay free in play, the pads' requests, the time a visit takes from the game. 24 and 8
+    # until somebody has looked at their draw end. What to send back stands in tools/adapterdisc.sh
+    "street-racer": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
+    "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
 }
 
 
