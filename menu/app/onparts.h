@@ -106,7 +106,7 @@ extern uint8_t g_pick_changed;                          /* its rows changed unde
 extern uint8_t g_pick_checking;                         /* the helper's answer (who has what) is awaited */
 extern uint8_t g_pick_gen;                              /* the GAMES read it was made from */
 extern uint8_t g_games_due;                             /* frames until the helper is asked: the list drawn first */
-extern uint16_t g_not_all_lib[OM_GLUE_GAMES];           /* the games not everyone has (g_on_link.nid) */
+extern uint16_t g_not_all_lib[OM_GLUE_GAMES];           /* the games not everyone has (g_on_link.not_all_id) */
 int pick_cache_read(void);
 void pick_map(void);
 void pick_list_card(void);

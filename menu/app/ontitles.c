@@ -42,7 +42,7 @@ void titles_read(void)
     if (card_hold()) return;
     g_n_titles = g_title_used = 0;
     for (i = 0; i < g_on_link.rooms.n && i < SB_MAX_ROOMS; i++) title_want(g_on_link.rooms.room[i].game);
-    title_want(g_on_link.rgame);
+    title_want(g_on_link.room_game);
     title_want(g_title_asked);
     for (i = 0; i < SB_MAX_PEERS && (int)i < g_on_link.state.n; i++) title_want(g_on_link.state.peer[i].game);
     idx_scan(title_one, 0);

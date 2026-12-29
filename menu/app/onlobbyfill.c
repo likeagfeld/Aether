@@ -62,7 +62,7 @@ void lobby_fill(void)
     for (i = 0; i < g_on_link.rooms.n && i < SB_MAX_ROOMS && g_on_lobby.nr < OM_OD_ROOMS; i++)
         room_row(&g_on_link.rooms.room[i], &g_on_lobby.r[g_on_lobby.nr++]);
     for (i = 0; g_on_lobby.np < OM_OD_PEERS && player_row(i, &g_on_lobby.p[g_on_lobby.np]); i++) g_on_lobby.np++;
-    g_on_lobby.game = g_on_link.rhandle ? title_or_null(g_on_link.rgame) : 0;
+    g_on_lobby.game = g_on_link.room_handle ? title_or_null(g_on_link.room_game) : 0;
     g_on_lobby.pick = g_on_ui.dl == OM_DL_REMOVE ? title_of(g_on_ui.rm_game, 0) : 0;
     g_on_lobby.room_ok = g_pick_ready;
     g_on_lobby.checking = g_pick_checking;

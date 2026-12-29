@@ -103,7 +103,7 @@ static void load_not_here(void)
     om_lev e;
     sbc_loading(g_on_link.load.game, true);
     g_on_link.load.game = 0;
-    if (g_on_link.load_out) return;
+    if (g_on_link.load_outside) return;
     memset(&e, 0, sizeof e);
     e.kind = OM_LE_START;
     e.step = 1;
@@ -112,7 +112,7 @@ static void load_not_here(void)
 
 static void load_check(void)
 {   /* after the countdown; never once we left the room */
-    if (!g_on_ui.sess.in_room && !g_on_link.load_out) g_on_link.load.game = 0;
+    if (!g_on_ui.sess.in_room && !g_on_link.load_outside) g_on_link.load.game = 0;
     if (g_launch_due || !g_on_link.load.game || g_on_ui.count) return;
     idx_scan_once(g_on_link.load.game, load_one, 0);
     if (!g_launch_due) load_not_here();
@@ -130,11 +130,11 @@ static void connect_begins(void)
 
 static void cover_step(void)
 {   /* one game's library entry a frame: our room's, then a listed one's */
-    if (g_on_link.rgame == g_cover_id) {
+    if (g_on_link.room_game == g_cover_id) {
         om_onart_step(&g_covers, lib_of, 0);
         return;
     }
-    g_cover_id = g_on_link.rgame;
+    g_cover_id = g_on_link.room_game;
     g_cover_lib = g_cover_id ? lib_of(g_cover_id, 0) : NO_ENTRY;
 }
 
@@ -232,8 +232,8 @@ void link_exit(void)
 
 void link_shutdown(void)
 {   /* what the card said of its games stands: there is no new read at the next connect to say it */
-    uint8_t unread = g_on_link.my_unread, nodrive = g_on_link.nodrive;
-    if (g_on_link.st >= OM_GS_NAME) sbc_bye(0);
+    uint8_t unread = g_on_link.my_games_unread, nodrive = g_on_link.nodrive;
+    if (g_on_link.stage >= OM_GS_NAME) sbc_bye(0);
     om_nh_hangup();
     om_glue_init(&g_on_link);
     g_on_link.debug = om_online_keep.debug;
@@ -241,7 +241,7 @@ void link_shutdown(void)
     om_pad_remote = 0;
     om_glue_set_my_games(&g_on_link, g_n_my_games, my_game_at);
     link_set_disc();
-    g_on_link.my_unread = unread;
+    g_on_link.my_games_unread = unread;
     om_art_want_lib = 0;                                /* the library's own art again */
     om_art_want_near[0] = om_art_want_near[1] = 0;
     om_art_hold = 0;

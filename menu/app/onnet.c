@@ -72,7 +72,7 @@ static int n_init(void)
     om_onui_init(&g_on_ui, "");                         /* the name: the helper's stored one, or the name step */
     card_ask_begin();                                   /* one ask: the settings and the games' count */
     prefs_load();
-    om_online_keep.up = 0;                              /* a call left up by a failed launch: the next connect joins it */
+    om_online_keep.up = 0;                              /* a failed launch left a call up: the next connect joins it */
     link_init();
     card_ask_end();
     hooked(0);

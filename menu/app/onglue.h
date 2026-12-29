@@ -73,60 +73,58 @@ typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
 /* sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six: sbc.h's sbc_room_do_disc.
  * Returns OK's arg, or -1 (refused: sbc_error) */
 typedef int (*om_glue_do_disc_fn)(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc);
+enum { OM_GR_NONE, OM_GR_QUIET, OM_GR_HELLO };        /* a re-attach: silence and the marker first, then its HELLO */
+enum { OM_GH_ROOMS = 1, OM_GH_ROOM = 2 };
 enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
-    uint8_t st, again, tries, misses;       /* again: reconnecting (RECONNECTED, not the checklist) */
+    uint8_t stage, reconnecting, tries, misses;     /* OM_GS_*; reconnecting: RECONNECTED, not the checklist */
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
-    uint8_t dte_try;                        /* the re-attach is on its second try, at 14400 */
-    uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
+    uint8_t second_speed;                   /* the re-attach is on its second try, at 14400 */
+    uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's (OM_GR_*); one failed (dial this connect) */
     uint8_t back;                           /* back from a room's game (onlink.c): Online opens on our room, once */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
     char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
-    uint8_t nseq;                           /* and its number (sb_room_t news_seq: a new one is shown) */
-    uint32_t hold;                          /* until then (frames) the connect waits: B Stay offline (u->ret) */
-    uint32_t cd_end;                        /* the start's countdown ends then (frames; 0: not counting) */
-    uint8_t cd;                             /* a start counted (until the room's start is over) */
+    uint8_t news_seq;                       /* and its number (sb_room_t news_seq: a new one is shown) */
+    uint32_t connect_from;                  /* the frame the connect waits for: B Stay offline (ui->ret) */
+    uint32_t count_end;                     /* the start's countdown ends then (frames; 0: not counting) */
+    uint8_t counting;                       /* a start counted (until the room's start is over) */
     uint8_t ms_known;                       /* the last ROOM carried the start's ms */
     link_rtt_t line;                        /* what our helper was told of our line (linkrtt.h) */
     uint8_t rtt;                            /* the last POLL's round trip in frames (Connection test) */
-    uint8_t note;                           /* the last ROOM's refusal note (a new one ends a refused JOIN) */
-    uint8_t ngames;
-    uint8_t games_gen;
-    uint32_t gid[OM_GLUE_PICK];
-    uint8_t nnot;                           /* and the room's games we have but not everyone does: their ids, and in */
-    uint32_t nid[OM_GLUE_GAMES], nthr;      /* nthr bit k the helper's THEIRS (another member has nid[k]) */
-    char lwho[OM_NAME_MAX + 1];             /* the one other member those flags were read with ("": none, or several) */
+    uint8_t refusal;                        /* the last ROOM's note (a new one ends a refused JOIN) */
+    uint8_t n_games;                        /* Change game's list: [0] our room's game */
+    uint8_t games_gen;                      /* counts the lists made */
+    uint32_t game_id[OM_GLUE_PICK];
+    uint8_t n_not_all;                      /* the room's games we have but not everyone does, */
+    uint32_t not_all_id[OM_GLUE_GAMES], someone_has;    /* and bit k of someone_has: another member has not_all_id[k] */
+    char flags_among[OM_NAME_MAX + 1];      /* the one other member when those were read ("": none, or several) */
     uint8_t touched;
-    uint8_t page, have, rooms_gen, room_gen, inv_handle, n_inv;
-    uint8_t inv[SB_MAX_ROOMS];              /* the rooms whose invite was announced */
+    uint8_t page, have_read, rooms_gen, room_gen, inv_handle, n_inv;   /* have_read: OM_GH_*, on this call */
+    uint8_t invited_to[SB_MAX_ROOMS];       /* the rooms whose invite was announced */
     uint32_t next_poll;
     const uint32_t *ids;                    /* New room's game rows' ids (om_glue_set_games); NULL: the row */
     uint8_t n_ids;
-    uint8_t my_n;                           /* MY_GAMES after HELLO: the card's online games, by number */
-    uint8_t my_unread;                      /* the card did not answer for them: MY_GAMES says that instead */
-    uint8_t my_due;                         /* times MY_GAMES may still be sent on this call (0: the helper has it) */
-    const char *(*my_at)(int i, uint32_t *id);
+    uint8_t my_games_n;                     /* MY_GAMES after HELLO: the card's online games, by number */
+    uint8_t my_games_unread;                /* the card did not answer for them: MY_GAMES says that instead */
+    uint8_t my_games_tries;                 /* times it may still be sent on this call (0: the helper has it) */
+    const char *(*my_games_at)(int i, uint32_t *id);
     sb_state_t state;
     sb_rooms_t rooms;
-    uint8_t rhandle;                        /* our room as the last ROOM had it: its handle (0: none), its game, */
-    uint32_t rgame;                         /* and each om_room member's peer idx (0 us, FF unknown) */
-    uint8_t ridx[OM_ROOM_SLOTS];
+    uint8_t room_handle;                    /* our room as the last ROOM had it (0: none), its game, */
+    uint32_t room_game;                     /* and each om_room member's peer idx (0 us, FF unknown) */
+    uint8_t member_idx[OM_ROOM_SLOTS];
     sb_load_t load;                         /* the last LOAD (the game to mount) */
-    uint8_t load_out;                       /* it came outside a room (why 1): launched with no room */
-    uint8_t left;                           /* a room was left (LEAVE sent, or the ROOM lost its handle) at left_at;
-                                             * OM_GLUE_LEFT_DUE: the LEAVE unanswered */
+    uint8_t load_outside;                   /* it came outside a room (why 1): launched with no room */
+    uint8_t left;                           /* a room was left at left_at; OM_GLUE_LEFT_DUE: our LEAVE unanswered */
     uint32_t left_at;
-    uint8_t nodrive;                        /* this menu loads no discs itself: the helper does, from its own folder; set
-                                             * after om_glue_init */
-    om_glue_disc_fn disc;                   /* the card's stamps, and the call that sends one (om_glue_set_disc): a */
-    om_glue_do_disc_fn disc_do;             /* helper with SB_CAP_DISC_REPORT is told our discs */
-    uint32_t dk_id;                         /* the game last asked of it, its status and stamp: a stamp read (or none */
-    uint8_t dk_st, dk[OM_STAMP_SIZE];       /* there) is kept, the card is not asked again for that game */
-    uint8_t dk_h, dk_ts;                    /* the room and its game the helper has our disc for on this call (0: */
-    uint32_t dk_told;                       /* none): another game there is told by itself, once (SB_RO_DISC);
-                                             * dk_ts: the status it was told -- a silent card's answer is told too */
-    uint8_t debug;                          /* /aether/DEBUG.INI: HELLO with SB_CAP_DEBUG and SB_CAP_UNATTENDED, every failed step dialled
-                                             * again; set after om_glue_init */
+    uint8_t nodrive;                        /* the helper loads the discs, from its own folder; set after the init */
+    om_glue_disc_fn disc_read;              /* om_glue_set_disc */
+    om_glue_do_disc_fn disc_send;
+    uint32_t disc_game;                     /* the game disc_read was last asked of, its status and stamp: a stamp, or */
+    uint8_t disc_status, disc_stamp[OM_STAMP_SIZE];     /* that there is none, is kept and not asked again */
+    uint8_t told_room, told_status;         /* the room and its game the helper has our disc for on this call (0: */
+    uint32_t told_game;                     /* none), and the status told: a silent card's answer is told too */
+    uint8_t debug;                          /* DEBUG.INI: never idle, every failed step dialled again; set after the init */
 } om_glue;
 
 void om_glue_init(om_glue *g);

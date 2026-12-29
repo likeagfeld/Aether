@@ -18,21 +18,21 @@ int pick_cache_read(void)
 void pick_map(void)
 {
     uint8_t k;
-    for (k = 0; k < g_on_link.ngames; k++) s_pick_lib[k] = lib_cached(g_on_link.gid[k]);
-    for (k = 0; k < g_on_link.nnot; k++) g_not_all_lib[k] = lib_cached(g_on_link.nid[k]);
-    om_onpick_set(s_pick_lib, g_on_link.ngames);
-    g_on_ui.n_games = g_on_link.ngames;
+    for (k = 0; k < g_on_link.n_games; k++) s_pick_lib[k] = lib_cached(g_on_link.game_id[k]);
+    for (k = 0; k < g_on_link.n_not_all; k++) g_not_all_lib[k] = lib_cached(g_on_link.not_all_id[k]);
+    om_onpick_set(s_pick_lib, g_on_link.n_games);
+    g_on_ui.n_games = g_on_link.n_games;
 }
 
 void pick_list_card(void)
 {
     uint8_t k;
-    g_on_link.gid[0] = g_on_link.rgame;
-    g_on_link.ngames = 1;
-    g_on_link.nnot = 0;
-    g_on_link.nthr = 0;
-    for (k = 0; k < g_cache_n && g_on_link.ngames < OM_GLUE_PICK; k++)
-        if (g_cache_id[k] != g_on_link.rgame) g_on_link.gid[g_on_link.ngames++] = g_cache_id[k];
+    g_on_link.game_id[0] = g_on_link.room_game;
+    g_on_link.n_games = 1;
+    g_on_link.n_not_all = 0;
+    g_on_link.someone_has = 0;
+    for (k = 0; k < g_cache_n && g_on_link.n_games < OM_GLUE_PICK; k++)
+        if (g_cache_id[k] != g_on_link.room_game) g_on_link.game_id[g_on_link.n_games++] = g_cache_id[k];
     pick_map();
     om_online_fill = om_onpick_fill;
     g_pick_gen = g_on_link.games_gen;
@@ -52,7 +52,7 @@ void pick_answer(void)
 {
     if (!g_pick_ready || g_on_link.games_gen == g_pick_gen) return;
     g_pick_gen = g_on_link.games_gen;
-    if (g_on_link.ngames) {
+    if (g_on_link.n_games) {
         pick_map();
         g_pick_changed = 1;
     } else
@@ -63,12 +63,12 @@ void pick_answer(void)
 int pick_refused(uint16_t at)
 {   /* one player lacks it, and we host: asked whether to remove them and play it */
     char line[OM_TOAST_MSG];
-    int k = om_onpick_match(g_not_all_lib, g_on_link.nnot, at);
+    int k = om_onpick_match(g_not_all_lib, g_on_link.n_not_all, at);
     const char *who = om_glue_lacker(&g_on_link, &g_on_ui, k);
     if (who) {
-        om_onui_remove_q(&g_on_ui, who, g_on_link.nid[k]);
+        om_onui_remove_q(&g_on_ui, who, g_on_link.not_all_id[k]);
         if (g_on_ui.dl == OM_DL_REMOVE) {               /* its title: read on the next quiet frame */
-            if (!*title_of(g_on_link.nid[k], 0)) { g_title_asked = g_on_link.nid[k]; g_title_missing = 1; }
+            if (!*title_of(g_on_link.not_all_id[k], 0)) { g_title_asked = g_on_link.not_all_id[k]; g_title_missing = 1; }
             return 1;
         }
     }

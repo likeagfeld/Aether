@@ -32,7 +32,7 @@ void cache_read(void)
     g_cache_n = g_games_read = 0;
     r = idx_scan(cache_one, 0);
     g_cache_ok = s_diag.tmo == t;
-    if (g_cache_ok && !r && g_on_link.my_unread) om_glue_my_games_read(&g_on_link, g_n_my_games = g_games_read);
+    if (g_cache_ok && !r && g_on_link.my_games_unread) om_glue_my_games_read(&g_on_link, g_n_my_games = g_games_read);
 }
 
 void cache_tick(void)
@@ -116,7 +116,7 @@ const char *my_game_at(int i, uint32_t *id)
     }
     title = om_idx_at(&g_my_games, i, id);
     if (!*id && i < g_n_my_games) {                     /* "not read" goes out, and cache_read reads them again, */
-        g_on_link.my_unread = 1;                        /* after a read error OM_IDX_TRIES - 1 times at most */
+        g_on_link.my_games_unread = 1;                        /* after a read error OM_IDX_TRIES - 1 times at most */
         if (card_silent()) g_cache_ok = 0;
         else if (g_unanswered < OM_IDX_TRIES - 1u) { g_unanswered++; g_cache_ok = 0; }
     }
@@ -128,7 +128,7 @@ void games_load(void)
     uint32_t t = s_diag.tmo;
     int silent = card_silent();
     g_n_my_games = 0;
-    if (idx_scan(count_one, 0) < 0 || silent || s_diag.tmo != t) { g_n_my_games = 0; g_on_link.my_unread = 1; }
+    if (idx_scan(count_one, 0) < 0 || silent || s_diag.tmo != t) { g_n_my_games = 0; g_on_link.my_games_unread = 1; }
     om_idx_cur_init(&g_my_games, idx_read, g_idx_size);
     om_glue_set_my_games(&g_on_link, g_n_my_games, my_game_at);
 }

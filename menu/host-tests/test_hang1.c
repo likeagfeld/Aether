@@ -245,22 +245,22 @@ static void my_games_unread(void)
     int k, r;
     fresh();
     games_load();
-    CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 4);
+    CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_n, 4);
     ticks(3, 1);
-    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_n, 4);   /* read at n_init: nothing to send again */
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_on_link.my_games_tries, 0); CHECK_INT(g_on_link.my_games_n, 4);   /* read at n_init: nothing to send again */
     for (k = 1; k < 40; k++) {                       /* silent from its k-th command on: the size, */
         fresh();                                               /* the open, a read past the first games, the close */
         g_dead_at = (uint32_t)k;
         games_load();
         if (!s_diag.tmo) break;
-        CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_on_link.my_n, 0);
+        CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_on_link.my_games_n, 0);
         if (!card_silent()) cache_tick();                       /* (only the close unanswered: cache_read's own try) */
         t = s_diag.tmo; c = g_ncmd;
         ticks(100, 1);
-        CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_diag.tmo, t); CHECK_INT(g_ncmd, c);
+        CHECK_INT(g_on_link.my_games_tries, 0); CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(s_diag.tmo, t); CHECK_INT(g_ncmd, c);
         card_back();
         ticks(100, 1);
-        CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_n, 4);
+        CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_tries, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_games_n, 4);
         CHECK_INT(g_n_my_games, 4); CHECK_INT(s_diag.tmo, t);
         CHECK(my_id(0) == 0xA0070001u); CHECK(my_id(3) == 0xA0070004u);
         idx_close();
@@ -272,22 +272,22 @@ static void my_games_unread(void)
     CHECK_INT(om_sd_open("/aether/ONLINE.INI"), OM_SD_TIMEOUT);
     card_asked(t);
     games_load();
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(s_diag.tmo, 1);
     fresh();                                                   /* an unreadable file: not read, and not asked for again */
     g_read_err = 1;
     games_load();
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_diag.tmo, 0);
+    CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(s_diag.tmo, 0);
     ticks(3, 1);
     c = g_ncmd;
     ticks(100, 1);
-    CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_ncmd, c);
+    CHECK_INT(g_on_link.my_games_tries, 0); CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_ncmd, c);
     fresh();                                                   /* cache_read stopped part-way: nothing to send yet */
     g_dead_at = 1;
     games_load();
     card_back();
     g_dead_at = g_ncmd + 10u; g_dead_to = g_dead_at + 1u;
     cache_read();
-    CHECK_INT(g_cache_ok, 0); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_unread, 1);
+    CHECK_INT(g_cache_ok, 0); CHECK_INT(g_on_link.my_games_tries, 0); CHECK_INT(g_on_link.my_games_unread, 1);
     /* the list read but its close unanswered: not read (g_cache_ok), so not sent */
     for (k = 11, r = 0; k < 40 && !r; k++) {
         fresh();
@@ -297,7 +297,7 @@ static void my_games_unread(void)
         g_dead_at = g_ncmd + (uint32_t)k; g_dead_to = g_dead_at + 1u;
         cache_read();
         r = g_games_read == 4u && !g_cache_ok;
-        CHECK_INT(g_on_link.my_due != 0, g_cache_ok);
+        CHECK_INT(g_on_link.my_games_tries != 0, g_cache_ok);
     }
     CHECK_INT(r, 1);
     /* read at n_init, silent at a redial: one timeout (and the file's close), then none however many redials follow */
@@ -306,12 +306,12 @@ static void my_games_unread(void)
     ticks(3, 1);
     g_dead_at = g_ncmd + 1u;
     CHECK_INT(my_id(0), 0); idx_close();
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(s_diag.tmo, 1);
     for (k = 0; k < 5; k++) { CHECK_INT(my_id(0), 0); idx_close(); ticks(100, 1); }
     CHECK_INT(s_diag.tmo, 1);
     card_back();
     ticks(100, 1);
-    CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_n, 4);
+    CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_tries, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_games_n, 4);
     fresh();                                                   /* silent since another command: nothing asked at the */
     games_load();                                              /* redial, and still "not read" */
     ticks(3, 1);
@@ -321,11 +321,11 @@ static void my_games_unread(void)
     card_asked(t);
     c = g_ncmd;
     CHECK_INT(my_id(0), 0);
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(g_ncmd, c);
+    CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(g_ncmd, c);
     fresh();                                                   /* past the last game: an answered read marks nothing */
     games_load();
     CHECK_INT(my_id(4), 0); idx_close();
-    CHECK_INT(g_on_link.my_unread, 0);
+    CHECK_INT(g_on_link.my_games_unread, 0);
 }
 
 /* a game's read answered with an error while MY_GAMES goes out: "not read" is said, so the list goes once it is read */
@@ -342,9 +342,9 @@ static void my_games_read_error(void)
         g_read_err = 1;
         CHECK_INT(my_id(k), 0); idx_close();
         g_read_err = 0;
-        CHECK_INT(g_on_link.my_unread, 1);
+        CHECK_INT(g_on_link.my_games_unread, 1);
         ticks(1, 1);
-        CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_n, 4);
+        CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_tries, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_games_n, 4);
         CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3); CHECK_INT(s_diag.tmo, 0);
     }
     fresh();                                                   /* an error every time: one more read, then none */
@@ -355,7 +355,7 @@ static void my_games_read_error(void)
     ticks(1, 1);
     c = g_ncmd;
     ticks(1000, g_fps);
-    CHECK_INT(g_ncmd, c); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(s_diag.tmo, 0);
+    CHECK_INT(g_ncmd, c); CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_on_link.my_games_tries, 0); CHECK_INT(s_diag.tmo, 0);
     fresh();                                                   /* an error each time it is sent, none when it is read */
     games_load();                                              /* again: that ends too, the games read before kept */
     ticks(3, 1);
@@ -367,7 +367,7 @@ static void my_games_read_error(void)
         ticks(1000, g_fps);
         reads += g_ncmd != c;
     }
-    CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3);
+    CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3);
     c = g_ncmd;
     CHECK_INT(pick_cache_read(), 1); CHECK_INT(g_ncmd, c);         /* Change game: the list, and no card dialog */
 }
@@ -384,21 +384,21 @@ static void my_games_disconnect(void)
         g_dead_at = 1;                                         /* silent at power-on */
         games_load();
         t = s_diag.tmo;
-        g_on_link.st = st[k]; g_on_link.my_due = 1;
+        g_on_link.stage = st[k]; g_on_link.my_games_tries = 1;
         link_shutdown();
-        CHECK_INT(g_bye, st[k] == OM_GS_ONLINE); CHECK_INT(g_hung, 1); CHECK_INT(g_on_link.st, OM_GS_OFF);
-        CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_on_link.my_n, 0); CHECK_INT(g_on_link.my_due, 0); CHECK(g_on_link.my_at == my_game_at);
+        CHECK_INT(g_bye, st[k] == OM_GS_ONLINE); CHECK_INT(g_hung, 1); CHECK_INT(g_on_link.stage, OM_GS_OFF);
+        CHECK_INT(g_on_link.my_games_unread, 1); CHECK_INT(g_on_link.my_games_n, 0); CHECK_INT(g_on_link.my_games_tries, 0); CHECK(g_on_link.my_games_at == my_game_at);
         card_back();                                           /* the card read later */
         ticks(100, 1);
-        CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 4); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES);
+        CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_n, 4); CHECK_INT(g_on_link.my_games_tries, OM_GLUE_LIST_TRIES);
         link_shutdown();
-        CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 4); CHECK_INT(s_diag.tmo, t);
+        CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_n, 4); CHECK_INT(s_diag.tmo, t);
         fresh();                                               /* a list read at power-on stays read */
         games_load();
         ticks(3, 1);
-        g_on_link.st = st[k];
+        g_on_link.stage = st[k];
         link_shutdown();
-        CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 4); CHECK(my_id(3) == 0xA0070004u);
+        CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_n, 4); CHECK(my_id(3) == 0xA0070004u);
         idx_close();
     }
 }
@@ -510,8 +510,8 @@ static void disc_stamps(void)
     CHECK_INT(open_files(), 0);
     idx_close();
     link_shutdown();                                 /* the reader is the link's again after a shutdown, and the */
-    CHECK(g_on_link.disc == disc_stamp);                   /* call that sends its stamps is the shared client's own */
-    CHECK(g_on_link.disc_do == sbc_room_do_disc);
+    CHECK(g_on_link.disc_read == disc_stamp);                   /* call that sends its stamps is the shared client's own */
+    CHECK(g_on_link.disc_send == sbc_room_do_disc);
 }
 
 int main(void)
@@ -860,7 +860,7 @@ int main(void)
     g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     memset(&g_on_link, 0, sizeof g_on_link);
     card_ask_begin(); games_load(); card_ask_end();                    /* entering Online (n_init): counted */
-    CHECK_INT(g_n_my_games, 4); CHECK_INT(g_on_link.my_n, 4);
+    CHECK_INT(g_n_my_games, 4); CHECK_INT(g_on_link.my_games_n, 4);
     g_dead_at = g_ncmd + 1u;
     r = (int)g_ncmd;
     for (k = 0; k < 4; k++) {                                  /* the player's connect, then three redials */
@@ -906,7 +906,7 @@ int main(void)
     CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 0); CHECK_INT(s_diag.tmo, 0);
     fresh();
     games_load();                                              /* ... and MY_GAMES' too: an empty list */
-    CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 0); CHECK_INT(s_diag.tmo, 0);
+    CHECK_INT(g_on_link.my_games_unread, 0); CHECK_INT(g_on_link.my_games_n, 0); CHECK_INT(s_diag.tmo, 0);
     CHECK(g_inval > 0);
     disc_stamps();
     return th_done("test_hang1");
