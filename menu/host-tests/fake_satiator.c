@@ -28,13 +28,13 @@ int fake_reads, fake_max_read;
  * real menu/app/satfs.c code it already links. */
 int fake_force_timeout;
 
-/* M6 Task 21 hooks. fake_log: one token per call ("O" open for write, "o" open for read, "W<n>", "S", "K<off>" seek,
+/* Hooks. fake_log: one token per call ("O" open for write, "o" open for read, "W<n>", "S", "K<off>" seek,
  * "C", "N" rename, "U" unlink, "M" mkdir); reads and stats are not logged. fake_fail_*: the (skip+1)-th call of op
  * (one of the letters above; 'O' = an open for write) and the next times-1 calls of it return rc. fake_cut_*: once
  * the (skip+1)-th call of op has completed, every call returns -FR_NOT_READY until fake_reboot (the power cut).
- * 'M' (s_mkdir of a folder that does not exist yet) can be failed too (M6 Task 23 fix round 2).
+ * 'M' (s_mkdir of a folder that does not exist yet) can be failed too.
  * fake_corrupt_at: the stored byte at that file offset is flipped by any write that covers it. 'T' = a named s_stat.
- * fake_rename_overwrites (Task 21 fix round 1, review I1): rename onto an existing name replaces it instead of the
+ * fake_rename_overwrites (review I1): rename onto an existing name replaces it instead of the
  * FatFs -FR_EXIST refusal, the other firmware behavior sdwrite.c must survive (FW163's is unverified). */
 char fake_log[8192];
 int fake_rename_overwrites;
@@ -57,7 +57,7 @@ uint64_t fake_us;
 int fake_fail_op, fake_fail_skip, fake_fail_times, fake_fail_rc;
 int fake_cut_op, fake_cut_skip, fake_dead;
 long fake_corrupt_at = -1;
-/* M6 Task 23: one counter over every mutating call of this fake and of fake_bram.c (an open for write, a write, a
+/* one counter over every mutating call of this fake and of fake_bram.c (an open for write, a write, a
  * rename, an unlink, a mkdir; a BRAM write or delete), so a test can cut the power or fail a call at any step of a save
  * swap. fake_mutate() is called before each: fake_mut_fail's call returns fake_mut_fail_rc instead of running;
  * fake_mut_cut's call completes (fake_bram tears it) and then every call fails until fake_reboot. */
@@ -100,7 +100,7 @@ static void cut_after(int op)
  * (every .BUP and every other .BKP under $FAKE_SD_ROOT; console memory does not count): the same name, comment and
  * language, and a later date, or the same date and the same data -- or, between two generations, a later generation
  * (a later capture). A record with no such copy is a violation: fake_r1_violations counts them, the first are printed. */
-/* M6 Task 24b (user decision 2026-11-22 (a)/(c)): the ADD-ONLY property. With fake_addonly, the launcher may never
+/* The ADD-ONLY property (user, 2026-11-22). With fake_addonly, the launcher may never
  * delete, overwrite (an open for write of an existing file), move (rename away) or rename over a "*.BUP" or "*.BKP"
  * at all: each is an add-only violation (fake_addonly_violations, the first printed), whatever copies exist. Only
  * Tidy (fake_tidy_ok, set around its calls) may delete one, and only a byte-identical copy (the same name, comment,

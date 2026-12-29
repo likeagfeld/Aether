@@ -1,4 +1,4 @@
-/* menu/host-tests/test_bupfile.c -- the .BUP save file (SPEC §5.16) against contract/fixtures/tiny.bup,
+/* menu/host-tests/test_bupfile.c -- the .BUP save file against contract/fixtures/tiny.bup,
  * corrupt and truncated files, the slot paths and the BRAM error lines. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
@@ -227,7 +227,7 @@ int main(void)
         CHECK_INT(KB_N, 326);
         CHECK_INT(bad, 0);
         CHECK_INT(own, 326 - 89);                           /* 89 files are not named after their record */
-        /* duplicates in one folder resolve as SPEC §5.16 says (the Python rule's winners) */
+        /* duplicates in one folder resolve as tools/omsat/bupfile.py does */
         CHECK_INT(KB_NDUP, 3);
         for (k = 0; k < KB_NDUP; k++) {
             int w = KB_DUP[k].idx[0];

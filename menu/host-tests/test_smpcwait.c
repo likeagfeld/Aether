@@ -25,7 +25,7 @@ static uint16_t tv(void *ctx)
     int hb = !s->hb_dead && (in % s->line_us) >= s->line_us - s->hb_us;
     if (vb && !s->prev_vb) s->last_vb_in = t;
     s->prev_vb = vb;
-    return (uint16_t)((vb ? 0x0008u : 0) | (hb ? 0x0004u : 0));      /* TVSTAT bit3 VBLANK, bit2 HBLANK (HWF-10) */
+    return (uint16_t)((vb ? 0x0008u : 0) | (hb ? 0x0004u : 0));      /* TVSTAT bit3 VBLANK, bit2 HBLANK */
 }
 
 static sim ntsc(uint32_t start)

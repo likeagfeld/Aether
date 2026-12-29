@@ -1,4 +1,4 @@
-/* menu/host-tests/test_cheatpak.c -- contract/SPEC.md §5.15 CHEATS.PAK: the pure reader/encoder over
+/* menu/host-tests/test_cheatpak.c -- CHEATS.PAK: the pure reader/encoder over
  * the fixture and the repo's own CHEATS.PAK, then om_cheats_load through the real menu/app/sd.c over fake_satiator.c
  * (2 KB per call, 4-aligned buffers), with damaged, truncated and interrupted-replace files. BSD-3-Clause. */
 #include <stdlib.h>
@@ -153,7 +153,7 @@ static void check_repo_pak(void)
     free(d);
 }
 
-/* 0.2 (SPEC §5.15 version 2): the tail fixture through om_cp_find, as the card readers walk it -- GS-9001's appended
+/* Format version 2: the tail fixture through om_cp_find, as the card readers walk it -- GS-9001's appended
  * record wins, T-8113H's len-0 entry removes it, T-1234G is new, the entry with a bad CRC ends the tail (so the later
  * T-1234G removal is never reached), and the next append goes where the bad entry starts */
 static const uint8_t *s_mem;

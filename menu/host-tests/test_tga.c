@@ -89,7 +89,7 @@ int main(void)
      * gives w*h*2 = 4297064962 = 97666 (mod 2^32) -- a tiny wrapped "need" a short file would satisfy.
      * Both w and h are already far over the hero canvas (160x160 / 128x200), so this must come back
      * OM_TGA_E_SIZE, not a false OM_OK from a wrapped size check (and must not crash or read OOB; this
-     * whole test file runs clean under ASan, see the Task 8 report). */
+     * whole test file runs clean under ASan). */
     o = hdr(2, 0, 0, 0, 46341, 46341, 16, 0x20);
     CHECK_INT(om_tga_decode(f, o + 64, cv, &in), OM_TGA_E_SIZE);
 

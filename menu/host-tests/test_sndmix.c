@@ -41,7 +41,7 @@ int main(void)
     om_ring_ca(&r, 3); CHECK(om_ring_starved(&r));
     (void)played;
 
-    /* levels (HWF-52): volume steps of 3 dB, ducking 6 dB, clamped sums */
+    /* levels: volume steps of 3 dB, ducking 6 dB, clamped sums */
     CHECK_INT(om_snd_vol_tl(10), 0); CHECK_INT(om_snd_vol_tl(9), 8); CHECK_INT(om_snd_vol_tl(1), 72);
     CHECK_INT(om_snd_vol_tl(0), 255); CHECK_INT(om_snd_vol_tl(99), 0);
     CHECK_INT(om_snd_amp_tl(65536), 0); CHECK_INT(om_snd_amp_tl(32768), 16);   /* half amplitude = -6 dB */
@@ -73,7 +73,7 @@ int main(void)
     d = om_duck_tick(d, 0, 2); CHECK_INT(d, 8);
     d = om_duck_tick(d, 0, 9); CHECK_INT(d, 0);
 
-    /* pitch (HWF-36): 22,050 Hz is OCT -1 FNS 0; -5 st = 16,520 Hz; +4 st = 27,782 Hz; -12 st = OCT -2 */
+    /* pitch: 22,050 Hz is OCT -1 FNS 0; -5 st = 16,520 Hz; +4 st = 27,782 Hz; -12 st = OCT -2 */
     om_snd_shift(-1, 0, 0, &o, &fn); CHECK_INT(o, -1); CHECK_INT(fn, 0);
     om_snd_shift(-1, 0, -5, &o, &fn); CHECK_INT(o, -2); CHECK_INT(fn, 510);
     om_snd_shift(-1, 0, 4, &o, &fn); CHECK_INT(o, -1); CHECK_INT(fn, 266);

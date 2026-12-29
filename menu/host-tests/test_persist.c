@@ -56,7 +56,7 @@ int main(void)
     put(root, "aether/FAVS.TXT", "unknown.iso\nRPG/Grandia/disc2.cue\n");
     put(root, "aether/RECENT.TXT", "RPG/Grandia/disc1.cue\nlost.iso\n");
     om_persist_load(&ps, &l, order, tmp, (uint8_t *)stage32, sizeof stage32);
-    CHECK_STR(ps.set.theme, "openmenu");      /* Task 13r addendum: an old/unknown theme name round-trips verbatim
+    CHECK_STR(ps.set.theme, "openmenu");      /* an old/unknown theme name round-trips verbatim
                                                 * (the preserve-and-message rule) -- persist.c does not validate it */
     CHECK_INT(ps.favs.n, 2); CHECK_INT(ps.favs.idx[0], 3); CHECK_INT(ps.favs.idx[1], 2);
     CHECK_INT(ps.recent.n, 1); CHECK_INT(ps.recent.dropped, 1); CHECK_INT(ps.recent.cap, OM_RECENT_MAX);

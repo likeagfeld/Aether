@@ -1,4 +1,4 @@
-/* menu/host-tests/test_bootanim.c -- BOOTANIM.BIN (contract/SPEC.md §5.10): the reader, the byte-op decoder
+/* menu/host-tests/test_bootanim.c -- BOOTANIM.BIN: the reader, the byte-op decoder
  * (every op and both word paths against a naive reference, then the shipped asset (every frame's CRC-32 in the index was computed by tools/omsat/bootanim.py from the indexed
  * PNG it came from, and `bootanim.py check --frames` compares the pixels themselves), the 30 fps chain, a corrupt
  * stream, the ISO 9660 lookup, the pacer's event timing and the underrun fallback against a simulated 2x and 1x CD.

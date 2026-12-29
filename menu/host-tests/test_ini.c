@@ -1,4 +1,4 @@
-/* menu/host-tests/test_ini.c -- contract/SPEC.md §5.5 text-file rules. BSD-3-Clause. */
+/* menu/host-tests/test_ini.c -- the text-file rules. BSD-3-Clause. */
 #include "th.h"
 #include "ini.h"
 #include "om_fmt.h"

@@ -1,4 +1,4 @@
-/* menu/host-tests/test_sndfmt.c -- SOUND.BIN / MUSIC readers vs the golden fixtures (contract/SPEC.md §5.8, §5.12).
+/* menu/host-tests/test_sndfmt.c -- SOUND.BIN / MUSIC readers vs the golden fixtures.
  * BSD-3-Clause. */
 #include "th.h"
 #include "om_fmt.h"
@@ -21,18 +21,18 @@ int main(void)
     CHECK_INT(om_sndfile_clip(&f, 0, &c), OM_OK);
     CHECK_INT(c.flags, 0); CHECK_INT(c.id, OM_SND_SCROLL); CHECK_INT(c.rate, 22050); CHECK_INT(c.oct, -1);
     CHECK_INT(c.fns, 0); CHECK_INT(c.samples, 100); CHECK_INT(c.len, 100);
-    CHECK_INT((int8_t)sf[f.data_off + c.off + 1], -10);                /* 8-bit two's complement (HWF-34) */
+    CHECK_INT((int8_t)sf[f.data_off + c.off + 1], -10);                /* 8-bit two's complement */
     CHECK_INT(om_sndfile_clip(&f, 1, &c), OM_OK);
     CHECK_INT(c.id, OM_SND_CHANT);
     CHECK_INT(om_sndfile_clip(&f, 2, &c), OM_E_RANGE);
     m = th_dup(sf, ns);
-    om_put32(m + 64 + 8, 70000);                                      /* over the SCSP loop ceiling (HWF-37) */
+    om_put32(m + 64 + 8, 70000);                                      /* over the SCSP loop ceiling */
     recrc(m, 48);
     CHECK_INT(om_sndfile_open(&f, m, ns, ns), OM_OK);
     CHECK_INT(om_sndfile_clip(&f, 0, &c), OM_E_FIELD);
     free(m);
     m = th_dup(sf, ns);
-    om_put16(m + 64 + 16, 1024);                                      /* FNS is 10 bits (HWF-36) */
+    om_put16(m + 64 + 16, 1024);                                      /* FNS is 10 bits */
     recrc(m, 48);
     om_sndfile_open(&f, m, ns, ns);
     CHECK_INT(om_sndfile_clip(&f, 0, &c), OM_E_FIELD);

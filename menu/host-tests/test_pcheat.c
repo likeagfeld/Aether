@@ -1,5 +1,5 @@
 /* menu/host-tests/test_pcheat.c -- the Cheats popup's file side (menu/pop/pcheat.c) and the card file under it
- * (menu/src/cheatfile.c, SPEC §5.15 version 2) over fake_satiator.c: one record opened through the index and the tail
+ * (menu/src/cheatfile.c, format version 2) over fake_satiator.c: one record opened through the index and the tail
  * (never the whole file), a toggle saved as one appended entry with every other game's record unchanged, the shipped
  * set plus 50 of the user's own cheats on one game, the file growing past 0.1's 114,688 B cap, a full record refused
  * with the editor's limit, a torn append ignored and overwritten by the next save, a 0.1 (version 1) file upgraded in

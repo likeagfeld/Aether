@@ -1,10 +1,10 @@
 /* menu/host-tests/test_slaveoff.c -- the slave-SH-2 stop sequence (slaveoff.h) against a fake SGL whose
- * slSlaveOffWait fails while the persistent INTBACK is on, the way LIBSGL's _slRequestQueue does (HWF-78). */
+ * slSlaveOffWait fails while the persistent INTBACK is on, the way LIBSGL's _slRequestQueue does. */
 #include "th.h"
 #include "slaveoff.h"
 
 typedef struct {
-    int intback_on;          /* SGL's per-frame INTBACK (slGetStatus at boot, HWF-40) */
+    int intback_on;          /* SGL's per-frame INTBACK (slGetStatus at boot) */
     int frames_since_cancel; /* the in-flight INTBACK needs OM_SLV_SETTLE frames to clear */
     int cancel_ng;           /* the next n slIntBackCancel calls fail (semaphore held) */
     int off_ng;              /* the next n slSlaveOffWait calls fail regardless */

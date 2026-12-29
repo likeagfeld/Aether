@@ -52,7 +52,7 @@ static uint32_t finish(void)
 
 static int cmp_str(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 
-/* An independent reference for SPEC v1 clarification 6 (tools/omsat/libidx.py card_fingerprint): qsort, then CRC32 of
+/* An independent reference for the card's fingerprint (tools/omsat/libidx.py card_fingerprint): qsort, then CRC32 of
  * the names joined by "\n". Not om_fingerprint, which is under test. */
 static uint32_t ref_fp(uint32_t n)
 {

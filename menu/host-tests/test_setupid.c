@@ -57,7 +57,7 @@ int main(void)
     CHECK_STR(om_su_cart(0x21), "OTHER");
     CHECK_STR(om_su_cart(0x00), "OTHER");
 
-    /* peripheral IDs: HWF-77's measured pads, SL_DEF.H's names, an unknown one */
+    /* peripheral IDs: the measured pads, SL_DEF.H's names, an unknown one */
     CHECK_STR(om_su_dev(0x02, tmp), "PAD");
     CHECK_STR(om_su_dev(0x16, tmp), "3DPAD_ANALOG");
     CHECK_STR(om_su_dev(0x15, tmp), "ANALOG");

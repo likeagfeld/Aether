@@ -1,4 +1,4 @@
-/* menu/host-tests/test_settings.c -- SETTINGS.INI model and merge-writer (contract/SPEC.md §5.5). BSD-3-Clause. */
+/* menu/host-tests/test_settings.c -- SETTINGS.INI model and merge-writer. BSD-3-Clause. */
 #include "th.h"
 #include "om_fmt.h"
 #include "anim.h"
@@ -69,7 +69,7 @@ int main(void)
     }
     CHECK_INT(om_region_mask("jJ x E"), 0x09);                    /* case-insensitive, unknown letters ignored */
     {
-        /* SPEC §5.5 "keep every other line byte-for-byte" includes the line ending, not just the
+        /* Every other line is kept byte for byte: that includes the line ending, not just the
          * content -- a passed-through CRLF line must stay CRLF, not get normalized to LF. */
         const char *crlf_old = "theme=saturn\r\nfoo=bar\r\n[GS-9001]\r\nregion=U\r\n";
         om_settings_default(&s);
@@ -122,7 +122,7 @@ int main(void)
         CHECK_INT(om_safe_margin(OM_OVS_MAX), 24); CHECK_INT(om_safe_margin(9), 8);
         CHECK_STR(om_loader_key(OM_LDR_CWX), "cwx"); CHECK_STR(om_loader_label(9), "Auto");
     }
-    {   /* M3.5 Task 4 without overscan: reselect / saver / fw_check / pad_* */
+    {   /* reselect / saver / fw_check / pad_* */
         om_settings_default(&s);
         CHECK_INT(s.reselect, 1); CHECK_INT(s.saver_min, 1);   /* user decision 2026-11-23: 1 min */
         CHECK_INT(s.fw_check, 1); CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_STR(s.bad_key, "");

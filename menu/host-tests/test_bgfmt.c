@@ -1,4 +1,4 @@
-/* menu/host-tests/test_bgfmt.c -- BG.BIN reader against the golden fixture (contract/SPEC.md §5.7). BSD-3-Clause. */
+/* menu/host-tests/test_bgfmt.c -- BG.BIN reader against the golden fixture. BSD-3-Clause. */
 #include "th.h"
 #include "bgfmt.h"
 

@@ -1,11 +1,11 @@
-/* menu/host-tests/test_sattimeout.c -- M2-R7 (menu controller ruling): proves exec_cmd's bounded HIRQ wait
+/* menu/host-tests/test_sattimeout.c -- proves exec_cmd's bounded HIRQ wait
  * over the REAL menu/lib/satiator/satiator.c (built with -DSAT_HOST_TEST, see that file's top-of-file
  * comment), not a reimplementation of its loop. The fake below is the "iteration-counting" register bank
  * the ruling asked for: every CDB_REG_HIRQ access (read or write) increments a counter, so the two
  * scenarios below assert a measured poll count, not just a return code.
  *
  * Entry point: s_mode(s_api), the exact call menu/app/main.c makes first at boot (ss_main). Tracing it:
- * cur_mode starts s_cdrom (HWF-54: the 0x9300/MPED bootstrap is gone) -> the FIRST-ever exec_cmd is the
+ * cur_mode starts s_cdrom (the 0x9300/MPED bootstrap is gone) -> the FIRST-ever exec_cmd is the
  * API switch (cmd 0xE000, wait=HIRQ_EFLS) -- it is this call that hangs on a cold boot with no Satiator
  * attached (the ruling's own example).
  * BSD-3-Clause. */
@@ -30,7 +30,7 @@ static uint32_t g_datatrns;
 /* DELAY (hardware 2026-11-27, the 477 GB card on FW163: no timeout, the longest command ~2.5 s): a Satiator that
  * answers every command at once except those of the op g_slow_op, which it holds for g_delay HIRQ reads first. A
  * command is seen at the first HIRQ read after its CR1 write (that CR1 is then cleared: status 0, as a real success
- * leaves it). Every VB_POLLS reads (1/60 s at ~1.4 us a read, HWF-54) the test runs the V-blank's watchdog step on
+ * leaves it). Every VB_POLLS reads (1/60 s at ~1.4 us a read) the test runs the V-blank's watchdog step on
  * s_diag.busy, as the menu's hook does (menu/app/hang.c), with a frame beat that never moves inside the call. */
 #define VB_POLLS 11905u
 static uint16_t g_slow_op;

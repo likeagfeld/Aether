@@ -77,7 +77,7 @@ static void place_rule(void)
     CHECK_INT(om_chk_place(0x06000B00u), 0x06000B00u);
     CHECK_INT(om_chk_place(0x0602B308u), 0x0602B308u);   /* Kai's Virtual Hydlide: 8-aligned, kept */
     CHECK_INT(om_chk_place(0x060FF002u), 0);              /* not long-word aligned */
-    CHECK_INT(om_chk_place(0x06000040u), 0);              /* the vectors (and Task 27a's guard slots) */
+    CHECK_INT(om_chk_place(0x06000040u), 0);              /* the vectors (and the guard's slots) */
     CHECK_INT(om_chk_place(0x060003C0u), 0);              /* SYS_EXECDMP's guard */
     CHECK_INT(om_chk_place(0x06000900u), 0);              /* the BIOS dispatcher */
     CHECK_INT(om_chk_place(0x060027F0u), 0);              /* would run into the stub */
@@ -222,7 +222,7 @@ static int ga_run(int on)
     om_chk_plan p;
     uint32_t n, frame;
     memset(hw, 0, sizeof hw);
-    wr16(0x06000914u, 0x224B);                            /* the dispatcher's `or r4,r2` (plan Task 27a M1) */
+    wr16(0x06000914u, 0x224B);                            /* the dispatcher's `or r4,r2` */
     memset(&f, 0, sizeof f);                              /* the game Kai's 2016 table lacks */
     om_chk_default_master(&f);
     add1("P1 ENERGY", on, 0x06078A5Cu, 0x0080, 0x01);

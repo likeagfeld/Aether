@@ -1,5 +1,5 @@
 /* menu/host-tests/test_logoblend.c -- logo edges blended with the backdrop at upload (VDP1 has 1-bit
- * transparency, HWF-01/HWF-02). BSD-3-Clause. */
+ * transparency). BSD-3-Clause. */
 #include "th.h"
 #include "logoblend.h"
 

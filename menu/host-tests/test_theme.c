@@ -9,7 +9,7 @@ int main(void)
     uint16_t c;
     const char *ini = "name=Neon\nauthor=Me\ntext=FFFFFF\ntext_hi=#FF0000\npanel=000080\npanel_alpha=40\n"
                       "cursor=00FF00\nbg=BG.BIN\nfont=FONT.BIN\nfuture_key=1\n";
-    CHECK_INT(om_rgb555(0xFF0000), 0x001F);                       /* R in bits 4-0 (HWF-30, B<<10 G<<5 R) */
+    CHECK_INT(om_rgb555(0xFF0000), 0x001F);                       /* R in bits 4-0 (B<<10 G<<5 R) */
     CHECK_INT(om_rgb555(0x00FF00), 0x03E0);
     CHECK_INT(om_rgb555(0x0000FF), 0x7C00);
     CHECK_INT(om_rgb555(0x080808), 0x0421);                       /* 8 >> 3 = 1 per channel */
@@ -29,7 +29,7 @@ int main(void)
     CHECK_INT(om_theme_parse(&t, "panel_alpha=101\n", 16), OM_E_FIELD);
     CHECK_INT(om_theme_parse(&t, "panel_alpha=\n", 13), OM_E_FIELD);
     CHECK_INT(om_theme_parse(&t, "text=red\n", 9), OM_E_FIELD);
-    CHECK_INT(om_cc_ratio(100), 0);                               /* fully opaque panel (HWF-31) */
+    CHECK_INT(om_cc_ratio(100), 0);                               /* fully opaque panel */
     CHECK_INT(om_cc_ratio(0), 31);                                /* fully see-through */
     CHECK_INT(om_cc_ratio(50), 16);
     CHECK_INT(om_cc_ratio(200), 0);                               /* clamps */

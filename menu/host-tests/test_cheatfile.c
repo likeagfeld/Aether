@@ -1,4 +1,4 @@
-/* menu/host-tests/test_cheatfile.c -- menu/src/cheatfile.c's append (SPEC §5.15 version 2) under power cuts and card
+/* menu/host-tests/test_cheatfile.c -- menu/src/cheatfile.c's append (format version 2) under power cuts and card
  * faults, over fake_satiator.c: a cut after every mutating Satiator call of om_cf_put -- on a version 2 file with an
  * earlier entry, a 0.1 (version 1) file, a lone CHEATS.PAK.NEW, no file -- leaves the game's record as before or as
  * saved, never another game's changed, and the next save works; a failed check of CHEATS.PAK.NEW never puts an empty

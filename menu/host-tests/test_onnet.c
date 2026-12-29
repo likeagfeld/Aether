@@ -459,7 +459,7 @@ static void failures(void)
     om_onui_press(&u, OM_PK_A);
     s_taken = 0;
     strcpy(u.me, "WARY2");
-    u.act.kind = OM_LA_NAME;                                       /* the name step's OK (plan Task 6 edits it) */
+    u.act.kind = OM_LA_NAME;                                       /* the name step's OK */
     frames(2);
     CHECK_INT(s_name_n, 6); CHECK_INT(u.sc, OM_SC_LOBBY); CHECK_INT(u.sess.st, OM_SS_ONLINE);
     CHECK_INT(g.st, OM_GS_ONLINE);
@@ -565,7 +565,7 @@ static void link_lost(void)
                                                                     * the recount to a connect the player started */
 }
 
-/* plan Task 7: a silent helper holds the menu's frame for one try (g_fps frames) at most, not the request's every try;
+/* a silent helper holds the menu's frame for one try (g_fps frames) at most, not the request's every try;
  * the next frame resends the same frame with its seq (R11's resend), and the request fails when its tries run out */
 static int step_frames(void)
 {
@@ -611,7 +611,7 @@ static void stepping(void)
     s_silent = 0;
 }
 
-/* plan Task 7: before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
+/* before LAUNCHER.BIN's body is read, LOADING names the game starting -- the helper's LOAD, or the disc
  * launched from the library; none: no LOADING (the room's game alone is no load: the helper would hold our seat for a
  * game nobody loads) -- and only then is the UART let go with the call up; the link is off */
 static uint32_t loading_game(void)

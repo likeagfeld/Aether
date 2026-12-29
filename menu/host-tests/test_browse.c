@@ -204,7 +204,7 @@ int main(void)
         om_browse_path(&b2, buf2, sizeof buf2); CHECK_STR(buf2, "/!_LEISURE SUIT LARRY/LARRY 6");
         CHECK_INT(om_sort_is_folder(&s2, it2[0].idx), 1); CHECK_INT(om_sort_is_folder(&s2, it2[1].idx), 0);
     }
-    {   /* Aether Online (plan Task 4): with b.online the root's first row; A on it says 3; only at the root */
+    {   /* Aether Online: with b.online the root's first row; A on it says 3; only at the root */
         om_browse_init(&b, &t, &l, &s, &db, &favs, &recent);
         b.online = 1;
         om_browse_refresh(&b);                                         /* keeps Favorites selected */

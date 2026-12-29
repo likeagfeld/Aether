@@ -36,7 +36,7 @@ int main(void)
     CHECK_INT(om_savetool_ip("SGC2", "JO ENGINE"), 0);           /* products compare exactly */
     CHECK_INT(om_savetool_ip("GS-9031", "GUARDIAN HEROES"), 0);
     CHECK_INT(om_savetool_ip(NULL, NULL), 0);
-    CHECK_INT(OM_CF_SAVETOOL, 0x80);                             /* GAMES.DB compat bit 7 (SPEC §5.3) */
+    CHECK_INT(OM_CF_SAVETOOL, 0x80);                             /* GAMES.DB compat bit 7 */
 
     /* --- the picker: Left/Right walk 0..9 and wrap, A launches, B cancels, the rest does nothing ----------------- */
     slot = 0;

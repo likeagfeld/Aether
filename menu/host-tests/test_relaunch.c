@@ -44,7 +44,7 @@ static void f_say(const char *w, int rc) { (void)w; (void)rc; }
 static const om_relaunch_ops ops = { f_cd_stop, f_mode, f_emu, f_chdir, f_exists, f_run, f_sysres, f_say };
 
 /* the in-game reset's return (om_return): no Satiator command of its own -- the stub left API mode, the emulation
- * stopped and "/" untouched -- SNDOFF, the CD stopped (HWF-56: play stopped before the API switch the launch makes;
+ * stopped and "/" untouched -- SNDOFF, the CD stopped (play stopped before the API switch the launch makes;
  * R11 #20 2026-12-11), then the menu disc's launch, SYSRES only if that fails */
 static int sndoff_rc;
 static int f_sndoff(void) { add("O"); return sndoff_rc; }
@@ -59,7 +59,7 @@ static int resenab_rc, said_resenab_rc;
 static int f_resenab(void) { add("N"); return resenab_rc; }
 /* review 2026-12-13 (restore, don't force): the Reset button's mode read FIRST (om_smpc_resd: 0 on, 1 off, < 0 not
  * read), before the clock change (SYS_CHGSYSCK's US entry 0x060006B0 issues RESENAB, universal-cheat-engine.md:152)
- * and before C's RESENAB; Reset was on before C on Mednafen (HWF-72 "RESET WAS ON") */
+ * and before C's RESENAB; Reset was on before C on Mednafen */
 static int resd_rc, said_resd_rc;
 static int f_resd(void) { add("Q"); return resd_rc; }
 static int f_clock(void) { add("K"); return clock_rc; }
@@ -80,7 +80,7 @@ static void reset(void)
     trace[0] = 0;
     clock_rc = screen_up = say_before_screen = said_clock_rc = 0;
     resenab_rc = said_resenab_rc = 0;
-    resd_rc = said_resd_rc = 0;                    /* Reset on (HWF-72) */
+    resd_rc = said_resd_rc = 0;                    /* Reset on */
     memset(mode_rc, 0, sizeof mode_rc);
     n_mode = emu_rc = chdir_rc = 0;
     run_ret = resdisa_rc = n_resdisa = said_resdisa = 0;
@@ -126,7 +126,7 @@ int main(void)
     om_relaunch(&ops);
     CHECK_STR(trace, "SMMMR");
 
-    /* a timeout is not retried: each costs SAT_HIRQ_WAIT_CAP polls, ~28 s per wait on the console (HWF-54) */
+    /* a timeout is not retried: each costs SAT_HIRQ_WAIT_CAP polls, ~28 s per wait on the console */
     reset();
     mode_rc[0] = SAT_ETIMEDOUT;
     om_relaunch(&ops);

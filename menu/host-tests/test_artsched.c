@@ -5,7 +5,7 @@ int main(void)
 {
     om_artsched s;
     int i, starts = 0;
-    CHECK_INT(om_debounce_frames(5994, 150), 9);           /* NTSC 59.94 Hz (HWF-11) */
+    CHECK_INT(om_debounce_frames(5994, 150), 9);           /* NTSC 59.94 Hz */
     CHECK_INT(om_debounce_frames(5000, 150), 8);           /* PAL 50 Hz */
     om_artsched_init(&s, 9);
     for (i = 0; i < 60; i++) {                             /* scrolling: a new item every frame */

@@ -1,7 +1,7 @@
 /* menu/host-tests/fake_bram.c -- host stand-in for menu/launcher/bram.c: the built-in backup RAM as an
- * in-memory record table with the library's contracts (bram.h; ST-162-R1 §2.4 as HWF-72 records them): BUP_Write with
+ * in-memory record table with the library's contracts (bram.h; ST-162-R1 §2.4): BUP_Write with
  * owsw OFF overwrites, a full device returns OM_BUP_NOMEM, BUP_Read/BUP_Delete of an absent name OM_BUP_NOTFOUND.
- * Geometry as Mednafen reported it in Task 22 (512 blocks of 64 B; 2 taken by the system: 509 free with a 1-block
+ * Geometry as Mednafen reports it (512 blocks of 64 B; 2 taken by the system: 509 free with a 1-block
  * record). A record's block count here is ceil((datasize + 4) / 58) + fake_bram_extra -- deliberately NOT the planner's
  * estimate, so CHECK_FITS is tested against the device's own BUP_Dir counts.
  * Faults: every write/delete calls fake_satiator.c's fake_mutate (one counter with the SD calls): an injected rc is

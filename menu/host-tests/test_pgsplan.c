@@ -1,4 +1,4 @@
-/* menu/host-tests/test_pgsplan.c -- the per-game-save planner (pgsplan.h, SPEC §5.17): the five plans,
+/* menu/host-tests/test_pgsplan.c -- the per-game-save planner (pgsplan.h): the five plans,
  * the undo lists, cap and field errors, the marker and journal lines, the archive file names. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"

@@ -8,7 +8,7 @@ int main(void)
     om_idle i;
     uint32_t v, t0;
     CHECK_INT(om_idle_vblanks(0, 5994), 0);
-    CHECK_INT(om_idle_vblanks(1, 5994), 3596);              /* 60 s x 59.94 Hz (HWF-11) */
+    CHECK_INT(om_idle_vblanks(1, 5994), 3596);              /* 60 s x 59.94 Hz */
     CHECK_INT(om_idle_vblanks(5, 5994), 17982);             /* the default, 5 minutes */
     CHECK_INT(om_idle_vblanks(5, 5000), 15000);             /* PAL */
     om_idle_init(&i, 100, 1000);

@@ -190,7 +190,7 @@ static void flip(void) { flip_at(s_t); }
  * shares the level), the next one first, then the rest in play order. Its decode runs in the card's waits (HOOK) in
  * slices that stop at the answer; a chance (CHANCE) decodes only a frame already late (lgread.h OM_LGR_CHANCE_LATE_US). The budgets and flips are lgread.c's. */
 #define HW_PART     167180u     /* the menu's HWRAM part of this file: loading.c s_pre.hw = (262,068 B of om_scan_work
-                                 * - the 71,680 B frame - STAGE 16,384 - 8 - 4,096 - 2,712 - 8) & ~3 (ledger: 167,180) */
+                                 * - the 71,680 B frame - STAGE 16,384 - 8 - 4,096 - 2,712 - 8) & ~3 (167,180) */
 #define SR_BPS      2000000u    /* model assumption (unverified on hardware): SCU DMA sound RAM -> HWRAM, 2 MB/s */
 #define POLL_GAP_US 300u        /* model assumption (unverified): 256 HIRQ polls (satiator.h SAT_WAIT_POLLS) at <= 1.2 us */
 #define BATCH_US    20u         /* model assumption (unverified): OM_LGR_BATCH (16) ops of a decode */

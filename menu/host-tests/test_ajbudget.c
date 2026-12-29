@@ -1,6 +1,6 @@
-/* menu/host-tests/test_ajbudget.c -- M3 Task 17 carried forward: the art job's reads per frame
- * follow the measured SD rate. The user's card, firmware 163: 245-296 KB/s; one s_read is at most S_MAXBUF = 2,048 B
- * (HWF-22). Rule (M3 plan Task 17): floor(8 ms / t_read), at least 1, taken at the slow end. BSD-3-Clause. */
+/* menu/host-tests/test_ajbudget.c -- the art job's reads per frame
+ * follow the measured SD rate. The user's card, firmware 163: 245-296 KB/s; one s_read is at most S_MAXBUF = 2,048 B.
+ * Rule: floor(8 ms / t_read), at least 1, taken at the slow end. BSD-3-Clause. */
 #include "th.h"
 #include "artjob.h"
 

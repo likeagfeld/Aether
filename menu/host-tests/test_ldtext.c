@@ -1,4 +1,4 @@
-/* menu/host-tests/test_ldtext.c -- VDP1 VRAM ledger for the cover cache's fifth slot (2026-12-03). The menu's UI pool
+/* menu/host-tests/test_ldtext.c -- the VDP1 VRAM of the cover cache's fifth slot (2026-12-03). The menu's UI pool
  * (OM_VRAM_UI .. its run-time end) must end at or below OM_VRAM_CACHE2 for art.c om_art_cache_claim to take C2; on the
  * fake build it ended at 0x598C0 (a savestate read by the popup agent), 4,288 B past C2, so the menu ran with 4 cover
  * slots. The loading screen's text slots left the pool for the boot-only range (ldtext.h): checked here with the real

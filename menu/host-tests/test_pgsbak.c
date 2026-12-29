@@ -1,5 +1,5 @@
 /* menu/host-tests/test_pgsbak.c -- the one-time Kai/Rings import and the always-on BRAM backup
- * (menu/launcher/pgsbak.c, SPEC §5.17) over fake_satiator.c and fake_bram.c.
+ * (menu/launcher/pgsbak.c) over fake_satiator.c and fake_bram.c.
  * Import: the 326 real .BUP headers of Kai's release (kai_bup_headers.json via gen_cases.py; file names that are not
  * the record's, duplicates, SGC's '.' at 0x1B) laid out as Kai's and Rings' per-game folders; the Python codec's
  * duplicate winners are the oracle. Then: idempotence (IMPORT.TXT present: nothing read, nothing written), a re-run
@@ -501,7 +501,7 @@ static int gens_in(const char *p, const char *pre, char names[][64], int cap, in
     return n;
 }
 static int gens(char names[][64], int cap, int *tmp)
-{   /* the complete generations, by seq: "sss/<file>" in a shard (M6 Task 24b), "<file>" in the flat layout */
+{   /* the complete generations, by seq: "sss/<file>" in a shard, "<file>" in the flat layout */
     char p[600], q[700], pre[8];
     DIR *d;
     struct dirent *e;
@@ -873,7 +873,7 @@ static void cur_folder(const char *abs, char *out)
         }
     closedir(d);
 }
-/* M6 Task 24b: savegen.h's reader rule -- the newest COMPLETE generation across shards, an incomplete one above it
+/* savegen.h's reader rule -- the newest COMPLETE generation across shards, an incomplete one above it
  * ignored, an empty shard, none at all */
 static void savegen_tests(void)
 {
@@ -939,7 +939,7 @@ static void i6_card(void)
     CHECK_INT(r.rc, 0); CHECK_INT(r.kai, 1);
     CHECK(cur_has("aether/SAVES/T-1111[U]", "KAISAVE_001.BUP"));    /* into the current set */
 }
-/* M6 Task 24b fix (in-game deletes stick). T-1111 holds two saves; back in BRAM, the game deletes one. RED
+/* In-game deletes stick. T-1111 holds two saves; back in BRAM, the game deletes one. RED
  * before: the relaunch (case 1) and the next archive both brought it back. Now it stays deleted -- its file still in
  * the folder's history (G00001) -- and an import of another version of it afterwards is restored. The general set's
  * deletes stick too. */
@@ -1283,7 +1283,7 @@ static void skip_names(void)
     }
 }
 
-/* M6 Task 24c (user decision: the import is picked per game). The scan's rows (impscan.h), the picked list with a game
+/* The import is picked per game (user). The scan's rows (impscan.h), the picked list with a game
  * unticked (om_pgs_import_pick, Manage saves' popup): only the ticked games are copied; a run again (picked again)
  * copies nothing twice. */
 static void pick_layout(void)
@@ -1463,7 +1463,7 @@ static void import_fresh_card(void)
     CHECK(!exists("aether/SAVES/IMPORT.SEL"));
 }
 
-/* the reviewer's sim HS (task-24-review.md "Task 24c review", I8), ported. VibeMenu's T-300/01 holds
+/* VibeMenu's T-300/01 holds
  * GAMEOPT_001 (options) and GAMESAV_001 d50; Rings [SLOT18]/T-300 the byte-identical GAMEOPT_001 and its own
  * GAMESAV_001 d90. RED before: merged into 01, d90 a conflict, copied nowhere. Now: slot 18 is not 01's (one shared
  * record is not a run again): it goes to 02, whole; a run again finds it there. */
@@ -1761,7 +1761,7 @@ static void import_cost(void)
     }
 }
 
-/* Cancel (user requirement 2026-11-24: B held stops the import at the next safe point). Canceled at every point the
+/* Cancel (user, 2026-11-24: B held stops the import at the next safe point). Canceled at every point the
  * import asks: what was copied is whole (no .IMP left, no IMPORT.TXT), and a run again ends exactly where a run that
  * was never canceled ends. */
 static int s_ask, s_cancel_at;

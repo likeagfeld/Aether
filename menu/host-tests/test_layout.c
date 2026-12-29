@@ -143,8 +143,8 @@ int main(void)
     check_state(OM_S_LIST, "list");
     check_state(OM_S_SETTINGS, "settings");
     check_state(OM_S_FILTER, "filter");
-    check_state(OM_S_LOADING, "loading");                          /* Task 13c */
-    check_state(OM_S_BOOT, "boot");                                /* M6 Task 5 */
+    check_state(OM_S_LOADING, "loading");
+    check_state(OM_S_BOOT, "boot");
     for (i = 0; i < OM_OVS_COUNT; i++)                             /* every safe-area level */
         check_level((uint8_t)i);
     check_boot();
@@ -266,7 +266,7 @@ int main(void)
     om_msg_rc(buf, 64, "THEME: ", "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", -9);
     dynamic(OM_FACE_SMALL, buf, OM_B_TOAST, OM_T_MARQUEE);
     CHECK_INT(nmarquee, 8);                                        /* every worst case really did overflow */
-    {   /* Task 13c, the loading screen (loading_mockup_render.py) */
+    {   /* the loading screen (loading_mockup_render.py) */
         static const char *const steps[3] = { "Reading disc image", "Preparing launcher", "Starting game" };
         char l1[200], l2[200];
         int lines;

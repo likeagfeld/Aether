@@ -62,7 +62,7 @@ int main(void)
 
     /* the layout the guard and launcher.ld share */
     CHECK_INT(OM_IGR_GUARD, 0x060003C0u);
-    CHECK(OM_IGR_GUARD_END <= 0x06000400u);    /* the BIOS copyright text only (HWF-80) */
+    CHECK(OM_IGR_GUARD_END <= 0x06000400u);    /* the BIOS copyright text only */
     CHECK(OM_IGR_SEAL != 0u && OM_IGR_SEAL != 0xFFFFFFFFu);
 
     /* the seal makes the stub home sum to OM_IGR_SEAL, and only the last long changes */

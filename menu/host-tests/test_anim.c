@@ -68,7 +68,7 @@ int main(void)
     CHECK_INT(om_anim_dist(-40, OM_ANIM_REDUCED), -20);
     CHECK_INT(om_anim_dist(14, OM_ANIM_OFF), 0);
 
-    /* colours: RGB555 mixes, the VDP2 colour-calculation formula (HWF-31) and VDP1 RGB codes (HWF-01) */
+    /* colours: RGB555 mixes, the VDP2 colour-calculation formula and VDP1 RGB codes */
     CHECK_INT(om_c555_rgb(0xFFFFFF), 0xFFFF);
     CHECK_INT(om_c555_rgb(0x000000), 0x8000);
     CHECK_INT(om_c555_rgb(0x409CFF), 0x8000 | (31 << 10) | (19 << 5) | 8);

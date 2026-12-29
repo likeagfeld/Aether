@@ -1,4 +1,4 @@
-/* menu/host-tests/test_pergame.c -- PERGAME.INI (SPEC §5.14). BSD-3-Clause. */
+/* menu/host-tests/test_pergame.c -- PERGAME.INI. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "pergame.h"
@@ -192,7 +192,7 @@ int main(void)
     CHECK_INT(om_pergame_del(k_in, len, "x", out, sizeof out, &n), OM_E_FIELD);
 
     /* atomic: a put / del that cannot fit returns OM_E_FULL and leaves the old text untouched, so the caller never
-     * writes a partial file (SD write-then-replace is Task 21's om_sdw_replace) */
+     * writes a partial file (SD write-then-replace is om_sdw_replace) */
     {
         char *copy = (char *)th_dup((const uint8_t *)k_in, len + 1);
         om_pergame_get(k_in, len, "MK-81045@U", &g);
@@ -204,7 +204,7 @@ int main(void)
         CHECK(!memcmp(copy, k_in, len + 1));
         free(copy);
     }
-    /* oversize (> 16,384 B, the Task 15 ruling carried to Task 18) and corrupt (a line > 255 B, an embedded NUL) files
+    /* oversize (> 16,384 B) and corrupt (a line > 255 B, an embedded NUL) files
      * are refused, never half-read */
     CHECK_INT(OM_PERGAME_MAX_BYTES, 16384);
     {

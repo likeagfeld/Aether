@@ -36,7 +36,7 @@ int main(void)
     om_normalise("ABCDEFGHIJKLMNOPQRST", 20, buf); CHECK_STR(buf, "ABCDEFGHIJKLMNOP");
     om_cleanup("T-29002G V", 10, buf, sizeof buf); CHECK_STR(buf, "T-29002G");
     om_cleanup("GS-9001   ", 10, buf, sizeof buf); CHECK_STR(buf, "GS-9001   ");
-    om_cleanup("MK-81029V1", 10, buf, sizeof buf); CHECK_STR(buf, "MK-81029");     /* SPEC §6 v3 version spill */
+    om_cleanup("MK-81029V1", 10, buf, sizeof buf); CHECK_STR(buf, "MK-81029");     /* the version spilled into the code */
     om_cleanup("GS-9055 V1", 10, buf, sizeof buf); CHECK_STR(buf, "GS-9055");
     om_cleanup("T-1234V   ", 10, buf, sizeof buf); CHECK_STR(buf, "T-1234V   ");   /* no blank before V: kept */
     for (i = 0; i < MC_NCASES; i++) {                                    /* contract/fixtures/match_cases.json */

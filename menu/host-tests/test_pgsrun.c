@@ -1,5 +1,5 @@
 #define _GNU_SOURCE                                  /* strcasestr */
-/* menu/host-tests/test_pgsrun.c -- the per-game-save executor (menu/launcher/pgsrun.c, SPEC §5.17) over
+/* menu/host-tests/test_pgsrun.c -- the per-game-save executor (menu/launcher/pgsrun.c) over
  * fake_bram.c and fake_satiator.c. Each scenario runs once clean (its expected end state, checked field by field), then
  * again with a power cut after EVERY mutating call k = 0..K (K = the clean run's count) followed by a reboot and the
  * next launch, and with a failed call at every k. Invariants: after a cut, every record the user had is still intact
@@ -150,7 +150,7 @@ static int sd_exists(const char *rel)
     return !stat(p, &st);
 }
 
-/* M6 Task 24b: the reader rule on the host -- an independent copy of savegen.h's: <dir>'s complete generations
+/* the reader rule on the host -- an independent copy of savegen.h's: <dir>'s complete generations
  * (G<sss>/G<nnnnn> holding DONE.TXT), newest first */
 static int gens_of(const char *dir, unsigned *g, int cap)
 {
@@ -198,7 +198,7 @@ static int set_exists(const char *rel, int back)
 static int cur_exists(const char *rel) { return set_exists(rel, 0); }
 static int prev_exists(const char *rel) { return set_exists(rel, 1); }
 
-/* M6 Task 24b: state() as the launcher reads it -- BRAM, the state files, and each save folder's CURRENT set as
+/* state() as the launcher reads it -- BRAM, the state files, and each save folder's CURRENT set as
  * "<dir>/@/<file>"; files of other generations (a failed archive's incomplete one, the earlier ones) and the
  * generations' DONE.TXT are left out. A failure before CLEAR leaves its incomplete generation on the card (never read;
  * Tidy saves removes it), so a converged card equals the clean run's in this view, not byte for byte. Read from the
@@ -569,7 +569,7 @@ static void setup_d(void)
     keep("DAYTONA__00", 128, 24);
 }
 
-/* G/H (M6 Task 24b fix, review I6): Guardian Heroes in BRAM, its current set G00001 (complete) holding its three
+/* G/H: Guardian Heroes in BRAM, its current set G00001 (complete) holding its three
  * records as BRAM does plus KAISAVE_001, imported from Kai after the archive -- BRAM lacks it. G: Guardian Heroes again
  * (case 1: the import goes into BRAM, no journal); H: Golden Axe (case 2: the archive carries it) */
 static void setup_i(void)
@@ -687,7 +687,7 @@ static const scen k_scen[] = {
 
 /* the current-set property, checked around every run(). Every record of every
  * save folder's current set before the launch is, after it (also after a cut or a failed call), in that folder's
- * current set or intact in BRAM at that version or a newer one (SPEC �5.16 om_bup_prefer). Current sets by the
+ * current set or intact in BRAM at that version or a newer one (om_bup_prefer). Current sets by the
  * host's own copy of the reader rule (gens_of). */
 typedef struct { char dir[64], fn[24]; uint8_t hdr[OM_BUP_HDR]; uint32_t crc; } cs_rec;
 static cs_rec s_cs[2][600];
@@ -1481,7 +1481,7 @@ static void mkdir_fails(void)
 /* Review C1 (task-23-review.md; the reviewer's probe, scratchpad/foreign/foreign.c, ported): a power cut after each
  * call of scenario A, a reboot, then ANOTHER MENU's session writes BRAM -- a newer GAXEDUEL_01 and a new FOREIGN_001 --
  * then VibeMenu's next launch. Both records must still exist somewhere (BRAM or any .BUP on the card). RED before the
- * fix (Task 23 round 0 code, measured): losses in 34 + 41 of 72 journaled cuts. */
+ * fix (measured): losses in 34 + 41 of 72 journaled cuts. */
 static void probe_c1(void)
 {
     om_pgs_result r;
@@ -1684,7 +1684,7 @@ static void kai_holds(void)
 }
 
 /* a folder imported from Kai or Rings without areas ("SAVES/<product>") is the game's folder while
- * "SAVES/<product>[<areas>]" is absent (Kai's product-only rule, SPEC §5.14) -- loaded at the launch, archived back to
+ * "SAVES/<product>[<areas>]" is absent (Kai's product-only rule) -- loaded at the launch, archived back to
  * it at the next swap, and never re-routed to the region folder; with both present the region folder wins. */
 static void product_only(void)
 {
@@ -1986,7 +1986,7 @@ int main(void)
     CHECK(sd_read("ACTIVE.TXT", a, sizeof a) > 0 && !strncmp(a, GH " 0 ", 12));
     free(st); free(st2);
 
-    /* duplicates in the folder to load: the later record date wins (SPEC §5.16) */
+    /* duplicates in the folder to load: the later record date wins */
     wipe(); setup_a();
     sd_bup("GS-9125[U]", "GAXE_COPY.BUP", "GAXEDUEL_01", 33, 7, 999, 0);
     CHECK_INT(run(&k_scen[0], &r), 0);

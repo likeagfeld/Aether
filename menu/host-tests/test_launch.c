@@ -39,7 +39,7 @@ int main(void)
     int before;
     om_launch_opts opt;
     memset(&opt, 0, sizeof opt);
-    opt.loader = 2;                                                 /* OM_LDR_JHL (settings.h): M6 Task 17 */
+    opt.loader = 2;                                                 /* OM_LDR_JHL (settings.h) */
     opt.igr = 1;
     memcpy(opt.gid, "T-15015G@J", 11);
     CHECK(mkdtemp(root) != NULL);

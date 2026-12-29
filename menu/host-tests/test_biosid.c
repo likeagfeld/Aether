@@ -1,4 +1,4 @@
-/* menu/host-tests/test_biosid.c -- M6 Task 1. BSD-3-Clause. */
+/* menu/host-tests/test_biosid.c -- see biosid.h. BSD-3-Clause. */
 #include "th.h"
 #include "biosid.h"
 int main(void)

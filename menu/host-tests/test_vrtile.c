@@ -1,6 +1,6 @@
 /* menu/host-tests/test_vrtile.c -- the virtual root folders' art tiles (final M3 fix round; M6 C3 moved them to the
  * card file /aether/VRTILES.BIN, read into LWRAM): the committed menu/app/assets/VRTILES.BIN opens through its
- * common header (SPEC §5.18) and decodes in place, through the theme roles, for all five roots. BSD-3-Clause. */
+ * common header and decodes in place, through the theme roles, for all five roots. BSD-3-Clause. */
 #include "th.h"
 #include "om_fmt.h"
 #include "omlayout.h"
@@ -49,7 +49,7 @@ int main(void)
             set &= (out[k] >> 15) & 1u;
             nb += (out[k] & 0x7FFFu) != BASE;
         }
-        CHECK(set);                                                    /* every pixel opaque RGB (HWF-01) */
+        CHECK(set);                                                    /* every pixel opaque RGB */
         CHECK(nb > 2000 && nb < OM_VRT_W * OM_VRT_H);                  /* a drawn motif on the base */
         CHECK_INT(out[0], BASE | 0x8000u);                             /* corner: the base */
     }

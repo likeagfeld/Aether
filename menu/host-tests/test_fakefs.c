@@ -75,7 +75,7 @@ int main(void)
     blob[0] = 'X';
     CHECK_INT(om_fakefs_open(&f, blob, len), OM_E_MAGIC);
     blob[0] = 'O';
-    /* review-9.md: om_fakefs_open's bounds checks were correct but untested. count x OM_FAKEFS_ENT (264)
+    /* om_fakefs_open's bounds checks. count x OM_FAKEFS_ENT (264)
      * overflow -- a claimed count too large for the blob -- is rejected before any i * 264 addition runs. */
     {
         uint32_t saved_count = om_be32(blob + 8);
@@ -115,7 +115,7 @@ int main(void)
     memset(buf32, 0, sizeof buf32);
     CHECK_INT(om_sd_read_all("/aether/FAVS.TXT", buf32, sizeof buf32, &size), 0);
     CHECK_INT(memcmp(buf32, "hello fake", 10), 0);
-    /* review-9.md: HWF-22's S_MAXBUF (2048) cap, exercised directly against s_read/s_write (om_sd_* already
+    /* The S_MAXBUF (2048) cap, exercised directly against s_read/s_write (om_sd_* already
      * chunks to <= 2 KB before ever reaching these, so that path alone never proves the guard exists). */
     fd = s_open(om_sd_path("/aether/FAVS.TXT"), FA_READ | FA_OPEN_EXISTING);
     CHECK(fd >= 0);
@@ -125,7 +125,7 @@ int main(void)
     CHECK(fd >= 0);
     CHECK_INT(s_write(fd, buf32, S_MAXBUF + 1), -FR_INVALID_PARAMETER);
     s_close(fd);
-    /* review-9.md fix round 1: s_stat's statsize < 9 guard (matches satiator.c:291-292). Before the fix,
+    /* s_stat's statsize < 9 guard (matches satiator.c:291-292). Before the fix,
      * fill_stat's `statsize - 9` went negative here and became a huge size_t memcpy length. */
     CHECK_INT(s_stat(NULL, (s_stat_t *)stbuf, 8), -FR_INVALID_PARAMETER);
     CHECK_INT(s_reset_to_satiator(), -1);                    /* never jumps into the BIOS in the fake build */

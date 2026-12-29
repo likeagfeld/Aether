@@ -1,4 +1,4 @@
-/* menu/host-tests/test_msgfmt.c -- coordinator fix round 1, Task 15, point 1. */
+/* menu/host-tests/test_msgfmt.c -- see msgfmt.h. */
 #include "th.h"
 #include "msgfmt.h"
 

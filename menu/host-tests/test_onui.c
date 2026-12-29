@@ -176,7 +176,7 @@ static void fake_link(void)
     for (k = 1; k < OM_LFAKE_MAX; k++) { om_lfake_pop(&f, &out); CHECK_INT(out.step, k); }
 }
 
-/* plan (Saturn) Task 5: each press that means a link request leaves it in u.act (one slot, taken by the glue) */
+/* each press that means a link request leaves it in u.act (one slot, taken by the glue) */
 static void act_is(om_onui *u, uint8_t kind, uint8_t a, uint32_t b)
 {
     CHECK_INT(u->act.kind, kind); CHECK_INT(u->act.a, a); CHECK_INT(u->act.b, b);

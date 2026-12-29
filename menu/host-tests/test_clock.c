@@ -1,4 +1,4 @@
-/* menu/host-tests/test_clock.c -- SMPC RTC decode (HWF-27) and the top-bar format. BSD-3-Clause. */
+/* menu/host-tests/test_clock.c -- SMPC RTC decode and the top-bar format. BSD-3-Clause. */
 #include "th.h"
 #include "clock.h"
 #include "om_fmt.h"
@@ -28,7 +28,7 @@ int main(void)
     CHECK_INT(om_clock_from_rtc(0x80, 0x24, 0x00, 1, &c), OM_E_FIELD);   /* hour 24 */
     CHECK_INT(om_clock_from_rtc(0x80, 0x10, 0x60, 1, &c), OM_E_FIELD);   /* minute 60 */
     CHECK_STR(fmt(0x80, 0x24, 0x00, 1, 1), "--:--");
-    CHECK_STR(fmt(0x80, 23, 59, 0, 1), "23:59");                  /* binary mode, if HWF-27 says SGL decodes */
+    CHECK_STR(fmt(0x80, 23, 59, 0, 1), "23:59");                  /* binary mode */
     CHECK_INT(om_clock_from_rtc(0x80, 24, 0, 0, &c), OM_E_FIELD);
     return th_done("test_clock");
 }

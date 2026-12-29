@@ -1,6 +1,6 @@
 /* menu/host-tests/test_vbwait.c -- the launcher's V-blank wait (vbwait.c) over a model of TVSTAT and the SH7604 FRC
  * (VBWAIT_HOST_TEST). Step-9 return hang (2026-12-10): the launcher turns the display off before the JHL boot
- * (lseq.c), with the display off TVSTAT's VBLANK bit does not toggle (HWF-76 (c), lseq.c's comment), and each wait then
+ * (lseq.c), with the display off TVSTAT's VBLANK bit does not toggle (lseq.c's comment), and each wait then
  * ran its two 2,000,000-poll caps: the boot loop's "30 s" cap of 1800 waits became many minutes, a black screen. The
  * wait is bounded in time on the FRC (frcgap.h: 40 ms, or its poll cap). BSD-3-Clause. */
 #include "th.h"

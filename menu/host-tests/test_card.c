@@ -126,7 +126,7 @@ int main(void)
     CHECK_INT(om_card_reload_lw(&c, &b), OM_OK);
     CHECK_INT(c.vrt_rc, OM_E_CRC);
     CHECK(c.vrt == NULL && c.vrt_len == 0);
-    /* a file too big for its LWRAM region: buffer full, as SPEC §5.9 says */
+    /* a file too big for its LWRAM region: buffer full */
     {
         om_card_bufs small = b;
         small.vrt_cap = n;                                             /* sd.c needs size + 4 <= cap */

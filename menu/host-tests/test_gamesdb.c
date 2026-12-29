@@ -1,11 +1,11 @@
-/* menu/host-tests/test_gamesdb.c -- GAMES.DB format version 2 (SPEC §5.3.1): the fixture, a file built here from the
+/* menu/host-tests/test_gamesdb.c -- GAMES.DB format version 2: the fixture, a file built here from the
  * spec, and every refusal (a v1 file, a truncated file, bad sizes and offsets) without an overrun. BSD-3-Clause. */
 #include "th.h"
 #include "gamesdb.h"
 #include "libsort.h"
 #include "title.h"
 
-/* a v2 file from SPEC §5.3.1 (recsz 44; 64 with version 1 builds a v1-shaped file): 3 records A-1000 < B-1000 <
+/* a v2 file (recsz 44; 64 with version 1 builds a v1-shaped file): 3 records A-1000 < B-1000 <
  * C-1000, genres {"Racing", "Shooter"}, one alias X-1000 -> B-1000 */
 #define NREC 3u
 static const char k_pool[] = "\0SEGA\0Panzer Dragoon\0Analog pad only\0Year Only";
@@ -87,7 +87,7 @@ int main(void)
     CHECK_INT(om_gdb_compat(&db, 3, 0x1F, &c), 0);                       /* T-8113H: no compat row at all */
     free(f);
 
-    /* a v2 file built here from SPEC §5.3.1: every field at its offset */
+    /* a v2 file built here: every field at its offset */
     len = build(v2, 2, 44);
     m = th_dup(v2, len);                                                 /* exactly the file's length */
     CHECK_INT(om_gamesdb_open(&db, m, len), OM_OK);

@@ -176,7 +176,7 @@ static void layout(void)
     CHECK(om_uf_width(&om_face_title, "Connect to Aether Online") <= 160);
     CHECK(om_uf_width(&om_face_title, "Connect to Aether Online") <= OM_PO_X1 - 20 - OM_PO_GO_TX);   /* the arrow */
     CHECK(om_uf_width(&om_face_title, "Open Aether Online") <= 160);
-    /* a tile: its art, its name and its count stacked inside it; the art a multiple of 8 (HWF-06) */
+    /* a tile: its art, its name and its count stacked inside it; the art a multiple of 8 */
     CHECK(OM_PO_ART % 8 == 0 && OM_PO_ART <= OM_PO_TILE_W - 8);
     CHECK(OM_PO_TILE_Y0 + OM_PO_ART_DY + OM_PO_ART <= OM_PO_NAME_BASE - om_face_small.asc);
     CHECK(OM_PO_NAME_BASE + om_face_small.desc <= OM_PO_COUNT_BASE - om_face_small.asc);

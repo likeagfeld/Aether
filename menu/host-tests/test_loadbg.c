@@ -1,4 +1,4 @@
-/* menu/host-tests/test_loadbg.c -- LOADBG.BIN (contract/SPEC.md §5.11): the reader on the shipped asset, the
+/* menu/host-tests/test_loadbg.c -- LOADBG.BIN: the reader on the shipped asset, the
  * keyframe and two whole passes of the loop against every index CRC-32 (so the wrap really returns to frame 0), the
  * changed-run walker (the runs rebuild each frame from the one before: nothing the decoder changed is missed, so the
  * uploader writes exactly those pixels), the streaming byte counts, and corrupt or truncated files. BSD-3-Clause. */
@@ -26,7 +26,7 @@ int main(void)
     om_lbg g, g2;
     om_lbg_play p;
     CHECK_INT(om_lbg_open(&g, f, om_lbg_head_bytes(f, n), n), OM_OK);
-    CHECK_INT(g.w, 320);                                               /* Task 13c round 2: full resolution, 30 fps */
+    CHECK_INT(g.w, 320);                                               /* full resolution, 30 fps */
     CHECK_INT(g.h, 224);
     CHECK_INT(g.scale, 1);
     CHECK_INT(g.fps, 30);
@@ -95,7 +95,7 @@ int main(void)
     CHECK_INT(om_lbg_head_bytes(f, 10), 0);
     free(f);
     {   /* eye-animation ruling: the file's part past HWRAM fills the free sound-RAM region
-         * 0x40000-0x77FFF FIRST (ledger D3: no slot, clip, ring or DSP ring reads it while the music plays, so a panel
+         * 0x40000-0x77FFF FIRST (no slot, clip, ring or DSP ring reads it while the music plays, so a panel
          * can fill it); then 92,160 B of LWRAM (OM_LW_STAGE + 0x8800 .. + 0x1F000, writable while the music
          * plays), and only then the music region 0x10000-0x2FFFF, borrowed after the music has faded */
         const uint32_t lw0 = OM_LBG_SR1_LEN, sr2 = OM_LBG_SR1_LEN + OM_LBG_LW_LEN;

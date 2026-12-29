@@ -1,4 +1,4 @@
-/* menu/host-tests/test_padkind.c -- M6 Task 19. BSD-3-Clause. */
+/* menu/host-tests/test_padkind.c -- see padkind.h. BSD-3-Clause. */
 #include "th.h"
 #include "padkind.h"
 #include "gamesdb.h"
@@ -10,7 +10,7 @@ int main(void)
     CHECK_INT(om_pad_conflict(OM_PAD_3D_DIGITAL, 0), 0);
     CHECK_INT(om_pad_conflict(OM_PAD_UNKNOWN, OM_CF_3DPAD), 0);           /* unknown never blocks */
     CHECK_INT(om_pad_kind(0xFF, 0), OM_PAD_NONE);                        /* SGL's PER_ID_NotConnect */
-    /* HWF-77 (measured, relayed): standard pad and the 3D pad's digital mode share one id (0x02) -- SGL cannot
+    /* Measured: standard pad and the 3D pad's digital mode share one id (0x02) -- SGL cannot
      * tell them apart, so this is the only kind om_pad_kind can return for it. */
     CHECK_INT(om_pad_kind(0x02, 2), OM_PAD_STD);
     CHECK_INT(om_pad_kind(0x16, 6), OM_PAD_3D_ANALOG);                   /* the 3D pad's analog mode */
