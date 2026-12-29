@@ -203,15 +203,22 @@ void prepare_rows(const om_card *c, int prefetch)
             row_prepare(c, (uint32_t)i, fade);
 }
 
-static OM_COLD void draw_title(const om_ut *tt, int game, int usesel, uint32_t discs, int y, int32_t dx, uint16_t fade)
+/* colours: the text whose colours suit what is under the row now, the cursor's bar or the panel (NULL: its own) */
+static OM_COLD void draw_title(const om_ut *tt, const om_ut *colours, int game, int usesel, uint32_t discs, int y,
+                               int32_t dx, uint16_t fade)
 {
+    om_ut recoloured;
     const om_box *tb = game ? OM_BX(ROW_TITLE) : OM_BX(ROW_FTITLE);
     int bw = om_box_w(game ? OM_B_ROW_TITLE : OM_B_ROW_FTITLE);
     int base = y + 7 + om_face_get(usesel ? OM_FACE_SEL : OM_FACE_ITEM)->mid;
     int cy0 = y > OM_BX(ROWS)->y0 ? y : OM_BX(ROWS)->y0;
     int cy1 = y + OM_ROW_H - 1 < OM_BX(ROWS)->y1 ? y + OM_ROW_H - 1 : OM_BX(ROWS)->y1;
-    int nb = name_box(discs, tt->full_w, bw), toast_bar = nb >= 0;
-    if (!toast_bar) nb = bw;
+    int nb = name_box(discs, tt->full_w, bw), pill = nb >= 0;
+    if (!pill) nb = bw;
+    if (colours && colours != tt) {
+        recoloured = om_ut_in_colors_of(tt, colours);
+        tt = &recoloured;
+    }
     if (usesel && tt->w == tt->full_w && tt->full_w > nb && marquee_on(1)) {
         int32_t per = om_marquee_period(tt->full_w, nb);          /* the selected row marquees in its name's box */
         int32_t off = om_marquee_off(s_marquee_row, tt->full_w, nb, g_fps);
@@ -220,7 +227,7 @@ static OM_COLD void draw_title(const om_ut *tt, int game, int usesel, uint32_t d
         om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x0 + nb - 1 + dx, cy0, cy1, base, 0, 0, Z_SEL);
     else
         om_ut_draw_base(tt, tb->x0 + dx, base, OM_V1_CLIP, Z_ROWS);
-    if (toast_bar)
+    if (pill)
         draw_disc_pill(discs, tb->x1 + dx, y, usesel ? g_content_in : fade);
 }
 
@@ -230,17 +237,16 @@ void draw_list(void)
     const om_item *items = om_browse_items(&g_list, &n);
     int32_t dx = om_tween_value(&s_list_x), sc = om_tween_value(&s_scroll_y);
     uint16_t fade = list_fade();
-    int y0 = OM_BX(ROWS)->y0, i;
+    int y0 = OM_BX(ROWS)->y0, bar_y = om_tween_value(&s_cursor_y), i;
     const om_box *L = OM_BX(LIST);
     if (!g_content_in)
         return;                                                    /* not faded in yet */
     /* the list's clip: the rows' band inside the panel (rows slide under its edges) */
     om_v1_clip(L->x0 + 1, OM_BX(ROWS)->y0, L->x1 - 1, OM_BX(ROWS)->y1, Z_LISTCLIP);
     if (n && om_browse_selected(&g_list)) {                           /* the cursor bar, gliding; 2 px bright edge */
-        int y = om_tween_value(&s_cursor_y);
-        om_v1_quad(OM_BX(BAR)->x0 + dx, y, OM_BX(BAR)->x1 + dx, y + OM_ROW_H - 1, g_bar_base,
+        om_v1_quad(OM_BX(BAR)->x0 + dx, bar_y, OM_BX(BAR)->x1 + dx, bar_y + OM_ROW_H - 1, g_bar_base,
                    OM_VRAM_GOUR + 8u * OM_G_BAR, OM_V1_CLIP, Z_BAR);
-        om_v1_quad(OM_BX(BAR)->x0 + dx, y, OM_BX(BAR)->x0 + 1 + dx, y + OM_ROW_H - 1,
+        om_v1_quad(OM_BX(BAR)->x0 + dx, bar_y, OM_BX(BAR)->x0 + 1 + dx, bar_y + OM_ROW_H - 1,
                    g_content_in < 256 ? om_ui_mix(g_style.list_eff, g_style.acc2, to255(g_content_in)) : g_style.acc2,
                    0, OM_V1_CLIP, Z_BAR);
     }
@@ -266,7 +272,7 @@ void draw_list(void)
     for (i = (int)g_list.top - 1; i <= (int)g_list.top + (int)OM_ROWS; i++) {
         const om_item *it;
         row_slot *r;
-        int y, sel, game, usesel;
+        int y, on_bar, game, usesel;
         if (i < 0 || i >= n)
             continue;
         y = y0 + (i - (int)g_list.top) * OM_ROW_H + sc;
@@ -274,9 +280,9 @@ void draw_list(void)
             continue;
         it = &items[i];
         r = row_slot_of((uint32_t)i);
-        sel = i == g_list.cur;
+        on_bar = 2 * (y - bar_y) < OM_ROW_H && 2 * (bar_y - y) < OM_ROW_H;
         game = it->kind == OM_IT_GAME;
-        usesel = sel && s_selected_item == i;
+        usesel = i == g_list.cur && s_selected_item == i;
         if (r->item != i && !usesel)
             continue;                                              /* not rasterised yet: drawn from the next frame */
         if (r->item == i && (r->title.fade != fade || !r->title.lut_ok)) {   /* a fade or a theme: only the LUTs */
@@ -289,7 +295,7 @@ void draw_list(void)
             }
         }
         if (!game) {                                               /* folder icon (the Online row's globe) + name */
-            om_ut *ic = it->kind == OM_IT_ONLINE ? &s_icon_globe[sel] : &s_icon_folder[sel];
+            om_ut *ic = it->kind == OM_IT_ONLINE ? &s_icon_globe[on_bar] : &s_icon_folder[on_bar];
             if (it->kind != OM_IT_HEAD) om_ut_draw(ic, OM_BX(ROW_ICON)->x0 + dx, y + 3, OM_V1_CLIP, Z_ROWS);
         } else {
             /* right-aligned, where the letter was */
@@ -308,14 +314,15 @@ void draw_list(void)
                     int cx = (OM_BX(ROW_STAR)->x0 + OM_BX(ROW_STAR)->x1 + 1) / 2 + dx, cy = y + 7;
                     int hs = (8 * sc256 + 255) / 512;
                     if (sc256 == 256)
-                        om_ut_draw(&s_icon_star[sel], cx - 4, cy - 4, OM_V1_CLIP, Z_ROWS);
+                        om_ut_draw(&s_icon_star[on_bar], cx - 4, cy - 4, OM_V1_CLIP, Z_ROWS);
                     else
-                        om_ut_draw_scaled(&s_icon_star[sel], cx - hs, cy - hs, cx + hs - 1, cy + hs - 1, OM_V1_CLIP,
+                        om_ut_draw_scaled(&s_icon_star[on_bar], cx - hs, cy - hs, cx + hs - 1, cy + hs - 1, OM_V1_CLIP,
                                           Z_ROWS);
                 }
             }
         }
-        draw_title(usesel ? om_ut2_front(&s_selected_text) : &r->title, game, usesel,
+        draw_title(usesel ? om_ut2_front(&s_selected_text) : &r->title, on_bar ? om_ut2_front(&s_selected_text)
+                   : r->item == i ? &r->title : NULL, game, usesel,
                    !game ? 0 : usesel ? s_selected_discs : r->discs, y, dx, fade);
     }
 }

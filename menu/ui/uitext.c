@@ -78,6 +78,8 @@ int om_ut_alloc(om_ut *t, int cap, int h)
     t->w8 = 8;
     t->w = 0;
     t->lut_ok = 0;
+    t->listed = 0;
+    t->stale = 0;
     t->face = 0;
     t->asc = 0;
     return OM_OK;
@@ -103,10 +105,15 @@ static int text_impl(om_ut *t, int face, const char *s, int clipw, int track8)
     uint32_t k = om_ut_key(face, s, clipw) ^ ((uint32_t)track8 * 0x85EBCA6Bu), bytes, i;
     uint16_t t0;
     int w, lim;
-    if (k == t->key)
+    if (k == t->key) {
+        t->stale = 0;
         return 0;
+    }
+    t->stale = 1;
+    if (t->listed && t->listed + 1u >= om_v1_lists())
+        return -1;                                     /* a late frame draws the last list again, over its textures */
     if (s_budget_us <= 0 && s_frame_rasters)
-        return -1;                                     /* this frame's raster time is spent: keep the old texture */
+        return -1;                                     /* this frame's raster time is spent */
     t0 = frc();
     w = om_uf_width_tracked(f, s, track8);
     if (clipw > 0)
@@ -126,6 +133,7 @@ static int text_impl(om_ut *t, int face, const char *s, int clipw, int track8)
         }
     }
     s_frame_rasters++;
+    t->stale = 0;
     t->key = k;
     t->face = (uint8_t)face;
     t->asc = f->asc;
@@ -196,6 +204,8 @@ void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256)
 {
     uint16_t lut[16], top;
     uint32_t i;
+    if (t->stale)
+        return;
     if (t->lut_ok && t->fg == fg && t->bg == bg && t->fade == fade256)
         return;
     t->fg = fg; t->bg = bg; t->fade = fade256; t->lut_ok = 1;
@@ -241,9 +251,27 @@ void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter)
     om_v1_write(t->lut, lut, 16);
 }
 
+static int drawable(const om_ut *t)
+{
+    if (!t->key || !t->w || t->stale)
+        return 0;
+    ((om_ut *)t)->listed = om_v1_lists();
+    return 1;
+}
+
+om_ut om_ut_in_colors_of(const om_ut *t, const om_ut *colors)
+{
+    om_ut copy;
+    (void)drawable(t);                                 /* the list has t's texture, not the copy's */
+    copy = *t;
+    copy.lut = colors->lut;
+    copy.blut = 0;                                     /* a marquee's faded edges stay with their own text */
+    return copy;
+}
+
 void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z)
 {
-    if (t->key && t->w)
+    if (drawable(t))
         om_v1_sprite(x, y, t->tex, t->w8, t->h, t->lut, pmod, z);
 }
 
@@ -254,7 +282,7 @@ void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z)
 
 void om_ut_draw_scaled(const om_ut *t, int x0, int y0, int x1, int y1, uint16_t pmod, int z)
 {
-    if (t->key && t->w && x1 >= x0 && y1 >= y0)
+    if (x1 >= x0 && y1 >= y0 && drawable(t))
         om_v1_scaled(x0, y0, x1, y1, t->tex, t->w8, t->h, t->lut, 0, pmod, z);
 }
 
@@ -262,7 +290,7 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 {
     int y = base - t->asc;
-    if (!t->key || !t->w)
+    if (!drawable(t))
         return;
     if (t->full_w <= x1 - x0 + 1 || t->w < t->full_w || period <= 0) {
         int x = right ? x1 + 1 - t->w : x0;            /* fits (or fade-cut to the box): plain */
@@ -317,7 +345,7 @@ static void __attribute__((noinline)) copies(const om_ut *t, int x, int y, int32
 void om_ut_marquee(const om_ut *t, int x, int x0, int x1, int y0, int y1, int base, int32_t off, int32_t period, int z)
 {
     int y = base - t->asc, b, bw = OM_UT_FADE / 3, lfade = off > 0, rfade = x - off + (int)t->full_w - 1 > x1 || period;
-    if (!t->key || !t->w)
+    if (!drawable(t))
         return;
     band_luts((om_ut *)t);
     if (!t->blut) {                                    /* no band LUTs: a plain clipped marquee */

@@ -33,7 +33,9 @@ static void map_xy(const int16_t in[8], int16_t out[8])
     }
 }
 
-void om_v1_begin(void) { s_n = 0; }
+static uint32_t s_lists;
+void om_v1_begin(void) { s_n = 0; s_lists++; }
+uint32_t om_v1_lists(void) { return s_lists; }
 uint32_t om_v1_dropped(void) { return s_dropped; }
 uint32_t om_v1_count(void) { return s_n; }
 

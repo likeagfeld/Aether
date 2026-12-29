@@ -175,6 +175,10 @@ CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
 # PR #12 review: the overlay's hint pair over the real ovdraw.c, rasterised only on a page, wait or map change
 EXTRA_test_ovdraw := ../views/ovdraw.c
 CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
+# a text's texture and the lists that draw it: the real uitext.c, VDP1 recorded
+EXTRA_test_uitext := ../ui/uitext.c
+CFLAGS_test_uitext := -I../ui -I../views -Istub -Wno-int-to-pointer-cast
+CFLAGS_test_diagtitle := -I../pop
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := $(ONVIEWS)
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all

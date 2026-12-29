@@ -14,6 +14,8 @@ typedef struct {
     uint16_t w8, w;             /* the current texture width (multiple of 8) and the drawn width */
     uint16_t full_w;            /* the string's whole width (> w when it was cut to its clip width and faded) */
     uint16_t fg, bg, fade, c3;  /* LUT inputs last written (c3: the badge letter colour) */
+    uint32_t listed;            /* the last command list that draws it (om_v1_lists) */
+    uint8_t stale;              /* its text is to change: not drawn until it has */
     uint8_t face, asc, lut_ok, blut_ok;   /* blut_ok: the band LUTs match the main LUT (written on first marquee use) */
 } om_ut;
 
@@ -49,6 +51,8 @@ void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256);
 /* Badge LUT (uifont.py): 1..8 bg -> fill, 8..15 fill -> letter. */
 void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter);
 /* Draw with the top-left at (x, y); om_ut_draw_base puts the baseline at `base` instead. */
+/* t to draw in another text's colours (its LUTs), for this frame */
+om_ut om_ut_in_colors_of(const om_ut *t, const om_ut *colors);
 void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z);
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z);
 /* Draw inside x0..x1, baseline at `base`: fitting or fade-cut text plainly, left or right aligned (clipped at zclip
