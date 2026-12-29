@@ -17,21 +17,21 @@ static void device_tabs(const om_ps *saves)
     for (i = 0; i < 3; i++, x = x1 + 5) {
         om_ut *slot = &g_slot.tab[i];
         int sel = saves->tab == i;
-        uint16_t bg = sel ? g_style.acc : pop_tint(g_style.txt, 30);
+        uint16_t bg = sel ? g_pop_style.acc : pop_tint(g_pop_style.txt, 30);
         om_ut_text(slot, OM_FACE_SMALL, k_tab_name[i], 0);
         x1 = x + slot->w + 13;
         pop_quad(x, box->y0, x1, box->y1, bg, Z_POP_BAR);
-        om_ut_colors(slot, sel ? g_style.txt : g_style.row, bg, g_pop_vis);
+        om_ut_colors(slot, sel ? g_pop_style.txt : g_pop_style.row, bg, g_pop_vis);
         om_ut_draw_base(slot, x + 7, box->y0 + om_face_small.asc, 0, Z_POP_TEXT);
     }
 }
 
 static void save_icon(int x, int y, int set, uint16_t bg)
 {   /* a small card: a save (filled centre) or a set (an open frame) */
-    pop_quad(x, y, x + 8, y + 8, pop_mix(bg, g_style.acc2, 200), Z_POP_ICON + 1);
-    pop_quad(x + 1, y + 1, x + 7, y + 7, pop_mix(bg, g_style.acc, 160), Z_POP_ICON);
-    if (set) pop_quad(x + 3, y + 2, x + 4, y + 5, g_style.txt, Z_POP_ICON - 1);
-    else pop_quad(x + 3, y + 3, x + 5, y + 5, g_style.txt, Z_POP_ICON - 1);
+    pop_quad(x, y, x + 8, y + 8, pop_mix(bg, g_pop_style.acc2, 200), Z_POP_ICON + 1);
+    pop_quad(x + 1, y + 1, x + 7, y + 7, pop_mix(bg, g_pop_style.acc, 160), Z_POP_ICON);
+    if (set) pop_quad(x + 3, y + 2, x + 4, y + 5, g_pop_style.txt, Z_POP_ICON - 1);
+    else pop_quad(x + 3, y + 3, x + 5, y + 5, g_pop_style.txt, Z_POP_ICON - 1);
 }
 
 /* --- the list --- */
@@ -54,8 +54,8 @@ static void save_row(const om_sv *sv, const om_ps *saves, int i)
 {
     const om_pbox *list = BOX(PB_LIST_S);
     int at = saves->top + i;
-    pop_row row = pop_row_bar(list, i, at == saves->row);
-    uint16_t ink = pop_row_ink(&row), value_ink = g_style.dim;
+    pop_row row = pop_row_bar(list, i, at, at == saves->row);
+    uint16_t ink = pop_row_ink(&row), value_ink = g_pop_style.dim;
     const om_sv_item *save;
     const om_ps_set *set;
     char name[40], value[16];
@@ -65,12 +65,12 @@ static void save_row(const om_sv *sv, const om_ps *saves, int i)
         om_pd_size(save, value);
     } else {
         set_words(sv, set, name, value);
-        value_ink = set->loaded ? GREEN : set->alt ? g_style.gold : g_style.dim;
+        value_ink = set->loaded ? GREEN : set->alt ? g_pop_style.gold : g_pop_style.dim;
     }
     save_icon(list->x0 + 6, row.y + 2, set != 0, row.bg);
     pop_row_value(&row, value, list->x1 - 5, value_ink);
     row.sel = row.sel && saves->page == OM_PS_LIST;     /* behind a save's options its name stands still */
-    pop_row_name(&row, name, list->x0 + 19, list->x1 - 8 - g_slot.row_value[i].w, ink);
+    pop_row_name(&row, name, list->x0 + 19, list->x1 - 8 - g_slot.row_value[row.slot].w, ink);
 }
 
 static const char *why_empty(const om_ps *saves)
@@ -96,8 +96,8 @@ static void side_action(pop_side *side, const om_ps *saves, uint16_t i)
 {
     const om_pbox *box = side->box;
     int sel = i == saves->act_row;
-    uint16_t bg = sel ? pop_bar_bg() : g_style.ov_eff, ink = g_style.txt;
-    if (saves->acts[i] == OM_PSA_DELETE) ink = saves->armed && sel ? g_style.gold : g_style.err;
+    uint16_t bg = sel ? pop_bar_bg() : g_pop_style.ov_eff, ink = g_pop_style.txt;
+    if (saves->acts[i] == OM_PSA_DELETE) ink = saves->armed && sel ? g_pop_style.gold : g_pop_style.err;
     if (sel) pop_quad(box->x0 + 1, side->y, box->x1 - 2, side->y + OM_PD_ROW_H - 1, bg, Z_POP_BAR);
     pop_text(&g_slot.side[side->n++], OM_FACE_SMALL, om_ps_act_label(saves, i), box->x1 - box->x0 - 9, ink, bg,
              box->x0 + 5, pop_base(side->y), 0);
@@ -111,14 +111,14 @@ static void side_actions(pop_side *side, const om_ps *saves)
     char line[NAME_LEN + 1], comment[COMMENT_LEN + 3];
     uint16_t i;
     pop_cat_max(line, save->d.name, NAME_LEN);
-    pop_side_title(side, line, g_style.acc2);
+    pop_side_title(side, line, g_pop_style.acc2);
     comment[0] = 0;
     if (save->d.comment[0]) pop_cat_quoted(comment, save->d.comment, COMMENT_LEN);
-    pop_side_line(side, comment, g_style.dim);
+    pop_side_line(side, comment, g_pop_style.dim);
     for (i = 0; i < saves->n_acts && pop_side_fits(side); i++) side_action(side, saves, i);
     if (side->y < two_lines) side->y = two_lines;
     pop_side_wrap(side, save->dev == OM_SV_SD ? "Delete asks twice; the older set keeps a copy."
-                  : "Delete asks twice and backs up first.", g_style.dim);
+                  : "Delete asks twice and backs up first.", g_pop_style.dim);
 }
 
 static void side_dated(pop_side *side, const char *what, uint32_t minutes, uint16_t ink)
@@ -131,18 +131,18 @@ static void side_dated(pop_side *side, const char *what, uint32_t minutes, uint1
 static void side_save(pop_side *side, const om_sv_item *save)
 {
     char line[24];
-    pop_side_title(side, "DETAILS", g_style.acc2);
+    pop_side_title(side, "DETAILS", g_pop_style.acc2);
     pop_cat_max(line, save->d.name, NAME_LEN);
-    pop_side_line(side, line, g_style.txt);
+    pop_side_line(side, line, g_pop_style.txt);
     if (save->d.comment[0]) {
         pop_cat_quoted(line, save->d.comment, COMMENT_LEN);
-        pop_side_line(side, line, g_style.dim);
+        pop_side_line(side, line, g_pop_style.dim);
     }
     om_pd_size(save, line);
-    pop_side_line(side, line, g_style.dim);
-    if (save->d.date) side_dated(side, "Saved ", save->d.date, g_style.dim);
-    if (save->alt) pop_side_wrap(side, "A kept copy: another version of a save in this set.", g_style.dim);
-    pop_side_wrap(side, pop_keys("\1 shows what you can do with it."), g_style.dim);
+    pop_side_line(side, line, g_pop_style.dim);
+    if (save->d.date) side_dated(side, "Saved ", save->d.date, g_pop_style.dim);
+    if (save->alt) pop_side_wrap(side, "A kept copy: another version of a save in this set.", g_pop_style.dim);
+    pop_side_wrap(side, pop_keys("\1 shows what you can do with it."), g_pop_style.dim);
 }
 
 static void side_set_names(pop_side *side, const om_sv *sv, const om_ps_set *set)
@@ -155,7 +155,7 @@ static void side_set_names(pop_side *side, const om_sv *sv, const om_ps_set *set
         if (n++) o = pop_cat(o, ", ");
         o = pop_cat_max(o, save->d.name, NAME_LEN);
     }
-    if (n) pop_side_wrap(side, line, g_style.dim);
+    if (n) pop_side_wrap(side, line, g_pop_style.dim);
 }
 
 static void side_set(pop_side *side, const om_sv *sv, const om_ps_set *set)
@@ -164,8 +164,8 @@ static void side_set(pop_side *side, const om_sv *sv, const om_ps_set *set)
     const om_sv_set *card_set = &sv->set[set->set];
     char line[sizeof k_loads + 2], *o;
     const char *when = line;
-    pop_side_title(side, "THIS SET", g_style.acc2);
-    if (set->n) side_dated(side, "Newest ", set->newest, g_style.txt);
+    pop_side_title(side, "THIS SET", g_pop_style.acc2);
+    if (set->n) side_dated(side, "Newest ", set->newest, g_pop_style.txt);
     side_set_names(side, sv, set);
     if (set->loaded) when = "In the console now: this game's set.";
     else if (set->alt) when = "Kept copies: other versions, never loaded.";
@@ -176,7 +176,7 @@ static void side_set(pop_side *side, const om_sv *sv, const om_ps_set *set)
         *o++ = SLOT_DIGIT(card_set->slot);
         pop_cat(o, ".");
     }
-    pop_side_wrap(side, when, g_style.dim);
+    pop_side_wrap(side, when, g_pop_style.dim);
 }
 
 static void save_side(const om_sv *sv, const om_ps *saves)
@@ -193,7 +193,7 @@ static void save_side(const om_sv *sv, const om_ps *saves)
     if (save) side_save(&side, save);
     else if (set) side_set(&side, sv, set);
     else pop_side_title(&side, saves->tab == OM_SV_SD ? "THE CARD" : saves->tab == OM_SV_CART ? "CARTRIDGE" : "CONSOLE",
-                        g_style.acc2);
+                        g_pop_style.acc2);
 }
 
 /* --- Settings > Manage saves: the card's folders --- */
@@ -201,7 +201,7 @@ static void folder_row(const om_ps *saves, int i)
 {   /* row 0: the import (psave.h) */
     const om_pbox *list = BOX(PB_LIST_S);
     int at = saves->folder_top + i;
-    pop_row row = pop_row_bar(list, i, at == saves->folder_row);
+    pop_row row = pop_row_bar(list, i, at, at == saves->folder_row);
     if (at) save_icon(list->x0 + 6, row.y + 2, 1, row.bg);
     pop_row_name(&row, at ? om_ps_folder_name(saves, (uint16_t)(at - 1)) : "Import from Rings / Kai...", list->x0 + 19,
                  list->x1 - 6, pop_row_ink(&row));
@@ -216,19 +216,19 @@ static void save_folders(const om_ps *saves)
     for (i = 0; i < OM_PD_SAVE_ROWS && saves->folder_top + i <= saves->n_folders; i++) folder_row(saves, (int)i);
     pop_scroll_thumb(list, saves->folder_top, saves->n_folders + 1u, OM_PD_SAVE_ROWS);
     if (!saves->n_folders && saves->folder_top + 1u < OM_PD_SAVE_ROWS)
-        pop_text(&g_slot.row[1], OM_FACE_SMALL, "No saves on the card yet", list->x1 - list->x0 - 10, g_style.dim,
-                 g_style.ov_eff, list->x0 + 6, pop_base(list->y0 + OM_PD_ROW_H + 1), 0);
+        pop_text(&g_slot.row[1], OM_FACE_SMALL, "No saves on the card yet", list->x1 - list->x0 - 10, g_pop_style.dim,
+                 g_pop_style.ov_eff, list->x0 + 6, pop_base(list->y0 + OM_PD_ROW_H + 1), 0);
     pop_side_open(&side, PB_SIDE_S);
-    pop_side_title(&side, "GAMES", g_style.acc2);
+    pop_side_title(&side, "GAMES", g_pop_style.acc2);
     pop_cat_count(line, saves->n_folders, " folder of saves", " folders of saves");
-    pop_side_line(&side, line, g_style.txt);
+    pop_side_line(&side, line, g_pop_style.txt);
     if (!saves->folder_row) {
-        pop_side_wrap(&side, pop_keys("\1 picks Rings and Kai saves to copy into Aether."), g_style.dim);
+        pop_side_wrap(&side, pop_keys("\1 picks Rings and Kai saves to copy into Aether."), g_pop_style.dim);
         return;
     }
-    pop_side_line(&side, om_ps_folder(saves, (uint16_t)(saves->folder_row - 1u)), g_style.dim);
-    pop_side_line(&side, pop_keys("\1 opens its saves."), g_style.dim);
-    pop_side_wrap(&side, "Console and Cartridge list every save.", g_style.dim);
+    pop_side_line(&side, om_ps_folder(saves, (uint16_t)(saves->folder_row - 1u)), g_pop_style.dim);
+    pop_side_line(&side, pop_keys("\1 opens its saves."), g_pop_style.dim);
+    pop_side_wrap(&side, "Console and Cartridge list every save.", g_pop_style.dim);
 }
 
 /* --- the popup --- */
@@ -271,10 +271,10 @@ static blocks meter_of(const om_ps *saves, char words[40])
 static void bottom_line(const om_ps *saves)
 {
     int in_set = saves->tab == OM_SV_SD && saves->in_set, sets = saves->tab == OM_SV_SD && !saves->in_set;
-    if (saves->page != OM_PS_GAMES && om_ps_pending(saves)) pop_message("Working - keep the power on", g_style.gold);
+    if (saves->page != OM_PS_GAMES && om_ps_pending(saves)) pop_message("Working - keep the power on", g_pop_style.gold);
     else if (saves->msg_kind != OM_PSM_NONE)
-        pop_message(saves->msg, saves->msg_kind == OM_PSM_ERR ? g_style.err
-                    : saves->msg_kind == OM_PSM_ASK && saves->page != OM_PS_GAMES ? g_style.gold : g_style.txt);
+        pop_message(saves->msg, saves->msg_kind == OM_PSM_ERR ? g_pop_style.err
+                    : saves->msg_kind == OM_PSM_ASK && saves->page != OM_PS_GAMES ? g_pop_style.gold : g_pop_style.txt);
     else if (saves->page == OM_PS_GAMES) pop_footer(PF_SAVE_GAMES);
     else if (saves->page == OM_PS_ACT) pop_footer(PF_SAVE_ACT);
     else if (sets) pop_footer(saves->global ? PF_SAVE_SETS_B : PF_SAVE_SETS);
@@ -293,7 +293,7 @@ void draw_saves(const om_pop_state *g)
     device = meter_of(saves, words);
     pop_panel();
     pop_header(g, "MANAGE SAVES", 0);
-    if (words[0]) pop_meter(words, device.used, device.total, g_style.acc2);
+    if (words[0]) pop_meter(words, device.used, device.total, g_pop_style.acc2);
     if (saves->page == OM_PS_GAMES) save_folders(saves);
     else {
         device_tabs(saves);

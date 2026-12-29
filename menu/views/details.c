@@ -99,7 +99,7 @@ static void draw_box_text(om_ut2 *d, uint32_t *timer, int box, int base, int rig
     const om_box *b = &om_boxes[box];
     const om_ut *t = om_ut2_front(d);
     int32_t per = om_marquee_period(t->full_w, om_box_w(box));
-    int32_t off = per && t->w == t->full_w ? om_marquee_off(*timer, t->full_w, om_box_w(box), g_fps) : 0;
+    int32_t off = per && t->w == t->full_w ? om_marquee_off(*timer, t->full_w, om_box_w(box), g_fps_x100) : 0;
     om_ut_draw_box(t, b->x0, b->x1, base, right, off, t->w == t->full_w ? per : 0, 0, zclip, z);
     (*timer)++;
 }
@@ -357,5 +357,5 @@ void cover_new_art(void)
     if (om_art_serial() == s_art_shown) return;
     s_art_shown = om_art_serial();
     om_tween_run(&s_cover_rise, g_prefs.set.anim == OM_ANIM_OFF ? 256 : 0, 256,
-                 om_anim_frames(150, g_prefs.set.anim, 0, g_fps));
+                 om_anim_frames(150, g_prefs.set.anim, 0, g_fps_x100));
 }

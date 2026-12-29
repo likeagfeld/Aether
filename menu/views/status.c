@@ -153,13 +153,13 @@ void draw_footer(void)
         om_ut_colors((om_ut *)rs, g_style.txt, pc, 256);
         if (whole || !om_split_rc(g_toast.msg)) {                 /* the whole line (it fits, or it has no rc) */
             int32_t per = rs->w == rs->full_w ? om_marquee_period(rs->full_w, px1 - 6 - tx + 1) : 0;
-            int32_t off = per ? om_marquee_off(s_marquee_toast, rs->full_w, px1 - 6 - tx + 1, g_fps) : 0;
+            int32_t off = per ? om_marquee_off(s_marquee_toast, rs->full_w, px1 - 6 - tx + 1, g_fps_x100) : 0;
             int y = base + dy_t - rs->asc;
             om_ut_marquee(rs, tx, tx, px1 - 6, f->y0 > y ? f->y0 : y, f->y1, base + dy_t, off, per, Z_REASON);
         } else {                                                   /* rc fixed and whole at the right; reason scrolls */
             int x1 = f->x1 - 6 - s_toast_rc_tex.w - 4;
             int32_t per = rs->w == rs->full_w ? om_marquee_period(rs->full_w, x1 - tx + 1) : 0;
-            int32_t off = per ? om_marquee_off(s_marquee_toast, rs->full_w, x1 - tx + 1, g_fps) : 0;
+            int32_t off = per ? om_marquee_off(s_marquee_toast, rs->full_w, x1 - tx + 1, g_fps_x100) : 0;
             int y = base + dy_t - rs->asc;
             om_ut_marquee(rs, tx, tx, x1, f->y0 > y ? f->y0 : y, f->y1, base + dy_t, off, per, Z_REASON);
             om_ut_colors(&s_toast_rc_tex, g_style.txt, pc, 256);
@@ -194,7 +194,7 @@ OM_COLD void hint_badges(void)
 
 void toast_start(void)
 {
-    om_toast_init(&g_toast, g_prefs.set.anim, om_anim_frames(150, g_prefs.set.anim, 0, g_fps));
+    om_toast_init(&g_toast, g_prefs.set.anim, om_anim_frames(150, g_prefs.set.anim, 0, g_fps_x100));
 }
 
 void clock_status(void)

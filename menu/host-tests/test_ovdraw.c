@@ -10,7 +10,7 @@
 static const char *const k_def[4] = { "L/R or A: change", "\xC2\xB7 B/Start: close, save", "L/R move \xC2\xB7 A toggle",
                                       "\xC2\xB7 Z/B: close, apply" };
 static char s_last[4][OM_OVHINT_MAX];
-static int s_calls[4], s_ras[4], s_refuse;
+static int s_calls[4], s_ras[4], s_refuse, s_refuse_all, s_names;
 static const om_ut *s_hslot[4];
 static void alloc(om_ut *t, int cap, int h)
 {
@@ -30,7 +30,8 @@ int om_ut_text(om_ut *t, int face, const char *s, int clipw)
     int i = hslot(t, s);
     if (i >= 0) s_calls[i]++;
     if (k == t->key) return 0;
-    if (s_refuse && i >= 0) return -1;
+    if (s_refuse_all || (s_refuse && i >= 0)) return -1;
+    s_names += !strcmp(s, "Sega Rally");
     t->key = k;
     t->w = (uint16_t)om_uf_width(face == OM_FACE_TITLE ? &om_face_title : &om_face_small, s);
     t->full_w = t->w;
@@ -134,6 +135,11 @@ int main(void)
         s_drawn = 0;
         om_ovdraw(&o, OM_OV_GAME, &st, "saturn", "All", &pg, 0, 256, 0, 5994, 0);
         all = s_drawn;
+        s_refuse_all = 1;                                             /* no time for the name as the panel opens */
+        om_ovdraw_game_title("Sega Rally", 0);
+        s_refuse_all = 0;
+        om_ovdraw(&o, OM_OV_GAME, &st, "saturn", "All", &pg, 0, 256, 0, 5994, 0);
+        CHECK_INT(s_names, 1);
         pg.only = 1;
         s_drawn = 0;
         om_ovdraw(&o, OM_OV_GAME, &st, "saturn", "All", &pg, 0, 256, 0, 5994, 0);

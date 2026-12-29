@@ -32,7 +32,9 @@ void om_v1_begin(void);
  * Views set it around their own draw group and clear it after (menu/views/frame.c, loading.c). */
 void om_v1_set_safe(const om_safe *t);
 uint32_t om_v1_count(void);
-uint32_t om_v1_lists(void);                  /* command lists begun since boot */
+uint32_t om_v1_list(void);                   /* the number of the command list being built */
+uint32_t om_v1_shown(void);                  /* the one on screen: VDP1 may still draw it, or once more */
+void om_v1_synched(void);                    /* after a frame's slSynch, when texts are written before the next om_v1_begin */
 uint32_t om_v1_dropped(void);                /* commands refused since boot because the list was full */
 /* A normal sprite, top-left at (x, y), w a multiple of 8. lut != 0: 16-colour lookup-table mode, else RGB. ECdis set
  * (the 4 bpp end code 0xF is full coverage) and SPdis clear, so code 0 is transparent */

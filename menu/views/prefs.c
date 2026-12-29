@@ -139,7 +139,7 @@ OM_COLD int settings_key(uint16_t k, Uint16 p)
     uint16_t bind = om_overlay_bind_btn(&g_overlay, p, om_pad_repeated(), k_button_mask);
     int f = om_overlay_key(&g_overlay, (uint16_t)(k | bind),
                            &g_prefs.set);
-    if (g_overlay.bind) f |= om_overlay_bind_tick(&g_overlay, bind0, om_v2_vblanks(), &s_bind_vblank, g_fps == 5000u);
+    if (g_overlay.bind) f |= om_overlay_bind_tick(&g_overlay, bind0, om_v2_vblanks(), &s_bind_vblank, g_fps_x100 == 5000u);
     if (f & OM_OV_MOVED) {
         char m[24], *o = m;
         const char *l = om_act_label(g_overlay.moved);

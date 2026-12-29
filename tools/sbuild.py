@@ -447,8 +447,18 @@ def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
     return imgs, patch
 
 
+def _need_own_names(name: str, objs: list, menu_elf: Path) -> None:
+    """with --just-symbols the linker drops an overlay's own variable or function for the menu's of the same name"""
+    exported = lambda f: set(_parse_nm(subprocess.run([PFX + "nm", "-g", "--defined-only", str(f)], check=True,
+                                                      capture_output=True, text=True).stdout))
+    shared = sorted(exported(menu_elf) & set().union(*(exported(o) for o in objs)))
+    if shared:
+        raise SystemExit(f"{name}.BIN FAILED: the menu has these names too, so the overlay would use the menu's: {shared}")
+
+
 def _link_overlay(out: Path, pout: Path, name: str, objs: list, lib: Path, menu_elf: Path) -> tuple[Path, int]:
     """one overlay (POPUP or DIAG) linked by pop.ld at OM_LW_LBG and gated; (its .BIN, its CRC-32)"""
+    _need_own_names(name, objs, menu_elf)
     elf = pout / f"{name.lower()}.elf"
     mapf = pout / f"{name.lower()}.map"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", POP / "pop.ld", f"-Wl,-Map,{mapf}", "-Wl,--sort-section=alignment", "-Wl,--gc-sections",
@@ -522,6 +532,7 @@ ONLINE_MSRC = frozenset({"onui.c", "onuipress.c", "onuidialog.c", "onuiname.c", 
 ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
                 "_om_onini_defaults", "_om_onini_parse", "_om_onini_compose",   # ONLINE.INI (onini.c)
                 "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
+                "_om_ut_pick",       # which text slot (onpaint.c)
                 "_om_satfs_stamp")   # a disc's stamp for the helper (oncache.c disc_stamp)
 ONLINE_APP = frozenset({"onnet.c", "onlink.c", "onfakelink.c", "onidx.c", "onlib.c", "oncache.c", "ontitles.c", "onpicker.c",
                         "onlobbyfill.c", "onmodem.c", "onprefs.c", "ongames.c", "onglue.c", "ongluerooms.c",
@@ -544,6 +555,7 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
     objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
+    _need_own_names("ONLINE", objs, menu_elf)
     elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--sort-section=alignment", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, "-lc", "-lgcc", "-o", elf])
@@ -593,6 +605,7 @@ def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
                and o.name not in ("app_main.o",)]
     lib = lout / "libmenu.a"
     run([PFX + "ar", "rcs", lib, *members])
+    _need_own_names("LIBUPD", objs, menu_elf)
     elf, mapf, img = lout / "libupd.elf", lout / "libupd.map", lout / "LIBUPD.BIN"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "libupd.ld", f"-Wl,-Map,{mapf}", "-Wl,--gc-sections",
          f"-Wl,--just-symbols={menu_elf}", *objs, lib, "-lc", "-lgcc", "-o", elf])

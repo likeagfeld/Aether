@@ -54,14 +54,15 @@ static uint16_t list_fade(void)
     return f < g_content_in ? f : g_content_in;
 }
 
-static om_ut s_pill_digit[3], s_pill_word;
+enum { FEWEST_DISCS = 2, MOST_DISCS = 9 };
+static om_ut s_pill_digit[MOST_DISCS - FEWEST_DISCS + 1], s_pill_word;
 
 #define PILL_PAD 3                                        /* discset.h OM_DS_PILL_W's pads */
 
 static om_ut *pill_digit(uint32_t discs)
 {
     char dg[2];
-    om_ut *d = &s_pill_digit[discs % 3u];
+    om_ut *d = &s_pill_digit[discs - FEWEST_DISCS];
     dg[0] = (char)('0' + discs); dg[1] = 0;
     (void)om_ut_text(d, OM_FACE_SMALL, dg, 0);
     return d;
@@ -73,7 +74,7 @@ static int disc_pill_w(uint32_t discs) { return OM_DS_PILL_W(pill_digit(discs)->
  * -1: no pill, the whole box */
 static OM_COLD int name_box(uint32_t discs, int name_w, int bw)
 {
-    return discs >= 2 && discs <= 9 ? om_ds_name_box(bw, name_w, disc_pill_w(discs)) : -1;
+    return discs >= FEWEST_DISCS && discs <= MOST_DISCS ? om_ds_name_box(bw, name_w, disc_pill_w(discs)) : -1;
 }
 
 static OM_COLD int row_text_w(uint32_t discs, int bw)
@@ -221,7 +222,7 @@ static OM_COLD void draw_title(const om_ut *tt, const om_ut *colours, int game, 
     }
     if (usesel && tt->w == tt->full_w && tt->full_w > nb && marquee_on(1)) {
         int32_t per = om_marquee_period(tt->full_w, nb);          /* the selected row marquees in its name's box */
-        int32_t off = om_marquee_off(s_marquee_row, tt->full_w, nb, g_fps);
+        int32_t off = om_marquee_off(s_marquee_row, tt->full_w, nb, g_fps_x100);
         om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x0 + nb - 1 + dx, cy0, cy1, base, off, per, Z_SEL);
     } else if (usesel)                                             /* never over the star / flag / pill */
         om_ut_marquee(tt, tb->x0 + dx, tb->x0 + dx, tb->x0 + nb - 1 + dx, cy0, cy1, base, 0, 0, Z_SEL);
@@ -342,7 +343,7 @@ OM_COLD void toggle_fav(const om_card *c)
     if (g_prefs.set.anim == OM_ANIM_FULL) { /* the star pops on add, shrinks away on removal */
         s_star_item = g_list.cur;
         s_star_add = (uint8_t)(r != 0);
-        om_tween_run(&s_star_pop, 0, OM_Q, om_anim_frames(r ? 200 : 150, OM_ANIM_FULL, 0, g_fps));
+        om_tween_run(&s_star_pop, 0, OM_Q, om_anim_frames(r ? 200 : 150, OM_ANIM_FULL, 0, g_fps_x100));
     }
     om_sfx(r ? OM_SFX_FAV_ADD : OM_SFX_FAV_REMOVE);
     {
@@ -373,7 +374,7 @@ OM_COLD void rows_alloc(void)
     texture_alloc(&s_selected_flag, OM_FLAG_TEX_W, OM_FLAG_H);
     texture_alloc(&s_pill_word, 24, small_h);
     om_ut_text(&s_pill_word, OM_FACE_SMALL, "discs", 0);
-    for (i = 0; i < 3; i++) texture_alloc(&s_pill_digit[i], 8, small_h);
+    for (i = 0; i <= MOST_DISCS - FEWEST_DISCS; i++) texture_alloc(&s_pill_digit[i], 8, small_h);
     for (i = 0; i < 2; i++) {
         icon_alloc(&s_icon_folder[i], &om_icon_folder, 16, 8);
         icon_alloc(&s_icon_star[i], &om_icon_star, 8, 8);

@@ -39,7 +39,7 @@ static om_tween s_overlay_slide;
 static uint8_t s_draw_full_told;
 uint8_t g_redraw_panels;     /* the Safe area changed: NBG2 redraws every panel cell next frame */
 
-uint16_t glide_frames(uint16_t ms) { return om_anim_frames(ms, g_prefs.set.anim, g_scroll_held, g_fps); }
+uint16_t glide_frames(uint16_t ms) { return om_anim_frames(ms, g_prefs.set.anim, g_scroll_held, g_fps_x100); }
 
 OM_COLD void overlay_slide_in(uint8_t kind)
 {
@@ -145,6 +145,7 @@ void show_frame(const om_card *c, const om_tree *t)
             om_loading_preload_tick(g_loop_frc, PRELOAD_END_US);
     }
     slSynch();
+    om_v1_synched();
     phases_close();
 }
 
@@ -181,7 +182,7 @@ static void prepare_texts(const om_card *c, const om_tree *t)
 /* what lies over the list: Aether Online, a popup, or the settings, filter or Launch Options overlay */
 static void draw_over_list(const om_card *c, int overlay_on, uint16_t opening, int overlay_dx)
 {
-    uint32_t marquee_fps = g_prefs.set.anim == OM_ANIM_OFF ? 0u : g_fps;
+    uint32_t marquee_fps = g_prefs.set.anim == OM_ANIM_OFF ? 0u : g_fps_x100;
     uint32_t online = om_online_flags();
     if ((online & OM_ON_F_CHIP) && !om_pop_active() && !g_idle.active)
         om_online_draw(&g_style, 256, g_frame, marquee_fps);
@@ -192,7 +193,7 @@ static void draw_over_list(const om_card *c, int overlay_on, uint16_t opening, i
     else if (overlay_on)
         om_ovdraw(&g_overlay, g_overlay.kind != OM_OV_NONE ? g_overlay.kind : g_overlay_shown, &g_prefs.set,
                   om_themes_name(g_overlay.theme), genre_name_at(c, g_overlay.genre), &g_panel, overlay_dx,
-                  opening, g_frame, g_fps, marquee_on(0) ? 2 : marquee_on(1));
+                  opening, g_frame, g_fps_x100, marquee_on(0) ? 2 : marquee_on(1));
 }
 
 void draw_frame(const om_card *c, const om_tree *t)

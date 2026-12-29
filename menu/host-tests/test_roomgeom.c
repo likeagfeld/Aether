@@ -4,6 +4,7 @@
 #include "omlayout.h"
 #include "ondraw.h"
 #include "uitext.h"
+#include "utslots.h"
 #include "v1.h"
 #include "vdp2theme.h"
 

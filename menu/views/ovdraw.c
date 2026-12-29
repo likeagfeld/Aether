@@ -7,6 +7,7 @@
 #include "marquee.h"
 #include "omlayout.h"
 #include "ovdraw.h"
+#include "pergame.h"
 #include "safearea.h"
 #include "settings.h"
 #include "uiline.h"
@@ -54,6 +55,8 @@ static om_ut s_hint[4];                                    /* 0, 1: HINTS_*; 2, 
 static const char *const k_off_on[2] = { "Off", "On" };
 #define ARROW "\xE2\x80\xBA"
 static uint32_t s_value_frames[OM_OV_VIS], s_value_key[OM_OV_VIS];   /* a value's marquee clock, and whose it is */
+static char s_game_name_text[OM_PG_TITLE_MAX + 16];
+static int s_game_name_clip;
 static uint32_t s_game_name_frames;                        /* the game's name's marquee clock */
 static char s_filter_hint[OM_OVHINT_MAX];
 static om_style s_style;
@@ -171,7 +174,9 @@ static uint16_t bar_colour_at(int x)
 void om_ovdraw_game_title(const char *name, int marquee)
 {   /* at open, not per frame */
     int w = om_box_w(OM_B_OV_TITLE) - s_title[TITLE_LAUNCH].w - 6;
-    om_ut_text(&s_game_name, OM_FACE_SMALL, name, marquee ? -w : w);
+    strncpy(s_game_name_text, name, sizeof s_game_name_text - 1);
+    s_game_name_clip = marquee ? -w : w;
+    om_ut_text(&s_game_name, OM_FACE_SMALL, s_game_name_text, s_game_name_clip);   /* now: a panel's first frames are short of time */
     s_game_name_frames = 0;
 }
 
@@ -453,6 +458,7 @@ static FOR_SIZE void draw_title(const panel_look *look, om_ut *title, int with_g
     om_ut_colors(title, s_style.txt, s_style.ov_eff, look->fade);
     om_ut_draw_base(title, box->x0 + look->slide, base, OM_V1_CLIP, Z_OVTXT);
     if (!with_game) return;
+    om_ut_text(&s_game_name, OM_FACE_SMALL, s_game_name_text, s_game_name_clip);
     offset = om_marquee_off(s_game_name_frames++, s_game_name.full_w, w, look->fps);
     period = om_marquee_period(s_game_name.full_w, w);
     om_ut_colors(&s_game_name, s_style.dim, s_style.ov_eff, look->fade);

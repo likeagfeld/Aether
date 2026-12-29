@@ -203,7 +203,7 @@ static OM_COLD void run_launch(om_card *c, const om_tree *t, const om_card_bufs 
     om_fade_out(MENU_FADE_MASK, MENU_FADE_MS, g_prefs.set.anim, fade_draw, &fc);
     env.sty = &g_style;
     env.anim = g_prefs.set.anim;
-    env.fps = g_fps;
+    env.fps = g_fps_x100;
     env.loaded = game_started;
     env.ctx = c;
     om_loading_run(g, launch_bufs(), &env, &out);
