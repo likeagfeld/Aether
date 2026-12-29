@@ -8,6 +8,7 @@
 
 #define READ_PIECE 2048u                                /* one s_read (S_MAXBUF) */
 #define STAGE_LEN  16384u
+#define FILE_HEAD_MIN 592u                              /* LOADBG.BIN's header and palette */
 /* the file's LWRAM part (loadbg.h): written and checked past the cache, decoded through it after a cache_purge */
 #define FILE_LWRAM        ((uint8_t *)(uintptr_t)OM_CT(OM_LW_LBG))
 #define FILE_LWRAM_CACHED ((const uint8_t *)(uintptr_t)OM_LW_LBG)
@@ -39,5 +40,5 @@ static inline int32_t frc_us_since(uint16_t frc) { return (int32_t)om_ut_frc_us(
 void preload_step(int32_t budget_us, uint16_t t0);      /* reads until budget_us after t0 (om_ut_frc) */
 void preload_copy_step(int32_t budget_us, uint16_t t0); /* the same for the copy */
 void preload_fail(int rc);
-void preload_publish(void);                             /* at the hand-off: the file's place for LAUNCHER.BIN, or none */
+void preload_publish(void);                             /* the hand-off: where LAUNCHER.BIN finds the file, or none */
 #endif
