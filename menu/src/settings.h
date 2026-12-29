@@ -1,4 +1,4 @@
-/* menu/src/settings.h -- SETTINGS.INI (contract/SPEC.md §5.5). Only the global section is modelled here; the
+/* menu/src/settings.h -- SETTINGS.INI. Only the global section is modelled here; the
  * merge-writer keeps every other line ([<key>] sections for M6, unknown keys, comments) byte-for-byte. BSD-3-Clause. */
 #ifndef OM_SETTINGS_H
 #define OM_SETTINGS_H
@@ -14,13 +14,12 @@ typedef struct {
     uint8_t music_vol;         /* 1..10: 10 = the packed level (-14 dB mean), each step -3 dB */
     char anim_bad[16];         /* an unrecognised anim= value as read ("" = none), for a named message */
     uint8_t overscan;      /* OM_OVS_*, default OM_OVS_STD */
-    uint8_t loader;        /* OM_LDR_*, default OM_LDR_AUTO (requirement 1: Auto = DB hint, else CWX) */
-    uint8_t igr;           /* 1 = A+B+C+Start in a game returns to Aether (default 1; used only after Task 20) */
+    uint8_t loader;        /* OM_LDR_*, default OM_LDR_AUTO (Auto = DB hint, else CWX) */
+    uint8_t igr;           /* 1 = A+B+C+Start in a game returns to Aether (default 1) */
     uint8_t saves;
     uint8_t saves_first;
     uint8_t cheats;        /* 1 = cheats may run (default 1; CHEATS.PAK says which are on) */
     char bad_key[16];      /* the first new key whose value was not recognized ("" = none) */
-    /* M6 Task 10 (M3.5 Task 4): */
     uint8_t reselect;      /* 1 = put the cursor on RECENT.TXT's first game at start (default 1) */
     uint8_t saver_min;     /* 0 (off), 1, 3, 5 (default 1) */
     uint8_t fw_check;      /* 1 = check the Satiator firmware against the tested minimum (default 1) */

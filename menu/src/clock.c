@@ -3,7 +3,7 @@
 #include "clock.h"
 #include "om_fmt.h"
 
-static int bcd(uint8_t v, uint8_t max, uint8_t *out)       /* HWF-27: two BCD digits per byte */
+static int bcd(uint8_t v, uint8_t max, uint8_t *out)       /* two BCD digits per byte */
 {
     uint8_t hi = (uint8_t)(v >> 4), lo = (uint8_t)(v & 15u);
     if (hi > 9 || lo > 9 || hi * 10 + lo > max)

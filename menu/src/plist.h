@@ -1,5 +1,5 @@
-/* menu/src/plist.h -- FAVS.TXT / RECENT.TXT (contract/SPEC.md §5.5): game paths, one per line, matched against
- * LIBRARY.IDX through a path index. Lines whose path is not on the card are dropped and counted (plan Q3). BSD-3-Clause. */
+/* menu/src/plist.h -- FAVS.TXT / RECENT.TXT: game paths, one per line, matched against
+ * LIBRARY.IDX through a path index. Lines whose path is not on the card are dropped and counted. BSD-3-Clause. */
 #ifndef OM_PLIST_H
 #define OM_PLIST_H
 #include <stdint.h>

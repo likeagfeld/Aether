@@ -1,4 +1,4 @@
-/* menu/src/tga.c -- see tga.h. Truevision TGA header fields are little-endian. Pixel format: HWF-01. BSD-3-Clause. */
+/* menu/src/tga.c -- see tga.h. Truevision TGA header fields are little-endian. BSD-3-Clause. */
 #include <string.h>
 #include "omlayout.h"
 #include "tga.h"

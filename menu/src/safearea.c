@@ -1,4 +1,4 @@
-/* menu/src/safearea.c -- the overscan (safe-area) levels (from M3.5 Task 4) and the transform.
+/* menu/src/safearea.c -- the overscan (safe-area) levels and the transform.
  * BSD-3-Clause. */
 #include "safearea.h"
 static const uint8_t k_m[OM_OVS_COUNT] = { 0, 8, 16, 24 };

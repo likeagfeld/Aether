@@ -1,4 +1,4 @@
-/* menu/src/match.h -- product-code matcher, contract/SPEC.md §6 v3 (one spec, two implementations; the other is
+/* menu/src/match.h -- product-code matcher (one spec, two implementations; the other is
  * tools/omsat/match.py). BSD-3-Clause. */
 #ifndef MATCH_H
 #define MATCH_H

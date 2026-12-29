@@ -1,4 +1,4 @@
-/* menu/src/savegen.h -- M6 Task 24b. BSD-3-Clause. */
+/* menu/src/savegen.h -- which set of a game's saves on the card is the current one. BSD-3-Clause. */
 #ifndef OM_SAVEGEN_H
 #define OM_SAVEGEN_H
 #include <stdint.h>

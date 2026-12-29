@@ -15,7 +15,7 @@ typedef struct {
     uint8_t disc;
     uint8_t cheat_trip;
 } om_pergame;
-#define OM_PERGAME_MAX_BYTES 16384u   /* Task 15 ruling carried to Task 18: two copies fit OM_LW_STAGE */
+#define OM_PERGAME_MAX_BYTES 16384u   /* two copies fit OM_LW_STAGE */
 #define OM_PERGAME_MAX_SECTIONS 512u
 int om_pergame_get(const char *text, uint32_t len, const char *id, om_pergame *out);   /* 1 found, 0 not, <0 error */
 int om_pergame_count(const char *text, uint32_t len);                                    /* sections, <0 error */

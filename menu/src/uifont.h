@@ -13,7 +13,7 @@ typedef struct { uint8_t asc, desc; int8_t mid, pad; const om_glyph *g; const ui
 typedef struct { uint8_t w, h; const uint8_t *bits; } om_icon;      /* 4 bpp, stride (w + 1) / 2 */
 
 enum { OM_FACE_ITEM, OM_FACE_SEL, OM_FACE_SMALL, OM_FACE_TITLE, OM_FACE_LABEL, OM_FACE_HERO,
-       OM_FACE_LABEL8, OM_FACE_COUNT };   /* LABEL, HERO: Task 13c's loading screen; LABEL8: Task 13d's interstitial */
+       OM_FACE_LABEL8, OM_FACE_COUNT };   /* LABEL, HERO: the loading screen; LABEL8: the interstitial */
 extern const om_face om_face_item, om_face_sel, om_face_small, om_face_title, om_face_label,
     om_face_hero, om_face_label8;
 extern const om_icon om_icon_folder, om_icon_star, om_icon_globe, om_icon_badge_a, om_icon_badge_b, om_icon_badge_x,
@@ -44,7 +44,7 @@ int om_uf_width(const om_face *f, const char *s);
 int om_uf_height(const om_face *f);
 /* Returns the pen's end x. */
 int om_uf_draw(const om_face *f, const char *s, uint8_t *buf, int stride_px, int w, int h, int x, int base);
-/* Letter-spaced (Task 13c's "NOW LOADING"): every advance grows by track8 / 8 px. */
+/* Letter-spaced ("NOW LOADING"): every advance grows by track8 / 8 px. */
 int om_uf_width_tracked(const om_face *f, const char *s, int track8);
 int om_uf_draw_tracked(const om_face *f, const char *s, uint8_t *buf, int stride_px, int w, int h, int x, int base,
                        int track8);

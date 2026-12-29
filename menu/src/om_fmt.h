@@ -1,4 +1,4 @@
-/* menu/src/om_fmt.h -- big-endian access, CRC-32 and the 64-byte common header (contract/SPEC.md §5.1).
+/* menu/src/om_fmt.h -- big-endian access, CRC-32 and the 64-byte common header.
  * Aether, BSD-3-Clause. Portable C99: compiled for the Saturn and for host tests. */
 #ifndef OM_FMT_H
 #define OM_FMT_H

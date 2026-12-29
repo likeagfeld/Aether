@@ -115,7 +115,7 @@ static inline int om_ov_value_x0(int lx, int lw)
 #define OM_SHADOW_DX     3           /* the soft shadow's offset from the art (2 px soft edge outside) */
 #define OM_SHADOW_DY     1           /* the footer starts at y 203, so the shadow ends by 202 */
 
-/* The loading screen (Task 13c, loading_mockup_render.py at native 320x224; deviations forced by the 8 px safe area are
+/* The loading screen (loading_mockup_render.py at native 320x224; deviations forced by the 8 px safe area are
  * in task-13c-report.md): baselines and line pitches inside the LD_ boxes. */
 #define OM_LD_LABEL_BASE  55         /* "NOW LOADING", label face, letter-spaced by OM_LD_TRACK8 / 8 px */
 #define OM_LD_TRACK8      13         /* mockup: 1.6 px between letters */

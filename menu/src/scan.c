@@ -83,7 +83,7 @@ static int join(char *dst, const char *a, const char *b)
     return 0;
 }
 
-/* Used below to enforce ruling M2-R4 ("depth >= 9 is not entered") before a new folder row is created. */
+/* Used below so that a folder at depth >= 9 is not entered, before a new folder row is created. */
 static uint32_t path_depth(const char *p)
 {
     uint32_t d = *p ? 1u : 0u;

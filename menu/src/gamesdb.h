@@ -1,4 +1,4 @@
-/* menu/src/gamesdb.h -- GAMES.DB reader, format version 2 only (contract/SPEC.md §5.3.1). BSD-3-Clause. */
+/* menu/src/gamesdb.h -- GAMES.DB reader, format version 2 only. BSD-3-Clause. */
 #ifndef GAMESDB_H
 #define GAMESDB_H
 #include <stdint.h>
@@ -23,7 +23,7 @@ typedef struct {
     const char *genre[255];
 } om_gamesdb;
 
-/* SPEC §5.3.1 record bytes 0x1C, 0x25-0x27: controller note, loader hint, compat flags, compat region mask. */
+/* record bytes 0x1C, 0x25-0x27: controller note, loader hint, compat flags, compat region mask. */
 enum { OM_LH_NONE, OM_LH_JHL, OM_LH_CWX, OM_LH_BAD };
 #define OM_CF_3DPAD    0x01u
 #define OM_CF_STDPAD   0x02u

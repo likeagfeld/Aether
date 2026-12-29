@@ -1,4 +1,4 @@
-/* menu/src/pergame.c -- see pergame.h (SPEC §5.14). BSD-3-Clause. */
+/* menu/src/pergame.c -- see pergame.h. BSD-3-Clause. */
 #include <string.h>
 #include "pergame.h"
 #include "ini.h"

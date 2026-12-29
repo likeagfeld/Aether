@@ -63,7 +63,7 @@ int om_saves_want(int global_on, uint8_t per_game, int savetool)
     return global_on != 0;
 }
 
-/* save_tools.json (M6 Task 2 / Task 24): "product_codes" and the non-empty "title_substring"s */
+/* save_tools.json: "product_codes" and the non-empty "title_substring"s */
 static const char *const k_tool_prod[] = { "SGC", "SATAKORE", "T-060680", "610-6276" };
 static const char *const k_tool_title[] = { "THE ROCKIN'-B", "SATURN SAVE DATA MANAGER", "FDD OPERATOR" };
 

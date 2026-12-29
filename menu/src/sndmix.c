@@ -20,7 +20,7 @@ uint8_t om_snd_vol_tl(uint32_t vol)
 {
     if (!vol) return OM_TL_MUTE;
     if (vol >= OM_MUSIC_VOL_MAX) return 0;
-    return (uint8_t)((OM_MUSIC_VOL_MAX - vol) << 3);  /* 8 units = TL bit 3 = 3 dB per step (HWF-52) */
+    return (uint8_t)((OM_MUSIC_VOL_MAX - vol) << 3);  /* 8 units = TL bit 3 = 3 dB per step */
 }
 
 /* round(-20 log10(k / 64) / 0.375) for k = 0..64 (0 = mute): the amplitude fade in TL units */

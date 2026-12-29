@@ -1,10 +1,10 @@
-/* menu/src/gamesdb.c -- see gamesdb.h. GAMES.DB format version 2 only (SPEC §5.3.1); refuses, never overruns or hangs
- * on, any other file: a version-1 file, a bad size or an out-of-range offset (spec §5.1). BSD-3-Clause. */
+/* menu/src/gamesdb.c -- see gamesdb.h. GAMES.DB format version 2 only; refuses, never overruns or hangs
+ * on, any other file: a version-1 file, a bad size or an out-of-range offset. BSD-3-Clause. */
 #include <string.h>
 #include "gamesdb.h"
 #include "yield.h"
 
-#define REC 44u                             /* SPEC §5.3.1 record size */
+#define REC 44u                             /* a record's size */
 #ifdef __sh__
 #define BE32(p) (*(const uint32_t *)(const void *)(p))
 #define BE16(p) (*(const uint16_t *)(const void *)(p))

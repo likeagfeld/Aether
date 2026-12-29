@@ -1,4 +1,4 @@
-/* menu/src/scan.h -- card scanner core (contract/SPEC.md v1 clarification 7). The filesystem is a callback table:
+/* menu/src/scan.h -- card scanner core. The filesystem is a callback table:
  * menu/app/satfs.c on the Saturn, a fixture tree in host tests. BSD-3-Clause. */
 #ifndef SCAN_H
 #define SCAN_H
@@ -10,7 +10,7 @@
 #define OM_SCAN_MAXNAMES 512u
 #define OM_SCAN_NAMEBUF  16384u
 #define OM_SCAN_MAXENT   2048u
-#define OM_SCAN_MAXFOLD  1024u      /* spec §7.4 / ruling M2-R4: <= 1,024 folders, root included */
+#define OM_SCAN_MAXFOLD  1024u      /* <= 1,024 folders, root included */
 #define OM_SCAN_MAXDEPTH 8u         /* root is depth 0; depth >= 9 is not entered */
 #define OM_SCAN_POOL     (128u * 1024u)
 #define OM_SCAN_DIRIMG   16u

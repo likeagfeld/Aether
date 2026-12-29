@@ -1,4 +1,4 @@
-/* menu/src/pgsplan.c -- see pgsplan.h (contract/SPEC.md §5.17). Runs in LAUNCHER.BIN once per launch;
+/* menu/src/pgsplan.c -- see pgsplan.h. Runs in LAUNCHER.BIN once per launch;
  * nothing in the menu calls it (the app's --gc-sections drops it). BSD-3-Clause. */
 #include <string.h>
 #include "pgsplan.h"

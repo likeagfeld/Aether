@@ -5,11 +5,11 @@
 
 #define OM_BUP_HDR     64u
 #define OM_BUP_MAGIC   "Vmem"
-#define OM_BUP_NAME    12u           /* 11 characters + NUL (HWF-72) */
+#define OM_BUP_NAME    12u           /* 11 characters + NUL */
 #define OM_BUP_COMMENT 11u           /* 10 characters + NUL, raw bytes (Shift-JIS in real files) */
 #define OM_BUP_SLOTS   10u           /* slot 0..9 */
 
-/* The library's return codes (HWF-72; SEGA_BUP.H:41-48), so portable code can name them */
+/* The library's return codes (SEGA_BUP.H:41-48), so portable code can name them */
 #define OM_BUP_NON         1         /* not connected */
 #define OM_BUP_UNFORMAT    2
 #define OM_BUP_WPROTECT    3
@@ -34,7 +34,7 @@ int om_bup_name_norm(char out[12], const char in[12]);
 int om_bup_slot_path(char *out, uint32_t cap, const char *base, const char *folder, uint32_t slot,
                      const char name[12]);
 
-/* SPEC §5.16: a reader keys a folder's files on the record name in their headers, never on the file name
+/* a reader keys a folder's files on the record name in their headers, never on the file name
  * (89 of the 326 files in Kai's release SAVES tree are named otherwise). */
 int om_bup_prefer(const uint8_t *a, const char *fa, const uint8_t *b, const char *fb);
 

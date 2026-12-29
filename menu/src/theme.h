@@ -1,5 +1,5 @@
-/* menu/src/theme.h -- THEME.INI (contract/SPEC.md §5.5) and the two compiled-in themes (spec §7.6). Colours are
- * VDP2 CRAM mode-0 RGB555, bit15 clear (HWF-30). panel_alpha is panel opacity in percent (plan Q7). BSD-3-Clause. */
+/* menu/src/theme.h -- THEME.INI and the two compiled-in themes. Colours are
+ * VDP2 CRAM mode-0 RGB555, bit15 clear. panel_alpha is panel opacity in percent. BSD-3-Clause. */
 #ifndef OM_THEME_H
 #define OM_THEME_H
 #include <stdint.h>

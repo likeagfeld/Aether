@@ -1,4 +1,4 @@
-/* menu/src/padkind.h -- requirement 7. BSD-3-Clause. */
+/* menu/src/padkind.h -- which kind of pad is plugged in. BSD-3-Clause. */
 #ifndef OM_PADKIND_H
 #define OM_PADKIND_H
 #include <stdint.h>

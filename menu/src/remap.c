@@ -1,4 +1,4 @@
-/* menu/src/remap.c -- see remap.h (carried from M3.5 Task 4, #18). The table is a permutation of 8 actions
+/* menu/src/remap.c -- see remap.h. The table is a permutation of 8 actions
  * over 8 buttons, so a conflict is always resolved by swapping. BSD-3-Clause. */
 #include "remap.h"
 

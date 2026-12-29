@@ -8,7 +8,7 @@
 #define OM_SP_CANCEL 2
 /* keys: overlay.h OM_K_*. Left / Right walk 0..9 and wrap; A or Start: OM_SP_LAUNCH; B: OM_SP_CANCEL; else 0 */
 int om_slot_key(uint8_t *slot, uint16_t keys);
-/* ACTIVE.TXT (SPEC §5.17, "<gid> <slot> <nonce> <fp>"): its first two fields. 0, or OM_E_FIELD (gid "" then) */
+/* ACTIVE.TXT ("<gid> <slot> <nonce> <fp>"): its first two fields. 0, or OM_E_FIELD (gid "" then) */
 int om_active_parse(const char *t, uint32_t n, char gid[OM_GID_MAX], uint8_t *slot);
 /* the picker's first slot: the one the console holds for this game (ACTIVE.TXT's), else 0 */
 uint8_t om_slot_first(const char *gid, const char *active_gid, uint8_t active_slot);

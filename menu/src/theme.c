@@ -23,7 +23,7 @@ static void cpy(char *d, const char *s, uint32_t cap)
     d[i] = 0;
 }
 
-uint16_t om_rgb555(uint32_t rgb)        /* 0xRRGGBB -> B<<10 | G<<5 | R, 5 bits each (HWF-30) */
+uint16_t om_rgb555(uint32_t rgb)        /* 0xRRGGBB -> B<<10 | G<<5 | R, 5 bits each */
 {
     return (uint16_t)((((rgb >> 3) & 0x1Fu) << 10) | (((rgb >> 11) & 0x1Fu) << 5) | ((rgb >> 19) & 0x1Fu));
 }
@@ -48,7 +48,7 @@ int om_hex_rgb555(const char *s, uint16_t *out)
     return OM_OK;
 }
 
-/* HWF-31: ratio r weights top (panel) : second (NBG1) as (31-r):(r+1) of 32, so 0 = 31:1 (not fully
+/* ratio r weights top (panel): second (NBG1) as (31-r):(r+1) of 32, so 0 = 31:1 (not fully
  * opaque) and 31 = 0:32. */
 uint8_t om_cc_ratio(uint8_t pct)
 {

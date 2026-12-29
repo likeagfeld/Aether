@@ -3,8 +3,8 @@
 #include "gamesdb.h"
 
 #define PER_ID_NOT_CONNECT 0xFFu   /* SGL's PER_ID_NotConnect, build/sgl/inc/SL_DEF.H:1247 */
-#define PER_ID_STD_PAD     0x02u   /* SGL's PER_ID_StnPad; also the Sega 3D Control Pad in digital mode (HWF-77) */
-#define PER_ID_3D_ANALOG   0x16u   /* the Sega 3D Control Pad in analog mode (HWF-77); not an SL_DEF.H constant */
+#define PER_ID_STD_PAD     0x02u   /* SGL's PER_ID_StnPad; also the Sega 3D Control Pad in digital mode */
+#define PER_ID_3D_ANALOG   0x16u   /* the Sega 3D Control Pad in analog mode; not an SL_DEF.H constant */
 
 uint8_t om_pad_kind(uint8_t sgl_id, uint8_t data_size)
 {

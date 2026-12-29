@@ -1,4 +1,4 @@
-/* menu/src/ini.h -- contract/SPEC.md §5.5 text files: ASCII key=value lines, [section] headers, '#' comment lines,
+/* menu/src/ini.h -- the card's text files: ASCII key=value lines, [section] headers, '#' comment lines,
  * CRLF or LF, at most 255 bytes per line (the line terminator is not counted). BSD-3-Clause. */
 #ifndef OM_INI_H
 #define OM_INI_H

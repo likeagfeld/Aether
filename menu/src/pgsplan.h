@@ -30,7 +30,7 @@ typedef struct {
     /* Stable across a swap: Aether never creates or removes either folder name while the other one
      * decides. */
     uint8_t want_po, marker_po;
-    /* M6 Task 24 fix round 2 (ruling, review minor 1): 1 = the wanted slot's folder exists and Aether
+    /* 1 = the wanted slot's folder exists and Aether
      * never loaded it (no SAVES/<folder>[/0n]/VIBEMENU.TXT, written when a swap that loaded it completes). */
     uint8_t first_load;
 } om_pgs_state;

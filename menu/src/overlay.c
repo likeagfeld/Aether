@@ -200,7 +200,7 @@ static int filter_key(om_overlay *o, uint16_t k, om_settings *s)
     return 0;
 }
 
-/* --- M6 Task 18: the per-game panel ------------------------------------------------------------------------------ */
+/* --- the per-game panel ------------------------------------------------------------------------------------------ */
 void om_overlay_open_game(om_overlay *o, om_pergame *g)
 {
     om_overlay_open(o, OM_OV_GAME, 0, 1, -1, 0);

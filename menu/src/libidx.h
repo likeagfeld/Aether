@@ -1,4 +1,4 @@
-/* menu/src/libidx.h -- LIBRARY.IDX reader + writer (contract/SPEC.md §5.4, v1 clarifications 6-7). BSD-3-Clause. */
+/* menu/src/libidx.h -- LIBRARY.IDX reader + writer (v1 clarifications 6-7). BSD-3-Clause. */
 #ifndef LIBIDX_H
 #define LIBIDX_H
 #include <stdint.h>

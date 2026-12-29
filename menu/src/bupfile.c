@@ -1,4 +1,4 @@
-/* menu/src/bupfile.c -- see bupfile.h (contract/SPEC.md §5.16). BSD-3-Clause. */
+/* menu/src/bupfile.c -- see bupfile.h. BSD-3-Clause. */
 #include <string.h>
 #include "bupfile.h"
 #include "om_fmt.h"
@@ -145,7 +145,7 @@ static int ieq(const char *a, const char *b)
 }
 
 int om_bup_prefer(const uint8_t *a, const char *fa, const uint8_t *b, const char *fb)
-{   /* SPEC §5.16 duplicates: date, then save_id, then the own-name file, then file-name byte order */
+{   /* duplicates: date, then save_id, then the own-name file, then file-name byte order */
     uint32_t da = om_be32(a + 0x28), db = om_be32(b + 0x28), sa = om_be32(a + 0x04), sb = om_be32(b + 0x04);
     char own[16];
     int n = name_len((const char *)a + 0x10), ma, mb;

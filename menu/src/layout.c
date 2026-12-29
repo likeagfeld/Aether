@@ -122,7 +122,7 @@ const om_ui_text om_ui_fixed[] = {
     F("Brazil", SMALL, OV_RNAME, FIT),
     F("L/R or A: change \xC2\xB7 B/Start: close, save", SMALL, OV_HINT, FIT),   /* each hint pair is one line */
     F("L/R move \xC2\xB7 A toggle \xC2\xB7 Z/B: close, apply", SMALL, OV_HINT, FIT),
-    /* Task 13c, the loading screen. The step in progress is followed by U+2026 (the mockup's "Starting game..."): a
+    /* the loading screen. The step in progress is followed by U+2026 (the mockup's "Starting game..."): a
      * progress mark, not a cut -- test_layout checks every step fits with it. */
     F("NOW LOADING", LABEL, LD_LABEL, FIT),     /* drawn letter-spaced: test_layout measures it tracked too */
     F("Reading disc image", SMALL, LD_STEPS, FIT),

@@ -17,9 +17,9 @@ int om_ring_can_write(const volatile om_ring *r);               /* the next bloc
 int om_ring_starved(const volatile om_ring *r);                 /* the slot is playing a block that was never written */
 uint32_t om_ring_slot(uint32_t abs_block);             /* abs_block % OM_RING_SLOTS */
 
-/* --- levels in SCSP TL units: TL bit 0 = 0.375 dB, bit 4 = 6 dB, bit 3 = 3 dB, 0xFF = -95.6 dB (HWF-52) */
+/* --- levels in SCSP TL units: TL bit 0 = 0.375 dB, bit 4 = 6 dB, bit 3 = 3 dB, 0xFF = -95.6 dB */
 #define OM_TL_MUTE   255u
-#define OM_TL_DUCK   16u             /* -6 dB under each SFX (overrides M3-R17) */
+#define OM_TL_DUCK   16u             /* -6 dB under each SFX */
 #define OM_TL_HELD   16u             /* a held scroll's repeats, every other one, -6 dB */
 #define OM_MUSIC_VOL_MAX 10u
 #define OM_MUSIC_VOL_DEF 10u         /* the packer stores the mix at -14 dBFS mean: full level is the approved level */
@@ -37,7 +37,7 @@ int om_fade_done(const volatile om_fade *f);
 /* ducking: toward OM_TL_DUCK while an SFX plays, 4 units (1.5 dB) per V-blank in both directions */
 uint8_t om_duck_tick(uint8_t cur, int active, uint32_t n);
 
-/* --- pitch: (OCT, FNS) shifted by semis semitones (HWF-36: rate = 2^OCT x (1024 + FNS) / 1024 x 44,100 Hz) */
+/* --- pitch: (OCT, FNS) shifted by semis semitones (rate = 2^OCT x (1024 + FNS) / 1024 x 44,100 Hz) */
 void om_snd_shift(int8_t oct, uint16_t fns, int semis, int8_t *oct_out, uint16_t *fns_out);
 /* V-blanks a one-shot of `samples` samples lasts at (oct, fns), rounded up; vps = V-blanks per second (60 or 50) */
 uint32_t om_snd_vblanks(uint32_t samples, int8_t oct, uint16_t fns, uint32_t vps);

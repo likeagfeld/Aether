@@ -1,4 +1,4 @@
-/* menu/src/artpak.h -- ART.PAK reader (contract/SPEC.md §5.2). BSD-3-Clause. */
+/* menu/src/artpak.h -- ART.PAK reader. BSD-3-Clause. */
 #ifndef ARTPAK_H
 #define ARTPAK_H
 #include <stdint.h>

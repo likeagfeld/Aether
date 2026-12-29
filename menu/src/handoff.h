@@ -14,9 +14,9 @@
 #define OM_HO_DISC_POOL        1400u   /* the block stays under OM_LW_HANDOFF + 0x800 (the L1 harness's words) */
 #define OM_HO_TEST_NO_SATIATOR 0x1u   /* l1_lbtest only: skip s_* calls, boot the disc in the drive */
 #define OM_HO_TEST_ERRSCREEN   0x2u   /* l1_lbtest only: go straight to the error screen */
-#define OM_HO_SPIKE            0x4u   /* Task 1's SPIKE.INI was honored (diagnostics only) */
+#define OM_HO_SPIKE            0x4u   /* SPIKE.INI was honored (diagnostics only) */
 #define OM_HO_NO_IGR           0x8u
-/* M6 Task 22, l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete
+/* l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete
  * round trip (menu/launcher/bramtest.h) and continues by itself. */
 #define OM_HO_TEST_BRAM        0x10u
 /* The Kai/Rings import runs in Manage saves' popup in 0.2 (pop/psave.c): the flag stays only so
@@ -45,7 +45,7 @@ typedef struct {
     uint32_t flags;
     char dir[256];          /* game folder, absolute, "/" for the root */
     char image[256];        /* image file name inside dir */
-    uint8_t area_code;      /* SMPC area code (HWF-15) */
+    uint8_t area_code;      /* SMPC area code */
     uint8_t loader;         /* OM_LDR_CWX or OM_LDR_JHL (settings.h): resolved, never AUTO */
     uint8_t igr;            /* 1 = arm the in-game reset */
     uint8_t saves;          /* OM_HO_SAVES_*: per-game saves for this launch, and Move or Share */

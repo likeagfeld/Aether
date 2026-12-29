@@ -42,7 +42,7 @@ int om_header_read(const uint8_t *buf, uint32_t buf_len, uint32_t file_size, con
         return OM_E_SHORT;
     if (memcmp(buf, magic, 8))
         return OM_E_MAGIC;
-    if (om_be16(buf + 8) != (magic[6] == 'D' ? 2u : 1u))   /* "OMSATGDB" alone is format version 2 (SPEC §5.3.1) */
+    if (om_be16(buf + 8) != (magic[6] == 'D' ? 2u : 1u))   /* "OMSATGDB" alone is format version 2 */
         return OM_E_VERSION;
     if (om_be16(buf + 10) != OM_HEADER_SIZE)
         return OM_E_HDRSIZE;
@@ -87,7 +87,7 @@ const char *om_strerror(int err)
     case -88: return "sound RAM in use by the DSP"; /* OM_AUDIO_E_DSP (menu/app/audio.h) */
     case -89: return "background DMA timed out";    /* OM_LBG_E_DMA */
     case -97: return "sound CPU not held";          /* OM_AUDIO_E_68K (menu/app/audio.h) */
-    case -98: return "not attempted";               /* OM_AUDIO_E_NOTTRIED (menu/app/audio.h, M6 Task 19 fold-in) */
+    case -98: return "not attempted";               /* OM_AUDIO_E_NOTTRIED (menu/app/audio.h) */
     default: break;
     }
     if (err == -120)

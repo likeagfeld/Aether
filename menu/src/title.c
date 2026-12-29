@@ -110,7 +110,7 @@ void om_details(const om_lib_entry *e, const om_game *g, const char *genre, cons
         o = put(out[2], o, 23, "  ", 2);
         uint32_t md = date % 10000;
         o = put_u(out[2], o, 23, date / 10000, 4);
-        if (md) {                                  /* GAMES.DB v2: MMDD 0000 is the year alone (SPEC §5.3.1) */
+        if (md) {                                  /* GAMES.DB v2: MMDD 0000 is the year alone */
             o = put(out[2], o, 23, "-", 1);
             o = put_u(out[2], o, 23, md / 100, 2);
             o = put(out[2], o, 23, "-", 1);

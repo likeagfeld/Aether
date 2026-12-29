@@ -1,4 +1,4 @@
-/* menu/src/gameid.c -- see gameid.h (SPEC §5.14). BSD-3-Clause. */
+/* menu/src/gameid.c -- see gameid.h. BSD-3-Clause. */
 #include "gameid.h"
 #include "om_fmt.h"
 

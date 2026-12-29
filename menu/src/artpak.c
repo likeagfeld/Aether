@@ -1,4 +1,4 @@
-/* menu/src/artpak.c -- see artpak.h. VDP1 limits per VDP1_Manual.txt:2572-2580 (HWF-06). The menu's hero
+/* menu/src/artpak.c -- see artpak.h. VDP1 limits per VDP1_Manual.txt:2572-2580. The menu's hero
  * canvases are 160x160 and 128x200 only, and JP bitmaps are <= 160x32 (omlayout.h). BSD-3-Clause. */
 #include <string.h>
 #include "artpak.h"

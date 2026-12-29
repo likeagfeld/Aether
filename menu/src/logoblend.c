@@ -1,4 +1,4 @@
-/* menu/src/logoblend.c -- see logoblend.h. Out-pixels are written as 16-bit words (VDP1 VRAM: HWF-23).
+/* menu/src/logoblend.c -- see logoblend.h. Out-pixels are written as 16-bit words (VDP1 VRAM).
  * BSD-3-Clause. */
 #include "logoblend.h"
 #include "om_fmt.h"
@@ -8,7 +8,7 @@ uint16_t om_mix555(uint16_t fg, uint16_t bg, uint32_t a)
     uint32_t r = ((fg & 31u) * a + (bg & 31u) * (255u - a) + 127u) / 255u;
     uint32_t g = (((fg >> 5) & 31u) * a + ((bg >> 5) & 31u) * (255u - a) + 127u) / 255u;
     uint32_t b = (((fg >> 10) & 31u) * a + ((bg >> 10) & 31u) * (255u - a) + 127u) / 255u;
-    return (uint16_t)(0x8000u | b << 10 | g << 5 | r);              /* bit 15: an RGB pixel, opaque (HWF-01) */
+    return (uint16_t)(0x8000u | b << 10 | g << 5 | r);              /* bit 15: an RGB pixel, opaque */
 }
 
 void om_logo_blend(const om_logo_img *im, int sx, int sy, om_backdrop_fn bg, void *ctx, volatile uint16_t *out)

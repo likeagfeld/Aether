@@ -1,5 +1,5 @@
-/* menu/src/bgfmt.h -- BG.BIN (contract/SPEC.md §5.7): 64-byte common header "OMSATBGI", 256 x RGB555 palette (VDP2
- * CRAM mode 0, HWF-30), 320x224 8-bpp pixels. BSD-3-Clause. */
+/* menu/src/bgfmt.h -- BG.BIN: 64-byte common header "OMSATBGI", 256 x RGB555 palette (VDP2
+ * CRAM mode 0), 320x224 8-bpp pixels. BSD-3-Clause. */
 #ifndef OM_BGFMT_H
 #define OM_BGFMT_H
 #include <stdint.h>

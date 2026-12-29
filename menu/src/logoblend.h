@@ -11,7 +11,7 @@ typedef struct {
 typedef uint16_t (*om_backdrop_fn)(void *ctx, int x, int y);   /* RGB555 of the screen behind (x, y) */
 
 uint16_t om_mix555(uint16_t fg, uint16_t bg, uint32_t a);      /* a 0..255; result opaque (bit 15) */
-/* An indexed image (the interstitial's big logo) at screen (sx, sy) -> w*h RGB555 words (16-bit writes, HWF-23).
+/* An indexed image (the interstitial's big logo) at screen (sx, sy) -> w*h RGB555 words (16-bit writes).
  * bg NULL: the backdrop is black. */
 void om_logo_blend(const om_logo_img *im, int sx, int sy, om_backdrop_fn bg, void *ctx, volatile uint16_t *out);
 /* A direct-color image (the header logo): rgb_be w*h big-endian RGB555 words, alpha4 one nibble a pixel (high nibble =

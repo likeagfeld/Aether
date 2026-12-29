@@ -1,4 +1,4 @@
-/* menu/src/impscan.h -- M6 Task 24c. BSD-3-Clause. */
+/* menu/src/impscan.h -- what a save import can take. BSD-3-Clause. */
 #ifndef OM_IMPSCAN_H
 #define OM_IMPSCAN_H
 #include <stdint.h>

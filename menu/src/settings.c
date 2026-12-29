@@ -78,7 +78,7 @@ void om_settings_default(om_settings *s)
     s->cheats = 1;
     s->saves = 1;
     s->saves_first = OM_SVF_SHARE;  /* Share: each slot's first use gets a copy of the general set (no save "lost") */
-    s->reselect = 1;        /* M6 Task 10; pad_bad = 0 from the memset */
+    s->reselect = 1;        /* pad_bad = 0 from the memset */
     s->saver_min = 1;
     s->fw_check = 1;
     om_remap_default(&s->pad);
@@ -138,7 +138,7 @@ static int on_kv(void *ctx, const char *sec, const char *k, const char *v)
     else if (!strcmp(k, "igr")) s->igr = onoff_n(s, k, v, s->igr);
     else if (!strcmp(k, "saves")) s->saves = onoff_n(s, k, v, s->saves);
     else if (!strcmp(k, "cheats")) s->cheats = onoff_n(s, k, v, s->cheats);
-    else if (!strcmp(k, "reselect")) s->reselect = onoff_n(s, k, v, s->reselect);     /* M6 Task 10 */
+    else if (!strcmp(k, "reselect")) s->reselect = onoff_n(s, k, v, s->reselect);
     else if (!strcmp(k, "fw_check")) s->fw_check = onoff_n(s, k, v, s->fw_check);
     else if (!strcmp(k, "img_note")) s->img_note = onoff_n(s, k, v, s->img_note);
     else if (!strcmp(k, "saves_other")) s->saves_other = onoff_n(s, k, v, s->saves_other);
@@ -214,7 +214,7 @@ int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, c
     PUT("saves="); PUT((s->other ? s->saves_main : s->saves) ? "on" : "off"); PUT("\n");
     PUT("saves_first="); PUT(k_svf_key[s->saves_first < 3 ? s->saves_first : 0]); PUT("\n");
     PUT("cheats="); PUT(s->cheats ? "on" : "off"); PUT("\n");
-    PUT("reselect="); PUT(s->reselect ? "on" : "off"); PUT("\n");          /* M6 Task 10 */
+    PUT("reselect="); PUT(s->reselect ? "on" : "off"); PUT("\n");
     PUT("saver="); PUT(om_saver_key(s->saver_min)); PUT("\n");
     PUT("fw_check="); PUT(s->fw_check ? "on" : "off"); PUT("\n");
     for (i = 0; i < OM_ACT_COUNT; i++) {
@@ -229,7 +229,7 @@ int om_settings_merge(const om_settings *s, const char *old, uint32_t old_len, c
     while ((r = om_text_line(old, old_len, &pos, line)) > 0) {
         const char *p = line;
         /* om_text_line strips the line's own CR, so the original terminator (CRLF vs. LF) has to be
-         * recovered from *pos (the byte just consumed) to keep an untouched line byte-for-byte (SPEC §5.5). */
+         * recovered from *pos (the byte just consumed) to keep an untouched line byte-for-byte. */
         int crlf = pos >= 2 && pos <= old_len && old[pos - 1] == '\n' && old[pos - 2] == '\r';
         while (*p == ' ' || *p == '\t')
             p++;
