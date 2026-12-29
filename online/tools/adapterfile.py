@@ -163,6 +163,14 @@ def script(name):
             "    ASSERT(ADDR(.p0) + SIZEOF(.p0) <= 0x%08X, \"piece 0 is too long\")\n    /DISCARD/ : { *(.comment) *(.eh_frame*) }\n}\n" % g.end)
 
 
+def clear_of_first(to, first, pieces):
+    """The first file, read to the address to, leaves the launcher, the state and the pieces their places. The launcher writes the pieces
+    behind that read: one may lie in the file where that has nothing but zeros."""
+    for lo, hi, may in [(LAUNCHER, LAUNCHER_END, 0), (STATE, STATE_END, 0)] + [(at, at + len(code), 1) for at, code in pieces]:
+        if to < hi and to + len(first) > lo and not (may and to <= lo and hi <= to + len(first) and not any(first[lo - to:hi - to])):
+            raise SystemExit("the game's first file is read over the launcher or the module")
+
+
 def symbols(path):
     out = {}
     for line in Path(path).read_text().splitlines():
@@ -355,9 +363,7 @@ class Adapter:
             raise SystemExit("the IP's last call is not the boot ROM's: the module cannot be put in place")
         if first:
             to = struct.unpack_from(">I", ip, FIRST_READ)[0] & 0x07FFFFFF
-            for lo, hi in [(LAUNCHER, LAUNCHER_END), (STATE, STATE_END)] + [(at, at + len(code)) for at, code in self.pieces]:
-                if to < hi and to + len(first) > lo:
-                    raise SystemExit("the game's first file is read over the launcher or the module")
+            clear_of_first(to, first, self.pieces)
         jumps = {f: jump(m[e]) for f, e in (("ls_rd", "p2m_rd"), ("ls_wr", "p2m_wr"), ("ls_sysres", "p2m_sysres")) if f in places}
         if "cdf_line" in places:            # its report on a disc read waits for the NetLink, and the helper would not get it
             jumps["cdf_line"] = RTS

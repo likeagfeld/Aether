@@ -547,5 +547,16 @@ class AdapterFile(unittest.TestCase):
                 adapterfile.Adapter(self.game, bytes(ip), None, bytes(0x3000))
 
 
+class FirstFile(unittest.TestCase):
+    def test_a_piece_lies_in_it_only_where_it_has_zeros(self):
+        first = b"\x09" * 64 + bytes(32) + b"\x09" * 32
+        adapterfile.clear_of_first(0x06004000, first, [(0x06004040, bytes(32)), (0x06001010, bytes(64)), (0x06004080, bytes(8))])
+        for at, n in (0x0600403C, 8), (0x0600405C, 8), (0x06003FFC, 8), (0x0600407C, 8):
+            with self.subTest(hex(at)), self.assertRaises(SystemExit):
+                adapterfile.clear_of_first(0x06004000, first, [(at, bytes(n))])
+        with self.assertRaises(SystemExit):
+            adapterfile.clear_of_first(adapterfile.STATE - 4, bytes(16), [])
+
+
 if __name__ == "__main__":
     unittest.main()
