@@ -43,6 +43,12 @@ static unsigned long idle_at, idle_span, pc;     /* the game's own idle code; wh
 static int held_back, keeps_free;
 #define LS_P2_SEEN (&picture_due)
 static unsigned short picture_due;
+static unsigned long asks;                      /* the long in the game's pad routine */
+static int sf_left, sf_reads;                   /* the SMPC is at work for that many reads of SF */
+#define LS_P2_ASK (&asks)
+#define LS_P2_ASK_WAS 0xE10A2210ul
+#define LS_P2_ASK_NEW 0xE1082210ul
+#define LS_P2_SF() (sf_reads++, sf_left ? sf_left--, 1 : 0)
 static long nest_in;                            /* > 0: at this many port writes or P2_POINTs from now an interrupt comes in */
 static int locked;                              /* it is masked: it comes in when that ends */
 static void nested(void);
@@ -195,6 +201,26 @@ static void two_in_front_of_one_vector(void)
                 hook_chain(k), field(k, 1, 100, "after the end", i);
             CHECK(vec[!k] == the_games, "the other vector is not the game's after the end");
         }
+    memset((void *)ls_p2_v, 0, sizeof ls_p2_v);
+}
+
+/* A pad request that is not time-optimised: another number in the game's code, once, and no frame before the read under way is over. */
+static void the_games_pad_request(void)
+{
+    static const unsigned long there[] = { LS_P2_ASK_WAS, LS_P2_ASK_NEW, 0x12345678 };
+    int i, busy;
+
+    for (i = 0; i < 3; i++)
+        for (busy = 0; busy <= 1000000; busy += busy ? 999950 : 50) {
+            fresh(1, 71);
+            asks = there[i], sf_left = busy, sf_reads = 0;
+            ls_p2_begin();
+            CHECK(asks == (i < 2 ? LS_P2_ASK_NEW : there[2]), "the game's request is %lX", asks);
+            CHECK(i || busy > 50 || (!sf_left && sf_reads == busy + 1), "a pad read under way was not waited for: %d of %d", sf_left, busy);
+            CHECK(!i || !sf_reads, "it waits though nothing was changed");
+            CHECK(sf_reads <= 0x4000, "it waits for ever: %d", sf_reads);
+        }
+    asks = 0;
     memset((void *)ls_p2_v, 0, sizeof ls_p2_v);
 }
 
@@ -1351,6 +1377,7 @@ static void wrong_bits(void)
 int main(void)
 {
     two_in_front_of_one_vector();
+    the_games_pad_request();
     a_game_at_work();
     a_packet_that_waits();
     a_word_for_one_vblank();

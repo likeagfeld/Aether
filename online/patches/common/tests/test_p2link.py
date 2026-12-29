@@ -106,6 +106,8 @@ HOOK_MUTATIONS = (
     ("late: a movie is taken for a load", "p2hook.h", "LS_P2_SPAN && !film &&", "LS_P2_SPAN &&"),
     ("late: the adapter is not asked for short frames", "p2link.h", "P2_LINEUP (17 - P2_CHUNK)", "P2_LINEUP 1"),
     ("late: what is left waits for the 4th field", "p2hook.h", "p2_left() ? LS_P2_NONE : 0; ", "0; "),
+    ("the game's own pad request stays", "p2hook.h", "    *(volatile unsigned long *)LS_P2_ASK = LS_P2_ASK_NEW;\n", ""),
+    ("a pad read under way is not waited for", "p2hook.h", "    while (LS_P2_SF() && --n)\n", "    while (0 && LS_P2_SF() && --n)\n"),
     ("a masked wait makes no visit", "p2hook.h", "    } else if (ls_p2_v[0].low) {", "    } else if (0) {"),
     ("the interrupt still due visits again", "p2hook.h", "        P2H.owed = 1;\n", ""),
     ("a visit after a routine that lasted into the picture", "p2hook.h", "    if (!LS_P2_LATE && !LS_P2_VBLANK())", "    if (0)"),

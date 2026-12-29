@@ -366,9 +366,30 @@ LS_FN void ls_p2_look(void)
     P2_UNMASK(sr);
 }
 
+#ifdef LS_P2_ASK
+#ifndef LS_P2_SF
+#define LS_P2_SF() (*(volatile unsigned char *)0x20100063 & 1)
+#endif
+/* The game asks for the pads with IREG1 bit 1 set: the SMPC reads port 2 0.35 ms after V-BLANK-OUT, and a visit may still be on. LS_P2_ASK, the
+ * long with that number, gets another, and a read that is under way ends first. */
+LS_FN void ls_p2_ask(void)
+{
+    int n = 0x4000;
+
+    if (*(volatile unsigned long *)LS_P2_ASK != LS_P2_ASK_WAS)
+        return;
+    *(volatile unsigned long *)LS_P2_ASK = LS_P2_ASK_NEW;
+    while (LS_P2_SF() && --n)
+        ;
+}
+#endif
+
 /* The hook's first look at its UART. */
 LS_FN void ls_p2_begin(void)
 {
+#ifdef LS_P2_ASK
+    ls_p2_ask();
+#endif
     p2_begin();
     ls_p2_v[0].low = P2H.owed = P2H.left = P2H.idle = P2H.went = P2H.wait = P2H.none = 0;
     ls_p2_on = LS_P2_UP;

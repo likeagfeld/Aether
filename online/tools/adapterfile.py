@@ -38,6 +38,8 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
+# asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
+# session's begin (LS_P2_ASK)
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
 # with its own draw end routine, until it is shown that nothing waits for it
 # movie: (symbol, offset) of the hook's byte that is not 0 while the movie player runs, and the game's two words that are not 0 while it waits for
@@ -55,7 +57,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # code: ((function, offset, the longs there, the longs that come there), ...), the same in the hook
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, ()))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -127,6 +129,8 @@ def flags(name):
         out.append(("LS_P2_WAITS", 1))
     if g.seen:
         out.append(("LS_P2_SEEN", g.seen))
+    if g.asks:
+        out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
         out.append(("LS_P2_HANG", 1))
     if g.pieces:
