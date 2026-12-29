@@ -114,6 +114,9 @@ GAMES = {
     # free: its fades wait 64 times to see V-blank, and a slow adapter's visits would hide it every time
     "duke-nukem-3d": Game(0x060052F0, 0x06005B00, 0, dense=1, free=1, pieces=((0x060052F0, 0x06005B00, ()), (0x06004190, 0x06004800,
          ("p2_visit", "p2m_rd_c", "p2m_wr_c", )))),
+    # behind the hook: the main stack comes down to 0x06001BB4. code: the hook clears all RAM behind itself as it starts, but for the module
+    "astal": Game(0x060F9000, 0x060FA000, 2, dense=1, waits=1, code=(("hook_boot", 0x170, "060F5F80",
+         "{p2m_zero}"),)),    # its hook clears all behind itself at the start
 }
 
 
