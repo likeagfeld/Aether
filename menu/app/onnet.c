@@ -230,7 +230,7 @@ static uint32_t screen_press(uint16_t keys)
 {   /* what the screens do with it; Online settings' choices are kept. OM_ON_F_MOVE: a room's setting changed */
     uint8_t at_start = g_on_ui.at_start, pop_all = g_on_ui.pop_all, modem = g_on_ui.modem, room = room_settings();
     om_onui_press(&g_on_ui, keys);
-    if (modem != g_on_ui.modem) g_slowed = 0;           /* the player's new choice is tried */
+    if (modem != g_on_ui.modem) g_modem_slowed = 0;           /* the player's new choice is tried */
     if (at_start != g_on_ui.at_start || pop_all != g_on_ui.pop_all || modem != g_on_ui.modem) g_on_ini_tries = 2;
     return room != room_settings() ? OM_ON_F_MOVE : 0;
 }

@@ -1,5 +1,4 @@
-/* menu/app/onmodem.c -- the call, over saturn-io (onglue.h om_nh_*): the modem found, dialled, hung up. Polled: SGL
- * keeps the interrupt vectors. BSD-3-Clause. */
+/* menu/app/onmodem.c -- see onmodem.h; over saturn-io, polled: SGL keeps the interrupt vectors. BSD-3-Clause. */
 #include "onparts.h"
 #include <string.h>
 #include "linkspeed.h"
@@ -20,13 +19,13 @@ saturn_io_at_state_t saturn_io_session_pump(void);
 #define SMPC_SR (*(volatile uint8_t *)0x20100061u)
 #define SMPC_SF (*(volatile uint8_t *)0x20100063u)
 
-uint8_t g_slowed;
+uint8_t g_modem_slowed;
 static uint8_t s_open;                                  /* saturn_io_init done */
-static uint8_t s_looking;                               /* om_nh_modem waits for port 2 (onport2.c); 2: no NetLink either */
+static uint8_t s_looking;                               /* modem_open waits for port 2 (onport2.c); 2: no NetLink either */
 static saturn_io_uart_addr_t s_uart;
 static uint8_t s_divisor, s_divisor_from;               /* the UART's, and who said so (linkspeed.h) */
 
-uint8_t om_nh_div(void) { return s_divisor; }
+uint8_t modem_div(void) { return s_divisor; }
 uint16_t modem_bps(void) { return s_open ? (uint16_t)saturn_io_get_stats().baud_rate : 0; }
 void modem_forget(void) { s_open = 0; }
 
@@ -61,7 +60,7 @@ static int modem_init(uint8_t div)
     return 0;
 }
 
-int om_nh_modem(void)
+int modem_open(void)
 {   /* found where it answers, which needs no SMPC command (main.c powered it) */
     saturn_uart16550_t u = { 0, 0, 1 };
     saturn_io_detect_t d;
@@ -69,16 +68,16 @@ int om_nh_modem(void)
     uint8_t held, up;
     int st;
     if (!s_looking) {
-        om_nh_hangup();
+        modem_hangup();
         om_call_modem_sought();
         s_looking = 1;
     }
-    if (!om_p2_step(s_looking == 2)) return OM_NH_WAIT;
+    if (!port2_step(s_looking == 2)) return MODEM_WAIT;
     saturn_io_detect_begin(&d, modem_clock(0), 0, 0);
     do r = saturn_io_detect_step(&d, modem_clock(0)); while (r == SATURN_IO_DETECT_PENDING);
     if (r != SATURN_IO_DETECT_PRESENT && s_looking == 1 && om_call_via() == OM_VIA_NETLINK) {
         s_looking = 2;
-        return OM_NH_WAIT;
+        return MODEM_WAIT;
     }
     s_looking = 0;
     if (r != SATURN_IO_DETECT_PRESENT) return modem_error('N', 0);
@@ -91,13 +90,13 @@ int om_nh_modem(void)
     if (modem_init(held ? held : up ? om_dte_reattach_div(&g_on_ini) : LINK_MODEM) < 0) return modem_error('I', 0);
     if ((st = saturn_io_open_at(&s_uart)) != SATURN_IO_OK) {
         modem_error('O', st);
-        om_nh_hangup();
+        modem_hangup();
         return -1;
     }
     return saturn_io_modem_dcd() == 1;
 }
 
-int om_nh_redivide(uint8_t div)
+int modem_redivide(uint8_t div)
 {   /* the same UART at its known address: no probe */
     if (!s_open) return -1;
     saturn_io_release();
@@ -144,7 +143,7 @@ static int sync_begin(void)
     s_line_len = s_sync_answer = s_speed_asked = 0;
     s_ati_text[0] = 0;
     s_dial_from = om_v2_vblanks();
-    return s_divisor != LINK_MODEM ? om_nh_redivide(LINK_MODEM) : 0;
+    return s_divisor != LINK_MODEM ? modem_redivide(LINK_MODEM) : 0;
 }
 
 static int sync_step(void)
@@ -168,16 +167,16 @@ static int own_speed_begin(void)
     uint8_t div;
     g_on_ini.modem = g_on_ui.modem;
     div = om_dte_decide(&g_on_ini, s_ati_text, &from);
-    if (g_slowed && div == LINK_28800) { div = LINK_14400; from = LINK_SLOWED; }
+    if (g_modem_slowed && div == LINK_28800) { div = LINK_14400; from = LINK_SLOWED; }
     s_divisor_from = (uint8_t)from;
     if (div == s_divisor) return 0;
-    if (om_nh_redivide(div) < 0) return -1;
+    if (modem_redivide(div) < 0) return -1;
     s_speed_asked = 1;
     om_atsync_begin_at(&s_sync, modem_clock(0));
     return 1;
 }
 
-int om_nh_dial_begin(void)
+int modem_dial_begin(void)
 {   /* 0: again next frame, 1: it dials */
     int r, own;
     if (!s_syncing && sync_begin() < 0) return -1;
@@ -186,7 +185,7 @@ int om_nh_dial_begin(void)
     if (!s_speed_asked) {
         if ((own = own_speed_begin()) != 0) return own < 0 ? -1 : 0;
     } else if (r == OM_ATS_LATE) {                      /* no OK at that speed */
-        if (om_nh_redivide(LINK_MODEM) < 0) return -1;
+        if (modem_redivide(LINK_MODEM) < 0) return -1;
         s_divisor_from = LINK_DEFAULT;
     }
     s_dial_vblanks = (uint16_t)(om_v2_vblanks() - s_dial_from);
@@ -195,7 +194,7 @@ int om_nh_dial_begin(void)
     return 1;
 }
 
-int om_nh_dial_step(void)
+int modem_dial_step(void)
 {   /* a whole frame of pumping: the UART's FIFO holds 16 bytes of the modem's result line */
     const saturn_io_at_t *at = saturn_io_get_at();
     uint32_t v = om_v2_vblanks();
@@ -206,9 +205,9 @@ int om_nh_dial_step(void)
 }
 
 /* --- after HELLO --- */
-void om_nh_silent(void) { g_slowed |= s_divisor == LINK_28800; }
+void modem_silent(void) { g_modem_slowed |= s_divisor == LINK_28800; }
 
-void om_nh_report(uint8_t tries)
+void modem_report(uint8_t tries)
 {   /* the line's speed for the helper's log; a call dialled here keeps its speed in ONLINE.INI */
     char line[LINK_LINE_MAX];
     int n = link_line(line, s_divisor, (char)s_divisor_from, tries, tries ? 0 : s_dial_vblanks);
@@ -224,28 +223,28 @@ void om_nh_report(uint8_t tries)
 }
 
 /* --- the end of a call --- */
-void om_nh_drop(void)
+void modem_drop(void)
 {
     int k;
     for (k = 0; k < 2 && s_open && saturn_io_modem_dcd() == 1; k++) {
         uint32_t end;
-        if (k && om_nh_redivide(link_other(s_divisor)) < 0) return;
+        if (k && modem_redivide(link_other(s_divisor)) < 0) return;
         nlc_escape();
         (void)nlc_cmd("ATH0", 0, 0);
         for (end = g_frames + 3u * g_fps; before(end) && saturn_io_modem_dcd() == 1;) { tick_quiet(); nlc_drain(); }
     }
 }
 
-int om_nh_handover(void)
+int modem_handover(void)
 {
     int up = s_open && saturn_io_handover() == SATURN_IO_OK;
     if (s_open && !up) saturn_io_release();
     s_open = 0;
-    om_p2_give();
+    port2_give();
     return up;
 }
 
-void om_nh_hangup(void)
+void modem_hangup(void)
 {   /* by the UART alone (+++, ATH0): the modem stays on */
     s_syncing = s_looking = 0;
     if (s_open) {
@@ -253,5 +252,5 @@ void om_nh_hangup(void)
         saturn_io_disconnect();
         saturn_io_release();
     }
-    om_p2_give();
+    port2_give();
 }

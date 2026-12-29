@@ -49,8 +49,6 @@ uint32_t om_ut_key(int face, const char *s, int clipw)
 
 static om_overlay o;
 static om_settings st;
-void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256) { (void)t; (void)fg; (void)bg; (void)fade256; }
-void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)t; (void)x; (void)y; (void)pmod; (void)z; }
 static int s_drawn;                                                   /* texts put on the screen */
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z) { s_drawn++; (void)t; (void)x; (void)base; (void)pmod; (void)z; }
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
@@ -58,18 +56,6 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
 { s_drawn++; (void)t; (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; }
 void om_ut_marquee(const om_ut *t, int x, int x0, int x1, int y0, int y1, int base, int32_t off, int32_t period, int z)
 { s_drawn++; (void)t; (void)x; (void)x0; (void)x1; (void)y0; (void)y1; (void)base; (void)off; (void)period; (void)z; }
-void om_ut_flag(om_ut *t, const om_flag *f) { (void)t; (void)f; }
-void om_ut_flag_colors(om_ut *t, const om_flag *f, uint16_t bg, uint16_t level256) { (void)t; (void)f; (void)bg; (void)level256; }
-void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
-{ (void)x0; (void)y0; (void)x1; (void)y1; (void)color; (void)gour; (void)pmod; (void)z; }
-void om_v1_clip(int x0, int y0, int x1, int y1, int z) { (void)x0; (void)y0; (void)x1; (void)y1; (void)z; }
-void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
-                  int z)
-{ (void)x0; (void)y0; (void)x1; (void)y1; (void)tex; (void)w; (void)h; (void)lut; (void)gour; (void)pmod; (void)z; }
-uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
-uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
-int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0; *w = *h = 0; *tall = 0; return 0; }
-int om_art_loading(void) { return 0; }
 char om_act_letter(uint8_t act) { return om_btn_letter(st.pad.btn[act]); }   /* status.c's */
 
 static om_settings st;

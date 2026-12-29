@@ -66,10 +66,30 @@ Which file is which, from the top down (`pgsparts.h`):
 
 `test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write.
 
+Prefixes that don't name their file:
+
+| Prefix | File |
+|---|---|
+| `om_ut_`, `om_uf_` | `ui/uitext.c`: text on the screen; `src/uifont.c`: its fonts |
+| `om_v2_` | `ui/vdp2theme.c` |
+| `om_istl_` | `views/interstitial.c`, the start-up's scene |
+| `om_tween_`, `om_toast_`, `om_c555_` | `src/anim.c` |
+| `om_ba_`, `om_bs_` | `src/bootanim.c`, `src/bootstream.c` |
+| `om_lbg_`, `om_lbp_` | `src/loadbg.c`, the loading film's file |
+| `om_mus_`, `om_ring_` | `src/sndfmt.c`, `src/sndmix.c` |
+| `om_libw_`, `om_fpacc_` | `src/libidx.c` |
+| `om_cp_`, `om_ced_` | `src/cheatpak.c`, `launcher/chedit.c` |
+| `om_ds_` | `src/discset.c` |
+| `om_sess_`, `om_call_` | `src/onsess.c`, `src/oncall.c`: online or not; how a call stands and why it failed |
+| `om_pd_`, `om_su_`, `om_ret_` | `pop/pdraw.c`, `src/setupid.c`, `launcher/relaunch.c` |
+| `lu_` | `app/libupd*.c` |
+| `card_`, `bram_`, `set_`, `state_`, `swap_`, `versions_` | `launcher/pgs*.c` (`pgsparts.h` says which) |
+
 ## Building and testing
 
 - `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time); `sh tools/hosttest.sh test_browse` runs one in a second. No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
 - `sh tools/sbuild.sh --app` builds the disc image, `--launcher` the launcher. Both need the image in `docker/README.md`.
+- Stand-ins the tests share are in `host-tests/fake_*`: the card (`fake_satiator.c`), the save memory (`fake_bram.c`), drawing and text (`fake_screen.c`), the console around the modem (`fake_console.c`), the helper (`fake_onnet.h`). In `fake_screen.c` and `fake_console.c` a test's own function goes before theirs; what a view newly calls gets its stand-in there, once. `python3 menu/host-tests/prove_fail_menu.py` puts known faults into the code and expects a test to fail for each.
 - `--app-fake` builds a menu that carries its own small card and a pad script, for an emulator without a Satiator: `cd tools && python -m omsat.fakecard --help`.
 - A new `.c` file in `src/`, `ui/`, `app/` or `views/` is built without being listed. Its name says for which program: `on*.c` in `src/`, `app/` and `views/` is ONLINE.BIN's (three are the menu's: `ONLINE_MENUS_OWN`), `app/libupd*.c` LIBUPD.BIN's. A function of the menu or SGL that ONLINE.BIN calls stays in the menu by itself. One in `pop/` goes into `POP_OS`, and into `DIAG_SRCS` if it is DIAG.BIN's. One in `launcher/` is LAUNCHER.BIN's, unless `POPUP_ENGINES` names it; POPUP.BIN has those in `POP_LAUNCHER`. If it runs only while the screens are up, `launcher.ld` lists it. In `tools/sbuild.py`, `COLD_OS` lists the files built for size: put it there unless it runs every frame.
 

@@ -170,8 +170,8 @@ CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unuse
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c ../../online/linkheld.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
-# a call nobody answers on, hung up at its own speed: onmodem.c's om_nh_drop over the same bus
-EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
+# a call nobody answers on, hung up at its own speed: onmodem.c's modem_drop over the same bus
+EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c fake_console.c
 CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem) $(ONPARTS) -DTVSTAT=0u
 # the WiFi adapter on controller port 2 beside SGL's pad reading
 CFLAGS_test_onport2 := -Istub $(ONPARTS) -DSB_P2LINK
@@ -181,24 +181,24 @@ CFLAGS_test_modembus := $(CFLAGS_test_linkdrop) -DSATURN_UART_NO_SETTLE
 # Aether Online's screens (tools/sbuild.py online_files)
 ONVIEWS := $(filter-out ../views/onlinerow.c,$(wildcard ../views/on*.c))
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real screens and popup slot layout over a VRAM model
-EXTRA_test_chipvram := $(PGEOM) $(ONVIEWS)
+EXTRA_test_chipvram := $(PGEOM) $(ONVIEWS) fake_screen.c
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare
 # 2026-12-03 (the room's wait line, "carefully check spacing"): the real screens' room layouts and the Lobby's
 # classic row, every quad and text box recorded
-EXTRA_test_roomgeom := $(ONVIEWS)
+EXTRA_test_roomgeom := $(ONVIEWS) fake_screen.c
 CFLAGS_test_roomgeom := -I../views -I../ui -Istub -Wno-enum-compare
 # PR #12 review: the overlay's hint pair over the real ovdraw.c, rasterised only on a page, wait or map change
-EXTRA_test_ovdraw := ../views/ovdraw.c
+EXTRA_test_ovdraw := ../views/ovdraw.c fake_screen.c
 CFLAGS_test_ovdraw := -I../views -I../ui -Istub -Wno-enum-compare
 # a text's texture and the lists that draw it: the real uitext.c, VDP1 recorded
 EXTRA_test_uitext := ../ui/uitext.c
 CFLAGS_test_uitext := -I../ui -I../views -Istub -Wno-int-to-pointer-cast
 CFLAGS_test_diagtitle := -I../pop
 # the Online screens' texts over the real uitext.c, frame by frame
-EXTRA_test_onsteady := $(ONVIEWS) ../ui/uitext.c
+EXTRA_test_onsteady := $(ONVIEWS) ../ui/uitext.c fake_screen.c
 CFLAGS_test_onsteady := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
-EXTRA_test_ongeom := $(ONVIEWS)
+EXTRA_test_ongeom := $(ONVIEWS) fake_screen.c
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all
 # hardware 2026-12-02 (the library's header kept AETHER over ONLINE): the header's wordmark by ONLINE.BIN's flags
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub

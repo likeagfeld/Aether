@@ -10,9 +10,9 @@
 #include "../../online/sb/p2bus.h"
 #include "../../online/sb/smpcpad.h"
 
-#ifndef OM_P2_SR                                        /* a host test has its own */
-#define OM_P2_SR   (*(volatile uint8_t *)0x20100061u)
-#define OM_P2_NL(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))
+#ifndef PORT2_SR                                        /* a host test has its own */
+#define PORT2_SR   (*(volatile uint8_t *)0x20100061u)
+#define PORT2_NL(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))
 #endif
 #define SR_PADS   0x80u                                 /* the pads' answer; without it the status, which SGL asks first */
 #define SR_PORT2_OUT 0x8Cu                              /* a pads' answer whose request asked nothing of port 2 */
@@ -38,7 +38,7 @@ static uint8_t s_port, s_seen, s_frames;
 
 static int sgl_port2(uint8_t mode) { return slSetPortMode2(mode) == OK && slGetStatus() == OK; }
 
-void om_p2_give(void)
+void port2_give(void)
 {
     int n;
     if (s_port == P2_SGLS) return;
@@ -49,16 +49,16 @@ void om_p2_give(void)
 
 static int netlink(void)
 {   /* 0: none answers; 1: there; 2: with a call left up */
-    uint8_t ier = OM_P2_NL(1), iir = OM_P2_NL(2), lcr = OM_P2_NL(3), mcr = OM_P2_NL(4), lsr = OM_P2_NL(5);
+    uint8_t ier = PORT2_NL(1), iir = PORT2_NL(2), lcr = PORT2_NL(3), mcr = PORT2_NL(4), lsr = PORT2_NL(5);
     if (!om_nl_answers(lsr, iir, lcr, mcr, ier)) return 0;
-    return om_nl_kept_call(lsr, iir, lcr, mcr, ier) && (OM_P2_NL(6) & 0x80u) ? 2 : 1;
+    return om_nl_kept_call(lsr, iir, lcr, mcr, ier) && (PORT2_NL(6) & 0x80u) ? 2 : 1;
 }
 
 static int port2_out(void)
 {   /* the pads' answer stands only shortly before the next V-blank: this frame waits for it */
     uint32_t v = om_v2_vblanks();
     do {
-        uint8_t sr = OM_P2_SR;
+        uint8_t sr = PORT2_SR;
         if (sr & SR_PADS) return (sr & SR_PORT2_OUT) == SR_PORT2_OUT;
     } while (om_v2_vblanks() == v);
     return 0;
@@ -66,12 +66,12 @@ static int port2_out(void)
 
 static int use_netlink(uint8_t via)
 {
-    om_p2_give();
+    port2_give();
     om_call_goes_over(via);
     return 1;
 }
 
-int om_p2_step(int late)
+int port2_step(int late)
 {   /* 0: again next frame; 1: the modem is chosen. Without an adapter the NetLink's registers are not touched here */
     int nl;
     if (s_port == P2_SGLS) {

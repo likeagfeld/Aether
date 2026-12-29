@@ -63,7 +63,7 @@ static void both_ways(int always)
     prefs_due();
     CHECK_INT(g_on_ini_tries, 0);
     is("at_start=0\npop_all=0\nret=0\ndte=8\nmodem=4\nati=00000000\n");
-    g_on_ini.dte = 4; g_on_ini.ati = 0x1234ABCDu; g_on_ini_tries = 1;   /* a call's own (om_nh_report) */
+    g_on_ini.dte = 4; g_on_ini.ati = 0x1234ABCDu; g_on_ini_tries = 1;   /* a call's own (modem_report) */
     prefs_due();
     is("at_start=0\npop_all=0\nret=0\ndte=4\nmodem=4\nati=1234ABCD\n");
     boot();

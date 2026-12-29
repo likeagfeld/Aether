@@ -51,7 +51,7 @@ static saturn_io_status_t open_cold(uint32_t boot_ms)
     return st;
 }
 
-/* onmodem.c om_nh_redivide: a call left up, re-opened at another divisor by its known address */
+/* onmodem.c modem_redivide: a call left up, re-opened at another divisor by its known address */
 static void redivide(void)
 {
     saturn_io_config_t c = SATURN_IO_DEFAULTS;

@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "sbc.h"
 #include "linkrtt.h"
+#include "onmodem.h"
 #include "onui.h"
 #include "onstamp.h"
 
@@ -26,18 +27,6 @@
 #define OM_GLUE_LEFT_S 10u                  /* after we leave a room, no LOAD outside one is taken for this long, s */
 #define OM_GLUE_LEFT_DUE 2u                 /* om_glue.left: our LEAVE has had no answer. Until it has, or a ROOM
                                              * comes without one, that room is not shown and not loaded */
-
-#define OM_NH_WAIT 2
-int om_nh_modem(void);                      /* 1: a call is up, the UART at its speed; OM_NH_WAIT: again next frame */
-int om_nh_dial_begin(void);
-int om_nh_dial_step(void);
-void om_nh_hangup(void);
-int om_nh_redivide(uint8_t div);            /* the open UART at another speed, the call left up: 0 done */
-uint8_t om_nh_div(void);
-void om_nh_drop(void);                      /* a call nobody answered on: hung up at its speed, then at the other */
-void om_nh_silent(void);                    /* a call we dialled answered nothing: at 28800, the next are at 14400 */
-void om_nh_report(uint8_t tries);           /* after HELLO, for the helper's log; tries 0: dialled here */
-int om_nh_handover(void);                   /* the UART quiet and let go, the call left up for the game: 1 = up */
 
 /* A line is a disc when its id and seats are not 0 and it has the tab */
 #define OM_IDX_LINE  384u

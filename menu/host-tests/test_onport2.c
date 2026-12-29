@@ -8,8 +8,8 @@
 static uint8_t s_sr, s_nl[8];                           /* s_sr: the last answer's */
 static uint8_t sr_now(void);
 static unsigned s_nl_reads;
-#define OM_P2_SR sr_now()
-#define OM_P2_NL(r) (s_nl_reads++, s_nl[r])
+#define PORT2_SR sr_now()
+#define PORT2_NL(r) (s_nl_reads++, s_nl[r])
 
 /* SGL: the mode it was told, what its next requests ask for, how often it refuses */
 static uint8_t s_mode, s_kept, s_refuse, s_lag;
@@ -43,7 +43,7 @@ static void field(void)
 }
 static void console(uint8_t there, uint8_t call)
 {
-    om_p2_give();
+    port2_give();
     s_look = 0; s_sr = 0xC0; s_mode = s_kept = s_refuse = s_lag = 0;
     s_there = there; s_call = call; om_call_goes_over(OM_VIA_NETLINK); s_older = s_from = s_late = s_knocks = s_wrong = s_ends = 0;
     memset(s_nl, 0xFF, sizeof s_nl);
@@ -52,7 +52,7 @@ static int s_late_ask;
 static int choose(int most)
 {   /* frames until the modem is chosen */
     int n = 1;
-    while (!om_p2_step(s_late_ask)) { if (++n > most) return -1; s_look = 0; s_vb++; field(); }
+    while (!port2_step(s_late_ask)) { if (++n > most) return -1; s_look = 0; s_vb++; field(); }
     return n;
 }
 static void plug_netlink(uint8_t call)
@@ -72,28 +72,28 @@ int main(void)
     n = choose(20); CHECK(n > 0 && n <= 9);
     CHECK_INT(om_call_via(), OM_VIA_ADAPTER);
     CHECK_INT(s_on, 1); CHECK_INT(s_kept, 3); CHECK_INT(s_wrong, 0);
-    CHECK_INT(om_p2_step(0), 1); CHECK_INT(s_knocks, 1); /* asked again: not knocked again */
-    om_p2_give();
+    CHECK_INT(port2_step(0), 1); CHECK_INT(s_knocks, 1); /* asked again: not knocked again */
+    port2_give();
     CHECK_INT(s_ends, 1); CHECK_INT(s_mode, 0); CHECK_INT(s_kept, 0); CHECK_INT(s_wrong, 0);
-    om_p2_give(); CHECK_INT(s_ends, 1);
+    port2_give(); CHECK_INT(s_ends, 1);
 
     console(1, 0);                                      /* SGL busy with a request of its own: again a frame later */
     s_refuse = 2;
     n = choose(20); CHECK(n > 0 && n <= 8); CHECK_INT(s_on, 1);
 
     console(1, 0);                                      /* SGL never says so: no knock, the NetLink */
-    om_p2_step(0); s_kept = 0;
+    port2_step(0); s_kept = 0;
     n = choose(20); CHECK(n > 0 && n <= 11);
     CHECK_INT(s_knocks, 0); CHECK_INT(s_on, 0); CHECK_INT(s_mode, 0); CHECK_INT(s_wrong, 0);
 
     console(1, 0);                                      /* the player goes back before it is chosen */
-    om_p2_step(0); om_p2_give();
+    port2_step(0); port2_give();
     CHECK_INT(s_knocks, 0); CHECK_INT(s_mode, 0);
 
     console(1, 0); plug_netlink(0); choose(20);         /* both, no call: the adapter */
     CHECK_INT(s_on, 1); CHECK_INT(om_call_via(), OM_VIA_BOTH);
-    om_p2_give(); om_call_goes_over(OM_VIA_PICKED);            /* X Use the modem: at once, and SGL keeps the port */
-    s_knocks = 0; CHECK_INT(om_p2_step(0), 1);
+    port2_give(); om_call_goes_over(OM_VIA_PICKED);            /* X Use the modem: at once, and SGL keeps the port */
+    s_knocks = 0; CHECK_INT(port2_step(0), 1);
     CHECK_INT(s_knocks, 0); CHECK_INT(s_mode, 0); CHECK_INT(om_call_via(), OM_VIA_PICKED);
     console(1, 1); plug_netlink(1); choose(20); CHECK_INT(s_on, 1);    /* both with one: the adapter */
     console(1, 1); plug_netlink(0); choose(20); CHECK_INT(s_on, 1);

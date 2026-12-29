@@ -1,5 +1,5 @@
 /* menu/host-tests/test_linkdrop.c -- a call left up that nobody answers on is hung up at its own speed: onmodem.c's
- * om_nh_drop over the real net.c, linkheld.c and nlc.c; the modem reads and answers only at its speed. BSD-3-Clause. */
+ * modem_drop over the real net.c, linkheld.c and nlc.c; the modem reads and answers only at its speed. BSD-3-Clause. */
 #include <stdbool.h>
 #include <string.h>
 #include "th.h"
@@ -11,16 +11,8 @@
 #include "ondte.h"
 #include "onparts.h"
 
-static volatile uint8_t s_sf;
-static uint32_t s_smpc;
-volatile uint8_t *saturn_smpc_test_sf(void) { s_smpc++; s_sf = 0; return &s_sf; }
+extern uint32_t fake_smpc_commands;                     /* fake_console.c */
 
-uint32_t g_frames, g_fps = 60;
-void tick_quiet(void) { g_frames++; }
-bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
-uint32_t om_v2_vblanks(void) { return g_frames; }
-int om_p2_step(int late) { (void)late; return 1; }                      /* no adapter (test_onport2.c) */
-void om_p2_give(void) {}
 
 /* the modem: a call at s_speed; s_fixed: its latch reads back that constant (the MiSTer core) */
 static uint8_t s_scr, s_lcr = 3, s_dll, s_dlm, s_fixed, s_speed, s_up, s_cmd;
@@ -52,22 +44,21 @@ void saturn_uart_bus_write(uint32_t a, uint8_t v)
     if (s_cmd && !strcmp(s_line, "ATH0") && g_frames - s_esc_at >= 60u) { s_up = 0; strcpy(s_rx, "\r\nOK\r\n"); s_rx_at = 0; }
 }
 
-om_onini g_on_ini;
-static void link_drop(void) { if (om_nh_modem() == 1) om_nh_drop(); om_nh_hangup(); }
+static void link_drop(void) { if (modem_open() == 1) modem_drop(); modem_hangup(); }
 
 /* the latch as the call left it, the setting read, nothing open */
 static void drop(uint8_t speed, uint8_t fixed, uint8_t dte)
 {
     uint32_t f0 = g_frames;
     s_speed = s_dll = speed; s_dlm = 0; s_lcr = 3; s_fixed = fixed;
-    s_up = 1; s_cmd = 0; s_n = s_garbled = s_rx_at = s_smpc = 0; s_rx[0] = 0;
+    s_up = 1; s_cmd = 0; s_n = s_garbled = s_rx_at = fake_smpc_commands = 0; s_rx[0] = 0;
     om_onini_defaults(&g_on_ini);
     g_on_ini.dte = dte;
     modem_forget();
     link_drop();
     CHECK_INT(s_up, 0);
-    CHECK_INT(om_nh_redivide(LINK_14400), -1);   /* let go */
-    CHECK_INT(s_smpc, 0);
+    CHECK_INT(modem_redivide(LINK_14400), -1);   /* let go */
+    CHECK_INT(fake_smpc_commands, 0);
     printf("DBG a call at divisor %u hung up in %u frames\n", speed, (unsigned)(g_frames - f0));
 }
 
@@ -80,6 +71,6 @@ int main(void)
     drop(4, 12, 8); CHECK(s_garbled > 0);                  /* a stale dte=: the other speed is tried too */
     s_up = 0; s_garbled = 0; s_n = 0;                      /* the call ended meanwhile: nothing is sent */
     { uint32_t f0 = g_frames; link_drop(); CHECK(g_frames - f0 < 30u); }
-    CHECK_INT(s_garbled, 0); CHECK_INT(s_n, 0); CHECK_INT(om_nh_redivide(LINK_14400), -1);
+    CHECK_INT(s_garbled, 0); CHECK_INT(s_n, 0); CHECK_INT(modem_redivide(LINK_14400), -1);
     return th_done("test_linkdrop");
 }

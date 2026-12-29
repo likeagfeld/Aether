@@ -13,8 +13,6 @@ static uint32_t s_list, s_shown;
 static int s_list_names, s_texts;
 uint32_t om_v1_list(void) { return s_list; }
 uint32_t om_v1_shown(void) { return s_shown; }
-void om_v1_write_bytes(uint32_t off, const uint8_t *src, uint32_t n) { (void)off; (void)src; (void)n; }
-void om_v1_write(uint32_t off, const uint16_t *src, uint32_t n) { (void)off; (void)src; (void)n; }
 void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
 {
     (void)tex; (void)w; (void)lut; (void)pmod; (void)z;
@@ -22,25 +20,6 @@ void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16
     s_texts++;
     s_list_names += x >= 205 && x < 270 && y >= 112;
 }
-void om_v1_clip(int a, int b, int c, int d, int z) { (void)a; (void)b; (void)c; (void)d; (void)z; }
-void om_v1_quad(int a, int b, int c, int d, uint16_t col, uint32_t g, uint16_t pmod, int z)
-{ (void)a; (void)b; (void)c; (void)d; (void)col; (void)g; (void)pmod; (void)z; }
-void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
-uint16_t om_v1_gour_delta(int r, int g, int b) { return (uint16_t)(r + g + b); }
-uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084; }
-uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return a ^ b; }
-void om_v1_line(int a, int b, int c, int d, uint16_t col, uint16_t pmod, int z)
-{ (void)a; (void)b; (void)c; (void)d; (void)col; (void)pmod; (void)z; }
-void om_v1_scaled(int a, int b, int c, int d, uint32_t t, int w, int h, uint32_t l, uint32_t g, uint16_t p, int z)
-{ (void)a; (void)b; (void)c; (void)d; (void)t; (void)w; (void)h; (void)l; (void)g; (void)p; (void)z; }
-void om_istl_online_draw(const char *a, const char *b, uint32_t q) { (void)a; (void)b; (void)q; }
-uint16_t om_art_want_lib, om_art_want_near[2];
-uint8_t om_art_hold;
-int om_art_shows(uint16_t i) { (void)i; return 0; }
-int om_art_loading(void) { return 0; }
-int om_art_hero(uint32_t *t, int *w, int *h, int *tl) { (void)t; (void)w; (void)h; (void)tl; return 0; }
-int om_art_thumb(uint16_t i, uint32_t *t, int *tl) { (void)i; (void)t; (void)tl; return 0; }
-const om_icon *om_act_badge(uint8_t a) { (void)a; return &om_icon_badge_a; }
 
 static om_onui ui;
 static om_odlobby lobby;

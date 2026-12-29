@@ -55,7 +55,7 @@ int saturn_io_read_raw(uint8_t *buf, int max)
     return n;
 }
 
-/* the modem (om_nh_*): found or not; the call up after 3 steps, or failing */
+/* the modem (onmodem.h): found or not; the call up after 3 steps, or failing */
 static int s_modem = 1, s_call = 1, s_dial_steps, s_hangups, s_dials;
 static int s_held;                                             /* a call a disc left up (DCD) when the modem is opened */
 static uint32_t s_modem_at;
@@ -64,29 +64,29 @@ static uint8_t s_div = 8, s_lock, s_hint;
 static int s_redivs, s_drops, s_reports, s_silents, s_report_tries = -1;
 static uint8_t s_redived[4];
 static uint32_t s_redived_at;
-int om_nh_modem(void)
+int modem_open(void)
 {
     s_modem_at = g_frames;
     s_div = s_held && s_hint == 4 ? 4 : 8;
     return !s_modem ? -1 : s_held ? 1 : 0;
 }
-int om_nh_redivide(uint8_t d) { if (s_redivs < 4) s_redived[s_redivs] = d; s_redivs++; s_div = d; s_redived_at = g_frames; return 0; }
-uint8_t om_nh_div(void) { return s_div; }
-void om_nh_drop(void) { s_drops++; }
-void om_nh_silent(void) { s_silents++; }
-void om_nh_report(uint8_t tries) { s_reports++; s_report_tries = tries; }
+int modem_redivide(uint8_t d) { if (s_redivs < 4) s_redived[s_redivs] = d; s_redivs++; s_div = d; s_redived_at = g_frames; return 0; }
+uint8_t modem_div(void) { return s_div; }
+void modem_drop(void) { s_drops++; }
+void modem_silent(void) { s_silents++; }
+void modem_report(uint8_t tries) { s_reports++; s_report_tries = tries; }
 static int s_at_wait, s_at_waited;                             /* frames the modem takes to answer AT */
-int om_nh_dial_begin(void)
+int modem_dial_begin(void)
 {
     if (s_at_waited < s_at_wait) { s_at_waited++; return 0; }
     s_at_waited = 0; s_dial_steps = 0; s_dials++;
     return 1;
 }
-int om_nh_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
-void om_nh_hangup(void) { s_hangups++; s_held = s_lock = 0; }
+int modem_dial_step(void) { return !s_call ? -1 : ++s_dial_steps >= 3 ? 1 : 0; }
+void modem_hangup(void) { s_hangups++; s_held = s_lock = 0; }
 static int s_handovers, s_loadings, s_loadings_at_handover;
 static uint8_t s_loading[5];                                  /* the last LOADING's body: the game, failed */
-int om_nh_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; return 1; }
+int modem_handover(void) { s_handovers++; s_loadings_at_handover = s_loadings; return 1; }
 
 /* --- the helper ---------------------------------------------------------------------------------------------- */
 static sb_decoder_t s_hd;

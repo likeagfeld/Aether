@@ -4,7 +4,6 @@
 #include "omlayout.h"
 #include "ondraw.h"
 #include "uitext.h"
-#include "utslots.h"
 #include "v1.h"
 #include "vdp2theme.h"
 
@@ -61,11 +60,6 @@ int om_ut_text(om_ut *t, int face, const char *s, int clipw)
     t->w8 = (uint16_t)((t->w + 7) & ~7);
     return 0;
 }
-int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8) { (void)track8; return om_ut_text(t, face, s, 0); }
-void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256) { (void)t; (void)fg; (void)bg; (void)fade256; }
-void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter) { (void)t; (void)bg; (void)fill; (void)letter; }
-void om_ut_icon(om_ut *t, const om_icon *ic) { (void)t; (void)ic; }
-void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)x; (void)y; (void)pmod; (void)z; (void)t; }
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z)
 { (void)pmod; add(x, base - 8, x + t->w - 1, base + 1, z, 1); drew(t->tex, (uint32_t)t->w8 / 2u * t->h); }
 void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
@@ -75,39 +69,12 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 { (void)right; (void)off; (void)period; (void)pmod; (void)zclip; s_boxes++; add(x0, base - 8, x1, base + 1, z, 1);
   drew(t->tex, (uint32_t)t->w8 / 2u * t->h); }
-void om_ut_budget_us(int32_t us) { (void)us; }
-const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* status.c's, default map */
-/* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
-static uint32_t s_upool, s_uend;
-void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }
-int om_ut_alloc(om_ut *t, int cap, int h)
-{
-    uint32_t c = ((uint32_t)cap + 7u) & ~7u, bytes = 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
-    if (s_upool + bytes > s_uend) return -9;
-    memset(t, 0, sizeof *t);
-    t->lut = s_upool; t->tex = s_upool + 32u; t->blut = c >= 128u ? s_upool + bytes - 96u : 0;
-    t->cap = (uint16_t)c; t->h = (uint16_t)h; t->w8 = 8;
-    s_upool += bytes;
-    return 0;
-}
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
 {
     (void)gour; (void)pmod;
     if (x1 - x0 == 3 && y1 - y0 == 3 && s_ndot < 16) s_dot[s_ndot++] = color;
     add(x0, y0, x1, y1, z, 0);
 }
-void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
-uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
-uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
-uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
-void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
-{ (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
-void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
-uint16_t om_art_want_lib, om_art_want_near[2];
-uint8_t om_art_hold;
-int om_art_shows(uint16_t idx) { (void)idx; return 0; }
-int om_art_loading(void) { return 0; }
-int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0; *w = *h = 0; *tall = 0; return 0; }
 int om_art_thumb(uint16_t idx, uint32_t *tex, int *tall) { (void)idx; *tex = 0; *tall = 1; return 1; }
 void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
                   int z)

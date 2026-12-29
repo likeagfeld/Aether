@@ -234,7 +234,7 @@ void link_shutdown(void)
 {   /* what the card said of its games stands: there is no new read at the next connect to say it */
     uint8_t unread = g_on_link.my_games_unread, nodrive = g_on_link.nodrive;
     if (g_on_link.stage >= OM_GS_NAME) sbc_bye(0);
-    om_nh_hangup();
+    modem_hangup();
     om_glue_init(&g_on_link);
     g_on_link.debug = om_online_keep.debug;
     g_on_link.nodrive = nodrive;

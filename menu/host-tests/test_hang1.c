@@ -179,7 +179,7 @@ int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DI
     (void)op; (void)a; (void)b; (void)disc;
     return -1;
 }
-void om_nh_hangup(void) { g_hung++; }
+void modem_hangup(void) { g_hung++; }
 
 static int n_seen;
 static int on_card(const om_idx_line *l, void *ctx)

@@ -16,20 +16,10 @@
 #define GOLD_DIAL 0x3DA5CCC4u, 498u, 788u
 #define GOLD_KEPT 0xBFF59615u, 84u, 182u
 
-static volatile uint8_t s_sf;
-static uint32_t s_smpc;
-volatile uint8_t *saturn_smpc_test_sf(void) { s_smpc++; s_sf = 0; return &s_sf; }
+extern uint32_t fake_smpc_commands;                     /* fake_console.c */
 
-uint32_t g_frames, g_fps = 60;
 static uint32_t s_asked;
-void tick_quiet(void) { g_frames++; }
-bool before(uint32_t deadline) { return (int32_t)(g_frames - deadline) < 0; }
 uint32_t om_v2_vblanks(void) { if (++s_asked % 64u == 0) g_frames++; return g_frames; }
-int om_p2_step(int late) { (void)late; return 1; }                      /* no adapter (test_onport2.c) */
-void om_p2_give(void) {}
-om_onini g_on_ini;
-om_onui g_on_ui;
-uint8_t g_on_ini_ok, g_on_ini_tries;
 
 /* the modem: commands answered at once, a call after ATDT, data dropped */
 static uint8_t s_scr, s_lcr, s_dll, s_dlm, s_mcr, s_up, s_cmd;
@@ -83,7 +73,7 @@ void saturn_uart_bus_write(uint32_t a, uint8_t v)
 static void power(uint8_t up)
 {
     s_scr = s_dll = s_dlm = 0; s_lcr = 3; s_mcr = up ? 9 : 0; s_up = up; s_cmd = !up; s_dll = LINK_28800;
-    s_n = s_rx_at = s_plus = s_reads = s_writes = s_smpc = s_asked = g_frames = 0;
+    s_n = s_rx_at = s_plus = s_reads = s_writes = fake_smpc_commands = s_asked = g_frames = 0;
     s_rx[0] = s_dialled[0] = 0;
     s_sum = 2166136261u;
     modem_forget();
@@ -93,12 +83,12 @@ static void power(uint8_t up)
 static void is(const char *what, uint32_t sum, uint32_t reads, uint32_t writes)
 {
     printf("DBG %s: sum %08X, %u reads, %u writes\n", what, s_sum, s_reads, s_writes);
-    CHECK_INT(s_sum, sum); CHECK_INT(s_reads, reads); CHECK_INT(s_writes, writes); CHECK_INT(s_smpc, 0);
+    CHECK_INT(s_sum, sum); CHECK_INT(s_reads, reads); CHECK_INT(s_writes, writes); CHECK_INT(fake_smpc_commands, 0);
 }
 static void talk(void)
 {
     uint8_t b[8];
-    om_nh_report(0);
+    modem_report(0);
     CHECK_INT(saturn_io_write_raw((const uint8_t *)"\x05hello", 6), 6);
     say("answer");
     CHECK_INT(saturn_io_read_raw(b, sizeof b), 6);
@@ -108,22 +98,22 @@ int main(void)
 {
     int r, n;
     power(0);                                               /* dialled, spoken over, hung up */
-    CHECK_INT(om_nh_modem(), 0);
-    for (n = 0; n < 2000 && (r = om_nh_dial_begin()) == 0; n++) g_frames++;
+    CHECK_INT(modem_open(), 0);
+    for (n = 0; n < 2000 && (r = modem_dial_begin()) == 0; n++) g_frames++;
     CHECK_INT(r, 1);
-    for (n = 0; n < 2000 && (r = om_nh_dial_step()) == 0; n++) ;
+    for (n = 0; n < 2000 && (r = modem_dial_step()) == 0; n++) ;
     CHECK_INT(r, 1);
     CHECK(strstr(s_dialled, "DT7926") != 0);
     talk();
-    CHECK_INT(om_nh_redivide(LINK_14400), 0);
-    om_nh_drop();
+    CHECK_INT(modem_redivide(LINK_14400), 0);
+    modem_drop();
     CHECK_INT(s_up, 0);
-    om_nh_hangup();
+    modem_hangup();
     is("a call dialled and hung up", GOLD_DIAL);
     power(1);                                               /* a call a game left up, handed over to the next */
-    CHECK_INT(om_nh_modem(), 1);
+    CHECK_INT(modem_open(), 1);
     talk();
-    (void)om_nh_handover();
+    (void)modem_handover();
     CHECK_INT(s_up, 1);
     is("a call kept and handed over", GOLD_KEPT);
     return th_done("test_modembus");

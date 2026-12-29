@@ -24,15 +24,15 @@ def test_the_uart_opens_at_the_divisor_asked_for():
 
 
 def test_the_dial_says_its_divisor():
-    b = body("menu/app/onmodem.c", "int om_nh_dial_begin(void)")
+    b = body("menu/app/onmodem.c", "int modem_dial_begin(void)")
     assert b.count("saturn_io_session_begin(s_divisor);") == 1      # 0 is saturn-io's retail 8, whatever was decided
 
 
 def test_a_call_left_up_is_read_before_the_uart_is_opened():
-    b = body("menu/app/onmodem.c", "int om_nh_modem(void)")
+    b = body("menu/app/onmodem.c", "int modem_open(void)")
     assert b.index("link_held(") < b.index("modem_init(") < b.index("saturn_io_open_at(")
 
 
 def test_a_call_a_failed_launch_left_up_is_kept():
     b = body("menu/app/onnet.c", "static int n_init(void)")
-    assert "om_online_keep.up = 0;" in b and "om_nh_" not in b and "link_drop" not in b      # the next connect joins it
+    assert "om_online_keep.up = 0;" in b and "modem_" not in b and "link_drop" not in b      # the next connect joins it

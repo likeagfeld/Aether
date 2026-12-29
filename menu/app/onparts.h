@@ -9,6 +9,7 @@
 #include "ondraw.h"
 #include "onglue.h"
 #include "onini.h"
+#include "onport2.h"
 #include "onui.h"
 #include "sbc.h"
 
@@ -117,15 +118,6 @@ uint32_t pick_take(uint16_t at);                        /* the list's A; OM_ON_F
 
 /* onlobbyfill.c */
 void lobby_fill(void);
-
-/* onmodem.c, beside onglue.h's om_nh_* */
-extern uint8_t g_slowed;                                /* a call at 28800 answered nothing: the next are at 14400 */
-uint16_t modem_bps(void);                               /* 0: no call */
-void modem_forget(void);                                /* the modem is the game's now */
-
-/* onport2.c: the WiFi adapter on controller port 2, looked for before the NetLink */
-int om_p2_step(int late);                                /* 0: again next frame; 1: the modem is chosen. late: asked for 3 s */
-void om_p2_give(void);                                  /* port 2 is SGL's again; the adapter keeps its call */
 
 /* onprefs.c: ONLINE.INI */
 extern om_onini g_on_ini;                               /* as last read or written */

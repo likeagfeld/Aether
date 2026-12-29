@@ -1,10 +1,10 @@
 /* menu/host-tests/test_ongeom.c -- every Aether Online screen's layout over the real views, with each cover shape
  * and the longest texts: all in the safe area, nothing overlaps. ONGEOM_DUMP=dir writes the boxes. BSD-3-Clause. */
 #include "th.h"
+#include "art.h"
 #include "omlayout.h"
 #include "ondraw.h"
 #include "uitext.h"
-#include "utslots.h"
 #include "uifont.h"
 #include "v1.h"
 #include "vdp2theme.h"
@@ -77,9 +77,6 @@ int om_ut_text(om_ut *t, int face, const char *s, int clipw)
     measure(t, sw, sh, f->asc + f->desc);
     return 0;
 }
-int om_ut_text_tracked(om_ut *t, int face, const char *s, int track8) { (void)track8; return om_ut_text(t, face, s, 0); }
-void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256) { (void)t; (void)fg; (void)bg; (void)fade256; }
-void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter) { (void)t; (void)bg; (void)fill; (void)letter; }
 void om_ut_icon(om_ut *t, const om_icon *ic)
 {
     int sw = 24, sh = 16;
@@ -106,7 +103,6 @@ void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z) { (void)pmod
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z) { om_ut_draw(t, x, base - t->asc, pmod, z); }
 void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z)
 { (void)tex; (void)lut; (void)pmod; add(x, y, x + w - 1, y + h - 1, z, B_GLYPH, 0, 0); }
-void om_v1_write_bytes(uint32_t off, const uint8_t *src, uint32_t bytes) { (void)off; (void)src; (void)bytes; }
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
                     int zclip, int z)
 {   /* a marquee: the text moves inside x0..x1; its whole box is what it may cover */
@@ -117,29 +113,8 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
         if (k->cell) { s_b[s_nb - 1].cy0 = base - t->asc; s_b[s_nb - 1].cy1 = base - t->asc + k->cell - 1; }
     }
 }
-void om_ut_budget_us(int32_t us) { (void)us; }
-const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }
-static uint32_t s_upool, s_uend;
-void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }
-int om_ut_alloc(om_ut *t, int cap, int h)
-{
-    uint32_t c = ((uint32_t)cap + 7u) & ~7u, bytes = 32u + ((c / 2u * (uint32_t)h + 31u) & ~31u) + (c >= 128u ? 96u : 0u);
-    if (s_upool + bytes > s_uend) return -9;
-    memset(t, 0, sizeof *t);
-    t->lut = s_upool; t->tex = s_upool + 32u; t->blut = c >= 128u ? s_upool + bytes - 96u : 0;
-    t->cap = (uint16_t)c; t->h = (uint16_t)h; t->w8 = 8;
-    s_upool += bytes;
-    return 0;
-}
 void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z)
 { (void)color; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, B_QUAD, 0, 0); }
-void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { (void)at; (void)a; (void)b; (void)c; (void)d; }
-uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
-uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
-uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
-void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z)
-{ (void)xa; (void)ya; (void)xb; (void)yb; (void)color; (void)pmod; (void)z; }
-void om_istl_online_draw(const char *label, const char *line, uint32_t q12) { (void)label; (void)line; (void)q12; }
 void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
                   int z)
 { (void)tex; (void)lut; (void)gour; (void)pmod; add(x0, y0, x1, y1, z, B_ART, w, h); }
@@ -148,10 +123,7 @@ void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, ui
 enum { ART_NONE, ART_TALL, ART_SQUARE, ART_N };
 static const char *const k_art[ART_N] = { "none", "tall", "square" };
 static int s_art;
-uint16_t om_art_want_lib, om_art_want_near[2];
-uint8_t om_art_hold;
 int om_art_shows(uint16_t idx) { (void)idx; return s_art != ART_NONE; }
-int om_art_loading(void) { return 0; }
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall)
 {
     *tex = 0x10000u; *tall = s_art == ART_TALL;

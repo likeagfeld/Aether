@@ -55,7 +55,7 @@ void ui_event(om_onui *ui, uint8_t kind, uint8_t step, const char *who)
 /* --- a step done, a step failed, the call lost --- */
 void hang_up(om_glue *g)
 {
-    om_nh_hangup();
+    modem_hangup();
     g->stage = OM_GS_OFF;
 }
 
@@ -210,8 +210,8 @@ static uint32_t hello_caps(const om_glue *g)
 static int reattach_failed(om_glue *g)
 {   /* 1: it was a re-attach's HELLO, and what comes next is set: once more at 14400 (never faster), then a dial */
     if (!g->reattach) return 0;
-    if (!g->second_speed && sbc_error != SB_E_CALL_ENDED && om_nh_div() != LINK_14400 &&
-        om_nh_redivide(LINK_14400) == 0) {
+    if (!g->second_speed && sbc_error != SB_E_CALL_ENDED && modem_div() != LINK_14400 &&
+        modem_redivide(LINK_14400) == 0) {
         g->second_speed = 1;
         g->reattach = OM_GR_QUIET;
         g->next_poll = g_frames + REATTACH_QUIET;
@@ -219,8 +219,8 @@ static int reattach_failed(om_glue *g)
     }
     g->reattach = OM_GR_NONE;
     g->no_reattach = 1;
-    om_nh_drop();
-    om_nh_hangup();
+    modem_drop();
+    modem_hangup();
     g->stage = OM_GS_MODEM;
     return 1;
 }
@@ -272,9 +272,9 @@ static void hello_step(om_glue *g, om_onui *ui)
     if (ok) {
         g->line.n = 0;
         g->line.said = 0;
-        om_nh_report(g->reattach ? (uint8_t)(1u + g->second_speed) : 0u);
+        modem_report(g->reattach ? (uint8_t)(1u + g->second_speed) : 0u);
     } else
-        om_nh_silent();
+        modem_silent();
     g->reattach = OM_GR_NONE;
     if (ok && (sbc_helper_caps & SB_CAP_ROOMS)) hello_answered(g, ui, name);
     else step_failed(g, ui, OM_STEP_LOBBY);             /* no answer, or a helper too old for rooms */
@@ -288,7 +288,7 @@ static void modem_step(om_glue *g, om_onui *ui, uint32_t frame)
         if ((int32_t)(frame - g->connect_from) < 0) return;
         ui->ret = 0;
     }
-    if ((r = om_nh_modem()) == OM_NH_WAIT) return;
+    if ((r = modem_open()) == MODEM_WAIT) return;
     if (r < 0) {
         step_failed(g, ui, OM_STEP_MODEM);
         return;
@@ -304,7 +304,7 @@ static void modem_step(om_glue *g, om_onui *ui, uint32_t frame)
 
 static void dial_step(om_glue *g, om_onui *ui)
 {
-    int dialling = g->stage == OM_GS_CALLING, r = dialling ? om_nh_dial_step() : om_nh_dial_begin();
+    int dialling = g->stage == OM_GS_CALLING, r = dialling ? modem_dial_step() : modem_dial_begin();
     if (r < 0) step_failed(g, ui, OM_STEP_PC);
     else if (r && !dialling) g->stage = OM_GS_CALLING;
     else if (r) {
@@ -356,7 +356,7 @@ int om_glue_prelaunch(om_glue *g, uint32_t *game)
     g->load_outside = 0;
     *game = g->load.game;
     if (g->stage >= OM_GS_NAME && *game) sbc_loading(*game, false);
-    if (g->stage >= OM_GS_HELLO) up = om_nh_handover();
+    if (g->stage >= OM_GS_HELLO) up = modem_handover();
     g->stage = OM_GS_OFF;
     return up;
 }
@@ -366,7 +366,7 @@ int om_glue_exit(om_glue *g)
     if (g->stage < OM_GS_NAME || !(sbc_helper_caps & SB_CAP_KEEP_LINE)) return 0;
     sbc_bye(SB_BYE_KEEP);
     g->stage = OM_GS_OFF;
-    return om_nh_handover();
+    return modem_handover();
 }
 
 uint16_t om_glue_pad(uint32_t frame)

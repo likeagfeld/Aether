@@ -146,7 +146,7 @@ M = [
  ("port 2: the adapter asked while SGL still asks the port", "menu/app/onport2.c", "            if (!s_seen) return s_frames < SR_FRAMES ? 0 : use_netlink(OM_VIA_NETLINK);\n", "", "test_onport2"),
  ("port 2: SGL's status answer taken for the pads'", "menu/app/onport2.c", "        if (sr & SR_PADS) return", "        if (sr) return", "test_onport2"),
  ("on: the player's choice of the modem outlives the call", "menu/app/onglueact.c", "    om_call_goes_over(OM_VIA_NETLINK); ", "    ", "test_onnet"),
- ("port 2: kept from SGL without an adapter", "menu/app/onport2.c", "{\n    om_p2_give();\n    om_call_goes_over(via);", "{\n    om_call_goes_over(via);", "test_onport2"),
+ ("port 2: kept from SGL without an adapter", "menu/app/onport2.c", "{\n    port2_give();\n    om_call_goes_over(via);", "{\n    om_call_goes_over(via);", "test_onport2"),
  ("port 2: the NetLink's own call not left to it", "menu/app/onport2.c", "    if (nl == 2 && ", "    if (nl == 3 && ", "test_onport2"),
  ("port 2: the picked modem forgotten", "menu/app/onport2.c", "        if (om_call_via() == OM_VIA_PICKED) return 1;\n", "", "test_onport2"),
  ("port 2: SGL's refusal taken as done", "menu/app/onport2.c", "{ return slSetPortMode2(mode) == OK && slGetStatus() == OK; }", "{ (void)slSetPortMode2(mode); (void)slGetStatus(); return 1; }", "test_onport2"),
