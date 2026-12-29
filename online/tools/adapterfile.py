@@ -100,6 +100,10 @@ GAMES = {
     "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "virtual-on": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "winter-heat": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # port: the title computes its fire for 14 ms of every field. In 240 lines a visit ends 0.9 ms after V-BLANK-OUT, where the step begins, and
+    # the title ran at half speed. The fire's inner loop (0x06016AAC) with 27 instructions a point instead of 31; it writes the same bytes
+    "death-tank": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1, port=((0x06016AA8,
+         "645334DCD21A605363406123062C7101071C633C666C677C7202336C012C337C611C331C23388D07430973FF43118900E3002430D00F05347801740138A78FE175017901", "645334DCD21A325C634066246724633C666C677C6120336C337C611C331C23388D07430973FF43118900E3002430D01105347801740172FF38A78FE57501000900097901"),)),
 }
 
 
