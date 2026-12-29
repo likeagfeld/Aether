@@ -398,7 +398,7 @@ POP = ROOT / "menu" / "pop"
 POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_LBG_MAX (pop.ld asserts the end too)
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
-POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
+POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsutil.c")
 POP_OS = frozenset({"psetup.c", "pmain.c", "psave.c", "psavenames.c", "psaveimport.c", "pcheat.c", "pabout.c",
                     "pgeom.c", "ponline.c", "pdraw.c", "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
                     "pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
@@ -424,7 +424,7 @@ def build_popup(out: Path, menu_elf: Path, flags: list) -> tuple[list, dict]:
     objs = _compile([p for p in pop_srcs if p.name not in POP_OS], pout, pflags)
     objs += _compile([p for p in pop_srcs if p.name in POP_OS], pout, pflags + ["-Os"])
     objs += _compile([LAUNCHER / n for n in POP_LAUNCHER], pout, pflags + ["-Os"])   # Aether 0.2: room for the
-    # Kai / Rings import (pgsbak.c's), which runs here now; SD-bound, run once an operation, never per frame
+    # Kai / Rings import, which runs here now; SD-bound, run once an operation, never per frame
     members = [o for o in sorted(out.glob("*.o")) if o.name.startswith(("src_", "app_", "launcher_", "satiator_", "fake_"))
                and o.name not in ("app_main.o",)]
     lib = pout / "libmenu.a"
@@ -1452,7 +1452,8 @@ def check_lorb(syms: dict, obj: Path) -> None:
     print(f"check_lorb: lorb.o, its callees and theirs outside .lui", flush=True)
 
 
-LAUNCHER_OS = frozenset({"pgsrun.c"})
+LAUNCHER_OS = frozenset({"pgsrun.c", "pgsswap.c", "pgsops.c", "pgscheck.c", "pgsset.c", "pgsvers.c", "pgsstate.c",
+                         "pgsbram.c", "pgscard.c", "pgsutil.c"})
 
 
 IGR_TESTS = {"spin": 1, "sysres": 2, "neoff": 3}     # igrstub.c OM_IGR_TEST: the hardware ear tests, never shipped
