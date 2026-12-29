@@ -183,7 +183,7 @@ static OM_COLD void run_launch(om_card *c, const om_tree *t, const om_card_bufs 
     }
     /* a per-game panel's early read of LOADBG.BIN (its HWRAM part) is adopted here, not read again */
 #ifdef OMSAT_FAKECARD
-    {   /* the adoption's cost (lw_verify hashes up to 92 KB of LWRAM), before the fade-out */
+    {   /* the adoption's cost (lwram_verify hashes up to 92 KB of LWRAM), before the fade-out */
         uint32_t v = om_v2_vblanks();
         uint16_t t = om_ut_frc();
         om_loading_preload_begin((uint8_t *)bufs->work, (uint32_t)sizeof *bufs->work);

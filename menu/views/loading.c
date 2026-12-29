@@ -28,380 +28,384 @@
 #include "fakesat.h"                 /* the --pglong-script marker */
 #endif
 #ifdef OMSAT_FAKECARD                /* integration: only with `fakecard --diag`, like 13d's lines */
-#define LD_VERBOSE om_boot_diag()    /* the fake build prints the frame counter and the step events on NBG0 */
+#define LOAD_DIAG om_boot_diag()    /* the fake build prints the frame counter and the step events on NBG0 */
 #else
-#define LD_VERBOSE 0
+#define LOAD_DIAG 0
 #endif
 
-#define FADE_MASK   (NBG1ON | NBG2ON | SPRON | BACKON)   /* NBG0 is left alone: the fake build's counters stay up */
-#define FADE_MS     250u
-#define CHUNK       2048u            /* S_MAXBUF: one s_read */
-#define SD_END_US   9000
-#define PRELOAD_US  12500            /* the preload's end while the loop stands still (a step starts only if it fits) */
-#define SD_OP_US    3000
-#define OP_WAIT     8u               /* ... for at most 8 frames: then it runs anyway (a missed frame, never a stall) */
-#define SCREAM_CAP  120u             /* V-blanks: the scream wait is bounded whatever the audio side reports */
+#define LOAD_FADE_MASK   (NBG1ON | NBG2ON | SPRON | BACKON)   /* NBG0 is left alone: the fake build's counters stay up */
+#define LOAD_FADE_MS     250u
+#define READ_PIECE       2048u            /* S_MAXBUF: one s_read */
+#define CARD_END_US   9000
+#define CARD_END_IDLE_US  12500            /* the preload's end while the loop stands still (a step starts only if it fits) */
+#define CARD_STEP_US    3000
+#define STEP_WAIT_FRAMES     8u               /* ... for at most 8 frames: then it runs anyway (a missed frame, never a stall) */
+#define SCREAM_MAX_VBL  120u             /* V-blanks: the scream wait is bounded whatever the audio side reports */
 #define NOTICE_VBL  60u              /* a non-fatal notice (RECENT.TXT) holds the launch for one second, as before */
-#define BG_NOTICE   180u             /* a background notice replaces the cancel hint for three seconds */
-#define REFL_ROWS_T 69u              /* the reflection: the cover's last 69 rows (tall 128x200; mockup 60 of 174) */
-#define REFL_ROWS_S 55u              /* square 160x160 */
+#define FILM_NOTICE_FRAMES   180u             /* a background notice replaces the cancel hint for three seconds */
+#define REFL_ROWS_TALL 69u              /* the reflection: the cover's last 69 rows (tall 128x200; mockup 60 of 174) */
+#define REFL_ROWS_SQUARE 55u              /* square 160x160 */
 #define REFL_BANDS  4                /* the reflection: 4 strips of 8 rows below the cover (mockup 38 rows, 198-236) */
-#define REFL_BAND   8
-#define REFL_H      (REFL_BANDS * REFL_BAND)
-#define OM_VRAM_REFL OM_LDT_REFL         /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
+#define REFL_BAND_H   8
+#define REFL_H      (REFL_BANDS * REFL_BAND_H)
+#define REFL_TEX OM_LDT_REFL         /* its 8 bpp texture, at most 160 x 32 = 5,120 B (boot-only range, free here) */
 #define REFL_CRAM   768u             /* its 3-3-2 palette: CRAM 768-1023 (the boot animation's, free here) */
-#define REFL_DC_HI  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot */
-#define REFL_PR     0x2000u
-#define REFL_PRIO   5                /* its priority: above NBG1 (4); equal to NBG2, where sprites win (Table 11.1) */
+#define REFL_COLOUR_BANK  0x0300u          /* color bank DC10-8 = 3 -> CRAM 768 + dot */
+#define REFL_PRIORITY_REG     0x2000u
+#define REFL_PRIORITY   5                /* its priority: above NBG1 (4); equal to NBG2, where sprites win (Table 11.1) */
 
 enum {   /* Z bands (menu/ui/v1.h): bigger is further back */
-    ZL_REFLCLIP = 200, ZL_REFL = 199, ZL_COVER = 197, ZL_EDGE = 196, ZL_NOART = 195, ZL_DECO = 190,
-    ZL_T1 = 180, ZL_T2 = 178, ZL_M1 = 176, ZL_M2 = 174, ZL_TXT = 170, ZL_PILL = 160, ZL_STATUS = 158
+    Z_LD_REFLCLIP = 200, Z_LD_REFL = 199, Z_LD_COVER = 197, Z_LD_EDGE = 196, Z_LD_NO_ART = 195, Z_LD_DECO = 190,
+    Z_LD_TITLE1 = 180, Z_LD_TITLE2 = 178, Z_LD_META1 = 176, Z_LD_META2 = 174, Z_LD_TEXT = 170, Z_LD_PILL = 160, Z_LD_STATUS = 158
 };
-enum { ST_WAIT_BG, ST_BEGIN, ST_OPEN, ST_READ, ST_LOADED, ST_SCREAM, ST_SCREAMING, ST_COMMIT, ST_NOTICE, ST_DONE,
-       ST_FAILED };   /* from ST_COMMIT on the launch is committed: no cancel */
+enum { LOAD_WAIT_FILM, LOAD_BEGIN, LOAD_OPEN, LOAD_READ, LOAD_LOADED, LOAD_SCREAM, LOAD_SCREAMING, LOAD_COMMIT, LOAD_NOTICE, LOAD_DONE,
+       LOAD_STOPPED };   /* from LOAD_COMMIT on the launch is committed: no cancel */
 static const char *const k_step[3] = { "Reading disc image", "Preparing launcher", "Starting game" };
 
 /* --- preload ----------------------------------------------------------------------------------------------------- */
 /* The preload writes sound RAM with 16-bit accesses; a loop entry kept there is brought into the staging
  * buffer by SCU DMA before it is decoded. */
-#define STAGE       16384u
-#define DMA_TBL     (12u * OM_LBG_MAX_H + 24u)   /* 2,712 B: the row table (its write addresses retargeted per
+#define STAGE_LEN       16384u
+#define TABLES_LEN     (12u * OM_LBG_MAX_H + 24u)   /* 2,712 B: the row table (its write addresses retargeted per
                                                 * transfer), the 2-entry staging table */
-#define TBL_ALIGN   4096u
-#define FADE_VBL    36u              /* at most 600 ms after the launch for the music's fade */
-#define MIN_UP_NTSC 240u
-#define MIN_UP_PAL  200u             /* the final fade; the dots pace to it, the scream ends it */
+#define TABLE_ALIGN   4096u
+#define MUSIC_FADE_VBL    36u              /* at most 600 ms after the launch for the music's fade */
+#define MIN_SHOWN_NTSC 240u
+#define MIN_SHOWN_PAL  200u             /* the final fade; the dots pace to it, the scream ends it */
 
+enum { PRELOAD_IDLE, PRELOAD_READING, PRELOAD_DONE, PRELOAD_FAILED };
 static struct {
-    uint8_t *arena, *file, *pix, *stage;
-    uint32_t *tbl, *stbl;            /* SCU DMA indirect tables: frame rows -> a bitmap; the staging copy */
-    uint32_t cap, size, got, hw, w, h, t_vbl0, t_vbl;
+    uint8_t *arena;                  /* all of it: pixels, stage, the tables, then the file's HWRAM part */
+    uint8_t *file, *pixels, *stage;
+    uint32_t *rows_table, *stage_table;   /* SCU DMA indirect tables: frame rows -> a bitmap; the staging copy */
+    uint32_t arena_len, file_len, got, hwram_len;   /* got: read so far; hwram_len: the file's bytes at `file` */
+    uint32_t width, height;          /* a frame's */
+    uint32_t began_vbl, took_vbl;
     uint8_t *bounce;                 /* 2 KB on the way to sound RAM: never the staging buffer, which playback uses */
-    int32_t step_us;
+    int32_t last_step_us;
     int fd, rc;
-    uint32_t at;                     /* where fd is (sd.h om_sd_read_seq): the file is read in order, no seek a piece */
-    uint8_t phase;                   /* 0 idle, 1 reading, 2 done, 3 failed */
-    uint8_t borrowed;                /* the sound-RAM regions have been borrowed (om_audio_sndram_borrow) */
+    uint32_t file_pos;               /* where fd is (sd.h om_sd_read_seq): the file is read in order, no seek a piece */
+    uint8_t phase;                   /* PRELOAD_* */
+    uint8_t sound_borrowed;           /* the sound-RAM regions have been borrowed (om_audio_sndram_borrow) */
     uint8_t early;                   /* a panel's read ahead (the HWRAM part only), not yet a launch */
-    uint32_t early_got;              /* the bytes an adopted early read had brought in by the launch (diagnostics) */
-    uint32_t lw_sum;                 /* the LW region's bytes so far, hashed as read (lw_hash) */
-    uint32_t lw_lost;                /* times a check found them overwritten (diagnostics) */
-    uint32_t mig, mig_sum;           /* 0.2 (loadbg.h om_lbp): LW's bytes copied to OM_LBP_LW so far, hashed as copied */
-    uint8_t mig_bad;                 /* the copy cannot be made (the music region not borrowed): no descriptor */
-} s_pre;
+    uint32_t early_bytes;            /* the bytes an adopted early read had brought in by the launch (diagnostics) */
+    uint32_t lwram_hash;             /* the LW region's bytes so far, hashed as read (hash_add) */
+    uint32_t lwram_lost;             /* times a check found them overwritten (diagnostics) */
+    uint32_t copied, copied_hash;    /* 0.2 (loadbg.h om_lbp): LW's bytes copied to OM_LBP_LW so far, hashed as copied */
+    uint8_t copy_failed;             /* the copy cannot be made (the music region not borrowed): no descriptor */
+} g_preload;
 
 /* the LW region (loadbg.h): OM_LW_LBG, written and checked through the cache-through alias,
  * decoded through the cached one after its lines are purged */
-#define LW_CT      ((uint8_t *)(uintptr_t)OM_CT(OM_LW_LBG))
-#define LW_C       ((const uint8_t *)(uintptr_t)OM_LW_LBG)
-#define LW_BASIS   2166136261u       /* FNV-1a offset basis; the prime is 16777619 */
-typedef char lw_lbg_fits[(OM_LW_LBG_MAX == OM_LBG_LW_LEN && OM_LW_LBG + OM_LW_LBG_MAX == OM_LW_HANDOFF &&
+#define FILE_LWRAM      ((uint8_t *)(uintptr_t)OM_CT(OM_LW_LBG))
+#define FILE_LWRAM_CACHED       ((const uint8_t *)(uintptr_t)OM_LW_LBG)
+#define HASH_START   2166136261u       /* FNV-1a offset basis; the prime is 16777619 */
+typedef char lwram_part_fits[(OM_LW_LBG_MAX == OM_LBG_LW_LEN && OM_LW_LBG + OM_LW_LBG_MAX == OM_LW_HANDOFF &&
                           OM_LW_LBG >= OM_LW_STAGE && OM_LW_LBG + OM_LW_LBG_MAX <= OM_LW_STAGE + OM_LW_STAGE_MAX) ? 1 : -1];
 
 static int32_t us_since(uint16_t t0) { return (int32_t)om_ut_frc_us((uint16_t)(om_ut_frc() - t0)); }
 
-static uint16_t to_ticks(uint32_t us)
+static uint16_t us_to_ticks(uint32_t us)
 {
-    uint32_t per1000 = om_ut_frc_us(1000u), t = us * 1000u / (per1000 ? per1000 : 1u);
-    return (uint16_t)(t > 0xFFFFu ? 0xFFFFu : t);
+    uint32_t per1000 = om_ut_frc_us(1000u), ticks = us * 1000u / (per1000 ? per1000 : 1u);
+    return (uint16_t)(ticks > 0xFFFFu ? 0xFFFFu : ticks);
 }
 
-static uint32_t lw_hash(uint32_t h, const uint8_t *p, uint32_t n)
+static uint32_t hash_add(uint32_t hash, const uint8_t *p, uint32_t n)
 {   /* FNV-1a over 32-bit words (p 4-aligned), then the tail's bytes: only the file's last read has a tail */
-    const uint32_t *w = (const uint32_t *)(const void *)p;
+    const uint32_t *words = (const uint32_t *)(const void *)p;
     uint32_t i;
-    for (i = 0; i < n / 4u; i++) h = (h ^ w[i]) * 16777619u;
-    for (i = n & ~3u; i < n; i++) h = (h ^ p[i]) * 16777619u;
-    return h;
+    for (i = 0; i < n / 4u; i++) hash = (hash ^ words[i]) * 16777619u;
+    for (i = n & ~3u; i < n; i++) hash = (hash ^ p[i]) * 16777619u;
+    return hash;
 }
 
-static uint32_t lw_have(void)
+static uint32_t lwram_read(void)
 {   /* bytes of the LW region read so far */
-    uint32_t v0 = s_pre.hw + OM_LBG_LW_V0;
-    if (!s_pre.size || s_pre.got <= v0) return 0;
-    return s_pre.got - v0 > OM_LBG_LW_LEN ? OM_LBG_LW_LEN : s_pre.got - v0;
+    uint32_t start = g_preload.hwram_len + OM_LBG_LW_V0;
+    if (!g_preload.file_len || g_preload.got <= start) return 0;
+    return g_preload.got - start > OM_LBG_LW_LEN ? OM_LBG_LW_LEN : g_preload.got - start;
 }
 
-static void lw_rewind(void)
+static void lwram_rewind(void)
 {   /* the LW bytes are gone: the read goes on from LW's start (the file reopens at the next step) */
-    s_pre.got = s_pre.hw + OM_LBG_LW_V0;
-    s_pre.lw_sum = LW_BASIS;
-    s_pre.mig = 0;
-    s_pre.mig_sum = LW_BASIS;
-    if (s_pre.phase == 2) s_pre.phase = 1;
+    g_preload.got = g_preload.hwram_len + OM_LBG_LW_V0;
+    g_preload.lwram_hash = HASH_START;
+    g_preload.copied = 0;
+    g_preload.copied_hash = HASH_START;
+    if (g_preload.phase == PRELOAD_DONE) g_preload.phase = PRELOAD_READING;
 }
 
-static __attribute__((cold, noinline, optimize("Os"))) void lw_verify(void)
+static __attribute__((cold, noinline, optimize("Os"))) void lwram_verify(void)
 {
-    uint32_t n = lw_have();
-    if (n && lw_hash(LW_BASIS, LW_CT, n) != s_pre.lw_sum) {
-        lw_rewind();
-        s_pre.lw_lost++;
+    uint32_t read = lwram_read();
+    if (read && hash_add(HASH_START, FILE_LWRAM, read) != g_preload.lwram_hash) {
+        lwram_rewind();
+        g_preload.lwram_lost++;
     }
 }
 
-static void pre_fail(int rc)
+static void preload_fail(int rc)
 {
-    if (s_pre.fd >= 0) s_close(s_pre.fd);
-    s_pre.fd = -1;
-    s_pre.rc = rc;
-    s_pre.phase = 3;
+    if (g_preload.fd >= 0) s_close(g_preload.fd);
+    g_preload.fd = -1;
+    g_preload.rc = rc;
+    g_preload.phase = PRELOAD_FAILED;
 }
 
-static int early_held(uint8_t *arena, uint32_t cap)
+static int early_read_held(uint8_t *arena, uint32_t cap)
 {
-    return s_pre.early && (s_pre.phase == 1 || s_pre.phase == 2) && s_pre.arena == arena && s_pre.cap == cap;
+    return g_preload.early && (g_preload.phase == PRELOAD_READING || g_preload.phase == PRELOAD_DONE) && g_preload.arena == arena && g_preload.arena_len == cap;
 }
 
 void om_loading_preload_begin(uint8_t *arena, uint32_t cap)
 {
-    if (early_held(arena, cap)) {
-        lw_verify();                 /* the LW bytes, unless overwritten since */
-        s_pre.early = 0;             /* adopt the panel's read; it goes on from where it stopped */
-        s_pre.mig = 0;               /* LW's copy for the launcher (loadbg.h om_lbp) is made during this launch */
-        s_pre.mig_sum = LW_BASIS;
-        s_pre.mig_bad = 0;
-        s_pre.early_got = s_pre.got;
-        s_pre.t_vbl0 = om_v2_vblanks();
+    if (early_read_held(arena, cap)) {
+        lwram_verify();                 /* the LW bytes, unless overwritten since */
+        g_preload.early = 0;             /* adopt the panel's read; it goes on from where it stopped */
+        g_preload.copied = 0;               /* LW's copy for the launcher (loadbg.h om_lbp) is made during this launch */
+        g_preload.copied_hash = HASH_START;
+        g_preload.copy_failed = 0;
+        g_preload.early_bytes = g_preload.got;
+        g_preload.began_vbl = om_v2_vblanks();
         return;
     }
-    memset(&s_pre, 0, sizeof s_pre);
-    s_pre.arena = arena;
-    s_pre.cap = cap;
-    s_pre.fd = -1;
-    s_pre.phase = 1;
-    s_pre.lw_sum = LW_BASIS;
-    s_pre.mig_sum = LW_BASIS;
-    s_pre.t_vbl0 = om_v2_vblanks();
+    memset(&g_preload, 0, sizeof g_preload);
+    g_preload.arena = arena;
+    g_preload.arena_len = cap;
+    g_preload.fd = -1;
+    g_preload.phase = PRELOAD_READING;
+    g_preload.lwram_hash = HASH_START;
+    g_preload.copied_hash = HASH_START;
+    g_preload.began_vbl = om_v2_vblanks();
 }
 
 void om_loading_preload_early(uint8_t *arena, uint32_t cap)
 {
-    if (early_held(arena, cap)) {    /* a paused early read: preload_step reopens the file */
-        lw_verify();
+    if (early_read_held(arena, cap)) {    /* a paused early read: preload_step reopens the file */
+        lwram_verify();
         return;
     }
     om_loading_preload_begin(arena, cap);
-    s_pre.early = 1;
+    g_preload.early = 1;
 }
 
 void om_loading_preload_lw_drop(void)
 {   /* the stage is needed again (the selection moved): the LW bytes are given up */
-    if (s_pre.early && lw_have()) lw_rewind();
+    if (g_preload.early && lwram_read()) lwram_rewind();
 }
 
-int om_loading_preload_lw_held(void) { return s_pre.early && (s_pre.phase == 1 || s_pre.phase == 2) && lw_have(); }
+int om_loading_preload_lw_held(void) { return g_preload.early && (g_preload.phase == PRELOAD_READING || g_preload.phase == PRELOAD_DONE) && lwram_read(); }
 
 void om_loading_preload_pause(void)
 {
-    if (s_pre.fd >= 0) s_close(s_pre.fd);
-    s_pre.fd = -1;
+    if (g_preload.fd >= 0) s_close(g_preload.fd);
+    g_preload.fd = -1;
 }
 
 void om_loading_preload_drop(void)
 {
     om_loading_preload_pause();
-    s_pre.phase = 0;
-    s_pre.early = 0;
+    g_preload.phase = PRELOAD_IDLE;
+    g_preload.early = 0;
 }
 
-uint32_t om_loading_preload_have(void) { return s_pre.got; }
+uint32_t om_loading_preload_have(void) { return g_preload.got; }
 
-static volatile uint16_t *sr_word(uint32_t v)
+static volatile uint16_t *sound_word(uint32_t v)
 {   /* byte v (even) of the sound-RAM part of the file -> its 16-bit word */
-    uint32_t o = om_lbg_sr_off(v);
-    return (volatile uint16_t *)(OM_SNDRAM + o);
+    uint32_t offset = om_lbg_sr_off(v);
+    return (volatile uint16_t *)(OM_SNDRAM + offset);
 }
 
-static void sr_put(uint32_t v, const uint8_t *src, uint32_t n)
+static void sound_write(uint32_t v, const uint8_t *src, uint32_t n)
 {   /* n bytes (v, n even) into sound RAM, 16-bit writes */
     uint32_t k;
     for (k = 0; k < n; k += 2)
-        *sr_word(v + k) = (uint16_t)((src[k] << 8) | src[k + 1]);
+        *sound_word(v + k) = (uint16_t)((src[k] << 8) | src[k + 1]);
 }
 
-static uint32_t early_end(void)
+static uint32_t early_read_end(void)
 {
-    return s_pre.hw + (om_audio_sndram_free_ok() ? OM_LBG_SR2_V0 : 0u);   /* SR1, then LWRAM */
+    return g_preload.hwram_len + (om_audio_sndram_free_ok() ? OM_LBG_SR2_V0 : 0u);   /* SR1, then LWRAM */
 }
 
 static void preload_step(int32_t budget_us, uint16_t t0)
 {
     int steps = 0;
-    if (s_pre.phase != 1) return;
-    if (s_pre.early && s_pre.size && s_pre.got >= early_end()) return;   /* the early part is in */
-    if (s_pre.fd < 0 && s_pre.size) {                          /* a paused read goes on */
-        if ((s_pre.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { int rc = s_pre.fd; s_pre.fd = -1; pre_fail(rc); return; }
-        s_pre.at = 0;
-    } else if (s_pre.fd < 0) {
+    if (g_preload.phase != PRELOAD_READING) return;
+    if (g_preload.early && g_preload.file_len && g_preload.got >= early_read_end()) return;   /* the early part is in */
+    if (g_preload.fd < 0 && g_preload.file_len) {                          /* a paused read goes on */
+        if ((g_preload.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { int rc = g_preload.fd; g_preload.fd = -1; preload_fail(rc); return; }
+        g_preload.file_pos = 0;
+    } else if (g_preload.fd < 0) {
         static uint32_t head[20];                               /* 80 B, 4-aligned (om_sd_read_at) */
-        const uint8_t *hb = (const uint8_t *)head;
-        uint32_t size, pixb;
+        const uint8_t *header = (const uint8_t *)head;
+        uint32_t size, pixels_len;
         int rc;
-        if ((rc = om_sd_size(OM_PATH_LOADBG, &size)) < 0) { pre_fail(rc); return; }
-        if (size < 592u) { pre_fail(OM_E_SHORT); return; }
-        if ((s_pre.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { rc = s_pre.fd; s_pre.fd = -1; pre_fail(rc); return; }
-        s_pre.at = 0;
-        if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, 0, head, sizeof head)) != 0) { pre_fail(rc); return; }
-        s_pre.w = om_be16(hb + 64);
-        s_pre.h = om_be16(hb + 66);
-        if (!s_pre.w || !s_pre.h || s_pre.w > OM_LBG_MAX_W || s_pre.h > OM_LBG_MAX_H) { pre_fail(OM_LBG_E_INFO); return; }
-        pixb = (s_pre.w * s_pre.h + 3u) & ~3u;
-        if (pixb + STAGE + 8u + TBL_ALIGN + DMA_TBL + 8u >= s_pre.cap) { pre_fail(OM_E_RANGE); return; }
-        s_pre.pix = s_pre.arena;
-        s_pre.stage = s_pre.arena + pixb;
+        if ((rc = om_sd_size(OM_PATH_LOADBG, &size)) < 0) { preload_fail(rc); return; }
+        if (size < 592u) { preload_fail(OM_E_SHORT); return; }
+        if ((g_preload.fd = om_sd_open(OM_PATH_LOADBG)) < 0) { rc = g_preload.fd; g_preload.fd = -1; preload_fail(rc); return; }
+        g_preload.file_pos = 0;
+        if ((rc = om_sd_read_seq(g_preload.fd, &g_preload.file_pos, 0, head, sizeof head)) != 0) { preload_fail(rc); return; }
+        g_preload.width = om_be16(header + 64);
+        g_preload.height = om_be16(header + 66);
+        if (!g_preload.width || !g_preload.height || g_preload.width > OM_LBG_MAX_W || g_preload.height > OM_LBG_MAX_H) { preload_fail(OM_LBG_E_INFO); return; }
+        pixels_len = (g_preload.width * g_preload.height + 3u) & ~3u;
+        if (pixels_len + STAGE_LEN + 8u + TABLE_ALIGN + TABLES_LEN + 8u >= g_preload.arena_len) { preload_fail(OM_E_RANGE); return; }
+        g_preload.pixels = g_preload.arena;
+        g_preload.stage = g_preload.arena + pixels_len;
         {
-            uintptr_t t = ((uintptr_t)(s_pre.stage + STAGE + 8u) + TBL_ALIGN - 1u) & ~(uintptr_t)(TBL_ALIGN - 1u);
-            s_pre.tbl = (uint32_t *)t;
-            s_pre.stbl = s_pre.tbl + 3u * OM_LBG_MAX_H;
-            if (((uintptr_t)s_pre.tbl & (TBL_ALIGN - 1u)) || ((uintptr_t)s_pre.stbl & 31u)) {
-                pre_fail(OM_LBG_E_INFO);                           /* never: the asserts of the rule */
+            uintptr_t tables = ((uintptr_t)(g_preload.stage + STAGE_LEN + 8u) + TABLE_ALIGN - 1u) & ~(uintptr_t)(TABLE_ALIGN - 1u);
+            g_preload.rows_table = (uint32_t *)tables;
+            g_preload.stage_table = g_preload.rows_table + 3u * OM_LBG_MAX_H;
+            if (((uintptr_t)g_preload.rows_table & (TABLE_ALIGN - 1u)) || ((uintptr_t)g_preload.stage_table & 31u)) {
+                preload_fail(OM_LBG_E_INFO);                           /* never: the asserts of the rule */
                 return;
             }
         }
-        s_pre.file = (uint8_t *)(s_pre.stbl + 6);
-        s_pre.hw = (s_pre.cap - pixb - STAGE - 8u - TBL_ALIGN - DMA_TBL - 8u) & ~3u;   /* the file's HWRAM part */
+        g_preload.file = (uint8_t *)(g_preload.stage_table + 6);
+        g_preload.hwram_len = (g_preload.arena_len - pixels_len - STAGE_LEN - 8u - TABLE_ALIGN - TABLES_LEN - 8u) & ~3u;   /* the file's HWRAM part */
         {
-            uint8_t *gap = s_pre.stage + STAGE + 8u, *tail = s_pre.file + s_pre.hw;
-            s_pre.bounce = (uint32_t)((uint8_t *)s_pre.tbl - gap) >= CHUNK ? gap
-                         : (uint32_t)(s_pre.arena + s_pre.cap - tail) >= CHUNK ? tail : 0;
-            if (!s_pre.bounce || ((uintptr_t)s_pre.bounce & 3u)) { pre_fail(OM_LBG_E_INFO); return; }   /* never */
+            uint8_t *gap = g_preload.stage + STAGE_LEN + 8u, *tail = g_preload.file + g_preload.hwram_len;
+            g_preload.bounce = (uint32_t)((uint8_t *)g_preload.rows_table - gap) >= READ_PIECE ? gap
+                         : (uint32_t)(g_preload.arena + g_preload.arena_len - tail) >= READ_PIECE ? tail : 0;
+            if (!g_preload.bounce || ((uintptr_t)g_preload.bounce & 3u)) { preload_fail(OM_LBG_E_INFO); return; }   /* never */
         }
-        if (size > s_pre.hw && size - s_pre.hw > OM_LBG_SR2_V0 + OM_LBG_SR2_LEN) { pre_fail(OM_E_RANGE); return; }
-        s_pre.size = size;
+        if (size > g_preload.hwram_len && size - g_preload.hwram_len > OM_LBG_SR2_V0 + OM_LBG_SR2_LEN) { preload_fail(OM_E_RANGE); return; }
+        g_preload.file_len = size;
     }
     for (;;) {
-        uint32_t n = s_pre.size - s_pre.got;
-        int32_t est = s_pre.got < s_pre.hw ? 2500 : 5000, now = us_since(t0);
-        uint16_t ts;
+        uint32_t n = g_preload.file_len - g_preload.got;
+        int32_t expect_us = g_preload.got < g_preload.hwram_len ? 2500 : 5000, now = us_since(t0);
+        uint16_t step_frc;
         int rc;
-        if (s_pre.got >= s_pre.size) break;
-        if (s_pre.early && s_pre.got >= early_end()) break;    /* not the music's region before the launch */
-        if (s_pre.step_us > est) est = s_pre.step_us;
-        if (now + est >= budget_us && (steps || (now >= 2000 && now + est >= 15500))) break;
-        ts = om_ut_frc();
-        if (n > CHUNK) n = CHUNK;
-        if (s_pre.got < s_pre.hw) {                               /* straight into the HWRAM part */
-            if (n > s_pre.hw - s_pre.got) n = s_pre.hw - s_pre.got;
-            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, s_pre.file + s_pre.got, n)) != 0) { pre_fail(rc); return; }
-        } else if (om_lbg_lw(s_pre.got - s_pre.hw)) {             /* into LWRAM, any time; hashed */
-            uint32_t v = s_pre.got - s_pre.hw;
-            uint8_t *d = LW_CT + (v - OM_LBG_LW_V0);
-            if (n > OM_LBG_SR2_V0 - v) n = OM_LBG_SR2_V0 - v;   /* never across the regions */
+        if (g_preload.got >= g_preload.file_len) break;
+        if (g_preload.early && g_preload.got >= early_read_end()) break;    /* not the music's region before the launch */
+        if (g_preload.last_step_us > expect_us) expect_us = g_preload.last_step_us;
+        if (now + expect_us >= budget_us && (steps || (now >= 2000 && now + expect_us >= 15500))) break;
+        step_frc = om_ut_frc();
+        if (n > READ_PIECE) n = READ_PIECE;
+        if (g_preload.got < g_preload.hwram_len) {                               /* straight into the HWRAM part */
+            if (n > g_preload.hwram_len - g_preload.got) n = g_preload.hwram_len - g_preload.got;
+            if ((rc = om_sd_read_seq(g_preload.fd, &g_preload.file_pos, g_preload.got, g_preload.file + g_preload.got, n)) != 0) { preload_fail(rc); return; }
+        } else if (om_lbg_lw(g_preload.got - g_preload.hwram_len)) {             /* into LWRAM, any time; hashed */
+            uint32_t at = g_preload.got - g_preload.hwram_len;
+            uint8_t *dest = FILE_LWRAM + (at - OM_LBG_LW_V0);
+            if (n > OM_LBG_SR2_V0 - at) n = OM_LBG_SR2_V0 - at;   /* never across the regions */
             om_lw_lbg_seal = 0;                                   /* over POPUP.BIN's place (popup.c) */
-            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, d, n)) != 0) { pre_fail(rc); return; }
-            s_pre.lw_sum = lw_hash(s_pre.lw_sum, d, n);
+            if ((rc = om_sd_read_seq(g_preload.fd, &g_preload.file_pos, g_preload.got, dest, n)) != 0) { preload_fail(rc); return; }
+            g_preload.lwram_hash = hash_add(g_preload.lwram_hash, dest, n);
         } else {                                                  /* via the staging buffer into sound RAM */
-            uint32_t v = s_pre.got - s_pre.hw;
-            if (!s_pre.borrowed && !om_audio_sndram_free_ok()) {   /* never write sound RAM with the 68000 running */
-                if ((rc = om_audio_sndram_borrow()) != 0) { pre_fail(rc); return; }
+            uint32_t at = g_preload.got - g_preload.hwram_len;
+            if (!g_preload.sound_borrowed && !om_audio_sndram_free_ok()) {   /* never write sound RAM with the 68000 running */
+                if ((rc = om_audio_sndram_borrow()) != 0) { preload_fail(rc); return; }
             }
-            if (!s_pre.borrowed && om_lbg_sr_music(v)) {
+            if (!g_preload.sound_borrowed && om_lbg_sr_music(at)) {
                                      /* the music region only once the music has faded
-                                      * (om_audio_music_faded) or FADE_VBL V-blanks have passed, whichever is first */
-                if (!om_audio_music_faded() && om_v2_vblanks() - s_pre.t_vbl0 < FADE_VBL) return;
-                if ((rc = om_audio_sndram_borrow()) != 0) { pre_fail(rc); return; }
-                s_pre.borrowed = 1;
+                                      * (om_audio_music_faded) or MUSIC_FADE_VBL V-blanks have passed, whichever is first */
+                if (!om_audio_music_faded() && om_v2_vblanks() - g_preload.began_vbl < MUSIC_FADE_VBL) return;
+                if ((rc = om_audio_sndram_borrow()) != 0) { preload_fail(rc); return; }
+                g_preload.sound_borrowed = 1;
             }
-            if (n > om_lbg_region_end(v) - v) n = om_lbg_region_end(v) - v;   /* never across the regions */
-            if ((rc = om_sd_read_seq(s_pre.fd, &s_pre.at, s_pre.got, s_pre.bounce, n)) != 0) { pre_fail(rc); return; }
-            if (n & 1u) s_pre.bounce[n] = 0;
-            sr_put(v, s_pre.bounce, (n + 1u) & ~1u);
+            if (n > om_lbg_region_end(at) - at) n = om_lbg_region_end(at) - at;   /* never across the regions */
+            if ((rc = om_sd_read_seq(g_preload.fd, &g_preload.file_pos, g_preload.got, g_preload.bounce, n)) != 0) { preload_fail(rc); return; }
+            if (n & 1u) g_preload.bounce[n] = 0;
+            sound_write(at, g_preload.bounce, (n + 1u) & ~1u);
         }
-        s_pre.got += n;
-        s_pre.step_us = us_since(ts);
+        g_preload.got += n;
+        g_preload.last_step_us = us_since(step_frc);
         steps++;
     }
-    if (s_pre.got == s_pre.size) {
-        s_close(s_pre.fd);
-        s_pre.fd = -1;
-        s_pre.phase = 2;
-        s_pre.t_vbl = om_v2_vblanks() - s_pre.t_vbl0;
+    if (g_preload.got == g_preload.file_len) {
+        s_close(g_preload.fd);
+        g_preload.fd = -1;
+        g_preload.phase = PRELOAD_DONE;
+        g_preload.took_vbl = om_v2_vblanks() - g_preload.began_vbl;
     }
 }
 
 void om_loading_preload_tick(uint16_t t0, int32_t until_us) { preload_step(until_us, t0); }
 
-static __attribute__((noinline, optimize("Os"))) uint32_t lw_len(void)
+static __attribute__((noinline, optimize("Os"))) uint32_t lwram_len(void)
 {   /* the file's bytes in the LW region */
-    uint32_t v = s_pre.size > s_pre.hw ? s_pre.size - s_pre.hw : 0u;
-    return v <= OM_LBG_LW_V0 ? 0u : v - OM_LBG_LW_V0 > OM_LBG_LW_LEN ? OM_LBG_LW_LEN : v - OM_LBG_LW_V0;
+    uint32_t after_hwram = g_preload.file_len > g_preload.hwram_len ? g_preload.file_len - g_preload.hwram_len : 0u;
+    return after_hwram <= OM_LBG_LW_V0 ? 0u : after_hwram - OM_LBG_LW_V0 > OM_LBG_LW_LEN ? OM_LBG_LW_LEN : after_hwram - OM_LBG_LW_V0;
 }
 
-static __attribute__((noinline, optimize("Os"))) int mig_piece(void)
+static __attribute__((noinline, optimize("Os"))) int copy_piece(void)
 {   /* one 2 KB piece of LW to OM_LBP_LW, 16-bit writes; 1 = done with the piece, 0 = cannot now */
-    uint32_t n = lw_len(), c, k;
+    uint32_t len = lwram_len(), piece, k;
     const uint8_t *src;
     volatile uint16_t *d;
-    if (s_pre.phase != 2 || s_pre.mig_bad || s_pre.mig >= n) return 0;
-    if (s_pre.size - s_pre.hw > OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {   /* SR2 would reach OM_LBP_LW: never over it */
-        s_pre.mig_bad = 1;
+    if (g_preload.phase != PRELOAD_DONE || g_preload.copy_failed || g_preload.copied >= len) return 0;
+    if (g_preload.file_len - g_preload.hwram_len > OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {   /* SR2 would reach OM_LBP_LW: never over it */
+        g_preload.copy_failed = 1;
         return 0;
     }
-    if (!s_pre.borrowed) {                                    /* SR2 never reached: borrow as the preload would */
-        if (!om_audio_music_faded() && om_v2_vblanks() - s_pre.t_vbl0 < FADE_VBL) return 0;
-        if (om_audio_sndram_borrow() != 0) { s_pre.mig_bad = 1; return 0; }
-        s_pre.borrowed = 1;
+    if (!g_preload.sound_borrowed) {                                    /* SR2 never reached: borrow as the preload would */
+        if (!om_audio_music_faded() && om_v2_vblanks() - g_preload.began_vbl < MUSIC_FADE_VBL) return 0;
+        if (om_audio_sndram_borrow() != 0) { g_preload.copy_failed = 1; return 0; }
+        g_preload.sound_borrowed = 1;
     }
-    c = n - s_pre.mig > CHUNK ? CHUNK : n - s_pre.mig;
-    src = LW_CT + s_pre.mig;
-    d = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_LW + s_pre.mig);
-    s_pre.mig_sum = lw_hash(s_pre.mig_sum, src, c);
-    for (k = 0; k < c; k += 2u) *d++ = (uint16_t)((src[k] << 8) | (k + 1u < c ? src[k + 1u] : 0u));
-    s_pre.mig += c;
+    piece = len - g_preload.copied > READ_PIECE ? READ_PIECE : len - g_preload.copied;
+    src = FILE_LWRAM + g_preload.copied;
+    d = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_LW + g_preload.copied);
+    g_preload.copied_hash = hash_add(g_preload.copied_hash, src, piece);
+    for (k = 0; k < piece; k += 2u) *d++ = (uint16_t)((src[k] << 8) | (k + 1u < piece ? src[k + 1u] : 0u));
+    g_preload.copied += piece;
     return 1;
 }
 
-static __attribute__((noinline, optimize("Os"))) void migrate_step(int32_t budget_us, uint16_t t0)
+static __attribute__((noinline, optimize("Os"))) void preload_copy_step(int32_t budget_us, uint16_t t0)
 {   /* a piece starts only if it ends by budget_us on its measured time (floor 1.5 ms) */
     static int32_t step_us = 1500;
     for (;;) {
-        uint16_t ts = om_ut_frc();
+        uint16_t piece_frc = om_ut_frc();
         if (us_since(t0) + step_us >= budget_us) return;
-        if (!mig_piece()) return;
-        step_us = us_since(ts);
+        if (!copy_piece()) return;
+        step_us = us_since(piece_frc);
         if (step_us < 1500) step_us = 1500;
     }
 }
 
-static __attribute__((cold, noinline, optimize("Os"))) void lbp_publish(void)
+static __attribute__((cold, noinline, optimize("Os"))) void preload_publish(void)
 {   /* at the hand-off: the descriptor at OM_LBP_OFF, valid or cleared (never a stale one) */
-    static om_lbp d;
+    static om_lbp desc;
     uint32_t i;
-    const uint16_t *w = (const uint16_t *)&d;
-    volatile uint16_t *o = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_OFF);
-    memset(&d, 0, sizeof d);
-    if (s_pre.phase == 2 && s_pre.file && !((uintptr_t)s_pre.file & 3u) && s_pre.size > s_pre.hw &&
-        s_pre.size - s_pre.hw <= OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {
-        while (mig_piece())                                    /* what the frames left: finish it now (the eye's last */
+    const uint16_t *words = (const uint16_t *)&desc;
+    volatile uint16_t *out = (volatile uint16_t *)(OM_SNDRAM + OM_LBP_OFF);
+    memset(&desc, 0, sizeof desc);
+    if (g_preload.phase == PRELOAD_DONE && g_preload.file && !((uintptr_t)g_preload.file & 3u) && g_preload.file_len > g_preload.hwram_len &&
+        g_preload.file_len - g_preload.hwram_len <= OM_LBG_SR2_V0 + OM_LBP_SR2_MAX) {
+        while (copy_piece())                                    /* what the frames left: finish it now (the eye's last */
             ;                                                  /* frame stays up; LAUNCHER.BIN continues it) */
-        if (!s_pre.mig_bad && s_pre.mig == lw_len() && (!lw_len() || s_pre.mig_sum == s_pre.lw_sum)) {
-            d.size = s_pre.size;
-            d.hw = s_pre.hw;
-            d.file = (uint32_t)(uintptr_t)s_pre.file;
-            d.head_crc = om_crc32(0, s_pre.file, om_lbg_head_bytes(s_pre.file, s_pre.hw));
-            om_lbp_seal(&d);
+        if (!g_preload.copy_failed && g_preload.copied == lwram_len() && (!lwram_len() || g_preload.copied_hash == g_preload.lwram_hash)) {
+            desc.size = g_preload.file_len;
+            desc.hw = g_preload.hwram_len;
+            desc.file = (uint32_t)(uintptr_t)g_preload.file;
+            desc.head_crc = om_crc32(0, g_preload.file, om_lbg_head_bytes(g_preload.file, g_preload.hwram_len));
+            om_lbp_seal(&desc);
         }
     }
-    if (!s_pre.borrowed && !om_audio_sndram_free_ok()) return;   /* never write sound RAM with the 68000 running */
-    for (i = 0; i < sizeof d / 2u; i++) o[i] = w[i];
+    if (!g_preload.sound_borrowed && !om_audio_sndram_free_ok()) return;   /* never write sound RAM with the 68000 running */
+    for (i = 0; i < sizeof desc / 2u; i++) out[i] = words[i];
 }
 
 void om_loading_preload_tick_vb(uint16_t t0, uint32_t vb0, uint32_t nvbl)   /* every static-panel frame: -O2 */
 {
-    uint32_t end = nvbl * 16683u - 700u, el = (uint32_t)us_since(t0);
+    uint32_t end_us = nvbl * 16683u - 700u, spent_us = (uint32_t)us_since(t0);
     uint16_t prev = om_ut_frc();
-    while (s_pre.phase == 1) {
-        uint32_t g = s_pre.got, vbt = (om_v2_vblanks() - vb0) * 16683u;
-        uint32_t est = (uint32_t)(s_pre.step_us > 2500 ? s_pre.step_us : 2500);   /* as preload_step's own floor */
+    while (g_preload.phase == PRELOAD_READING) {
+        uint32_t before = g_preload.got, vblanks_us = (om_v2_vblanks() - vb0) * 16683u;
+        uint32_t expect_us = (uint32_t)(g_preload.last_step_us > 2500 ? g_preload.last_step_us : 2500);   /* as preload_step's own floor */
         uint16_t now = om_ut_frc();
-        el += (uint32_t)om_ut_frc_us((uint16_t)(now - prev));
+        spent_us += (uint32_t)om_ut_frc_us((uint16_t)(now - prev));
         prev = now;
-        if (el < vbt) el = vbt;
-        if (el + est > end) break;
+        if (spent_us < vblanks_us) spent_us = vblanks_us;
+        if (spent_us + expect_us > end_us) break;
         preload_step(15000, om_ut_frc());
-        if (s_pre.got == g) break;                        /* paused, failed, or the early part is in */
+        if (g_preload.got == before) break;                        /* paused, failed, or the early part is in */
         om_audio_tick_low();     /* the music's refill between steps, not once a long frame */
         if (om_pad_peek()) break;   /* a press is latched for the next poll; go and handle it */
 #ifdef OMSAT_FAKECARD
@@ -421,389 +425,394 @@ void om_loading_preload_tick_vb(uint16_t t0, uint32_t vb0, uint32_t nvbl)   /* e
 
 /* --- the background ---------------------------------------------------------------------------------------------- */
 static struct {
-    om_lbg g;
-    om_lbg_play p;
-    om_lbg_dec dec;                  /* the decode in progress */
-    uint8_t opened, started, dead, decoding, dbuf, disp, ready, ph;
-    const uint8_t *ops;
-    uint32_t len, stage_len, stage_got, vbl, due, flip_vbl, dma_vbl;
-    uint16_t dma_t;
+    om_lbg file;
+    om_lbg_play play;
+    om_lbg_dec decoder;              /* the decode in progress */
+    uint8_t opened, started, dead, decoding;
+    uint8_t two_bitmaps, shown_bitmap, frame_ready;   /* frame_ready: the other bitmap holds the next frame */
+    uint8_t phase;                   /* FILM_* */
+    const uint8_t *entry;            /* the next frame's operations */
+    uint32_t entry_len, stage_len, stage_got;
+    uint32_t vblank, flip_due, flipped_at, dma_vblank;
+    uint16_t dma_frc;
     int rc;
-    uint32_t shown, wraps, held, late, dec_split, dec_us, st_us, xf_us, dec_max, stage_max, xfer_max, xfer_block_us;
-    uint32_t first_vbl;              /* the V-blank of the first animated flip (0: none yet) */
-} s_bg;
-static uint16_t s_bgc[6];            /* the average background under: label, title, meta, steps, hint, brand */
+    uint32_t frames_shown, loops, frames_held, vblanks_late, decodes_split;
+    uint32_t decode_us, stage_us, send_us, decode_us_max, stage_us_max, send_us_max, send_alone_us;
+    uint32_t first_flip_vbl;         /* the V-blank of the first animated flip (0: none yet) */
+} g_film;
+enum { PAPER_LABEL, PAPER_TITLE, PAPER_META, PAPER_STEPS, PAPER_HINT, PAPER_BRAND, PAPER_COUNT };
+static uint16_t g_paper[PAPER_COUNT];  /* the average background under each text */
 
-static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }
+static volatile Uint16 *cram_word(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }
 
-static uint16_t avg_under(int x0, int y0, int x1, int y1)
+static uint16_t average_under(int x0, int y0, int x1, int y1)
 {   /* the keyframe's mean color inside a screen box (every 4th pixel), as a VDP1 RGB code */
     uint32_t r = 0, g = 0, b = 0, n = 0;
-    int x, y, sh = s_bg.g.scale == 2u ? 1 : 0;
+    int x, y, halved = g_film.file.scale == 2u ? 1 : 0;
     for (y = y0; y <= y1; y += 4)
         for (x = x0; x <= x1; x += 4) {
-            uint16_t c = om_lbg_color(&s_bg.g, s_pre.pix[(uint32_t)(y >> sh) * s_bg.g.w + (uint32_t)(x >> sh)]);
-            r += c & 31u; g += (c >> 5) & 31u; b += (c >> 10) & 31u; n++;
+            uint16_t colour = om_lbg_color(&g_film.file, g_preload.pixels[(uint32_t)(y >> halved) * g_film.file.w + (uint32_t)(x >> halved)]);
+            r += colour & 31u; g += (colour >> 5) & 31u; b += (colour >> 10) & 31u; n++;
         }
     if (!n) return 0x8000u;
     return (uint16_t)(0x8000u | ((b / n) << 10) | ((g / n) << 5) | (r / n));   /* once, at start: not a hot loop */
 }
 
-static void text_bgs(void)
+static void papers_sample(void)
 {
-    static const uint8_t box[6] = { OM_B_LD_LABEL, OM_B_LD_TITLE, OM_B_LD_META1, OM_B_LD_STEPS, OM_B_LD_HINT,
+    static const uint8_t box[PAPER_COUNT] = { OM_B_LD_LABEL, OM_B_LD_TITLE, OM_B_LD_META1, OM_B_LD_STEPS, OM_B_LD_HINT,
                                     OM_B_LD_BRAND };
     int i;
-    for (i = 0; i < 6; i++) {
-        const om_box *b = &om_boxes[box[i]];
-        int r[4];
-        om_safe_rect(&g_om_safe, b->x0, b->y0, b->x1, b->y1, r);   /* where the box is on screen */
-        s_bgc[i] = s_bg.started ? avg_under(r[0], r[1], r[2], r[3]) : om_c555_rgb(0x04081A);
+    for (i = 0; i < PAPER_COUNT; i++) {
+        const om_box *under = &om_boxes[box[i]];
+        int shown[4];
+        om_safe_rect(&g_om_safe, under->x0, under->y0, under->x1, under->y1, shown);   /* where the box is on screen */
+        g_paper[i] = g_film.started ? average_under(shown[0], shown[1], shown[2], shown[3]) : om_c555_rgb(0x04081A);
     }
 }
 
 /* --- the translucent reflection --------------------------------------------------------------------------- */
-static int s_refl_w;                 /* the width the reflection texture was built for (0: none) */
+static int s_refl_tex_w;                 /* the width the reflection texture was built for (0: none) */
 
-static void refl_build(int rows, int tall)
+static void reflection_build(int rows, int tall)
 {
     uint32_t tex;
-    int w, h, t, y, xx;
+    int w, h, is_tall, y, x;
     volatile Uint16 *src;
-    volatile Uint16 *dst = (volatile Uint16 *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_REFL);
-    s_refl_w = 0;
-    if (!om_art_hero(&tex, &w, &h, &t) || t != tall || w > 160)
+    volatile Uint16 *dst = (volatile Uint16 *)(OM_CT(OM_VDP1_VRAM) + REFL_TEX);
+    s_refl_tex_w = 0;
+    if (!om_art_hero(&tex, &w, &h, &is_tall) || is_tall != tall || w > 160)
         return;
     src = (volatile Uint16 *)(OM_CT(OM_VDP1_VRAM) + tex);
     for (y = 0; y < REFL_H; y++) {
-        int sy = h - 1 - y * rows / REFL_H, keep = 256 - y * 128 / REFL_H;   /* once, while black: not a hot loop */
-        for (xx = 0; xx < w; xx += 2) {
+        int row = h - 1 - y * rows / REFL_H, keep = 256 - y * 128 / REFL_H;   /* once, while black: not a hot loop */
+        for (x = 0; x < w; x += 2) {
             uint8_t px[2];
             int k;
             for (k = 0; k < 2; k++) {
-                uint16_t c = src[sy * w + xx + k];
-                uint32_t r = (c & 31u) * (uint32_t)keep >> 8, g = (c >> 5 & 31u) * (uint32_t)keep >> 8,
-                         b = (c >> 10 & 31u) * (uint32_t)keep >> 8;
-                uint8_t q8 = (uint8_t)((r >> 2) << 5 | (g >> 2) << 2 | (b >> 3));
-                px[k] = !(c & 0x8000u) ? 0 : q8 ? q8 : 1;               /* 0 = transparent (an empty cover pixel) */
+                uint16_t colour = src[row * w + x + k];
+                uint32_t r = (colour & 31u) * (uint32_t)keep >> 8, g = (colour >> 5 & 31u) * (uint32_t)keep >> 8,
+                         b = (colour >> 10 & 31u) * (uint32_t)keep >> 8;
+                uint8_t index = (uint8_t)((r >> 2) << 5 | (g >> 2) << 2 | (b >> 3));
+                px[k] = !(colour & 0x8000u) ? 0 : index ? index : 1;               /* 0 = transparent (an empty cover pixel) */
             }
-            dst[(y * w + xx) >> 1] = (Uint16)(px[0] << 8 | px[1]);   /* 16-bit writes */
+            dst[(y * w + x) >> 1] = (Uint16)(px[0] << 8 | px[1]);   /* 16-bit writes */
         }
     }
-    for (xx = 1; xx < 256; xx++) {                                   /* index -> RGB555 (index 1 = also black) */
-        uint32_t r = (uint32_t)(xx >> 5) * 31u / 7u, g = (uint32_t)(xx >> 2 & 7) * 31u / 7u, b = (uint32_t)(xx & 3) * 31u / 3u;
-        *cram(REFL_CRAM + (uint32_t)xx) = (Uint16)(xx == 1 ? 0 : (b << 10 | g << 5 | r));
+    for (x = 1; x < 256; x++) {                                   /* index -> RGB555 (index 1 = also black) */
+        uint32_t r = (uint32_t)(x >> 5) * 31u / 7u, g = (uint32_t)(x >> 2 & 7) * 31u / 7u, b = (uint32_t)(x & 3) * 31u / 3u;
+        *cram_word(REFL_CRAM + (uint32_t)x) = (Uint16)(x == 1 ? 0 : (b << 10 | g << 5 | r));
     }
-    s_refl_w = w;
+    s_refl_tex_w = w;
 }
 
-static void refl_vdp2(int on)
+static void reflection_blend(int on)
 {
-    const om_theme *t = om_v2_theme();
-    uint16_t n2 = t->panel_alpha >= 100 ? 0 : NBG2ON;
+    const om_theme *theme = om_v2_theme();
+    uint16_t panels = theme->panel_alpha >= 100 ? 0 : NBG2ON;
     if (on) {
-        slPrioritySpr1(REFL_PRIO);
+        slPrioritySpr1(REFL_PRIORITY);
         slSpriteCCalcCond(CC_PR_CN);
-        slSpriteCCalcNum(REFL_PRIO);
+        slSpriteCCalcNum(REFL_PRIORITY);
         slColRateSpr0(18);                                       /* top : second = 13 : 19 -> 40 % reflection */
         slColRateSpr1(22);                                       /* 9 : 23 -> 28 % */
         slColRateSpr2(26);                                       /* 5 : 27 -> 16 % */
         slColRateSpr3(29);                                       /* 2 : 30 -> 6 % */
-        slColorCalcOn((Uint16)(n2 | SPRON));
+        slColorCalcOn((Uint16)(panels | SPRON));
     } else
-        slColorCalcOn(n2);
+        slColorCalcOn(panels);
 }
 
-static int bg_dbuf_start(void);      /* below: the double-buffered NBG1 (round 3) */
+static int film_bitmaps_start(void);      /* below: the double-buffered NBG1 (round 3) */
 
-static void bg_fail(int rc)
+static void film_fail(int rc)
 {
-    if (!s_bg.rc) s_bg.rc = rc;
-    s_bg.dead = 1;
+    if (!g_film.rc) g_film.rc = rc;
+    g_film.dead = 1;
 }
 
-static void bg_try_start(void)
+static void film_try_start(void)
 {
     uint32_t i, y;
     int rc;
-    if (s_bg.dead || s_pre.phase == 3 || !s_pre.file) {
-        if (s_pre.phase == 3) bg_fail(s_pre.rc);
+    if (g_film.dead || g_preload.phase == PRELOAD_FAILED || !g_preload.file) {
+        if (g_preload.phase == PRELOAD_FAILED) film_fail(g_preload.rc);
         return;
     }
-    if (!s_bg.opened) {
-        uint32_t need = om_lbg_head_bytes(s_pre.file, s_pre.got);
-        if (!need || s_pre.got < need || s_pre.got < 592u) return;
-        if ((rc = om_lbg_open(&s_bg.g, s_pre.file, s_pre.got, s_pre.size)) != OM_OK) { bg_fail(rc); return; }
-        if (s_bg.g.w != s_pre.w || s_bg.g.h != s_pre.h || om_lbg_key_need(&s_bg.g) > s_pre.hw) {
-            bg_fail(OM_LBG_E_INFO);                              /* the keyframe must lie in HWRAM */
+    if (!g_film.opened) {
+        uint32_t need = om_lbg_head_bytes(g_preload.file, g_preload.got);
+        if (!need || g_preload.got < need || g_preload.got < 592u) return;
+        if ((rc = om_lbg_open(&g_film.file, g_preload.file, g_preload.got, g_preload.file_len)) != OM_OK) { film_fail(rc); return; }
+        if (g_film.file.w != g_preload.width || g_film.file.h != g_preload.height || om_lbg_key_need(&g_film.file) > g_preload.hwram_len) {
+            film_fail(OM_LBG_E_INFO);                              /* the keyframe must lie in HWRAM */
             return;
         }
-        s_bg.opened = 1;
+        g_film.opened = 1;
     }
-    if (!s_bg.started && s_pre.got >= om_lbg_key_need(&s_bg.g)) {
-        if ((rc = om_lbg_start(&s_bg.p, &s_bg.g, s_pre.pix)) != OM_OK) { bg_fail(rc); return; }
+    if (!g_film.started && g_preload.got >= om_lbg_key_need(&g_film.file)) {
+        if ((rc = om_lbg_start(&g_film.play, &g_film.file, g_preload.pixels)) != OM_OK) { film_fail(rc); return; }
         for (i = 0; i < 256; i++)
-            *cram(256u * OM_V2_BMP_PAL + i) = om_lbg_color(&s_bg.g, i);
+            *cram_word(256u * OM_V2_BMP_PAL + i) = om_lbg_color(&g_film.file, i);
         (void)y;
-        if ((rc = bg_dbuf_start()) != OM_OK) { bg_fail(rc); return; }   /* the still keyframe in both bitmaps */
-        slZoomNbg1(s_bg.g.scale == 2u ? toFIXED(0.5) : toFIXED(1.0), s_bg.g.scale == 2u ? toFIXED(0.5) : toFIXED(1.0));
-        s_bg.started = 1;
-        text_bgs();
+        if ((rc = film_bitmaps_start()) != OM_OK) { film_fail(rc); return; }   /* the still keyframe in both bitmaps */
+        slZoomNbg1(g_film.file.scale == 2u ? toFIXED(0.5) : toFIXED(1.0), g_film.file.scale == 2u ? toFIXED(0.5) : toFIXED(1.0));
+        g_film.started = 1;
+        papers_sample();
     }
 }
 
-static void bg_fallback(void)
+static void film_none(void)
 {   /* no LOADBG.BIN (yet): a plain dark backdrop, the scrim's color, over the whole 320x224 */
     uint32_t y;
-    *cram(256u * OM_V2_BMP_PAL) = (Uint16)(om_c555_rgb(0x04081A) & 0x7FFFu);
+    *cram_word(256u * OM_V2_BMP_PAL) = (Uint16)(om_c555_rgb(0x04081A) & 0x7FFFu);
     for (y = 0; y < 224u; y++) {
-        volatile Uint16 *d = (volatile Uint16 *)OM_V2_BMP + y * 256u;
+        volatile Uint16 *row = (volatile Uint16 *)OM_V2_BMP + y * 256u;
         uint32_t x;
-        for (x = 0; x < 160u; x++) d[x] = 0;
+        for (x = 0; x < 160u; x++) row[x] = 0;
     }
     slZoomNbg1(toFIXED(1.0), toFIXED(1.0));
 }
 
-#define DEC_END_US   10500
+#define DECODE_END_US   10500
 #define STAGE_END_US 10500            /* a staging DMA is waited for until then, else polled next V-blank */
-#define DMA_VBL      30u              /* V-blanks a DMA may take before it is a failure */
-#define XFER_LAST_US 13000            /* a frame DMA starts no later than this into the frame (else next V-blank) */
+#define DMA_MAX_VBL      30u              /* V-blanks a DMA may take before it is a failure */
+#define SEND_LAST_US 13000            /* a frame DMA starts no later than this into the frame (else next V-blank) */
 #define SCU_REG(o)   ((volatile uint32_t *)(0x25FE0000u + (o)))   /* SCU_Manual.txt 3.2 */
 #define SCU_D0W      SCU_REG(0x04)
 #define SCU_D0AD     SCU_REG(0x0C)
 #define SCU_D0EN     SCU_REG(0x10)
 #define SCU_D0MD     SCU_REG(0x14)
 #define SCU_DSTA     SCU_REG(0x7C)
-#define DSTA_D0      0x00010030u      /* D0BK (16), D0WT (5), D0MV (4): level 0 not stopped */
-#define BMP_A1       0x25E20000u      /* VDP2 VRAM bank A1: the second NBG1 bitmap */
-#define CYC_A1_NBG1  0x55EEEEEEu      /* A1 while it holds a bitmap: NBG1 character reads x2, CPU (as B0) */
-enum { P_STAGE, P_STAGE_DMA, P_DECODE, P_XFER, P_XFER_DMA };
+#define DSTA_LEVEL0      0x00010030u      /* D0BK (16), D0WT (5), D0MV (4): level 0 not stopped */
+#define BITMAP_2       0x25E20000u      /* VDP2 VRAM bank A1: the second NBG1 bitmap */
+#define CYCLES_A1_BITMAP  0x55EEEEEEu      /* A1 while it holds a bitmap: NBG1 character reads x2, CPU (as B0) */
+enum { FILM_STAGE, FILM_STAGE_DMA, FILM_DECODE, FILM_SEND, FILM_SEND_DMA };
 
-static int bg_entry_in(void)
+static int film_entry_read(void)
 {   /* the next loop entry has been read in whole (into HWRAM, or into sound RAM) */
     uint32_t off, len;
-    if (s_pre.phase == 2) return 1;
-    om_lbg_entry_of(&s_bg.g, om_lbg_next(&s_bg.p, &s_bg.g), &off, &len);
-    return s_pre.phase == 1 && off + len <= s_pre.got;
+    if (g_preload.phase == PRELOAD_DONE) return 1;
+    om_lbg_entry_of(&g_film.file, om_lbg_next(&g_film.play, &g_film.file), &off, &len);
+    return g_preload.phase == PRELOAD_READING && off + len <= g_preload.got;
 }
 
-static int bg_busy(void)
+static int film_busy(void)
 {
-    if (!s_bg.started || s_bg.dead || !s_bg.dbuf) return 0;
-    if (s_bg.ph == P_STAGE) return !s_bg.ready && bg_entry_in();
-    return s_bg.ph == P_STAGE_DMA || s_bg.ph == P_DECODE;
+    if (!g_film.started || g_film.dead || !g_film.two_bitmaps) return 0;
+    if (g_film.phase == FILM_STAGE) return !g_film.frame_ready && film_entry_read();
+    return g_film.phase == FILM_STAGE_DMA || g_film.phase == FILM_DECODE;
 }
 
-static uint32_t phys(const void *p) { return (uint32_t)(uintptr_t)p & 0x07FFFFFFu; }   /* SCU addresses: bits 26-0 */
-static int dma0_busy(void) { return (*SCU_DSTA & DSTA_D0) != 0u; }
+static uint32_t bus_address(const void *p) { return (uint32_t)(uintptr_t)p & 0x07FFFFFFu; }   /* SCU addresses: bits 26-0 */
+static int dma_busy(void) { return (*SCU_DSTA & DSTA_LEVEL0) != 0u; }
 
-static void dma0_indirect(const uint32_t *tbl, uint32_t add)
+static void dma_start(const uint32_t *table, uint32_t add)
 {
     *SCU_D0EN = 0;
-    *SCU_D0W = phys(tbl);
+    *SCU_D0W = bus_address(table);
     *SCU_D0AD = add;                 /* 0x101: read +4, write +2 (a B-bus destination); 0x102: write +4 (HWRAM) */
     *SCU_D0MD = 0x01000007u;         /* indirect, addresses kept, start factor 111 = the GO bit */
     *SCU_D0EN = 0x101u;              /* enable + GO */
 }
 
-static int dma0_wait_bounded(void)
-{   /* a blocking wait (setup and exit only, while the screen is black or fading), at most DMA_VBL V-blanks */
-    uint32_t v0 = om_v2_vblanks();
-    while (dma0_busy())
-        if (om_v2_vblanks() - v0 > DMA_VBL) return OM_LBG_E_DMA;
+static int dma_wait(void)
+{   /* a blocking wait (setup and exit only, while the screen is black or fading), at most DMA_MAX_VBL V-blanks */
+    uint32_t began = om_v2_vblanks();
+    while (dma_busy())
+        if (om_v2_vblanks() - began > DMA_MAX_VBL) return OM_LBG_E_DMA;
     return OM_OK;
 }
 
-static void bmp_table(uint32_t b)
+static void bitmap_rows_table(uint32_t second)
 {
-    uint32_t r, *t = s_pre.tbl, base = phys((const void *)(uintptr_t)(b ? BMP_A1 : OM_V2_BMP));
-    for (r = 0; r < s_bg.g.h; r++, t += 3) {
-        t[0] = s_bg.g.w;
-        t[1] = base + r * 512u;
-        t[2] = phys(s_pre.pix + r * s_bg.g.w);
+    uint32_t row, *entry = g_preload.rows_table, base = bus_address((const void *)(uintptr_t)(second ? BITMAP_2 : OM_V2_BMP));
+    for (row = 0; row < g_film.file.h; row++, entry += 3) {
+        entry[0] = g_film.file.w;
+        entry[1] = base + row * 512u;
+        entry[2] = bus_address(g_preload.pixels + row * g_film.file.w);
     }
-    t[-1] |= 0x80000000u;            /* the end code: on the last entry's read address */
+    entry[-1] |= 0x80000000u;            /* the end code: on the last entry's read address */
 }
 
-static void bmp_xfer(uint32_t b)
+static void bitmap_send(uint32_t second)
 {
-    bmp_table(b);
-    dma0_indirect(s_pre.tbl, 0x101u);
+    bitmap_rows_table(second);
+    dma_start(g_preload.rows_table, 0x101u);
 }
 
-static void bg_flip(uint32_t b)
+static void film_flip(uint32_t second)
 {
-    slBitMapNbg1(COL_TYPE_256, BM_512x256, (void *)(uintptr_t)(b ? BMP_A1 : OM_V2_BMP));   /* at the next V-blank */
-    s_bg.disp = (uint8_t)b;
+    slBitMapNbg1(COL_TYPE_256, BM_512x256, (void *)(uintptr_t)(second ? BITMAP_2 : OM_V2_BMP));   /* at the next V-blank */
+    g_film.shown_bitmap = (uint8_t)second;
 }
 
-static int bg_dbuf_start(void)
+static int film_bitmaps_start(void)
 {   /* the keyframe into both bitmaps (black: blocking, bounded), A1's cycle pattern, B0 on screen */
     int rc;
-    slScrCycleSet(OM_V2_CYC_A0, CYC_A1_NBG1, OM_V2_CYC_B0, OM_V2_CYC_B1);
-    s_bg.dbuf = 1;                   /* from here bg_dbuf_end restores A1, even after a failure below */
-    if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
+    slScrCycleSet(OM_V2_CYC_A0, CYCLES_A1_BITMAP, OM_V2_CYC_B0, OM_V2_CYC_B1);
+    g_film.two_bitmaps = 1;                   /* from here film_bitmaps_end restores A1, even after a failure below */
+    if ((rc = dma_wait()) != OM_OK) return rc;
     {
         uint16_t t = om_ut_frc();
-        bmp_xfer(0);
-        if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
-        s_bg.xfer_block_us = (uint32_t)us_since(t);
+        bitmap_send(0);
+        if ((rc = dma_wait()) != OM_OK) return rc;
+        g_film.send_alone_us = (uint32_t)us_since(t);
     }
-    bmp_xfer(1);
-    if ((rc = dma0_wait_bounded()) != OM_OK) return rc;
-    bg_flip(0);
+    bitmap_send(1);
+    if ((rc = dma_wait()) != OM_OK) return rc;
+    film_flip(0);
     return OM_OK;
 }
 
-static int bg_dbuf_end(void)
+static int film_bitmaps_end(void)
 {
-    int rc = dma0_wait_bounded();
-    if (s_bg.dbuf) {
-        bg_flip(0);
+    int rc = dma_wait();
+    if (g_film.two_bitmaps) {
+        film_flip(0);
         slScrCycleSet(OM_V2_CYC_A0, OM_V2_CYC_A1, OM_V2_CYC_B0, OM_V2_CYC_B1);
-        s_bg.dbuf = 0;
+        g_film.two_bitmaps = 0;
     }
     return rc;
 }
 
-static void purge_lines(const uint8_t *p, uint32_t n)
+static void cache_purge(const uint8_t *p, uint32_t n)
 {
-    uint32_t a = (uint32_t)(uintptr_t)p & ~15u, e = (uint32_t)(uintptr_t)p + n;
-    for (; a < e; a += 16u)
-        *(volatile uint32_t *)(uintptr_t)((a & 0x1FFFFFFFu) | 0x40000000u) = 0;
+    uint32_t line = (uint32_t)(uintptr_t)p & ~15u, end = (uint32_t)(uintptr_t)p + n;
+    for (; line < end; line += 16u)
+        *(volatile uint32_t *)(uintptr_t)((line & 0x1FFFFFFFu) | 0x40000000u) = 0;
 }
 
-static void stage_begin(uint16_t t0)
+static void film_stage_begin(uint16_t t0)
 {   /* the next entry: where its ops are in HWRAM, or the staging DMA that brings them from sound RAM */
     uint32_t off, len;
     (void)t0;
-    om_lbg_entry_of(&s_bg.g, om_lbg_next(&s_bg.p, &s_bg.g), &off, &len);
-    s_bg.len = len;
-    if (off + len <= s_pre.hw) {
-        s_bg.ops = s_pre.file + off;
-        s_bg.ph = P_DECODE;
+    om_lbg_entry_of(&g_film.file, om_lbg_next(&g_film.play, &g_film.file), &off, &len);
+    g_film.entry_len = len;
+    if (off + len <= g_preload.hwram_len) {
+        g_film.entry = g_preload.file + off;
+        g_film.phase = FILM_DECODE;
         return;
     }
-    if (len > STAGE) { bg_fail(OM_LBG_E_INFO); return; }
-    if (off < s_pre.hw) { bg_fail(OM_LBG_E_INFO); return; }   /* straddles the boundary: the packer never does that */
+    if (len > STAGE_LEN) { film_fail(OM_LBG_E_INFO); return; }
+    if (off < g_preload.hwram_len) { film_fail(OM_LBG_E_INFO); return; }   /* straddles the boundary: the packer never does that */
     {
-        uint32_t v0 = off - s_pre.hw, a0 = v0 & ~3u, a1 = (v0 + len + 3u) & ~3u, *t = s_pre.stbl, n = 0, v, e;
-        if (om_lbg_lw(v0) && v0 + len <= OM_LBG_SR2_V0) {     /* all in LWRAM: decoded in place (SCU DMA
+        uint32_t from = off - g_preload.hwram_len, first = from & ~3u, last = (from + len + 3u) & ~3u, *table = g_preload.stage_table, pieces = 0, at, end;
+        if (om_lbg_lw(from) && from + len <= OM_LBG_SR2_V0) {     /* all in LWRAM: decoded in place (SCU DMA
                                                                * cannot read Work RAM-L, SCU_Manual.txt Figure 2.2) */
-            const uint8_t *p = LW_C + (v0 - OM_LBG_LW_V0);
-            purge_lines(p, len);                              /* written cache-through: no stale line is read */
-            s_bg.ops = p;
-            s_bg.ph = P_DECODE;
+            const uint8_t *p = FILE_LWRAM_CACHED + (from - OM_LBG_LW_V0);
+            cache_purge(p, len);                              /* written cache-through: no stale line is read */
+            g_film.entry = p;
+            g_film.phase = FILM_DECODE;
             return;
         }
-        if (dma0_busy()) return;                              /* retried next V-blank */
-        for (v = a0; v < a1; v = e) {   /* by DMA from sound RAM, piece by region; an LWRAM piece by the CPU */
-            e = om_lbg_region_end(v);
-            if (e > a1) e = a1;
-            if (om_lbg_lw(v))
-                memcpy(s_pre.stage + (v - a0), LW_CT + (v - OM_LBG_LW_V0), e - v);
+        if (dma_busy()) return;                              /* retried next V-blank */
+        for (at = first; at < last; at = end) {   /* by DMA from sound RAM, piece by region; an LWRAM piece by the CPU */
+            end = om_lbg_region_end(at);
+            if (end > last) end = last;
+            if (om_lbg_lw(at))
+                memcpy(g_preload.stage + (at - first), FILE_LWRAM + (at - OM_LBG_LW_V0), end - at);
             else {
-                if (n == 2u) { bg_fail(OM_LBG_E_INFO); return; }   /* never: an entry (<= STAGE) meets two regions */
-                t[0] = e - v;
-                t[1] = phys(s_pre.stage + (v - a0));
-                t[2] = (0x05A00000u + om_lbg_sr_off(v)) & 0x07FFFFFFu;
-                t += 3;
-                n++;
+                if (pieces == 2u) { film_fail(OM_LBG_E_INFO); return; }   /* never: an entry (<= STAGE_LEN) meets two regions */
+                table[0] = end - at;
+                table[1] = bus_address(g_preload.stage + (at - first));
+                table[2] = (0x05A00000u + om_lbg_sr_off(at)) & 0x07FFFFFFu;
+                table += 3;
+                pieces++;
             }
         }
-        s_bg.ops = s_pre.stage + (v0 - a0);
-        s_bg.stage_len = a1 - a0;
-        if (!n) { s_bg.ph = P_DECODE; return; }              /* never: an all-LWRAM entry is decoded in place */
-        t[-1] |= 0x80000000u;
-        dma0_indirect(s_pre.stbl, 0x102u);
-        s_bg.dma_vbl = s_bg.vbl;
-        s_bg.dma_t = om_ut_frc();
-        s_bg.ph = P_STAGE_DMA;
+        g_film.entry = g_preload.stage + (from - first);
+        g_film.stage_len = last - first;
+        if (!pieces) { g_film.phase = FILM_DECODE; return; }              /* never: an all-LWRAM entry is decoded in place */
+        table[-1] |= 0x80000000u;
+        dma_start(g_preload.stage_table, 0x102u);
+        g_film.dma_vblank = g_film.vblank;
+        g_film.dma_frc = om_ut_frc();
+        g_film.phase = FILM_STAGE_DMA;
     }
 }
 
-static void bg_flip_step(void)
+static void film_flip_step(void)
 {   /* first in the frame: a finished transfer is ready; at its V-blank the frame is flipped to */
-    if (!s_bg.started || s_bg.dead || !s_bg.dbuf) return;
-    s_bg.vbl++;
-    if (s_bg.ph == P_XFER_DMA && !dma0_busy()) {
-        s_bg.xf_us = (uint32_t)us_since(s_bg.dma_t);          /* start to seen-done: an upper bound */
-        if (s_bg.xf_us > s_bg.xfer_max) s_bg.xfer_max = s_bg.xf_us;
-        s_bg.ready = 1;
-        s_bg.ph = P_STAGE;
+    if (!g_film.started || g_film.dead || !g_film.two_bitmaps) return;
+    g_film.vblank++;
+    if (g_film.phase == FILM_SEND_DMA && !dma_busy()) {
+        g_film.send_us = (uint32_t)us_since(g_film.dma_frc);          /* start to seen-done: an upper bound */
+        if (g_film.send_us > g_film.send_us_max) g_film.send_us_max = g_film.send_us;
+        g_film.frame_ready = 1;
+        g_film.phase = FILM_STAGE;
     }
-    if (s_bg.ready && s_bg.vbl >= s_bg.due) {                 /* 4: show the frame transferred last */
-        bg_flip(s_bg.disp ^ 1u);
-        if (s_bg.due && s_bg.vbl > s_bg.due) s_bg.late += s_bg.vbl - s_bg.due;
-        s_bg.due = s_bg.vbl + (s_bg.g.fps == 30u ? 2u : 1u);
-        s_bg.flip_vbl = s_bg.vbl;
-        s_bg.ready = 0;
-        if (!s_bg.shown) s_bg.first_vbl = om_v2_vblanks();
-        s_bg.shown++;
-        if (!s_bg.p.frame) s_bg.wraps++;
+    if (g_film.frame_ready && g_film.vblank >= g_film.flip_due) {                 /* 4: show the frame transferred last */
+        film_flip(g_film.shown_bitmap ^ 1u);
+        if (g_film.flip_due && g_film.vblank > g_film.flip_due) g_film.vblanks_late += g_film.vblank - g_film.flip_due;
+        g_film.flip_due = g_film.vblank + (g_film.file.fps == 30u ? 2u : 1u);
+        g_film.flipped_at = g_film.vblank;
+        g_film.frame_ready = 0;
+        if (!g_film.frames_shown) g_film.first_flip_vbl = om_v2_vblanks();
+        g_film.frames_shown++;
+        if (!g_film.play.frame) g_film.loops++;
     }
 }
 
-static void bg_work(int check, uint16_t t0)
+static void film_work(int check, uint16_t t0)
 {
     int rc, guard;
-    if (!s_bg.started || s_bg.dead || !s_bg.dbuf) return;
+    if (!g_film.started || g_film.dead || !g_film.two_bitmaps) return;
     for (guard = 0; guard < 6; guard++) {
-        switch (s_bg.ph) {
-        case P_STAGE:
-            if (s_bg.ready) return;                           /* one frame ahead at most */
-            if (!bg_entry_in()) { s_bg.held++; return; }      /* its bytes are still on the way: the frame stays */
-            stage_begin(t0);
-            if (s_bg.dead || s_bg.ph == P_STAGE) return;
+        switch (g_film.phase) {
+        case FILM_STAGE:
+            if (g_film.frame_ready) return;                           /* one frame ahead at most */
+            if (!film_entry_read()) { g_film.frames_held++; return; }      /* its bytes are still on the way: the frame stays */
+            film_stage_begin(t0);
+            if (g_film.dead || g_film.phase == FILM_STAGE) return;
             break;
-        case P_STAGE_DMA: {
-            uint16_t lim = to_ticks(STAGE_END_US);            /* a short entry: wait for it in this V-blank */
-            while (dma0_busy() && (uint16_t)(om_ut_frc() - t0) < lim)
+        case FILM_STAGE_DMA: {
+            uint16_t limit = us_to_ticks(STAGE_END_US);            /* a short entry: wait for it in this V-blank */
+            while (dma_busy() && (uint16_t)(om_ut_frc() - t0) < limit)
                 ;
-            if (dma0_busy()) {
-                if (s_bg.vbl - s_bg.dma_vbl > DMA_VBL) { bg_fail(OM_LBG_E_DMA); return; }
+            if (dma_busy()) {
+                if (g_film.vblank - g_film.dma_vblank > DMA_MAX_VBL) { film_fail(OM_LBG_E_DMA); return; }
                 return;
             }
-            purge_lines(s_pre.stage, s_bg.stage_len);
-            if (s_bg.vbl == s_bg.dma_vbl) {
-                s_bg.st_us = (uint32_t)us_since(s_bg.dma_t);
-                if (s_bg.st_us > s_bg.stage_max) s_bg.stage_max = s_bg.st_us;
+            cache_purge(g_preload.stage, g_film.stage_len);
+            if (g_film.vblank == g_film.dma_vblank) {
+                g_film.stage_us = (uint32_t)us_since(g_film.dma_frc);
+                if (g_film.stage_us > g_film.stage_us_max) g_film.stage_us_max = g_film.stage_us;
             }
-            s_bg.ph = P_DECODE;
+            g_film.phase = FILM_DECODE;
             break;
         }
-        case P_DECODE: {
-            uint16_t t = om_ut_frc(), lim = to_ticks(DEC_END_US);
-            if (!s_bg.decoding) {
-                if ((rc = om_lbg_dec_begin(&s_bg.dec, &s_bg.p, &s_bg.g, s_bg.ops, s_bg.len,
-                                           check && om_lbg_next(&s_bg.p, &s_bg.g) == 0u)) != OM_OK) {
-                    bg_fail(rc);
+        case FILM_DECODE: {
+            uint16_t began = om_ut_frc(), limit = us_to_ticks(DECODE_END_US);
+            if (!g_film.decoding) {
+                if ((rc = om_lbg_dec_begin(&g_film.decoder, &g_film.play, &g_film.file, g_film.entry, g_film.entry_len,
+                                           check && om_lbg_next(&g_film.play, &g_film.file) == 0u)) != OM_OK) {
+                    film_fail(rc);
                     return;
                 }
-                s_bg.decoding = 1;
-                s_bg.dec_us = 0;
+                g_film.decoding = 1;
+                g_film.decode_us = 0;
             }
             rc = 1;
-            while (rc == 1 && (uint16_t)(om_ut_frc() - t0) < lim)
-                rc = om_lbg_dec_run(&s_bg.dec, &s_bg.p, &s_bg.g, 32u);
-            s_bg.dec_us += (uint32_t)us_since(t);
-            if (rc < 0) { bg_fail(rc); return; }
-            if (rc == 1) { s_bg.dec_split++; return; }
-            if (s_bg.dec_us > s_bg.dec_max) s_bg.dec_max = s_bg.dec_us;
-            s_bg.decoding = 0;
-            s_bg.ph = P_XFER;
+            while (rc == 1 && (uint16_t)(om_ut_frc() - t0) < limit)
+                rc = om_lbg_dec_run(&g_film.decoder, &g_film.play, &g_film.file, 32u);
+            g_film.decode_us += (uint32_t)us_since(began);
+            if (rc < 0) { film_fail(rc); return; }
+            if (rc == 1) { g_film.decodes_split++; return; }
+            if (g_film.decode_us > g_film.decode_us_max) g_film.decode_us_max = g_film.decode_us;
+            g_film.decoding = 0;
+            g_film.phase = FILM_SEND;
             break;
         }
-        case P_XFER:
-            if (s_bg.vbl <= s_bg.flip_vbl || dma0_busy()) return;   /* the other bitmap is still on screen */
-            if (us_since(t0) > XFER_LAST_US) return;          /* not across V-blank-in (SGL's level 2) */
-            bmp_xfer(s_bg.disp ^ 1u);
-            s_bg.dma_vbl = s_bg.vbl;
-            s_bg.dma_t = om_ut_frc();
-            s_bg.ph = P_XFER_DMA;
+        case FILM_SEND:
+            if (g_film.vblank <= g_film.flipped_at || dma_busy()) return;   /* the other bitmap is still on screen */
+            if (us_since(t0) > SEND_LAST_US) return;          /* not across V-blank-in (SGL's level 2) */
+            bitmap_send(g_film.shown_bitmap ^ 1u);
+            g_film.dma_vblank = g_film.vblank;
+            g_film.dma_frc = om_ut_frc();
+            g_film.phase = FILM_SEND_DMA;
             break;
-        case P_XFER_DMA:                                      /* finished: seen by bg_flip_step */
-            if (s_bg.vbl - s_bg.dma_vbl > DMA_VBL) bg_fail(OM_LBG_E_DMA);
+        case FILM_SEND_DMA:                                      /* finished: seen by film_flip_step */
+            if (g_film.vblank - g_film.dma_vblank > DMA_MAX_VBL) film_fail(OM_LBG_E_DMA);
             return;
         default:
             return;
@@ -812,529 +821,533 @@ static void bg_work(int check, uint16_t t0)
 }
 
 /* --- the screen --------------------------------------------------------------------------------------------------- */
-static om_ut s_lab, s_title[2], s_meta[2], s_step[3], s_stepa[3], s_hint, s_status, s_b1, s_noart;
+static om_ut s_label, s_title[2], s_meta[2], s_step_name[3], s_step_active[3], s_hint, s_status, s_wordmark, s_no_art;
 /* the slots in the loading range (ldtext.h): all but the wordmark, which the menu's header shows while online */
-static om_ut *const k_ldt[] = { &s_lab, &s_title[0], &s_title[1], &s_meta[0], &s_meta[1], &s_step[0], &s_step[1],
-                                &s_step[2], &s_stepa[0], &s_stepa[1], &s_stepa[2], &s_hint, &s_status, &s_noart };
+static om_ut *const k_range_texts[] = { &s_label, &s_title[0], &s_title[1], &s_meta[0], &s_meta[1], &s_step_name[0], &s_step_name[1],
+                                &s_step_name[2], &s_step_active[0], &s_step_active[1], &s_step_active[2], &s_hint, &s_status, &s_no_art };
 
 void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h))
 {
-    int hl = om_uf_height(&om_face_label), hh = om_uf_height(&om_face_hero), hs = om_uf_height(&om_face_small), i;
+    int label_h = om_uf_height(&om_face_label), hero_h = om_uf_height(&om_face_hero), small_h = om_uf_height(&om_face_small), i;
     uint32_t pool = OM_LDT_BASE, end = OM_LDT_END;
     om_ut_pool_swap(&pool, &end);
-    alloc(&s_lab, 128, hl);
+    alloc(&s_label, 128, label_h);
     for (i = 0; i < 2; i++) {
-        alloc(&s_title[i], 504, hh);
-        alloc(&s_meta[i], 504, hs);
+        alloc(&s_title[i], 504, hero_h);
+        alloc(&s_meta[i], 504, small_h);
     }
     for (i = 0; i < 3; i++) {
-        alloc(&s_step[i], 176, hs);                      /* plain, and in progress (with U+2026) */
-        alloc(&s_stepa[i], 176, hs);
+        alloc(&s_step_name[i], 176, small_h);                      /* plain, and in progress (with U+2026) */
+        alloc(&s_step_active[i], 176, small_h);
     }
-    alloc(&s_hint, 168, hs);
-    alloc(&s_status, 504, hs);
-    alloc(&s_noart, 40, hs);
+    alloc(&s_hint, 168, small_h);
+    alloc(&s_status, 504, small_h);
+    alloc(&s_no_art, 40, small_h);
     om_ut_pool_swap(&pool, &end);
-    alloc(&s_b1, om_icon_wordmark_s.w, om_icon_wordmark_s.h);   /* the Aether wordmark (uifont.py WORDMARKS) */
-    om_ut_icon(&s_b1, &om_icon_wordmark_s);
+    alloc(&s_wordmark, om_icon_wordmark_s.w, om_icon_wordmark_s.h);   /* the Aether wordmark (uifont.py WORDMARKS) */
+    om_ut_icon(&s_wordmark, &om_icon_wordmark_s);
 }
 
-om_ut *om_loading_wordmark(void) { return &s_b1; }
+om_ut *om_loading_wordmark(void) { return &s_wordmark; }
 
 typedef struct {
-    const om_load_game *g;
-    const om_launch_bufs *lb;
+    const om_load_game *game;
+    const om_launch_bufs *bufs;
     const om_load_env *env;
     om_load_out *out;
-    om_launch_ld ld;
-    int state, done[3], real[3], failed_step, lines, exiting, marquee, miss_state, prev_state, crc_frame, raster, tool;
-    uint32_t deferred;                  /* frames an unchunked step has waited for time (run anyway after OP_WAIT) */
-    uint32_t vb_last, wait_vbl, notice_vbl, bg_notice, mq;
-    uint32_t up_vbl, min_up;            /* the V-blank the screen was fully up (0: not yet), and the minimum time */
+    om_launch_ld launcher;              /* LAUNCHER.BIN's read */
+    int state;                          /* LOAD_* */
+    int done[3], reached[3];            /* the checklist's steps: shown as done (load_pace), and really done */
+    int failed_step, title_lines, leaving, marquee, miss_state, prev_state, crc_frame;
+    int raster_frame;                   /* this frame rasterises a message: the film's work waits */
+    int tool;                           /* a tool's hand-off: no scream, no checklist, no minimum time */
+    uint32_t waited;                    /* frames an unchunked step has waited for time (run after STEP_WAIT_FRAMES) */
+    uint32_t last_vbl, scream_vbl, notice_vbl, film_notice, marquee_frames;
+    uint32_t shown_vbl, min_shown;      /* the V-blank the screen was fully up (0: not yet), and the minimum time */
     uint32_t fade_vbl;                  /* the V-blank the fade-up began (the screen's first visible frame) */
-    int32_t real_q, bar_q;              /* the bar's target from the work done, and as last set */
-    om_tween cover, tfade, prog;
+    int32_t work_q12, bar_q12;          /* the bar's target from the work done, and as last set */
+    om_tween cover_in, text_in, bar;
     char notice[64];
     uint16_t txt, dim, faint, acc, acc2, err;
-} ld_ctx;
+} load_screen;
 
-static int base_of(int mid, const om_face *f) { return mid + f->mid; }
+static int baseline_at(int mid, const om_face *f) { return mid + f->mid; }
 
-static void bar_to(ld_ctx *x, int32_t q12, int ease)
+static void bar_move(load_screen *scr, int32_t q12, int ease)
 {
     const om_box *b = OM_BX(LD_BAR);
-    int32_t px = (int32_t)(((b->x1 - b->x0) * q12) >> 12);
-    if (ease) om_tween_to(&x->prog, px, om_anim_frames(250, x->env->anim, 0, x->env->fps));
-    else om_tween_jump(&x->prog, px);
+    int32_t width = (int32_t)(((b->x1 - b->x0) * q12) >> 12);
+    if (ease) om_tween_to(&scr->bar, width, om_anim_frames(250, scr->env->anim, 0, scr->env->fps));
+    else om_tween_jump(&scr->bar, width);
 }
 
-static void set_target(ld_ctx *x, int32_t q12)
+static void work_done(load_screen *scr, int32_t q12)
 {
-    x->real_q = q12;
+    scr->work_q12 = q12;
 }
 
-static uint32_t up_for(const ld_ctx *x) { return x->up_vbl ? om_v2_vblanks() - x->up_vbl : 0u; }
+static uint32_t shown_for(const load_screen *scr) { return scr->shown_vbl ? om_v2_vblanks() - scr->shown_vbl : 0u; }
 
-static uint32_t scream_gate(const ld_ctx *x)
+static uint32_t scream_from(const load_screen *scr)
 {
-    uint32_t len = om_audio_scream_len(), g = x->min_up > len ? x->min_up - len : 0u;
-    return g > x->min_up * 2u / 3u ? g : x->min_up * 2u / 3u;
+    uint32_t scream = om_audio_scream_len(), from = scr->min_shown > scream ? scr->min_shown - scream : 0u;
+    return from > scr->min_shown * 2u / 3u ? from : scr->min_shown * 2u / 3u;
 }
 
-static void pace(ld_ctx *x)
+static void load_pace(load_screen *scr)
 {
-    uint32_t el = up_for(x), gate[3];
-    int32_t tq = !x->up_vbl ? 0 : el >= x->min_up ? OM_Q : (int32_t)((el << 12) / x->min_up), q;
+    uint32_t shown = shown_for(scr), gate[3];
+    int32_t time_q12 = !scr->shown_vbl ? 0 : shown >= scr->min_shown ? OM_Q : (int32_t)((shown << 12) / scr->min_shown), bar_q12;
     int i;
-    gate[0] = x->min_up / 3u;
-    gate[1] = scream_gate(x);
-    gate[2] = x->min_up;
+    gate[0] = scr->min_shown / 3u;
+    gate[1] = scream_from(scr);
+    gate[2] = scr->min_shown;
     for (i = 0; i < 3; i++)
-        if (x->real[i] && !x->done[i] && x->up_vbl && el >= gate[i] && (i == 0 || x->done[i - 1]))
-            x->done[i] = 1;
-    q = x->real_q < tq ? x->real_q : tq;
-    if (q != x->bar_q) {
-        bar_to(x, q, q == x->real_q);
-        x->bar_q = q;
+        if (scr->reached[i] && !scr->done[i] && scr->shown_vbl && shown >= gate[i] && (i == 0 || scr->done[i - 1]))
+            scr->done[i] = 1;
+    bar_q12 = scr->work_q12 < time_q12 ? scr->work_q12 : time_q12;
+    if (bar_q12 != scr->bar_q12) {
+        bar_move(scr, bar_q12, bar_q12 == scr->work_q12);
+        scr->bar_q12 = bar_q12;
     }
 }
 
-static void fail(ld_ctx *x, int step, const char *prefix, int rc)
+static void load_fail(load_screen *scr, int step, const char *prefix, int rc)
 {
-    om_launch_abort(&x->ld);
-    x->failed_step = step;
-    x->state = ST_FAILED;
-    x->out->rc = rc;
-    om_msg_rc(x->out->msg, sizeof x->out->msg, prefix, om_strerror(rc), rc);
-    x->raster = 1;                                       /* the pill's text is rasterized in this frame's drawing */
+    om_launch_abort(&scr->launcher);
+    scr->failed_step = step;
+    scr->state = LOAD_STOPPED;
+    scr->out->rc = rc;
+    om_msg_rc(scr->out->msg, sizeof scr->out->msg, prefix, om_strerror(rc), rc);
+    scr->raster_frame = 1;                                       /* the pill's text is rasterized in this frame's drawing */
 }
 
-static void work(ld_ctx *x, uint16_t t0)
+static void load_step(load_screen *scr, uint16_t t0)
 {   /* the launch, one state per call, SD work within the frame's time budget */
     int rc;
-    if ((x->state == ST_OPEN || x->state == ST_COMMIT) && us_since(t0) >= SD_END_US - SD_OP_US &&
-        x->deferred < OP_WAIT) {
-        x->deferred++;                                   /* this frame has no time left for an unchunked step */
+    if ((scr->state == LOAD_OPEN || scr->state == LOAD_COMMIT) && us_since(t0) >= CARD_END_US - CARD_STEP_US &&
+        scr->waited < STEP_WAIT_FRAMES) {
+        scr->waited++;                                   /* this frame has no time left for an unchunked step */
         return;
     }
-    x->deferred = 0;
-    switch (x->state) {
-    case ST_WAIT_BG:                                     /* one SD file at a time: the background first */
-        if (s_pre.phase == 1) return;
-        x->state = ST_BEGIN;
+    scr->waited = 0;
+    switch (scr->state) {
+    case LOAD_WAIT_FILM:                                     /* one SD file at a time: the background first */
+        if (g_preload.phase == PRELOAD_READING) return;
+        scr->state = LOAD_BEGIN;
         /* fall through */
-    case ST_BEGIN:
-        if ((rc = om_launch_begin(x->g->path, x->g->area, x->g->flags, &x->g->opts, x->lb, &x->out->li)) < 0) {
-            fail(x, 0, "LAUNCH FAILED: DISC IMAGE PATH ", rc);
+    case LOAD_BEGIN:
+        if ((rc = om_launch_begin(scr->game->path, scr->game->area, scr->game->flags, &scr->game->opts, scr->bufs, &scr->out->li)) < 0) {
+            load_fail(scr, 0, "LAUNCH FAILED: DISC IMAGE PATH ", rc);
             return;
         }
-        x->real[0] = 1;
-        set_target(x, OM_Q / 3);
-        x->state = ST_OPEN;
+        scr->reached[0] = 1;
+        work_done(scr, OM_Q / 3);
+        scr->state = LOAD_OPEN;
         return;
-    case ST_OPEN:
-        if ((rc = om_launch_open(&x->ld, x->lb, &x->out->li)) < 0) {
-            fail(x, 1, "LAUNCH FAILED: LAUNCHER.BIN ", rc);
+    case LOAD_OPEN:
+        if ((rc = om_launch_open(&scr->launcher, scr->bufs, &scr->out->li)) < 0) {
+            load_fail(scr, 1, "LAUNCH FAILED: LAUNCHER.BIN ", rc);
             return;
         }
-        x->state = ST_READ;
+        scr->state = LOAD_READ;
         /* fall through */
-    case ST_READ:
+    case LOAD_READ:
         do {
-            rc = om_launch_read(&x->ld, x->lb, &x->out->li, CHUNK);
-        } while (rc > 0 && us_since(t0) + 2500 < SD_END_US);   /* a 2 KB read starts only if it ends in time */
+            rc = om_launch_read(&scr->launcher, scr->bufs, &scr->out->li, READ_PIECE);
+        } while (rc > 0 && us_since(t0) + 2500 < CARD_END_US);   /* a 2 KB read starts only if it ends in time */
         if (rc < 0) {
-            fail(x, 1, "LAUNCH FAILED: LAUNCHER.BIN ", rc);
+            load_fail(scr, 1, "LAUNCH FAILED: LAUNCHER.BIN ", rc);
             return;
         }
-        if (x->ld.inf.body_size)                         /* the bar follows the bytes read: 1/3 .. 72 % */
-            set_target(x, OM_Q / 3 + (int32_t)((uint32_t)(OM_Q * 39 / 100) * (x->ld.done >> 8) /
-                                               ((x->ld.inf.body_size >> 8) + 1u)));
+        if (scr->launcher.inf.body_size)                         /* the bar follows the bytes read: 1/3 .. 72 % */
+            work_done(scr, OM_Q / 3 + (int32_t)((uint32_t)(OM_Q * 39 / 100) * (scr->launcher.done >> 8) /
+                                               ((scr->launcher.inf.body_size >> 8) + 1u)));
         if (rc > 0) return;
-        x->state = ST_LOADED;
+        scr->state = LOAD_LOADED;
         return;
-    case ST_LOADED:                                      /* LAUNCHER.BIN in and its CRC passed */
-        x->real[1] = 1;
-        set_target(x, OM_Q * 72 / 100);
-        x->state = x->tool ? ST_COMMIT : ST_SCREAM;      /* a tool: no scream, no minimum time */
+    case LOAD_LOADED:                                      /* LAUNCHER.BIN in and its CRC passed */
+        scr->reached[1] = 1;
+        work_done(scr, OM_Q * 72 / 100);
+        scr->state = scr->tool ? LOAD_COMMIT : LOAD_SCREAM;      /* a tool: no scream, no minimum time */
         return;
-    case ST_SCREAM:
-        if (!x->done[1] || up_for(x) < scream_gate(x)) return;
+    case LOAD_SCREAM:
+        if (!scr->done[1] || shown_for(scr) < scream_from(scr)) return;
         om_audio_event(OM_AEV_SCREAM);
-        x->wait_vbl = om_v2_vblanks();
-        set_target(x, OM_Q);
-        x->state = ST_SCREAMING;
-        if (LD_VERBOSE) {
+        scr->scream_vbl = om_v2_vblanks();
+        work_done(scr, OM_Q);
+        scr->state = LOAD_SCREAMING;
+        if (LOAD_DIAG) {
             char line[41], n[12];
             strcpy(line, "SCREAM HOOK AT V");
-            strcat(line, om_itoa(n, (int)x->wait_vbl));
+            strcat(line, om_itoa(n, (int)scr->scream_vbl));
             om_text_put(0, 2, line, 40);
         }
         return;
-    case ST_SCREAMING:
-        if (om_audio_scream_remaining() && om_v2_vblanks() - x->wait_vbl < SCREAM_CAP) return;
-        x->real[2] = 1;
-        if (!x->done[2]) return;                         /* pace(): not before the minimum time */
-        x->state = ST_COMMIT;
+    case LOAD_SCREAMING:
+        if (om_audio_scream_remaining() && om_v2_vblanks() - scr->scream_vbl < SCREAM_MAX_VBL) return;
+        scr->reached[2] = 1;
+        if (!scr->done[2]) return;                         /* pace(): not before the minimum time */
+        scr->state = LOAD_COMMIT;
         return;
-    case ST_COMMIT:
-        x->notice[0] = 0;
-        if (x->env->loaded) x->env->loaded(x->env->ctx, x->notice, sizeof x->notice);   /* RECENT.TXT */
-        x->state = x->notice[0] ? ST_NOTICE : ST_DONE;
-        x->raster = x->notice[0] != 0;
-        x->notice_vbl = om_v2_vblanks();
+    case LOAD_COMMIT:
+        scr->notice[0] = 0;
+        if (scr->env->loaded) scr->env->loaded(scr->env->ctx, scr->notice, sizeof scr->notice);   /* RECENT.TXT */
+        scr->state = scr->notice[0] ? LOAD_NOTICE : LOAD_DONE;
+        scr->raster_frame = scr->notice[0] != 0;
+        scr->notice_vbl = om_v2_vblanks();
         return;
-    case ST_NOTICE:                                      /* a RECENT.TXT error shows for a second, then the launch */
-        if (om_v2_vblanks() - x->notice_vbl < NOTICE_VBL) return;
-        x->notice[0] = 0;
-        x->state = ST_DONE;
+    case LOAD_NOTICE:                                      /* a RECENT.TXT error shows for a second, then the launch */
+        if (om_v2_vblanks() - scr->notice_vbl < NOTICE_VBL) return;
+        scr->notice[0] = 0;
+        scr->state = LOAD_DONE;
         return;
     default:
         return;
     }
 }
 
-static void pill(int x0, int y0, int x1, int y1, uint16_t col, int z)
+static void status_pill(int x0, int y0, int x1, int y1, uint16_t col, int z)
 {   /* the menu's toast pill: an opaque rounded bar of three quads */
     om_v1_quad(x0 + 2, y0, x1 - 2, y1, col, 0, 0, z);
     om_v1_quad(x0 + 1, y0 + 1, x1 - 1, y1 - 1, col, 0, 0, z);
     om_v1_quad(x0, y0 + 2, x1, y1 - 2, col, 0, 0, z);
 }
 
-static void dot(int x, int y, uint16_t col)
+static void step_dot(int x, int y, uint16_t col)
 {   /* a 6 x 6 rounded dot (mockup: rounded_rectangle radius 2) */
-    om_v1_quad(x + 1, y, x + 4, y + 5, col, 0, 0, ZL_DECO);
-    om_v1_quad(x, y + 1, x + 5, y + 4, col, 0, 0, ZL_DECO);
+    om_v1_quad(x + 1, y, x + 4, y + 5, col, 0, 0, Z_LD_DECO);
+    om_v1_quad(x, y + 1, x + 5, y + 4, col, 0, 0, Z_LD_DECO);
 }
 
-static void cover_quad(const ld_ctx *x, int16_t q[8])
+static void cover_quad(const load_screen *scr, int16_t q[8])
 {
     static const int16_t tall[8] = { 190, 26, 298, 22, 298, 200, 190, 196 };
     static const int16_t sq[8] = { 190, 59, 298, 55, 298, 165, 190, 161 };
     static const int8_t extra[8] = { 0, 3, 0, -6, 0, 6, 0, -3 };   /* the tilt still settling at the start */
-    const int16_t *f = x->g->square ? sq : tall;
-    int32_t r = OM_Q - om_tween_value(&x->cover), dx = (om_anim_dist(OM_LD_SLIDE, x->env->anim) * r) >> 12;
+    const int16_t *corners = scr->game->square ? sq : tall;
+    int32_t rest = OM_Q - om_tween_value(&scr->cover_in), dx = (om_anim_dist(OM_LD_SLIDE, scr->env->anim) * rest) >> 12;
     int i;
     for (i = 0; i < 8; i++)
-        q[i] = (int16_t)(f[i] + ((i & 1) ? (extra[i] * r) >> 12 : dx));
+        q[i] = (int16_t)(corners[i] + ((i & 1) ? (extra[i] * rest) >> 12 : dx));
 }
 
-static void draw_cover(ld_ctx *x)
+static void load_draw_cover(load_screen *scr)
 {
     uint32_t tex;
-    int w, h, tall, have = x->g->art && om_art_hero(&tex, &w, &h, &tall), i;
+    int w, h, tall, have = scr->game->art && om_art_hero(&tex, &w, &h, &tall), i;
     int16_t q[8], r[8];
     (void)i;
-    if (x->tool && !x->g->art) return;                   /* a tool with no game (Settings): no cover, no slab */
-    cover_quad(x, q);
-    om_v1_clip(0, 0, 319, OM_BX(LD_REFL)->y1, ZL_REFLCLIP);
+    if (scr->tool && !scr->game->art) return;                   /* a tool with no game (Settings): no cover, no slab */
+    cover_quad(scr, q);
+    om_v1_clip(0, 0, 319, OM_BX(LD_REFL)->y1, Z_LD_REFLCLIP);
     if (have) {
-        if (s_refl_w == w) {
-            int b;
-            for (b = 0; b < REFL_BANDS; b++) {
-                int y0 = b * REFL_BAND, y1 = y0 + REFL_BAND;
+        if (s_refl_tex_w == w) {
+            int band;
+            for (band = 0; band < REFL_BANDS; band++) {
+                int y0 = band * REFL_BAND_H, y1 = y0 + REFL_BAND_H;
                 r[0] = q[6]; r[1] = (int16_t)(q[7] + 1 + y0);          /* A, B: the band's top (texture row 0) */
                 r[2] = q[4]; r[3] = (int16_t)(q[5] + 1 + y0);
                 r[4] = q[4]; r[5] = (int16_t)(q[5] + y1);              /* C, D: its bottom */
                 r[6] = q[6]; r[7] = (int16_t)(q[7] + y1);
-                om_v1_distorted_bank(r, OM_VRAM_REFL + (uint32_t)(y0 * w), w, REFL_BAND,
-                                     (uint16_t)(REFL_PR | ((uint32_t)b << 11) | REFL_DC_HI), OM_V1_CLIP, ZL_REFL);
+                om_v1_distorted_bank(r, REFL_TEX + (uint32_t)(y0 * w), w, REFL_BAND_H,
+                                     (uint16_t)(REFL_PRIORITY_REG | ((uint32_t)band << 11) | REFL_COLOUR_BANK), OM_V1_CLIP, Z_LD_REFL);
             }
         }
-        om_v1_distorted(q, tex, w, h, 0, 0, 0, ZL_COVER);
+        om_v1_distorted(q, tex, w, h, 0, 0, 0, Z_LD_COVER);
     } else {                                                         /* NO ART: the menu's placeholder card, tilted */
         uint16_t fill = om_c555_rgb(0x282830), edge = om_c555_rgb(0x78788C);
-        int16_t e[8], f[8];
+        int16_t outer[8], inner[8];
         static const int8_t in3[8] = { 3, 3, -3, 3, -3, -3, 3, -3 };
-        for (i = 0; i < 8; i++) { e[i] = (int16_t)(q[i] + in3[i]); f[i] = (int16_t)(q[i] + in3[i] * 5 / 3); }
-        om_v1_poly4(q, fill, 0, 0, ZL_COVER);                       /* no reflection: an opaque slab, not a card */
-        om_v1_poly4(e, edge, 0, 0, ZL_COVER);
-        om_v1_poly4(f, fill, 0, 0, ZL_COVER);
-        om_ut_text(&s_noart, OM_FACE_SMALL, "NO ART", 0);
-        om_ut_colors(&s_noart, om_c555_rgb(0xC8C8D2), fill, 256);
-        om_ut_draw_base(&s_noart, (q[0] + q[2] + 1 - s_noart.w) / 2, (q[1] + q[7]) / 2 + 4, 0, ZL_NOART);
+        for (i = 0; i < 8; i++) { outer[i] = (int16_t)(q[i] + in3[i]); inner[i] = (int16_t)(q[i] + in3[i] * 5 / 3); }
+        om_v1_poly4(q, fill, 0, 0, Z_LD_COVER);                       /* no reflection: an opaque slab, not a card */
+        om_v1_poly4(outer, edge, 0, 0, Z_LD_COVER);
+        om_v1_poly4(inner, fill, 0, 0, Z_LD_COVER);
+        om_ut_text(&s_no_art, OM_FACE_SMALL, "NO ART", 0);
+        om_ut_colors(&s_no_art, om_c555_rgb(0xC8C8D2), fill, 256);
+        om_ut_draw_base(&s_no_art, (q[0] + q[2] + 1 - s_no_art.w) / 2, (q[1] + q[7]) / 2 + 4, 0, Z_LD_NO_ART);
     }
-    om_v1_line(q[0], q[1], q[2], q[3], om_c555_rgb(0x9AA6B8), 0, ZL_EDGE);   /* the top edge's highlight (alpha 90) */
+    om_v1_line(q[0], q[1], q[2], q[3], om_c555_rgb(0x9AA6B8), 0, Z_LD_EDGE);   /* the top edge's highlight (alpha 90) */
 }
 
-static void draw_text(ld_ctx *x)
+static void load_draw_text(load_screen *scr)
 {
-    const om_box *t = OM_BX(LD_TITLE), *m1 = OM_BX(LD_META1), *m2 = OM_BX(LD_META2);
-    uint16_t fade = (uint16_t)om_tween_value(&x->tfade), bgl = s_bgc[0], bgt = s_bgc[1], bgm = s_bgc[2],
-             bgs = s_bgc[3], bgh = s_bgc[4], bgb = s_bgc[5];
+    const om_box *title = OM_BX(LD_TITLE), *m1 = OM_BX(LD_META1), *m2 = OM_BX(LD_META2);
+    uint16_t fade = (uint16_t)om_tween_value(&scr->text_in), paper_label = g_paper[PAPER_LABEL], paper_title = g_paper[PAPER_TITLE], paper_meta = g_paper[PAPER_META],
+             paper_steps = g_paper[PAPER_STEPS], paper_hint = g_paper[PAPER_HINT], paper_brand = g_paper[PAPER_BRAND];
     int i, base;
     /* NOW LOADING + the accent underline */
-    om_ut_colors(&s_lab, x->acc2, bgl, 256);
-    om_ut_draw_base(&s_lab, OM_BX(LD_LABEL)->x0, OM_LD_LABEL_BASE, 0, ZL_TXT);
-    om_v1_quad(OM_BX(LD_ULINE)->x0, OM_BX(LD_ULINE)->y0, OM_BX(LD_ULINE)->x1, OM_BX(LD_ULINE)->y1, x->acc, 0, 0, ZL_DECO);
+    om_ut_colors(&s_label, scr->acc2, paper_label, 256);
+    om_ut_draw_base(&s_label, OM_BX(LD_LABEL)->x0, OM_LD_LABEL_BASE, 0, Z_LD_TEXT);
+    om_v1_quad(OM_BX(LD_ULINE)->x0, OM_BX(LD_ULINE)->y0, OM_BX(LD_ULINE)->x1, OM_BX(LD_ULINE)->y1, scr->acc, 0, 0, Z_LD_DECO);
     /* the title (fades in, 200 ms), at most two lines; a line wider than the box marquees */
-    for (i = 0; i < x->lines; i++) {
-        om_ut *s = &s_title[i];
-        int32_t per = om_marquee_period(s->full_w, om_box_w(OM_B_LD_TITLE));
-        int32_t off = x->marquee && per && s->w == s->full_w ? om_marquee_off(x->mq, s->full_w, om_box_w(OM_B_LD_TITLE),
-                                                                               x->env->fps) : 0;
-        om_ut_colors(s, x->txt, bgt, fade);
-        om_ut_draw_box(s, t->x0, t->x1, OM_LD_TITLE_BASE + i * OM_LD_TITLE_LH, 0, off, x->marquee ? per : 0, 0,
-                       i ? ZL_T2 + 1 : ZL_T1 + 1, i ? ZL_T2 : ZL_T1);
+    for (i = 0; i < scr->title_lines; i++) {
+        om_ut *slot = &s_title[i];
+        int32_t period = om_marquee_period(slot->full_w, om_box_w(OM_B_LD_TITLE));
+        int32_t offset = scr->marquee && period && slot->w == slot->full_w ? om_marquee_off(scr->marquee_frames, slot->full_w, om_box_w(OM_B_LD_TITLE),
+                                                                               scr->env->fps) : 0;
+        om_ut_colors(slot, scr->txt, paper_title, fade);
+        om_ut_draw_box(slot, title->x0, title->x1, OM_LD_TITLE_BASE + i * OM_LD_TITLE_LH, 0, offset, scr->marquee ? period : 0, 0,
+                       i ? Z_LD_TITLE2 + 1 : Z_LD_TITLE1 + 1, i ? Z_LD_TITLE2 : Z_LD_TITLE1);
     }
     for (i = 0; i < 2; i++) {
-        om_ut *s = &s_meta[i];
+        om_ut *slot = &s_meta[i];
         const om_box *b = i ? m2 : m1;
-        int32_t per = om_marquee_period(s->full_w, om_box_w(OM_B_LD_META1));
-        int32_t off = x->marquee && per && s->w == s->full_w ? om_marquee_off(x->mq, s->full_w, om_box_w(OM_B_LD_META1),
-                                                                               x->env->fps) : 0;
-        om_ut_colors(s, x->dim, bgm, fade);
-        om_ut_draw_box(s, b->x0, b->x1, base_of(OM_LD_META_MID + i * OM_LD_META_LH, &om_face_small), 0, off,
-                       x->marquee ? per : 0, 0, i ? ZL_M2 + 1 : ZL_M1 + 1, i ? ZL_M2 : ZL_M1);
+        int32_t period = om_marquee_period(slot->full_w, om_box_w(OM_B_LD_META1));
+        int32_t offset = scr->marquee && period && slot->w == slot->full_w ? om_marquee_off(scr->marquee_frames, slot->full_w, om_box_w(OM_B_LD_META1),
+                                                                               scr->env->fps) : 0;
+        om_ut_colors(slot, scr->dim, paper_meta, fade);
+        om_ut_draw_box(slot, b->x0, b->x1, baseline_at(OM_LD_META_MID + i * OM_LD_META_LH, &om_face_small), 0, offset,
+                       scr->marquee ? period : 0, 0, i ? Z_LD_META2 + 1 : Z_LD_META1 + 1, i ? Z_LD_META2 : Z_LD_META1);
     }
     /* the checklist: a dot fills when its step has really completed (a tool's hand-off has none) */
-    for (i = 0; i < (x->tool ? 0 : 3); i++) {
-        int mid = OM_LD_STEP_MID + i * OM_LD_STEP_H, active = !x->done[i] && (i == 0 || x->done[i - 1]);
-        om_ut *st = active && x->state != ST_FAILED ? &s_stepa[i] : &s_step[i];   /* in progress: with U+2026 */
-        uint16_t dc = x->done[i] ? x->acc : x->failed_step == i && x->state == ST_FAILED ? x->err
-                    : active ? om_ui_mix(bgs, x->acc2, 120) : om_ui_mix(bgs, x->acc2, 60);
-        dot(OM_BX(LD_DOTS)->x0, mid - 3, dc);
-        om_ut_colors(st, x->done[i] ? x->dim : active ? x->txt : x->faint, bgs, 256);
-        om_ut_draw_base(st, OM_BX(LD_STEPS)->x0, base_of(mid, &om_face_small), 0, ZL_TXT);
+    for (i = 0; i < (scr->tool ? 0 : 3); i++) {
+        int mid = OM_LD_STEP_MID + i * OM_LD_STEP_H, active = !scr->done[i] && (i == 0 || scr->done[i - 1]);
+        om_ut *name = active && scr->state != LOAD_STOPPED ? &s_step_active[i] : &s_step_name[i];   /* in progress: with U+2026 */
+        uint16_t dot = scr->done[i] ? scr->acc : scr->failed_step == i && scr->state == LOAD_STOPPED ? scr->err
+                    : active ? om_ui_mix(paper_steps, scr->acc2, 120) : om_ui_mix(paper_steps, scr->acc2, 60);
+        step_dot(OM_BX(LD_DOTS)->x0, mid - 3, dot);
+        om_ut_colors(name, scr->done[i] ? scr->dim : active ? scr->txt : scr->faint, paper_steps, 256);
+        om_ut_draw_base(name, OM_BX(LD_STEPS)->x0, baseline_at(mid, &om_face_small), 0, Z_LD_TEXT);
     }
     {   /* the progress bar: track (white at 40/255 over the background), the eased fill and its knob */
         const om_box *b = OM_BX(LD_BAR);
-        int xf = b->x0 + (int)om_tween_value(&x->prog);
-        om_v1_quad(b->x0, b->y0 + 1, b->x1, b->y1 - 1, om_ui_mix(bgs, 0xFFFF, 40), 0, 0, ZL_DECO + 1);
-        if (xf > b->x0) om_v1_quad(b->x0, b->y0 + 1, xf, b->y1 - 1, x->acc, 0, 0, ZL_DECO);
-        om_v1_quad(xf - 5, b->y0 + 1, xf, b->y1 - 1, x->acc2, 0, 0, ZL_DECO - 1);
-        om_v1_quad(xf - 4, b->y0, xf - 1, b->y1, x->acc2, 0, 0, ZL_DECO - 1);
+        int fill_end = b->x0 + (int)om_tween_value(&scr->bar);
+        om_v1_quad(b->x0, b->y0 + 1, b->x1, b->y1 - 1, om_ui_mix(paper_steps, 0xFFFF, 40), 0, 0, Z_LD_DECO + 1);
+        if (fill_end > b->x0) om_v1_quad(b->x0, b->y0 + 1, fill_end, b->y1 - 1, scr->acc, 0, 0, Z_LD_DECO);
+        om_v1_quad(fill_end - 5, b->y0 + 1, fill_end, b->y1 - 1, scr->acc2, 0, 0, Z_LD_DECO - 1);
+        om_v1_quad(fill_end - 4, b->y0, fill_end - 1, b->y1, scr->acc2, 0, 0, Z_LD_DECO - 1);
     }
     /* the hint row: a failure (red pill, rc, until a press), a notice, or the cancel hint */
-    base = base_of(OM_LD_HINT_MID, &om_face_small);
+    base = baseline_at(OM_LD_HINT_MID, &om_face_small);
     {
         const om_box *h = OM_BX(LD_STATUS);
         const char *msg = 0;
-        char bgmsg[64];
-        if (x->state == ST_FAILED)
-            msg = x->out->msg;
-        else if (x->notice[0])
-            msg = x->notice;
-        else if (x->bg_notice > 1u && s_bg.rc) {                     /* non-fatal: the screen runs on without it */
-            om_msg_rc(bgmsg, sizeof bgmsg, "BACKGROUND: LOADBG.BIN ", om_strerror(s_bg.rc), s_bg.rc);
-            msg = bgmsg;
+        char film_msg[64];
+        if (scr->state == LOAD_STOPPED)
+            msg = scr->out->msg;
+        else if (scr->notice[0])
+            msg = scr->notice;
+        else if (scr->film_notice > 1u && g_film.rc) {                     /* non-fatal: the screen runs on without it */
+            om_msg_rc(film_msg, sizeof film_msg, "BACKGROUND: LOADBG.BIN ", om_strerror(g_film.rc), g_film.rc);
+            msg = film_msg;
         }
         if (msg && msg[0]) {
-            uint16_t pc = x->state == ST_FAILED ? om_c555_rgb(0x5A1E1E) : om_ui_mix(bgh, x->txt, 30);
-            int32_t per, off;
+            uint16_t pill = scr->state == LOAD_STOPPED ? om_c555_rgb(0x5A1E1E) : om_ui_mix(paper_hint, scr->txt, 30);
+            int32_t period, offset;
             om_ut_text(&s_status, OM_FACE_SMALL, msg, -(om_box_w(OM_B_LD_STATUS) - 12));
-            per = om_marquee_period(s_status.full_w, om_box_w(OM_B_LD_STATUS) - 12);
-            off = per && s_status.w == s_status.full_w ? om_marquee_off(x->mq, s_status.full_w,
-                                                                       om_box_w(OM_B_LD_STATUS) - 12, x->env->fps) : 0;
-            pill(h->x0, h->y0 + 1, h->x1, h->y1 - 1, pc, ZL_PILL);
-            om_ut_colors(&s_status, x->txt, pc, 256);
-            om_ut_draw_box(&s_status, h->x0 + 6, h->x1 - 6, base, 0, off, per, 0, ZL_STATUS + 1, ZL_STATUS);
+            period = om_marquee_period(s_status.full_w, om_box_w(OM_B_LD_STATUS) - 12);
+            offset = period && s_status.w == s_status.full_w ? om_marquee_off(scr->marquee_frames, s_status.full_w,
+                                                                       om_box_w(OM_B_LD_STATUS) - 12, scr->env->fps) : 0;
+            status_pill(h->x0, h->y0 + 1, h->x1, h->y1 - 1, pill, Z_LD_PILL);
+            om_ut_colors(&s_status, scr->txt, pill, 256);
+            om_ut_draw_box(&s_status, h->x0 + 6, h->x1 - 6, base, 0, offset, period, 0, Z_LD_STATUS + 1, Z_LD_STATUS);
         } else {
-            om_ut_colors(&s_hint, om_ui_mix(bgh, x->txt, 110), bgh, 256);
-            om_ut_draw_base(&s_hint, OM_BX(LD_HINT)->x0, base, 0, ZL_TXT);
+            om_ut_colors(&s_hint, om_ui_mix(paper_hint, scr->txt, 110), paper_hint, 256);
+            om_ut_draw_base(&s_hint, OM_BX(LD_HINT)->x0, base, 0, Z_LD_TEXT);
         }
     }
     /* the footer: the logo and the Aether wordmark (om_icon_wordmark_s: cap rows 1..7, centred on the brand line) */
-    om_logo_draw_footer(OM_BX(LD_LOGO)->x0, OM_BX(LD_LOGO)->y0, ZL_TXT);   /* its own 22x15 logo */
-    om_ut_colors(&s_b1, x->txt, bgb, 256);
-    om_ut_draw(&s_b1, OM_BX(LD_BRAND)->x0, OM_LD_BRAND_MID - 4, 0, ZL_TXT);
+    om_logo_draw_footer(OM_BX(LD_LOGO)->x0, OM_BX(LD_LOGO)->y0, Z_LD_TEXT);   /* its own 22x15 logo */
+    om_ut_colors(&s_wordmark, scr->txt, paper_brand, 256);
+    om_ut_draw(&s_wordmark, OM_BX(LD_BRAND)->x0, OM_LD_BRAND_MID - 4, 0, Z_LD_TEXT);
 }
 
-static uint32_t s_seg[4];            /* fake build: the worst time to the end of upload / decode / cover / text, us */
-static void seg(const ld_ctx *x, int i, uint16_t t0)
+static uint32_t s_mark_max[4];            /* fake build: the worst time to the end of upload / decode / cover / text, us */
+static void frame_mark(const load_screen *scr, int i, uint16_t t0)
 {
     uint32_t us;
-    if (!LD_VERBOSE || x->crc_frame) return;
+    if (!LOAD_DIAG || scr->crc_frame) return;
     us = (uint32_t)us_since(t0);
-    if (us > s_seg[i]) s_seg[i] = us;
+    if (us > s_mark_max[i]) s_mark_max[i] = us;
 }
 
-static void diag(const ld_ctx *x)
+static void diag_lines(const load_screen *scr)
 {
     char line[41], n[12];
-    if (!LD_VERBOSE) return;
+    if (!LOAD_DIAG) return;
     strcpy(line, "LD F");
-    strcat(line, om_itoa(n, (int)s_bg.p.frame));
+    strcat(line, om_itoa(n, (int)g_film.play.frame));
     strcat(line, " V");
     strcat(line, om_itoa(n, (int)om_v2_vblanks()));
     strcat(line, " M");
-    strcat(line, om_itoa(n, (int)x->out->misses));
-    if (x->out->misses) {
+    strcat(line, om_itoa(n, (int)scr->out->misses));
+    if (scr->out->misses) {
         strcat(line, "@S");
-        strcat(line, om_itoa(n, x->miss_state));
+        strcat(line, om_itoa(n, scr->miss_state));
     }
     strcat(line, " L");
-    strcat(line, om_itoa(n, (int)s_bg.wraps));
+    strcat(line, om_itoa(n, (int)g_film.loops));
     strcat(line, " C");
-    strcat(line, om_itoa(n, (int)(x->out->draw_us / 100u)));
+    strcat(line, om_itoa(n, (int)(scr->out->draw_us / 100u)));
     strcat(line, "/");
-    strcat(line, om_itoa(n, (int)(x->out->frame_us / 100u)));
+    strcat(line, om_itoa(n, (int)(scr->out->frame_us / 100u)));
     strcat(line, " S");
-    strcat(line, om_itoa(n, x->state));
-    if (s_bg.wraps && !s_bg.rc)                          /* frame 0's CRC-32 checked on the first wrap */
+    strcat(line, om_itoa(n, scr->state));
+    if (g_film.loops && !g_film.rc)                          /* frame 0's CRC-32 checked on the first wrap */
         strcat(line, " CRC OK");
     om_text_put(0, 0, line, 40);
     strcpy(line, "LBG ");
-    strcat(line, om_itoa(n, (int)s_pre.got));
+    strcat(line, om_itoa(n, (int)g_preload.got));
     strcat(line, " B");
-    strcat(line, om_itoa(n, (int)s_pre.t_vbl));
+    strcat(line, om_itoa(n, (int)g_preload.took_vbl));
     strcat(line, " RC");
-    strcat(line, om_itoa(n, s_bg.rc));
+    strcat(line, om_itoa(n, g_film.rc));
     strcat(line, " H");
-    strcat(line, om_itoa(n, (int)s_bg.held));
+    strcat(line, om_itoa(n, (int)g_film.frames_held));
     strcat(line, " K");                                  /* one frame's DMA, timed blocking; worst staging DMA; decode */
-    strcat(line, om_itoa(n, (int)(s_bg.xfer_block_us / 100u)));
+    strcat(line, om_itoa(n, (int)(g_film.send_alone_us / 100u)));
     strcat(line, " G");
-    strcat(line, om_itoa(n, (int)(s_bg.stage_max / 100u)));
+    strcat(line, om_itoa(n, (int)(g_film.stage_us_max / 100u)));
     strcat(line, " D");
-    strcat(line, om_itoa(n, (int)(s_bg.dec_max / 100u)));
+    strcat(line, om_itoa(n, (int)(g_film.decode_us_max / 100u)));
     strcat(line, " S");                                  /* decodes split over V-blanks, V-blanks late */
-    strcat(line, om_itoa(n, (int)s_bg.dec_split));
+    strcat(line, om_itoa(n, (int)g_film.decodes_split));
     strcat(line, "/");
-    strcat(line, om_itoa(n, (int)s_bg.late));
+    strcat(line, om_itoa(n, (int)g_film.vblanks_late));
     om_text_put(0, 1, line, 40);
-    if (x->state < ST_SCREAMING) {                       /* V-blanks since the launch (A): fade-up, up, first flip */
+    if (scr->state < LOAD_SCREAMING) {                       /* V-blanks since the launch (A): fade-up, up, first flip */
         strcpy(line, "T VIS");
-        strcat(line, om_itoa(n, (int)(x->fade_vbl - s_pre.t_vbl0)));
+        strcat(line, om_itoa(n, (int)(scr->fade_vbl - g_preload.began_vbl)));
         strcat(line, " UP");
-        strcat(line, om_itoa(n, x->up_vbl ? (int)(x->up_vbl - s_pre.t_vbl0) : -1));
+        strcat(line, om_itoa(n, scr->shown_vbl ? (int)(scr->shown_vbl - g_preload.began_vbl) : -1));
         strcat(line, " ANIM");
-        strcat(line, om_itoa(n, s_bg.first_vbl ? (int)(s_bg.first_vbl - s_pre.t_vbl0) : -1));
+        strcat(line, om_itoa(n, g_film.first_flip_vbl ? (int)(g_film.first_flip_vbl - g_preload.began_vbl) : -1));
         strcat(line, " F");
-        strcat(line, om_itoa(n, (int)s_bg.shown));
+        strcat(line, om_itoa(n, (int)g_film.frames_shown));
         strcat(line, " PRE");                            /* KB the panel's early read brought in */
-        strcat(line, om_itoa(n, (int)(s_pre.early_got / 1024u)));
+        strcat(line, om_itoa(n, (int)(g_preload.early_bytes / 1024u)));
         strcat(line, " W");                              /* LW bytes found overwritten (rewinds) */
-        strcat(line, om_itoa(n, (int)s_pre.lw_lost));
+        strcat(line, om_itoa(n, (int)g_preload.lwram_lost));
         om_text_put(0, 2, line, 40);
     }
 }
 
-static void frame(void *ctx)
+static void load_frame(void *ctx)
 {
-    ld_ctx *x = (ld_ctx *)ctx;
+    load_screen *scr = (load_screen *)ctx;
     uint16_t t0 = om_ut_frc();
-    uint32_t vb = om_v2_vblanks();
-    Uint16 p, held;
-    if (x->vb_last && vb - x->vb_last > 1u) {
-        if (x->crc_frame)                                /* the fake build's one-off CRC-32 of the wrap: counted apart */
-            x->out->crc_misses += vb - x->vb_last - 1u;
+    uint32_t vblank = om_v2_vblanks();
+    Uint16 pressed, held;
+    if (scr->last_vbl && vblank - scr->last_vbl > 1u) {
+        if (scr->crc_frame)                                /* the fake build's one-off CRC-32 of the wrap: counted apart */
+            scr->out->crc_misses += vblank - scr->last_vbl - 1u;
         else {
-            if (!x->out->misses) x->miss_state = x->prev_state;      /* the state the slow frame was in */
-            x->out->misses += vb - x->vb_last - 1u;
+            if (!scr->out->misses) scr->miss_state = scr->prev_state;      /* the state the slow frame was in */
+            scr->out->misses += vblank - scr->last_vbl - 1u;
         }
     }
-    x->crc_frame = 0;
-    x->prev_state = x->exiting ? 100 + x->state : x->state;
-    x->vb_last = vb;
-    x->out->frames++;
-    bg_try_start();
-    if (LD_VERBOSE && s_bg.started && !s_bg.wraps && s_bg.ph == P_DECODE && om_lbg_next(&s_bg.p, &s_bg.g) == 0u)
-        x->crc_frame = 1;                                /* this frame checks the wrap's CRC-32 (~10 ms, fake only) */
-    bg_flip_step();                                      /* first: a finished frame is flipped to at its V-blank */
-    seg(x, 0, t0);
-    p = om_pad_poll();
+    scr->crc_frame = 0;
+    scr->prev_state = scr->leaving ? 100 + scr->state : scr->state;
+    scr->last_vbl = vblank;
+    scr->out->frames++;
+    film_try_start();
+    if (LOAD_DIAG && g_film.started && !g_film.loops && g_film.phase == FILM_DECODE && om_lbg_next(&g_film.play, &g_film.file) == 0u)
+        scr->crc_frame = 1;                                /* this frame checks the wrap's CRC-32 (~10 ms, fake only) */
+    film_flip_step();                                      /* first: a finished frame is flipped to at its V-blank */
+    frame_mark(scr, 0, t0);
+    pressed = om_pad_poll();
     held = om_pad_held();
-    if (!x->exiting) {
-        if (x->state == ST_FAILED) {
-            if (p || om_pad_soft_reset(held)) {          /* any press, the cancel combination too: the rc stays named */
-                x->out->result = OM_LOAD_FAILED;
-                x->exiting = 1;
+    if (!scr->leaving) {
+        if (scr->state == LOAD_STOPPED) {
+            if (pressed || om_pad_soft_reset(held)) {          /* any press, the cancel combination too: the rc stays named */
+                scr->out->result = OM_LOAD_FAILED;
+                scr->leaving = 1;
             }
-        } else if (x->state < ST_COMMIT && om_pad_soft_reset(held)) {   /* A+B+C+Start: cancel, any time before the
+        } else if (scr->state < LOAD_COMMIT && om_pad_soft_reset(held)) {   /* A+B+C+Start: cancel, any time before the
                                                                         * fade-out that precedes the hand-off */
-            om_launch_abort(&x->ld);
-            if (s_pre.phase == 1) pre_fail(OM_E_FIELD);
-            x->out->result = OM_LOAD_CANCEL;
-            x->exiting = 1;
-        } else if (x->state == ST_DONE) {
-            x->out->result = OM_LOAD_HANDOFF;
-            x->exiting = 1;
+            om_launch_abort(&scr->launcher);
+            if (g_preload.phase == PRELOAD_READING) preload_fail(OM_E_FIELD);
+            scr->out->result = OM_LOAD_CANCEL;
+            scr->leaving = 1;
+        } else if (scr->state == LOAD_DONE) {
+            scr->out->result = OM_LOAD_HANDOFF;
+            scr->leaving = 1;
         }
     }
     /* the SD work next, so the launch is never starved by the background: the preload (one file open at a time),
      * then the launch; a step completed now shows from the next frame */
-    if (s_pre.phase == 1)                                /* the loop waits for its bytes: more of the frame for them */
-        preload_step(bg_busy() ? SD_END_US : PRELOAD_US, t0);
-    else if (!x->exiting && x->state != ST_FAILED && x->state != ST_DONE)
-        work(x, t0);
-    if (s_pre.phase == 2 && !x->exiting) migrate_step(SD_END_US, t0);   /* LW's copy for LAUNCHER.BIN (om_lbp) */
-    if (x->state != ST_FAILED) pace(x);
-    seg(x, 1, t0);
-    if (!x->raster)
-        bg_work(LD_VERBOSE && s_bg.wraps == 0u, t0);      /* stage, decode, transfer (fake: the wrap's CRC) */
-    x->raster = 0;
-    if (s_bg.rc && !x->bg_notice) x->bg_notice = BG_NOTICE;   /* before or after the loop starts */
-    om_tween_step(&x->cover);
-    om_tween_step(&x->tfade);
-    om_tween_step(&x->prog);
-    x->mq++;
-    if (x->bg_notice > 1u) x->bg_notice--;
+    if (g_preload.phase == PRELOAD_READING)                                /* the loop waits for its bytes: more of the frame for them */
+        preload_step(film_busy() ? CARD_END_US : CARD_END_IDLE_US, t0);
+    else if (!scr->leaving && scr->state != LOAD_STOPPED && scr->state != LOAD_DONE)
+        load_step(scr, t0);
+    if (g_preload.phase == PRELOAD_DONE && !scr->leaving) preload_copy_step(CARD_END_US, t0);   /* LW's copy for LAUNCHER.BIN (om_lbp) */
+    if (scr->state != LOAD_STOPPED) load_pace(scr);
+    frame_mark(scr, 1, t0);
+    if (!scr->raster_frame)
+        film_work(LOAD_DIAG && g_film.loops == 0u, t0);      /* stage, decode, transfer (fake: the wrap's CRC) */
+    scr->raster_frame = 0;
+    if (g_film.rc && !scr->film_notice) scr->film_notice = FILM_NOTICE_FRAMES;   /* before or after the loop starts */
+    om_tween_step(&scr->cover_in);
+    om_tween_step(&scr->text_in);
+    om_tween_step(&scr->bar);
+    scr->marquee_frames++;
+    if (scr->film_notice > 1u) scr->film_notice--;
     {
-        uint16_t td = om_ut_frc();
+        uint16_t drawing_from = om_ut_frc();
         om_v1_begin();
         om_v1_set_safe(&g_om_safe);                      /* the loading screen follows the Safe area */
         om_v2_set_safe(&g_om_safe);
-        draw_cover(x);
-        seg(x, 2, t0);
-        draw_text(x);
+        load_draw_cover(scr);
+        frame_mark(scr, 2, t0);
+        load_draw_text(scr);
         om_v1_set_safe(NULL);
         om_v2_set_safe(NULL);
-        seg(x, 3, t0);
-        if ((uint32_t)us_since(td) > x->out->draw_us && !x->crc_frame) x->out->draw_us = (uint32_t)us_since(td);
+        frame_mark(scr, 3, t0);
+        if ((uint32_t)us_since(drawing_from) > scr->out->draw_us && !scr->crc_frame) scr->out->draw_us = (uint32_t)us_since(drawing_from);
     }
     {
         uint32_t us = (uint32_t)us_since(t0);
-        if (us > x->out->frame_us && !x->crc_frame) x->out->frame_us = us;
+        if (us > scr->out->frame_us && !scr->crc_frame) scr->out->frame_us = us;
     }
-    diag(x);
+    diag_lines(scr);
 }
 
-void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_load_env *env, om_load_out *out)
+void om_loading_run(const om_load_game *game, const om_launch_bufs *bufs, const om_load_env *env, om_load_out *out)
 {
-    static ld_ctx x;
-    char l1[160], l2[160];
+    static load_screen scr;
+    char line1[160], line2[160];
     int i;
-    memset(&x, 0, sizeof x);
+    memset(&scr, 0, sizeof scr);
     memset(out, 0, sizeof *out);
-    memset(&s_bg, 0, sizeof s_bg);
-    memset(s_seg, 0, sizeof s_seg);
-    x.g = g; x.lb = lb; x.env = env; x.out = out;
-    x.ld.fd = -1;
-    x.failed_step = -1;
-    x.state = ST_WAIT_BG;
-    x.tool = g->label != NULL;
-    x.marquee = env->anim != OM_ANIM_OFF;
-    x.txt = env->sty->txt;
-    x.acc = env->sty->acc;
-    x.acc2 = env->sty->acc2;
-    x.err = env->sty->err;
-    if (LD_VERBOSE)                                      /* the menu's own diagnostic rows */
+    memset(&g_film, 0, sizeof g_film);
+    memset(s_mark_max, 0, sizeof s_mark_max);
+    scr.game = game; scr.bufs = bufs; scr.env = env; scr.out = out;
+    scr.launcher.fd = -1;
+    scr.failed_step = -1;
+    scr.state = LOAD_WAIT_FILM;
+    scr.tool = game->label != NULL;
+    scr.marquee = env->anim != OM_ANIM_OFF;
+    scr.txt = env->sty->txt;
+    scr.acc = env->sty->acc;
+    scr.acc2 = env->sty->acc2;
+    scr.err = env->sty->err;
+    if (LOAD_DIAG)                                      /* the menu's own diagnostic rows */
         for (i = 24; i < 28; i++) om_text_put(0, i, "", 40);
-    for (i = 0; i < (int)(sizeof k_ldt / sizeof k_ldt[0]); i++) {   /* the range's other tenants wrote it since */
-        k_ldt[i]->key = 0;
-        k_ldt[i]->lut_ok = 0;
-        k_ldt[i]->blut_ok = 0;
+    for (i = 0; i < (int)(sizeof k_range_texts / sizeof k_range_texts[0]); i++) {   /* the range's other tenants wrote it since */
+        k_range_texts[i]->key = 0;
+        k_range_texts[i]->lut_ok = 0;
+        k_range_texts[i]->blut_ok = 0;
     }
     {
         uint32_t v0 = om_v2_vblanks();
-        while (s_pre.phase == 1 && om_v2_vblanks() - v0 < 120u) {
+        while (g_preload.phase == PRELOAD_READING && om_v2_vblanks() - v0 < 120u) {
             preload_step(15000, om_ut_frc());
-            bg_try_start();
-            if (s_bg.started || s_bg.dead) break;
+            film_try_start();
+            if (g_film.started || g_film.dead) break;
         }
     }
     /* the screen is black (the menu faded out): set it up. NBG2 first: the menu's panels go at once, not 8 cells a
      * frame (om_v2_rects_end's budget would take ~50 frames to clear them) */
     {
         int16_t q[8];
-        om_tween_jump(&x.cover, OM_Q);
-        cover_quad(&x, q);
+        om_tween_jump(&scr.cover_in, OM_Q);
+        cover_quad(&scr, q);
         om_v2_set_safe(&g_om_safe);                      /* the shadow follows the mapped cover */
         om_v2_rects_begin();
         om_v2_rect(1, 1, 0, 0, 0, 0);
         om_v2_rect(1, 1, 0, 0, 0, 0);
-        if (x.tool && !g->art)
+        if (scr.tool && !game->art)
             om_v2_rect(1, 1, 0, 0, 0, 0);                /* no cover: no shadow */
         else
             om_v2_rect(q[0] + 4, q[3] + 8, q[2] + 4 > 302 ? 302 : q[2] + 4, q[5] + 6 > 206 ? 206 : q[5] + 6,
@@ -1344,85 +1357,85 @@ void om_loading_run(const om_load_game *g, const om_launch_bufs *lb, const om_lo
         om_v2_rects_flush();
         om_v2_set_safe(NULL);
     }
-    bg_try_start();
-    if (!s_bg.started) bg_fallback();
-    text_bgs();
-    x.dim = om_ui_mix(s_bgc[2], x.txt, 160);             /* mockup (150,165,190) over the scrim */
-    x.faint = om_ui_mix(s_bgc[3], x.txt, 110);
+    film_try_start();
+    if (!g_film.started) film_none();
+    papers_sample();
+    scr.dim = om_ui_mix(g_paper[PAPER_META], scr.txt, 160);             /* mockup (150,165,190) over the scrim */
+    scr.faint = om_ui_mix(g_paper[PAPER_STEPS], scr.txt, 110);
     om_ut_budget_us(1 << 30);                            /* black: rasterize everything now */
-    om_ut_text_tracked(&s_lab, OM_FACE_LABEL, g->label ? g->label : "NOW LOADING", OM_LD_TRACK8);
-    x.lines = om_title_wrap(&om_face_hero, g->title, om_box_w(OM_B_LD_TITLE), l1, sizeof l1, l2, sizeof l2);
-    om_ut_text(&s_title[0], OM_FACE_HERO, l1, x.marquee ? -om_box_w(OM_B_LD_TITLE) : om_box_w(OM_B_LD_TITLE));
-    om_ut_text(&s_title[1], OM_FACE_HERO, l2, x.marquee ? -om_box_w(OM_B_LD_TITLE) : om_box_w(OM_B_LD_TITLE));
-    om_ut_text(&s_meta[0], OM_FACE_SMALL, g->meta1, x.marquee ? -om_box_w(OM_B_LD_META1) : om_box_w(OM_B_LD_META1));
-    om_ut_text(&s_meta[1], OM_FACE_SMALL, g->meta2, x.marquee ? -om_box_w(OM_B_LD_META2) : om_box_w(OM_B_LD_META2));
+    om_ut_text_tracked(&s_label, OM_FACE_LABEL, game->label ? game->label : "NOW LOADING", OM_LD_TRACK8);
+    scr.title_lines = om_title_wrap(&om_face_hero, game->title, om_box_w(OM_B_LD_TITLE), line1, sizeof line1, line2, sizeof line2);
+    om_ut_text(&s_title[0], OM_FACE_HERO, line1, scr.marquee ? -om_box_w(OM_B_LD_TITLE) : om_box_w(OM_B_LD_TITLE));
+    om_ut_text(&s_title[1], OM_FACE_HERO, line2, scr.marquee ? -om_box_w(OM_B_LD_TITLE) : om_box_w(OM_B_LD_TITLE));
+    om_ut_text(&s_meta[0], OM_FACE_SMALL, game->meta1, scr.marquee ? -om_box_w(OM_B_LD_META1) : om_box_w(OM_B_LD_META1));
+    om_ut_text(&s_meta[1], OM_FACE_SMALL, game->meta2, scr.marquee ? -om_box_w(OM_B_LD_META2) : om_box_w(OM_B_LD_META2));
     om_ut_text(&s_hint, OM_FACE_SMALL, "Hold A+B+C+Start to cancel", 0);
     for (i = 0; i < 3; i++) {
         char s[40];
         strcpy(s, k_step[i]);
-        om_ut_text(&s_step[i], OM_FACE_SMALL, s, 0);
+        om_ut_text(&s_step_name[i], OM_FACE_SMALL, s, 0);
         strcat(s, "\xE2\x80\xA6");                       /* "..." as one glyph: the step in progress */
-        om_ut_text(&s_stepa[i], OM_FACE_SMALL, s, 0);
+        om_ut_text(&s_step_active[i], OM_FACE_SMALL, s, 0);
     }
-    if (g->art) {                                        /* the translucent reflection, built while black */
+    if (game->art) {                                        /* the translucent reflection, built while black */
         uint32_t tex;
         int w, h, tall;
         if (om_art_hero(&tex, &w, &h, &tall))
-            refl_build(tall ? (int)REFL_ROWS_T : (int)REFL_ROWS_S, tall);
+            reflection_build(tall ? (int)REFL_ROWS_TALL : (int)REFL_ROWS_SQUARE, tall);
     } else
-        s_refl_w = 0;
-    refl_vdp2(1);
-    om_tween_run(&x.cover, 0, OM_Q, om_anim_frames(300, env->anim, 0, env->fps));
-    om_tween_run(&x.tfade, 0, 256, om_anim_frames(200, env->anim, 0, env->fps));
-    om_tween_jump(&x.prog, 0);
-    x.min_up = env->fps == 5000u ? MIN_UP_PAL : MIN_UP_NTSC;
-    set_target(&x, OM_Q / 20);                           /* a sliver: the screen is up, nothing done yet */
+        s_refl_tex_w = 0;
+    reflection_blend(1);
+    om_tween_run(&scr.cover_in, 0, OM_Q, om_anim_frames(300, env->anim, 0, env->fps));
+    om_tween_run(&scr.text_in, 0, 256, om_anim_frames(200, env->anim, 0, env->fps));
+    om_tween_jump(&scr.bar, 0);
+    scr.min_shown = env->fps == 5000u ? MIN_SHOWN_PAL : MIN_SHOWN_NTSC;
+    work_done(&scr, OM_Q / 20);                           /* a sliver: the screen is up, nothing done yet */
     {
         uint32_t v0 = om_v2_vblanks();
         int k;
-        while (s_bg.started && !s_bg.dead && s_pre.phase == 1 && !bg_entry_in() && om_v2_vblanks() - v0 < 60u)
+        while (g_film.started && !g_film.dead && g_preload.phase == PRELOAD_READING && !film_entry_read() && om_v2_vblanks() - v0 < 60u)
             preload_step(15000, om_ut_frc());
-        for (k = 0; k < 8 && s_bg.started && !s_bg.dead && s_bg.ph != P_XFER && bg_entry_in(); k++)
-            bg_work(0, om_ut_frc());
-        if (s_bg.started && !s_bg.dead && s_bg.ph == P_XFER) {
-            if (dma0_wait_bounded() == OM_OK) {
-                bmp_xfer(s_bg.disp ^ 1u);
-                if (dma0_wait_bounded() == OM_OK) {
-                    s_bg.ready = 1;                      /* bg_flip_step flips to it at the first frame */
-                    s_bg.ph = P_STAGE;
+        for (k = 0; k < 8 && g_film.started && !g_film.dead && g_film.phase != FILM_SEND && film_entry_read(); k++)
+            film_work(0, om_ut_frc());
+        if (g_film.started && !g_film.dead && g_film.phase == FILM_SEND) {
+            if (dma_wait() == OM_OK) {
+                bitmap_send(g_film.shown_bitmap ^ 1u);
+                if (dma_wait() == OM_OK) {
+                    g_film.frame_ready = 1;                      /* film_flip_step flips to it at the first frame */
+                    g_film.phase = FILM_STAGE;
                 } else
-                    bg_fail(OM_LBG_E_DMA);
+                    film_fail(OM_LBG_E_DMA);
             } else
-                bg_fail(OM_LBG_E_DMA);
+                film_fail(OM_LBG_E_DMA);
         }
     }
     om_v1_begin();
     slSynch();                                           /* the setup ended mid-frame: start the loop on a V-blank */
-    x.fade_vbl = om_v2_vblanks();
-    om_fade_in(FADE_MASK, FADE_MS, env->anim, frame, &x);
-    x.up_vbl = om_v2_vblanks();                          /* fully faded up: the minimum time starts */
-    if (!x.up_vbl) x.up_vbl = 1;
-    while (!x.exiting) {
-        frame(&x);
+    scr.fade_vbl = om_v2_vblanks();
+    om_fade_in(LOAD_FADE_MASK, LOAD_FADE_MS, env->anim, load_frame, &scr);
+    scr.shown_vbl = om_v2_vblanks();                          /* fully faded up: the minimum time starts */
+    if (!scr.shown_vbl) scr.shown_vbl = 1;
+    while (!scr.leaving) {
+        load_frame(&scr);
         slSynch();
     }
     if (out->result != OM_LOAD_HANDOFF)                  /* a hand-off keeps the eye up: LAUNCHER.BIN continues it */
-        om_fade_out(FADE_MASK, FADE_MS, env->anim, frame, &x);
-    out->bg_frames = s_bg.shown;
-    out->bg_wraps = s_bg.wraps;
-    out->bg_held = s_bg.held;
-    out->bg_rc = s_bg.rc;
-    out->bg_late = s_bg.late;
-    out->pre_vbl = s_pre.phase == 2 ? s_pre.t_vbl : 0;
-    if (s_pre.phase == 1) pre_fail(OM_E_FIELD);          /* never leave the file open */
-    if (LD_VERBOSE)                                      /* the menu's header shows again: its rows are cleared */
+        om_fade_out(LOAD_FADE_MASK, LOAD_FADE_MS, env->anim, load_frame, &scr);
+    out->bg_frames = g_film.frames_shown;
+    out->bg_wraps = g_film.loops;
+    out->bg_held = g_film.frames_held;
+    out->bg_rc = g_film.rc;
+    out->bg_late = g_film.vblanks_late;
+    out->pre_vbl = g_preload.phase == PRELOAD_DONE ? g_preload.took_vbl : 0;
+    if (g_preload.phase == PRELOAD_READING) preload_fail(OM_E_FIELD);          /* never leave the file open */
+    if (LOAD_DIAG)                                      /* the menu's header shows again: its rows are cleared */
         for (i = 0; i < 3; i++) om_text_put(0, i, "", 40);
     slZoomNbg1(toFIXED(1.0), toFIXED(1.0));              /* the menu's NBG1 is 1:1 */
-    refl_vdp2(0);                                        /* sprite color calculation off: the menu's VDP2 state */
-    if (bg_dbuf_end() != OM_OK && out->result != OM_LOAD_CANCEL) {   /* level 0 still writing: */
+    reflection_blend(0);                                        /* sprite color calculation off: the menu's VDP2 state */
+    if (film_bitmaps_end() != OM_OK && out->result != OM_LOAD_CANCEL) {   /* level 0 still writing: */
         out->result = OM_LOAD_FAILED;                    /* never hand off over it */
         out->rc = OM_LBG_E_DMA;
         om_msg_rc(out->msg, sizeof out->msg, "LAUNCH STOPPED: BACKGROUND ", om_strerror(OM_LBG_E_DMA), OM_LBG_E_DMA);
     }
-    if (out->result == OM_LOAD_HANDOFF) lbp_publish();   /* the file for LAUNCHER.BIN (loadbg.h om_lbp), or none */
+    if (out->result == OM_LOAD_HANDOFF) preload_publish();   /* the file for LAUNCHER.BIN (loadbg.h om_lbp), or none */
 }
