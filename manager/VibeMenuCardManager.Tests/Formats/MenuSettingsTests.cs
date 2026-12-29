@@ -98,20 +98,20 @@ public class MenuSettingsTests
         using var card = new TempCard();
         string id = Card(card, "theme=saturn\r\nmykey=1\r\n", "[T-1@U]\ntitle=My Alpha\nsaves=off\n");
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "SETTINGS.INI"), Encoding.Latin1.GetBytes("theme=saturn\r\nmykey=éÿ\r\n"));   // bytes that are not UTF-8
-        var load = CardEditSession.Load(card.Dir, 20261127);
-        Assert.False(CardEditSession.HasChanges(load));
+        var load = CardEdits.Load(card.Dir, 20261127);
+        Assert.False(CardEdits.HasChanges(load));
         var h = new EditHistory();
         h.Push(load);
         load.SettingsEdit = load.Settings with { Clock24 = true, Pad = load.Settings.Assign(7, 'A').Pad };
         load.PerGameEdits[id] = new PerGameEntry { Id = id, Saves = "off", Slot = "3", Cheats = "on", Igr = "default" };
         load.Rows.Single().Loader = "jhl";
-        Assert.True(CardEditSession.HasChanges(load));
+        Assert.True(CardEdits.HasChanges(load));
         h.Undo(load);
         load.Rows.Single().Loader = load.Rows.Single().OriginalLoader;
-        Assert.False(CardEditSession.HasChanges(load));
+        Assert.False(CardEdits.HasChanges(load));
         h.Redo(load);
         load.Rows.Single().Loader = "jhl";
-        CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
 
         string set = Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(card.Dir, "aether", "SETTINGS.INI")));   // bytes kept as they were
         Assert.Contains("clock=24\n", set);
@@ -127,10 +127,10 @@ public class MenuSettingsTests
     {
         using var card = new TempCard();
         Card(card, "theme=saturn\n", "");
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         load.SettingsEdit = load.Settings with { Music = false };
         File.WriteAllText(Path.Combine(card.Dir, "aether", "SETTINGS.INI"), "theme=saturn\nsort=year\n");   // the console saved
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None));
         Assert.Equal("theme=saturn\nsort=year\n", File.ReadAllText(Path.Combine(card.Dir, "aether", "SETTINGS.INI")));
     }
 }

@@ -34,14 +34,14 @@ public static partial class Program
         if (Guard(a[1], allowFixed, systemVolumes, err, out int grc) is not CardTarget t) return grc;
         try
         {
-            var load = CardEditSession.Load(t.Root, d);
+            var load = CardEdits.Load(t.Root, d);
             if (load.Problem != null) { err.WriteLine(load.Problem); return 1; }
             if (load.PendingRecovery != null)
             { err.WriteLine($"{t.Root}: an earlier organize was cut off: open the card in the Card Manager and save once, then run this again"); return 1; }
             // as a save does it when nothing is staged
             var overrides = load.Rows.Where(r => !r.Removed).GroupBy(r => r.Path)
                                 .ToDictionary(g => g.Key, g => g.Select(r => r.TitleOverride).FirstOrDefault(x => x != "") ?? "");
-            var matches = CardEditSession.MatchOverrides(load);
+            var matches = CardEdits.MatchOverrides(load);
             using var pack = covers != null ? CoverPack.Open(covers) : CoverPack.OpenDefault();
             if (pack == null) err.WriteLine("warning: no bundled COVERS.PAK here: a new game gets a cover only from its own BOX.TGA (give --covers)");
             var rb = CardRebuilder.Run(load.Root, d, load.GamesDbBytes, load.ArtPak, overrides, load.UserEdits, matches, pack,

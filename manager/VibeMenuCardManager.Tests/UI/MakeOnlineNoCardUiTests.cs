@@ -179,11 +179,11 @@ public class MakeOnlineNoCardUiTests
                 w.OpenCard(card.Dir);
                 string status = w.Status.Text ?? "";
                 string unsaved = w.UnsavedText.Text ?? "";
-                var changes = CardEditSession.Describe(w.Load!);
+                var changes = CardEdits.Describe(w.Load!);
                 var after = Directory.GetFiles(card.Dir, "*", SearchOption.AllDirectories).Order().ToList();   // nothing written on open
                 await w.SaveChanges();
                 w.OpenCard(card.Dir);
-                return (status, unsaved, changes, after, CardEditSession.HasChanges(w.Load!), w.Status.Text ?? "");
+                return (status, unsaved, changes, after, CardEdits.HasChanges(w.Load!), w.Status.Text ?? "");
             });
             Assert.Equal("1 online disc copied in by hand will be added to the menu when you save.", status);
             Assert.StartsWith("1 unsaved change", unsaved);
@@ -207,14 +207,14 @@ public class MakeOnlineNoCardUiTests
         string online = Path.Combine(card.Dir, "AetherOnlineGames");
         VibeMenuCardManager.Tests.Card.OnlineDiscFixture.Make(Path.Combine(online, "Listed"), "L", 0x55AA0043, "SATURN BOMBERMAN");
         OnlineIndex.Write(card.Dir);
-        var load = CardEditSession.Load(card.Dir, 20261203);
+        var load = CardEdits.Load(card.Dir, 20261203);
         Assert.Empty(load.UnlistedOnlineDiscs);
         Assert.True(load.OnlineArtMissing);
         Assert.Equal("The AetherOnlineGames folder's logo will be added when you save.", MainWindow.HandCopiedOnlineLine(load));
         File.WriteAllBytes(Path.Combine(online, "folder.jpg"), [1, 2, 3]);                 // the user's own art, any case
-        load = CardEditSession.Load(card.Dir, 20261203);
+        load = CardEdits.Load(card.Dir, 20261203);
         Assert.False(load.OnlineArtMissing);
-        Assert.False(CardEditSession.HasChanges(load));
+        Assert.False(CardEdits.HasChanges(load));
         Assert.Null(MainWindow.HandCopiedOnlineLine(load));
     }
 }

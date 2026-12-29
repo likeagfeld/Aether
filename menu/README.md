@@ -34,6 +34,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 | `SETTINGS.INI` | the menu, the Card Manager | both |
 | `FAVS.TXT`, `RECENT.TXT` | the menu; the Card Manager when it renames or moves games | both |
 | `PERGAME.INI` | the menu, the Card Manager | both |
+| `USEREDIT.INI` | the Card Manager | both; the menu (`LIBUPD.BIN`) only the sections `[MATCH]` and `[DISCSETS]` |
 | `CHEATS.PAK` | the Card Manager; the Cheats popup adds a game's new record at the end | the menu, the launcher |
 | `LIBRARY.IDX` | the Card Manager; `LIBUPD.BIN` when folders changed | the menu |
 | `GAMES.DB`, `ART.PAK`, `ONLINE.IDX` | the Card Manager (or `tools/omsat`) | the menu |

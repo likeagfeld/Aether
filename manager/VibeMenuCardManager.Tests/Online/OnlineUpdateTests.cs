@@ -280,7 +280,7 @@ public class OnlineUpdateTests
         string online = Path.Combine(s.Card, "AetherOnlineGames");
         File.WriteAllBytes(Path.Combine(online, Old, "BOX.TGA"), TempCard.DataBytes(4, 128));
         File.WriteAllBytes(Path.Combine(online, Old, Old + " (Track 02).bin"), TempCard.DataBytes(6, 2352));   // the track its cue names
-        var load = CardEditSession.Load(s.Card, 20261211);
+        var load = CardEdits.Load(s.Card, 20261211);
         var rename = Assert.Single(OnlineRename.Plan(s.Card, s.List));
         Assert.Equal(("AetherOnlineGames/" + Old, "AetherOnlineGames/" + New, (string?)null), (rename.OldFolder, rename.NewFolder, rename.Skip));
         OnlineRename.Stage(load, [rename]);
@@ -288,7 +288,7 @@ public class OnlineUpdateTests
         var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
                                                  OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + Old)) with { Replaces = "AetherOnlineGames/" + Old };
         load.PendingOnlineDiscs.Add(d);
-        CardEditSession.Apply(new CardFs(s.Card), load, 20261211, null, CancellationToken.None, onlineGames: s.List);   // RED: refused
+        CardEdits.Apply(new CardFs(s.Card), load, 20261211, null, CancellationToken.None, onlineGames: s.List);   // RED: refused
         Assert.Equal([New], Directory.GetDirectories(online).Select(Path.GetFileName));
         Assert.Equal(s.Target, File.ReadAllBytes(Path.Combine(online, New, New + " (Track 01).bin")));
         Assert.Equal(TempCard.DataBytes(4, 128), File.ReadAllBytes(Path.Combine(online, New, "BOX.TGA")));
@@ -332,10 +332,10 @@ public class OnlineUpdateTests
         var found = Assert.Single(OnlinePatcher.Find(s.List, Path.GetDirectoryName(s.Cue)!));
         var d = await OnlinePatcher.PrepareAsync(new HttpClient(s.Http), found, work.Dir, default, null,
                                                  OnlinePatcher.CardNames(s.Card, "AetherOnlineGames/" + name)) with { Replaces = "AetherOnlineGames/" + name };
-        var load = CardEditSession.Load(s.Card, 20261211);
+        var load = CardEdits.Load(s.Card, 20261211);
         load.PendingOnlineDiscs.Add(d);
         var fs = new CardFs(s.Card) { FailWrite = "/aether/FAVS.TXT.NEW" };
-        Assert.ThrowsAny<IOException>(() => CardEditSession.Apply(fs, load, 20261211, null, CancellationToken.None, onlineGames: s.List));
+        Assert.ThrowsAny<IOException>(() => CardEdits.Apply(fs, load, 20261211, null, CancellationToken.None, onlineGames: s.List));
         Assert.Equal([name], Directory.GetDirectories(online).Select(Path.GetFileName));
         Assert.Equal(before, Snapshot(Path.Combine(online, name)));
     }

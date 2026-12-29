@@ -54,7 +54,7 @@ public class DiscSetEditorUiTests
         var p = Card(card.Dir);
         await HeadlessApp.Run(async () =>
         {
-            var load = CardEditSession.Load(card.Dir, 20261127);
+            var load = CardEdits.Load(card.Dir, 20261127);
             var set = Assert.Single(DiscSetViews.All(load));
             Assert.Equal("Policenauts (English v1.01)", set.Name);
             Assert.Contains("Two versions of Disc 1: pick which one launches.", set.Warnings);
@@ -152,7 +152,7 @@ public class DiscSetEditorUiTests
                     return Task.FromResult<DiscSetEdit?>(e);
                 };
                 await w.EditDiscSet();
-                Assert.True(CardEditSession.HasChanges(w.Load!));
+                Assert.True(CardEdits.HasChanges(w.Load!));
                 Assert.Contains("organized into /Policenauts (English v1.01)", w.Status.Text);
                 await w.SaveChanges();
                 return (w.Status.Text ?? "", lines, review, afterSplit, afterUndo);

@@ -129,7 +129,7 @@ public class DatabaseEntryAndPillsTests
         });
         var art = ArtPak.Read(File.ReadAllBytes(Path.Combine(card.Dir, "aether", "ART.PAK")));
         Assert.True(Core.Art.CoverLookup.HasCover(art, "T-00001", 1));
-        Assert.True(CardEditSession.Load(card.Dir, 20261124).Rows.Single(r => r.Key == "T-00001").HasArt);
+        Assert.True(CardEdits.Load(card.Dir, 20261124).Rows.Single(r => r.Key == "T-00001").HasArt);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ public static class PreSaveChecks
         yield return Host("aether/GAMES.DB");
         yield return Host("aether/LIBRARY.IDX");
         yield return Host("aether/ART.PAK");
-        if (CardEditSession.ChangedCheatKeys(load).Count > 0) yield return Host("aether/CHEATS.PAK");
+        if (CardEdits.ChangedCheatKeys(load).Count > 0) yield return Host("aether/CHEATS.PAK");
     }
 
     /// <summary>What stops the save, in words for the player; empty means it can go on.</summary>
@@ -62,7 +62,7 @@ public static class PreSaveChecks
     /// fails here, nothing is moved.</summary>
     static long CheckMoves(string root, CardLoad load, List<string> problems)
     {
-        if (!CardEditSession.Moves(load)) return 0;
+        if (!CardEdits.Moves(load)) return 0;
         // the record of an unfinished lobby update names the disc's folder, so that folder must not move
         if (load.SkipLobby && (load.PendingRoomUpdate ?? Online.RoomUpdates.Pending(root)) is string unfinishedIn)
             problems.Add(Online.RoomUpdateText.NoMoves(Online.RoomUpdateText.Name(unfinishedIn)));
@@ -77,7 +77,7 @@ public static class PreSaveChecks
             return 0;
         }
         long needed = 0;
-        foreach (var plan in CardEditSession.MovePlans(root, load))
+        foreach (var plan in CardEdits.MovePlans(root, load))
         {
             problems.AddRange(plan.Errors.Select(e => $"move {plan.SetName}: {e}"));
             needed += plan.Steps.Count(st => st.Kind == "mkdir") * DirBytes;
@@ -96,7 +96,7 @@ public static class PreSaveChecks
 
     static void CheckCheats(CardLoad load, List<string> problems)
     {
-        if (CardEditSession.ChangedCheatKeys(load).Count > 0 &&
+        if (CardEdits.ChangedCheatKeys(load).Count > 0 &&
             load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
             problems.Add("a restore of the cheats and cheat edits are both waiting: undo one of them (Ctrl+Z), save, then do the other");
     }

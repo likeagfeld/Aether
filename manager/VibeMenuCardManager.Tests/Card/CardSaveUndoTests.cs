@@ -10,7 +10,7 @@ namespace VibeMenuCardManager.Tests.Card;
 public class CardSaveUndoTests
 {
     static ApplyStoppedException Fails(CardFs fs, CardLoad load) =>
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(fs, load, 20261229, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(fs, load, 20261229, null, CancellationToken.None));
 
     static RgbaImage Cover() => new(40, 60, TempCard.DataBytes(3, 40 * 60 * 4));
 
@@ -44,7 +44,7 @@ public class CardSaveUndoTests
         string folder = "Policenauts (Disc 1) (English v1.01)";
         File.WriteAllText(Path.Combine(card.Dir, folder, name), "the player's art");
         var before = card.Manifest();
-        var load = CardEditSession.Load(card.Dir, 20261229);
+        var load = CardEdits.Load(card.Dir, 20261229);
         load.Folders.Single(f => f.Path == folder).PendingCover = Cover();
         Fails(new CardFs(card.Dir) { FailWrite = "/" + folder + "/FOLDER.PNG.NEW" }, load);
         Assert.Equal(before, card.Manifest());
@@ -58,9 +58,9 @@ public class CardSaveUndoTests
         string folder = "Policenauts (Disc 1) (English v1.01)", dir = Path.Combine(card.Dir, folder);
         File.WriteAllText(Path.Combine(dir, "FOLDER.TGA"), "old");
         File.WriteAllText(Path.Combine(dir, "folder.png"), "older");
-        var load = CardEditSession.Load(card.Dir, 20261229);
+        var load = CardEdits.Load(card.Dir, 20261229);
         load.Folders.Single(f => f.Path == folder).PendingCover = Cover();
-        CardEditSession.Apply(new CardFs(card.Dir), load, 20261229, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(card.Dir), load, 20261229, null, CancellationToken.None);
         Assert.Equal(["FOLDER.PNG"], Directory.EnumerateFiles(dir).Select(f => Path.GetFileName(f)!).Where(f => f.StartsWith("folder", StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -114,7 +114,7 @@ public class CardSaveUndoTests
             if (cardTakenOut) Directory.Move(dir, dir + " taken out");
             cancel.Cancel();
         }
-        void Save() => CardEditSession.Apply(new CardFs(dir), load, 20261229, Progress, cancel.Token);
+        void Save() => CardEdits.Apply(new CardFs(dir), load, 20261229, Progress, cancel.Token);
         if (cardTakenOut)
         {
             Assert.Equal("Save changes was cancelled. Could NOT undo: the card is not there any more", Assert.Throws<ApplyStoppedException>(Save).Message);
@@ -148,7 +148,7 @@ public class CardSaveUndoTests
         PointAt(link, card.Dir);
         try
         {
-            var load = CardEditSession.Load(link, 20261229);
+            var load = CardEdits.Load(link, 20261229);
             var fs = new CardFs(link, VolumeResolver.Resolve(link).Identity)
             { BeforeRename = to => { if (to.EndsWith(at, StringComparison.Ordinal)) PointAt(link, other.Dir); } };
             Assert.Contains("Could NOT undo", Fails(fs, load).Message);

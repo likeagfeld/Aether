@@ -228,14 +228,14 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         string root = NewCard(t);
         Cue(Path.Combine(root, OnlineBuckets.OldClassicFolder, "USA", "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
-        var load = CardEditSession.Load(root, 20261217);
+        var load = CardEdits.Load(root, 20261217);
         Assert.Contains(new BucketMove(OnlineBuckets.OldClassicFolder, OnlineBuckets.ClassicFolder, true), load.BucketMoves);   // staged at Load
         Assert.True(Directory.Exists(Path.Combine(root, OnlineBuckets.OldClassicFolder)));                                      // nothing moved yet
-        CardEditSession.Apply(new CardFs(root), load, 20261217, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(root), load, 20261217, null, CancellationToken.None);
         Assert.True(File.Exists(Path.Combine(root, "Classic Online", "USA", "Duke", "Duke.cue")));
         Assert.False(Directory.Exists(Path.Combine(root, OnlineBuckets.OldClassicFolder)));
         Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Classic), File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));
-        Assert.DoesNotContain(CardEditSession.Load(root, 20261217).BucketMoves, m => m.From == OnlineBuckets.OldClassicFolder);   // done once
+        Assert.DoesNotContain(CardEdits.Load(root, 20261217).BucketMoves, m => m.From == OnlineBuckets.OldClassicFolder);   // done once
     }
 
     static string NewCard(TempCard t)
@@ -257,20 +257,20 @@ public class OnlineBucketsTests
         Iso(Path.Combine(root, "Games", "Daytona"), "Daytona.iso", Ip("MK-81200", "U"), frontEnd: false);
         File.WriteAllText(Path.Combine(root, "aether", "FAVS.TXT"), "Duke/Duke.cue\n");
 
-        var load = CardEditSession.Load(root, 20261202);
+        var load = CardEdits.Load(root, 20261202);
         Assert.Contains(load.Rows, r => r.Path == "Duke/Duke.cue" && r.Favorite);
         var discs = load.Rows.Select(r => new OnlineBuckets.Disc(r.Path, OnlineBuckets.Detect(Path.Combine(root, r.Path)), r.Sid)).ToList();
         var items = OnlineBuckets.Gather(root, discs);
         Assert.Equal(3, items.Count);
         foreach (var i in items)
             load.BucketMoves.Add(new BucketMove(i.From, OnlineBuckets.FolderOf(i.Target) + "/" + i.Name, i.Folder));
-        Assert.True(CardEditSession.HasChanges(load));
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("MOVED on the card", StringComparison.Ordinal));
+        Assert.True(CardEdits.HasChanges(load));
+        Assert.Contains(CardEdits.Describe(load), d => d.Contains("MOVED on the card", StringComparison.Ordinal));
         Assert.Empty(Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue));
         // nothing moved yet
         Assert.True(Directory.Exists(Path.Combine(root, "Duke")));
 
-        var report = CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
+        var report = CardEdits.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
         Assert.Contains(report.Steps, s => s.StartsWith("MOVED:", StringComparison.Ordinal));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "NETLINK COUP TEST", "Coup 1.0", "COUP.iso")));
         Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Homebrew), File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
@@ -283,7 +283,7 @@ public class OnlineBucketsTests
         Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));
         Assert.Equal("Classic Online/USA/Duke/Duke.cue\n", File.ReadAllText(Path.Combine(root, "aether", "FAVS.TXT")));  // the favorite followed
         Assert.Contains("AetherOnlineGames/Bomb/", File.ReadAllText(Path.Combine(root, "aether", OnlineIndex.Name)));
-        var again = CardEditSession.Load(root, 20261202);
+        var again = CardEdits.Load(root, 20261202);
         Assert.Contains(again.Rows, r => r.Path == "Classic Online/USA/Duke/Duke.cue" && r.Favorite);
     }
 
@@ -297,7 +297,7 @@ public class OnlineBucketsTests
         string src = Cue(Path.Combine(pc.Dir, "Winter Heat W17"), "Winter Heat W17", payload: false, ip: Ip("MK-81129", "JTUBKAEL"));
         string homebrew = Iso(Path.Combine(pc.Dir, "Coup"), "game.iso", Ip("", "U"), frontEnd: false);
 
-        var load = CardEditSession.Load(root, 20261202);
+        var load = CardEdits.Load(root, 20261202);
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var add = OnlineBuckets.MakeAdd(root, src, null, taken, out var why);
         Assert.Null(why);
@@ -312,13 +312,13 @@ public class OnlineBucketsTests
         load.BucketMoves.Add(OnlineBuckets.MoveFor("Duke/Duke.cue", true, "Classic Online/USA"));
         load.PendingAdds.Add(add);
         load.PendingAdds.Add(add2 with { Source = Path.Combine(pc.Dir, "gone.iso") });
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None));
         Assert.True(File.Exists(Path.Combine(root, "Duke", "Duke.cue")));
         Assert.False(Directory.Exists(Path.Combine(root, "Classic Online")));
         Assert.False(File.Exists(Path.Combine(root, DiscSetOrganizer.Journal)));
 
         load.PendingAdds.RemoveAt(1);
-        CardEditSession.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(root), load, 20261202, null, CancellationToken.None);
         foreach (var f in Directory.GetFiles(Path.GetDirectoryName(src)!))
             Assert.Equal(File.ReadAllBytes(f), File.ReadAllBytes(Path.Combine(root, "Classic Online", "USA", "Winter Heat W17", Path.GetFileName(f))));
         Assert.True(File.Exists(Path.Combine(root, "Classic Online", "USA", "Duke", "Duke.cue")));
@@ -332,7 +332,7 @@ public class OnlineBucketsTests
         string root = NewCard(t);
         Cue(Path.Combine(root, "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
         Directory.CreateDirectory(Path.Combine(root, "Classic Online", "USA", "Duke"));
-        var load = CardEditSession.Load(root, 20261202);
+        var load = CardEdits.Load(root, 20261202);
         load.BucketMoves.Add(new BucketMove("Duke", "Classic Online/USA/Duke", true));
         var problems = Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue);
         Assert.Contains(problems, p => p.Contains("already exists", StringComparison.Ordinal));
@@ -346,7 +346,7 @@ public class OnlineBucketsTests
         using var t = new TempCard();
         string root = NewCard(t);
         Cue(Path.Combine(root, "Duke"), "Duke", payload: false, ip: Ip("MK-81071", "U"));
-        var load = CardEditSession.Load(root, 20261202);
+        var load = CardEdits.Load(root, 20261202);
         var h = new EditHistory();
         h.Push(load);
         load.BucketMoves.Add(new BucketMove("Duke", "Classic Online/USA/Duke", true));
@@ -354,7 +354,7 @@ public class OnlineBucketsTests
         Assert.True(h.Undo(load));
         Assert.Empty(load.BucketMoves);
         Assert.Empty(load.PendingAdds);
-        Assert.False(CardEditSession.HasChanges(load));
+        Assert.False(CardEdits.HasChanges(load));
         Assert.True(h.Redo(load));
         Assert.Single(load.BucketMoves);
     }
@@ -391,10 +391,10 @@ public class OnlineBucketsTests
         var moves = OnlineBuckets.MigrationMoves(root);
         Assert.Equal([new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew/Coup", "Online Homebrew/Coup (2)", true),
                       new BucketMove(OnlineBuckets.OldClassicFolder + "/Homebrew/loose.iso", "Online Homebrew/loose", false)], moves);
-        var load = CardEditSession.Load(root, 20261203);
+        var load = CardEdits.Load(root, 20261203);
         load.BucketMoves.AddRange(moves);
         Assert.Empty(Core.Card.PreSaveChecks.Run(root, load, null, long.MaxValue));
-        CardEditSession.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "Coup (2)", "game.iso")));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "loose", "loose.iso")));
         Assert.True(File.Exists(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
@@ -427,23 +427,23 @@ public class OnlineBucketsTests
         File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), mine);
         File.WriteAllBytes(Path.Combine(root, "AetherOnlineGames", "FOLDER.PNG"), OnlineBuckets.FolderArt(OnlineKind.AetherOnline));   // current
 
-        var load = CardEditSession.Load(root, 20261203);
+        var load = CardEdits.Load(root, 20261203);
         Assert.Equal([OnlineKind.Classic], load.StaleBucketArt);
-        Assert.True(CardEditSession.HasChanges(load));                       // staged: Save changes writes it
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("/Classic Online", StringComparison.Ordinal) && d.Contains("FOLDER.PNG", StringComparison.Ordinal));
+        Assert.True(CardEdits.HasChanges(load));                       // staged: Save changes writes it
+        Assert.Contains(CardEdits.Describe(load), d => d.Contains("/Classic Online", StringComparison.Ordinal) && d.Contains("FOLDER.PNG", StringComparison.Ordinal));
         Assert.Equal(oldX, File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));   // nothing written yet
-        var report = CardEditSession.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
+        var report = CardEdits.Apply(new CardFs(root), load, 20261203, null, CancellationToken.None);
         Assert.Contains("FOLDER ART: /Classic Online (updated)", report.Steps);
         Assert.Equal(OnlineBuckets.FolderArt(OnlineKind.Classic), File.ReadAllBytes(Path.Combine(root, "Classic Online", "FOLDER.PNG")));
         Assert.Equal(mine, File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
-        Assert.Empty(CardEditSession.Load(root, 20261203).StaleBucketArt);
+        Assert.Empty(CardEdits.Load(root, 20261203).StaleBucketArt);
 
         // the user swapped in their own logo after the card was opened: the save leaves it
         File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), oldH);
-        var again = CardEditSession.Load(root, 20261203);
+        var again = CardEdits.Load(root, 20261203);
         Assert.Equal([OnlineKind.Homebrew], again.StaleBucketArt);
         File.WriteAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG"), mine);
-        CardEditSession.Apply(new CardFs(root), again, 20261203, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(root), again, 20261203, null, CancellationToken.None);
         Assert.Equal(mine, File.ReadAllBytes(Path.Combine(root, "Online Homebrew", "FOLDER.PNG")));
     }
 }

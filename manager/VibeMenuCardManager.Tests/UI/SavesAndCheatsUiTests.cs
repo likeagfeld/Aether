@@ -103,9 +103,9 @@ public class SavesAndCheatsUiTests
             Assert.True(w.CheatsButton.IsEnabled);
             w.CheatsPrompt = (_, _, start) => Task.FromResult<CheatRecord?>(CheatEditor.Toggle(start, 0));
             await w.EditCheats();
-            bool staged = CardEditSession.HasChanges(w.Load);
+            bool staged = CardEdits.HasChanges(w.Load);
             w.UndoLast();
-            bool undone = !CardEditSession.HasChanges(w.Load);
+            bool undone = !CardEdits.HasChanges(w.Load);
             w.RedoLast();
             await w.SaveChanges();
             return (msg, staged, undone, w.Status.Text ?? "");

@@ -98,7 +98,7 @@ public static class CardRestore
     {
         var now = load.UserEdits.GetValueOrDefault(key) ?? new Formats.UserEditRecord();
         var was = load.OriginalUserEdits.GetValueOrDefault(key) ?? new Formats.UserEditRecord();
-        return !now.SameAs(was);
+        return now != was;
     }
 
     static void StageUserEdit(CardLoad load, byte[] data)
@@ -112,13 +112,13 @@ public static class CardRestore
         foreach (var key in keys)
         {
             if (HasUnsavedUserEdit(load, key)) { merged[key] = load.UserEdits[key]; continue; }
-            if (backupEdits.TryGetValue(key, out var be)) merged[key] = be.Clone();
+            if (backupEdits.TryGetValue(key, out var be)) merged[key] = be.Copy();
         }
         load.UserEdits = merged;
         var matchByPath = Formats.MatchOverrides.Parse(text);
         foreach (var row in load.Rows.Where(r => !r.Removed && r.MatchOverride == r.OriginalMatchOverride))
             row.MatchOverride = matchByPath.GetValueOrDefault(row.Path, "");        // the disc sets too, unless they were changed since the card was opened
-        if (!Card.CardEditSession.DiscSetsDirty(load)) load.DiscSets = Formats.DiscSetOverrides.Parse(text);
+        if (!Card.CardEdits.DiscSetsDirty(load)) load.DiscSets = Formats.DiscSetOverrides.Parse(text);
     }
 
     static void StageFavs(CardLoad load, byte[] data)

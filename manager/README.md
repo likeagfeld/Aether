@@ -24,7 +24,21 @@ C# (.NET 10) with an Avalonia window. It puts Aether on a player's SD card, keep
 - `OnlineSetup/`: "Set up Aether Online", one file a step.
 - Every other window is a file of its own; `Theme*.cs` and `Palette.cs` are the colours.
 
-An edit in the window changes only the `CardLoad` (call `Stage()` first, so it can be undone). The card is written at Save changes, after `CardWriteGuard` has asked.
+An edit in the window changes only the `CardLoad`; `Stage()`, called before the change, is what Ctrl+Z goes back to. `CardEdits` says what is staged: `CountChanges` for the Save button, `Describe` for the question before the save. The card is written at Save changes, after `CardWriteGuard` has asked.
+
+## Words
+
+- Entry: a game in the database (`GAMES.DB`), one for all its discs. The player's edits of it are a `UserEditRecord`, kept in `USEREDIT.INI`.
+- Own entry: one the player made for a game the database doesn't know (`OwnEntries`, `new=1`).
+- Rename (`GameRow.TitleOverride`): the name of one disc in the menu's list, not the entry's title.
+- Key: what joins a disc to its entry. A disc without one has no entry, so nothing to edit there until it is matched or added.
+
+## Adding a field to a game's entry
+
+1. `Formats/UserEdits.cs`: the field in `UserEditRecord`, its line in `UserEdits.Fields`, and in `FromForm`. `UserEditsTests.No_field_is_forgotten` finds the field by itself and fails until it is kept everywhere.
+2. `MainWindow.Details.cs`: its box, in `EntryBoxes` and with `AddField`; filled in `ShowDetails`, read in `CommitEntryEdit`.
+3. `MainWindow.Database.cs`: the same field in the database entry dialog.
+4. If the menu is to show it: `UserEdits.Apply`, which puts the edits into `GAMES.DB`.
 
 ## Building and testing
 

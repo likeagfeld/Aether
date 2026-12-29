@@ -81,7 +81,7 @@ public class ThemeMakerTests
             w.OpenCard(card.Dir);
             w.ThemePrompt = (_, names) => { Assert.Contains("Taken", names); return Task.FromResult(res); };
             await w.MakeTheme();
-            Assert.True(CardEditSession.HasChanges(w.Load!));
+            Assert.True(CardEdits.HasChanges(w.Load!));
             await w.SaveChanges();
             return (w.Status.Text ?? "", refused);
         });
@@ -92,15 +92,15 @@ public class ThemeMakerTests
         Assert.StartsWith("name=Sunset\n", File.ReadAllText(Path.Combine(dir, "THEME.INI")));
         Assert.Contains("theme=Sunset\n", File.ReadAllText(Path.Combine(card.Dir, "aether", "SETTINGS.INI")));
         // the menu lists 14 theme folders: one more would not show, and is refused
-        var full = CardEditSession.Load(card.Dir, 20261127);
+        var full = CardEdits.Load(card.Dir, 20261127);
         for (int i = 0; i < 13; i++) Directory.CreateDirectory(Path.Combine(card.Dir, "aether", "THEMES", $"T{i}"));
         full.PendingThemes.Add(new StagedTheme("New", [1], [2]));
         Assert.Contains(PreSaveChecks.Run(card.Dir, full, null, long.MaxValue), p => p.Contains("would not show", StringComparison.Ordinal));
         // a theme of that name now exists: staging it again is refused before anything is written
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         load.PendingThemes.Add(new StagedTheme("Sunset", [1], [2]));
         Assert.Contains(PreSaveChecks.Run(card.Dir, load, null, long.MaxValue), p => p.Contains("already on the card", StringComparison.Ordinal));
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new Core.Saves.CardFs(card.Dir), load, 20261127, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new Core.Saves.CardFs(card.Dir), load, 20261127, null, CancellationToken.None));
         Assert.Equal(72_256, new FileInfo(Path.Combine(dir, "BG.BIN")).Length);
     }
 }

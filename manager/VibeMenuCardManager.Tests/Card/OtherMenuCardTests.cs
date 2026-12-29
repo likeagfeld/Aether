@@ -45,10 +45,10 @@ public class OtherMenuCardTests
     {
         using var t = new TempCard();
         string card = Card(t);
-        var load = CardEditSession.Load(card, Date);
+        var load = CardEdits.Load(card, Date);
         Assert.DoesNotContain(load.Rows, r => r.Path.StartsWith("aether/", StringComparison.OrdinalIgnoreCase) || r.Path.StartsWith("autoboot", StringComparison.OrdinalIgnoreCase));
         load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite = true;
-        var report = CardEditSession.Apply(new CardFs(card), load, Date, null, CancellationToken.None);
+        var report = CardEdits.Apply(new CardFs(card), load, Date, null, CancellationToken.None);
         Assert.Contains("online games list", report.Steps);
         string idx = File.ReadAllText(Path.Combine(card, "aether", OnlineIndex.Name), Encoding.ASCII);
         Assert.Contains($"{Heat:X8} ", idx);

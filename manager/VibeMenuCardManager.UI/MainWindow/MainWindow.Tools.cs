@@ -147,7 +147,7 @@ public sealed partial class MainWindow
             Status.Text = "A restore of the card's cheats is staged: save it (or undo it) before editing cheats.";
             return;
         }
-        var start = CardEditSession.CheatsOf(Load, row.Key);
+        var start = CardEdits.CheatsOf(Load, row.Key);
         var result = await (CheatsPrompt ?? DefaultCheatsDialog)(this, row, start);
         if (result == null) return;
         Stage();

@@ -107,7 +107,7 @@ public sealed partial class MainWindow : Window
         if (!busy && _closeWhenDone) Dispatcher.UIThread.Post(Close);
         BuildCard.IsEnabled = !busy;
         if (busy) PrepareCardButton.IsEnabled = SwitchModeButton.IsEnabled = false; else RefreshPrepareCardState();
-        SaveChangesButton.IsEnabled = !busy && Load != null && CardEditSession.HasChanges(Load);
+        SaveChangesButton.IsEnabled = !busy && Load != null && CardEdits.HasChanges(Load);
         LobbyBox.IsEnabled = !busy;
     }
 

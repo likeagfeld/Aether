@@ -27,10 +27,10 @@ public class OnlineSaveTests
 
     static ApplyReport Save(string card, OnlineGames? games = null)
     {
-        var load = CardEditSession.Load(card, 20261202);
+        var load = CardEdits.Load(card, 20261202);
         var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
         row.Favorite = !row.Favorite;
-        return CardEditSession.Apply(new CardFs(card), load, 20261202, null, CancellationToken.None, onlineGames: games);
+        return CardEdits.Apply(new CardFs(card), load, 20261202, null, CancellationToken.None, onlineGames: games);
     }
 
     [Fact]
@@ -81,9 +81,9 @@ public class OnlineSaveTests
         OnlineDiscFixture.Make(tmp, "SBLINK", DiagnosticsDisc.MatchId, "AETHER ONLINE DIAGNOSTICS TOOL");
         byte[] bin = File.ReadAllBytes(Path.Combine(tmp, "SBLINK SWITCHBOARD (Track 01).bin"));
         Directory.Delete(tmp, true);
-        var load = CardEditSession.Load(t.Dir, 20261215);
+        var load = CardEdits.Load(t.Dir, 20261215);
         load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
-        var r = CardEditSession.Apply(new CardFs(t.Dir), load, 20261215, null, CancellationToken.None, diagnostics: () => bin);
+        var r = CardEdits.Apply(new CardFs(t.Dir), load, 20261215, null, CancellationToken.None, diagnostics: () => bin);
         string name = DiagnosticsDisc.Name;
         Assert.Equal(bin, File.ReadAllBytes(Path.Combine(t.Dir, "AetherOnlineGames", name, name + " (Track 1).bin")));
         Assert.Equal($"4C4E4B54 2 2 1 AetherOnlineGames/{name}/\tAETHER ONLINE DIAGNOSTICS TOOL\n", File.ReadAllText(Idx(t.Dir), Encoding.ASCII));

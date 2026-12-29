@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     public async Task SaveChanges()
     {
         if (Load == null || Load.Problem != null) return;
-        if (!CardEditSession.HasChanges(Load)) { Status.Text = "Nothing to save."; return; }
+        if (!CardEdits.HasChanges(Load)) { Status.Text = "Nothing to save."; return; }
         if (Target(out string root) is not CardTarget target) return;
         if (target.Refusal != null) { Status.Text = target.Refusal; return; }
         if (target.NeedsFixedOverride) { Status.Text = $"{target.Root} is on a fixed (non-removable) disk; tick \"This is not my system drive\" and try again."; return; }
@@ -38,12 +38,12 @@ public sealed partial class MainWindow
         var pack = EnsureCoverPack();   // a game matched just now gets the pack's cover at this save too
         if (!await CheckBeforeSaving(root, pack)) return;
 
-        string? refused = await CardWriteGuard.Check(this, target, "Save changes", CardEditSession.Describe(Load), Ask);
+        string? refused = await CardWriteGuard.Check(this, target, "Save changes", CardEdits.Describe(Load), Ask);
         if (refused != null) { Status.Text = refused; return; }
 
         // this save also finishes a lobby update that was cut off, which writes into that disc
-        if (CardEditSession.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEditSession.LobbyToUpdate(Load) > 0 || Load.PendingRoomUpdate != null) await CardReadsDone();
-        if (CardEditSession.Moves(Load) && !await BackUpBeforeMoving(root, target)) return;
+        if (CardEdits.Moves(Load) || Load.PendingOnlineDiscs.Any(d => d.Replaces != null) || CardEdits.LobbyToUpdate(Load) > 0 || Load.PendingRoomUpdate != null) await CardReadsDone();
+        if (CardEdits.Moves(Load) && !await BackUpBeforeMoving(root, target)) return;
         await WriteChanges(root, identity, pack);
     }
 
@@ -52,7 +52,7 @@ public sealed partial class MainWindow
     async Task<bool> CheckBeforeSaving(string root, Core.Art.CoverPackData? pack)
     {
         var titles = Load!.Rows.Where(r => !r.Removed).ToDictionary(r => r.Path, r => r.TitleOverride);
-        var matches = CardEditSession.MatchOverrides(Load);
+        var matches = CardEdits.MatchOverrides(Load);
         RebuildResult preview;
         try
         {
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
         {
             var fs = new CardFs(root, identity);
             var meter = Meter();
-            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEditSession.Apply(fs, Load!, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
+            var report = await Task.Run(() => { WorkStarted?.Invoke(); return CardEdits.Apply(fs, Load!, BuildDate(DateTime.Now), OnProgress, token, pack, meter, OnlineList, roomFile: LobbyFile()); }, CancellationToken.None);
             NoteLobbyRun(root, report.Lobby);
             if (report.Lobby is { Stopped: true } lobbyRun) lobbyStop = Core.Online.RoomUpdateText.StoppedLine(lobbyRun.Updated, lobbyRun.Unfinished);
             string saved = $"Saved: {string.Join("; ", report.Steps).TrimEnd('.')}." + (report.Stranded.Count > 0 ? " WARNING, could not undo: " + string.Join("; ", report.Stranded) : "");

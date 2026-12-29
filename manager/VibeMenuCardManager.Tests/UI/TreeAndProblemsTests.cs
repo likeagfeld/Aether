@@ -262,7 +262,7 @@ public class TreeAndProblemsTests
     {
         using var card = new TempCard();
         BuildProblemCard(card.Dir);
-        var load = CardEditSession.Load(card.Dir, 20261124);
+        var load = CardEdits.Load(card.Dir, 20261124);
         var problems = Problems.Find(load);
         Assert.NotEmpty(problems);
         foreach (var kind in Enum.GetValues<ProblemKind>())

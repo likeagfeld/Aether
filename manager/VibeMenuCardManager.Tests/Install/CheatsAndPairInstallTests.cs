@@ -124,7 +124,7 @@ public class CheatsAndPairInstallTests
         File.WriteAllBytes(Path.Combine(release, "CHEATS.PAK"), Shipped);
         var r = CardPipeline.Run(card, new PipelineOptions(release, null, null, false), 20261122, null, "s");
         Assert.Contains("CHEATS.PAK", r.Install.Copied);
-        var load = CardEditSession.Load(card, 20261122);
+        var load = CardEdits.Load(card, 20261122);
         Assert.Equal(CheatPak.OnCounts(Shipped), load.CheatsOn);
         Assert.Equal(2, load.CheatsOn["GS-9001"]);
     }

@@ -48,21 +48,21 @@ public class RoomKeptFileTests(RoomDiscVectors v) : IClassFixture<RoomDiscVector
 
     static ApplyReport Save(string card)
     {
-        var load = CardEditSession.Load(card, 20261223);
+        var load = CardEdits.Load(card, 20261223);
         var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
         row.Favorite = !row.Favorite;
-        return CardEditSession.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None);
+        return CardEdits.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None);
     }
 
     CardLoad Loaded(string card)
     {
-        var load = CardEditSession.Load(card, 20261223);
+        var load = CardEdits.Load(card, 20261223);
         load.LobbyUpdates = RoomUpdates.Find(List(), card);
         return load;
     }
 
     ApplyReport SaveWith(string card, CardLoad load) =>
-        CardEditSession.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: List(), roomFile: _ => Program("b"));
+        CardEdits.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: List(), roomFile: _ => Program("b"));
 
     void CutOff(string card, int sectors) =>
         Assert.Throws<IOException>(() => RoomUpdates.Update(new CardFs(card), RoomUpdates.Find(List(), card).Single(u => u.Folder == Folder), Program("b"), n => { if (n == sectors) throw new IOException("the card was pulled"); }));
@@ -178,7 +178,7 @@ public class RoomKeptFileTests(RoomDiscVectors v) : IClassFixture<RoomDiscVector
         var load = Loaded(card);
         load.SkipLobby = true;
         load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
-        var will = CardEditSession.Describe(load);
+        var will = CardEdits.Describe(load);
         SaveWith(card, load);
         bool wrote = !half.AsSpan().SequenceEqual(File.ReadAllBytes(Track(card)));
         Assert.True(!wrote || will.Any(l => l.Contains("Made-up Game")), "the save wrote into Made-up Game's disc; its list said only: " + string.Join(" | ", will));

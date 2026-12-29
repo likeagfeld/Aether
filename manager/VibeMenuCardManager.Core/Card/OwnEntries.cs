@@ -6,7 +6,7 @@ using VibeMenuCardManager.Core.Match;
 
 namespace VibeMenuCardManager.Core.Card;
 
-public static class UserRecords
+public static class OwnEntries
 {
     /// <summary>True for a product code that names no single game: blank, very short, or almost only zeros. Homebrew leaves
     /// these, and discs share them.</summary>
@@ -38,7 +38,7 @@ public static class UserRecords
     {
         if (fields.Title.Trim() == "") throw new ArgumentException("a database entry needs a title");
         string key = KeyFor(load, row);
-        var e = fields.Clone();
+        var e = fields.Copy();
         e.Title = e.Title.Trim();
         e.New = true;
         load.UserEdits[key] = e;

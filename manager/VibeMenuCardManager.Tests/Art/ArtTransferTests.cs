@@ -40,7 +40,7 @@ public class ArtTransferTests
     {
         using var card = Card();
         using var outd = new TempCard();
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var db = load.Db.Records.ToDictionary(r => r.Key);
         File.WriteAllBytes(Path.Combine(outd.Dir, "Alpha [T-1].png"), [9]);
         var r = ArtTransfer.Export(load, outd.Dir, db);
@@ -55,7 +55,7 @@ public class ArtTransferTests
     {
         using var card = Card();
         using var ind = new TempCard();
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var db = load.Db.Records.ToDictionary(r => r.Key);
         File.WriteAllBytes(Path.Combine(ind.Dir, "Anything [T-2].png"), CoverEncoder.EncodePng(Img(10)));
         File.WriteAllBytes(Path.Combine(ind.Dir, "alpha.png"), CoverEncoder.EncodePng(Img(20)));

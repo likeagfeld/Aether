@@ -16,8 +16,42 @@ public class UserEditsTests
         string text = UserEdits.Write(edits);
         var back = UserEdits.Parse(text);
         Assert.Equal(2, back.Count);
-        Assert.True(back["MK-81214"].SameAs(edits["MK-81214"]));
-        Assert.True(back["T-1"].SameAs(edits["T-1"]));
+        Assert.Equal(edits["MK-81214"], back["MK-81214"]);
+        Assert.Equal(edits["T-1"], back["T-1"]);
+    }
+
+    /// <summary>Every field of the record, set; a field added later comes in by itself.</summary>
+    static UserEditRecord Full(string? only = null)
+    {
+        var e = new UserEditRecord();
+        foreach (var field in typeof(UserEditRecord).GetFields().Where(f => !f.IsStatic && (only == null || f.Name == only)))
+            field.SetValue(e, field.FieldType == typeof(string) ? field.Name == nameof(UserEditRecord.Region) ? "JU" : "x " + field.Name
+                            : field.FieldType == typeof(int) ? 7 : (object)true);
+        return e;
+    }
+
+    public static IEnumerable<object[]> FieldNames() => typeof(UserEditRecord).GetFields().Where(f => !f.IsStatic).Select(f => new object[] { f.Name });
+
+    [Theory]
+    [MemberData(nameof(FieldNames))]
+    public void No_field_is_forgotten(string name)
+    {
+        var e = Full(name);
+        Assert.False(e.IsEmpty);
+        Assert.Equal(e, e.Copy());
+        Assert.Equal(e, UserEdits.Parse(UserEdits.Write(new Dictionary<string, UserEditRecord> { ["T-1"] = e }))["T-1"]);
+        Assert.Equal(e, UserEdits.FromForm(e, e, null, []));
+        Assert.Equal(e, UserEdits.FromForm(e, e, new GameRecord { Key = "T-1", TitleEn = e.Title, Year = e.Year, Players = e.Players, RegionFlags = GamesDb.RegionFlagsFrom(e.Region) }, [e.Genre]));
+    }
+
+    [Fact]
+    public void A_form_keeps_what_it_did_not_change_and_drops_what_GAMES_DB_says_already()
+    {
+        var record = new GameRecord { Key = "T-1", TitleEn = "Saved title", Genre = 0, Year = 1996, Players = 2, RegionFlags = GamesDb.RegionFlagsFrom("JU") };
+        var before = new UserEditRecord { Title = "Saved title", New = true };
+        var typed = new UserEditRecord { Title = "Saved title", Genre = "Action", Year = 1997, Players = 2, Region = "UJ" };
+        Assert.Equal(new UserEditRecord { Title = "Saved title", Year = 1997, New = true }, UserEdits.FromForm(typed, before, record, ["Action"]));
+        Assert.Equal("", UserEdits.FromForm(typed with { Title = "" }, before, record, ["Action"]).Title);
     }
 
     [Fact]

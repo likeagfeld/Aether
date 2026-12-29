@@ -5,7 +5,7 @@ using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Core.Card;
 
-public static class CardEditSession
+public static class CardEdits
 {
     /// <summary>Opens a card. When it cannot be used, Problem says why.</summary>
     public static CardLoad Load(string root, uint date) => new CardReader(root, date).Read();
@@ -68,7 +68,7 @@ public static class CardEditSession
         {
             var now = load.UserEdits.GetValueOrDefault(k) ?? new Formats.UserEditRecord();
             var was = load.OriginalUserEdits.GetValueOrDefault(k) ?? new Formats.UserEditRecord();
-            if (!now.SameAs(was)) changed.Add(k);
+            if (now != was) changed.Add(k);
         }
         return changed;
     }
@@ -77,7 +77,7 @@ public static class CardEditSession
     public static Dictionary<string, string> MatchOverrides(CardLoad load) =>
         load.Rows.Where(r => !r.Removed && r.MatchOverride != "").ToDictionary(r => r.Path, r => r.MatchOverride);
 
-    /// <summary>Everything Save changes will do, for the player to confirm.</summary>
+    /// <summary>Everything Save changes will do, for the player to confirm. Never empty: the rebuild is always its last line.</summary>
     public static List<string> Describe(CardLoad load)
     {
         var lines = new List<string>();
@@ -139,11 +139,17 @@ public static class CardEditSession
         return lines;
     }
 
-    public static bool HasChanges(CardLoad load) =>
-        load.Rows.Any(r => r.Dirty) || load.Folders.Any(f => f.Dirty) || ChangedUserEditKeys(load).Count > 0 ||
-        load.PendingRestoreFrom != null || DiscSetsDirty(load) || ChangedCheatKeys(load).Count > 0 || SettingsChanged(load) ||
-        ChangedPerGame(load).Count > 0 || load.PendingThemes.Count > 0 || load.BucketMoves.Count > 0 || load.OnlineRenames.Count > 0 || load.PendingAdds.Count > 0 || load.PendingOnlineDiscs.Count > 0 || load.StaleBucketArt.Count > 0
-        || load.UnlistedOnlineDiscs.Count > 0 || load.OnlineArtMissing || (load.PendingRoomUpdate != null && !load.SkipLobby) || LobbyToUpdate(load) > 0;
+    public static bool HasChanges(CardLoad load) => CountChanges(load) > 0;
+
+    /// <summary>The number beside Save changes. A new kind of staged edit is counted here and described in Describe.</summary>
+    public static int CountChanges(CardLoad load) =>
+        load.Rows.Count(r => r.Dirty) + load.Folders.Count(f => f.Dirty)
+        + ChangedUserEditKeys(load).Count + ChangedPerGame(load).Count + ChangedCheatKeys(load).Count
+        + (SettingsChanged(load) ? 1 : 0) + load.PendingThemes.Count
+        + (DiscSetsDirty(load) ? 1 : 0) + (load.PendingRestoreFrom != null ? 1 : 0)
+        + load.BucketMoves.Count + load.OnlineRenames.Count + load.PendingAdds.Count + load.PendingOnlineDiscs.Count
+        + load.StaleBucketArt.Count + load.UnlistedOnlineDiscs.Count + (load.OnlineArtMissing && load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
+        + (load.PendingRoomUpdate != null && !load.SkipLobby ? 1 : 0) + (LobbyToUpdate(load) > 0 ? 1 : 0);
 
     /// <summary>The number of discs whose lobby this save updates.</summary>
     public static int LobbyToUpdate(CardLoad load) => load.UpdateLobby && !load.SkipLobby ? load.LobbyUpdates.Count(u => !load.LobbyRefused.Contains(u.Folder)) : 0;

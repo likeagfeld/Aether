@@ -51,7 +51,7 @@ public class SettingsUiTests
             await w.EditMenuSettings();
             w.GameList.SelectedItem = w.Load!.Rows.Single();
             w.PgSlot.SelectedIndex = 10;                                       // Ask
-            Assert.Equal(["T-1@U"], CardEditSession.ChangedPerGame(w.Load));
+            Assert.Equal(["T-1@U"], CardEdits.ChangedPerGame(w.Load));
             await w.SaveChanges();
             return w.Status.Text ?? "";
         });

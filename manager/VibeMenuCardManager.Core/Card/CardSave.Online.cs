@@ -97,7 +97,7 @@ sealed partial class CardSave
     void UpdateLobbies()
     {
         // last: everything above stays saved whatever happens here
-        if (CardEditSession.LobbyToUpdate(load) > 0 && onlineGames != null && roomFile != null)
+        if (CardEdits.LobbyToUpdate(load) > 0 && onlineGames != null && roomFile != null)
         {
             meter?.Step("Updating the lobby on the card's online discs", 0, canCancel: false);
             _report.Lobby = Online.RoomUpdates.RunWithSave(fs, onlineGames, roomFile, (game, i, n) =>

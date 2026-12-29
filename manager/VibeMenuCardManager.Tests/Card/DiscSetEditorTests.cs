@@ -1,6 +1,6 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // The disc-set editor's model: USEREDIT.INI's [DISCSETS] section, its merge with the detected sets (DiscSets.Resolve/
-// Apply), the organize plan and its undo (DiscSetOrganizer, CardEditSession.Apply), the interrupted-organize recovery,
+// Apply), the organize plan and its undo (DiscSetOrganizer, CardEdits.Apply), the interrupted-organize recovery,
 // and that a saved override reaches LIBRARY.IDX's set bits and disc bytes (what the menu's lid swap reads). Every card
 // here is a temp directory (TempCard), never an SD card.
 using System.Text;
@@ -152,7 +152,7 @@ public class DiscSetEditorTests
         // user's number is what the menu swaps by)
         File.WriteAllText(Path.Combine(card.Dir, "aether", "USEREDIT.INI"), DiscSetOverrides.Write(
             [Set("Policenauts", (p[1], 1, false), (p[0], 1, true), (p[3], 2, false), (p[2], 3, false))]), Encoding.UTF8);
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var rb = Rebuild(card.Dir, load.DiscSets);
         var lib = LibraryIndex.Read(rb.LibraryIdx).Entries.ToDictionary(e => e.Path);
         Assert.Equal(1 << 4 | DiscSets.FlagAlt, lib[p[0]].Sets);
@@ -246,7 +246,7 @@ public class DiscSetEditorTests
 
     internal static CardLoad StageOrganize(string root, string[] p, bool fav = true)
     {
-        var load = CardEditSession.Load(root, 20261127);
+        var load = CardEdits.Load(root, 20261127);
         load.DiscSets.Add(Set("Policenauts (English v1.01)", (p[0], 1, false), (p[1], 1, true), (p[2], 2, false), (p[3], 3, false)));
         load.DiscSets[0].Organize = true;
         if (fav) load.Rows.First(r => r.Path == p[2]).Favorite = true;
@@ -263,14 +263,14 @@ public class DiscSetEditorTests
         var r2 = load.Rows.First(r => r.Path == p[2]);
         r2.TitleOverride = "My Disc 2";
         r2.MatchOverride = "T-70302G";
-        Assert.True(CardEditSession.HasChanges(load));
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("MOVED on the card, not copied", StringComparison.Ordinal));
-        var report = CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
+        Assert.True(CardEdits.HasChanges(load));
+        Assert.Contains(CardEdits.Describe(load), d => d.Contains("MOVED on the card, not copied", StringComparison.Ordinal));
+        var report = CardEdits.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
         Assert.Contains(report.Steps, s => s.StartsWith("ORGANIZED", StringComparison.Ordinal));
         Assert.False(File.Exists(Path.Combine(card.Dir, "aether", "DISCSET.JNL")));
 
         string d2 = "Policenauts (English v1.01)/Disc 2/POLICENAUTS_2.cue";
-        var again = CardEditSession.Load(card.Dir, 20261127);
+        var again = CardEdits.Load(card.Dir, 20261127);
         Assert.Null(again.PendingRecovery);
         Assert.Contains(d2, again.DiscSets.Single().Members.Select(m => m.Path));
         Assert.True(again.Rows.Single(r => r.Path == d2).Favorite);
@@ -280,7 +280,7 @@ public class DiscSetEditorTests
         Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(card.Dir, "Policenauts (English v1.01)", "FOLDER.TGA")));
         Assert.True(File.Exists(Path.Combine(card.Dir, "Policenauts (English v1.01)", "Disc 1", "BOX.TGA")));
         Assert.Equal([d2, "Other/OTHER.cue"], again.RecentPaths);
-        Assert.False(CardEditSession.HasChanges(again));
+        Assert.False(CardEdits.HasChanges(again));
         var lib = LibOf(card.Dir).ToDictionary(e => e.Path);
         Assert.Equal(1 << 4, lib["Policenauts (English v1.01)/Disc 1/POLICENAUTS_1.cue"].Sets);
         Assert.Equal(1 << 4 | DiscSets.FlagAlt, lib["Policenauts (English v1.01)/Disc 1 (AI Dub by Farkus)/POLICENAUTS_1.cue"].Sets);
@@ -296,7 +296,7 @@ public class DiscSetEditorTests
         var load = StageOrganize(card.Dir, p);
         int n = 0;
         var fs = new CardFs(card.Dir) { BeforeRename = to => { if (to.Contains("Disc 2", StringComparison.Ordinal) && ++n == 1) throw new IOException("card pulled"); } };
-        var e = Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(fs, load, 20261127, null, CancellationToken.None));
+        var e = Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(fs, load, 20261127, null, CancellationToken.None));
         Assert.Contains("card pulled", e.Message);
         Assert.Equal(before, card.Manifest());
     }
@@ -308,27 +308,27 @@ public class DiscSetEditorTests
         var p = Policenauts(card.Dir);
         var gamesBefore = Games(card);
         File.WriteAllText(Path.Combine(card.Dir, "aether", "FAVS.TXT"), p[0] + "\n");
-        var plan = CardEditSession.OrganizePlans(card.Dir, StageOrganize(card.Dir, p, fav: false)).Single();
+        var plan = CardEdits.OrganizePlans(card.Dir, StageOrganize(card.Dir, p, fav: false)).Single();
         // the power goes after the journal and two of the moves
         File.WriteAllText(Path.Combine(card.Dir, "aether", "DISCSET.JNL"), DiscSetOrganizer.JournalText([plan]), Encoding.UTF8);
         var cut = new MovePlan { Steps = [.. plan.Steps.Take(3)] };
         DiscSetOrganizer.Execute(new CardFs(card.Dir), cut, [], null, CancellationToken.None);
         Assert.NotEqual(gamesBefore, Games(card));
 
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         Assert.NotNull(load.PendingRecovery);
         Assert.True(load.Rows.Single(r => r.Path == plan.Images[p[0]]).Favorite);   // found by the path it goes back to
         // an organize staged on top of a journal it did not read is refused, the journal never replaced
         var stale = StageOrganize(card.Dir, p, fav: false);
         stale.PendingRecovery = null;
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(card.Dir), stale, 20261127, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(card.Dir), stale, 20261127, null, CancellationToken.None));
         Assert.Contains(PreSaveChecks.Run(card.Dir, stale, null, long.MaxValue), s => s.Contains("not finished", StringComparison.Ordinal));
-        Assert.True(CardEditSession.HasChanges(load));
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("cut off", StringComparison.Ordinal));
+        Assert.True(CardEdits.HasChanges(load));
+        Assert.Contains(CardEdits.Describe(load), d => d.Contains("cut off", StringComparison.Ordinal));
         load.DiscSets.Add(new DiscSetEdit { Name = "X", Organize = true, Members = [new(p[0], 1, false), new(p[2], 2, false)] });
         Assert.Contains(PreSaveChecks.Run(card.Dir, load, null, long.MaxValue), s => s.Contains("cut off", StringComparison.Ordinal));
         load.DiscSets.Clear();
-        CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
         Assert.Equal(gamesBefore, Games(card));
         Assert.False(File.Exists(Path.Combine(card.Dir, "aether", "DISCSET.JNL")));
         Assert.Contains(p[2], LibOf(card.Dir).Select(e => e.Path));
@@ -359,15 +359,15 @@ public class DiscSetEditorTests
     {
         using var card = new TempCard();
         var p = Policenauts(card.Dir);
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var h = new EditHistory();
         h.Push(load);
         load.DiscSets.Add(Set("P", (p[0], 1, false), (p[2], 2, false)));
         load.DiscSets[0].Organize = true;
-        Assert.True(CardEditSession.HasChanges(load));
+        Assert.True(CardEdits.HasChanges(load));
         h.Undo(load);
         Assert.Empty(load.DiscSets);
-        Assert.False(CardEditSession.HasChanges(load));
+        Assert.False(CardEdits.HasChanges(load));
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public class DiscSetEditorTests
     {
         using var card = new TempCard();
         var p = Policenauts(card.Dir);
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var set = Assert.Single(DiscSetViews.All(load));
         Assert.Equal("Review: 2 versions of disc 1", set.ListStatus);
         Assert.Equal(["2 versions of disc 1", "not organized"], DiscSetViews.ReviewReasons(set));

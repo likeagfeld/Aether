@@ -24,8 +24,9 @@ public sealed partial class MainWindow
     public readonly TextBlock DetailCode = new(), DetailSaves = new(), DetailPath = new() { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
     /// <summary>The player's own entry for the game: staged when a box loses the focus, written to USEREDIT.INI and
     /// GAMES.DB at Save changes.</summary>
-    public readonly TextBox MetaTitleBox = new() { PlaceholderText = "Database title" };
-    public readonly TextBox DetailRegion = new() { PlaceholderText = "e.g. U, JU" }, DetailGenre = new(), DetailYear = new(), MetaPlayersBox = new();
+    public readonly TextBox EntryTitleBox = new() { PlaceholderText = "Database title" };
+    public readonly TextBox EntryRegionBox = new() { PlaceholderText = "e.g. U, JU" }, EntryGenreBox = new(), EntryYearBox = new(), EntryPlayersBox = new();
+    TextBox[] EntryBoxes => [EntryTitleBox, EntryGenreBox, EntryYearBox, EntryRegionBox, EntryPlayersBox];
     public readonly ComboBox LoaderBox = new() { MinWidth = 110 };
     /// <summary>Says which loader Auto means for this disc.</summary>
     public readonly TextBlock LoaderHintText = new() { [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), FontSize = 11 };
@@ -131,12 +132,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A grid of labels and values, for AddField.</summary>
-    static Grid FieldGrid(string rows) => new() { ColumnDefinitions = new ColumnDefinitions("92,*"), RowDefinitions = new RowDefinitions(rows), RowSpacing = 4 };
+    static Grid FieldGrid() => new() { ColumnDefinitions = new ColumnDefinitions("92,*"), RowSpacing = 4 };
 
-    /// <summary>Fills the grid's next row. A folder has none of these fields.</summary>
+    /// <summary>Adds a row to the grid. A folder has none of these fields.</summary>
     void AddField(Grid grid, string label, Control value)
     {
-        int row = grid.Children.Count / 2;
+        int row = grid.RowDefinitions.Count;
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         var name = new TextBlock { Text = label, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis };
         value.VerticalAlignment = VerticalAlignment.Center;
         value.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -148,10 +150,10 @@ public sealed partial class MainWindow
 
     Grid BuildMainFields()
     {
-        var fields = FieldGrid("Auto,Auto,Auto,Auto,Auto,Auto");
-        AddField(fields, "Title", MetaTitleBox);
-        AddField(fields, "Genre", DetailGenre);
-        AddField(fields, "Year", DetailYear);
+        var fields = FieldGrid();
+        AddField(fields, "Title", EntryTitleBox);
+        AddField(fields, "Genre", EntryGenreBox);
+        AddField(fields, "Year", EntryYearBox);
         AddField(fields, "Loader", LoaderBox);
         AddField(fields, "", LoaderHintText);
         AddField(fields, "Favorite", FavoriteButton);
@@ -163,11 +165,11 @@ public sealed partial class MainWindow
         DetailCode.VerticalAlignment = VerticalAlignment.Center;
         DetailCode.TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis;
         DetailSaves.VerticalAlignment = VerticalAlignment.Center;
-        var fields = FieldGrid("Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto");
+        var fields = FieldGrid();
         fields.Margin = new Thickness(0, 4, 0, 0);
         AddField(fields, "Code", DetailCode);
-        AddField(fields, "Region", DetailRegion);
-        AddField(fields, "Players", MetaPlayersBox);
+        AddField(fields, "Region", EntryRegionBox);
+        AddField(fields, "Players", EntryPlayersBox);
         AddField(fields, "Saves", DetailSaves);
         AddField(fields, "Per-game saves", PgSaves);
         AddField(fields, "Save slot", PgSlot);
@@ -203,7 +205,7 @@ public sealed partial class MainWindow
 
     void WireDetailEdits()
     {
-        ToolTip.SetTip(MetaTitleBox, "Overrides this game's database title (every entry of it)");
+        ToolTip.SetTip(EntryTitleBox, "Overrides this game's database title (every entry of it)");
         ChangeCoverButton.Click += async (_, _) => await ChooseCover();
         RestoreCoverButton.Click += (_, _) => RestoreCover();
         ChangeFolderArtButton.Click += async (_, _) => await ChangeFolderArt();
@@ -212,11 +214,7 @@ public sealed partial class MainWindow
         // Guarded: ShowDetails sets IsChecked too, and must not change the game it is showing.
         FavoriteButton.IsCheckedChanged += (_, _) => { if (!_loadingDetails) ToggleFavorite(); };
         LoaderBox.SelectionChanged += (_, _) => OnLoaderChanged();
-        MetaTitleBox.LostFocus += (_, _) => CommitMetaEdit();
-        DetailGenre.LostFocus += (_, _) => CommitMetaEdit();
-        DetailYear.LostFocus += (_, _) => CommitMetaEdit();
-        DetailRegion.LostFocus += (_, _) => CommitMetaEdit();
-        MetaPlayersBox.LostFocus += (_, _) => CommitMetaEdit();
+        foreach (var box in EntryBoxes) box.LostFocus += (_, _) => CommitEntryEdit();
     }
 
     /// <summary>The panel's ScrollViewer. Its horizontal bar must stay disabled: only then do the button rows wrap instead
@@ -254,11 +252,10 @@ public sealed partial class MainWindow
                 _emptyHint.IsVisible = true;
                 _emptyHint.Text = Load == null || Load.Problem != null ? "Select an SD card" : "Select a game";
                 DetailTitle.Text = ""; DetailCode.Text = DetailSaves.Text = ""; SetPathText(""); DetailChips.Children.Clear();
-                MetaTitleBox.Text = DetailRegion.Text = DetailGenre.Text = DetailYear.Text = MetaPlayersBox.Text = "";
+                foreach (var box in EntryBoxes) { box.Text = ""; box.IsEnabled = false; }
                 SetCover(null, null); LoaderBox.ItemsSource = null; LoaderHintText.Text = ""; FavoriteButton.IsChecked = false;
                 ChangeCoverButton.IsEnabled = RestoreCoverButton.IsEnabled = RenameToDbButton.IsEnabled = FavoriteButton.IsEnabled = LoaderBox.IsEnabled = false;
                 ToolTip.SetTip(ChangeCoverButton, null);
-                MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = false;
                 _discSetCard.IsVisible = false;
                 ShowOnlineCard(null);
                 return;
@@ -274,21 +271,21 @@ public sealed partial class MainWindow
             ChangeCoverButton.IsEnabled = row.OwnFolder;
             ToolTip.SetTip(ChangeCoverButton, row.OwnFolder ? null
                 : "This game shares its folder (or sits at the card root), so it has no folder of its own for a cover. Move it into its own folder first.");
-            MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = row.Key != "";
+            foreach (var box in EntryBoxes) box.IsEnabled = row.Key != "";     // an edit is kept by the game's key
             DetailTitle.Text = row.DisplayTitle(db, Load?.UserEdits);
             DetailCode.Text = row.Code;
             db.TryGetValue(row.Key, out var record);
             var edit = row.Key != "" ? Load!.UserEdits.GetValueOrDefault(row.Key) : null;
-            MetaTitleBox.Text = edit?.Title is { Length: > 0 } et ? et : (record?.TitleEn ?? "");
+            EntryTitleBox.Text = edit?.Title is { Length: > 0 } et ? et : (record?.TitleEn ?? "");
             // This field edits GAMES.DB's region, not the disc's own area codes; those are only the placeholder.
-            DetailRegion.Text = edit?.Region is { Length: > 0 } er ? er : (record != null ? GamesDb.RegionLettersFrom(record.RegionFlags) : "");
-            DetailRegion.PlaceholderText = row.RegionText != "" ? $"disc: {row.RegionText}" : "e.g. U, JU";
-            DetailGenre.Text = edit?.Genre is { Length: > 0 } eg ? eg : (record != null && record.Genre != 0xFF && record.Genre < Load!.Db.Genres.Count ? Load.Db.Genres[record.Genre] : "");
-            DetailYear.Text = (edit?.Year > 0 ? edit.Year : record?.Year) is int yr and > 0 ? yr.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
-            MetaPlayersBox.Text = (edit?.Players > 0 ? edit.Players : record?.Players) is int pl and > 0 ? pl.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            EntryRegionBox.Text = edit?.Region is { Length: > 0 } er ? er : (record != null ? GamesDb.RegionLettersFrom(record.RegionFlags) : "");
+            EntryRegionBox.PlaceholderText = row.RegionText != "" ? $"disc: {row.RegionText}" : "e.g. U, JU";
+            EntryGenreBox.Text = edit?.Genre is { Length: > 0 } eg ? eg : (record != null && record.Genre != 0xFF && record.Genre < Load!.Db.Genres.Count ? Load.Db.Genres[record.Genre] : "");
+            EntryYearBox.Text = (edit?.Year > 0 ? edit.Year : record?.Year) is int yr and > 0 ? yr.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+            EntryPlayersBox.Text = (edit?.Players > 0 ? edit.Players : record?.Players) is int pl and > 0 ? pl.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
             SetPathText("/" + row.Path);
             DetailChips.Children.Clear();
-            foreach (string chip in new[] { RegionLabel(row), row.Code, DetailGenre.Text, DetailYear.Text })
+            foreach (string chip in new[] { RegionLabel(row), row.Code, EntryGenreBox.Text, EntryYearBox.Text })
                 if (chip != "") DetailChips.Children.Add(new Border { [!Border.BackgroundProperty] = AppTheme.Dyn("ButtonBg"), CornerRadius = new CornerRadius(10),
                     Padding = new Thickness(7, 1), Margin = new Thickness(0, 0, 4, 4),
                     Child = new TextBlock { Text = chip, [!TextBlock.ForegroundProperty] = AppTheme.Dyn("Text"), FontSize = 11, FontWeight = FontWeight.SemiBold } });
@@ -297,7 +294,7 @@ public sealed partial class MainWindow
             RenameToDbButton.IsEnabled = record != null && record.TitleEn != "" && row.TitleOverride != record.TitleEn;
             DatabaseEntryButton.Content = row.Key == "" ? "Add to database…" : "Edit database entry…";
             CheatsButton.IsEnabled = row.Key != "";
-            var options = row.GameIdIni != "" ? CardEditSession.PerGameOf(Load!, row.GameIdIni) : null;
+            var options = row.GameIdIni != "" ? CardEdits.PerGameOf(Load!, row.GameIdIni) : null;
             static int Tri(string v) => v switch { "on" => 1, "off" => 2, _ => 0 };
             PgSaves.SelectedIndex = Tri(options?.Saves ?? "default");
             PgCheats.SelectedIndex = Tri(options?.Cheats ?? "default");
@@ -316,31 +313,26 @@ public sealed partial class MainWindow
         finally { _loadingDetails = false; }
     }
 
-    /// <summary>Stages the entry's boxes. A blank box, or one that says what GAMES.DB says, is no override. Does nothing
+    /// <summary>Stages the entry's boxes (UserEdits.FromForm). Does nothing
     /// while ShowDetails fills the boxes, or for a game with no GAMES.DB key.</summary>
-    public void CommitMetaEdit()
+    public void CommitEntryEdit()
     {
         if (_loadingDetails || Load == null || _selectedFolderPath != null || SelectedGame is not GameRow row || row.Key == "") return;
         DbByKey().TryGetValue(row.Key, out var record);
-        string title = (MetaTitleBox.Text ?? "").Trim();
-        string genre = (DetailGenre.Text ?? "").Trim();
-        string region = (DetailRegion.Text ?? "").Trim().ToUpperInvariant();
-        int.TryParse((DetailYear.Text ?? "").Trim(), out int year);
-        int.TryParse((MetaPlayersBox.Text ?? "").Trim(), out int players);
-        var edited = new Core.Formats.UserEditRecord
-        {
-            Title = record != null && title == record.TitleEn ? "" : title,
-            Genre = record != null && Load.Db.Genres.ElementAtOrDefault(record.Genre) == genre ? "" : genre,
-            Region = record != null && GamesDb.RegionFlagsFrom(region) == record.RegionFlags ? "" : region,
-            Year = record != null && year == record.Year ? 0 : year,
-            Players = record != null && players == record.Players ? 0 : players,
-        };
+        string title = (EntryTitleBox.Text ?? "").Trim();
+        string genre = (EntryGenreBox.Text ?? "").Trim();
+        string region = (EntryRegionBox.Text ?? "").Trim().ToUpperInvariant();
+        int.TryParse((EntryYearBox.Text ?? "").Trim(), out int year);
+        int.TryParse((EntryPlayersBox.Text ?? "").Trim(), out int players);
         var existing = Load.UserEdits.GetValueOrDefault(row.Key) ?? new Core.Formats.UserEditRecord();
-        if (!edited.SameAs(existing))
+        var typed = new Core.Formats.UserEditRecord { Title = title, Genre = genre, Region = region, Year = year, Players = players };
+        var edited = Core.Formats.UserEdits.FromForm(typed, existing, record, Load.Db.Genres);
+        if (edited != existing)
         {
             Stage();
             if (edited.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = edited;
             UpdateStatusCounts();
+            RefreshUndoRedoMenu();
         }
     }
 
@@ -362,7 +354,7 @@ public sealed partial class MainWindow
     {
         if (Load == null || SelectedGame is not GameRow row || row.GameIdIni == "") return;
         static string Tri(int i) => i switch { 1 => "on", 2 => "off", _ => "default" };
-        var now = CardEditSession.PerGameOf(Load, row.GameIdIni);
+        var now = CardEdits.PerGameOf(Load, row.GameIdIni);
         string saves = Tri(PgSaves.SelectedIndex), cheats = Tri(PgCheats.SelectedIndex), igr = Tri(PgIgr.SelectedIndex);
         string slot = PgSlot.SelectedIndex == 10 ? "ask" : Math.Max(0, PgSlot.SelectedIndex).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if ((now.Saves, now.Slot, now.Cheats, now.Igr) == (saves, slot, cheats, igr)) return;
@@ -408,9 +400,11 @@ public sealed partial class MainWindow
         row.RestoreCoverStaged = false;
         if (row.Key != "")
         {
-            if (Load.OriginalUserEdits.TryGetValue(row.Key, out var orig)) Load.UserEdits[row.Key] = orig.Clone();
+            if (Load.OriginalUserEdits.TryGetValue(row.Key, out var orig)) Load.UserEdits[row.Key] = orig.Copy();
             else Load.UserEdits.Remove(row.Key);
+            Load.CheatEdits.Remove(row.Key);
         }
+        Load.PerGameEdits.Remove(row.GameIdIni);
         InvalidateCover(row);
         RefreshGameList();
         ShowDetails(row);

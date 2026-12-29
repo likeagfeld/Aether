@@ -151,9 +151,9 @@ public sealed partial class MainWindow
         }
         // Games were added, removed or moved outside this program. The console only scans again when the names in the
         // card's root change, so the lists must be written here.
-        if (load.Problem == null && CardEditSession.LibraryDrift(load) is string drift) return drift;
+        if (load.Problem == null && CardEdits.LibraryDrift(load) is string drift) return drift;
         // games the menu itself put on the list have no cover in ART.PAK yet
-        var (uncovered, byMenu) = CardEditSession.UncoveredListed(load, r => r.HasBox || BestPackEntry(r.Key) != null);
+        var (uncovered, byMenu) = CardEdits.UncoveredListed(load, r => r.HasBox || BestPackEntry(r.Key) != null);
         if (uncovered > 0)
             return $"{uncovered} game{(uncovered == 1 ? "" : "s")} on Aether's list {(uncovered == 1 ? "has" : "have")} no cover yet" +
                    (byMenu ? " (added by the menu)" : "") + $": Update card adds {(uncovered == 1 ? "its cover" : "their covers")}";

@@ -82,15 +82,7 @@ public sealed partial class MainWindow
             var live = Load.Rows.Where(r => !r.Removed).ToList();
             games = live.Count;
             covers = live.Count((GameRow r) => r.HasArt || r.PendingCover != null);
-            unsaved = live.Count((GameRow r) => r.Dirty) + Load.Folders.Count(f => f.Dirty);
-            // A staged restore counts even when it changes no row, as in CardEditSession.HasChanges: the status line and
-            // the Save changes button must agree.
-            if (Load.PendingRestoreFrom != null) unsaved++;
-            if (CardEditSession.DiscSetsDirty(Load)) unsaved++;
-            unsaved += CardEditSession.ChangedCheatKeys(Load).Count + CardEditSession.ChangedPerGame(Load).Count + (CardEditSession.SettingsChanged(Load) ? 1 : 0)
-                       + Load.PendingThemes.Count + Load.BucketMoves.Count + Load.PendingAdds.Count + Load.PendingOnlineDiscs.Count + Load.StaleBucketArt.Count
-                       + Load.UnlistedOnlineDiscs.Count + (Load.OnlineArtMissing && Load.UnlistedOnlineDiscs.Count == 0 ? 1 : 0)
-                       + (Load.PendingRoomUpdate != null && !Load.SkipLobby ? 1 : 0) + (CardEditSession.LobbyToUpdate(Load) > 0 ? 1 : 0);
+            unsaved = CardEdits.CountChanges(Load);
         }
         ShowLobbyBox();
         CountsText.Text = $"{games} games · {covers} covers";

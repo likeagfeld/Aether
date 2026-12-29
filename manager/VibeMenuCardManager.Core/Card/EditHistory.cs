@@ -49,7 +49,7 @@ public sealed class EditHistory
         FolderList = [.. load.Folders],
         Rows = load.Rows.ToDictionary(r => r, r => (r.TitleOverride, r.Favorite, r.Loader, r.PendingCover, r.RestoreCoverStaged, r.Removed, r.IsNew, r.MatchOverride)),
         Folders = load.Folders.ToDictionary(f => f, f => (f.Path, f.Parent, f.IsNew, f.PendingCover, f.RemoveArtStaged)),
-        UserEdits = load.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
+        UserEdits = load.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Copy()),
         PendingRestoreFrom = load.PendingRestoreFrom,
         PendingRestoreRawFiles = [.. load.PendingRestoreRawFiles],
         DiscSets = [.. load.DiscSets.Select(d => d.Clone())],
@@ -73,7 +73,7 @@ public sealed class EditHistory
             (row.TitleOverride, row.Favorite, row.Loader, row.PendingCover, row.RestoreCoverStaged, row.Removed, row.IsNew, row.MatchOverride) = v;
         foreach (var (folder, v) in s.Folders)
             (folder.Path, folder.Parent, folder.IsNew, folder.PendingCover, folder.RemoveArtStaged) = v;
-        load.UserEdits = s.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+        load.UserEdits = s.UserEdits.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
         load.PendingRestoreFrom = s.PendingRestoreFrom;
         load.PendingRestoreRawFiles = [.. s.PendingRestoreRawFiles];
         load.DiscSets = [.. s.DiscSets.Select(d => d.Clone())];

@@ -1,10 +1,13 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The player's changes to database entries, in USEREDIT.INI. The menu never reads this file: every save puts them into GAMES.DB.
+// The player's edits of games' entries, in USEREDIT.INI. Every save puts them into GAMES.DB, where the menu reads them. Of
+// this file the console itself reads only the sections [MATCH] and [DISCSETS]; it skips the others.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Formats;
 
-public sealed class UserEditRecord
+/// <summary>The player's edits of one game's entry. A new field also goes into UserEdits.Fields, which is how it is read
+/// and written, and into UserEdits.FromForm; copying and comparing know it by themselves.</summary>
+public sealed record UserEditRecord
 {
     public string Title = "";
     public string Genre = "";
@@ -14,19 +17,47 @@ public sealed class UserEditRecord
     /// <summary>The player's own entry for a game GAMES.DB does not know; written as "new=1".</summary>
     public bool New;
 
-    public bool IsEmpty => Title == "" && Genre == "" && Year == 0 && Region == "" && Players == 0 && !New;
+    static readonly UserEditRecord Empty = new();
+    public bool IsEmpty => this == Empty;
 
-    public UserEditRecord Clone() => new() { Title = Title, Genre = Genre, Year = Year, Region = Region, Players = Players, New = New };
-
-    public bool SameAs(UserEditRecord other) =>
-        Title == other.Title && Genre == other.Genre && Year == other.Year && Region == other.Region && Players == other.Players && New == other.New;
+    public UserEditRecord Copy() => this with { };
 }
 
 public static class UserEdits
 {
-    public const int MaxBytes = 16_384;
+    /// <summary>What a form's values make of a game's edits. A value left as it was keeps the player's edit, though the
+    /// card's GAMES.DB says the same since the last save; one put back to GAMES.DB's, or emptied, is no edit.</summary>
+    public static UserEditRecord FromForm(UserEditRecord typed, UserEditRecord before, GameRecord? record, IReadOnlyList<string> genres)
+    {
+        static string Text(string typed, string before, string? inDatabase) => typed == before ? before : typed == inDatabase ? "" : typed;
+        static int Number(int typed, int before, int? inDatabase) => typed == before ? before : typed == inDatabase ? 0 : typed;
+        static string Letters(string region) => region == "" ? "" : GamesDb.RegionLettersFrom(GamesDb.RegionFlagsFrom(region));
+        bool sameRegion = Letters(typed.Region) == Letters(before.Region);
+        return before with
+        {
+            Title = Text(typed.Title, before.Title, record?.TitleEn),
+            Genre = Text(typed.Genre, before.Genre, record == null ? null : genres.ElementAtOrDefault(record.Genre)),
+            Year = Number(typed.Year, before.Year, record?.Year),
+            Region = sameRegion ? before.Region : record != null && GamesDb.RegionFlagsFrom(typed.Region) == record.RegionFlags ? "" : typed.Region,
+            Players = Number(typed.Players, before.Players, record?.Players),
+        };
+    }
+
     /// <summary>The limit for the whole file, with the [MATCH] and [DISCSETS] sections.</summary>
     public const int CombinedMaxBytes = 65_536;
+
+    /// <summary>A game's section, a line for each field; "" is not written.</summary>
+    static readonly (string Name, Func<UserEditRecord, string> Get, Action<UserEditRecord, string> Set)[] Fields =
+    [
+        ("title", e => e.Title, (e, v) => e.Title = v),
+        ("genre", e => e.Genre, (e, v) => e.Genre = v),
+        ("year", e => Digits(e.Year), (e, v) => { if (int.TryParse(v, out int year)) e.Year = year; }),
+        ("region", e => e.Region, (e, v) => e.Region = v),
+        ("players", e => Digits(e.Players), (e, v) => { if (int.TryParse(v, out int players)) e.Players = players; }),
+        ("new", e => e.New ? "1" : "", (e, v) => e.New = v == "1"),
+    ];
+
+    static string Digits(int n) => n == 0 ? "" : n.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public static Dictionary<string, UserEditRecord> Parse(string text)
     {
@@ -47,34 +78,21 @@ public static class UserEdits
             int eq = line.IndexOf('=');
             if (eq < 0) continue;
             string k = line[..eq].Trim().ToLowerInvariant(), v = line[(eq + 1)..].Trim();
-            switch (k)
-            {
-                case "title": cur.Title = v; break;
-                case "genre": cur.Genre = v; break;
-                case "year": if (int.TryParse(v, out int y)) cur.Year = y; break;
-                case "region": cur.Region = v; break;
-                case "players": if (int.TryParse(v, out int p)) cur.Players = p; break;
-                case "new": cur.New = v == "1"; break;
-            }
+            foreach (var field in Fields.Where(f => f.Name == k)) field.Set(cur, v);
         }
         return o;
     }
 
     public static string Write(IReadOnlyDictionary<string, UserEditRecord> edits)
     {
-        var sb = new StringBuilder("# /aether/USEREDIT.INI -- Aether Card Manager's user metadata overrides.\n" +
-                                   "# Not part of contract/SPEC.md: the menu never reads this file. Applied onto GAMES.DB\n" +
-                                   "# (title, genre, year, region, players) at every Save changes / Build card.\n");
+        var sb = new StringBuilder("# /aether/USEREDIT.INI -- the Aether Card Manager's edits. The menu reads [MATCH] and [DISCSETS];\n" +
+                                   "# the games' own sections are put into GAMES.DB at every Save changes / Build card.\n");
         foreach (var (key, e) in edits.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
             if (e.IsEmpty) continue;
             sb.Append('[').Append(key).Append("]\n");
-            if (e.Title != "") sb.Append("title=").Append(e.Title).Append('\n');
-            if (e.Genre != "") sb.Append("genre=").Append(e.Genre).Append('\n');
-            if (e.Year != 0) sb.Append("year=").Append(e.Year.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
-            if (e.Region != "") sb.Append("region=").Append(e.Region).Append('\n');
-            if (e.Players != 0) sb.Append("players=").Append(e.Players.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
-            if (e.New) sb.Append("new=1\n");
+            foreach (var field in Fields)
+                if (field.Get(e) is { Length: > 0 } value) sb.Append(field.Name).Append('=').Append(value).Append('\n');
         }
         return sb.ToString();
     }

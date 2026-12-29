@@ -108,7 +108,7 @@ public class OnlineBucketsUiTests
                 w.GameList.SelectedItem = duke;
                 w.LeaveSelectedHere();
                 Assert.Equal(1, Count(w, MainWindow.LibraryView.OutsideBucket));
-                Assert.False(CardEditSession.HasChanges(w.Load));
+                Assert.False(CardEdits.HasChanges(w.Load));
                 w.OpenCard(card.Dir);
                 await w.OnlineScanTaskForTests!;
                 Assert.Equal(1, Count(w, MainWindow.LibraryView.OutsideBucket));

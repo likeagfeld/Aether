@@ -19,7 +19,7 @@ public sealed partial class MainWindow
     void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (IsBusy) { e.Cancel = true; _closeWhenDone = true; _cts?.Cancel(); Status.Text = "Closing as soon as the card write stops safely -- do not remove the card."; return; }
-        if (Load != null && CardEditSession.HasChanges(Load))
+        if (Load != null && CardEdits.HasChanges(Load))
         {
             e.Cancel = true;
             _ = ConfirmCloseWithUnsavedChanges();
@@ -88,7 +88,7 @@ public sealed partial class MainWindow
                 break;
             case CloseDecision.Save:
                 await SaveChanges();
-                if (Load == null || !CardEditSession.HasChanges(Load)) Close();   // a save that was declined leaves the window open
+                if (Load == null || !CardEdits.HasChanges(Load)) Close();   // a save that was declined leaves the window open
                 break;
             case CloseDecision.Cancel:
             default:

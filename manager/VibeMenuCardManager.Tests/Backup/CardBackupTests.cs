@@ -121,7 +121,7 @@ public class CardBackupTests
 
     // ===== restore =====
 
-    static CardLoad LoadIt(string root) => CardEditSession.Load(root, 20261124);
+    static CardLoad LoadIt(string root) => CardEdits.Load(root, 20261124);
 
     [Fact]
     public void Plan_flags_a_hand_edited_menu_bin_entry_as_skipped_never_restorable()
@@ -149,7 +149,7 @@ public class CardBackupTests
         finally { CardBackup.RootOverrideForTests = null; }
     }
 
-    /// <summary>The actual guard the coordinator named: CardEditSession.Apply's own belt-and-braces refusal, not
+    /// <summary>The actual guard the coordinator named: CardEdits.Apply's own belt-and-braces refusal, not
     /// just CardRestore's (CanStage already never queues "/menu.bin" in the first place -- this is what happens if
     /// that first layer were ever wrong, e.g. a hand-crafted or corrupted manifest).</summary>
     [Fact]
@@ -161,7 +161,7 @@ public class CardBackupTests
         load.PendingRestoreRawFiles.Add(("/menu.bin", [1, 2, 3]));
         load.PendingRestoreFrom = "test";
         var fs = new CardFs(card.Dir);
-        var report = CardEditSession.Apply(fs, load, 20261124, null, CancellationToken.None);
+        var report = CardEdits.Apply(fs, load, 20261124, null, CancellationToken.None);
         Assert.False(File.Exists(Path.Combine(card.Dir, "menu.bin")));
         Assert.DoesNotContain(report.Steps, s => s.Contains("menu.bin", StringComparison.OrdinalIgnoreCase));
     }

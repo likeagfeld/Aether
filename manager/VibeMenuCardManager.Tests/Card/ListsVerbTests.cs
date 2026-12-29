@@ -38,9 +38,9 @@ public class ListsVerbTests
     {
         string card = Path.Combine(t.Dir, "card"), a = Path.Combine(card, "aether");
         OnlineSaveTests.BuildCard(card);
-        var load = CardEditSession.Load(card, 20261202);
+        var load = CardEdits.Load(card, 20261202);
         load.Rows.Single().TitleOverride = "My Alpha";
-        CardEditSession.Apply(new CardFs(card), load, 20261202, null, CancellationToken.None);
+        CardEdits.Apply(new CardFs(card), load, 20261202, null, CancellationToken.None);
         File.WriteAllText(Path.Combine(a, "SETTINGS.INI"), "[menu]\nview=2\n");
         File.WriteAllText(Path.Combine(a, "ONLINE.INI"), "name=PLAYER\n");
         Directory.CreateDirectory(Path.Combine(a, "SAVES", "T-00001"));
@@ -90,7 +90,7 @@ public class ListsVerbTests
         using var t2 = new TempCard();
         var (card2, pack2) = Setup(t2);
         using (var p = CoverPack.Open(pack2))
-            CardEditSession.Apply(new CardFs(card2), CardEditSession.Load(card2, Date), Date, null, CancellationToken.None, coverPack: p);
+            CardEdits.Apply(new CardFs(card2), CardEdits.Load(card2, Date), Date, null, CancellationToken.None, coverPack: p);
 
         using var t = new TempCard();
         var (card, pack) = Setup(t);

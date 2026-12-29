@@ -26,9 +26,9 @@ public sealed partial class MainWindow
         _emptyHint.IsVisible = false;
         DetailTitle.Text = folder.Name;
         DetailChips.Children.Clear();
-        DetailCode.Text = DetailRegion.Text = DetailGenre.Text = DetailYear.Text = DetailSaves.Text = "";
-        MetaTitleBox.Text = MetaPlayersBox.Text = "";
-        MetaTitleBox.IsEnabled = DetailRegion.IsEnabled = DetailGenre.IsEnabled = DetailYear.IsEnabled = MetaPlayersBox.IsEnabled = false;
+        DetailCode.Text = EntryRegionBox.Text = EntryGenreBox.Text = EntryYearBox.Text = DetailSaves.Text = "";
+        EntryTitleBox.Text = EntryPlayersBox.Text = "";
+        EntryTitleBox.IsEnabled = EntryRegionBox.IsEnabled = EntryGenreBox.IsEnabled = EntryYearBox.IsEnabled = EntryPlayersBox.IsEnabled = false;
         int n = Load.Rows.Count(r => !r.Removed && Under(r.Folder, folderPath));
         SetPathText($"/{folderPath}  ({n} game(s))");
         ChangeFolderArtButton.IsEnabled = RemoveFolderArtButton.IsEnabled = true;

@@ -205,18 +205,18 @@ public class SaveBrowseAndCheatTests
         byte[] pak = CheatPak.Write(new Dictionary<string, CheatRecord> { ["T-1"] = Kai(), ["T-2"] = other }, 20250101);
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"), pak);
 
-        var load = CardEditSession.Load(card.Dir, 20261127);
-        Assert.False(CardEditSession.HasChanges(load));
+        var load = CardEdits.Load(card.Dir, 20261127);
+        Assert.False(CardEdits.HasChanges(load));
         var h = new EditHistory();
         h.Push(load);
-        load.CheatEdits["T-1"] = CheatEditor.Add(CardEditSession.CheatsOf(load, "T-1"), "NEW", (0x06010000, 1, 0x01));
+        load.CheatEdits["T-1"] = CheatEditor.Add(CardEdits.CheatsOf(load, "T-1"), "NEW", (0x06010000, 1, 0x01));
         load.CheatEdits["T-9"] = CheatEditor.Empty();                               // opened, nothing added: no change
-        Assert.Equal(["T-1"], CardEditSession.ChangedCheatKeys(load));
+        Assert.Equal(["T-1"], CardEdits.ChangedCheatKeys(load));
         h.Undo(load);
-        Assert.False(CardEditSession.HasChanges(load));
+        Assert.False(CardEdits.HasChanges(load));
         h.Redo(load);
-        Assert.Contains(CardEditSession.Describe(load), d => d.Contains("cheat changes", StringComparison.Ordinal));
-        CardEditSession.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
+        Assert.Contains(CardEdits.Describe(load), d => d.Contains("cheat changes", StringComparison.Ordinal));
+        CardEdits.Apply(new CardFs(card.Dir), load, 20261127, null, CancellationToken.None);
 
         var back = File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"));
         Assert.Equal(20250101u, CommonHeader.Unpack(back).BuildDate);
@@ -225,19 +225,19 @@ public class SaveBrowseAndCheatTests
         Assert.Equal("NEW", recs["T-1"].Cheats[^1].Name);
         Assert.Equal(CheatPak.EncodeRecord(other), CheatPak.EncodeRecord(recs["T-2"]));
         // the console's editor saved since the card was opened: its edits are never written over
-        var stale = CardEditSession.Load(card.Dir, 20261127);
-        stale.CheatEdits["T-2"] = CheatEditor.Toggle(CardEditSession.CheatsOf(stale, "T-2"), 0);
+        var stale = CardEdits.Load(card.Dir, 20261127);
+        stale.CheatEdits["T-2"] = CheatEditor.Toggle(CardEdits.CheatsOf(stale, "T-2"), 0);
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"), pak);
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(card.Dir), stale, 20261127, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(card.Dir), stale, 20261127, null, CancellationToken.None));
         Assert.Equal(pak, File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK")));
         stale.PendingRestoreRawFiles.Add(("/aether/CHEATS.PAK", pak));
         Assert.Contains(PreSaveChecks.Run(card.Dir, stale, null, long.MaxValue), p => p.Contains("both waiting", StringComparison.Ordinal));
         // an unreadable file stays read only: the save refuses to replace it
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK"), [1, 2, 3]);
-        var bad = CardEditSession.Load(card.Dir, 20261127);
+        var bad = CardEdits.Load(card.Dir, 20261127);
         Assert.Null(bad.CheatRecords);
         bad.CheatEdits["T-1"] = CheatEditor.Add(CheatEditor.Empty(), "X", (0x06010000, 1, 0x01));
-        Assert.Throws<ApplyStoppedException>(() => CardEditSession.Apply(new CardFs(card.Dir), bad, 20261127, null, CancellationToken.None));
+        Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(card.Dir), bad, 20261127, null, CancellationToken.None));
         Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(card.Dir, "aether", "CHEATS.PAK")));
     }
 }

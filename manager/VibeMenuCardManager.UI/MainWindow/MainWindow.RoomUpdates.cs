@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     readonly Dictionary<string, HashSet<string>> _lobbyRefused = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The number of discs on the open card whose lobby Save changes would update.</summary>
-    public int RoomUpdateCount() => Load is { Problem: null } load ? CardEditSession.LobbyToUpdate(load) : 0;
+    public int RoomUpdateCount() => Load is { Problem: null } load ? CardEdits.LobbyToUpdate(load) : 0;
 
     /// <summary>Looks up which discs can take the update. Reads only each disc's 64-byte stamp and writes nothing.</summary>
     public void RefreshLobbyUpdates()
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
         // a record that cannot be read has a question of its own
         if (await OfferClearRecord(root, identity))
         {
-            if (saveStopped && Load is { Problem: null } changed && CardEditSession.HasChanges(changed)) await SaveChanges();
+            if (saveStopped && Load is { Problem: null } changed && CardEdits.HasChanges(changed)) await SaveChanges();
             return;
         }
         bool? again = await (LobbyStoppedPrompt ?? AskLobbyStopped)(this, line);
@@ -125,7 +125,7 @@ public sealed partial class MainWindow
         try { await Task.Run(() => RoomUpdates.PutBackPending(new CardFs(root, identity), why => global::VibeMenuCardManager.Core.About.AppLog.Write("lobby update: " + why))); }
         finally { Busy(false); }
         SyncLobby(root);
-        if (saveStopped && Load is { Problem: null } load && CardEditSession.HasChanges(load)) await SaveChanges();
+        if (saveStopped && Load is { Problem: null } load && CardEdits.HasChanges(load)) await SaveChanges();
         else Status.Text = RoomUpdateText.Skipped;
     }
 

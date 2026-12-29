@@ -87,9 +87,9 @@ public class SafetyAndProgressTests
         File.WriteAllBytes(Path.Combine(card.Dir, "aether", "GAMES.DB"), GamesDb.Write([], [], new Dictionary<string, string>(), 20261127));
         File.WriteAllText(Path.Combine(card.Dir, "aether", "FAVS.TXT"), "");
         File.WriteAllText(Path.Combine(card.Dir, "aether", "PERGAME.INI"), "");
-        var load = CardEditSession.Load(card.Dir, 20261127);
+        var load = CardEdits.Load(card.Dir, 20261127);
         var log = new List<WorkProgress>();
-        CardEditSession.Apply(new Core.Saves.CardFs(card.Dir), load, 20261127, null, CancellationToken.None, meter: new ProgressMeter(log.Add));
+        CardEdits.Apply(new Core.Saves.CardFs(card.Dir), load, 20261127, null, CancellationToken.None, meter: new ProgressMeter(log.Add));
         Assert.Contains(log, p => p.Step == "Writing covers and settings" && p.Current == "aether/FAVS.TXT");
         Assert.Contains(log, p => p.Step.StartsWith("Rebuilding", StringComparison.Ordinal));
 

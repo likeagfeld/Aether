@@ -23,7 +23,7 @@ sealed partial class CardSave
 
     void WriteCheats()
     {
-        if (CardEditSession.ChangedCheatKeys(load).Count > 0)
+        if (CardEdits.ChangedCheatKeys(load).Count > 0)
         {
             if (load.CheatRecords == null) throw new IOException(About.AppLog.Say($"the card's cheats could not be read, so they cannot be changed", $"/aether/CHEATS.PAK does not read ({load.CheatError}): its cheats are read only"));
             if (load.PendingRestoreRawFiles.Any(f => f.CardPath.Equals("/aether/CHEATS.PAK", StringComparison.OrdinalIgnoreCase)))
@@ -65,7 +65,7 @@ sealed partial class CardSave
             g.Loader = row.Loader;
             perGame = PerGameIni.Put(perGame, g);
         }
-        foreach (var id in CardEditSession.ChangedPerGame(load))
+        foreach (var id in CardEdits.ChangedPerGame(load))
         {
             var e = load.PerGameEdits[id];
             var g = PerGameIni.Get(perGame, id) ?? new PerGameEntry { Id = id };
@@ -94,7 +94,7 @@ sealed partial class CardSave
 
     void WriteSettings()
     {
-        if (CardEditSession.SettingsChanged(load))
+        if (CardEdits.SettingsChanged(load))
         {
             CheckCardAndCancel();
             // merge into the file as it is now: the console may have saved since the card was opened
@@ -113,7 +113,7 @@ sealed partial class CardSave
     {
         CheckCardAndCancel();
         // a rename that was cut off can leave two .cue files of one disc: write one line for both
-        var matchOverrides = CardEditSession.MatchOverrides(load).GroupBy(kv => Map(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
+        var matchOverrides = CardEdits.MatchOverrides(load).GroupBy(kv => Map(kv.Key)).ToDictionary(g => g.Key, g => g.First().Value);
         var discSets = Formats.DiscSetOverrides.Remap(load.DiscSets, Map);
         string userEditText = Formats.UserEdits.Write(load.UserEdits) + Formats.MatchOverrides.Write(matchOverrides) +
                               Formats.DiscSetOverrides.Write(discSets);

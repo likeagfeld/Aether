@@ -133,9 +133,9 @@ public class DiagnosticsDiscAtSaveTests
         try
         {
             DiagnosticsDisc.Source = () => bin;
-            var load = CardEditSession.Load(t.Dir, 20261218);
+            var load = CardEdits.Load(t.Dir, 20261218);
             load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
-            var r = CardEditSession.Apply(new CardFs(t.Dir), load, 20261218, null, CancellationToken.None);
+            var r = CardEdits.Apply(new CardFs(t.Dir), load, 20261218, null, CancellationToken.None);
             string name = DiagnosticsDisc.Name;
             Assert.Equal(bin, File.ReadAllBytes(Path.Combine(t.Dir, "AetherOnlineGames", name, name + " (Track 1).bin")));
             Assert.Contains($"{name}: written", r.Steps);

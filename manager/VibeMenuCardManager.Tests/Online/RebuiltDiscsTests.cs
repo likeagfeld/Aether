@@ -40,10 +40,10 @@ public class RebuiltDiscsTests
 
     static ApplyReport Save(string card, OnlineGames? games = null)
     {
-        var load = CardEditSession.Load(card, 20261223);
+        var load = CardEdits.Load(card, 20261223);
         var row = load.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso");
         row.Favorite = !row.Favorite;
-        return CardEditSession.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: games);
+        return CardEdits.Apply(new CardFs(card), load, 20261223, null, CancellationToken.None, onlineGames: games);
     }
 
     /// <summary>ONLINE.IDX's lines as "match id folder", sorted.</summary>
@@ -73,7 +73,7 @@ public class RebuiltDiscsTests
         using var t = new TempCard();
         string card = Card(t);
         // copied on by a script: no list yet, and Load says which discs Save will list
-        Assert.Equal(4, CardEditSession.Load(card, 20261223).UnlistedOnlineDiscs.Count);
+        Assert.Equal(4, CardEdits.Load(card, 20261223).UnlistedOnlineDiscs.Count);
         string[] all =
         [
             $"{DieHard:X8} AetherOnlineGames/{DieHardFolder}/",
@@ -84,7 +84,7 @@ public class RebuiltDiscsTests
         var r = Save(card);
         Assert.Contains("online games list", r.Steps);
         Assert.Equal(all.Order(StringComparer.Ordinal), Listed(card));
-        Assert.Empty(CardEditSession.Load(card, 20261223).UnlistedOnlineDiscs);
+        Assert.Empty(CardEdits.Load(card, 20261223).UnlistedOnlineDiscs);
         // a second and a third save, with and without the app's game list: nothing is un-listed
         Save(card);
         Assert.Equal(all.Order(StringComparer.Ordinal), Listed(card));

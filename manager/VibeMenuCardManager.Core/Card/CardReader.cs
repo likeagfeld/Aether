@@ -105,8 +105,8 @@ sealed class CardReader(string root, uint date)
     {
         string text = MenuText("USEREDIT.INI", Encoding.UTF8);   // UTF-8, because a path in it need not be ASCII
         var edits = Formats.UserEdits.Parse(text);
-        _load.UserEdits = edits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
-        _load.OriginalUserEdits = edits.ToDictionary(kv => kv.Key, kv => kv.Value.Clone());
+        _load.UserEdits = edits.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
+        _load.OriginalUserEdits = edits.ToDictionary(kv => kv.Key, kv => kv.Value.Copy());
         _matches = Formats.MatchOverrides.Parse(text);
         _load.DiscSets = Formats.DiscSetOverrides.Parse(text);
         _load.OriginalDiscSetsText = Formats.DiscSetOverrides.Write(_load.DiscSets);

@@ -62,9 +62,9 @@ public class RoomUpdatesUiTests(RoomDiscVectors v) : IClassFixture<RoomDiscVecto
     /// <summary>The card saved once, as any card a player opens was: listed, its folder's logo there.</summary>
     static void SavedOnce(string root)
     {
-        var first = CardEditSession.Load(root, 20261223);
+        var first = CardEdits.Load(root, 20261223);
         first.Rows.First(r => r.Path == "Games/Alpha/Alpha.iso").Favorite ^= true;
-        CardEditSession.Apply(new VibeMenuCardManager.Core.Saves.CardFs(root), first, 20261223, null, CancellationToken.None);
+        CardEdits.Apply(new VibeMenuCardManager.Core.Saves.CardFs(root), first, 20261223, null, CancellationToken.None);
     }
 
     [SkippableFact]

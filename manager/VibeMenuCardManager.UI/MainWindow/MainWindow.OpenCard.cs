@@ -63,7 +63,7 @@ public sealed partial class MainWindow
     {
         if (root == "" || !Directory.Exists(root)) return;
         CardPath.Text = root;
-        Load = CardEditSession.Load(root, BuildDate(DateTime.Now));
+        Load = CardEdits.Load(root, BuildDate(DateTime.Now));
         if (root != _collapsedRoot) { _collapsed.Clear(); _collapsedRoot = root; }
         _activeView = LibraryView.All;
         _editingRow = null;

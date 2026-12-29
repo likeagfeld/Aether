@@ -70,7 +70,7 @@ public class PrepareCardTests
     [Fact]
     public async Task No_GAMES_DB_at_all_still_shows_the_enabled_prepare_button()
     {
-        // CardEditSession.Load's Problem state (no /vibemenu/GAMES.DB) IS "VibeMenu not installed": the button must
+        // CardEdits.Load's Problem state (no /vibemenu/GAMES.DB) IS "VibeMenu not installed": the button must
         // still offer to prepare the card, not just sit hidden because Load.Problem != null.
         using var card = new TempCard();
         var (visible, enabled) = await HeadlessApp.Run(() =>
@@ -351,7 +351,7 @@ public class PrepareCardTests
         Assert.False(Assert.Single(asked).AskMode);       // the update keeps the mode: only the missing menu.bin is offered
         Assert.Equal("1 new game on the card: Update card adds it to Aether's list with its cover", beforeTip);
         Assert.DoesNotContain("new game", afterTip ?? "");
-        Assert.Null(VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(VibeMenuCardManager.Core.Card.CardEditSession.Load(root, 20261124)));
+        Assert.Null(VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(VibeMenuCardManager.Core.Card.CardEdits.Load(root, 20261124)));
         Assert.Equal($"Aether {Credits.Version} installed", afterText);
         Assert.False(afterEnabled);
     }
@@ -366,15 +366,15 @@ public class PrepareCardTests
             Rows = [Row("Games/A.iso"), Row("Games/Set/D1.cue", 2), Row("Games/Set/D2.cue", 2)],
             LibraryPaths = Lib("Games/A.iso"),
         };
-        Assert.Equal("1 new game on the card: Update card adds it to Aether's list with its cover", VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(load));
+        Assert.Equal("1 new game on the card: Update card adds it to Aether's list with its cover", VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(load));
         load.LibraryPaths = Lib("Games/a.iso", "Games/Set/D1.cue", "Games/Set/D2.cue");   // a case rename is a change
         Assert.Equal("1 new game and 1 removed game on the card: Update card brings Aether's list up to date, with covers for the new one",
-                     VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(load));
+                     VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(load));
         load.LibraryPaths = Lib("Games/A.iso", "Games/Set/D1.cue", "Games/Set/D2.cue");
-        Assert.Null(VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(load));
+        Assert.Null(VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(load));
         load.LibraryPaths = Lib("Games/A.iso", "Games/B.iso", "Games/C.iso", "Games/Set/D1.cue", "Games/Set/D2.cue");   // two loose games deleted from one folder
-        Assert.Equal("2 games removed from the card: Update card takes them off Aether's list", VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(load));
+        Assert.Equal("2 games removed from the card: Update card takes them off Aether's list", VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(load));
         load.Rows = []; load.LibraryPaths = null;
-        Assert.Null(VibeMenuCardManager.Core.Card.CardEditSession.LibraryDrift(load));   // no games, no list: nothing to do
+        Assert.Null(VibeMenuCardManager.Core.Card.CardEdits.LibraryDrift(load));   // no games, no list: nothing to do
     }
 }

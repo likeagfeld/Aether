@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         if (SelectedGame is not GameRow row || Load == null) return;
         var db = DbByKey();
         db.TryGetValue(row.Key, out var rec);
-        var cur = row.Key != "" ? Load.UserEdits.GetValueOrDefault(row.Key)?.Clone() ?? new() : new();
+        var cur = row.Key != "" ? Load.UserEdits.GetValueOrDefault(row.Key)?.Copy() ?? new() : new();
         var start = new Core.Formats.UserEditRecord
         {
             Title = cur.Title != "" ? cur.Title : rec?.TitleEn ?? row.DisplayTitle(db, Load.UserEdits),
@@ -103,22 +103,14 @@ public sealed partial class MainWindow
         Stage();
         if (row.Key == "")
         {
-            string key = Core.Card.UserRecords.Add(Load, row, got);
+            string key = Core.Card.OwnEntries.Add(Load, row, got);
             Status.Text = $"Staged: \"{got.Title.Trim()}\" added to the database (written at Save changes).";
         }
         else
         {
-            // only what differs from GAMES.DB is an override; the player's own record keeps new=1
-            string region = got.Region.Trim().ToUpperInvariant();
-            var e = new Core.Formats.UserEditRecord
-            {
-                Title = rec != null && got.Title.Trim() == rec.TitleEn ? "" : got.Title.Trim(),
-                Genre = rec != null && Load.Db.Genres.ElementAtOrDefault(rec.Genre) == got.Genre.Trim() ? "" : got.Genre.Trim(),
-                Year = rec != null && got.Year == rec.Year ? 0 : got.Year,
-                Region = rec != null && GamesDb.RegionFlagsFrom(region) == rec.RegionFlags ? "" : region,
-                Players = rec != null && got.Players == rec.Players ? 0 : got.Players,
-                New = cur.New,
-            };
+            var typed = new Core.Formats.UserEditRecord
+            { Title = got.Title.Trim(), Genre = got.Genre.Trim(), Year = got.Year, Region = got.Region.Trim().ToUpperInvariant(), Players = got.Players };
+            var e = Core.Formats.UserEdits.FromForm(typed, cur, rec, Load.Db.Genres);
             if (e.IsEmpty) Load.UserEdits.Remove(row.Key); else Load.UserEdits[row.Key] = e;
             Status.Text = $"Staged: the database entry for {row.FileName} (written at Save changes).";
         }

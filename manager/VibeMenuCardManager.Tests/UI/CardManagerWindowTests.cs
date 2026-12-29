@@ -471,12 +471,12 @@ public class CardManagerWindowTests
             w.OpenCard(card.Dir);
             var row = w.Load!.Rows.Single(r => r.Key == k1);
             w.GameList.SelectedItem = row;
-            w.MetaTitleBox.Text = "Alpha Renamed";
-            w.DetailGenre.Text = "Platformer";
-            w.DetailYear.Text = "2001";
-            w.DetailRegion.Text = "JU";
-            w.MetaPlayersBox.Text = "4";
-            w.CommitMetaEdit();
+            w.EntryTitleBox.Text = "Alpha Renamed";
+            w.EntryGenreBox.Text = "Platformer";
+            w.EntryYearBox.Text = "2001";
+            w.EntryRegionBox.Text = "JU";
+            w.EntryPlayersBox.Text = "4";
+            w.CommitEntryEdit();
             Assert.True(w.Load.UserEdits.ContainsKey(k1));
             await w.SaveChanges();
             return w.Status.Text ?? "";
@@ -493,7 +493,7 @@ public class CardManagerWindowTests
 
         // USEREDIT.INI persists it, and a fresh Load() (a rescan) picks it back up.
         Assert.True(File.Exists(Path.Combine(card.Dir, "aether", "USEREDIT.INI")));
-        var reload = CardEditSession.Load(card.Dir, 20261123);
+        var reload = CardEdits.Load(card.Dir, 20261123);
         Assert.Equal("Alpha Renamed", reload.UserEdits[k1].Title);
 
         // Simulate a newer release replacing GAMES.DB wholesale (Build card / Installer never touches USEREDIT.INI).
@@ -514,6 +514,70 @@ public class CardManagerWindowTests
     }
 
     [Fact]
+    public async Task A_saved_title_stays_when_a_box_is_only_visited()
+    {
+        using var card = new TempCard();
+        var (k1, _) = MakeSmallCard(card.Dir);
+        await HeadlessApp.Run(async () =>
+        {
+            var w = Window(card.Dir, true);
+            w.OpenCard(card.Dir);
+            w.GameList.SelectedItem = w.Load!.Rows.Single(r => r.Key == k1);
+            w.EntryTitleBox.Text = "Alpha Renamed";
+            w.CommitEntryEdit();
+            Assert.True(w.SaveChangesButton.IsEnabled);          // with nothing else changed
+            await w.SaveChanges();
+            w.GameList.SelectedItem = w.Load!.Rows.Single(r => r.Key == k1);
+            Assert.Equal("Alpha Renamed", w.EntryTitleBox.Text);
+            w.CommitEntryEdit();                                  // as when a box loses the focus
+            Assert.Equal("Alpha Renamed", w.Load.UserEdits[k1].Title);
+            Assert.False(CardEdits.HasChanges(w.Load));
+            return "";
+        });
+    }
+
+    [Fact]
+    public async Task Editing_the_players_own_entry_in_the_panel_keeps_it_theirs()
+    {
+        using var card = new TempCard();
+        var (k1, _) = MakeSmallCard(card.Dir);
+        await HeadlessApp.Run(() =>
+        {
+            var w = Window(card.Dir, true);
+            w.OpenCard(card.Dir);
+            w.Load!.UserEdits[k1] = new UserEditRecord { Title = "Mine", New = true };
+            w.GameList.SelectedItem = w.Load.Rows.Single(r => r.Key == k1);
+            w.EntryYearBox.Text = "2001";
+            w.CommitEntryEdit();
+            Assert.Equal(new UserEditRecord { Title = "Mine", Year = 2001, New = true }, w.Load.UserEdits[k1]);
+            return Task.FromResult("");
+        });
+    }
+
+    [Fact]
+    public async Task Reset_edits_takes_back_every_kind_of_edit_of_the_game()
+    {
+        using var card = new TempCard();
+        var (k1, _) = MakeSmallCard(card.Dir);
+        await HeadlessApp.Run(() =>
+        {
+            var w = Window(card.Dir, true);
+            w.OpenCard(card.Dir);
+            var row = w.Load!.Rows.Single(r => r.Key == k1);
+            w.GameList.SelectedItem = row;
+            row.Favorite = true;
+            row.GameIdIni = "T-1@U";
+            w.Load.UserEdits[k1] = new UserEditRecord { Title = "Other" };
+            w.Load.PerGameEdits[row.GameIdIni] = new PerGameEntry { Id = row.GameIdIni, Slot = "3" };
+            w.Load.CheatEdits[k1] = new CheatRecord(0, 0, 0, 0, 0, [new Cheat("Lives", 0, [(0x06030000, 7, 3)])]);
+            Assert.Equal(4, CardEdits.CountChanges(w.Load));
+            w.ResetEditsForTests();
+            Assert.Equal(0, CardEdits.CountChanges(w.Load));
+            return Task.FromResult("");
+        });
+    }
+
+    [Fact]
     public async Task A_metadata_field_matching_the_DB_value_is_not_staged_as_an_override()
     {
         using var card = new TempCard();
@@ -524,8 +588,8 @@ public class CardManagerWindowTests
             w.OpenCard(card.Dir);
             var row = w.Load!.Rows.Single(r => r.Key == k1);
             w.GameList.SelectedItem = row;
-            w.MetaTitleBox.Text = "Alpha Game";    // same as GAMES.DB already has
-            w.CommitMetaEdit();
+            w.EntryTitleBox.Text = "Alpha Game";    // same as GAMES.DB already has
+            w.CommitEntryEdit();
             return Task.FromResult(w.Load.UserEdits.ContainsKey(k1));
         });
         Assert.False(staged);
@@ -623,8 +687,8 @@ public class CardManagerWindowTests
             await w.BatchRenameSelected();
             string afterRename = row.TitleOverride;
 
-            w.MetaTitleBox.Text = "Alpha Renamed";
-            w.CommitMetaEdit();
+            w.EntryTitleBox.Text = "Alpha Renamed";
+            w.CommitEntryEdit();
             bool stagedAfterMeta = w.Load.UserEdits.ContainsKey(k1);
             bool canUndo = w.History.CanUndo;
 
@@ -672,8 +736,8 @@ public class CardManagerWindowTests
             bool before = w.History.CanRedo;
 
             w.GameList.SelectedItem = row2;
-            w.MetaTitleBox.Text = "Something else";
-            w.CommitMetaEdit();
+            w.EntryTitleBox.Text = "Something else";
+            w.CommitEntryEdit();
             return (before, w.History.CanRedo);
         });
         Assert.True(canRedoBeforeNewChange);
@@ -922,7 +986,7 @@ public class CardManagerWindowTests
         BuildLooseGameCard(card.Dir);
         File.Delete(Path.Combine(card.Dir, "Games", "Shared", "BOX.TGA"));
         File.Delete(Path.Combine(card.Dir, "BOX.TGA"));
-        var load = CardEditSession.Load(card.Dir, 20261124);
+        var load = CardEdits.Load(card.Dir, 20261124);
         var problems = Problems.Find(load);
         Assert.Contains(problems, p => p.Kind == ProblemKind.NoCover && p.Row!.Path.EndsWith("A.iso") && p.Action == null);
         Assert.Contains(problems, p => p.Kind == ProblemKind.NoCover && p.Row!.Path.EndsWith("Root.iso") && p.Action == null);

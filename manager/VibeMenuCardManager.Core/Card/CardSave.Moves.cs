@@ -11,12 +11,12 @@ sealed partial class CardSave
         // The journal must be on the card from before the first move until after the last write: the next save undoes a
         // cut-off one by it.
         if (load.PendingRecovery != null) PutBackCutOffOrganize(load.PendingRecovery);
-        else if (CardEditSession.Moves(load)) MoveFiles();
+        else if (CardEdits.Moves(load)) MoveFiles();
     }
 
     void PutBackCutOffOrganize(List<MoveStep> journal)
     {
-        if (CardEditSession.Moves(load)) throw new IOException("an earlier organize was cut off: save once to put it back, then organize again");
+        if (CardEdits.Moves(load)) throw new IOException("an earlier organize was cut off: save once to put it back, then organize again");
         var rec = DiscSetOrganizer.Recovery(fs.Root, journal);
         _plans.Add(rec);
         meter?.Step("Putting back an interrupted organize", rec.Moves);
@@ -42,7 +42,7 @@ sealed partial class CardSave
         // a journal this session has not read is the only record of an earlier save's moves: never replace it
         if (DiscSetOrganizer.ReadJournal(fs.Root) != null)
             throw new IOException($"an earlier organize was not finished: reopen the card and save once to put it back");
-        var todo = CardEditSession.MovePlans(fs.Root, load);
+        var todo = CardEdits.MovePlans(fs.Root, load);
         if (todo.FirstOrDefault(p => !p.Ok) is MovePlan bad)
             throw new IOException($"move {bad.SetName}: {string.Join("; ", bad.Errors)}");
         // write the new .cue files and take the checksums before the journal

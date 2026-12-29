@@ -23,6 +23,7 @@ public sealed class GameRow
     public bool OwnFolder;
     public SystemId? Sid;
     public string GameIdIni = "";
+    /// <summary>A rename of this disc only. The title of the game's entry, for all its discs, is UserEditRecord.Title.</summary>
     public string TitleOverride = "";
     public string OriginalTitleOverride = "";
     public bool Favorite;

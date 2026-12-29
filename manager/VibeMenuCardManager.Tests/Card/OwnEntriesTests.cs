@@ -10,7 +10,7 @@ using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Tests.Card;
 
-public class UserRecordsTests
+public class OwnEntriesTests
 {
     static byte[] Iso(string product, string title) =>
         [.. SystemIdReader.Make(new Dictionary<string, string> { ["product"] = product, ["area"] = "U", ["title"] = title, ["device"] = "CD-1/1" }), .. new byte[2048]];
@@ -33,7 +33,7 @@ public class UserRecordsTests
         Game(root, "Coup", "T-81", "COUP");
         Game(root, "Utenyaa", "T-81", "UTENYAA");
         Game(root, "Pools", "SG0000000", "SACRED POOLS");
-        return CardEditSession.Load(root, 20261124);
+        return CardEdits.Load(root, 20261124);
     }
 
     static GameRow Row(CardLoad l, string folder) => l.Rows.Single(r => r.Folder == folder);
@@ -43,14 +43,14 @@ public class UserRecordsTests
     {
         using var t = new TempCard();
         var l = Card(t.Dir);
-        Assert.Equal("T-99901G", UserRecords.KeyFor(l, Row(l, "Unknown")));
-        string coup = UserRecords.KeyFor(l, Row(l, "Coup")), ute = UserRecords.KeyFor(l, Row(l, "Utenyaa"));
+        Assert.Equal("T-99901G", OwnEntries.KeyFor(l, Row(l, "Unknown")));
+        string coup = OwnEntries.KeyFor(l, Row(l, "Coup")), ute = OwnEntries.KeyFor(l, Row(l, "Utenyaa"));
         Assert.Matches("^U[0-9A-F]{8}$", coup);
         Assert.Matches("^U[0-9A-F]{8}$", ute);
         Assert.NotEqual(coup, ute);
-        Assert.Matches("^U[0-9A-F]{8}$", UserRecords.KeyFor(l, Row(l, "Pools")));
-        Assert.True(UserRecords.IsPlaceholder("SG0000000") && UserRecords.IsPlaceholder("CD0000001") && UserRecords.IsPlaceholder("T-81"));
-        Assert.False(UserRecords.IsPlaceholder("T-99901G"));
+        Assert.Matches("^U[0-9A-F]{8}$", OwnEntries.KeyFor(l, Row(l, "Pools")));
+        Assert.True(OwnEntries.IsPlaceholder("SG0000000") && OwnEntries.IsPlaceholder("CD0000001") && OwnEntries.IsPlaceholder("T-81"));
+        Assert.False(OwnEntries.IsPlaceholder("T-99901G"));
     }
 
     /// <summary>om_gamesdb_find: the 64-byte records sorted by their 16-byte key (memcmp), searched by the LIBRARY.IDX
@@ -75,11 +75,11 @@ public class UserRecordsTests
     {
         using var t = new TempCard();
         var l = Card(t.Dir);
-        string coupKey = UserRecords.Add(l, Row(l, "Coup"), new UserEditRecord { Title = "Coup", Genre = "Action", Year = 2025, Players = 4 });
-        string retailKey = UserRecords.Add(l, Row(l, "Unknown"), new UserEditRecord { Title = "Unknown Retail", Region = "U" });
-        Assert.Throws<ArgumentException>(() => UserRecords.Add(l, Row(l, "Pools"), new UserEditRecord { Title = " " }));
-        Assert.True(CardEditSession.HasChanges(l));
-        CardEditSession.Apply(new CardFs(t.Dir), l, 20261124, null, CancellationToken.None);
+        string coupKey = OwnEntries.Add(l, Row(l, "Coup"), new UserEditRecord { Title = "Coup", Genre = "Action", Year = 2025, Players = 4 });
+        string retailKey = OwnEntries.Add(l, Row(l, "Unknown"), new UserEditRecord { Title = "Unknown Retail", Region = "U" });
+        Assert.Throws<ArgumentException>(() => OwnEntries.Add(l, Row(l, "Pools"), new UserEditRecord { Title = " " }));
+        Assert.True(CardEdits.HasChanges(l));
+        CardEdits.Apply(new CardFs(t.Dir), l, 20261124, null, CancellationToken.None);
 
         void MenuSees(string folder, string key, string title)
         {
@@ -99,10 +99,10 @@ public class UserRecordsTests
         Assert.Equal((2025, 4), (coup.Year, coup.Players));
 
         // a rescan reads it back: the disc keeps its key and its title, and is no longer "not in database"
-        var again = CardEditSession.Load(t.Dir, 20261124);
+        var again = CardEdits.Load(t.Dir, 20261124);
         Assert.Equal(coupKey, Row(again, "Coup").Key);
         Assert.Equal("Coup", Row(again, "Coup").DisplayTitle(again.Db.Records.ToDictionary(r => r.Key), again.UserEdits));
-        Assert.False(CardEditSession.HasChanges(again));
+        Assert.False(CardEdits.HasChanges(again));
 
         // a newer release's GAMES.DB (no user records in it) is installed by Prepare: the records come back
         string release = ReleaseFixture.Make(Path.Combine(t.Dir, "..", Path.GetFileName(t.Dir) + "-release"));
