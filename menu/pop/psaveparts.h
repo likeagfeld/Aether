@@ -3,15 +3,18 @@
 #define OM_PSAVEPARTS_H
 #include "psave.h"
 
+#define PS_UP_DOWN (OM_PS_K_U | OM_PS_K_D)
+
 /* psave.c. kind: OM_PSM_*; words may hold pgeom.h's keys */
-void ps_say(om_ps *p, uint8_t kind, const char *words, const char *more);
-/* a fresh press wraps, a held repeat stops at the ends; shown 0: top stays. 1: it moved */
-int ps_cursor(uint16_t *row, uint16_t *top, uint16_t n_rows, uint16_t shown, int dir, int rep);
+void ps_say(om_ps *saves, uint8_t kind, const char *words, const char *more);
+/* OM_PS_MOVED or 0: a fresh press wraps, a held repeat stops at the ends. shown: the rows on screen, 0: top stays */
+uint32_t ps_cursor(uint16_t *row, uint16_t *top, uint32_t n_rows, uint16_t shown, uint16_t keys);
 
 /* psavenames.c */
-void ps_name_folders(om_ps *p);
+void ps_list_folders(om_ps *saves);
+void ps_name_folders(om_ps *saves);
 
 /* psaveimport.c */
-void ps_import_run(om_ps *p);                           /* the step that is pending: the scan, or the import */
-uint32_t ps_key_import(om_ps *p, uint16_t keys);
+void ps_import_run(om_ps *saves);                       /* the step that is pending: the scan, or the import */
+uint32_t ps_key_import(om_ps *saves, uint16_t keys);
 #endif

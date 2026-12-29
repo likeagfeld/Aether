@@ -4,337 +4,385 @@
 #include "pgeom.h"
 #include "psaveparts.h"
 
-/* a list cursor: a fresh press wraps, a held repeat stops at the ends; top keeps the row in the vis rows shown */
-int ps_cursor(uint16_t *row, uint16_t *top, uint16_t n_rows, uint16_t shown, int dir, int rep)
+void ps_say(om_ps *saves, uint8_t kind, const char *words, const char *more)
 {
-    uint16_t to = *row;
+    saves->msg_kind = kind;
+    om_pd_keys(saves->msg, OM_PS_MSG, words);
+    if (more) strncat(saves->msg, more, OM_PS_MSG - 1 - strlen(saves->msg));
+}
+
+uint32_t ps_cursor(uint16_t *row, uint16_t *top, uint32_t n_rows, uint16_t shown, uint16_t keys)
+{
+    uint32_t to = *row;
+    int held = (keys & OM_PS_K_REP) != 0;
     if (!n_rows) return 0;
-    if (dir < 0) to = to ? (uint16_t)(to - 1u) : rep ? to : (uint16_t)(n_rows - 1u);
-    else to = to + 1u < n_rows ? (uint16_t)(to + 1u) : rep ? to : 0;
+    if (keys & OM_PS_K_U) to = to ? to - 1u : held ? to : n_rows - 1u;
+    else to = to + 1u < n_rows ? to + 1u : held ? to : 0;
     if (to == *row) return 0;
-    *row = to;
+    *row = (uint16_t)to;
     if (shown) {
         if (*row < *top) *top = *row;
         if (*row >= *top + shown) *top = (uint16_t)(*row - shown + 1u);
     }
-    return 1;
+    return OM_PS_MOVED;
 }
 
-static void list_clamp(om_ps *p)
-{
-    if (p->row >= p->n_rows) p->row = p->n_rows ? (uint16_t)(p->n_rows - 1u) : 0;
-    if (p->top > p->row) p->top = p->row;
-    if (p->shown && p->row >= p->top + p->shown) p->top = (uint16_t)(p->row - p->shown + 1u);
-    /* a row deleted */
-    if (p->top + p->shown > p->n_rows) p->top = p->n_rows > p->shown ? (uint16_t)(p->n_rows - p->shown) : 0;
+/* --- the lists --- */
+static void list_clamp(om_ps *saves)
+{   /* after rows went */
+    uint16_t n = saves->n_rows, shown = saves->shown;
+    if (saves->row >= n) saves->row = n ? (uint16_t)(n - 1u) : 0;
+    if (saves->top > saves->row) saves->top = saves->row;
+    if (shown && saves->row >= saves->top + shown) saves->top = (uint16_t)(saves->row - shown + 1u);
+    if (saves->top + shown > n) saves->top = n > shown ? (uint16_t)(n - shown) : 0;
 }
 
-static void sets_build(om_ps *p)
+static om_ps_set *set_add(om_ps *saves, uint32_t set, uint8_t alt)
+{   /* NULL: no room */
+    om_ps_set *added;
+    if (saves->n_sets >= 2u * OM_SV_SETS) return 0;
+    added = &saves->sets[saves->n_sets++];
+    memset(added, 0, sizeof *added);
+    added->set = (uint8_t)set;
+    added->alt = alt;
+    return added;
+}
+
+static om_ps_set *set_find(om_ps *saves, uint8_t set, uint8_t alt)
 {
-    om_sv *sv = p->sv;
+    uint32_t i;
+    for (i = 0; i < saves->n_sets; i++)
+        if (saves->sets[i].set == set && saves->sets[i].alt == alt) return &saves->sets[i];
+    return 0;
+}
+
+static int set_before(const om_ps_set *a, const om_ps_set *b)
+{   /* newest first; equal: the set order */
+    if (a->newest != b->newest) return a->newest > b->newest;
+    return a->set != b->set ? a->set < b->set : a->alt < b->alt;
+}
+
+static void sets_sort(om_ps *saves)
+{
     uint32_t i, k;
-    p->n_sets = 0;
-    for (i = 0; i < sv->nset && p->n_sets < 2u * OM_SV_SETS; i++) {    /* every main set, even an empty one */
-        om_ps_set *set = &p->sets[p->n_sets++];
-        memset(set, 0, sizeof *set);
-        set->set = (uint8_t)i;
+    for (i = 1; i < saves->n_sets; i++) {
+        om_ps_set moved = saves->sets[i];
+        for (k = i; k > 0 && set_before(&moved, &saves->sets[k - 1]); k--) saves->sets[k] = saves->sets[k - 1];
+        saves->sets[k] = moved;
+    }
+}
+
+static void sets_build(om_ps *saves)
+{   /* every main set, even an empty one, and the kept copies (alt) there are */
+    om_sv *sv = saves->sv;
+    uint32_t i;
+    saves->n_sets = 0;
+    for (i = 0; i < sv->nset; i++) {
+        om_ps_set *set = set_add(saves, i, 0);
+        if (!set) break;
         set->loaded = (uint8_t)(om_sv_set_loaded(sv, i) != 0);
     }
     for (i = 0; i < sv->n; i++) {
         const om_sv_item *save = &sv->it[i];
-        om_ps_set *set = 0;
-        for (k = 0; k < p->n_sets; k++)
-            if (p->sets[k].set == save->set && p->sets[k].alt == save->alt) { set = &p->sets[k]; break; }
-        if (!set) {
-            if (p->n_sets >= 2u * OM_SV_SETS) continue;
-            set = &p->sets[p->n_sets++];
-            memset(set, 0, sizeof *set);
-            set->set = save->set;
-            set->alt = save->alt;
-        }
+        om_ps_set *set = set_find(saves, save->set, save->alt);
+        if (!set && !(set = set_add(saves, save->set, save->alt))) continue;
         set->n++;
         if (save->d.date > set->newest) set->newest = save->d.date;
     }
-    for (i = 1; i < p->n_sets; i++) {                              /* newest first; equal: the set order */
-        om_ps_set moved = p->sets[i];
-        for (k = i; k > 0; k--) {
-            const om_ps_set *above = &p->sets[k - 1];
-            int before = moved.newest > above->newest ||
-                         (moved.newest == above->newest && (moved.set < above->set || (moved.set == above->set &&
-                                                                      moved.alt < above->alt)));
-            if (!before) break;
-            p->sets[k] = p->sets[k - 1];
-        }
-        p->sets[k] = moved;
-    }
+    sets_sort(saves);
 }
 
-static void relist(om_ps *p)
-{
-    om_sv *sv = p->sv;
+static int list_open_set(om_ps *saves, om_ps_set was)
+{   /* 0: the set is gone */
+    const om_sv *sv = saves->sv;
+    const om_ps_set *set = set_find(saves, was.set, was.alt);
     uint32_t i;
-    uint8_t set = 0, alt = 0;
-    if (p->in_set && p->open_set < p->n_sets) { set = p->sets[p->open_set].set; alt = p->sets[p->open_set].alt; }
-    p->n_rows = 0;
-    p->list_rc = om_sv_list(sv, p->tab);
-    if (p->list_rc) sv->n = 0;
-    if (p->tab != OM_SV_SD) {
-        for (i = 0; i < sv->n && i < OM_PS_ROWS; i++) p->row_item[p->n_rows++] = (uint16_t)i;
-    } else {
-        sets_build(p);
-        if (!p->in_set) {
-            for (i = 0; i < p->n_sets; i++) p->row_item[p->n_rows++] = (uint16_t)i;
-        } else {
-            p->open_set = 0xFFFFu;
-            for (i = 0; i < p->n_sets; i++)
-                if (p->sets[i].set == set && p->sets[i].alt == alt) p->open_set = (uint16_t)i;
-            if (p->open_set == 0xFFFFu) { p->in_set = 0; p->open_set = 0; relist(p); return; }   /* the set is gone */
-            for (i = 0; i < sv->n && p->n_rows < OM_PS_ROWS; i++)
-                if (sv->it[i].set == set && sv->it[i].alt == alt) p->row_item[p->n_rows++] = (uint16_t)i;
-        }
-    }
-    list_clamp(p);
+    if (!set) return 0;
+    saves->open_set = (uint16_t)(set - saves->sets);
+    for (i = 0; i < sv->n && saves->n_rows < OM_PS_ROWS; i++)
+        if (sv->it[i].set == was.set && sv->it[i].alt == was.alt) saves->row_item[saves->n_rows++] = (uint16_t)i;
+    return 1;
 }
 
-void ps_say(om_ps *p, uint8_t kind, const char *words, const char *more)
+static void relist(om_ps *saves)
 {
-    p->msg_kind = kind;
-    om_pd_keys(p->msg, OM_PS_MSG, words);
-    if (more) strncat(p->msg, more, OM_PS_MSG - 1 - strlen(p->msg));
-}
-
-void om_ps_open(om_ps *p, om_sv *sv, int global, char (*folders)[OM_PGS_DIR], uint32_t folders_cap, uint16_t shown)
-{
-    memset(p, 0, sizeof *p);
-    p->sv = sv;
-    p->shown = shown;
-    p->global = (uint8_t)(global != 0);
-    p->folders = folders;
-    p->folders_cap = folders_cap;
-    p->tab = OM_SV_CON;
-    if (p->global) {
-        p->page = OM_PS_GAMES;
-        if (om_sv_folders(sv, folders, folders_cap, &p->n_folders)) p->n_folders = 0;
-        if (p->n_folders > folders_cap) p->n_folders = folders_cap;
-        return;
-    }
-    relist(p);
-}
-
-void om_ps_row(const om_ps *p, uint16_t r, const om_sv_item **save, const om_ps_set **set)
-{
-    *save = 0;
-    *set = 0;
-    if (r >= p->n_rows) return;
-    if (p->tab == OM_SV_SD && !p->in_set) *set = &p->sets[p->row_item[r]];
-    else *save = &p->sv->it[p->row_item[r]];
-}
-
-static const char *const k_act_label[OM_PSA_N] = { "Copy to the card", "Copy to the console", "Copy to the cartridge",
-                                             "Back up now", "Delete\xE2\x80\xA6" };
-
-const char *om_ps_act_label(const om_ps *p, uint16_t i)
-{
-    if (i >= p->n_acts) return "";
-    if (i == p->act_row && p->armed) {
-        static char s_words[sizeof "Press \1 again to delete"];     /* a code is one letter: the longest ask fits */
-        om_pd_keys(s_words, sizeof s_words, p->acts[i] == OM_PSA_DELETE ? "Press \1 again to delete"
-                   : "\1 again replaces it");
-        return s_words;
-    }
-    return k_act_label[p->acts[i]];
-}
-
-static void acts_open(om_ps *p, const om_sv_item *save)
-{
-    p->chosen = *save;
-    p->n_acts = 0;
-    if (save->dev != OM_SV_SD) p->acts[p->n_acts++] = OM_PSA_TO_CARD;
-    if (save->dev != OM_SV_CON) p->acts[p->n_acts++] = OM_PSA_TO_CON;
-    if (save->dev != OM_SV_CART) p->acts[p->n_acts++] = OM_PSA_TO_CART;
-    if (save->dev == OM_SV_CON) p->acts[p->n_acts++] = OM_PSA_BACKUP_ALL;
-    p->acts[p->n_acts++] = OM_PSA_DELETE;
-    p->act_row = 0;
-    p->armed = 0;
-    p->page = OM_PS_ACT;
-}
-
-int om_ps_pending(const om_ps *p) { return p->pending; }
-
-static const char *device_name(int d) { return d == OM_SV_CON ? "the console" : d == OM_SV_CART ? "the cartridge"
-                                        : "the card"; }
-
-void om_ps_run(om_ps *p)
-{
-    om_sv *sv = p->sv;
-    uint32_t seq = 0;
-    int rc, same = 0, op;
-    if (!p->pending) return;
-    p->pending = 0;
-    if (p->page == OM_PS_LIST) {                                 /* Format, asked twice (the list's one operation) */
-        rc = om_sv_format(sv, p->tab);
-        p->armed = 0;
-        if (rc) ps_say(p, OM_PSM_ERR, om_sv_why(rc), 0);
-        else ps_say(p, OM_PSM_OK, p->tab == OM_SV_CON ? "Formatted: the console's save memory is empty"
-                                                   : "Formatted: the cartridge is empty", 0);
-        relist(p);
-        return;
-    }
-    if (p->page == OM_PS_IMP) {
-        ps_import_run(p);
-        return;
-    }
-    op = p->acts[p->act_row];
-    switch (op) {
-    case OM_PSA_TO_CARD:
-        rc = om_sv_backup(sv, &p->chosen, &seq);
-        if (!rc) ps_say(p, OM_PSM_OK, "Copied to the card (SAVES/_MANAGER)", 0);
-        break;
-    case OM_PSA_TO_CON:
-    case OM_PSA_TO_CART:
-        rc = om_sv_copy(sv, &p->chosen, op == OM_PSA_TO_CON ? OM_SV_CON : OM_SV_CART, p->armed);
-        if (rc == OM_SV_ASK) {                                    /* that name is there: ask, then back up first */
-            p->armed = 1;
-            ps_say(p, OM_PSM_ASK, op == OM_PSA_TO_CON ? "The console has it: \1 again replaces it" :
-                                                     "The cartridge has it: \1 again replaces it", 0);
+    om_sv *sv = saves->sv;
+    om_ps_set was = { 0 };
+    uint32_t n;
+    if (saves->in_set && saves->open_set < saves->n_sets) was = saves->sets[saves->open_set];
+    saves->n_rows = 0;
+    saves->list_rc = om_sv_list(sv, saves->tab);
+    if (saves->list_rc) sv->n = 0;
+    if (saves->tab == OM_SV_SD) sets_build(saves);
+    if (saves->tab == OM_SV_SD && saves->in_set) {
+        if (!list_open_set(saves, was)) {
+            saves->in_set = 0;
+            saves->open_set = 0;
+            relist(saves);
             return;
         }
-        if (!rc)
-            ps_say(p, OM_PSM_OK, "Copied to ", op == OM_PSA_TO_CON ? device_name(OM_SV_CON) : device_name(OM_SV_CART));
-        break;
+    } else {
+        n = saves->tab == OM_SV_SD ? saves->n_sets : sv->n;
+        while (saves->n_rows < n && saves->n_rows < OM_PS_ROWS) {
+            saves->row_item[saves->n_rows] = saves->n_rows;
+            saves->n_rows++;
+        }
+    }
+    list_clamp(saves);
+}
+
+void om_ps_open(om_ps *saves, om_sv *sv, int global, char (*folders)[OM_PGS_DIR], uint32_t folders_cap, uint16_t shown)
+{
+    memset(saves, 0, sizeof *saves);
+    saves->sv = sv;
+    saves->shown = shown;
+    saves->global = (uint8_t)(global != 0);
+    saves->folders = folders;
+    saves->folders_cap = folders_cap;
+    saves->tab = OM_SV_CON;
+    if (saves->global) {
+        saves->page = OM_PS_GAMES;
+        ps_list_folders(saves);
+    } else
+        relist(saves);
+}
+
+void om_ps_row(const om_ps *saves, uint16_t row, const om_sv_item **it, const om_ps_set **st)
+{
+    *it = 0;
+    *st = 0;
+    if (row >= saves->n_rows) return;
+    if (saves->tab == OM_SV_SD && !saves->in_set) *st = &saves->sets[saves->row_item[row]];
+    else *it = &saves->sv->it[saves->row_item[row]];
+}
+
+/* --- a save's options --- */
+const char *om_ps_act_label(const om_ps *saves, uint16_t i)
+{
+    static const char *const k_label[OM_PSA_N] = { "Copy to the card", "Copy to the console", "Copy to the cartridge",
+                                                   "Back up now", "Delete\xE2\x80\xA6" };
+    static char s_again[sizeof "Press \1 again to delete"];        /* the longer of the two: a key is one letter */
+    if (i >= saves->n_acts) return "";
+    if (i != saves->act_row || !saves->armed) return k_label[saves->acts[i]];
+    om_pd_keys(s_again, sizeof s_again,
+               saves->acts[i] == OM_PSA_DELETE ? "Press \1 again to delete" : "\1 again replaces it");
+    return s_again;
+}
+
+static void acts_open(om_ps *saves, const om_sv_item *save)
+{
+    uint16_t n = 0;
+    saves->chosen = *save;
+    if (save->dev != OM_SV_SD) saves->acts[n++] = OM_PSA_TO_CARD;
+    if (save->dev != OM_SV_CON) saves->acts[n++] = OM_PSA_TO_CON;
+    if (save->dev != OM_SV_CART) saves->acts[n++] = OM_PSA_TO_CART;
+    if (save->dev == OM_SV_CON) saves->acts[n++] = OM_PSA_BACKUP_ALL;
+    saves->acts[n++] = OM_PSA_DELETE;
+    saves->n_acts = n;
+    saves->act_row = 0;
+    saves->armed = 0;
+    saves->page = OM_PS_ACT;
+}
+
+/* --- the operation that is pending --- */
+int om_ps_pending(const om_ps *saves) { return saves->pending; }
+
+static void run_format(om_ps *saves)
+{
+    int rc = om_sv_format(saves->sv, saves->tab);
+    saves->armed = 0;
+    if (rc) ps_say(saves, OM_PSM_ERR, om_sv_why(rc), 0);
+    else ps_say(saves, OM_PSM_OK, saves->tab == OM_SV_CON ? "Formatted: the console's save memory is empty"
+                                                          : "Formatted: the cartridge is empty", 0);
+    relist(saves);
+}
+
+static int run_copy(om_ps *saves, int to)
+{   /* OM_SV_ASK: a save of that name is there; the second A replaces it, backed up first */
+    int rc = om_sv_copy(saves->sv, &saves->chosen, to, saves->armed);
+    if (rc == OM_SV_ASK) {
+        saves->armed = 1;
+        ps_say(saves, OM_PSM_ASK, to == OM_SV_CON ? "The console has it: \1 again replaces it"
+                                                  : "The cartridge has it: \1 again replaces it", 0);
+    } else if (!rc)
+        ps_say(saves, OM_PSM_OK, "Copied to ", to == OM_SV_CON ? "the console" : "the cartridge");
+    return rc;
+}
+
+static int run_act(om_ps *saves, int act)
+{
+    om_sv *sv = saves->sv;
+    uint32_t seq = 0;
+    int rc, same = 0;
+    switch (act) {
+    case OM_PSA_TO_CARD:
+        rc = om_sv_backup(sv, &saves->chosen, &seq);
+        if (!rc) ps_say(saves, OM_PSM_OK, "Copied to the card (SAVES/_MANAGER)", 0);
+        return rc;
+    case OM_PSA_TO_CON:
+        return run_copy(saves, OM_SV_CON);
+    case OM_PSA_TO_CART:
+        return run_copy(saves, OM_SV_CART);
     case OM_PSA_BACKUP_ALL:
         rc = om_sv_backup_all(sv, &seq, &same);
-        if (!rc) ps_say(p, OM_PSM_OK, same ? "Already backed up: nothing changed" : "Console memory backed up", 0);
-        break;
+        if (!rc) ps_say(saves, OM_PSM_OK, same ? "Already backed up: nothing changed" : "Console memory backed up", 0);
+        return rc;
     default:
-        rc = om_sv_delete(sv, &p->chosen);
-        if (!rc) ps_say(p, OM_PSM_OK, p->chosen.dev == OM_SV_SD ? "Deleted (the older set keeps a copy)"
-                                                          : "Deleted (a copy is on the card)", 0);
-        break;
+        rc = om_sv_delete(sv, &saves->chosen);
+        if (!rc) ps_say(saves, OM_PSM_OK, saves->chosen.dev == OM_SV_SD ? "Deleted (the older set keeps a copy)"
+                                                                       : "Deleted (a copy is on the card)", 0);
+        return rc;
     }
-    if (rc) ps_say(p, OM_PSM_ERR, om_sv_why(rc), 0);
-    p->armed = 0;
-    if (!rc || op != OM_PSA_BACKUP_ALL) p->page = OM_PS_LIST;
-    relist(p);
 }
 
-static uint32_t key_list(om_ps *p, uint16_t k)
+void om_ps_run(om_ps *saves)
 {
-    int rep = (k & OM_PS_K_REP) != 0;
-    if (k & (OM_PS_K_U | OM_PS_K_D))
-        return ps_cursor(&p->row, &p->top, p->n_rows, p->shown, (k & OM_PS_K_U) ? -1 : 1, rep) ? OM_PS_MOVED : 0;
-    if (k & (OM_PS_K_L | OM_PS_K_R)) {
-        p->tab = (uint8_t)((p->tab + ((k & OM_PS_K_L) ? OM_SV_NDEV - 1u : 1u)) % OM_SV_NDEV);
-        p->in_set = 0;
-        p->armed = 0;
-        p->row = p->top = 0;
-        p->msg_kind = OM_PSM_NONE;
-        relist(p);
-        return OM_PS_MOVED;
+    int rc, act;
+    if (!saves->pending) return;
+    saves->pending = 0;
+    if (saves->page == OM_PS_LIST) run_format(saves);
+    else if (saves->page == OM_PS_IMP) ps_import_run(saves);
+    else {
+        act = saves->acts[saves->act_row];
+        rc = run_act(saves, act);
+        if (rc == OM_SV_ASK && (act == OM_PSA_TO_CON || act == OM_PSA_TO_CART)) return;
+        if (rc) ps_say(saves, OM_PSM_ERR, om_sv_why(rc), 0);
+        saves->armed = 0;
+        if (!rc || act != OM_PSA_BACKUP_ALL) saves->page = OM_PS_LIST;
+        relist(saves);
     }
-    if (k & OM_PS_K_A) {
-        const om_sv_item *save;
-        const om_ps_set *set;
-        om_ps_row(p, p->row, &save, &set);
-        p->msg_kind = OM_PSM_NONE;
-        if (set) {
-            p->open_set = p->row_item[p->row];
-            p->in_set = 1;
-            p->row = p->top = 0;
-            relist(p);
-            return OM_PS_OK;
-        }
-        if (save) { acts_open(p, save); return OM_PS_OK; }
-        if (p->tab != OM_SV_SD && om_sv_unformatted(p->sv, p->tab)) {   /* an unformatted device: Format, asks twice */
-            if (!p->armed) {
-                p->armed = 1;
-                ps_say(p, OM_PSM_ASK, p->tab == OM_SV_CON ? "Format the console's save memory? Press \1 again"
-                                                       : "Format the cartridge? Press \1 again", 0);
-                return OM_PS_OK;
-            }
-            p->pending = 1;
-            return OM_PS_OK;
-        }
-        return 0;
-    }
-    if (k & OM_PS_K_B) {
-        if (p->armed) { p->armed = 0; p->msg_kind = OM_PSM_NONE; return OM_PS_BACK; }
-        p->msg_kind = OM_PSM_NONE;
-        if (p->tab == OM_SV_SD && p->in_set) {
-            uint16_t was_open = p->open_set, i;
-            p->in_set = 0;
-            relist(p);
-            for (i = 0; i < p->n_rows; i++) if (p->row_item[i] == was_open) p->row = i;
-            list_clamp(p);
-            return OM_PS_BACK;
-        }
-        if (p->global) { p->page = OM_PS_GAMES; return OM_PS_BACK; }
-        return OM_PS_CLOSE;
-    }
-    return 0;
 }
 
-static uint32_t key_acts(om_ps *p, uint16_t k)
+/* --- the keys --- */
+static uint32_t turn_tab(om_ps *saves, int left)
 {
-    if (k & (OM_PS_K_U | OM_PS_K_D)) {
-        p->armed = 0;
-        if (p->msg_kind == OM_PSM_ASK) p->msg_kind = OM_PSM_NONE;
-        return ps_cursor(&p->act_row, 0, p->n_acts, 0, (k & OM_PS_K_U) ? -1 : 1, (k & OM_PS_K_REP) != 0)
-            ? OM_PS_MOVED : 0;
+    saves->tab = (uint8_t)((saves->tab + (left ? OM_SV_NDEV - 1u : 1u)) % OM_SV_NDEV);
+    saves->in_set = 0;
+    saves->armed = 0;
+    saves->row = saves->top = 0;
+    saves->msg_kind = OM_PSM_NONE;
+    relist(saves);
+    return OM_PS_MOVED;
+}
+
+static uint32_t list_enter(om_ps *saves)
+{   /* a set's saves, a save's options, or an unformatted device's Format, which asks twice */
+    const om_sv_item *save;
+    const om_ps_set *set;
+    om_ps_row(saves, saves->row, &save, &set);
+    saves->msg_kind = OM_PSM_NONE;
+    if (set) {
+        saves->open_set = saves->row_item[saves->row];
+        saves->in_set = 1;
+        saves->row = saves->top = 0;
+        relist(saves);
+    } else if (save) acts_open(saves, save);
+    else if (saves->tab == OM_SV_SD || !om_sv_unformatted(saves->sv, saves->tab)) return 0;
+    else if (saves->armed) saves->pending = 1;
+    else {
+        saves->armed = 1;
+        ps_say(saves, OM_PSM_ASK, saves->tab == OM_SV_CON ? "Format the console's save memory? Press \1 again"
+                                                          : "Format the cartridge? Press \1 again", 0);
     }
-    if (k & OM_PS_K_A) {
-        if (p->acts[p->act_row] == OM_PSA_DELETE && !p->armed) {     /* asks twice */
-            p->armed = 1;
-            ps_say(p, OM_PSM_ASK, "Delete asks twice and backs up first", 0);
-            return OM_PS_OK;
-        }
-        p->pending = 1;
-        return OM_PS_OK;
-    }
-    if (k & OM_PS_K_B) {
-        if (p->armed) { p->armed = 0; p->msg_kind = OM_PSM_NONE; }
-        else p->page = OM_PS_LIST;
+    return OM_PS_OK;
+}
+
+static uint32_t list_back(om_ps *saves)
+{
+    uint16_t was_open = saves->open_set, i;
+    int was_armed = saves->armed;
+    saves->armed = 0;
+    saves->msg_kind = OM_PSM_NONE;
+    if (was_armed) return OM_PS_BACK;
+    if (saves->tab == OM_SV_SD && saves->in_set) {      /* to the sets, on the one it was in */
+        saves->in_set = 0;
+        relist(saves);
+        for (i = 0; i < saves->n_rows; i++) if (saves->row_item[i] == was_open) saves->row = i;
+        list_clamp(saves);
         return OM_PS_BACK;
     }
+    if (!saves->global) return OM_PS_CLOSE;
+    saves->page = OM_PS_GAMES;
+    return OM_PS_BACK;
+}
+
+static uint32_t key_list(om_ps *saves, uint16_t keys)
+{
+    if (keys & PS_UP_DOWN) return ps_cursor(&saves->row, &saves->top, saves->n_rows, saves->shown, keys);
+    if (keys & (OM_PS_K_L | OM_PS_K_R)) return turn_tab(saves, (keys & OM_PS_K_L) != 0);
+    if (keys & OM_PS_K_A) return list_enter(saves);
+    if (keys & OM_PS_K_B) return list_back(saves);
     return 0;
 }
 
-static uint32_t key_folders(om_ps *p, uint16_t k)
+static uint32_t key_acts(om_ps *saves, uint16_t keys)
 {
-    if (k & (OM_PS_K_U | OM_PS_K_D))
-        return ps_cursor(&p->folder_row, &p->folder_top, (uint16_t)(p->n_folders + 1u), p->shown, (k & OM_PS_K_U)
-                           ? -1 : 1,
-                    (k & OM_PS_K_REP) != 0) ? OM_PS_MOVED : 0;
-    if ((k & OM_PS_K_A) && !p->folder_row) {                          /* row 0: the import (psave.h) */
-        if (!p->import) { ps_say(p, OM_PSM_ERR, "Import: no memory", 0); return OM_PS_OK; }
-        p->msg_kind = OM_PSM_NONE;
-        p->page = OM_PS_IMP;
-        p->import_step = OM_PSI_SCAN;
-        p->pending = 1;                                          /* the view says "Reading the card" first */
+    if (keys & PS_UP_DOWN) {
+        saves->armed = 0;
+        if (saves->msg_kind == OM_PSM_ASK) saves->msg_kind = OM_PSM_NONE;
+        return ps_cursor(&saves->act_row, 0, saves->n_acts, 0, keys);
+    }
+    if (keys & OM_PS_K_A) {
+        if (saves->acts[saves->act_row] == OM_PSA_DELETE && !saves->armed) {
+            saves->armed = 1;
+            ps_say(saves, OM_PSM_ASK, "Delete asks twice and backs up first", 0);
+        } else
+            saves->pending = 1;
         return OM_PS_OK;
     }
-    if ((k & OM_PS_K_A) && p->folder_row <= p->n_folders) {
-        p->msg_kind = OM_PSM_NONE;
-        if (om_sv_set_folder(p->sv, p->folders[p->folder_row - 1u])) { ps_say(p, OM_PSM_ERR, om_sv_why(-1), 0);
-                                                                      return OM_PS_OK; }
-        p->page = OM_PS_LIST;
-        p->tab = OM_SV_SD;
-        p->in_set = 0;
-        p->row = p->top = 0;
-        relist(p);
-        return OM_PS_OK;
-    }
-    if (k & OM_PS_K_B) return OM_PS_CLOSE;
-    return 0;
+    if (!(keys & OM_PS_K_B)) return 0;
+    if (saves->armed) {
+        saves->armed = 0;
+        saves->msg_kind = OM_PSM_NONE;
+    } else
+        saves->page = OM_PS_LIST;
+    return OM_PS_BACK;
 }
 
-uint32_t om_ps_key(om_ps *p, uint16_t k)
+static uint32_t import_open(om_ps *saves)
+{   /* pending: the view says "Reading the card" before the scan */
+    if (!saves->import) {
+        ps_say(saves, OM_PSM_ERR, "Import: no memory", 0);
+        return OM_PS_OK;
+    }
+    saves->msg_kind = OM_PSM_NONE;
+    saves->page = OM_PS_IMP;
+    saves->import_step = OM_PSI_SCAN;
+    saves->pending = 1;
+    return OM_PS_OK;
+}
+
+static uint32_t folder_open(om_ps *saves, uint32_t i)
 {
-    if (p->pending) return 0;                                    /* the view runs it first */
-    switch (p->page) {
-    case OM_PS_ACT:   return key_acts(p, k);
-    case OM_PS_GAMES: return key_folders(p, k);
-    case OM_PS_IMP:   return ps_key_import(p, k);
-    default:          return key_list(p, k);
+    saves->msg_kind = OM_PSM_NONE;
+    if (om_sv_set_folder(saves->sv, saves->folders[i])) {
+        ps_say(saves, OM_PSM_ERR, om_sv_why(-1), 0);
+        return OM_PS_OK;
+    }
+    saves->page = OM_PS_LIST;
+    saves->tab = OM_SV_SD;
+    saves->in_set = 0;
+    saves->row = saves->top = 0;
+    relist(saves);
+    return OM_PS_OK;
+}
+
+static uint32_t key_folders(om_ps *saves, uint16_t keys)
+{   /* row 0 is the import */
+    if (keys & PS_UP_DOWN)
+        return ps_cursor(&saves->folder_row, &saves->folder_top, saves->n_folders + 1u, saves->shown, keys);
+    if ((keys & OM_PS_K_A) && !saves->folder_row) return import_open(saves);
+    if ((keys & OM_PS_K_A) && saves->folder_row <= saves->n_folders) return folder_open(saves, saves->folder_row - 1u);
+    return (keys & OM_PS_K_B) ? OM_PS_CLOSE : 0;
+}
+
+uint32_t om_ps_key(om_ps *saves, uint16_t keys)
+{
+    if (saves->pending) return 0;                       /* the view runs it first */
+    switch (saves->page) {
+    case OM_PS_ACT:   return key_acts(saves, keys);
+    case OM_PS_GAMES: return key_folders(saves, keys);
+    case OM_PS_IMP:   return ps_key_import(saves, keys);
+    default:          return key_list(saves, keys);
     }
 }
