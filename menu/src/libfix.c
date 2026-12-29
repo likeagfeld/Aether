@@ -248,7 +248,7 @@ static int put(pool *p, const char *s, int is_title, uint32_t n_rows, uint32_t *
             uint32_t o = om_be32(p->out + 64 + 32 * i + 0x14);
             if (!strcmp((const char *)p->out + p->p_off + o, s)) { *off = o; return OM_OK; }
         }
-    if (p->p_off + p->plen + l + 1 + 4 > p->cap) return OM_E_FULL;
+    if (p->p_off + p->plen + l + 1 + OM_LIBIDX_TAIL > p->cap) return OM_E_FULL;
     memcpy(p->out + p->p_off + p->plen, s, l + 1);
     *off = p->plen;
     if (is_title) p->toff[p->nt++] = p->plen;
@@ -452,7 +452,7 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     /* LibraryIndex.Write */
     pl.out = out; pl.cap = cap; pl.nt = 0;
     pl.p_off = 64 + 32 * n + 8 * qn;
-    if (pl.p_off + 1 + 4 > cap) return OM_E_FULL;
+    if (pl.p_off + 1 + OM_LIBIDX_TAIL > cap) return OM_E_FULL;
     memset(out, 0, pl.p_off + 1);
     pl.plen = 1;
     for (i = 0; i < n; i++) {
@@ -494,6 +494,7 @@ int om_lf_merge(const om_lf_in *in, uint8_t *out, uint32_t cap, uint32_t *len, u
     om_put32(out + 0x28, 64 + 32 * n); om_put32(out + 0x2C, 8 * qn);
     om_put32(out + 0x30, pl.p_off); om_put32(out + 0x34, pl.plen);
     om_put32(out + 0x38, k); om_put32(out + 0x3C, 4);
-    *len = k + 4;
+    om_libidx_close(out, k + 4);
+    *len = k + OM_LIBIDX_TAIL;
     return OM_OK;
 }

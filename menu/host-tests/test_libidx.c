@@ -72,12 +72,28 @@ int main(void)
     /* mutations, each with the table CRC repaired so the field check itself is exercised */
     m = th_dup(f, n); m[64 + 0x18 + 1] = 7;                               /* entry 0 folder id 7 >= 3 */
     om_put32(m + 0x24, om_crc32(0, m + 64, 32 * 4));
-    CHECK_INT(om_libidx_open(&l, m, n), OM_E_FIELD); free(m);
+    CHECK_INT(om_libidx_open(&l, m, n - 4), OM_E_FIELD); free(m);
     m = th_dup(f, n); m[64 + 0x13] = 3;                                   /* image type 3 */
     om_put32(m + 0x24, om_crc32(0, m + 64, 32 * 4));
-    CHECK_INT(om_libidx_open(&l, m, n), OM_E_FIELD); free(m);
+    CHECK_INT(om_libidx_open(&l, m, n - 4), OM_E_FIELD); free(m);
     m = th_dup(f, n); m[5] ^= 1;
     CHECK_INT(om_libidx_open(&l, m, n), OM_E_MAGIC); free(m);
+
+    /* a flipped bit anywhere is an error; without the closing check (an older Card Manager's file) it opens */
+    {
+        uint32_t i, passed = 0;
+        for (i = 0; i < n; i++) {
+            m = th_dup(f, n);
+            m[i] ^= 0x10;
+            if (om_libidx_open(&l, m, n) == OM_OK) passed++;
+            free(m);
+        }
+        CHECK_INT(passed, 0);
+        m = th_dup(f, n);
+        CHECK_INT(om_libidx_open(&l, m, n), OM_OK); CHECK_INT(l.file_len, n);
+        CHECK_INT(om_libidx_open(&l, m, n - 4), OM_OK); CHECK_INT(l.file_len, n - 4);
+        free(m);
+    }
 
     /* --- hostile input --- */
 
@@ -116,7 +132,7 @@ int main(void)
         pool_off = (uint32_t)((const uint8_t *)l0.pool - f);
     }
     om_put32(m + 0x24, om_crc32(0, m + 64, 32 * 4));
-    CHECK_INT(om_libidx_open(&l, m, n), OM_E_FIELD); free(m);
+    CHECK_INT(om_libidx_open(&l, m, n - 4), OM_E_FIELD); free(m);
     /* 3. unterminated string: the pool's last byte must be NUL. The table is untouched, so its CRC stays valid */
     m = th_dup(f, n);
     {

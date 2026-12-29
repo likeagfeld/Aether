@@ -50,7 +50,6 @@ static inline uint16_t lu_row_parent(const om_libidx *index, uint32_t row)
 { return om_be16(index->fold + 8 * row + 4); }
 static inline const char *lu_nth_path(const om_libidx *index, uint32_t i)   /* the entries, then the folder rows */
 { return i < index->count ? lu_path(index, i) : lu_row_path(index, i - index->count); }
-static inline uint32_t lu_file_len(const uint8_t *file) { return om_be32(file + 0x38) + 4; }
 
 /* libupd.c: written unless something did not read */
 void lu_save_index(const lu_run *run, uint32_t len);

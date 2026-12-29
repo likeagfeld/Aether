@@ -47,7 +47,7 @@ int main(void)
     CHECK_STR(om_tree_folder_name("RPG"), "RPG");
     m = th_dup(f, n);                                     /* folder 2's parent = 2: a cycle */
     m[64 + 32 * 4 + 8 * 2 + 5] = 2;
-    CHECK_INT(om_libidx_open(&l, m, n), OM_OK);           /* the format allows it (parent < nfolders) ... */
+    CHECK_INT(om_libidx_open(&l, m, n - 4), OM_OK);           /* the format allows it (parent < nfolders) ... */
     CHECK_INT(om_tree_build(&t, &l), OM_E_FIELD);         /* ... the tree does not */
     free(m);
 

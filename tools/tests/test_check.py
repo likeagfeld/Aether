@@ -15,6 +15,12 @@ def _good():
     }
 
 
+def _recrc_idx(data: bytearray) -> bytes:
+    """LIBRARY.IDX: the table's CRC, then the whole file's behind it"""
+    body = bytearray(_recrc(data)[:-4])
+    return bytes(body) + struct.pack(">I", bf.crc32(bytes(body)))
+
+
 def _recrc(data: bytearray) -> bytes:
     h = bf.unpack_header(bytes(data))
     crc = bf.crc32(bytes(data[h.table_off:h.table_off + h.table_size]))
@@ -107,14 +113,14 @@ def test_lib_bad_image_type_caught():
     data = bytearray(_good()["lib"])
     h = bf.unpack_header(bytes(data))
     data[h.table_off + 0x13] = 5                           # image type 5, neither 1 (cue) nor 2 (iso)
-    assert any("image type" in m for m in check_bytes(_recrc(data)))
+    assert any("image type" in m for m in check_bytes(_recrc_idx(data)))
 
 
 def test_lib_folder_id_out_of_range_caught():
     data = bytearray(_good()["lib"])
     h = bf.unpack_header(bytes(data))
     struct.pack_into(">H", data, h.table_off + 0x18, 5)   # folder id 5, but only 1 folder exists
-    assert any("folder id" in m for m in check_bytes(_recrc(data)))
+    assert any("folder id" in m for m in check_bytes(_recrc_idx(data)))
 
 
 def test_gdb_version_1_named():

@@ -26,6 +26,11 @@ int om_libidx_open(om_libidx *l, const uint8_t *buf, uint32_t len)
     l->pool = (const char *)buf + h.sec_off[1];
     l->pool_size = h.sec_size[1];
     l->fingerprint = om_be32(buf + h.sec_off[2]);
+    l->file_len = h.sec_off[2] + 4;
+    if (len >= l->file_len + 4) {                        /* absent: an older Aether wrote it */
+        if (om_crc32(0, buf, l->file_len) != om_be32(buf + l->file_len)) return OM_E_CRC;
+        l->file_len += 4;
+    }
     for (i = 0; i < l->count; i++) {
         const uint8_t *r = l->table + 32 * i;
         uint16_t fl = om_be16(r + 0x1A);
@@ -113,6 +118,8 @@ static int before(const om_lib_entry *a, const om_lib_entry *b)
     return strcmp(a->path, b->path) < 0;
 }
 
+void om_libidx_close(uint8_t *file, uint32_t len) { om_put32(file + len, om_crc32(0, file, len)); }
+
 int om_libw_finish(om_libw *w, int sort, uint32_t fingerprint, uint32_t build_date, uint8_t *out, uint32_t cap, uint32_t *out_len)
 {
     uint32_t i, j, n = w->nent, nf = w->nfold;
@@ -126,12 +133,12 @@ int om_libw_finish(om_libw *w, int sort, uint32_t fingerprint, uint32_t build_da
                 w->order[j] = w->order[j - 1];
             w->order[j] = k;
         }
-    if (p_off + 1 + 4 > cap)
+    if (p_off + 1 + OM_LIBIDX_TAIL > cap)
         return OM_E_FULL;
     memset(out, 0, p_off + 1);
 #define PUT(s, dst) do { uint32_t _n = (uint32_t)strlen(s); \
         if (!_n) (dst) = 0; \
-        else { if (p_off + plen + _n + 1 + 4 > cap) return OM_E_FULL; \
+        else { if (p_off + plen + _n + 1 + OM_LIBIDX_TAIL > cap) return OM_E_FULL; \
                memcpy(out + p_off + plen, (s), _n + 1); (dst) = plen; plen += _n + 1; } } while (0)
     for (i = 0; i < n; i++) {
         const om_lib_entry *e = &w->ent[w->order[i]];
@@ -170,7 +177,8 @@ int om_libw_finish(om_libw *w, int sort, uint32_t fingerprint, uint32_t build_da
     om_put32(out + 0x28, f_off); om_put32(out + 0x2C, 8 * nf);
     om_put32(out + 0x30, p_off); om_put32(out + 0x34, plen);
     om_put32(out + 0x38, fp_off); om_put32(out + 0x3C, 4);
-    *out_len = fp_off + 4;
+    om_libidx_close(out, fp_off + 4);
+    *out_len = fp_off + OM_LIBIDX_TAIL;
     return OM_OK;
 }
 

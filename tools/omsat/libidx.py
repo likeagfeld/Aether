@@ -62,7 +62,8 @@ def write_libidx(entries, folders, fp: int, build_date: int) -> bytes:
     h = bf.Header(magic=bf.MAGIC_LIB, count=len(entries), table_off=t_off, table_size=len(table),
                   data_off=p_off, data_size=len(pool), build_date=build_date, table_crc=bf.crc32(bytes(table)),
                   sections=((f_off, len(ftab)), (p_off, len(pool)), (fp_off, 4)))
-    return bf.pack_header(h) + bytes(table) + ftab + bytes(pool) + fpsec
+    data = bf.pack_header(h) + bytes(table) + ftab + bytes(pool) + fpsec
+    return data + struct.pack(">I", bf.crc32(data))
 
 
 def read_libidx(data: bytes):
@@ -70,6 +71,9 @@ def read_libidx(data: bytes):
     if h.table_size != 32 * h.count:
         raise bf.FormatError("table size != 32 * count")
     (f_off, f_size), (p_off, p_size), (fp_off, _) = h.sections
+    end = fp_off + 4                                   # nothing behind it: an older Aether wrote it
+    if len(data) >= end + 4 and struct.unpack_from(">I", data, end)[0] != bf.crc32(data[:end]):
+        raise bf.FormatError("the file's CRC does not match")
     pool = data[p_off:p_off + p_size]
 
     def s(off: int) -> str:

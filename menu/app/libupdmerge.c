@@ -111,7 +111,7 @@ int lu_merge(const lu_run *run, const om_libidx *old, const uint8_t *keep, const
     for (i = 0; i < n_scanned; i++) lists.titles[i] = title_before(old, keep, lu_path(scanned, i));
     rc = om_lf_merge(&in, merged, cap, len, merged + lists.used, (uint32_t)sizeof *run->bufs->work - lists.used);
     if (rc != OM_OK) return rc;
-    *same = old && *len == lu_file_len(lib) && !memcmp(merged, lib, *len);
+    *same = old && *len == old->file_len && !memcmp(merged, lib, *len);
     if (*same) return OM_OK;                /* lib and card->lib as they were */
     memcpy(lib, merged, *len);
     return om_libidx_open(&run->card->lib, lib, *len);

@@ -138,7 +138,7 @@ static void drop_changed(const om_libidx *old, uint8_t *keep)
 static int scan_new(const lu_run *run, const om_listing *new_names, om_libidx *scanned, uint32_t *n_products)
 {   /* into STAGE, or into the room lib has after the index when that is larger */
     uint8_t *lib = run->bufs->lib, *out = STAGE + NEW_INDEX_OFF;
-    uint32_t cap = NEW_INDEX_END - NEW_INDEX_OFF, used = (lu_file_len(lib) + 7u) & ~7u;
+    uint32_t cap = NEW_INDEX_END - NEW_INDEX_OFF, used = (run->card->lib.file_len + 7u) & ~7u;
     if (used < run->bufs->lib_cap && run->bufs->lib_cap - used > cap) {
         out = lib + used;
         cap = run->bufs->lib_cap - used;

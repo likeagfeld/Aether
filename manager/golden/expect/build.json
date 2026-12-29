@@ -1,5 +1,4 @@
 {
- "omsat_pin": "1803dd1",
  "art_entries": [
   {
    "blob_crc": 2369648234,
@@ -334,7 +333,7 @@
  "files": {
   "ART.PAK": "e15997a35fa58a802e5576e949433f9ca13626c87c26187cb3bba1f5dc2def9b",
   "GAMES.DB": "1d6a2029a4f3b0228633ef3735f7409c1cbb17d7ea908ebe63aaae6d1483aeca",
-  "LIBRARY.IDX": "3a85f27ca288ecb7131f96a2f0a29a5e43c4654b6b79449903ecb09f300e1a2c",
+  "LIBRARY.IDX": "d9f57f0802505239a95ae9e5470c5ac03c381aeae56939b7589313e4dafdb4cf",
   "manifest.csv": "f77184b5eee1b5ced4d3ed1284942c5c2e7718ecd1b9f7115a07468782851d9d"
  },
  "manifest_csv": "id,key,disc,source,source_file,transform\r\n1,T-1003A,0,user,Boxes/Hicolor/BOX.TGA,fit+letterbox RGB555\r\n2,T-1001A,0,user,Boxes/Palette/BOX.TGA,fit+letterbox RGB555\r\n3,T-1002A,0,user,Boxes/Rle/BOX.TGA,fit+letterbox RGB555\r\n4,T-1008A,0,user,Boxes/RlePal/BOX.TGA,fit+letterbox RGB555\r\n5,T-1007A,0,user,Boxes/TopLeft/BOX.TGA,fit+letterbox RGB555\r\n6,MK-81070,0,libretro,https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Saturn/master/Named_Boxarts/Saturn%20Bomberman%20%28USA%29.png,fit+letterbox RGB555\r\n7,MK-81045,0,libretro,https://raw.githubusercontent.com/libretro-thumbnails/Sega_-_Saturn/master/Named_Boxarts/Golden%20Axe%20The%20Duel%20%28USA%29.png,fit+letterbox RGB555\r\n8,T-1004A,0,coverproject,SEGA SATURN RINGS Cover Project/US/Sample Game (USA) [patched].jpg,fit+letterbox RGB555\r\n9,GS-7103,0,retrohead,https://files-ds-scene.net/retrohead/satiator/box/2d/GS-7103.TGA,fit+letterbox RGB555\r\n10,GS-9001,0,user,Racing/Daytona USA (USA)/BOX.TGA,fit+letterbox RGB555\r\n11,T-8113H,0,user,Shooters/Alien/BOX.TGA,fit+letterbox RGB555\r\n12,T-4507G,1,coverproject,SEGA SATURN RINGS Cover Project/JAPAN/Grandia (Japan) (Disc 1).png,fit+letterbox RGB555\r\n13,T-4507G,2,coverproject,SEGA SATURN RINGS Cover Project/JAPAN/Grandia (Japan) (Disc 2).jpg,fit+letterbox RGB555\r\n14,T-1006A,0,jp_title,jp_titles.json,Noto Sans JP 4bpp\r\n15,T-4507G,0,jp_title,jp_titles.json,Noto Sans JP 4bpp\r\n16,FDF71CA29,0,user,folder_misc.png,fit+letterbox RGB555\r\n17,FD6B34428,0,user,RPG/FOLDER.PNG,fit+letterbox RGB555\r\n",

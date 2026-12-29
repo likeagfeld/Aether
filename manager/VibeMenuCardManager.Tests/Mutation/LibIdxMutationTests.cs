@@ -43,4 +43,17 @@ public class LibIdxMutationTests
         Assert.NotNull(ScanFixture.FirstDiff(LibraryIndex.Write(d.Entries, d.Folders, d.Fingerprint, d.BuildDate),
                                              File.ReadAllBytes(Repo.P("contract/fixtures/tiny.library.idx"))));
     }
+
+    [Fact]
+    public void A_flipped_bit_anywhere_is_caught_and_a_file_without_the_closing_check_still_reads()
+    {
+        var good = Golden();
+        for (int i = 0; i < good.Length; i++)
+        {
+            var bad = good.ToArray();
+            bad[i] ^= 0x10;
+            Assert.Throws<VibeMenuCardManager.Core.Formats.FormatException>(() => LibraryIndex.Read(bad));
+        }
+        Assert.Equal(LibraryIndex.Read(good).Entries, LibraryIndex.Read(good[..^4]).Entries);
+    }
 }

@@ -84,7 +84,10 @@ public static class LibraryIndex
         uint tOff = CommonHeader.Size, fOff = tOff + (uint)table.Length, pOff = fOff + (uint)ftab.Length, fpOff = pOff + (uint)pool.Count;
         var h = new CommonHeader(CommonHeader.Lib, (uint)entries.Count, tOff, (uint)table.Length, pOff, (uint)pool.Count, buildDate,
             CommonHeader.Crc32(table), [(fOff, (uint)ftab.Length), (pOff, (uint)pool.Count), (fpOff, 4)]);
-        return [.. h.Pack(), .. table, .. ftab, .. pool, .. fp];
+        byte[] data = [.. h.Pack(), .. table, .. ftab, .. pool, .. fp];
+        var check = new byte[4];                       // the whole file's CRC-32 behind it: the table's covers the games only
+        Be.Put32(check, 0, CommonHeader.Crc32(data));
+        return [.. data, .. check];
     }
 
     public static LibraryIndexData Read(byte[] data) => CommonHeader.Guard(() => ReadCore(data));
@@ -98,6 +101,8 @@ public static class LibraryIndex
         var (fOff, fSize) = h.Sections[0];
         var (pOff, pSize) = h.Sections[1];
         var (fpOff, _) = h.Sections[2];
+        int end = (int)fpOff + 4;                      // nothing behind it: an older Aether wrote it
+        if (data.Length >= end + 4 && Be.Get32(data, end) != CommonHeader.Crc32(data[..end])) throw new FormatException("the file's CRC does not match");
         var pool = data.Slice((int)pOff, (int)pSize);
         var ents = new List<LibEntry>();
         for (int i = 0; i < h.Count; i++)

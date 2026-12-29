@@ -24,7 +24,10 @@ typedef struct {
     const char *pool;
     uint32_t pool_size;
     uint32_t fingerprint;
+    uint32_t file_len;            /* the bytes that belong to it, its closing check too when it has one */
 } om_libidx;
+#define OM_LIBIDX_TAIL 8u         /* after the pool: the fingerprint, then the CRC-32 of every byte before it */
+
 
 int om_libidx_open(om_libidx *l, const uint8_t *buf, uint32_t len);
 void om_libidx_entry(const om_libidx *l, uint32_t i, om_lib_entry *e);
@@ -44,6 +47,9 @@ void om_libw_init(om_libw *w, om_lib_entry *ent, uint32_t ent_cap, uint16_t *ord
 int om_libw_folder(om_libw *w, const char *path, uint16_t parent);
 int om_libw_entry(om_libw *w, const om_lib_entry *e);
 int om_libw_finish(om_libw *w, int sort, uint32_t fingerprint, uint32_t build_date, uint8_t *out, uint32_t cap, uint32_t *out_len);
+
+/* writes the closing check behind a file of len bytes */
+void om_libidx_close(uint8_t *file, uint32_t len);
 
 int om_is_hidden_name(const char *name, int at_root);
 uint32_t om_fingerprint(const char *const *names, uint32_t n, uint16_t *scratch);

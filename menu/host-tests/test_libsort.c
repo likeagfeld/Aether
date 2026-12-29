@@ -89,7 +89,7 @@ int main(void)
         lm[64 + 32 * 1 + 0x12] = 0x04;
         om_put32(lm + 0x24, om_crc32(0, lm + 64, 32 * 4));
         CHECK_INT(om_gamesdb_open(&db2, gm, ng), OM_OK);
-        CHECK_INT(om_libidx_open(&l2, lm, nl), OM_OK);
+        CHECK_INT(om_libidx_open(&l2, lm, nl - 4), OM_OK);
         om_sortctx_build(&c, &l2, &db2);
         CHECK_INT(c.key[1].region, 0x04);
         free(gm); free(lm);
