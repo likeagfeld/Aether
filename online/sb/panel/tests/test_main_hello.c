@@ -166,6 +166,7 @@ static void older_disc(void)
         g_helper_expected = false;
         unused = t[i].unused << older, no_uart = !t[i].uart, answers = t[i].answers, dcd = t[i].up, deaf = t[i].deaf;
         ats = dials = 0;
+        said[0] = '\0';
         bool on = helper_boot();
         CHECK(on == t[i].on && ats == t[i].ats && dials == t[i].dials, "%s: online %d, %d ATs, %d dials", t[i].what, on, ats, dials);
         CHECK(!strcmp(g_why, on ? "none" : older ? "Update your WiFi adapter" : damaged ? "Damaged disc: make it again" : "Update your disc for the adapter") &&
