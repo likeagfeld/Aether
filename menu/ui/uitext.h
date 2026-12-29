@@ -1,9 +1,5 @@
-/* menu/ui/uitext.h -- proportional anti-aliased text as VDP1 sprites. A slot owns a texture and its own
- * 16-colour LUT in the UI pool of VDP1 VRAM (omlayout.h OM_VRAM_UI). om_ut_text rasterises a string with a face
- * (menu/src/uifont.c) into a 4 bpp buffer and uploads it, only when the face or string changed; om_ut_colors writes the
- * LUT, only when the colours changed. The LUT ramps from the colour UNDER the text to the text colour: VDP1 has no
- * per-pixel alpha, so the anti-aliasing is pre-blended against the known backdrop (index 0 stays transparent).
- * Drawing is a raw lookup-table sprite (menu/ui/v1.c). BSD-3-Clause. */
+/* menu/ui/uitext.h -- proportional anti-aliased text as VDP1 sprites. A slot is a texture and its own 16-colour LUT,
+ * a ramp from the colour UNDER the text to the text's: VDP1 has no per-pixel alpha. BSD-3-Clause. */
 #ifndef OM_UITEXT_H
 #define OM_UITEXT_H
 #include <stdint.h>
@@ -28,10 +24,8 @@ uint32_t om_ut_pool_used(void);                         /* bytes of OM_VRAM_UI h
 void om_ut_pool_swap(uint32_t *pool, uint32_t *end);
 int om_ut_pool_cap(uint32_t end);                       /* no allocation past end from now on (OM_E_FULL if one is) */
 int om_ut_alloc(om_ut *t, int cap, int h);              /* OM_E_FULL if the pool is out of room */
-/* Rasterise s in face (only if face, string or clipw changed); returns 1 if it re-rasterised, 0 if unchanged, -1 if the
- * frame's raster time is spent (the old texture stays). clipw > 0: a FADE element, cut at clipw px with a 12 px
- * fade-out (addendum 3); clipw < 0: a MARQUEE element in a box of -clipw px -- the whole string when it fits the
- * slot's capacity, else cut and faded at the box; clipw 0: a FIT element. Never an ellipsis. */
+/* Rasterise s in face if anything changed: 1 done, 0 unchanged, -1 the frame's raster time is spent (the old texture
+ * stays). clipw > 0: FADE, cut at clipw px; < 0: MARQUEE in a box of -clipw px; 0: FIT. Never an ellipsis */
 #define OM_UT_FADE 12
 int om_ut_text(om_ut *t, int face, const char *s, int clipw);
 uint32_t om_ut_key(int face, const char *s, int clipw);
@@ -47,7 +41,7 @@ int om_ut2_text(om_ut2 *d, int face, const char *s, int clipw);
 #define om_ut2_front(d) (&(d)->s[(d)->front])
 /* Upload a 4 bpp icon once (it must fit the slot). */
 void om_ut_icon(om_ut *t, const om_icon *ic);
-/* A region flag (addendum 6) in a 16x8 slot, and its LUT: the flag's palette faded toward bg by level (256 = full). */
+/* A region flag in a 16x8 slot, and its LUT: the flag's palette faded toward bg by level (256 = full). */
 void om_ut_flag(om_ut *t, const om_flag *f);
 void om_ut_flag_colors(om_ut *t, const om_flag *f, uint16_t bg, uint16_t level256);
 /* Text LUT: index i = mix(bg, fg, i/15), then dimmed toward bg by fade (256 = full text, 0 = all background). */
@@ -57,21 +51,17 @@ void om_ut_badge_colors(om_ut *t, uint16_t bg, uint16_t fill, uint16_t letter);
 /* Draw with the top-left at (x, y); om_ut_draw_base puts the baseline at `base` instead. */
 void om_ut_draw(const om_ut *t, int x, int y, uint16_t pmod, int z);
 void om_ut_draw_base(const om_ut *t, int x, int base, uint16_t pmod, int z);
-/* Draw inside the text box x0..x1 with the baseline at `base`: fitting (or fade-cut) text plainly, left or right aligned
- * (with its clip at zclip when pmod has OM_V1_CLIP, for sliding parts); wider text as a marquee: off and period from
- * menu/src/marquee.c, two copies inside a user clip of the box issued at zclip (> z). */
+/* Draw inside x0..x1, baseline at `base`: fitting or fade-cut text plainly, left or right aligned (clipped at zclip
+ * if pmod has OM_V1_CLIP); wider text as a marquee (off, period: menu/src/marquee.c), its clip at zclip (> z) */
 void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t off, int32_t period, uint16_t pmod,
                     int zclip, int z);
-/* A marquee (addendum 9): the text scrolled by off inside x0..x1 (clip rows y0..y1), with copies every `period` px,
- * and its clipped edges faded over OM_UT_FADE px -- the right edge whenever the text runs past it, the left edge once
- * it has started to scroll (off > 0). The fade is LUT banding: three 4 px bands each side redraw the same texture
- * inside their own user clip with a band LUT at 3/4, 2/4 and 1/4 strength, so nothing is re-rasterised per frame.
- * All of one marquee's clips and parts share Z `z` and rely on submission order at equal Z. */
+/* A marquee: the text scrolled by off inside x0..x1 (clip rows y0..y1), copies every `period` px, clipped edges faded
+ * by redrawing 4 px bands with weaker LUTs. All its parts share Z `z` and rely on submission order at equal Z */
 void om_ut_marquee(const om_ut *t, int x, int x0, int x1, int y0, int y1, int base, int32_t off, int32_t period, int z);
 /* Scaled into (x0,y0)-(x1,y1) inclusive: the favourite star's pop. */
 void om_ut_draw_scaled(const om_ut *t, int x0, int y0, int x1, int y1, uint16_t pmod, int z);
 
-/* Rasterisation timing for the report (FRT, SH7604 hardware manual ch. 11): the last and the worst row, in us. */
+/* Rasterisation timing (FRT, SH7604 hardware manual ch. 11): the last and the worst row, in us. */
 uint32_t om_ut_last_us(void);
 uint32_t om_ut_worst_us(void);
 uint32_t om_ut_raster_count(void);

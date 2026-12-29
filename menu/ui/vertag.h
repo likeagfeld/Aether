@@ -1,7 +1,5 @@
-/* menu/ui/vertag.h -- the small "FARKUS & RUDGER" / "0.3 BETA N" tag at the bottom right of the startup screen: drawn
- * by the boot animation (menu/app/bootplay.c) and the library-loading interstitial (menu/views/interstitial.c), never
- * by the menu. One VDP1 lookup-table sprite in its own VRAM slot (omlayout.h OM_VRAM_VERTAG, outside the boot-only
- * range both of those screens overwrite), rasterised once in the 13a/13d label face (om_face_label8). BSD-3-Clause. */
+/* menu/ui/vertag.h -- the "FARKUS & RUDGER" / "0.3 BETA N" tag of the startup screens (bootplay.c, interstitial.c),
+ * never in the menu. Its VRAM slot (OM_VRAM_VERTAG) is outside the range they overwrite. BSD-3-Clause. */
 #ifndef OM_VERTAG_H
 #define OM_VERTAG_H
 #include <stdint.h>

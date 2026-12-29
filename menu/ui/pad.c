@@ -26,7 +26,7 @@ static Uint16 remote(void)
 Uint16 om_pad_held(void)
 {
 #ifdef OMSAT_FAKECARD
-    return om_fakepad_held();       /* plan D6: scripted pad in the fake-card build only */
+    return om_fakepad_held();       /* scripted pad in the fake-card build only */
 #endif
     return (Uint16)((Per_Connect1 ? ~Smpc_Peripheral[0].data : 0) | remote());
 }
@@ -36,10 +36,8 @@ void om_pad_prime(void) { s_prev = s_pk = om_pad_held(); s_rep = 0; s_latch = 0;
 Uint16 om_pad_repeated(void) { return s_repd; }
 
 Uint16 om_pad_peek(void)
-{   /* a long frame (the static panel's reads) looks between its steps; a press is
-     * latched for the next om_pad_poll, so a tap shorter than the frame is not lost. SGL refreshes Smpc_Peripheral
-     * outside slSynch (measured on Mednafen 1.32.1: a sentinel written there read back 0xFFFF within 1 V-blank of a
-     * busy loop with no slSynch, task-18b-report.md) */
+{   /* a long frame looks between its steps: a press is latched for the next om_pad_poll, so a short tap is not lost.
+     * SGL refreshes Smpc_Peripheral outside slSynch, within 1 V-blank (measured on Mednafen) */
 #ifdef OMSAT_FAKECARD
     Uint16 cur = om_fakepad_peek();
 #else

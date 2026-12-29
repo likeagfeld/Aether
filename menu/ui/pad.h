@@ -1,4 +1,4 @@
-/* menu/ui/pad.h -- pad 1 through SGL's per-frame peripheral data (spec §7.5). BSD-3-Clause. */
+/* menu/ui/pad.h -- pad 1 through SGL's per-frame peripheral data. BSD-3-Clause. */
 #ifndef OM_PAD_H
 #define OM_PAD_H
 #include "sgl.h"
@@ -14,13 +14,11 @@ Uint16 om_pad_repeated(void);
  * a fresh press on the next screen's first om_pad_poll. Does not advance the fake pad script. */
 void om_pad_prime(void);
 int om_pad_soft_reset(Uint16 held);
-/* the buttons that auto-repeat when held (default Up, Down, L, R: the D-pad and the paging buttons); the
- * menu sets Up/Down plus wherever the button map put Page up / Page down, so a held button that now means Play or
- * Back never repeats. */
+/* the buttons that auto-repeat when held (default: Up, Down, L, R); the menu sets Up/Down and wherever the button map
+ * put Page up / Page down, so a button that means Play or Back never repeats */
 void om_pad_set_repeat(Uint16 mask);
-/* SGL's INTBACK peripheral-ID byte for port 1 (Smpc_Peripheral[0].id), for padkind.h's om_pad_kind. The
- * fake build overrides it for a scripted capture (menu/app/fake/fakepad.c); nothing else reads Smpc_Peripheral
- * directly here, unlike diag.c's own live display. */
+/* SGL's peripheral ID byte for port 1, for padkind.h's om_pad_kind; the fake build overrides it
+ * (menu/app/fake/fakepad.c) */
 Uint8 om_pad_port1_id(void);
 /* Aether Online's remote pad (DEBUG.INI; ONLINE.BIN writes it each tick), PER_DGT_* bits ORed into pad 1's until the
  * V-blank count om_pad_remote_end */

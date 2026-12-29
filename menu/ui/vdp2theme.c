@@ -1,11 +1,5 @@
-/* menu/ui/vdp2theme.c -- see vdp2theme.h.
- * Why VDP2 colour calculation and not VDP1 (decision D1, docs/decisions/m3-transparency.md): VDP1 half-transparency
- * replaces where the frame-buffer MSB is 0 (ST-013-R3 §6.3), which is every pixel where VDP2 shows through --
- * a VDP1 panel would be opaque over the theme background. MESH is out too: it draws a fixed 50 % checkerboard with no
- * ratio (VDP1_Manual.txt:3549-3551), so it cannot follow panel_alpha. NBG2's colour calculation blends with the image
- * below it (NBG1) at the theme's ratio. VRAM writes are 16-bit. BSD-3-Clause.
- * SGL boots with RBG0 on and A0/B0 reserved for it in RAMCTL; RDBS only applies while RBG0 is displayed, so
- * om_v2_init turns RBG0 off. _slInitScroll also DMAs font into A0 for RBG0 at slInitSystem; om_v2_init runs after it. */
+/* menu/ui/vdp2theme.c -- see vdp2theme.h. Panels blend by VDP2: VDP1's half-transparency is opaque over VDP2
+ * (ST-013-R3 6.3), and MESH has no ratio (VDP1_Manual.txt:3549-3551). VRAM writes are 16-bit. BSD-3-Clause. */
 #include <string.h>
 #include "bgfmt.h"                                     /* before sgl.h: SGL.H:28 #defines `pal` (om_bg.pal) */
 #include "sgl.h"
@@ -15,12 +9,8 @@
 
 static volatile Uint16 *cram(uint32_t n) { return (volatile Uint16 *)(OM_CRAM + 2u * n); }
 
-/* Panels: pixel-exact rectangles on NBG2's 8x8 cells. Chars 0-15 are solid in palette-2 colour 0-15 (0 =
- * transparent); a cell that a rectangle only partly covers gets a char drawn for it from a cache of chars 16-255 (the
- * rest of A0 below the map at +0x2000, plan D4). Rectangles are staged between om_v2_rects_begin and om_v2_rects_end;
- * an unchanged list costs nothing, and end writes only the map cells that differ from what is shown (no
- * mid-frame clear). A soft rectangle (the cover's drop shadow) fades over 3 px with a 2x2 ordered dither,
- * since NBG2 has one colour-calculation ratio and so no per-pixel alpha. */
+/* Panels: pixel-exact rectangles on NBG2's 8x8 cells. Chars 0-15 are solid in palette-2 colour 0-15 (0 transparent);
+ * a partly covered cell gets a char of its own from a cache, chars 16-255 (the rest of A0 below the map) */
 #define V2_W 40
 #define V2_H 28
 #define V2_RECTS 8
@@ -66,10 +56,8 @@ static void char_put(unsigned c, const uint8_t *pat)
 static volatile uint32_t s_vblanks;
 uint32_t om_v2_vblanks(void) { return s_vblanks; }
 
-/* Hardware flicker instrument (vdp2theme.h). TVSTAT bit 3 = VBLANK. EDSR (VDP1 0x100010) bit 0 = BEF, "the end
- * bit in previous frame has been fetched", copied from CEF at each frame change (VDP1_Manual.txt:2359-2385); SGL's own
- * slDynamicFrame reads that register (LIBSGL sglC16.o: `mov.w @(16,r2)`, r2 = 0x25D00000). No FRT read here: the main
- * loop's two-byte FRC reads (uitext.c) would be torn by an interrupt that reads it too. */
+/* Flicker counters (vdp2theme.h). TVSTAT bit 3 = VBLANK; EDSR bit 0 = BEF: the previous frame's list was finished
+ * (VDP1_Manual.txt:2359-2385). No FRT read in this interrupt: it would tear the main loop's two-byte FRC reads */
 #define TVSTAT (*(volatile Uint16 *)0x25F80004)
 #define EDSR (*(volatile Uint16 *)0x25D00010)
 static om_v2_stat s_st;
@@ -78,8 +66,8 @@ void om_v2_hwstat_reset(void) { memset(&s_st, 0, sizeof s_st); s_run = 0; }
 const om_v2_stat *om_v2_hwstat(void) { return &s_st; }
 
 void om_v2_vblank(void)
-{   /* registered with slIntFunction (ST-238-R1: "a function to be executed during blanking"); LIBSGL sglI04.o stores it
-     * at GBR+20 and sglI00.o's _BlankIn calls it after its scroll-register DMA (disassembly read 2026-11-19) */
+{   /* registered with slIntFunction (ST-238-R1: "a function to be executed during blanking"); LIBSGL sglI04.o stores
+     * it at GBR+20 and sglI00.o's _BlankIn calls it after its scroll-register DMA */
     s_vblanks++;
     s_st.vbl++;
     if (!(TVSTAT & 8u)) s_st.late_in++;
@@ -117,11 +105,8 @@ void om_v2_rect(int x0, int y0, int x1, int y1, unsigned col, int soft)
     s_nrq++;
 }
 
-/* Review-13a round 2: a cell's pattern depends only on the touching rectangles' edges relative to the cell (clamped:
- * beyond 4 px outside or 12 px in, an edge no longer changes it), their colours and order, and the solid below. A key
- * over those finds the char without building and hashing the pattern -- an edge's cells along a row or column all
- * share one. Measured on Mednafen: an overlay frame recomputed 184 cells (66 partial) in ~11 ms before this. The memo
- * holds cache indices, so it is cleared whenever the cache frees slots (rects_end). */
+/* A cell's pattern depends only on the touching rectangles' edges (clamped: 4 px outside, 12 px in), colours and
+ * order, and the solid below: a key over those finds its char unbuilt. Must be cleared when the cache frees slots */
 #define V2_MEMO 64u
 typedef struct { uint32_t key; uint16_t idx, ok; } v2memo;
 static v2memo s_memo[V2_MEMO];
@@ -136,9 +121,8 @@ static unsigned memo_put(uint32_t key, uint32_t idx)
 static int clampo(int d) { return d < -4 ? -4 : d > 12 ? 12 : d; }
 
 static unsigned cell_char(int cx, int cy)
-{   /* measured (Mednafen): a per-pixel version of this cost up to 87 ms a frame; rows are filled as spans,
-     * a soft rectangle (quarters of coverage: 4 inside, then 3, 2, 1 from 1 px inside to 2 px outside, 2x2 ordered
-     * dither) is per pixel, and only rectangles touching the cell are visited */
+{   /* filled as spans: a per-pixel version cost up to 87 ms a frame (Mednafen). Only a soft rectangle is per pixel, a
+     * 2x2 ordered dither over 3 px, as NBG2 has one colour-calculation ratio and no per-pixel alpha */
     static const uint8_t bayer[2][2] = { { 0, 2 }, { 3, 1 } };
     int px0 = cx * 8, py0 = cy * 8, k, partial = 0, x, y, nt = 0;
     unsigned solid = 0;
@@ -235,14 +219,11 @@ static int s_dirty_any, s_nobudget;
 #define V2_CELL_BUDGET 8                                           /* cells recomputed a frame */
 #define V2_RECT_OVERLAY 3          /* the view's overlay panel slot: its cells are never budgeted */
 
-#define V2_RECT_SHADOW 2           /* the cover's drop shadow slot: never budgeted either (hw-flicker-report.md) */
+#define V2_RECT_SHADOW 2           /* the cover's drop shadow slot: never budgeted either */
 
 static int overlay_cell(int cx, int cy)
-{   /* under the overlay slot now or at the last end: a sliding panel must arrive and leave with its VDP1 text (a
-     * 12 px step touches ~2 cell columns, span fills, cheap). 2026-11-19 (real-hardware flicker while scrolling): the
-     * same for the shadow slot, whose 2 px soft margin counts. Budgeted, a tall <-> square cover swap re-did ~173 cells
-     * at 8 a frame (~22 frames): the old shadow stayed up as a dark band beside the new cover, and held scrolling
-     * through mixed shapes kept NBG2 behind the VDP1 cover for 93 frames in a row (measured on Mednafen, diag page 2) */
+{   /* never budgeted: the overlay slot, as a sliding panel must move with its VDP1 text, and the shadow slot (its 2
+     * px soft margin counts), or the old shadow stays up as a dark band beside a new cover */
     int k, s, px0 = cx * 8, py0 = cy * 8;
     for (s = V2_RECT_SHADOW; s <= V2_RECT_OVERLAY; s++)
         for (k = 0; k < 2; k++) {
@@ -270,9 +251,8 @@ static void span_of(const v2rect *r, v2span *q)
 }
 
 static void mark(const v2rect *o, const v2rect *n)
-{   /* the symmetric difference of a moved rectangle -- cells either one touches, except cells in
-     * the solid interior of both (same colour): a slide recomputes its moving edges, not the whole union box. Integer
-     * cell ranges only (measured: a per-cell test cost ~3 ms a change on Mednafen) */
+{   /* the cells either rectangle touches, except those in the solid interior of both (same colour): a slide
+     * recomputes only its moving edges. Cell ranges only: a per-cell test cost ~3 ms a change (Mednafen) */
     v2span so, sn, *q[2];
     int k, i, j, both;
     if (o && o->x1 < o->x0) o = 0;                                 /* absent rectangles touch nothing */
@@ -308,9 +288,8 @@ void om_v2_rects_end(void)
         s_st.cpu_flush++;
     }
     if (s_nlive > V2_DYN_N - 64u) {
-        /* keep room: free the chars no shown cell uses. The map equals s_shown here (the pending
-         * list was flushed above), so a freed char is on no screen cell and may be overwritten. Restarting the cache
-         * instead redrew all 1,120 cells in one frame (~11 ms measured on Mednafen: a dropped frame) */
+        /* keep room: free the chars no shown cell uses. The map equals s_shown here (the pending list was flushed
+         * above), so they may be overwritten. A cache restart would redraw all 1,120 cells: a dropped frame */
         memset(s_dyn_live, 0, sizeof s_dyn_live);
         memset(s_memo, 0, sizeof s_memo);
         s_nlive = 0;
@@ -378,6 +357,7 @@ void om_v2_rects_end(void)
     s_pend_ready = q ? 1u : 0u;                                    /* the V-blank hook writes them */
 }
 
+/* must run after slInitSystem, which DMAs a font into A0 for RBG0 (_slInitScroll) */
 void om_v2_init(void)
 {
     uint8_t pat[32];
@@ -446,9 +426,8 @@ static void fill_rows(const uint8_t *idx_of_row, int per_row_index)
 }
 
 void om_v2_bg_gradient(uint16_t top, uint16_t bottom)
-{   /* a dark gradient spans only a few RGB555 steps (e.g. blue 5 -> 1), which showed as hard bands (one
-     * near y 113). Each pixel now takes a 4x4 ordered dither between the two nearest steps of each channel, in 1/16
-     * steps; the few distinct colours that result become the bitmap's palette. */
+{   /* a dark gradient spans only a few RGB555 steps, which would show as hard bands: each pixel is dithered (4x4
+     * ordered) between the two nearest steps of each channel; the colours that result become the palette */
     static const uint8_t bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
     volatile Uint16 *bmp = (volatile Uint16 *)OM_V2_BMP;
     uint16_t cols[256] = { 0 };

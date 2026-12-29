@@ -1,7 +1,5 @@
-/* menu/ui/uitext.c -- see uitext.h. VDP1 VRAM writes are 16-bit; a LUT sits on a 0x20 boundary and a texture
- * on an 8-byte one (VDP1_Manual.txt 5.1-5.2), 4 bpp with the high nibble the left pixel; LUT words are RGB
- * codes with bit 15 set, word 0 is unused because code 0 is transparent with SPdis clear.
- * BSD-3-Clause. */
+/* menu/ui/uitext.c -- see uitext.h. VDP1 VRAM writes are 16-bit; a LUT sits on a 0x20 boundary, a texture on an
+ * 8-byte one (VDP1_Manual.txt 5.1-5.2), high nibble the left pixel; LUT words have bit 15 set. BSD-3-Clause. */
 #include "sgl.h"
 #include "anim.h"
 #include "om_fmt.h"
@@ -67,7 +65,7 @@ int om_ut_alloc(om_ut *t, int cap, int h)
     if (h > (int)RAS_MAX_H) h = RAS_MAX_H;
     bytes = 32u + (((uint32_t)cap / 2u * (uint32_t)h + 31u) & ~31u);
     if (cap >= 128)
-        bytes += 96u;                                  /* marquee-capable: three band LUTs (addendum 9) */
+        bytes += 96u;                                  /* marquee-capable: three band LUTs */
     if (s_pool + bytes > s_end)
         return OM_E_FULL;
     t->lut = s_pool;
@@ -133,7 +131,7 @@ static int text_impl(om_ut *t, int face, const char *s, int clipw, int track8)
     t->asc = f->asc;
     t->full_w = (uint16_t)w;
     if (w > lim)
-        w = lim;                                       /* cut, faded below: never abbreviated (addendum 3) */
+        w = lim;                                       /* cut, faded below: never abbreviated */
     t->w = (uint16_t)w;
     t->w8 = (uint16_t)(w ? (w + 7) & ~7 : 8);
     bytes = (uint32_t)t->w8 / 2u * t->h;
@@ -211,8 +209,8 @@ void om_ut_colors(om_ut *t, uint16_t fg, uint16_t bg, uint16_t fade256)
 }
 
 static void band_luts(om_ut *t)
-{   /* band b (0 outermost) at (b + 1) / 4 of the text's strength (addendum 9). Lazy: a fading
-     * overlay rewrote 4 LUTs a slot a frame for slots that never scrolled */
+{   /* band b (0 outermost) at (b + 1) / 4 of the text's strength. Lazy: only for slots that scroll, or a fading
+     * overlay rewrites 4 LUTs a slot a frame */
     uint16_t lut[16], bg = (uint16_t)(t->bg | 0x8000u), top = om_c555_mix(bg, (uint16_t)(t->fg | 0x8000u), t->fade);
     uint32_t b, i;
     if (!t->blut || t->blut_ok)
@@ -276,11 +274,11 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
         return;
     }
     (void)zclip;
-    om_ut_marquee(t, x0, x0, x1, y, y + t->h - 1, base, off, period, z);   /* both edges faded (addendum 9) */
+    om_ut_marquee(t, x0, x0, x1, y, y + t->h - 1, base, off, period, z);   /* both edges faded */
 }
 
 void om_ut_flag(om_ut *t, const om_flag *f)
-{   /* a region flag (addendum 6): 16x8 4 bpp, uploaded only when the slot shows another flag */
+{   /* a region flag: 16x8 4 bpp, uploaded only when the slot shows another flag */
     if (t->key == (uint32_t)f->code && t->w)
         return;
     t->key = (uint32_t)f->code;
