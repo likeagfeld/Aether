@@ -14,6 +14,7 @@ extern uint32_t g_istl_ui_vbl;                          /* the loading UI's firs
 extern int32_t g_istl_bar_q12;                          /* the bar as shown */
 extern uint8_t g_istl_bar_full;                         /* all is loaded: the bar runs to its end */
 extern uint8_t g_istl_quick;                            /* no 4 s minimum, this boot */
+extern uint8_t g_istl_logo_ok;                          /* the logo is in VRAM */
 
 void istl_scene_begin(void);                            /* nothing known, nothing shown yet */
 int istl_logo_upload(uint8_t *scratch, uint32_t len);   /* scratch is handed back zeroed; 0, or the file's error */
