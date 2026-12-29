@@ -135,6 +135,8 @@ GAMES = {
          "420B641300090009"), ("ls_send", 0xE4, "25895001", "{p2m_wr}"), ("ls_rx", 0x38, "6D10D16B69DC2120", "410BE4006D0E69DC"),
          ("ls_rx", 0x1E4, "25895001", "{p2m_rd}"), ("hook_ovl", 0x88, "D22060702230C801", "D220470BE414C801"), ("hook_ovl", 0xB8,
          "671364502260AFE4", "6713470BE400AFE4"), ("hook_ovl", 0x104, "25895015", "{p2m_rd}"),)),
+    # own: its V-BLANK-IN routine, set anew at every load of the game's
+    "keriotosse": Game(0x06001010, 0x06001C00, 2, chain=1, dense=1, waits=1, own=((0, "ker_vbl_isr", "ker_vbl_orig"),)),
 }
 
 
