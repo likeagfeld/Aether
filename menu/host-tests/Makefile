@@ -91,6 +91,7 @@ CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the save swap and the save manager with an error at one command
 EXTRA_test_saveerr := $(EXTRA_test_svmgr)
 CFLAGS_test_saveerr := -DOM_SV_POPUP
+EXTRA_test_imperr := $(EXTRA_test_svmgr)
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
 EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c
 CFLAGS_test_psave := -I../pop -DOM_SV_POPUP

@@ -97,7 +97,7 @@ static OM_COLD int slot_saves(const char *gid, uint8_t slot)
             (nm[len - 1] | 32) == 'p' && !(e->attrib & AM_DIR))
             n++;
     }
-    return len == SAT_ETIMEDOUT ? -1 : n;
+    return om_sdw_list_end(len) ? -1 : n;
 }
 
 OM_COLD int slot_pick(const char *gid, uint8_t *slot)

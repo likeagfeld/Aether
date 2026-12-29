@@ -170,7 +170,7 @@ static void try_empty_name(uint32_t n, uint32_t crc)
         found_crc = entry_crc(found_crc);
         found++;
     }
-    if (len == SAT_ETIMEDOUT) return;
+    if (om_sdw_list_end(len)) return;
     if (found == n && found_crc == crc) s_empty_name = n ? LISTS_HERE : UNTRIED;
 }
 
@@ -199,7 +199,7 @@ int card_list(const char *dir, uint32_t *n)
         e->win = 0;
         if (try_empty) crc = entry_crc(crc);
     }
-    if (len == SAT_ETIMEDOUT) return card_rc(len);      /* a timeout is never "no more entries" (satiator.h) */
+    if ((rc = om_sdw_list_end(len)) != 0) return rc;
     if (try_empty) try_empty_name(*n, crc);
     return 0;
 }

@@ -107,7 +107,7 @@ int is_dot_entry(void) { return !strcmp(ENTRY->name, ".") || !strcmp(ENTRY->name
 
 int card_each(const char *path, entry_fn fn, void *ctx)
 {
-    int len, rc;
+    int len, rc, end;
     uint32_t k = 0;
     om_yield();
     if ((rc = s_opendir(aligned_name(path))) < 0) return card_absent(rc) ? 0 : card_rc(rc);
@@ -116,7 +116,8 @@ int card_each(const char *path, entry_fn fn, void *ctx)
         if (!(++k & 15u)) om_yield_draw();           /* inside a listing: a frame, no card command (yield.h) */
         if (!rc && !is_dot_entry()) rc = fn(ctx, (uint32_t)len);
     }
-    return len == SAT_ETIMEDOUT ? card_rc(len) : rc;
+    if ((end = om_sdw_list_end(len)) != 0) return end;
+    return rc;
 }
 
 int card_read_head(const char *path, void *buf, uint32_t n)

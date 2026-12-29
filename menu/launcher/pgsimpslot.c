@@ -130,12 +130,15 @@ void add_general_id(uint32_t id)
 }
 
 /* the general set's next archive keeps a version that is listed as imported (GENLIST.TXT, pgsvers.c) */
-static void note_general(const char *path)
+static int note_general(const char *path)
 {
     uint32_t len = 0, id;
-    if (!g_into_general || g_ngeneral_id == IMPORTED_MAX) return;
-    if (om_sdw_read_file(path, g_imp_env->rec, OM_PGS_REC, &len) || len < OM_BUP_HDR) return;
-    if (file_version(g_imp_env->rec, len, &id)) add_general_id(id);
+    int rc;
+    if (!g_into_general || g_ngeneral_id == IMPORTED_MAX) return 0;
+    rc = om_sdw_read_file(path, g_imp_env->rec, OM_PGS_REC, &len);
+    if (rc) return rc == OM_E_FULL ? 0 : rc;            /* too big for the memory: a cartridge's */
+    if (len >= OM_BUP_HDR && file_version(g_imp_env->rec, len, &id)) add_general_id(id);
+    return 0;
 }
 
 /* a high slot's save the destination holds in another version */
@@ -160,12 +163,12 @@ static int copy_winner(uint32_t i, const char name[12], const char *path)
     if (!f->read && (rc = folder_read(f, s_to.path)) != 0) return rc;
     if (f->full) { skip_file(path, "destination-full"); return 0; }
     if ((rc = folder_has(f, s_to.path, name, path, e->hdr, &any)) < 0) return rc;
-    if (rc) { r->present++; note_general(path); return 0; }
+    if (rc) { r->present++; return note_general(path); }
     if (any && s_to.mode == CONFLICT_TO_ALT) return copy_to_alternates(i, name, path);
     if (any && s_to.mode == CONFLICT_COUNTS) { r->conflicts++; return 0; }
     if ((rc = copy(f, s_to.path, name, path, i)) != 0) return rc;
     if (s_to.kind == FOR_CARTRIDGE) { r->cart++; return 0; }
-    note_general(path);
+    if ((rc = note_general(path)) != 0) return rc;
     if (s_to.mode == ALL_TO_ALT) r->alternates++;
     else if (s_from[e->isdir - 1].kai) r->kai++;
     else r->rings++;

@@ -124,7 +124,7 @@ static int quarantine_next(uint32_t *n)
             while (*c >= '0' && *c <= '9' && v < 100000u) v = v * 10u + (uint32_t)(*c++ - '0');
             if (!*c && c != ENTRY->name && v > max) max = v;
         }
-    if (len == SAT_ETIMEDOUT) return card_rc(len);
+    if ((rc = om_sdw_list_end(len)) != 0) return rc;
     if (max >= 65535u) return swap_fail(OM_OP_QUARANTINE, OM_E_FULL, "SAVES: _QUARANTINE FULL, CLEAN IT ON A PC");
     *n = max + 1u;
     return 0;

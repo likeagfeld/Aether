@@ -72,7 +72,7 @@ static inline void wipe(void)
 {
     no_fault();
     fake_reboot();
-    sc_sh("rm -rf ", "/aether");
+    sc_sh("rm -rf ", "/*");
     sc_file("LAUNCHER.BIN", "x", 1);
     fake_bram_reset();
 }

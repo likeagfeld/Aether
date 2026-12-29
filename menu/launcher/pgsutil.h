@@ -29,7 +29,7 @@ int card_rc(int rc);                                    /* a command's error as 
 int card_exists(const char *path);                      /* 1, 0, or < 0 */
 int card_mkdir(const char *path);                       /* 0 for a folder that is there already */
 int card_rename(const char *from, const char *to);
-int card_next_entry(void);                              /* into ENTRY: the name's length; 0 or less at the end */
+int card_next_entry(void);                              /* into ENTRY: the name's length, or what om_sdw_list_end takes */
 int is_dot_entry(void);                                 /* ENTRY is "." or ".." */
 #define ENTRY_IS_DIR ((ENTRY->attrib & AM_DIR) != 0)
 /* fn for every entry of a folder but "." and "..", its name's length given; none for a folder that is not there. After

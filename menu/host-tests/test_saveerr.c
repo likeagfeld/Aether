@@ -70,6 +70,69 @@ static void kais_marker_unread(void)
     CHECK_STR(r.notice, "");
 }
 
+/* --- a card that fails --------------------------------------------------------------------------------------------- */
+/* the memory is the other game's; GAME's current set is its third archive, with an import waiting in it */
+static void newest_of_three(void)
+{
+    static const char *const generation[] = { SET "/G000/G00001", SET "/G000/G00002", SET "/G000/G00003" };
+    char done[80];
+    uint32_t i;
+    wipe();
+    in_memory("OTHERS", 150, 700);
+    session_of(OTHER, "R\n");
+    for (i = 0; i < 3; i++) {
+        on_card(generation[i], "PLAYED", 200, 1000 + i);
+        snprintf(done, sizeof done, "SAVES/%s/" OM_GEN_DONE, generation[i]);
+        sc_file(done, "", 0);
+    }
+    on_card(generation[2], "IMPORTED", 300, 500);
+}
+
+/* the memory's and GAME's current set's records */
+static const char *saves_now(void)
+{
+    static char text[4000];
+    static om_gen_scr scratch;
+    char dir[] = "/aether/SAVES/" SET, current[100], command[300];
+    uint32_t generation;
+    int i, n = 0, broken;
+    for (i = 0; i < fake_bram_count(); i++) {
+        const om_bup_dir *d = fake_bram_dir(i);
+        if (om_pgs_reserved(d->name)) continue;
+        n += snprintf(text + n, sizeof text - (size_t)n, "%.11s %u", d->name, (unsigned)d->date);
+        fake_bram_data(i, &broken);
+        n += snprintf(text + n, sizeof text - (size_t)n, broken ? " damaged\n" : "\n");
+    }
+    om_gen_cur(dir, current, &generation, &scratch);
+    snprintf(command, sizeof command, "cd '%s%s' 2>/dev/null && find . -name '*.BUP' -exec cksum {} + | sort", sc_root, current);
+    snprintf(text + n, sizeof text - (size_t)n, "%s", card_says(command));
+    return text;
+}
+
+/* from setup() to `game` with an error at one command: the saves are as without it, or the player is told */
+static void told_or_the_same(void (*setup)(void), const char *game, char kind, int rc)
+{
+    static char right[4000];
+    char notice[OM_PGS_NOTICE];
+    int k, commands = 1, silent = 0, stopped = 0;
+    fake_fault_rc = rc;
+    for (k = 0; k <= commands; k++) {
+        setup();
+        fault(kind, k, 0);
+        launch(game);
+        if (!k) { commands = fake_cmd_n; CHECK_INT(r.rc, 0); strcpy(notice, r.notice); }
+        no_fault();
+        if (!k) strcpy(right, saves_now());
+        stopped += r.rc != 0;
+        silent += !r.rc && !strcmp(r.notice, notice) && !r.bak_notice[0] && strcmp(right, saves_now());
+    }
+    printf("%s from %s, '%c' %d: %d commands, %d launches stopped, %d silent\n", game, strcmp(game, GAME) ? GAME : OTHER,
+           kind ? kind : '*', rc, commands, stopped, silent);
+    CHECK_INT(silent, 0);
+    CHECK(stopped > 0);
+    fake_fault_rc = -FR_DISK_ERR;
+}
+
 /* --- the backup of the memory -------------------------------------------------------------------------------------- */
 static om_pgs_bak backup;
 static char backup_notice[OM_PGS_MSG];
@@ -266,6 +329,12 @@ int main(void)
     sc_begin();
     a_library_error_is_no_verdict();
     kais_marker_unread();
+    told_or_the_same(newest_of_three, GAME, 'd', -FR_DISK_ERR);
+    told_or_the_same(newest_of_three, GAME, 'd', -FR_NOT_READY);
+    told_or_the_same(newest_of_three, GAME, 0, -FR_DISK_ERR);
+    told_or_the_same(import_waiting, OTHER, 'd', -FR_DISK_ERR);
+    told_or_the_same(import_waiting, OTHER, 0, -FR_DISK_ERR);
+    told_or_the_same(import_waiting, GAME, 0, -FR_DISK_ERR);
     backup_with(OM_BUP_NON);
     backup_with(OM_BUP_NOMATCH);
     replaced_with_a_copy(OM_BUP_NON);

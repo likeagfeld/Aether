@@ -27,8 +27,8 @@ static int read_header(int op, const char *dir, om_pgs_ent *e, int strict)
         e->win = !om_pgs_reserved(d.name);
         return 0;
     }
-    if (!strict) return 0;
     if (rc != OM_E_FULL && rc != OM_E_SHORT && rc != OM_E_MAGIC && rc != OM_E_FIELD) return rc;
+    if (!strict) return 0;
     put_text(put_text(line, rc == OM_E_FULL ? "SAVES: TOO BIG " : "SAVES: BAD FILE "), e->name);
     return swap_fail(op, rc, line);
 }
