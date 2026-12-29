@@ -21,6 +21,7 @@ void bios_measure(void);
 /* pdiagpages.c */
 void diag_pages_begin(void);
 void diag_banner(int page);
+void diag_add(char *line, const char *label, int n);
 int diag_put(int y, const char *words);                 /* wrapped from row y; returns the next row */
 void draw_console_page(uint8_t area, const sd_rate *rate, int write_rc);
 void draw_pad_ids(void);                                /* live, on the console page */
