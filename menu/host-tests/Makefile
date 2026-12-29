@@ -16,8 +16,8 @@ CFLAGS_test_desc := -Wno-error
 # 2026-11-24 (the lid swap): the launcher's descriptors for one disc or a set, through the real cue2desc (warnings as test_desc)
 EXTRA_test_ldesc := ../launcher/cdparse.c ../launcher/cue2desc.c ../launcher/ldesc.c
 CFLAGS_test_ldesc := -Wno-error
-# LIBUPD.BIN's files (tools/sbuild.py LIBUPD_APP)
-LIBUPD  := $(addprefix ../app/,libupd.c libupdkeep.c libupdmerge.c libupdpart.c libupdrows.c libupdscan.c libupduser.c)
+# LIBUPD.BIN's files (tools/sbuild.py libupd_files)
+LIBUPD  := $(filter-out ../app/libupdld.c,$(wildcard ../app/libupd*.c))
 EXTRA_test_card := $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c $(LIBUPD) fake_satiator.c
 # 2026-12-02: a stale LIBRARY.IDX brought up to date by the console (libupd.h), scan_tree.json as a card
 EXTRA_test_libupd := $(EXTRA_test_card)
@@ -29,7 +29,7 @@ EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # file's top-of-file comment) so exec_cmd's bounded HIRQ wait is tested directly, not reimplemented.
 EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
-# ONLINE.BIN's own files (tools/sbuild.py ONLINE_APP) build for the host; a test links what it calls of them
+# ONLINE.BIN's own files (tools/sbuild.py online_files) build for the host; a test links what it calls of them
 ONPARTS := -ffunction-sections -fdata-sections -Wl,--gc-sections -Istub_art -I../ui -I../views -I../../online
 GLUE    := $(addprefix ../app/,onglue.c ongluerooms.c ongluedisc.c onglueact.c onidxscan.c)
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
@@ -178,8 +178,8 @@ CFLAGS_test_onport2 := -Istub $(ONPARTS) -DSB_P2LINK
 # every register access of a call, in its order
 EXTRA_test_modembus := $(EXTRA_test_linkdrop)
 CFLAGS_test_modembus := $(CFLAGS_test_linkdrop) -DSATURN_UART_NO_SETTLE
-# Aether Online's screens (tools/sbuild.py ONLINE_VIEWS)
-ONVIEWS := $(addprefix ../views/,ondraw.c onpaint.c onsignal.c onconnect.c onlobby.c onlists.c onroomview.c ondialog.c)
+# Aether Online's screens (tools/sbuild.py online_files)
+ONVIEWS := $(filter-out ../views/onlinerow.c,$(wildcard ../views/on*.c))
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real screens and popup slot layout over a VRAM model
 EXTRA_test_chipvram := $(PGEOM) $(ONVIEWS)
 CFLAGS_test_chipvram := -I../pop -I../views -I../ui -Istub -Wno-enum-compare

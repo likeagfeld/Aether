@@ -376,10 +376,10 @@ def _fresh(*dirs: Path) -> None:
 
 def _app_sources(fake: bool) -> list[Path]:
     msrc = [p for p in sorted(MSRC.glob("*.c")) if (fake or p.name != "fakefs.c") and not p.name.endswith("_host.c")
-            and p.name not in ONLINE_MSRC]   # Aether Online's screens: ONLINE.BIN's (build_online), not the menu's
+            and p not in online_files(MSRC)]
     # Task 13c round 3: *_host.c holds host-test / tool helpers (menu/src/loadbg_host.c) the menu never calls
-    srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p.name not in ONLINE_VIEWS],
-            *[p for p in sorted(APP.glob("*.c")) if p.name not in ONLINE_APP and p.name not in LIBUPD_APP
+    srcs = [*msrc, *sorted(UI.glob("*.c")), *[p for p in sorted(VIEWS.glob("*.c")) if p not in online_files(VIEWS)],
+            *[p for p in sorted(APP.glob("*.c")) if p not in online_files(APP) and p not in libupd_files()
               and p.name != "keep.c"],
             *sorted(RUNTIME.glob("*.c"))]
     return srcs + (sorted(FAKE.glob("*.c")) if fake else [SAT / "satiator.c"])
@@ -525,26 +525,15 @@ SATIO = ROOT / "menu" / "lib" / "saturn-io"
 ON_BASE, ON_END = 0x00226000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c", "linkspeed.c", "linkheld.c")
-ONLINE_MSRC = frozenset({"onui.c", "onuipress.c", "onuidialog.c", "onuiname.c", "onuiroom.c", "onuievent.c", "onuiwords.c",
-                         "onhint.c", "onver.c", "onsess.c", "onterms.c", "onlink_fake.c", "onsmpc.c",
-                         "onart.c", "onroom.c", "onpick.c", "onatsync.c", "ondte.c",
-                         "onstamp.c"})   # a disc's stamp for the helper: its reader and ROOM_DO's trailer (ongluedisc.c)
-# menu functions only the overlay calls (--just-symbols): the menu keeps them (a new call that is not listed fails
-# ONLINE.BIN's link, it never runs stale)
-ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
-                "_om_onini_defaults", "_om_onini_parse", "_om_onini_compose",   # ONLINE.INI (onini.c)
-                "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
-                "_om_ut_pick",       # which text slot (onpaint.c)
-                "_slSetPortMode2",   # SGL leaves port 2 to the WiFi adapter (onport2.c)
-                "_om_satfs_stamp")   # a disc's stamp for the helper (oncache.c disc_stamp)
-ONLINE_APP = frozenset({"onport2.c", "onnet.c", "onlink.c", "onfakelink.c", "onidx.c", "onlib.c", "oncache.c", "ontitles.c", "onpicker.c",
-                        "onlobbyfill.c", "onmodem.c", "onprefs.c", "ongames.c", "onglue.c", "ongluerooms.c",
-                        "ongluedisc.c", "onglueact.c", "onidxscan.c"})   # onparts.h, onglueparts.h: which is which
-ONLINE_VIEWS = frozenset({"ondraw.c", "onpaint.c", "onsignal.c", "onconnect.c", "onlobby.c", "onlists.c", "onroomview.c",
-                          "ondialog.c"})   # the screens drawn (VDP1, the menu's text and quads)
+ONLINE_MENUS_OWN = frozenset({"online.c", "onlinerow.c", "onini.c"})   # named on*.c, but the menu's: it loads ONLINE.BIN
 
 
-def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
+def online_files(folder: Path) -> list[Path]:
+    """ONLINE.BIN's own files of app/, views/ or src/: every on*.c. The name alone puts a file there"""
+    return [p for p in sorted(folder.glob("on*.c")) if p.name not in ONLINE_MENUS_OWN]
+
+
+def online_objects(out: Path, flags: list) -> list[Path]:
     oout = out / "online"
     _fresh(oout)
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os",
@@ -557,9 +546,20 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
                      oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4",
                                "-DSATURN_IO_RINGBUF_SIZE=2",    # polled (onmodem.c use_irq false): the IRQ ring unused
                                "-DSATURN_IO_MAX_PAYLOAD=4"])    # raw I/O (saturn_io_read_raw): no frame is ever read
-    objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
-    objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)
-    objs += _compile([VIEWS / n for n in sorted(ONLINE_VIEWS)], oout, oflags)
+    return objs + _compile([p for d in (MSRC, APP, VIEWS) for p in online_files(d)], oout, oflags)
+
+
+def menu_symbols_used(objs: list, entry: str) -> list[str]:
+    """the menu's and SGL's functions and variables an overlay reaches from its entry: the menu is linked to keep them"""
+    joined = objs[0].parent / "joined.o"
+    run([PFX + "ld", "-r", "--gc-sections", "-e", entry, *objs, "-o", joined])
+    names = subprocess.run([PFX + "nm", "-u", str(joined)], check=True, capture_output=True, text=True).stdout.split()
+    joined.unlink()
+    return sorted(n for n in names if re.match(r"_(om_|g_|s_|sl[A-Z])", n))
+
+
+def build_online(out: Path, menu_elf: Path, objs: list) -> tuple[Path, dict]:
+    oout = out / "online"
     _need_own_names("ONLINE", objs, menu_elf)
     elf, mapf, img = oout / "online.elf", oout / "online.map", oout / "ONLINE.BIN"
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "online.ld", f"-Wl,-Map,{mapf}", "-Wl,--sort-section=alignment", "-Wl,--gc-sections",
@@ -588,8 +588,10 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
 LU_CRC_UNSET = 0x4C555021                    # menu/app/libupd.h: om_libupd_crc's placeholder, replaced in 0.BIN
 # Its entry (libupd.c) and parts, and the card scan, the merge and the disc sets (src scan.c, libfix.c, pulled from an
 # archive of the menu's own objects) live there; the menu keeps the loader (libupdld.c).
-LIBUPD_APP = frozenset({"libupd.c", "libupdkeep.c", "libupdmerge.c", "libupdpart.c", "libupdrows.c", "libupdscan.c",
-                        "libupduser.c"})
+def libupd_files() -> list[Path]:
+    return [p for p in sorted(APP.glob("libupd*.c")) if p.name != "libupdld.c"]
+
+
 # The menu's state the overlay must bind to, never copy: satfs.c's scan table (its progress hook draws the
 # loading screen's frames during a scan), sd.c's buffers, yield.c's hook, libsatiator's command state
 LU_MENU_KEEP = ("_om_libupd_crc", "_om_satfs",
@@ -605,7 +607,7 @@ LU_ARCHIVE_OK = frozenset({"src_scan.o", "src_libfix.o", "src_libidx.o", "src_ms
 def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     lout = out / "libupd"
     _fresh(lout)
-    objs = _compile([APP / n for n in sorted(LIBUPD_APP)], lout, flags + ["-Os"])
+    objs = _compile(libupd_files(), lout, flags + ["-Os"])
     members = [o for o in sorted(out.glob("*.o")) if o.name.startswith(("src_", "app_", "satiator_", "fake_"))
                and o.name not in ("app_main.o",)]
     lib = lout / "libmenu.a"
@@ -685,17 +687,16 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     if fake:
         objs.append(embed_blob(out, FAKECARD_BIN, "om_fakecard"))
     elf = out / "menu.elf"
+    online = online_objects(out, flags + APP_GC_CFLAGS)
     run([PFX + "gcc", "-m2", "-nostartfiles", "-T", APP / "app.ld", f"-Wl,-Map,{out / 'menu.map'}", "-Wl,--sort-section=alignment",
          "-Wl,--gc-sections", "-Wl,--print-gc-sections",
          *[f"-Wl,--undefined={s}" for s in POP_MENU_KEEP + LU_MENU_KEEP +
-           ("_om_online_crc", "_om_istl_online_draw", "_om_online_keep", "_om_online_fill", "_om_art_thumb") + ON_MENU_KEEP +
-           (POP_FAKE_KEEP if fake else ())],   # om_istl_online_draw: ONLINE.BIN's connect screen calls it; om_art_thumb
-                                               # its room lists' covers (onpaint.c on_thumb)
+           ("_om_online_crc", *menu_symbols_used(online, "_om_on_header")) + (POP_FAKE_KEEP if fake else ())],
          *objs, SGL_LIB_FOLDED / "SEGA_SYS.A", SGL_LIB_FOLDED / "LIBCD.A", SGL_LIB_FOLDED / "LIBSGL.A", "-lc", "-lgcc", "-o", elf])
     syms = nm_symbols(elf)
     check_hw_end(syms, floor=0 if sdtest else HEADROOM_FLOOR)
     pop_imgs, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)   # POPUP.BIN, DIAG.BIN
-    on_img, on_patch = build_online(out, elf, flags + APP_GC_CFLAGS)     # ONLINE.BIN
+    on_img, on_patch = build_online(out, elf, online)     # ONLINE.BIN
     lu_img, lu_patch = build_libupd(out, elf, flags + APP_GC_CFLAGS)     # LIBUPD.BIN
     if not fake:   # the fake-card build never calls om_launch_jump (launchgame.c, OMSAT_FAKECARD)
         dis = subprocess.run([PFX + "objdump", "-d", "-j", ".text", str(elf)], check=True, capture_output=True,

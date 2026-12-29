@@ -193,13 +193,13 @@ def test_fake_build_swaps_libsatiator_for_the_fake():
 
 
 def test_online_overlay_sources_stay_out_of_the_menu():
-    """ONLINE.BIN's screens and entry are linked only into the overlay; the menu keeps just om_online_crc (online.c)"""
+    """ONLINE.BIN's screens and entry are linked only into the overlay; the menu keeps the three it needs before that"""
+    online = [p for d in (sbuild.MSRC, sbuild.APP, sbuild.VIEWS) for p in sbuild.online_files(d)]
+    assert {"onnet.c", "onui.c", "ondraw.c"} <= {p.name for p in online}
     for fake in (False, True):
-        names = {p.name for p in sbuild._app_sources(fake)}
-        assert not names & (sbuild.ONLINE_MSRC | sbuild.ONLINE_APP)
-        assert "online.c" in names
-    for n in sbuild.ONLINE_MSRC:
-        assert (sbuild.MSRC / n).is_file()
+        menu = sbuild._app_sources(fake)
+        assert not set(menu) & (set(online) | set(sbuild.libupd_files()))
+        assert sbuild.ONLINE_MENUS_OWN | {"libupdld.c"} <= {p.name for p in menu}
     assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00226000, 0x00226000 + 0x16000)
     lay = (sbuild.MSRC / "omlayout.h").read_text()
     assert "OM_LW_ONLINE           0x00226000u" in lay and "OM_LW_ONLINE_MAX       0x00016000u" in lay
