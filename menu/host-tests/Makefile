@@ -78,7 +78,7 @@ EXTRA_test_pgsbak := $(SDW) ../app/sd.c ../launcher/pgsrun.c ../launcher/pgsbak.
 EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/pgsrun.c ../launcher/pgsbak.c ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the in-menu popups (2026-11-25): Manage saves' model over svmgr, and the Cheats popup's file side
-EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c
+EXTRA_test_psave := $(EXTRA_test_svmgr) ../pop/psave.c ../pop/psavenames.c ../pop/psaveimport.c
 CFLAGS_test_psave := -I../pop -DOM_SV_POPUP
 EXTRA_test_pcheat := $(SDW) ../app/sd.c ../app/cheats.c ../pop/pcheat.c ../launcher/chedit.c ../launcher/chkai.c fake_satiator.c
 CFLAGS_test_pcheat := -I../pop

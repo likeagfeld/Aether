@@ -23,7 +23,7 @@ CODES = Path(__file__).resolve().parents[1] / "data" / "save_folders.json"
 
 
 def split_folder(code: str) -> tuple[str, str]:
-    """"MK-81035[UT]" -> ("MK-81035", "UT"), as menu/pop/psave.c om_ps_title reads a folder"""
+    """"MK-81035[UT]" -> ("MK-81035", "UT"), as menu/pop/psavenames.c om_ps_title reads a folder"""
     m = re.fullmatch(r"([^\[]*)(?:\[([A-Z]*)\])?", code)
     return (m.group(1), m.group(2) or "") if m else (code, "")
 

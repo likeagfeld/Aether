@@ -1,5 +1,5 @@
 {
- "source": "Aether 0.2: save folders the Manage Saves popup names (psave.c om_ps_title) as the game list does (match.h). Keys, titles and aliases copied from the release GAMES.DB (2026-11-27) for the user's real folder codes; expect null: no game, the folder keeps its code.",
+ "source": "Aether 0.2: save folders the Manage Saves popup names (psavenames.c om_ps_title) as the game list does (match.h). Keys, titles and aliases copied from the release GAMES.DB (2026-11-27) for the user's real folder codes; expect null: no game, the folder keeps its code.",
  "keys": {
   "81020": "Nights Into Dreams...",
   "MK81020-50": "Nights Into Dreams...",

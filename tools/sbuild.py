@@ -396,9 +396,9 @@ POP_BASE, POP_END = 0x00268800, 0x0027F000   # omlayout.h OM_LW_LBG .. + OM_LW_L
 POP_CRC_UNSET = 0x504F5021                    # menu/app/popup.h: om_pop_crc's placeholder, replaced in 0.BIN
 # the engines the popups run, the launcher's own files (each host-tested there); the menu links none of them
 POP_LAUNCHER = ("svmgr.c", "chedit.c", "chkai.c", "bram.c", "pgsbak.c", "pgsrun.c")
-POP_OS = frozenset({"pdiag.c", "psetup.c", "pmain.c", "psave.c", "pcheat.c", "pabout.c", "pdraw.c", "pgeom.c", "ponline.c",
-                    "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
-                    "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
+POP_OS = frozenset({"psetup.c", "pmain.c", "psave.c", "psavenames.c", "psaveimport.c", "pcheat.c", "pabout.c",
+                    "pgeom.c", "ponline.c", "pdraw.c", "popaint.c", "cheatview.c", "saveview.c", "importview.c", "aboutview.c", "onlineview.c",
+                    "pdiag.c", "pdiagpages.c", "pdiagmeasure.c", "pdiagstress.c"})
 # objects whose state must exist once: the overlay binds to the menu's copy or fails the build (never a second copy)
 POP_RESIDENT_ONLY = ("satiator_satiator.o", "app_sd.o", "app_audio.o", "fake_fakesat.o", "fake_fakepad.o",
                      "ui_uitext.o", "ui_v1.o", "ui_art.o", "src_yield.o")

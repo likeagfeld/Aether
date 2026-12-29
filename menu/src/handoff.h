@@ -19,7 +19,7 @@
 /* l1_lbtest only (emulator): step 1 runs the backup-RAM listing with its write/read/delete
  * round trip (menu/launcher/bramtest.h) and continues by itself. */
 #define OM_HO_TEST_BRAM        0x10u
-/* The Kai/Rings import runs in Manage saves' popup (pop/psave.c): the flag stays only so LAUNCHER.BIN (lseq.c)
+/* The Kai/Rings import runs in Manage saves' popup (pop/psaveimport.c): the flag stays only so LAUNCHER.BIN (lseq.c)
  * refuses an older menu's import request with a message instead of treating it as a launch. */
 #define OM_HO_IMPORT           0x20u
 /* Tidy saves is gone: the flag stays only so LAUNCHER.BIN (lseq.c) refuses an older menu's Tidy request with a

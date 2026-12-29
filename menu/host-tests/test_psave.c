@@ -1,4 +1,4 @@
-/* menu/host-tests/test_psave.c -- the Manage saves popup's model (menu/pop/psave.c) over svmgr.c and the fakes: tabs,
+/* menu/host-tests/test_psave.c -- the Manage saves popup's model (menu/pop/psave*.c) over svmgr.c and the fakes: tabs,
  * sets, options, refusals; Delete and overwriting copies ask again. BSD-3-Clause. */
 #include <stdio.h>
 #include <stdlib.h>
