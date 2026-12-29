@@ -32,9 +32,7 @@ int main(void)
     CHECK_STR(om_loader_why(&c), "CWX (database: may fail)");
     c = om_loader_pick(9, 7, 5, 1);                                               /* out-of-range bytes: Auto */
     CHECK_INT(c.loader, OM_LDR_CWX); CHECK_INT(c.why, OM_LWHY_DEFAULT);
-    /* 0.2 (2026-11-30): a disc of a multi-disc set (LIBRARY.IDX set id) with no database hint runs JHL --
-     * Playboy Karaoke Collection (T-2305G, 2 discs) and The Sacred Pools (SG0000000, 3 discs) have no GAMES.DB record
-     * (key ""), so the card build's set rule (compat.py decide) cannot reach them; a database CWX/BAD still wins */
+    /* a disc of a multi-disc set with no database hint runs JHL; a database CWX/BAD still wins */
     CHECK_INT(om_loader_set_hint(OM_LH_NONE, 1), OM_LH_SET);
     CHECK_INT(om_loader_set_hint(OM_LH_NONE, 0), OM_LH_NONE);
     CHECK_INT(om_loader_set_hint(OM_LH_CWX, 1), OM_LH_CWX);

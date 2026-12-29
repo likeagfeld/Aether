@@ -9,7 +9,7 @@ static om_art_out out;
 static om_artjob j;
 static uint8_t *pak;
 static uint32_t pak_n;
-static char longpath[300];   /* coordinator fix round 1, point 3: longer than box[] can ever hold */
+static char longpath[300];   /* longer than box[] can ever hold */
 
 static void put(const char *root, const char *rel, const uint8_t *d, uint32_t n)
 {
@@ -83,8 +83,8 @@ int main(void)
     CHECK(memcmp(out.jp, pak + om_art_blob_pos(&a, ae.jp_sec), 8) == 0);   /* row 0: 16 px = 8 bytes */
     CHECK_INT(out.jp[8], 0);                                       /* rest of the 160-px canvas row is transparent */
     CHECK(memcmp(out.jp + 80, pak + om_art_blob_pos(&a, ae.jp_sec) + 8, 8) == 0);   /* row 1 at stride 80 */
-    /* 4. ART.PAK's cover comes first (spec §5.6 step 1): the card builder packs the game's own BOX.TGA as it, so the
-     * file on the card is not read (big-card stutter, 2026-11-23: a BOX.TGA costs a path resolution from the root) */
+    /* 4. ART.PAK's cover comes first: the card builder packs the game's own BOX.TGA as it, so the file on the card is
+     * not read (a BOX.TGA costs a path resolution from the root) */
     snprintf(p, sizeof p, "%s/Racing/Daytona USA", root); mkdir(p, 0755);
     tga2x2(tga, 2); put(root, "Racing/Daytona USA/BOX.TGA", tga, 30);
     strcpy(e.key, "GS-9001"); e.disc = 1; e.flags = OM_LIB_BOX;
@@ -135,12 +135,8 @@ int main(void)
     om_artjob_start(&j, NULL, &e, NULL, (uint8_t *)stage32, sizeof stage32);
     run(&steps);
     CHECK_INT(j.hero_src, OM_HERO_PLACEHOLDER); CHECK_INT(j.err, 0);
-    /* 9. coordinator fix round 1, point 2: a stage-buffer clobber mid-load (e.g. a failed
-     * LAUNCHER.BIN body read landing on OM_LW_STAGE, which lies inside the launcher body window
-     * 0x00200000-0x0027F000 -- omlayout.h) must not surface as a false CRC once the job is
-     * cancelled and re-requested. First demonstrate the bug: letting the clobbered job run to
-     * completion anyway reports a false CRC error, even though the ART.PAK file on disk (restored
-     * clean below, undoing case 7's corruption) and the ART.PAK key table in memory are both fine. */
+    /* 9. the stage buffer is overwritten in the middle of a load (a failed LAUNCHER.BIN read lands on OM_LW_STAGE): a
+     * job that runs on reports a false CRC error, though the file and the key table are fine */
     put(root, "aether/ART.PAK", pak, pak_n);
     memset(&e, 0, sizeof e);
     strcpy(e.key, "GS-9001"); e.disc = 0; e.flags = 0;
@@ -151,16 +147,14 @@ int main(void)
     CHECK_INT(j.err, OM_E_CRC);                                    /* ...reports a false CRC */
     CHECK_STR(j.errmsg, "ART: ART.PAK CRC");
     printf("test_artjob: an uncancelled clobbered job reports a false CRC error (as expected)\n");
-    /* FIX: cancel the clobbered job instead of letting it finish, then re-request -- a fresh job
-     * reads clean bytes off disk and reports no error (this is what om_art_invalidate() in
-     * menu/ui/art.c now does on a failed launch; that function itself is Saturn-only and not
-     * host-testable, but the artjob-level mechanism it relies on is exercised here). */
+    /* cancelled and requested again instead (as om_art_invalidate does on a failed launch), a fresh job reads clean
+     * bytes */
     om_artjob_cancel(&j);
     om_artjob_start(&j, &a, &e, NULL, (uint8_t *)stage32, sizeof stage32);
     run(&steps);
     CHECK_INT(j.err, 0); CHECK_INT(j.hero_src, OM_HERO_PAK);
-    /* 10. coordinator fix round 1, point 3: a folder path long enough that "/" + dirname +
-     * "/BOX.TGA" would overflow om_artjob's box[] must fail named, never overflow. */
+    /* 10. a folder path long enough that "/" + dirname + "/BOX.TGA" would overflow om_artjob's box[] must fail named,
+     * never overflow */
     for (k = 0; k < sizeof longpath - 7; k++) longpath[k] = 'a';
     strcpy(longpath + sizeof longpath - 7, "/x.cue");
     memset(&e, 0, sizeof e);

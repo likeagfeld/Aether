@@ -29,7 +29,7 @@ int main(void)
     u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
     bar(&u, "A Open|X Players|!C Disconnect|B Library");
     u.hl.kind = OM_HL_PEER; strcpy(u.hl.name, "ORIN");         /* F2.1: on a player */
-    bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card (audit B7) */
+    bar(&u, "A Player card|X Players|!C Disconnect|B Library");   /* A opens the card */
     strcpy(u.me, "WARY"); strcpy(u.hl.name, "WARY");          /* our own row: nothing for A */
     bar(&u, "X Players|!C Disconnect|B Library");
     u.sess.in_room = 1;                                       /* the room list from inside our room: B goes back */
@@ -41,7 +41,7 @@ int main(void)
     bar(&u, "+ST Start|Z Rooms|Y Change game|X Invite|B Leave");   /* no place under the cursor: no A */
     u.is_host = 0;
     bar(&u, "R Help|Z Rooms|B Leave");                        /* F5.3, F6.3 */
-    {   /* in a seat: A says what it does on the place under the cursor (2026-12-03); no Ready (2026-12-06) */
+    {   /* in a seat: A says what it does on the place under the cursor; no Ready */
         static const om_game_rules g4 = { 4, 2, 1 };
         strcpy(u.me, "WARY");
         om_room_init(&u.room, "RUDGER", &g4, 0);
@@ -72,9 +72,9 @@ int main(void)
         u.sel = 0;
     }
     u.sc = OM_SC_PLAYERS;
-    bar(&u, "A Open|B Back");                                /* no Y Free only: nothing handled it (audit B8) */
+    bar(&u, "A Open|B Back");                                /* no Y Free only: nothing handles it */
     u.sess.in_room = 1;
-    bar(&u, "A Open|B Back");                                /* a guest in a room opens the card (audit B4) */
+    bar(&u, "A Open|B Back");                                /* a guest in a room opens the card */
     u.is_host = 1;
     bar(&u, "A Invite|B Done");                              /* F3.5: the host invites */
     u.is_host = 0;

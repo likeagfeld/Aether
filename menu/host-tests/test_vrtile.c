@@ -1,5 +1,4 @@
-/* menu/host-tests/test_vrtile.c -- the virtual root folders' art tiles (final M3 fix round; M6 C3 moved them to the
- * card file /aether/VRTILES.BIN, read into LWRAM): the committed menu/app/assets/VRTILES.BIN opens through its
+/* menu/host-tests/test_vrtile.c -- the virtual root folders' art tiles: menu/app/assets/VRTILES.BIN opens through its
  * common header and decodes in place, through the theme roles, for all five roots. BSD-3-Clause. */
 #include "th.h"
 #include "om_fmt.h"
@@ -22,7 +21,7 @@ int main(void)
     CHECK(flen + 4u <= OM_LW_VRTILES_MAX);                             /* fits its LWRAM region (sd.c read slack) */
     CHECK_INT(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX, OM_LW_ONLINE);         /* GAMES.DB, then ONLINE.BIN (88 KB), */
     CHECK_INT(OM_LW_ONLINE + OM_LW_ONLINE_MAX, OM_LW_VRTILES);          /* then the tiles */
-    CHECK_INT(OM_LW_GAMESDB_MAX, 0x26000u);                             /* GAMES.DB v2: 152 KB (2026-12-03) */
+    CHECK_INT(OM_LW_GAMESDB_MAX, 0x26000u);                             /* GAMES.DB v2: 152 KB */
     CHECK_INT(om_vrtile_open(file, flen, &tiles, &len), OM_OK);
     CHECK(tiles == file + 64 && len == flen - 64 && len % 4 == 0);
     {   /* the header is checked: magic, CRC, a table past the end, a tile count that disagrees with the table */

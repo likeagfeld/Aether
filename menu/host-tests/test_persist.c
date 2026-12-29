@@ -81,9 +81,8 @@ int main(void)
     CHECK_INT(slurp(root, "aether/BIG.TXT", got, sizeof got), 5000);
     CHECK(got[4999] == 'z');
     CHECK(om_sd_write_buf("/nodir/X.TXT", big, 10) < 0);         /* failure is a code, not a crash */
-    {   /* review-final-m3 I2/I4: one s_sync per <= 2 KB chunk; a failed sync or close is the named error, not OK.
-         * a failed chunk is retried once (sdwrite.h), so a sync fault is injected twice (fake_fail_op 'S',
-         * two times) to keep the same asserted codes; a close is not retried */
+    {   /* one s_sync per <= 2 KB chunk; a failed sync or close is the named error, not OK. A failed chunk is retried
+         * once (sdwrite.h), so a sync fault is injected twice; a close is not retried */
         extern int fake_fail_sync, fake_fail_close, fake_syncs;
         extern int fake_fail_op, fake_fail_times, fake_fail_rc;
         fake_syncs = 0;

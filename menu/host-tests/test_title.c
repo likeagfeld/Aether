@@ -1,10 +1,8 @@
 #include "th.h"
 #include "title.h"
 
-/* 2026-11-23, Satiator Rings' model: a game in a single-game folder (one image, no subfolder: an entry of its parent
- * folder row) is named by that folder; any other game by its exact file name, extension included; a title the user
- * set (LIBRARY.IDX override, or GAMES.DB 0x35 bit0 from Card Manager's USEREDIT.INI) wins. GAMES.DB's own title never
- * names a game (spec §5.6). */
+/* a game in a single-game folder is named by that folder, any other by its exact file name, extension included; a
+ * title the user set wins. GAMES.DB's own title never names a game */
 static char t[64];
 
 static const char *name_of(const om_libidx *l, const char *path, uint16_t folder, uint8_t disc, uint8_t total,
@@ -69,8 +67,8 @@ int main(void)
     om_libidx_entry(&l, 3, &e);
     om_title(&l, &e, NULL, t, sizeof t);  CHECK_STR(t, "MY HOMEBREW");       /* LIBRARY.IDX override wins */
     om_title(&l, &e, &gf, t, sizeof t);  CHECK_STR(t, "MY HOMEBREW");        /* even over a GAMES.DB user title */
-    /* 2026-11-27 (the user's rule: games are listed by their exact file name): the list's rows and the A-Z order use
-     * om_entry_raw / om_title_raw -- no override, no user title -- and only the info line keeps om_title */
+    /* games are listed by their exact file name: the list's rows and the A-Z order use om_entry_raw / om_title_raw
+     * (no override, no user title), and only the info line keeps om_title */
     s = om_entry_raw(&l, &e, &len);
     CHECK(strncmp(s, "MY HOMEBREW", len) != 0);
     om_title_raw(&l, &e, t, sizeof t);
@@ -89,7 +87,7 @@ int main(void)
     memset(&ip, 0, sizeof ip);
     strcpy(ip.date, "19961001"); ip.area_flags = 1;
     e.flags = 0; e.title = ""; e.area = 0; e.path = "Caf\xc3\xa9.iso";
-    om_title(&l, &e, NULL, t, sizeof t);  CHECK_STR(t, "Caf??.iso");         /* ASCII-only font (spec §5.3) */
+    om_title(&l, &e, NULL, t, sizeof t);  CHECK_STR(t, "Caf??.iso");         /* ASCII-only font */
     om_details(&e, NULL, NULL, &ip, d);
     CHECK_STR(d[1], "Region J"); CHECK_STR(d[2], "Disc 1/1  1996-10-01");
     e.path = "unknown.iso";

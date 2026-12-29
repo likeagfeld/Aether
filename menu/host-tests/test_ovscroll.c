@@ -27,8 +27,8 @@ int main(void)
     CHECK_INT(s.loader, OM_LDR_CWX);                                    /* auto -> cwx -> jhl -> auto */
     om_overlay_key(&o, OM_K_A, &s);
     CHECK_INT(s.loader, OM_LDR_JHL);
-    om_overlay_key(&o, OM_K_DOWN, &s);                                  /* Soft reset, right after
-                                                                          * Loader (2026-11-23: no Per-game row) */
+    om_overlay_key(&o, OM_K_DOWN, &s);                                  /* Soft reset, right after Loader (no Per-game
+                                                                         * row) */
     CHECK_INT(o.row, OM_OVR_IGR); CHECK_INT(s.igr, 1); CHECK_INT(OM_OVR_IGR, OM_OVR_LOADER + 1);
     CHECK_INT(om_overlay_key(&o, OM_K_RIGHT, &s), 0);
     CHECK_INT(s.igr, 0);                                                /* on -> off */

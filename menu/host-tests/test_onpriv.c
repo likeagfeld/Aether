@@ -1,7 +1,5 @@
-/* menu/host-tests/test_onpriv.c -- private rooms (user request 2026-12-03: every room was public). New room opens a
- * public room (OM_LA_CREATE a = 0); the host's Room row (onui.h OM_RROW_PRIV) makes it private or public (OM_LA_PRIVATE,
- * RO_PRIVATE); a private room refuses a join that was not invited and lets an invited player in. Symptom when RED: the
- * host cannot close the room, or a private room is open to everyone. BSD-3-Clause. */
+/* menu/host-tests/test_onpriv.c -- private rooms: New room opens a public one, the host's Room row (OM_RROW_PRIV)
+ * switches it; a private room refuses a join that was not invited and lets an invited player in. BSD-3-Clause. */
 #include "th.h"
 #include "onui.h"
 

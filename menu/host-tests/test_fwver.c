@@ -6,9 +6,8 @@
 int main(void)
 {
     int v;
-    /* the user's hardware (2026-11-20, JP V-Saturn, diag page 1 photo): "SATIATOR FW 163 2505030818  BOOTLDR 0000" is
-     * the old 40-column line "SATIATOR FW " + s_get_fw_version's string + "  BOOTLDR " + 8 hex digits, cut at column
-     * 40, so the string itself is exactly "163 2505030818" */
+    /* the third one is the firmware's real string; the older line "SATIATOR FW " + it + "  BOOTLDR " + 8 digits is
+     * cut at column 40 */
     CHECK_INT(om_fw_parse("163 2505030818"), 163);
     CHECK_INT(om_fw_parse("SATIATOR FW 163 2505030818  BOOTLDR 0000"), 163);
     CHECK_INT(om_fw_parse("163"), 163);

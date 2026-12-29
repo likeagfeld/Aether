@@ -1,8 +1,5 @@
-/* menu/host-tests/test_smpcwait.c -- INTBACK issue timing: per SMPC_Manual.txt:885-905
- * and Figure 2.5, INTBACK may only be issued after 300 us following V-BLANK-IN and before V-BLANK-OUT. The launcher
- * waits for the V-BLANK-IN edge, then counts HBLANK-IN edges (OM_INTBACK_HBLANKS), staying inside V-BLANK. This
- * simulates TVSTAT on a 1 us-per-poll clock with an NTSC-like line (63 us, HBLANK 11 us) and 263 lines per field
- * of which 224 are displayed (TechBulletins.txt:1095), and checks the wait in microseconds. */
+/* menu/host-tests/test_smpcwait.c -- INTBACK may only be issued from 300 us after V-BLANK-IN until V-BLANK-OUT.
+ * TVSTAT is simulated at 1 us a poll: 63 us lines (HBLANK 11 us), 263 lines a field, 224 displayed. */
 #include "th.h"
 #include "smpcwait.h"
 

@@ -12,7 +12,7 @@ int main(void)
         om_artsched_select(&s, (uint32_t)i);
         starts += om_artsched_should_start(&s);
     }
-    CHECK_INT(starts, 0);                                  /* fast scrolling never queues a read (spec §7.4) */
+    CHECK_INT(starts, 0);                                  /* fast scrolling never queues a read */
     for (i = 0; i < 8; i++) {
         om_artsched_select(&s, 7);
         CHECK_INT(om_artsched_should_start(&s), 0);

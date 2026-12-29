@@ -1,7 +1,5 @@
-/* menu/host-tests/test_onsmpc.c -- Aether Online's turn at the SMPC (menu/src/onsmpc.c) around saturn-io's real modem
- * power-up (saturn_io/uart.h's retail NEOFF / NEON, built with SATURN_SMPC_ISSUE_HOOK as ONLINE.BIN builds it): SGL's
- * INTBACK cancelled before any command, a pending INTBACK broken, every command issued inside the issue window, SGL's
- * INTBACK asked back on every path, nothing issued when the cancel never takes or no window comes. BSD-3-Clause. */
+/* menu/host-tests/test_onsmpc.c -- Aether Online's turn at the SMPC (menu/src/onsmpc.c) around the modem's power-up:
+ * SGL's INTBACK cancelled first and always asked back, commands only in the issue window. BSD-3-Clause. */
 #include <stdbool.h>
 #include "th.h"
 #include "onsmpc.h"

@@ -1,10 +1,5 @@
-/* menu/host-tests/test_relaunch.c -- the error screen's exit A (menu/launcher/relaunch.c) over fake Satiator ops.
- * Hardware 2026-11-24 (NiGHTS, CWX read -43): exit A sat on "re-launching VibeMenu..." for a long time, then showed
- * "LAUNCH FAILED at step 2 / Cannot enter game folder / rc -20". s_mode(s_api)'s result was ignored and libsatiator
- * caches the mode, so step 1 "passed" without a handshake and s_chdir was the first real command: it timed out.
- * The rule: leave CD mode (s_mode(s_api), retried), stop the emulation, chdir "/", then launch -- every result
- * checked -- and on any failure a console reset (SYSRES), whose Satiator menu then autoboots autoboot.iso.
- * BSD-3-Clause. */
+/* menu/host-tests/test_relaunch.c -- the error screen's exit A (menu/launcher/relaunch.c): leave CD mode, stop the
+ * emulation, chdir "/", launch, every result checked; any failure resets the console. BSD-3-Clause. */
 #include "th.h"
 #include "../launcher/relaunch.c"
 
@@ -24,9 +19,8 @@ static int f_exists(const char *p)
 {
     return (has_iso && !strcmp(p, "/autoboot.iso")) || (has_alt && !strcmp(p, "/aether/Aether.iso"));
 }
-/* the launch's boot hand-off (jhboot.c boot_disc, just before om_boot_handover): run_ret is what om_run_launch passes,
- * (h->flags & OM_LSEQ_RETURN) != 0 -- set by ret_run for the return's launch, 0 for every other launch -- and the mode
- * the return read first (om_ret_resd): the Reset button put back as it was, RESDISA only when it was off */
+/* the launch's boot hand-off: run_ret is (h->flags & OM_LSEQ_RETURN) != 0, set only for the return's launch; the
+ * Reset button is put back as it was, RESDISA only when it was off */
 static int run_ret, resdisa_rc, n_resdisa, said_resdisa;
 static uint8_t resdisa_cmd;
 static int f_cmd_b(uint8_t cmd) { add("D"); resdisa_cmd = cmd; n_resdisa++; return resdisa_rc; }
@@ -43,23 +37,19 @@ static void f_say(const char *w, int rc) { (void)w; (void)rc; }
 
 static const om_relaunch_ops ops = { f_cd_stop, f_mode, f_emu, f_chdir, f_exists, f_run, f_sysres, f_say };
 
-/* the in-game reset's return (om_return): no Satiator command of its own -- the stub left API mode, the emulation
- * stopped and "/" untouched -- SNDOFF, the CD stopped (play stopped before the API switch the launch makes;
- * R11 #20 2026-12-11), then the menu disc's launch, SYSRES only if that fails */
+/* the in-game reset's return (om_return): no Satiator command of its own (the stub left API mode, "/" and a stopped
+ * emulation), SNDOFF, the CD stopped, then the menu disc's launch, SYSRES only if that fails */
 static int sndoff_rc;
 static int f_sndoff(void) { add("O"); return sndoff_rc; }
-/* 2026-12-11 (shaking screen after a 704-wide game's return): the game left the SMPC clock in 352 mode and the BIOS boot
- * of autoboot.iso resets SYS_GETSYSCK to 0, so slInitSystem skips SYS_CHGSYSCK. The return changes the clock to 320
- * FIRST -- the change resets VDP1/VDP2/SCU/SCSP (ST-169-R1 p.31) -- then draws its text screen; nothing is said before */
+/* A game can leave the SMPC clock in 352 mode, which slInitSystem does not notice, and the menu's screen shakes. The
+ * return sets it to 320 first, as that resets VDP1/VDP2/SCU/SCSP, and only then draws its text screen */
 static int clock_rc, screen_up, say_before_screen, said_clock_rc;
-/* R11 #20 2026-12-12 (proposal C): the Reset button raises no NMI on a return (RESDISA, the SMPC's power-on default), so a
- * hang showed nothing. RESENAB right after the screen and again just before the menu disc's launch; a failure is said and
- * the return goes on */
+/* RESENAB right after the screen and again just before the menu disc's launch, as the Reset button is off by default
+ * and a hang could not be left; a failure is said and the return goes on */
 static int resenab_rc, said_resenab_rc;
 static int f_resenab(void) { add("N"); return resenab_rc; }
-/* review 2026-12-13 (restore, don't force): the Reset button's mode read FIRST (om_smpc_resd: 0 on, 1 off, < 0 not
- * read), before the clock change (SYS_CHGSYSCK's US entry 0x060006B0 issues RESENAB, universal-cheat-engine.md:152)
- * and before C's RESENAB; Reset was on before C on Mednafen */
+/* the Reset button's mode is read first (om_smpc_resd: 0 on, 1 off, < 0 not read), before the clock change and the
+ * RESENAB, which both turn it on */
 static int resd_rc, said_resd_rc;
 static int f_resd(void) { add("Q"); return resd_rc; }
 static int f_clock(void) { add("K"); return clock_rc; }
@@ -138,8 +128,8 @@ int main(void)
     om_relaunch(&ops);
     CHECK_STR(trace, "SMER");
 
-    /* hardware 2026-11-25: FW163 answers s_emulate("") with -6 (FR_INVALID_NAME) and the emulation still ends -- go on to
-     * "/" and the menu disc, as the IGR stub does; it used to reset with "EMULATION STOP FAILED rc -6" */
+    /* firmware 163 answers s_emulate("") with -6 (FR_INVALID_NAME) and the emulation still ends: go on to "/" and the
+     * menu disc, as the IGR stub does */
     reset();
     emu_rc = -6;
     om_relaunch(&ops);
@@ -156,8 +146,8 @@ int main(void)
     om_relaunch(&ops);
     CHECK_STR(ran_image, "autoboot.cue");
 
-    /* hardware 2026-12-17 (Kai at /autoboot.iso, Aether at /aether/Aether.iso): exit A and the return went to Kai. Aether's
-     * own image first wherever /autoboot.iso is another menu's; neither: the .cue, then the reset, as before */
+    /* Kai at /autoboot.iso, Aether at /aether/Aether.iso: exit A and the return take Aether's own image first
+     * wherever /autoboot.iso is another menu's; neither: the .cue, then the reset */
     reset();
     has_alt = 1;
     om_relaunch(&ops);
@@ -301,9 +291,8 @@ int main(void)
     CHECK_INT(resdisa_cmd, 0x1A);
     CHECK_INT(said_resdisa, 0);
 
-    /* the BIOS slots SYS_CHGSYSCK goes through (SEGA_SYS.H: *0x06000320; the US ROM's entry at 0xCB0 calls *0x06000328,
-     * the clock routine, then *0x0600032C, the SCU set-up the boot path installs): called only when they look like the
-     * BIOS's own -- the entry in the BIOS's Work RAM area, the other two in the boot ROM (a zero there jumps to 0) */
+    /* the BIOS slots SYS_CHGSYSCK goes through are called only when they look like the BIOS's own: the entry in its
+     * Work RAM area, the other two in the boot ROM (a zero there jumps to 0) */
     CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x000004C8u, 0x00001800u), 1);  /* the US BIOS (mpr-17933), after its boot */
     CHECK_INT(om_ret_clk_ok(0x060006B0u, 0x000004C8u, 0), 0);            /* the warm re-init's 0: not yet set */
     CHECK_INT(om_ret_clk_ok(0x060006B0u, 0, 0x00001800u), 0);

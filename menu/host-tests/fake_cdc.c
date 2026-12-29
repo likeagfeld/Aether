@@ -1,15 +1,5 @@
-/* menu/host-tests/fake_cdc.c -- a model of SEGA's LIBCD and the CD block for cdblk.c's host tests. BSD-3-Clause.
- *
- * The command gate is LIBCD's own, read from its code (SGL 3.02 LIBCD.A, `objdump -dr`, CDC_REG.O doCmdRsp at
- * 0x170): before a command it ORs HIRQ into a library shadow word; if the command's end-flag mask is not all set in
- * (shadow | HIRQ) it returns CDC_ERR_CMDBUSY (-1) without touching the CD block; without CMOK, CDC_ERR_CMDNG (-2);
- * otherwise it clears CMOK and the mask bits in HIRQ, issues the command and, on success, clears the mask bits in the
- * shadow too. The masks (each function's first argument to CDSUB_UpdCdstat/CDREG_CmdRsp): GetdelSctData and
- * DelSctData 0x80 (EHST, CDC_BIO.O), CdSetCon 0x40 (ESEL, CDC_DEV.O), CdPlay, GetSctNum and DataEnd 0 (CDC_DRV.O,
- * CDC_BIF.O, CDC_CMN.O). The shadow starts at 0x0BE1 (CDREG_InitHirqReq).
- *
- * The CD block side is the model: a host I/O (get-and-delete, delete) ends at DataEnd/the command, and EHST rises
- * `ehst_latency` ticks later (0: at once, as Mednafen does; FK_NEVER: never). A tick is one HIRQ read. */
+/* menu/host-tests/fake_cdc.c -- a model of SEGA's LIBCD (its command gate) and the CD block for cdblk.c's tests. EHST
+ * rises `ehst_latency` ticks after a host I/O (FK_NEVER: never); a tick is one HIRQ read. BSD-3-Clause. */
 #include <string.h>
 #include "fake_cdc.h"
 

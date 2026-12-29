@@ -45,11 +45,8 @@ int main(void)
     uint8_t *f;
     om_card c;
     om_card_bufs b = { gdb, sizeof gdb, art, sizeof art, lib, sizeof lib, &work, vrt, sizeof vrt };
-    /* pins the constant main.c's "SATIATOR: NO RESPONSE (card load)" path depends on. Nothing
-     * else in this binary exercises exec_cmd (fake_satiator.c replaces the s_* layer directly, below
-     * where SAT_ETIMEDOUT/om_sd_err ever appear), so this is the only check in the suite that would
-     * catch om_sd_err's -100+fr mapping or sd.h's OM_SD_TIMEOUT literal drifting out of sync with each
-     * other. */
+    /* main.c's "SATIATOR: NO RESPONSE (card load)" depends on this mapping, and nothing else in this test would
+     * notice sd.h's OM_SD_TIMEOUT drifting from om_sd_err */
     CHECK_INT(om_sd_err(SAT_ETIMEDOUT), OM_SD_TIMEOUT);
     om_sysid s;
     CHECK(mkdtemp(root) != NULL);
@@ -148,7 +145,7 @@ int main(void)
     CHECK_STR(sum[2], "INDEX UPDATED: 4 games, 4 folders");
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
     CHECK_INT(c.lib_source, OM_LIB_FROM_IDX);
-    /* 3. missing index -> scan; corrupt GAMES.DB -> no metadata but still lists (spec §5.6) */
+    /* 3. missing index -> scan; corrupt GAMES.DB -> no metadata but still lists */
     snprintf(p, sizeof p, "%s/aether/LIBRARY.IDX", root); remove(p);
     put(root, "aether/GAMES.DB", (const uint8_t *)"OMSATGDBgarbage", 15);
     CHECK_INT(om_card_load(&c, &b, st, NULL), OM_OK);
@@ -168,12 +165,8 @@ int main(void)
     CHECK_STR(s.product, "GS-9001");
     CHECK(om_satfs_sysid("RPG/missing.cue", &s) < 0);
     CHECK(lines > 0);
-    /* 5. The root listing's readdir times out mid-scan. menu/app/satfs.c's sat_list
-     * must report OM_SD_TIMEOUT (via om_sd_err(SAT_ETIMEDOUT)), not silently treat the timeout as "end of
-     * directory" -- fake_force_timeout (fake_satiator.c) makes the NEXT s_stat(NULL,...) call return
-     * SAT_ETIMEDOUT directly, one-shot, so this drives that return value through the real satfs.c code
-     * this binary links (menu/host-tests/test_sattimeout.c proves the same branch against a real HIRQ
-     * timeout instead, for s_read/s_stat in isolation -- this is the satfs.c-level half). */
+    /* 5. the root listing times out mid-scan: sat_list must report OM_SD_TIMEOUT, not take it as the end of the
+     * folder. (test_sattimeout.c covers a real HIRQ timeout.) */
     fake_force_timeout = 1;
     {
         uint32_t fp = 0;

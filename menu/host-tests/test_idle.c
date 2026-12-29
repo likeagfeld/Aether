@@ -36,8 +36,8 @@ int main(void)
     om_idle_set(&i, 0, 131);                                    /* Saver -> Off while it runs: it wakes at once */
     CHECK_INT(i.active, 0);
     CHECK_INT(om_idle_step(&i, 5000000u, 0), OM_IDLE_RUN);
-    /* hardware 2026-11-27 (a Satiator command held ~2.5 s): a frame that comes more than OM_IDLE_GAP V-blanks after the
-     * last one is a stall -- the menu could not see the pad -- and its time is not idle time */
+    /* a frame that comes more than OM_IDLE_GAP V-blanks after the last one is a stall (a Satiator command can hold
+     * for ~2.5 s): the menu could not see the pad, and its time is not idle time */
     om_idle_init(&i, 600, 0);
     for (v = 1; v <= 300u; v++) CHECK_INT(om_idle_step(&i, v, 0), OM_IDLE_RUN);
     t0 = 300u + OM_IDLE_GAP + 30u;

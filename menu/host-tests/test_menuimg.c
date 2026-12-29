@@ -1,6 +1,5 @@
 /* menu/host-tests/test_menuimg.c -- Aether's two image paths (menu/src/menuimg.h) and the one-time saves note of a
- * start from /aether/Aether.iso (launched from another menu, which owns /autoboot.iso). The loader's order is
- * test_popup.c's, the launcher's test_relaunch.c's. BSD-3-Clause. */
+ * start from /aether/Aether.iso (launched from another menu, which owns /autoboot.iso). BSD-3-Clause. */
 #include "th.h"
 #include "menuimg.h"
 
@@ -41,10 +40,8 @@ int main(void)
     CHECK_STR(OM_IMG_ALT + 1, "aether/Aether.iso");                              /* relative to the card's root */
     CHECK_STR(OM_IMG_MAIN + 1, "autoboot.iso");
 
-    /* the one-time saves note (liststart.c), shown, marked and saved in one place: when it was not shown yet and
-     * Aether's image is the other-menu one. The start's own read of the image has settled which one it is (known 0 or
-     * 1), so the note asks the card nothing; nothing read yet (-1): one path check, for /aether/Aether.iso alone.
-     * None once shown, and none on the quick return to a room (the call is held there: the note waits) */
+    /* the one-time saves note (liststart.c): only when Aether's image is the other-menu one and the note was not shown
+     * yet. Image not known yet (-1): one path check, /aether/Aether.iso alone. None on the quick return to a room */
     s_alt = 1; s_main = 1;
     CHECK_INT(run(0, 0, 1), 1); CHECK_INT(s_asked, 0); CHECK_INT(s_notes, 1);
     CHECK_INT(s_shown, 1); CHECK_INT(s_saves, 1); CHECK_INT(s_saved_shown, 1);      /* marked before the save */
@@ -64,9 +61,8 @@ int main(void)
         CHECK(strstr(s_src, "om_img_note_run(&g_prefs.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, om_img_note,\n"
                             "                    save_settings);") != NULL);
     }
-    {   /* the note's own lines (the source: fwcheck.c is not built for the host): the user's wording of 2026-12-17,
-         * nothing about Saves Per Game (dropped 2026-12-24: the default is silent), every line within the text
-         * screen's 34 columns, then a blank row and the key line, all inside the 28 rows from row 8 down */
+    {   /* the note's lines (from the source: fwcheck.c is not built for the host): each within the text screen's 34
+         * columns, then a blank row and the key line, all inside the 28 rows from row 8 down */
         static const char *const k_want[] = {
             "Aether was launched from another", "menu. Saves made by games launched", "from that menu stay with it;",
             "Settings > Manage / Import Saves", "brings Rings and Kai saves into", "Aether.", "", "A: continue" };
@@ -102,9 +98,8 @@ int main(void)
             CHECK(8 + lines <= 28);
         }
     }
-    /* is this run the one launched from another menu (per-game saves follow it: settings.h)? What the start's read of
-     * the image found; nothing read yet: a start asks the card nothing, a launch or a settings screen asks once, for
-     * /aether/Aether.iso alone */
+    /* was this run launched from another menu (per-game saves depend on it)? When the start's read has not told: a
+     * start asks the card nothing, a launch or a settings screen asks once, for /aether/Aether.iso alone */
     s_alt = 1; s_main = 1; s_asked = s_other = 0;
     CHECK_INT(om_img_other(1, 0, has_counted), 1); CHECK_INT(om_img_other(1, 1, has_counted), 1);
     CHECK_INT(om_img_other(0, 0, has_counted), 0); CHECK_INT(om_img_other(0, 1, has_counted), 0);

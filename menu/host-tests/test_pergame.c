@@ -38,9 +38,8 @@ int main(void)
     CHECK_INT(om_pergame_nth(k_in, len, 0, &g), 1); CHECK_STR(g.id, "MK-81045@U");
     CHECK_INT(om_pergame_nth(k_in, len, 1, &g), 1); CHECK_STR(g.id, "T-4507G@J");
     CHECK_INT(om_pergame_nth(k_in, len, 2, &g), 0);
-    /* a hand-edited header that is not a game id -- here 25 B, longer than any id --
-     * is reported as such (OM_PG_NTH_BAD, id empty), never truncated into a name that is then looked up "past the
-     * end"; the sections after it are still reachable by position */
+    /* a hand-edited header that is not a game id (here longer than any id) is reported as such (OM_PG_NTH_BAD, id
+     * empty), never cut into a name; the sections after it are still reachable by position */
     {
         static const char bad[] = "[ABCDEFGHIJKLMNOPQRSTUVWXY]\nloader=jhl\n[GS-9001@J]\nloader=cwx\n[x y]\n";
         uint32_t bl = (uint32_t)strlen(bad);
@@ -254,7 +253,7 @@ int main(void)
         CHECK_INT(n, ml + 11);
     }
 
-    {   /* 2026-11-27: disc= (a multi-disc game's disc to start): "<n>" or "<n><a..o>"; disc 1's primary is no line */
+    {   /* disc= (a multi-disc game's disc to start): "<n>" or "<n><a..o>"; disc 1's primary is no line */
         static const char in[] = "[T-1234G@J]\ndisc=2b\n[T-9G@J]\ndisc=3\n[T-8G@J]\ndisc=0\ndisc=1z\n";
         CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-1234G@J", &g), 1);
         CHECK_INT(g.disc, 0x22);
@@ -273,7 +272,7 @@ int main(void)
         CHECK(!memcmp(out2, "[T-7G@U]\n", 9));
     }
 
-    {   /* 0.2: cheat_trip=1 (the cheats stopped in the game's last run, igrstub.c); 0 / absent / anything else: none */
+    {   /* cheat_trip=1 (the cheats stopped in the game's last run, igrstub.c); 0 / absent / anything else: none */
         static const char in[] = "[T-1G@J]\ncheat_trip=1\nigr=on\n[T-2G@J]\ncheat_trip=0\n[T-3G@J]\ncheat_trip=yes\n";
         CHECK_INT(om_pergame_get(in, sizeof in - 1, "T-1G@J", &g), 1);
         CHECK_INT(g.cheat_trip, 1); CHECK_INT(g.igr, OM_PG_ON);

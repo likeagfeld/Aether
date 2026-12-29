@@ -1,7 +1,5 @@
-/* menu/host-tests/test_svmgr.c -- the save manager's operations (launcher/svmgr.c) over fake_bram.c and fake_satiator.c:
- * listing per device and per game, the add-only card (a delete is a new generation without the save; backups are new
- * files; no card file is ever removed or written over: fake_addonly), the guard before a console or cartridge save
- * goes (a .BKP generation and a SAVES/_MANAGER copy), and the refusals (journal, Kai, another game's set). */
+/* menu/host-tests/test_svmgr.c -- the save manager's operations (launcher/svmgr.c) over the fakes: listing, the card
+ * that only gains files, the copies made before a console or cartridge save goes, and the refusals. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,7 +114,7 @@ static void listing(void)
 {
     wipe();
     put(GDIR, "SAVE_A.BUP", "SAVE_A", 100, 5);
-    put(GDIR, "SAVE_A~1.BUP", "SAVE_A", 100, 9);                  /* the later date wins (§5.16) */
+    put(GDIR, "SAVE_A~1.BUP", "SAVE_A", 100, 9);                  /* the later date wins */
     put(GDIR "/G000/G00001", "SAVE_B.BUP", "SAVE_B", 50, 3);
     touch(GDIR "/G000/G00001/DONE.TXT");                          /* G00001 is the current set now */
     put(GDIR "/G000/G00001", "SAVE_C.BUP", "SAVE_C", 60, 3);
@@ -263,8 +261,8 @@ static void copies(void)
     CHECK_INT(fake_addonly_violations, 0);
 }
 
-/* hardware 2026-11-27: a card no game has launched from has no SAVES folder; Manage saves' backup to the card makes
- * it (SAVES, then SAVES/_MANAGER) instead of failing */
+/* a card no game has launched from has no SAVES folder; Manage saves' backup to the card makes it (SAVES, then
+ * SAVES/_MANAGER) instead of failing */
 static void fresh_card(void)
 {
     char c[700];
@@ -282,8 +280,8 @@ static void fresh_card(void)
     CHECK_INT(fake_addonly_violations, 0);
 }
 
-/* 2026-11-27, Format: only a device that answers unformatted (it holds no save) is ever formatted; after it the
- * console lists empty and usable. A formatted device, with saves or without, is refused and never reaches BUP_Format. */
+/* Format: only a device that answers unformatted (it holds no save) is ever formatted; after it the console lists
+ * empty and usable. A formatted device, with saves or without, is refused and never reaches BUP_Format. */
 extern int fake_bram_unformat, fake_bram_cart_unformat, fake_bram_formats;
 static void format_blank(void)
 {
@@ -357,9 +355,8 @@ static void format_blank(void)
     fake_bram_cart = 0;
 }
 
-/* issue #2 (2026-11-29): BUP_Stat answered "unformatted" on a formatted console. Format is offered and done only when the
- * device's raw header has no "BackUpRam Format" either, whatever BUP_Stat says; a read that is not steady counts as
- * formatted. */
+/* BUP_Stat can say "unformatted" for a formatted console: Format is offered and done only when the device's raw
+ * header has no "BackUpRam Format" either; a read that is not steady counts as formatted */
 extern int fake_bram_raw_sig[2], fake_bram_raw_flaky[2];
 static void format_guard(void)
 {

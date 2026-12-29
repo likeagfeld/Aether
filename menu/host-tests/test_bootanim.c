@@ -1,8 +1,5 @@
-/* menu/host-tests/test_bootanim.c -- BOOTANIM.BIN: the reader, the byte-op decoder
- * (every op and both word paths against a naive reference, then the shipped asset (every frame's CRC-32 in the index was computed by tools/omsat/bootanim.py from the indexed
- * PNG it came from, and `bootanim.py check --frames` compares the pixels themselves), the 30 fps chain, a corrupt
- * stream, the ISO 9660 lookup, the pacer's event timing and the underrun fallback against a simulated 2x and 1x CD.
- * BSD-3-Clause. */
+/* menu/host-tests/test_bootanim.c -- BOOTANIM.BIN: the reader, the decoder, every frame's CRC, a corrupt stream, the
+ * ISO 9660 lookup, and the pacer against a simulated 2x and 1x CD. BSD-3-Clause. */
 #include "th.h"
 #include "bootanim.h"
 #include "bootstream.h"
@@ -369,7 +366,7 @@ static void test_stream(void)
     CHECK_INT(run_stream(&f, &s, ring, 1000, &at), 0);
     CHECK(om_bs_done(&s));
     CHECK_INT(s.restarts, 0);
-    memset(&f, 0, sizeof f); f.nsec = 40; f.fail_at = 5;         /* I4: a take fails after deleting its sectors */
+    memset(&f, 0, sizeof f); f.nsec = 40; f.fail_at = 5;         /* a take fails after deleting its sectors */
     memset(ring, 0, sizeof ring);
     CHECK_INT(run_stream(&f, &s, ring, 1000, &at), 0);
     CHECK(om_bs_done(&s));
@@ -412,10 +409,8 @@ static void test_stream(void)
     }
 }
 
-/* A CD block that keeps what the hardware may keep (HW bootanim report, 2026-11-19): partition 0 is a queue of file
- * sectors (cap 200, the CD block's buffer). A restart (start) drops the queue (ResetSelector), but the OLD play goes
- * on for `stale` more sectors from `old` before the new play's first sector arrives -- either ahead of the restart
- * point (old = where the drive had got to) or the very same sectors again (old = first: a drive that only paused). */
+/* A CD block's queue of file sectors (cap 200). A restart drops the queue, but the old play goes on for `stale` more
+ * sectors from `old` before the new play's first one arrives. */
 #define QCAP 200u
 static const uint8_t *s_qfile;                                   /* NULL: file_byte(); else this file */
 static uint32_t s_qfile_n;
@@ -516,7 +511,7 @@ static uint32_t run_q(qcd *f, om_bs *s, uint8_t *ring, const om_bs_io *io0, uint
 static void test_stream_stale(void)
 {
     static uint8_t ring[64u * OM_BS_SECTOR];
-    static const om_bs_io old = { q_count, q_take, q_start, 0, 0, 0 };          /* no sector check: as before */
+    static const om_bs_io old = { q_count, q_take, q_start, 0, 0, 0 };          /* no sector check */
     static const om_bs_io io = { q_count, q_take, q_start, 0, q_info, q_drop };
     qcd f;
     om_bs s;
@@ -525,7 +520,7 @@ static void test_stream_stale(void)
     run_q(&f, &s, ring, &io, &bad);
     CHECK(om_bs_done(&s)); CHECK_INT(bad, 0); CHECK_INT(s.restarts, 0); CHECK_INT(s.dropped, 0);
     CHECK_INT(f.infos, 0);                                       /* no restart: no extra CD-block command per take */
-    for (pass = 0; pass < 2; pass++) {                           /* pass 0: the bug, pinned; pass 1: the fix */
+    for (pass = 0; pass < 2; pass++) {                           /* pass 0: no sector check: bad data; pass 1: with */
         const om_bs_io *p = pass ? &io : &old;
         /* (a) a CD-block error mid-stream while sectors wait; the old play carries on from where the drive had got to */
         memset(&f, 0, sizeof f); f.nsec = 120; f.count_err_at = 25; f.stale_n = 6; f.fad0 = 150u + 1000u;
@@ -623,9 +618,8 @@ static void test_stream_asset_restart(void)
     CHECK_INT(rc, OM_OK); CHECK_INT(dec, 215); CHECK_INT(ok, 215);
 }
 
-/* Re-sync after a frame that would not decode (bootplay.c): truncated data fails; an odd frame needs nothing (E is
- * intact, the next even frame decodes); an even frame leaves E half-written, and om_ba_dec_restore puts ref(i) back
- * from a copy (bootplay's shadow of the slot that frame was uploaded to). Every later CRC must still match. */
+/* After a frame that would not decode: an odd one needs nothing (E is intact); an even one leaves E half-written, and
+ * om_ba_dec_restore puts ref(i) back from a copy. Every later CRC must still match. */
 static void test_restore(void)
 {
     uint32_t n, i, off, len, crc, ok = 0, npix;

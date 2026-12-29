@@ -1,9 +1,5 @@
-/* menu/host-tests/test_igr.c -- the in-game reset stub (menu/launcher/igrstub.c, built with IGR_HOST_TEST against
- * the fake register bank below): it quiesces the CD block and stops the Satiator's emulation as libsatiator would
- * (progress.md "HARDWARE, igr=e round 2"), every wait bounded; then, armed with a body size, it stops the game's DMA,
- * DSP and slave, reads LAUNCHER.BIN's body into LWRAM, leaves the return marker and jumps to the launcher with the BIOS
- * VBR -- no SYSRES, no NEON/NEOFF, no A-bus register -- and on any failure resets the console as before. Also the IP
- * check (igrcheck.c) and the window placement. BSD-3-Clause. */
+/* menu/host-tests/test_igr.c -- the in-game reset stub (menu/launcher/igrstub.c) on a fake register bank: it loads
+ * the launcher back, and on any failure resets the console, every wait bounded. Also igrcheck.c. BSD-3-Clause. */
 #include "th.h"
 #include "igr.h"
 #ifndef T_COLOURS
@@ -311,11 +307,8 @@ static void check_screen(void)
     CHECK_INT(F.scsp & 0xFFF0u, 0x0200u);                         /* the rest of the register kept */
 }
 
-/* B (R11 #20 2026-12-12): the back screen per stage -- red from screen() (the CD quiesce), light blue just
- * before the first Satiator command (E000), magenta once armed for LAUNCHER.BIN's load (before the DMA stop; it was
- * cyan 0xFFE0, too like the light blue on a TV, then green 0x0200, G16 only, which may read as black), white just before the first SYSRES. The values as literals, so a
- * changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0, the shipped build): the one black write. This file runs
- * in both settings: test_igrcolours.c is the diagnostic build's. */
+/* The back screen's colour per stage, as literals, so a changed igr.h colour fails here. Off (OM_IGR_STAGE_COLOURS 0,
+ * the shipped build): the one black write. test_igrcolours.c builds this file with them on. */
 enum { P_RETURN, P_NOT_ARMED, P_NO_SATIATOR, P_LOAD_FAIL };
 static void check_colours(int path)
 {
@@ -368,10 +361,8 @@ static uint32_t frames_to_sysres(void) { return F.nsysres ? F.tv_at_sysres[0] / 
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
 
-/* 0.2 (large IPs under JHL): om_igr_place stages the hook, the stub and guard images and Kai's block in IP bytes that
- * are zero (the eraser writes zeros back before the BIOS read) or past the IP's end, below the eraser's home; the
- * eraser itself stays, so it must lie past the IP's end or in a tail no AIP long points into. Shapes from the 81 large
- * IPs on G: (see the commit). */
+/* Large IPs under JHL: om_igr_place puts the hook, the images and Kai's block in IP bytes that are zero or past the
+ * IP's end; the eraser stays, so it must lie past the IP's end or in a tail no AIP long points into. */
 #define HOOKB  0x110u
 #define BOTH   (HOOKB + 0x588u + 476u)
 #define CHONLY (HOOKB + 476u)
@@ -564,8 +555,8 @@ int main(void)
     check_failed_return();
     check_colours(P_LOAD_FAIL);
 
-    /* Hulk (2026-11-25, intermittent): a busy Satiator -- the stop's MPED after 200 frames, the disc gone 20 frames
-     * later. Each Satiator step waits for its own answer; the return only after the disc has gone. */
+    /* a busy Satiator: the stop's MPED after 200 frames, the disc gone 20 frames later. Each Satiator step waits for
+     * its own answer; the return only after the disc has gone. */
     reset_fake(1, 20 * 80, 0);
     card_file(5000, 5000);
     F.slow[0xAD] = 200;
@@ -640,7 +631,7 @@ int main(void)
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_E_IPSIZE);
     ip[0xE2] = 0x77; ip[0xE3] = 0x00;                                             /* 0x7700: ends at the staging */
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
-    ip[0xE2] = 0x78;              /* 0.2: 0x7800, 0x8000 with a zero tail (the 25 padded IPs, e.g. Mr. Bones): armed */
+    ip[0xE2] = 0x78;              /* 0x7800, 0x8000 with a zero tail (the 25 padded IPs, e.g. Mr. Bones): armed */
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);
     ip[0xE2] = 0x80;
     CHECK_INT(om_igr_ip_check(ip, 0x400), OM_IGR_OK);

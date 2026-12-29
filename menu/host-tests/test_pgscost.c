@@ -1,13 +1,5 @@
-/* menu/host-tests/test_pgscost.c -- the save swap's Satiator cost per launch (hardware 2026-11-24: with Saves on, on the
- * user's 700-game exFAT card, NiGHTS and other games sat for a very long time in the save swap before booting).
- *
- * Every path command (an open, a named stat, an opendir, a mkdir, a rename, an unlink) makes the Satiator resolve the
- * path from the card's root, which costs O(root names) on a big card (perf-bigcard.md: the 698-name root is ~106 KB of
- * exFAT entries; one root walk L >= ~27 ms, plausibly ~180 ms, never measured). So the launch cost is dominated by the
- * number of path commands. This test runs the real pgsrun.c/pgsbak.c (with the always-on backup, as lseq.c does) over a
- * card shaped like the user's -- a general set of 24 records in BRAM, a Kai LATEST import of them in _GENERAL, NiGHTS
- * and Guardian Heroes imported from Rings, ~100 other imported game folders -- and counts every Satiator command for
- * each launch of a realistic sequence, then checks the counts against fixed budgets. BSD-3-Clause. */
+/* menu/host-tests/test_pgscost.c -- the save swap's Satiator commands per launch, against fixed budgets, on a card
+ * with ~700 names in its root: every path command there costs a walk over them. BSD-3-Clause. */
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 #include <dirent.h>
 #include <stdlib.h>
@@ -208,10 +200,8 @@ static cost take(void)
     return c;
 }
 
-/* seconds on the user's card: a path's lookup costs the folder entries the card scans for it (fake_satiator.c: each
- * component's folder, the root counted as its ~700 names), L ms per 700 entries -- one root walk (27 = the boot scan's
- * lower bound, 180 = the 296 KB/s plausibility); 1 ms per command, 296 KB/s reads, one V-blank (16.7 ms) per write gap,
- * 3 ms per backup-library call (all unmeasured but the read rate: a model, as perf-bigcard.md's) */
+/* a model of the time on such a card: L ms per 700 folder entries scanned, 1 ms per command, 296 KB/s reads, a
+ * V-blank per write gap, 3 ms per backup-library call. Only the read rate is measured */
 #define ROOT_NAMES 700
 static double secs(const cost *c, double L)
 {
@@ -359,10 +349,8 @@ static char *bram_text(void)
     return b;
 }
 
-/* the review of 3b511db: a power cut in one naming mode, the resume in the other. The state before: NiGHTS loaded from
- * the general set and saved since; the launch: Guardian Heroes (an archive of NiGHTS, a new generation). A cut after
- * each mutating call k of that launch in mode a, a reboot, the same launch in mode b: it ends as the clean run does
- * (BRAM the same, every check of the fake card -- add-only, R1 -- clean) */
+/* a power cut after each changing call of a launch in one naming mode, a reboot, then the same launch in the other:
+ * it ends as the clean run does */
 static void cut_resume(int a_rel, int b_rel)
 {
     char clean[16384];
@@ -405,9 +393,8 @@ static void cut_resume(int a_rel, int b_rel)
     s_rel_any = 0;
 }
 
-/* the review of option A: a chdir that fails in the middle of a run -- each chdir of the first launch from the general set
- * (the deepest one) in turn answers "no such folder", a timeout that did not move, or a timeout that moved anyway.
- * The run goes on with absolute names (or stays where it was) and leaves the very card and BRAM the clean run does */
+/* a chdir that fails in the middle of a run (no such folder, a timeout that did not move, one that moved anyway),
+ * each in turn: the run goes on and leaves the same card and BRAM as the clean run */
 static void chdir_faults(void)
 {
     static const int rcs[3] = { -FR_NO_PATH, SAT_ETIMEDOUT, SAT_ETIMEDOUT };
@@ -521,8 +508,8 @@ int main(void)
     printf("test_pgscost: BRAM library calls per launch (listings, record reads, all)\n");
     for (i = 0; i < NSEQ; i++)
         printf("  %-47s lists %4d  reads %5d  all %5d\n", k_seq[i], rel[i].blists, rel[i].breads, rel[i].bram);
-    CHECK(rel[0].bram <= 200 && rel[0].blists <= 6);   /* was 273 calls, 34 listings, before the listing was kept */
-    CHECK(rel[8].bram <= 120);                         /* was 141 */
+    CHECK(rel[0].bram <= 200 && rel[0].blists <= 6);   /* 273 calls, 34 listings if the listing were not kept */
+    CHECK(rel[8].bram <= 120);                         /* 141 the same way */
     for (i = 0; i < NSEQ; i++) CHECK(rel[i].blists <= 6);
     printf("test_pgscost: summary (path commands; folder entries scanned and seconds at L 27..180 ms per root walk: absolute -> from /aether -> + option A)\n");
     for (i = 0; i < NSEQ; i++) {

@@ -3,7 +3,7 @@
 #include "th.h"
 #include "frcgap.h"
 
-#define US10K_DIV8   (10000u * 8u * 1000u / 26874u)      /* om_ut_frc_us(10000) at clock/8: uitext.c frc_us, review M3 */
+#define US10K_DIV8   (10000u * 8u * 1000u / 26874u)      /* om_ut_frc_us(10000) at clock/8: uitext.c frc_us */
 #define US10K_DIV128 (10000u * 128u * 1000u / 26874u)    /* ... at clock/128 */
 
 /* polls until the gap ends with the FRC advancing `step` ticks per poll (wrapping), capped at `cap` */

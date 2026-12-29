@@ -1,11 +1,10 @@
-/* menu/host-tests/test_stall.c -- the hang watchdog's rule and lines (hardware 2026-11-25: the menu froze in the Cheats
- * popup and in Settings with no trace; menu/app/hang.h shows a stalled frame beat). BSD-3-Clause. */
+/* menu/host-tests/test_stall.c -- the hang watchdog's rule and lines (menu/app/hang.h shows a stalled frame beat).
+ * BSD-3-Clause. */
 #include "th.h"
 #include "stall.h"
 
-/* the diagnostic rows (live test 2026-12-03: after every return to Aether the SAT row and the trace were up with nobody
- * holding L + Z): hidden through a hand-back's first frames (pad 0xFFFF, all bits), shown after L + Z held 60
- * V-blanks and hidden when let go; shown from a stall's SHOW to its CLEAR, and the CLEAR hides them */
+/* the diagnostic rows: hidden through a hand-back's first frames (pad 0xFFFF, all bits), shown after L + Z held 60
+ * V-blanks and hidden when let go; shown from a stall's SHOW to its CLEAR */
 static void view(void)
 {
     enum { L = 0x0080u, Z = 0x0010u, A = 0x0400u };
@@ -47,9 +46,8 @@ int main(void)
     CHECK_INT(om_stall_step(&s, ++beat, 0), OM_STALL_CLEAR);     /* it moved again: the lines go */
     CHECK_INT(om_stall_step(&s, ++beat, 0), OM_STALL_NONE);
 
-    /* hardware 2026-11-27 (477 GB card, FW163): no timeout, the longest command ~2.5 s. Time inside a Satiator command
-     * is the card's, not a hang: three 2.5 s commands in one frame (450 V-blanks with the beat still, 6 between them)
-     * show only the card-busy hint, once per command from its 45th V-blank, gone once it answers -- never the HANG */
+    /* time inside a Satiator command is the card's, not a hang: three 2.5 s commands in one frame show only the
+     * card-busy hint, once per command from its 45th V-blank, gone once it answers, never the HANG */
     shows = 0;
     for (i = 0; i < 3u; i++) {
         uint32_t k;

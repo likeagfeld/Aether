@@ -35,10 +35,10 @@ int main(void)
     CHECK_STR(om_strerror(-104), "SD no file");          /* om_sd_err(-FR_NO_FILE) */
     CHECK_STR(om_strerror(-119), "SD invalid parameter");
     CHECK_STR(om_strerror(-4), "bad header size");      /* the band never collides */
-    CHECK_STR(om_strerror(-120), "SATIATOR: NO RESPONSE");   /* M2 deferred (e): OM_SD_TIMEOUT's on-screen name */
+    CHECK_STR(om_strerror(-120), "SATIATOR: NO RESPONSE");   /* OM_SD_TIMEOUT's on-screen name */
     CHECK_STR(om_strerror(-101), "SD disk error");
     CHECK_STR(om_strerror(-119), "SD invalid parameter");
-    CHECK_STR(om_strerror(-98), "not attempted");    /* OM_AUDIO_E_NOTTRIED (review-c2-12-14.md Minor) */
+    CHECK_STR(om_strerror(-98), "not attempted");    /* OM_AUDIO_E_NOTTRIED */
     free(gdb);
     return th_done("test_fmt");
 }

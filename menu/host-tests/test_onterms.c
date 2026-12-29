@@ -1,6 +1,5 @@
-/* menu/host-tests/test_onterms.c -- Aether Online: the help terms. Their lines are no longer in ONLINE.BIN: they come
- * from /aether/TERMS.TXT (menu/src/onterms.txt, written to the card with ONLINE.IDX), four at a time, read only when
- * the terms list or a help bubble asks for them. BSD-3-Clause. */
+/* menu/host-tests/test_onterms.c -- Aether Online's help terms: read from /aether/TERMS.TXT (menu/src/onterms.txt),
+ * four at a time, only when the terms list or a help bubble asks for them. BSD-3-Clause. */
 #include "th.h"
 #include "onterms.h"
 

@@ -1,11 +1,5 @@
-/* menu/host-tests/test_pcheat.c -- the Cheats popup's file side (menu/pop/pcheat.c) and the card file under it
- * (menu/src/cheatfile.c, format version 2) over fake_satiator.c: one record opened through the index and the tail
- * (never the whole file), a toggle saved as one appended entry with every other game's record unchanged, the shipped
- * set plus 50 of the user's own cheats on one game, the file growing past 0.1's 114,688 B cap, a full record refused
- * with the editor's limit, a torn append ignored and overwritten by the next save, a 0.1 (version 1) file upgraded in
- * place, a lone CHEATS.PAK.NEW taken over, a file that does not read opened read only and never written, and no file
- * at all (a new record, a new file). The menu's reader (app/cheats.c) and the launcher's (cheatfile.c) agree on every
- * record. BSD-3-Clause. */
+/* menu/host-tests/test_pcheat.c -- the Cheats popup's file side (menu/pop/pcheat.c, menu/src/cheatfile.c): a toggle
+ * is one appended entry, other games' records stay; damaged and old files. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -107,7 +101,7 @@ int main(void)
     snprintf(p, sizeof p, "%s/aether", root);
     mkdir(p, 0755);
     CHECK(OM_PC_ARENA <= 262068u);                                /* the menu's lent card-scan work area */
-    CHECK(OM_PC_ARENA < 40u * 1024u);                             /* 0.2: one record's room, not the whole file */
+    CHECK(OM_PC_ARENA < 40u * 1024u);                             /* one record's room, not the whole file */
 
     /* one record, toggled and saved: one entry appended, the base and the other games' records the same */
     put_file(fixture, n0);
@@ -158,7 +152,7 @@ int main(void)
         CHECK_INT(om_cf_put(key, &f, (uint8_t *)arena32, sizeof arena32, NULL), OM_OK);
     }
     after = get_file(&n1);
-    CHECK(n1 > 0x1C000u);                                          /* past 0.1's cap */
+    CHECK(n1 > 0x1C000u);                                          /* past the older versions' cap */
     free(after);
     CHECK_INT(read_both("T-00007G", &g), 1);
     big_record(&f, 7);
@@ -198,7 +192,7 @@ int main(void)
     }
     free(after);
 
-    /* a 0.1 card's file (version 1): it reads; a save makes it the current version and keeps every record */
+    /* a version 1 file: it reads; a save makes it the current version and keeps every record */
     v1 = th_load(FIX("tiny.cheats.v1.pak"), &nv1);
     CHECK_INT(om_be16(v1 + 8), 1);
     put_file(v1, nv1);
@@ -209,7 +203,7 @@ int main(void)
     CHECK_INT(om_pc_save(&pc, NULL, msg, sizeof msg), 0);
     after = get_file(&n1);
     CHECK_INT(om_be16(after + 8), OM_CP_VERSION);
-    CHECK(!memcmp(after + 10, v1 + 10, nv1 - 10));                 /* the base is byte for byte the 0.1 one */
+    CHECK(!memcmp(after + 10, v1 + 10, nv1 - 10));                 /* the base is byte for byte the version 1 one */
     free(after);
     CHECK_INT(read_both("T-8113H", &g), 1);
     CHECK_STR(g.cheat[g.ncheats - 1].name, "MINE");

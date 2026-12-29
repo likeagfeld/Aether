@@ -1,6 +1,5 @@
-/* menu/host-tests/test_uiline.c -- the mockup-worded lines: details meta line, region column, breadcrumb,
- * game count, and finding the rc suffix the status strip keeps whole.
- * BSD-3-Clause. */
+/* menu/host-tests/test_uiline.c -- the details' meta line, the region column, the breadcrumb, the game count, and
+ * finding the rc suffix the status strip keeps whole. BSD-3-Clause. */
 #include "th.h"
 #include "msgfmt.h"
 #include "uiline.h"
@@ -22,7 +21,7 @@ int main(void)
     CHECK_STR(out, "RPG" OM_SEP_DOT "1998" OM_SEP_DOT "1 player" OM_SEP_DOT "Disc 1/4" OM_SEP_DOT "USA");
     g.players = 2; g.region = 1u | (1u << 3); e.disc_total = 1;   /* J + E; one disc: no "Disc" part */
     om_meta_line(&e, &g, NULL, NULL, out, sizeof out);
-    CHECK_STR(out, "1998" OM_SEP_DOT "2 players" OM_SEP_DOT "Japan" OM_SEP_DOT "Europe");   /* addendum 6: words */
+    CHECK_STR(out, "1998" OM_SEP_DOT "2 players" OM_SEP_DOT "Japan" OM_SEP_DOT "Europe");   /* words */
     memcpy(ip.date, "19951124", 9);                                /* no GAMES.DB record: year from IP.BIN */
     ip.area_flags = 1;
     om_meta_line(&e, NULL, "", &ip, out, sizeof out);
@@ -52,7 +51,7 @@ int main(void)
     CHECK_STR(out, "Games");
     om_crumb("/RPG", out, sizeof out);
     CHECK_STR(out, "Games" OM_SEP_CRUMB "RPG");
-    om_crumb("/Shooters/Classic/", out, sizeof out);                /* whole, never abbreviated (addendum 3) */
+    om_crumb("/Shooters/Classic/", out, sizeof out);                /* whole, never abbreviated */
     CHECK_STR(out, "Games" OM_SEP_CRUMB "Shooters" OM_SEP_CRUMB "Classic");
     CHECK(strstr(out, "…") == NULL);
     om_crumb("/RPG", out, 9);                                     /* small buffer: cut, terminated */

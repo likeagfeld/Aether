@@ -1,14 +1,5 @@
-/* menu/host-tests/test_navwalks.c -- big-card stutter (hardware report 2026-11-23, SAROO card, 703-name root): every
- * path the menu hands the Satiator (s_open, a named s_stat, s_opendir) is resolved from the card's root, which costs
- * O(root names) on the card. Symptom: the list froze ~150 ms after the cursor rested and the music cut out, because a
- * rest ran 4 of them in one frame (the IP.BIN read) and every cover job 2-3 more (BOX.TGA stat+open, ART.PAK open).
- * Gates:
- *   G1 the rest frame issues at most 1 path command: gamelist.c's main loop never reads IP.BIN (om_info_load is
- *      reached only from read_game_gid, i.e. the launch panel and the launch), and a cover job's first frame opens at most
- *      one file, with no stat;
- *   G2 a game whose cover is in ART.PAK costs 0 path commands once ART.PAK is open -- even with LIBRARY.IDX's BOX flag
- *      set, as the card builder sets it (the user's BOX.TGA is already the ART.PAK cover, bdf5540).
- * Investigation: .superpowers/sdd/2026-11-20-m6-loaders-saves-cheats/perf-bigcard.md. BSD-3-Clause. */
+/* menu/host-tests/test_navwalks.c -- each path command costs a walk over the card's root names, so the cursor resting
+ * on a game may issue at most 1, and a cover from ART.PAK none once that file is open. BSD-3-Clause. */
 #include <sys/stat.h>
 #include "th.h"
 #include "artjob.h"
@@ -85,7 +76,7 @@ int main(void)
     src = th_load("../views/gamedata.c", &src_n);
     src[src_n] = 0;
     CHECK_INT(count((const char *)src, "om_info_load("), 1);
-    /* 2026-11-24 (multi-disc): read_game_gid reads the set's lead disc first, then the game's own, in one loop */
+    /* a multi-disc game: the set's lead disc is read first, then the game's own, in one loop */
     CHECK(strstr((const char *)src, "ip = om_info_find(at);\n        if (!ip && om_info_load(x, at) == 0)") != NULL);
     printf("test_navwalks: om_info_load call sites in gamedata.c: %d (want 1, read_game_gid)\n", count((const char *)src, "om_info_load("));
 

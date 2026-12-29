@@ -1,19 +1,5 @@
-/* menu/host-tests/test_bootgaps.c -- boot-animation stutter (hardware report on 3c64908, the SAROO card: 703-name root,
- * an 842-entry LIBRARY.IDX, a 168 KB GAMES.DB). Symptom: the light orbiting the logo on "LOADING YOUR LIBRARY" jumped
- * instead of moving smoothly. The loading screen draws a frame only when the boot code offers one -- main.c status()
- * between card.c's steps, the boot-step hook, and om_yield (yield.h) inside the loads -- and the comet's angle is
- * time-based, so a long stretch with no chance to draw shows as a jump. The REAL om_card_load (card.c, satfs.c, sd.c)
- * runs over a fake card of that shape; fake_satiator.c's virtual clock costs a read at 296 KB/s and any other command
- * 1 ms (a model). Gate: no stretch longer than one NTSC V-blank (16,683 us) without a chance to draw.
- * Part 2 (hardware report 2026-11-25, a 690-game card on FW163: "the animation starts fine and smoothly and then
- * briefly stops as [the] number of games [is] printed ... then moves again choppily until [the] menu loads"): the
- * start-up after the card load -- the folder tree, SETTINGS.INI, the path index's sort, FAVS.TXT, RECENT.TXT,
- * ACTIVE.TXT, the sort contexts and the first list -- ran with no chance to draw: the hook was set for om_card_load
- * only. On the card each path command walks the ~700-name exFAT root (perf-bigcard.md's L, 50-180 ms), so those eight
- * commands back to back were the stop, and the CPU work between the step frames (167 ms for the sort contexts on
- * Mednafen) the choppiness. Gates: at most one path command between two chances to draw (a single command is the
- * one thing that cannot be split), no stretch over a V-blank on the model clock, the CPU builders offer a chance every
- * few dozen items, and the results are byte-identical with and without the hook. BSD-3-Clause. */
+/* menu/host-tests/test_bootgaps.c -- the loading animation on a large card: over a model clock, the start-up offers a
+ * chance to draw at least once a V-blank and between any two path commands. BSD-3-Clause. */
 #include <sys/stat.h>
 #include "th.h"
 #include "browse.h"
@@ -70,7 +56,7 @@ static void put(const char *root, const char *rel, const uint8_t *d, uint32_t n)
 }
 
 /* the start-up after om_card_load, in main.c's and liststart.c's order (load_lists: om_persist_load, read_saves_held, the
- * theme scan -- themes.c, VDP-bound, not built here -- om_sortctx_build, om_browse_init; then apply_view) */
+ * theme scan -- themes.c, VDP-bound, not built here -- om_sortctx_build, om_browse_init; then apply_sort_filter) */
 typedef struct {
     om_tree tree;
     om_persist ps;
@@ -170,7 +156,7 @@ int main(void)
     s_paths_worst = 0;
     s_worst_at = s_paths_at = "-";
 #ifdef BOOTGAPS_OLD_LIFETIME
-    om_yield_fn = 0;                                               /* RED check: main.c's old clear after the load */
+    om_yield_fn = 0;                                               /* as if cleared only after the load */
 #endif
     run2(&r_on, &c);
     om_yield_fn = 0;

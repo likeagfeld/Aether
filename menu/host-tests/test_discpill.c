@@ -1,9 +1,5 @@
-/* menu/host-tests/test_discpill.c -- 2026-11-29 hardware report (AETHER test card, build 7699725): in Sort > Multi-disc
- * only Policenauts showed its "N discs" pill. The card's root folders, exactly as listed, each a single-game folder with
- * its .cue; disc numbers, totals and sets as the Card Manager's DiscSets gives them from each disc's IP.BIN "CD-n/m"
- * (read from the user's backup card's images: Enemy Zero's "Disc 0" is CD-1/4). Every set row, in the Multi-disc
- * view and the card's root, gets its pill beside its name in the real faces and the real row box, never over it.
- * BSD-3-Clause. */
+/* menu/host-tests/test_discpill.c -- every disc set's row, in the Multi-disc view and the card's root, gets its "N
+ * discs" pill beside its name, never over it: a real card's folders, real faces and row box. BSD-3-Clause. */
 #include "th.h"
 #include "browse.h"
 #include "discset.h"

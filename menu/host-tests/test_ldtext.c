@@ -1,9 +1,5 @@
-/* menu/host-tests/test_ldtext.c -- the VDP1 VRAM of the cover cache's fifth slot (2026-12-03). The menu's UI pool
- * (OM_VRAM_UI .. its run-time end) must end at or below OM_VRAM_CACHE2 for art.c om_art_cache_claim to take C2; on the
- * fake build it ended at 0x598C0 (a savestate read by the popup agent), 4,288 B past C2, so the menu ran with 4 cover
- * slots. The loading screen's text slots left the pool for the boot-only range (ldtext.h): checked here with the real
- * face heights -- they fit that range, clear the reflection and the version tag, and free more than the overflow; and
- * the cover slots stack without overlap from the Gouraud tables down to C2, above the pool's own cap. BSD-3-Clause. */
+/* menu/host-tests/test_ldtext.c -- the loading screen's text slots (ldtext.h) fit the boot-only VDP1 VRAM range,
+ * outside the menu's UI pool, which must leave room for the fifth cover slot. BSD-3-Clause. */
 #include "th.h"
 #include "ldtext.h"
 #include "uifont.h"

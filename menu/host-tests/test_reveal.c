@@ -1,6 +1,5 @@
-/* menu/host-tests/test_reveal.c -- start on the last-played game, inside its card folder.
- * Fixture facts (test_browse.c's header): entry 0 Daytona in folder Racing (1); entries 1/2 Grandia d1/d2 in RPG (2),
- * region J only; entry 3 MY HOMEBREW at the root; root items = 5 virtual roots + Racing + RPG + game 3. BSD-3-Clause. */
+/* menu/host-tests/test_reveal.c -- start on the last-played game, inside its card folder. Entries: 0 Daytona in
+ * Racing (1); 1/2 Grandia d1/d2 in RPG (2), region J only; 3 at the root (8 items there). BSD-3-Clause. */
 #include "th.h"
 #include "browse.h"
 #include "settings.h"

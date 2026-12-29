@@ -134,7 +134,7 @@ static void game_phase(void)
     om_room_join(&r, "WARY", 0);
     om_room_join(&r, "NINA", 1);
     CHECK_INT(om_room_can_start(&r, "ORIN"), OM_RR_NOT_HOST);
-    CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_OK);         /* no Ready (2026-12-06): the host just starts */
+    CHECK_INT(om_room_can_start(&r, "RUDGER"), OM_RR_OK);         /* no Ready: the host just starts */
     CHECK_INT(om_room_start(&r, "RUDGER"), OM_RR_OK);
     CHECK_INT(r.phase, OM_PH_PLAYING);
     CHECK_INT(r.m[om_room_find(&r, "ORIN")].st, OM_ST_PLAYING);

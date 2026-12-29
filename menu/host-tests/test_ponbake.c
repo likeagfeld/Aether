@@ -1,9 +1,5 @@
-/* menu/host-tests/test_ponbake.c -- the Aether Online popup's folder art (menu/pop/pon.c, DIAG.BIN) over a model ART.PAK
- * and VDP1 VRAM: a bucket whose ART.PAK row is one of the shipped logos (hero alone, 160 x 160, blob CRC the bake's:
- * pontiles.h) is drawn from the baked tile at open, with no card read; anything else (another CRC, other flags, a tall
- * hero, a user's own logo) is read a sector a frame as before. The baked tile equals what the read path makes of the
- * same hero, dimmed (a folder with no games) and not. The heroes and tiles come from tools/omsat/pontiles.py
- * (ponheroes.inc, generated from the shipped PNGs; test_pontiles.py checks them against Pillow). BSD-3-Clause. */
+/* menu/host-tests/test_ponbake.c -- the Aether Online popup's folder art (menu/pop/pon.c): a shipped logo is drawn
+ * from its baked tile with no card read, anything else is read; both give the same pixels. BSD-3-Clause. */
 #include "th.h"
 #include "artpak.h"
 #include "pdraw.h"

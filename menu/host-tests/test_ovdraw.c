@@ -1,7 +1,5 @@
-/* menu/host-tests/test_ovdraw.c -- the overlay's hint line over the REAL ovdraw.c, om_ut_text recorded: Settings, the
- * Controls page and its button wait each show their own pair (the wait: "Press a button · ST cancel", since B binds
- * there), and the pair is rasterised only when the page, the wait or the map changes, never every frame; a raster the
- * frame's budget refuses is asked again. Symptom when RED: a stale hint, or hint rasters every frame. BSD-3-Clause. */
+/* menu/host-tests/test_ovdraw.c -- the overlay's hint line over the real ovdraw.c: each page has its own pair,
+ * rasterised only on a change; one the frame's budget refuses is asked again. BSD-3-Clause. */
 #include "th.h"
 #include "ovdraw.h"
 #include "layout.h"

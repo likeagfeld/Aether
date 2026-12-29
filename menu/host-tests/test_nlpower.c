@@ -1,8 +1,5 @@
-/* menu/host-tests/test_nlpower.c -- the boot's NetLink power-up (menu/app/main.c netlink_on) skipped when the modem's
- * 16550 already answers (menu/src/nlpower.h om_nl_answers: saturn-io's read-only saturn_uart_look signature, PLAUSIBLE
- * only), so a call a game left up survives a boot into the menu; open bus or a foreign answer powers it as before.
- * The register bytes are the 16550's documented reset and line states (LSR THRE|TEMT, IIR "no interrupt", FIFO bits
- * 6-7 when enabled), not readings from a NetLink. BSD-3-Clause. */
+/* menu/host-tests/test_nlpower.c -- the boot does not power up the NetLink (main.c netlink_on) when its 16550 already
+ * answers (nlpower.h), so a call a game left up survives. Register values: documented, not measured. BSD-3-Clause. */
 #include "th.h"
 #include "nlpower.h"
 

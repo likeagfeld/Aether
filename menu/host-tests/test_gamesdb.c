@@ -167,7 +167,7 @@ int main(void)
     CHECK_INT(om_gamesdb_open(&db, m, len), OM_E_RANGE); free(m);       /* a table not at 64: unaligned records */
     m = th_dup(v2, len); m[64] ^= 1;                                     /* table CRC */
     CHECK_INT(om_gamesdb_open(&db, m, len), OM_E_CRC); free(m);
-    {   /* count x 44 overflow: 44 * 1073741826 wraps mod 2^32 to 88, a CRC-valid 2-record table (artpak.c's fix) */
+    {   /* count x 44 overflow: 44 * 1073741826 wraps mod 2^32 to 88, a CRC-valid 2-record table */
         uint8_t ov[155] = { 0 };
         memcpy(ov, "OMSATGDB", 8);
         om_put16(ov + 0x08, 2); om_put16(ov + 0x0A, 64);

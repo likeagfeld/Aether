@@ -1,7 +1,5 @@
-/* menu/host-tests/test_sshoff.c -- the direct SMPC SSHOFF (menu/launcher/sshoff.c) against a fake SMPC
- * register bank and the TVSTAT simulation of test_smpcwait.c (1 us per poll, NTSC-like 63 us lines, 263 lines, 224
- * shown). Checks: issued only inside the window (>= 300 us after V-BLANK-IN, SMPC_Manual.txt:885-893), SF set before
- * COMREG = 03H, a pending INTBACK broken first, every wait bounded, OREG31 checked. */
+/* menu/host-tests/test_sshoff.c -- the direct SMPC SSHOFF (menu/launcher/sshoff.c) against a fake SMPC and
+ * test_smpcwait.c's TVSTAT simulation: only inside the window, a pending INTBACK broken first, every wait bounded. */
 #include "th.h"
 #include "sshoff.h"
 #include "smpcwait.h"

@@ -50,8 +50,8 @@ int main(void)
     CHECK_STR(out, "game.bin");
     CHECK_INT(om_cue_first_file("TRACK 01 AUDIO\n", 15, out, sizeof out), OM_E_FIELD);
     CHECK_INT(om_cue_first_file("FILEX a.bin\n", 12, out, sizeof out), OM_E_FIELD);
-    {   /* 2026-11-23 (clarification 7's cue dedupe): every FILE name, path stripped; a broken line is skipped (the
-         * same text as tools/tests/test_cardscan.py test_fs_source_reads_cue_file_lines) */
+    {   /* every FILE name, path stripped; a broken line is skipped (the same text as tools/tests/test_cardscan.py
+         * test_fs_source_reads_cue_file_lines) */
         static const char t[] = "REM x\r\n  file \"sub\\game.iso\" BINARY\r\nFILE track02.bin BINARY\n"
                                 "FILE \"broken.bin\nFILE ok.iso BINARY\n";
         char names[64];
@@ -64,7 +64,7 @@ int main(void)
     om_disc_n_m("", &dn, &dm); CHECK_INT(dn, 1); CHECK_INT(dm, 1);
     CHECK_INT(om_area_flags("JTUEB"), 31);
 
-    /* --- hostile-input RED tests (lesson from the Tasks 3+4 review) --- */
+    /* --- hostile input --- */
 
     /* 5. truncated cue: a FILE line whose quoted filename is never closed because the text ends first
      * (e.g. a cue sheet read that was cut off mid-line). Must be rejected, not read past the end. */

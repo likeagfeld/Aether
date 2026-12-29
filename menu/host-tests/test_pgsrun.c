@@ -1,17 +1,6 @@
 #define _GNU_SOURCE                                  /* strcasestr */
-/* menu/host-tests/test_pgsrun.c -- the per-game-save executor (menu/launcher/pgsrun.c) over
- * fake_bram.c and fake_satiator.c. Each scenario runs once clean (its expected end state, checked field by field), then
- * again with a power cut after EVERY mutating call k = 0..K (K = the clean run's count) followed by a reboot and the
- * next launch, and with a failed call at every k. Invariants: after a cut, every record the user had is still intact
- * in BRAM or on the card; the next launch ends in exactly the clean end state; after a failed call BRAM holds the old
- * set or the new one, never a mix, and the next launch converges.
- *
- * task-23-review.md C1, I1-I4: the reviewer's probe (probe_c1, the RED for C1); a FOREIGN
- * session -- another menu between the cut and the next launch, five kinds -- after every cut of every scenario; Kai's
- * and Rings' reserved records in BRAM throughout; a stale marker copy; a newer SD copy than BRAM's; two marker losses
- * in a row; repeated launches with no marker; Kai's PSEUDO_BRAM. The invariant everywhere (the "universe"): every
- * record that existed in BRAM or anywhere on the card before a launch still exists afterwards at its newest date
- * (byte for byte), in BRAM or in any .BUP on the card (quarantine and Kai's folders included). BSD-3-Clause. */
+/* menu/host-tests/test_pgsrun.c -- the per-game-save executor (menu/launcher/pgsrun.c): each scenario clean, with a
+ * power cut or failed call at every step, and with another menu in between; no record is lost. BSD-3-Clause. */
 /* host-only paths: a d_name (<= 255) into a bounded buffer is truncated, never overflowed */
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"   /* scen.nojournal: 0 unless named */
@@ -198,11 +187,8 @@ static int set_exists(const char *rel, int back)
 static int cur_exists(const char *rel) { return set_exists(rel, 0); }
 static int prev_exists(const char *rel) { return set_exists(rel, 1); }
 
-/* state() as the launcher reads it -- BRAM, the state files, and each save folder's CURRENT set as
- * "<dir>/@/<file>"; files of other generations (a failed archive's incomplete one, the earlier ones) and the
- * generations' DONE.TXT are left out. A failure before CLEAR leaves its incomplete generation on the card (never read;
- * Tidy saves removes it), so a converged card equals the clean run's in this view, not byte for byte. Read from the
- * state text alone (the reader rule over its "D/Gsss/Gnnnnn/DONE.TXT" lines), never from the card. */
+/* BRAM, the state files and each save folder's current set as "<dir>/@/<file>". Other generations and DONE.TXT are
+ * left out: a failure before CLEAR leaves an incomplete one on the card, which is never read */
 static int cv_line(const char **l, char *line, size_t cap)
 {
     const char *e;
@@ -497,7 +483,7 @@ static int u_lost(const universe *u, const char *what, int k)
     return lost;
 }
 
-/* R4: Kai's and Rings' records are still in BRAM, untouched, and never written to VibeMenu's folders */
+/* Kai's and Rings' records are still in BRAM, untouched, and never written to VibeMenu's folders */
 static int reserved_ok(void)
 {
     static const struct { const char *n; uint32_t size, seed; } r[3] = {
@@ -524,9 +510,8 @@ static void keep(const char *n, uint32_t size, uint32_t seed)
     s_orig[s_norig].name = n; s_orig[s_norig].size = size; s_orig[s_norig].seed = seed; s_norig++;
 }
 
-/* A, case 2: BRAM holds Guardian Heroes slot 0 (3 records + marker); its folder has an older generation (one stale
- * record, one gone from BRAM) and slot 1 in sub-folder 01, which must survive the slot-0 commit. Golden Axe's slot 0
- * has 2 records; launching it swaps. */
+/* A, case 2: BRAM holds Guardian Heroes slot 0; its folder has an older generation (one stale record, one gone from
+ * BRAM) and slot 1 in 01, which must survive the slot-0 commit. Launching Golden Axe swaps */
 #define GH "GS-9031@U"
 #define GA "GS-9125@U"
 static void setup_a(void)
@@ -569,9 +554,8 @@ static void setup_d(void)
     keep("DAYTONA__00", 128, 24);
 }
 
-/* G/H: Guardian Heroes in BRAM, its current set G00001 (complete) holding its three
- * records as BRAM does plus KAISAVE_001, imported from Kai after the archive -- BRAM lacks it. G: Guardian Heroes again
- * (case 1: the import goes into BRAM, no journal); H: Golden Axe (case 2: the archive carries it) */
+/* G/H: Guardian Heroes in BRAM, its set G00001 has the same three records plus KAISAVE_001, imported later. G: the
+ * same game again (case 1: the import goes into BRAM); H: Golden Axe (case 2: the archive carries it) */
 static void setup_i(void)
 {
     char p[700];
@@ -592,9 +576,8 @@ static void setup_i(void)
     keep("KAISAVE_001", 300, 31); keep("GAXEDUEL_01", 700, 4);
 }
 
-/* I (ruling "in-game deletes stick"): A's card, but ACTIVE.TXT's line 2 lists the versions loaded
- * with Guardian Heroes, GHEROES_OLD's among them: the game deleted it since. The archive must not carry it back; its
- * file stays in the folder's history */
+/* I: A's card, but ACTIVE.TXT's line 2 lists GHEROES_OLD among the loaded versions: the game deleted it since. The
+ * archive must not carry it back; its file stays in the folder's history */
 static void setup_del(void)
 {
     char a[400], nm[12];
@@ -606,9 +589,8 @@ static void setup_del(void)
     sd_text("ACTIVE.TXT", a);
 }
 
-/* J/K: the console clock was reset. Guardian Heroes was loaded with GHEROES_001 V1
- * dated 2000 (ACTIVE.TXT lists it); the player then saved V2, dated 100. J: Guardian Heroes again (case 1); K: Golden
- * Axe (the archive). Neither may put V1 back over V2. */
+/* J/K: the console clock was reset: V1 of GHEROES_001 (dated 2000) was loaded, then the player saved V2 (dated 100).
+ * J: the same game again; K: Golden Axe (the archive). Neither may put V1 back over V2 */
 static void setup_clock(void)
 {
     char p[700], a[400], nm[12];
@@ -628,9 +610,8 @@ static void setup_clock(void)
     keep("GHEROES_001", 10, 2); keep("GHEROES_001", 10, 1); keep("GAXEDUEL_01", 700, 4);
 }
 
-/* L/M: as J/K, but V1 (dated 2000) is a version the session never loaded -- an
- * import, another menu's copy: ACTIVE.TXT's list does not name it. L: relaunch; M: archive. BRAM's V2 is never
- * replaced; V1 is kept as an alternate (ALT/). */
+/* L/M: as J/K, but the session never loaded V1 (an import, another menu's copy: ACTIVE.TXT does not name it). L:
+ * relaunch; M: archive. BRAM's V2 is never replaced; V1 is kept as an alternate (ALT/) */
 static void setup_impdiff(void)
 {
     char a[400];
@@ -639,9 +620,8 @@ static void setup_impdiff(void)
     sd_text("ACTIVE.TXT", a);
 }
 
-/* N: two alternates of one record in one archive -- the current set's own GHEROES_001 V1 and an older
- * alternate V0 in its ALT/, neither on the list, BRAM holds V2. A cut after the first alternate is written: the resume
- * skips it (a copy is there) and must not pick its name for the second (a rename onto an existing file). */
+/* N: two alternates of one record in one archive, V1 and an older V0 in ALT/. After a cut behind the first, the
+ * resume skips it and must not pick its name for the second (a rename onto an existing file) */
 static void setup_twoalt(void)
 {
     setup_impdiff();
@@ -649,9 +629,8 @@ static void setup_twoalt(void)
     keep("GHEROES_001", 10, 3);
 }
 
-/* O: no marker, BRAM holds the general set (SAKURA_0001 d300); Kai's LATEST import of SAKURA_0001
- * (d3000, never loaded: GENLIST.TXT's "I" line, no "R" list) sits in _GENERAL's current set. The case 3 archive keeps
- * it as an alternate; BRAM's copy is what stays current */
+/* O: BRAM holds the general set (SAKURA_0001 d300), no marker; _GENERAL has Kai's import of it (d3000, never loaded).
+ * The case 3 archive keeps the import as an alternate; BRAM's copy stays current */
 static void setup_genimp(void)
 {
     char a[200], nm[12];
@@ -676,31 +655,28 @@ static const scen k_scen[] = {
     { "G case 1 import", setup_i, 1, 0, GH, 1 }, /* reconcile, no journal */
     { "H case 2 import", setup_i, 1, 0, GA },    /* the archive carries the imported record */
     { "I case 2 deleted", setup_del, 1, 0, GA }, /* a record the game deleted is not carried back */
-    { "J case 1 clock", setup_clock, 1, 0, GH, 1 }, /* C2: the session's older version never wins over BRAM */
+    { "J case 1 clock", setup_clock, 1, 0, GH, 1 }, /* the session's older version never wins over BRAM */
     { "K case 2 clock", setup_clock, 1, 0, GA },
-    { "L case 1 import differs", setup_impdiff, 1, 0, GH, 1 },   /* I7: kept both, BRAM's copy stays */
+    { "L case 1 import differs", setup_impdiff, 1, 0, GH, 1 },   /* kept both, BRAM's copy stays */
     { "M case 2 import differs", setup_impdiff, 1, 0, GA },
     { "N case 2 two alternates", setup_twoalt, 1, 0, GA },   /* 24c: ALT/ names after a cut */
-    { "O case 3 general import", setup_genimp, 1, 0, GH },   /* 24c fix I9: kept both in _GENERAL */
+    { "O case 3 general import", setup_genimp, 1, 0, GH },   /* kept both in _GENERAL */
 };
 #define NSCEN ((int)(sizeof k_scen / sizeof k_scen[0]))
 
-/* the current-set property, checked around every run(). Every record of every
- * save folder's current set before the launch is, after it (also after a cut or a failed call), in that folder's
- * current set or intact in BRAM at that version or a newer one (om_bup_prefer). Current sets by the
- * host's own copy of the reader rule (gens_of). */
+/* checked around every run(): each record of a save folder's current set is afterwards still in that folder's current
+ * set, or intact in BRAM at that version or a newer one (om_bup_prefer), also after a cut or a failed call */
 typedef struct { char dir[64], fn[24]; uint8_t hdr[OM_BUP_HDR]; uint32_t crc; } cs_rec;
 static cs_rec s_cs[2][600];
 static int s_ncs[2], s_cs_viol, s_cs_runs, s_cs_deleted;
-/* the ruling "in-game deletes stick": before the run, the versions ACTIVE.TXT's line 2 lists, and BRAM's names (torn
- * ones too). A record BRAM lacked entirely, at a listed version (or in _GENERAL), was deleted: it may leave "current" */
+/* before the run, the versions ACTIVE.TXT's line 2 lists, and BRAM's names (torn ones too). A record BRAM lacked
+ * entirely, at a listed version (or in _GENERAL), was deleted: it may leave "current" */
 static uint32_t s_pre_ids[600];
 static int s_pre_nids;
 static char s_pre_bram[600][12];
 static int s_pre_nb;
-/* the console-side property. Every intact BRAM version before the run is, after
- * it, still in BRAM, or in a current set or _QUARANTINE (byte for byte), or superseded in BRAM by a card version of
- * that record the session never loaded (an import that ranks above it, �5.16) */
+/* the console's side: every intact BRAM version is afterwards still in BRAM, in a current set or in _QUARANTINE, or
+ * replaced in BRAM by a card version of that record the session never loaded (an import that ranks above it) */
 typedef struct { char nm[12]; uint32_t date, size, crc; } bv_t;
 static bv_t s_pre_bv[600];
 static int s_pre_nbv, s_bv_viol, s_bv_runs;
@@ -818,7 +794,7 @@ static void bv_check(const char *what)
             const om_bup_dir *bd = fake_bram_dir(k);
             uint32_t crc = br ? 0 : om_crc32(0, d, bd->datasize);
             if (!br && bd->date == v->date && bd->datasize == v->size && crc == v->crc) continue;       /* kept */
-            (void)j; (void)br;                     /* fix 4 (I7): no card version may replace it, import or not */
+            (void)j; (void)br;                     /* no card version may replace it, import or not */
         }
         if (!ok) ok = bv_in_cur(v);
         if (!ok) { snprintf(a, sizeof a, "%s/aether/SAVES/_QUARANTINE", root); ok = bv_file_walk(a, v); }
@@ -896,7 +872,7 @@ static void cs_snap(int w)
 static int cs_same_or_newer(const uint8_t *h, const char *fn, uint32_t crc, const cs_rec *o)
 {
     if (!memcmp(h + 0x28, o->hdr + 0x28, 8) && crc == o->crc) return 1;          /* the same date, size and data */
-    return !om_bup_prefer(o->hdr, o->fn, h, fn);      /* not older: the old copy is not ranked above it (§5.16) */
+    return !om_bup_prefer(o->hdr, o->fn, h, fn);      /* not older: the old copy is not ranked above it */
 }
 static void cs_check(const char *what)
 {
@@ -925,7 +901,7 @@ static void cs_check(const char *what)
             }
         }
         if (!ok && cs_was_deleted(o)) { s_cs_deleted++; ok = 1; }   /* deleted in the game: stays deleted */
-        if (!ok) {   /* C2: BRAM held the record (another version) before the run -- the console's copy wins */
+        if (!ok) {   /* BRAM held the record (another version) before the run -- the console's copy wins */
             char nm[12];
             int t;
             memcpy(nm, o->hdr + 0x10, 11);
@@ -1020,9 +996,8 @@ static char *bram_only(const char *st)
     return b.s;
 }
 
-/* an undo loads the marker's current set, which now also carries the records BRAM lacked
- * (an import, a record the game deleted): BRAM = the old BRAM plus records of a current set (s_cs[1], cs_check's
- * snapshot after the run), byte for byte -- never a record from anywhere else */
+/* an undo gives the old BRAM plus records of a current set that BRAM lacked (an import, a record the game deleted;
+ * s_cs[1], the snapshot after the run), byte for byte, never a record from anywhere else */
 static int undo_with_carried(const char *b, const char *oldb)
 {
     const char *l = b;
@@ -1189,7 +1164,7 @@ static void sweep(const scen *s)
     free(clean); free(old); free(oldb); free(newb);
 }
 
-/* --- another menu's session between a cut and the next VibeMenu launch (I4) ------------------------------------- */
+/* --- another menu's session between a cut and the next VibeMenu launch ------------------------------------- */
 enum { V_OFFICIAL, V_KAIFLUSH, V_MARKERGONE, V_STALE, V_KAIHOLDS, V_TORN, V_SAMEFP, V_N };
 static const char *const k_vname[V_N] = { "official menu", "Kai flush", "marker deleted", "stale marker copy",
                                           "Kai holds BRAM", "torn newer save", "same-fingerprint byte edit" };
@@ -1322,7 +1297,7 @@ static void foreign_sweep(const scen *s)
     CHECK_INT(nonempty, 0);
 }
 
-/* --- fix round 3: a game's torn save keeps the card copy in the game's folder ---------------------- */
+/* --- a game's torn save keeps the card copy in the game's folder --------------------------------------- */
 static void tear(int i)
 {   /* the game's BUP_Write of a NEWER version of BRAM record i, cut mid-write: a torn (BUP_BROKEN) record */
     om_bup_dir w = *fake_bram_dir(i);
@@ -1367,9 +1342,8 @@ static int folder_copy(const char *nm, uint32_t *date, uint32_t *crc)
     return found;
 }
 
-/* the reviewer's single-fault trace (scratchpad/rr1/single.c), ported: Golden Axe's save torn by a power cut during the
- * game's own save; one swap away must keep GS-9125[U]/GAXEDUEL_01.BUP in Golden Axe's folder and say so, and the next
- * Golden Axe launch must get it back. RED on round-2 code: the file moved to _QUARANTINE, no notice, BRAM empty. */
+/* Golden Axe's save is torn by a power cut during the game's own save: one swap away must keep
+ * GS-9125[U]/GAXEDUEL_01.BUP in its folder and say so, and the next Golden Axe launch must get it back */
 static void single_torn(void)
 {
     om_pgs_result r;
@@ -1478,10 +1452,8 @@ static void mkdir_fails(void)
     CHECK_INT(bad2, 0);
 }
 
-/* Review C1 (task-23-review.md; the reviewer's probe, scratchpad/foreign/foreign.c, ported): a power cut after each
- * call of scenario A, a reboot, then ANOTHER MENU's session writes BRAM -- a newer GAXEDUEL_01 and a new FOREIGN_001 --
- * then VibeMenu's next launch. Both records must still exist somewhere (BRAM or any .BUP on the card). RED before the
- * fix (measured): losses in 34 + 41 of 72 journaled cuts. */
+/* a power cut after each call of scenario A, then another menu's session writes a newer GAXEDUEL_01 and a new
+ * FOREIGN_001 to BRAM, then our next launch: both records must still exist in BRAM or on the card */
 static void probe_c1(void)
 {
     om_pgs_result r;
@@ -1508,8 +1480,8 @@ static void probe_c1(void)
     CHECK_INT(lostupd, 0);
 }
 
-/* the swap's live progress (hardware 2026-11-24: "SAVE SWAP - KEEP THE POWER ON" for minutes with nothing moving):
- * step n of N from the first step, the last step reached, each file named and finished, the beat never going back */
+/* the swap's live progress: step n of N from the first step, the last step reached, each file named and finished, the
+ * beat never going back */
 static om_pgs_prog s_sp_last;
 static int s_sp_n, s_sp_back, s_sp_files, s_sp_first_step;
 static void sp_rec(const om_pgs_prog *p)
@@ -1573,7 +1545,7 @@ static void newer_on_card(void)
     CHECK_INT(run(&k_scen[0], &r), 0);
     CHECK_INT(u_lost(&u, "newer on card", 0), 0);
     CHECK(prev_exists("GS-9031[U]/GHEROES_001.BUP") && !r.notice[0]);   /* still where it was */
-    {   /* fix 3: no ACTIVE.TXT list -- BRAM's copy wins over a card copy dated later (a console clock
+    {   /* no ACTIVE.TXT list -- BRAM's copy wins over a card copy dated later (a console clock
          * reset dates the newer save earlier); the card copy stays on the card */
         scen back = { "GH", 0, 1, 0, GH, 0 };
         int i;
@@ -1583,7 +1555,7 @@ static void newer_on_card(void)
     }
 }
 
-/* I3: the marker lost twice in a row while a session is active -- the general set must never be overwritten */
+/* the marker lost twice in a row while a session is active -- the general set must never be overwritten */
 static void marker_lost_twice(void)
 {
     om_pgs_result r;
@@ -1605,7 +1577,7 @@ static void marker_lost_twice(void)
     }
 }
 
-/* I3/R5: repeated launches with no marker and no ACTIVE.TXT, BRAM different each time: rotations keep every
+/* repeated launches with no marker and no ACTIVE.TXT, BRAM different each time: rotations keep every
  * generation (the dropped one is quarantined) */
 static void no_marker_rotations(void)
 {
@@ -1665,7 +1637,7 @@ static void kai_holds_with_journal(void)
     free(a); free(b);
 }
 
-/* R4/I2: Kai's PSEUDO_BRAM in BRAM -- Kai holds a game's set: no swap, nothing written */
+/* Kai's PSEUDO_BRAM in BRAM -- Kai holds a game's set: no swap, nothing written */
 static void kai_holds(void)
 {
     om_pgs_result r;
@@ -1683,9 +1655,8 @@ static void kai_holds(void)
     free(a); free(b);
 }
 
-/* a folder imported from Kai or Rings without areas ("SAVES/<product>") is the game's folder while
- * "SAVES/<product>[<areas>]" is absent (Kai's product-only rule) -- loaded at the launch, archived back to
- * it at the next swap, and never re-routed to the region folder; with both present the region folder wins. */
+/* a folder imported without areas ("SAVES/<product>") is the game's folder while "SAVES/<product>[<areas>]" is
+ * absent: loaded from and archived back to, never re-routed; with both present the region folder wins */
 static void product_only(void)
 {
     om_pgs_result r;
@@ -1727,10 +1698,8 @@ static void product_only(void)
     }
 }
 
-/* a slot's FIRST load compares record by record. The reviewer's
- * scenario: the console's general set holds a newer GAMESAV_001 than the slot folder the import brought (Kai's, older).
- * The newer intact copy is loaded; the other is never dropped (the slot keeps its file until a newer copy supersedes it
- * by R1, _GENERAL keeps the newer). Only the first load: afterwards the slot's own saves load as they are. */
+/* a slot's first load compares record by record: the general set's newer GAMESAV_001 is loaded over the slot's older
+ * imported one, and neither is dropped. After that the slot's own saves load as they are */
 static int bram_date(const char *nm)
 {
     int i = fake_bram_find(nm);
@@ -1765,7 +1734,7 @@ static void first_load(void)
     CHECK(!strncmp(r.notice, "T-1111@U:", 9));
     CHECK_INT(om_pgs_run(&env, 2, 0, "T-2222@U", &r), 0);                  /* the archive: not said again */
     CHECK(strstr(r.notice, "IMPORTED SAVE DIFFERS") == NULL);
-    /* case 2: another game in BRAM; _GENERAL holds a copy dated later -- no console version involved (fix 4): the
+    /* case 2: another game in BRAM; _GENERAL holds a copy dated later -- no console version involved: the
      * slot's own copy loads, the general one stays */
     wipe();
     rec("GHEROES_001", 10, 1, 100);
@@ -1796,9 +1765,8 @@ static void first_load(void)
     }
 }
 
-/* slots 3 and 0. Slot 3 is its own save line: it never
- * takes records from _GENERAL, so its date-100 save loads and survives. At slot 0 the first-load prefer
- * stands; the older file then goes only when a newer copy is on the card (C1b; the R1 property checks every delete). */
+/* slot 3 is its own save line and never takes records from _GENERAL, so its date-100 save loads and survives; at slot
+ * 0 the newer copy wins on the first load, and the older file goes only when a newer one is on the card */
 static void sim_c1(void)
 {
     om_pgs_result r;
@@ -1862,7 +1830,7 @@ int main(void)
     CHECK(active_follows_marker());
     CHECK(cur_exists("GS-9031[U]/GHEROES_001.BUP") && cur_exists("GS-9031[U]/GHEROES_002.BUP")
           && cur_exists("GS-9031[U]/GHEROES_CFG.BUP"));
-    CHECK(cur_exists("GS-9031[U]/GHEROES_OLD.BUP"));    /* not in BRAM: carried, stays current (24b fix) */
+    CHECK(cur_exists("GS-9031[U]/GHEROES_OLD.BUP"));    /* not in BRAM: carried, stays current */
     {
         orig o = { "GHEROES_OLD", 64, 98 };
         CHECK(survived(&o));
@@ -1886,8 +1854,8 @@ int main(void)
         CHECK(active_follows_marker());
     }
 
-    /* I, clean (ruling "in-game deletes stick"): GHEROES_OLD, loaded with Guardian Heroes and deleted by the game
-     * since, is not carried into the new generation; its file stays in the folder's history */
+    /* I, clean: GHEROES_OLD, loaded with Guardian Heroes and deleted by the game since, is not carried into the new
+     * generation; its file stays in the folder's history */
     wipe(); setup_del();
     CHECK_INT(run(&k_scen[8], &r), 0);
     CHECK(!strcmp(k_scen[8].name, "I case 2 deleted"));
@@ -1899,7 +1867,7 @@ int main(void)
         CHECK(fake_bram_find("GHEROES_OLD") < 0 && fake_bram_find("GHEROES_CFG") >= 0);
     }
 
-    /* O, clean (24c fix I9): the general import kept as an alternate, BRAM's copy current, the notice */
+    /* O, clean: the general import kept as an alternate, BRAM's copy current, the notice */
     wipe(); setup_genimp();
     CHECK_INT(run(&k_scen[14], &r), 0);
     CHECK(!strcmp(k_scen[14].name, "O case 3 general import"));

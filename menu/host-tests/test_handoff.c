@@ -68,7 +68,8 @@ int main(void)
     g = h; memset(g.ckey, 'A', sizeof g.ckey); g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
     CHECK_INT(om_handoff_check(&g), OM_E_FIELD);                /* an unterminated cheat key */
     g = h; g.version = 4; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
-    CHECK_INT(om_handoff_check(&g), OM_E_VERSION);              /* a 0.1 menu or LAUNCHER.BIN from before the lid swap */
+    CHECK_INT(om_handoff_check(&g), OM_E_VERSION);              /* an older menu or LAUNCHER.BIN, from before the lid
+                                                                 * swap */
     /* v5: the set's discs */
     g = h; g.ndisc = 2; g.cur = 2; strcpy(g.discs, "A (Disc 1)/a.cue"); strcpy(g.discs + 17, "A (Disc 2)/a.cue");
     g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
@@ -105,9 +106,8 @@ int main(void)
     CHECK_INT(om_handoff_check(&g), OM_OK);
     g = h; g.saves = 3; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
     CHECK_INT(om_handoff_check(&g), OM_E_FIELD);
-    /* a release launcher refuses a flag it does not know -- above all the L1
-     * harness's BRAM test (OM_HO_TEST_BRAM), which only an OM_L1_HARNESS build knows; these host tests are a
-     * release build */
+    /* a release launcher refuses a flag it does not know, above all the L1 harness's BRAM test (OM_HO_TEST_BRAM),
+     * which only an OM_L1_HARNESS build knows; these host tests are a release build */
     g = h; g.flags = OM_HO_TEST_BRAM; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));
     CHECK_INT(om_handoff_check(&g), OM_E_FIELD);
     g = h; g.flags = OM_HO_TEST_FAIL9; g.crc = om_crc32(0, &g, (uint32_t)offsetof(om_handoff, crc));

@@ -1,6 +1,5 @@
-/* menu/host-tests/test_drive.c -- the start-up's card work through the drive table (app/drive.h): with a Satiator, the
- * same commands and uploads as the direct calls; with none, the menu's lists come up and no command is issued. Over the
- * real satiator.c: the CD block below is this file's reading of the protocol, not the firmware's. BSD-3-Clause. */
+/* menu/host-tests/test_drive.c -- the start-up's card work through the drive table (app/drive.h): with a Satiator the
+ * same commands as the direct calls, with none no command. The CD block is a model. BSD-3-Clause. */
 #include "th.h"
 #include "browse.h"
 #include "card.h"

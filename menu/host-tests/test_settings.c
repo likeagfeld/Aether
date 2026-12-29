@@ -35,7 +35,7 @@ int main(void)
     CHECK_INT(om_settings_parse(&s, "anim=full\n", 10), OM_OK);
     CHECK_STR(s.anim_bad, "");
     CHECK_INT(om_settings_parse(&s, "[T-1]\nmusic=on\n", 15), OM_OK);
-    CHECK_INT(s.music, 0);                                        /* [sections] are M6 per-game options, not globals */
+    CHECK_INT(s.music, 0);                                        /* [sections] are per-game options, not globals */
     om_settings_default(&s);
     strcpy(s.theme, "TEST"); s.sort = OM_SORT_GENRE; strcpy(s.filter_genre, "Racing");
     s.filter_region = (1u << 2) | (1u << 3); s.music = 0; s.clock24 = 0;
@@ -100,9 +100,8 @@ int main(void)
             CHECK(strstr(out, "saves=off\n") != NULL && strstr(out, "saves=on") == NULL);
             CHECK(strstr(out, "foo=1\n") != NULL);
         }
-        {   /* user decision 2026-11-21: per-game saves are on from the start, no first-enable prompt. Every
-             * card the 0.1-M6 writer touched says "saves=off" and "saves_first=" (never decided): that reads as on,
-             * Share; an explicit choice (a saves_first value, written with the Settings toggle) is kept */
+        {   /* per-game saves are on from the start: a card with "saves=off" and an empty "saves_first=" (never
+             * decided) reads as on, Share; an explicit choice (a saves_first value) is kept */
             const char *never = "saves=off\nsaves_first=\n", *off = "saves=off\nsaves_first=share\n";
             const char *moved = "saves=on\nsaves_first=move\n";
             om_settings_default(&s);
@@ -124,7 +123,7 @@ int main(void)
     }
     {   /* reselect / saver / fw_check / pad_* */
         om_settings_default(&s);
-        CHECK_INT(s.reselect, 1); CHECK_INT(s.saver_min, 1);   /* user decision 2026-11-23: 1 min */
+        CHECK_INT(s.reselect, 1); CHECK_INT(s.saver_min, 1);   /* 1 min */
         CHECK_INT(s.fw_check, 1); CHECK_INT(s.pad.btn[OM_ACT_OK], OM_BTN_A); CHECK_STR(s.bad_key, "");
         CHECK_INT(s.pad_bad, 0);
         {
@@ -168,7 +167,7 @@ int main(void)
         CHECK_STR(om_saver_key(0), "off"); CHECK_STR(om_saver_key(3), "3");
         CHECK_INT(om_saver_next(5, 1), 0); CHECK_INT(om_saver_next(0, -1), 5); CHECK_INT(om_saver_next(1, 1), 3);
     }
-    {   /* 2026-11-27: sort=multi (the Multi-disc list), read and written back */
+    {   /* sort=multi (the Multi-disc list), read and written back */
         om_settings m;
         static char o2[2048];
         uint32_t n2;
@@ -180,8 +179,8 @@ int main(void)
         o2[n2] = 0;
         CHECK(strstr(o2, "sort=multi\n") != NULL);
     }
-    {   /* 2026-12-17: img_note= (the one-time note when Aether runs from /aether/Aether.iso): absent = not shown yet;
-         * written only once shown, so a card that never needed it keeps its file byte for byte */
+    {   /* img_note= (the one-time note when Aether runs from /aether/Aether.iso): absent = not shown yet; written
+         * only once shown, so a card that never needed it keeps its file byte for byte */
         om_settings m;
         static char o3[2048];
         uint32_t n3;
@@ -208,10 +207,8 @@ int main(void)
         CHECK_INT(om_settings_parse(&m, "img_note=maybe\n", 15), OM_OK);
         CHECK_INT(m.img_note, 0); CHECK_STR(m.bad_key, "img_note");
     }
-    {   /* user decision 2026-12-24: launched from another menu, per-game saves are off until the player turns them on.
-         * That choice is its own key (saves_other=on; absent = off): saves= stays the main-menu choice, so a card
-         * that changes mode finds each one as the player left it, and a main-menu card's file is byte for byte as
-         * before */
+    {   /* launched from another menu, per-game saves are off until the player turns them on, in a key of its own
+         * (saves_other=on); saves= stays the main-menu choice, and a main-menu card's file does not change */
         om_settings m;
         static char o4[2048], o5[2048];
         uint32_t n4, n5;

@@ -1,19 +1,5 @@
-/* menu/host-tests/test_framepace.c -- the loading screen's orbiting light must move every V-blank (user, 2026-12-02:
- * "the orbiting-logo animations must be smooth and never stutter"), and the start-up must not get slower for it.
- * The REAL om_card_load (card.c, satfs.c, sd.c) and the rest of the start-up (test_bootgaps.c's run2: the folder tree,
- * SETTINGS/FAVS/RECENT, the sort contexts, the first list) run over a fake card on fake_satiator.c's virtual clock (a
- * read at 296 KB/s, any other command 1 ms: a model; the CPU work costs nothing on it). Every chance to draw (om_yield,
- * main.c's step lines and scan progress) asks a pacer whether to draw; a frame costs its build (COST_US) and then waits
- * in slSynch for the next V-blank (ST-238-R1 slSynch). Measured per policy -- the old rule (interstitial.c until
- * 2026-12-02: draw once 9 ms have passed or a V-blank was missed) and framepace.h's -- the frame-gap histogram (V-blanks
- * held, i.e. with no new frame) and the start-up's total time on the model clock. Two cards: an indexed one (as
- * test_bootgaps: 703 root names, 842 games) and one with no LIBRARY.IDX, scanned (the boot scan).
- * Gate: with framepace.h at most 1 % of frames late (held V-blanks; the pacer predicts the next stretch from the
- * longest so far in the frame, so a longer one can still make a frame late) and fewer than before, and the total time no
- * longer than before. The old rule holds over 1 % of frames that the work could have avoided (one whose preceding frame
- * had no stretch longer than a frame minus the build): RED, the gate can fire. Limits: a model clock, not hardware (on
- * the card a path command walks the ~700-name root, 50-180 ms, and is one stretch nothing here can split); the build cost is Mednafen's (2026-12-02,
- * fake build, --sd-hw card: median 3.6 ms before the orbit/comet rewrite, 2.3 ms after). BSD-3-Clause. */
+/* menu/host-tests/test_framepace.c -- the loading screen's light moves every V-blank: with framepace.h at most 1 % of
+ * frames are late (on a model clock), and the start-up is no slower than with the old rule. BSD-3-Clause. */
 #include <sys/stat.h>
 #include "th.h"
 #include "browse.h"
@@ -34,7 +20,7 @@
 #define NFOLD  63u
 #define NSCAN  240u          /* the scanned card's game folders (each a .cue and its .bin) */
 #define PERIOD OM_FPACE_NTSC_US
-#define COST_BEFORE 3600u    /* the frame build, Mednafen median (fake build, 2026-12-02): before */
+#define COST_BEFORE 3600u    /* the frame build, Mednafen median, of the old scene */
 #define COST_AFTER  2300u    /* ... and after the orbit/comet rewrite (median 2.27 ms) */
 
 extern uint64_t fake_us;
@@ -237,8 +223,8 @@ static void make_scan_card(const char *root)
     }
 }
 
-/* before: the old rule and the old scene's build (Mednafen median 3.6 ms); after: framepace.h and the rewritten scene's
- * build (COST_AFTER, Mednafen median). The same-cost runs are printed for the record, not gated. */
+/* the old rule and the old scene's build (Mednafen median 3.6 ms) against framepace.h and the new scene's build
+ * (COST_AFTER, Mednafen median). The same-cost runs are printed for the record, not gated. */
 static void gate(const char *card, const char *root, int scan)
 {
     stats b, a, x;
@@ -248,7 +234,8 @@ static void gate(const char *card, const char *root, int scan)
     report(card, "before: old 9 ms", COST_BEFORE, &b);
     report(card, "after: framepace", COST_AFTER, &a);
     report(card, "(old 9 ms, new build)", COST_AFTER, &x);
-    CHECK(b.avoidable * 100u > b.frames);                           /* RED: the old rule holds over 1 % it need not */
+    CHECK(b.avoidable * 100u > b.frames);                           /* the old rule holds over 1 % it need not, so
+                                                                     * this test can fail */
     CHECK(a.held * 100u <= a.frames);                               /* at most 1 % of frames late (a heuristic: a */
     CHECK(a.held < b.held);                                         /* stretch longer than any yet this frame) */
     CHECK(a.total <= b.total);                                      /* the start-up is not slower */

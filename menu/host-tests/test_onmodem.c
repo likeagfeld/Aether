@@ -1,7 +1,5 @@
-/* menu/host-tests/test_onmodem.c -- hardware test 1 (2026-12-02, "No modem found" with a NetLink in the slot):
- * saturn-io's modem open on a cold modem, the real net.c over a fake A-bus. After NEON the modem's L39 boots from its
- * EEPROM before its UART answers (~700 ms per the Coup notes, ~2 s per the NetLink notes; R11 marked the 250 ms rule
- * uncalibrated, saturn-libs 8a6c6d9), so a window silent for 1.5 s after power-up must still be found. BSD-3-Clause. */
+/* menu/host-tests/test_onmodem.c -- saturn-io's modem open on a cold modem, the real net.c over a fake A-bus: a modem
+ * that stays silent for 1.5 s after power-up must still be found. BSD-3-Clause. */
 #include <stdbool.h>
 #include <string.h>
 #include "th.h"

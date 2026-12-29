@@ -1,12 +1,5 @@
-/* menu/host-tests/test_padfall.c -- Ruling on the re-review's last Important item: if TVSTAT's HBLANK
- * bit does not toggle during V-BLANK, the primary INTBACK window (7 HBLANK-IN edges after V-BLANK-IN) fails every
- * field and the pad would read 0 for ever. After OM_PAD_FALLBACK_AFTER failing fields in a row, om_pad_read also
- * accepts a fixed delay measured in polls (calibrated as polls per line in active display, 8 lines), still refusing
- * once V-BLANK-OUT arrives, and still trying the primary timing every field.
- *
- * Simulation: one poll = 1 us; NTSC-like 63 us lines (HBLANK the last 11 us), 263 lines per field, 224 displayed
- * (TechBulletins.txt:1095). The fake SMPC accepts INTBACK only inside the documented window (>= 300 us after
- * V-BLANK-IN, still in V-BLANK; SMPC_Manual.txt:885-905) and then reports button A pressed. */
+/* menu/host-tests/test_padfall.c -- if TVSTAT's HBLANK bit never toggles in V-BLANK, om_pad_read falls back to a
+ * delay counted in polls. Model: 1 poll = 1 us, 63 us lines, 263 a field, 224 shown. */
 #include "th.h"
 #include "smpcwait.h"
 

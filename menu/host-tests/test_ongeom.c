@@ -1,14 +1,5 @@
-/* menu/host-tests/test_ongeom.c -- every Aether Online screen's layout over the REAL ondraw.c (2026-12-10, the user:
- * the room's tall cover ran into the "Online > ..." heading). Each frame's VDP1 draws are recorded as rectangles --
- * quads, art (scaled sprites) and text sprites at their real size (the face's ascent above the baseline, the slot's
- * height) -- for every screen and dialog, with each art shape the art pipeline can hand the menu (tools/omsat/artpak.py
- * and menu/src/tga.c fit every cover into one of two canvases, tall 128x200 below 0.85 w/h, square 160x160 from it:
- * US/EU boxes and JP boxes; or no art), the longest titles and names, empty and full lists. Rules, per layer (a
- * dialog's elements are their own layer in front, ondraw.c s_zl): every element inside the 8 px safe area; two
- * elements either nest or do not meet, except the declared ones (the lists' masks, which hide what scrolled; marks of
- * 40 px or less). Art keeps its canvas's shape (within a pixel's rounding) and all three room-cover shapes share one
- * left edge. Symptom when RED: text runs into a cover or another text, a box leaves the screen. ONGEOM_DUMP=dir writes
- * each frame's boxes. BSD-3-Clause. */
+/* menu/host-tests/test_ongeom.c -- every Aether Online screen's layout over the real ondraw.c, with each cover shape
+ * and the longest texts: all in the safe area, nothing overlaps. ONGEOM_DUMP=dir writes the boxes. BSD-3-Clause. */
 #include "th.h"
 #include "omlayout.h"
 #include "ondraw.h"
@@ -177,9 +168,8 @@ static long s_draws;                                    /* every case's VDP1 dra
 
 static int is_mask(const box_t *b) { return b->kind == B_QUAD && b->x0 == 201 && b->x1 == 307; }   /* the lists' masks */
 static int small(const box_t *b) { return (b->x1 - b->x0 + 1) * (b->y1 - b->y0 + 1) <= 40; }
-/* declared overlaps: a list's scroll thumb and a selection bar's accent edge (quads 2 px wide, drawn on the list's
- * edge by design: ondraw.c sbar, selbar); the name keyboard's focus ring (ondraw.c naming: a quad about one key's
- * glyph, which sits in its row's string) */
+/* declared overlaps: a list's scroll thumb and a selection bar's accent edge (2 px wide, drawn on the list's edge),
+ * and the name keyboard's focus ring about one key's glyph */
 static int s_name;
 static int declared(const box_t *b)
 {
@@ -200,9 +190,8 @@ static int masked(const box_t *a, const box_t *b)
 }
 
 static int clash(const box_t *a, const box_t *b)
-{   /* the rules, by kind: panels nest or keep apart; words sit inside the quad they meet; art sits inside its panel and
-     * never under a text's line (its ascent and descent, whatever the letters); two texts' ink never meets, but for
-     * one word's glyph sprites on one baseline touching by up to 2 px (the name field's letters) */
+{   /* panels nest or keep apart; words sit inside the quad they meet; art sits in its panel, never under a text's
+     * line; two texts' ink never meets, except one word's glyph sprites, by up to 2 px */
     box_t ac = *a, bc = *b;
     if (a->kind == B_TEXT && b->kind == B_ART) { ac.y0 = a->cy0; ac.y1 = a->cy1; return meet(&ac, b); }
     if (b->kind == B_TEXT && a->kind == B_ART) { bc.y0 = b->cy0; bc.y1 = b->cy1; return meet(a, &bc); }
@@ -393,9 +382,8 @@ int main(void)
         CHECK(om_uf_width(&om_face_title, OM_ONUI_OLD_HELPER) <= 200);
         CHECK(om_uf_width(&om_face_small, OM_ONUI_OLD_HELPER_2) <= 200);
     }
-    {   /* the host's question for a game one player lacks (the user, 2026-12-23): "NAME doesn't have <title>" over
-         * "Remove NAME and play it?", Remove and Cancel. The name is whole in both, however long the title: it comes
-         * first, the title is what the box cuts. The lines are measured in the faces that draw them (200 px) */
+    {   /* the host's question for a game one player lacks: "NAME doesn't have <title>" over "Remove NAME and play
+         * it?". The name is whole in both lines; the title is what the box cuts */
         static char lead[64], line[64];
         s_long = 0; s_art = ART_TALL;
         room_state(2, 0, 0); lobby_rows(0, 0);
@@ -425,8 +413,8 @@ int main(void)
         CHECK(strstr(s_said, "And Then Some More Of It") == NULL);    /* the title is what is cut */
         u.dl = OM_DL_NONE;
     }
-    {   /* the join question's Play line (Rudger, 2026-12-23: the helper's ROOMS tells its own 12 places, not the
-         * game's seats): a count only when the seats are known (onnet.c lobby_of, the helper's bit); else none */
+    {   /* the join question's Play line: a count only when the seats are known (the helper's ROOMS may tell its own
+         * 12 places, not the game's seats: onnet.c lobby_of); else none */
         s_long = 0; s_art = ART_TALL;
         base_state(OM_SC_LOBBY); lobby_rows(2, 0);
         u.sel = 1; u.dl = OM_DL_JOINQ;
@@ -435,7 +423,7 @@ int main(void)
         CHECK(strstr(s_said, "\nTakes an open seat \xC2\xB7 1 free\n") != NULL);
         l.r[0].seats = 0; l.r[0].taken = 0;                            /* not known: no number, no promise */
         s_said[0] = 0; om_ondraw(&u, &l, &sty, 256, s_f++);
-        CHECK(strstr(s_said, "\n" OM_ONUI_PLAY_ANY "\n") != NULL);     /* RED before: "Joins the wait line..." */
+        CHECK(strstr(s_said, "\n" OM_ONUI_PLAY_ANY "\n") != NULL);
         CHECK(strstr(s_said, " free\n") == NULL);
         printf("DBG \"%s\": %d px of 168 (small)\n", OM_ONUI_PLAY_ANY, om_uf_width(&om_face_small, OM_ONUI_PLAY_ANY));
         CHECK(om_uf_width(&om_face_small, OM_ONUI_PLAY_ANY) <= 168);

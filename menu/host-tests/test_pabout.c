@@ -1,7 +1,5 @@
-/* menu/host-tests/test_pabout.c -- the About popup (menu/pop/pabout.c): its layout inside the popups' panel (the logo's
- * tile in the header band, the lines beside it and the credits list clear of each other and of the footer, every fixed
- * line fitting its box at its face), the credits wrapped to the list (every line fits, nothing lost, none past the
- * table), the scroll's bounds, and the credits against CREDITS.md row by row. BSD-3-Clause. */
+/* menu/host-tests/test_pabout.c -- the About popup (menu/pop/pabout.c): its layout inside the panel, the credits
+ * wrapped to the list with nothing lost, the scroll's bounds, and the credits against CREDITS.md. BSD-3-Clause. */
 #include <ctype.h>
 #include "th.h"
 #include "pabout.h"

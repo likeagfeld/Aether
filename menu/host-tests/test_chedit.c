@@ -1,7 +1,5 @@
-/* menu/host-tests/test_chedit.c -- the launcher's cheat editor model (menu/launcher/chedit.h): explicit toggles, the
- * cap and its slots line, adding and editing a code with validation and its reason, Kai's cheats read only, deletes
- * asked twice, a corrupt file read only, a missing file started fresh, a full record (0.2: 255 cheats, 512 codes).
- * The file side is test_cheatfile.c (the console appends one record, format version 2). BSD-3-Clause. */
+/* menu/host-tests/test_chedit.c -- the launcher's cheat editor model (menu/launcher/chedit.h); the file side is
+ * test_cheatfile.c. BSD-3-Clause. */
 #include "th.h"
 #include "chedit.h"
 #include "chkai.h"
@@ -453,7 +451,7 @@ static void checklist(void)
     free(d);
 }
 
-/* 0.2: a required cheat (OM_CH_REQ) is not the user's to switch: A says why and changes nothing; its state reads "Auto";
+/* a required cheat (OM_CH_REQ) is not the user's to switch: A says why and changes nothing; its state reads "Auto";
  * the Launch Options count leaves it out (a record with only it shows "None") */
 static void required_row(void)
 {

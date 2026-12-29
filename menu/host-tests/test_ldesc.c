@@ -1,6 +1,5 @@
-/* menu/host-tests/test_ldesc.c -- the launcher's descriptors (launcher/ldesc.h): out.desc for one disc; for a set,
- * out1..out<n>.desc, the stale out<n+1>..out9.desc deleted, out<cur>.desc emulated; a disc that does not parse
- * launches the chosen one alone. Real cue2desc on a temp folder; s_unlink is unlink() here. */
+/* menu/host-tests/test_ldesc.c -- the launcher's descriptors (launcher/ldesc.h) for one disc and for a set, with the
+ * real cue2desc on a temp folder; s_unlink is unlink() here. */
 #include <unistd.h>
 #include <sys/stat.h>
 #include "th.h"

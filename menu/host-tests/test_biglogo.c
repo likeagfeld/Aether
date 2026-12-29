@@ -1,6 +1,5 @@
-/* menu/host-tests/test_biglogo.c -- BIGLOGO.BIN (the interstitial's and the screensaver's big logo)
- * opens through its common header, and its decode + blend gives exactly the pixels the blend rule gives in Python
- * (tools/tests/test_biglogo.py pins the same CRC). BSD-3-Clause. */
+/* menu/host-tests/test_biglogo.c -- BIGLOGO.BIN opens through its common header, and its decode + blend gives the
+ * same pixels as the blend rule in Python (tools/tests/test_biglogo.py pins the same CRC). BSD-3-Clause. */
 #include "th.h"
 #include "biglogo.h"
 #include "om_fmt.h"

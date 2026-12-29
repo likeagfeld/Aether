@@ -1,6 +1,5 @@
-/* menu/host-tests/test_discrow.c -- 2026-11-27, one row a multi-disc game (src/discset.h, libsort.h set, browse.c):
- * the set's row and its hidden discs in every list, its name (its own folder's, or its lead's with "(Disc 1)" cut), the
- * games count, Favorites / Recently Played naming another disc, the Disc row's choices and the hand-off's cur. */
+/* menu/host-tests/test_discrow.c -- one row for a multi-disc game (src/discset.h, libsort.h set, browse.c): its name,
+ * its hidden discs in every list, the games count, Favorites / Recently Played, and the Disc row's choices. */
 #include "th.h"
 #include "browse.h"
 #include "discset.h"

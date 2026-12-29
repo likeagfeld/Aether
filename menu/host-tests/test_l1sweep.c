@@ -1,7 +1,5 @@
 /* menu/host-tests/test_l1sweep.c -- the L1 harness's location sweep plan (menu/launcher/l1sweep.h, OM_L1_HARNESS
- * only): the request words in LWRAM between the harness's boot counter and the slave gate, a 400 B block (the most
- * om_chk_jhl_place reserves) at the requested place with the record's own master and trapa vector, its enable on a
- * BIOS ROM word it can never equal, and the silent OM_RES_BASE fallback the runner must see in the state. BSD-3-Clause. */
+ * only); its fallback to OM_RES_BASE is silent, so the runner must see it in the state. BSD-3-Clause. */
 #include "th.h"
 #include "l1sweep.h"
 #include "l1gate.h"

@@ -1,8 +1,5 @@
-/* menu/host-tests/test_onboot.c -- the boot's Online start (onboot.h, onlinerow.c). Going online is the
- * user's choice (user, 2026-12-10): a power-on dials only with Online settings' "Go online at start" (ONLINE.INI
- * at_start=1); the boot after a room's game (ret=1) re-attaches to the kept call and clears ret; DEBUG.INI (our test
- * cards and kit, never written by anything users get: tools/tests/test_no_auto_online.py) goes online at once. No
- * ONLINE.INI and no DEBUG.INI: nothing is dialled. BSD-3-Clause. */
+/* menu/host-tests/test_onboot.c -- the boot's Online start (onboot.h): dials only with "Go online at start", after a
+ * room's game (ret=1, then cleared) or with DEBUG.INI (test cards only). BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "onboot.h"
@@ -35,7 +32,7 @@ int main(void)
     CHECK_INT(om_warm_mark(0xFFFFFFFFu, 0xFFFFFFFFu), 0);
     CHECK_INT(om_warm_mark(0x4F4D5752u, 0), 0);
     CHECK_INT(om_warm_mark(0x4F4D5752u, 0x4F4D5752u), 0);
-    /* the quick boot (review 2026-12-22, the owner's rule): only a room's return, with a sign from this power-on */
+    /* the quick boot: only a room's return, with a sign from this power-on */
     {
         static const struct { int ob, warm, kept, quick; } t[] = {
             { OM_OB_BACK, 1, 1, 1 },                       /* a room's game, warm return, the call held */

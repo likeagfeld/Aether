@@ -1,8 +1,5 @@
-/* menu/host-tests/test_slotpick.c -- per-game saves' defaults and slot UX (menu/src/slotpick.c and
- * loader.c): om_saves_want (global On by default, the per-game Saves row over it, never for a save tool), the save-tool
- * match at launch (save_tools.json's product numbers and title substrings, kept in sync by
- * tools/tests/test_save_tools.py), the slot picker's keys, its first slot, its status line, and ACTIVE.TXT's first two
- * fields (which game's saves the console holds, for the details card). BSD-3-Clause. */
+/* menu/host-tests/test_slotpick.c -- per-game saves' defaults and slot picker (menu/src/slotpick.c, loader.c). The
+ * save tools' list is kept in sync with save_tools.json by tools/tests/test_save_tools.py. BSD-3-Clause. */
 #include "th.h"
 #include "loader.h"
 #include "overlay.h"

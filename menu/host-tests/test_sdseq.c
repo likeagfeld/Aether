@@ -1,6 +1,5 @@
-/* menu/host-tests/test_sdseq.c -- om_sd_read_seq (menu/app/sd.c): a file read in order is not sought before each piece
- * (hardware 2026-11-27: a slow card holds a command up to ~2.5 s; a seek is two of them), and a jump still is.
- * BSD-3-Clause. */
+/* menu/host-tests/test_sdseq.c -- om_sd_read_seq (menu/app/sd.c): a file read in order is not sought before each
+ * piece (a seek is two commands, and a slow card holds one up to ~2.5 s); a jump still is. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "th.h"
