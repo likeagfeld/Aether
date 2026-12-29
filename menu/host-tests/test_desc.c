@@ -59,7 +59,7 @@ int main(void)
     CHECK_INT(image2desc("multi.cue", "out2.desc"), 0);
     n = load_desc("out2.desc", s, 8, names);
     CHECK(n >= 2);
-    CHECK_INT(s[0].start, 150);                         /* research §1.4: segments laid out from FAD 150 */
+    CHECK_INT(s[0].start, 150);                         /* segments laid out from FAD 150 */
     for (k = 0; k < n; k++) {
         if (k) CHECK_INT(s[k].start, s[k - 1].start + s[k - 1].length);   /* contiguous */
         total += s[k].length;

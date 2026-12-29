@@ -1,7 +1,5 @@
-/* menu/host-tests/test_cdtake.c -- cdblk.c's sector takes against the LIBCD/CD-block model (fake_cdc.c).
- * Hardware CWX launch 2026-11-23 (Gex, FW163, JP V-Saturn): "CWX: CD block command failed rc -46" at the first
- * program file (271 sectors, many takes in one play), HIRQ 0x0F55 (EHST clear). LIBCD refuses a get-and-delete with
- * CMDBUSY until the previous host I/O has raised EHST; om_cd_take waited only for CMOK. BSD-3-Clause. */
+/* menu/host-tests/test_cdtake.c -- cdblk.c's sector takes against the LIBCD/CD-block model (fake_cdc.c): LIBCD
+ * refuses a get-and-delete with CMDBUSY until the previous host I/O has raised EHST. BSD-3-Clause. */
 #include "th.h"
 #include "fake_cdc.h"
 #include "cdblk.h"
@@ -78,11 +76,8 @@ static long stream_file(long latency, long every, int32_t n, int32_t *err)
     return got;
 }
 
-/* Step-9 return hang (2026-12-10, launcher stuck in loadcd_boot after a room's game): om_cd_auth took ANY non-zero
- * GET_AUTH status as done. After a game that left CD buffers held, AUTH can finish on a stale sector as disc type 2 (not
- * a Saturn disc: the patcher skill's return-to-frontend notes §5a, C2, emulator-measured) and the BIOS boot then never
- * completes. A Saturn disc is type 4 (measured on hardware: auth 0x0004 on every Satiator launch); 0 is "not
- * yet". Type 4 is required; any other final type is its own error at once. */
+/* om_cd_auth takes only disc type 4 (a Saturn disc); 0 is "not yet", any other type is an error at once. After a game
+ * that left CD buffers held the type can be 2, and the BIOS boot would then never complete. */
 static void auth_type(void)
 {
     static const uint16_t good[] = { 0, 0, 4 }, stale[] = { 2 }, never[] = { 0 };
@@ -93,7 +88,7 @@ static void auth_type(void)
     CHECK_INT(st, 4);
     fk_reset(0, 0);
     fk_auth_script(stale, 1);
-    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);              /* RED before: 0, a stale type 2 taken as done */
+    CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);
     CHECK_INT(st, 2);
     fk_reset(0, 0);
     fk_auth_script(never, 1);
@@ -103,20 +98,18 @@ static void auth_type(void)
     fk_reset(0, 0);
 }
 
-/* R11 #20 2026-12-11 08:47Z: a stale type is retried (AUTH again, then GET_AUTH) a few times before it fails: the held
- * buffers clear, the next AUTH reads the Saturn disc. OM_CD_AUTH_TRIES in all; a type 4 on any try is a pass. */
-/* The CD block sets CMOK before its answer is in CR1-CR4 (measured on a MiSTer 2026-12-23 with a disc's own reader: 0
- * of 8 starts when CR1 was read about 5 instructions after CMOK, 5 of 5 with 256 loop turns between). GET_AUTH's type
- * was read from CR2 straight after CMOK: a late answer left the last periodic report's CR2 there, taken as a stale
- * disc type. 256 turns of a loop the compiler cannot remove come first now */
+/* a stale type is retried (AUTH again, then GET_AUTH) before it fails: the held buffers clear, the next AUTH reads
+ * the Saturn disc. OM_CD_AUTH_TRIES in all; a type 4 on any try is a pass */
+/* The CD block sets CMOK before its answer is in CR1-CR4, so om_cd_auth waits 256 turns of a loop before it reads
+ * CR2: read at once, CR2 still holds the last periodic report's. */
 static void auth_late(void)
 {
     uint16_t st = 0;
     fk_reset(FK_NEVER, 0);
     fk_auth_late(200, 0x4101u);                                /* the answer 200 turns after CMOK */
-    CHECK_INT(om_cd_auth(&st), 0);                             /* RED before: OM_CD_E_AUTHTYPE */
+    CHECK_INT(om_cd_auth(&st), 0);
     CHECK_INT(st, 4);
-    CHECK_INT(fk_auth_starts(), 1);                            /* RED before: OM_CD_AUTH_TRIES, each a reset and AUTH */
+    CHECK_INT(fk_auth_starts(), 1);
     fk_reset(FK_NEVER, 0);
     fk_auth_late(300, 0x4101u);                                /* (later than the wait: still refused, never booted on) */
     CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);
@@ -128,10 +121,10 @@ static void auth_retry(void)
     uint16_t st;
     fk_reset(0, 0);
     fk_auth_script(later, 3);
-    CHECK_INT(om_cd_auth(&st), 0);                             /* RED before: OM_CD_E_AUTHTYPE on the first 2 */
+    CHECK_INT(om_cd_auth(&st), 0);
     CHECK_INT(st, 4);
     CHECK_INT(fk_auth_starts(), 2);                            /* AUTH (0xE000) issued again for the retry */
-    CHECK_INT(fk_selector_resets(), 1);                        /* R11 #20: the held buffers cleared before it (om_cd_reset) */
+    CHECK_INT(fk_selector_resets(), 1);                        /* the held buffers cleared before it (om_cd_reset) */
     fk_reset(0, 0);
     fk_auth_script(stale, 5);
     CHECK_INT(om_cd_auth(&st), OM_CD_E_AUTHTYPE);              /* stale every try: it fails, after the tries */
@@ -186,8 +179,8 @@ int main(void)
     r = stream_file(40, 300, 271, &err);          /* paced: a V-blank wait between most takes */
     CHECK_INT(r, 271);
 
-    /* NiGHTS on hardware (2026-11-24): the IP read's play is accepted but no sector ever arrives -> -43 after 600
-     * V-blanks. The error screen then needs what the drive was doing: the most sectors seen and a Get CD Status. */
+    /* the IP read's play is accepted but no sector ever arrives: -43 after 600 V-blanks. The error screen then needs
+     * what the drive was doing: the most sectors seen and a Get CD Status */
     fk_reset(0, 0);
     om_cd_spin_cap(10000);
     CHECK_INT(om_cd_read(buf, 150, 16), OM_CD_E_SECTORS);

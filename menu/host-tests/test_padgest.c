@@ -1,5 +1,5 @@
-/* menu/host-tests/test_padgest.c -- the error screens' "C: reset console" gesture (review-final-m3 I4): C alone,
- * fired on release; never while A+B+C+Start is being assembled, never from a button held at entry. BSD-3-Clause. */
+/* menu/host-tests/test_padgest.c -- the error screens' "C: reset console" gesture: C alone, fired on release; never
+ * while A+B+C+Start is being assembled, never from a button held at entry. BSD-3-Clause. */
 #include "th.h"
 #include "padgest.h"
 

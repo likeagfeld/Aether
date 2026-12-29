@@ -1,11 +1,5 @@
-/* menu/host-tests/test_lgread.c -- the loading screen's LOADBG.BIN reads (menu/launcher/lgread.c) over fake_satiator.c,
- * which aborts on an unaligned s_read buffer as the console does (a CPU address error in s_read's word copy).
- * Hardware 2026-11-25 (Mortal Kombat II, FW163): "EXC: CPU address error PC=00218E08", step 1 -- the launch adopted the
- * menu's last eye frame and read on from the next frame's entry, an unaligned offset, straight into OM_LG_FILE + off.
- * Here: the release LOADBG.BIN, each of its frames adopted in turn (as lgfx.c om_lg_start), read to the end and wrapped
- * back to the head (as om_lg_pump): every buffer aligned, the whole file in RAM at its own offsets, every frame's entry
- * counted as in (om_lgr_has, lgfx.c entry_in) -- with s1 taken down to a word, the frame before
- * the adopted one ends past s1 and is in only once the wrap has joined the two parts. BSD-3-Clause. */
+/* menu/host-tests/test_lgread.c -- the loading screen's LOADBG.BIN reads (menu/launcher/lgread.c): each frame adopted
+ * in turn, read to the end and wrapped to the head. fake_satiator.c aborts on an unaligned buffer. BSD-3-Clause. */
 #include <stdlib.h>
 #include <unistd.h>
 #include "th.h"
@@ -95,9 +89,8 @@ int main(void)
         s_close(fd);
     }
 
-    /* hardware 2026-11-27 (the launch's eye stalled on the wrap): w0 = entry 1's offset, so the wrap after an adopted start
-     * skips the 45 KB keyframe a launch never shows. Every loop entry is in (and right) once the reads end; entry 0 is
-     * never counted as in, and its bytes are never read */
+    /* w0 = entry 1's offset: the wrap after an adopted start skips the 45 KB keyframe a launch never shows. Every
+     * loop entry is in once the reads end; entry 0 never is, and its bytes are never read */
     {
         uint32_t k0off, k0len, e1off, e1len;
         const uint8_t *x0 = want + om_be32(want + 0x10);
@@ -153,9 +146,8 @@ int main(void)
     CHECK(memcmp(ram + 4, want + 4, CHUNK) == 0);
     s_close(c.fd);
 
-    /* 0.2, the menu's copy handed to LAUNCHER.BIN (loadbg.h om_lbp): sound RAM laid out as the loading screen leaves it
-     * at the hand-off (SR1 at 0x40000, LW's bytes moved to OM_LBP_LW, SR2 at 0x10000; the HWRAM part loading.c's
-     * 167,180 B), then every entry brought in by its DMA pieces (lgfx.c fetch) lands whole and right at its own offset */
+    /* the menu's copy handed to LAUNCHER.BIN (loadbg.h om_lbp): sound RAM laid out as the loading screen leaves it,
+     * then every entry brought in by its DMA pieces lands whole at its own offset */
     {
         static uint8_t sram[0x80000];
         const uint32_t hw = 167180u;

@@ -1,9 +1,5 @@
-/* menu/host-tests/test_lvec.c -- the launcher's exception vector names and table geometry.
- * Expected values are transcribed independently from SH7604_Hardware.txt Table 4.3 (lines 3841-3925): vector n
- * sits at offset 4n; 0/1 power-on reset PC/SP, 2/3 manual reset PC/SP, 4 general illegal instruction, 5 reserved,
- * 6 slot illegal instruction, 7-8 reserved, 9 CPU address error, 10 DMA address error, 11 NMI, 12 user break,
- * 13-31 reserved, 32-63 trap (user vector), 64-127 interrupts (IRL autovectors 64-71; on-chip modules by VCRx).
- * The linked table itself is checked by tools/sbuild.py check_vectab (build-verified). */
+/* menu/host-tests/test_lvec.c -- the launcher's exception vector names and table geometry; expected values from the
+ * SH7604 manual's Table 4.3. The linked table is checked by tools/sbuild.py check_vectab. */
 #include "th.h"
 #include "lvec.h"
 

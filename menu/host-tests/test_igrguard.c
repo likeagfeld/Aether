@@ -1,9 +1,5 @@
-/* menu/host-tests/test_igrguard.c -- Astal (hardware 2026-11-23, build 3c64908): A+B+C+Start at the title froze with
- * no in-game-reset colour. The game GFS_Loads its title overlays to 0x06002000 (TIT.BIN to 0x06008818), over the stub
- * at 0x06002800, and SYS_EXECDMP still pointed into it. SYS_EXECDMP now reaches the guard (menu/launcher/igrguard.c,
- * built here with IGR_HOST_TEST): it enters the stub only when the stub home 0x06002800-0x06002D48 still sums to the
- * seal written at arming time (om_igr_seal), and otherwise resets the console (SMPC SYSRES, retried).
- * Symptom guarded: "a game that loads over the stub freezes on A+B+C+Start instead of resetting". BSD-3-Clause. */
+/* menu/host-tests/test_igrguard.c -- igrguard.c enters the in-game reset's stub only while its home still sums to the
+ * seal of arming time; when a game has loaded over it (Astal) it resets the console, not freezes. BSD-3-Clause. */
 #include <setjmp.h>
 #include "th.h"
 #include "igr.h"

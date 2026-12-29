@@ -1,7 +1,5 @@
-/* menu/host-tests/test_igrpick.c -- om_igr_want (menu/src/loader.h/.c) decides whether to arm the
- * in-game reset for a launch: OM_CF_NOIGR (gamesdb.h) forces it off; otherwise an explicit per-game choice
- * (OM_PG_ON/OM_PG_OFF, pergame.h) wins; otherwise the global setting (settings.h s_ps.set.igr). Also om_igr_panel,
- * the per-game panel's Soft reset value text. BSD-3-Clause. */
+/* menu/host-tests/test_igrpick.c -- om_igr_want (menu/src/loader.h): whether a launch arms the in-game reset
+ * (OM_CF_NOIGR, then the game's own choice, then the global one); and om_igr_panel, its value text. BSD-3-Clause. */
 #include <string.h>
 #include "th.h"
 #include "loader.h"
@@ -61,10 +59,8 @@ int main(void)
         CHECK_INT(om_launch_cheats(0, 0, OM_PG_ON), 1);
     }
 
-    /* --- the launch's wiring (source): an Aether Online disc started from the library is armed as a room's game is.
-     * launch_opts is given folders.c's one "this launch comes back on its call" rule (s_ret_link: a room, or a disc
-     * of the Aether Online bucket), the rule ONLINE.INI's ret=1 is written by: the menu never waits for a return
-     * whose stub it did not seal. Any other library launch passes 0 and keeps the player's settings. ----------- */
+    /* --- the source: an Aether Online disc started from the library is armed as a room's game is, by the rule
+     * ONLINE.INI's ret=1 is written by (s_ret_link); any other library launch keeps the player's settings */
     {
         uint32_t n;
         char *src = (char *)th_load("../views/folders.c", &n);

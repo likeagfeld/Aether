@@ -1,21 +1,5 @@
-/* menu/host-tests/test_lgpace.c -- the launch's SEGA-eye pacing during the save swap (hardware report,
- * FW163: "slow or doesn't even start until the game has started loading a bit, then slowly starts and then jumps to
- * full speed right at the last half second as the game actually loads"; a measured swap of 953 ms, ~29 ms a path
- * command on the user's card).
- *
- * The loading screen's eye (lgfx.c om_lg_pump) moves only when the launch offers it a chance, and reads LOADBG.BIN (the
- * launch adopts the menu's last frame and reads on from the next entry: nothing is buffered) only at those chances.
- * This test runs the REAL save swap (pgsrun.c, pgsbak.c, sdwrite.c, savegen.c) over fake_satiator.c on a card shaped
- * like test_pgscost's (the user's), and the REAL LOADBG.BIN reads (lgread.c) from the same fake card, on a model clock:
- * a path command (an open, a named stat, an opendir, a mkdir, a rename, an unlink, a chdir) PATH_US, any other command
- * 1 ms, a read or a write its bytes at 296 KB/s, a backup-library call 3 ms, a write gap to the next V-blank. A chance
- * is the launcher's hooks as lseq.c wires them: om_yield (yield.h), env.gap (gap_beat), env.prog (swap_prog) and
- * env.say (pgs_say). The eye's pump is modelled on lgfx.c: its read-ahead and flip decisions are lgread.c's own.
- * Gates: at most one path command between two chances, no stretch between chances over two V-blanks but a single
- * path command; the eye moves at the rate its share of the card reads (lgread.h OM_LGR_SHARE), never held longer than
- * its largest frame takes to read; the swap at most 1 / (1 - share) as long; and the card the same after the
- * sequence with the hook and without it. The old wiring (no yield hook, one 2 KB read only between files, one phase a
- * pump) is measured alongside: its path commands back to back are the hardware report's cause. BSD-3-Clause. */
+/* menu/host-tests/test_lgpace.c -- the launch's eye animation keeps moving during a save swap and hardly slows it:
+ * the real swap and LOADBG.BIN reads over a fake card, on a model clock that is not hardware. BSD-3-Clause. */
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 #include <dirent.h>
 #include <stdlib.h>
@@ -79,9 +63,8 @@ static void tick(void)
     int k;
     for (k = 0; k < 4; k++) { d[k] = cnt(k) - s_last[k]; s_last[k] = cnt(k); }
     s_t += (uint64_t)d[2] * 1000000u / BPS + (uint64_t)d[3] * BRAM_US;
-    /* a path command or another command: the CPU waits in exec_cmd's HIRQ loops, one command after another; with the
-     * preload the wait hook (satiator.h s_wait_fn) works there, and an answer that comes mid-slice costs the rest
-     * of that batch (s_hook_over). Reads and writes count as the CPU's own time (their data moves through the CPU) */
+    /* a command: the CPU waits in exec_cmd's HIRQ loops; with the preload the wait hook (satiator.h s_wait_fn) works
+     * there, and an answer that comes mid-slice costs the rest of that batch (s_hook_over) */
     for (k = 0; k < d[0] + d[1]; k++) {
         uint64_t w = k < d[0] ? PATH_US : CMD_US;
         s_hook_over = 0;
@@ -153,7 +136,7 @@ static void eye_read(int may_read)
     eye.credit = om_lgr_credit(eye.credit, (uint32_t)(s_t - eye.at));
     eye.at = s_t;
     if (eye.c.fd < 0 || !may_read) return;
-    if (eye.old) {                                           /* before: one 2 KB read a pump, none while decoding */
+    if (eye.old) {                                           /* one 2 KB read a pump, none while decoding */
         if ((rc = om_lgr_some(&eye.c, CHUNK)) <= 0) { s_close(eye.c.fd); eye.c.fd = -1; }
         tick();
         eye.at = s_t;
@@ -185,10 +168,8 @@ static void flip_at(uint64_t t)
 }
 static void flip(void) { flip_at(s_t); }
 
-/* --- the eye from the menu's copy (0.2: loadbg.h om_lbp; lgfx.c with s.pre) --------------------------------------
- * No SD command: the HWRAM part is in place, every other entry comes from sound RAM by SCU DMA level 0 (the frame's DMA
- * shares the level), the next one first, then the rest in play order. Its decode runs in the card's waits (HOOK) in
- * slices that stop at the answer; a chance (CHANCE) decodes only a frame already late (lgread.h OM_LGR_CHANCE_LATE_US). The budgets and flips are lgread.c's. */
+/* --- the eye from the menu's copy (loadbg.h om_lbp): no SD command, the entries come from sound RAM by SCU DMA and
+ * are decoded in the card's waits (HOOK); a chance (CHANCE) decodes only a frame already late */
 #define HW_PART     167180u     /* the menu's HWRAM part of this file: loading.c s_pre.hw = (262,068 B of om_scan_work
                                  * - the 71,680 B frame - STAGE 16,384 - 8 - 4,096 - 2,712 - 8) & ~3 (167,180) */
 #define SR_BPS      2000000u    /* model assumption (unverified on hardware): SCU DMA sound RAM -> HWRAM, 2 MB/s */
@@ -308,7 +289,7 @@ static void eye_pump(int may_read)
     uint32_t period = eye.g.fps == 60u ? 16000u : 32000u;
     tick();
     if (s_pre_on) { (void)period; pre_play(OM_LGR_CHANCE, &s_t, ~0ull); return; }   /* lgfx.c with s.pre: no read */
-    if (eye.old) {                                           /* lgfx.c before: a read, then one phase a call */
+    if (eye.old) {                                           /* the old lgfx.c: a read, then one phase a call */
         eye_read(may_read);
         switch (eye.ph) {
         case PH_IDLE:
@@ -637,9 +618,8 @@ int main(void)
         CHECK(f->flip_max <= 6u * 32000u + (uint64_t)big * 1000000u * 100u / (BPS * OM_LGR_SHARE));
         CHECK(f->ms * (100u - OM_LGR_SHARE) <= o->ms * 105u);
     }
-    /* 0.2, the full-speed eye (user: the animation's own 30 fps, and no added swap time). The launch's wiring, over each
-     * modelled swap: at least 28 eye frames a second, the swap no longer than with no eye at all (the pre-eye
-     * baseline, W_NONE: NiGHTS again was 689 ms), and no LOADBG.BIN read from the card while it runs */
+    /* the eye at full speed, over each modelled swap: at least 28 frames a second, the swap no longer than with no
+     * eye at all (W_NONE), and no LOADBG.BIN read from the card while it runs */
     for (k = 0; k < 3; k++) {
         const run_t *l = &a[W_LAUNCH][k], *b = &a[W_NONE][k];
         printf("  gate  %-40s %s: %d frames in %llu ms = %.1f fps (>= 28), swap %llu us vs %llu us with no eye, "
@@ -649,12 +629,8 @@ int main(void)
         printf("        the hook's overrun past the card's answers: %llu us; decoding outside the waits %llu us, V-blank "
                "waits %llu us; DMA from sound RAM %llu us (model)\n", (unsigned long long)l->over_us,
                (unsigned long long)l->cdec_us, (unsigned long long)l->wait_us, (unsigned long long)l->fe_us);
-        /* user, 2026-11-28: no hold of the eye either (a first launch held it 183 ms where the CPU never waits on the
-         * card) -- a chance decodes a frame already late and waits for a V-blank that is near or once it is very late
-         * (lgread.h), at some swap time. The floor: the swap's own CPU stretches leave up to 59 ms between two chances
-         * (CHECK_FITS), so a hold under ~60 ms needs a chance inside them (pgsrun.c). Measured trade-off on NiGHTS'
-         * first launch (very-late wait after 20 / 40 / 60 ms): hold 67 / 83 / 100 ms for 4 / 2 / 1 V-blanks of swap.
-         * Gates: hold <= 70 ms, the swap at most 70 ms longer than with no eye (cost printed per case) */
+        /* no long hold of the eye either: at most 70 ms (the swap's own CPU stretches leave up to 59 ms between two
+         * chances), for a swap at most 70 ms longer than with no eye */
         printf("        longest hold %llu us (<= 70,000); swap cost %lld us against no eye (<= 70,000)\n",
                (unsigned long long)l->flip_max, (long long)l->us - (long long)b->us);
         CHECK((uint64_t)l->frames * 1000u >= 28u * l->ms);

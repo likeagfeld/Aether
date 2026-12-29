@@ -1,6 +1,5 @@
-/* menu/host-tests/test_cheatpak.c -- CHEATS.PAK: the pure reader/encoder over
- * the fixture and the repo's own CHEATS.PAK, then om_cheats_load through the real menu/app/sd.c over fake_satiator.c
- * (2 KB per call, 4-aligned buffers), with damaged, truncated and interrupted-replace files. BSD-3-Clause. */
+/* menu/host-tests/test_cheatpak.c -- CHEATS.PAK: the reader/encoder over the fixture and the repo's own file, then
+ * om_cheats_load over fake_satiator.c with damaged, truncated and interrupted-replace files. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -65,7 +64,7 @@ static void check_fixture_pure(const uint8_t *d, uint32_t n)
     CHECK_INT(om_cp_row(&h, r2, &off2, &len2), OM_OK);
     CHECK_INT(off, off2);                                             /* GS-9001 and T-8113H-50 share one record */
     CHECK_INT(om_cp_decode(d + off, len, &f), OM_OK);
-    {   /* 2026-11-25: the Launch Options count -- label rows not counted; its CRC checked as decode checks it */
+    {   /* the Launch Options count: label rows not counted; its CRC checked as decode checks it */
         uint32_t on = 9, nn = 9, k, won = 0, wn = 0;
         for (k = 0; k < f.ncheats; k++)
             if (!(f.cheat[k].flags & OM_CH_HEADER)) { wn++; won += (f.cheat[k].flags & OM_CH_ON) != 0; }
@@ -113,7 +112,7 @@ static void check_pure_rejects(const uint8_t *d, uint32_t n)
     uint32_t off = om_be32(d + 64 + 16), len = om_be32(d + 64 + 20);
     b[0] = 'X'; CHECK_INT(om_cp_header(b, &h), OM_E_MAGIC); b[0] = d[0];
     b[9] = 4; CHECK_INT(om_cp_header(b, &h), OM_E_VERSION); b[9] = 0; CHECK_INT(om_cp_header(b, &h), OM_E_VERSION);
-    b[9] = d[9];                                                    /* 1, 2 and 3 read (0.2) */
+    b[9] = d[9];                                                    /* 1, 2 and 3 read */
     b[0x17] ^= 0x18; CHECK_INT(om_cp_header(b, &h), OM_E_TABLESIZE); b[0x17] = d[0x17];
     b[0x30] = 1; CHECK_INT(om_cp_header(b, &h), OM_E_RANGE); b[0x30] = 0;
     b[off + 30] ^= 1; CHECK_INT(om_cp_decode(b + off, len, &f), OM_E_CRC); b[off + 30] = d[off + 30];
@@ -138,7 +137,7 @@ static void check_repo_pak(void)
     CHECK_INT(om_cp_header(d, &h), OM_OK);
     CHECK_INT(h.data_end, n);
     CHECK_INT(om_crc32(0, d + 64, h.count * OM_CP_ROW), h.table_crc);
-    CHECK(h.count >= 100);                                          /* 111 in 0.1, 500 in 0.2 */
+    CHECK(h.count >= 100);
     for (i = 0; i < h.count; i++) {
         if (om_cp_row(&h, d + 64 + i * OM_CP_ROW, &off, &len) || om_cp_decode(d + off, len, &f)
             || om_cp_encode(&f, enc, sizeof enc, &m) || m != len || memcmp(enc, d + off, len)) {
@@ -153,9 +152,8 @@ static void check_repo_pak(void)
     free(d);
 }
 
-/* Format version 2: the tail fixture through om_cp_find, as the card readers walk it -- GS-9001's appended
- * record wins, T-8113H's len-0 entry removes it, T-1234G is new, the entry with a bad CRC ends the tail (so the later
- * T-1234G removal is never reached), and the next append goes where the bad entry starts */
+/* The tail's records through om_cp_find: GS-9001's appended one wins, T-8113H's len-0 one removes it, T-1234G is new.
+ * The entry with a bad CRC ends the tail (the removal after it is never reached), and the next append goes there. */
 static const uint8_t *s_mem;
 static uint32_t s_memn, s_mem_reads;
 static int memrd(void *ctx, uint32_t off, uint8_t *dst, uint32_t len)
@@ -206,7 +204,7 @@ static void check_tail_fixture(void)
     s_mem = b; s_memn = nb;
     CHECK_INT(om_cp_find(memrd, 0, nb, "T-8113H", st, &h, 1), 1);
     CHECK_INT(h.end, nb);
-    /* the 0.1 file (version 1): the same records, and bytes after its data are never a tail */
+    /* the version 1 file: the same records, and bytes after its data are never a tail */
     free(d);
     d = th_load(FIX("tiny.cheats.v1.pak"), &n);
     s_mem = d; s_memn = n;
@@ -215,10 +213,8 @@ static void check_tail_fixture(void)
     free(d); free(b);
 }
 
-/* a version 3 file from before the kind byte (make_fixtures.py tiny.cheats.legacy.pak: 81022 as a card built on
- * 2026-11-28 has it, and that console's append ticking a variant). Only the PC readers take the legacy block (a card
- * update rewrites the file in the current layout); this console refuses both records -- never reads them as current
- * (a misread block would arm other codes) */
+/* a version 3 file from before the kind byte: the console refuses its records, as a misread block would arm other
+ * codes; only the PC readers take them */
 static void check_legacy_refused(void)
 {
     static uint32_t st32[OM_CP_STAGE / 4];
@@ -356,7 +352,7 @@ static void check_var_fixture(void)
     CHECK_INT(om_ch_ticked(&f, 1, 77), 1);
     CHECK_INT(om_ch_code_of(&f, 1, 77, 0).value, 77);
     free(d);
-    /* the same records as a 0.2 version 2 file: still read */
+    /* the same records as a version 2 file: still read */
     d = th_load(FIX("tiny.cheats.v2.pak"), &n);
     s_mem = d; s_memn = n;
     CHECK_INT(om_cp_find(memrd, 0, n, "GS-9001", st, &h, 1), 1);
@@ -474,7 +470,7 @@ static void check_tail_bad_record(void)
     free(d); free(b);
 }
 
-/* 0.2: which records run under JHL (the launch panel's "Needs CWX loader"): every one -- the JHL arm takes the BIOS
+/* which records run under JHL (the launch panel's "Needs CWX loader"): every one, as the JHL arm takes the BIOS
  * dispatcher's 0x06000914 and trapa #7 whatever the record's own master (chkai.h OM_CHK_JHL_*) */
 static void check_jhl_ok(void)
 {
@@ -493,8 +489,8 @@ static void check_jhl_ok(void)
     CHECK_INT(om_cp_jhl_ok(rec), 1);
 }
 
-/* 0.2 (2026-11-30, user wording): Launch Options' notice before the launch, from the record's flags (stamped from
- * tools/data/cheats/jhl_fit.json and the sweep's vector-gone games) and the loader the launch resolves to */
+/* Launch Options' notice before the launch, from the record's flags (stamped from tools/data/cheats/jhl_fit.json) and
+ * the loader the launch resolves to */
 static void check_notice(void)
 {
     /* no flag: nothing, whatever the loader */
@@ -589,7 +585,7 @@ int main(void)
     CHECK_INT(load("GS-9001"), OM_E_MAGIC);
     /* truncated: inside the index, inside a record, before the header ends */
     put_file("aether/CHEATS.PAK", d, 100);
-    CHECK_INT(load("GS-9001"), OM_E_RANGE);                          /* 0.2: the size is known: refused up front */
+    CHECK_INT(load("GS-9001"), OM_E_RANGE);                          /* the size is known: refused up front */
     put_file("aether/CHEATS.PAK", d, off + len / 2);
     CHECK_INT(load("GS-9001"), OM_E_RANGE);
     CHECK_INT(load("T-99999G"), OM_E_RANGE);                         /* the base is cut: no lookup is trusted */
@@ -624,7 +620,7 @@ int main(void)
     printf("repo CHEATS.PAK lookup: rc %d, %d reads, %d path walks, %llu us (fake clock)\n", r, fake_reads, fake_paths,
            (unsigned long long)fake_us);
     CHECK_INT(r, 1);
-    CHECK(fake_paths <= 2);                                          /* 0.2: its size (s_stat), then the open */
+    CHECK(fake_paths <= 2);                                          /* its size (s_stat), then the open */
     CHECK(fake_reads <= 3 + (int)((rn - 64) / OM_CP_PIECE) + 2);
     free(real);
     free(d);

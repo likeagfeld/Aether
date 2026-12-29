@@ -1,6 +1,5 @@
-/* menu/host-tests/fake_cdc.h -- the slice of SEGA's LIBCD (SGL 3.02 SEGA_CDC.H) that menu/launcher/cdblk.c uses, for
- * host tests only (cdblk.c includes it when built with -DCDBLK_HOST_TEST). Names, values and structure layouts are
- * the header's (build/sgl/inc/SEGA_CDC.H, not in the repo); fake_cdc.c models the behavior. BSD-3-Clause. */
+/* menu/host-tests/fake_cdc.h -- the part of SEGA's LIBCD that menu/launcher/cdblk.c uses (-DCDBLK_HOST_TEST); names,
+ * values and layouts are SEGA_CDC.H's (SGL 3.02, not in the repo). fake_cdc.c models the behavior. BSD-3-Clause. */
 #ifndef FAKE_CDC_H
 #define FAKE_CDC_H
 #include <stdint.h>
@@ -60,9 +59,8 @@ Sint32 CDC_DelSctData(Sint32 bufno, Sint32 spos, Sint32 snum);
 Sint32 CDC_PutSctData(Sint32 filtno, Sint32 snum);
 Uint16 CDC_GetHirqReq(void);
 
-/* The CD-block registers. Every HIRQ access goes through fk_hirq_reg(), which advances the model one tick (sector
- * arrival, a pending EHST), so a wait loop that polls HIRQ sees time pass. Writes overwrite (the real register only
- * clears the 0 bits; the paths under test do not write it). */
+/* The CD-block registers. Every HIRQ access goes through fk_hirq_reg(), which advances the model one tick, so a wait
+ * loop that polls HIRQ sees time pass. Writes overwrite (the real register only clears the 0 bits). */
 volatile uint16_t *fk_hirq_reg(void);
 extern volatile uint16_t fk_cr[4];
 #define CD_HIRQ (*fk_hirq_reg())

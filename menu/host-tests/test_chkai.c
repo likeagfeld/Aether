@@ -1,9 +1,5 @@
-/* menu/host-tests/test_chkai.c -- Kai's cheat method under CWX (menu/launcher/chkai.h) against simulated
- * memory: the place rule, the master opcode, code validation, the config layout Kai's handler reads, the 0x00 codes and
- * the displaced instruction (an LWRAM program translated into its HWRAM copy), the cap, and that no block, master or
- * code can reach VibeMenu's in-game-reset memory. A C model of Kai's in-RAM handler (cheat_codes_hdlr_ram.s:29-111,
- * read line by line) runs the built block; the real linked bytes run on the SH-2 model in sbuild check_chkai /
- * tools/tests/test_sh2kai.py. BSD-3-Clause. */
+/* menu/host-tests/test_chkai.c -- Kai's cheat method under CWX (menu/launcher/chkai.h) on simulated memory, with a C
+ * model of Kai's handler; the linked bytes run in tools/tests/test_sh2kai.py. BSD-3-Clause. */
 #include "th.h"
 #include "chkai.h"
 #include "cheatpak.h"
@@ -36,7 +32,7 @@ static void kai_handler(uint32_t cfg)
         uint32_t a = om_be32(at(p));
         uint16_t v = rd16(p + 4);
         if (*at(p + 6) == 1) wr16(a, v);
-        else *at(a) = (uint8_t)v;                        /* every other cached command: the low byte (M5) */
+        else *at(a) = (uint8_t)v;                        /* every other cached command: the low byte */
     }
 }
 
@@ -119,8 +115,8 @@ static void validation(void)
     CHECK_INT(om_chk_code_ok(0x06004000u, 0x01), OM_CHV_OK);
     CHECK_INT(om_chk_code_ok(0x060FFFFEu, 0x01), OM_CHV_OK);
     CHECK(strlen(om_chk_why(OM_CHV_BLOB)) <= 38 && strlen(om_chk_why(OM_CHV_RANGE)) <= 38);
-    /* 0.2: only ours and the BIOS's are refused -- up to the IGR stub's end; the IP's own code past it is the game's
-     * (Panzer Dragoon Saga's bypass, GameHacking.org: 06002EB0 USA/PAL, 06002ED0 JP) */
+    /* only ours and the BIOS's are refused, up to the IGR stub's end; the IP's own code past it is the game's (Panzer
+     * Dragoon Saga's bypass, GameHacking.org: 06002EB0 USA/PAL, 06002ED0 JP) */
     CHECK_INT(om_chk_code_ok(0x06002D46u, 0x01), OM_CHV_BLOB);
     CHECK_INT(om_chk_code_ok(0x06002D47u, 0x03), OM_CHV_BLOB);
     CHECK_INT(om_chk_code_ok(0x06002D48u, 0x01), OM_CHV_OK);
@@ -132,7 +128,7 @@ static void validation(void)
     CHECK(strstr(om_chk_why(OM_CHV_GUARD), "06002D47") != 0 && strlen(om_chk_why(OM_CHV_GUARD)) <= 38);
 }
 
-/* 0.2: a required cheat (OM_CH_REQ, "Required: bypass check") is armed first whenever any other cheat is, never on its
+/* a required cheat (OM_CH_REQ, "Required: bypass check") is armed first whenever any other cheat is, never on its
  * own; its own on flag means nothing; the cap never drops it */
 static void required(void)
 {
@@ -167,7 +163,7 @@ static void required(void)
     }
 }
 
-/* the layout Kai's handler reads (M5: enable address +48, value +52, count +58, codes from +64, handler after) */
+/* the layout Kai's handler reads (enable address +48, value +52, count +58, codes from +64, handler after) */
 static void layout(void)
 {
     static uint8_t img[OM_CHK_MAX];
@@ -213,9 +209,8 @@ static void layout(void)
     CHECK_INT(om_chk_build(img, sizeof img, &p, boot, 38, hdlr, sizeof hdlr), 0);       /* not Kai's bootstrap */
 }
 
-/* the whole arming on simulated RAM: Golden Axe: The Duel's "Unl Energy for P1" (Kai 2024: 06078A5C:0080:01, master
- * 06000914:C305) as a user-added cheat on a record with no master: the energy holds while the cheat is on and drains
- * while it is off -- the hardware row's own check, on the model */
+/* the whole arming on simulated RAM: Golden Axe: The Duel's "Unl Energy for P1" as a user-added cheat on a record
+ * with no master: the energy holds while the cheat is on and drains while it is off */
 static int ga_run(int on)
 {
     static uint8_t img[OM_CHK_MAX];
@@ -314,7 +309,7 @@ static void lwram_program(void)
     CHECK_INT(om_be16(img + OM_CHK_SLOT), 0x6E03);
 }
 
-/* what may run moved (review of 27b, I3) and the 0x00 codes that never reach the game (I1) */
+/* what may run moved, and the 0x00 codes that never reach the game */
 static void arm_refusals(void)
 {
     static uint8_t img[OM_CHK_MAX];
@@ -436,9 +431,8 @@ static void refusals(void)
     CHECK_INT(om_chk_plan_make(&f, &p), OM_CHS_NONE);
 }
 
-/* no overlap with the in-game reset: every place the rule can return, with its largest block, stays clear of the
- * stub home, SYS_EXECDMP's guard and cell, the security-code cell, the vector table, the BIOS dispatcher and the IP's
- * live bytes; and no master the plan accepts is inside any of them */
+/* no overlap with the in-game reset: every place the rule can return, with its largest block, and every master the
+ * plan accepts stay clear of the areas listed here */
 static int hits(uint32_t a, uint32_t n)
 {
     static const uint32_t own[][2] = {
@@ -485,9 +479,8 @@ static void no_overlap(void)
     CHECK_INT(bad, 0);
     CHECK(masters > 1000u);
     bad = 0;
-    for (a = 0x06000000u; a < 0x06006000u; a += 1u) {     /* every code address the validator accepts: 0.2, a code may
-                                                           * write the IP's own bytes past the stub (the game's, not
-                                                           * ours: Panzer Dragoon Saga's bypass), nothing else listed */
+    for (a = 0x06000000u; a < 0x06006000u; a += 1u) {     /* a code may write the IP's own bytes past the stub (they
+                                                           * are the game's), nothing else listed */
         uint8_t c;
         for (c = 0; c < 0x10; c++)
             if (!om_chk_code_ok(a, c) && !(a >= 0x06002D48u && a < 0x06004000u) &&
@@ -500,10 +493,8 @@ static void no_overlap(void)
     CHECK_INT(om_chk_place(0x06002800u) + OM_CHK_MAX <= OM_RES_END, 1);   /* our block ends below the stub */
 }
 
-/* 0.2 (Task C): Kai's method under JHL. The hook runs after the BIOS warm re-init and before the game's first read, so
- * the master must be in the BIOS SCU dispatcher (RAM = ROM + 0x05FFFA00, the same bytes on every retail BIOS: its
- * displaced instruction is read from the ROM), the block always goes to our place (the 1st read may cover Kai's), and a
- * cheat with a 0x00 code (a one-shot write into the game, not in RAM yet) is left out whole. */
+/* Kai's method under JHL. The hook runs before the game's first read, so the master must be in the BIOS dispatcher
+ * (the same bytes on every retail BIOS), and a cheat with a one-shot (0x00) code is left out whole. */
 static uint16_t rom[0x80000 / 2];
 static uint16_t rom16(uint32_t a) { return rom[(a & 0x7FFFFu) / 2u]; }
 static void rom_dispatcher(void)
@@ -537,10 +528,8 @@ static void jhl_mode(void)
     file_reset(0x06000914u, 0xC305, 0x06002800u, 39);
     add1("BOOT", 1, 0x06070000u, 0x0009, 0x00);
     CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_NONE);
-    /* 0.2 (the sweep, Mednafen 2026-11-30: Panzer Dragoon Saga rewrites VBR slot 5 after the arm and trapa #5 hung it;
-     * trapa #7 survived): under JHL every record arms the BIOS dispatcher's 0x06000914 with trapa #7, whatever its
-     * own master -- one in the game's code, one just past the dispatcher, Kai's 06000924:FFFF (whose word may not
-     * run moved) -- and CWX keeps the record's own */
+    /* under JHL every record arms the BIOS dispatcher's 0x06000914 with trapa #7, whatever its own master (a game can
+     * rewrite trapa #5's vector: Panzer Dragoon Saga does); CWX keeps the record's own */
     file_reset(0x060B6C12u, 0xC305, 0x06002800u, 39);
     add1("RUN", 1, 0x06070010u, 0x0001, 0x01);
     CHECK_INT(om_chk_plan_jhl(&f, &p), OM_CHS_ARMED);
@@ -702,8 +691,8 @@ static void amounts(void)
     free(d);
 }
 
-/* 0.2, the JHL guard: om_chk_guard's bytes are tools/omsat/sh2kai.py's (test_sh2kai.py runs those: intact, damaged,
- * one long changed), and om_chk_arm_jhl stages it right after the block with the block's sum */
+/* the JHL guard: om_chk_guard's bytes are tools/omsat/sh2kai.py's (test_sh2kai.py runs those: intact, damaged, one
+ * long changed), and om_chk_arm_jhl stages it right after the block with the block's sum */
 static void jhl_guard(void)
 {
     static const char want[] = "2f062f162f262f36d10de334e000621643108ffc302cd10b30108b0563f662f661f6d007402b60f6d107920721"
@@ -733,8 +722,8 @@ static void jhl_guard(void)
     CHECK_INT(om_chk_arm_jhl(&p, rom16, img, n + OM_CHK_GUARD - 4u, boot, OM_CHK_BOOT, hdlr, OM_CHK_HDLR), 0);
 }
 
-/* 0.2, the JHL place: the record's location when the sweep verified it under JHL (OM_CP_G_LOCJHL) and it clears what
- * the boot and the in-game reset own and the codes it arms; else OM_RES_BASE (the guard makes a clobber inert) */
+/* the JHL place: the record's location when it was verified under JHL (OM_CP_G_LOCJHL) and it clears what the boot
+ * and the in-game reset own and the codes it arms; else OM_RES_BASE (the guard makes a clobber inert) */
 static void jhl_place(void)
 {
     static om_chk_plan p;
@@ -767,11 +756,9 @@ static void jhl_place(void)
     CHECK_INT(om_chk_jhl_place(&f), OM_RES_BASE);
 }
 
-/* 0.2, the sweep's stamps (tools/data/cheats/jhl_places.json, built into the repo's CHEATS.PAK by omsat.cheatpak): every
- * record marked OM_CP_G_LOCJHL gets its own location from om_chk_jhl_place -- with no cheat on and with every cheat on
- * (each code clear of the block, as the Python stamp refuses otherwise) -- and runs under JHL (om_cp_jhl_ok); the
- * launcher reads the same place the sweep measured */
-/* 0.2: the menu's JHL promise (om_cp_jhl_ok, the launch panel's "Needs CWX loader") is what the launcher arms: every
+/* every record of the repo's CHEATS.PAK marked OM_CP_G_LOCJHL gets its own location from om_chk_jhl_place, with no
+ * cheat on and with every cheat on, and runs under JHL (om_cp_jhl_ok) */
+/* the menu's JHL promise (om_cp_jhl_ok, the launch panel's "Needs CWX loader") is what the launcher arms: every
  * record of the repo's CHEATS.PAK, every cheat on, through om_chk_plan_jhl and the arm on a retail dispatcher */
 static void repo_jhl_agree(void)
 {

@@ -1,7 +1,5 @@
-/* menu/host-tests/test_tripprobe.c -- the cheat trip marker at boot (app/sd.c om_sd_trip_probe, over fake_satiator.c):
- * the in-game reset leaves the working folder in /aether/trip after a trip (igrstub.c), and the menu finds the marker
- * there by a relative open; a boot in "/" or in a game's folder (a lid exit: the BIOS CD player, then the menu) finds
- * none, even with the marker on the card; the working folder is "/" afterwards in every case. BSD-3-Clause. */
+/* menu/host-tests/test_tripprobe.c -- the cheat trip marker at boot (om_sd_trip_probe): found by a relative open only
+ * when the in-game reset left the working folder in /aether/trip; it is "/" afterwards. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "th.h"

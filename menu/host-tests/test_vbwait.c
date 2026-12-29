@@ -1,8 +1,5 @@
-/* menu/host-tests/test_vbwait.c -- the launcher's V-blank wait (vbwait.c) over a model of TVSTAT and the SH7604 FRC
- * (VBWAIT_HOST_TEST). Step-9 return hang (2026-12-10): the launcher turns the display off before the JHL boot
- * (lseq.c), with the display off TVSTAT's VBLANK bit does not toggle (lseq.c's comment), and each wait then
- * ran its two 2,000,000-poll caps: the boot loop's "30 s" cap of 1800 waits became many minutes, a black screen. The
- * wait is bounded in time on the FRC (frcgap.h: 40 ms, or its poll cap). BSD-3-Clause. */
+/* menu/host-tests/test_vbwait.c -- the launcher's V-blank wait (vbwait.c) is bounded in time on the FRC (or by its
+ * poll cap): with the display off TVSTAT's VBLANK bit does not toggle. BSD-3-Clause. */
 #include "th.h"
 #include "vbwait.h"
 #include "frcgap.h"
@@ -27,15 +24,15 @@ int main(void)
     s_mode = 0; s_polls = 0;
     om_txt_wait_vblank();
     CHECK(s_polls > 0 && s_polls <= 3 * s_half);
-    /* the display off: VBLANK never rises; the wait ends after one field on the FRC (R11 #20 2026-12-11: 40 ms
-     * stretched every cap counted in these waits 2.4x, the boot's 30 s to ~72 s), never millions of polls */
-    CHECK_INT(OM_VBWAIT_NTSC_US, 16683u * 5u / 4u);         /* 1.25 fields (R11 #20): a margin for entering at the edge */
+    /* the display off: VBLANK never rises; the wait ends after one field on the FRC (more would stretch every cap
+     * counted in these waits), never millions of polls */
+    CHECK_INT(OM_VBWAIT_NTSC_US, 16683u * 5u / 4u);         /* 1.25 fields: a margin for entering at the edge */
     CHECK_INT(OM_VBWAIT_PAL_US, 20000u * 5u / 4u);
     s_mode = 1; s_polls = 0; s_frc = 0;
     om_txt_wait_vblank();
     us = s_polls * 30u * 2976u / 10000u;                   /* FRC ticks -> us at clock/8 (frcgap.h us10k 2,976) */
     CHECK(us >= OM_VBWAIT_NTSC_US);
-    CHECK(us <= OM_VBWAIT_NTSC_US + 100u);                 /* RED before: 40,000 us */
+    CHECK(us <= OM_VBWAIT_NTSC_US + 100u);
     CHECK(s_polls < 20000u);
     /* a PAL console (TVSTAT bit 0): one PAL field */
     s_mode = 2; s_polls = 0; s_frc = 0;

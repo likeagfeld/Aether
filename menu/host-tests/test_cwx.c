@@ -30,9 +30,8 @@ static void mk_ip(const char *hdr, uint32_t ip_size, uint32_t first)
     be32(ip + 0xF0, first);
 }
 
-/* --- the direct boot's hand-off against a model of the BIOS start and of SYS_INIT: SYS_INIT copies its patch to *0x260,
- * keeps the old *0x2DC in the copy's last long and points *0x2DC at the copy; the Reset button's NMI calls *0x2DC, and the
- * copy calls the long it kept. Discs carry two forms: 22 longs (Aether's too), and 21. */
+/* the direct boot against a model of the BIOS start and SYS_INIT, which points *0x2DC at its patch's copy and keeps
+ * the old value in the copy's last long. Discs carry two forms of the patch: 22 longs (Aether's too) and 21. */
 #define HOME 0x06000D00u
 #define HOOK 0x00002650u
 static uint8_t rom[OM_BIOS_ROM_N], hw[0x1000], aeip[0x1000];
@@ -240,8 +239,8 @@ int main(void)
     CHECK_INT(om_cwx_plan_make(ip, sizeof ip, 25, 0x1000, &p), OM_CWX_E_SIZE);
     mk_ip("SEGA SEGASATURN ", 0x8000, 0x06002FFC);                               /* one long short of it */
     CHECK_INT(om_cwx_plan_make(ip, sizeof ip, 25, 0x1000, &p), OM_CWX_E_SIZE);
-    /* Daytona USA (USA), MK-81200 V1.000 (hardware 2026-11-25: step 9 rc -94): IP size 8000H, 1st Read Address
-     * 0x06003000, the IP's last non-zero byte at +0xE8A, APROG.BIN (the third root record) at LBA 21, 394,896 B */
+    /* Daytona USA (USA), MK-81200 V1.000: IP size 8000H, 1st Read Address 0x06003000, the IP's last non-zero byte at
+     * +0xE8A, APROG.BIN (the third root record) at LBA 21, 394,896 B */
     mk_ip("SEGA SEGASATURN ", 0x8000, 0x06003000);
     memcpy(ip + 0x10, "SEGA ENTERPRISESMK-81200  V1.000", 32);
     memset(ip + 0x100, 0xA5, 0xE8B - 0x100);

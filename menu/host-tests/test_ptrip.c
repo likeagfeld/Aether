@@ -1,7 +1,5 @@
-/* menu/host-tests/test_ptrip.c -- DIAG.BIN's part of the cheat trip marker (menu/pop/ptrip.c, 0.2) over the real sd.c
- * and sdwrite.c on fake_satiator.c: the marker made when absent (and left alone when there); after a trip the notice
- * (one line, or the name's line and the reason's) and cheat_trip=1 in the game's PERGAME.INI section, a new section
- * named; the last game not known (om_ptrip's lookup is the menu's own calls: hardware/Mednafen): the generic notice and no write; a corrupt PERGAME.INI: the notice only. BSD-3-Clause. */
+/* menu/host-tests/test_ptrip.c -- the cheat trip marker (menu/pop/ptrip.c): made when absent; after a trip a notice
+ * and cheat_trip=1 in the game's PERGAME.INI section; game unknown or corrupt file: only the notice. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "th.h"

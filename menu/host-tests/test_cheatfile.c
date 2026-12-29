@@ -1,9 +1,5 @@
-/* menu/host-tests/test_cheatfile.c -- menu/src/cheatfile.c's append (format version 2) under power cuts and card
- * faults, over fake_satiator.c: a cut after every mutating Satiator call of om_cf_put -- on a version 2 file with an
- * earlier entry, a 0.1 (version 1) file, a lone CHEATS.PAK.NEW, no file -- leaves the game's record as before or as
- * saved, never another game's changed, and the next save works; a failed check of CHEATS.PAK.NEW never puts an empty
- * file in front of it; a torn entry longer than the next save is cut away, and a clean save sends no truncate (the
- * review's cut sweep, made a gate). BSD-3-Clause. */
+/* menu/host-tests/test_cheatfile.c -- cheatfile.c's append under power cuts and card faults, over fake_satiator.c: a
+ * cut at any step leaves the game's record as before or as saved, and the next save works. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
