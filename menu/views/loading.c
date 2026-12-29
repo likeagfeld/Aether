@@ -3,7 +3,6 @@
 #include "loading.h"
 #include <string.h>
 #include "sgl.h"
-#include "art.h"
 #include "fade.h"
 #include "loadfilm.h"
 #include "loadscreen.h"

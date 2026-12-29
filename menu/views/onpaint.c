@@ -5,7 +5,6 @@
 #include "marquee.h"
 #include "omlayout.h"
 #include "ondraw.h"
-#include "uiline.h"
 #include "v1.h"
 #include "vdp2theme.h"
 

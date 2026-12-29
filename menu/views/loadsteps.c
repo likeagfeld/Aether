@@ -84,7 +84,7 @@ static void read_launcher(load_screen *scr, uint16_t t0)
         rc = om_launch_read(&scr->launcher, scr->bufs, &scr->out->li, READ_PIECE);
     } while (rc > 0 && frc_us_since(t0) + 2500 < CARD_END_US);   /* a piece starts only if it ends in time */
     if (rc < 0) { load_fail(scr, STEP_LAUNCHER, "LAUNCH FAILED: LAUNCHER.BIN ", rc); return; }
-    pieces = (scr->launcher.inf.body_size >> 8) + 1u;      /* in 256 B: 32 bits hold the product */
+    pieces = (scr->launcher.inf.body_size >> 8) + 1u;   /* in 256 B: 32 bits hold the product */
     if (scr->launcher.inf.body_size)                    /* the bar follows the bytes: 1/3 .. 72 % */
         scr->work_q12 = OM_Q / 3 + (int32_t)((uint32_t)(OM_Q * 39 / 100) * (scr->launcher.done >> 8) / pieces);
     if (rc == 0) scr->state = LOAD_LOADED;
@@ -140,7 +140,7 @@ void load_step(load_screen *scr, uint16_t t0)
         scr->state = LOAD_READ;
         /* fall through */
     case LOAD_READ: read_launcher(scr, t0); return;
-    case LOAD_LOADED:                                   /* its CRC passed; a tool screams not */
+    case LOAD_LOADED:                                   /* its CRC passed; a tool has no scream */
         scr->reached[STEP_LAUNCHER] = 1;
         scr->work_q12 = OM_Q * 72 / 100;
         scr->state = scr->tool ? LOAD_COMMIT : LOAD_SCREAM;
