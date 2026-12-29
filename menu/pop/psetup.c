@@ -1,7 +1,7 @@
 /* menu/pop/psetup.c -- POPUP.BIN's console setup run (popabi.h om_pop_hdr.setup, the menu's popup.c om_pop_setup):
  * the readings for /aether/DIAG.TXT (menu/src/setupid.h has the format), the text, and the write when it changed
  * (menu/app/setupw.c). Every probe only reads: the BIOS ROM's header, SGL's SMPC status and peripheral table (filled
- * by its own per-frame INTBACK, HWF-40), VDP2 TVSTAT, the cartridge ID byte (ST-TECH-47 §9 step 1: no init write) and
+ * by its own per-frame INTBACK), VDP2 TVSTAT, the cartridge ID byte (ST-TECH-47 §9 step 1: no init write) and
  * A-bus CS0's first 128 bytes (Kai reads the same header unconditionally, main.c:4078). The backup RAM figures come
  * through bram.c (the BIOS backup library; its reset guard is pmain.c's, through SGL), devices 0 and 1. BSD-3-Clause. */
 #include <string.h>

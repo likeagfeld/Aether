@@ -6,7 +6,7 @@
 #include "vdp2theme.h"
 
 /* --- the backup library's reset guard, through SGL (bram.c's smpcpad.h calls): never a raw SMPC command while SGL's
- * per-frame INTBACK owns the SMPC. RESD is read from SGL's status copy (refreshed every frame, rtc.c HWF-40); a change
+ * per-frame INTBACK owns the SMPC. RESD is read from SGL's status copy (refreshed every frame, rtc.c); a change
  * is requested through slRequestCommand and confirmed in that copy within ~10 V-blanks, else it is refused (bram.c then
  * writes nothing). ---------------------------------------------------------------------------------------------- */
 int om_smpc_resd(void) { return (Smpc_Status->cond & SMPC_MASK_RESD) ? 1 : 0; }

@@ -34,7 +34,7 @@
 #define OM_PO_TILE_Y1  179
 #define OM_PO_TILE_W   90
 #define OM_PO_TILE_GAP 7
-#define OM_PO_ART      64                   /* a tile's art, square, a multiple of 8 (HWF-06) */
+#define OM_PO_ART      64                   /* a tile's art, square, a multiple of 8 */
 #define OM_PO_ART_DY   4                    /* below the tile's top */
 #define OM_PO_NAME_BASE  160                /* a tile's name and count (small face), centred in the tile */
 #define OM_PO_COUNT_BASE 174

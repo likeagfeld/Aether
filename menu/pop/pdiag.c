@@ -14,7 +14,7 @@
 #include "bootplay.h"
 #include "boottime.h"      /* om_boot_timing_get */
 #include "version.h"
-#include "folders.h"        /* om_folders_miss_total (Task 16a's own tiny getter) */
+#include "folders.h"        /* om_folders_miss_total */
 #include "loadbg.h"         /* OM_LBG_E_DMA: the loading background's DMA-timeout rc (om_load_out.bg_rc) */
 #include "msgfmt.h"         /* om_msg_rc: a "prefix + reason + rc" line that never truncates the rc itself, only
                              * the reason -- MEASURED this session (emulator capture) that a plain strcat chain
@@ -22,7 +22,7 @@
 #include "pad.h"
 #include "text.h"
 #include "art.h"
-#include "omlayout.h"       /* OM_SNDRAM (HWF-33), OM_VRAM_UI/_END (uitext.c's pool) */
+#include "omlayout.h"       /* OM_SNDRAM, OM_VRAM_UI/_END (uitext.c's pool) */
 #include "uitext.h"         /* om_ut_pool_used */
 #include "v1.h"             /* om_v1_count/om_v1_dropped (VDP1 command list, not drawn into from here) */
 #include "vdp2theme.h"      /* om_v2_hwstat (the 2026-11-19 hardware flicker instrument) */
@@ -42,10 +42,10 @@
 /* page 2's "last loading run" snapshot: g_om_diag_load, kept by the menu (menu/views/diag.c, om_diag_record_load) */
 #define s_load g_om_diag_load
 
-/* --- Task 13d's boot-step timings (menu/app/boottime.h, om_boot_timing_get) and Task 14/15's SOUND.BIN boot load
- * (om_audio_boot_vblanks): this page is their one display (Ruling M3-R45 (b); 13d's fake-only NBG0 row is gone). */
+/* --- The boot-step timings (menu/app/boottime.h, om_boot_timing_get) and SOUND.BIN's boot load
+ * (om_audio_boot_vblanks): this page is their one display. */
 static void put_boot_steps(char *line, const om_boot_timing *t, int ms)
-{   /* "VBL a b c d e f" or "MS a b c d e f" (M6 Task 5: the total moved to a line of its own, so each fits 34
+{   /* "VBL a b c d e f" or "MS a b c d e f" (the total moved to a line of its own, so each fits 34
      * columns) */
     char n1[12];
     uint32_t k;
@@ -121,13 +121,13 @@ static int sd_write_check(uint8_t *buf)
     uint32_t i;
     int rc, k;
     for (i = 0; i < 2u * OM_DIAG_CHUNK; i++)
-        data[i] = (uint8_t)((i >> 11) * 97u + i);             /* the same pattern as before Task 21 */
+        data[i] = (uint8_t)((i >> 11) * 97u + i);
     rc = om_sdw_write_file(OM_DIAG_TMP_PATH, data, 2u * OM_DIAG_CHUNK, 1, buf, om_sd_gap, 0);
     k = s_unlink(om_sd_path(OM_DIAG_TMP_PATH));               /* review-final-m3 M2: never left behind */
     return rc ? rc : k < 0 && k != -FR_NO_FILE ? om_sd_err(k) : 0;
 }
 
-/* --- SCSP sound RAM: one scratch word inside the unclaimed 0x40000-0x77FFF (ledger D3; menu/app/audio.h /
+/* --- SCSP sound RAM: one scratch word inside the unclaimed 0x40000-0x77FFF (menu/app/audio.h /
  * menu/views/loading.c cite the same range for the same reason -- it is only EVER borrowed during an active
  * loading-screen run, which cannot be concurrent with the Folders view this screen is entered from). Never
  * 0x30000-0x3FFFF (built-in SFX) or 0x78000+ (SGL's own PCM_Work). Write, read back two patterns, restore. --- */
@@ -176,7 +176,7 @@ static const char *area_name(uint8_t a)
 /* --- free HWRAM / VDP1 pool ----------------------------------------------------------------------------------
  * The menu's _end (app.ld's `_end = .;`, a local symbol the overlay's link cannot see): handed over in the request by
  * popup.c, which reads it as newlib's `extern char end[];`. 0x060F0000 is app.ld's own ASSERT ceiling and
- * tools/sbuild.py's HW_END_MAX (the SGL work area start; HWF-12). */
+ * tools/sbuild.py's HW_END_MAX (the SGL work area start). */
 static uint32_t s_end;
 #define OM_DIAG_HW_END_MAX 0x060F0000u
 
@@ -222,7 +222,7 @@ static void banner(int page)
     om_text_put(0, 1, "L/R: PAGE    OTHER BUTTON: EXIT", 40);
 }
 
-/* CRC-32 of the 512 KB boot ROM, read cache-through (HWF-12), measured once at entry. The time is
+/* CRC-32 of the 512 KB boot ROM, read cache-through, measured once at entry. The time is
  * the sum of short FRC brackets (one per 4 KB slice, so each bracket sees at most one 16-bit wrap -- sd_read_bench's
  * rule). */
 static uint32_t s_bios_crc, s_bios_us;
@@ -238,7 +238,7 @@ static void bios_measure(void)
     s_bios_crc = crc;
 }
 
-/* Task 19 Step 1 pulled forward for hardware session H1: the peripheral ID byte SGL's INTBACK put in
+/* The peripheral ID byte SGL's INTBACK put in
  * its table for the first device on each port, raw (PerDigital.id, SL_DEF.H; per SMPC_Manual.txt Table 3.10 the
  * high nibble is the type, the low the data size: 0x02 = standard digital pad), its extension size byte, and how many
  * devices SGL counts on the port. SGL keeps 15 table entries per port (a multitap's maximum): port 2's first device
@@ -252,7 +252,7 @@ static void draw_pads(void)
     for (port = 0; port < 2; port++) {
         uint8_t n = port ? Per_Connect2 : Per_Connect1;
         strcat(line, port ? " P2 " : " P1 ");
-        /* H1 hardware photo, M6 Task 19 Minor A: "N0" at the row's right edge reads as the word "NO" on a
+        /* "N0" at the row's right edge reads as the word "NO" on a
          * real TV -- spell it out instead of packing a digit against the N */
         if (!n) { strcat(line, "-- NONE"); continue; }
         {
@@ -366,7 +366,7 @@ static void draw_page0(uint8_t area, const om_diag_sd *rd, int wr_rc)
         om_msg_rc(line, 35, "SD WRITE+READ 4KB: FAIL: ", om_strerror(wr_rc), wr_rc);
     }
     y = putw(y + 1, line);
-    /* H1 hardware photo, M6 Task 19 Minor A: a blank row before PAD ID, matching the gap every other
+    /* a blank row before PAD ID, matching the gap every other
      * section here keeps -- without it the line sat directly under SD WRITE+READ with no separation */
     s_pad_row = y + 1;
     draw_pads();                                                    /* om_pdiag redraws it every frame */
@@ -385,7 +385,7 @@ static void draw_page2(void)
     if (g_bootplay.rc) { om_bootplay_line(line, 0); y = putw(y, line); }
     om_bootplay_line(line, 4); if (line[0]) y = putw(y, line);   /* restart / re-sync detail, when there was any */
     {   /* the big logo's source (BIGLOGO.BIN from the disc, its CRC checked again) and a CRC-32 of the 152 x 101
-         * words VDP1 VRAM holds now (OM_VRAM_BOOTANIM, 16-bit reads, HWF-23): the interstitial's upload, or the saver's */
+         * words VDP1 VRAM holds now (OM_VRAM_BOOTANIM, 16-bit reads): the interstitial's upload, or the saver's */
         volatile const uint16_t *v = (volatile const uint16_t *)(OM_CT(OM_VDP1_VRAM) + OM_VRAM_BOOTANIM);
         const uint8_t *t;
         uint32_t tl, i, crc = 0;
@@ -470,7 +470,7 @@ static void draw_page1(void)
     strcat(line, ")");
     y = putw(y, line);
 
-    headroom = OM_DIAG_HW_END_MAX - s_end;      /* _end to the SGL work area (HWF-12) */
+    headroom = OM_DIAG_HW_END_MAX - s_end;      /* _end to the SGL work area */
     strcpy(line, "FREE HWRAM ");
     om_itoa(n1, (int)headroom);
     strcat(line, n1);
@@ -537,7 +537,7 @@ static void draw_page1(void)
 
 #ifdef OMSAT_SDTEST
 /* --- page 4: the SD stress test, rings_vs_kai §4 tests 2, 3 and 6 for hardware session H2 (the
- * --sdtest disc only: it does not fit the shipping image's HWRAM floor, docs/ledger.md Task 21) ---------------------
+ * --sdtest disc only: it does not fit the shipping image's HWRAM floor) ---------------------
  * Runs only on request (A, then A again), writes only /aether/SDTEST/ and deletes it afterwards. Counters are
  * redrawn every 10 writes straight into NBG0 (slPrint, no slSynch), so condition GAP0 really has no wait between
  * writes; each condition's V-blank total (om_v2_hwstat, the V-blank hook's own count) is printed with it, so the gap
