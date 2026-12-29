@@ -6,20 +6,22 @@
 /* onui.c */
 extern const om_ongame *g_onui_card;                /* om_onui_set_card's */
 extern uint8_t g_onui_n_card;
-extern const om_game_rules k_onui_two_seats;        /* a room's until the helper tells its own (OM_LE_ROOM) */
 void onui_copy_name(char *out, const char *s);
 void onui_ask_link(om_onui *ui, uint8_t kind, uint8_t a, uint32_t b);   /* OM_LA_* */
-void onui_go_to(om_onui *ui, uint8_t screen, uint8_t row);              /* OM_SC_* */
+void onui_go_to(om_onui *ui, uint8_t screen, uint8_t row);   /* OM_SC_* */
 void onui_to_library(om_onui *ui);
 void onui_start_call(om_onui *ui);
 void onui_go_offline(om_onui *ui);
-void onui_enter_room(om_onui *ui, int host);
+/* into name's room at once, watching or not; the room's own state follows */
+void onui_enter_as_guest(om_onui *ui, const char *name, int watch);
+void onui_drop_room(om_onui *ui);                   /* it is gone: a room's screen gives way to the lobby */
 void onui_leave_room(om_onui *ui, int send);
 void onui_make_held_room(om_onui *ui);              /* the room om_onui_host or New room asked for */
 void onui_hold_new_room(om_onui *ui);               /* made at once, or when the call's first room read is in */
 
 /* onuidialog.c */
 void onui_open_dialog(om_onui *ui, uint8_t kind, const char *title, const char *line);   /* OM_DL_* */
+void onui_notice(om_onui *ui, const char *text);    /* one line and OK */
 void onui_press_dialog(om_onui *ui, uint16_t keys);
 
 /* onuiname.c */

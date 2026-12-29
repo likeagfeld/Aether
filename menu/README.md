@@ -12,7 +12,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 
 ## Where things are
 
-- `src/`: everything that needs no Saturn: file formats, lists, layout, text, settings, the online screens' state. All of it runs in the host tests.
+- `src/`: everything that needs no Saturn: file formats, lists, layout, text, settings, the online screens' state (`onui*.c`). All of it runs in the host tests.
 - `app/`: what touches the console or the card: start-up (`main.c`), card access (`sd.c`), sound (`audio*.c`: `audiomusic.c` reads the music, `audioplay.c` plays it), launching, settings on the card (`persist.c`).
 - `ui/`: drawing: sprites (`v1.c`), text (`uitext.c`), background and panels (`vdp2theme.c`), cover art (`art.c`), the pad.
 - `app/` for Aether Online: `onnet.c` is the program's entry and its keys; `onlink.c` runs the link once a frame and `onglue.c` is the link's state; `onmodem.c` is the call, `onidx.c` the card's reads and when they may be asked, `onprefs.c` its settings. `onparts.h` says which is where.
