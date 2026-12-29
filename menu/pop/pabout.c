@@ -30,6 +30,7 @@ const om_pa_credit om_pa_credits[] = {
     C("Bo Bayles", "Burning Rangers' co-op patch and smooth camera (https://bbayles.com)", "used with permission"),
     C("eaudunord", "The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and "
       "matchmaking server", "none stated"),
+    C("shurBAYO (Los SaturninoS)", "SATURNET: the WiFi adapter's link in controller port 2", "GPL-3.0"),
     C("Felinni Marinas", "Saturn Rings cover project", "none stated"),
     C("libretro-thumbnails contributors", "Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn)",
       "none stated"),
