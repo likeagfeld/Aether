@@ -208,7 +208,7 @@ int om_disc_at(uint32_t lba, uint32_t dst, uint32_t n)
 }
 static void st(void *ctx, const char *line) { (void)ctx; (void)line; }
 
-static void lists(void)                           /* folders.c load_lists' order */
+static void lists(void)                           /* liststart.c load_lists' order */
 {
     CHECK_INT(om_tree_build(&tree, &c.lib), OM_OK);
     om_persist_load(&ps, &c.lib, b.scratch, b.tmp, stage, sizeof stage);

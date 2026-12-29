@@ -2,7 +2,7 @@
 #include "th.h"
 #include "msgfmt.h"
 
-/* Reproduces the OLD, buggy line-building that menu/ui/art.c's finish() and menu/views/folders.c's
+/* Reproduces the OLD, buggy line-building that menu/ui/art.c's finish() and the menu's
  * launch_selected() used before this fix: append the reason, then " rc ", then the number, each
  * capped only by the line's remaining width -- so a long-enough reason eats the whole line and the
  * rc never gets appended at all. Neither call site contains this code any more (both now call
@@ -60,7 +60,7 @@ int main(void)
     om_msg_rc(out, sizeof out, "X: ", "", -1);
     CHECK_STR(out, "X:  rc -1");
 
-    /* folders.c's own prefix ("LAUNCH FAILED: LAUNCHER.BIN ", 28 chars, measured this session with
+    /* The menu's own prefix ("LAUNCH FAILED: LAUNCHER.BIN ", 28 chars, measured this session with
      * `printf '%s' ... | wc -c`) + a long om_strerror() text + the longest rc: still never drops
      * the rc. */
     om_msg_rc(out, sizeof out, "LAUNCH FAILED: LAUNCHER.BIN ", "some very long error description text", -9999);

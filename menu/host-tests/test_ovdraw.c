@@ -70,7 +70,7 @@ uint16_t om_v2_bg_at(int x, int y) { (void)x; (void)y; return 0x1084u; }
 uint16_t om_ui_mix(uint16_t a, uint16_t b, uint32_t t) { (void)t; return (uint16_t)(a ^ b); }
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall) { *tex = 0; *w = *h = 0; *tall = 0; return 0; }
 int om_art_loading(void) { return 0; }
-char om_act_letter(uint8_t act) { return om_btn_letter(st.pad.btn[act]); }   /* folders.c's */
+char om_act_letter(uint8_t act) { return om_btn_letter(st.pad.btn[act]); }   /* status.c's */
 
 static om_settings st;
 static om_style sty;
@@ -100,7 +100,7 @@ int main(void)
     frames(3, OM_OV_SETTINGS);
     CHECK_INT(sum(s_ras), r + 4);
     CHECK_STR(s_last[0], "Press a button"); CHECK_STR(s_last[1], "\xC2\xB7 ST cancel");
-    /* a bind (folders.c: the map changes, pad_map_changed rebuilds the hints, the wait ends): one raster per slot */
+    /* a bind (prefs.c: the map changes, pad_map_changed rebuilds the hints, the wait ends): one raster per slot */
     om_remap_assign(&st.pad, OM_ACT_OK, OM_BTN_C);
     o.bind = 0;
     r = sum(s_ras);

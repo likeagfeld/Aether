@@ -21,7 +21,7 @@ extern const om_pbox om_pd_box[PB_N];
 #define OM_PD_SIDE_PAD 9                   /* a side line: 4 px in, 5 px before the edge */
 
 /* a footer: hints from the left (a key's badge or none, its label), one right-aligned. Each key shows the user's
- * button for it (Settings > Controls), as the popups' keys arrive relabelled (folders.c relabel) */
+ * button for it (Settings > Controls), as the popups' keys arrive relabelled (gamelist.c keys_popup) */
 enum { OM_PDK_NONE, OM_PDK_OK, OM_PDK_BACK, OM_PDK_X, OM_PDK_Y, OM_PDK_Z, OM_PDK_PGUP, OM_PDK_PGDN };
 /* an empty label joins its badge to the next hint's ("[L] [R] Page") */
 typedef struct { uint8_t key; const char *label; } om_pd_hint;

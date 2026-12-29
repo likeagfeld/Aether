@@ -109,7 +109,7 @@ static void put(const char *root, const char *rel, const void *d, uint32_t n)
     fclose(f);
 }
 
-/* the start-up after om_card_load (test_bootgaps.c run2: main.c's and folders.c's order) */
+/* the start-up after om_card_load (test_bootgaps.c run2: main.c's and liststart.c's order) */
 typedef struct {
     om_tree tree;
     om_persist ps;

@@ -31,7 +31,7 @@ typedef struct { const char *name; uint8_t *dst; uint32_t cap, len; int rc; } om
 /* Boot, before the animation. */
 int om_audio_boot(uint8_t *work, uint32_t cap, om_disc_file *also);
 void om_audio_chant(void);                       /* the boot animation's OM_BOOTEV_CHANT (bootplay.c's hook) */
-/* The menu (folders.c): the first menu fade-in starts the music (after the chant), settings apply at once. */
+/* The menu (gamelist.c): the first menu fade-in starts the music (after the chant), settings apply at once. */
 void om_audio_menu_start(int music, uint32_t music_vol, int sfx);
 void om_audio_settings(int music, uint32_t music_vol, int sfx);
 void om_audio_tick(void);                        /* once per menu frame: the music's SD refill (2 KB reads) */

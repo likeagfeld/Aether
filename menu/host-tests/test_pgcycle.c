@@ -2,7 +2,7 @@
  * then B, many times in a row, eventually froze VibeMenu. This walks the SD side of 200 launch-panel open/close cycles
  * through the real art job (artjob.c, ART.PAK kept open across jobs since f66770f), the real IP.BIN read the panel
  * makes on open (info.c om_info_load -> satfs.c om_satfs_sysid), the PERGAME.INI read (sd.c) and the LOADBG.BIN
- * read-ahead's open / read / pause, in folders.c's order, with the music's stream file held open throughout, over the
+ * read-ahead's open / read / pause, in launchpanel.c's order, with the music's stream file held open throughout, over the
  * fake libsatiator on a card with the user's 703-name root. Gates, every cycle:
  *   - at most 2 files open at once (the music + one), and none left open but the music after the close;
  *   - no growth: the IP.BIN read happens once (info.c caches it), path commands per cycle stay constant;

@@ -6,7 +6,7 @@
 #include "libidx.h"
 #include "sysid.h"
 
-/* Per frame (folders.c row labels): HOT. */
+/* Per frame (listrows.c): HOT. */
 const char *om_entry_name(const om_libidx *l, const om_lib_entry *e, const om_game *g, uint32_t *len);
 const char *om_entry_raw(const om_libidx *l, const om_lib_entry *e, uint32_t *len);
 void om_title_raw(const om_libidx *l, const om_lib_entry *e, char *out, uint32_t cap);

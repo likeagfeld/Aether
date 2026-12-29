@@ -80,7 +80,7 @@ static const hstep k_diag2[] = {
     {  160,   5, PER_DGT_TR,                                     "E4 DIAG PAGE 2 (STAYS HERE)" },
 };
 /* FAKESCRIPT.DIAG3: the combo, then (after the same real-release gap as DIAG2) B dismisses the screen,
- * back to the Folders view -- idle there forever. */
+ * back to the game list -- idle there forever. */
 static const hstep k_diag3[] = {
     {   60,   1, 0,                                              "G1 ROOT" },
     {  120,  20, PER_DGT_TL | PER_DGT_TR,                         "G2 HOLD L+R" },
@@ -448,7 +448,7 @@ __attribute__((optimize("Os"))) void om_fakepad_tick(void)
         }
         if (k == k_pgcycle && s_frame >= PGCYCLE_FROM && (s_frame - PGCYCLE_FROM) / PGCYCLE_LEN < PGCYCLE_N) {
             uint32_t ph = (s_frame - PGCYCLE_FROM) % PGCYCLE_LEN;
-            static char labs[2][8];                     /* two buffers: folders.c redraws on a new pointer */
+            static char labs[2][8];                     /* two buffers: frametime.c redraws on a new pointer */
             uint32_t c = (s_frame - PGCYCLE_FROM) / PGCYCLE_LEN + 1u;
             char *lab = labs[c & 1u];
             if (ph < 3u) s_held = PER_DGT_TA;

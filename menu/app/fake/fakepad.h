@@ -1,4 +1,4 @@
-/* menu/app/fake/fakepad.h -- --app-fake only: a frame-scripted pad that tours the Folders view. BSD-3-Clause. */
+/* menu/app/fake/fakepad.h -- --app-fake only: a frame-scripted pad that tours the game list. BSD-3-Clause. */
 #ifndef OM_FAKEPAD_H
 #define OM_FAKEPAD_H
 #include "sgl.h"

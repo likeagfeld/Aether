@@ -11,7 +11,7 @@ void om_ovdraw_prewarm(void);                  /* rasterise the fixed strings on
 /* the overlays' hint lines name the mapped buttons: rasterized at boot (prewarm, default map), after
  * SETTINGS.INI is read, and whenever the map changes (OM_OV_PAD) -- never per frame */
 void om_ovdraw_hints(const om_remap *m);
-/* what the per-game panel shows; folders.c owns the data */
+/* what the per-game panel shows; launchpanel.c owns the data */
 typedef struct {
     const om_pergame *g;                       /* the panel's game (edited in place by om_overlay_key_game) */
     const char *loader;                        /* its Loader value (loader.h om_loader_panel) */

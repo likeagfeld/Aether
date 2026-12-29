@@ -1,4 +1,4 @@
-/* menu/views/uiview.h -- what the Folders view and its overlays share. BSD-3-Clause. */
+/* menu/views/uiview.h -- what the game list and its overlays share. BSD-3-Clause. */
 #ifndef OM_UIVIEW_H
 #define OM_UIVIEW_H
 #include <stdint.h>
@@ -15,7 +15,7 @@ typedef struct {
 
 /* Gouraud tables at OM_VRAM_GOUR + 8 n (VDP1_Manual.txt 5.3) */
 enum { OM_G_BAR, OM_G_OVBAR, OM_G_HAIR_L, OM_G_HAIR_R, OM_G_COVER, OM_G_LD_REFL, OM_G_DIM, OM_G_ON0, OM_G_COUNT };
-/* LD: the loading screen; DIM: the header logo behind an open panel (folders.c); ON0: Aether Online's body (ondraw.c) */
+/* LD: the loading screen; DIM: the header logo behind an open panel (details.c); ON0: Aether Online's body (ondraw.c) */
 
 /* Z bands (menu/ui/v1.h): bigger is further back; equal Z keeps submission order (emulator-tier). */
 enum {

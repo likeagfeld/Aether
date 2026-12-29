@@ -15,7 +15,7 @@ typedef struct {
     const char *path;                   /* the image, relative to the card root (LIBRARY.IDX) */
     uint8_t area;
     uint32_t flags;                     /* hand-off flags (handoff.h): OM_HO_NO_IGR mirrors opts.igr */
-    om_launch_opts opts;                /* the resolved loader and the per-game options (folders.c) */
+    om_launch_opts opts;                /* the resolved loader and the per-game options (launchgame.c) */
     const char *label;
 } om_load_game;
 
@@ -39,7 +39,7 @@ typedef struct {
     uint32_t bg_late, pre_vbl;          /* V-blanks the background ran late; V-blanks the preload took (0: not done) */
 } om_load_out;
 
-/* The UI slots, from the menu's pool (menu/views/folders.c alloc_slots). */
+/* The UI slots, from the menu's pool (frame.c alloc_textures). */
 void om_loading_alloc(void (*alloc)(om_ut *t, int cap, int h));
 /* the loading footer's small wordmark (om_icon_wordmark_s, uploaded once): the menu header's top line while online */
 om_ut *om_loading_wordmark(void);

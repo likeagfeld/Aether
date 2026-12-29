@@ -246,7 +246,7 @@ int main(void)
 
     /* 2026-12-10 hardware (WH 4P from a room): the loading screens showed the Aether Online art; R11 saw Daytona's for
      * LINK TEST. The countdown dialog had put the library cursor's art back in the hero, and the launcher got that hero
-     * whatever game it was. om_art_launch_cover is folders.c's one rule for both loading screens: the launched entry's
+     * whatever game it was. om_art_launch_cover is launchgame.c's one rule for both loading screens: the launched entry's
      * own cover or none; om_art_fetch (the user's option C) reads a room game's cover at launch, only when it is not
      * already there */
     {

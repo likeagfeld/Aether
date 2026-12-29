@@ -79,7 +79,8 @@ COLD_OS = frozenset({
     "menu/app/sd.c", "menu/app/libupdld.c",   # a card command's setup, and once a load
 })
 HOT = frozenset({
-    "menu/views/folders.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
+    "menu/views/gamelist.c", "menu/views/listrows.c", "menu/views/details.c", "menu/views/status.c", "menu/views/frame.c",
+    "menu/views/frametime.c", "menu/views/style.c", "menu/ui/v1.c", "menu/ui/uitext.c", "menu/app/bootplay.c", "menu/src/bootanim.c",
     "menu/src/title.c", "menu/src/uiline.c",
     "menu/src/loadbg.c", "menu/app/audio.c", "menu/src/sndmix.c", "menu/ui/art.c", "menu/app/artjob.c",
     "menu/ui/vdp2theme.c", "menu/views/interstitial.c", "menu/views/loading.c", "menu/views/ovdraw.c",
@@ -479,7 +480,8 @@ def _link_overlay(out: Path, pout: Path, name: str, objs: list, lib: Path, menu_
 POP_MENU_KEEP = ("_om_pop_crc", "_om_diag_crc",
                  "_om_fw_rc", "_om_fw_string",   # the console setup run (psetup.c) reads the firmware the boot read
                  # the diagnostics screen (pop/pdiag.c) reads the menu's counters through these getters
-                 "_om_text_cut_count", "_om_folders_miss_total", "_om_ut_pool_used", "_om_art_cache_slots",
+                 "_om_text_cut_count", "_om_frames_missed", "_om_ut_pool_used", "_om_art_cache_slots",
+                 "_om_v1_count",
                  "_om_v2_hwstat", "_om_audio_boot_vblanks", "_om_boot_timing_get", "_om_fw_status",
                  "_om_sdw_set_timer",            # the --sdtest page's timer: the menu's sdwrite.c reads it
                  "_s_mkdir", "_s_chdir", "_s_get_bootloader_version",
@@ -663,7 +665,7 @@ def build_app(fake: bool = False, no_biglogo: bool = False, sdtest: bool = False
     pop_imgs, pop_patch = build_popup(out, elf, flags + APP_GC_CFLAGS)   # POPUP.BIN, DIAG.BIN
     on_img, on_patch = build_online(out, elf, flags + APP_GC_CFLAGS)     # ONLINE.BIN
     lu_img, lu_patch = build_libupd(out, elf, flags + APP_GC_CFLAGS)     # LIBUPD.BIN
-    if not fake:   # the fake-card build never calls om_launch_jump (folders.c, OMSAT_FAKECARD)
+    if not fake:   # the fake-card build never calls om_launch_jump (launchgame.c, OMSAT_FAKECARD)
         dis = subprocess.run([PFX + "objdump", "-d", "-j", ".text", str(elf)], check=True, capture_output=True,
                              text=True).stdout
         check_slave_off(dis)

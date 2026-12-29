@@ -1,6 +1,6 @@
 /* menu/ui/vdp2theme.h -- theme rendering on VDP2 (decision D1): NBG1 = BG.BIN bitmap, NBG2 = the panels
  * (pixel-exact) with colour calculation against NBG1, NBG0 = SGL's ASCII text (boot and fatal screens).
- * The cursor bar is VDP1's (a Gouraud quad that glides per pixel; menu/views/folders.c). BSD-3-Clause. */
+ * The cursor bar is VDP1's (a Gouraud quad that glides per pixel; menu/views/listrows.c). BSD-3-Clause. */
 #ifndef OM_VDP2THEME_H
 #define OM_VDP2THEME_H
 #include <stdint.h>
@@ -33,7 +33,7 @@ void om_v2_set_safe(const om_safe *t);
 void om_v2_vblank(void);                      /* the V-blank hook (slIntFunction): counts blanks, applies map writes */
 uint32_t om_v2_vblanks(void);                 /* V-blanks counted by the hook */
 /* Hardware flicker instrument (2026-11-19, hw-flicker-report.md): what the V-blank hook and rects_end saw since the
- * last om_v2_hwstat_reset (the Folders view's start). The diagnostics screen (page 2) shows it. */
+ * last om_v2_hwstat_reset (the game list's start). The diagnostics screen (page 2) shows it. */
 typedef struct {
     uint32_t vbl;          /* hooks counted (fields) */
     uint32_t late_in;      /* hook entered with TVSTAT VBLANK already clear: SGL's blank-in work ran long */

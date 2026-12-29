@@ -37,7 +37,7 @@ static int sd_free(void) { return 1; }
 static int idx_silent(void) { return 0; }
 static void idx_asked(uint32_t t) { (void)t; }
 static void om_art_invalidate(void) { }
-static void om_folders_status_soft(const char *t) { (void)t; s_said++; }
+static void om_status_soft(const char *t) { (void)t; s_said++; }
 #include "onnet_ini.inc"
 
 static void boot(void)

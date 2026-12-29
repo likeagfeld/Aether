@@ -7,13 +7,13 @@
 #include "tree.h"
 int om_art_init(void);
 void om_art_tick(const om_card *c, const om_tree *t, const om_item *sel);
-/* the view draws the art (menu/views/folders.c). The shown hero's VRAM address and texture size; tall = a
+/* the view draws the art (menu/views/details.c). The shown hero's VRAM address and texture size; tall = a
  * 128x200 cover (shown 100x156), otherwise 160x160 (shown 100x100: square art, folder art). Returns 0 when there is no
  * art (the view draws its NO ART card). */
 int om_art_hero(uint32_t *tex, int *w, int *h, int *tall);
 /* 1 when the hero shown is library entry idx's own art (a launch's loading screen: never another game's cover) */
 int om_art_shows(uint16_t idx);
-/* A launch's cover, for both loading screens (folders.c): 1 and the hero when it is the launched LIBRARY.IDX entry's own
+/* A launch's cover, for both loading screens (launchgame.c): 1 and the hero when it is the launched LIBRARY.IDX entry's own
  * cover; 0 otherwise, never another game's (2026-12-10: a room's game handed the launcher the library cursor's art) */
 int om_art_launch_cover(uint16_t idx, uint32_t *tex, int *w, int *h, int *tall);
 /* A room game's cover at its launch (the user's option C, 2026-12-10): when it is not shown already, it is loaded now,

@@ -91,7 +91,7 @@ __attribute__((cold, noinline, optimize("Os"))) int om_art_init(void)
 }
 
 int om_art_cache_claim(void)
-{   /* after every UI pool allocation (folders.c): C2 is the pool's unused top, if it is unused */
+{   /* after every UI pool allocation (frame.c): C2 is the pool's unused top, if it is unused */
     if (om_ut_pool_cap(OM_VRAM_CACHE2) != OM_OK) return 0;
     s_ac.n = NSLOT;
     return 1;

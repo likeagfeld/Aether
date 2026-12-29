@@ -16,7 +16,7 @@ static inline int om_img_other(int known_alt, int ask, int (*exists)(const char 
 {
     return known_alt >= 0 ? known_alt : ask ? exists(OM_IMG_ALT) != 0 : 0;
 }
-/* The one-time saves note at a start (folders.c): shown when it was not shown yet, this is not the quick return to a
+/* The one-time saves note at a start (liststart.c): shown when it was not shown yet, this is not the quick return to a
  * room (card.h om_card_return) and the image is the other-menu one; then marked and saved, here, so that neither can
  * be left out. known_alt: what this run's first read of the image found (popup.h om_pop_image_alt), so a start asks
  * the card nothing for the note; < 0 = nothing was read yet, and the card is asked once. Returns 1 when shown. */

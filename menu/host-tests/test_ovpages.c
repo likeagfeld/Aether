@@ -214,7 +214,7 @@ int main(void)
     CHECK_INT(om_overlay_bind_wait(&o, 149, 300), 0); CHECK_INT(o.bind, 1);
     CHECK_INT(om_overlay_bind_wait(&o, 1, 300), OM_OV_UNBIND); CHECK_INT(o.bind, 0);
     CHECK_INT(om_overlay_bind_wait(&o, 400, 300), 0);                    /* not waiting: nothing */
-    {   /* the view's half (folders.c settings_key): which press binds, and the wait's vblank clock */
+    {   /* the view's half (prefs.c settings_key): which press binds, and the wait's vblank clock */
         static const uint16_t mk[OM_BTN_COUNT] = { 0x10, 0x20, 0x40, 0x80, 0x100, 0x200, 0x400, 0x800 };
         uint32_t last = 7777, vb;
         int n;

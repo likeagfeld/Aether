@@ -69,7 +69,7 @@ static void put(const char *root, const char *rel, const uint8_t *d, uint32_t n)
     fclose(f);
 }
 
-/* the start-up after om_card_load, in main.c's and folders.c's order (load_lists: om_persist_load, read_active, the
+/* the start-up after om_card_load, in main.c's and liststart.c's order (load_lists: om_persist_load, read_saves_held, the
  * theme scan -- themes.c, VDP-bound, not built here -- om_sortctx_build, om_browse_init; then apply_view) */
 typedef struct {
     om_tree tree;
@@ -95,14 +95,14 @@ static void run2(boot2 *r, const om_card *c)
     y0 = s_yields;
     om_persist_load(&r->ps, &c->lib, r->b.scratch, r->b.tmp, stage, sizeof stage);
     r->y_persist = s_yields - y0;
-    (void)om_sdw_read_head(OM_PATH_ACTIVE, (uint8_t *)r->act, sizeof r->act, &len);   /* folders.c read_active */
+    (void)om_sdw_read_head(OM_PATH_ACTIVE, (uint8_t *)r->act, sizeof r->act, &len);   /* gamedata.c read_saves_held */
     step("SORT: sort contexts, browse lists");
     y0 = s_yields;
     om_sortctx_build(&r->sort, &c->lib, NULL);
     r->y_sort = s_yields - y0;
     y0 = s_yields;
     om_browse_init(&r->b, &r->tree, &c->lib, &r->sort, NULL, &r->ps.favs, &r->ps.recent);
-    om_browse_set(&r->b, OM_SORT_AZ, OM_FILTER_ANY, 0);                   /* folders.c apply_view */
+    om_browse_set(&r->b, OM_SORT_AZ, OM_FILTER_ANY, 0);                   /* prefs.c apply_sort_filter */
     r->y_browse = s_yields - y0;
     step("ready");
 }

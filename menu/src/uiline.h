@@ -1,4 +1,4 @@
-/* menu/src/uiline.h -- the Folders view's text lines in the approved mockup's wording. BSD-3-Clause. */
+/* menu/src/uiline.h -- the game list's text lines in the approved mockup's wording. BSD-3-Clause. */
 #ifndef OM_UILINE_H
 #define OM_UILINE_H
 #include <stdint.h>

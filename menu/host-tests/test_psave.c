@@ -36,7 +36,7 @@ static om_ps ps;
 #define K_A OM_PS_K_A
 #define K_B OM_PS_K_B
 
-/* folders.c's: the letter of the button the user's map gives an action */
+/* status.c's: the letter of the button the user's map gives an action */
 static om_remap s_map;
 char om_act_letter(uint8_t act) { return om_btn_letter(s_map.btn[act]); }
 

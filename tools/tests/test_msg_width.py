@@ -4,7 +4,7 @@ from pathlib import Path
 from omsat import uifont
 
 MENU = Path(__file__).resolve().parents[2] / "menu"
-CALL = re.compile(r'\b(om_fatal|om_folders_status)\(\s*"((?:[^"\\]|\\.)*)"')
+CALL = re.compile(r'\b(om_fatal|om_status_show)\(\s*"((?:[^"\\]|\\.)*)"')
 TOAST_W = 310 - 10 + 1          # layout.h TOAST box
 TOAST_MSG = 64                  # anim.h OM_TOAST_MSG (63 bytes + NUL)
 
@@ -19,7 +19,7 @@ def _literals():
 
 def test_there_are_literals_to_check():
     assert sum(1 for _, fn, _ in _literals() if fn == "om_fatal") >= 2, "gate would pass vacuously"
-    assert sum(1 for _, fn, _ in _literals() if fn == "om_folders_status") >= 3, "gate would pass vacuously"
+    assert sum(1 for _, fn, _ in _literals() if fn == "om_status_show") >= 3, "gate would pass vacuously"
 
 
 def test_fatal_literals_fit_40_columns():
@@ -29,7 +29,7 @@ def test_fatal_literals_fit_40_columns():
 
 def test_status_literals_fit_the_toast_buffer_and_are_measured():
     m = uifont.load_metrics()
-    rows = [(p, s, uifont.measure(m["small"], s)) for p, fn, s in _literals() if fn == "om_folders_status"]
+    rows = [(p, s, uifont.measure(m["small"], s)) for p, fn, s in _literals() if fn == "om_status_show"]
     assert all(len(s.encode("utf-8")) < TOAST_MSG for _, s, _ in rows)
     assert all("…" not in s for _, s, _ in rows)            # never an ellipsis (addendum 3)
     # every literal status line in the menu today fits the strip without scrolling

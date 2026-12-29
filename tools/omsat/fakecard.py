@@ -278,7 +278,7 @@ STUB_BODY = 8 * 1024
 
 def launcher_stub() -> bytes:
     """a LAUNCHER.BIN that passes the menu's header and CRC checks so the fake build's launch reaches
-    "Starting game...". It is never run: the fake build stops at "would hand off now" (menu/views/folders.c)."""
+    "Starting game...". It is never run: the fake build stops at "would hand off now" (menu/views/launchgame.c)."""
     from .lnchhdr import make_header
     body = b"OMSAT FAKE LAUNCHER STUB - NEVER EXECUTED".ljust(STUB_BODY, b"\0")   # zeros: never run
     return make_header(body) + body
@@ -374,7 +374,7 @@ def build(panel_alpha: int = 50, scroll: bool = False, stub: bool = False, loadi
         files.update(pfiles)
     if game_script or pgload_script or launch_script:   # M6 Task 18 / launch panel: game 0 has a System ID, so it
                                                           # has a game id (the panel bails to a direct launch without
-                                                          # one, folders.c pg_open_selected)
+                                                          # one, launchpanel.c panel_open_selected)
         files[games[0][6]] = game0_ip("MK-81307" if pgload_script else GAME0_IP["product"])
     if game_script:
         files["aether/PERGAME.INI"] = {"corrupt": PERGAME_CORRUPT, "oversize": pergame_oversize()}.get(
@@ -520,7 +520,7 @@ def main(argv=None) -> int:
                     nargs="?", const="lines", default=None, choices=sorted(DIAG_MARKERS),
                     help="fake diagnostics (Ruling M3-R45, one flag): bare or 'lines' = the developer boot lines and "
                          "tour counters on NBG0; 'page1' / 'page2' / 'dismiss' = the diag-combo pad script that opens "
-                         "the hidden diagnostics screen and idles on page 1, on page 2, or back in the Folders view")
+                         "the hidden diagnostics screen and idles on page 1, on page 2, or back in the game list")
     ap.add_argument("--slowboot", action="store_true",
                     help="hold each start-up step ~0.7 s so the interstitial can be captured (Task 13d)")
     ap.add_argument("--sd-hw", action="store_true",

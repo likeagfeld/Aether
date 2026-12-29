@@ -15,7 +15,9 @@
 #include "drive.h"
 #include "fatal.h"
 #include "frcgap.h"
-#include "folders.h"
+#include "gamelist.h"
+#include "onlinerow.h"
+#include "status.h"
 #include "fwcheck.h"
 #include "interstitial.h"
 #include "isodir.h"
@@ -266,10 +268,10 @@ void ss_main(void)
     if (rc != 0 && om_drive_now != &om_drive_none)
         fail(om_drive_error(rc), rc);                    /* never returns */
     g_om_trip = (uint8_t)om_sd_trip_probe();             /* 0.2: a cheat trip's working folder, then "/" (sd.h) */
-    om_fw_capture();                                     /* judged once SETTINGS.INI is known (folders.c) */
+    om_fw_capture();                                     /* judged once SETTINGS.INI is known (liststart.c) */
     om_sd_gap = sd_gap;                                  /* before any SD write (sd.h) */
-    /* back from a room's game: straight on to the room (folders.c clears ret=1) */
-    om_card_return = om_boot_quick(om_folders_boot_back() ? OM_OB_BACK : OM_OB_NONE, s_warm, s_nl_kept);
+    /* back from a room's game: straight on to the room (onlinerow.c clears ret=1) */
+    om_card_return = om_boot_quick(om_online_boot_back() ? OM_OB_BACK : OM_OB_NONE, s_warm, s_nl_kept);
     if (om_card_return) om_istl_quick();
     om_boot_step_begin(OM_BT_LIBRARY);
     om_satfs_set_progress(scan_progress);
@@ -294,7 +296,7 @@ void ss_main(void)
     om_istl_counts(om_discset_games(&g_card.lib), g_card.lib.nfolders, g_card.art_rc ? 0u : g_card.art.count);
     /* the 1.5 s hold on the load summary is gone; a scan says so in the menu's status line */
     /* a GAMES.DB the reader refuses (a version 1 card, or a bad file): library names, and what to do */
-    om_folders_status(om_drive_now == &om_drive_none ? "No Satiator found" : g_card.db_rc ? "Open this card in the Card Manager to update game info" :
+    om_status_show(om_drive_now == &om_drive_none ? "No Satiator found" : g_card.db_rc ? "Open this card in the Card Manager to update game info" :
                       g_card.lib_source != OM_LIB_FROM_IDX ? sum[2] : s_intro_msg);
-    om_folders_run(&g_card, &s_tree, g_area_code, &g_bufs);
+    om_gamelist_run(&g_card, &s_tree, g_area_code, &g_bufs);
 }

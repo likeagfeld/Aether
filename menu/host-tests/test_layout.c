@@ -346,7 +346,7 @@ int main(void)
         }
     }
     {   /* a card without music (the user, 2026-12-24): its status line whole in the footer's pill, with the mark of
-         * a line that times out (folders.c pill_w: the text + 22) */
+         * a line that times out (status.c toast_w: the text + 22) */
         static const char k[] = "Music not installed";
         printf("DBG \"%s\": %d px + 22 of %d\n", k, om_uf_width(&om_face_small, k), om_box_w(OM_B_TOAST));
         CHECK(om_uf_width(&om_face_small, k) + 22 <= om_box_w(OM_B_TOAST));

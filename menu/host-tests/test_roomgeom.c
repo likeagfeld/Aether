@@ -84,7 +84,7 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
 { (void)right; (void)off; (void)period; (void)pmod; (void)zclip; s_boxes++; add(x0, base - 8, x1, base + 1, z, 1);
   drew(t->tex, (uint32_t)t->w8 / 2u * t->h); }
 void om_ut_budget_us(int32_t us) { (void)us; }
-const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* folders.c's, default map */
+const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* status.c's, default map */
 /* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
 static uint32_t s_upool, s_uend;
 void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }

@@ -1,4 +1,4 @@
-/* menu/host-tests/test_onboot.c -- the boot's Online start (onboot.h, folders.c's boot block). Going online is the
+/* menu/host-tests/test_onboot.c -- the boot's Online start (onboot.h, onlinerow.c). Going online is the
  * user's choice (user, 2026-12-10): a power-on dials only with Online settings' "Go online at start" (ONLINE.INI
  * at_start=1); the boot after a room's game (ret=1) re-attaches to the kept call and clears ret; DEBUG.INI (our test
  * cards and kit, never written by anything users get: tools/tests/test_no_auto_online.py) goes online at once. No

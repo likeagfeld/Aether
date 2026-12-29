@@ -32,7 +32,7 @@
 
 void om_v1_begin(void);
 /* the safe-area transform applied to the commands that follow; NULL (or an identity level) = drawn as given.
- * Views set it around their own draw group and clear it after (menu/views/folders.c, loading.c). */
+ * Views set it around their own draw group and clear it after (menu/views/frame.c, loading.c). */
 void om_v1_set_safe(const om_safe *t);
 uint32_t om_v1_count(void);
 uint32_t om_v1_dropped(void);                /* commands refused since boot because the list was full */

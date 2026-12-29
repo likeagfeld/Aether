@@ -3179,10 +3179,10 @@ static char s_toast[OM_TOAST_MSG];
 static int t_match(const uint16_t *list, uint8_t n, uint16_t at) { (void)list; return at >= 100 && at < 100 + n ? at - 100 : -1; }
 static void t_status(const char *s) { strncpy(s_toast, s, sizeof s_toast - 1); }
 #define om_onpick_match t_match
-#define om_folders_status t_status
+#define om_status_show t_status
 #include "onnet_lobby.inc"
 #undef om_onpick_match
-#undef om_folders_status
+#undef om_status_show
 #undef s_g
 #undef s_u
 static void lists_from_the_helper(void)
@@ -3782,7 +3782,7 @@ static void no_drive_games(void)
     CHECK(om_browse_in_aether(&b, 0) && om_browse_in_aether(&b, 1));
     CHECK_INT(om_browse_open_bucket(&b, OM_BK_AETHER), 1);
     CHECK_INT(b.n, 2);
-    for (i = 0; i < 2; i++) {                              /* the rows: the titles, sorted (folders.c game_title) */
+    for (i = 0; i < 2; i++) {                              /* the rows: the titles, sorted (gamedata.c game_title) */
         uint16_t e = om_browse_selected(&b)->idx;
         snprintf(row, sizeof row, "%.*s", (int)om_sortkey_len(&s, e), s.key[e].title);
         CHECK_STR(row, i ? "COTTON BOOMERANG" : "ABCDEFGHIJKLMNOPQRSTUVWX");

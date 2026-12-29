@@ -3,7 +3,7 @@
  * change the image's CRC and cost the next popup a reload). Measures everything once at entry (so the screen never changes under the
  * user mid-read), then just redraws on a page flip and polls for the dismiss. Nothing here submits a VDP1
  * command or touches a VDP2 register: like menu/app/fatal.c's screens, NBG0 text (priority 7, om_v2_init) draws
- * over whatever the Folders view left on screen, so there is no display state to restore on exit. BSD-3-Clause.
+ * over whatever the game list left on screen, so there is no display state to restore on exit. BSD-3-Clause.
  */
 #include <string.h>
 #include "sgl.h"
@@ -14,7 +14,7 @@
 #include "bootplay.h"
 #include "boottime.h"      /* om_boot_timing_get */
 #include "version.h"
-#include "folders.h"        /* om_folders_miss_total */
+#include "frametime.h"
 #include "loadbg.h"         /* OM_LBG_E_DMA: the loading background's DMA-timeout rc (om_load_out.bg_rc) */
 #include "msgfmt.h"         /* om_msg_rc: a "prefix + reason + rc" line that never truncates the rc itself, only
                              * the reason -- MEASURED this session (emulator capture) that a plain strcat chain
@@ -129,7 +129,7 @@ static int sd_write_check(uint8_t *buf)
 
 /* --- SCSP sound RAM: one scratch word inside the unclaimed 0x40000-0x77FFF (menu/app/audio.h /
  * menu/views/loading.c cite the same range for the same reason -- it is only EVER borrowed during an active
- * loading-screen run, which cannot be concurrent with the Folders view this screen is entered from). Never
+ * loading-screen run, which cannot be concurrent with the game list this screen is entered from). Never
  * 0x30000-0x3FFFF (built-in SFX) or 0x78000+ (SGL's own PCM_Work). Write, read back two patterns, restore. --- */
 
 #define OM_DIAG_SCSP_OFF 0x40000u
@@ -455,7 +455,7 @@ static void draw_page1(void)
     strcat(line, " VBL");
     y = putw(y, line);
 
-    om_folders_miss_total(&total, &tag, &worst);
+    om_frames_missed(&total, &tag, &worst);
     strcpy(line, "MISSES ");
     om_itoa(n1, (int)total);
     strcat(line, n1);
@@ -783,7 +783,7 @@ void om_pdiag(const om_pop_diag_req *q)
     }
 
     /* MEASURED this session (emulator capture): without this, the entry combo's own L+R -- held long enough to
-     * cross pad.c's OM_PAD_REPEAT_DELAY (18 frames) by the time this screen opens, since folders.c's hook keeps
+     * cross pad.c's OM_PAD_REPEAT_DELAY (18 frames) by the time this screen opens, since gamelist.c's hook keeps
      * holding them through the whole hold-then-Start sequence -- auto-repeats on this loop's very first
      * om_pad_poll and is read as a fresh R press, flipping straight to page 2 before the user ever sees page 1.
      * om_pad_prime() (pad.h: "a button held across a screen change is not a fresh press on the next screen's

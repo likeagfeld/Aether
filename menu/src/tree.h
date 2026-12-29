@@ -1,11 +1,11 @@
-/* menu/src/tree.h -- Folders view model (spec §7.4): per-folder item lists, cursor memory, paging, scrollbar.
+/* menu/src/tree.h -- the game list's model (spec §7.4): per-folder item lists, cursor memory, paging, scrollbar.
  * BSD-3-Clause. */
 #ifndef TREE_H
 #define TREE_H
 #include <stdint.h>
 #include "libidx.h"
 
-#define OM_ROWS        8u              /* the Folders view's visible rows (8 rows of 14 px) */
+#define OM_ROWS        8u              /* the game list's visible rows (8 rows of 14 px) */
 #define OM_MAX_FOLDERS 1024u
 #define OM_MAX_ENTRIES 2048u
 #define OM_MAX_DEPTH   8u

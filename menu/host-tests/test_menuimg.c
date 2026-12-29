@@ -21,6 +21,14 @@ static int run(int shown, int room, int known)
     return om_img_note_run(&s_shown, room, known, has_counted, note, save);
 }
 static char s_src[400000];
+static void load(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
+    if (f) fclose(f);
+    s_src[n] = 0;
+    CHECK(n > 1000 && n < sizeof s_src - 1);
+}
 static int has_counted(const char *p)
 {
     s_asked++;
@@ -33,7 +41,7 @@ int main(void)
     CHECK_STR(OM_IMG_ALT + 1, "aether/Aether.iso");                              /* relative to the card's root */
     CHECK_STR(OM_IMG_MAIN + 1, "autoboot.iso");
 
-    /* the one-time saves note (folders.c), shown, marked and saved in one place: when it was not shown yet and
+    /* the one-time saves note (liststart.c), shown, marked and saved in one place: when it was not shown yet and
      * Aether's image is the other-menu one. The start's own read of the image has settled which one it is (known 0 or
      * 1), so the note asks the card nothing; nothing read yet (-1): one path check, for /aether/Aether.iso alone.
      * None once shown, and none on the quick return to a room (the call is held there: the note waits) */
@@ -51,14 +59,10 @@ int main(void)
     CHECK_INT(run(0, 1, 1), 0); CHECK_INT(s_asked, 0); CHECK_INT(s_notes, 0); CHECK_INT(s_shown, 0);   /* a room's return */
     CHECK_INT(run(0, 1, -1), 0); CHECK_INT(s_asked, 0); CHECK_INT(s_notes, 0);
     {   /* the menu's start calls it with its own setting, the room-return flag, what the image's read found, the
-         * note's screen and the settings' save (the source: folders.c is not built for the host) */
-        FILE *f = fopen("../views/folders.c", "rb");
-        size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
-        if (f) fclose(f);
-        s_src[n] = 0;
-        CHECK(n > 1000 && n < sizeof s_src - 1);
-        CHECK(strstr(s_src, "om_img_note_run(&g_prefs.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, "
-                            "om_img_note, save_settings);") != NULL);
+         * note's screen and the settings' save (the source: liststart.c is not built for the host) */
+        load("../views/liststart.c");
+        CHECK(strstr(s_src, "om_img_note_run(&g_prefs.set.img_note, om_card_return, om_pop_image_alt(), om_sd_exists, om_img_note,\n"
+                            "                    save_settings);") != NULL);
     }
     {   /* the note's own lines (the source: fwcheck.c is not built for the host): the user's wording of 2026-12-17,
          * nothing about Saves Per Game (dropped 2026-12-24: the default is silent), every line within the text
@@ -110,19 +114,26 @@ int main(void)
     CHECK_INT(om_img_other(-1, 1, has_counted), 0); CHECK_INT(s_asked, 2); CHECK_INT(s_other, 0);
     {   /* the menu applies it at the start (asking nothing on the quick return to a room), and before each place that
          * reads the setting: a launch, a game's panel, the Settings screen (the source, as above) */
-        FILE *f = fopen("../views/folders.c", "rb");
-        size_t n = f ? fread(s_src, 1, sizeof s_src - 1, f) : 0;
+        static const char *const k_reads[] = { "../views/launchgame.c", "../views/launchpanel.c", "../views/liststart.c",
+                                               "../views/gamelist.c", "../views/prefs.c" };
         const char *p;
+        uint32_t i;
         int calls = 0;
-        if (f) fclose(f);
-        s_src[n] = 0;
-        CHECK(strstr(s_src, "static void settle_saves_mode(int ask)\n{\n    if (!g_prefs.set.other && om_img_other(om_pop_image_alt(), "
+        load("../views/prefs.c");
+        CHECK(strstr(s_src, "void settle_saves_mode(int ask)\n{\n    if (!g_prefs.set.other && om_img_other(om_pop_image_alt(), "
                             "ask, om_sd_exists)) om_settings_other(&g_prefs.set);\n}") != NULL);
-        CHECK(strstr(s_src, "        settle_saves_mode(!om_card_return);\n        om_img_note_run(") != NULL);
-        CHECK(strstr(s_src, "    s_ask_slot = 0;\n    settle_saves_mode(1);\n") != NULL);                     /* launch_opts */
+        load("../views/liststart.c");
+        CHECK(strstr(s_src, "    settle_saves_mode(!om_card_return);\n    om_img_note_run(") != NULL);
+        load("../views/launchgame.c");
+        CHECK(strstr(s_src, "    s_ask_slot = 0;\n    settle_saves_mode(1);\n") != NULL);
+        load("../views/launchpanel.c");
         CHECK(strstr(s_src, "    settle_saves_mode(1);\n    g_overlay.defs = (uint8_t)((om_saves_want(g_prefs.set.saves,") != NULL);
-        CHECK(strstr(s_src, "                settle_saves_mode(1);\n                om_overlay_open(&g_overlay, OM_OV_SETTINGS,") != NULL);
-        for (p = s_src; (p = strstr(p, "g_prefs.set.saves,")) != NULL; p++) calls++;
+        load("../views/gamelist.c");
+        CHECK(strstr(s_src, "    settle_saves_mode(1);\n    om_overlay_open(&g_overlay, OM_OV_SETTINGS,") != NULL);
+        for (i = 0; i < sizeof k_reads / sizeof *k_reads; i++) {
+            load(k_reads[i]);
+            for (p = s_src; (p = strstr(p, "g_prefs.set.saves,")) != NULL; p++) calls++;
+        }
         CHECK_INT(calls, 2);                                             /* the two readers: a third needs its own call */
     }
     {   /* the image is built with the volume identifier the loader knows it by */

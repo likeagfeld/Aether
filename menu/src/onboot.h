@@ -1,5 +1,5 @@
-/* menu/src/onboot.h -- the boot's Online start (folders.c), pure: going online is the user's choice (2026-12-10). b/n:
- * ONLINE.INI's bytes ("at_start=X\npop_all=Y\nret=Z\n", onnet.c and folders.c online_ret write it; have: it was read),
+/* menu/src/onboot.h -- the boot's Online start (onlinerow.c), pure: going online is the user's choice (2026-12-10). b/n:
+ * ONLINE.INI's bytes ("at_start=X\npop_all=Y\nret=Z\n", onnet.c and onlinerow.c write it; have: it was read),
  * debug: /aether/DEBUG.INI is there (our test cards and kit only). OM_OB_BACK: the boot after a room's game (ret=1,
  * byte 25), *clear_ret = 1: the caller writes '0' there (read once); OM_OB_AUTO: "Go online at start" (at_start=1,
  * byte 9) or DEBUG.INI; OM_OB_NONE: nothing is dialled. Host-tested: test_onboot.c. BSD-3-Clause. */

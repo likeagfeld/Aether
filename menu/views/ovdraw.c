@@ -337,7 +337,7 @@ void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const ch
     if (kind != OM_OV_FILTER)                                      /* the Controls page borrows slots 0 and 1 */
         hints01(kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS ? (o->bind ? 6 : 4) : 0, &s->pad);
     if (kind == OM_OV_GAME) {
-        if (pg) draw_game(o, pg, dx, vis, fps, marquee, cx0, cx1);   /* folders.c always passes the data */
+        if (pg) draw_game(o, pg, dx, vis, fps, marquee, cx0, cx1);   /* frame.c always passes the data */
     } else if (kind == OM_OV_SETTINGS && o->page == OM_OVP_CONTROLS) {
         /* the Controls page -- each action's mapped letter, then "Reset all" ("Done" when the map is the
          * default already). Same scrolling window and thumb as the main page. */

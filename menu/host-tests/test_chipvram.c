@@ -3,7 +3,7 @@
  * om_pd_slot_bytes) over a VDP1 VRAM ownership model: om_ut_* / om_v1_* are stubs that stamp who last wrote each VRAM
  * byte, and every chip draw checks that the bytes its sprite reads still hold its own raster and colour table. The
  * chip shares that VRAM with the popups (from OM_VRAM_SAVER) and the saver's logo, and re-rasterises only on a frame
- * gap (ondraw.c: frame != last + 1). folders.c's fix, as modelled here: the chip is not drawn while a popup or the
+ * gap (ondraw.c: frame != last + 1). frame.c's fix, as modelled here: the chip is not drawn while a popup or the
  * saver is up (the menu's frames go on, so the next chip draw sees a gap), and saver_stop steps s_frame by 2 (the saver
  * does not advance it). Symptom when RED: the "In room · <game>" chip shows another screen's pixels. BSD-3-Clause. */
 #include "th.h"
@@ -60,7 +60,7 @@ void om_ut_draw_box(const om_ut *t, int x0, int x1, int base, int right, int32_t
                     int zclip, int z)
 { (void)x0; (void)x1; (void)base; (void)right; (void)off; (void)period; (void)pmod; (void)zclip; (void)z; chk(t); }
 void om_ut_budget_us(int32_t us) { (void)us; }
-const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* folders.c's, default map */
+const om_icon *om_act_badge(uint8_t act) { return act ? &om_icon_badge_b : &om_icon_badge_a; }   /* status.c's, default map */
 /* uitext.c's om_ut_pool_swap / om_ut_alloc: the same layout (LUT, texture 32 B on, band LUTs from 128 px) */
 static uint32_t s_upool, s_uend;
 void om_ut_pool_swap(uint32_t *pool, uint32_t *end) { uint32_t p = s_upool, e = s_uend; s_upool = *pool; s_uend = *end; *pool = p; *end = e; }

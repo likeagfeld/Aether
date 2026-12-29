@@ -32,7 +32,7 @@ void om_boot_step_end(int step)
 {
     uint32_t us, vb, wrap, floor_us;
     if (step < 0 || step >= OM_BT_N || (s_t.done & (1u << step))) return;
-    /* FRT microseconds plus whole FRT wraps until at least the V-blanks seen minus one frame (folders.c ph_since) */
+    /* FRT microseconds plus whole FRT wraps until at least the V-blanks seen minus one frame (frametime.c us_since) */
     us = om_ut_frc_us((uint16_t)(om_ut_frc() - s_frc[step]));
     vb = om_v2_vblanks() - s_t.vbl[step];
     wrap = om_ut_frc_us(0xFFFFu) + 1u;

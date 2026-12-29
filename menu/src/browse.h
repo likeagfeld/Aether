@@ -1,4 +1,4 @@
-/* menu/src/browse.h -- the Folders view model with spec §7.4's virtual roots above the card tree, plus sort and
+/* menu/src/browse.h -- the game list model with spec §7.4's virtual roots above the card tree, plus sort and
  * filter (§7.6). Replaces direct om_tree navigation in the view; om_tree still holds the card structure. BSD-3-Clause. */
 #ifndef OM_BROWSE_H
 #define OM_BROWSE_H
@@ -87,7 +87,7 @@ int om_browse_in_aether(const om_browse *b, uint16_t entry);
 /* 1 = started only by a room */
 #define OM_LINKTEST_PRODUCT "SB-LINK"
 static inline int om_browse_room_only(const om_browse *b, uint16_t entry, const char *product)
-{   /* inline: its one caller (folders.c pg_open_selected), HWRAM's 64 KB floor */
+{   /* inline: its one caller (launchpanel.c panel_open_selected), HWRAM's 64 KB floor */
     return om_browse_in_aether(b, entry) && !(product && !strcmp(product, OM_LINKTEST_PRODUCT));
 }
 int om_browse_open_fill(om_browse *b, om_browse_fill_fn fill);

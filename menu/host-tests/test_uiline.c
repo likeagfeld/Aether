@@ -5,7 +5,7 @@
 #include "msgfmt.h"
 #include "uiline.h"
 
-#define STATUS_W 300            /* menu/views/folders.c FOOT_W: the footer strip the toast replaces (x 10..310) */
+#define STATUS_W 300            /* status.c: the footer strip the toast replaces (x 10..310) */
 
 int main(void)
 {

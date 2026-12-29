@@ -5,7 +5,7 @@
 #include "audio.h"
 #include "boottime.h"
 #include "cdblk.h"
-#include "folders.h"
+#include "status.h"
 #include "isodir.h"
 #include "msgfmt.h"
 #include "om_fmt.h"
@@ -359,7 +359,7 @@ static void mus_status(const char *what, int rc)
 {
     char msg[48];
     om_mus_msg(msg, sizeof msg, what, rc);
-    om_folders_status_soft(msg);                               /* never over an error or a launch outcome (I1) */
+    om_status_soft(msg);                               /* never over an error or a launch outcome (I1) */
 }
 
 static void mus_close(void)
@@ -615,7 +615,7 @@ void om_audio_menu_start(int music, uint32_t music_vol, int sfx_on)
     s_want = (uint8_t)(music != 0);
     om_audio_settings(music, music_vol, sfx_on);
     if (!s_want) s_mstate = M_OFF;
-    if (s_boot_msg[0]) om_folders_status(s_boot_msg);          /* a boot failure, named once the menu can show it */
+    if (s_boot_msg[0]) om_status_show(s_boot_msg);          /* a boot failure, named once the menu can show it */
 }
 
 void om_audio_save_state(void)

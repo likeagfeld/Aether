@@ -67,7 +67,7 @@ static int cd_read(uint32_t lba, uint8_t *dst, uint32_t n)
 typedef struct { int fd; uint32_t at; } disc;   /* at: sd.h om_sd_read_seq -- a seek only where the reads jump */
 /* Which image this run reads (menuimg.h): 0 /autoboot.iso, 1 /aether/Aether.iso (launched from another menu, whose
  * image is at /autoboot.iso), -1 not settled yet. Settled by the first load that finds its file, for the run: no
- * load after it, and not the saves note (folders.c), asks the card where the image is. */
+ * load after it, and not the saves note (liststart.c), asks the card where the image is. */
 static int8_t s_alt = -1;
 /* Aether's image, by the volume identifier in the sector just read (menuimg.h): another menu's /autoboot.iso may
  * hold a file of one of our names, and the run must not settle on it */

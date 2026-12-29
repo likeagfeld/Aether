@@ -5,7 +5,7 @@
 #include "sgl.h"
 #include "onabi.h"
 #include "ondraw.h"
-#include "folders.h"
+#include "status.h"
 #include "anim.h"                           /* OM_TOAST_MSG: a status line's size */
 #include "onlink_fake.h"
 #include "onui.h"
@@ -808,7 +808,7 @@ static int missing(uint16_t at)
             return 1;
         }
     }
-    om_folders_status(om_glue_missing(&s_g, &s_u, k, t, sizeof t));
+    om_status_show(om_glue_missing(&s_g, &s_u, k, t, sizeof t));
     return 0;
 }
 static uint32_t room_pick(uint16_t at)
@@ -1122,7 +1122,7 @@ static void announce(void)
         s_u.dl_line = s_u.inv;
     } else if (s_u.badge > s_seen && s_u.sc == OM_SC_LIBRARY && s_u.dl == OM_DL_NONE) {
         om_onui_invite_toast(&s_u, t, sizeof t);
-        om_folders_status_soft(t);
+        om_status_soft(t);
     }
     s_seen = s_u.badge;
 }
@@ -1165,7 +1165,7 @@ static void ini_save(uint8_t ret)
     if (om_drive_now->can & OM_DRV_KEEPS) {
         int rc = om_keep_put(OM_KEEP_ONLINE, t, n);
         const char *m = rc && s_prefs > 1 ? om_keep_error(rc) : 0;
-        if (m) om_folders_status_soft(m);   /* the player's change, not a call's dte */
+        if (m) om_status_soft(m);   /* the player's change, not a call's dte */
         return;
     }
     om_sd_replace(OM_INI_PATH, t, n);
@@ -1173,7 +1173,7 @@ static void ini_save(uint8_t ret)
 static void prefs_save(void) { ini_save(0); }
 #ifndef OMSAT_FAKECARD
 static void online_ret_mark(void)
-{   /* no card: its boot goes online without ret=1 (folders.c boot_online_read), so only a change still waiting is written */
+{   /* no card: its boot goes online without ret=1 (onlinerow.c boot_online_read), so only a change still waiting is written */
     if (!(om_drive_now->can & OM_DRV_KEEPS)) ini_save(1);
     else if (s_prefs && !om_pop_active()) ini_save(0);
 }
@@ -1297,7 +1297,7 @@ static uint32_t n_press(uint16_t press, uint16_t rep)
         om_ondraw_hl(&s_u, &s_l);                           /* what A, X or R acts on */
     } else if (s_u.sc == OM_SC_NAME && (pk & (OM_PK_UP | OM_PK_DOWN | OM_PK_LEFT | OM_PK_RIGHT)))
         sfx = OM_ON_F_MOVE;
-    {   /* Online settings' choices kept in /aether/ONLINE.INI (main loop reads at_start at boot: folders.c) */
+    {   /* Online settings' choices kept in /aether/ONLINE.INI (onlinerow.c reads at_start at boot) */
         uint8_t at = s_u.at_start, pop = s_u.pop_all, md = s_u.modem, rs = (uint8_t)(s_u.room.priv | s_u.room.dmode << 1 | (s_u.room.ping_max / 50u) << 4);
         om_onui_press(&s_u, pk);
         if (md != s_u.modem) s_slow = 0;                   /* the player's new choice is tried */
