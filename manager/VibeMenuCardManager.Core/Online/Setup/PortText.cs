@@ -1,10 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Every line the player reads about the helper's port and the router, in one place.
+// Every line the player reads about the helper's port and the router.
 namespace VibeMenuCardManager.Core.Online.Setup;
 
 public static class PortText
 {
-    /// <summary>The name a forward made for Aether carries in the router's list (and how another helper's is known).</summary>
+    /// <summary>The name of our forwards in the router's list, by which another helper's is recognized.</summary>
     public const string MappingName = "Aether Online";
 
     public const string RouterSetUp = "Your router was set up for Aether Online.";
@@ -24,7 +24,7 @@ public static class PortText
     public const string Firewall = "If other players can't link to you, allow the Aether helper through Windows Firewall.";
     public const string PublicNetwork = "Windows treats this network as Public. Set it to Private in Windows' network settings so other players can link to you.";
 
-    /// <summary>The lines for a plan, the port's own first: at most two.</summary>
+    /// <summary>The lines for a plan, at most two.</summary>
     public static IReadOnlyList<string> For(PortPlan p)
     {
         var lines = new List<string>();

@@ -1,32 +1,21 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The own NetLink tunnel's supervisor: Start runs the Aether Online helper, then eaudunord's tunnel.py, as child
-// processes of the Card Manager; every line they print goes to an in-memory ring (the live log panel) and to
-// <root>\logs\aether-netlink.log (rotated to .1 at 5 MB). A child that exits on its own is restarted once; a second
-// exit stops both and says why. Stop ends both. Only our own children are ever stopped.
-// A running child is never restarted because its files changed (the tunnel may carry a classic NetLink call
-// the helper cannot see). A child with a TrialMarker (the tunnel: the helper service put new files in place) takes that
-// file at its next launch, and that launch is on trial: when it exits within the trial window, the supervisor writes
-// the FailedMarker; the service puts the previous files back and deletes it, and the supervisor then starts the child
-// again (not counted as an exit). When the marker is not taken in time, both stop and say why.
+// Runs the helper and the tunnel together on Windows, keeps their log, and starts one that ends by itself again, once.
 using System.Diagnostics;
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>A child process. `Ready`, when given, is awaited after it starts and before the next one does (the
-/// helper answering before the tunnel starts); false stops both.</summary>
+/// <summary>One program to run. The next one starts only when `Ready` says true; false stops both.</summary>
 public sealed record ChildSpec(string Name, string File, IReadOnlyList<string> Args, string WorkDir)
 {
     public Func<CancellationToken, Task<bool>>? Ready { get; init; }
-    /// <summary>Environment variables set for it (on top of the Card Manager's own).</summary>
+    /// <summary>Environment variables to set for it.</summary>
     public IReadOnlyDictionary<string, string>? Env { get; init; }
-    /// <summary>Run before every launch of it (a restart too); a non-null result is logged as an [aether] line.</summary>
+    /// <summary>Runs before every start of it; its result, when there is one, goes into the log.</summary>
     public Func<string?>? Before { get; init; }
-    /// <summary>A file saying this child's files are new and have not run yet: taken at its next launch, which is then
-    /// on trial (FailedMarker).</summary>
+    /// <summary>A file that says its files are new and have not run yet; the next start is then on trial.</summary>
     public string? TrialMarker { get; init; }
-    /// <summary>Written ("exit N") when a launch on trial exits within the trial window; the child is started again once
-    /// it is gone.</summary>
+    /// <summary>The file written when a start on trial fails, for the helper to put the old files back.</summary>
     public string? FailedMarker { get; init; }
 }
 
@@ -38,7 +27,7 @@ public interface IChild : IDisposable
 
 public interface IChildLauncher
 {
-    /// <summary>Starts the process; `line` gets each stdout/stderr line.</summary>
+    /// <summary>Starts the program; `line` gets each line it prints.</summary>
     IChild Start(ChildSpec spec, Action<string> line);
 }
 
@@ -92,9 +81,9 @@ public sealed class TunnelSupervisor : IHelperRun
     bool _stopping;
     int _generation;
 
-    /// <param name="pollEvery">How often a written FailedMarker is looked at (2 s).</param>
-    /// <param name="trialWindow">A launch on trial that exits within this did not come up (30 s).</param>
-    /// <param name="failWait">After such a failure, how long the service's rollback (the FailedMarker taken) is waited for (60 s).</param>
+    /// <param name="pollEvery">How often it looks whether the FailedMarker is gone.</param>
+    /// <param name="trialWindow">A start on trial that ends within this time has failed.</param>
+    /// <param name="failWait">How long it then waits for the old files.</param>
     public TunnelSupervisor(IChildLauncher launcher, IReadOnlyList<ChildSpec> specs, string logPath, int ringLines = 2000, long rotateBytes = 5L << 20,
                             TimeSpan? pollEvery = null, TimeSpan? trialWindow = null, TimeSpan? failWait = null)
     {
@@ -106,12 +95,12 @@ public sealed class TunnelSupervisor : IHelperRun
 
     public event Action<string>? Line;
     public bool Running { get; private set; }
-    /// <summary>Why the supervisor stopped on its own (a child exited twice); null otherwise.</summary>
+    /// <summary>Why it stopped by itself, or null.</summary>
     public string? Failure { get; private set; }
 
     public IReadOnlyList<string> Lines() { lock (_gate) return _ring.ToList(); }
 
-    /// <summary>The processes it runs together, in start order.</summary>
+    /// <summary>The programs' names, in the order they start.</summary>
     public IReadOnlyList<string> Names => _specs.Select(s => s.Name).ToList();
 
     void Say(string line)
@@ -134,8 +123,7 @@ public sealed class TunnelSupervisor : IHelperRun
 
     public void Start() => _ = StartAsync();
 
-    /// <summary>Starts them in order, each after the one before is ready. All run, or none: one that does not start,
-    /// or is not ready, stops the others. True when all are up.</summary>
+    /// <summary>Starts them in order, all or none; true when all run.</summary>
     public async Task<bool> StartAsync(CancellationToken ct = default)
     {
         lock (_gate)
@@ -195,12 +183,12 @@ public sealed class TunnelSupervisor : IHelperRun
         return true;
     }
 
-    /// <summary>A launch on trial exited too soon: FailedMarker for the service; once it has put the previous files back
-    /// (the marker gone) the child is started again, else both stop.</summary>
+    /// <summary>After a failed trial: asks for the old files, starts the program again once they are back, else stops
+    /// both.</summary>
     async Task TrialFailed(ChildSpec s, int code, int gen)
     {
         Say($"[aether] {s.Name} did not come up on its updated files (exit {code}): asking for the previous files");
-        // written whole, then renamed: the service (and a reader) never sees it empty
+        // written whole, then renamed, so that the helper never reads it empty
         try { File.WriteAllText(s.FailedMarker! + ".tmp", $"exit {code}\n"); File.Move(s.FailedMarker! + ".tmp", s.FailedMarker!, true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say($"[aether] could not write {s.FailedMarker}: {e.Message}"); }
         var waited = Stopwatch.StartNew();
@@ -230,7 +218,7 @@ public sealed class TunnelSupervisor : IHelperRun
             bool onTrial = _trials.Remove(c, out var t);
             if (_stopping || !_children.TryGetValue(s.Name, out var cur) || cur != c) return;
             gen = _generation;
-            failedTrial = onTrial && t!.Elapsed < _trial;    // not counted: the service rolls back and asks again
+            failedTrial = onTrial && t!.Elapsed < _trial;    // does not count as an exit: the old files come back and it starts again
             if (failedTrial) { _children.Remove(s.Name); restart = false; }
             else
             {

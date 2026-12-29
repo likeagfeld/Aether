@@ -1,21 +1,15 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Set up Aether Online" on this Windows PC: everything in one folder, %LOCALAPPDATA%\aether-netlink (OwnTunnel):
-// its own Python (BundledPython), eaudunord's latest tunnel (checked), the tunnel's settings with dial code 7926, the
-// tunnel's packages in a venv of that Python, and the Aether Online helper. No logon task and no install.ps1: the
-// Card Manager starts and stops the helper and the tunnel together. An earlier install (the "Aether sbhelper" logon
-// task, %LOCALAPPDATA%\aether-sbhelper and the dial code it added to the user's own netlink_config.ini) is removed
-// first by that install's own uninstall.ps1, which puts the user's file back as it was.
+// Sets this Windows PC up for online play in one folder (OwnTunnel), after removing an earlier install by its own script.
 using System.Net.NetworkInformation;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>The earlier Windows install: install.ps1's logon task "Aether sbhelper" and its aether-sbhelper folder.</summary>
+/// <summary>The earlier install for Windows: a log-on task and a folder called aether-sbhelper.</summary>
 public static class LegacyHelper
 {
     public const string Task = "Aether sbhelper";
 
-    /// <summary>The root (the folder holding aether-sbhelper) of an earlier install, or null: the first candidate
-    /// root that has the folder, else the first candidate when only the logon task is left.</summary>
+    /// <summary>The folder that holds an earlier install, or null; the first of `roots` when only its task is left.</summary>
     public static async Task<string?> FindAsync(ILocalRunner run, IReadOnlyList<string> roots, CancellationToken ct = default)
     {
         foreach (var r in roots)
@@ -24,8 +18,7 @@ public static class LegacyHelper
         return q.Ok && roots.Count > 0 ? roots[0] : null;
     }
 
-    /// <summary>Runs that install's own uninstall.ps1 (from this build's kit): stops and unregisters the task, stops
-    /// its helper, removes its dial code from the user's netlink_config.ini and deletes its folder.</summary>
+    /// <summary>Runs that install's own uninstall.ps1, which also puts the player's netlink_config.ini back.</summary>
     public static async Task<CommandResult> RemoveAsync(ILocalRunner run, SetupKit kit, string root, CancellationToken ct = default)
     {
         var dir = Path.Combine(Path.GetTempPath(), "aether-kit-" + Guid.NewGuid().ToString("N")[..8]);
@@ -51,8 +44,8 @@ public sealed class OwnTunnelSetup : ISetupTarget
     readonly Func<int, bool> _listening;
     readonly Func<string, CancellationToken, Task<bool>> _probe;
 
-    /// <param name="legacyRoot">An earlier install's root (LegacyHelper.FindAsync), removed first; null when none.</param>
-    /// <param name="stopRunning">Stops the helper and tunnel the Card Manager runs (before files are replaced or deleted).</param>
+    /// <param name="legacyRoot">An earlier install, removed first; null when there is none.</param>
+    /// <param name="stopRunning">Stops the helper and the tunnel before files are replaced.</param>
     public OwnTunnelSetup(ILocalRunner run, HttpClient http, SetupKit kit, string root, BundledPython.Pin pin, string? legacyRoot,
                           Func<Task> stopRunning, Func<int, bool>? listening = null, Func<string, CancellationToken, Task<bool>>? probe = null)
     {

@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Aether's own NetLink tunnel on a Windows PC, kept apart from any netlink.py the user already runs: the Card Manager
-// owns a folder (%LOCALAPPDATA%\aether-netlink) holding its own copy of the tunnel and its own netlink_config.ini.
-// The tunnel (netlink.py, tunnel.py, modemClass.py, dial-tone.wav and the default netlink_config.ini) is eaudunord's
-// Netlink project, github.com/eaudunord/Netlink, downloaded as it is: always the latest, all files from main's one
-// current commit (fetched at that commit's sha, never the moving "main"), each checked against its git blob sha1 in
-// that commit's tree. Nothing is written unless every file checks out. The commit installed is kept in
-// tunnel\INSTALLED_COMMIT.
+// Our own copy of eaudunord's NetLink tunnel (github.com/eaudunord/Netlink) in a folder of its own, apart from any the player runs.
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,10 +7,10 @@ using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>What an install fetched: the commit, and eaudunord's default netlink_config.ini at that commit.</summary>
+/// <summary>What an install fetched: the commit, and the tunnel's own settings file.</summary>
 public sealed record TunnelDownload(string Commit, string UpstreamConfig);
 
-/// <summary>Setting up the own tunnel failed; the message says why in plain words.</summary>
+/// <summary>The set-up failed; the message says why in plain words.</summary>
 public sealed class TunnelSetupException(string message) : Exception(message);
 
 public static class OwnTunnel
@@ -24,23 +18,22 @@ public static class OwnTunnel
     public const string Repo = "eaudunord/Netlink";
     public const string ConfigName = "netlink_config.ini";
     public const string CommitFile = "INSTALLED_COMMIT";
-    /// <summary>The helper service's tunnel update (aether_service.py TunnelUpdater, which follows eaudunord's main
-    /// between installs): PendingFile says new files are in place and have not run (the supervisor's next start of the
-    /// tunnel is a trial; a running tunnel is never restarted for an update), the supervisor answers FailedFile when the
-    /// tunnel does not come up on them, and RefusedFile names files it rolled back. All in the tunnel folder.</summary>
+    /// <summary>How the helper and the supervisor agree on an update of the tunnel, by files in its folder. PendingFile:
+    /// new files that have not run yet. FailedFile: the tunnel did not start with them. RefusedFile: files that were taken
+    /// back.</summary>
     public const string PendingFile = "AETHER_PENDING";
     public const string FailedFile = "AETHER_FAILED";
     public const string RefusedFile = "AETHER_REFUSED";
 
-    /// <summary>The tunnel's files, written into &lt;root&gt;\tunnel as they are.</summary>
+    /// <summary>The tunnel's files, kept exactly as they are.</summary>
     public static readonly IReadOnlyList<string> FileNames = ["netlink.py", "tunnel.py", "modemClass.py", "dial-tone.wav"];
 
     public static string DefaultRoot => RootOverrideForTests ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "aether-netlink");
-    /// <summary>Tests: a folder in place of this PC's own (a test never sees the real install).</summary>
+    /// <summary>Tests: another folder in place of this PC's own.</summary>
     public static string? RootOverrideForTests;
     public static string TunnelDir(string root) => Path.Combine(root, "tunnel");
 
-    /// <summary>git's blob id of `b`: sha1 of "blob &lt;length&gt;\0" + the bytes.</summary>
+    /// <summary>git's id for a file's contents.</summary>
     public static string BlobSha(byte[] b) =>
         Convert.ToHexStringLower(SHA1.HashData([.. Encoding.ASCII.GetBytes("blob " + b.Length + "\0"), .. b]));
 
@@ -50,7 +43,7 @@ public static class OwnTunnel
         req.Headers.UserAgent.Add(new ProductInfoHeaderValue("AetherCardManager", "1"));
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         using var r = await http.SendAsync(req, ct);
-        // GitHub allows an address a number of questions an hour; a shared address (a campus, some mobile networks) can be over it
+        // GitHub limits the questions of one address, which many people may share
         if ((int)r.StatusCode is 403 or 429)
             throw new TunnelSetupException(global::VibeMenuCardManager.Core.About.AppLog.Say("GitHub is limiting downloads from your network right now. Try again in a few minutes.",
                 $"api.github.com answered {(int)r.StatusCode} ({r.ReasonPhrase}) for {Repo}/{path}"));
@@ -59,9 +52,8 @@ public static class OwnTunnel
         return doc.RootElement.Clone();
     }
 
-    /// <summary>Downloads the latest tunnel at main's current commit, checks every file, then writes them (each via a
-    /// temporary file and a rename) and INSTALLED_COMMIT. Throws, with nothing written, when a download fails
-    /// (HttpRequestException) or a file is not in the commit or does not match its blob (InvalidDataException).</summary>
+    /// <summary>Downloads the tunnel from one fixed commit, never the moving "main", and checks every file against git's
+    /// own ids. Writes nothing unless all are right.</summary>
     public static async Task<TunnelDownload> InstallFilesAsync(HttpClient http, string root, CancellationToken ct = default)
     {
         var commit = (await Api(http, "commits/main", ct)).GetProperty("sha").GetString() ?? "";
@@ -89,21 +81,17 @@ public static class OwnTunnel
         Directory.CreateDirectory(dir);
         foreach (var name in FileNames) WriteAtomic(Path.Combine(dir, name), got[name]);
         WriteAtomic(Path.Combine(dir, CommitFile), Encoding.ASCII.GetBytes(commit + "\n"));
-        // a checked install supersedes whatever the helper service's own updates left (rollback copies, a refusal,
-        // a restart request or answer): those were about the files just replaced
+        // Remove what the helper's own updates left behind: it was about the files just replaced.
         foreach (var name in FileNames.Append(CommitFile).Select(n => n + ".prev").Concat([RefusedFile, PendingFile, FailedFile]))
             File.Delete(Path.Combine(dir, name));
         return new TunnelDownload(commit, Encoding.UTF8.GetString(got[ConfigName]));
     }
 
-    /// <summary>Our dial code: the Aether Online helper on this PC, its bytes passed through as they are.</summary>
+    /// <summary>Our dial code, which leads to the helper on this PC.</summary>
     public const string ServerBlock = "[server:7926]\nname = Aether Online\nhost = 127.0.0.1\nport = 20011\nhandler = transparent\n";
 
-    /// <summary>Writes &lt;root&gt;\tunnel\netlink_config.ini: eaudunord's default (`upstreamIni`) with any [server:7926]
-    /// of its own taken out (configparser refuses a section twice), then ours appended at the end. Nothing we add
-    /// holds the word "version": netlink.py reads its config version from the first line that does. netlink.py
-    /// itself merges a newer upstream default into this file at start-up, keeping local-only server sections, so
-    /// ours survives that. Writing the same default again leaves the file byte for byte the same.</summary>
+    /// <summary>Writes the tunnel's settings: its own defaults without any [server:7926], then ours at the end. Never write
+    /// the word "version" in ours: netlink.py takes its version from the first line that has it.</summary>
     public static void WriteConfig(string root, string upstreamIni)
     {
         var text = upstreamIni.Replace("\r\n", "\n");
@@ -121,19 +109,16 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, ConfigName), new UTF8Encoding(false).GetBytes(body + "\n\n" + ServerBlock));
     }
 
-    /// <summary>A setup run (a new install, Update helper, Repair): the first time, WriteConfig from eaudunord's default;
-    /// after that the file is the player's and netlink.py's (it merges newer upstream defaults itself), so only the dial
-    /// code is checked (EnsureDialCode) and everything else in it stays as it is.</summary>
+    /// <summary>Writes the settings only the first time. After that the file is the player's and netlink.py's, and only our
+    /// dial code is checked.</summary>
     public static void WriteConfigIfNew(string root, string upstreamIni)
     {
         if (File.Exists(Path.Combine(TunnelDir(root), ConfigName))) EnsureDialCode(root);
         else WriteConfig(root, upstreamIni);
     }
 
-    /// <summary>Checks the dial code in the tunnel's CURRENT netlink_config.ini (netlink.py's own update rewrites
-    /// that file): when there is exactly one [server:7926] going to 127.0.0.1:20011 with handler transparent, the
-    /// file is not touched at all; otherwise it is put right the way WriteConfig does it, every other entry kept.
-    /// True when it had to change the file.</summary>
+    /// <summary>Repairs our dial code in the present settings and keeps every other entry; the file is not touched when it
+    /// is right. True when it was changed.</summary>
     public static bool EnsureDialCode(string root)
     {
         var path = Path.Combine(TunnelDir(root), ConfigName);
@@ -167,10 +152,8 @@ public static class OwnTunnel
                && string.Equals(ours.GetValueOrDefault("handler"), "transparent", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>eaudunord's PC entry point, tunnel.py (it loads netlink.py), run from the tunnel folder on the chosen
-    /// port. --noupdate: tunnel.py's own updater asks at a prompt and fetches unchecked files; instead the helper
-    /// service (aether_service.py TunnelUpdater) follows eaudunord's main with checked files, used from the tunnel's
-    /// next start (PendingFile), which the supervisor answers (FailedFile when the tunnel does not come up on them).</summary>
+    /// <summary>How the tunnel is run. --noupdate, because tunnel.py's own updater waits for an answer and fetches files
+    /// unchecked; the helper updates it instead.</summary>
     public static ChildSpec TunnelSpec(string python, string root, string com) =>
         new("tunnel", python, ["-u", "tunnel.py", "--com", com, "--noupdate"], TunnelDir(root))
         {
@@ -180,8 +163,7 @@ public static class OwnTunnel
 
     public static string LogPath(string root) => Path.Combine(root, "logs", "aether-netlink.log");
 
-    /// <summary>The Aether Online helper, run exactly as install.ps1's Scheduled Task runs it. It is ready once it
-    /// answers on port 20011 (up to 20 s); only then does the tunnel start.</summary>
+    /// <summary>How the helper is run, as install.ps1 does it too. The tunnel must wait until it answers on port 20011.</summary>
     public static ChildSpec HelperSpec(string python, string helperDir, Func<int, bool>? listening = null) =>
         new("helper", python, ["-u", Path.Combine(helperDir, "aether_service.py"), "run", "--", "--host", "127.0.0.1", "--port", "20011",
                                "--udp-port", "20011", "--room", "-1", "--web-port", "7926", "--web-host", "auto", "--keep-line", "60"], helperDir)
@@ -198,11 +180,10 @@ public static class OwnTunnel
             },
         };
 
-    /// <summary>Where the Aether Online helper lives in our folder (written by WriteHelper from this build's kit).</summary>
+    /// <summary>Where the helper is in our folder.</summary>
     public static string HelperDir(string root) => Path.Combine(root, "helper");
 
-    /// <summary>The helper as this build carries it (the vendored switchboard helper, its service wrapper and the
-    /// Aether page theme), written into &lt;root&gt;\helper.</summary>
+    /// <summary>Writes this version's helper into the folder.</summary>
     public static void WriteHelper(SetupKit kit, string root)
     {
         var dir = HelperDir(root);
@@ -212,8 +193,8 @@ public static class OwnTunnel
         WriteAtomic(Path.Combine(dir, "themes", "aether.json"), kit.File(SetupKit.PcFiles["aether_theme.json"]));
     }
 
-    /// <summary>What Start runs: our helper, then the tunnel once the helper answers, both with our venv's python and
-    /// its Scripts first on PATH (so netlink.py's own "pip install pystun3" fallback could only ever reach the venv).</summary>
+    /// <summary>What Start runs, in order. Our own Python comes first on the PATH, so that nothing netlink.py installs can
+    /// reach the player's.</summary>
     public static IReadOnlyList<ChildSpec> StartSpecs(string root, string com)
     {
         var py = VenvPython(root);
@@ -227,10 +208,9 @@ public static class OwnTunnel
                 TunnelSpec(py, root, com) with { Env = env, Before = () => EnsureDialCode(root) ? "dial code 7926 put back in netlink_config.ini" : null }];
     }
 
-    // ---- the tunnel's own Python packages, in <root>\venv (never the user's Python) ----
+    // the tunnel's own Python packages, in <root>\venv, never in the player's Python
 
-    /// <summary>What netlink.py, tunnel.py and modemClass.py import beyond the standard library: pyserial (serial),
-    /// requests, and pystun3 (stun), which netlink.py otherwise pip-installs into whatever Python runs it.</summary>
+    /// <summary>What the tunnel's files import. pystun3 is here because netlink.py would otherwise install it by itself.</summary>
     public static readonly IReadOnlyList<string> Packages = ["pyserial", "requests", "pystun3"];
 
     public static string VenvDir(string root) => Path.Combine(root, "venv");
@@ -238,16 +218,15 @@ public static class OwnTunnel
         ? Path.Combine(VenvDir(root), "Scripts", "python.exe")
         : Path.Combine(VenvDir(root), "bin", "python");
 
-    /// <summary>Null when `python` can make a virtual environment (venv and ensurepip are there), else why not.</summary>
+    /// <summary>Null when this Python can make a virtual environment, else why not.</summary>
     public static async Task<string?> CheckVenvSupportAsync(ILocalRunner run, string python, CancellationToken ct = default)
     {
         var r = await run.RunAsync(python, ["-c", "import venv, ensurepip"], null, ct);
         return r.Ok ? null : $"{python} is missing parts the NetLink tunnel needs. Install Python from python.org, or choose another python.exe.";
     }
 
-    /// <summary>Makes &lt;root&gt;\venv with `python` (the only thing the user's Python is asked to do), then installs
-    /// Packages with the venv's own pip and checks they import. Throws TunnelSetupException, with the reason, on any
-    /// failure; nothing ever falls back to the user's Python or pip.</summary>
+    /// <summary>Makes the virtual environment and installs the packages in it. Throws TunnelSetupException on any failure
+    /// and never falls back to the player's Python.</summary>
     public static async Task PrepareVenvAsync(ILocalRunner run, string python, string root, CancellationToken ct = default)
     {
         var venv = VenvDir(root);
@@ -268,8 +247,8 @@ public static class OwnTunnel
     static string Last(CommandResult r) =>
         (r.Error + "\n" + r.Output).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).LastOrDefault() ?? $"exit code {r.ExitCode}";
 
-    /// <summary>Stops our children, then deletes our folder. Refuses any folder not named aether-netlink, so a
-    /// user's own netlink folder can never be removed by mistake.</summary>
+    /// <summary>Stops ours, then deletes our folder. Refuses any folder not called aether-netlink, so that the player's own
+    /// can never be deleted.</summary>
     public static async Task UninstallAsync(IHelperRun? running, string root)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));

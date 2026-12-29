@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The modem's port on a Mac or on Linux: the USB serial devices in /dev (Linux: ttyACM*, ttyUSB*; a Mac: the calling
-// side, cu.usbmodem* and cu.usbserial*), whether the chosen one is there, and whether this account may open it (asked
-// of the system with access(2): the device itself is never opened, so a running tunnel is not disturbed). On Linux a
-// serial device belongs to a group (dialout on most systems, uucp on some) the account has to be in: the player is
-// told the one command; the Card Manager never runs sudo.
+// Finds the modem's port on a Mac or on Linux and checks whether this account may use it, without opening it.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
@@ -18,15 +14,15 @@ public sealed class UnixPorts
     readonly string _user;
 
     /// <param name="devices">Everything in /dev, as full paths.</param>
-    /// <param name="usable">This account may read and write the device.</param>
-    /// <param name="groupOf">The device's group name, or null when it cannot be read.</param>
+    /// <param name="usable">Whether this account may read and write the device.</param>
+    /// <param name="groupOf">The device's group, or null.</param>
     public UnixPorts(LocalOs os, Func<IEnumerable<string>>? devices = null, Func<string, bool>? exists = null, Func<string, bool>? usable = null,
                      Func<string, string?>? groupOf = null, string? user = null)
     {
         _os = os;
         _devices = devices ?? (() => Directory.Exists("/dev") ? Directory.EnumerateFileSystemEntries("/dev") : []);
         _exists = exists ?? (p => File.Exists(p) || Directory.Exists(p));
-        _usable = usable ?? (p => access(p, 6) == 0);                  // R_OK | W_OK
+        _usable = usable ?? (p => access(p, 6) == 0);                  // read and write (R_OK | W_OK)
         _group = groupOf ?? GroupOf;
         _user = user ?? Environment.UserName;
     }
@@ -51,7 +47,7 @@ public sealed class UnixPorts
 
     static int Number(string s) => int.TryParse(new string(s.Reverse().TakeWhile(char.IsDigit).Reverse().ToArray()), out int n) ? n : 0;
 
-    /// <summary>The USB modems and serial adapters, for the picker.</summary>
+    /// <summary>The USB modems and serial adapters.</summary>
     public IReadOnlyList<string> Names()
     {
         string[] starts = _os == LocalOs.Mac ? ["/dev/cu.usbmodem", "/dev/cu.usbserial"] : ["/dev/ttyACM", "/dev/ttyUSB"];
@@ -59,7 +55,7 @@ public sealed class UnixPorts
                          .OrderBy(d => starts.First(s => d.StartsWith(s, StringComparison.Ordinal)), StringComparer.Ordinal).ThenBy(Number).ThenBy(d => d, StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>The port, when there is exactly one to choose from; else null (the player chooses).</summary>
+    /// <summary>The port when there is only one; else the player chooses.</summary>
     public string? DetectModem() => Names() is [var only] ? only : null;
 
     public PortState Check(string port)
@@ -83,7 +79,8 @@ public sealed class UnixPorts
         }
     }
 
-    /// <summary>Why this account cannot use the chosen port, or null (a port that is not plugged in is waited for).</summary>
+    /// <summary>Why this account cannot use the port, or null. One that is not plugged in is no problem: it is waited
+    /// for.</summary>
     public string? Problem(string? port) =>
         !string.IsNullOrWhiteSpace(port) && Check(port) == PortState.Denied ? Explain(port.Trim(), PortState.Denied) : null;
 }

@@ -1,20 +1,15 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Card Manager's Start and Stop on a Mac or on Linux. There the helper and the tunnel are run by the log-in item's
-// runner (LoginItem, aether_run.py), not by the Card Manager, so they keep running when it closes and start without it
-// at log-in. Start writes the chosen modem port where the runner reads it (<root>/port) and starts the item when it is
-// not running; an item that already runs is taken up as it is. Stop stops the item until the next log-in or Start.
-// The log shown is the runner's own file (<root>/logs/aether-netlink.log), followed while this runs.
+// Start and Stop on a Mac or on Linux, where the log-in item runs the helper and the tunnel, not the Card Manager.
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>What Start and Stop drive: the Card Manager's own supervisor on Windows (TunnelSupervisor), the log-in
-/// item elsewhere (LoginRun).</summary>
+/// <summary>What Start and Stop work on: TunnelSupervisor on Windows, LoginRun elsewhere.</summary>
 public interface IHelperRun
 {
     event Action<string>? Line;
     bool Running { get; }
-    /// <summary>Why it stopped on its own; null otherwise.</summary>
+    /// <summary>Why it stopped by itself, or null.</summary>
     string? Failure { get; }
     IReadOnlyList<string> Lines();
     IReadOnlyList<string> Names { get; }
@@ -51,7 +46,7 @@ public sealed class LoginRun : IHelperRun
     public IReadOnlyList<string> Names => ["online"];
     public IReadOnlyList<string> Lines() { lock (_gate) return _ring.ToList(); }
 
-    /// <summary>The port the runner was last given, or null.</summary>
+    /// <summary>The port the runner was given last, or null.</summary>
     public static string? ChosenPort(string root)
     {
         try
@@ -81,7 +76,7 @@ public sealed class LoginRun : IHelperRun
         if (raise) Line?.Invoke(line);
     }
 
-    /// <summary>The log's lines written since the last look (a rotated log is read from its start).</summary>
+    /// <summary>Reads the lines written since the last look; a new log is read from its start.</summary>
     void ReadLog(bool raise)
     {
         try

@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// BPS ("beat") patches, applied: "BPS1", then varints source size, target size, metadata size (and the metadata), the
-// actions to the last 12 bytes, then CRC32s (IEEE, little-endian) of the source, the target and the patch before its own
-// CRC. A varint is 7 bits a byte, low first, the high bit on the last byte, and 1 << shift added after every byte but
-// the last. An action is a varint: its low 2 bits the command, (n >> 2) + 1 its length. SourceRead copies the source at
-// the output offset; TargetRead takes bytes from the patch; SourceCopy and TargetCopy each move their own relative
-// offset by a signed varint (low bit the sign, n >> 1 the size) and copy from there, TargetCopy a byte at a time (it may
-// read what it has just written: that is how a run is made).
+// Applies BPS ("beat") patches: a list of copy commands between checksums of the source, the target and the patch.
 using System.Buffers.Binary;
 using System.IO.Hashing;
 
@@ -36,7 +30,7 @@ public static class Bps
         }
     }
 
-    /// <summary>The patch's sizes, metadata and CRCs; refuses a patch whose own CRC does not match.</summary>
+    /// <summary>The patch's sizes and checksums; refuses a patch that is damaged.</summary>
     public static BpsHeader Header(ReadOnlySpan<byte> patch)
     {
         if (patch.Length < 4 + 3 + 12 || !patch[..4].SequenceEqual(Magic)) throw new BpsException(global::VibeMenuCardManager.Core.About.AppLog.Say("this game's patch is damaged: check for new games, then try again", "not a BPS patch"));
@@ -50,8 +44,8 @@ public static class Bps
                              BinaryPrimitives.ReadUInt32LittleEndian(patch[^8..]), patchCrc);
     }
 
-    /// <summary>The target: refuses a damaged patch, a source of another size or CRC32, any action out of range and a
-    /// result whose CRC32 is not the patch's.</summary>
+    /// <summary>Makes the target. Refuses a damaged patch, another source than the patch's, a command out of range, and a
+    /// wrong result.</summary>
     public static byte[] Apply(ReadOnlySpan<byte> source, ReadOnlySpan<byte> patch)
     {
         var h = Header(patch);
@@ -90,7 +84,7 @@ public static class Bps
                     srcRel += len;
                     break;
                 }
-                default:    // TargetCopy: a byte at a time, it may read what it writes
+                default:    // TargetCopy, one byte at a time: it may read what it has just written
                 {
                     long d = Number(patch, ref at, end);
                     dstRel += (d & 1) != 0 ? -(d >> 1) : d >> 1;

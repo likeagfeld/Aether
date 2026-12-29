@@ -1,45 +1,37 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A helper or tunnel left running by an earlier Card Manager (it crashed, or was closed with "Keep running"): the
-// supervisor's children outlive it, keep the helper's port and the modem's COM port, and no later Card Manager can
-// stop them. This finds them and can end them.
-// A process is ours only when its program file lies inside Aether's own tunnel folder (the folder named
-// aether-netlink that OwnTunnel installs into: its python\python.exe and venv\Scripts\python.exe). Never by name: a
-// python.exe anywhere else, the player's own netlink.py included, is never listed and never ended. A process whose
-// program file cannot be read is not ours. While another Card Manager is open nothing is ended: the processes may be
-// that one's, at work.
+// Ends a helper or tunnel that an earlier Card Manager left running. Only programs inside our own folder count, never any by name.
 using System.ComponentModel;
 using System.Diagnostics;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>A running process: its id, its program file (null when it cannot be read) and when it started.</summary>
+/// <summary>A running process; Path is null when it cannot be read.</summary>
 public sealed record ProcessFact(int Pid, string? Path, DateTime? StartedUtc);
 
 public interface IProcessTable
 {
     IReadOnlyList<ProcessFact> List();
-    /// <summary>Ends `p` and the processes it started, when it is still the process listed (the same program file and
-    /// start time, so never a new process that got its id). True when it is gone.</summary>
+    /// <summary>Ends a process and those it started, but only while it is still the same program with the same start time,
+    /// as ids are used again. True when it is gone.</summary>
     bool End(ProcessFact p);
 }
 
-/// <param name="Ours">The leftover processes, by program file inside our folder.</param>
+/// <param name="Ours">The processes left over.</param>
 /// <param name="OtherCardManager">Another Card Manager is open: they may be its own, so nothing is ended.</param>
 public sealed record LeftoverFound(IReadOnlyList<ProcessFact> Ours, bool OtherCardManager)
 {
     public bool Any => Ours.Count > 0;
 }
 
-/// <param name="Ended">How many were ended.</param>
-/// <param name="Left">How many are still there (another Card Manager is open, or they did not end).</param>
+/// <param name="Left">How many are still running.</param>
 public sealed record LeftoverCleanUp(int Ended, int Left, bool OtherCardManager);
 
 public static class LeftoverTunnel
 {
     static StringComparison PathCompare => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-    /// <summary>`root` as a full path when it is a folder named aether-netlink (the same rule as OwnTunnel.UninstallAsync),
-    /// else null: nothing is ever looked for in any other folder.</summary>
+    /// <summary>`root` as a full path when it is a folder called aether-netlink, else null: no other folder is ever
+    /// searched.</summary>
     public static string? OurRoot(string root)
     {
         if (string.IsNullOrWhiteSpace(root)) return null;
@@ -58,9 +50,8 @@ public static class LeftoverTunnel
         return full.StartsWith(root + Path.DirectorySeparatorChar, PathCompare);
     }
 
-    /// <summary>The processes running from inside `root`, and whether another Card Manager (the same program file as
-    /// this one, another process) is open. `selfPath` null: this process's program file is not known, so any leftover
-    /// counts as possibly another Card Manager's.</summary>
+    /// <summary>The processes that run from inside `root`. When `selfPath` is null, any of them may be another Card
+    /// Manager's.</summary>
     public static LeftoverFound Find(string root, IProcessTable table, int selfPid, string? selfPath)
     {
         if (OurRoot(root) is not string our) return new([], false);
@@ -70,7 +61,7 @@ public static class LeftoverTunnel
         return new(ours, other);
     }
 
-    /// <summary>Ends the leftover processes of `root`, unless another Card Manager is open. Never throws.</summary>
+    /// <summary>Ends them, unless another Card Manager is open. Never throws.</summary>
     public static LeftoverCleanUp CleanUp(string root, IProcessTable table, int selfPid, string? selfPath)
     {
         LeftoverFound found;
@@ -86,17 +77,16 @@ public static class LeftoverTunnel
         return new(ended, found.Ours.Count - ended, false);
     }
 
-    /// <summary>For this PC and this running Card Manager: OwnTunnel.DefaultRoot's leftovers, ended.</summary>
+    /// <summary>The same for this PC.</summary>
     public static LeftoverCleanUp CleanUp() =>
         CleanUp(OwnTunnel.DefaultRoot, new SystemProcessTable(), Environment.ProcessId, Environment.ProcessPath);
 
-    /// <summary>For this PC: what is left running (nothing is ended).</summary>
+    /// <summary>What is left running on this PC; ends nothing.</summary>
     public static LeftoverFound Find() =>
         Find(OwnTunnel.DefaultRoot, new SystemProcessTable(), Environment.ProcessId, Environment.ProcessPath);
 }
 
-/// <summary>This PC's processes. One whose program file or start time cannot be read (another user's, a system one)
-/// is listed without them, so it is never ours.</summary>
+/// <summary>This PC's processes. One that cannot be read is listed without its program, so it never counts as ours.</summary>
 public sealed class SystemProcessTable : IProcessTable
 {
     static ProcessFact Fact(Process p)

@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The own NetLink tunnel's Python on Windows: python.org's official NuGet package ("python" / "pythonarm64", published
-// by the Python Software Foundation), at a fixed version and checked by sha256 before anything is written; its
-// tools\ folder (a complete Python with venv and pip) is unpacked into <root>\python. Nothing else on the PC changes:
-// no installer runs, no PATH or registry entry is made, and a Python the user has is never used or touched.
+// The tunnel's own Python on Windows, from python.org's NuGet package at a fixed version. Never touches the player's.
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -17,7 +14,7 @@ public static class BundledPython
         public string Stamp => Package + " " + Version + " " + Sha256;
     }
 
-    // measured 2026-12-11 and matched against NuGet's own published package hash (sha512)
+    // sha256, also checked against NuGet's own published hash of the package
     public static readonly Pin X64 = new("python", "3.12.10", "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8");
     public static readonly Pin Arm64 = new("pythonarm64", "3.12.10", "e397423b13b1f1db294cd822b13a695b9f95193f2dc4572ff30dd5cd83b99c37");
 
@@ -27,16 +24,15 @@ public static class BundledPython
     public static string Exe(string root) => Path.Combine(Dir(root), "python.exe");
     const string StampFile = "AETHER_PYTHON";
 
-    /// <summary>True when &lt;root&gt;\python is this pin's Python already.</summary>
+    /// <summary>True when this version is in the folder already.</summary>
     public static bool Installed(string root, Pin pin)
     {
         var stamp = Path.Combine(Dir(root), StampFile);
         return File.Exists(Exe(root)) && File.Exists(stamp) && File.ReadAllText(stamp).Trim() == pin.Stamp;
     }
 
-    /// <summary>Downloads the pinned package, checks its sha256, and unpacks tools\ into &lt;root&gt;\python (via a
-    /// temporary folder, so a failure leaves no half Python). Throws TunnelSetupException, with nothing written, on a
-    /// mismatch.</summary>
+    /// <summary>Downloads and checks the package and unpacks its tools folder to &lt;root&gt;\python. On a failure nothing
+    /// is left there.</summary>
     public static async Task InstallAsync(HttpClient http, string root, Pin? pin = null, CancellationToken ct = default)
     {
         pin ??= For(RuntimeInformation.OSArchitecture);

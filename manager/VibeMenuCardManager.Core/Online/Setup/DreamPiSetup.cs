@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Set up Aether Online" on a DreamPi: the same sequence that was run by hand, through SSH, with nothing new installed
-// by the app itself. Connect (the host key confirmed by the user the first time, remembered per host on this PC; a
-// changed key is refused), then Preview: the kit (install.sh, uninstall.sh, aether_service.py, sbhelper.py) copied to
-// ~/aether-kit, CR stripped from the scripts, `bash install.sh --dry-run` run and its plan shown in plain words --
-// nothing installed and no sudo. Install: `sudo -S bash install.sh` with the password on stdin, then checks (the helper
-// running, its file the one this build carries, the dial code in place). Manage: status, Update (install.sh again),
-// Uninstall (uninstall.sh), the recent log. The password lives in a Secret for the session and is zeroed on Dispose.
+// Installs the online helper on a DreamPi, a Mac or a Linux PC over SSH, by running the repository's own scripts there.
 using System.Globalization;
 using System.Text.Json;
 
@@ -21,7 +15,7 @@ public sealed record SetupStep(string Id, string Title, StepState State, string 
 
 public sealed record SetupCheck(string Title, bool Ok, string Detail, string Hint = "");
 
-/// <summary>What the SSH target is: a DreamPi (online/dreampi), or a Linux PC or a Mac (online/service's install.sh).</summary>
+/// <summary>What is at the other end: a DreamPi (online/dreampi), or a PC or Mac (online/service).</summary>
 public enum RemoteKind { DreamPi, Linux, Mac }
 
 public sealed class SetupStatus
@@ -37,14 +31,13 @@ public sealed class SetupStatus
     public DateTimeOffset? RoutesRestored { get; init; }
     public DateTimeOffset? UpdateChecked { get; init; }
     public string? UpdateResult { get; init; }
-    /// <summary>Where the helper's updates come from: "channel" (the branch online/channel.json on Aether's main names,
-    /// aether_service.py's DEFAULT_SOURCE), or "r11" / "aether" when an update_source file says so.</summary>
+    /// <summary>Where the helper takes its updates from: "channel" unless its update_source file says "r11" or "aether".</summary>
     public string Source { get; init; } = DefaultSource;
     public const string DefaultSource = "channel";
     public string? PageUrl { get; init; }
     public string? Error { get; init; }
 
-    /// <summary>The sidebar's badge: null (not set up), "ready", or "attention" (installed, but stopped or the route gone).</summary>
+    /// <summary>The badge's state: null (not set up), "ready" or "attention".</summary>
     public string? Badge => !Installed ? null : Running && RoutesOk != false ? "ready" : "attention";
 
     public string RoutesText => RoutesOk switch
@@ -64,7 +57,7 @@ public sealed class SetupStatus
     static string? Str(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    /// <summary>From `aether_service.py status` (JSON) and whether the helper's service is active.</summary>
+    /// <summary>Reads the JSON that `aether_service.py status` prints.</summary>
     public static SetupStatus Parse(string json, bool running, bool shared, string? host)
     {
         try
@@ -101,18 +94,18 @@ public sealed class SetupStatus
     }
 }
 
-/// <summary>Preview, Install, Test, Status, Update, Uninstall and the log, for one place the helper runs.</summary>
+/// <summary>One place the helper runs, with all that can be done there.</summary>
 public interface ISetupTarget : IDisposable
 {
     string Name { get; }
     Task<SetupPlan> PreviewAsync(CancellationToken ct = default);
-    /// <summary>The installer, its steps reported as they go; false when a step failed (its Detail says why).</summary>
+    /// <summary>Runs the installer and reports its steps; false when one failed.</summary>
     Task<bool> InstallAsync(IProgress<SetupStep> progress, CancellationToken ct = default);
     Task<List<SetupCheck>> TestAsync(CancellationToken ct = default);
     Task<SetupStatus> StatusAsync(CancellationToken ct = default);
     Task<(bool Ok, string Text)> UninstallAsync(CancellationToken ct = default);
     Task<string> LogAsync(CancellationToken ct = default);
-    /// <summary>The companion page's address, once known (the installer's output, else the helper's own arguments).</summary>
+    /// <summary>The companion page's address, or null while it is not known.</summary>
     string? PageUrl { get; }
 }
 
@@ -121,7 +114,7 @@ public sealed class DreamPiSetup : ISetupTarget
     public const string KitDir = "aether-kit";
     const string Kit = "~/" + KitDir;
     const string Sudo = "sudo -S -p '' ";
-    /// <summary>The settings file netlink.py reads (install.sh's own rule: /boot's copy first).</summary>
+    /// <summary>The settings file netlink.py reads; must be found by install.sh's own rule, /boot's first.</summary>
     const string Config = "$( [ -f /boot/netlink_config.ini ] && echo /boot/netlink_config.ini || echo ~/dreampi/netlink_config.ini )";
 
     readonly ISshConnector _ssh;
@@ -131,7 +124,7 @@ public sealed class DreamPiSetup : ISetupTarget
     ISshSession? _session;
     Secret? _password;
     SshTarget? _target;
-    string? _pending;           // the fingerprint the user is asked to confirm
+    string? _pending;           // the fingerprint the player is asked to confirm
     SetupPlan? _plan;
 
     public DreamPiSetup(ISshConnector ssh, KnownHosts known, SetupKit? kit = null, Func<string, CancellationToken, Task<bool>>? probePage = null,
@@ -142,7 +135,7 @@ public sealed class DreamPiSetup : ISetupTarget
     }
 
     public RemoteKind Kind { get; }
-    /// <summary>A Linux PC or a Mac: the folder holding netlink.py there (its netlink_config.ini gets dial code 7926).</summary>
+    /// <summary>On a PC or Mac: the folder with netlink.py, whose settings get our dial code.</summary>
     public string? NetlinkDir { get; set; }
     string Machine => Kind switch { RemoteKind.Mac => "Mac", RemoteKind.Linux => "Linux PC", _ => "DreamPi" };
     public string Name => _target?.ToString() ?? Machine;
@@ -150,11 +143,11 @@ public sealed class DreamPiSetup : ISetupTarget
     public bool Connected => _session != null;
     public string? PageUrl { get; private set; }
     public bool Shared => _plan?.Shared ?? false;
-    /// <summary>A host key waits for the user to confirm it (TrustAsync).</summary>
+    /// <summary>True while the player must confirm a new computer's key.</summary>
     public bool AwaitingTrust => _pending != null;
 
-    /// <summary>Connects. The first time a host is seen its key is not trusted: NeedsTrust with the fingerprint, and no
-    /// password has been sent; TrustAsync remembers it and connects. A host whose key changed is refused.</summary>
+    /// <summary>Connects. A computer seen for the first time gives NeedsTrust with its fingerprint, and no password has
+    /// been sent yet; one whose key changed is refused.</summary>
     public async Task<ConnectOutcome> ConnectAsync(SshTarget target, Secret password, CancellationToken ct = default)
     {
         CloseSession();
@@ -215,24 +208,23 @@ public sealed class DreamPiSetup : ISetupTarget
         finally { Array.Clear(line); }
     }
 
-    /// <summary>An installer step: through sudo (password on stdin) on a DreamPi and Linux; as the user on a Mac (its
-    /// installer refuses root: the helper is a launch agent of that user).</summary>
+    /// <summary>Runs a step as administrator, but as the user on a Mac: the installer there refuses root.</summary>
     Task<CommandResult> RunAdmin(string cmd, CancellationToken ct) => Kind == RemoteKind.Mac ? Run(cmd, ct) : RunSudo(cmd, ct);
 
     static bool SudoRefused(CommandResult r) => !r.Ok &&
         (r.Error.Contains("incorrect password", StringComparison.OrdinalIgnoreCase) || r.Error.Contains("Sorry, try again", StringComparison.Ordinal) ||
          r.Error.Contains("not in the sudoers", StringComparison.Ordinal) || r.Error.Contains("no password was provided", StringComparison.Ordinal));
 
-    /// <summary>A shell word: single-quoted, any ' inside closed and reopened.</summary>
+    /// <summary>Quotes a word for the shell.</summary>
     public static string Quote(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
     string NetlinkArg => Kind != RemoteKind.DreamPi && !string.IsNullOrWhiteSpace(NetlinkDir) ? " --netlink-dir " + Quote(NetlinkDir.Trim()) : "";
 
-    /// <summary>The settings file the dial code goes in: DreamPi's (install.sh's own rule), else the tunnel folder's.</summary>
+    /// <summary>The settings file the dial code goes into.</summary>
     string? ConfigPath => Kind == RemoteKind.DreamPi ? Config
         : string.IsNullOrWhiteSpace(NetlinkDir) ? null : Quote(NetlinkDir.Trim().TrimEnd('/') + "/netlink_config.ini");
 
-    /// <summary>The kit into ~/aether-kit (only there), LF line ends.</summary>
+    /// <summary>Copies the scripts to ~/aether-kit, with LF line ends.</summary>
     async Task<CommandResult> CopyKit(CancellationToken ct)
     {
         var mk = await Run($"mkdir -p {Kit}", ct);
@@ -264,7 +256,6 @@ public sealed class DreamPiSetup : ISetupTarget
     public async Task<bool> InstallAsync(IProgress<SetupStep> progress, CancellationToken ct = default) =>
         await RunInstall(progress, ct);
 
-    /// <summary>Whether the helper's service is up: systemd on a DreamPi and Linux, launchd on a Mac.</summary>
     string RunningCommand(bool shared) => Kind == RemoteKind.Mac
         ? "launchctl list net.aether.sbhelper >/dev/null 2>&1 && echo active || echo inactive"
         : $"systemctl is-active {(shared ? "sbhelper" : "aether-sbhelper")}";
@@ -338,15 +329,13 @@ public sealed class DreamPiSetup : ISetupTarget
         return true;
     }
 
-    /// <summary>Is something listening on the helper's port (no connection is made: the dial code's handler is
-    /// transparent, so a connection would look like a call).</summary>
+    /// <summary>Asks whether something listens on the helper's port, without connecting: a connection would look like a
+    /// call.</summary>
     string ListenCommand => Kind == RemoteKind.Mac
         ? $"lsof -nP -iTCP:{SetupChecks.HelperPort} -sTCP:LISTEN >/dev/null 2>&1 && echo listening || echo none"
         : $"ss -Htln 'sport = :{SetupChecks.HelperPort}' | grep -q . && echo listening || echo none";
 
-    /// <summary>"Test connection": the helper running, the dial code (or the listener on a PC without a tunnel folder),
-    /// the companion page answering from this PC, and the matchmaker reachable from the helper's machine. Each
-    /// failure carries a fix hint.</summary>
+    /// <summary>Tests the helper, the dial code, the companion page and the matchmaker; each failure says how to fix it.</summary>
     public async Task<List<SetupCheck>> TestAsync(CancellationToken ct = default)
     {
         var st = await StatusAsync(ct);
@@ -384,7 +373,7 @@ public sealed class DreamPiSetup : ISetupTarget
         return st;
     }
 
-    /// <summary>Update: the installer this build carries, run again (it updates the helper and changes nothing else).</summary>
+    /// <summary>Runs this version's installer again, which only updates the helper.</summary>
     public async Task<bool> UpdateAsync(IProgress<SetupStep> progress, CancellationToken ct = default) => await RunInstall(progress, ct);
 
     public async Task<(bool Ok, string Text)> UninstallAsync(CancellationToken ct = default)
@@ -396,8 +385,7 @@ public sealed class DreamPiSetup : ISetupTarget
         return (r.Ok, (r.Output + "\n" + r.Error).Trim());
     }
 
-    /// <summary>The helper's last 50 log lines (journalctl, with sudo when this user may not read the system journal;
-    /// the service's own log on a Mac).</summary>
+    /// <summary>The helper's last 50 log lines; asks for sudo where this user may not read them.</summary>
     public async Task<string> LogAsync(CancellationToken ct = default)
     {
         if (Kind == RemoteKind.Mac)
@@ -427,7 +415,7 @@ public sealed class DreamPiSetup : ISetupTarget
     }
 }
 
-/// <summary>The Test connection checks, each with a plain fix hint when it fails.</summary>
+/// <summary>The checks of "Test connection", each with what to do when it fails.</summary>
 public static class SetupChecks
 {
     public const int HelperPort = 20011;
@@ -469,7 +457,7 @@ public static class SetupChecks
         : new("The matchmaker is reachable", false, $"The matchmaking server did not answer ({why})",
               "Check that machine's internet connection. If it is fine, the matchmaker may be down for a moment: try again later.");
 
-    /// <summary>A shell command that exits 0 when `url` answers at all (any HTTP status), from the helper's machine.</summary>
+    /// <summary>A shell command that succeeds when `url` gives any answer at all.</summary>
     public static string ReachCommand(string url) =>
         "python3 -c 'import sys, urllib.request, urllib.error\ntry:\n    urllib.request.urlopen(sys.argv[1], timeout=8)\n" +
         "except urllib.error.HTTPError:\n    pass\nexcept Exception as e:\n    print(e)\n    sys.exit(1)' " + DreamPiSetup.Quote(url);

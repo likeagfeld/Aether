@@ -1,10 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The own NetLink tunnel's Python on a Mac and on Linux. python.org publishes no Python for those that runs from a
-// folder, so this is python-build-standalone's (github.com/astral-sh/python-build-standalone: CPython itself, built
-// to be unpacked anywhere; the PSF licence travels inside the archive): the same CPython version the Windows set-up
-// takes from python.org's NuGet package (BundledPython), one fixed archive per platform, checked by sha256 before a
-// byte of it is unpacked, then unpacked into <root>/python. Nothing else on the computer changes: no installer, no
-// PATH entry, and a Python the player has is never used or touched.
+// The tunnel's own Python on a Mac and on Linux, from python-build-standalone at a fixed version. Never uses the player's.
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -20,8 +15,7 @@ public static class StandalonePython
         public string Stamp => Target + " " + Version + " " + Release + " " + Sha256;
     }
 
-    // Release 20250529 (the last one that built 3.12.10). Each sha256 is that release's own SHA256SUMS line, and the
-    // archive was downloaded and hashed to the same value on 2026-12-23.
+    // the last release with 3.12.10, the version Windows gets; each sha256 is from its own SHA256SUMS
     const string Release = "20250529";
     public static readonly Pin MacArm64 = new("aarch64-apple-darwin", BundledPython.X64.Version, Release, "2579c9ffcbb0a745f1de3d645612c7466269eb9a23316a54ece49d50c1c9122f");
     public static readonly Pin MacX64 = new("x86_64-apple-darwin", BundledPython.X64.Version, Release, "f171af578ecdbbcf63cbb0abd08f382df3e0d091e98c3161b3f84cd9d0acc0fd");
@@ -41,17 +35,15 @@ public static class StandalonePython
     public static string Exe(string root) => Path.Combine(Dir(root), "bin", "python3");
     const string StampFile = "AETHER_PYTHON";
 
-    /// <summary>True when &lt;root&gt;/python is this pin's Python already.</summary>
+    /// <summary>True when this version is in the folder already.</summary>
     public static bool Installed(string root, Pin pin)
     {
         var stamp = Path.Combine(Dir(root), StampFile);
         return File.Exists(Exe(root)) && File.Exists(stamp) && File.ReadAllText(stamp).Trim() == pin.Stamp;
     }
 
-    /// <summary>Downloads the pinned archive, checks its sha256, and unpacks its python/ folder into &lt;root&gt;/python
-    /// (through a temporary folder, so a failure leaves no half Python). Throws TunnelSetupException, with nothing
-    /// installed, when the checksum is wrong or an entry would land (or point) outside the folder.</summary>
-    /// <param name="link">Tests on Windows: takes the place of making a symbolic link (path, target).</param>
+    /// <summary>Downloads and checks the archive and unpacks it to &lt;root&gt;/python. On a failure nothing is left there.
+    /// <param name="link">Tests on Windows: replaces the making of a symbolic link.</param></summary>
     public static async Task InstallAsync(HttpClient http, string root, Pin pin, CancellationToken ct = default, Action<string, string>? link = null)
     {
         if (Installed(root, pin)) return;
@@ -90,8 +82,8 @@ public static class StandalonePython
         finally { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); }
     }
 
-    /// <summary>Writes the archive's python/ files into `tmp` and returns its links, to be made last (so no file is
-    /// ever written through one). Every entry must sit under python/, and every link must point inside it.</summary>
+    /// <summary>Unpacks the files and returns the links, which must be made last: no file may be written through one.
+    /// Refuses anything that lies or points outside python/.</summary>
     static List<(string Path, string Target)> Unpack(byte[] archive, string tmp)
     {
         const string Top = "python/";

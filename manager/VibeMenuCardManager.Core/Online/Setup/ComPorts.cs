@@ -1,12 +1,10 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The modem's COM port, checked before Aether's own tunnel starts: listed and free (opened, then closed at once), held
-// by another program (most likely the user's own netlink.py, which Aether never stops: Start says so and waits), or
-// not there at all.
+// Checks the modem's COM port before the tunnel starts: free, held by another program (which is never stopped), or missing.
 using System.IO.Ports;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>Denied: there, but this account may not open it (a Mac or Linux: UnixPorts).</summary>
+/// <summary>Denied: the port is there, but this account may not open it (Mac, Linux).</summary>
 public enum PortState { Free, Busy, Missing, Denied }
 
 public sealed class ComPorts
@@ -22,8 +20,8 @@ public sealed class ComPorts
         _probe = probe ?? IsVoiceModem;
     }
 
-    /// <summary>The first free port with a voice modem on it (the way eaudunord's tunnel.py looks for one: it answers
-    /// AT, then AT+FCLASS=8); null when none. A port another program holds is never opened beyond the check.</summary>
+    /// <summary>The first free port with a voice modem on it, asked as eaudunord's tunnel.py does; null when there is
+    /// none.</summary>
     public string? DetectModem() => Names().FirstOrDefault(p => Check(p) == PortState.Free && _probe(p));
 
     static bool IsVoiceModem(string name)
@@ -61,10 +59,9 @@ public sealed class ComPorts
         return p;
     }
 
-    /// <summary>The PC's serial ports, for the picker.</summary>
     public IReadOnlyList<string> Names() => _names().Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
-    /// <summary>Missing when the PC does not list it (never opened then); Busy when opening is refused.</summary>
+    /// <summary>Opens and closes the port to see whether it is free. A port the PC does not list is never opened.</summary>
     public PortState Check(string port)
     {
         var name = _names().FirstOrDefault(n => string.Equals(n, port.Trim(), StringComparison.OrdinalIgnoreCase));

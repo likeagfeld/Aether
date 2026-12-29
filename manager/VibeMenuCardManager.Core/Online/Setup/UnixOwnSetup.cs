@@ -1,20 +1,13 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Set up Aether Online" on this Mac or Linux PC: the same one folder as on Windows (OwnTunnelSetup), in the player's
-// own account: its own Python (StandalonePython, checked before it is unpacked or run), eaudunord's latest tunnel
-// (checked), the tunnel's settings with dial code 7926, the tunnel's packages in a venv of that Python, the Aether
-// Online helper, and the runner (aether_run.py) that one log-in item starts (LoginItem). Unlike on Windows it starts
-// when the player logs in, with or without the Card Manager open. Nothing here uses sudo or the player's Python.
-// An earlier set-up made by online/service/install.sh is removed first by that install's own uninstall.sh on a Mac;
-// on Linux that was a system service, removing it needs a password, and the player is told the one command.
+// Sets this Mac or Linux PC up for online play in one folder, without a password, with a log-in item to run it (LoginItem).
 namespace VibeMenuCardManager.Core.Online.Setup;
 
-/// <summary>An earlier install.sh set-up: `Root` holds its aether-sbhelper folder.</summary>
+/// <summary>An earlier set-up by install.sh; Root holds its aether-sbhelper folder.</summary>
 public sealed record EarlierUnixInstall(string Root, bool NeedsPassword)
 {
     public const string SystemUnits = "/etc/systemd/system";
 
-    /// <summary>The first of `roots` that holds aether-sbhelper; else the first root when only its service (Linux) or
-    /// its launch agent (a Mac) is left; else null.</summary>
+    /// <summary>Finds it, also when only its service or log-in item is left; else null.</summary>
     public static EarlierUnixInstall? Find(LocalOs os, IReadOnlyList<string> roots, string systemUnits = SystemUnits)
     {
         bool password = os == LocalOs.Linux;
@@ -43,10 +36,10 @@ public sealed class UnixOwnSetup : ISetupTarget
     readonly Action<string, string>? _link;
     readonly Func<string?> _modem;
 
-    /// <param name="earlier">An earlier install.sh set-up (EarlierUnixInstall.Find); null when none.</param>
-    /// <param name="stopRunning">Stops what the Card Manager started (before files are replaced or deleted).</param>
-    /// <param name="link">Tests on Windows: takes the place of making a symbolic link.</param>
-    /// <param name="modemProblem">Why this account cannot use the chosen modem port (UnixPorts.Explain), or null.</param>
+    /// <param name="earlier">An earlier set-up to remove first, or null.</param>
+    /// <param name="stopRunning">Stops what runs before files are replaced.</param>
+    /// <param name="link">Tests on Windows: replaces the making of a symbolic link.</param>
+    /// <param name="modemProblem">Why this account cannot use the port, or null.</param>
     public UnixOwnSetup(ILocalRunner run, HttpClient http, SetupKit kit, string root, LocalOs os, StandalonePython.Pin pin, LoginItem login,
                         EarlierUnixInstall? earlier, Func<Task> stopRunning, Func<int, bool>? listening = null,
                         Func<string, CancellationToken, Task<bool>>? probe = null, Action<string, string>? link = null, Func<string?>? modemProblem = null)
@@ -66,7 +59,7 @@ public sealed class UnixOwnSetup : ISetupTarget
     string EarlierDir => Path.Combine(_earlier!.Root, "aether-sbhelper");
     string EarlierScript => Path.Combine(_root, "earlier", "uninstall.sh");
 
-    /// <summary>Linux, an earlier system service: the one command, for the player to run.</summary>
+    /// <summary>Linux: the command that removes the earlier service. It needs a password, so the player runs it.</summary>
     string EarlierCommand => $"sudo env AETHER_HOME=\"{_earlier!.Root}\" bash \"{EarlierScript}\"";
 
     string EarlierRefusal =>
@@ -167,7 +160,7 @@ public sealed class UnixOwnSetup : ISetupTarget
         return "unknown step " + id;
     }
 
-    /// <summary>A Mac: the earlier install's own uninstall.sh (from this build's kit), run as the player with our Python.</summary>
+    /// <summary>Runs that set-up's own uninstall.sh on a Mac.</summary>
     async Task<CommandResult> RemoveEarlierAsync(CancellationToken ct)
     {
         WriteEarlierKit();

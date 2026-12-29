@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The body md5 of an online disc (RoomDisc.BodyMd5: the md5 of Track 01 but for its room program), always computed
-// from the whole Track 01, never taken from the disc's stamp. It is a function of the track's bytes alone, so it is
-// kept on this computer by the track's own md5 (which ONLINE.MD5 already keeps per file): a disc is read whole for it
-// once, and an entry can never go stale. The file, in the app-data folder: one "<track md5> <body md5>" a line, the
-// body "-3" for a Track 01 that is not a whole disc of ours (changed since it was made, or its stamp not its own), as a
-// Card Manager says that reads disc layouts up to 3 (AetherFeed.FeedCompat). One that reads others looks at the disc
-// again, and so it does for the "-" that Beta 7 wrote.
+// Keeps the md5 of an online disc without its room program (RoomDisc.BodyMd5) on this PC, so that a disc is read whole only once.
 using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Online;
@@ -15,13 +9,14 @@ public sealed partial class BodyMd5s(string? file = null)
     public const string FileName = "online-body-md5.txt";
     [GeneratedRegex("^([0-9a-f]{32}) ([0-9a-f]{32}|-[0-9]+)$")] private static partial Regex LineRe();
 
+    // "not a disc of ours", with the layouts this version reads: one that reads other layouts must look at the disc again
     static readonly string NotOurs = "-" + AetherFeed.FeedCompat;
 
     Dictionary<string, string>? _known;
-    /// <summary>The Track 01 files read whole by this instance.</summary>
+    /// <summary>Tests: the files this instance read whole.</summary>
     public List<string> Reads { get; } = [];
 
-    /// <summary>The one kept in the app-data folder.</summary>
+    /// <summary>The one in the app-data folder.</summary>
     public static BodyMd5s Kept() => new(Path.Combine(Backup.AppDataDir.Get(), FileName));
 
     Dictionary<string, string> Known()
@@ -38,8 +33,8 @@ public sealed partial class BodyMd5s(string? file = null)
         return _known;
     }
 
-    /// <summary>The body md5 of the Track 01 file whose md5 is `trackMd5`, lower-case hex; null when it is not a whole
-    /// disc of ours whose stamp (if it has one) is its own (RoomDisc.CheckDisc), or cannot be read.</summary>
+    /// <summary>The sum of the disc whose Track 01 has the md5 `trackMd5`. Null when it is not a whole disc of ours, its
+    /// stamp is not its own, or it cannot be read.</summary>
     public string? Of(string trackMd5, string track01)
     {
         trackMd5 = trackMd5.ToLowerInvariant();

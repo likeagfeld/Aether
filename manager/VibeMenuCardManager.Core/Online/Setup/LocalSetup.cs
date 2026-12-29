@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// "Set up Aether Online" on this computer: online/service's own installer for the OS (install.ps1 on Windows, install.sh
-// on Linux and a Mac), copied out of the app to a temporary folder and run as it is: -DryRun / --dry-run for the
-// Preview, then for real. What the installers let you choose is offered and checked first (LocalOptions.Validate):
-// where the helper goes (AETHER_HOME: <folder>/aether-sbhelper; a Mac's is fixed, its launch agent lives in that
-// home), the Python that runs it (-Python / AETHER_PYTHON, found by PythonFinder), and the NetLink tunnel folder whose
-// netlink_config.ini gets dial code 7926. The modem's serial port is netlink.py's own setting, not the installer's.
-// On Linux the installer needs sudo, which reads the password from stdin. Status and the log are read from the install
-// folder.
+// Installs the online helper on this computer by running online/service's installer for it.
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Text.Json;
@@ -21,7 +14,7 @@ public interface ILocalRunner
                                  IReadOnlyDictionary<string, string>? env = null);
 }
 
-/// <summary>Runs a process, its output read to the end (stdin written and closed first).</summary>
+/// <summary>Runs a program and reads its output to the end.</summary>
 public sealed class ProcessRunner : ILocalRunner
 {
     public async Task<CommandResult> RunAsync(string file, IReadOnlyList<string> args, byte[]? stdin = null, CancellationToken ct = default,
@@ -47,7 +40,7 @@ public sealed class ProcessRunner : ILocalRunner
     }
 }
 
-/// <summary>A Python found (or not) for the helper: its full path when it is 3.5 or newer, else why not.</summary>
+/// <summary>The Python found, or null with the reason in Message; it must be 3.5 or newer.</summary>
 public sealed record PythonCheck(string? Path, string Message)
 {
     public bool Ok => Path != null;
@@ -58,7 +51,7 @@ public static class PythonFinder
     public const string DownloadUrl = "https://www.python.org/downloads/";
     const string Probe = "import sys; print(sys.executable); print(sys.version_info[:2] >= (3, 5)); print('%d.%d' % sys.version_info[:2])";
 
-    /// <summary>`chosen` when given, else the usual names on the PATH (python and py on Windows, python3 elsewhere).</summary>
+    /// <summary>Checks the chosen Python, or the usual names on the PATH.</summary>
     public static async Task<PythonCheck> FindAsync(ILocalRunner run, LocalOs os, string? chosen = null, CancellationToken ct = default)
     {
         var tries = !string.IsNullOrWhiteSpace(chosen) ? [chosen.Trim()] : os == LocalOs.Windows ? new[] { "python", "py", "python3" } : ["python3"];
@@ -79,7 +72,7 @@ public static class PythonFinder
     }
 }
 
-/// <summary>What "This computer" installs with, chosen in the window and checked by Validate.</summary>
+/// <summary>What to install with, as chosen in the window.</summary>
 public sealed record LocalOptions(LocalOs Os, string InstallRoot, string? Python, string? NetlinkDir, Secret? SudoPassword = null)
 {
     public string InstallDir => Path.Combine(InstallRoot, "aether-sbhelper");
@@ -88,10 +81,10 @@ public sealed record LocalOptions(LocalOs Os, string InstallRoot, string? Python
         ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
         : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-    /// <summary>Only Windows and Linux let the folder be chosen (a Mac's launch agent lives in its home).</summary>
+    /// <summary>False on a Mac, whose log-in item must stay in the home folder.</summary>
     public static bool RootChoosable(LocalOs os) => os != LocalOs.Mac;
 
-    /// <summary>Problems with the choices, each one sentence, by field ("root", "python", "netlink"); none when fine.</summary>
+    /// <summary>What is wrong with the choices, by field ("root", "python", "netlink").</summary>
     public Dictionary<string, string> Validate()
     {
         var p = new Dictionary<string, string>();
@@ -133,7 +126,7 @@ public sealed class LocalSetup : ISetupTarget
         _listening = listening ?? Listening;
     }
 
-    /// <summary>A TCP listener on `port` on this computer (read from the system's table: no connection is made).</summary>
+    /// <summary>True when a program on this computer listens on this TCP port; no connection is made.</summary>
     public static bool Listening(int port)
     {
         try { return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(e => e.Port == port); }
@@ -158,7 +151,7 @@ public sealed class LocalSetup : ISetupTarget
         return _kitDir;
     }
 
-    /// <summary>The installer's command: its options as its own flags (Windows) or environment (install.sh).</summary>
+    /// <summary>The installer's command: Windows takes options, install.sh environment variables.</summary>
     (string File, List<string> Args, bool Sudo, Dictionary<string, string> Env) Command(string script, bool dry)
     {
         string kit = KitDir();
@@ -179,7 +172,7 @@ public sealed class LocalSetup : ISetupTarget
         if (root) env["AETHER_HOME"] = _o.InstallRoot;
         if (_o.Python != null) env["AETHER_PYTHON"] = _o.Python;
         bool sudo = Os == LocalOs.Linux && !dry;
-        // sudo drops the caller's environment: it is passed through env(1) inside the sudo command instead
+        // sudo drops the environment, so env sets it inside the sudo command
         return sudo ? ("sudo", ["-S", "-p", "", "env", .. env.Select(kv => kv.Key + "=" + kv.Value), "bash", .. b], true, [])
                     : ("bash", b, false, env);
     }
@@ -263,8 +256,8 @@ public sealed class LocalSetup : ISetupTarget
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
     }
 
-    /// <summary>aether_service.py's configured_source: the word in update_source beside it when it is one it knows,
-    /// else its default (SetupStatus.DefaultSource).</summary>
+    /// <summary>The word in update_source when the helper knows it, else its default; the same rule as in
+    /// aether_service.py.</summary>
     public static string UpdateSource(string serviceDir)
     {
         try

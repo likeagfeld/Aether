@@ -1,13 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The user's own disc image as tracks, for "Make Aether Online discs": what Track 01 is and where its bytes are, so a
-// patch (made against Redump's split Track 01) matches the images users actually have:
-//   .cue with split tracks (Redump), a .cue with one merged .bin (cut where Redump cuts: a track starts at its INDEX 00,
-//   else its INDEX 01; the first track of a file at the file's start), a .ccd with its .img (CloneCD: the same cut, LBAs
-//   from the .ccd), and a TOSEC .iso (Track 01's 2,048-byte user data: each sector rebuilt as a raw Mode 1 sector,
-//   Mode1Sector, as tools/omsat/mode1.py rebuilds a TOSEC ISO against Redump's Track 01), named by a .cue as MODE1/2048
-//   or on its own. A .chd is not read (the window says which dump to convert it from).
-// Only reads: the user's files are never written. The made disc is always split as Redump's (Track 01 its own file, every
-// other track its own file, cut out of a merged one), so its cue is right whatever size the patch makes Track 01.
+// Reads the player's disc image as separate tracks, whatever its form: .cue with one or many .bin, .ccd with .img, or a TOSEC .iso.
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -15,24 +7,24 @@ using VibeMenuCardManager.Core.Disc;
 
 namespace VibeMenuCardManager.Core.Online;
 
-/// <param name="Offset">where the track starts in File (bytes).</param>
-/// <param name="Length">its bytes in File (for an .iso track: 2,048-byte sectors).</param>
-/// <param name="Indices">(index number, frames from the track's own start).</param>
-/// <param name="Extra">the track's other cue lines (FLAGS, PREGAP, POSTGAP, ISRC), carried into the made disc's cue.</param>
-/// <param name="WholeFile">the track is all of File (nothing to cut out).</param>
+/// <param name="Offset">Where the track starts in File, in bytes.</param>
+/// <param name="Length">Its bytes in File; an .iso has only 2,048 a sector.</param>
+/// <param name="Indices">Index number and frames from the track's own start.</param>
+/// <param name="Extra">Its other .cue lines, which the made disc keeps.</param>
+/// <param name="WholeFile">The file holds nothing else.</param>
 public sealed record ImageTrack(int No, string Mode, string File, string FileType, long Offset, long Length, bool Iso,
                                 IReadOnlyList<(int No, long Frames)> Indices, IReadOnlyList<string> Extra, bool WholeFile)
 {
     public int SectorSize => Iso ? Mode1Sector.User : 2352;
-    /// <summary>The track's raw (2,352-byte sector) size.</summary>
+    /// <summary>The track's size in raw sectors of 2,352 bytes.</summary>
     public long RawLength => Iso ? Length / Mode1Sector.User * Mode1Sector.Size : Length;
 }
 
 public sealed partial class SourceImage
 {
-    /// <summary>The .cue, .ccd or .iso the user has.</summary>
+    /// <summary>The player's .cue, .ccd or .iso.</summary>
     public required string Path { get; init; }
-    /// <summary>"cue", "merged .bin", "CloneCD .img", "TOSEC .iso".</summary>
+    /// <summary>"cue", "merged .bin", "CloneCD .img" or "TOSEC .iso".</summary>
     public required string Kind { get; init; }
     public required IReadOnlyList<ImageTrack> Tracks { get; init; }
     public ImageTrack Track1 => Tracks[0];
@@ -48,8 +40,7 @@ public sealed partial class SourceImage
 
     static long Size(string p) { try { return new FileInfo(p).Length; } catch (IOException) { return -1; } }
 
-    /// <summary>A .cue, .ccd or .iso as tracks; null when it does not read as a data disc (no Track 01 data track, a
-    /// file missing).</summary>
+    /// <summary>Opens an image. Null when a file is missing or it has no data track first.</summary>
     public static SourceImage? Open(string path)
     {
         try
@@ -105,7 +96,7 @@ public sealed partial class SourceImage
             if (size < 0) return null;
             if (ts.Count == 0) continue;
             bool iso = ts[0].Mode == "MODE1/2048";
-            if (iso && ts.Count > 1) return null;                  // an .iso holding more than Track 01: not a layout we cut
+            if (iso && ts.Count > 1) return null;                  // an .iso with more tracks cannot be cut
             int ss = iso ? Mode1Sector.User : 2352;
             var starts = ts.Select((t, i) => i == 0 ? 0 : t.Index.GetValueOrDefault(0, t.Index.GetValueOrDefault(1, 0))).ToList();
             if (ts.Count > 1) merged = true;
@@ -123,7 +114,7 @@ public sealed partial class SourceImage
         return new SourceImage { Path = path, Kind = o[0].Iso ? "TOSEC .iso" : merged ? "merged .bin" : "cue", Tracks = o };
     }
 
-    /// <summary>CloneCD: [TRACK n] MODE=0 (audio) / 1 / 2, INDEX 0=lba, INDEX 1=lba; the image is the .img beside it.</summary>
+    /// <summary>Reads CloneCD's .ccd, whose tracks are in the .img beside it. MODE=0 is audio.</summary>
     static SourceImage? Ccd(string path)
     {
         string img = System.IO.Path.ChangeExtension(path, ".img");
@@ -162,7 +153,7 @@ public sealed partial class SourceImage
         return new SourceImage { Path = path, Kind = "CloneCD .img", Tracks = o };
     }
 
-    /// <summary>Track 01 as raw 2,352-byte sectors, in blocks, to `sink` (rebuilt from user data for an .iso).</summary>
+    /// <summary>Reads Track 01 as raw sectors, in blocks; an .iso's are rebuilt.</summary>
     public void ReadTrack1(Action<ReadOnlySpan<byte>> sink, CancellationToken token = default)
     {
         var t = Track1;
@@ -213,7 +204,7 @@ public sealed partial class SourceImage
         return c.GetCurrentHashAsUInt32();
     }
 
-    /// <summary>Copies a track's bytes (a whole file, or the part of a merged one) to `to`, which must not exist.</summary>
+    /// <summary>Copies a track to a new file.</summary>
     public static void CopyTrack(ImageTrack t, string to, CancellationToken token = default)
     {
         using var src = new FileStream(t.File, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20);
@@ -233,7 +224,7 @@ public sealed partial class SourceImage
 
     static string Msf(long frames) => $"{frames / 4500:00}:{frames / 75 % 60:00}:{frames % 75:00}";
 
-    /// <summary>The made disc's cue: one FILE a track (Track 01 under `track1File`, the others under `names`).</summary>
+    /// <summary>The .cue of the made disc, with one file for each track.</summary>
     public string MadeCue(string track1File, IReadOnlyDictionary<int, string> names)
     {
         var sb = new StringBuilder();

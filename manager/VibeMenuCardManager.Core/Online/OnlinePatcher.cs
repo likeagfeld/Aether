@@ -1,15 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// An Aether Online disc made from the user's own image: for a feed game (AetherFeed), an image in the user's folder whose
-// Track 01 has the patch's source size and CRC32 is the source (SourceImage: split or merged .cue/.bin, CloneCD .ccd/.img,
-// a TOSEC .iso rebuilt as raw Mode 1 sectors); the patch (the one kept from an earlier download, else the feed's .bps,
-// never anything else, never a game image; used only when its sha256 is the feed's and its own CRC32, source and target
-// agree) is applied, the source's and the result's checksums checked, and the disc written to the card's
-// AetherOnlineGames/<name>/ split as Redump's, <name> the game's (OnlineNames: the feed's display_name, " (2)" when another
-// folder on the card has it): "<name> (Track 01).bin" the patched Track 01, every other track its own "<name> (Track NN)"
-// file (a split one copied, a merged one's cut out), and <name>.cue naming them. The user's files are only read.
-// Nothing is written over: a folder (or the same game under another folder) already on the card is refused; the disc is
-// written in a hidden folder and named only once whole. ONLINE.IDX is the caller's to refresh after. A game the folder
-// has no match for gets a note: a .chd (convert it first) or the other region's release of the game.
+// Makes an online disc from the player's own image: finds the image, patches Track 01, checks it, and writes the disc to the card.
 using System.IO.Hashing;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -18,17 +8,16 @@ namespace VibeMenuCardManager.Core.Online;
 
 public sealed class OnlinePatchException(string message) : Exception(message);
 
-/// <param name="Folder">the card path of the disc's folder ("/AetherOnlineGames/SBBOMB").</param>
+/// <param name="Folder">The disc's folder on the card, such as "/AetherOnlineGames/Saturn Bomberman (Aether)".</param>
 public sealed record OnlineDiscMade(OnlineGame Game, string Folder, string Cue, IReadOnlyList<string> Files);
 
-/// <param name="Source">the user's image (its .cue, .ccd or .iso; for an old caller, a split Track 01 file).</param>
+/// <param name="Source">The player's image: its .cue, .ccd or .iso, or Track 01 itself.</param>
 public sealed record OnlineSourceFound(OnlineGame Game, OnlinePatch Patch, string Source, SourceImage? Image = null)
 {
-    /// <summary>The games list's base entry the match is of (its Track 01 CRC32 the patch's source), else the first.</summary>
+    /// <summary>The entry of the list's base discs that this image is.</summary>
     public OnlineBase? Base => Game.Base.FirstOrDefault(b => b.Track01Crc == Patch.SourceCrc) ?? Game.Base.FirstOrDefault();
 
-    /// <summary>What the image matched, from the games list's base: "TOSEC US" / "TOSEC JP" for a TOSEC .iso (the base's
-    /// TOSEC name says the region), else "Redump" when the base names its Redump dump, else "your image".</summary>
+    /// <summary>What the image was matched as: "TOSEC US" or "TOSEC JP", "Redump", or "your image".</summary>
     public string Label
     {
         get
@@ -46,19 +35,18 @@ public sealed record OnlineSourceFound(OnlineGame Game, OnlinePatch Patch, strin
     }
 }
 
-/// <summary>What a folder holds for the games list: the matches, and a note for each game it has none for.</summary>
+/// <summary>The images found, and a note for each game that has none.</summary>
 public sealed record OnlineSurvey(List<OnlineSourceFound> Found, Dictionary<OnlineGame, string> Notes);
 
-/// <summary>Where a feed game's patch is kept (FeedDir, by its sha256; null: not kept, fetched each time).</summary>
+/// <summary>Where patches are kept; null fetches them every time.</summary>
 public sealed record PatchSources(string? FeedDir)
 {
-    /// <summary>R11's feed (AetherFeed): the kept patch, else the feed's, sha256-checked and kept.</summary>
     public static PatchSources Feed(string? dir) => new(dir);
 }
 
 public static partial class OnlinePatcher
 {
-    /// <summary>Null when `bps` is the patch the list describes (its own CRC32, patch_crc32, source and target), else why not.</summary>
+    /// <summary>Null when `bps` is the patch the list describes, else why not.</summary>
     public static string? Verify(byte[] bps, OnlinePatch patch)
     {
         BpsHeader h;
@@ -69,8 +57,7 @@ public static partial class OnlinePatcher
         return null;
     }
 
-    /// <summary>The patch for a feed game, verified: the kept one, else the feed's (FeedPatchAsync); a game with no feed
-    /// patch is refused.</summary>
+    /// <summary>A game's patch, checked; refuses a game that has none.</summary>
     public static async Task<(OnlineGame Game, OnlinePatch Patch, byte[] Bps)> GetPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch,
                                                                                             PatchSources src, CancellationToken token = default)
     {
@@ -78,8 +65,7 @@ public static partial class OnlinePatcher
         return (game, patch, await FeedPatchAsync(http, game, patch, sha, src.FeedDir, token).ConfigureAwait(false));
     }
 
-    /// <summary>A feed game's patch: the kept one (its sha256 the file name), else the feed's, verified (sha256, then
-    /// the CRCs) and kept.</summary>
+    /// <summary>The kept patch, else a fetched one, which is checked and then kept.</summary>
     static async Task<byte[]> FeedPatchAsync(HttpClient http, OnlineGame game, OnlinePatch patch, string sha, string? dir, CancellationToken token)
     {
         if (dir != null && AetherFeed.KeptPatch(dir, game) is { } k && Verify(k, patch) == null) return k;
@@ -100,15 +86,15 @@ public static partial class OnlinePatcher
     [GeneratedRegex("\\s*[\\(\\[][^\\)\\]]*[\\)\\]]")]
     private static partial Regex Brackets();
 
-    /// <summary>The images under `dir` whose Track 01 is a patch's source: size first, CRC32 only for a size that matches.</summary>
+    /// <summary>The images below `dir` that a patch is for. Only a file of the right size gets its CRC32 taken.</summary>
     public static List<OnlineSourceFound> Find(OnlineGames games, string dir, CancellationToken token = default) => Survey(games, dir, token).Found;
 
     static string Stem(string name) => Brackets().Replace(Path.GetFileNameWithoutExtension(name), "").Trim().ToUpperInvariant();
 
     static string RegionName(string r) => r.ToUpperInvariant() switch { "J" => "Japanese", "U" => "US", "E" => "European", _ => r };
 
-    /// <summary>Find, and for each game with a patch that has no match: why, when the folder says (a .chd, the other
-    /// region's release, another dump or revision of the same disc).</summary>
+    /// <summary>The same, with the reason for each game that has none, when the folder shows it: a .chd, another region or
+    /// another version.</summary>
     public static OnlineSurvey Survey(OnlineGames games, string dir, CancellationToken token = default)
     {
         var wanted = games.Games.SelectMany(g => g.Patches.Select(p => (Game: g, Patch: p))).ToList();
@@ -141,7 +127,7 @@ public static partial class OnlinePatcher
                 if (!found.Any(x => x.Patch == w.Patch)) found.Add(new OnlineSourceFound(w.Game, w.Patch, img.Path, img));
         }
 
-        // the games with no match: why, when the folder says
+        // the games with no image: why, when the folder shows it
         var chds = all.Where(f => Ext(f, ".chd")).ToList();
         var ids = images.Select(i => (Img: i, Sid: Sid(i))).ToList();
         foreach (var g in wanted.Select(w => w.Game).Distinct().Where(g => !found.Any(f => f.Game == g)))
@@ -166,8 +152,7 @@ public static partial class OnlinePatcher
         return new OnlineSurvey(found, notes);
     }
 
-    /// <summary>The user's chosen image against one game: a match (the patch it is the source of), or why not, in
-    /// plain words: a .chd to convert, the other region's release, not a clean retail dump of it, another disc.</summary>
+    /// <summary>Checks an image the player chose against one game; the message says in plain words what is wrong.</summary>
     public static (OnlineSourceFound? Found, string Message) Check(OnlineGame game, string image, CancellationToken token = default)
     {
         var b = game.Base.FirstOrDefault();
@@ -221,7 +206,7 @@ public static partial class OnlinePatcher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The cue beside `track` that names it as a FILE, else null.</summary>
+    /// <summary>The .cue beside a track that names it, or null.</summary>
     public static string? CueOf(string track)
     {
         string dir = Path.GetDirectoryName(track)!, name = Path.GetFileName(track);
@@ -258,7 +243,7 @@ public static partial class OnlinePatcher
         catch (HttpRequestException e) { throw new OnlinePatchException($"the patch could not be downloaded ({e.Message})"); }
     }
 
-    /// <summary>The image a match is of: its own, or (an old caller's split track) the cue beside the track.</summary>
+    /// <summary>The image that was found, or the one the .cue beside its track describes.</summary>
     static SourceImage ImageOf(OnlineSourceFound found)
     {
         if (found.Image != null) return found.Image;
@@ -269,10 +254,8 @@ public static partial class OnlinePatcher
         return SourceImage.Open(path) ?? throw new OnlinePatchException($"{Path.GetFileName(path)} does not read as a disc image");
     }
 
-    /// <summary>Gets the patch (GetPatchAsync: bundled, kept, else downloaded), checks it and the source, applies it,
-    /// and keeps the patched Track 01 in `tempDir` (never beside the user's image): the disc, ready to be written to the
-    /// card (WriteDisc; Save changes stages it). `sources` null: the app's embedded patches, nothing kept. `discName`: the
-    /// disc's name instead of the game's (an update of a disc in a PC folder keeps its folder's name).</summary>
+    /// <summary>Gets and applies the patch and keeps the new Track 01 in `tempDir`, never beside the player's image.
+    /// `taken` are the names the card has already; `discName` replaces the game's own name.</summary>
     public static async Task<PendingOnlineDisc> PrepareAsync(HttpClient http, OnlineSourceFound found, string tempDir, CancellationToken token = default,
                                                              PatchSources? sources = null, ISet<string>? taken = null, string? discName = null)
     {
@@ -284,18 +267,17 @@ public static partial class OnlinePatcher
         if (src.LongLength != patch.SourceSize || Bps.Crc(src) != patch.SourceCrc)
             throw new OnlinePatchException($"{Path.GetFileName(found.Source)} changed since it was found");
         static string Md5(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(b));
-        if (game.Tracks is { Count: > 0 } tr && !string.Equals(Md5(src), tr[0].Md5, StringComparison.OrdinalIgnoreCase))   // R11's feed
+        if (game.Tracks is { Count: > 0 } tr && !string.Equals(Md5(src), tr[0].Md5, StringComparison.OrdinalIgnoreCase))   // an image with the right CRC32 but not the listed md5 is refused
             throw new OnlinePatchException($"{Path.GetFileName(found.Source)} is not the retail disc this game is made from ({game.Folder})");
         byte[] target;
         try { target = Bps.Apply(src, bps); } catch (BpsException e) { throw new OnlinePatchException(e.Message); }
         if (game.TargetMd5 is string want && !string.Equals(Md5(target), want, StringComparison.OrdinalIgnoreCase))
             throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"{game.Title} did not come out right, so nothing was written: check for new games, then try again", $"the patched Track 01 is not the disc the feed lists for {game.Title}: nothing was written"));
 
-        // the card's name for the game (OnlineNames: the feed's display_name), unique among the card's folders (`taken`)
         string cardName = OnlineNames.Unique(discName ?? OnlineNames.For(game), taken ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase));
         string track1Name = OnlineNames.TrackFile(cardName, 1);
-        // every other track its own file, "<name> (Track NN)": a split one copied, a merged one's cut out; a whole file
-        // that is not BINARY (a TOSEC .wav) keeps its own extension, as its cue type says
+        // Every other track gets a file of its own, cut out of a merged one. A file that is not raw sectors, such as a
+        // .wav, keeps its extension.
         var names = new Dictionary<int, string>();
         var others = new List<(ImageTrack Track, string Name)>();
         foreach (var t in img.Tracks.Skip(1))
@@ -317,8 +299,8 @@ public static partial class OnlinePatcher
                                      found.Source, label, target.LongLength + others.Sum(o => o.Track.Length), Track1: img.Track1);
     }
 
-    /// <summary>Writes a prepared disc into its new folder on the card (never over an existing one); `written` gets each
-    /// file and the folder as they are made, for the caller's undo.</summary>
+    /// <summary>Writes a prepared disc into a new folder on the card, never over one. `written` collects what was made, for
+    /// the caller's undo.</summary>
     public static string? WriteDisc(Saves.CardFs fs, PendingOnlineDisc d, List<string> written, CancellationToken token = default,
                                    Action<string>? note = null)
     {
@@ -328,14 +310,12 @@ public static partial class OnlinePatcher
         if (SameGameOnCard(fs.Root, d.Game.MatchId) is string other && !Replaced(other))
             throw new OnlinePatchException($"this game is already on the card in /{other}: nothing was written (remove it first to make it again)");
         fs.Verify();
-        // written whole in a hidden folder beside it, then renamed: a card pulled mid-write leaves no half disc (ONLINE.IDX,
-        // ONLINE.MAN and the duplicate check skip hidden folders), and the next make of the game clears the leftover
+        // Written in a hidden folder and then renamed, so that a card pulled out halfway holds no half disc. The lists skip
+        // hidden folders, and the next write clears what is left.
         string final = fs.Host(folder);
         string parent = Path.GetDirectoryName(final)!, making = Path.Combine(parent, MakingPrefix + Path.GetFileName(final));
-        // an update's old disc left aside: dropped only when the folder that holds the game instead (its own name back in
-        // place, else the new folder its marker names) holds a complete disc of the same game (CompleteDiscOf); its own
-        // name taken by anything else: left where it is and reported (never deleted, never moved over); else put back
-        // (a power cut between the two moves, or a marked new folder that is not the game's whole disc)
+        // An old disc an update left aside: delete it only when the card holds a whole disc of the same game in its place,
+        // else put it back. When something else has its name, leave it and report it.
         foreach (var left in Directory.Exists(parent) ? Directory.EnumerateDirectories(parent, ReplacedPrefix + "*").ToList() : [])
             try
             {
@@ -371,19 +351,18 @@ public static partial class OnlinePatcher
             string cue = Path.Combine(making, Path.GetFileName(d.To) + ".cue");
             mine.Add(cue);
             File.WriteAllText(cue, d.Cue, Encoding.Latin1);
-            // an update: the old folder's BOX.TGA and any other file that is not its disc come along, copied (the old
-            // folder itself is only set aside below, as it was)
+            // An update copies the old folder's other files, such as BOX.TGA; the old folder stays whole until the save is done.
             if (d.Replaces != null && Directory.Exists(fs.Host("/" + d.Replaces)))
                 foreach (var f in NotDisc(fs.Host("/" + d.Replaces)))
                 {
                     token.ThrowIfCancellationRequested();
                     string to = Path.Combine(making, Path.GetFileName(f));
-                    if (File.Exists(to)) continue;                  // the new disc's own file of that name stays
+                    if (File.Exists(to)) continue;                  // the new disc's own file stays
                     fs.Verify();
                     mine.Add(to);
                     File.Copy(f, to);
                 }
-            // verified before anything on the card changes: the written Track 01 is the feed's (its md5), read back
+            // read back and checked before anything else on the card changes
             if (d.Game.TargetMd5 is string want)
             {
                 string got;
@@ -396,11 +375,11 @@ public static partial class OnlinePatcher
             {
                 string old = fs.Host("/" + d.Replaces);
                 aside = Path.Combine(Path.GetDirectoryName(old)!, ReplacedPrefix + Path.GetFileName(old));
-                MoveFolder(old, aside);                 // the old disc kept, hidden, until the whole save succeeds
+                MoveFolder(old, aside);                 // the old disc stays, hidden, until the whole save is done
                 try
                 {
-                    // the new folder's name, in the hidden one: a cut after the new folder takes it drops the old disc
-                    // (as the save would), never puts it back beside the new one
+                    // Written before the new folder gets its name: after a cut the old disc is then deleted, not put back
+                    // beside the new one.
                     File.WriteAllText(Path.Combine(aside, ReplacedMarker), Path.GetFileName(final), new UTF8Encoding(false));
                     MoveFolder(making, final);
                 }
@@ -410,20 +389,19 @@ public static partial class OnlinePatcher
         }
         catch
         {
-            written.AddRange(mine);                 // the caller's undo removes the hidden folder when the card is still there
+            written.AddRange(mine);                 // so that the caller's undo removes the hidden folder too
             throw;
         }
         written.AddRange(mine.Select(p => p == making ? final : Path.Combine(final, Path.GetFileName(p))));
         return aside;
     }
 
-    /// <summary>The files in a disc's folder that are not its disc (BOX.TGA, notes, ...): every file but its .cue files
-    /// and the files they name.</summary>
+    /// <summary>The files in a disc's folder that are not part of the disc, such as BOX.TGA.</summary>
     static List<string> NotDisc(string dir)
     {
         var disc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = Directory.GetFiles(dir);
-        // a renamed disc's old .cue set aside (.cue.bak) and a new .cue never moved in (.cue.tmp) are its disc too
+        // the .cue.bak and .cue.tmp of a rename are part of the disc
         disc.UnionWith(files.Select(f => Path.GetFileName(f)).Where(n => n.EndsWith(".cue.bak", StringComparison.OrdinalIgnoreCase) ||
                                                                          n.EndsWith(".cue.tmp", StringComparison.OrdinalIgnoreCase) ||
                                                                          n.Equals(ReplacedMarker, StringComparison.OrdinalIgnoreCase)));
@@ -436,13 +414,13 @@ public static partial class OnlinePatcher
         return [.. files.Where(f => !disc.Contains(Path.GetFileName(f)))];
     }
 
-    /// <summary>The hidden folder an update keeps the old disc in until the save is done (".replaced-&lt;folder&gt;").</summary>
+    /// <summary>The hidden folder that keeps an updated disc's old version until the save is done.</summary>
     public const string ReplacedPrefix = ".replaced-";
 
-    /// <summary>The file in a ".replaced-" folder naming the new disc's folder (written before that folder takes its name).</summary>
+    /// <summary>The file in it that names the new disc's folder; written before that folder has its name.</summary>
     public const string ReplacedMarker = ".aether-replaced-by";
 
-    /// <summary>The folder name a ".replaced-" folder's marker gives (null: none, or not a plain folder name).</summary>
+    /// <summary>The folder that file names; null when there is none, or when it is no plain name.</summary>
     static string? MarkedNew(string aside)
     {
         string m = Path.Combine(aside, ReplacedMarker);
@@ -451,7 +429,7 @@ public static partial class OnlinePatcher
         return n.Length == 0 || n is "." or ".." || n.IndexOfAny(['/', '\\', ':']) >= 0 ? null : n;
     }
 
-    /// <summary>The single .cue in `dir` (null: none, or more than one).</summary>
+    /// <summary>The folder's only .cue; null when it has none or several.</summary>
     static string? OnlyCue(string dir)
     {
         if (!Directory.Exists(dir)) return null;
@@ -459,7 +437,7 @@ public static partial class OnlinePatcher
         return cues.Count == 1 ? cues[0] : null;
     }
 
-    /// <summary>The product number in the IP of the Track 01 of `dir`'s single .cue (null: unreadable).</summary>
+    /// <summary>The product number in the header of the folder's disc, or null.</summary>
     static string? DiscProduct(string dir)
     {
         try
@@ -469,9 +447,8 @@ public static partial class OnlinePatcher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>`dir` holds a complete disc of the game whose product number is `product`: exactly one .cue, which reads;
-    /// every file it names there and not empty (a BINARY one a whole number of 2352-byte sectors); its Track 01's
-    /// product number `product`. False in any doubt (a null product included).</summary>
+    /// <summary>True only when the folder surely holds a whole disc of this game: one .cue, every file it names, and the
+    /// right product number. False in any doubt, as the old disc is deleted on this answer.</summary>
     static bool CompleteDiscOf(string dir, string? product)
     {
         if (product == null || OnlyCue(dir) is not string cue || SourceImage.Open(cue) is not { } img) return false;
@@ -490,8 +467,7 @@ public static partial class OnlinePatcher
         return string.Equals(DiscProduct(dir), product, StringComparison.Ordinal);
     }
 
-    /// <summary>One folder rename, tried again for about 6 s: Windows refuses it while any file inside is open, by this
-    /// app or another. The last refusal is thrown.</summary>
+    /// <summary>Renames a folder, trying again for about 6 seconds: Windows refuses while any file in it is open.</summary>
     internal static void MoveFolder(string from, string to)
     {
         for (int wait = 100; ; wait *= 2)
@@ -499,7 +475,7 @@ public static partial class OnlinePatcher
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && wait <= 3200 && Directory.Exists(from) && !Directory.Exists(to)) { Thread.Sleep(wait); }
     }
 
-    /// <summary>An update's old disc moved back from its ".replaced-" folder to `home`, its marker removed.</summary>
+    /// <summary>Moves an old disc back to its place and removes the marker file.</summary>
     public static void PutBack(string aside, string home)
     {
         MoveFolder(aside, home);
@@ -507,11 +483,10 @@ public static partial class OnlinePatcher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The hidden folder a disc is written in before it takes its name (".making-&lt;folder&gt;").</summary>
+    /// <summary>The hidden folder a disc is written in before it gets its name.</summary>
     public const string MakingPrefix = ".making-";
 
-    /// <summary>The made discs' work folder cleaned: every file in `dir` that no staged disc in `keep` still needs (the
-    /// session's, or one an undo or redo can bring back). Returns how many went.</summary>
+    /// <summary>Deletes the files in the work folder that no disc in `keep` needs; returns how many.</summary>
     public static int SweepWork(string dir, IEnumerable<string> keep)
     {
         if (!Directory.Exists(dir)) return 0;
@@ -525,7 +500,7 @@ public static partial class OnlinePatcher
         return n;
     }
 
-    /// <summary>Removes what WriteDisc made (files, then its folder when that leaves it empty).</summary>
+    /// <summary>Removes what WriteDisc made; a folder only when it is then empty.</summary>
     public static void Unwrite(List<string> written)
     {
         foreach (var f in Enumerable.Reverse(written))
@@ -537,9 +512,8 @@ public static partial class OnlinePatcher
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The names of the card's AetherOnlineGames folders (hidden ones, ".making-", ".replaced-", backups, left
-    /// out), case-insensitive as FAT is: what a new disc's name must not take (OnlineNames.Unique). `except`: an update's
-    /// old folder ("AetherOnlineGames/&lt;folder&gt;"), which the new disc may take (it is set aside first).</summary>
+    /// <summary>The names a new disc's folder must not take. `except` is an updated disc's own folder, whose name the new
+    /// one may have.</summary>
     public static ISet<string> CardNames(string root, string? except = null)
     {
         var o = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -555,8 +529,7 @@ public static partial class OnlinePatcher
         return o;
     }
 
-    /// <summary>The card folder ("AetherOnlineGames/&lt;folder&gt;") of a disc already on the card with this match id, under
-    /// any folder name (hidden backup folders left out, as ONLINE.IDX does), or null.</summary>
+    /// <summary>The folder of a disc with this match id on the card, or null.</summary>
     public static string? SameGameOnCard(string root, uint matchId)
     {
         string online = Path.Combine(root, Card.OnlineIndex.Folder);
@@ -571,7 +544,7 @@ public static partial class OnlinePatcher
         return null;
     }
 
-    /// <summary>Gets the patch, checks it and the source, applies it and writes the disc to the card at once.</summary>
+    /// <summary>Makes a disc and writes it to the card at once.</summary>
     public static async Task<OnlineDiscMade> MakeAsync(HttpClient http, Saves.CardFs fs, OnlineSourceFound found, CancellationToken token = default,
                                                        PatchSources? sources = null, Action<string>? note = null)
     {
@@ -596,9 +569,9 @@ public static partial class OnlinePatcher
     }
 }
 
-/// <summary>A prepared Aether Online disc, staged for Save changes: `To` its card folder (AetherOnlineGames/&lt;game&gt;),
-/// the patched Track 01 kept at Track1Temp (the app's own folder), the other tracks read from the user's image.</summary>
+/// <summary>A made disc that waits for Save changes: Track1Temp is the patched track on this PC, the other tracks come from
+/// the player's image, Replaces is the folder of the disc it updates.</summary>
 public sealed record PendingOnlineDisc(OnlineGame Game, string To, string Track1Temp, string Track1Name,
                                        IReadOnlyList<(ImageTrack Track, string Name)> Others, string Cue, string Source, string Label, long Bytes,
-                                       string? Replaces = null,    /* an update: the card folder of the disc it replaces */
-                                       ImageTrack? Track1 = null); /* the user's Track 01 (its cue lines: a single-.bin cue's first track) */
+                                       string? Replaces = null,
+                                       ImageTrack? Track1 = null);

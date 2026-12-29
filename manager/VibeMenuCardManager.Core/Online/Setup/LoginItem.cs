@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// What starts Aether Online when the player logs in on a Mac or on Linux, all in the player's own account (nothing
-// here needs a password): a launch agent on a Mac (~/Library/LaunchAgents/net.aether.online.plist), a systemd user
-// service on Linux (~/.config/systemd/user/aether-online.service) or, where no systemd user manager answers, an
-// autostart entry (~/.config/autostart/aether-online.desktop). Each runs helper/aether_run.py with the own folder's
-// Python; that runner starts the helper and the tunnel and keeps them up. Stop ends it until the next log-in (or
-// Start); Uninstall stops it and removes the one file.
-// The names are new ones: an earlier install.sh set-up (net.aether.sbhelper, aether-sbhelper.service) is another
-// thing and is never touched from here.
+// Starts the helper and the tunnel when the player logs in on a Mac or on Linux, from the player's own account, without a password.
 using System.Diagnostics;
 using System.Security;
 using System.Text;
@@ -26,7 +19,7 @@ public sealed class LoginItem
     public static string UnitPath(string configHome) => Path.Combine(configHome, "systemd", "user", UnitName);
     public static string DesktopPath(string configHome) => Path.Combine(configHome, "autostart", DesktopName);
 
-    /// <summary>The runner, with the own folder's Python (its venv, where the tunnel's packages are).</summary>
+    /// <summary>What the log-in item runs, with our own folder's Python.</summary>
     public static IReadOnlyList<string> Command(string root) => [root + "/venv/bin/python", "-u", root + "/helper/aether_run.py", "--root", root];
 
     public static string Words(LoginKind k) => k switch { LoginKind.Launchd => "a launch agent", LoginKind.SystemdUser => "a user service", _ => "an autostart entry" };
@@ -44,14 +37,14 @@ public sealed class LoginItem
         sb.Append("  </array>\n");
         sb.Append($"  <key>WorkingDirectory</key><string>{X(root)}</string>\n");
         sb.Append("  <key>RunAtLoad</key><true/>\n  <key>KeepAlive</key><true/>\n");
-        sb.Append("  <key>ProcessType</key><string>Interactive</string>\n");      // a game's bytes are not to be throttled
+        sb.Append("  <key>ProcessType</key><string>Interactive</string>\n");      // or macOS slows the process down
         sb.Append($"  <key>StandardOutPath</key><string>{X(root)}/logs/login-item.log</string>\n");
         sb.Append($"  <key>StandardErrorPath</key><string>{X(root)}/logs/login-item.log</string>\n");
         sb.Append("</dict>\n</plist>\n");
         return sb.ToString();
     }
 
-    /// <summary>One systemd word: quoted, with systemd's own specials (% and $) doubled.</summary>
+    /// <summary>Quotes a word for systemd, where % and $ are doubled.</summary>
     static string UnitWord(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("%", "%%").Replace("$", "$$") + "\"";
 
     public static string Unit(string root) =>
@@ -59,8 +52,8 @@ public sealed class LoginItem
         "[Service]\nExecStart=" + string.Join(' ', Command(root).Select(UnitWord)) + "\nRestart=always\nRestartSec=5\n\n" +
         "[Install]\nWantedBy=default.target\n";
 
-    /// <summary>One Exec word of a desktop entry: quoted, its specials behind a backslash (itself doubled by the file's
-    /// own string rule), % doubled.</summary>
+    /// <summary>Quotes a word for a desktop entry: a backslash before its special characters, itself doubled, and %
+    /// doubled.</summary>
     static string DesktopWord(string s)
     {
         var sb = new StringBuilder("\"");
@@ -78,9 +71,8 @@ public sealed class LoginItem
         "[Desktop Entry]\nType=Application\nName=Aether Online\nComment=The Aether Online helper and the NetLink tunnel\n" +
         "Exec=" + string.Join(' ', Command(root).Select(DesktopWord)) + "\nTerminal=false\nNoDisplay=true\n";
 
-    /// <summary>A Mac has launchd; Linux a systemd user manager when one answers, else the autostart entry. A user
-    /// service set up earlier is remembered by its file: a Card Manager opened where systemd does not answer (over ssh
-    /// or su) must not set up a second item beside it.</summary>
+    /// <summary>launchd on a Mac; on Linux systemd when it answers, else an autostart entry. A service set up earlier
+    /// counts by its file: over ssh systemd does not answer, and there must never be a second item beside it.</summary>
     public static async Task<LoginKind> KindAsync(ILocalRunner run, LocalOs os, string configHome, CancellationToken ct = default)
     {
         if (os == LocalOs.Mac) return LoginKind.Launchd;
@@ -96,12 +88,11 @@ public sealed class LoginItem
     readonly Func<int, string?> _cgroupOf;
     readonly TimeSpan _settle;
 
-    /// <param name="home">The player's home folder (a Mac's launch agents live in it).</param>
     /// <param name="configHome">Linux: $XDG_CONFIG_HOME, else ~/.config.</param>
-    /// <param name="detach">Autostart: starts a command that outlives the Card Manager.</param>
-    /// <param name="commandOf">Autostart: a running process's command line, or null.</param>
-    /// <param name="kill">Autostart: asks a process to end (SIGTERM).</param>
-    /// <param name="cgroupOf">Linux: a running process's control group (the user service's own runner is in the service's).</param>
+    /// <param name="detach">Starts a command that goes on after the Card Manager closes.</param>
+    /// <param name="commandOf">The command line of a running process, or null.</param>
+    /// <param name="kill">Asks a process to end.</param>
+    /// <param name="cgroupOf">Linux: a process's control group, which tells the service's own runner from another.</param>
     public LoginItem(ILocalRunner run, LoginKind kind, string root, string home, string configHome,
                      Action<IReadOnlyList<string>>? detach = null, Func<int, string?>? commandOf = null, Action<int>? kill = null, TimeSpan? settle = null, Func<int, string?>? cgroupOf = null)
     {
@@ -115,7 +106,7 @@ public sealed class LoginItem
 
     public LoginKind Kind { get; }
 
-    /// <summary>This computer's: the kind found by KindAsync, the real home and config folders.</summary>
+    /// <summary>The one for this computer.</summary>
     public static async Task<LoginItem> HereAsync(ILocalRunner run, LocalOs os, string root, CancellationToken ct = default)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -134,8 +125,8 @@ public sealed class LoginItem
 
     Task<CommandResult> Ctl(CancellationToken ct, params string[] args) => _run.RunAsync("systemctl", ["--user", .. args], null, ct);
 
-    /// <summary>Writes the file and starts it now, on the files in the folder as they are (an item already running is
-    /// started again). Null when done, else why not in plain words, with the file taken away again.</summary>
+    /// <summary>Writes the item and starts it, again when it runs already. Null when done; else why not, and the file is
+    /// gone again.</summary>
     public async Task<string?> InstallAsync(CancellationToken ct = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
@@ -152,8 +143,8 @@ public sealed class LoginItem
                 break;
             case LoginKind.SystemdUser:
                 bad = null;
-                // an autostart entry from an earlier set-up (systemd did not answer then), or a runner it started:
-                // the service is stopped first, so a runner still there is that one, and it is ended
+                // A runner that is still there after the service stopped belongs to an autostart entry from an earlier
+                // set-up: end it.
                 if (File.Exists(DesktopPath(_config)) || RunnerPid() != null)
                 {
                     await Ctl(ct, "stop", UnitName);
@@ -165,15 +156,15 @@ public sealed class LoginItem
                     var r = await Ctl(ct, a);
                     if (!r.Ok) { bad = Last(r); break; }
                 }
-                // its file was here before and systemd does not answer now: the service may well be running, so
-                // nothing is taken away and nothing else is started
+                // systemd does not answer, but its file was here before: the service may be running, so take nothing away
+                // and start nothing else.
                 if (bad != null && before) return global::VibeMenuCardManager.Core.About.AppLog.Say("Aether Online could not be reached from here. Open the Card Manager from your own desktop and try again.", "systemctl --user did not answer for " + UnitName + ": " + bad);
                 break;
             default:
                 await StopAsync(ct);
                 if (File.Exists(UnitPath(_config)) && RunnerPid() == null)
                 {
-                    // a user service from an earlier set-up: taken away, so that only this entry starts it at log-in
+                    // remove an earlier service, or two items would start at log-in
                     await Ctl(ct, "disable", "--now", UnitName);
                     foreach (var f in new[] { UnitPath(_config), Path.Combine(_config, "systemd", "user", "default.target.wants", UnitName) })
                         if (File.Exists(f) || new FileInfo(f).LinkTarget != null) File.Delete(f);
@@ -195,7 +186,7 @@ public sealed class LoginItem
     async Task Bootout(string uid, CancellationToken ct)
     {
         foreach (var d in new[] { "gui", "user" }) await _run.RunAsync("launchctl", ["bootout", $"{d}/{uid}/{Label}"], null, ct);
-        // bootout returns while launchd is still letting the agent go: a start right behind it would be refused
+        // launchd still lets the old item go when bootout returns, and refuses a start right after it
         for (int i = 0; i < 60 && await Loaded(uid, ct); i++) await Task.Delay(_settle, ct);
     }
 
@@ -206,7 +197,7 @@ public sealed class LoginItem
         return false;
     }
 
-    /// <summary>The desktop session's domain first; the user's own when there is no desktop session.</summary>
+    /// <summary>Tries the desktop session first, then the user's own domain.</summary>
     async Task<string?> Bootstrap(string uid, CancellationToken ct)
     {
         var r = await _run.RunAsync("launchctl", ["bootstrap", "gui/" + uid, FilePath], null, ct);
@@ -226,13 +217,11 @@ public sealed class LoginItem
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>What the player reads when our runner could not be ended from this session.</summary>
+    /// <summary>Shown when our runner could not be ended from here.</summary>
     public const string StillRuns = "Aether Online is still running and could not be stopped from here. Log out and back in, then try again.";
 
-    /// <summary>Asks our runner (the pid in run.pid, when its command line is our runner's) to end, and waits for it.
-    /// By what runs, never by what systemctl answered: an autostart entry's runner has no unit for it to know. The one
-    /// runner left alone is the user service's own while that service is still up (systemd did not answer the stop
-    /// before this): ended by hand, systemd would only start it again.</summary>
+    /// <summary>Ends our runner, found by its process id and command line, never by what systemctl says. The service's own
+    /// runner is left alone while the service is up: systemd would only start it again.</summary>
     async Task EndRunner(CancellationToken ct)
     {
         if (RunnerPid() is not { } pid) return;
@@ -254,7 +243,7 @@ public sealed class LoginItem
         }
     }
 
-    /// <summary>Starts it when it is not running. Null when it runs, else why not.</summary>
+    /// <summary>Starts it when it is not running; null when it runs, else why not.</summary>
     public async Task<string?> StartAsync(CancellationToken ct = default)
     {
         switch (Kind)
@@ -263,8 +252,8 @@ public sealed class LoginItem
                 if (await RunningAsync(ct)) return null;
                 return await Bootstrap(await Uid(ct), ct);
             default:
-                if (RunnerPid() != null) return null;       // the service's own, or one an autostart entry started: never a second
-                // by the item that is there, whichever kind this session found
+                if (RunnerPid() != null) return null;       // one runs already, of either kind: never start a second
+                // start the item that is there, whichever kind this session found
                 if (Kind == LoginKind.SystemdUser ? File.Exists(UnitPath(_config)) || !File.Exists(DesktopPath(_config)) : File.Exists(UnitPath(_config)))
                 {
                     var r = await Ctl(ct, "start", UnitName);
@@ -275,7 +264,6 @@ public sealed class LoginItem
         }
     }
 
-    /// <summary>Stops it until the next log-in or Start.</summary>
     public async Task StopAsync(CancellationToken ct = default)
     {
         switch (Kind)
@@ -288,8 +276,7 @@ public sealed class LoginItem
         }
     }
 
-    /// <summary>Stops it and removes its file; on Linux the other kind's runner and file as well, were they ever made.
-    /// False, with nothing removed, when it still runs afterwards (it could not be stopped from this session).</summary>
+    /// <summary>Stops it and deletes its files, of either kind on Linux. False, with nothing deleted, when it still runs.</summary>
     public async Task<bool> UninstallAsync(CancellationToken ct = default)
     {
         if (Kind == LoginKind.Launchd)
@@ -322,7 +309,7 @@ public sealed class LoginItem
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Started through sh with nohup, in the background: it is not a child the Card Manager's exit takes along.</summary>
+    /// <summary>Starts a command in the background that does not end with the Card Manager.</summary>
     static void Detach(IReadOnlyList<string> cmd)
     {
         var psi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, CreateNoWindow = true };

@@ -1,8 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// An Aether Online game's name on the card: the feed's display_name ("<plain retail title> (Aether)", switchboard main
-// 7a0fee9), or its title without the player-count tags (4P, 2P, ...) + " (Aether)". Characters FAT/Windows refuse become
-// spaces; a name another game's folder has gets " (2)", " (3)", ... Layout: AetherOnlineGames/<name>/<name>.cue +
-// "<name> (Track NN).bin"; the .cue's FILE lines name the tracks in FILE order (one FILE per track, Redump split).
+// The names of an online game's folder and files on the card, and .cue files written to match.
 using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Online;
@@ -23,7 +20,7 @@ public static partial class OnlineNames
         return Spaces().Replace(new string(chars), " ").Trim().TrimEnd('.', ' ');
     }
 
-    /// <summary>The name, or with " (2)", " (3)", ... when `taken` (the card's other folders) has it.</summary>
+    /// <summary>The name, or with " (2)" and so on when `taken` has it.</summary>
     public static string Unique(string name, ISet<string> taken)
     {
         if (!taken.Contains(name)) return name;
@@ -32,16 +29,14 @@ public static partial class OnlineNames
 
     public static string TrackFile(string name, int track) => TrackFile(name, track, ".bin");
 
-    /// <summary>"&lt;name&gt; (Track NN)&lt;ext&gt;": a TOSEC track keeps its own extension (".wav").</summary>
+    /// <summary>A track's file name; the extension stays, since a TOSEC track can be a .wav.</summary>
     public static string TrackFile(string name, int track, string ext) => $"{name} (Track {track:00}){ext}";
 
     [GeneratedRegex("^(\\s*FILE\\s+\")([^\"]*)(\"\\s+\\S+\\s*)$", RegexOptions.IgnoreCase)] private static partial Regex FileRe();
     [GeneratedRegex("^\\s*TRACK\\s+(\\d+)\\s", RegexOptions.IgnoreCase)] private static partial Regex TrackRe();
 
-    /// <summary>A card disc's .cue renamed to `name`: each FILE "&lt;name&gt; (Track NN)&lt;its own extension&gt;", NN its
-    /// TRACK's number, its type (BINARY, WAVE) and every other byte kept; Files lists (old, new) in FILE order. Null when
-    /// the cue is not one FILE per track (Redump split / TOSEC): exactly one TRACK under each FILE, numbered 1, 2, 3, ...
-    /// in order, each file a plain name in the cue's folder, no file named twice.</summary>
+    /// <summary>A .cue with its files renamed to `name`, and those files as (old, new). Null unless it has one file for
+    /// each track, numbered 1, 2, 3 ..., all in its own folder. Every other byte stays.</summary>
     public static (string Cue, IReadOnlyList<(string From, string To)> Files)? RenameCue(string cue, string name)
     {
         var lines = cue.Split('\n');
@@ -77,7 +72,7 @@ public static partial class OnlineNames
         return (string.Join('\n', o), files);
     }
 
-    /// <summary>The .cue with every FILE line naming the new track files, in FILE order; everything else as it was.</summary>
+    /// <summary>The .cue with new file names in the order of its FILE lines.</summary>
     public static string RewriteCue(string cue, string name)
     {
         int track = 0;

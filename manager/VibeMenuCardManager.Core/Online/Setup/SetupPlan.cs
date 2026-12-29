@@ -1,24 +1,21 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The installers' --dry-run output in plain words: online/dreampi/install.sh's (and online/service's) "would ..." lines,
-// each turned into one sentence the setup's Preview step shows. A line it does not know is shown as it is (cleaned of
-// its prefix), never dropped, so a change to the scripts can not hide a step from the user.
+// Turns the installers' --dry-run output into plain sentences. A line it does not know is shown as it is, never dropped.
 using System.Text.RegularExpressions;
 
 namespace VibeMenuCardManager.Core.Online.Setup;
 
 public sealed class SetupPlan
 {
-    /// <summary>What will be done, in order, one sentence each.</summary>
+    /// <summary>What will be done, in order.</summary>
     public List<string> Steps { get; } = [];
-    /// <summary>Lines the explainer did not know, shown as they are (tests keep this empty for the scripts' output).</summary>
+    /// <summary>The lines it did not know; the tests keep this empty for our own scripts.</summary>
     public List<string> Unknown { get; } = [];
-    /// <summary>The installer refuses: 7926 goes to another host (why, in plain words). Nothing is installed.</summary>
+    /// <summary>Why the installer refuses: the dial code leads to another host. Nothing is installed then.</summary>
     public string? Refused { get; set; }
-    /// <summary>R11's switchboard helper answers 7926 here already: it is reused, ours is not run.</summary>
+    /// <summary>The switchboard's own helper answers here already; it is used, and ours is not run.</summary>
     public bool Shared { get; set; }
-    /// <summary>The companion page's address as the installer printed it (its port is the helper's, never assumed).</summary>
+    /// <summary>The companion page's address as the installer printed it.</summary>
     public string? PageUrl { get; set; }
-    /// <summary>The routes are in place already.</summary>
     public bool RoutesInPlace { get; set; }
     public string Raw { get; set; } = "";
 
@@ -58,7 +55,7 @@ public sealed class SetupPlan
         (new(@"^would restart dreampi\.service if no call is up", RegexOptions.Compiled),
             "Restart DreamPi once so it reads the new dial codes, only if no call is up."),
         (new(@"^done\b", RegexOptions.Compiled), null),
-        // online/service's PC installers (Windows, Linux, Mac)
+        // the installers for a PC or Mac
         (new(@"^would copy sbhelper\.py and aether_service\.py to (.+)$", RegexOptions.Compiled), "Copy the helper's files to {1}."),
         (new(@"^would add \[server:7926\] -> \S+ to (.+?) \(", RegexOptions.Compiled),
             "Add dial code 7926 to {1}, pointing at the helper. A dated backup of the file is kept first."),
@@ -74,7 +71,7 @@ public sealed class SetupPlan
         (new(@"^would: (launchctl|chown) ", RegexOptions.Compiled), null),
     ];
 
-    /// <summary>The plan in a dry run's output (stdout and stderr), and the refusal if the installer refused.</summary>
+    /// <summary>Reads a dry run's output.</summary>
     public static SetupPlan Explain(string output, string error = "")
     {
         var p = new SetupPlan { Raw = (output + (error.Length > 0 ? "\n" + error : "")).Trim() };

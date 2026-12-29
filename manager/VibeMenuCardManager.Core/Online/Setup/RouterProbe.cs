@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Asking the home router about a port forward, with no library: NAT-PMP (RFC 6886: one small UDP question to the
-// gateway's port 5351) and UPnP's Internet Gateway Device (a search on the home network, the router's description,
-// then SOAP calls to its WANIPConnection or WANPPPConnection service).
-// Look only reads: is there a router that answers, what is its outside address, and (UPnP only: NAT-PMP cannot be
-// asked) who has a port. Neither protocol has a dry run, so "would it accept a forward" is only known by making
-// one: Map does that and is never part of Look. Everything goes through IRouterTransport, so tests use fakes and a
-// loopback socket; nothing here runs unless a caller wires it in.
+// Asks the home router about a port forward, by UPnP or NAT-PMP (RFC 6886). Only MapAsync changes anything on it.
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
@@ -18,38 +12,36 @@ namespace VibeMenuCardManager.Core.Online.Setup;
 public enum RouterKind { None, NatPmp, Upnp }
 public enum PortOwner { Unknown, Free, Ours, Other }
 
-/// <summary>Who has a UDP port on the router: the machine it goes to and the forward's name, when the router says.</summary>
+/// <summary>The machine a port goes to and the forward's name, when the router says.</summary>
 public sealed record RouterPort(PortOwner Owner, string? Client = null, string? Description = null);
 
-/// <summary>A reply to a home-network search: who sent it, and its text.</summary>
+/// <summary>A reply to a search on the home network.</summary>
 public sealed record SearchReply(IPAddress From, string Text);
 
 public sealed record HttpReply(int Status, string Body);
 
 public interface IRouterTransport
 {
-    /// <summary>Sends one datagram and returns the first reply from that address, or null when none came in time.</summary>
+    /// <summary>Sends one datagram and returns the first reply from that address, or null.</summary>
     Task<byte[]?> AskAsync(IPEndPoint to, byte[] request, TimeSpan wait, CancellationToken ct);
-    /// <summary>Sends a search to the home network's UPnP group (239.255.255.250:1900) and returns the replies.</summary>
+    /// <summary>Searches the home network's UPnP group (239.255.255.250:1900).</summary>
     Task<IReadOnlyList<SearchReply>> SearchAsync(string request, TimeSpan wait, CancellationToken ct);
-    /// <summary>A GET (body null) or a SOAP POST; null when the device did not answer.</summary>
+    /// <summary>A GET when `body` is null, else a SOAP call; null when the device did not answer.</summary>
     Task<HttpReply?> HttpAsync(Uri url, string? soapAction, string? body, CancellationToken ct);
 }
 
-/// <summary>A router's UPnP service: where its calls go and which service it is.</summary>
+/// <summary>Where a router's UPnP calls go, and to which service.</summary>
 public sealed record UpnpService(Uri Control, string ServiceType);
 
-/// <param name="Kind">How the router answered (None: it did not).</param>
-/// <param name="External">Its outside address, when it said.</param>
-/// <param name="Upnp">Its UPnP service, for PortAsync and Map.</param>
+/// <summary>What a router said about itself. Kind is None when none answered.</summary>
 public sealed record RouterLook(RouterKind Kind, IPAddress? External, UpnpService? Upnp = null)
 {
     public static readonly RouterLook Nothing = new(RouterKind.None, null);
 }
 
-/// <param name="Ok">The router made (or already had) the forward.</param>
-/// <param name="ExternalPort">The outside port it gave (NAT-PMP may give another than asked).</param>
-/// <param name="Code">The router's error number when it refused, else 0.</param>
+/// <param name="Ok">The router made the forward, or had it.</param>
+/// <param name="ExternalPort">The outside port, which NAT-PMP may choose differently.</param>
+/// <param name="Code">The router's error number, else 0.</param>
 public sealed record MapResult(bool Ok, int ExternalPort, int Code);
 
 public static class NatPmp
@@ -59,14 +51,14 @@ public static class NatPmp
 
     public static byte[] AddressRequest() => [0, 0];
 
-    /// <summary>The gateway's outside address; null for a reply that is not a good answer to AddressRequest.</summary>
+    /// <summary>The router's outside address; null when the reply is not a good one.</summary>
     public static IPAddress? ParseAddress(ReadOnlySpan<byte> r)
     {
         if (r.Length < 12 || r[0] != 0 || r[1] != 128 || BinaryPrimitives.ReadUInt16BigEndian(r[2..]) != 0) return null;
         return new IPAddress(r.Slice(8, 4));
     }
 
-    /// <summary>A forward of UDP `externalPort` to this machine's `internalPort` for `seconds` (0 with external 0 removes it).</summary>
+    /// <summary>A request to forward UDP `externalPort` here for `seconds`; 0 seconds and outside port 0 remove it.</summary>
     public static byte[] MapRequest(int internalPort, int externalPort, uint seconds)
     {
         var b = new byte[12];
@@ -77,7 +69,7 @@ public static class NatPmp
         return b;
     }
 
-    /// <summary>The answer to MapRequest for `internalPort`; null for anything else.</summary>
+    /// <summary>The answer to MapRequest; null for anything else.</summary>
     public static MapResult? ParseMap(ReadOnlySpan<byte> r, int internalPort)
     {
         if (r.Length < 16 || r[0] != 0 || r[1] != 128 + Udp) return null;
@@ -102,8 +94,7 @@ public static partial class Upnp
     [GeneratedRegex(@"^LOCATION:\s*(\S+)\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex LocationLine();
     [GeneratedRegex(@"<service>.*?</service>", RegexOptions.Singleline | RegexOptions.IgnoreCase)] private static partial Regex ServiceBlock();
 
-    /// <summary>The description's address from a search reply, only when it is on the device that replied and that
-    /// device is on the home network (never an address somewhere else).</summary>
+    /// <summary>The address in a search reply, but only one on the device that replied, on the home network.</summary>
     public static Uri? Location(SearchReply reply)
     {
         var m = LocationLine().Match(reply.Text);
@@ -118,8 +109,7 @@ public static partial class Upnp
         return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value) : null;
     }
 
-    /// <summary>The WAN connection service in a device description fetched from `location`; its control address must
-    /// be on that same device.</summary>
+    /// <summary>The router's service in a device description; its calls must go to that same device.</summary>
     public static UpnpService? FindService(string description, Uri location)
     {
         foreach (System.Text.RegularExpressions.Match s in ServiceBlock().Matches(description))
@@ -132,7 +122,6 @@ public static partial class Upnp
         return null;
     }
 
-    /// <summary>A SOAP call's body.</summary>
     public static string Envelope(string serviceType, string action, params (string Name, string Value)[] args)
     {
         var s = new StringBuilder("<?xml version=\"1.0\"?>\r\n<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" " +
@@ -144,8 +133,8 @@ public static partial class Upnp
 
     public static string SoapAction(string serviceType, string action) => $"\"{serviceType}#{action}\"";
 
-    /// <summary>The UPnP error number in a refused call's body (714: no such forward; 718: the port is another
-    /// machine's; 725: only forwards without an end time), else 0.</summary>
+    /// <summary>The UPnP error number in a refusal, else 0. 714: no such forward. 718: the port is another machine's. 725:
+    /// only forwards without an end.</summary>
     public static int ErrorCode(string body) => int.TryParse(Tag(body, "errorCode"), out int n) ? n : 0;
 
     public static string? Value(string body, string name) => Tag(body, name);
@@ -155,8 +144,8 @@ public sealed class RouterProbe(IRouterTransport transport, TimeSpan? wait = nul
 {
     readonly TimeSpan _wait = wait ?? TimeSpan.FromSeconds(2);
 
-    /// <summary>An address other players can reach: not a home-network one, not a provider's shared one (100.64.0.0/10),
-    /// not loopback, link-local or unset.</summary>
+    /// <summary>True for an address other players can reach: not a home one, not one a provider shares (100.64.0.0/10), not
+    /// a special one.</summary>
     public static bool IsPublic(IPAddress a)
     {
         if (a.AddressFamily != AddressFamily.InterNetwork) return !(a.IsIPv6LinkLocal || a.IsIPv6SiteLocal || IPAddress.IsLoopback(a) || a.Equals(IPAddress.IPv6Any));
@@ -166,8 +155,7 @@ public sealed class RouterProbe(IRouterTransport transport, TimeSpan? wait = nul
                  || (b[0] == 100 && b[1] is >= 64 and <= 127) || (b[0] == 169 && b[1] == 254));
     }
 
-    /// <summary>Is there a router that answers, and what is its outside address. UPnP first (it can also be asked
-    /// about a port), then NAT-PMP at `gateway`. Nothing on the router changes.</summary>
+    /// <summary>Finds a router that answers and its outside address, by UPnP, then by NAT-PMP. Changes nothing.</summary>
     public async Task<RouterLook> LookAsync(IPAddress? gateway, CancellationToken ct = default)
     {
         try
@@ -189,7 +177,7 @@ public sealed class RouterProbe(IRouterTransport transport, TimeSpan? wait = nul
         return RouterLook.Nothing;
     }
 
-    /// <summary>Who has UDP `port` on the router (UPnP only; Unknown otherwise). `lanAddress`: this machine's.</summary>
+    /// <summary>Who has a UDP port on the router; only UPnP can tell.</summary>
     public async Task<RouterPort> PortAsync(RouterLook look, int port, string? lanAddress, CancellationToken ct = default)
     {
         if (look.Upnp is not { } s) return new(PortOwner.Unknown);
@@ -206,9 +194,8 @@ public sealed class RouterProbe(IRouterTransport transport, TimeSpan? wait = nul
         catch (Exception e) when (e is SocketException or IOException or HttpRequestException or TaskCanceledException) { return new(PortOwner.Unknown); }
     }
 
-    /// <summary>Asks the router to forward UDP `port` to this machine. This CHANGES the router. UPnP: a forward named
-    /// PortText.MappingName with no end time (a router that only takes those says so with 725 otherwise). NAT-PMP: for
-    /// `seconds`, and it must be asked again before they run out (by whoever stays running).</summary>
+    /// <summary>Asks the router to forward a UDP port here. This changes the router. By NAT-PMP it ends after `seconds` and
+    /// must be asked for again before then.</summary>
     public async Task<MapResult> MapAsync(RouterLook look, IPAddress? gateway, int port, string lanAddress, uint seconds = 7200, CancellationToken ct = default)
     {
         try
@@ -225,14 +212,14 @@ public sealed class RouterProbe(IRouterTransport transport, TimeSpan? wait = nul
             if (look.Kind == RouterKind.NatPmp && gateway != null
                 && await transport.AskAsync(new IPEndPoint(gateway, NatPmp.Port), NatPmp.MapRequest(port, port, seconds), _wait, ct) is { } answer
                 && NatPmp.ParseMap(answer, port) is { } m)
-                return m.Ok && m.ExternalPort != port ? m with { Ok = false } : m;      // another outside port is no use: peers are told ours
+                return m.Ok && m.ExternalPort != port ? m with { Ok = false } : m;      // another outside port is no use: the others are told ours
         }
         catch (Exception e) when (e is SocketException or IOException or HttpRequestException or TaskCanceledException) { }
         return new(false, 0, 0);
     }
 }
 
-/// <summary>The real network. Used by nothing until a caller wires RouterProbe in.</summary>
+/// <summary>The real network. Nothing uses this yet.</summary>
 public sealed class SocketRouterTransport : IRouterTransport
 {
     public async Task<byte[]?> AskAsync(IPEndPoint to, byte[] request, TimeSpan wait, CancellationToken ct)

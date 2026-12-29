@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A disc made for another drive carries its game's cover (LiteCover), so its Track 01 md5 is not the games list's. What
-// that md5 is with the cover's place as the list has it can only be told by reading the track whole, so every such read
-// (the disc as it is made, Check for updates in a folder, Make's check of a card) is remembered here: the md5 of the
-// track as it is -> its md5 as the list has it. The card's update badge then answers from the md5 the card already
-// keeps (ONLINE.MAN, ONLINE.MD5), with no disc read. Kept in the app-data folder (online-covers.json), newest last.
+// Remembers which md5 a disc with a cover in it has without that cover, as only reading the whole disc can tell.
 using System.Text.Json;
 
 namespace VibeMenuCardManager.Core.Online;
@@ -33,14 +29,14 @@ public static class OnlineCoverMemo
         return o;
     }
 
-    /// <summary>The md5 a Track 01 with this md5 has with its cover's place as the games list has it, or null: never read.</summary>
+    /// <summary>The md5 without the cover of a disc with this md5; null when that disc was never read.</summary>
     public static string? Listed(string written)
     {
         lock (Gate)
             return Pairs().LastOrDefault(x => string.Equals(x[0], written, StringComparison.OrdinalIgnoreCase))?[1];
     }
 
-    /// <summary>Remembers a track read whole; one whose two md5s are the same (no cover) needs no line.</summary>
+    /// <summary>Remembers a disc that was read whole; without a cover there is nothing to remember.</summary>
     public static void Note(string written, string listed)
     {
         if (string.Equals(written, listed, StringComparison.OrdinalIgnoreCase)) return;

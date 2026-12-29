@@ -1,21 +1,15 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Aether Online Lite's "Check for updates in a folder": the online discs in a folder on the PC or a network share (made
-// earlier by the Lite tool: <folder>/<name>/<name>.cue, split or one .bin), each matched to a feed game by its payload's
-// match id (OnlineIndex.ReadDisc, as OnlineUpdates.CardDiscs does on a card), else by the payload's disc title (a rebuild
-// gives a game a new match id), and its Track 01 md5 (read through its cue: a single .bin's Track 01 only) compared with
-// the feed's target: another md5 is an update, worded as the card's (OnlineUpdates.Text). UpdateAsync remakes the disc
-// from the user's vanilla image (the same patch and checks, OnlinePatcher.PrepareFolderAsync) under the old folder's name
-// and layout, then swaps it in (OnlinePatcher.CopyDisc with replace: every copy checked, the old disc kept whole on any
-// failure; the old folder's other files, a BOX.TGA, come along).
+// Finds the online discs in a folder on this PC or the network that have an update, and makes them again.
 
 namespace VibeMenuCardManager.Core.Online;
 
-/// <param name="Folder">the disc's folder; Cue its .cue; Md5 its Track 01's; Update null when it is the feed's.</param>
+/// <summary>One disc in the folder; Update is null when it is up to date.</summary>
 public sealed record LiteDisc(string Folder, string Cue, OnlineGame Game, string Md5, bool SingleBin, OnlineUpdate? Update);
 
 public static class OnlineLiteUpdates
 {
-    /// <summary>The discs under `folder` that are feed games (hidden folders left out), each with its update or none.</summary>
+    /// <summary>The online discs below a folder, without hidden folders. A disc is matched by its match id, else by its
+    /// title, as a rebuilt disc has another id.</summary>
     public static List<LiteDisc> Find(OnlineGames list, string folder, CancellationToken token = default)
     {
         var o = new List<LiteDisc>();
@@ -30,7 +24,7 @@ public static class OnlineLiteUpdates
             string md5;
             try
             {
-                var read = LiteCover.Md5s(img, token);          // a cover in COVER.BIN is the user's own: compared as the feed's zeros
+                var read = LiteCover.Md5s(img, token);          // a cover in it is no difference
                 md5 = read.AsListed;
                 OnlineCoverMemo.Note(read.Written, md5);
             }
@@ -44,8 +38,8 @@ public static class OnlineLiteUpdates
         return o;
     }
 
-    /// <summary>The disc remade from `found` (the user's vanilla image of the same game) and swapped in for the old one,
-    /// under its folder's name and in its layout; the old disc stays whole on any failure.</summary>
+    /// <summary>Makes the disc again from the player's image and swaps it in under the old name. On any failure the old
+    /// disc stays whole.</summary>
     public static async Task<OnlineFolderDisc> UpdateAsync(HttpClient http, LiteDisc disc, OnlineSourceFound found, PatchSources? sources = null,
                                                            CancellationToken token = default, Action<string, string>? copyFile = null,
                                                            LiteCovers? covers = null)

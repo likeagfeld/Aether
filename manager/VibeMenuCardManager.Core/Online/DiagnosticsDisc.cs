@@ -1,7 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The Aether Online Diagnostics Tool: the switchboard's link test disc (online/sb/build/SBLINK, bundled at packaging),
-// on every card in AetherOnlineGames under its name, so a player can run a measurement when asked. Named as
-// mkonline.py names a disc it copies: "<Name>.cue" and "<Name> (Track 1).bin".
+// Puts the Aether Online Diagnostics Tool, our link test disc (online/sb/build/SBLINK), on every card.
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,20 +9,20 @@ namespace VibeMenuCardManager.Core.Online;
 public static class DiagnosticsDisc
 {
     public const string Code = "SBLINK";
-    public const uint MatchId = 0x4C4E4B54;          // linktest's LT_MATCH ("LNKT")
+    public const uint MatchId = 0x4C4E4B54;          // linktest's own match id (LT_MATCH, "LNKT")
     const string Folder = "AetherOnlineGames";
 
     public static string Name =>
         SwitchboardManifest.Embedded.Discs.FirstOrDefault(d => d.Disc == Code)?.Name ?? "Aether Online Diagnostics Tool";
 
-    /// <summary>What Prepare, Update card and Save put on the card: the bundled disc (the test run sets null).</summary>
+    /// <summary>Where the disc comes from; the tests set this to give none.</summary>
     internal static Func<byte[]?> Source = Bundled;
     public static byte[]? Current() => Held ? null : Source();
-    /// <summary>Held (no card gets it) while the built disc is over linktest's RAM budget (online/sb/Makefile: RAM ends
-    /// below 0x06070000); false: the disc that games.json lists fits.</summary>
+    /// <summary>Set this to true to keep the disc off cards while it does not fit the console's memory (the limit in
+    /// online/sb/Makefile).</summary>
     public const bool Held = false;
 
-    /// <summary>The bundled disc's Track 01, or null in a build without it (a dev checkout with no online/sb build).</summary>
+    /// <summary>The disc's Track 01, or null in a build without it.</summary>
     public static byte[]? Bundled()
     {
         using var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("diag/SBLINK.bin");
@@ -34,9 +32,8 @@ public static class DiagnosticsDisc
         return m.ToArray();
     }
 
-    /// <summary>Puts `bin` on the card unless the copy there is already it, then removes any other AetherOnlineGames
-    /// folder holding a link test disc (an older name). `write`: the caller's writer (Save's undoable one), else
-    /// WriteReplace. Returns what changed, for the caller's report; nothing when `bin` is null.</summary>
+    /// <summary>Writes the disc unless the card has it already, and removes copies under an older name. `write` is a save's
+    /// own writer, which can be undone. Returns what changed.</summary>
     public static List<string> Ensure(Saves.CardFs fs, byte[]? bin, Action<string, byte[]>? write = null)
     {
         var steps = new List<string>();

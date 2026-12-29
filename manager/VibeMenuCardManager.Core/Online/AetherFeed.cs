@@ -1,12 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The game feed: online/aether/games.json on the channel's branch (Channel: online/channel.json on Aether's main), made
-// by online/tools/mkaether.py (the patch feed agreed on #20). Format 1:
-// {"format":1,"games":[{disc, title, match_id, seats, min_players, players_per_saturn, aether_ready, aether_compat,
-// source {release, product?, region?, tracks [{track, md5, size}]}, target {track01_md5, bps, bps_sha256}, hardware,
-// notes?, version, changes, display_name?, lite?}], min_card_manager?}: version and changes are mandatory (an entry without them is left out with a note). Offered: aether_ready and aether_compat 1..FeedCompat
-// (the disc layout: mkaether.py FEED_COMPAT); every other entry is left out with a note. A min_card_manager above FeedCompat
-// offers nothing: update first. Patches are the feed's own
-// patches/<DISC>.bps next to games.json, sha256-checked when fetched (the loader).
+// Fetches the list of online games (online/aether/games.json, written by online/tools/mkaether.py) with their patches.
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -15,26 +8,27 @@ namespace VibeMenuCardManager.Core.Online;
 
 public sealed record AetherFeedTrack(int Track, string Md5, long Size);
 
+/// <param name="Lite">Plays from any drive; null when the list does not say.</param>
+/// <param name="Played">The date of a game without trouble on real Saturns (YYYY-MM-DD), or null.</param>
 public sealed record AetherFeedGame(string Disc, string Title, uint MatchId, int Seats, int MinPlayers, int PerSaturn, string Release,
                                     IReadOnlyList<AetherFeedTrack> Tracks, string TargetMd5, string Bps, string BpsSha256,
                                     string Hardware, string? Notes, string? Product = null, string? Region = null,
                                     string Version = "", string Changes = "", string? DisplayName = null, bool? Lite = null, string? Played = null,
-                                    IReadOnlyList<RoomRow>? Rooms = null);   /* played: the date of a clean game on real Saturns (YYYY-MM-DD), else null */   /* lite: the disc plays from any drive (Aether Online Lite); null when the feed does not say */     /* version and changes: mandatory */   /* display_name: "<plain retail title> (Aether)" (switchboard main 7a0fee9) */   /* source.product/region: the retail IP.BIN's */
+                                    IReadOnlyList<RoomRow>? Rooms = null);
 
 public sealed record AetherFeedList(IReadOnlyList<AetherFeedGame> Offered, IReadOnlyList<string> Notes, IReadOnlyList<RoomProgram>? RoomPrograms = null);
 
 public static partial class AetherFeed
 {
     public const int Format = 1;
-    /// <summary>The helper compatibility this Card Manager is built for (sbhelper.py / aether_service.py AETHER_COMPAT).</summary>
+    /// <summary>Must be the AETHER_COMPAT of the helper (sbhelper.py, aether_service.py).</summary>
     public const int AetherCompat = 1;
-    /// <summary>The newest disc layout this Card Manager reads (mkaether.py FEED_COMPAT, an entry's aether_compat): 1 the old
-    /// boot chain's discs, 2 our own boot chain's (AETHER/SB.BIN, AETHER.DSC), 3 the same with blocks in the game's data
-    /// (RoomDisc). Beta 5/6 offer only 1 and Beta 7 up to 2, so they leave a newer one
-    /// out with "needs another Card Manager"; a feed's min_card_manager above this offers nothing here.</summary>
+    /// <summary>The newest disc layout this version reads (FEED_COMPAT in mkaether.py): 1 is the old boot files', 2 our own
+    /// (AETHER/SB.BIN), 3 the same with room program blocks in the game's data (RoomDisc). Newer discs are not
+    /// offered.</summary>
     public const int FeedCompat = 3;
     public const string UpdateFirst = "This game list needs a newer Aether Card Manager: update it first (Help > Check for updates).";
-    /// <summary>The feed at the built-in channel (branch AO); a loaded channel may name another branch.</summary>
+    /// <summary>The list's address on the built-in channel; a channel that was fetched may name another branch.</summary>
     public const string Url = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeed;
 
     [GeneratedRegex("^[A-Z0-9]{2,12}$")] private static partial Regex DiscRe();
@@ -43,7 +37,7 @@ public static partial class AetherFeed
     [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex ShaRe();
     [GeneratedRegex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")] private static partial Regex DateRe();
 
-    /// <summary>The feed's offered games and the notes on the rest; null when it is not format 1 or does not read.</summary>
+    /// <summary>The games to offer, with notes on those left out; null when it is not format 1 or cannot be read.</summary>
     public static AetherFeedList? Parse(string json)
     {
         try
@@ -78,8 +72,8 @@ public static partial class AetherFeed
 
     public const string Base = Channel.Raw + Channel.DefaultBranch + "/" + Channel.DefaultFeedFolder;
 
-    /// <summary>A patch URL the patcher may download: a file in Aether's repository on some branch (the channel's), with
-    /// no "..", query or fragment. Its sha256 is checked against the feed's as well.</summary>
+    /// <summary>True for a file in Aether's own repository, on any branch, with no "..", query or fragment. Its sha256 is
+    /// checked too.</summary>
     public static bool InFeed(string url) =>
         url.StartsWith(Channel.Raw, StringComparison.Ordinal) && url.Length > Channel.Raw.Length
         && !url.Contains("..", StringComparison.Ordinal) && !url.Contains('?') && !url.Contains('#') && !url.Contains('\\');
@@ -87,7 +81,7 @@ public static partial class AetherFeed
     public const string PatchDir = "aether-patches";
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    /// <summary>The kept patch of a feed game (its sha256 as the file name), or null.</summary>
+    /// <summary>The kept patch of a game, or null; its file name is its sha256.</summary>
     public static byte[]? KeptPatch(string dir, OnlineGame g)
     {
         string? sha = g.PatchSha256;
@@ -97,7 +91,7 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The feed's patch path (relative to the feed) lands in the channel's patches folder.</summary>
+    /// <summary>True when the patch lies in the channel's folder of patches.</summary>
     static bool InPatches(Channel c, string bps) => (c.FeedBase + bps).StartsWith(c.PatchBase, StringComparison.Ordinal) && !bps.Contains("..", StringComparison.Ordinal);
 
     internal static string Sha(byte[] b) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(b));
@@ -128,11 +122,11 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The channel's feed and each offered game's patch (sha256-checked, kept in `dir`); offline, the kept copies.
-    /// Origin "fetched", "cache" or "none" (nothing either way: no games).</summary>
+    /// <summary>The list and each offered game's patch, checked by sha256 and kept in `dir`. Offline, the kept ones; Origin
+    /// says which it was.</summary>
     public static Task<OnlineGames> LoadAsync(HttpClient http, string dir, CancellationToken token = default) => Load(http, dir, token);
 
-    /// <summary>The kept feed and patches only, read at once (start-up: no network): origin "cache", or "none".</summary>
+    /// <summary>Only what was kept earlier, without the network, for the start.</summary>
     public static OnlineGames LoadKept(string dir) => Load(null, dir, default).GetAwaiter().GetResult();
 
     static async Task<OnlineGames> Load(HttpClient? http, string dir, CancellationToken token)
@@ -151,7 +145,7 @@ public static partial class AetherFeed
         }
         else
         {
-            // the feed kept until now had the ids of the discs made with it: noted before it is replaced
+            // before the kept list is replaced: note the ids its discs had, as the card may still have those discs
             try { if (File.Exists(kept) && Parse(File.ReadAllText(kept)) is { } before) OnlineRetired.Note(dir, seen, before.Offered); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             OnlineRetired.Note(dir, seen, list.Offered);
@@ -162,8 +156,7 @@ public static partial class AetherFeed
         var methods = SwitchboardManifest.Embedded.Discs.GroupBy(d => d.Disc).ToDictionary(x => x.Key, x => x.First().Method);
         foreach (var g in list.Offered)
         {
-            // a relay disc is never offered, whatever the feed says (defence in depth: Aether's rooms play lockstep;
-            // R11's flag decides the rest)
+            // Aether's rooms only play lockstep, so a relay disc is never offered, whatever the list says.
             if (methods.TryGetValue(g.Disc, out var method) && method != "lockstep") { notes.Add($"{g.Disc}: a {method} disc, not offered"); continue; }
             string f = Path.Combine(dir, PatchDir, g.BpsSha256 + ".bps");
             byte[]? bps = null;
@@ -192,9 +185,8 @@ public static partial class AetherFeed
         return new OnlineGames { Games = games, Origin = origin, Notes = notes, RoomPrograms = rooms, RoomGames = roomGames };
     }
 
-    /// <summary>The feed's "room_programs" (online/tools/mkrooms.py's list, the helper's too): [{"id" (8 hex capitals:
-    /// zlib's CRC-32 of the file zero-filled to a multiple of 4, as a disc's stamp has it), "version" (in words),
-    /// "file" (beside the feed), "sha256"}]. An entry that does not read is left out with a note.</summary>
+    /// <summary>The room programs of the list (online/tools/mkrooms.py). An entry that cannot be read is left out with a
+    /// note.</summary>
     static List<RoomProgram> ReadPrograms(JsonElement root, List<string> notes)
     {
         var o = new List<RoomProgram>();
@@ -213,10 +205,8 @@ public static partial class AetherFeed
         return o;
     }
 
-    /// <summary>A game's "rooms": its discs, oldest first: [{"id" (the room program's), "game" (its version, "v0.9"),
-    /// "data" and "build" (the two checksums that disc sends), "state": newest, fine or retired, and from a newer list
-    /// "body" (the md5 of the disc but for its room program)}], exactly one newest
-    /// (mkrooms.py feed_problems). Null when the game has none, or they do not read (noted).</summary>
+    /// <summary>The rows of a game's discs, oldest first, exactly one of them the newest. Null when there are none or they
+    /// cannot be read.</summary>
     static List<RoomRow>? ReadRooms(JsonElement e, string disc, List<string> notes)
     {
         if (!e.TryGetProperty("rooms", out var rows)) return null;
@@ -229,8 +219,7 @@ public static partial class AetherFeed
                 if (id is null || !IdRe().IsMatch(id) || data is null || !IdRe().IsMatch(data) || build is null || !IdRe().IsMatch(build)
                     || Convert.ToUInt32(id, 16) == 0 || Convert.ToUInt32(data, 16) == 0 || Convert.ToUInt32(build, 16) == 0
                     || game is not { Length: > 0 and <= 12 } || state is not ("newest" or "fine" or "retired")) { ok = false; break; }
-                // "body": the md5 of the disc but for its room program (roomdisc.py body_md5); a list from before the
-                // key has none, which matches no disc; one that is there and is not an md5 is a row that does not read
+                // A row without "body" is from an older list and matches no disc; one with something that is no md5 cannot be read.
                 string? body = null;
                 if (r.TryGetProperty("body", out var bd))
                 {
@@ -249,7 +238,7 @@ public static partial class AetherFeed
 
     public const string RoomSuffix = ".room";
 
-    /// <summary>The kept file of a room program (its sha256 checked), or null.</summary>
+    /// <summary>The kept file of a room program, checked by its sha256, or null.</summary>
     public static byte[]? KeptRoom(string dir, RoomProgram room)
     {
         try
@@ -260,8 +249,7 @@ public static partial class AetherFeed
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The room programs some game's newest row names, each fetched when it is not kept yet and checked whole
-    /// (sha256, its id, and that it is a bare room program). One that cannot be checked is left out with a note: no
+    /// <summary>Fetches and checks the room programs of the newest rows. One that fails is left out with a note, so no
     /// update to it is offered.</summary>
     static async Task<List<RoomProgram>> LoadRooms(HttpClient? http, Channel channel, string dir, AetherFeedList list, bool fetched, List<string> notes, CancellationToken token)
     {

@@ -1,32 +1,20 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// Aether Online Lite (a disc for another drive or for burning): an Aether Online disc made exactly as for a card
-// (PrepareAsync: the vanilla source checked, the feed's patch applied, the patched Track 01 checked against the feed's
-// target md5) and written to a folder instead: <folder>/<name>/<name>.cue + "<name> (Track NN).bin", the same files and
-// names a card's disc gets, or (singleBin, for drives that want one file) <name>.bin holding every track back to back and
-// a cue whose INDEX lines are each track's start in it (the patched Track 01's size) plus its own indexes. Nothing
-// card-only: no AetherOnlineGames, ONLINE.IDX, ONLINE.MAN, card identity or journal. Two steps: PrepareFolderAsync makes
-// the disc in a local work folder (written in a hidden ".making-" folder, Track 01 read back against the target md5),
-// then CopyDisc copies it to the folder the user chose (any full path, a network share too), each file checked by size
-// and md5, in a hidden ".making-" folder named only once whole; a copy that stops leaves nothing there, and a replace
-// keeps the old disc until the new one is whole. MakeToFolderAsync (the CLI) does both, a folder of the name already
-// there kept and the disc named "<name> (2)" (OnlineNames.Unique). The user's image is only read.
+// Makes an online disc in a folder instead of on a card: for burning or for another drive (Aether Online Lite).
 using System.Globalization;
 using System.Text;
 
 namespace VibeMenuCardManager.Core.Online;
 
-/// <param name="Folder">the disc's folder on the PC; Cue its .cue; Files every file in it (names).</param>
+/// <summary>A made disc: its folder, its .cue and the names of all its files.</summary>
 public sealed record OnlineFolderDisc(OnlineGame Game, string Folder, string Cue, IReadOnlyList<string> Files);
 
-/// <param name="Written">the written Track 01's md5, as it is on the disk.</param>
-/// <param name="AsListed">its md5 with the cover's place as the games list has it: the list's own.</param>
-/// <param name="Cover">it holds the game's cover (then the two differ).</param>
+/// <param name="Written">The md5 of Track 01 as it is on the disk.</param>
+/// <param name="AsListed">Its md5 without the cover, which must be the list's.</param>
 public sealed record OnlineReadBack(string Written, string AsListed, bool Cover);
 
 public static partial class OnlinePatcher
 {
-    /// <summary>A written disc's Track 01 read back from its folder: the games list's md5 everywhere but the cover's place,
-    /// and there exactly `cover` (null: nothing). Anything else is refused.</summary>
+    /// <summary>Reads a written disc back and refuses it unless it is the list's disc with exactly `cover` in it.</summary>
     public static OnlineReadBack ReadBack(OnlineFolderDisc disc, byte[]? cover, CancellationToken token = default)
     {
         if (SourceImage.Open(disc.Cue) is not { } img) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc did not come out right: try again", $"the written disc does not read back: {disc.Cue}"));
@@ -37,11 +25,11 @@ public static partial class OnlinePatcher
             throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc did not come out right: try again", $"the written Track 01 did not verify (md5 {got}, not {want})"));
         if (has && !slot.AsSpan().SequenceEqual(LiteCover.Raw(LiteCover.Slot(img.Track1.File, img.Track1.Length)!.Value, cover!)))
             throw new OnlinePatchException("the new disc's cover did not come out right: try again");
-        if (has) OnlineCoverMemo.Note(written, listed);     // copied to a card later, it is known as the list's disc
+        if (has) OnlineCoverMemo.Note(written, listed);     // so that a later copy on a card is known as the list's disc
         return new OnlineReadBack(written, got, has);
     }
 
-    /// <summary>The names in `outDir` a new disc's folder must not take (case-insensitive, as Windows and FAT are).</summary>
+    /// <summary>The names a new folder must not take; upper and lower case are the same to Windows and FAT.</summary>
     public static ISet<string> FolderNames(string outDir)
     {
         var o = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -55,9 +43,8 @@ public static partial class OnlinePatcher
         return o;
     }
 
-    /// <summary>Gets the patch, checks it and the source, applies it and makes the disc in a work folder (Track 01 checked
-    /// against the feed's target), then copies it into a new folder in `outDir` with every file checked (CopyDisc). A
-    /// folder of the name already in `outDir` is kept and the disc gets "&lt;name&gt; (2)".</summary>
+    /// <summary>Makes a disc and copies it into a new folder in `outDir`. A folder of that name stays; the disc then gets "
+    /// (2)".</summary>
     public static async Task<OnlineFolderDisc> MakeToFolderAsync(HttpClient http, OnlineSourceFound found, string outDir, bool singleBin = false,
                                                                  PatchSources? sources = null, CancellationToken token = default,
                                                                  LiteCovers? covers = null)
@@ -73,7 +60,7 @@ public static partial class OnlinePatcher
         finally { DeleteWork(work); }
     }
 
-    /// <summary>A new work folder in the system's temp folder (the caller deletes it: DeleteWork).</summary>
+    /// <summary>The path for a new work folder; the caller deletes it with DeleteWork.</summary>
     public static string WorkDir() => Path.Combine(Path.GetTempPath(), "aether-lite-" + Guid.NewGuid().ToString("N"));
 
     public static void DeleteWork(string work)
@@ -82,21 +69,20 @@ public static partial class OnlinePatcher
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The disc made in `work` (its own folder there), Track 01 checked against the feed's target: ready for
-    /// CopyDisc. `name`: the disc's name instead of the game's (unique among `taken`). `covers`: the game's cover goes
-    /// into the disc's COVER.BIN once Track 01 has checked (LiteCover).</summary>
+    /// <summary>Makes the disc in `work` and checks it, ready for CopyDisc. `name` replaces the game's own name; `covers`
+    /// puts the cover in once Track 01 was checked.</summary>
     public static async Task<OnlineFolderDisc> PrepareFolderAsync(HttpClient http, OnlineSourceFound found, string work, bool singleBin,
                                                                   PatchSources? sources = null, ISet<string>? taken = null, string? name = null,
                                                                   CancellationToken token = default, LiteCovers? covers = null)
     {
         var d = await PrepareAsync(http, found, Path.Combine(work, "track1"), token, sources, taken, name).ConfigureAwait(false);
-        if (singleBin) SingleCue(d);                        // refused before anything is written
+        if (singleBin) SingleCue(d);                        // throws when the tracks cannot go into one file; ask before writing anything
         byte[]? cover = covers?.For(found.Game);
         return await Task.Run(() => WriteFolder(d, Path.Combine(work, "disc"), singleBin, token, cover), token).ConfigureAwait(false);
     }
 
-    /// <summary>Null when `folder` is a place a disc can be saved: a full path, a drive's (D:\Burn) or a network share's
-    /// (\\server\share\folder); else why not, in plain words.</summary>
+    /// <summary>Why a disc cannot be saved in this folder, in plain words; null when it can. It must be a full path, on a
+    /// drive or a network share.</summary>
     public static string? SaveFolderProblem(string folder)
     {
         if (string.IsNullOrWhiteSpace(folder)) return "Choose a folder to save the disc in.";
@@ -108,18 +94,15 @@ public static partial class OnlinePatcher
         return null;
     }
 
-    /// <summary>`folder` already has a folder (or file) of the made disc's name.</summary>
+    /// <summary>True when the folder already has something of the disc's name.</summary>
     public static bool HasDisc(string folder, OnlineFolderDisc made)
     {
         string p = Path.Combine(folder, Path.GetFileName(made.Folder));
         return Directory.Exists(p) || File.Exists(p);
     }
 
-    /// <summary>Copies a made disc (PrepareFolderAsync) into `folder`/&lt;its name&gt;: written in a hidden ".making-"
-    /// folder there, each file checked against the made one (size and md5), and only then named. `replace`: a folder of
-    /// the name there is swapped out only once the new one is whole (its files that are not its disc, a BOX.TGA, come
-    /// along) and is kept as it was on any failure; without it, such a folder is refused. A copy that stops (a network
-    /// share gone mid-copy) leaves nothing there and says so. `copyFile`: tests.</summary>
+    /// <summary>Copies a made disc into `folder`, checks every file, and only then gives it its name; a stopped copy leaves
+    /// nothing. With `replace` the old disc stays until the new one is whole, and its other files come along.</summary>
     public static OnlineFolderDisc CopyDisc(OnlineFolderDisc made, string folder, bool replace = false, CancellationToken token = default,
                                             Action<string, string>? copyFile = null)
     {
@@ -136,7 +119,7 @@ public static partial class OnlinePatcher
             if (Directory.Exists(making)) Directory.Delete(making, recursive: true);
             Directory.CreateDirectory(making);
             var files = made.Files.Select(f => (From: Path.Combine(made.Folder, f), Name: f)).ToList();
-            if (there)          // the old folder's own files that are not its disc (a BOX.TGA, notes) come along
+            if (there)          // the old folder's files that are not its disc, such as BOX.TGA, come along
                 files.AddRange(NotDisc(final).Select(f => (From: f, Name: Path.GetFileName(f)))
                                               .Where(x => !made.Files.Contains(x.Name, StringComparer.OrdinalIgnoreCase)));
             foreach (var (from, n) in files)
@@ -154,7 +137,7 @@ public static partial class OnlinePatcher
             if (there)
             {
                 if (Directory.Exists(aside)) Directory.Delete(aside, recursive: true);
-                MoveFolder(final, aside);               // the old disc kept until the new one has its name
+                MoveFolder(final, aside);               // the old disc stays until the new one has its name
                 try { MoveFolder(making, final); }
                 catch { MoveFolder(aside, final); throw; }
                 try { Directory.Delete(aside, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -179,7 +162,7 @@ public static partial class OnlinePatcher
                                     [.. Directory.GetFiles(final).Select(f => Path.GetFileName(f))]);
     }
 
-    /// <summary>Writes a prepared disc into its new folder in `outDir` (never over anything there).</summary>
+    /// <summary>Writes a prepared disc into a new folder in `outDir`, never over anything.</summary>
     public static OnlineFolderDisc WriteFolder(PendingOnlineDisc d, string outDir, bool singleBin, CancellationToken token = default,
                                                byte[]? cover = null)
     {
@@ -222,7 +205,7 @@ public static partial class OnlinePatcher
             File.WriteAllText(Path.Combine(making, cue), cueText ?? d.Cue, Encoding.Latin1);
             files.Add(cue);
             if (cover != null && LiteCover.Slot(t1Path, t1Length) is uint slot) LiteCover.Write(t1Path, slot, cover);
-            // the finished Track 01 read back, its cover in it: the feed's target, else nothing is named
+            // read the finished disc back; it gets its name only when it is right
             ReadBack(new OnlineFolderDisc(d.Game, making, Path.Combine(making, cue), files), cover, token);
             if (Directory.Exists(final) || File.Exists(final)) throw new OnlinePatchException(global::VibeMenuCardManager.Core.About.AppLog.Say($"the new disc could not be made: try again", $"{final} is already there: nothing was written"));
             MoveFolder(making, final);
@@ -268,9 +251,8 @@ public static partial class OnlinePatcher
 
     static string Msf(long frames) => string.Create(CultureInfo.InvariantCulture, $"{frames / 4500:00}:{frames / 75 % 60:00}:{frames % 75:00}");
 
-    /// <summary>The single-.bin disc's cue: one FILE, each track's INDEX lines its start in the .bin (every earlier
-    /// track's sectors, the patched Track 01's own size) plus its own. Refused for a track that is not raw BINARY
-    /// sectors (a TOSEC .wav cannot be put in one .bin).</summary>
+    /// <summary>The .cue of a disc in one .bin, with every INDEX counted from the file's start. Refuses a track that is not
+    /// raw sectors, such as a .wav.</summary>
     static string SingleCue(PendingOnlineDisc d)
     {
         var t1 = d.Track1 ?? throw new OnlinePatchException("this disc cannot be made as one .bin file: untick One .bin file and try again");

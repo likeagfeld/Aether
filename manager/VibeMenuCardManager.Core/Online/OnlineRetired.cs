@@ -1,9 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// A game's older discs by match id. A rebuilt disc gets a new match id, so the id alone does not say that a disc on the
-// card is an older version of a game on the list (Burning Rangers v0.4 -> v0.5, 2026-12-22: the new one was written beside
-// it as "(2)"). Known here: the ids mkonline.py lists as retired (Table, read from that file), the id this build's own games.json has, and every
-// id this app has seen in the feed for the disc (Seen, kept in the app-data folder: a disc this app made had its id there).
-// Never by title: other builds of a game share it, and only the game's own older version may be replaced.
+// The match ids a game's older discs had, since a rebuilt disc gets a new one. Never matched by title, which other builds share.
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,9 +8,8 @@ namespace VibeMenuCardManager.Core.Online;
 
 public static class OnlineRetired
 {
-    /// <summary>disc -> its older match ids, oldest first: read from online/tools/mkonline.py's RETIRED_IDS itself, which
-    /// is built into this program (the .csproj), so a disc the builder retires is known here with no second list to
-    /// keep. Until 2026-12-24 a copy of the list stood here and lacked four ids the builder had retired.</summary>
+    /// <summary>Each disc's older ids, oldest first, read from online/tools/mkonline.py, which is built into this
+    /// program.</summary>
     public static IReadOnlyDictionary<string, uint[]> Table => TableOnce.Value;
 
     public const string ResourceName = "mkonline.py";
@@ -27,8 +22,8 @@ public static class OnlineRetired
         return Parse(r.ReadToEnd());
     });
 
-    /// <summary>The RETIRED_IDS of mkonline.py's text: "DISC any note": "8 hex digits" pairs, the disc being the key's
-    /// first word. Anything else in the list, or no list, is an error: never a list read in part.</summary>
+    /// <summary>Reads RETIRED_IDS from that file's text. Anything unexpected in it is an error, so that a list is never
+    /// read in part.</summary>
     public static IReadOnlyDictionary<string, uint[]> Parse(string py)
     {
         var block = Regex.Match(py, @"(?ms)^RETIRED_IDS = \{(.*?)\}");
@@ -48,7 +43,7 @@ public static class OnlineRetired
 
     public const string SeenName = "aether_ids.json";
 
-    /// <summary>Every match id the feed has had for each disc, in the order seen; empty when there is no file.</summary>
+    /// <summary>Every id a disc has had in the fetched lists, in the order seen.</summary>
     public static Dictionary<string, List<uint>> Seen(string dir)
     {
         var o = new Dictionary<string, List<uint>>(StringComparer.Ordinal);
@@ -63,7 +58,7 @@ public static class OnlineRetired
         return o;
     }
 
-    /// <summary>`seen` with the feed's ids added; kept in `dir` when it changed.</summary>
+    /// <summary>Adds the list's ids to `seen` and keeps them in `dir`.</summary>
     public static void Note(string dir, Dictionary<string, List<uint>> seen, IEnumerable<AetherFeedGame> games)
     {
         bool changed = false;
@@ -79,7 +74,7 @@ public static class OnlineRetired
                 seen.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value.Select(i => i.ToString("X8", CultureInfo.InvariantCulture)).ToArray())));
     }
 
-    /// <summary>The disc's older match ids, newest first, its present one left out.</summary>
+    /// <summary>A disc's older ids, newest first, without its present one.</summary>
     public static IReadOnlyList<uint> For(string disc, uint now, IReadOnlyDictionary<string, List<uint>> seen)
     {
         var o = new List<uint>();

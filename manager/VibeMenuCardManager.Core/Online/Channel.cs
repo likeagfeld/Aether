@@ -1,11 +1,5 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// The channel file, online/channel.json on Aether's main: which branch the feed, its patches, the helper and the games
-// list are read from, and their paths there, so a later move needs no client update. Format 1:
-// {"format":1,"branch":"AO","feed":"online/aether/games.json","patches":"online/aether/patches/",
-//  "helper":"online/helper/sbhelper.py","games":"online/games.json"}
-// Read from main (Url); a channel that reads is kept in the app-data folder; offline or unreadable, the kept one, else
-// the built-in Default (branch AO). Every path stays inside the repository (relative, no ".."), and the patches folder
-// is inside the feed's folder (the feed names its patches relative to itself).
+// Reads online/channel.json on Aether's main, which names the branch and folders everything online is fetched from.
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -24,11 +18,10 @@ public sealed partial record Channel(int Format, string Branch, string Feed, str
     public static readonly Channel Default = new(1, DefaultBranch, DefaultFeed, DefaultFeedFolder + "patches/", "online/helper/sbhelper.py",
                                                  "online/games.json");
 
-    /// <summary>The feed's URL on the channel's branch.</summary>
     public string FeedUrl => Raw + Branch + "/" + Feed;
-    /// <summary>The feed's folder (its patches are named relative to it).</summary>
+    /// <summary>The list's folder; its patches are named relative to this.</summary>
     public string FeedBase => Raw + Branch + "/" + Feed[..(Feed.LastIndexOf('/') + 1)];
-    /// <summary>The patches' folder: every patch the feed names must be inside it.</summary>
+    /// <summary>The folder every patch must be in.</summary>
     public string PatchBase => Raw + Branch + "/" + Patches;
 
     [GeneratedRegex(@"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")] private static partial Regex BranchRe();
@@ -57,7 +50,7 @@ public sealed partial record Channel(int Format, string Branch, string Feed, str
         catch (JsonException) { return null; }
     }
 
-    /// <summary>The channel kept in dir, or null.</summary>
+    /// <summary>The channel kept in `dir`, or null.</summary>
     public static Channel? Kept(string dir)
     {
         try
@@ -68,7 +61,7 @@ public sealed partial record Channel(int Format, string Branch, string Feed, str
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>The channel from main (kept in dir when it reads), else the kept one, else Default.</summary>
+    /// <summary>The channel from main, else the kept one, else the built-in one.</summary>
     public static async Task<Channel> LoadAsync(HttpClient? http, string dir, CancellationToken token = default)
     {
         if (http != null)
