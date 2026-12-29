@@ -28,5 +28,5 @@ typedef struct {
 void om_ovdraw_game_title(const char *title, int marquee);
 extern const char om_ov_igr_note[];            /* 0.2: "In-game reset is off while cheats are on" (user wording) */
 void om_ovdraw(const om_overlay *o, uint8_t kind, const om_settings *s, const char *theme_name, const char *genre_name,
-               const om_ovgame *pg, int dx, uint16_t vis, uint32_t frame, uint32_t fps_x100, int marquee);
+               const om_ovgame *panel, int slide, uint16_t fade, uint32_t frame, uint32_t fps_x100, int marquee);
 #endif

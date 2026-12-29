@@ -44,7 +44,7 @@ The Card Manager has its own code for each of these (`manager/VibeMenuCardManage
 
 1. `src/settings.h`: the field. `src/settings.c`: its default, its key in `on_kv`, in `k_managed` (else the old line stays in the file as well) and in `om_settings_merge`.
 2. `src/overlay.h`: the row. `src/overlay.c` `settings_key`: what its keys do.
-3. `views/ovdraw.c`: its label, the label's width in `om_ovdraw_alloc`, its value.
+3. `views/ovdraw.c`: its label, the label's width in `setting_label_cap`, its value in `setting_value`.
 4. If it takes effect at once: `apply_changed` in `views/gamelist.c`.
 5. `app/fake/fakepad.c`: scripts that count presses down to a row below the new one.
 6. `manager/VibeMenuCardManager.Core/Formats/MenuSettings.cs`: until then the Card Manager keeps the line but doesn't show it.

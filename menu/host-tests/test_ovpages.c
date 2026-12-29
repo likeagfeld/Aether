@@ -69,7 +69,7 @@ int main(void)
         CHECK(om_uf_width(&om_face_small, "64 of 64 on \xE2\x80\xBA") <= 120);   /* the Cheats row's count */
         CHECK(om_uf_width(&om_face_small, "None \xE2\x80\xBA") <= 120);
         CHECK(om_uf_width(&om_face_small, "JHL (CWX not available)") <= 120);
-        /* the Pad row's slot (VALUE_CAP, 256 px) holds each shipped compat note whole (controller_compat.json, at most
+        /* the Pad row's slot (value_cap, 256 px) holds each shipped compat note whole (controller_compat.json, at most
          * NOTE_MAX 46 bytes on a card): the texture is cut at its width, the marquee only scrolls what fits */
         CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad drops to CD player") <= 256);
         CHECK(om_uf_width(&om_face_small, "Use a standard pad: 3D pad breaks boot, input") <= 256);
