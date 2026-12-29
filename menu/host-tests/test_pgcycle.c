@@ -74,7 +74,7 @@ int main(void)
         om_artjob_release();                                       /* ART.PAK */
         ok_ip += om_info_load(&e, 0) == 0 && om_info_find(0) != NULL;   /* game_gid */
         ok_ini += om_sd_read_all("/aether/PERGAME.INI", buf32, sizeof buf32, &len) == 0;   /* pg_read */
-        /* the read-ahead (loading.c preload_step / om_loading_preload_tick_vb): one open, 2 KB steps */
+        /* the read-ahead (preload.c preload_step / om_loading_preload_tick_vb): one open, 2 KB steps */
         if ((fd = om_sd_open("/aether/LOADBG.BIN")) >= 0) {
             ok_lbg += om_sd_read_at(fd, 0, buf32, 2048) == 0 && om_sd_read_at(fd, 2048, buf32, 2048) == 0;
             /* B: pg_after_key -> om_loading_preload_pause */

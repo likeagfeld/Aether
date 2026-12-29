@@ -15,7 +15,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 - `src/`: everything that needs no Saturn: file formats, lists, layout, text, settings, the online screens' state. All of it runs in the host tests.
 - `app/`: what touches the console or the card: start-up (`main.c`), card access (`sd.c`), sound, launching, settings on the card (`persist.c`).
 - `ui/`: drawing: sprites (`v1.c`), text (`uitext.c`), background and panels (`vdp2theme.c`), cover art (`art.c`), the pad.
-- `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share. `ondraw.c` draws Aether Online's screens: a file each for the lobby, the room, the lists, the dialogs and going online, `onpaint.c` and `onsignal.c` under them, `onviews.h` says which is where.
+- `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share. The start-up is `interstitial.c` with its picture in `istlscene.c`; a launch's loading screen is `loading.c` with `preload.c` (its film read ahead), `loadfilm.c` (the film), `loadsteps.c` (the launch) and `loaddraw.c`. `ondraw.c` draws Aether Online's screens: a file each for the lobby, the room, the lists, the dialogs and going online, `onpaint.c` and `onsignal.c` under them, `onviews.h` says which is where.
 - `lib/`: other people's code (`satiator`, `saturn-io`); `spikes/`: old hardware trials, not built into anything.
 
 ## Building and testing

@@ -18,7 +18,7 @@ static inline uint32_t om_ldt_slot(uint32_t cap, uint32_t h)
 }
 
 /* the screen's slots: the label, two title and two meta lines, the three steps plain and in progress, the hint, the
- * status line and the NO ART text (loading.c om_loading_alloc, in this order) */
+ * status line and the NO ART text (loaddraw.c om_loading_alloc, in this order) */
 static inline uint32_t om_ldt_bytes(uint32_t hl, uint32_t hh, uint32_t hs)
 {
     return om_ldt_slot(128u, hl) + 2u * (om_ldt_slot(504u, hh) + om_ldt_slot(504u, hs)) + 6u * om_ldt_slot(176u, hs) +

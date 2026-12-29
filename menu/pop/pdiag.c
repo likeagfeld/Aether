@@ -393,8 +393,7 @@ static void draw_page1(void)
     if (!s_load.have)
         y = putw(3, "  NO LAUNCH YET THIS SESSION");
     else {
-        /* the background's own fps (g_film.file.fps) is file-static in loading.c and not in om_load_out, so it is not
-         * shown */
+        /* the background's own fps (loadfilm.h g_film.file.fps) is not in om_load_out, so it is not shown */
         strcpy(line, "  LATE ");
         om_itoa(n1, (int)s_load.bg_late);
         strcat(line, n1);

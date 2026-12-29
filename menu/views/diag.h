@@ -2,7 +2,7 @@
 #ifndef OM_DIAG_H
 #define OM_DIAG_H
 #include <stdint.h>
-#include "loading.h"   /* om_load_out: the only exported path to loading.c's (file-static) background counters */
+#include "loading.h"   /* om_load_out: the background film's counters */
 
 void om_diag_record_load(const om_load_out *out);
 typedef struct { int have; uint32_t bg_late, bg_wraps, bg_frames; int bg_rc; } om_diag_load;
