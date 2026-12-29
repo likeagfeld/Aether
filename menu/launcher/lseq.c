@@ -1,59 +1,38 @@
-/* menu/launcher/lseq.c -- see lseq.h. BSD-3-Clause. */
-#include <string.h>
+/* menu/launcher/lseq.c -- a launch, step by step, see lseq.h; lseqparts.h says which file has what. BSD-3-Clause. */
+#include "lseqparts.h"
 #include "sega_sys.h"
-#include "satiator.h"
-#include "cdparse.h"
-#include "handoff.h"
-#include "jhboot.h"
-#include "relaunch.h"
+#include "bramtest.h"
 #include "cdblk.h"
-#include "lseq.h"
-#include "lvec.h"
-#include "omlayout.h"
-#include "vdp2txt.h"
+#include "cdparse.h"
+#include "cwxboot.h"
 #include "igr.h"
 #include "igrdiag.h"
-#include "cwxboot.h"
-#include "settings.h"
-#include "smpcpad.h"
-#include "bramtest.h"
-#include <stdlib.h>
-#include "lgap.h"
-#include "pgsrun.h"
-#include "pgsbak.h"
-#include "sshoff.h"
-#include "msgfmt.h"
+#include "jhboot.h"
 #include "lcheat.h"
 #include "ldesc.h"
-#include "lgfx.h"
-#include "yield.h"
-#include "lscreen.h"
 #include "lorb.h"
 #include "lorbpage.h"
-#ifdef OM_L1_HARNESS
-#include "l1gate.h"
-#include "l1sweep.h"
-#endif
-_Static_assert(!((OM_LSEQ_RETURN | OM_LSEQ_TRIP) & OM_HO_KNOWN_FLAGS), "a menu's block must never carry the return flags");
+#include "lvec.h"
+#include "msgfmt.h"
+#include "omlayout.h"
+#include "relaunch.h"
+#include "satiator.h"
+#include "settings.h"
+#include "smpcpad.h"
+#include "sshoff.h"
+_Static_assert(!((OM_LSEQ_RETURN | OM_LSEQ_TRIP) & OM_HO_KNOWN_FLAGS),
+               "a menu's block must never carry the return flags");
 
-#define SWAP_FRAMES 600                                           /* each half of the disc-swap wait: 10 s */
-#define FRT_TIER (*(volatile uint8_t *)0xFFFFFE10u)                /* SH7604_Hardware.txt:12775 */
+#define SWAP_FRAMES 600                                 /* each half of the disc-swap wait: 10 s */
+#define FRT_TIER    (*(volatile uint8_t *)0xFFFFFE10u)  /* SH7604_Hardware.txt:12775 */
+#define CD_SPINS    200000u                             /* a stop that a dead read may never answer */
 
-static uint32_t s_arg[76];                                        /* 4-aligned names for s_* (satiator.c:114-125) */
-static volatile int s_step;
-static om_chk_plan s_chk;                                         /* this launch's cheats */
-static char s_desc[12] = "out.desc";                              /* step 6's file (ldesc.h: out<cur>.desc for a set) */
-static char s_dir[256];                                           /* ...and its folder (ldesc.h), re-entered after the swap */
+static om_chk_plan s_cheats;
+/* the disc image's descriptor (ldesc.h; out<cur>.desc for a set) and its folder, re-entered after the swap */
+static char s_desc[12] = "out.desc";
+static char s_dir[256];
 
-static const char *al(const char *s)
-{
-    size_t n = strlen(s);
-    if (n > 255) n = 255;
-    memcpy(s_arg, s, n);
-    ((char *)s_arg)[n] = 0;
-    return (const char *)s_arg;
-}
-
+/* --- the machine as a disc's boot expects it ---------------------------------------------------------------------- */
 static void set_sr_mask(uint32_t level)
 {
     uint32_t sr;
@@ -61,30 +40,6 @@ static void set_sr_mask(uint32_t level)
     sr = (sr & ~0xF0u) | ((level & 0xFu) << 4);                   /* I3-I0 = bits 7-4 */
     __asm__ volatile ("ldc %0,sr" : : "r"(sr) : "memory");
 }
-
-int om_lseq_step(void) { return s_step; }
-
-#ifdef OM_L1_HARNESS
-/* l1gate.h: the slave-SH-2 gate's two halt points, L1 harness launcher only (sbuild L1_ONLY_SYMS). */
-#define L1G ((volatile uint32_t *)OM_CT(OM_L1G_BASE))
-void om_l1g_pre(void)
-{
-    uint32_t f;
-    if (L1G[0] != OM_L1G_REQ) return;
-    L1G[1] = OM_L1G_PRE;
-    om_txt_puts(0, 27, "L1 SLAVE GATE: phase 1 (menu side)", 1);
-    for (f = 0; f < OM_L1G_FRAMES; f++)
-        om_txt_wait_vblank();
-}
-void om_l1g_halt(void)
-{
-    if (L1G[0] != OM_L1G_REQ) return;
-    L1G[1] = OM_L1G_HALT;
-    om_txt_puts(0, 27, "L1 SLAVE GATE: halted before step 9", 1);
-    for (;;)
-        om_txt_wait_vblank();
-}
-#endif
 
 void om_restore_vdp1(void)
 {
@@ -114,553 +69,277 @@ void om_boot_handover(void)
     set_sr_mask(7);
 }
 
-/* the launch's steps on the loading screen's look (lgfx.h) while it is up: what is happening, in words; else the
- * text screen's numbered rows */
-static const char *const k_say[10] = { "", "Preparing", "Preparing", "Reading the disc image", "Starting the game",
-                                       "Starting the game", "Starting the game", "Changing the disc",
-                                       "Starting the game", "Starting the game" };
-/* Here in LWRAM, so a stale pointer never calls into .lui: each checks the screens are up and .lui is
- * still in High Work RAM, and never re-enters the pump (its own reads are libsatiator calls). */
-static uint8_t s_pacing;
-static void pace(void)
+/* before anything else, whoever jumped here: the menu (which also tries, launchj.c) or the error screen's exit A */
+static void slave_off(void)
 {
-    if (!om_lg_on || !om_lui_ok || s_pacing) return;
-    s_pacing = 1;
-    if (om_yield_wr) om_lg_pump(0);
-    else om_lg_pace();
-    s_pacing = 0;
-}
-static void pace_draw(void)
-{   /* inside a directory listing: a frame, no SD command */
-    if (!om_lg_on || !om_lui_ok || s_pacing) return;
-    s_pacing = 1;
-    om_lg_pump(0);
-    s_pacing = 0;
-}
-/* the full-speed eye (lgread.h): exec_cmd's waits for the card (satiator.h s_wait_fn) -- the eye decodes there, in
- * slices that end when the card answers; no SD command */
-static void pace_wait(volatile uint16_t *hirq, uint16_t bit)
-{
-    if (!om_lg_on || !om_lui_ok || s_pacing) return;
-    s_pacing = 1;
-    (void)om_lg_busy(hirq, bit);
-    s_pacing = 0;
-}
-static void pace_on(int on)
-{
-    om_yield_fn = on ? pace : 0;
-    om_yield_draw_fn = on ? pace_draw : 0;
-    s_wait_fn = on ? pace_wait : 0;
-}
-#define LS_TVSTAT ((volatile uint16_t *)0x25F80004u)    /* bit 3 VBLANK */
-static void gap_rest(void)
-{
-    if (om_lg_on && om_lui_ok && !s_pacing && !(*LS_TVSTAT & 0x0008u) && om_lg_preloaded()) {
-        s_pacing = 1;
-        uint32_t t0 = om_lclock_us();                    /* until the V-blank, bounded as om_lgap (20 ms here) */
-        while (!(*LS_TVSTAT & 0x0008u) && om_lclock_us() - t0 < 20000u)
-            (void)om_lg_busy(LS_TVSTAT, 0x0008u);
-        s_pacing = 0;
-        if (*LS_TVSTAT & 0x0008u) return;
-    }
-    om_lgap();
+    char line[41];
+    int rc = om_smpc_sshoff();
+#ifdef OM_L1_HARNESS
+    l1_slave_result(rc);
+#endif
+    if (!rc) return;
+    om_msg_rc(line, sizeof line, "SLAVE CPU NOT STOPPED", "", rc);
+    om_txt_puts(0, 3, line, 2);
 }
 
-static uint8_t s_quiet;                                           /* the return: no step or timing lines, failures only */
-static void step(int n, const char *what)
+static void stop_cd_stream(void)
 {
-    s_step = n;
-    if (s_quiet) return;
-    if (om_lg_on) {
-        om_ls_line(0, k_say[n < 10 ? n : 9], om_lg_c.txt);
-        pace();
-        return;
-    }
-    om_txt_puts(0, 3 + n, "step", 0);
-    om_txt_putn(5, 3 + n, n, 0);
-    om_txt_puts(8, 3 + n, what, 0);
+    om_cd_spin_cap(CD_SPINS);
+    (void)om_cd_stream_stop();
+    om_cd_spin_cap(0);
 }
 
-/* the game's name for the title: its image's file name without the extension */
+/* --- the loading screen goes on ----------------------------------------------------------------------------------- */
+/* a disc image's file name without folder and extension */
 static void title_of(const char *image, char *out, uint32_t cap)
 {
+    const char *slash = strrchr(image, '/'), *dot;
     uint32_t n;
-    if (strrchr(image, '/')) image = strrchr(image, '/') + 1;     /* a set's image is "<disc folder>/<file>" */
-    n = (uint32_t)strlen(image);
-    const char *dot = strrchr(image, '.');
-    if (dot && dot != image) n = (uint32_t)(dot - image);
+    if (slash) image = slash + 1;
+    dot = strrchr(image, '.');
+    n = dot && dot != image ? (uint32_t)(dot - image) : (uint32_t)strlen(image);
     if (n >= cap) n = cap - 1;
     memcpy(out, image, n);
     out[n] = 0;
 }
 
-/* a notice for ~3 s: the screens' warning lines, else rows y, y + 1 of the text screen */
-static void notice(const char *s1, const char *s2, int y)
-{
-    int f;
-    if (om_lg_on) {
-        static char a[81], b[81];
-        size_t n = 0, k, cut = 0;
-        a[0] = b[0] = 0;
-        if (s1) { n = strlen(s1); if (n > 80) n = 80; memcpy(a, s1, n); a[n] = 0; }
-        if (s2 && n < 80) { size_t m = strlen(s2); if (m > 80 - n) m = 80 - n; memcpy(a + n, s2, m); a[n + m] = 0; }
-        if (om_lg_width(OM_LGF_SMALL, a) > OM_LS_W) {
-            for (k = 1; a[k]; k++) {
-                char c = a[k];
-                a[k] = 0;
-                if (c == ' ' && om_lg_width(OM_LGF_SMALL, a) <= OM_LS_W) cut = k;
-                a[k] = c;
-            }
-            if (cut) { strcpy(b, a + cut + 1); a[cut] = 0; }
-        }
-        om_ls_line(2, a, om_lg_c.err);
-        om_ls_line(3, b, om_lg_c.err);
-    } else {
-        om_txt_puts(0, y, s1, 2);
-        if (s2) om_txt_puts(0, y + 1, s2, 2);
-    }
-    for (f = 0; f < 180; f++) {
-        om_lgap();                                                /* one V-blank each, bounded (lgap.h) */
-        if (om_lg_on) om_lg_pump(1);
-    }
-    if (om_lg_on) {
-        om_ls_line(2, "", 0);
-        om_ls_line(3, "", 0);
-    }
-}
-
-static int fail(om_lerr *e, int s, int rc, const char *what, const char *detail)
-{
-    e->step = s; e->rc = rc; e->what = what; e->detail = detail;
-    return rc ? rc : -1;
-}
-
-static void resd_say(const char *what, int rc) { (void)rc; notice(what, 0, 15); }
-
-/* the return's boot (relaunch.h om_ret_boot) */
-static struct { const char *region; om_boot_trace *tr; int igr; } s_rb;
-static int rb_warm(void)
-{   /* igr 0: the in-game reset is armed by the IP's security code, which this entry skips; SYS_EXECDMP's guard finds no
-     * stub and resets the console */
-    int rc;
-    (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, resd_say);
-    om_cwx_warm = 1;
-    rc = om_cwx_boot(s_rb.tr, 0, 0);
-    om_cwx_warm = 0;
-    if (OM_IGR_STAGE_COLOURS)
-        notice(om_cwx_boot_strerror(rc), "the BIOS boot instead", 15);
-    om_txt_display(0);
-    return rc;
-}
-static void rb_cd_stop(void) { om_cd_spin_cap(200000u); (void)om_cd_stream_stop(); om_cd_spin_cap(0); }
-static int rb_bios(void) { return om_boot_disc(s_rb.region, s_rb.tr, s_rb.igr, 0, 1); }
-
-static int z_held(void)
-{   /* one pad field (up to 3 if a read found no window): the press already held when step 1 appears */
-    int t;
-    for (t = 0; t < 3; t++) {
-        uint16_t p = om_smpc_pad();
-        if (om_smpc_pad_ok())
-            return (p & OM_PAD_Z) != 0;
-    }
-    return 0;
-}
-
-static int wait_present(int want)
-{
-    int t, p;
-    for (t = 0; ; t++) {
-        p = om_cd_present();                                      /* < 0 (no periodic status yet) = keep waiting */
-        if (p >= 0 && p == want) return 0;
-        if (t > SWAP_FRAMES) return OM_CD_E_WAIT;
-        om_txt_wait_vblank();
-        if (om_lg_on) om_lg_pump(0);                                            /* the eye moves on with what it has read */
-    }
-}
-
-/* The slave SH-2 off before anything else, whoever jumped here -- the menu (which also tries, launchj.c)
- * or the error screen's exit A. */
-static void slave_off(void)
-{
-    int rc = om_smpc_sshoff();
-#ifdef OM_L1_HARNESS
-    ((volatile uint32_t *)OM_CT(OM_L1G_BASE))[2] = (uint32_t)rc;
-    ((volatile uint32_t *)OM_CT(OM_L1G_BASE))[3] = OM_L1G_LSSH;
-#endif
-    if (rc) {
-        char line[41];
-        om_msg_rc(line, sizeof line, "SLAVE CPU NOT STOPPED", "", rc);
-        om_txt_puts(0, 3, line, 2);
-    }
-}
-
-static void pgs_say(const char *s)
-{
-    if (om_lg_on) {
-        om_ls_line(1, s, om_lg_c.acc2);
-        pace();
-        return;
-    }
-    om_txt_puts(0, 14, "                                        ", 0);
-    om_txt_puts(1, 14, s, 1);
-}
-
-static uint32_t s_spin;
-static void gap_beat(void)
-{
-    static const char spin[4][2] = { "|", "/", "-", "\\" };
-    pace();                                                       /* the eye first (its share of reads: lgfx.h), so */
-    gap_rest();                                                   /* the V-blank rest still precedes the next chunk */
-    (void)om_lclock_us();                                         /* the swap's clock sees every FRC wrap */
-    if (om_lg_on) return;                                         /* the eye is the heartbeat */
-    om_txt_puts(0, 22, spin[s_spin++ & 3u], 0);
-}
-/* the save swap's screen: step n of N and its name, a bar over the steps, the file written now */
-static void swap_prog(const om_pgs_prog *p)
-{
-    char l[41];
-    uint32_t k;
-    if (!p->steps) return;
-    if (om_lg_on) {                                               /* "Save swap: step 3 of 9", the bar, the file */
-        char *o = l;
-        memcpy(o, "Save swap: step ", 16); o += 16;
-        if (p->step >= 10u) *o++ = (char)('0' + p->step / 10u % 10u);
-        *o++ = (char)('0' + p->step % 10u);
-        memcpy(o, " of ", 4); o += 4;
-        if (p->steps >= 10u) *o++ = (char)('0' + p->steps / 10u % 10u);
-        *o++ = (char)('0' + p->steps % 10u);
-        *o = 0;
-        om_ls_line(1, l, om_lg_c.acc2);
-        om_ls_line(2, p->file, om_lg_c.dim);
-        om_ls_bar(p->step, p->steps);
-        pace();
-        return;
-    }
-    memset(l, ' ', 40); l[40] = 0;
-    memcpy(l, "STEP", 4);
-    for (k = 0; k < 2; k++) l[6 - k] = (char)('0' + (k ? p->step / 10u % 10u : p->step % 10u));
-    memcpy(l + 8, "OF", 2);
-    for (k = 0; k < 2; k++) l[12 - k] = (char)('0' + (k ? p->steps / 10u % 10u : p->steps % 10u));
-    memcpy(l + 14, p->stage, strlen(p->stage) < 16 ? strlen(p->stage) : 16);
-    l[38] = 0;
-    om_txt_puts(1, 17, l, 0);
-    om_pgs_bar(l, 28, p->step, p->steps);
-    om_txt_puts(1, 18, l, 1);
-    memset(l, ' ', 40);
-    memcpy(l, "NOW", 3);
-    memcpy(l + 4, p->file, strlen(p->file));
-    l[38] = 0;
-    om_txt_puts(1, 19, l, 0);
-    om_pgs_bar(l, 28, p->file_done, p->file_total);
-    om_txt_puts(1, 20, p->file_total ? l : "                                       ", 1);
-}
-
-/* the swap's timing, for a hardware test: "SWAP 2941MS ROOT 85000US REL 3000US" on the page's last line (row 21) */
-static char *put_dec(char *o, uint32_t v)
-{
-    char d[10];
-    int k = 0;
-    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v);
-    while (k) *o++ = d[--k];
-    return o;
-}
-static void swap_time(const om_pgs_result *r)
-{
-    char l[48], *o = l;
-    if (s_quiet || (!r->t_ms && !r->t_root_us && !r->t_rel_us)) return;
-    memcpy(o, "SWAP ", 5); o = put_dec(o + 5, r->t_ms);
-    memcpy(o, "MS ROOT ", 8); o = put_dec(o + 8, r->t_root_us);
-    memcpy(o, "US REL ", 7); o = put_dec(o + 7, r->t_rel_us);
-    memcpy(o, "US", 3);
-    if (om_lg_on) om_ls_line(3, l, om_lg_c.dim);
-    else om_txt_puts(1, 21, l, 0);
-}
-
-/* The arena comes from the heap (launcher.ld counts it in the floor) and goes back before step 4, after the last
- * backup-library call: no BUP call once the library's buffer is freed. */
-static int save_swap(const om_handoff *h, om_lerr *e)
-{
-    static om_pgs_result r;
-    static char what[41], date[16];
-    om_pgs_env env;
-    uint8_t *raw = (uint8_t *)malloc(OM_PGS_ARENA + 4u);
-    int rc;
-    if (!raw)
-        return fail(e, 3, OM_E_FULL, "SAVES: NO MEMORY FOR THE SWAP", "");
-    memset(&env, 0, sizeof env);
-    om_pgs_arena_split(&env, (uint8_t *)(((uintptr_t)raw + 3u) & ~(uintptr_t)3u));
-    env.gap = gap_beat;
-    env.say = pgs_say;
-    env.prog = swap_prog;
-    env.nonce = om_lnonce;
-    /* The always-on BRAM backup inside om_pgs_run, right after the library's Init (pgsbak.h); it never stops the
-     * launch. The Kai/Rings import runs only on request (Manage saves' popup, menu side). */
-    om_smpc_rtc(date);                                             /* "" when the clock was never set */
-    env.backup = 1;
-    env.date = date;
-    env.rel = 1;                                                   /* names from /aether (pgsrun.h): faster */
-    env.now_us = om_lclock_us;                                     /* the run's timing (swap_time) */
-    om_lclock_slow(1);
-    rc = om_pgs_run(&env, h->savetool ? 0 : h->saves, h->slot, h->gid, &r);   /* a save tool: the general set */
-    om_lclock_slow(0);
-    /* The very call step 2 made; done before anything else, so no path below (an error screen, the cheats,
-     * a notice) runs from /aether */
-    {   /* always: the swap may have left /aether current even when it named its files absolutely (pgsrun.h) */
-        int c = s_chdir(al(s_dir[0] ? s_dir : h->dir));
-        if (c < 0 && !rc) {                        /* a swap that failed reports its own failure first (below) */
-            free(raw);
-            return fail(e, 3, c, "Cannot re-enter game folder", s_dir[0] ? s_dir : h->dir);
-        }
-    }
-    free(raw);
-    if (om_lg_on) {
-        om_ls_line(1, "", 0);
-        om_ls_line(2, "", 0);
-        om_ls_bar(0, 0);
-    } else {
-        int y;
-        for (y = 17; y < 23; y++)                                  /* the swap's progress rows */
-            om_txt_puts(0, y, "                                        ", 0);
-    }
-    if (r.bak_notice[0])                                           /* one line, ~3 s */
-        notice(r.bak_notice, 0, 19);
-    if (!rc) {
-        if (r.notice[0]) {                                         /* a notice, ~3 s;
-                                                                    * up to two rows (the torn-save line is longer) */
-            static char row[41];
-            size_t n = strlen(r.notice);
-            memcpy(row, r.notice, n < 40 ? n : 40);
-            row[n < 40 ? n : 40] = 0;
-            notice(row, n > 40 ? r.notice + 40 : 0, 15);
-        }
-        swap_time(&r);
-        return 0;
-    }
-    strcpy(what, r.undone ? "SAVE SWAP UNDONE, SAVES AS BEFORE: " : "SAVE SWAP STOPPED: ");
-    strncat(what, om_pgs_op_name(r.op), sizeof what - 1 - strlen(what));
-    return fail(e, 3, rc, what, r.line);
-}
-
-/* the loading screen goes on: its eye frame, the game's name and cover (lgfx.h) */
 static void screens_on(const om_handoff *h, int cwx)
 {
-    static char t[64];
+    static char title[64];
     if (!om_lui_ok) return;
-    title_of(h->image, t, sizeof t);
+    title_of(h->image, title, sizeof title);
     om_lg_start(h, 1);
-    om_ls_page("NOW LOADING", t, 0);
+    om_ls_page("NOW LOADING", title, 0);
     om_ls_meta(0, cwx ? "Loader: CWX" : "Loader: JHL", om_lg_c.dim);
     om_ls_status("Keep the power on", om_lg_c.dim);
-    if (om_lg_on) om_lg_mono(304, 208, om_lg_src(), om_lg_c.faint, 0);   /* the eye's source: R(AM) or C(ard) */
-    pace_on(om_lg_on);                            /* the eye moves through every Satiator call to step 4 (pace) */
-    step(1, "s_mode(s_api)");
+    if (om_lg_on) om_lg_mono(304, 208, om_lg_src(), om_lg_c.faint, 0);
+    pace_hooks(om_lg_on);
+    say_step(1, "s_mode(s_api)");
 }
 
-/* before step 9 zeroes or loads over HWRAM: a CWX launch first leaves its failure page's logo and faces in VRAM (lorb.h),
- * from .lui while it is still here */
+/* Before step 9 zeroes or loads over High Work RAM. A CWX launch leaves its failure page's logo and faces in VRAM
+ * (lorb.h) while .lui is still here. */
 static void screens_stop(int cwx)
 {
-    pace_on(0);
+    pace_hooks(0);
     if (!om_lg_on) return;
     if (cwx && om_lui_ok && om_orbp_stash(om_orbp_bg(OM_ORB_COMPACT)) == 0) om_orb_armed = 1;
     om_lg_stop();
 }
 
-#ifdef OM_L1_HARNESS
-/* the L1 harness's step-9 page (OM_HO_TEST_FAIL9): a CWX launch that fails at step 9 (l1_fail9), drawn without .lui */
-static om_boot_trace s_l1tr;
-static int l1_fail9(void)
+/* --- steps 0 to 3: what the card is still needed for -------------------------------------------------------------- */
+/* an older menu's request that no longer runs here */
+static const char *moved_away(uint32_t flags)
 {
-    volatile uint32_t *p;
-    for (p = (volatile uint32_t *)0x06004000u; p < (volatile uint32_t *)0x06100000u; p++) *p = 0;
-    memset(&s_l1tr, 0, sizeof s_l1tr);
-    memcpy(s_l1tr.head, "SEGA SEGASATURN SEGA TP T-159   ", 32);
-    s_l1tr.boot_rc = OM_CD_E_SECTORS;
-    s_l1tr.rd_max = 0x12; s_l1tr.rd_status = 0x23; s_l1tr.rd_fad = 0x2A0;
-    return OM_CD_E_SECTORS;
+    if (flags & OM_HO_SAVEMGR) return "Manage saves runs in the menu now";
+    if (flags & OM_HO_TIDY) return "Tidy saves is not in this version";
+    if (flags & OM_HO_IMPORT) return "Import runs in Manage saves now";
+    if (flags & OM_HO_CHEATS) return "Cheats run in the menu now";
+    return 0;
 }
-#endif
+
+/* the press that was held when step 1 appeared: up to 3 fields, as a read may find no window */
+static int z_held(void)
+{
+    int t;
+    for (t = 0; t < 3; t++) {
+        uint16_t pad = om_smpc_pad();
+        if (om_smpc_pad_ok()) return (pad & OM_PAD_Z) != 0;
+    }
+    return 0;
+}
+
+static int write_descriptor(const om_handoff *h, om_lerr *e)
+{
+    static char line[41] = "DISC 0 OF THE SET DID NOT LOAD: NO SWAP";
+    int alone, rc = om_ldesc_write(h, s_desc, s_dir, &alone);
+    const char *why = cdparse_error_string ? cdparse_error_string : "Unknown error";
+    if (rc) return launch_fail(e, 3, rc, "Disc load failed!", why);
+    if (alone) {
+        line[5] = (char)('0' + alone);
+        say_notice(line, 0, 15);
+    }
+    return 0;
+}
+
+/* the in-game reset step 9 will arm, noted on the card while it can still be written (igrdiag.h) */
+static void record_reset(const om_handoff *h)
+{
+    static char line[48];
+    om_igrd_record(h, s_desc, s_cheats.status == OM_CHS_ARMED, gap_beat, line, sizeof line);
+    if (om_lg_on) om_ls_line(3, line, om_lg_c.dim);
+    else if (!g_quiet) om_txt_puts(0, 24, line, 0);
+}
+
+static int prepare(const om_handoff *h, int cwx, om_lerr *e)
+{
+    int rc;
+    say_step(1, "s_mode(s_api)");
+    if (z_held()) {
+        if (!om_txt_ready) om_txt_init();
+        om_bram_selftest(0);
+    }
+    if ((rc = s_mode(s_api)) != 0) return launch_fail(e, 1, rc, "Satiator API mode failed", "");
+    screens_on(h, cwx);
+    say_step(2, "s_chdir");
+    if ((rc = s_chdir(aligned_path(h->dir))) < 0) return launch_fail(e, 2, rc, "Cannot enter game folder", h->dir);
+    say_step(3, "image2desc");
+    if ((rc = write_descriptor(h, e)) != 0) return rc;
+    if ((rc = swap_saves(h, s_dir[0] ? s_dir : h->dir, e)) != 0) return rc;
+    if (om_lui_ok) om_lch_load(h, &s_cheats, 20, 13);              /* never stops the launch */
+    record_reset(h);
+    return 0;
+}
+
+/* --- steps 4 to 8: from the menu's machine to the disc in the drive ----------------------------------------------- */
+static void reset_machine(const om_handoff *h, int no_card)
+{
+    satiator_cart_header_t *cart;
+    say_step(4, "reset interrupts, cart hook");
+    om_vec_to_entry();                                             /* SYS_SETSINT writes VBR + 4n */
+    om_reset_interrupts();
+    if (!no_card) {
+        cart = s_find_cartridge();                                 /* main.c:169-171, API mode, before s_emulate */
+        if (cart && cart->header_version >= 1) cart->install_soft_reset_hook();
+    }
+    om_vec_install();                                              /* back on the launcher's table */
+    pace_hooks(0);                                                 /* the pacer reads: no more from here */
+    if (om_lg_on) om_lg_quiet();                                   /* no SD read once the disc is being emulated */
+    say_step(5, "restore VDP1 snapshot");
+    if (h->flags & OM_LSEQ_RETURN)
+        *(volatile uint16_t *)OM_CT(OM_VDP1_VRAM) = 0x8000u;      /* the snapshot is a game's now: an empty list */
+    else
+        om_restore_vdp1();
+}
+
+static int wait_for_disc(int present)
+{
+    int t, p;
+    for (t = 0; ; t++) {
+        p = om_cd_present();                                      /* < 0 (no periodic status yet) = keep waiting */
+        if (p >= 0 && p == present) return 0;
+        if (t > SWAP_FRAMES) return OM_CD_E_WAIT;
+        om_txt_wait_vblank();
+        if (om_lg_on) om_lg_pump(0);
+    }
+}
+
+static int emulate_failed(om_lerr *e, int step, int rc, const char *what, const char *detail)
+{
+    s_emulate(aligned_path(""));
+    return launch_fail(e, step, rc, what, detail);
+}
+
+static int insert_disc(const om_handoff *h, int cwx, om_lerr *e)
+{
+    int rc;
+    say_step(6, "s_emulate");
+    if ((rc = s_emulate(aligned_path(s_desc))) < 0) return emulate_failed(e, 6, rc, "s_emulate failed", "");
+    say_step(7, "waiting for disc swap");
+    if (wait_for_disc(0)) return emulate_failed(e, 7, OM_CD_E_WAIT, "Disc never left", "timeout 10 s");
+    if (wait_for_disc(1)) return emulate_failed(e, 7, OM_CD_E_WAIT, "Disc never arrived", "timeout 10 s");
+    if (h->flags & OM_LSEQ_TRIP) (void)s_chdir(aligned_path(OM_LSEQ_TRIP_DIR));    /* the menu's trip probe reads it */
+    screens_stop(cwx);
+    say_step(8, "s_mode(s_cdrom)");
+    if ((rc = s_mode(s_cdrom)) == 0) return 0;
+    s_mode(s_api);
+    return emulate_failed(e, 8, rc, "CD mode switch failed", "");
+}
+
+/* --- step 9: the boot, which returns only when it failed ---------------------------------------------------------- */
+/* the return to Aether: the warm entry, else the BIOS boot (relaunch.h om_ret_boot) */
+static struct { const char *region; om_boot_trace *trace; int igr; } s_return;
+
+static void say_reset_button(const char *what, int rc) { (void)rc; say_notice(what, 0, 15); }
+
+/* igr 0: the in-game reset is armed by the IP's security code, which this entry skips; SYS_EXECDMP's guard finds no
+ * stub and resets the console */
+static int return_warm(void)
+{
+    int rc;
+    (void)om_ret_boot_resdisa(1, om_ret_resd(), om_smpc_cmd_b, say_reset_button);
+    om_cwx_warm = 1;
+    rc = om_cwx_boot(s_return.trace, 0, 0);
+    om_cwx_warm = 0;
+    if (OM_IGR_STAGE_COLOURS) say_notice(om_cwx_boot_strerror(rc), "the BIOS boot instead", 15);
+    om_txt_display(0);
+    return rc;
+}
+static int return_by_bios(void) { return om_boot_disc(s_return.region, s_return.trace, s_return.igr, 0, 1); }
+
+/* *cwx: whose trace and words tell of a failure */
+static int boot(const om_handoff *h, const char *region, int igr, int *cwx)
+{
+    static const om_ret_boot_ops ops = { return_warm, stop_cd_stream, return_by_bios };
+    om_boot_trace trace;
+    om_chk_plan *cheats = s_cheats.status == OM_CHS_ARMED ? &s_cheats : 0;
+    int is_return = (h->flags & OM_LSEQ_RETURN) != 0;
+    if (!*cwx) return om_boot_disc(region, &trace, igr, cheats, is_return);
+    if (!is_return) return om_cwx_boot(&trace, igr, cheats);
+    *cwx = 0;                                                      /* the BIOS boot is tried last */
+    s_return.region = region;
+    s_return.trace = &trace;
+    s_return.igr = igr;
+    return om_ret_boot(&ops);
+}
 
 int om_run_launch(const om_handoff *h, om_lerr *e)
 {
-    const char *dir = h->dir;                                     /* the image(s): ldesc.h */
-    const char *region = om_region_string(h->area_code);
-    om_boot_trace tr;
-    satiator_cart_header_t *cart;
+    const char *region = om_region_string(h->area_code), *moved = moved_away(h->flags);
     uint8_t area = h->area_code;
-    int rc, test = (h->flags & OM_HO_TEST_NO_SATIATOR) != 0, igr = h->igr != 0, cwx = h->loader == OM_LDR_CWX;
+    int rc, no_card = (h->flags & OM_HO_TEST_NO_SATIATOR) != 0, igr = h->igr != 0, cwx = h->loader == OM_LDR_CWX;
+#ifdef OM_L1_HARNESS
+    int l1_fail9 = no_card && (h->flags & OM_HO_TEST_FAIL9);
+#endif
     memset(e, 0, sizeof *e);
-    s_quiet = !OM_IGR_STAGE_COLOURS && (h->flags & OM_LSEQ_RETURN) != 0;
+    g_quiet = !OM_IGR_STAGE_COLOURS && (h->flags & OM_LSEQ_RETURN) != 0;
     om_orb_armed = 0;
 #ifdef OM_L1_HARNESS
     om_l1g_pre();
 #endif
     slave_off();
-    if (h->flags & OM_HO_SAVEMGR)                                  /* POPUP.BIN's; an older menu asked */
-        return fail(e, 0, OM_E_FIELD, "Manage saves runs in the menu now", "copy Aether's files again");
-    if (h->flags & OM_HO_TIDY)                                     /* gone: an older menu asked for it */
-        return fail(e, 0, OM_E_FIELD, "Tidy saves is not in this version", "copy Aether's files again");
-    if (h->flags & OM_HO_IMPORT)                                   /* Manage saves' popup; an older menu asked */
-        return fail(e, 0, OM_E_FIELD, "Import runs in Manage saves now", "copy Aether's files again");
-    if (h->flags & OM_HO_CHEATS)                                   /* POPUP.BIN's; an older menu asked */
-        return fail(e, 0, OM_E_FIELD, "Cheats run in the menu now", "copy Aether's files again");
-    if (!region)
-        return fail(e, 0, area, "Unknown SMPC area code", "see HWF-15");
+    if (moved) return launch_fail(e, 0, OM_E_FIELD, moved, "copy Aether's files again");
+    if (!region) return launch_fail(e, 0, area, "Unknown SMPC area code", "see HWF-15");
 #ifdef OM_L1_HARNESS
-    if (h->flags & OM_HO_TEST_BRAM) {                              /* l1_lbtest (emulator) only */
-        step(1, "BRAM self-test (L1)");
+    if (h->flags & OM_HO_TEST_BRAM) {
+        say_step(1, "BRAM self-test (L1)");
         om_bram_selftest(1);
     }
-#endif
-    if (!test) {
-        step(1, "s_mode(s_api)");
-        if (z_held()) {                                            /* the BRAM listing */
-            if (!om_txt_ready) om_txt_init();                      /* on the text screen, before the page */
-            om_bram_selftest(0);
-        }
-        if ((rc = s_mode(s_api)) != 0) return fail(e, 1, rc, "Satiator API mode failed", "");
+    if (no_card && l1_film_in_memory()) {
         screens_on(h, cwx);
-        step(2, "s_chdir");
-        if ((rc = s_chdir(al(dir))) < 0) return fail(e, 2, rc, "Cannot enter game folder", dir);
-        step(3, "image2desc");
-        {
-            int alone;
-            if ((rc = om_ldesc_write(h, s_desc, s_dir, &alone)) != 0)
-                return fail(e, 3, rc, "Disc load failed!", cdparse_error_string ? cdparse_error_string : "Unknown error");
-            if (alone) {                                       /* a set's disc that does not load: no lid swap */
-                static char l[41] = "DISC 0 OF THE SET DID NOT LOAD: NO SWAP";
-                l[5] = (char)('0' + alone);
-                notice(l, 0, 15);
-            }
-        }
-        if ((rc = save_swap(h, e)) != 0)
-            return rc;
-        if (om_lui_ok) om_lch_load(h, &s_chk, 20, 13);                  /* never stops the launch */
-        {   /* the in-game reset step 9 will arm, on the card while it can still be written (igrdiag.h) */
-            static char l[48];
-            om_igrd_record(h, s_desc, s_chk.status == OM_CHS_ARMED, gap_beat, l, sizeof l);
-            if (om_lg_on) om_ls_line(3, l, om_lg_c.dim);
-            else if (!s_quiet) om_txt_puts(0, 24, l, 0);
-        }
+        l1_show_swap();
     }
-#ifdef OM_L1_HARNESS
-    else if (!memcmp((const void *)OM_LG_FILE, "OMSATLBG", 8)) {   /* the harness put LOADBG.BIN in RAM */
-        static const char *const st[3] = { "ARCHIVE", "VERIFY", "LOAD" };
-        om_pgs_prog p;
-        uint32_t f;
-        screens_on(h, cwx);
-        memset(&p, 0, sizeof p);                                   /* the swap's page, shown as a swap would drive it */
-        p.steps = 9;
-        for (f = 0; f < 240u; f++) {
-            p.step = 2u + f / 60u;
-            strcpy(p.stage, st[(f / 60u) % 3u]);
-            strcpy(p.file, (f / 30u) & 1u ? "EPISODE_4.BUP" : "CONFIG.BUP");
-            swap_prog(&p);
-            gap_beat();
-        }
-        om_ls_line(1, "", 0);
-        om_ls_line(2, "", 0);
-        om_ls_bar(0, 0);
-    }
-    if (test) {
-        om_ch_file *f = (om_ch_file *)malloc(sizeof *f);          /* heap: the launcher's .bss is its floor */
-        volatile const uint32_t *sw = (volatile const uint32_t *)OM_CT(OM_L1_SWEEP);
-        uint16_t rw = *(volatile const uint16_t *)OM_L1_SWEEP_EN;
-        if (f && (cwx ? om_l1_sweep_plan_cwx(sw[0], sw[1], rw, f, &s_chk) : om_l1_sweep_plan(sw[0], sw[1], rw, f, &s_chk))) {
-            static char l[41] = "SWEEP AT 00000000 VEC 00 ";      /* the JHL / CWX location sweep (l1sweep.h) */
-            uint32_t k;
-            for (k = 0; k < 8u; k++) l[9 + k] = "0123456789ABCDEF"[(s_chk.place >> (28u - 4u * k)) & 15u];
-            l[22] = (char)('0' + s_chk.vec / 10u); l[23] = (char)('0' + s_chk.vec % 10u);
-            om_txt_puts(0, 12, l, 1);
-            free(f);
-        } else if (f) {
-            memset(f, 0, sizeof *f);
-            om_chk_default_master(f);                              /* 06000914:C305 at 0x06002580 */
-            f->ncheats = 1; f->ncodes = 1;
-            strcpy(f->cheat[0].name, "L1");
-            f->cheat[0].flags = OM_CH_ON; f->cheat[0].count = 1;
-            f->code[0].addr = OM_L1_CHEAT_WORD; f->code[0].value = 0xC0DE; f->code[0].cmd = 0x01;
-            if (cwx) om_chk_plan_make(f, &s_chk); else om_chk_plan_jhl(f, &s_chk);
-            free(f);
-        }
-        om_txt_puts(20, 13, s_chk.status == OM_CHS_ARMED ? "CHEATS: L1 ARMED" : "CHEATS: L1 FAILED", 1);
-    }
+    if (no_card) l1_plan_cheats(cwx, &s_cheats);
 #endif
-    step(4, "reset interrupts, cart hook");
-    om_vec_to_entry();                                             /* SYS_SETSINT writes VBR + 4n */
-    om_reset_interrupts();
-    if (!test) {
-        cart = s_find_cartridge();                                 /* main.c:169-171, API mode, before s_emulate */
-        if (cart && cart->header_version >= 1)
-            cart->install_soft_reset_hook();
-    }
-    om_vec_install();                                              /* back on the launcher's table */
-    pace_on(0);                                                    /* the pacer reads: no more from here */
-    if (om_lg_on) om_lg_quiet();                                   /* no SD read once the disc is being emulated */
-    step(5, "restore VDP1 snapshot");
-    if (h->flags & OM_LSEQ_RETURN)
-        *(volatile uint16_t *)OM_CT(OM_VDP1_VRAM) = 0x8000u;      /* the snapshot is a game's now: an empty list */
-    else
-        om_restore_vdp1();
-    if (!test) {
-        step(6, "s_emulate");
-        if ((rc = s_emulate(al(s_desc))) < 0) { s_emulate(al("")); return fail(e, 6, rc, "s_emulate failed", ""); }
-        step(7, "waiting for disc swap");
-        if (wait_present(0)) { s_emulate(al("")); return fail(e, 7, OM_CD_E_WAIT, "Disc never left", "timeout 10 s"); }
-        if (wait_present(1)) { s_emulate(al("")); return fail(e, 7, OM_CD_E_WAIT, "Disc never arrived", "timeout 10 s"); }
-        if (h->flags & OM_LSEQ_TRIP)                               /* the folder the menu's trip probe reads */
-            (void)s_chdir(al(OM_LSEQ_TRIP_DIR));
-        screens_stop(cwx);
-        step(8, "s_mode(s_cdrom)");
-        if ((rc = s_mode(s_cdrom)) != 0) {
-            s_mode(s_api);
-            s_emulate(al(""));
-            return fail(e, 8, rc, "CD mode switch failed", "");
-        }
-    }
+    if (!no_card && (rc = prepare(h, cwx, e)) != 0) return rc;
+    reset_machine(h, no_card);
+    if (!no_card && (rc = insert_disc(h, cwx, e)) != 0) return rc;
 #ifdef OM_L1_HARNESS
     om_l1g_halt();
 #endif
     screens_stop(cwx);
     om_lui_ok = 0;                                                 /* .lui is gone from here on (lgfx.h) */
-    step(9, cwx ? "boot (CWX)" : "boot (JHL)");
+    say_step(9, cwx ? "boot (CWX)" : "boot (JHL)");
     om_igr_set_area(area);                                         /* the in-game reset's return (igr.h) */
-    if (!om_lg_used && !s_quiet)                                   /* else the eye's last frame stays up */
+    if (!om_lg_used && !g_quiet)                                   /* else the eye's last frame stays up */
         om_txt_puts(0, 13, igr ? "IN GAME RESET: ON" : "IN GAME RESET: OFF", igr ? 1 : 0);
-    if (!cwx)
-        om_txt_display(0);
+    if (!cwx) om_txt_display(0);
 #ifdef OM_L1_HARNESS
-    if (test && (h->flags & OM_HO_TEST_FAIL9))
-        rc = l1_fail9();
+    if (l1_fail9) rc = l1_fail_step9(&e->trace);
     else
 #endif
-    if (cwx && (h->flags & OM_LSEQ_RETURN)) {                      /* the return: the warm entry, else the BIOS boot */
-        static const om_ret_boot_ops ops = { rb_warm, rb_cd_stop, rb_bios };
-        s_rb.region = region;
-        s_rb.tr = &tr;
-        s_rb.igr = igr;
-        rc = om_ret_boot(&ops);
-        cwx = 0;                                                   /* its trace and words are the BIOS boot's */
-    } else if (cwx)
-        rc = om_cwx_boot(&tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0);                                /* returns only on failure (cwxboot.h) */
-    else
-        rc = om_boot_disc(region, &tr, igr, s_chk.status == OM_CHS_ARMED ? &s_chk : 0,
-                          (h->flags & OM_LSEQ_RETURN) != 0);       /* om_boot_handover runs inside, before
-                                                                    * loadcd_boot; JHL cheats too */
+    rc = boot(h, region, igr, &cwx);
     set_sr_mask(15);                                               /* back to the launcher's state (all masked) */
     om_vec_install();
     om_txt_display(1);
-    if (!test) {
-        om_cd_spin_cap(200000u);                                   /* stop the read's play and reset the selector */
-        om_cd_stream_stop();                                       /* before the API switch (relaunch.c) */
-        om_cd_spin_cap(0);
-        s_mode(s_api);                                             /* failed: restore order (main.c:181-182) */
-        s_emulate(al(""));
+    if (!no_card) {
+        stop_cd_stream();                                          /* before the API switch (relaunch.c) */
+        s_mode(s_api);
+        s_emulate(aligned_path(""));
     }
-    e->trace = cwx ? om_cwx_last() : om_boot_last();
 #ifdef OM_L1_HARNESS
-    if (test && (h->flags & OM_HO_TEST_FAIL9)) e->trace = &s_l1tr;
+    if (!l1_fail9)
 #endif
-    return fail(e, 9, rc, "Boot failed!", cwx ? om_cwx_boot_strerror(rc) : om_boot_strerror(rc));
+    e->trace = cwx ? om_cwx_last() : om_boot_last();
+    return launch_fail(e, 9, rc, "Boot failed!", cwx ? om_cwx_boot_strerror(rc) : om_boot_strerror(rc));
 }
-
