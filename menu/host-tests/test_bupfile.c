@@ -28,8 +28,8 @@ static void name12(char out[12], const char *s)
     memcpy(out, s, strlen(s) < 12 ? strlen(s) : 12);
 }
 
-/* issue #2: the raw-header verdict that gates Format. The formatted header is the BIOS's own, as Mednafen's .bkr holds
- * it (measured 2026-11-29: "BackUpRam Format" x4, then zeros); lay is 0 odd bytes, 1 even bytes, 2 every byte */
+/* the raw-header verdict that gates Format. The formatted header is the BIOS's own, as Mednafen's .bkr holds it
+ * ("BackUpRam Format" x4, then zeros); lay is 0 odd bytes, 1 even bytes, 2 every byte */
 static void raw_hdr(uint8_t out[OM_BUP_RAW], int lay, uint32_t copies)
 {
     static const char sig[] = "BackUpRam Format";

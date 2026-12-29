@@ -1,10 +1,5 @@
-/* menu/host-tests/fake_satiator.c -- host stand-in for libsatiator over a directory ($FAKE_SD_ROOT).
- * Enforces the real API's limits: <= 2048 B per s_read/s_write (satiator.c:186-202), and 4-byte-aligned buffers and
- * names, because buffer_xfer walks them as uint32_t* (satiator.c:114-125). A violation aborts the test.
- * s_rename/s_unlink/s_mkdir with FatFs semantics (rename onto an existing name is -FR_EXIST, a missing
- * name -FR_NO_FILE), a call log, an open-file count, a counted fault hook, a stored-byte corruption and a "power cut"
- * (every call fails until fake_reboot). s_rename's names are not alignment-checked: satiator.c copies both into its
- * own aligned buffer (UPSTREAM.md). */
+/* menu/host-tests/fake_satiator.c -- host stand-in for libsatiator over a directory ($FAKE_SD_ROOT), FatFs semantics.
+ * A read or write over 2048 B, or an unaligned buffer or name, aborts the test; s_rename's names may be unaligned. */
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,48 +14,33 @@ static FILE *s_fds[MAXFD];
 static DIR *s_dir;
 static char s_dirpath[1100];
 int fake_reads, fake_max_read;
-/* test hook for menu/app/satfs.c's sat_list "a timeout is never
- * a legitimate end-of-readdir result" branch. This fake replaces libsatiator at the s_* layer (below
- * where exec_cmd/CDB_REG_HIRQ live), so it has no HIRQ register to simulate a real data-phase timeout
- * with (menu/host-tests/test_sattimeout.c does that, against the real satiator.c, for s_read/s_stat in
- * isolation) -- this hook instead makes the NEXT s_stat(NULL,...) call return SAT_ETIMEDOUT directly,
- * one-shot (consumed on use), so menu/host-tests/test_card.c can drive that same return value through the
- * real menu/app/satfs.c code it already links. */
+/* the next s_stat(NULL,...) returns SAT_ETIMEDOUT, once: a timeout in a folder listing */
 int fake_force_timeout;
 
-/* Hooks. fake_log: one token per call ("O" open for write, "o" open for read, "W<n>", "S", "K<off>" seek,
- * "C", "N" rename, "U" unlink, "M" mkdir); reads and stats are not logged. fake_fail_*: the (skip+1)-th call of op
- * (one of the letters above; 'O' = an open for write) and the next times-1 calls of it return rc. fake_cut_*: once
- * the (skip+1)-th call of op has completed, every call returns -FR_NOT_READY until fake_reboot (the power cut).
- * 'M' (s_mkdir of a folder that does not exist yet) can be failed too.
- * fake_corrupt_at: the stored byte at that file offset is flipped by any write that covers it. 'T' = a named s_stat.
- * fake_rename_overwrites (review I1): rename onto an existing name replaces it instead of the
- * FatFs -FR_EXIST refusal, the other firmware behavior sdwrite.c must survive (FW163's is unverified). */
+/* Hooks. fake_log: a letter per call (O open to write, o to read, W S K C N U M). fake_fail_*: call skip+1 of that op
+ * and the next times-1 return rc ('T' = a named s_stat). fake_cut_*: after it all calls fail until fake_reboot. */
 char fake_log[8192];
 int fake_rename_overwrites;
 int fake_open_now, fake_open_max;
-/* big-card stutter (2026-11-23): every call that makes the Satiator resolve a path -- s_open, a named s_stat,
- * s_opendir -- walks the card's directories from the root (O(root names) on the card), so a test can count them */
+/* every call that makes the Satiator resolve a path (s_open, a named s_stat, s_opendir) walks the card's directories
+ * from the root, O(root names), so a test can count them */
 int fake_paths;
-/* the save swap's cost (test_pgscost.c, hardware 2026-11-24: NiGHTS sat minutes in the swap): every command by kind
- * (fake_paths keeps its meaning: an open, a named stat, an opendir) */
+/* the save swap's cost (test_pgscost.c): every command by kind (fake_paths: an open, a named stat, an opendir) */
 int fake_c_open, fake_c_stat, fake_c_dirent, fake_c_opendir, fake_c_write, fake_c_rename, fake_c_unlink, fake_c_close;
 int fake_c_chdir;
 long fake_rbytes, fake_wbytes;
 int fake_trace;                                    /* 1: every path command printed (test_pgscost PGSCOST_TRACE) */
 #define TRACE(k, f) do { if (fake_trace) printf("        %s %s\n", k, f); } while (0)
-/* boot-animation gaps (2026-11-23): a virtual clock of the Satiator's time -- a read costs its length at the diag
- * page's 296 KB/s (progress.md, FW163 hardware), every other command FAKE_CMD_US (unmeasured; a model) */
+/* a virtual clock of the Satiator's time: a read costs its length at 296 KB/s (measured, firmware 163), every other
+ * command FAKE_CMD_US (unmeasured; a model) */
 #define FAKE_READ_BPS 296000u
 #define FAKE_CMD_US   1000u
 uint64_t fake_us;
 int fake_fail_op, fake_fail_skip, fake_fail_times, fake_fail_rc;
 int fake_cut_op, fake_cut_skip, fake_dead;
 long fake_corrupt_at = -1;
-/* one counter over every mutating call of this fake and of fake_bram.c (an open for write, a write, a
- * rename, an unlink, a mkdir; a BRAM write or delete), so a test can cut the power or fail a call at any step of a save
- * swap. fake_mutate() is called before each: fake_mut_fail's call returns fake_mut_fail_rc instead of running;
- * fake_mut_cut's call completes (fake_bram tears it) and then every call fails until fake_reboot. */
+/* one count over every change on the card and in fake_bram.c, so a test can hit any step of a save swap: call
+ * fake_mut_fail does nothing but return fake_mut_fail_rc; after call fake_mut_cut all calls fail until fake_reboot */
 int fake_mut_n, fake_mut_cut = -1, fake_mut_fail = -1, fake_mut_fail_rc;
 int fake_mutate(void)
 {
@@ -94,17 +74,10 @@ static void cut_after(int op)
 }
 
 
-/* the global R1 property, checked by the fake card itself. With fake_r1_on, every
- * delete (s_unlink), overwrite (s_open FA_CREATE_ALWAYS of an existing file) and rename-over of a RECORD FILE -- a
- * "*.BUP" that decodes, or a "*.BKP" generation -- first looks for a copy of each record it holds ELSEWHERE ON THE CARD
- * (every .BUP and every other .BKP under $FAKE_SD_ROOT; console memory does not count): the same name, comment and
- * language, and a later date, or the same date and the same data -- or, between two generations, a later generation
- * (a later capture). A record with no such copy is a violation: fake_r1_violations counts them, the first are printed. */
-/* The ADD-ONLY property (user, 2026-11-22). With fake_addonly, the launcher may never
- * delete, overwrite (an open for write of an existing file), move (rename away) or rename over a "*.BUP" or "*.BKP"
- * at all: each is an add-only violation (fake_addonly_violations, the first printed), whatever copies exist. Only
- * Tidy (fake_tidy_ok, set around its calls) may delete one, and only a byte-identical copy (the same name, comment,
- * language, date and data -- no later date counts) with another such copy left on the card: else a violation too. */
+/* With fake_r1_on, deleting or overwriting a save file (*.BUP, *.BKP) counts as a violation unless each record it
+ * holds has a copy elsewhere on the card: the same data, or a later one. */
+/* With fake_addonly, any delete, overwrite, move or rename-over of a *.BUP or *.BKP is a violation; only Tidy
+ * (fake_tidy_ok) may delete one, and only if an identical copy stays on the card. */
 #include "bupfile.h"
 int fake_r1_on, fake_r1_violations;
 int fake_addonly, fake_addonly_violations, fake_tidy_ok;
@@ -233,9 +206,8 @@ static void r1_check(const char *p, const char *what)
     free(b);
 }
 
-/* Card Manager finding: real FatFs reports a name under a folder that does not exist as FR_NO_PATH,
- * not FR_NO_FILE (f_stat / f_open / f_unlink / f_rename walk the path first). fake_nopath = 1 gives that answer for a
- * missing parent folder; 0 (the default) keeps FR_NO_FILE for every missing name, as before. */
+/* 1: a name under a missing folder gives FR_NO_PATH, as the real FatFs does; 0 (default): FR_NO_FILE for every
+ * missing name */
 int fake_nopath;
 static int missing(const char *p)
 {
@@ -253,21 +225,19 @@ static void aligned(const void *p, const char *what)
     if ((uintptr_t)p & 3) { printf("FAIL fake_satiator: unaligned %s %p\n", what, p); exit(3); }
 }
 
-/* the working folder (real libsatiator: s_chdir is the firmware's FatFs f_chdir, satiator.c; a name without a leading
- * '/' is resolved from it, as FatFs does with FF_FS_RPATH -- the launcher's s_emulate("out.desc") after s_chdir(dir)
- * relies on that on hardware). Card-relative, "/" or "/a/b"; a reboot (a power cut) starts again at the root. */
+/* the working folder, "/" or "/a/b": a name without a leading '/' is resolved from it, which the launcher's
+ * s_emulate("out.desc") after s_chdir relies on. A reboot starts again at the root. */
 static char s_cwd[600] = "/";
 int fake_chdir_fails;                              /* 1: s_chdir answers -FR_NO_PATH (the fallback's test) */
-/* the review of option A: the fake_chdir_at-th s_chdir (counted in fake_c_chdir) answers fake_chdir_rc instead --
- * after moving when fake_chdir_moves (a timeout that took effect) */
+/* the fake_chdir_at-th s_chdir (counted in fake_c_chdir) answers fake_chdir_rc instead, after moving when
+ * fake_chdir_moves (a timeout that took effect) */
 int fake_chdir_at, fake_chdir_rc, fake_chdir_moves;
 /* s_opendir(""): FatFs opens the working folder (0, the default); 1: the firmware refuses it (-FR_INVALID_NAME);
  * 2: it lists the card's root instead -- the save swap must notice both and keep absolute names */
 int fake_empty_dir;
 long fake_chdir_deep;                              /* chdirs that took into a folder below /aether */
-/* the save swap's path cost (test_pgscost.c, fake_cost_on): every path a command resolves -- its components, and the
- * folder entries the card scans to find them: each component's folder's entry count, the root's counted as
- * fake_root_names when that is larger (the user's card root holds ~700 names) */
+/* what the paths cost (fake_cost_on): the components of every path, and the folder entries the card scans to find
+ * them; the root counts as fake_root_names entries when that is more */
 int fake_cost_on, fake_root_names;
 long fake_comps, fake_scanned;
 
@@ -468,8 +438,8 @@ int s_mkdir(const char *f)
     return 0;
 }
 
-/* review-final-m3 I2/I4: one-shot fault hooks (consumed on use, like fake_force_timeout) for sd.c's write path --
- * the next s_sync / s_close returns this FRESULT-style negative code; fake_syncs counts s_sync calls. */
+/* one-shot faults for sd.c's write path: the next s_sync / s_close returns this FRESULT-style negative code;
+ * fake_syncs counts s_sync calls */
 int fake_fail_sync, fake_fail_close, fake_syncs;
 
 int s_close(int fd)
@@ -504,14 +474,14 @@ int s_sync(int fd)
     return (int)ftell(s_fds[fd]);
 }
 
-/* 0.2 (cheatfile.c's append): FatFs f_truncate -- the file ends at the current position; fake_truncates counts */
+/* FatFs f_truncate (cheatfile.c's append): the file ends at the current position; fake_truncates counts */
 int fake_truncates;
 int s_truncate(int fd)
 {
     int r, cut = 0;
     if (fake_dead) return -FR_NOT_READY;
     if (fd < 0 || fd >= MAXFD || !s_fds[fd]) return -FR_INVALID_OBJECT;
-    if ((r = inject('U')) != 0) return r;          /* 'U': a fault on the truncate (review: hooks as s_write's) */
+    if ((r = inject('U')) != 0) return r;          /* 'U': a fault on the truncate */
     MUT(cut);
     fake_us += FAKE_CMD_US;
     fake_truncates++;

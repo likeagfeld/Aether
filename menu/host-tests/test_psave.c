@@ -1,8 +1,5 @@
-/* menu/host-tests/test_psave.c -- the Manage saves popup's model (menu/pop/psave.c) over svmgr.c, fake_bram.c and
- * fake_satiator.c: the tabs and their rows, the Card tab's sets (newest first, the console's set tagged, alternates
- * apart) and a set's saves, the options per device, Delete asking twice and a copy over a same-named save asking
- * again, the operations through svmgr (the add-only card checked on every write: fake_addonly), the refusals as
- * messages, Settings' manager (the folders first, B back to them), and B closing. BSD-3-Clause. */
+/* menu/host-tests/test_psave.c -- the Manage saves popup's model (menu/pop/psave.c) over svmgr.c and the fakes: tabs,
+ * sets, options, refusals; Delete and overwriting copies ask again. BSD-3-Clause. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -299,8 +296,8 @@ static void options_and_ops(void)
     CHECK_INT(fake_addonly_violations, 0);
 }
 
-/* #9 review: 12 console saves, the last selected (top 3), deleted: 11 rows, and the 9 shown end at the last one, so
- * the scroll thumb (pdraw.c) stays inside the list box */
+/* 12 console saves, the last selected (top 3), deleted: 11 rows, and the 9 shown end at the last one, so the scroll
+ * thumb (pdraw.c) stays inside the list box */
 static void delete_last(void)
 {
     char nm[8];
@@ -326,7 +323,7 @@ static void delete_last(void)
     run_pending();
     CHECK_INT(ps.msgk, OM_PSM_OK);
     CHECK_INT(ps.nrow, 11); CHECK_INT(ps.row, 10);
-    CHECK_INT(ps.top, 2);                                          /* RED before: 3, the thumb into the footer */
+    CHECK_INT(ps.top, 2);
 }
 
 static void refusals(void)
@@ -421,7 +418,7 @@ static void global_view(void)
     CHECK_INT(om_ps_key(&ps, K_B), OM_PS_CLOSE);
 }
 
-/* --- the import, in the popup (2026-11-27) --------------------------------------------------------------------- */
+/* --- the import, in the popup -------------------------------------------------------------------------- */
 #define K_S OM_PS_K_S
 static om_ps_iwork iw;
 static int s_pumps, s_stop_at;
@@ -557,7 +554,7 @@ static void import_page(void)
     CHECK_INT(iw.ip.saves_done, ps.isaves);                        /* the bar ends full */
     CHECK(exists("SAVES/T-100[U]/KAI_A.BUP") && exists("SAVES/T-100[U]/02/KAI_B.BUP"));
     CHECK(exists("SAVES/T-100[U]/RING_A.BUP"));
-    CHECK(exists("SAVES/T-300/HIGH_1.BUP"));                       /* the 5cbba66 rule: slot 0 */
+    CHECK(exists("SAVES/T-300/HIGH_1.BUP"));                       /* slot 0 */
     CHECK(exists("SAVES/_GENERAL/GEN_1.BUP") && exists("SAVES/_GENERAL/OLD.BUP"));
     CHECK(!exists("SAVES/T-200"));                                 /* unticked */
     CHECK(!exists("SAVES/IMPORT.SEL"));                            /* the list never goes to the card */
@@ -594,7 +591,7 @@ static void import_page(void)
     CHECK_INT(iw.ir.present, 5);
     CHECK(exists("SAVES/T-200/KAI_C.BUP"));
     printf("import page: %d pumps\n", s_pumps);
-    /* a skipped save is named by its folder and file, never cut mid-name (hardware 2026-11-27) */
+    /* a skipped save is named by its folder and file, never cut mid-name */
     put_src("SAVES/BRAM/_BACKUP", "ASTRA_SS_01.BUP", "ASTRA_SS_01", 40, 17);
     while (ps.page != OM_PS_GAMES) om_ps_key(&ps, K_B);
     while (ps.grow) om_ps_key(&ps, K_U);
@@ -693,8 +690,8 @@ static void import_refusals(void)
     no_sources();
 }
 
-/* 2026-11-27, Format in the popup: an unformatted Console tab says so; A asks, a move disarms, A twice formats it;
- * the tab then lists it empty. A formatted tab never offers it. */
+/* Format in the popup: an unformatted Console tab says so; A asks, a move disarms, A twice formats it; the tab then
+ * lists it empty. A formatted tab never offers it. */
 extern int fake_bram_unformat, fake_bram_formats;
 static void format_page(void)
 {
@@ -734,9 +731,8 @@ static void format_page(void)
     CHECK_INT(fake_bram_formats, 0);
 }
 
-/* 2026-11-27: the folders named as the game list names games (match.h over GAMES.DB: the MK- prefix, -50, aliases,
- * the area in "[..]"), the user's real codes (contract/fixtures/folder_names.json); one GAMES.DB cannot name reads by
- * its first save, "DEATHTANK (CD0000001)"; one with no save keeps its code; "_GENERAL" is General saves */
+/* the folders are named as the game list names games (match.h over GAMES.DB); one GAMES.DB cannot name reads by its
+ * first save, "DEATHTANK (CD0000001)"; one with no save keeps its code; "_GENERAL" is General saves */
 static char fname[64][OM_PS_TITLE];
 static void folder_names(void)
 {

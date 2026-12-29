@@ -1,15 +1,5 @@
-/* menu/host-tests/test_pgsbak.c -- the one-time Kai/Rings import and the always-on BRAM backup
- * (menu/launcher/pgsbak.c) over fake_satiator.c and fake_bram.c.
- * Import: the 326 real .BUP headers of Kai's release (kai_bup_headers.json via gen_cases.py; file names that are not
- * the record's, duplicates, SGC's '.' at 0x1B) laid out as Kai's and Rings' per-game folders; the Python codec's
- * duplicate winners are the oracle. Then: idempotence (IMPORT.TXT present: nothing read, nothing written), a re-run
- * with IMPORT.TXT removed (nothing copied twice), never over an existing VibeMenu save, a power cut after every
- * mutating call followed by a re-run (the end state equals the clean run's; the sources never change).
- * Backup: the generation's layout against BRAM, unchanged BRAM writes nothing, the clock in the name, a torn record
- * left out, add-only (no generation ever deleted, shard folders of 100), and a power cut after every
- * mutating call (no partial .BKP, a .TMP never deleted).
- * The long run: 1200 launches, nothing the user had is lost. Every test runs under the fake card's add-only property
- * (Tidy saves and its tests went in 0.1). BSD-3-Clause. */
+/* menu/host-tests/test_pgsbak.c -- the Kai/Rings import and the BRAM backup (menu/launcher/pgsbak.c) over the fake
+ * card and backup RAM: re-runs, power cuts at every step, 1200 launches that lose nothing. BSD-3-Clause. */
 /* host-only paths: a d_name (<= 255) into a bounded buffer is truncated, never overflowed */
 #pragma GCC diagnostic ignored "-Wformat-truncation"
 #include <dirent.h>
@@ -172,12 +162,8 @@ static void put_bup(const char *rel, const char *name, uint32_t size, uint32_t s
     put_file(rel, b, bup_img(b, name, "TEST", size, seed, date));
 }
 
-/* --- the corpus as Kai's and Rings' trees -------------------------------------------------------------------------
- * corpus folder f (sorted, 0..NF-1) -> its source and destination:
- *   f % 4 == 0: Kai   SAVES/BRAM/T-<f>[JU]/            -> aether/SAVES/T-<f>[JU]/
- *   f % 4 == 1: Kai   SAVES/BRAM/T-<f>/0<f%9+1>/       -> aether/SAVES/T-<f>/0<n>/   (a product-only folder, a slot)
- *   f % 4 == 2: Rings satiator-saves/t-<f>/            -> aether/SAVES/T-<f>/        (lower case: sanitized)
- *   f % 4 == 3: Rings satiator-saves/[SLOT0<n>]/T-<f>/ -> aether/SAVES/T-<f>/0<n>/ */
+/* --- folder f of the corpus, by f % 4. 0: Kai SAVES/BRAM/T-<f>[JU]/; 1: Kai SAVES/BRAM/T-<f>/0<n>/ (no areas, a
+ * slot); 2: Rings satiator-saves/t-<f>/ (lower case); 3: Rings [SLOT0<n>]/T-<f>/. All go to aether/SAVES/T-<f>... */
 #define NFMAX 64
 static char s_fold[NFMAX][64];
 static int s_nf;
@@ -304,7 +290,7 @@ static void import_tests(void)
     int want, i, K, losers = 0;
     uint32_t k, dt;
 
-    for (k = 0; k < KB_N; k++)                                         /* the corpus' duplicate losers (§5.16) */
+    for (k = 0; k < KB_N; k++)                                         /* the corpus' duplicate losers */
         if (KB[k].ok && loser(k)) losers++;
     /* clean: every record once in its folder, every losing duplicate in _QUARANTINE/IMPORT, the sources unchanged */
     wipe();
@@ -336,7 +322,8 @@ static void import_tests(void)
     CHECK_INT(ncopy, (want + 1) / 8);                                  /* a moving count on the step screen */
     CHECK(exists("aether/SAVES/IMPORT.TXT"));
     CHECK(!exists("aether/SAVES/_BACKUP"));                          /* Kai's general set is not a game's */
-    CHECK(exists("aether/SAVES/T-900/SLOT12_SAVE.BUP"));             /* Rings slot 12, the game's only saves: slot 0 (hw 2026-11-25) */
+    CHECK(exists("aether/SAVES/T-900/SLOT12_SAVE.BUP"));             /* Rings slot 12, the game's only saves: slot 0
+                                                                      * */
     CHECK(!exists("aether/SAVES/T-901/SAVRING.BUP"));                /* the reserved marker */
     CHECK(!exists("aether/SAVES/T-000[JU]/SLOT.TXT"));
     CHECK_STR(note, "");
@@ -788,10 +775,8 @@ static void swap_tests(void)
     env.backup = 0;
 }
 
-/* --- fix round 1: the long run. 60 games, random play (LCG), 1,200 launches through the real save
- * swap with the backup on (Share, slot 0). Every launch: rc 0 and the backup's rc 0; the generation count stays bounded;
- * and no only copy is lost: the newest version of every game's save (and of the general save) is somewhere on the card
- * -- a game folder, _GENERAL, the quarantine or a generation's body -- or in BRAM, byte for byte. ---------------------- */
+/* --- the long run: 60 games, random play, 1,200 launches through the real save swap with the backup on. The newest
+ * version of every game's save (and the general one) stays somewhere on the card or in BRAM, byte for byte */
 static uint32_t s_lcg = 12345;
 static uint32_t lcg(void) { s_lcg = s_lcg * 1103515245u + 12345u; return (s_lcg >> 16) & 0x7FFF; }
 
@@ -909,10 +894,8 @@ static void savegen_tests(void)
     CHECK_INT(om_gen_cur(d, out, &g, &gs), 0); CHECK_INT(g, 100);
 }
 
-/* the reviewer's sim I6 (task-24-review.md I6), ported. T-1111@U is archived to G00001 and is the game
- * BRAM holds; Settings > Import adds Kai's KAISAVE_001 into that current set. RED before the fix: the next launch of
- * T-1111 (case 1) loads nothing, and the following archive writes G00002 without KAISAVE_001 -- stranded. Now: case 1
- * writes it into BRAM (reconcile), and an archive carries it into the new generation (carry_cur). */
+/* T-1111@U is archived to G00001 and is the game BRAM holds; an import then adds KAISAVE_001 to that set. The next
+ * launch (case 1) must write it into BRAM, and an archive must carry it into the new generation */
 static int cur_has(const char *rel_dir, const char *file)
 {
     char abs[600], c[900], q[1000];
@@ -939,10 +922,8 @@ static void i6_card(void)
     CHECK_INT(r.rc, 0); CHECK_INT(r.kai, 1);
     CHECK(cur_has("aether/SAVES/T-1111[U]", "KAISAVE_001.BUP"));    /* into the current set */
 }
-/* In-game deletes stick. T-1111 holds two saves; back in BRAM, the game deletes one. RED
- * before: the relaunch (case 1) and the next archive both brought it back. Now it stays deleted -- its file still in
- * the folder's history (G00001) -- and an import of another version of it afterwards is restored. The general set's
- * deletes stick too. */
+/* In-game deletes stick: a save the game deleted from BRAM does not come back at the relaunch or the next archive;
+ * its file stays in the folder's history, and a later import of another version is restored. The general set too */
 static int hist_has(const char *rel, const char *name, uint32_t date)
 {   /* a .BUP of record name at that date anywhere under /aether/<rel> */
     char cmd[700], line[800];
@@ -979,10 +960,10 @@ static void in_game_delete(void)
     CHECK(fake_bram_find("T1111_GONE1") >= 0);
     fake_bram_del("T1111_GONE1");                                    /* the game deletes it */
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-1111@U", &pr), 0);          /* relaunch (case 1) */
-    CHECK(fake_bram_find("T1111_GONE1") < 0);                       /* RED before: restored */
+    CHECK(fake_bram_find("T1111_GONE1") < 0);
     CHECK(fake_bram_find("T1111_KEEP1") >= 0);
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-2222@U", &pr), 0);          /* archived without it */
-    CHECK(!cur_has("aether/SAVES/T-1111[U]", "T1111_GONE1.BUP"));  /* RED before: carried */
+    CHECK(!cur_has("aether/SAVES/T-1111[U]", "T1111_GONE1.BUP"));
     CHECK(cur_has("aether/SAVES/T-1111[U]", "T1111_KEEP1.BUP"));
     CHECK(hist_has("aether/SAVES/T-1111[U]", "T1111_GONE1", 501)); /* still in the card's history */
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-1111@U", &pr), 0);
@@ -1014,11 +995,8 @@ static void in_game_delete(void)
     CHECK(fake_bram_find("GEN_GONE_01") < 0 && fake_bram_find("GEN_KEEP_01") >= 0);
 }
 
-/* the reviewer's sim C2 (task-24-review.md "Re-review (24b fixes)"), ported. X archived with
- * XSAVE_00001 V1 dated 2000, loaded; the console clock was reset, so the player's newer V2 is dated 100. RED before:
- * the relaunch wrote V1 over V2 (the date ranked the card copy first). Now the session's loaded version never wins
- * over BRAM: V2 stays, the next archive makes V2 current, V1 stays in history. And with no ACTIVE.TXT list (an older
- * card) the console's copy wins too. */
+/* the console clock was reset, so the player's newer V2 has an older date than the loaded V1: V1 never wins over
+ * BRAM, the next archive makes V2 current, V1 stays in history. The same without an ACTIVE.TXT list */
 static void sim_c2(void)
 {
     om_pgs_result pr;
@@ -1038,13 +1016,13 @@ static void sim_c2(void)
             if (nl) put_file("aether/SAVES/ACTIVE.TXT", a, (size_t)(nl - (char *)a) + 1);
         }
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-4444@U", &pr), 0);       /* relaunch (case 1) */
-        CHECK((i = fake_bram_find("XSAVE_00001")) >= 0 && fake_bram_dir(i)->date == 100);   /* RED before: 2000 */
+        CHECK((i = fake_bram_find("XSAVE_00001")) >= 0 && fake_bram_dir(i)->date == 100);
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-5555@U", &pr), 0);       /* archived */
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-4444@U", &pr), 0);       /* loaded again */
         CHECK((i = fake_bram_find("XSAVE_00001")) >= 0 && fake_bram_dir(i)->date == 100);
         CHECK(hist_has("aether/SAVES/T-4444[U]", "XSAVE_00001", 2000));   /* V1 never lost */
     }
-    /* fix 4 (I7): a version the session never loaded (copied in by another menu or a PC), dated later, never replaces
+    /* a version the session never loaded (copied in by another menu or a PC), dated later, never replaces
      * BRAM's: the console keeps its copy, says so, and the other version is kept as an alternate */
     {
         char abs[600], c[900], rel[1000];
@@ -1073,11 +1051,8 @@ static void sim_c2(void)
     }
 }
 
-/* the reviewer's sim B (task-24-review.md "Re-review (C2 fix)", I7), ported. The active game creates
- * NEWSAVE_001 on a reset clock (date 100), not archived yet; Settings > Import brings Kai's NEWSAVE_001 with its real
- * date (3000) into the current set (no file of that record there). RED before: the relaunch put the import over the
- * player's newer save. Now: BRAM keeps d100 (and says it kept both), the archive keeps d3000 as an alternate in the
- * generation's ALT/ (never loaded), the next load is d100; deleting the save in the game brings the import in. */
+/* the active game makes NEWSAVE_001 on a reset clock (d100), then an import brings Kai's (d3000): BRAM keeps d100 and
+ * says it kept both, the archive keeps d3000 in ALT/; deleting the save in the game brings the import in */
 static void sim_b(void)
 {
     om_pgs_result pr;
@@ -1096,7 +1071,7 @@ static void sim_b(void)
         CHECK_INT(r.kai, 1);
         if (!pass) {
             CHECK_INT(om_pgs_run(&env, 1, 0, "T-6666@U", &pr), 0);   /* relaunch */
-            CHECK((i = fake_bram_find("NEWSAVE_001")) >= 0 && fake_bram_dir(i)->date == 100);   /* RED before: 3000 */
+            CHECK((i = fake_bram_find("NEWSAVE_001")) >= 0 && fake_bram_dir(i)->date == 100);
             CHECK(strstr(pr.notice, "IMPORTED SAVE DIFFERS - KEPT BOTH") != NULL);
         }
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-7777@U", &pr), 0);       /* archived */
@@ -1117,9 +1092,8 @@ static void sim_b(void)
     }
 }
 
-/* user decision 2026-11-23: Rings' [SLOT10]..[SLOT19] (NetLink games keep their saves there --
- * 102 of them on the user's card) go into the game's lowest empty VibeMenu slot, 1-9 then 0; with every slot full, the
- * save is kept as an alternate (ALT/), never skipped. A run again copies nothing. RED before: skipped. */
+/* Rings' [SLOT10]..[SLOT19] go into the game's lowest empty slot, 1-9 then 0; with every slot full the save is kept
+ * as an alternate (ALT/), never skipped. A run again copies nothing */
 static void rings_high_slots(void)
 {
     om_pgs_imp r;
@@ -1160,11 +1134,8 @@ static void rings_high_slots(void)
     CHECK_INT(count_files("aether/SAVES/T-301/ALT"), 1);
 }
 
-/* Hardware 2026-11-25 (the AETHER card): the user's Rings saves for Policenauts (T-9510G) and Panzer Dragoon Saga
- * (MK-81307) are only in Rings' [SLOT19] (next to Rings' SLOT.TXT), and Aether held no saves for either game. The
- * import put them in slot 1 (24c's "1-9, then 0"), so a launch with the Slot row's default 0 loaded nothing: the game
- * offered only "New game". Now a high slot of a game with no Aether saves in any slot goes to slot 0, the slot a
- * launch uses by default, and that launch loads it. RED before: T-9510G/01, and none of them in BRAM. */
+/* saves only in Rings' [SLOT19], and Aether has none for the game in any slot: they go to slot 0, the slot a launch
+ * uses by default, and that launch loads them */
 static void user_slot19_layout(void)
 {
     static const char *pol[6] = { "POLICENAUTS", "POLICENA_01", "POLICENA_02", "POLICENA_03", "POLICENA_04",
@@ -1190,7 +1161,7 @@ static void user_slot19_layout(void)
     CHECK_INT(r.rings, 10); CHECK_INT(r.skipped, 0); CHECK_INT(r.conflicts, 0);
     for (k = 0; k < 6; k++) {                                        /* slot 0: the product folder (Kai's rule) */
         snprintf(rel, sizeof rel, "aether/SAVES/T-9510G/%s.BUP", pol[k]);
-        CHECK(exists(rel));                                          /* RED before: in T-9510G/01 */
+        CHECK(exists(rel));
     }
     for (k = 0; k < 4; k++) {
         snprintf(rel, sizeof rel, "aether/SAVES/MK-81307/%s.BUP", pds[k]);
@@ -1206,7 +1177,7 @@ static void user_slot19_layout(void)
     wipe_bram_only();
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-9510G@JTUBKAEL", &pr), 0);
     CHECK_INT(pr.rc, 0);
-    for (k = 0; k < 6; k++) CHECK(fake_bram_find(pol[k]) >= 0);     /* RED before: none */
+    for (k = 0; k < 6; k++) CHECK(fake_bram_find(pol[k]) >= 0);
     CHECK(fake_bram_find("PANDRA_3_01") < 0);
     /* two high slots of a game with no saves: the first, [SLOT18], to slot 0; [SLOT19] to slot 1 */
     wipe();
@@ -1221,10 +1192,8 @@ static void user_slot19_layout(void)
     CHECK(!exists("aether/SAVES/T-9510G/02"));
 }
 
-/* Kai's SAVES/LATEST (saves in no BRAM/<game> folder -- Sonic R, PANDRA_3_01 on the user's card) is
- * imported copy-only into _GENERAL; SAVES/2025 (raw BRAM dumps) is left alone. The import stays current through the
- * general set's next archive (SAVES/GENLIST.TXT: it was never loaded, so it is new) and loads with the general set.
- * RED before: not imported. */
+/* Kai's SAVES/LATEST (saves in no BRAM/<game> folder) is copied into _GENERAL; SAVES/2025 (raw BRAM dumps) is left
+ * alone. The import stays current through the general set's next archive and loads with it */
 static void kai_latest(void)
 {
     om_pgs_imp r;
@@ -1251,8 +1220,7 @@ static void kai_latest(void)
     CHECK(exists("aether/SAVES/GENLIST.TXT"));
 }
 
-/* skipped saves are counted by file, not by folder, and named in IMPORT.TXT. RED before: folders were
- * counted (and '_' folders not at all), nothing named. */
+/* skipped saves are counted by file, not by folder, and named in IMPORT.TXT */
 static void skip_names(void)
 {
     om_pgs_imp r;
@@ -1283,9 +1251,8 @@ static void skip_names(void)
     }
 }
 
-/* The import is picked per game (user). The scan's rows (impscan.h), the picked list with a game
- * unticked (om_pgs_import_pick, Manage saves' popup): only the ticked games are copied; a run again (picked again)
- * copies nothing twice. */
+/* The import is picked per game (om_pgs_import_pick): only the ticked games of the scan's rows are copied, and a run
+ * again copies nothing twice */
 static void pick_layout(void)
 {
     wipe();
@@ -1340,10 +1307,8 @@ static void import_picker(void)
     CHECK(exists("aether/SAVES/T-200/KAISAVE_200.BUP"));
 }
 
-/* 2026-11-27 (the import in the Manage Saves popup): om_pgs_import_pick, the picked list in memory and the caller's
- * work tables. Every game ticked gives what om_pgs_import gives on the whole corpus; no IMPORT.SEL is written; the arena's
- * backup-library buffers (the save manager's BUP_Init) are never touched; a cancel at any point leaves only whole
- * files, and a run again ends where an uncanceled run ends. */
+/* om_pgs_import_pick with every game ticked gives what om_pgs_import gives; no IMPORT.SEL is written; the backup
+ * library's buffers in the arena are never touched; a cancel leaves only whole files, and a run again finishes */
 static int s_ask, s_cancel_at;
 static int cancel_at(void);
 static void lay_cancel_fixture(void);
@@ -1444,8 +1409,8 @@ static void import_pick_mem(void)
     CHECK_INT(bad, 0);
 }
 
-/* hardware 2026-11-27: on a card no game has launched from, /aether/SAVES does not exist. The import (Manage saves'
- * popup) makes it: it runs, and IMPORT.TXT is written there. */
+/* on a card no game has launched from, /aether/SAVES does not exist. The import (Manage saves' popup) makes it: it
+ * runs, and IMPORT.TXT is written there */
 static void import_fresh_card(void)
 {
     static char sel[4096];
@@ -1463,10 +1428,8 @@ static void import_fresh_card(void)
     CHECK(!exists("aether/SAVES/IMPORT.SEL"));
 }
 
-/* VibeMenu's T-300/01 holds
- * GAMEOPT_001 (options) and GAMESAV_001 d50; Rings [SLOT18]/T-300 the byte-identical GAMEOPT_001 and its own
- * GAMESAV_001 d90. RED before: merged into 01, d90 a conflict, copied nowhere. Now: slot 18 is not 01's (one shared
- * record is not a run again): it goes to 02, whole; a run again finds it there. */
+/* T-300/01 holds GAMEOPT_001 and GAMESAV_001 d50; Rings [SLOT18]/T-300 the same GAMEOPT_001 and its own GAMESAV_001
+ * d90. One shared record does not make slot 18 a copy of 01: it goes to 02, whole, and a run again finds it there */
 static void sim_hs(void)
 {
     om_pgs_imp r;
@@ -1480,7 +1443,7 @@ static void sim_hs(void)
     CHECK_INT(om_pgs_import(&env, &r, note), 0);
     CHECK_INT(r.rc, 0);
     CHECK_INT(r.conflicts, 0);
-    CHECK_INT(ndatesz("aether/SAVES/T-300/02/GAMESAV_001.BUP", &dt), 60); CHECK_INT(dt, 90);   /* RED before */
+    CHECK_INT(ndatesz("aether/SAVES/T-300/02/GAMESAV_001.BUP", &dt), 60); CHECK_INT(dt, 90);
     CHECK(exists("aether/SAVES/T-300/02/GAMEOPT_001.BUP"));
     CHECK_INT(ndatesz("aether/SAVES/T-300/01/GAMESAV_001.BUP", &dt), 60); CHECK_INT(dt, 50);   /* 01 untouched */
     fake_mut_n = 0;                                                   /* again: 02 is this slot's, nothing copied */
@@ -1516,11 +1479,8 @@ static void sim_hs(void)
     CHECK_INT(r.alternates, 0); CHECK_INT(r.present, 1);
 }
 
-/* the reviewer's sim GL (I9), ported. The console's general save d100 (BRAM, no marker); Kai's LATEST
- * holds the same record d3000. With no GENLIST.TXT (the usual state while per-game saves stay on): RED before, the
- * import was neither carried nor kept as an alternate, with no notice. Now: the next archive keeps it in ALT/ with
- * "GENERAL SAVES: IMPORTED SAVE DIFFERS - KEPT BOTH", the console's copy stays what loads; deleting the general save
- * (the memory manager) brings the import in. And with a GENLIST.TXT (written by a saves-off launch) the same. */
+/* the console's general save is d100, Kai's LATEST has the same record d3000: the next archive keeps the import in
+ * ALT/ with a notice, the console's copy stays what loads; deleting that brings the import in */
 static void sim_gl(void)
 {
     om_pgs_result pr;
@@ -1540,7 +1500,7 @@ static void sim_gl(void)
         CHECK_INT(om_pgs_import(&env, &r, note), 0);
         CHECK_INT(r.kai, 1);
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-2222@U", &pr), 0);       /* case 3: the general set archived */
-        CHECK(strstr(pr.notice, "IMPORTED SAVE DIFFERS - KEPT BOTH") != NULL);       /* RED before */
+        CHECK(strstr(pr.notice, "IMPORTED SAVE DIFFERS - KEPT BOTH") != NULL);
         CHECK(!strncmp(pr.notice, "GENERAL SAVES:", 14));
         CHECK(cur_has("aether/SAVES/_GENERAL", "ALT/GENSAVE_001.BUP") || cur_has("aether/SAVES/_GENERAL", "ALT/GENSAVE_001~1.BUP"));
         CHECK_INT(om_pgs_run(&env, 0, 0, "T-2222@U", &pr), 0);       /* saves off: the general set back */
@@ -1563,9 +1523,8 @@ static void sim_gl(void)
     CHECK_INT(r.kai, 0); CHECK_INT(r.conflicts, 1);
 }
 
-/* the Card Manager's finding: a card with no /aether/SAVES at all. Real FatFs answers a name under a
- * missing folder with FR_NO_PATH, not FR_NO_FILE (fake_nopath); every launcher path reads it as "absent": the import
- * and the backup run, the swap plans case 3. */
+/* a card with no /aether/SAVES: the real FatFs answers FR_NO_PATH, not FR_NO_FILE (fake_nopath), and every launcher
+ * path must read it as "absent": the import and the backup run, the swap plans case 3 */
 static void no_saves_card(void)
 {
     om_pgs_imp ir;
@@ -1596,7 +1555,7 @@ static void sim_i6(void)
     /* (a) launched again: case 1 loads it now; then archived and launched once more */
     i6_card();
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-1111@U", &pr), 0);
-    CHECK(fake_bram_find("KAISAVE_001") >= 0);                       /* RED before the fix */
+    CHECK(fake_bram_find("KAISAVE_001") >= 0);
     CHECK(fake_bram_find("T1111_SAV01") >= 0);
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-2222@U", &pr), 0);
     CHECK(cur_has("aether/SAVES/T-1111[U]", "KAISAVE_001.BUP"));
@@ -1608,15 +1567,14 @@ static void sim_i6(void)
     brec("T1111_SAV01", 100, 2, 600);
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-2222@U", &pr), 0);
     CHECK(exists("aether/SAVES/T-1111[U]/G000/G00002/DONE.TXT"));
-    CHECK(cur_has("aether/SAVES/T-1111[U]", "KAISAVE_001.BUP"));    /* RED before the fix */
+    CHECK(cur_has("aether/SAVES/T-1111[U]", "KAISAVE_001.BUP"));
     CHECK_INT(om_pgs_run(&env, 1, 0, "T-1111@U", &pr), 0);
     CHECK((i = fake_bram_find("KAISAVE_001")) >= 0 && fake_bram_dir(i)->date == 700);
     CHECK((i = fake_bram_find("T1111_SAV01")) >= 0 && fake_bram_dir(i)->date == 600);
 }
 
-/* the reviewer's sim I5. VibeMenu already reads SAVES/MK-81214 (an earlier
- * import); Kai has since made MK-81214[UT]. A second import merges into the folder VibeMenu uses and never creates the
- * region folder that would change the launcher's pick (sticky folders). */
+/* SAVES/MK-81214 is already in use and Kai has since made MK-81214[UT]: a second import merges into the folder in use
+ * and never creates the region folder, which would change the launcher's pick */
 static void sim_i5(void)
 {
     om_pgs_imp r;
@@ -1685,11 +1643,8 @@ static void long_run(void)
     env.backup = 0;
 }
 
-/* Import speed (hardware 2026-11-24: "IMPORT: MK-81042" for minutes, no progress). The Satiator resolves every
- * path from the card's root (fake_paths: an s_open, a named s_stat, an s_opendir); on the user's exFAT card the root
- * holds ~700 entries. A cart save of 512 KB copied in pieces, then compared with its source: the compare reopened both
- * files for every 2 KB. Bounds: at most 4 path walks per 32 KB of the file (read piece, append, verify both sides) and
- * one s_mkdir walk per folder per run, not per file. */
+/* Import speed: the Satiator resolves every path from the card's root, slow with ~700 names there. At most 4 path
+ * walks per 32 KB of a file (read, append, verify both sides) and one s_mkdir walk per folder per run */
 extern int fake_paths, fake_syncs, fake_reads;
 extern uint64_t fake_us;
 static om_pgs_prog s_last, s_first;
@@ -1761,9 +1716,8 @@ static void import_cost(void)
     }
 }
 
-/* Cancel (user, 2026-11-24: B held stops the import at the next safe point). Canceled at every point the
- * import asks: what was copied is whole (no .IMP left, no IMPORT.TXT), and a run again ends exactly where a run that
- * was never canceled ends. */
+/* Cancel (B held) at every point the import asks: what was copied is whole (no .IMP left, no IMPORT.TXT), and a run
+ * again ends exactly where a run that was never canceled ends */
 static int s_ask, s_cancel_at;
 static int cancel_at(void) { return ++s_ask == s_cancel_at; }
 static void lay_cancel_fixture(void)

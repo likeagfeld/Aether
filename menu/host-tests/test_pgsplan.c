@@ -351,7 +351,7 @@ int main(void)
     CHECK_INT(om_pgs_blocks(10, 0), 1);                    /* Kai's 1 + (d + 0x1D) / 58 */
     CHECK_INT(om_pgs_blocks(28, 0), 1);
     CHECK_INT(om_pgs_blocks(29, 0), 2);
-    CHECK_INT(om_pgs_blocks(30000, 0), 518);               /* the review's worked figure */
+    CHECK_INT(om_pgs_blocks(30000, 0), 518);
     om_pgs_fit_msg(line, sizeof line, 600, 64);
     CHECK_STR(line, "SAVES: 38 KB DO NOT FIT IN 32 KB BRAM");
     om_pgs_fit_msg(line, 12, 600, 64);

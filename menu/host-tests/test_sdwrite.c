@@ -1,6 +1,5 @@
-/* menu/host-tests/test_sdwrite.c -- menu/src/sdwrite.c's chunking, sync, retry, verify, the two-phase
- * replace and its startup recovery rule, over fake_satiator.c (fault injection at create / write / sync / close /
- * unlink / rename, a stored-byte corruption and a power cut). BSD-3-Clause. */
+/* menu/host-tests/test_sdwrite.c -- menu/src/sdwrite.c's chunks, sync, retry, verify, the two-phase replace and its
+ * recovery at start-up, over fake_satiator.c with faults and power cuts. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "th.h"
@@ -197,7 +196,7 @@ int main(void)
 
     /* 10. a create fault on .NEW, and an unlink fault on the old file: the old file stays the one read */
     reset();
-    /* path exists, so step 1 opens nothing (2026-11-24): the first open for write is .NEW's create */
+    /* path exists, so step 1 opens nothing: the first open for write is .NEW's create */
     fake_fail_op = 'O'; fake_fail_skip = 0; fake_fail_times = 1; fake_fail_rc = -FR_DENIED;
     CHECK(om_sdw_replace("/aether/P.INI", d2, sizeof d2, SCR, gap, NULL) < 0);
     CHECK_INT(om_sdw_read_file("/aether/P.INI", RB, sizeof rbuf32, &len), OM_OK);
@@ -218,9 +217,8 @@ int main(void)
     CHECK_INT(om_sdw_read_file("/aether/P.INI", RB, sizeof rbuf32, &len), OM_OK);
     CHECK_INT(len, sizeof d2); CHECK(!memcmp(RB, d2, sizeof d2));
 
-    /* 12. power cut mid-write of the NEXT replace's .NEW (the case the brief's rule alone loses): step 0 puts the
-     * recovered file back as path first, so after the reboot d2 is what reads, never an empty path or a partial .NEW.
-     * The state is set up directly (path absent, a complete .NEW), independent of case 11. */
+    /* 12. a power cut while the next replace writes its .NEW: step 0 puts the recovered file back as path first, so
+     * after the reboot d2 is what reads, never an empty path or a partial .NEW */
     {
         FILE *f;
         snprintf(p, sizeof p, "%s/aether/P.INI", root);
@@ -274,7 +272,7 @@ int main(void)
         int mode;
         for (mode = 0; mode < 2; mode++) {
             fake_rename_overwrites = mode;
-            /* 16 (I1): a good path next to a torn .NEW (a cut mid-step 2 earlier); the next replace is cut at its
+            /* 16. a good path next to a torn .NEW (a cut mid-step 2 earlier); the next replace is cut at its
              * first chunk: path must still be the good file, whatever rename-onto-existing does */
             seed("aether/R.INI", d2, sizeof d2);
             seed("aether/R.INI.NEW", data, 100);
@@ -284,7 +282,7 @@ int main(void)
             fake_reboot();
             CHECK_INT(om_sdw_read_file("/aether/R.INI", RB, sizeof rbuf32, &len), OM_OK);
             CHECK_INT(len, sizeof d2); CHECK(!memcmp(RB, d2, sizeof d2));
-            /* 17 (I3): path absent, the verified .NEW is the only copy; step 0's rename fails: the call stops there,
+            /* 17. path absent, the verified .NEW is the only copy; step 0's rename fails: the call stops there,
              * so a cut later in the same call cannot reach the .NEW */
             unseed("aether/R.INI");
             seed("aether/R.INI.NEW", d3, sizeof d3);
@@ -295,7 +293,7 @@ int main(void)
             fake_reboot();
             CHECK_INT(om_sdw_read_file("/aether/R.INI", RB, sizeof rbuf32, &len), OM_OK);
             CHECK_INT(len, sizeof d3); CHECK(!memcmp(RB, d3, sizeof d3));
-            /* 18 (I3): step 0's existence check fails with anything but "no file": nothing is opened for writing */
+            /* 18. step 0's existence check fails with anything but "no file": nothing is opened for writing */
             reset();
             fake_fail_op = 'T'; fake_fail_times = 1; fake_fail_rc = -FR_DISK_ERR;
             CHECK_INT(om_sdw_replace("/aether/R.INI", data, sizeof data, SCR, gap, NULL), OM_SDW_ERR(-FR_DISK_ERR));

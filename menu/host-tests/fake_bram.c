@@ -1,12 +1,5 @@
-/* menu/host-tests/fake_bram.c -- host stand-in for menu/launcher/bram.c: the built-in backup RAM as an
- * in-memory record table with the library's contracts (bram.h; ST-162-R1 §2.4): BUP_Write with
- * owsw OFF overwrites, a full device returns OM_BUP_NOMEM, BUP_Read/BUP_Delete of an absent name OM_BUP_NOTFOUND.
- * Geometry as Mednafen reports it (512 blocks of 64 B; 2 taken by the system: 509 free with a 1-block
- * record). A record's block count here is ceil((datasize + 4) / 58) + fake_bram_extra -- deliberately NOT the planner's
- * estimate, so CHECK_FITS is tested against the device's own BUP_Dir counts.
- * Faults: every write/delete calls fake_satiator.c's fake_mutate (one counter with the SD calls): an injected rc is
- * returned without effect; a power cut tears the call (a write stores flipped data and marks the record broken, a
- * delete leaves it broken) and then every call fails until fake_reboot. BSD-3-Clause. */
+/* menu/host-tests/fake_bram.c -- host stand-in for menu/launcher/bram.c: the backup RAM as a record table. Block
+ * counts differ from the planner's estimate on purpose; writes and deletes can fail or tear. BSD-3-Clause. */
 #include <stdlib.h>
 #include <string.h>
 #include "bram.h"
@@ -25,9 +18,8 @@ int fake_bram_lists, fake_bram_reads;   /* the save swap's cost (test_pgscost.c)
 int fake_bram_del_first;        /* BUP_Write deletes the old record before it finds no room (as Yabause's) */
 int fake_bram_stat_rc;          /* BUP_Stat's failure */
 int fake_bram_writes;           /* BUP_Write + BUP_Delete calls that reached the device (the backup's gate) */
-/* the device's raw header (om_bram_raw_head): by default what BUP_Stat says -- "BackUpRam Format" x4 on the odd bytes
- * of a formatted device, zeros on an unformatted one. fake_bram_raw_sig[dev] = 1: the signature there even while
- * BUP_Stat calls the device unformatted (issue #2's false answer); fake_bram_raw_flaky[dev] = 1: two reads differ */
+/* the device's raw header; by default what BUP_Stat says. fake_bram_raw_sig[dev] = 1: the "BackUpRam Format"
+ * signature is there even if BUP_Stat calls the device unformatted; fake_bram_raw_flaky[dev] = 1: two reads differ */
 int fake_bram_raw_sig[2], fake_bram_raw_flaky[2];
 extern int fake_dead;
 int fake_mutate(void);
