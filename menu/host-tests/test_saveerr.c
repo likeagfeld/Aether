@@ -1,5 +1,6 @@
 /* menu/host-tests/test_saveerr.c -- the save swap when the card or the backup library answers with an error, once:
  * nothing is overwritten or left out without a word. BSD-3-Clause. */
+#include <unistd.h>
 #include "savecard.h"
 #include "pgsbak.h"
 #include "svmgr.h"
@@ -69,6 +70,48 @@ static void kais_marker_unread(void)
     CHECK_STR(r.notice, "");
 }
 
+/* --- the backup of the memory -------------------------------------------------------------------------------------- */
+static om_pgs_bak backup;
+static char backup_notice[OM_PGS_MSG];
+static void back_up(int k, int more)
+{
+    wipe();
+    in_memory("ONE", 900, 10);
+    in_memory("TWO", 3001, 20);
+    om_bram_init(sc_env.lib, sc_env.work);
+    fault('R', k, more);
+    om_pgs_backup(&sc_env, "", &backup, backup_notice);
+}
+static uint32_t backup_sum(void)
+{
+    const char *sum = card_says("cat $(find _BACKUP -name '*.BKP' 2>/dev/null) </dev/null | cksum");
+    return (uint32_t)strtoul(sum, 0, 10);
+}
+
+/* a file that counts as a whole backup is one; an error that stays ends it */
+static void backup_with(int code)
+{
+    uint32_t whole;
+    int k, reads, spoiled = 0, silent = 0, more;
+    back_up(0, 0);
+    reads = fake_cmd_n;
+    whole = backup_sum();
+    CHECK_INT(backup.written, 1);
+    CHECK(reads >= 4);
+    fake_fault_lib = code;
+    for (more = 1; more >= 0; more--)
+        for (k = 1; k <= reads; k++) {
+            alarm(30);
+            back_up(k, more * 2000000000);
+            spoiled += backup.written && backup_sum() != whole;
+            silent += backup_sum() != whole && !backup_notice[0];
+        }
+    alarm(0);
+    CHECK_INT(spoiled, 0);
+    CHECK_INT(silent, 0);
+    fake_fault_lib = OM_BUP_NON;
+}
+
 /* --- Manage saves ------------------------------------------------------------------------------------------------- */
 /* with a session from before ACTIVE.TXT listed versions: svmgr.c takes one that has a list for another menu's */
 static uint32_t big[(OM_BUP_HDR + 0x10000u) / 4];
@@ -136,6 +179,8 @@ int main(void)
     sc_begin();
     a_library_error_is_no_verdict();
     kais_marker_unread();
+    backup_with(OM_BUP_NON);
+    backup_with(OM_BUP_NOMATCH);
     replaced_with_a_copy(OM_BUP_NON);
     replaced_with_a_copy(OM_BUP_NOTFOUND);
     markers_unread();

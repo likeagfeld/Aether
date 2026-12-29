@@ -11,7 +11,7 @@
 /* sum_us: added to the produced interface so the stress page can print a mean per chunk */
 typedef struct { uint32_t chunks, retries, verify_fail, last_rc, max_us, sum_us; } om_sdw_stats;
 typedef void (*om_sdw_gap_fn)(void);          /* called between chunks: the menu waits one V-blank, the launcher too */
-typedef int32_t (*om_sdw_src_fn)(void *ctx, uint8_t *dst, uint32_t cap);
+typedef int32_t (*om_sdw_src_fn)(void *ctx, uint8_t *dst, uint32_t cap);   /* at most cap bytes; 0: the end; < 0: an error */
 
 int om_sdw_write_file(const char *path, const uint8_t *data, uint32_t len, int verify, uint8_t *scratch2k,
                       om_sdw_gap_fn gap, om_sdw_stats *st);   /* create/truncate, <= 2 KB chunks, s_sync each */

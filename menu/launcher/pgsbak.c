@@ -112,11 +112,12 @@ static int collect(om_pgs_bak *r)
     return 0;
 }
 
-static void put_header(uint32_t seq, const char *date)
+static int put_header(uint32_t seq, const char *date)
 {
     uint8_t *h = s_env->rec;
     char name[12], marker[40];
     uint32_t k;
+    int rc;
     om_bup_dir d;
     memset(h, 0, OM_PGS_BAK_HDR);
     memcpy(h, OM_PGS_BAK_MAGIC, 8);
@@ -129,14 +130,16 @@ static void put_header(uint32_t seq, const char *date)
     memset(name, 0, 12);
     memcpy(name, OM_PGS_MARKER, 11);
     memset(marker, 0, sizeof marker);
-    if (read_record(name, (uint8_t *)marker, sizeof marker - 1, &d) != 0) return;
-    for (k = 0; k < 23 && marker[k] && marker[k] != '\n'; k++) h[40 + k] = (uint8_t)marker[k];
+    rc = read_record(name, (uint8_t *)marker, sizeof marker - 1, &d);
+    if (rc && rc != OM_BUP_NOTFOUND && rc != OM_BUP_BROKEN && rc != OM_E_FULL) return rc;
+    for (k = 0; !rc && k < 23 && marker[k] && marker[k] != '\n'; k++) h[40 + k] = (uint8_t)marker[k];
+    return 0;
 }
 
 /* The file as om_sdw_write_src asks for it: header and table from rec, then of each record, read once more into chk,
  * its save header, its data and the padding. */
 enum { PART_TABLE, PART_RECORD, PART_HEADER, PART_DATA, PART_PAD };      /* what `at` points into; RECORD: to be read */
-typedef struct { const uint8_t *at; uint32_t left, record, size, crc; int part; } source;
+typedef struct { const uint8_t *at; uint32_t left, record, size, crc; int part, rc; } source;
 
 static void start_part(source *s, int part, const uint8_t *at, uint32_t size)
 {
@@ -162,13 +165,12 @@ static int32_t file_bytes(void *ctx, uint8_t *dst, uint32_t cap)
 {
     source *s = (source *)ctx;
     uint32_t n;
-    int rc;
     while (!s->left) {
         if (s->part == PART_PAD) s->record++;
         if (s->part == PART_TABLE || s->part == PART_PAD) s->part = PART_RECORD;
         if (s->record >= s_body.n) return 0;
         if (s->part == PART_RECORD) {
-            if ((rc = start_record(s)) != 0) return rc;
+            if ((s->rc = start_record(s)) != 0) return -1;      /* the library's codes are above 0, as a length is */
         } else if (s->part == PART_HEADER)
             start_part(s, PART_DATA, s_env->chk, s->size);
         else {
@@ -256,10 +258,10 @@ static int write_backup(uint32_t seq, const backups *there, const char *date)
     if ((int)(seq / 100u) != there->shard && (rc = card_mkdir(dir)) != 0) return rc;
     if ((rc = om_pgs_bak_name(name, sizeof name, seq, date, ".TMP")) != 0) return rc;
     put_path(tmp, dir, name);
-    put_header(seq, date);
+    if ((rc = put_header(seq, date)) != 0) return rc;
     memset(&s, 0, sizeof s);
     start_part(&s, PART_TABLE, s_env->rec, OM_PGS_BAK_HDR + s_body.n * OM_PGS_BAK_ENT);
-    if ((rc = om_sdw_write_src(tmp, file_bytes, &s, 1, s_env->scr, s_env->gap, 0)) != 0) return rc;
+    if ((rc = om_sdw_write_src(tmp, file_bytes, &s, 1, s_env->scr, s_env->gap, 0)) != 0) return s.rc ? s.rc : rc;
     if (s.crc != s_body.crc) return OM_E_CRC;           /* the memory changed between the two reads */
     om_pgs_bak_name(name, sizeof name, seq, date, ".BKP");
     put_path(path, dir, name);
