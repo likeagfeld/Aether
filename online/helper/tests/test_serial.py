@@ -46,7 +46,7 @@ class Divisor(unittest.TestCase):
                 self.assertIn(call, src, path)
             self.assertNotIn("sbc_reattach_marker", src, path)
         for path in PROGRAMS[:2]:
-            self.assertIn("dte_dial(&g_dte, dial_open)", read(path), path)
+            self.assertRegex(read(path), r"dte_dial\(&g_dte, dial_open(_late)?\)", path)       # dial_open_late: test_dial
             self.assertIn("dte_dialled(&g_dte, on);", read(path), path)
 
     def test_the_link_tests_own_dial_starts_at_14400(self):
