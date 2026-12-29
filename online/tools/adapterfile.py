@@ -66,6 +66,8 @@ GAMES = {
     "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "guardian-force": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "radiant-silvergun": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    # until 24: a movie flag, 0x0604F218, is set in the picture; the draw end comes 19.8 ms after it
+    "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1),
 }
 
 
