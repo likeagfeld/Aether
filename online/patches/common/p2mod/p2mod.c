@@ -82,9 +82,16 @@ void __attribute__((used)) p2m_hang_c(void)
 #endif
 
 /* The caller keeps every register but the r0 of a read: r5 is where it lies. T is kept too. */
-__asm__(".text\n  .align 2\n.global _p2m_rd\n_p2m_rd:\n"
+__asm__(".text\n  .align 2\n"
+#ifdef LS_P2_DIRECT
+        /* p2m_rd and p2m_wr are entered by the jump that adapterfile.py puts into the hook, which has laid r0 on the stack. For a hook that calls
+         * them itself. The branches go to local labels: --relax puts one to a global symbol wrong. */
+        ".global _p2m_rd0\n_p2m_rd0:\n  bra 4f\n  mov.l r0,@-r15\n"
+        ".global _p2m_wr0\n_p2m_wr0:\n  bra 5f\n  mov.l r0,@-r15\n"
+#endif
+        ".global _p2m_rd\n_p2m_rd:\n4:\n"
         "  mov.l r1,@-r15\n  mov.l 1f,r1\n  bra 3f\n  mov.l r2,@-r15\n"
-        ".global _p2m_wr\n_p2m_wr:\n"
+        ".global _p2m_wr\n_p2m_wr:\n5:\n"
         "  mov.l r1,@-r15\n  mov.l 2f,r1\n  mov.l r2,@-r15\n"
         "3:\n  movt r2\n  mov.l r2,@-r15\n  mov.l r3,@-r15\n  mov.l r4,@-r15\n"
         "  mov.l r5,@-r15\n  mov.l r6,@-r15\n  mov.l r7,@-r15\n  sts.l pr,@-r15\n"

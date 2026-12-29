@@ -90,6 +90,8 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
     [InlineData("D")]           // FDP5
     [InlineData("P")]           // two blocks in the game's data
     [InlineData("PB")]
+    [InlineData("Q")]           // a module in pieces
+    [InlineData("QB")]
     public void A_disc_is_read_as_the_disc_tool_reads_it(string name)
     {
         NeedsDiscs();
@@ -115,12 +117,29 @@ public class RoomDiscTests(RoomDiscVectors v) : IClassFixture<RoomDiscVectors>
         Assert.Equal((want.GetProperty("room_id").GetString(), want.GetProperty("body_md5").GetString()), (ids.RoomId.ToString("X8"), ids.BodyMd5));
     }
 
+    [SkippableFact]
+    public void A_module_in_pieces_is_kept_byte_for_byte()
+    {
+        NeedsDiscs();
+        byte[] pieces = Program("pieces"), was = RoomDisc.ReadRoom(Disc("Q")).Data;
+        int at = was.AsSpan().IndexOf(pieces);
+        Assert.Equal("P2A2", System.Text.Encoding.ASCII.GetString(was, at - 16, 4));
+        using var t = new TempCard();
+        var (track, journal) = Copy(t, Disc("Q"));
+        Assert.True(RoomDisc.Update(track, Program("b"), journal));
+        var now = RoomDisc.ReadRoom(File.ReadAllBytes(track));
+        Assert.NotEqual(RoomDisc.ReadRoom(Disc("Q")).Program, now.Program);
+        Assert.Equal(was, now.Data);
+    }
+
     [SkippableTheory]
     [InlineData("A", "b", "B")]         // a longer program: the game's data moves, the stamp is written anew
     [InlineData("B", "a", "A")]         // and back: the first disc again
     [InlineData("N", "b", "NB")]        // a disc without a stamp gets none
     [InlineData("P", "b", "PB")]        // blocks are kept as they are, also one nobody knows
     [InlineData("PB", "a", "P")]
+    [InlineData("Q", "b", "QB")]
+    [InlineData("QB", "a", "Q")]
     public void An_update_in_place_gives_the_disc_the_disc_tool_writes(string from, string program, string to)
     {
         NeedsDiscs();

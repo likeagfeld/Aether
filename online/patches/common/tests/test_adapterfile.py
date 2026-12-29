@@ -40,10 +40,12 @@ class AdapterFile(unittest.TestCase):
         cls.elf.write_bytes(cls.an_elf(at, cls.hook))
         (game / "hook.sym").write_text("%08x T _hook_start\n%08x t _ls_rd\n%08x t _ls_wr\n%08x t _ls_sysres\n" % (
             at, at + 8, at + 32, at + 96))
-        cls.module = bytes(range(200)) + bytes(20)
+        cls.module = bytearray(bytes(range(200)) + bytes(20))
+        cls.module[140:148] = struct.pack(">4H", 0xA000 | (0 - 140 - 4) // 2 & 0xFFF, 0x2F06, 0xA000 | (60 - 144 - 4) // 2 & 0xFFF, 0x2F06)     # p2m_rd0, p2m_wr0
+        cls.module = bytes(cls.module)
         (mod / "p2mod.bin").write_bytes(cls.module)
         (mod / "p2mod.sym").write_text("".join("%08x T _%s\n" % (BASE + a, n) for a, n in (
-            (0, "p2m_rd"), (60, "p2m_wr"), (120, "p2m_sysres"), (200, "p2m_par"))))
+            (0, "p2m_rd"), (60, "p2m_wr"), (120, "p2m_sysres"), (140, "p2m_rd0"), (144, "p2m_wr0"), (200, "p2m_par"))))
         cls.keep = adapterfile.PATCHES, dict(adapterfile.GAMES)
         adapterfile.PATCHES = cls.tmp / "patches"
         adapterfile.GAMES["thegame"] = adapterfile.Game(BASE, BASE + 224, 4, 24, 8, 0x06007000, 0x40, movie=("ls_wr", 5, 0x06008000))
@@ -210,11 +212,13 @@ class AdapterFile(unittest.TestCase):
                 self.own(code, "waiting", code=((name, off, old, new),))
 
     def test_a_hook_without_functions_of_its_own_for_the_modem(self):
-        """As Guardian Heroes': its reads and writes stand in other functions, and GAMES names each place, with the module's address in it."""
+        """As Guardian Heroes': its reads and writes stand in other functions, and GAMES names each place, with the module's address in it:
+        p2m_rd0 and p2m_wr0, for p2m_rd takes r0 from the stack, where only the jump puts it."""
         code = bytes(range(0x30, 0x4C))
         there = (("waiting", 4, code[4:8].hex(), "{p2m_rd}"), ("waiting", 12, code[12:16].hex(), "{p2m_wr}"))
-        want = code[:4] + struct.pack(">I", BASE) + code[8:12] + struct.pack(">I", BASE + 60) + code[16:]
+        want = code[:4] + struct.pack(">I", BASE + 140) + code[8:12] + struct.pack(">I", BASE + 144) + code[16:]
         self.assertEqual(self.own(code, "waiting", code=there), want)
+        self.assertIn("-DLS_P2_DIRECT=1", adapterfile.flags("own"))
         hook = self.tmp / "patches/own/build/hook.bin"
         sym = hook.with_suffix(".sym")
         sym.write_text("".join(x for x in sym.read_text().splitlines(True) if "ls_rd" not in x and "ls_wr" not in x))
@@ -229,6 +233,14 @@ class AdapterFile(unittest.TestCase):
             else:
                 with self.assertRaises(SystemExit):
                     adapterfile.Adapter(hook, ip)
+        adapterfile.GAMES["own"] = adapterfile.GAMES["own"]._replace(code=there)
+        (self.tmp / "patches/common/p2mod/build/own/p2mod.flags").write_text(adapterfile.flags("own") + "\n")
+        adapterfile.Adapter(hook, ip)
+        wrong = bytearray(self.module)
+        wrong[141] += 0x38                                  # the linker's own mistake with a global symbol
+        (self.tmp / "patches/common/p2mod/build/own/p2mod.bin").write_bytes(wrong)
+        with self.assertRaises(SystemExit):
+            adapterfile.Adapter(hook, ip)
 
     def test_a_hook_that_hangs_up_by_the_register_itself(self):
         """As WarCraft II's: mov.l lit,r3; mov.b @r3,r0; and #-2,r0; mov.b r0,@r3; mov.l lit2,r3 ... lit."""
@@ -254,7 +266,7 @@ class AdapterFile(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 adapterfile.Adapter(self.game, self.ip(), None, bad)
 
-    def pieces(self, more=((0x06000D00, 0x06000D40, ("p2_x",)), (0x060D3000, 0x060D3010, ("p2_y",))), codes=(b"\x11" * 60, b"\x22" * 16)):
+    def pieces(self, more=((0x06000D00, 0x06000D40, ("p2_x",)), (0x060D3000, 0x060D3010, ("p2_y",))), codes=(b"\x11" * 60, b"\x22" * 16), root=0):
         """A game whose module lies in three places; its first file (at 06004000) holds the hook."""
         build = self.tmp / "patches/common/p2mod/build"
         game = self.tmp / "patches/split/build"
@@ -264,7 +276,7 @@ class AdapterFile(unittest.TestCase):
         shutil.copytree(build / "thegame", build / "split", dirs_exist_ok=True)
         self.addCleanup(adapterfile.GAMES.pop, "split", None)
         g = adapterfile.GAMES["thegame"]
-        adapterfile.GAMES["split"] = g._replace(pieces=((g.base, g.end, ()),) + tuple(more))
+        adapterfile.GAMES["split"] = g._replace(pieces=((g.base, g.end, ()),) + tuple(more), root=root)
         for i, code in enumerate((self.module,) + tuple(codes)):
             (build / ("split/p2mod.%d" % i)).write_bytes(code)
         (build / "split/p2mod.flags").write_text(adapterfile.flags("split") + "\n")
@@ -301,6 +313,16 @@ class AdapterFile(unittest.TestCase):
             bad[at] ^= 0x40
             self.assertEqual(self.put(bytes(bad), ip)[0], "bad", at)
 
+    def test_no_piece_over_the_games_directory(self):
+        """0x06000CCC: the disc's directory the game reads its files from, for a game whose files are not in the root as well."""
+        y = (0x060D3000, 0x060D3010, ("p2_y",))
+        for at, root, right in ((0x06000CC0, 0, False), (0x06000CCC, 0, False), (0x06000CD0, 0, True), (0x06000CC0, 1, True)):
+            build = lambda: self.pieces(((at, at + 64, ("p2_x",)), y), root=root)
+            if right:
+                build()
+            else:
+                self.assertRaises(SystemExit, build)
+
     def test_pieces_that_are_not_right_end_the_build(self):
         y = (0x060D3000, 0x060D3010, ("p2_y",))
         for more, codes in ((((0x06000D00, 0x06000D38, ("p2_x",)), y), (b"\x11" * 60, b"\x22" * 16)),       # longer than its range
@@ -313,7 +335,7 @@ class AdapterFile(unittest.TestCase):
         ip = bytearray(self.head(0x1000))
         ip[0xE88:0xE88 + 14] = bytes.fromhex("9323e0002300e010230060f6df10")        # an IP that writes 0x06000D00-0x06000D57 at its start (NiGHTS)
         for at, right in ((0x06000CC4, False), (0x06000D54, False), (0x06000CC0, True), (0x06000D58, True)):
-            self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16))
+            self.pieces(((at, at + 64, ("p2_x",)), y), (b"\x11" * 64, b"\x22" * 16), root=1)
             build = lambda: adapterfile.Adapter(self.tmp / "patches/split/build/hook.bin", bytes(ip), None, bytes(0x100) + self.hook)
             if right:
                 build()
@@ -331,6 +353,27 @@ class AdapterFile(unittest.TestCase):
         hook, code = self.chained(None)
         with self.assertRaises(SystemExit):
             adapterfile.Adapter(hook, self.head(0x1000) + code + bytes(0x200))
+
+    def test_a_second_chain_has_the_modules_stub_too(self):
+        """Keriotosse, WarCraft II and Batsugun have a chain under another name. Unknown, it and the module's each take the vector's front again,
+        call one another for ever, and the stack runs over."""
+        hook, code = self.chained(1)
+        n, isr, orig = len(code), 0x06003010, 0x060030A0
+        code += b"\xD4" * 12 + struct.pack(">I", isr) + b"\xD5" * 16
+        hook.with_suffix(".elf").write_bytes(self.an_elf(0x06003000, code))
+        with open(hook.with_suffix(".sym"), "a") as f:
+            f.write("%08x T _my_vbl_isr\n%08x B _my_vbl_orig\n%08x b _my_isr\n" % (isr, orig, 0x060030B0))
+        ip = self.head(0x1000) + code + bytes(0x200)
+        with self.assertRaises(SystemExit):
+            adapterfile.Adapter(hook, ip)
+        adapterfile.GAMES["chain"] = adapterfile.GAMES["chain"]._replace(own=((0, "my_vbl_isr", "my_vbl_orig"),))
+        a = adapterfile.Adapter(hook, ip)
+        said, ram = self.put(a.block(ID, 0), ip)
+        self.assertEqual(said, "ok")
+        k = 0x3000 + len(self.hook)
+        self.assertEqual([ram[at:at + 4] for at in (k + 12, k + 40, 0x3000 + n + 12)], [struct.pack(">I", BASE + x) for x in (24, 24, 20)])
+        self.assertEqual(struct.unpack_from(">I8xI", a.module, 140), (isr, orig))
+        self.assertEqual(struct.unpack_from(">I8xI", a.module, 156), (0x06003008, 0x06003090))
 
     def test_the_pad_width_is_the_hooks(self):
         """A wrong one and the visit comes in the middle of a packet, or not at all."""

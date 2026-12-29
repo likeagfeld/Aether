@@ -45,6 +45,20 @@ def block(mark, fill=FILL, length=None, match_id=None):
 TWO = (block(b"P2A1"), block(b"ZZZ9", bytes(range(200)) * 40))      # the second is of a kind nobody knows, and longer than 6,144
 
 
+
+def in_pieces():
+    """What a P2A2 block holds (a module in four pieces, three patches of one kind and one of the other), without its first 16 bytes."""
+    out = struct.pack(">4I", 4, 3, 1, 0)
+    for i, n in enumerate((1200, 960, 4, 812)):
+        out += struct.pack(">2I", 0x06001010 + 0x1000 * i, n) + bytes((k * 7 + i) & 255 for k in range(n))
+    for i in range(4):
+        out += struct.pack(">I", 0x06003000 + 64 * i) + bytes(range(i, i + 24))
+    return out
+
+
+PIECES = block(b"P2A2", in_pieces())
+
+
 class Room(fixture.Disc):
     def make(self, prog, *args, name="T", **kw):
         """mkdisc.py's own-boot disc with prog; its cue, an audio track and an out.desc beside it."""
@@ -188,6 +202,15 @@ class Blocks(Room):
         a = self.make(A)
         body = roomdisc.body_md5(self.track(a))
         self.assertEqual(roomdisc.body_md5(self.track(self.blocks(a, *TWO))), body)
+
+    def test_a_module_in_pieces_is_kept(self):
+        a = self.blocks(self.make(A), PIECES)
+        was = roomdisc.read_room(self.track(a)).data
+        self.assertEqual(was.count(PIECES[3]), 1)
+        code, out, err = self.room(B, a)
+        self.assertEqual(code, 0, err)
+        now = roomdisc.read_room(self.track(self.out / a.name))
+        self.assertEqual((now.program, now.data), (B + bytes(-len(B) % 4), was))
 
     def test_a_disc_with_blocks_is_a_layout_of_its_own(self):
         import mkaether
