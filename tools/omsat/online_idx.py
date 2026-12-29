@@ -1,5 +1,5 @@
 """Write /aether/ONLINE.IDX on a card: the Aether Online discs in its AetherOnlineGames/ folder, for the menu's Create a room
-list and for the helper's LOAD (menu/app/onnet.c games_load, load_check).
+list and for the helper's LOAD (menu/app/oncache.c games_load, onlink.c load_check).
 
 Each disc is one switchboard disc (Rudger's) made by mkonline.py, kept in a folder named after its game (for example
 AetherOnlineGames/Saturn Bomberman (USA)/Saturn Bomberman (USA).cue); its match id and title are
@@ -16,7 +16,7 @@ else the library's name for it (_names: LIBRARY.IDX / GAMES.DB). The optional th
 menu's l.display, onglue.c om_idx_scan): the games list's name with its region removed ("Die Hard Arcade"), left out
 when there is none or it equals the title. The optional fourth is the loader a room launch boots the disc with, by
 title as RULES (LOADERS), written only when it is not the default JHL (the third column then empty when it has none). Every disc gets its line, whole: the menu
-streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
+streams the file (onidx.c), so there is no cap on the discs or on a line's folder and title. A disc whose title is
 WITHDRAWN gets none: a card that still has one (user data, never removed) loses its line on the next write.
 
     python -m omsat.online_idx <card root> [--dry-run] [--feed games.json]   (no --feed: the feed, online/aether's or the channel's; offline,

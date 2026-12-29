@@ -516,8 +516,9 @@ ONLINE_MSRC = frozenset({"onui.c", "onhint.c", "onver.c", "onsess.c", "onterms.c
 ON_MENU_KEEP = ("_om_browse_add", "_om_browse_in_aether", "_om_sort_entries", "_om_sort_set",
                 "_om_onini_defaults", "_om_onini_parse", "_om_onini_compose",   # ONLINE.INI (onini.c)
                 "_om_discset_row",   # Change game's list (onpick.c): the browser, the sort and the disc sets
-                "_om_satfs_stamp")   # a disc's stamp for the helper (onnet.c disc_stamp)
-ONLINE_APP = frozenset({"onnet.c", "onglue.c", "ongames.c"})   # the entry, and the link glue (host-tested: test_onnet)
+                "_om_satfs_stamp")   # a disc's stamp for the helper (oncache.c disc_stamp)
+ONLINE_APP = frozenset({"onnet.c", "onlink.c", "onfakelink.c", "onidx.c", "onlib.c", "oncache.c", "ontitles.c", "onpicker.c",
+                        "onlobbyfill.c", "onmodem.c", "onprefs.c", "onglue.c", "ongames.c"})   # onparts.h: which is which
 ONLINE_VIEWS = frozenset({"ondraw.c", "onpaint.c", "onsignal.c", "onconnect.c", "onlobby.c", "onlists.c", "onroomview.c",
                           "ondialog.c"})   # the screens drawn (VDP1, the menu's text and quads)
 
@@ -526,12 +527,12 @@ def build_online(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     oout = out / "online"
     _fresh(oout)
     oflags = flags + [f"-I{ONLINE}", f"-I{SATIO / 'include'}", "-Os",
-                      "-DSB_ROOM_IDX=1",   # online/sbc.h: the menu reads no member idx from ROOMS (onnet.c), one kept
+                      "-DSB_ROOM_IDX=1",   # online/sbc.h: the menu reads no member idx from ROOMS (onlobbyfill.c), one kept
                       "-DSB_MAX_PEERS=12"]   # and keeps the STATE rows the Lobby can list (ondraw.h OM_OD_PEERS)
     objs = _compile([ONLINE / n for n in ONLINE_CLIENT], oout, oflags)
     objs += _compile([SATIO / "src" / "net.c"], oout,   # net.c includes at.c; no TX buffer (README.md there)
                      oflags + [f"-I{SATIO / 'src'}", "-DSATURN_IO_TX_BUFFER_MAX=4",
-                               "-DSATURN_IO_RINGBUF_SIZE=2",    # polled (onnet.c use_irq false): the IRQ ring unused
+                               "-DSATURN_IO_RINGBUF_SIZE=2",    # polled (onmodem.c use_irq false): the IRQ ring unused
                                "-DSATURN_IO_MAX_PAYLOAD=4"])    # raw I/O (saturn_io_read_raw): no frame is ever read
     objs += _compile([MSRC / n for n in sorted(ONLINE_MSRC)], oout, oflags)
     objs += _compile([APP / n for n in sorted(ONLINE_APP)], oout, oflags)

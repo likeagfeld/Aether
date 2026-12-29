@@ -6,7 +6,7 @@
 
 void on_term_bubble(const om_onui *ui)
 {   /* the highlighted item's term, its line in up to three lines broken at spaces */
-    const char *rest = om_term_line(ui->dl_title);      /* TERMS.TXT's, read on a quiet frame (onnet.c terms_tick) */
+    const char *rest = om_term_line(ui->dl_title);      /* TERMS.TXT's, read on a quiet frame (onlink.c terms_tick) */
     char line[128], next[2][128];                       /* om_title_wrap leaves a longer string unwrapped */
     int base = 138, i = 0;
     g_layer = DIALOG_LAYER;
@@ -78,7 +78,7 @@ static void countdown_box(const om_onui *ui, const om_odlobby *lobby)
 static const char *play_detail(const om_odroom *room, char text[LINE_CAP])
 {
     if (room->flags & OM_ODR_PLAYING) return "A game is on: you watch, then play";
-    if (!room->seats) return OM_ONUI_PLAY_ANY;          /* the game's seats not known (onnet.c lobby_of) */
+    if (!room->seats) return OM_ONUI_PLAY_ANY;          /* the game's seats not known (onlobbyfill.c) */
     if (room->taken >= room->seats) return "Joins the wait line for the next game";
     on_cat(om_od_num(on_cat(text, "Takes an open seat" DOT), (uint32_t)(room->seats - room->taken)), " free");
     return text;

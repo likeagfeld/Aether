@@ -175,7 +175,7 @@ int main(void)
     f = run(f + 2, 60, &bad);
     CHECK_INT(bad, 0);
 
-    /* the room head's cover (onnet.c asks for it with om_art_want_lib): the game's hero when art shows that entry, the
+    /* the room head's cover (onlib.c asks for it with om_art_want_lib): the game's hero when art shows that entry, the
      * stand-in when it shows another (the library's selection) or nothing was asked */
     u.sc = OM_SC_ROOM; u.room.g.seats = 2;
     om_art_want_lib = 8; s_shown = 7; s_scaled = 0;

@@ -27,11 +27,13 @@ EXTRA_test_framepace := $(EXTRA_test_bootgaps)
 # file's top-of-file comment) so exec_cmd's bounded HIRQ wait is tested directly, not reimplemented.
 EXTRA_test_sattimeout := ../lib/satiator/satiator.c
 CFLAGS_test_sattimeout := -DSAT_HOST_TEST
+# ONLINE.BIN's own files (tools/sbuild.py ONLINE_APP) build for the host; a test links what it calls of them
+ONPARTS := -ffunction-sections -fdata-sections -Wl,--gc-sections -Istub_art -I../ui -I../views -I../../online
 # 2026-12-22 (a card that stopped answering while online): what its HANG trace and the lobby then showed, over the real
-# satiator.c and sd.c, and onnet.c's own ONLINE.IDX reader and cache_read, cut out of it as they stand (onnet.c is
-# ONLINE.BIN's entry: it does not build for the host)
-EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c
-CFLAGS_test_hang1 := -DSAT_HOST_TEST -ffunction-sections -fdata-sections -Wl,--gc-sections -I../../online -I../../online/helper/tests/stub
+# satiator.c and sd.c and the overlay's card reads
+EXTRA_test_hang1 := ../lib/satiator/satiator.c ../app/sd.c $(SRC)/sdwrite.c ../app/onglue.c ../app/satfs.c \
+                    $(addprefix ../app/,onidx.c oncache.c ontitles.c onpicker.c onlink.c)
+CFLAGS_test_hang1 := -DSAT_HOST_TEST $(ONPARTS) -I../../online/helper/tests/stub
 # the start-up's card work through the drive table (app/drive.h), over the real satiator.c: with a Satiator, and with none
 EXTRA_test_drive := ../lib/satiator/satiator.c $(SDW) ../app/sd.c ../app/satfs.c ../app/card.c ../app/libupd.c ../app/persist.c ../app/drive.c
 CFLAGS_test_drive := -DSAT_HOST_TEST -Istub -I../views -I../ui
@@ -47,8 +49,9 @@ EXTRA_test_navwalks := $(SDW) ../app/sd.c ../app/artjob.c fake_satiator.c fake_c
 EXTRA_test_pgcycle := $(SDW) ../app/sd.c ../app/satfs.c ../app/info.c ../app/artjob.c fake_satiator.c fake_cdstream.c
 # no card: the settings in the save memory (app/keep.c)
 EXTRA_test_keep := $(SDW) ../app/sd.c ../app/persist.c ../app/keep.c fake_bram.c fake_satiator.c
-# Online settings' record, on a card and in the save memory: onnet.c's own reader and writer
-EXTRA_test_inikeep := $(SDW) ../app/sd.c ../app/keep.c fake_bram.c fake_satiator.c
+# Online settings' record, on a card and in the save memory
+EXTRA_test_inikeep := $(SDW) ../app/sd.c ../app/keep.c ../app/onprefs.c fake_bram.c fake_satiator.c
+CFLAGS_test_inikeep := $(ONPARTS) -I../../online/helper/tests/stub
 EXTRA_test_persist := $(SDW) ../app/sd.c ../app/persist.c fake_satiator.c fake_drive.c
 # 0.2: the cheat trip marker at boot (sd.c om_sd_trip_probe)
 EXTRA_test_tripprobe := $(SDW) ../app/sd.c fake_satiator.c
@@ -146,16 +149,17 @@ CFLAGS_test_vbwait := -DVBWAIT_HOST_TEST
 EXTRA_test_cdtake := ../launcher/cdblk.c fake_cdc.c
 CFLAGS_test_cdtake := -DCDBLK_HOST_TEST -DOM_CD_DIAG
 # Aether Online (plan Task 5): the link glue against R11's real client over a fake UART (R11's saturn_io stub header)
-EXTRA_test_onnet := ../app/ongames.c ../app/onglue.c ../../online/sbc.c ../../online/sbframe.c
-CFLAGS_test_onnet := -I../views -I../../online -I../../online/helper/tests/stub
+EXTRA_test_onnet := ../app/ongames.c ../app/onglue.c ../app/onlobbyfill.c ../app/onpicker.c ../../online/sbc.c ../../online/sbframe.c
+# OM_GLUE_CAP_SEATS: a stand-in for the helper's bit (onglue.h: 0 there)
+CFLAGS_test_onnet := $(ONPARTS) -I../../online/helper/tests/stub -DOM_GLUE_CAP_SEATS=0x01000000u
 # Aether Online (plan Task 7): its turn at the SMPC around saturn-io's real modem power-up (uart.h, the overlay's issue hook)
 CFLAGS_test_onsmpc := -I../lib/saturn-io/include -Wno-unused-variable -Wno-unused-function
 # hardware test 1 (2026-12-02, "No modem found"): saturn-io's modem open on a cold modem, the real net.c over a fake A-bus
 EXTRA_test_onmodem := ../lib/saturn-io/src/net.c ../../online/linkheld.c
 CFLAGS_test_onmodem := -DSATURN_UART_BUS_HOOKS -I../lib/saturn-io/include -I../lib/saturn-io/src -Wno-unused-variable -Wno-unused-function -Wno-unused-parameter
-# a call nobody answers on, hung up at its own speed: onnet.c's om_nh_drop over the same bus
-EXTRA_test_linkdrop := ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
-CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem)
+# a call nobody answers on, hung up at its own speed: onmodem.c's om_nh_drop over the same bus
+EXTRA_test_linkdrop := ../app/onmodem.c ../lib/saturn-io/src/net.c ../../online/linkheld.c ../../online/nlc.c
+CFLAGS_test_linkdrop := $(CFLAGS_test_onmodem) $(ONPARTS) -DTVSTAT=0u
 # Aether Online's screens (tools/sbuild.py ONLINE_VIEWS)
 ONVIEWS := $(addprefix ../views/,ondraw.c onpaint.c onsignal.c onconnect.c onlobby.c onlists.c onroomview.c ondialog.c)
 # 2026-12-02 (the Online chip garbled after a popup or the saver): the real screens and popup slot layout over a VRAM model
@@ -193,29 +197,6 @@ $(GEN)/pontiles.c $(GEN)/ponheroes.inc: ../../tools/omsat/pontiles.py $(wildcard
 	mkdir -p $(GEN)
 	cd ../../tools && python3 -m omsat.pontiles --c $(abspath $(GEN))/pontiles.c --heroes $(abspath $(GEN))/ponheroes.inc
 $(GEN)/test_ponbake: $(GEN)/pontiles.c $(GEN)/ponheroes.inc
-$(GEN)/onnet_idx.inc: ../app/onnet.c
-	mkdir -p $(GEN)
-	sed -n -e '/^#define IDX_PATH /,/^static uint16_t lib_dir(/{/^static uint16_t lib_dir(/!p}' \
-	       -e '/^static uint32_t s_cache_id\[/,/^\/\* Until the helper.s GAMES answers/{/^\/\* Until the helper.s GAMES answers/!p}' \
-	       -e '/^static uint8_t s_n_my_games;/,/^static om_idx_cur s_my_games;/p' \
-	       -e '/^#define TITLE_POOL /,/^\/\* the helper.s LOAD (onglue.c keeps/{/^\/\* the helper.s LOAD (onglue.c keeps/!p}' \
-	       -e '/^static void link_shutdown(void)$$/,/^}$$/p' \
-	       -e '/^\/\* the listed rooms. game titles: when/,/^\/\* the helper.s STATE and ROOMS as/{/^\/\* the helper.s STATE and ROOMS as/!p}' \
-	       -e '/^static uint32_t s_find_id;/,/^static void link_tick(/{/^static void link_tick(/!p}' $< > $@
-$(GEN)/test_hang1: $(GEN)/onnet_idx.inc
-$(GEN)/onnet_drop.inc: ../app/onnet.c
-	mkdir -p $(GEN)
-	sed -n -e '/^static saturn_io_uart_addr_t s_uart;/,/^static om_atsync s_at_sync;/{/^static om_atsync s_at_sync;/!p;}' \
-	       -e '/^void om_nh_hangup(void)$$/,/^}$$/p' $< > $@
-$(GEN)/test_linkdrop: $(GEN)/onnet_drop.inc
-$(GEN)/onnet_ini.inc: ../app/onnet.c
-	mkdir -p $(GEN)
-	sed -n '/^static void ini_save(/,/^static int n_init(/{/^static int n_init(/!p;}' $< > $@
-$(GEN)/test_inikeep: $(GEN)/onnet_ini.inc
-$(GEN)/onnet_lobby.inc: ../app/onnet.c
-	mkdir -p $(GEN)
-	sed -n -e '/^static int pick_refused(uint16_t at)$$/,/^}$$/p' -e '/^static void lobby_fill(void)$$/,/^}$$/p' $< > $@
-$(GEN)/test_onnet: $(GEN)/onnet_lobby.inc
 
 # menu/src is compiled once for each set of -D and -f flags a test asks for: obj/<the flags>/
 empty :=

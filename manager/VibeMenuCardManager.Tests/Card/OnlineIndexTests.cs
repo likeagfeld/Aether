@@ -159,7 +159,7 @@ public class OnlineIndexTests
 
     [Fact]
     public void Every_disc_is_written_however_many()
-    {   // the menu streams the file (onnet.c): no cap on the discs
+    {   // the menu streams the file (onidx.c): no cap on the discs
         using var t = new TempCard();
         string card = NewCard(t);
         for (int i = 0; i < 12; i++)

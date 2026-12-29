@@ -1,11 +1,12 @@
 /* menu/host-tests/test_hang1.c -- a card that stops answering while online: when its lists are read again, and what
- * the HANG screen names. Real satiator.c, sd.c and parts of onnet.c; a model Satiator. BSD-3-Clause. */
+ * the HANG screen names. Real satiator.c, sd.c and ONLINE.BIN's card reads; a model Satiator. BSD-3-Clause. */
 #include "th.h"
 #include <stdbool.h>
 #include "satiator.h"
 #include "sd.h"
 #include "stall.h"
-#include "onglue.h"
+#include "onabi.h"
+#include "onparts.h"
 #include "satfs.h"
 
 /* ---- the model ------------------------------------------------------------------------------------------------ */
@@ -153,21 +154,23 @@ static void add_file(const char *path, const uint8_t *d, uint32_t n)
     g_files[g_nfiles].path = path; g_files[g_nfiles].data = d; g_files[g_nfiles++].len = n;
 }
 
-/* ---- onnet.c's reader and cache_read, as they stand ------------------------------------------------------------ */
+/* ---- what the overlay's card reads (onidx.c, oncache.c, ontitles.c, onpicker.c, onlink.c) are linked with ------ */
 static int g_inval;
-static void om_art_invalidate(void) { g_inval++; }
+void om_art_invalidate(void) { g_inval++; }
 /* the library's images: ALPHA a cue with split raw tracks (the Card Manager's form), BRAVO and CHARLIE an .iso */
-static const char *lib_path(uint16_t e)
+const char *lib_path(uint16_t e)
 {
     static const char *const p[3] = { "ALPHA/Alpha (Aether).cue", "BRAVO/Bravo.iso", "CHARLIE/Charlie.iso" };
     return p[e < 3 ? e : 0];
 }
-static uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
+uint16_t lib_dir(const char *dir) { return !strcmp(dir, "NOT ON THE CARD") ? 0xFFFFu : (uint16_t)(dir[0] - 'A'); }
 uint32_t g_frames, g_fps = 60;                 /* onnet.c's frame clock */
-static om_glue g_on_link;                            /* onnet.c's link: the rooms titles_read() lists */
+om_onui g_on_ui;
+uint8_t g_n_online, g_launch_due;
 /* what link_shutdown lets go of beside it */
-static struct { uint8_t debug; } om_online_keep;
-static uint8_t om_pad_remote, om_art_want_lib, om_art_want_near[2], om_art_hold, om_audio_hold;
+om_on_keep om_online_keep;
+uint16_t om_pad_remote, om_art_want_lib, om_art_want_near[2];
+uint8_t om_art_hold, om_audio_hold;
 static int g_bye, g_hung;
 void sbc_bye(uint8_t reason) { (void)reason; g_bye++; }
 /* the shared client's call that sends a disc's stamp (online/sbc.c, not linked here): only its address is looked at */
@@ -177,7 +180,13 @@ int sbc_room_do_disc(uint8_t op, uint8_t a, uint32_t b, const uint8_t disc[SB_DI
     return -1;
 }
 void om_nh_hangup(void) { g_hung++; }
-#include "onnet_idx.inc"
+
+static int n_seen;
+static int on_card(const om_idx_line *l, void *ctx)
+{
+    *(int *)ctx += lib_dir(l->dir) != 0xFFFFu;
+    return 0;
+}
 
 /* n quiet frames online (clock: the frame clock runs). Given up at 12 timeouts: a rule that fails is shown without
  * waiting out thousands of them */
@@ -186,14 +195,14 @@ static void ticks(int n, uint32_t clock)
     while (n-- > 0 && s_diag.tmo < 12u) { g_frames += clock; cache_tick(); }
 }
 
-/* n frames of the lobby as onnet.c runs it: each listed room's title asked for the draw (lobby_fill: title_of(, 1)),
- * and on the quiet frame the titles read if one was pick_refused (link_tick) */
+/* n frames of the lobby as onlink.c runs it: each listed room's title asked for the draw (lobby_fill: title_of(, 1)),
+ * and on the quiet frame the titles read if one was missing (link_tick) */
 static void frames_titles(int n, int rooms)
 {
     int i;
     while (n-- > 0 && s_diag.tmo < 12u) {
         g_frames++;
-        if (s_title_missing) titles_read();
+        if (g_title_missing) titles_read();
         for (i = 0; i < rooms; i++) (void)title_of(g_on_link.rooms.room[i].game, 1);
     }
 }
@@ -218,7 +227,7 @@ static void fresh(void)
 {
     model_reset();
     memset(&g_on_link, 0, sizeof g_on_link);
-    s_cache_ok = s_cache_n = 0; s_silent_since = s_next_unasked = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = g_cache_n = 0; g_silent_since = g_next_unasked = 0; g_unanswered = 0; g_frames = 0;
 }
 static void card_back(void)
 {   /* the card answers again, and has answered another command of the menu's; OM_IDX_GAP_S later */
@@ -238,7 +247,7 @@ static void my_games_unread(void)
     games_load();
     CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 4);
     ticks(3, 1);
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_n, 4);   /* read at n_init: nothing to send again */
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_n, 4);   /* read at n_init: nothing to send again */
     for (k = 1; k < 40; k++) {                       /* silent from its k-th command on: the size, */
         fresh();                                               /* the open, a read past the first games, the close */
         g_dead_at = (uint32_t)k;
@@ -252,7 +261,7 @@ static void my_games_unread(void)
         card_back();
         ticks(100, 1);
         CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_n, 4);
-        CHECK_INT(s_n_my_games, 4); CHECK_INT(s_diag.tmo, t);
+        CHECK_INT(g_n_my_games, 4); CHECK_INT(s_diag.tmo, t);
         CHECK(my_id(0) == 0xA0070001u); CHECK(my_id(3) == 0xA0070004u);
         idx_close();
     }
@@ -278,8 +287,8 @@ static void my_games_unread(void)
     card_back();
     g_dead_at = g_ncmd + 10u; g_dead_to = g_dead_at + 1u;
     cache_read();
-    CHECK_INT(s_cache_ok, 0); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_unread, 1);
-    /* the list read but its close unanswered: not read (s_cache_ok), so not sent */
+    CHECK_INT(g_cache_ok, 0); CHECK_INT(g_on_link.my_due, 0); CHECK_INT(g_on_link.my_unread, 1);
+    /* the list read but its close unanswered: not read (g_cache_ok), so not sent */
     for (k = 11, r = 0; k < 40 && !r; k++) {
         fresh();
         g_dead_at = 1;
@@ -287,8 +296,8 @@ static void my_games_unread(void)
         card_back();
         g_dead_at = g_ncmd + (uint32_t)k; g_dead_to = g_dead_at + 1u;
         cache_read();
-        r = s_games_read == 4u && !s_cache_ok;
-        CHECK_INT(g_on_link.my_due != 0, s_cache_ok);
+        r = g_games_read == 4u && !g_cache_ok;
+        CHECK_INT(g_on_link.my_due != 0, g_cache_ok);
     }
     CHECK_INT(r, 1);
     /* read at n_init, silent at a redial: one timeout (and the file's close), then none however many redials follow */
@@ -297,7 +306,7 @@ static void my_games_unread(void)
     ticks(3, 1);
     g_dead_at = g_ncmd + 1u;
     CHECK_INT(my_id(0), 0); idx_close();
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_cache_ok, 0); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(s_diag.tmo, 1);
     for (k = 0; k < 5; k++) { CHECK_INT(my_id(0), 0); idx_close(); ticks(100, 1); }
     CHECK_INT(s_diag.tmo, 1);
     card_back();
@@ -312,7 +321,7 @@ static void my_games_unread(void)
     card_asked(t);
     c = g_ncmd;
     CHECK_INT(my_id(0), 0);
-    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_cache_ok, 0); CHECK_INT(g_ncmd, c);
+    CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 0); CHECK_INT(g_ncmd, c);
     fresh();                                                   /* past the last game: an answered read marks nothing */
     games_load();
     CHECK_INT(my_id(4), 0); idx_close();
@@ -329,14 +338,14 @@ static void my_games_read_error(void)
         games_load();
         ticks(3, 1);
         for (i = 0; i < k; i++) CHECK(my_id(i) != 0);
-        s_my_games.next = 0; s_my_games.k = 0;                           /* (its line may be in the piece read before) */
+        g_my_games.next = 0; g_my_games.k = 0;                           /* (its line may be in the piece read before) */
         g_read_err = 1;
         CHECK_INT(my_id(k), 0); idx_close();
         g_read_err = 0;
         CHECK_INT(g_on_link.my_unread, 1);
         ticks(1, 1);
         CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_due, OM_GLUE_LIST_TRIES); CHECK_INT(g_on_link.my_n, 4);
-        CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 3); CHECK_INT(s_diag.tmo, 0);
+        CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3); CHECK_INT(s_diag.tmo, 0);
     }
     fresh();                                                   /* an error every time: one more read, then none */
     games_load();
@@ -358,7 +367,7 @@ static void my_games_read_error(void)
         ticks(1000, g_fps);
         reads += g_ncmd != c;
     }
-    CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 3);
+    CHECK_INT(reads, (int)OM_IDX_TRIES - 1); CHECK_INT(g_on_link.my_unread, 1); CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3);
     c = g_ncmd;
     CHECK_INT(pick_cache_read(), 1); CHECK_INT(g_ncmd, c);         /* Change game: the list, and no card dialog */
 }
@@ -394,7 +403,7 @@ static void my_games_disconnect(void)
     }
 }
 
-/* ---- a disc's stamp for the helper (onnet.c's disc_stamp): what one read costs in commands; when the card stops
+/* ---- a disc's stamp for the helper (oncache.c's disc_stamp): what one read costs in commands; when the card stops
  * answering at one, that is the last one sent, and nothing is asked until the card has answered something else */
 static const uint8_t k_stamp[64] = {       /* test_onstamp.c's: packed by Python's struct and zlib */
     0x41, 0x4F, 0x49, 0x44, 0x00, 0x01, 0x00, 0x3C, 0xA0, 0x07, 0x00, 0x02, 0x1A, 0x2B, 0x3C, 0x4D,
@@ -428,7 +437,7 @@ static void disc_stamps(void)
     add_file("/CHARLIE/Charlie.iso", iso2, sizeof iso2);
 
     online();
-    CHECK_INT(s_cache_ok, 1);
+    CHECK_INT(g_cache_ok, 1);
     c = g_ncmd; inval = g_inval; memset(out, 0xEE, sizeof out);
     CHECK_INT(disc_stamp(0xA0070001u, 1, out), OM_DS_READ);
     CHECK(!memcmp(out, k_stamp, 64));
@@ -456,7 +465,7 @@ static void disc_stamps(void)
     CHECK_INT(g_ncmd, c);                                        /* nothing said of a card nobody has asked */
     g_dead_at = 1;                                               /* ... unless the card is modem_error they are not read */
     games_load(); ticks(3, 1);
-    CHECK_INT(s_cache_ok, 0);
+    CHECK_INT(g_cache_ok, 0);
     c = g_ncmd;
     CHECK_INT(disc_stamp(0xA0070001u, 0, out), OM_DS_SILENT);
     CHECK_INT(g_ncmd, c);
@@ -492,8 +501,8 @@ static void disc_stamps(void)
     }
 
     online();                                        /* more discs than the table holds: the file itself says */
-    s_cache_n = OM_GLUE_PICK;
-    for (i = 0; i < (int)OM_GLUE_PICK; i++) { s_cache_id[i] = 0xC0000000u + (uint32_t)i; s_cache_lib[i] = 0; }
+    g_cache_n = OM_GLUE_PICK;
+    for (i = 0; i < (int)OM_GLUE_PICK; i++) { g_cache_id[i] = 0xC0000000u + (uint32_t)i; g_cache_lib[i] = 0; }
     memset(out, 0xEE, sizeof out);
     CHECK_INT(disc_stamp(0xA0070004u, 1, out), OM_DS_READ);
     CHECK(!memcmp(out, k_stamp, 64));
@@ -545,38 +554,38 @@ int main(void)
 
     /* (a) Online's one read of the card's games (cache_read). The card answers: read, the games on the card kept */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 3); CHECK_INT(s_cache_id[0], 0xA0070001u); CHECK_INT(s_cache_id[2], 0xA0070004u);
-    CHECK_INT(s_cache_lib[1], 1); CHECK_INT(s_diag.tmo, 0); CHECK_INT(s_cmdlog.open, 0);
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3); CHECK_INT(g_cache_id[0], 0xA0070001u); CHECK_INT(g_cache_id[2], 0xA0070004u);
+    CHECK_INT(g_cache_lib[1], 1); CHECK_INT(s_diag.tmo, 0); CHECK_INT(s_cmdlog.open, 0);
     k = (int)g_ncmd;
     /* the card does not answer: not read, so it is read again later */
     model_reset();
-    g_dead_at = 1; s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_dead_at = 1; g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 0);
-    CHECK_INT(s_cache_n, 0); CHECK_INT(s_diag.tmo, 1);
-    /* ... and when it answers again in the same session, the next read has them (onnet.c link_tick asks while
-     * !s_cache_ok), at the cost of the first read's commands and no more */
+    CHECK_INT(g_cache_ok, 0);
+    CHECK_INT(g_cache_n, 0); CHECK_INT(s_diag.tmo, 1);
+    /* ... and when it answers again in the same session, the next read has them (onlink.c link_tick asks while
+     * !g_cache_ok), at the cost of the first read's commands and no more */
     g_dead_at = 0xFFFFFFFFu;
     cache_read();                                              /* (not before it has answered something: below) */
-    CHECK_INT(s_cache_ok, 0);
+    CHECK_INT(g_cache_ok, 0);
     fd = om_sd_open("/aether/ART.PAK");
     s_close(fd);
     g_ncmd = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 3); CHECK_INT((int)g_ncmd, k);
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3); CHECK_INT((int)g_ncmd, k);
     /* it stops answering part-way (the stat and the open answered): not read either */
     model_reset();
-    g_dead_at = 8; s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_dead_at = 8; g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 0); CHECK(s_diag.tmo >= 1);
-    /* A card that never answers again: one timeout in all, though onnet.c asks on every quiet frame online
+    CHECK_INT(g_cache_ok, 0); CHECK(s_diag.tmo >= 1);
+    /* A card that never answers again: one timeout in all, though onlink.c asks on every quiet frame online
      * (cache_tick) and for each cover (lib_of). Each more would freeze the menu for about 28 s on hardware. */
     model_reset();
-    g_dead_at = 1; s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_dead_at = 1; g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     ticks(100, 0);                    /* 100 quiet frames */
-    CHECK_INT(s_cache_ok, 0); CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(g_cache_ok, 0); CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
     g_frames += 20u * 60u * g_fps;                             /* 20 minutes on: time alone brings no second try */
     ticks(100, 0);
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
@@ -592,28 +601,28 @@ int main(void)
     /* the card answers again, and nothing has asked it anything yet: still not read (no command of this path's own) */
     g_dead_at = 0xFFFFFFFFu;
     ticks(100, 0);
-    CHECK_INT(s_cache_ok, 0); CHECK_INT((int)g_ncmd, 2);
+    CHECK_INT(g_cache_ok, 0); CHECK_INT((int)g_ncmd, 2);
     /* any other command it answers (the music's refill, a cover, a title): the next quiet frame reads the list, once */
     fd = om_sd_open("/aether/ART.PAK");
     CHECK_INT(fd, 0);
     s_close(fd);
     r = (int)g_ncmd;
     ticks(100, 0);
-    CHECK_INT(s_cache_ok, 0); CHECK_INT((int)g_ncmd, r);            /* ... but not within OM_IDX_GAP_S of the failed read */
+    CHECK_INT(g_cache_ok, 0); CHECK_INT((int)g_ncmd, r);            /* ... but not within OM_IDX_GAP_S of the failed read */
     g_frames += OM_IDX_GAP_S * g_fps;
     ticks(100, 0);
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 3); CHECK_INT(s_diag.tmo, 2);
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 3); CHECK_INT(s_diag.tmo, 2);
     CHECK_INT(lib_of(0xA0070002u, 0), 1);                      /* from the list, no command */
     k = (int)g_ncmd - r;
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
     CHECK_INT((int)g_ncmd, k);                                 /* (one read's commands, no more) */
     /* it stops part-way through the list: the commands it did answer before that do not count as "answers again" */
     model_reset();
-    g_dead_at = 8; s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_dead_at = 8; g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     ticks(100, 0);
-    CHECK_INT(s_cache_ok, 0); CHECK_INT((int)g_ncmd, 9); CHECK_INT(s_diag.tmo, 2);   /* the one read: its read and its
+    CHECK_INT(g_cache_ok, 0); CHECK_INT((int)g_ncmd, 9); CHECK_INT(s_diag.tmo, 2);   /* the one read: its read and its
                                                                                  * close unanswered */
     g_frames += 20u * 60u * g_fps;                             /* the commands it answered before it stopped are no
                                                                 * "answers again": no second read, the gap long over */
@@ -622,7 +631,7 @@ int main(void)
     /* A card that answers reads and stalls on every path upload: each answered read of the music's would let the list
      * be tried again, and each try is a timeout, so no more than OM_IDX_TRIES fail in all */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     fd = om_sd_open("/aether/ART.PAK");
     CHECK_INT(fd, 0);
     g_no_drdy = 1;
@@ -632,7 +641,7 @@ int main(void)
         ticks(100, 1);
         CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu);
     }
-    CHECK_INT(s_cache_ok, 0);
+    CHECK_INT(g_cache_ok, 0);
     CHECK_INT(s_diag.tmo, 1);                                  /* the tries are also OM_IDX_GAP_S apart, then twice
                                                                 * that: the menu is the player's in between */
     for (r = 0; r < 12; r++) {                                 /* the next 6 minutes, 30 s a round */
@@ -649,7 +658,7 @@ int main(void)
         s_seek(fd, 0, C_SEEK_SET);
         ticks(100, 1);
     }
-    CHECK_INT(s_cache_ok, 0); CHECK_INT(s_diag.tmo, OM_IDX_TRIES);
+    CHECK_INT(g_cache_ok, 0); CHECK_INT(s_diag.tmo, OM_IDX_TRIES);
     g_no_drdy = 0;                                             /* (and then it works again: given up until the next
                                                                 * start) */
     CHECK_INT(s_read(fd, buf, 16), 16);
@@ -657,18 +666,18 @@ int main(void)
     ticks(100, 0);
     CHECK_INT((int)g_ncmd, r); CHECK_INT(lib_of(0xA0070002u, 0), 0xFFFFu); CHECK_INT((int)g_ncmd, r);
     s_close(fd);
-    s_unanswered = 0; s_silent_since = 0;
+    g_unanswered = 0; g_silent_since = 0;
     /* before the list has been read at all (a room's cover asked for first): looked up on the card, as ever */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0; s_cache_n = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0; g_cache_n = 0;
     CHECK_INT(lib_of(0xA0070002u, 0), 1);
     CHECK(g_ncmd > 0);
     /* The room titles (titles_read(): ONLINE.IDX read again whenever a listed room's game is not among those looked up):
      * the card goes silent, then rooms with other games are listed, one after another */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_tick();
-    CHECK_INT(s_cache_ok, 1);
+    CHECK_INT(g_cache_ok, 1);
     memset(&g_on_link, 0, sizeof g_on_link);
     g_on_link.rooms.n = 1; g_on_link.rooms.room[0].game = 0xA0070002u;
     titles_read();
@@ -683,15 +692,14 @@ int main(void)
     CHECK_STR(title_of(0xA0070002u, 0), "");                   /* (the titles are blank meanwhile, as on AO) */
     /* ... and every other read of ONLINE.IDX that Online makes (a LOAD's game, Host online's, a launch's id): not
      * asked either until the card has answered something */
-    s_cache_n = 0; idx_scan(cache_one, 0); idx_scan(cache_one, 0); CHECK_INT(s_cache_n, 0);
+    k = 0; idx_scan(on_card, &k); idx_scan(on_card, &k); CHECK_INT(k, 0);
     CHECK_INT((int)g_ncmd - r, 1); CHECK_INT(s_diag.tmo, 1);
     g_dead_at = 0xFFFFFFFFu;                                   /* it answers again: a read somebody asked for goes at
                                                                 * once (no gap, no cap) */
     fd = om_sd_open("/aether/ART.PAK");
     CHECK_INT(fd, 0);
     s_close(fd);
-    s_cache_n = 0;
-    CHECK_INT(idx_scan(cache_one, 0), 0); CHECK_INT(s_cache_n, 3);
+    CHECK_INT(idx_scan(on_card, &k), 0); CHECK_INT(k, 3);
     frames_titles(3, 2);                                       /* the titles' (nobody asked): OM_IDX_GAP_S later */
     CHECK_STR(title_of(0xA0070004u, 0), "");
     g_frames += OM_IDX_GAP_S * g_fps;
@@ -701,11 +709,11 @@ int main(void)
     /* one new room's game, its read unanswered, and nothing else changes: its title (and the others') is asked for
      * again once the card answers */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_tick();
     memset(&g_on_link, 0, sizeof g_on_link);
     g_on_link.rooms.n = 1; g_on_link.rooms.room[0].game = 0xA0070002u;
-    s_title_missing = 1; titles_read();
+    g_title_missing = 1; titles_read();
     g_dead_at = g_ncmd + 1u;
     g_on_link.rooms.n = 2; g_on_link.rooms.room[1].game = 0xA0070004u;
     frames_titles(100, 2);
@@ -720,11 +728,11 @@ int main(void)
     /* one read of the titles' unanswered, and the card answers the very next command (the file's close): the titles
      * are still asked for again */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_tick();
     memset(&g_on_link, 0, sizeof g_on_link);
     g_on_link.rooms.n = 1; g_on_link.rooms.room[0].game = 0xA0070002u;
-    s_title_missing = 1; titles_read();
+    g_title_missing = 1; titles_read();
     g_dead_at = g_ncmd + 8u; g_dead_to = g_dead_at + 1u;       /* (the 8th: the first read, as in the list's case) */
     g_on_link.rooms.n = 2; g_on_link.rooms.room[1].game = 0xA0070004u;
     frames_titles(100, 2);
@@ -737,15 +745,15 @@ int main(void)
      * the next quiet frames ask nothing */
     for (k = 1; k < 8; k++) {
         model_reset();
-        s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+        g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
         g_dead_at = (uint32_t)k;
         ticks(100, 1);
-        CHECK_INT(s_cache_ok, 0); CHECK_INT((int)g_ncmd, k); CHECK_INT(s_diag.tmo, 1);
+        CHECK_INT(g_cache_ok, 0); CHECK_INT((int)g_ncmd, k); CHECK_INT(s_diag.tmo, 1);
     }
     /* the helper's MY_GAMES at each connect (my_game_at: the size, then a read for each game, up to 255): a card silent by
      * then is one timeout, not one a game */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     g_dead_at = 1;
     idx_size_read();
     for (k = 0; k < 6; k++) CHECK(idx_read(0, buf, 16) < 0);
@@ -757,7 +765,7 @@ int main(void)
     /* the card that answers reads and stalls on paths, after the list was read: the titles' reads are bounded and
      * spread like the list's (3 in all, 2 then 4 minutes apart) */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_tick();
     memset(&g_on_link, 0, sizeof g_on_link);
     g_on_link.rooms.n = 1; g_on_link.rooms.room[0].game = 0xA0070002u;
@@ -781,28 +789,28 @@ int main(void)
     /* --- Reads the player asked for (card_ask_begin): one try each, whatever the card did before. One command unanswered,
      * then a room's LOAD with nothing else asking the card: it loads */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0; s_once_key = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0; g_once_key = 0;
     g_dead_at = 1; g_dead_to = 2;
     ticks(1, 1);
-    CHECK_INT(s_diag.tmo, 1); CHECK_INT(card_silent(), 1); CHECK_INT(s_unanswered, 1);
-    s_cache_n = 0;
-    idx_scan_once(0xA0070002u, cache_one, 0);
-    CHECK_INT(s_cache_n, 3); CHECK_INT(s_diag.tmo, 1);
-    CHECK_INT(s_unanswered, 0);                                    /* answered: the reads nobody asked for count from 0 */
+    CHECK_INT(s_diag.tmo, 1); CHECK_INT(card_silent(), 1); CHECK_INT(g_unanswered, 1);
+    k = 0;
+    idx_scan_once(0xA0070002u, on_card, &k);
+    CHECK_INT(k, 3); CHECK_INT(s_diag.tmo, 1);
+    CHECK_INT(g_unanswered, 0);                                    /* answered: the reads nobody asked for count from 0 */
     /* a dead card: one timeout a press (Host online, a launch's lookup: idx_scan_asked), none of them counted among
      * the three; each starts the silence and the gap for the reads nobody asked for */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0; s_once_key = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0; g_once_key = 0;
     g_dead_at = 1;
     for (k = 1; k <= 5; k++) {
-        idx_scan_asked(cache_one, 0);
-        CHECK_INT((int)g_ncmd, k); CHECK_INT(s_diag.tmo, k); CHECK_INT(s_unanswered, 0);
+        idx_scan_asked(on_card, &n_seen);
+        CHECK_INT((int)g_ncmd, k); CHECK_INT(s_diag.tmo, k); CHECK_INT(g_unanswered, 0);
         CHECK_INT(card_silent(), 1);
         ticks(50, 1);                                          /* quiet frames in between: nothing */
         CHECK_INT((int)g_ncmd, k);
     }
     /* ... Change game (pick_cache_read): the same, one a press; no list */
-    CHECK_INT(pick_cache_read(), 0); CHECK_INT(s_diag.tmo, 6); CHECK_INT(s_unanswered, 0);
+    CHECK_INT(pick_cache_read(), 0); CHECK_INT(s_diag.tmo, 6); CHECK_INT(g_unanswered, 0);
     CHECK_INT(pick_cache_read(), 0); CHECK_INT(s_diag.tmo, 7);
     g_dead_at = 0xFFFFFFFFu;                                   /* the card back, nothing else asked: the gap holds the
                                                                 * reads nobody asked for, a press does not wait */
@@ -810,92 +818,92 @@ int main(void)
     s_close(fd);
     r = (int)g_ncmd;
     ticks(50, 1);
-    CHECK_INT((int)g_ncmd, r); CHECK_INT(s_cache_ok, 0);
-    CHECK_INT(pick_cache_read(), 1); CHECK_INT(s_cache_n, 3); CHECK_INT(s_diag.tmo, 7);
+    CHECK_INT((int)g_ncmd, r); CHECK_INT(g_cache_ok, 0);
+    CHECK_INT(pick_cache_read(), 1); CHECK_INT(g_cache_n, 3); CHECK_INT(s_diag.tmo, 7);
     r = (int)g_ncmd;
     CHECK_INT(pick_cache_read(), 1); CHECK_INT((int)g_ncmd, r);    /* read: asked no more */
     /* the same LOAD three times (the helper sends it again) costs one timeout; a new start of it later, one more */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0; s_once_key = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0; g_once_key = 0;
     g_dead_at = 1;
-    for (k = 0; k < 3; k++) { idx_scan_once(0xA0070002u, cache_one, 0); g_frames += 5u * g_fps; }
+    for (k = 0; k < 3; k++) { idx_scan_once(0xA0070002u, on_card, &n_seen); g_frames += 5u * g_fps; }
     CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_diag.tmo, 1);
-    for (k = 0; k < 10; k++) { idx_scan_once(0xA0070002u, cache_one, 0); g_frames += 30u * g_fps; }
+    for (k = 0; k < 10; k++) { idx_scan_once(0xA0070002u, on_card, &n_seen); g_frames += 30u * g_fps; }
     CHECK_INT(s_diag.tmo, 1);                                  /* ... sent for 5 minutes (the helper's
                                                                 * START_EXPIRE_S), still the one */
-    idx_scan_once(0xA0070004u, cache_one, 0);                  /* another game's: its own */
+    idx_scan_once(0xA0070004u, on_card, &n_seen);                  /* another game's: its own */
     CHECK_INT(s_diag.tmo, 2);
     g_frames += OM_IDX_ONCE_S * g_fps;                         /* none for a minute: the next is a new start */
-    idx_scan_once(0xA0070004u, cache_one, 0);
-    CHECK_INT(s_diag.tmo, 3); CHECK_INT(s_unanswered, 0);
+    idx_scan_once(0xA0070004u, on_card, &n_seen);
+    CHECK_INT(s_diag.tmo, 3); CHECK_INT(g_unanswered, 0);
     /* given up, and the card still dead: a press gets its one try, unanswered -- and the count stays where it was
      * (only an answered one starts it again) */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = OM_IDX_TRIES; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = OM_IDX_TRIES; g_frames = 0;
     g_dead_at = 1;
-    CHECK_INT(pick_cache_read(), 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_unanswered, OM_IDX_TRIES);
+    CHECK_INT(pick_cache_read(), 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(g_unanswered, OM_IDX_TRIES);
     ticks(50, 1);
     CHECK_INT((int)g_ncmd, 1);
     /* after the three tries nobody asked for (given up): Change game still gets its read, and one answered starts
      * the count again -- the quiet frames' reads come back */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = OM_IDX_TRIES; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = OM_IDX_TRIES; g_frames = 0;
     ticks(50, 1);
-    CHECK_INT((int)g_ncmd, 0); CHECK_INT(s_cache_ok, 0);
-    CHECK_INT(pick_cache_read(), 1); CHECK_INT(s_unanswered, 0); CHECK_INT(s_cache_n, 3);
-    s_cache_ok = 0; g_ncmd = 0;
+    CHECK_INT((int)g_ncmd, 0); CHECK_INT(g_cache_ok, 0);
+    CHECK_INT(pick_cache_read(), 1); CHECK_INT(g_unanswered, 0); CHECK_INT(g_cache_n, 3);
+    g_cache_ok = 0; g_ncmd = 0;
     ticks(1, 1);
-    CHECK_INT(s_cache_ok, 1); CHECK((int)g_ncmd > 0);
+    CHECK_INT(g_cache_ok, 1); CHECK((int)g_ncmd > 0);
     /* MY_GAMES (my_game_at) on a dead card: a connect the player started gets its one try; the three redials the menu
      * then makes by itself cost nothing more. */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     memset(&g_on_link, 0, sizeof g_on_link);
     card_ask_begin(); games_load(); card_ask_end();                    /* entering Online (n_init): counted */
-    CHECK_INT(s_n_my_games, 4); CHECK_INT(g_on_link.my_n, 4);
+    CHECK_INT(g_n_my_games, 4); CHECK_INT(g_on_link.my_n, 4);
     g_dead_at = g_ncmd + 1u;
     r = (int)g_ncmd;
     for (k = 0; k < 4; k++) {                                  /* the player's connect, then three redials */
         uint32_t id;
         int i;
         if (!k) my_connect();
-        for (i = 0; i < s_n_my_games; i++) (void)my_game_at(i, &id);
-        idx_close(); s_players_ask = 0;                            /* (link_tick, after the HELLO's step) */
-        CHECK_INT((int)g_ncmd - r, 1); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_unanswered, 0);
+        for (i = 0; i < g_n_my_games; i++) (void)my_game_at(i, &id);
+        idx_close(); g_players_ask = 0;                            /* (link_tick, after the HELLO's step) */
+        CHECK_INT((int)g_ncmd - r, 1); CHECK_INT(s_diag.tmo, 1); CHECK_INT(g_unanswered, 0);
         g_frames += 20u * g_fps;
     }
     {   /* ... and a second connect of the player's: one more, no more */
         uint32_t id;
         int i;
         my_connect();
-        for (i = 0; i < s_n_my_games; i++) (void)my_game_at(i, &id);
-        idx_close(); s_players_ask = 0;
+        for (i = 0; i < g_n_my_games; i++) (void)my_game_at(i, &id);
+        idx_close(); g_players_ask = 0;
         CHECK_INT((int)g_ncmd - r, 2); CHECK_INT(s_diag.tmo, 2);
     }
     /* entering Online is one ask (n_init: the settings, then the count): the settings' read unanswered, the count
      * asks nothing */
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     memset(&g_on_link, 0, sizeof g_on_link);
     g_dead_at = 1;
     card_ask_begin();
     CHECK(om_sd_open("/aether/ONLINE.INI") < 0); card_asked(0);
     games_load();
     card_ask_end();
-    CHECK_INT((int)g_ncmd, 1); CHECK_INT(s_n_my_games, 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(s_unanswered, 0);
-    s_my_games_asked = 0;
+    CHECK_INT((int)g_ncmd, 1); CHECK_INT(g_n_my_games, 0); CHECK_INT(s_diag.tmo, 1); CHECK_INT(g_unanswered, 0);
+    g_my_games_asked = 0;
     /* a read the card answers with an error is an answer: marked read as before (an unreadable file is not read
      * again on every quiet frame; only a card that did not answer is) */
     model_reset();
-    g_read_err = 1; s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_read_err = 1; g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 0); CHECK_INT(s_diag.tmo, 0);
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 0); CHECK_INT(s_diag.tmo, 0);
     /* no ONLINE.IDX on the card is an answer: read, with no games -- never asked again (no stat a frame) */
     g_nfiles = 1;
     model_reset();
-    s_cache_ok = 0; s_silent_since = 0; s_unanswered = 0; g_frames = 0;
+    g_cache_ok = 0; g_silent_since = 0; g_unanswered = 0; g_frames = 0;
     cache_read();
-    CHECK_INT(s_cache_ok, 1); CHECK_INT(s_cache_n, 0); CHECK_INT(s_diag.tmo, 0);
+    CHECK_INT(g_cache_ok, 1); CHECK_INT(g_cache_n, 0); CHECK_INT(s_diag.tmo, 0);
     fresh();
     games_load();                                              /* ... and MY_GAMES' too: an empty list */
     CHECK_INT(g_on_link.my_unread, 0); CHECK_INT(g_on_link.my_n, 0); CHECK_INT(s_diag.tmo, 0);

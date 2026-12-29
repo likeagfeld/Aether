@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include "th.h"
 #include "om_fmt.h"
-#include "discset.h"   /* onnet.c has both (onabi.h, browse.h, libsort.h): no name may be in the two */
+#include "discset.h"   /* ONLINE.BIN has both (onabi.h, browse.h, libsort.h): no name may be in the two */
 #include "onstamp.h"
 #include "satfs.h"
 #include "sd.h"

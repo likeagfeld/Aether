@@ -42,7 +42,7 @@ int om_nh_handover(void);                   /* the UART quiet and let go, the ca
 #define OM_IDX_LINE  384u
 #define OM_IDX_TITLE 33u                    /* a title kept (the payload's 32 and its end) */
 #define OM_GLUE_GAMES SB_MAX_GAMES          /* Change game's list: the most one GAMES read gives */
-#define OM_GLUE_PICK  48u                   /* its rows when made from the card alone (onnet.c) */
+#define OM_GLUE_PICK  48u                   /* its rows when made from the card alone (onpicker.c) */
 typedef int (*om_idx_read_fn)(uint32_t off, void *dst, uint32_t len);
 typedef struct {
     uint32_t id;
@@ -68,7 +68,7 @@ void om_idx_cur_init(om_idx_cur *c, om_idx_read_fn rd, uint32_t size);
 const char *om_idx_at(om_idx_cur *c, int i, uint32_t *id);   /* "" and id 0 past the last, or on a read error */
 
 /* A game's disc on the card, for the helper (onstamp.h): its status (OM_DS_*) and, read, its stamp's 64 bytes.
- * asked: a press of the player's (else the room's game changed under us). onnet.c's, over the card. */
+ * asked: a press of the player's (else the room's game changed under us). oncache.c's, over the card. */
 typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
 /* sbc_room_do with disc's SB_DISC_REPORT bytes (OM_STAMP_TRAILER) after ROOM_DO's six: sbc.h's sbc_room_do_disc.
  * Returns OK's arg, or -1 (refused: sbc_error) */
@@ -79,7 +79,7 @@ typedef struct {
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
     uint8_t dte_try;                        /* the re-attach is on its second try, at 14400 */
     uint8_t reattach, no_reattach;          /* the HELLO is a re-attach's; one failed (dial this connect) */
-    uint8_t back;                           /* back from a room's game (onnet.c): Online opens on our room, once */
+    uint8_t back;                           /* back from a room's game (onlink.c): Online opens on our room, once */
     uint8_t first;                          /* a call's first room read is still to come (om_onui_returned) */
     char news[SB_NEWS_MAX + 1];             /* our room's last news line, */
     uint8_t nseq;                           /* and its number (sb_room_t news_seq: a new one is shown) */

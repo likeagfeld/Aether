@@ -15,21 +15,21 @@ def body(path, head):
 
 
 def test_no_fixed_divisor_left_in_our_client():
-    for p in ("online/sbc.h", "online/sb/sbc.h", "menu/app/onnet.c", "menu/app/onglue.c"):
+    for p in ("online/sbc.h", "online/sb/sbc.h", "menu/app/onmodem.c", "menu/app/onglue.c"):
         assert "SB_UART_DIVISOR" not in text(p), p
 
 
 def test_the_uart_opens_at_the_divisor_asked_for():
-    assert "c.advanced.fixed_baud_divisor = div;" in body("menu/app/onnet.c", "static int modem_init(uint8_t div)")
+    assert "c.advanced.fixed_baud_divisor = div;" in body("menu/app/onmodem.c", "static int modem_init(uint8_t div)")
 
 
 def test_the_dial_says_its_divisor():
-    b = body("menu/app/onnet.c", "int om_nh_dial_begin(void)")
+    b = body("menu/app/onmodem.c", "int om_nh_dial_begin(void)")
     assert b.count("saturn_io_session_begin(s_divisor);") == 1      # 0 is saturn-io's retail 8, whatever was decided
 
 
 def test_a_call_left_up_is_read_before_the_uart_is_opened():
-    b = body("menu/app/onnet.c", "int om_nh_modem(void)")
+    b = body("menu/app/onmodem.c", "int om_nh_modem(void)")
     assert b.index("link_held(") < b.index("modem_init(") < b.index("saturn_io_open_at(")
 
 

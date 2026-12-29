@@ -1,16 +1,16 @@
 // Aether Card Manager, GPL-3.0-or-later.
 // /aether/ONLINE.IDX: the Aether Online discs in the card's AetherOnlineGames/ folder (R11's switchboard discs, made by
-// mkonline.py, each in a folder named after its game), for the menu's Create a room list and the helper's LOAD (menu/app/onnet.c games_load). A
+// mkonline.py, each in a folder named after its game), for the menu's Create a room list and the helper's LOAD (menu/app/oncache.c games_load). A
 // port of tools/omsat/online_idx.py; each disc's match id and title are read as online/helper/sbhelper.py read_disc
 // reads them (Track 01's ISO9660, XBAND/XBAND.BIN, the mkdisc.py payload at its end). One ASCII line per disc:
 //     <match id, 8 hex> <seats> <min players> <per Saturn> <folder>\t<title>[\t<display name>]\n
 // with <folder> relative to the card root, '/' separated, ending '/'. Seats, minimum and players per Saturn come from
 // the Aether Online games list (Online/OnlineGames.cs: its title keys, then Rules for the keys it does not have; the
 // longest key the title contains, so KERIOTOSSE 4P is not taken for KERIOTOSSE), else 2 / 2 / 1. Every disc gets its
-// line, whole: the menu streams the file (onnet.c), so there is no cap on the discs or on a line's folder and title.
+// line, whole: the menu streams the file (onidx.c), so there is no cap on the discs or on a line's folder and title.
 // A disc whose title is Withdrawn gets none: a card that still has one (user data, never removed) loses its line on the
 // next Save.
-// Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onnet.c reads a
+// Where it differs from online_idx.py: no online discs removes the file (online_idx.py writes it empty; onidx.c reads a
 // missing file and an empty one the same: no games). A line's title is the disc's own payload title (read_disc's,
 // games.json's disc_title), since the menu sends it as MY_GAMES and the helper matches by this title (lockstep or relay);
 // else the games list's name for the disc's match id (OnlineGame.Name), else the library's name for it (Names). The

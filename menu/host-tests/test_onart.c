@@ -100,7 +100,7 @@ int main(void)
         CHECK_INT(s_calls, 8);
         for (i = 0; i < 8; i++) CHECK_INT(om_onart_row(&a, i), i + 1);
     }
-    /* the screen's covers (onnet.c cover_set): R's help bubble in a room must not count as a dialog, or the room's
+    /* the screen's covers (onlib.c cover_set): R's help bubble in a room must not count as a dialog, or the room's
      * cover disappears */
     {
         om_onui u;

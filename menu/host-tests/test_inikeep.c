@@ -1,5 +1,5 @@
-/* menu/host-tests/test_inikeep.c -- Online settings' record (onini.h) as onnet.c writes and reads it (its own
- * functions, onnet_ini.inc): a card's ONLINE.INI, and without a card the save memory's AETHER_ONL. BSD-3-Clause. */
+/* menu/host-tests/test_inikeep.c -- Online settings' record (onini.h) as onprefs.c writes and reads it: a card's
+ * ONLINE.INI, and without a card the save memory's AETHER_ONL. BSD-3-Clause. */
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -8,8 +8,7 @@
 #include "card.h"
 #include "drive.h"
 #include "keep.h"
-#include "onini.h"
-#include "onui.h"
+#include "onparts.h"
 #include "satiator.h"
 #include "sd.h"
 
@@ -26,18 +25,16 @@ static om_scan_work s_work;
 const om_card_bufs g_bufs = { .work = &s_work };
 
 __typeof__(s_diag) s_diag;                             /* satiator.c's */
-static om_onui g_on_ui;
-static om_onini g_on_ini;
-static uint8_t g_on_ini_ok, g_on_ini_tries, s_players_ask;
-static uint32_t s_silent_since, s_next_unasked, g_frames;
+om_onui g_on_ui;
+uint8_t g_players_ask;
+uint32_t g_silent_since, g_next_unasked, g_frames;
 static int s_pop, s_said;
-static int om_pop_active(void) { return s_pop; }
-static int sd_free(void) { return 1; }
-static int card_silent(void) { return 0; }
-static void card_asked(uint32_t t) { (void)t; }
-static void om_art_invalidate(void) { }
-static void om_status_soft(const char *t) { (void)t; s_said++; }
-#include "onnet_ini.inc"
+int om_pop_active(void) { return s_pop; }
+int sd_free(void) { return 1; }
+int card_silent(void) { return 0; }
+void card_asked(uint32_t t) { (void)t; }
+void om_art_invalidate(void) { }
+void om_status_soft(const char *t) { (void)t; s_said++; }
 
 static void boot(void)
 {   /* a power-on: only what was kept is left */

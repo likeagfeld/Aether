@@ -659,7 +659,7 @@ void om_onui_press(om_onui *u, uint16_t pk)
     case OM_SC_ROOM:
         press_room(u, pk);
         return;
-    case OM_SC_CHANGE_GAME:                                /* A: the link's row sel (onnet.c), the room's own (0) none */
+    case OM_SC_CHANGE_GAME:                                /* A: the link's row sel (onpicker.c), the room's own (0) none */
         if ((pk & OM_PK_A) && u->sel && u->sel < u->n_games) request(u, OM_LA_SETGAME, 0, u->sel);
         if (pk & (OM_PK_A | OM_PK_B)) to(u, OM_SC_ROOM, u->act_seat);
         return;
@@ -742,7 +742,7 @@ void om_onui_event(om_onui *u, const om_lev *e)
     case OM_LE_RECONNECTED:
         om_sess_connected(&u->sess);
         break;
-    case OM_LE_START:                                      /* step 1: the room's game is not on this card (onnet.c) */
+    case OM_LE_START:                                      /* step 1: the room's game is not on this card (onlink.c) */
         if (e->step) dialog(u, OM_DL_CANT_JOIN, "You don't have this room's game", "");
         break;
     default:

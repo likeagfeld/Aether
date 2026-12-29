@@ -176,7 +176,7 @@ static OM_COLD void run_launch(om_card *c, const om_tree *t, const om_card_bufs 
     fade_ctx fc;
     int ti;
     char theme_msg[OM_TOAST_MSG];
-    om_online_keep.idx = s_started_idx;                     /* a switchboard disc keeps the call (onnet.c link_kind) */
+    om_online_keep.idx = s_started_idx;                     /* a switchboard disc keeps the call (onlink.c link_kind) */
     if (!(om_online_launch(OM_LK_NORMAL) & OM_ON_F_LAUNCH)) {   /* online: "Disconnect to play this?" first (its A */
         s_pending_launch = g; /* hangs up, then resume_pending_launch runs this again); else, */
         return;                                            /* before any SD read: LOADING, the UART quiet */

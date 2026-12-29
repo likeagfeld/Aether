@@ -7,7 +7,7 @@
 #include "onlink.h"
 
 enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_SC_PLAYER, OM_SC_ROOM,
-       OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onnet.c) */
+       OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onpicker.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE };
@@ -58,7 +58,7 @@ typedef struct om_onui {
     char sent[OM_NAME_MAX + 1];            /* the last player invited (the "Invited <name>" notice) */
     char note[48];                         /* a notice's words, kept for the dialog */
     uint8_t acts[4], n_acts;               /* OM_DL_ROOM_ACT: the selected place's actions (OM_RA_*), dl_sel among them */
-    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onnet.c); A picks row sel, 0 the
+    uint8_t n_games;                       /* OM_SC_CHANGE_GAME: the list's rows (onpicker.c); A picks row sel, 0 the
                                             * room's own game */
     int8_t act_m;                          /* their member (-1: an open seat) */
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
@@ -124,7 +124,7 @@ void om_onui_returned(om_onui *u, int back, const char *news);
 /* the room's news changed while we are in it (host changed, start cancelled, someone left): on the room's head for
  * frames frames (the glue counts them down), never a dialog */
 void om_onui_news(om_onui *u, const char *news, uint16_t frames);
-/* Change game open with the card's games not read and the card not answering (onnet.c): back on the room, told why */
+/* Change game open with the card's games not read and the card not answering (onpicker.c): back on the room, told why */
 #define OM_ONUI_NO_CARD "The SD card isn't answering"
 /* the helper's refusal 29 (E_OLD_HELPER: a member's DreamPi or PC software is too old). The room's news names the
  * player and waits behind the box until OK (onglue.c). Title: one line in the title face; line: 200 px */
@@ -142,6 +142,6 @@ void om_onui_no_card(om_onui *u);
 #define OM_ONUI_REMOVE_1  "Remove "
 #define OM_ONUI_REMOVE_2  " and play it?"
 void om_onui_remove_q(om_onui *u, const char *who, uint32_t game);
-/* the join question's Play line for a room whose game's seats the helper does not tell (onnet.c lobby_of): no count */
+/* the join question's Play line for a room whose game's seats the helper does not tell (onlobbyfill.c): no count */
 #define OM_ONUI_PLAY_ANY  "Takes a seat if one is open"
 #endif

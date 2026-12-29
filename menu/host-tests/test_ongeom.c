@@ -414,7 +414,7 @@ int main(void)
         u.dl = OM_DL_NONE;
     }
     {   /* the join question's Play line: a count only when the seats are known (the helper's ROOMS may tell its own
-         * 12 places, not the game's seats: onnet.c lobby_of); else none */
+         * 12 places, not the game's seats: onlobbyfill.c); else none */
         s_long = 0; s_art = ART_TALL;
         base_state(OM_SC_LOBBY); lobby_rows(2, 0);
         u.sel = 1; u.dl = OM_DL_JOINQ;
