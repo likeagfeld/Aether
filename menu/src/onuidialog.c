@@ -114,7 +114,7 @@ void onui_press_dialog(om_onui *ui, uint16_t keys)
     switch (kind) {
     case OM_DL_COUNT: press_countdown(ui, keys); break;
     case OM_DL_HELP: if (keys & (OM_PK_R | OM_PK_B)) ui->dl = OM_DL_NONE; break;
-    case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel < 2) onui_join_room(ui, ui->dl_sel); break;
+    case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel != OM_JOIN_CANCEL) onui_join_room(ui, ui->dl_sel); break;
     case OM_DL_ROOM_ACT: if (press_list(ui, ui->n_acts, keys)) onui_do_action(ui, ui->acts[ui->dl_sel]); break;
     default: press_buttons(ui, kind, keys); break;
     }

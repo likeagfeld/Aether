@@ -105,8 +105,8 @@ void onui_follow_member(om_onui *ui)
 {   /* the actions and "Move to a seat" stay with their player, and end when that one has left */
     if (ui->act_m < 0) return;
     ui->act_m = (int8_t)om_room_find(&ui->room, ui->act_name);
+    if (ui->act_m < 0 && (ui->mv || ui->dl == OM_DL_ROOM_ACT)) onui_notice(ui, "That player has left");
     if (ui->mv) ui->mv = (uint8_t)(ui->act_m + 1);
-    if (ui->act_m < 0 && ui->dl == OM_DL_ROOM_ACT) ui->dl = OM_DL_NONE;
 }
 
 static void change_waiting(om_onui *ui, int wait)

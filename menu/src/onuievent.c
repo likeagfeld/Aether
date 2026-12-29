@@ -52,7 +52,6 @@ static void invite_sent(om_onui *ui, int only_asked)
 }
 
 #define FIRST_REASON 6u                 /* the helper's refusals from this number on (sbc.h SB_E_*) */
-#define E_NO_ROOM    16u
 #define E_DISC       28u
 
 static const char *reason_of(uint8_t code)
@@ -66,8 +65,6 @@ static const char *reason_of(uint8_t code)
     if (code < FIRST_REASON || code >= FIRST_REASON + sizeof reasons / sizeof reasons[0]) return 0;
     return reasons[code - FIRST_REASON];
 }
-
-void om_onui_join_gone(om_onui *ui) { onui_notice(ui, reason_of(E_NO_ROOM)); }
 
 static void refused(om_onui *ui, uint8_t code)
 {

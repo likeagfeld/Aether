@@ -218,7 +218,7 @@ static void room_is(om_onui *u, const char *first, const char *second)
 }
 
 static void a_player_leaves_behind_the_box(void)
-{   /* the actions stay with the player they were opened for, and close when that one is gone */
+{   /* the actions stay with the player they were opened for. That one gone, a notice takes the A meant for them */
     om_onui u;
     om_onui_init(&u, "WARY");
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.is_host = 1; u.sc = OM_SC_ROOM;
@@ -238,14 +238,19 @@ static void a_player_leaves_behind_the_box(void)
     om_onui_press(&u, OM_PK_A);
     CHECK_STR(u.dl_title, "ORIN");
     room_is(&u, "MAYU", 0);
-    CHECK_INT(u.dl, OM_DL_NONE);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "That player has left");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.act.kind, OM_LA_NONE);
 
     room_is(&u, "ORIN", "MAYU");                                   /* "Move to a seat": the same */
     choose(&u, place(&u, "MAYU"), OM_RA_MOVE);
     room_is(&u, "MAYU", 0);
     CHECK_INT(u.mv, om_room_find(&u.room, "MAYU") + 1);
     room_is(&u, "ORIN", 0);
-    CHECK_INT(u.mv, 0);
+    CHECK_INT(u.mv, 0); CHECK_STR(u.dl_title, "That player has left");
+    om_onui_press(&u, OM_PK_A);
+    room_is(&u, 0, 0);                                             /* nobody chosen now: said once */
+    CHECK_INT(u.dl, OM_DL_NONE);
 }
 
 static void actions(void)

@@ -265,9 +265,10 @@ static void room_keep(om_glue *g, om_onui *ui, const sb_room_t *room, uint32_t f
     fresh = !g->first && room->news_seq && room->news_seq != g->news_seq;      /* the call's first: first_read's */
     g->news_seq = room->news_seq;
     g->refusal = room->note;
+    if (room->handle != g->room_handle) ui->news_n = g->news[0] = 0;
+    if (*room->news) memcpy(g->news, room->news, sizeof g->news);   /* run out at the helper, a box may still show it */
     g->room_handle = room->handle;
     g->room_game = room->game;
-    if (*room->news) memcpy(g->news, room->news, sizeof g->news);   /* run out at the helper, a box may still show it */
     if (!room->handle) return;
     ui->nogame = !room->game;
     if (fresh) news_show(g, ui);

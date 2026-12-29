@@ -818,8 +818,11 @@ static void room_news(void)
     u.dl = OM_DL_HELP;
     frames(140);
     CHECK_INT(u.dl, OM_DL_HELP); CHECK(u.news_n > 0); CHECK_STR(u.news, "Cancelled by the host");
+    s_news = ""; s_in_room = 0; s_room_gen++;                      /* out of that room: its news isn't the next one's */
+    frames(91);
+    CHECK_INT(u.news_n, 0); CHECK_STR(u.news, "");
     u.dl = OM_DL_NONE;
-    s_news = ""; s_news_seq = 1; s_in_room = 0; s_room_gen++;
+    s_news_seq = 1;
 }
 
 static void translate(void)

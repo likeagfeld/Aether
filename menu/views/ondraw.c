@@ -138,11 +138,11 @@ static void highlight(om_onhl *hl, uint8_t kind, uint8_t id, uint8_t flags, cons
 }
 
 static void follow_room(om_onui *ui, const om_odlobby *lobby)
-{   /* Play / Watch is about the room it was opened on, wherever its row is now */
+{   /* Play / Watch is about the room it was opened on, wherever its row is now. No longer listed: A changes nothing */
     uint8_t i = 0;
     while (i < lobby->nr && lobby->r[i].handle != ui->hl.id) i++;
     if (i < lobby->nr) ui->sel = (uint8_t)(i + 1u);
-    else om_onui_join_gone(ui);
+    else ui->dl_sel = OM_JOIN_CANCEL;
 }
 
 void om_ondraw_hl(om_onui *ui, const om_odlobby *lobby)

@@ -11,8 +11,9 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE };
-/* JOINQ: A on a room: Play, Watch, Cancel (dl_sel); COUNT: the
- * room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one player lacks */
+enum { OM_JOIN_PLAY, OM_JOIN_WATCH, OM_JOIN_CANCEL };   /* JOINQ, A on a room: its dl_sel */
+/* COUNT: the room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one
+ * player lacks */
 #define OM_DL_LAST OM_DL_REMOVE
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048,
@@ -130,7 +131,6 @@ void om_onui_news(om_onui *u, const char *news, uint16_t frames);
 #define OM_ONUI_OLD_HELPER   "Per player needs an update"
 #define OM_ONUI_OLD_HELPER_2 "OK shows who. Or pick another DELAY."
 void om_onui_no_card(om_onui *u);
-void om_onui_join_gone(om_onui *u);                     /* the room Play / Watch asks about is no longer listed */
 /* the helper's refusal 28 (sbc.h SB_E_DISC): no seat, or no join, over a disc; the room's news line has the reason.
  * One text for all: the menu cannot tell whose disc it is, so "Update your disc" could be false */
 #define OM_ONUI_DISC "This room needs matching discs"
