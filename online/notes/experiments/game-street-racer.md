@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: With the WiFi adapter's longer visit, are exchanges still cut off, and does it cost pictures?
+
+- **Ran on:** Emulator, rooms of two with their own helpers: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at d5776287
+- **Result:** None cut off in the menus and in the race; 10 and 11 while the opening movie played. Before: 2,780 and 2,152 in one play. In the race 30 steps a second with both, in the menus 60. B held arrives in 239 of 240 fields with both. 0 desyncs, back in the room
+- **Verdict:** works (emulator). Not tried: a real adapter, a real Saturn
+- **Raw data:** `~/sblab/adapter7`: `final.py`, `fcount.py`, `rate.py`; the plays fa-SBSTREET, fn-SBSTREET. The discs are deleted
+
 ### 2026-12-26: Does a race run in a room of three, with seats traded in play?
 
 - **Ran on:** Emulator, three consoles with their own helpers, all playing, modelled 14400 line at 15 ms, Adaptive

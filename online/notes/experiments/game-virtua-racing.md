@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: With the WiFi adapter's fix, does every press arrive, in the menu and in a race?
+
+- **Ran on:** Emulator, rooms of two with their own helpers: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at d5776287
+- **Result:** B held for 240 fields on each console: 240 of 240 in MODE SELECT (three plays) and in the race, as over the NetLink; before the fix 128 and 181. 0 bad of 75,268 exchanges on both consoles in the play with the whole race. In the race 24.2 steps a second, over the NetLink 23.2. 0 desyncs, back in the room from OPTIONS and from a race. The computer drove both cars
+- **Verdict:** works (emulator). Not tried: a real adapter, a real Saturn
+- **Raw data:** `~/sblab/adapter7`: `final.py`, `fcount.py`, `rate.py`; the plays fa-SBVRACE, fa-SBVRACE-watch, fa-SBVRACE-options, fn-SBVRACE. The discs are deleted
+
 ### 2026-12-26: Does a console whose line is cut in play come back to the room by itself?
 
 - **Ran on:** Emulator, a room of three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive
