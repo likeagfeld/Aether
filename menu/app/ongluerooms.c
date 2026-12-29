@@ -295,7 +295,8 @@ int room_read(om_glue *g, om_onui *ui, uint32_t frame)
 void first_read(om_glue *g, om_onui *ui, int starting)
 {   /* onui's held presses go on from it. starting, or its LOAD standing: a redial then asks no "Rejoin?" */
     if (g->back && ui->dl != OM_DL_NONE) news_show(g, ui);
-    if (!g->room_handle && ui->sess.in_room) {          /* the new helper has no room for us: out of it, no dialog */
+    if (!g->room_handle && ui->sess.in_room) {          /* the new helper has no room for us: told only where a box is */
+        if (ui->dl != OM_DL_NONE) ui_event(ui, OM_LE_LEFT, 0, 0);
         ui->sess.in_room = 0;
         ui->is_host = 0;
     }
@@ -305,14 +306,29 @@ void first_read(om_glue *g, om_onui *ui, int starting)
 }
 
 /* --- invites --- */
-void invites_announce(om_glue *g, om_onui *ui)
-{   /* each once; one answered or gone, then sent again, is announced again */
-    uint8_t now[SB_MAX_ROOMS], n = 0, i;
+static int waiting_invite(const om_glue *g, const om_onui *ui)
+{   /* the row of the invite not answered yet; -1: gone. A new call numbers the rooms anew: then by its host */
+    int i;
     for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
         const sb_room_entry_t *room = &g->rooms.room[i];
         if (!(room->flags & SB_RF_INVITED)) continue;
+        if (g->n_inv ? room->handle == g->inv_handle : !strcmp(room->host_name, ui->inv)) return i;
+    }
+    return -1;
+}
+
+void invites_announce(om_glue *g, om_onui *ui)
+{   /* one at a time, each once; one answered or gone, then sent again, is announced again */
+    uint8_t now[SB_MAX_ROOMS], n = 0;
+    int i, waiting = ui->badge ? waiting_invite(g, ui) : -1;
+    if (waiting >= 0) g->inv_handle = g->rooms.room[waiting].handle;
+    else if (ui->dl != OM_DL_INVITE) ui->badge = 0;     /* an open one stays: the helper says why when it is accepted */
+    for (i = 0; i < g->rooms.n && i < SB_MAX_ROOMS; i++) {
+        const sb_room_entry_t *room = &g->rooms.room[i];
+        int told = i == waiting || memchr(g->invited_to, room->handle, g->n_inv) != 0;
+        if (!(room->flags & SB_RF_INVITED) || (!told && ui->badge)) continue;
         now[n++] = room->handle;
-        if (memchr(g->invited_to, room->handle, g->n_inv)) continue;
+        if (told) continue;
         g->inv_handle = room->handle;
         ui_event(ui, OM_LE_INVITE, 0, room->host_name);
     }

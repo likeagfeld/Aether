@@ -86,6 +86,7 @@ static void invite_show(void)
     char toast[OM_INVITE_TOAST];
     int fresh = g_on_ui.badge > s_shown;
     s_shown = g_on_ui.badge;
+    om_onui_invite_due(&g_on_ui);
     if (!fresh || g_on_ui.sc != OM_SC_LIBRARY || g_on_ui.dl != OM_DL_NONE) return;
     if (g_on_ui.pop_all) {
         g_on_ui.dl = OM_DL_INVITE;

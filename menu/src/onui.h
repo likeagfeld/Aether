@@ -114,6 +114,7 @@ void om_onui_press(om_onui *u, uint16_t pk);
 /* Up / Down in a list of n rows: a fresh press wraps at the ends, a held repeat (OM_PK_REP) stops there */
 uint8_t om_onui_step(uint8_t sel, uint8_t n, uint16_t pk);
 void om_onui_event(om_onui *u, const om_lev *e);
+void om_onui_invite_due(om_onui *u);                    /* once a frame: an invite that waits, when no box is open */
 int om_onui_launch(om_onui *u, uint8_t kind);       /* OM_LK_*: 1 = may launch now, 0 = a dialog is shown */
 void om_onui_count(om_onui *u, uint8_t n);
 /* the call's first room read is in. back 0, a redial into a held room: "Rejoin?"; OM_RET_BACK, the boot after the

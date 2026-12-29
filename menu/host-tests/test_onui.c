@@ -265,6 +265,29 @@ static void a_player_leaves_behind_the_box(void)
     CHECK_INT(u.dl, OM_DL_NONE);
 }
 
+static void an_invite_waits_its_turn(void)
+{   /* behind any open box, and back when the box over it is gone; in the library it is the Online row's */
+    om_onui u;
+    om_lev e = { 0 };
+    om_onui_init(&u, "WARY");
+    u.sess.st = OM_SS_ONLINE; u.sc = OM_SC_LOBBY;
+    u.dl = OM_DL_DISCONNECT;
+    e.kind = OM_LE_INVITE; strcpy(e.room, "RUDGER");
+    om_onui_event(&u, &e);
+    CHECK_INT(u.dl, OM_DL_DISCONNECT); CHECK_INT(u.badge, 1);
+    om_onui_invite_due(&u);
+    CHECK_INT(u.dl, OM_DL_DISCONNECT);
+    u.dl = OM_DL_NONE; u.sc = OM_SC_LIBRARY;
+    om_onui_invite_due(&u);
+    CHECK_INT(u.dl, OM_DL_NONE);
+    u.sc = OM_SC_LOBBY;
+    om_onui_invite_due(&u);
+    CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.dl_line, "RUDGER");
+    om_onui_press(&u, OM_PK_B);
+    om_onui_invite_due(&u);
+    CHECK_INT(u.dl, OM_DL_NONE);
+}
+
 static void actions(void)
 {
     om_onui u;
@@ -1004,5 +1027,6 @@ int main(void)
     events();
     actions();
     a_player_leaves_behind_the_box();
+    an_invite_waits_its_turn();
     return th_done("test_onui");
 }

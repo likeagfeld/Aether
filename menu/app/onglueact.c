@@ -92,6 +92,7 @@ static int act_ask_to_join(om_glue *g, om_onui *ui, uint8_t peer)
 static int act_answer(om_glue *g, uint32_t yes)
 {   /* a no joins nothing: no disc is told */
     uint8_t handle = g->inv_handle;
+    g->have_read &= (uint8_t)~OM_GH_ROOMS;              /* the rooms are read again: another invite may be next */
     if (yes) return entered(room_do_game(g, SB_RO_ANSWER, handle, yes, handle, listed_room_game(g, handle)));
     sbc_room_do(SB_RO_ANSWER, handle, 0);
     return ENTER_NONE;

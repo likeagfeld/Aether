@@ -111,7 +111,7 @@ static int s_game_real;                                         /* a GAME taken 
 static int s_dos, s_byes;
 /* the rooms list: one room by RUDGER (handle 5) when s_invited; ROOM: RUDGER P1 host, WARY watching and first in
  * the wait line, MAYU P2 */
-static int s_invited, s_in_room;
+static int s_invited, s_in_room, s_leo_too;
 /* s_two: the room is ours instead -- we host on P1, BEN (peer 7) on P2 while s_ben; a KICK of peer 7 takes him out,
  * and a GAME of s_lack_game is refused with NOT_IN_GAME while he is in (sbhelper.py kick, set_game) */
 static int s_two, s_ben;
@@ -238,7 +238,14 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
         reply(SB_T_STATE, seq, r, k);
         break;
     case SB_T_ROOMS_Q:
-        r[0] = s_rooms_gen; r[1] = (uint8_t)s_invited; r[2] = 0; r[3] = (uint8_t)s_invited; k = 4;
+        if (s_leo_too) {                                   /* LEO's room 6 before it, the invite to s_invited's or not */
+            r[0] = s_rooms_gen; r[1] = r[3] = (uint8_t)(1 + s_invited); r[2] = 0; k = 4;
+            r[k++] = 6; r[k++] = SB_RF_INVITED; memset(r + k, 0, 4); k += 4;
+            r[k++] = 2; r[k++] = 1; r[k++] = 1; r[k++] = 7; r[k++] = 1; r[k++] = 7;
+            k += lenstr(r + k, "LEO");
+        } else {
+            r[0] = s_rooms_gen; r[1] = (uint8_t)s_invited; r[2] = 0; r[3] = (uint8_t)s_invited; k = 4;
+        }
         if (s_invited) {
             r[k++] = 5; r[k++] = SB_RF_INVITED; r[k++] = 0x12; r[k++] = 0x34; r[k++] = 0x56; r[k++] = 0x78;
             r[k++] = 2; r[k++] = 1; r[k++] = 1; r[k++] = 3; /* seats, taken, members, host idx */
@@ -380,7 +387,7 @@ static void frames(int n)
 static void reset(const char *name)
 {
     s_rx_at = s_rx_n = 0; s_silent = s_taken = 0; s_modem = s_call = 1; s_polls = s_dos = s_byes = 0;
-    s_invited = s_in_room = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_load_game = 0x12345678u; s_bye_reason = 0xFFu; s_pad_due = 0;
+    s_invited = s_in_room = s_leo_too = 0; s_hangups = s_dials = 0; s_load = 0; s_load_why = 2; s_load_game = 0x12345678u; s_bye_reason = 0xFFu; s_pad_due = 0;
     memset(s_loading, 0, sizeof s_loading);
     s_handovers = s_loadings = s_loadings_at_handover = 0;
     s_held = s_hello_any = s_a5 = 0; s_nsent = 0; s_at_wait = s_at_waited = 0;
@@ -1765,6 +1772,81 @@ static void invites_said(void)
     CHECK_INT(s_do[s_dos - 1][0], SB_RO_JOIN); CHECK_INT(s_do[s_dos - 1][1], 5);
     CHECK_INT(u.sc, OM_SC_ROOM);
     s_invited = 0;
+}
+
+/* two invites: the box stays the first one's, A and B answer that one, and the second comes after it */
+static void two_invites(void)
+{
+    int yes, i;
+    for (yes = 0; yes < 2; yes++) {
+        reset("WARY");
+        go_online();
+        frames(60);
+        s_invited = 1; s_rooms_gen++; frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER");
+        s_leo_too = 1; s_rooms_gen++; frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "RUDGER"); CHECK_INT(u.badge, 1);
+        om_onui_press(&u, yes ? OM_PK_A : OM_PK_B);
+        frames(1);
+        CHECK_INT(s_do[s_dos - 1][0], SB_RO_ANSWER); CHECK_INT(s_do[s_dos - 1][1], 5);
+        s_invited = 0;                                             /* answered: no longer one, and nothing else is new */
+        s_in_room = yes; if (yes) s_room_gen++;
+        frames(120);
+        CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO"); CHECK_INT(u.badge, 1);
+        CHECK_INT(u.sess.in_room, yes);
+        om_onui_press(&u, OM_PK_B);
+        frames(1);
+        CHECK_INT(s_do[s_dos - 1][1], 6);
+        frames(120);
+        CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.badge, 0);        /* told once */
+    }
+    reset("WARY");                                                 /* waiting in the library when its room goes: the next */
+    go_online();
+    frames(60);
+    u.sc = OM_SC_LIBRARY;
+    s_invited = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 1); CHECK_INT(u.dl, OM_DL_NONE);
+    s_invited = 0; s_leo_too = 1; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 1); CHECK_STR(u.inv, "LEO");
+    s_leo_too = 0; s_rooms_gen++; frames(120);
+    CHECK_INT(u.badge, 0);
+    reset("WARY");                                                 /* a redial with the box open: the same box, once */
+    go_online();
+    frames(60);
+    s_leo_too = s_invited = 1; s_rooms_gen++; frames(120);
+    CHECK_STR(u.inv, "LEO");
+    s_silent = 1;
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    s_silent = 0;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.dl, OM_DL_INVITE); CHECK_STR(u.inv, "LEO"); CHECK_INT(u.badge, 1);
+    om_onui_press(&u, OM_PK_B);
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][1], 6);
+    s_leo_too = s_invited = 0; s_rooms_gen++;
+    frames(120);
+}
+
+/* a redial that finds our room gone while a box is open: out of its screen, and told so */
+static void room_gone_behind_a_box(void)
+{
+    int i;
+    reset("WARY");
+    s_in_room = 1; s_room_gen++;
+    g.back = 1;
+    go_online();
+    frames(120);
+    CHECK_INT(u.sc, OM_SC_ROOM);
+    om_onui_press(&u, OM_PK_B);
+    CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);
+    s_silent = 1;
+    for (i = 0; i < 3600 && u.sess.st == OM_SS_ONLINE; i++) frames(1);
+    s_silent = 0; s_in_room = 0; s_room_gen++;
+    frames(20 * 60);
+    CHECK_INT(u.sess.st, OM_SS_ONLINE); CHECK_INT(u.sess.in_room, 0); CHECK_INT(u.sc, OM_SC_LOBBY);
+    CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "You're no longer in the room");
+    om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.dl, OM_DL_NONE);
 }
 
 /* no SD command, neither the music's refill (om_audio_hold) nor art's (om_art_hold), while a helper reply is due;
@@ -3792,6 +3874,8 @@ int main(void)
     new_room_rejoin();
     sd_hold();
     invites_said();
+    two_invites();
+    room_gone_behind_a_box();
     change_game();
     left_and_refused();
     load_ends_count();

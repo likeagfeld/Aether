@@ -37,11 +37,17 @@ static void connect_step_failed(om_onui *ui, uint8_t step)
     }
 }
 
+void om_onui_invite_due(om_onui *ui)
+{
+    if (ui->badge && ui->sc != OM_SC_LIBRARY && ui->dl == OM_DL_NONE && ui->sess.st == OM_SS_ONLINE)
+        onui_open_dialog(ui, OM_DL_INVITE, "Invite", ui->inv);
+}
+
 static void invited(om_onui *ui, const char *room)
-{   /* over a notice (the room's news) it opens once that is closed: om_onui_press */
+{   /* behind an open box it waits: om_onui_invite_due */
     onui_copy_name(ui->inv, room);
     ui->badge++;
-    if (ui->sc != OM_SC_LIBRARY && ui->dl != OM_DL_CANT_JOIN) onui_open_dialog(ui, OM_DL_INVITE, "Invite", ui->inv);
+    om_onui_invite_due(ui);
 }
 
 static void invite_sent(om_onui *ui, int only_asked)
