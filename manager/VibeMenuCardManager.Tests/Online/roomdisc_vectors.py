@@ -1,7 +1,7 @@
 """Made-up discs for the Card Manager's room-update tests, built by the disc tools themselves (online/tools): a disc
 with room program A (A), the same disc after `mkdisc.py --room B` (B), and both again without a stamp (N, NB), with
 what roomdisc.py says of each; S and D: a disc with a save, and with a save's first content (FDP4, FDP5); P and PB: a disc with two
-blocks in its game data, one of a kind nobody knows, and it after --room B; bad-*.track: discs whose blocks are not right.
+blocks in its game data, one of a kind nobody knows, and it after --room B; Q and QB: the same with a P2A2 block (pieces.bin); bad-*.track: discs whose blocks are not right.
   python -I roomdisc_vectors.py <online/tools> <out folder>"""
 import json
 import shutil
@@ -42,6 +42,13 @@ try:
     code, said, err = t.room(T.B, p)
     assert code == 0, err
     shutil.copytree(str(t.out), str(out / "PB"))
+    pb = t.out.name
+    q = t.blocks(t.make(T.A, name="q"), T.PIECES)
+    shutil.copytree(str(q.parent), str(out / "Q"))
+    (out / "pieces.bin").write_bytes(T.PIECES[3])
+    code, said, err = t.room(T.B, q)
+    assert code == 0, err
+    shutil.copytree(str(t.out), str(out / "QB"))
     size = 16 + len(T.FILL)
     for name, blocks, total in (("long", [T.block(b"P2A1", length=size + 4)], None), ("short", [T.block(b"P2A1", length=size - 4)], None),
                                 ("none", [T.block(b"P2A1", length=0)], None), ("wrap", [T.block(b"P2A1", length=0xFFFFFFFC)], None),
@@ -49,7 +56,7 @@ try:
                                 ("sum-odd", [T.TWO[0]], 0xFFFFFFFF), ("bare", [], 0xFFFFFFFF), ("other", [T.TWO[1], T.block(b"P2A1", match_id=T.ID)], None)):
         (out / ("bad-%s.track" % name)).write_bytes(t.track(t.blocks(t.make(T.A, name="x-" + name), *blocks, size=total)).data)
     info = {}
-    for name, cue in (("A", a), ("B", b), ("N", n), ("NB", nb), ("S", s), ("D", d), ("P", p), ("PB", t.out / p.name)):
+    for name, cue in (("A", a), ("B", b), ("N", n), ("NB", nb), ("S", s), ("D", d), ("P", p), ("PB", t.out.parent / pb / p.name), ("Q", q), ("QB", t.out / q.name)):
         tr = t.track(cue)
         room = roomdisc.read_room(tr)
         stamp = roomdisc.read_stamp(tr)
