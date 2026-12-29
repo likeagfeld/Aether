@@ -40,7 +40,7 @@ int on_small_slot(void);                                /* SLOT_SMALL while one 
 enum { TEXT_LEFT, TEXT_RIGHT, TEXT_CENTRE };
 extern uint8_t g_text_align, g_text_scroll;
 extern int16_t g_text_max_w;
-void on_pen(uint16_t ink, uint16_t paper);              /* the colour of the texts from here, and of what is under them */
+void on_pen(uint16_t ink, uint16_t paper);              /* the texts' colour from here, and what is under them */
 int on_text(int class, const char *s, int x, int base);                                 /* returns the width drawn */
 int on_text_face(int class, int face, const char *s, int x, int base, int spacing);     /* spacing: track8, 1 means 8 */
 int on_caption(const char *s, int x, int base);         /* the boards' spaced capitals (ROOMS, PLAYERS ...) */
@@ -63,7 +63,7 @@ void on_box(int x0, int y0, int x1, int y1, uint16_t fill, uint16_t edge);   /* 
 uint16_t on_cursor_bar(int x0, int y0, int x1, int y1);                      /* returns the colour under its text */
 void on_scroll_mark(int x1, int y0, int y1, int top, int n, int shown);
 static inline int on_list_top(int selected, int shown) { return selected >= shown ? selected - shown + 1 : 0; }
-void on_tag(const char *s, uint16_t ink, uint16_t paper, int x1, int y);     /* a pill, 11 px tall from y, ending at x1 */
+void on_tag(const char *s, uint16_t ink, uint16_t paper, int x1, int y);     /* a pill, 11 px tall, ending at x1 */
 void on_letter(const char *s, int x, int y, int size, uint16_t fill);
 void on_thumb(int x0, int y0, int x1, int y1, uint16_t lib_plus1);           /* 0: a game that isn't on the card */
 void on_no_art_card(int x0, int y0, int x1, int y1);
