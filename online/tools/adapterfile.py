@@ -61,6 +61,11 @@ GAMES = {
     "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
+    "battle-garegga": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "decathlete": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "guardian-force": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
+    "radiant-silvergun": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
 }
 
 
