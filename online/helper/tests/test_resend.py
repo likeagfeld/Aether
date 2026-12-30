@@ -28,7 +28,7 @@ class Line:
         self.rng, self.clock = random.Random(seed), Clock()
         self.f = sb.LsFeed(0, seats, 0, self.clock, width)
         self.f.queue_v2 = self.f.queue = sb.LS_QUEUE2
-        self.f.fast = True
+        self.f.trips.fast = True
         self.hook = sb.LsDownParser(seats, width)
         self.change, self.width, self.delay = change, width, delay
         self.wire, self.n, self.sent = [], 0, bytearray()

@@ -30,7 +30,7 @@ class Delay(unittest.TestCase):
         d = a_leg()
         e = sb.EdgeDelay(reads=2)
         for i, x in enumerate(d["modem_rtt_ms"]):
-            e.modem(i * 0.03, x / 1000.0)
+            e.wait(i * 0.03, x / 1000.0)
         for i, x in enumerate(d["internet_rtt_ms"]):
             e.internet(i * 0.016, x / 1000.0)
         for i, x in enumerate(d["fifo_wait_ms"]):
@@ -45,7 +45,7 @@ class Delay(unittest.TestCase):
     def test_the_budget_is_the_tail_of_the_sum_not_the_sum_of_the_tails(self):
         e = sb.EdgeDelay(reads=2)
         for i in range(1000):
-            e.modem(i * 0.05, 0.100 + (0.060 if i % 100 == 0 else 0.0))     # 1% spikes on each leg, never together
+            e.wait(i * 0.05, 0.100 + (0.060 if i % 100 == 0 else 0.0))     # 1% spikes on each leg, never together
             e.internet(i * 0.05, 0.020 + (0.060 if i % 100 == 50 else 0.0))
             e.fifo(i * 0.05, 0.003)
         b = e.budget(50.0)
@@ -55,10 +55,10 @@ class Delay(unittest.TestCase):
     def test_only_the_last_window_counts(self):
         e = sb.EdgeDelay(reads=2)
         for i in range(600):
-            e.modem(i * 0.1, 0.300)
+            e.wait(i * 0.1, 0.300)
             e.internet(i * 0.1, 0.020)
         for i in range(600, 1200):
-            e.modem(i * 0.1, 0.100)
+            e.wait(i * 0.1, 0.100)
             e.internet(i * 0.1, 0.020)
         self.assertLess(e.budget(120.0), 0.150)
 
@@ -72,9 +72,9 @@ class Delay(unittest.TestCase):
     def test_too_few_modem_round_trips_is_unknown_not_a_short_path(self):
         e = sb.EdgeDelay(reads=2)
         for i in range(sb.EDGE_MIN_SAMPLES - 1):
-            e.modem(i * 1.0, 0.300)
+            e.wait(i * 1.0, 0.300)
         self.assertIsNone(e.budget(59.0))
-        e.modem(59.0, 0.300)
+        e.wait(59.0, 0.300)
         self.assertGreater(e.budget(59.0), 0.300)
 
 
@@ -83,7 +83,7 @@ class Delay(unittest.TestCase):
         lead, wait = sb.EdgeDelay(reads=1), sb.EdgeDelay(reads=1)
         for i in range(3600):
             lead.lead(i / 60.0, 0.100)
-            wait.modem(i / 60.0, 0.100)
+            wait.wait(i / 60.0, 0.100)
         self.assertAlmostEqual(lead.budget(60.0), 0.100 + lead.up_s, delta=0.0015)
         self.assertGreater(wait.budget(60.0) - lead.budget(60.0), 0.9 * sb.EDGE_FIELD_S)
 
@@ -132,13 +132,13 @@ class SummedDelay(sb.EdgeDelay):
 
     def budget(self, now, delay=None, run_s=None):
         t0 = now - self.window
-        nw, nl = [sum(1 for t, _ in self.legs[leg] if t0 <= t <= now) for leg in ("modem", "lead")]
+        nw, nl = [sum(1 for t, _ in self.legs[leg] if t0 <= t <= now) for leg in ("wait", "lead")]
         if nw + nl < sb.EDGE_MIN_SAMPLES:
             return None
         n = max(1, int(round(self.field_s / self.reads / sb.EDGE_BIN_S)))
         h = collections.defaultdict(float)
         if nw:
-            for k, p in self._conv(self._hist("modem", t0, now), {k: 1.0 / n for k in range(n)}).items():
+            for k, p in self._conv(self._hist("wait", t0, now), {k: 1.0 / n for k in range(n)}).items():
                 h[k] += p * nw / (nw + nl)
         if nl:
             for k, p in self._hist("lead", t0, now).items():
@@ -179,7 +179,7 @@ class SummedDelay(sb.EdgeDelay):
 
 class SameBudget(unittest.TestCase):
     """The bisected budget is the summed one's, whatever the samples, with what each call leaves for the next."""
-    LEGS = ("modem", "lead", "internet", "fifo")
+    LEGS = ("wait", "lead", "internet", "fifo")
 
     def series(self, rng, seen):
         kw = dict(reads=rng.choice((1, 2)), width=rng.choice((1, 2, 4)), window=rng.choice((20.0, 60.0)))
@@ -228,7 +228,7 @@ class SameBudget(unittest.TestCase):
 
     def test_a_share_exactly_at_the_quantile_is_the_same_bin(self):
         for n in (200, 400, 1000):              # EDGE_Q of them is a whole number of samples
-            for leg in ("modem", "lead"):
+            for leg in ("wait", "lead"):
                 new, old = sb.EdgeDelay(reads=2), SummedDelay(reads=2)
                 for e in (new, old):
                     for i in range(n):
@@ -250,7 +250,7 @@ class Lead(unittest.TestCase):
         import heapq
         clock = Clock()
         f = sb.LsFeed(0, 1, 0, clock)
-        f.fast = True
+        f.trips.fast = True
         hook = sb.LsDownParser(1)
         for fr in range(delay):
             f.add(fr, bytes([fr & 0x3F]))
@@ -301,7 +301,7 @@ class Lead(unittest.TestCase):
 
     def test_a_covered_line_measures_its_round_trip_every_step_with_no_waits(self):
         f, x, _ = self.run_line()
-        self.assertEqual(f.waits, 0)
+        self.assertEqual(f.trips.waits, 0)
         self.assertGreater(len(x), 200)
         self.assertGreaterEqual(min(x), self.DOWN + self.UP - 1e-9)
         self.assertLessEqual(max(x), self.DOWN + self.UP + self.F + 0.005)

@@ -15,6 +15,7 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `helper` | what our Saturn asks and is told |
 | `peers`, `links`, `matchmaker`, `stun`, `text_addresses` | the other players' helpers: found, linked, talked to |
 | `lockstep`, `lockstep_wire`, `lockstep_relay`, `lockstep_feed` | a game that all consoles play in step |
+| `console_pace` | how much a console can take and how long its line takes, measured in the game: the same for every kind of line |
 | `edge_seats`, `edge_session`, `edge_paths`, `lag_probe` | the delay choice Per player; a measurement of delays |
 | `room`, `rooms`, `disc_versions`, `game_facts` | rooms, and which disc a player needs |
 | `games_here`, `disc_images`, `saves` | the games on this computer's folders and a MiSTer; a shared save |

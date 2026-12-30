@@ -104,9 +104,10 @@ class EdgeRate(unittest.TestCase):
     def measure(self, idle_loading, step_ago):
         import collections
         import types
-        f = types.SimpleNamespace(read2=False, loading=idle_loading, step_t=10.0 - step_ago, fps=17.0, rate=17.0,
-                                  rtt_samples=collections.deque([(9.9, 4.2)]), lead_samples=collections.deque([(9.9, 4.2)]),
+        f = types.SimpleNamespace(fifo=sb.SendRoom(2, 1), trips=sb.RoundTrips(), loading=idle_loading, step_t=10.0 - step_ago, fps=17.0, rate=17.0,
+                                  lead_samples=collections.deque([(9.9, 4.2)]),
                                   fifo_samples=collections.deque([(9.9, 4.2)]))
+        f.trips.samples.append((9.9, 4.2))
         p = types.SimpleNamespace(rtt_samples=collections.deque([(9.9, 4.2)]))
         e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False,
                                   watching=lambda s: False)
@@ -121,7 +122,7 @@ class EdgeRate(unittest.TestCase):
         for loading, ago in ((True, 0.1), (False, 1.5)):
             ed, f = self.measure(loading, ago)
             self.assertEqual([len(d) for d in ed.legs.values()], [0, 0, 0, 0])
-            self.assertEqual(len(f.rtt_samples), 0)                         # still drained
+            self.assertEqual(len(f.trips.samples), 0)                         # still drained
         ed, f = self.measure(False, 0.1)
         self.assertEqual([len(d) for d in ed.legs.values()], [1, 1, 1, 1])
 
@@ -169,8 +170,8 @@ class Session:
             self.waits += wait
             for f in self.feeds:
                 if wait:
-                    f.rate_slow, f.ask, f.waits, f.wait_run = True, self.PATH, f.waits + 1, n
-                    f.need = f.need or 1                # (the host counts the ask's time, not this)
+                    f.rate_slow, f.trips.ask, f.trips.waits, f.trips.wait_run = True, self.PATH, f.trips.waits + 1, n
+                    f.trips.need = f.trips.need or 1                # (the host counts the ask's time, not this)
                 else:
                     f._lead(n, min(held, 30), self.t, True)
                 if self.t - f.fps_mark[0] >= 1.0:       # as LsFeed.feed does on each run
@@ -516,12 +517,12 @@ class Pause(unittest.TestCase):
     def test_a_pause_does_not_let_a_60_a_second_game_lower_its_delay_on_a_second_of_evidence(self):
         g = Fed(6)
         g.play(60, 600, lambda n: 2 if n % 200 == 0 or n == 540 else 9)   # run 540: one step held only 2 bundles
-        self.assertEqual((set(g.delays), g.f.rate, g.f.spare()[0]), ({6}, 60.0, 2))
+        self.assertEqual((set(g.delays), g.f.rate, g.f.holds.spare(g.f.rate)[0]), ({6}, 60.0, 2))
         g.pause(3.0)                                    # a second later, a real pause: no run for 3 s
         g.play(60, 100)
         self.assertLess(min(g.fps[600:]), 20.0)         # the second across the pause did read slow (raw runs/s)
         self.assertEqual(set(g.rates), {60.0})
-        self.assertEqual(g.f.spare()[0], 2)             # run 540 is 2.7 s of runs ago: still inside the 5 s
+        self.assertEqual(g.f.holds.spare(g.f.rate)[0], 2)             # run 540 is 2.7 s of runs ago: still inside the 5 s
         self.assertEqual(set(g.delays), {6})            # (at the raw rate: 6 -> 2 here, on 1.25 s of runs)
 
     def test_a_second_that_held_a_wait_does_not_lower_the_rate(self):
@@ -550,11 +551,11 @@ class Carried(unittest.TestCase):
         f = sb.LsFeed(0, 2, 6, lambda: t[0], 2)
         f.rate = 30.0
         for k in range(600):                            # 20 s of runs: a slow spell, then 10 s of a quick loop
-            f.loops.append(0.5 if k < 600 - sb.ls_runs(sb.LS_LOOP_S, 30.0) else 0.05)
+            f.trips.loops.append(0.5 if k < 600 - sb.ls_runs(sb.LS_LOOP_S, 30.0) else 0.05)
         f.sent_at[5], f.waiting = t[0], 5
         t[0] += 0.1
         f._waited(t[0])
-        self.assertAlmostEqual(f.loop, 0.05 + f.rtt)
+        self.assertAlmostEqual(f.trips.loop, 0.05 + f.trips.rtt)
 
     def test_a_slower_screen_shortens_leads_window_at_once(self):
         t = [0.0]
@@ -562,9 +563,9 @@ class Carried(unittest.TestCase):
         f.fps_mark = (1e9, 0)                           # no measured second moves the rate here
         for r in range(400):                            # a 60 a second menu: a 300-run window
             f.feed(sb.ls_up(r, 0, 0, 2, v2=True, lead=3 if r == 150 else 9))
-        self.assertEqual(f.spare(), (3, 99))
+        self.assertEqual(f.holds.spare(f.rate), (3, 99))
         f.rate = 30.0                                   # the event: the last 5 s are the last 150 runs
-        self.assertEqual(f.spare(), (9, 399 - 150))
+        self.assertEqual(f.holds.spare(f.rate), (9, 399 - 150))
 
 
 class Live(test_web.Page):

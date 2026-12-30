@@ -80,7 +80,7 @@ class Lead(unittest.TestCase):
         another console has stopped the game."""
         clock = pp.types.SimpleNamespace(t=0.0)
         f = sb.LsFeed(0, 2, 0, lambda: clock.t, 2)
-        f.fast = True
+        f.trips.fast = True
         for r in range(runs):
             clock.t = r / 30.0
             f.feed(sb.ls_up(r, 0, sb.LS_VALID, 2, lead=(20 - r if clock.t >= 0.150 else 31) | sb.LS_LEAD_EVERY))
@@ -161,7 +161,7 @@ class Start(unittest.TestCase):
         finally:
             pp.Console = Console
         for ls in s.ls:
-            ls.feed.fast = False
+            ls.feed.trips.fast = False
         s.play()
         self.assertTrue(s.same()[1])
         return s, [max([0.0] + [x for d in ls.edge_delay.legs.values() for _, x in d]) for ls in s.ls]
@@ -247,7 +247,7 @@ class CatchUp(unittest.TestCase):
 
 class Longest(unittest.TestCase):
     def test_the_delay_lines_name_the_longest_leg_on_the_seats_own_helper(self):
-        for leg, name in (("fifo", "FIFO wait"), ("internet", "helper to helper"), ("modem", "a wait's modem round trip")):
+        for leg, name in (("fifo", "FIFO wait"), ("internet", "helper to helper"), ("wait", "a wait's modem round trip")):
             lines = []
             log = pp.sb.log
             keep, log.info = log.info, lambda m, *a: lines.append(m % a)
@@ -269,7 +269,7 @@ class Longest(unittest.TestCase):
             self.assertNotIn("longest", [m for m in lines if "--sync edge: seat 2's delay" in m][-1])
 
     def test_a_sample_left_out_of_the_path_is_not_named(self):
-        for leg, half in (("lead", 1), ("internet", 2), ("fifo", 1), ("modem", 1)):
+        for leg, half in (("lead", 1), ("internet", 2), ("fifo", 1), ("wait", 1)):
             e = sb.EdgeDelay(reads=2, width=2, window=20.0)
             for i in range(40):
                 e.lead(i * 0.03, 0.170)
@@ -301,7 +301,7 @@ class Odd(unittest.TestCase):
         self.assertGreater(self.game("internet", 2), 5)
 
     def test_one_long_round_trip_at_the_start_moves_nothing(self):
-        for leg in ("lead", "modem"):
+        for leg in ("lead", "wait"):
             e = sb.EdgeDelay(reads=2, width=2, window=20.0)
             for i in range(40):
                 getattr(e, leg)(i * 0.03, 0.170)

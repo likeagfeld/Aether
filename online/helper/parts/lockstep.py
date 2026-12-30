@@ -755,8 +755,8 @@ class Lockstep:
                  "bundle was sent, %d go-backs (%d bundles resent), %d runs filled, %d bad packets, round trip %s, loop %s, hook %s; its " \
                  "counts: stalls %d, drops %d, rx errors %d, waits of 12 ms or more %d (%.2f s)" % (
                      f.run, f.packets, f.up_bytes, f.down_bytes, f.lead_sum / max(1, f.lead_n), f.unsent, f.naks,
-                     f.resent, f.gaps, f.parser.bad, "%.0f ms" % (f.rtt * 1000) if f.rtt else "unknown",
-                     "%.0f ms" % (f.loop * 1000) if f.loop else "unknown", f.hook_text(), f.aux["stalls"], f.aux["drops"], f.aux["rx_bad"],
+                     f.resent, f.gaps, f.parser.bad, "%.0f ms" % (f.trips.rtt * 1000) if f.trips.rtt else "unknown",
+                     "%.0f ms" % (f.trips.loop * 1000) if f.trips.loop else "unknown", f.hook_text(), f.aux["stalls"], f.aux["drops"], f.aux["rx_bad"],
                      *f.waited_long)
         if self.relay:
             r = self.relay
@@ -1169,10 +1169,10 @@ class Lockstep:
                             len(hashes)) + b"".join(struct.pack(">IB", fr, h) for fr, h in hashes)
         lk = f.link()
         ran = self.edge is None or self.stop is not None    # else a stop would take its last word for "never ran"
-        body += bytes([int(f.v2) | (30 if ran else 26), min(f.need, 255)]) + struct.pack(
+        body += bytes([int(f.v2) | (30 if ran else 26), min(f.trips.need, 255)]) + struct.pack(
             ">BIBIIHH", lk["waits"] & 0xFF, lk["wait_run"], 0xFF if lk["held"] is None else lk["held"], lk["held_from"],
             f.run & 0xFFFFFFFF, min(int((self.L.clock() - self.alive_at()) * 10), 0xFFFE),
-            0xFFFF if f.ask is None else min(int(round(f.ask * 1000)), 0xFFFE))
+            0xFFFF if f.trips.ask is None else min(int(round(f.trips.ask * 1000)), 0xFFFE))
         self.L._send(D_LS_IN, body, p)
         self.next_send = self.L.clock() + LS_RESEND_S
 
@@ -1382,12 +1382,12 @@ class Lockstep:
     def _edge_measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
         e, ed, f = self.edge, self.edge_delay, self.feed
-        ed.reads = 2 if f.read2 else 1
+        ed.reads = 2 if f.fifo.read2 else 1
         idle = f.loading or (f.step_t is not None and now - f.step_t > 1.0)     # no runs moving: a sample is no path
         run_s = edge_run_s(f.rate)      # Adaptive's step rate: a load's slow second does not move it
         if self.edge_own is not None and self.edge_own.filling(now):
             f.fifo_samples.clear()      # bundles far ahead of their run waited in no one's way
-        for q, add in ((f.rtt_samples, ed.modem), (f.lead_samples, ed.lead), (f.fifo_samples, ed.fifo)):
+        for q, add in ((f.trips.samples, ed.wait), (f.lead_samples, ed.lead), (f.fifo_samples, ed.fifo)):
             while q:
                 x = q.popleft()
                 if not idle:
@@ -2556,7 +2556,7 @@ class Lockstep:
         f, e, now = self.feed, self.edge, self.L.clock()
         due = [LS_RESEND_S]
         if self.active and f and f.v2 and f.sent < f.have:
-            due.append(f.wake_in(now))
+            due.append(f.fifo.wake_in(now))
         again = [e.sent_t + LS_RESEND_S] if e is not None else []
         if not self.solo and (e is None or (not self.host and (self.stop is not None or f.run < 0))):
             again.append(self.next_send)
