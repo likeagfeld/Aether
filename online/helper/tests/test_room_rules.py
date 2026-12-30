@@ -814,11 +814,11 @@ class Drain(Aether):
         self.addCleanup(y.close)
         reads = []
         srv = types.SimpleNamespace(conn={"mode": "lockstep", "sock": x}, _read=lambda: reads.append(x.recv(64)))
-        sb.Server._drain_saturn(srv)
+        sb.SaturnCall._drain_saturn(srv)
         self.assertEqual(reads, [])
         y.sendall(b"xyz")
         time.sleep(0.05)
-        sb.Server._drain_saturn(srv)
+        sb.SaturnCall._drain_saturn(srv)
         self.assertEqual(reads, [b"xyz"])
 
     def quiet_but_pending(self, l):
@@ -883,19 +883,19 @@ class Flush(unittest.TestCase):
 
     def test_a_reset_holds_the_drop_for_the_quiet_time(self):
         c = {"last_rx": 0.0}
-        self.assertTrue(sb.Server.drop_due(c, sb.LS_QUIET_S + 0.1))
+        self.assertTrue(sb.SaturnCall.drop_due(c, sb.LS_QUIET_S + 0.1))
         c["reset_t"] = sb.LS_QUIET_S
-        self.assertFalse(sb.Server.drop_due(c, sb.LS_QUIET_S + 0.1))
-        self.assertTrue(sb.Server.drop_due(c, 2 * sb.LS_QUIET_S + 0.1))
+        self.assertFalse(sb.SaturnCall.drop_due(c, sb.LS_QUIET_S + 0.1))
+        self.assertTrue(sb.SaturnCall.drop_due(c, 2 * sb.LS_QUIET_S + 0.1))
 
     def test_a_reset_sent_to_our_saturn_is_stamped(self):
         import types
         out = []
         srv = types.SimpleNamespace(conn={"mode": "lockstep", "last_rx": 0.0}, clock=lambda: 7.0,
                                     _send=lambda c, d: out.append(d) or True)
-        self.assertTrue(sb.Server._ls_to_saturn(srv, sb.ls_up(1, 0)))
+        self.assertTrue(sb.SaturnCall._ls_to_saturn(srv, sb.ls_up(1, 0)))
         self.assertNotIn("reset_t", srv.conn)
-        self.assertTrue(sb.Server._ls_to_saturn(srv, sb.ls_reset()))
+        self.assertTrue(sb.SaturnCall._ls_to_saturn(srv, sb.ls_reset()))
         self.assertEqual((srv.conn["reset_t"], out[-1]), (7.0, sb.ls_reset()))
 
     def test_the_hosts_quiet_drop_waits_for_the_reset_it_sent(self):
@@ -903,18 +903,18 @@ class Flush(unittest.TestCase):
         closed, now = [], [10.0]
         srv = types.SimpleNamespace(conn={"n": 1, "mode": "lockstep", "last_rx": 0.0, "reset_t": 10.0},
                                     line=sb.SaturnLine(), clock=lambda: now[0],
-                                    drop_due=sb.Server.drop_due, _close=closed.append)
-        sb.Server._drop_line(srv, "reset")              # the host's quiet: the RESET went out just now
+                                    drop_due=sb.SaturnCall.drop_due, _close=closed.append)
+        sb.SaturnCall._drop_line(srv, "reset")              # the host's quiet: the RESET went out just now
         self.assertEqual(closed, [])
         now[0] = 10.0 + sb.LS_QUIET_S + 0.1
-        sb.Server._drop_line(srv, "reset")
+        sb.SaturnCall._drop_line(srv, "reset")
         self.assertEqual(closed, ["reset"])
 
     def test_the_wait_for_the_reset_is_in_the_step_timeout(self):
         c = {"last_rx": 0.0, "reset_t": 10.0}
-        self.assertEqual(sb.Server.quiet_from(c), 10.0)
-        self.assertEqual(sb.Server.quiet_from({"last_rx": 12.0, "reset_t": 10.0}), 12.0)
-        self.assertEqual(sb.Server.quiet_from({"last_rx": 3.0}), 3.0)
+        self.assertEqual(sb.SaturnCall.quiet_from(c), 10.0)
+        self.assertEqual(sb.SaturnCall.quiet_from({"last_rx": 12.0, "reset_t": 10.0}), 12.0)
+        self.assertEqual(sb.SaturnCall.quiet_from({"last_rx": 3.0}), 3.0)
 
 
 def room_ready(body):

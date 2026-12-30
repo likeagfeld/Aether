@@ -379,7 +379,7 @@ class Call(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         h = sb.Helper(os.path.join(self.tmp.name, "player.txt"))
         self.srv = sb.Server(h, "127.0.0.1", 0)
-        self.s = socket.create_connection(self.srv.addr)
+        self.s = socket.create_connection(self.srv.saturn.addr)
         self.s.settimeout(0.05)
         self.dec = sb.Decoder()
 
@@ -425,16 +425,16 @@ class Call(unittest.TestCase):
     def test_after_bye_the_call_stays_open_until_the_far_end_closes(self):
         self.go()
         self.exchange(ctrl(sb.LTC_BYE, b"\x00"))
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         self.assertFalse(self.srv.helper.lt.active)
         self.s.sendall(b"+++")                  # the Saturn's escape after its BYE is taken, not refused
         self.srv.step(0.02)
-        self.assertEqual(len(self.srv.lingering), 1)
+        self.assertEqual(len(self.srv.saturn.lingering), 1)
         with self.assertRaises(socket.timeout):
             self.s.recv(1)
         self.s.close()
         self.srv.step(0.05)
-        self.assertEqual(self.srv.lingering, {})
+        self.assertEqual(self.srv.saturn.lingering, {})
 
     def test_an_idle_link_test_sleeps_in_select(self):
         """O1: past LT_PEERS_MIN_S with the peer list unchanged, step() must block, not spin."""
@@ -484,12 +484,12 @@ class Call(unittest.TestCase):
 
     def test_a_lingering_call_closes_after_its_time(self):
         clock = Clock()
-        self.srv.clock = clock
+        self.srv.clock = self.srv.saturn.clock = clock
         self.go()
         self.exchange(ctrl(sb.LTC_BYE, b"\x00"))
         clock.t += sb.BYE_LINGER_S
         self.srv.step(0.02)
-        self.assertEqual(self.srv.lingering, {})
+        self.assertEqual(self.srv.saturn.lingering, {})
         self.assertEqual(self.s.recv(16), b"")
 
 if __name__ == "__main__":

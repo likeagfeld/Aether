@@ -26,7 +26,7 @@ game_facts disc_versions room rooms
 small_tools disc_images games_here link_test notes saves
 helper
 web_access web_companion web_server web_page
-debug_remote live_status server main
+debug_remote live_status keep_bytes saturn_call server main
 """.split()
 
 

@@ -53,6 +53,7 @@ class DebugRemote:
         self.lsock.listen(4)
         self.lsock.setblocking(False)
         server.sel.register(self.lsock, selectors.EVENT_READ, ("ctl", None))
+        server.saturn.before_reply = self.wrap
         log.info("debug-remote: on; ctl socket %s", path)
 
     def close(self):
@@ -128,11 +129,11 @@ class DebugRemote:
     # -- commands --
 
     def _mode(self):
-        c = self.srv.conn
+        c = self.srv.saturn.conn
         return c["mode"] if c else None
 
     def where(self):
-        c, h = self.srv.conn, self.h
+        c, h = self.srv.saturn.conn, self.h
         if not c:
             return "no call"
         if c["mode"] in ("relay", "lockstep"):
@@ -146,7 +147,7 @@ class DebugRemote:
         return "menu %s" % h.title if not h.game else "disc %08X %s" % (h.game, h.title)
 
     def status(self):
-        c, h, now = self.srv.conn, self.h, self.clock()
+        c, h, now = self.srv.saturn.conn, self.h, self.clock()
         caps = h.saturn_caps if c and c["call"].get("hello") else 0
         lines = ["ok status",
                  "call: %s" % ("none" if not c else "%d up, %s mode" % (c["n"], c["mode"])),
@@ -228,7 +229,7 @@ class DebugRemote:
             if not 0 <= fields <= 255:
                 return "error: fields is 0-255"
             return ls.ctl_pad(pad, fields, "pad %s %d" % (pad_names(pad), fields))
-        caps = h.saturn_caps if self.srv.conn["call"].get("hello") else 0
+        caps = h.saturn_caps if self.srv.saturn.conn["call"].get("hello") else 0
         job = {"sock": sock, "t": self.clock()}
         if cmd == "pad":
             if not args or len(args) > 2:
@@ -256,7 +257,7 @@ class DebugRemote:
         else:
             if len(args) != 1:
                 return "error: load DISC (a title, an 8-digit match id, or SBLINK)"
-            if mode != "control" or not self.srv.conn["call"].get("hello"):
+            if mode != "control" or not self.srv.saturn.conn["call"].get("hello"):
                 return "error: %s: load needs the menu on a control call" % self.where()
             game, title = self.resolve(args[0])
             if game is None:
@@ -349,7 +350,7 @@ class DebugRemote:
         over = s is not None and (s.ended or s.stopped)
         if over and s.ended and not s.stopped and self.lab_loops and self.lab_attach and mode == "linktest" and \
                 not self.jobs:
-            caps = self.h.saturn_caps if self.srv.conn["call"].get("hello") else 0
+            caps = self.h.saturn_caps if self.srv.saturn.conn["call"].get("hello") else 0
             if not caps & CAP_DEBUG:
                 # no remote pad, so no way back to the menu: the disc takes the next session's IDENT on this call,
                 # which drops whatever of the last one's record is still in its RAM

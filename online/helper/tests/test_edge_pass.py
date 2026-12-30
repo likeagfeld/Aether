@@ -33,13 +33,13 @@ class Pass(test_links.LinkTest):
         self.addCleanup(shutil.rmtree, d)
         srv = sb.Server(sb.Helper(os.path.join(d, "p.txt"), us, shelf=sb.GameShelf(folders=[]), clock=self.clock),
                         "127.0.0.1", 0, clock=self.clock)
-        self.addCleanup(srv.lsock.close)
+        self.addCleanup(srv.saturn.lsock.close)
         self.sat, ours = socket.socketpair()
         self.addCleanup(self.sat.close)
         self.addCleanup(ours.close)
         self.sat.setblocking(False)
         srv.sel.register(ours, 1)
-        srv.conn = {"sock": ours, "dec": sb.Decoder(), "ls_dec": sb.Decoder(), "call": srv.helper.new_call(), "n": 1,
+        srv.saturn.conn = {"sock": ours, "dec": sb.Decoder(), "ls_dec": sb.Decoder(), "call": srv.helper.new_call(), "n": 1,
                     "mode": "lockstep", "last_rx": self.clock(), "hold": None, "go": (None, None), "go_until": 0.0,
                     "last_frame": self.clock()}
         for l, seat in ((a, 0), (b, 1)):
@@ -93,7 +93,7 @@ class Pass(test_links.LinkTest):
             srv = self.server(host)
             self.far_runs(*range(12))
             self.saturn(*range(12))
-            self.wake(self.us.udp, srv.conn["sock"])
+            self.wake(self.us.udp, srv.saturn.conn["sock"])
             self.assertEqual(len(self.steps), 1, "host" if host else "seat")
             self.assertEqual((len(self.sent), len(set(self.sent))), (2, 1))     # one body, twice: many new pads
             self.assertEqual(self.us.ls.edge.have, [11 + DELAY] * 2)            # every one of them was read
@@ -105,7 +105,7 @@ class Pass(test_links.LinkTest):
         self.far_runs(0)                                # the host's horizon
         self.wake(self.us.udp)
         self.saturn(0, 1, 2)
-        self.wake(srv.conn["sock"])
+        self.wake(srv.saturn.conn["sock"])
         self.assertEqual((len(self.steps), len(set(self.sent))), (1, 1))
         self.far.on_readable(self.far.udp)
         self.assertEqual(self.far.ls.edge.have[1], 2 + DELAY)
@@ -121,18 +121,18 @@ class Pass(test_links.LinkTest):
             srv = self.server(host)
             self.far_runs(0)
             self.saturn(0)
-            self.wake(self.us.udp, srv.conn["sock"])
+            self.wake(self.us.udp, srv.saturn.conn["sock"])
             self.far.on_readable(self.far.udp)
             self.far_runs(1)                            # it holds all we sent, and says so
             self.wake(self.us.udp)
             self.saturn(1)
-            self.wake(srv.conn["sock"])
+            self.wake(srv.saturn.conn["sock"])
             self.assertEqual(self.pads(), (1, 1))       # one new
             self.saturn(2)
-            self.wake(srv.conn["sock"])
+            self.wake(srv.saturn.conn["sock"])
             self.assertEqual(self.pads(), (1, 2))       # one new, one repeated
             self.saturn(3, 4)
-            self.wake(srv.conn["sock"])
+            self.wake(srv.saturn.conn["sock"])
             self.assertEqual(self.pads(), (2, 4))       # two new
             self.clock.t += 1.1 * sb.LS_RESEND_S
             self.wake()
@@ -150,7 +150,7 @@ class Pass(test_links.LinkTest):
             self.far_runs(*range(6))
             self.saturn(0)
             self.sat.sendall(sb.ls_up(4, 0, sb.LS_VALID | 5, lead=LEAD) + sb.ls_up(5, 0, lead=LEAD))
-            self.wake(self.us.udp, srv.conn["sock"])
+            self.wake(self.us.udp, srv.saturn.conn["sock"])
             self.assertEqual((len(self.sent), len(set(self.sent))), (2, 1))
             self.assertTrue(sb.edge_unpack(self.sent[0][4:], 2, 1).get("tail"))         # checks, or the word of them
             f, p = self.far.ls, self.far.peers[self.us.hid]
@@ -171,7 +171,7 @@ class Pass(test_links.LinkTest):
             srv = self.server(host)
             self.far_runs(*range(8))
             self.saturn(0, 1, 2, 1)                     # an old run: its hook keeps alive
-            self.wake(self.us.udp, srv.conn["sock"])
+            self.wake(self.us.udp, srv.saturn.conn["sock"])
             self.assertTrue(self.us.ls.feed.keepalive)
             t = self.clock.t
             while self.clock.t < t + sb.LS_QUIET_S - 0.26:
@@ -199,18 +199,18 @@ class Pass(test_links.LinkTest):
         for first, end in ((0, 1), (1, 13)):
             self.far_in(*range(first, end))
             self.saturn(*range(first, end))
-            self.wake(self.us.udp, srv.conn["sock"])
+            self.wake(self.us.udp, srv.saturn.conn["sock"])
             self.assertEqual((r.next, len(self.sent)), (end + DELAY, 1))
             self.assertGreater(self.rows(), 0)
         self.saturn(13)
-        self.wake(srv.conn["sock"])
+        self.wake(srv.saturn.conn["sock"])
         self.assertEqual(self.sent, [])
         n = r.last[1]
         self.far_in(13, 14)
         self.wake(self.us.udp)                          # the first completes a frame
         self.assertEqual((r.next, len(self.sent), r.last[1]), (14 + DELAY, 1, n + 1))
         self.saturn(14, 15, 16)
-        self.wake(srv.conn["sock"])
+        self.wake(srv.saturn.conn["sock"])
         n = r.last[1]
         self.far_in(15, 16)                             # ... and here each does, none bundled in between
         self.wake(self.us.udp)
@@ -220,7 +220,7 @@ class Pass(test_links.LinkTest):
         srv, r = self.server(True, edge=False), self.us.ls.relay
         self.far_in(*range(8))
         self.saturn(0, 1, 2, 1)                         # an old run: its hook keeps alive
-        self.wake(self.us.udp, srv.conn["sock"])
+        self.wake(self.us.udp, srv.saturn.conn["sock"])
         self.assertTrue(self.us.ls.feed.keepalive)
         for _ in range(int(sb.LS_QUIET_S / 0.25) - 1):
             self.clock.t += 0.25
@@ -239,7 +239,7 @@ class Pass(test_links.LinkTest):
             self.far_in(*range(6), pad=0x04)
             self.saturn(*range(6))
             time.sleep(0.02)
-            srv._read()
+            srv.saturn._read()
             if what == "leave":
                 self.far.ls.end("left")                 # behind its pads in the same read
             time.sleep(0.02)
@@ -257,10 +257,10 @@ class Pass(test_links.LinkTest):
             srv, us = self.server(True, edge=False), self.us
             self.far_in(0)
             self.saturn(0)
-            self.wake(us.udp, srv.conn["sock"])
+            self.wake(us.udp, srv.saturn.conn["sock"])
             self.far.on_readable(self.far.udp)
             self.saturn(*range(1, n + 1))
-            self.wake(srv.conn["sock"])
+            self.wake(srv.saturn.conn["sock"])
             us.ls.next_send = self.clock.t + sb.LS_RESEND_S         # the resend is no help here
             self.far_in(*range(1, n + 1))
             self.wake(us.udp)
@@ -274,14 +274,14 @@ class Pass(test_links.LinkTest):
             for r in range(8):
                 self.far_in(r)
                 self.saturn(r)
-                self.wake(us.udp, srv.conn["sock"])
+                self.wake(us.udp, srv.saturn.conn["sock"])
                 if r < 7:
                     self.far.on_readable(self.far.udp)
             self.assertEqual(len(self.sent), 1)
             while select.select([self.far.udp], [], [], 0)[0]:
                 self.far.udp.recvfrom(2048)             # the last one is lost
             self.saturn(*range(8, 8 + n))
-            self.wake(srv.conn["sock"])
+            self.wake(srv.saturn.conn["sock"])
             us.ls.next_send = self.clock.t + sb.LS_RESEND_S
             self.far_in(*range(8, 8 + n))
             self.wake(us.udp)
@@ -293,11 +293,11 @@ class Pass(test_links.LinkTest):
             srv, us, done = self.server(True, edge=False), self.us, []
             self.far_in(0, 1, 2)
             self.saturn(0, 1, 2)
-            self.wake(us.udp, srv.conn["sock"])
+            self.wake(us.udp, srv.saturn.conn["sock"])
             self.assertEqual(us.ls.stop_all(GAME, lambda: done.append(1)), 3 + DELAY)
             self.assertEqual(done, [])                  # the consoles are not there yet
             if dead:
-                srv._close("the line")
+                srv.saturn._close("the line")
             else:
                 self.clock.t += sb.LS_STOP_S
                 self.wake()
@@ -321,7 +321,7 @@ class Pass(test_links.LinkTest):
             srv, us = self.server(True, edge=False), self.us
             self.far_in(0, 1, 2)
             self.saturn(0, 1, 2, 3)
-            self.wake(us.udp, srv.conn["sock"])
+            self.wake(us.udp, srv.saturn.conn["sock"])
             over, reset = [], us.ls._reset
             us.ls._reset = lambda reset=reset, over=over: (over.append(1), reset())[1]
             self.sat.close()
@@ -336,9 +336,9 @@ class Pass(test_links.LinkTest):
         srv, us = self.server(True), self.us
         self.far_runs(0, 1)
         self.saturn(0, 1)
-        self.wake(us.udp, srv.conn["sock"])
+        self.wake(us.udp, srv.saturn.conn["sock"])
         self.saturn(2)
-        self.wake(srv.conn["sock"])
+        self.wake(srv.saturn.conn["sock"])
         self.sat.close()
         self.far_runs(2)
         self.wake(us.udp)
@@ -349,7 +349,7 @@ class Pass(test_links.LinkTest):
         self.far_in(0, 1, 2)
         self.saturn(0, 1, 2)
         time.sleep(0.02)
-        srv._read()
+        srv.saturn._read()
         us.on_readable(us.udp)
         r, self.sent = us.ls.relay, []
         us.ls.end("test")
@@ -365,7 +365,7 @@ class Pass(test_links.LinkTest):
                 for r in range(20):
                     (self.far_runs if edge else self.far_in)(r)
                     self.saturn(r)
-                    self.wake(us.udp, srv.conn["sock"])
+                    self.wake(us.udp, srv.saturn.conn["sock"])
             us.discs.tick = lambda now: None
             self.assertEqual(us.ls.edge.next_rel if edge else us.ls.relay.next, 20 + DELAY)
 

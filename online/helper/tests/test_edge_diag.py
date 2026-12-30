@@ -93,7 +93,7 @@ class EdgeDiag(test_rooms.Rooms):
     def test_ctl_edge_dumps_the_state_and_says_when_there_is_no_edge_game(self):
         a, b = self.game()
         dr = sb.DebugRemote.__new__(sb.DebugRemote)
-        dr.srv, dr.h = types.SimpleNamespace(conn=None), types.SimpleNamespace(links=b)
+        dr.srv, dr.h = types.SimpleNamespace(saturn=types.SimpleNamespace(conn=None)), types.SimpleNamespace(links=b)
         out = dr.command(["edge"])
         self.assertTrue(out.startswith("ok edge"), out)
         for word in ("decided", "released", "horizon", "held P1"):

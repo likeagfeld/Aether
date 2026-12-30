@@ -63,7 +63,7 @@ class Bench(tl.Bench):
         links.ls = sb.Lockstep(links, None)
         super().__init__(tmp, clock, name=name, links=links, **kw)
         self.client.close()
-        self.client = fake_front.Console(self.srv.addr[1], clock, cfg=kw.get("cfg") or tl.disc_cfg(), sb=sb,
+        self.client = fake_front.Console(self.srv.saturn.addr[1], clock, cfg=kw.get("cfg") or tl.disc_cfg(), sb=sb,
                                          console=console)
         self.disc = self.client.disc
 
@@ -419,7 +419,7 @@ class Mister(Games):
                       games_json=path, cfg=tl.disc_cfg(satiator=False) if m else self.card)
             if m:
                 x.client.close()
-                x.client = fake_front.MisterConsole(x.srv.addr[1], self.clock, cfg=tl.disc_cfg(satiator=False),
+                x.client = fake_front.MisterConsole(x.srv.saturn.addr[1], self.clock, cfg=tl.disc_cfg(satiator=False),
                                                     sb=sb, cues=cues, exit_redial_s=exit_redial_s)
                 x.disc = x.client.disc
                 h = x.lab.helper

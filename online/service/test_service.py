@@ -275,24 +275,24 @@ class HelperStatus(unittest.TestCase):
         self.assertEqual(sb.STATUS_FILE, svc.STATUS_FILE)
         self.srv.step(0.01)
         self.assertEqual(self.state(), "idle")
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         for _ in range(20):
             self.srv.step(0.01)
-            if self.srv.conn:
+            if self.srv.saturn.conn:
                 break
         self.assertEqual(self.state(), "in call")
-        self.srv.conn["mode"] = "lockstep"
+        self.srv.saturn.conn["mode"] = "lockstep"
         self.srv.step(0.01)
         self.assertEqual(self.state(), "in game")
         s.close()
-        self.srv._close("test")
+        self.srv.saturn._close("test")
         self.srv.step(0.01)
         self.assertEqual(self.state(), "idle")
         self.srv.links = types.SimpleNamespace(ls=types.SimpleNamespace(sid=0x1234), patch=None)
-        self.srv._write_status(None)
+        self.srv._write_status()
         self.assertEqual(self.state(), "in game")    # a room's game starting, before its GO
         self.srv.links = types.SimpleNamespace(ls=None, patch=object())
-        self.srv._write_status(None)
+        self.srv._write_status()
         self.assertEqual(self.state(), "in game")
         self.srv.links = None
 
@@ -309,7 +309,7 @@ class HelperStatus(unittest.TestCase):
                 time.sleep(0.02)
             seen = self.state() if os.path.exists(self.srv.status_file) else None
         finally:
-            socket.create_connection(self.srv.addr, timeout=2).close()     # let the step return
+            socket.create_connection(self.srv.saturn.addr, timeout=2).close()     # let the step return
             t.join(5)
         self.assertEqual(seen, "idle")
 

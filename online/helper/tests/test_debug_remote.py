@@ -115,7 +115,7 @@ class Ctl(unittest.TestCase):
         self.fail("frames %r" % out)
 
     def call(self, caps, game=GAME, title=b"DIE HARD ARCADE"):
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         d = sb.Decoder()
         s.sendall(sb.encode(sb.T_HELLO, 1, hello_body(caps, game, title)))
         t, _, body = self.frames(s, d)[0]
@@ -206,7 +206,7 @@ class Ctl(unittest.TestCase):
         got = []
         ls = types.SimpleNamespace(ctl_pad=lambda pad, fields, what: got.append((pad, fields)) or "ok %s" % what)
         self.srv.debug._lockstep = lambda: ls
-        self.srv.conn["mode"] = "lockstep"
+        self.srv.saturn.conn["mode"] = "lockstep"
         try:
             self.assertEqual(self.ctl("pad", "A+UP", "12"), (0, "ok pad A+UP 12"))
             self.assertEqual(self.ctl("menu")[0], 0)
@@ -214,13 +214,13 @@ class Ctl(unittest.TestCase):
             code, text = self.ctl("load", "SBLINK")
             self.assertEqual(code, 1)
             self.assertIn("in a game (lockstep mode)", text)
-            self.srv.conn["mode"] = "relay"
+            self.srv.saturn.conn["mode"] = "relay"
             code, text = self.ctl("pad", "A")
             self.assertEqual(code, 1)
             self.assertIn("in a game (relay mode)", text)
             self.assertEqual(len(got), 2)
         finally:
-            self.srv.conn["mode"] = "control"
+            self.srv.saturn.conn["mode"] = "control"
 
     def test_menu_holds_the_combo(self):
         s, d, _ = self.call(0x5F | CAP_DEBUG)

@@ -70,7 +70,7 @@ class InTheServer(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
         self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt"), shelf=sb.GameShelf(folders=[])), "127.0.0.1", 0)
-        self.addCleanup(self.srv.lsock.close)
+        self.addCleanup(self.srv.saturn.lsock.close)
 
     def test_the_servers_own_loop_is_watched_in_a_game_only(self):
         ls = types.SimpleNamespace(sid=7, active=True, leaver_may_hold=lambda: False)

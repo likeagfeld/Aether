@@ -264,7 +264,7 @@ class Socket(unittest.TestCase):
         shutil.rmtree(self.dir)
 
     def connect(self):
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         return s, sb.Decoder()
 
     def recv_frame(self, s, d):
@@ -332,7 +332,7 @@ class KeepLine(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.t = 1000.0
         self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt")), "127.0.0.1", 0, clock=lambda: self.t)
-        self.srv.line.keep_s = 60.0
+        self.srv.saturn.line.keep_s = 60.0
 
     def tearDown(self):
         self.srv.close()
@@ -356,7 +356,7 @@ class KeepLine(unittest.TestCase):
         self.fail("no frame")
 
     def loading(self):
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         d = sb.Decoder()
         s.sendall(sb.encode(0x01, 1, hello_body(ver=5)))
         self.assertEqual(self.frame(s, d)[0], sb.T_WELCOME)
@@ -373,14 +373,14 @@ class KeepLine(unittest.TestCase):
         with self.assertLogs(sb.log, "INFO") as logs:
             self.advance(sb.LOADING_DROP_S + 1)
             self.advance(20)
-            self.assertIsNotNone(self.srv.conn, "hung up during the wait")
+            self.assertIsNotNone(self.srv.saturn.conn, "hung up during the wait")
             s.sendall(b"\xA5" * 8 + sb.encode(0x01, 1, hello_body(ver=5)))      # the booted disc, carrier still up
             self.assertEqual(self.frame(s, d)[0], sb.T_WELCOME)
         text = "\n".join(logs.output)
         self.assertIn("keep-line: waiting for reattach", text)
         self.assertIn("keep-line: reattached after 24.0 s", text)
         self.advance(120)                   # back in control mode: no LOADING bound left to hang up on
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         s.close()
 
     def test_no_reattach_hangs_up_at_the_bound(self):
@@ -388,21 +388,21 @@ class KeepLine(unittest.TestCase):
         with self.assertLogs(sb.log, "INFO") as logs:
             self.advance(sb.LOADING_DROP_S + 1)
             self.advance(50)
-            self.assertIsNotNone(self.srv.conn)
+            self.assertIsNotNone(self.srv.saturn.conn)
             self.advance(10)
-            self.assertIsNone(self.srv.conn)
+            self.assertIsNone(self.srv.saturn.conn)
         self.assertIn("keep-line: no reattach after 64.0 s: hanging up", "\n".join(logs.output))
         s.settimeout(2)
         self.assertEqual(s.recv(10), b"")
         s.close()
 
     def test_off_by_default(self):
-        self.assertEqual(sb.Server(sb.Helper(os.path.join(self.dir, "q.txt")), "127.0.0.1", 0).line.keep_s, 0.0)
+        self.assertEqual(sb.Server(sb.Helper(os.path.join(self.dir, "q.txt")), "127.0.0.1", 0).saturn.line.keep_s, 0.0)
 
     def test_an_igr_diag_line_is_logged_between_frames_and_split_across_reads(self):
         head = b"IGR1 060003C0 FFFFFFA5 00004F22 D6FD7BE3 00000100"
         line = head + b" %02X\r\n" % (sum(head) & 0xFF)
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         d = sb.Decoder()
         with self.assertLogs(sb.log, "INFO") as logs:
             s.sendall(sb.encode(0x01, 1, hello_body(ver=5)) + line[:20])
@@ -413,10 +413,10 @@ class KeepLine(unittest.TestCase):
                       "first=00004F22 last=D6FD7BE3 -> kept", "\n".join(logs.output))
         s.close()
         self.assertEqual(sb.build_parser().parse_args([]).keep_line, 0.0)
-        self.srv.line.keep_s = 0.0
+        self.srv.saturn.line.keep_s = 0.0
         s, _ = self.loading()
         self.advance(sb.LOADING_DROP_S + 0.1)
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         s.close()
 
 
@@ -432,7 +432,7 @@ class KeepReturn(unittest.TestCase):
         return struct.unpack(">I", f[2][1:5])[0]
 
     def bye(self, keep=True):
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         d = sb.Decoder()
         self.assertTrue(self.hello(s, d) & sb.CAP_KEEP_LINE)
         s.sendall(sb.encode(sb.T_BYE, 2, bytes([sb.BYE_KEEP if keep else 0])))
@@ -441,35 +441,35 @@ class KeepReturn(unittest.TestCase):
 
     def reset(self):
         """A lockstep call whose game reset our Saturn (the RESET went out LS_QUIET_S ago): the server's drop."""
-        s = socket.create_connection(self.srv.addr, timeout=2)
+        s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         d = sb.Decoder()
         self.hello(s, d)
-        c = self.srv.conn
+        c = self.srv.saturn.conn
         c.update(mode="lockstep", ls_dec=sb.Decoder(), reset_t=self.t)
         self.t += sb.LS_QUIET_S + 0.1
-        self.srv._drop_line("our Saturn was reset: its line is free for its next call")
+        self.srv.saturn._drop_line("our Saturn was reset: its line is free for its next call")
         return s, d
 
     def test_the_menu_reattaches_after_bye_keep(self):
         with self.assertLogs(sb.log, "INFO") as logs:
             s, d = self.bye()
             self.advance(6)
-            self.assertIsNotNone(self.srv.conn, "hung up on BYE_KEEP")
+            self.assertIsNotNone(self.srv.saturn.conn, "hung up on BYE_KEEP")
             self.hello(s, d, 3)
         text = "\n".join(logs.output)
         self.assertIn("keep-line: return (BYE: the Saturn hangs up)", text)
         self.assertIn("keep-line: return: reattached after 6.0 s (HELLO)", text)
         self.advance(120)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         s.close()
 
     def test_no_menu_after_bye_keep_hangs_up_at_the_bound(self):
         s, d = self.bye()
         with self.assertLogs(sb.log, "INFO") as logs:
             self.advance(55)
-            self.assertIsNotNone(self.srv.conn)
+            self.assertIsNotNone(self.srv.saturn.conn)
             self.advance(10)
-            self.assertIsNone(self.srv.conn)
+            self.assertIsNone(self.srv.saturn.conn)
         self.assertIn("keep-line: return: no reattach after 65.0 s: hanging up", "\n".join(logs.output))
         s.settimeout(2)
         self.assertEqual(s.recv(10), b"")
@@ -479,7 +479,7 @@ class KeepReturn(unittest.TestCase):
         with self.assertLogs(sb.log, "INFO") as logs:
             s, d = self.reset()
             self.advance(5)
-            self.assertEqual(self.srv.conn["mode"], "control")
+            self.assertEqual(self.srv.saturn.conn["mode"], "control")
             self.hello(s, d, 3)
         text = "\n".join(logs.output)
         self.assertIn("keep-line: return (our Saturn was reset", text)
@@ -489,31 +489,31 @@ class KeepReturn(unittest.TestCase):
     def test_no_menu_after_a_games_reset_hangs_up_at_the_bound(self):
         s, d = self.reset()
         self.advance(55)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         self.advance(10)
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         s.close()
 
     def test_off_by_default(self):
-        self.srv.line.keep_s = 0.0
+        self.srv.saturn.line.keep_s = 0.0
         with self.assertLogs(sb.log, "INFO") as logs:
-            s = socket.create_connection(self.srv.addr, timeout=2)
+            s = socket.create_connection(self.srv.saturn.addr, timeout=2)
             d = sb.Decoder()
             self.assertFalse(self.hello(s, d) & sb.CAP_KEEP_LINE)
             s.sendall(sb.encode(sb.T_BYE, 2, bytes([sb.BYE_KEEP])))       # a disc that sent it anyway: the call ends
             self.assertEqual(self.frame(s, d)[:2], (sb.T_OK, 2))
             self.step()
-            self.assertIsNone(self.srv.conn)
+            self.assertIsNone(self.srv.saturn.conn)
             s.close()
             s, d = self.reset()
-            self.assertIsNone(self.srv.conn)
+            self.assertIsNone(self.srv.saturn.conn)
             s.close()
         self.assertNotIn("keep-line", "\n".join(logs.output))
 
     def test_plain_bye_still_hangs_up(self):
         s, d = self.bye(keep=False)
         self.step()
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         s.close()
 
     def test_a_hang_up_during_the_wait_says_when_the_last_byte_came(self):
@@ -525,7 +525,7 @@ class KeepReturn(unittest.TestCase):
             self.advance(1.5)
             s.close()
             self.step()
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         self.assertIn("keep-line: return: the call ended 3.0 s after the return, before a reattach (hung up; last "
                       "byte from the Saturn 1.5 s after the return)", "\n".join(logs.output))
 
@@ -535,7 +535,7 @@ class KeepReturn(unittest.TestCase):
             self.advance(2)
             s.close()
             self.step()
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         text = "\n".join(logs.output)
         self.assertIn("keep-line: return: the call ended 2.0 s after the return, before a reattach (hung up; no byte "
                       "from the Saturn since the return)", text)
@@ -556,14 +556,14 @@ class LeaveReturn(unittest.TestCase):
         links.ls = sb.Lockstep(links)
         self.links = links
         self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt"), links, clock=clock), "127.0.0.1", 0, clock=clock)
-        self.srv.line.keep_s = self.KEEP
-        self.s = socket.create_connection(self.srv.addr, timeout=2)
+        self.srv.saturn.line.keep_s = self.KEEP
+        self.s = socket.create_connection(self.srv.saturn.addr, timeout=2)
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)    # Nagle holds a packet 40 ms; the clock is ours
         self.d = sb.Decoder()
         KeepReturn.hello(self, self.s, self.d)
         links.ls._begin(0x1234, GAME, 1, 2, 0, links.hid, 2, ["P"])
         self.assertTrue(links.ls.go(GAME))
-        self.srv.conn.update(mode="lockstep", ls_dec=sb.Decoder())
+        self.srv.saturn.conn.update(mode="lockstep", ls_dec=sb.Decoder())
         self.got = b""
         for r in range(20):
             self.up(r)
@@ -600,21 +600,21 @@ class LeaveReturn(unittest.TestCase):
             self.up(20, leave=True)
             self.advance(3.0)
             self.assertIsNone(self.links.ls.sid)
-            self.assertEqual(self.srv.conn["mode"], "control")          # its 60 s run from here
+            self.assertEqual(self.srv.saturn.conn["mode"], "control")          # its 60 s run from here
             self.advance(34.4 - 3.0)
             KeepReturn.hello(self, self.s, self.d, 3)
         self.assertIn("reattached after 3", "\n".join(logs.output))
         self.assertEqual(self.resets(), 0)
         self.advance(120)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         self.assertEqual(self.resets(), 0)
 
     def test_a_disc_reset_in_its_game_is_sent_back_to_its_menu_on_the_kept_call(self):
         self.srv.helper.menu_disc = [GAME, sb.RESET_LOADS]              # Aether launched it
-        self.srv.line.keep_s = 240.0
+        self.srv.saturn.line.keep_s = 240.0
         self.up(18)                                                     # an old run: its hook keeps alive
         self.advance(sb.LS_QUIET_WAIT_S + 1)
-        self.assertEqual(self.srv.conn["mode"], "control")
+        self.assertEqual(self.srv.saturn.conn["mode"], "control")
         self.advance(sb.RESET_REDIAL_S + 20)
         KeepReturn.hello(self, self.s, self.d, 3)
         self.s.sendall(sb.encode(sb.T_POLL, 4, b"\0\0"))
@@ -624,12 +624,12 @@ class LeaveReturn(unittest.TestCase):
     def test_a_load_released_is_reset_on_the_kept_call_and_its_60_s_start_there(self):
         self.up(20, leave=True)
         self.advance(9.6)
-        self.assertEqual((self.srv.conn["mode"], self.resets()), ("control", 0))
+        self.assertEqual((self.srv.saturn.conn["mode"], self.resets()), ("control", 0))
         self.up(21)
         self.advance(0.5)
         self.assertEqual(self.resets(), 3)
         self.advance(self.KEEP - 2)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         KeepReturn.hello(self, self.s, self.d, 3)
         self.advance(5)
         self.assertEqual(self.resets(), 3)
@@ -668,7 +668,7 @@ class LeaveReturn(unittest.TestCase):
         self.advance(sb.LS_LEAVE_GONE_S - 0.25)                         # the quiet end's 1.5 s, not the leave's 2 s
         self.assertIsNone(self.links.ls.sid)
         self.advance(3.0)
-        self.assertEqual((self.srv.conn["mode"], self.resets()), ("control", 0))
+        self.assertEqual((self.srv.saturn.conn["mode"], self.resets()), ("control", 0))
         self.advance(6.0)
         self.up(21)                                                     # it was only loading, and its buttons are up
         self.advance(0.5)
@@ -676,36 +676,36 @@ class LeaveReturn(unittest.TestCase):
 
     def test_a_keepalive_hook_that_pressed_and_went_quiet_is_not_hung_up_on_while_the_combo_may_be_held(self):
         """Without --keep-line the quiet end hung up at once, on which a waiting hook resets its console."""
-        self.srv.line.keep_s = 0.0
+        self.srv.saturn.line.keep_s = 0.0
         self.alive()
         self.up(20, leave=True)
         self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
         self.assertIsNone(self.links.ls.sid)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         self.assertEqual(self.resets(), 0)
         self.advance(1.0)
-        self.assertIsNone(self.srv.conn)                                # its line is free for its redial
+        self.assertIsNone(self.srv.saturn.conn)                                # its line is free for its redial
 
     def test_a_keepalive_hook_that_went_quiet_without_the_leave_bit_is_reset_and_hung_up_on_as_before(self):
-        self.srv.line.keep_s = 0.0
+        self.srv.saturn.line.keep_s = 0.0
         self.alive()
         self.up(20)
         self.advance(sb.LS_QUIET_S + 0.25)
         self.assertIsNone(self.links.ls.sid)
         self.assertEqual(self.resets(), 3)
-        self.assertIsNotNone(self.srv.conn)                             # the RESET has LS_QUIET_S to go out
+        self.assertIsNotNone(self.srv.saturn.conn)                             # the RESET has LS_QUIET_S to go out
         self.advance(sb.LS_QUIET_S + 0.5)
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
 
     def test_without_keep_line_the_call_is_not_dropped_while_the_combo_may_be_held(self):
         """A dropped call makes a waiting hook reset its console: not before today's bound."""
-        self.srv.line.keep_s = 0.0
+        self.srv.saturn.line.keep_s = 0.0
         self.up(20, leave=True)
         self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
         self.assertIsNone(self.links.ls.sid)
-        self.assertIsNotNone(self.srv.conn)
+        self.assertIsNotNone(self.srv.saturn.conn)
         self.advance(1.0)
-        self.assertIsNone(self.srv.conn)                                # its line is free for its redial
+        self.assertIsNone(self.srv.saturn.conn)                                # its line is free for its redial
 
 
 def marker_hello(seq=1, caps=3):
@@ -765,7 +765,7 @@ class KeepLineWrongRate(unittest.TestCase):
                 self.advance(sb.LOADING_DROP_S + 1)
                 s.sendall(rate_change(marker_hello() * 4, tx, rx))
                 self.advance(3)
-                self.assertIsNotNone(self.srv.conn)
+                self.assertIsNotNone(self.srv.saturn.conn)
                 s.sendall(marker_hello())
                 self.assertEqual(self.frame(s, d)[0], sb.T_WELCOME)
             text = "\n".join(logs.output)
@@ -788,7 +788,7 @@ class KeepReturnWrongRate(unittest.TestCase):
             self.advance(3)
             s.sendall(rate_change(marker_hello(3) * 4, 4, 8))
             self.advance(3)
-            self.assertIsNotNone(self.srv.conn)
+            self.assertIsNotNone(self.srv.saturn.conn)
             self.hello(s, d, 3)
         text = "\n".join(logs.output)
         self.assertIn(why, text)
@@ -840,20 +840,20 @@ class DteLines(unittest.TestCase):
         k = KeepLine("setUp")
         k.setUp()
         try:
-            links = k.srv.links = mock.MagicMock(patch=None)
-            k.srv.line.said_bps = 9
-            s = socket.create_connection(k.srv.addr, timeout=2)
+            links = k.srv.links = k.srv.saturn.links = mock.MagicMock(patch=None)
+            k.srv.saturn.line.said_bps = 9
+            s = socket.create_connection(k.srv.saturn.addr, timeout=2)
             with self.assertLogs(sb.log, "INFO") as logs:
-                k.srv._accept()
-                self.assertEqual(k.srv.line.said_bps, 0)
+                k.srv.saturn._accept()
+                self.assertEqual(k.srv.saturn.line.said_bps, 0)
                 s.sendall(self.line(b"SBDTE 4 A 0 200"))
-                k.srv._read()
-            self.assertEqual(k.srv.line.said_bps, 28800)
+                k.srv.saturn._read()
+            self.assertEqual(k.srv.saturn.line.said_bps, 28800)
             self.assertIn("call 1: serial line: 28800 (the modem's ATI0), dialled here after 200 fields",
                           "\n".join(logs.output))
             s.close()
         finally:
-            k.srv.links = None
+            k.srv.links = k.srv.saturn.links = None
             k.tearDown()
 
 
@@ -864,7 +864,7 @@ class KeepLineBytes(unittest.TestCase):
 
     def setUp(self):
         KeepLine.setUp(self)
-        self.srv.keep_line_bytes = True
+        self.srv.saturn.keep_line_bytes = True
 
     def tearDown(self):
         KeepLine.tearDown(self)
@@ -939,21 +939,21 @@ class KeepLineBytes(unittest.TestCase):
         self.assertIn("keep-line bytes: wait over (reattached): %d bytes, first +%.2f s" %
                       (len(hello), sb.LOADING_DROP_S + 2), text)
         self.assertIn("an A5 A5 run seen", text)
-        self.assertNotIn("kb", self.srv.conn)
+        self.assertNotIn("kb", self.srv.saturn.conn)
         s.close()
 
     def test_no_byte_until_the_bound_says_none(self):
         s, d = self.bye()
         with self.assertLogs(sb.log, "INFO") as logs:
             self.advance(65)
-        self.assertIsNone(self.srv.conn)
+        self.assertIsNone(self.srv.saturn.conn)
         self.assertIn("keep-line bytes: return: wait over (no reattach): no bytes from the Saturn",
                       "\n".join(logs.output))
         s.close()
 
     def test_off_by_default_and_nothing_kept(self):
         other = sb.Server(sb.Helper(os.path.join(self.dir, "q.txt")), "127.0.0.1", 0)
-        self.assertFalse(other.keep_line_bytes)
+        self.assertFalse(other.saturn.keep_line_bytes)
         other.close()
         self.assertFalse(sb.build_parser().parse_args([]).debug_keep_line_bytes)
         self.assertTrue(sb.build_parser().parse_args(["--debug-keep-line-bytes"]).debug_keep_line_bytes)
@@ -962,18 +962,18 @@ class KeepLineBytes(unittest.TestCase):
             self.assertTrue(sb.build_parser().parse_args([]).debug_keep_line_bytes)
         finally:
             del os.environ["SBHELPER_DEBUG_KEEP_LINE_BYTES"]
-        self.srv.keep_line_bytes = False
+        self.srv.saturn.keep_line_bytes = False
         with self.assertLogs(sb.log, "INFO") as logs:
             s, d = self.bye()
             self.send_at(1.0, b"\xA5" * 8, s)
-            self.assertNotIn("kb", self.srv.conn)
+            self.assertNotIn("kb", self.srv.saturn.conn)
             s.close()
             self.step()
         self.assertNotIn("keep-line bytes", "\n".join(logs.output))
 
     def test_bytes_outside_a_wait_are_not_logged(self):
         with self.assertLogs(sb.log, "INFO") as logs:
-            s = socket.create_connection(self.srv.addr, timeout=2)
+            s = socket.create_connection(self.srv.saturn.addr, timeout=2)
             d = sb.Decoder()
             self.hello(s, d)
             s.sendall(b"\x41\x42")

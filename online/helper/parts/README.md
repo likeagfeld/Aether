@@ -10,7 +10,8 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `wire_saturn`, `wire_peers`, `wire_rooms` | numbers on the wire: to our Saturn, between helpers, of a room |
 | `settings_*` | times and limits |
 | `room_games` | **the games**: title, seats, match ids, fixed delay. A new game is a line here |
-| `saturn_line`, `server`, `frames`, `line_diag` | the line to our own Saturn: **only these know what kind it is**; its call, its frames, what it says about its line |
+| `saturn_line`, `saturn_call`, `keep_bytes`, `frames`, `line_diag` | the line to our own Saturn: **only these know what kind it is**; its call, its frames, what it says about its line |
+| `server` | the loop: waits for the call, the other helpers and the page, and gives each its turn |
 | `helper` | what our Saturn asks and is told |
 | `peers`, `links`, `matchmaker`, `stun`, `text_addresses` | the other players' helpers: found, linked, talked to |
 | `lockstep`, `lockstep_wire`, `lockstep_relay`, `lockstep_feed` | a game that all consoles play in step |

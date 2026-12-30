@@ -182,7 +182,7 @@ def main(argv=None):
         log.info("keep-line: on, %.0f s: after LOADING the call waits for the disc to reattach, after a return to the "
                  "menu for the menu", links.line.keep_s)
     if a.debug_keep_line_bytes and links.line.keep_s:
-        srv.keep_line_bytes = True
+        srv.saturn.keep_line_bytes = True
         log.info("keep-line bytes: on (debug): our Saturn's bytes during a keep-line wait are logged in hex")
     elif a.debug_keep_line_bytes:
         log.warning("--debug-keep-line-bytes needs --keep-line (there is no keep-line wait without it): ignored")
@@ -209,7 +209,7 @@ def main(argv=None):
     if srv.web:
         srv.web.theme = a.page_theme
     log.info("version %d listening on %s:%d pid %d; player file %s; links on UDP %d id %s room %s; lobby %s", VERSION,
-             a.host, srv.addr[1], os.getpid(), a.player_file, links.port, links.hid.hex(), a.room, a.lobby)
+             a.host, srv.saturn.addr[1], os.getpid(), a.player_file, links.port, links.hid.hex(), a.room, a.lobby)
     log.info("games from %s; %s", ", ".join(shelf.searched()) or "(no games folder)",
              "discs load through %s" % a.mister_cmd if launcher.available() else "no %s: the player swaps discs" %
              a.mister_cmd)

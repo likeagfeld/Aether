@@ -83,7 +83,7 @@ class Bench:
                  ntp=lambda: (0.0012, 0.0008, "test"), helper_file=sb.__file__)
         o.update(opt)
         self.lab = lab_mode.attach(sb, h, lab_mode.Options(**o))
-        self.client = fake.Client(self.srv.addr[1], clock=clock, cfg=cfg if cfg is not None else disc_cfg(), sb=sb)
+        self.client = fake.Client(self.srv.saturn.addr[1], clock=clock, cfg=cfg if cfg is not None else disc_cfg(), sb=sb)
         self.disc = self.client.disc
 
     def step(self):
@@ -961,7 +961,7 @@ class Peers(LabCase):
         # the plans are made when the session starts: restart both on a fresh call
         for x in (a, b):
             x.client.close()
-            x.client = fake.Client(x.srv.addr[1], clock=self.clock, cfg=disc_cfg(), sb=sb)
+            x.client = fake.Client(x.srv.saturn.addr[1], clock=self.clock, cfg=disc_cfg(), sb=sb)
             x.disc = x.client.disc
         a.lab.opts.plan = plan() + [lab_seats.seat_step(a.lab, SES, "good", 1300)]
         self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 300), (a.outcomes(), b.outcomes()))
@@ -1295,7 +1295,7 @@ class Peers(LabCase):
         self.assertTrue(self.run_until(lambda: a.lab.peer_state.get("hello"), 20, dt=0.01))
         self.run_until(lambda: False, 30)
         self.assertFalse(a.lab.session.history, "A ran %s before B's Saturn came" % a.outcomes())
-        b.client = fake.Client(b.srv.addr[1], clock=self.clock, cfg=disc_cfg(), sb=sb)
+        b.client = fake.Client(b.srv.saturn.addr[1], clock=self.clock, cfg=disc_cfg(), sb=sb)
         b.disc = b.client.disc
         del b.step
         self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 120), (a.outcomes(), b.outcomes()))
@@ -2792,7 +2792,7 @@ class Off(unittest.TestCase):
         try:
             clock = Clock()
             srv = sb.Server(sb.Helper(os.path.join(tmp, "p.txt"), clock=clock), "127.0.0.1", 0, clock=clock)
-            c = fake.Client(srv.addr[1], clock=clock, cfg=disc_cfg(), sb=sb)
+            c = fake.Client(srv.saturn.addr[1], clock=clock, cfg=disc_cfg(), sb=sb)
             s = None
             for _ in range(500):
                 clock.t += 0.01
@@ -2802,7 +2802,7 @@ class Off(unittest.TestCase):
             self.assertIsNone(srv.helper.lab)
             self.assertEqual(c.disc.steps, {})
             hello = c.disc.hello_frames()[0]
-            s = socket.create_connection(srv.addr)
+            s = socket.create_connection(srv.saturn.addr)
             s.sendall(hello)
             s.settimeout(0.05)
             got = b""
