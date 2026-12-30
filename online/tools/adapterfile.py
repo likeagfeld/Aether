@@ -125,8 +125,9 @@ GAMES = {
     "elevator-action": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x060073C8, "in")),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
-    "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, brief=1),
-    "puzzle-bobble-3": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, brief=1),
+    # until 38 in the next two: 240 lines, and the game's V-BLANK-IN routine lasts to line 249 and 252: a whole frame is not over at line 24
+    "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1, brief=1),
+    "puzzle-bobble-3": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1, brief=1),
     # a scrolling picture of the story sets an H-BLANK interrupt: a visit at V-BLANK-IN's level that goes on into the picture would hold it up
     "shadows-of-the-tusk": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "virtua-fighter-remix": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
