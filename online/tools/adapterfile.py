@@ -43,6 +43,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # interrupt that ends its wait for V-blank): for a game that writes it in V-blank, "in". One whose wait ends at V-BLANK-OUT would write it during the visit
 # turns: LS_P2_TURNS, for a game whose long steps lose a picture to a visit: for that many fields after one, a visit in every other field at most
 # lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
+# inside: 1, the hook sends in V-BLANK-OUT, which comes in the middle of a visit (LS_P2_INSIDE)
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
@@ -63,7 +64,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -105,7 +106,7 @@ GAMES = {
     # to 18,001 steps; Street Racer, Virtua Racing, Sexy Parodius, Batsugun and Elevator Action had values changed from outside to get far. NOT
     # MEASURED: a play with the adapter, the pads' requests, the time a visit takes from the game, the draw end: 24 and 8 until then
     # until 38: 240 lines, and its own V-BLANK-IN routine takes up to 1.06 ms: a visit over at line 24 was cut off before the end of a whole exchange
-    "street-racer": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1),
+    "street-racer": Game(0x06001010, 0x06001C00, 2, 38, 8, dense=1, waits=1, inside=1),      # inside: its movies step there
     # lets: it asks for status and pads at once and tells the two answers apart by counting them from one V-BLANK-OUT to the next. A visit held the
     # first up past V-BLANK-OUT, and the game took the status for its pads
     "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, lets=1),
@@ -156,7 +157,7 @@ GAMES = {
     # pieces: in play something writes 0x06001BD0-0x06001BF7 and 0x06000F90-0x06000FDF, and the IP 0x06000D00-0x06000D57 at its start
     # code: the hook has no ls_rd and ls_wr of its own, so each place that touches the modem is named. Those in its second part, which the
     # game's program brings along, are put right by the new ls_lsr
-    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, pieces=((0x06001010, 0x06001A80, ()),
+    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, inside=1, pieces=((0x06001010, 0x06001A80, ()),
          (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c",
          "ls_p2_at"))), code=(("ls_lsr", 0x0,
          "D210E600D110632060332160C8028D11643CD30ED50E853C670377016073813C60638036E700632060332170C8018B0391062419000B604363502160AFF30009",
@@ -180,7 +181,7 @@ GAMES = {
     "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210)),
     # padw 12: a packet carries twelve bytes. idle, span: its two waits, 0x06004628 and 0x06004670; two visits take 6.7 ms, and a step that has
     # much to do got a third picture. own: its V-BLANK-IN routine. asks: its request, in 1.BIN
-    "warcraft-ii": Game(0x06001010, 0x06001C00, 12, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1,
+    "warcraft-ii": Game(0x06001010, 0x06001C00, 12, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1, inside=1,
          pieces=((0x06001010, 0x06001C00, ()), (0x06000CD0, 0x06000F60, ("p2m_sysres_c", "ls_p2_end", "p2_off", "p2_begin", "ls_p2_begin",
          "ls_p2_vec1", "ls_p2_room", "ls_p2_vblank"))), own=((0, "xb_vbl_isr", "xb_vbl_orig"),), asks=(0x0604AA24, 0xE10A2210, 0xE1082210)),
 }
@@ -229,6 +230,8 @@ def flags(name):
         out.append(("LS_P2_AFTER", 1))
     if g.turns:
         out.append(("LS_P2_TURNS", g.turns))
+    if g.inside:
+        out.append(("LS_P2_INSIDE", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

@@ -24,6 +24,7 @@
  *    of the step's own time, and a game that steps every field misses the picture for it. One that ends a wait goes at once here too.
  *  - LS_P2_FREE: a game that looks for V-blank itself would never see one that every visit outlasts. While it sends nothing, one field in 4 to
  *    13 has no visit.
+ *  - LS_P2_INSIDE: the hook sends in V-BLANK-OUT, which comes in the middle of a visit: that packet starts LS_P2_FREE's count anew too.
  * They run with the caller's interrupts as they are: V-BLANK-IN may cut one off and makes its own.
  * No visit holds up what the game does in its own V-BLANK handlers: a packet written in V-BLANK-OUT's goes with the next V-BLANK-IN, one
  * written in V-BLANK-IN's when that is done. Only a wait in there, for which the game stands still anyway, visits.
@@ -266,7 +267,11 @@ LS_FN void ls_p2_field(void)
     }
     p2_pump(LS_P2_UNTIL);           /* and no more: what V-BLANK-OUT writes during it would hold the picture's start up */
     if (LS_P2_FREE)
+#ifdef LS_P2_INSIDE     /* a packet sent in V-BLANK-OUT, in the middle of this visit, has set it to 0: the compiler wrote the old count back */
+        P2H.none = *(volatile p2_byte *)&P2H.none + (LS_P2_VBLANK() ? 1 : 4);
+#else
         P2H.none += LS_P2_VBLANK() ? 1 : 4;
+#endif
     else
         P2H.none = p2_left() ? LS_P2_NONE : 0;     /* the rest goes in the next field */
     if (ls_p2_on != LS_P2_UP)       /* ls_p2_end came in during it */
