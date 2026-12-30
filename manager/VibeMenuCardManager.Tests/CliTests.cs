@@ -74,8 +74,8 @@ public class CliTests
     [Fact]
     public void A_record_file_over_2_GB_is_an_IO_error()
     {
-        Assert.Equal(1000, VibeMenuCardManager.Core.Saves.SaveImporter.BigLen("x", 1000));
-        Assert.Throws<IOException>(() => VibeMenuCardManager.Core.Saves.SaveImporter.BigLen("x", 3L << 30));
+        Assert.Equal(1000, VibeMenuCardManager.Core.Saves.SaveFiles.ArrayLength("x", 1000));
+        Assert.Throws<IOException>(() => VibeMenuCardManager.Core.Saves.SaveFiles.ArrayLength("x", 3L << 30));
     }
 
     [Fact]
@@ -231,9 +231,6 @@ public class CliTests
             Assert.Equal((2, 2), (lib["Tr B/tr.iso"].Disc, lib["Tr B/tr.iso"].DiscTotal));
         }
     }
-
-    // "tidy-saves" is removed for 0.1 (the user: "too broad and dangerous") -- its own tests went with it;
-    // Core.Saves.SaveTidy's own tests are untouched.
 
     /// <summary>Final review I-1: every verb that writes goes through the one guard. With the temp card's volume as the
     /// system volume, install, scan --out and build are each refused, --allow-fixed or not, and nothing is written;

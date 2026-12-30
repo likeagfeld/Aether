@@ -1,11 +1,11 @@
 {
- "import_txt": "kai=0 rings=0 present=4 skipped=0 conflicts=0 older=0 cart_only=0 alternates=0\n",
+ "import_txt": "kai=0 rings=0 present=6 skipped=0 conflicts=0 older=0 cart_only=0 alternates=0\n",
  "pgsbak_sha": "ed5d906",
  "runs": [
   {
-   "cart": 0,
+   "cart": 1,
    "conflicts": 0,
-   "kai": 1,
+   "kai": 2,
    "older": 0,
    "present": 0,
    "rc": 0,
@@ -17,7 +17,7 @@
    "conflicts": 0,
    "kai": 0,
    "older": 0,
-   "present": 4,
+   "present": 6,
    "rc": 0,
    "rings": 0,
    "skipped": 0
@@ -35,9 +35,19 @@
    "size": 0
   },
   {
+   "path": "SAVES/LATEST/GENBIG_0001.BUP",
+   "sha256": "3850eb872f8e182a7559c90ddd93e83d18232a0df3d84fbf31a3b2d377b5d7f5",
+   "size": 40064
+  },
+  {
    "path": "SAVES/LATEST/GENSAVE_001.BUP",
    "sha256": "9b95dbc6ff9c21d3c92a8443e81ffb833cffea9a9391813c752532265839c54a",
    "size": 134
+  },
+  {
+   "path": "SAVES/LATEST/GENSAVE_002.BUP",
+   "sha256": "90778c331f9a9bc519dd7dcbae5322af9b07df4b280281935ba528146e0c7d2f",
+   "size": 137
   },
   {
    "path": "aether/",
@@ -51,12 +61,12 @@
   },
   {
    "path": "aether/SAVES/GENLIST.TXT",
-   "sha256": "824416a29db432cce2f8d4e2e090be0c59b8261f7302963c9d08c6bca6debc0e",
-   "size": 12
+   "sha256": "e6c55e13cae22afee7d191457b32deb7585c0a6d8dbd4e03afd8c63f1cae914b",
+   "size": 21
   },
   {
    "path": "aether/SAVES/IMPORT.TXT",
-   "sha256": "d52f4db33ba04ff81f602087a30c04e526e52a52903fac965c98edecf648ff8d",
+   "sha256": "8977ad8984988e364bfa92df9a6a933e3f24fc699f6c27a09539dadb1dd5a57b",
    "size": 79
   },
   {
@@ -210,9 +220,24 @@
    "size": 0
   },
   {
+   "path": "aether/SAVES/_GENERAL/CART/",
+   "sha256": "",
+   "size": 0
+  },
+  {
+   "path": "aether/SAVES/_GENERAL/CART/GENBIG_0001.BUP",
+   "sha256": "3850eb872f8e182a7559c90ddd93e83d18232a0df3d84fbf31a3b2d377b5d7f5",
+   "size": 40064
+  },
+  {
    "path": "aether/SAVES/_GENERAL/GENSAVE_001.BUP",
    "sha256": "9b95dbc6ff9c21d3c92a8443e81ffb833cffea9a9391813c752532265839c54a",
    "size": 134
+  },
+  {
+   "path": "aether/SAVES/_GENERAL/GENSAVE_002.BUP",
+   "sha256": "90778c331f9a9bc519dd7dcbae5322af9b07df4b280281935ba528146e0c7d2f",
+   "size": 137
   },
   {
    "path": "satiator-saves/",

@@ -101,24 +101,11 @@ public sealed class CardFs
         File.Move(Host(fromSd), Host(toSd), overwrite: false);   // as on the console, a rename never replaces a file
     }
 
-    /// <summary>Tests: called just before something is removed, where a throw stands for a power cut.</summary>
-    internal Action<string>? BeforeRemove;
-
     /// <summary>Deletes a file; one that is not there is no error.</summary>
     public void Delete(string sdPath)
     {
-        BeforeRemove?.Invoke(sdPath);
         Verify();
         try { File.Delete(Host(sdPath)); }
-        catch (DirectoryNotFoundException) { }
-    }
-
-    /// <summary>Deletes an empty folder; one that is not there is no error, one that is not empty throws.</summary>
-    public void RemoveDir(string sdPath)
-    {
-        BeforeRemove?.Invoke(sdPath);
-        Verify();
-        try { Directory.Delete(Host(sdPath), recursive: false); }
         catch (DirectoryNotFoundException) { }
     }
 

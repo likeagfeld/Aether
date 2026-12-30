@@ -15,7 +15,7 @@ C# (.NET 10) with an Avalonia window. It puts Aether on a player's SD card, keep
 - `Formats/`: one file for each file format on the card.
 - `Install/`: puts the menu itself on a card (`InstallRun`).
 - `Online/`: the list of online games, making their discs (`OnlinePatcher`), the room program in them (`RoomDisc`, `RoomUpdates`), and `Setup/`, the helper on a DreamPi or a computer.
-- `Saves/`: the save browser and the import from Rings and Kai. `SaveImporter` and `SaveTidy` follow C code of the console line by line.
+- `Saves/`: the save browser and the import from Rings and Kai. The import does exactly what the console's does and has its parts: `SaveImporter` is `menu/launcher/pgsimp.c`, `ImportGame` and `ImportHighSlot` are `pgsimpgame.c`, `ImportSlot` is `pgsimpslot.c`, `SaveFiles` is `pgsimpfile.c`.
 - `Match/`, `Art/`, `Disc/`, `Music/`, `Backup/`, `Update/`, `About/`: matching a disc to a game, covers, disc images, the menu's music, backups on the PC, the app's own update, credits and logs.
 
 ## Where things are in the window

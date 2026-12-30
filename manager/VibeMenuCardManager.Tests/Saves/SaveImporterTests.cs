@@ -57,4 +57,11 @@ public class SaveImporterTests
         var r = SaveImporter.Run(new CardFs(card.Dir), said.Add);
         Assert.Equal((r.Kai + r.Rings) / 8, said.Count(s => s.StartsWith("SAVES: COPYING KAI/RINGS SAVES ")));
     }
+
+    [Fact]
+    public void A_general_save_that_cannot_be_read_again_stops_the_import()
+    {   // left out of GENLIST.TXT without a word, the console's next save could drop it
+        using var card = new TempCard();
+        Assert.ThrowsAny<IOException>(() => new GeneralList().Note(new CardFs(card.Dir), "/SAVES/LATEST/GONE.BUP"));
+    }
 }
