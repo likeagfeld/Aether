@@ -39,8 +39,9 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
-# after: V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine (LS_P2_AFTER). (the places where the main program writes the scroll, then the
-# interrupt that ends its wait for V-blank): for a game that writes it in V-blank, "in". One whose wait ends at V-BLANK-OUT would write it during the visit
+# after: V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine (LS_P2_AFTER). (the places where the main program writes the scroll, or its word
+# for the frame change, then the interrupt that ends its wait for V-blank): for a game that writes it in V-blank, "in". One whose wait ends at
+# V-BLANK-OUT would write it during the visit
 # turns: LS_P2_TURNS, for a game whose long steps lose a picture to a visit: for that many fields after one, a visit in every other field at most
 # lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS). For each game with others open than V-blank's two: the SCU offers
 # one at a time, a lower one that waits for the visit's end keeps V-BLANK-OUT out as well, and NiGHTS then asked for its frame change too late
@@ -141,7 +142,10 @@ GAMES = {
     "blast-chamber": Game(0x06001010, 0x06001C00, 2, idle=0x0600D3D8, span=0x4E4, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
          (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "megamix": Game(0x06001010, 0x06001C00, 2, lets=1, dense=1, waits=1),
-    "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1, brief=1),
+    # after: here the main program's word for the frame change, not a scroll: its loops start when V-BLANK-IN is done and tell V-BLANK-OUT to
+    # change (4 in 0x060AA801). Behind a visit that lasts into the picture they come too late, and every second frame was not shown (emulated)
+    "sega-rally": Game(0x06001010, 0x06001C00, 4, dense=1, waits=1, brief=1, after=(0x060131A2, 0x0601416E, 0x060164A2, 0x06016596, 0x0601B2A2, 0x06025932,
+                       0x0602639A, 0x06026B1E, 0x06029198, 0x06029820, 0x0602A508, "in")),
     "virtua-fighter-2": Game(0x06001010, 0x06001C00, 2, lets=1, dense=1, waits=1),
     "virtual-on": Game(0x06001010, 0x06001C00, 2, lets=1, dense=1, waits=1),
     # lets: the SMPC's answer comes in during a visit, and while it waits V-BLANK-OUT does too
