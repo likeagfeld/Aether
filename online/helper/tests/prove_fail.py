@@ -1611,7 +1611,7 @@ MUTATIONS = [
     (PY, "ls: the parser ignores a stray A9", "6 if b in (LS_SPAN, LS_RATE) else 9 if b == LS_RESET else \\\n",
      "6 if b in (LS_SPAN, LS_RATE) else \\\n"),
     (PY, "ls: the window grows to the largest bundle", "        return LS_FIFO - self.win_bytes",
-     "        return max(LS_FIFO, 4 + (self.seats > 8) + self.seats * self.width) - self.win_bytes"),
+     "        return self.burst_max - self.win_bytes"),
     (PY, "ls: only a packet over 16 bytes is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)",
      "len(pkt) > LS_FIFO"),
     (PY, "ls: a transport bundle is cut at the window", "(len(pkt) > LS_FIFO or self.width != LS_TRANSPORT)", "True"),
