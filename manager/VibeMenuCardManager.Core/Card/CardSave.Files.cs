@@ -124,7 +124,11 @@ sealed partial class CardSave
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
         {
-            while (_undo.Count > undoBefore) { _undo[^1](); _undo.RemoveAt(_undo.Count - 1); }
+            for (; _undo.Count > undoBefore; _undo.RemoveAt(_undo.Count - 1))
+            {
+                fs.Verify();                           // another card may be in the reader by now
+                _undo[^1]();
+            }
             About.AppLog.Write($"Save changes: {GeneralList.ListPath} left as it is: {e.Message}");
         }
     }
