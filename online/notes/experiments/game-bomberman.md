@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does it run between a real Saturn with the WiFi adapter and another house?
+
+- **Ran on:** Farkus's real Saturn with the real adapter (player 1), an emulated console on our Mac with the helper of 02736e34 (host, script as player 2), over the internet through the normal lobby; the adapter's disc A3215DBE, Adaptive
+- **Result:** Game 1, the adapter on a far WiFi access point: 6,545 steps, 7 to 49 steps a second, delay 30, 67 % of the time spent in waits of 50 ms or more. Game 2, on a near one, nothing else said to be changed: 11,400 steps with a whole battle, 59 to 60 steps a second outside loads, delay 11 to 14 after the first seconds. 0 desyncs in both (1,073 and 2,719 steps compared). Round trip about 100 ms in both. In game 2 at most 3 steps came only through a repeat; game 1 has no record of single datagrams. By their count 1,993 sends failed on the adapter in game 1, none in game 2
+- **Verdict:** works on a real Saturn with a good WiFi signal; one game each, two players
+- **Raw data:** `~/sblab/farkus`: game1-*, game2-*, `gaps.py`, `dg.py`
+
 ### 2026-12-23: Does the movie skip work for Saturn Bomberman?
 
 - **Ran on:** 2 Beetle consoles, rig

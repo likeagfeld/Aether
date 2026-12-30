@@ -81,7 +81,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
-| [Saturn Bomberman](game-bomberman.md) | What was tried with this game alone? | Works; six real players in step | 2026-12-23 |
+| [Saturn Bomberman](game-bomberman.md) | What was tried with this game alone? | Works; six real players in step; full speed over the real WiFi adapter with a good signal | 2026-12-30 |
 | [Burning Rangers](game-burning-rangers.md) | What was tried with this game alone? | Works; the freeze of 2026-12-21 never reproduced | 2026-12-23 |
 | [Blast Chamber](game-blast-chamber.md) | Does it start with a 3D pad in analog mode? | Fixed on the emulator | 2026-12-24 |
 | [The Legend of Oasis](game-legend-of-oasis.md) | What was tried with this game alone? | Works; the "hang" of 2026-12-18 was players stopping | 2026-12-22 |
