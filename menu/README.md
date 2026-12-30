@@ -13,7 +13,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 ## Where things are
 
 - `src/`: everything that needs no Saturn: file formats, lists, layout, text, settings, the online screens' state (`onui*.c`). All of it runs in the host tests.
-- `app/`: what touches the console or the card: start-up (`main.c`), card access (`sd.c`), sound (`audio*.c`: `audiomusic.c` reads the music, `audioplay.c` plays it), launching, settings on the card (`persist.c`).
+- `app/`: what touches the console or the card: start-up (`main.c`), card access (`sd.c`), sound (`audio*.c`: `audiomusic.c` reads the music, `audioplay.c` plays it; what else can be done with it, pausing for one, is in `audio.h`), launching, settings on the card (`persist.c`).
 - `ui/`: drawing: sprites (`v1.c`), text (`uitext.c`), background and panels (`vdp2theme.c`), cover art (`art.c`), the pad.
 - `app/` for Aether Online: `onnet.c` is the program's entry and its keys; `onlink.c` runs the link once a frame and `onglue.c` is the link's state; `onmodem.c` is the call, `onidx.c` the card's reads and when they may be asked, `onprefs.c` its settings. `onparts.h` says which is where.
 - `pop/`: `pmain.c` is POPUP.BIN's entry; each popup is drawn by its own `*view.c` with what is in `popaint.c`; `psave*.c` is Manage saves without its picture. `pdiag*.c` is the diagnostics screen, DIAG.BIN's.
@@ -92,7 +92,7 @@ Prefixes that don't name their file:
 ## Building and testing
 
 - **While you work: `sh tools/hosttest.sh test_browse` runs that one test in a second.**
-- `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time). No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
+- `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time). Nothing runs `views/gamelist.c` and its parts there, nor most of `app/`, `ui/` and `pop/`: `sh tools/hosttest.sh compiles` only compiles them, against the names in `host-tests/stub_sgl/sgl.h` (a new SGL call gets its line there), so a wrong call or a missing include shows.
 - `sh tools/sbuild.sh --app` builds the disc image, `--launcher` the launcher. Both need the image in `docker/README.md`.
 - Stand-ins the tests share are in `host-tests/fake_*`: the card (`fake_satiator.c`), the save memory (`fake_bram.c`), drawing and text (`fake_screen.c`), the console around the modem (`fake_console.c`), the helper (`fake_onnet.h`). In `fake_screen.c` and `fake_console.c` a test's own function goes before theirs; what a view newly calls gets its stand-in there, once. `python3 menu/host-tests/prove_fail_menu.py` puts known faults into the code and expects a test to fail for each.
 - `--app-fake` builds a menu that carries its own small card and a pad script, for an emulator without a Satiator: `cd tools && python -m omsat.fakecard --help`.
