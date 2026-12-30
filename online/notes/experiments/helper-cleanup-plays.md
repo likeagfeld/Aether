@@ -2,13 +2,26 @@
 
 **Question:** Does the tidied helper play like the one before it?
 
-**Verdict:** Yes so far: the connection, the console's pace and the part about the other helpers play like before, each split up in Winter Heat and Saturn Bomberman.
+**Verdict:** Yes so far: the connection, the console's pace, the part about the other helpers, the game in step, the rooms and the Saturn's requests play like before, each tried in Winter Heat and Saturn Bomberman.
 
 **Setup:** The emulator on R11's Mac (line model 14400 bps, 15 ms) against R11's MiSTer in the same house, Winter Heat (30 steps a second, the one who competes plays its own pad at once) and Saturn Bomberman (60 steps, both play all the time; no computer players, both walk, bomb and take cover), Adaptive, scripted presses on both pads, private room 93. The MiSTer runs the tested helper from its own folder; the installed one is only stopped meanwhile.
 
 **Read this first:** It proves nothing about a real modem. The delay changes in the disc's loads, where the game's pace is measured again; compare the delays in play (5, and 9 or 10 at 60 steps a second).
 
 ## Runs, newest first
+
+### 2026-12-30: The game in step, the rooms and the Saturn's requests, each in parts (Lockstep, Rooms, Helper)
+
+- **Ran on:** emulator (host, player 1) and MiSTer (player 2), the same helper on both, md5 a3018bf1
+- **Result:** like the runs below; 0 differences, no go-back, both consoles back in the room after 18.0 to 18.5 s, both players act in the pictures.
+
+| Game, minutes | Steps a second, median | Delay, lines with 9 / 10 / 11 or more | Emulator's round trip, median | MiSTer's | Checks compared |
+|---|---|---|---|---|---|
+| Winter Heat, 11 | 30 | 5 / 12 / 3 (35 with 5, 13 with 6, 1 with 7) | 101 ms | 13 ms | 4,531 |
+| Saturn Bomberman, 11 | 60 | 12 / 55 / 0 | 100 ms | 8 ms | 9,154 |
+
+- **Verdict:** works
+- **Raw data:** `~/sblab/helper-cleanup/mister/results` (split-heat, split-bomb) on R11's Mac
 
 ### 2026-12-30: The part about the other players' helpers (Links) in thirteen parts
 
