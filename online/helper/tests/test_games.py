@@ -525,9 +525,9 @@ class MenuClient(PickBase):
         return struct.unpack(">I", body[1:5])[0]
 
     def send_list(self, gen=1):
-        rows, before = self.MENU_LIST, self.h.client_games
+        rows, before = self.MENU_LIST, self.h.our_games.sent
         self.assertEqual(self.ask(MY_GAMES, my_games(gen, 6, 0, rows[:4]))[::2], (sb.T_OK, b"\x00\x04"))
-        self.assertEqual(self.h.client_games, before)            # not until every entry is in
+        self.assertEqual(self.h.our_games.sent, before)            # not until every entry is in
         self.assertEqual(self.ask(MY_GAMES, my_games(gen, 6, 4, rows[4:]))[::2], (sb.T_OK, b"\x00\x06"))
 
     def poll(self):
@@ -545,7 +545,7 @@ class MenuClient(PickBase):
     def test_the_list_replaces_the_folders_and_is_upper_cased(self):
         self.menu()
         self.send_list()
-        gen, listing, plain = self.h.games_source()
+        gen, listing, plain = self.h.our_games.source()
         self.assertFalse(plain)
         self.assertEqual(len(listing), 6)
         t, _, body = self.ask(sb.T_GAMES_Q, b"\0")
@@ -556,30 +556,30 @@ class MenuClient(PickBase):
         self.assertTrue(all(r[1] == sb.GAME_HERE for r in rows))          # no links: the folder-list shape
         self.assertEqual(games_rows(self.ask(sb.T_GAMES_Q, b"\x05")[2]), [(0x5002, 1, "WINTER HEAT")])
         self.send_list(gen=2)                                    # the same list again: peers need not ask
-        self.assertEqual(self.h.games_source()[0], gen)
+        self.assertEqual(self.h.our_games.source()[0], gen)
         self.ask(MY_GAMES, my_games(3, 1, 0, [(DIE_HARD, b"DIE HARD")]))
-        self.assertNotEqual(self.h.games_source()[0], gen)
-        self.assertEqual(self.h.games_source()[1], [(DIE_HARD, "DIE HARD")])
+        self.assertNotEqual(self.h.our_games.source()[0], gen)
+        self.assertEqual(self.h.our_games.source()[1], [(DIE_HARD, "DIE HARD")])
 
     def test_an_empty_list_has_nothing_and_clear_goes_back_to_the_folders(self):
         self.menu()
         self.assertEqual(self.ask(MY_GAMES, my_games(1, 0, 0, []))[::2], (sb.T_OK, b"\x00\x00"))
-        self.assertEqual(self.h.games_source()[1:], ([], False))
+        self.assertEqual(self.h.our_games.source()[1:], ([], False))
         self.assertEqual(self.ask(MY_GAMES, my_games(2, 0, 0, [], flags=1))[0], sb.T_OK)
-        self.assertEqual(len(self.h.games_source()[1]), 2)        # the online folder's two discs
+        self.assertEqual(len(self.h.our_games.source()[1]), 2)        # the online folder's two discs
 
     def test_bad_lists(self):
         self.menu()
         for body in (b"\x01\x00\x02", my_games(1, 1, 0, [(1, b"A"), (2, b"B")]),
                      my_games(1, 2, 0, [(1, b"A")])[:-1], my_games(1, 1, 0, [(1, b"X" * 25)])):
             self.assertEqual(self.ask(MY_GAMES, body)[2][0], sb.E_BAD_BODY)
-        self.assertIsNone(self.h.client_games)
+        self.assertIsNone(self.h.our_games.sent)
 
     def test_a_new_generation_restarts_the_pages(self):
         self.menu()
         self.ask(MY_GAMES, my_games(1, 6, 0, self.MENU_LIST[:4]))
         self.assertEqual(self.ask(MY_GAMES, my_games(2, 6, 4, self.MENU_LIST[4:]))[2], b"\x00\x02")
-        self.assertIsNone(self.h.client_games)
+        self.assertIsNone(self.h.our_games.sent)
 
     def test_own_pick_is_loaded_by_the_client_not_the_mister(self):
         self.menu()
@@ -594,25 +594,25 @@ class MenuClient(PickBase):
         self.assertEqual(self.ask(LOADING, struct.pack(">IB", LAST_BRONX, 0))[0], sb.T_OK)
         self.assertEqual(self.poll()[0], sb.T_STATE)
         self.assertEqual(self.h.pick, LAST_BRONX)
-        self.assertIsNotNone(self.h.loading_until)
+        self.assertIsNotNone(self.h.loads.until)
         self.run_for(sb.LOAD_HOLD_S - 1)
         self.assertEqual((self.h.pick, self.h.links.presence.loading if self.h.links else True), (LAST_BRONX, True))
         self.run_for(2)
-        self.assertIsNone(self.h.loading_until)                  # no HELLO from the disc: LOADING lapses
+        self.assertIsNone(self.h.loads.until)                  # no HELLO from the disc: LOADING lapses
 
     def test_the_new_disc_hello_ends_the_load(self):
         self.menu()
         self.ask(sb.T_PICK, struct.pack(">I", LAST_BRONX))
         self.ask(LOADING, struct.pack(">IB", LAST_BRONX, 0))
         self.assertEqual(self.ask(sb.T_HELLO, hello(5, LAST_BRONX, b"LAST BRONX"))[0], sb.T_WELCOME)
-        self.assertEqual((self.h.pick, self.h.loading_until, self.h.load), (0, None, None))
+        self.assertEqual((self.h.pick, self.h.loads.until, self.h.loads.due), (0, None, None))
         self.assertEqual(self.poll()[0], sb.T_STATE)
 
     def test_a_failed_load_clears_the_pick(self):
         self.menu()
         self.ask(sb.T_PICK, struct.pack(">I", OTHER))
         self.assertEqual(self.ask(LOADING, struct.pack(">IB", OTHER, 1))[0], sb.T_OK)
-        self.assertEqual((self.h.pick, self.h.loading_until), (0, None))
+        self.assertEqual((self.h.pick, self.h.loads.until), (0, None))
         self.assertEqual(self.poll()[0], sb.T_STATE)
 
     def test_load_is_withdrawn_when_the_pick_lapses(self):
@@ -635,11 +635,11 @@ class MenuClient(PickBase):
         self.run_for(3 * sb.GONE_LEAVE_S)
         self.disc_hello()
         self.h.set_presence(True)
-        self.assertEqual(len(self.h.client_games), 6)            # the disc's switchboard does not resend it
-        self.assertFalse(self.h.games_source()[2])
+        self.assertEqual(len(self.h.our_games.sent), 6)            # the disc's switchboard does not resend it
+        self.assertFalse(self.h.our_games.source()[2])
         self.call = self.h.new_call()
         self.assertEqual(self.ask(sb.T_HELLO, hello(5, OTHER, b"ELSEWHERE"))[0], sb.T_WELCOME)
-        self.assertIsNone(self.h.client_games)                   # another Saturn or a CD: the folders again
+        self.assertIsNone(self.h.our_games.sent)                   # another Saturn or a CD: the folders again
 
     def disc_hello(self):
         self.call = self.h.new_call()
@@ -684,44 +684,44 @@ class LobbyReturn(PickBase):
             return f.read()
 
     def test_a_game_over_loads_the_lobby_disc_after_its_delay(self):
-        self.h._game_over(DIE_HARD, "test")
+        self.h.launch.game_over(DIE_HARD, "test")
         self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLOBBY", "SBLOBBY.cue"), self.mgl())
         self.run_for(sb.LOBBY_RETURN_S - 0.2)
         self.assertEqual(self.cmd_text(), "")
         self.run_for(0.4)
         self.assertEqual(self.cmd_text(), "load_core %s\n" % os.path.join(self.mgl_dir, sb.MGL_NAME))
-        self.assertEqual(self.h.launch_lobby, 0)
+        self.assertEqual(self.h.launch.lobby, 0)
 
     def test_the_lobby_reload_says_loading_from_its_load_to_the_lobby_discs_hello(self):
-        self.h._game_over(DIE_HARD, "test")
-        self.assertFalse(self.h.lobby_loading)
+        self.h.launch.game_over(DIE_HARD, "test")
+        self.assertFalse(self.h.launch.lobby_loading)
         self.run_for(sb.LOBBY_RETURN_S + 0.4)
         self.assertIn("load_core", self.cmd_text())
-        self.assertTrue(self.h.lobby_loading)
+        self.assertTrue(self.h.launch.lobby_loading)
         self.assertEqual(self.ask(sb.T_HELLO, hello())[0], sb.T_WELCOME)
-        self.assertFalse(self.h.lobby_loading)
+        self.assertFalse(self.h.launch.lobby_loading)
 
     def test_not_for_another_game_nor_while_away_nor_when_off(self):
-        self.h._game_over(LAST_BRONX, "another disc's game")
+        self.h.launch.game_over(LAST_BRONX, "another disc's game")
         self.h.set_presence(False)
-        self.h._game_over(DIE_HARD, "the Saturn is not on the call")
+        self.h.launch.game_over(DIE_HARD, "the Saturn is not on the call")
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
         self.helper(sb.Launcher(self.cmd, self.mgl_dir, clock=self.clock), lobby_return=False)
-        self.h._game_over(DIE_HARD, "lobby return off")
+        self.h.launch.game_over(DIE_HARD, "lobby return off")
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
 
     def test_no_lobby_disc_no_launcher(self):
         shutil.rmtree(os.path.join(self.root, "online", "SBLOBBY"))
         self.shelf.scan()
-        self.h._game_over(DIE_HARD, "no lobby disc")
+        self.h.launch.game_over(DIE_HARD, "no lobby disc")
         self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())     # the game's own disc is its lobby
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text().count("load_core"), 1)
         open(self.cmd, "w").close()
         self.helper(sb.Launcher(os.path.join(self.dir, "absent"), self.mgl_dir, clock=self.clock))
-        self.h._game_over(DIE_HARD, "no MiSTer")
+        self.h.launch.game_over(DIE_HARD, "no MiSTer")
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
 
@@ -733,38 +733,38 @@ class LobbyReturn(PickBase):
 
     def test_a_room_start_for_this_disc_keeps_it_no_lobby_reload(self):
         self.fake_links(sb.W_SWITCHBOARD)
-        self.h._game_over(DIE_HARD, "the room's game is over")
-        self.h._partner_pick(DIE_HARD, "the room's start")    # the room started again before the reload
+        self.h.launch.game_over(DIE_HARD, "the room's game is over")
+        self.h.launch.for_start(DIE_HARD, "the room's start")    # the room started again before the reload
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
 
     def test_a_room_start_while_still_in_that_game_reloads_its_disc(self):
         self.fake_links(sb.W_PLAYING)                        # the Saturn is in the last session's game
-        self.h._partner_pick(DIE_HARD, "the room's start")
+        self.h.launch.for_start(DIE_HARD, "the room's start")
         self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())
         self.run_for(1.0)
         self.assertEqual(self.cmd_text().count("load_core"), 1)
 
     def test_a_room_start_between_calls_loads_its_disc(self):
         self.fake_links(sb.W_AWAY)                           # the call ended: the lobby reload is on its way
-        self.h._partner_pick(DIE_HARD, "the room's start")
+        self.h.launch.for_start(DIE_HARD, "the room's start")
         self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBDH", "SBDH.cue"), self.mgl())
 
     def test_a_start_that_ends_before_its_load_goes_loads_nothing(self):
         self.fake_links(sb.W_SWITCHBOARD)
-        self.h._partner_pick(LAST_BRONX, "the room's start")
-        self.h._unstart(LAST_BRONX)                         # the host cancelled within the launch delay
+        self.h.launch.for_start(LAST_BRONX, "the room's start")
+        self.h.launch.start_ended(LAST_BRONX)                         # the host cancelled within the launch delay
         self.run_for(1.0)
         self.assertEqual(self.cmd_text(), "")
 
     def test_the_same_disc_coming_back_keeps_it_another_disc_cancels_it(self):
-        self.h._game_over(DIE_HARD, "its partner left")
+        self.h.launch.game_over(DIE_HARD, "its partner left")
         self.run_for(1.0)
         self.ask(sb.T_HELLO, hello())                    # the game dropped to its switchboard first
         self.run_for(sb.LOBBY_RETURN_S + 0.5)
         self.assertEqual(self.cmd_text().count("load_core"), 1)
         open(self.cmd, "w").close()
-        self.h._game_over(DIE_HARD, "again")
+        self.h.launch.game_over(DIE_HARD, "again")
         self.ask(sb.T_HELLO, hello(game=LAST_BRONX, title=b"LAST BRONX"))      # the player loaded another disc
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
@@ -773,13 +773,13 @@ class LobbyReturn(PickBase):
         return bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_ROOMS, game) + bytes([15]) + b"DIE HARD ARCADE"
 
     def test_a_reset_into_a_panel_switchboard_is_the_lobby_no_reload(self):
-        self.h._game_over(DIE_HARD, "its partner left")         # the lockstep/relay end, then the OSD reset
+        self.h.launch.game_over(DIE_HARD, "its partner left")         # the lockstep/relay end, then the OSD reset
         self.run_for(1.0)
         self.assertEqual(self.ask(sb.T_HELLO, self.panel_hello())[0], sb.T_WELCOME)
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")                   # one restart: the reset itself
         self.h.in_hello = True                                  # a game over raised inside that HELLO
-        self.h._game_over(DIE_HARD, "our Saturn re-attached")
+        self.h.launch.game_over(DIE_HARD, "our Saturn re-attached")
         self.h.in_hello = False
         self.run_for(sb.LOBBY_RETURN_S + 1)
         self.assertEqual(self.cmd_text(), "")
@@ -803,7 +803,7 @@ class LobbyReturn(PickBase):
         self.assertEqual(sb.Launcher(mgl_dir="/tmp").mgl, "/tmp/.sbhelper.mgl")
 
     def test_a_pick_replaces_it(self):
-        self.h._game_over(DIE_HARD, "test")
+        self.h.launch.game_over(DIE_HARD, "test")
         self.assertEqual(self.ask(sb.T_PICK, struct.pack(">I", LAST_BRONX))[::2], (sb.T_OK, b"\x00\x01"))
         self.assertIn('path="%s"' % os.path.join(self.root, "online", "SBLB", "SBLB.cue"), self.mgl())
         self.run_for(sb.LOBBY_RETURN_S + 1)
@@ -847,7 +847,7 @@ class FifoPick(PickBase):
         self.reader = os.open(self.cmd, os.O_RDONLY | os.O_NONBLOCK)
         self.run_for(2)
         self.assertEqual(self.read(), "")
-        self.assertIsNone(self.h.launch_at)
+        self.assertIsNone(self.h.launch.at)
 
 
 @unittest.skipUnless(hasattr(os, "mkfifo"), "needs a FIFO")

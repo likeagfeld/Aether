@@ -610,7 +610,7 @@ class LeaveReturn(unittest.TestCase):
         self.assertEqual(self.resets(), 0)
 
     def test_a_disc_reset_in_its_game_is_sent_back_to_its_menu_on_the_kept_call(self):
-        self.srv.helper.menu_disc = [GAME, sb.RESET_LOADS]              # Aether launched it
+        self.srv.helper.loads.menu_disc = [GAME, sb.RESET_LOADS]              # Aether launched it
         self.srv.saturn.line.keep_s = 240.0
         self.up(18)                                                     # an old run: its hook keeps alive
         self.advance(sb.LS_QUIET_WAIT_S + 1)

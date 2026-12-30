@@ -157,18 +157,18 @@ class DebugRemote:
                  "remote_pad: %s" % ("yes" if caps & CAP_DEBUG else "no"),
                  "loads_discs: %s" % ("menu" if caps & CAP_LOADS_DISCS else "mister" if self._mister() else "no"),
                  "queued: %d" % len(self.jobs)]
-        lines += ["game: %08X %s" % g for g in self.h.mine()[0]]
+        lines += ["game: %08X %s" % g for g in self.h.our_games.mine()[0]]
         return "\n".join(lines)
 
     def _lockstep(self):
         return self.h.links.ls if self.h.links is not None else None
 
     def _mister(self):
-        return bool(self.h.launcher and self.h.launcher.available() and self.h.client_games is None)
+        return bool(self.h.launcher and self.h.launcher.available() and self.h.our_games.sent is None)
 
     def resolve(self, name):
         """(game id, title) for a disc named by id, title or CTL_DISCS name, among the games our Saturn can load."""
-        games = self.h.mine()[0]
+        games = self.h.our_games.mine()[0]
         key = re.sub(r"[^0-9A-Z]", "", name.upper())
         want = CTL_DISCS.get(key)
         if want is None and re.fullmatch(r"[0-9A-F]{8}", key):
@@ -261,12 +261,12 @@ class DebugRemote:
                 return "error: %s: load needs the menu on a control call" % self.where()
             game, title = self.resolve(args[0])
             if game is None:
-                return "error: no game %r among the %d our Saturn can load" % (args[0], len(h.mine()[0]))
+                return "error: no game %r among the %d our Saturn can load" % (args[0], len(h.our_games.mine()[0]))
             if caps & CAP_LOADS_DISCS:
                 job.update(kind="load", game=game, why=LOAD_OWN, title=title, what="load %08X %s" % (game, title))
             elif self._mister():
                 g = h.shelf.find(game)
-                if not (g and h._load_here(g, game, "ctl load")):
+                if not (g and h.launch.load_here(g, game, "ctl load")):
                     return "error: cannot load %08X here" % game
                 return "ok load %08X %s: load_core in %.0f s" % (game, title, LAUNCH_DELAY_S)
             else:
@@ -365,7 +365,7 @@ class DebugRemote:
             self.jobs.append(dict(kind="pad", pad=PAD_ABCS, fields=PAD_COMBO_FIELDS, sock=None, t=self.clock(),
                                   what="lab loop: SBLINK back to the menu (A+B+C+START %d)" % PAD_COMBO_FIELDS))
             return
-        if over or self.jobs or not self.menu_up or self.lab_loaded or self.h.load is not None or \
+        if over or self.jobs or not self.menu_up or self.lab_loaded or self.h.loads.due is not None or \
                 getattr(lab.games, "phase", None) in ("front", "game"):
             return
         game, title = self.resolve("SBLINK")

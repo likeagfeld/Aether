@@ -13,7 +13,9 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `room_games` | **the games**: title, seats, match ids, fixed delay. A new game is a line here |
 | `saturn_line`, `saturn_call`, `keep_bytes`, `frames`, `line_diag` | the line to our own Saturn: **only these know what kind it is**; its call, its frames, what it says about its line |
 | `server` | the loop: waits for the call, the other helpers and the page, and gives each its turn |
-| `helper` | what our Saturn asks and is told |
+| `helper`, `saturn_hello`, `room_requests`, `save_requests` | what our Saturn asks and is told: one method per request, `Helper._answers` is the table |
+| `our_games` | the games our Saturn can load: its own list, else the online folders |
+| `disc_launch`, `saturn_loads` | who loads a disc: this helper (a MiSTer), or our Saturn itself (a Satiator) |
 | `links`, `peers`, `text_addresses` | the other players' helpers: one socket, who is there, what we tell each other |
 | `lobby`, `finder`, `matchmaker`, `stun` | meeting them: the one lobby, a search our player asks for, the servers for both |
 | `first_contact`, `introductions` | two helpers prove who they are; a peer introduces another |

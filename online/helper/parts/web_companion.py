@@ -27,15 +27,15 @@ class Companion:
 
     def _mine(self):
         L, H = self.L, self.H
-        if H.press_reset:
+        if H.launch.press_reset:
             return "Game over: press Reset"
         if L.presence.returning:
             return "Returning to the room"
         if L.presence.away_said():
             return self._where(*L.view.status_of(L.hid))
-        if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
+        if H.launch.lobby_loading or (H.launch.at is not None and H.launch.lobby):
             return "Loading the lobby"
-        if L.presence.loading or H.launch_at is not None:
+        if L.presence.loading or H.launch.at is not None:
             return self._where(W_LOADING, L.partner.want or H.pick)
         where = L.presence.where()
         if L.view.lobby_state() == LB_OFFLINE and where != W_PLAYING:
@@ -43,7 +43,7 @@ class Companion:
         if where == W_PLAYING:
             pt = L.relay.patch
             if not ((L.ls is not None and L.ls.active) or (pt is not None and (pt.active or pt.held_since is not None))):
-                return "Game over: press Reset" if not H.lobby_disc_here() else "Game over"
+                return "Game over: press Reset" if not H.launch.lobby_disc_here() else "Game over"
             return ("Playing " + self._title(L.local["game"])).strip()
         if where == W_SWITCHBOARD and L._lflags(False) & L_IDLE:
             return "Idle"
@@ -110,7 +110,7 @@ class Companion:
                "can_ask": not host and (r.phase == PH_IDLE or bool(live)),   # a guest asks for a seat mid-game too
                "switching": bool(host and R.our_start.switching and R.our_start.switching[0] == r.rid)}
         if host:
-            for g, fl, t in self.H.room_rows():
+            for g, fl, t in self.H.our_games.room_rows():
                 if fl & GAME_HERE:
                     out["games"].append({"id": "%08x" % g, "title": t, "all": bool(fl & GAME_PLAYABLE),
                                          "without": [R.name_of(h, r) for h in R.who_plays.counted(r) if not R.who_plays.has_game(h, g)]})
@@ -200,7 +200,7 @@ class Companion:
               "mister": bool(self.H.launcher and self.H.launcher.available()),
               "where": where, "news": L.news.now()[1] or None, "out_of_date": [t for _, t, _ in L.view.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
-              "todo": self.H.manual_step(),
+              "todo": self.H.launch.manual_step(),
               "linktest": self.H.lt.view(), "house": {"mode": L.household.mode(), "forced": L.household.forced},
               "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
               if code not in (0, E_RESTARTED) and L.clock() < until else None}

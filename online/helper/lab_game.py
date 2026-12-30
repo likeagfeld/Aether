@@ -239,7 +239,7 @@ class Games:
         if ph == LINK:
             self._restore()         # no start for this game is offered again (a reset game disc would take one)
         if ph == LINK or (ph == FRONT and not self._linktest_up()):
-            self._load_here()           # FRONT with linktest still on the call: at its hang-up (call_closed)
+            self.load_here()           # FRONT with linktest still on the call: at its hang-up (call_closed)
             srv = self.lab.helper
             if srv.saturn_caps:     # a client on the call now (a game disc whose start lapsed): its next POLL
                 self._arm(srv.saturn_caps, srv.game)
@@ -259,16 +259,16 @@ class Games:
         """linktest's call is down (EXIT's BYE): a MiSTer's core is reloaded with the game now, not while the disc
         could still be answering EXIT. Once: the drop of a redial before that load (call_open) is not another."""
         if self.phase == FRONT and not self.loaded:
-            self._load_here()
+            self.load_here()
 
-    def _load_here(self):
+    def load_here(self):
         """A MiSTer with the disc loads it now (its core reload); any other console is answered at its HELLO."""
         srv = self.lab.helper
         gid, disc = self._target()
-        if gid is None or not (srv.launcher and srv.launcher.available()) or srv.client_games is not None:
+        if gid is None or not (srv.launcher and srv.launcher.available()) or srv.our_games.sent is not None:
             return
         g = srv.shelf.find(gid)
-        if g and srv._load_here(g, gid, "lab %s" % self.plan["step"]):
+        if g and srv.launch.load_here(g, gid, "lab %s" % self.plan["step"]):
             self.loaded = True
             self.log("load_core", game="%08X" % gid, disc=disc)
 
@@ -286,8 +286,8 @@ class Games:
         if self.phase == FRONT and game == gid:
             self._phase(GAME)               # its session file at its MY_GAME (on_my_game)
             return
-        if self.phase == FRONT and self.loaded and srv.launch_at is None:
-            self._load_here()
+        if self.phase == FRONT and self.loaded and srv.launch.at is None:
+            self.load_here()
         self._arm(caps, game)
 
     def on_my_game(self, game):
@@ -303,15 +303,15 @@ class Games:
         gid, disc = self._target()
         if gid is None or not caps & sb.CAP_LOADS_DISCS or game == gid:
             return
-        srv.load = (gid, sb.LOAD_OWN)
-        srv._set_pick(gid, sb.LOAD_HOLD_S)
+        srv.loads.due = (gid, sb.LOAD_OWN)
+        srv.set_pick(gid, sb.LOAD_HOLD_S)
         self.log("load", game="%08X" % gid, disc=disc, to="%08X" % game)
 
     def call_open(self):
         """linktest is back (LT_GO): the game is over here, whatever happened. True: it is not back, this is the old
         disc's redial (exit_to_menu with no Satiator dials again at once) while the game's core load is still
         pending; the load replaces it, so the step stays away and the call is left alone."""
-        if self.phase == FRONT and self.loaded and self.lab.helper.launch_at is not None:
+        if self.phase == FRONT and self.loaded and self.lab.helper.launch.at is not None:
             self.log("redial_ignored", why="the game's core load is pending")
             return True
         if self.phase is not None:

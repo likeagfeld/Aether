@@ -934,7 +934,7 @@ class HangUp(Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         h.line.keep_s = 60.0 if keep else 0.0
         call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", caps, game) + b"\x06AETHER"
@@ -1647,7 +1647,7 @@ class Saturn(Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         call = h.new_call()
         hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">I", 0x5F | sb.CAP_ROOMS) + struct.pack(">I", 0) + bytes([2]) + b"SO"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1723,8 +1723,8 @@ class Saturn(Rooms):
         ha, ca = self.helper(a)
         hb, cb = self.helper(b)
         launched = []
-        ha._partner_pick = lambda g, what="": launched.append(("A", g, what))
-        a.rooms.our_start.on_start = lambda g: ha._partner_pick(g, "the room's start")
+        ha.launch.for_start = lambda g, what="": launched.append(("A", g, what))
+        a.rooms.our_start.on_start = lambda g: ha.launch.for_start(g, "the room's start")
         cb["caps"] = hb.saturn_caps = 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS     # B is a Satiator menu
         self.assertEqual(sb.Decoder().feed(hb.handle(cb, sb.T_POLL, 6, b"\0\0"))[0][0], sb.T_STATE)
         a.rooms.create()
@@ -1750,7 +1750,7 @@ class SlowCallBack(Rooms):
             f.write(l.name + "\n")
         games = l.games_source()[1]
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
-        h.client_games = dict(games)                    # the menu's MY_GAMES
+        h.our_games.sent = dict(games)                    # the menu's MY_GAMES
         h.call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", 0x5F | sb.CAP_LOADS_DISCS | sb.CAP_ROOMS, 0) + b"\x0dSATIATOR MENU"
         self.assertEqual(sb.Decoder().feed(h.handle(h.call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1976,7 +1976,7 @@ class RoomsC(Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
-        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         h.call = h.new_call()
         c = test_lobby.CClient(self.exe, h)
         self.addCleanup(c.close)

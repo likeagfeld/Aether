@@ -962,7 +962,7 @@ class Ready(Aether):
             f.write(l.name + "\n")
         games = l.games_source()[1]
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.client_games = dict(games)                    # Aether's MY_GAMES
+        h.our_games.sent = dict(games)                    # Aether's MY_GAMES
         call = h.new_call()
         hello = bytes([sb.STATUS_SATURN_VERSION]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -1405,7 +1405,7 @@ class OlderMenus(test_rooms.Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         call = h.new_call()
         hello = bytes([ver]) + struct.pack(">II", 0x35F, 0) + bytes([6]) + b"AETHER"
         t, _, body = sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0]

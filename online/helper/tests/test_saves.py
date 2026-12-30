@@ -325,7 +325,7 @@ class ExchangePacked(Exchange):
         self.assertEqual(went(self.HOST), [sb.T_SAVE_HAVE])
         for game in range(1, 5):
             went(self.GUEST, game)
-        self.assertEqual(len(c.h.saves), 4)
+        self.assertEqual(len(c.h.saves.kept), 4)
         self.assertIn(sb.T_SAVE_ZPUT, went(self.HOST))
 
     def test_a_save_that_does_not_pack_goes_plain(self):
@@ -438,10 +438,10 @@ class ExchangePacked(Exchange):
         a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(cb)
-        real = ca.h._save_zput
-        ca.h._save_zput = lambda call, seq, body: ca.h._error(seq, sb.E_BAD_BODY)
+        real = ca.h.saves.kept.put_packed
+        ca.h.saves.kept.put_packed = lambda call, seq, body: ca.h._error(seq, sb.E_BAD_BODY)
         self.send(ca)
-        ca.h._save_zput = real
+        ca.h.saves.kept.put_packed = real
         self.assertEqual(a.my_save, self.file(self.HOST))
         self.assertEqual(ca.sent[-1][0], sb.T_SAVE_PUT)
 

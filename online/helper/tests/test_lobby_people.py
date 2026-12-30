@@ -32,8 +32,8 @@ class People(test_leave.Leave):
             h.line.keep_s = 60.0
         else:
             h.keep_line = True          # an older helper (test_room_versions)
-        l.games_source = h.games_source
-        h.client_games = None if games is None else dict(games)
+        l.games_source = h.our_games.source
+        h.our_games.sent = None if games is None else dict(games)
         call = h.new_call()
         self.ask(h, call, sb.T_HELLO, bytes([ver]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title,
                  sb.T_WELCOME)
@@ -431,12 +431,12 @@ class Lists(People):
         self.menu(b, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
         self.advance(1.5)
         a.partner.peer = lambda: a.peers[b.hid]
-        self.assertEqual(ha.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
+        self.assertEqual(ha.our_games.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
         a.rooms.create()
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(ha.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
+        self.assertEqual(ha.our_games.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
 
     def test_a_disc_with_no_list_is_offered_its_own_game_in_its_room(self):
         """A version 5 Lite disc on a DreamPi sends no list: its room's GAMES row for its game is HERE and PLAYABLE."""
@@ -446,7 +446,7 @@ class Lists(People):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        rows = {g: fl for g, fl, _ in h.room_rows()}
+        rows = {g: fl for g, fl, _ in h.our_games.room_rows()}
         self.assertEqual(rows, {BM: sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, DH: sb.GAME_THEIRS})
 
 
@@ -506,7 +506,7 @@ class NoGames(Lists):
             self.joined(a, c)
             self.joined(a, b, watch=True)
             self.advance(sb.LIST_WAIT_S + 1.0)
-            self.assertEqual({g: bool(fl & sb.GAME_PLAYABLE) for g, fl, _ in ha.room_rows()}, {BM: True, DH: True})
+            self.assertEqual({g: bool(fl & sb.GAME_PLAYABLE) for g, fl, _ in ha.our_games.room_rows()}, {BM: True, DH: True})
             for game in (BM, DH, BM):
                 self.assertEqual(a.rooms.set_game(game), (0, 0), sends)
             self.assertEqual(b.news.now()[1], "No online games on your card")
@@ -607,7 +607,7 @@ class NoGames(Lists):
             ha, _ = self.empty(a, (b, c), sends)
             self.joined(a, b, c)
             self.advance(sb.LIST_WAIT_S + 1.0)
-            rows = {g: fl for g, fl, _ in ha.room_rows()}
+            rows = {g: fl for g, fl, _ in ha.our_games.room_rows()}
             self.assertEqual(rows, {g: sb.GAME_THEIRS | sb.GAME_PLAYABLE for g in (BM, DH)})
             self.assertEqual(a.rooms.set_game(DH), (0, 0), sends)
             self.assertEqual(sorted(self.seats(a)[:2]), ["B", "C"])
@@ -623,7 +623,7 @@ class NoGames(Lists):
         self.empty(b, (a,), True)
         self.joined(a, b)
         self.advance(5.0)
-        self.assertEqual((a.rooms.who_plays.counted(a.rooms.room()), ha.room_rows()), ([], []))
+        self.assertEqual((a.rooms.who_plays.counted(a.rooms.room()), ha.our_games.room_rows()), ([], []))
         a.peers[b.hid].games = {}
         a.rooms.title_of = lambda g: GAMES[g]
         self.assertEqual(a.rooms.set_game(BM), (0, 0))
@@ -768,7 +768,7 @@ class WhyNot(NoGames):
         self.ask(h, call, sb.T_HELLO, hello, sb.T_WELCOME)
         self.assertFalse(b.lists.no_games(b.hid))                                     # the list stands until the menu says
         self.unread(h, call)
-        self.assertIsNone(h.client_games)
+        self.assertIsNone(h.our_games.sent)
         self.advance(1.5)
         self.assertEqual((a.lists.no_games(b.hid), b.lists.no_games(b.hid)), (sb.OUT_CARD,) * 2)
         self.ask(h, call, sb.T_HELLO, hello, sb.T_WELCOME)
@@ -784,7 +784,7 @@ class WhyNot(NoGames):
         h, call = self.newcomer((a,), b, games=None)
         h.shelf.listing, h.shelf.plain = lambda: [(BM, GAMES[BM])], lambda: False
         self.unread(h, call)
-        self.assertEqual((h.mine(), b.lists.no_games(b.hid)), (([], True), sb.OUT_CARD))
+        self.assertEqual((h.our_games.mine(), b.lists.no_games(b.hid)), (([], True), sb.OUT_CARD))
 
     def test_a_list_that_lost_a_page_is_not_read_never_no_games(self):
         a, b, c = self.hosting("A", "B", "C")
@@ -820,7 +820,7 @@ class WhyNot(NoGames):
         self.ask(h, call, sb.T_MY_GAMES, bytes([1, 0, 2, 1, 1]) + struct.pack(">I", DH) + name, sb.T_OK)
         self.ask(h, call, sb.T_HELLO, bytes([6]) + struct.pack(">II", MENU, 0) + b"\6AETHER", sb.T_WELCOME)
         self.ask(h, call, sb.T_MY_GAMES, bytes([1, 0, 2, 0, 1]) + struct.pack(">I", BM) + name, sb.T_OK)
-        self.assertIsNone(h.client_games)
+        self.assertIsNone(h.our_games.sent)
 
     def test_a_folder_not_read_in_time_is_said_as_that(self):
         a, b = self.group("A", "B")
@@ -1157,7 +1157,7 @@ class OlderMenuBytes(People):
         with open(pf, "w") as f:
             f.write("V\n")
         h = sb.Helper(pf, links=v, clock=self.clock)
-        h.client_games = dict(GAMES)
+        h.our_games.sent = dict(GAMES)
         call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title
 

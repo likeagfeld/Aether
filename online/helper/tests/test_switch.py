@@ -275,7 +275,7 @@ class Loads(test_rooms.Rooms):
     def test_a_disc_switchboard_that_loads_discs_gets_load_for_the_pending_start(self):
         (a,) = self.group("A", games=GAMES)
         h = self.helper(a)
-        h.client_games = dict(GAMES)
+        h.our_games.sent = dict(GAMES)
         a.partner.want, a.partner.want_t = GH, 7
         a.rooms.our_start.current = (1, 1, GH, 5)
         call = h.new_call()
@@ -289,7 +289,7 @@ class Loads(test_rooms.Rooms):
         call = h.new_call()
         self.hello(h, call, BM, 0x5F | sb.CAP_ROOMS)                    # a console that cannot load: "Put in"
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
-        self.assertEqual(h.manual_step(), "Put in GUARDIAN HEROES")
+        self.assertEqual(h.launch.manual_step(), "Put in GUARDIAN HEROES")
 
     def test_a_mister_reloads_and_another_console_is_reset_by_its_hook(self):
         (a,) = self.group("A", games=GAMES)
@@ -313,8 +313,8 @@ class Loads(test_rooms.Rooms):
         h.launcher = None
         self.assertTrue(a.hook_reset(GH))
         h.game, a.partner.want, a.local["where"] = BM, BM, sb.W_PLAYING
-        h.client_games = dict(GAMES)
-        self.assertEqual(h.manual_step(), "Press Reset on your Saturn to restart SATURN BOMBERMAN")
+        h.our_games.sent = dict(GAMES)
+        self.assertEqual(h.launch.manual_step(), "Press Reset on your Saturn to restart SATURN BOMBERMAN")
 
 
 class Page(test_web.Page):

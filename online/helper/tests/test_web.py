@@ -35,7 +35,7 @@ class Page(test_rooms.Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         l.rooms_client = True
         return sb.Web(sb.Companion(h), None, clock=self.clock, listen=False)
 
@@ -490,7 +490,7 @@ class Round5(Page):
         self.advance(1.0)
         self.assertEqual(self.get(wa)["me"]["status"], "Returning to the room")    # sent back, never "press Reset" (R11 14:49Z)
         a.presence.set_returning(False)                                  # the return's hold over (a MiSTer then loads the lobby)
-        wa.C.H.lobby_loading = True
+        wa.C.H.launch.lobby_loading = True
         self.assertEqual(self.get(wa)["me"]["status"], "Loading the lobby")
 
     def test_a_console_still_in_a_game_that_is_over_is_not_shown_as_playing(self):
@@ -602,7 +602,7 @@ class Round6Polish(Page):
     def test_games_in_the_panels_order(self):
         (a, b), (wa, wb) = self.pages("A", "B")
         test_rooms.lists(a, {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN", 0x1234: "BULK SLASH"})
-        wa.C.H.mine = lambda: (a.games_source()[1], False)
+        wa.C.H.our_games.mine = lambda: (a.games_source()[1], False)
         self.do(wa, op="create")
         self.advance(2.5)
         self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])

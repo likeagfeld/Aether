@@ -718,7 +718,7 @@ class MenuC(Versions):
         got = c("hello %X 0 AETHER" % MENU).split()
         self.assertEqual(got[:2], ["ok", l.name])
         self.assertTrue(int(got[2], 16) & 0x00400000)
-        l.h.client_games = dict(test_lobby_people.GAMES)
+        l.h.our_games.sent = dict(test_lobby_people.GAMES)
         return c
 
     def disc(self, c, op, a=0, b=0, rep=None):
@@ -1074,7 +1074,7 @@ class AtLoad(Versions):
         self.fresh()
         a, b = self.people("ADA", "BEN")
         for l, pair in ((a, V1), (b, V1)):
-            l.h.client_games = None
+            l.h.our_games.sent = None
             self.boots(l, pair, LITE & ~sb.CAP_SAVE)
         self.advance(2.0)
         a.rooms.create()
@@ -1091,7 +1091,7 @@ class AtLoad(Versions):
         self.fresh()
         a, b = self.people("ADA", "BEN")
         for l, pair in ((a, V1), (b, DEV)):
-            l.h.client_games = None
+            l.h.our_games.sent = None
             self.boots(l, pair, LITE)
         self.advance(2.0)
         a.rooms.create()
