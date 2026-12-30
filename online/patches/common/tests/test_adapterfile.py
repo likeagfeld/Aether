@@ -577,7 +577,7 @@ class Limits(unittest.TestCase):
     MEASURED = {"street-racer": (240, 1060)}
     # tried with 24 as they are, few exchanges cut: Cho Aniki 5 of 5,527, Manx TT 8 of 10,811, Guardian Heroes 83 of 5,570, all in loads
     TRIED = {"cho-aniki", "manx-tt", "nights", "street-fighter-alpha", "sonic-r", "three-dirty-dwarves", "burning-rangers", "guardian-heroes",
-             "virtua-racing"}
+             "virtua-racing", "fire-pro-s"}
     # 24 and 8 put in, and nobody has said yet how many lines they show: a name leaves this list for MEASURED or TRIED, never without a play
     OPEN = {"puzzle-fighter", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
             "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
@@ -595,6 +595,10 @@ class Limits(unittest.TestCase):
         """Virtua Racing asks for status and pads at once and tells them apart by counting: the first has to come before V-BLANK-OUT."""
         self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
+
+    def test_a_packet_written_in_the_middle_of_a_visit_waits_for_the_next(self):
+        """Fire Pro Wrestling S answers the pads in there: with time for a second exchange the packet went at once, for 33 lines of the main program's time in every field."""
+        self.assertLess(adapterfile.GAMES["fire-pro-s"].until, 43)
 
     def test_a_game_that_needs_two_exchanges_a_field_has_the_time_for_the_second(self):
         """Manx TT steps every field before a race: with other interrupts let in the second exchange came too late in the picture, and 60 steps took 63 fields."""

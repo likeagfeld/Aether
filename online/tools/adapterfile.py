@@ -79,7 +79,8 @@ GAMES = {
     "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag; no dense: double density is only in
     # its menus, and there every line limit comes sooner, never later: no visit was cut in 3,315
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C, brief=1),    # the hook's own reads in SGL's wait, and that wait
-    "fire-pro-s": Game(0x06001010, 0x06001C00, 2, lets=1, chain=0, brief=1),    # the second SH-2's stack came down to 0x06000E30 (emulated)
+    "fire-pro-s": Game(0x06001010, 0x06001C00, 2, 38, lets=1, chain=0, brief=1),    # 38: one exchange. Its packet is written in the middle of the first
+    # one and the second follows at once, 33 lines more; a wait in V-BLANK-OUT cut 120 of those, 52 bytes queued (emulated). The second SH-2's stack came down to 0x06000E30 (emulated)
     # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place
     "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, after=(0x0601B888, "in"), turns=240, pieces=((0x06001010, 0x06001C00, ()),
          (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at", "p2_begin", "p2m_sysres_c")))),
