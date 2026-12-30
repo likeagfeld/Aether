@@ -3,7 +3,9 @@
 before a reply, or LT_CTRL in the link test stream), LOAD to a menu, and sbc.c / smpcpad.c taking PAD on the host.
 /usr/bin/python3 -m unittest -v test_debug_remote"""
 
+import contextlib
 import importlib.util
+import io
 import os
 import select
 import shutil
@@ -89,6 +91,17 @@ class Ctl(unittest.TestCase):
 
     def ctl(self, *words):
         return self.ctl_end(*self.ctl_start(*words))
+
+    def test_the_command_line_finds_the_helper_beside_its_state_or_player_file(self):
+        for where in (["--state-file", os.path.join(self.dir, "sbhelper_state.json")],
+                      ["--player-file", os.path.join(self.dir, "p.txt")], ["--sock", self.path]):
+            box, said = {}, io.StringIO()
+            with contextlib.redirect_stdout(said):
+                th = threading.Thread(target=lambda: box.update(r=sb.ctl_main(where + ["status"])))
+                th.start()
+                self.ctl_end(th, box)
+            self.assertEqual(box["r"], 0, said.getvalue())
+            self.assertTrue(said.getvalue().strip())
 
     def test_active_player_is_switched_on_a_running_helper(self):
         self.assertIn("error", self.ctl("active", "off")[1])            # no links here

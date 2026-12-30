@@ -97,7 +97,7 @@ class Lobby:
             return False
         if p.lflags & (L_LOBBY | L_PRESENT | L_FULL | L_LEFT) != L_LOBBY | L_PRESENT:
             return False
-        return p.ext_ip is None or not any(     # its household's Saturn may be in a stock wait (_house_blocked)
+        return p.ext_ip is None or not any(     # its household's Saturn may be in a stock wait (Household.blocked)
             q is not p and q.ext_ip == p.ext_ip and q.state == "linked" and q.members is not None and
             not q.lflags & L_PRESENT and q.absent < HOUSE_BLOCK_S for q in self.L.peers.values())
 

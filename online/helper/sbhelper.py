@@ -3052,7 +3052,7 @@ class FirstContact:
             if p is not None:
                 del self.L.peers[hid]
             p = self.L.peers[hid] = Peer(self._new_idx(), hid, addr, now, h.key)
-            p.ext_port = ext_port       # _lobby_linked compares it
+            p.ext_port = ext_port       # Lobby.linked compares it
             r = self.L.known.recent.get(hid)
             if h.pub is not None:
                 p.found = p.intro_due = True
@@ -3432,7 +3432,7 @@ class Lobby:
             return False
         if p.lflags & (L_LOBBY | L_PRESENT | L_FULL | L_LEFT) != L_LOBBY | L_PRESENT:
             return False
-        return p.ext_ip is None or not any(     # its household's Saturn may be in a stock wait (_house_blocked)
+        return p.ext_ip is None or not any(     # its household's Saturn may be in a stock wait (Household.blocked)
             q is not p and q.ext_ip == p.ext_ip and q.state == "linked" and q.members is not None and
             not q.lflags & L_PRESENT and q.absent < HOUSE_BLOCK_S for q in self.L.peers.values())
 
@@ -16334,7 +16334,7 @@ def ctl_main(argv):
     ap.add_argument("--state-file", default=os.environ.get("SBHELPER_STATE_FILE"))
     ap.add_argument("words", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
-    state = a.known.file or os.path.join(os.path.dirname(os.path.abspath(a.player_file)), "sbhelper_state.json")
+    state = a.state_file or os.path.join(os.path.dirname(os.path.abspath(a.player_file)), "sbhelper_state.json")
     words = [re.sub(r"[\r\n]+", " ", w) for w in a.words]     # one command is one line
     code, text = ctl_request(a.sock or ctl_path(state), words)
     print(text)

@@ -257,7 +257,7 @@ class FirstContact:
             if p is not None:
                 del self.L.peers[hid]
             p = self.L.peers[hid] = Peer(self._new_idx(), hid, addr, now, h.key)
-            p.ext_port = ext_port       # _lobby_linked compares it
+            p.ext_port = ext_port       # Lobby.linked compares it
             r = self.L.known.recent.get(hid)
             if h.pub is not None:
                 p.found = p.intro_due = True
