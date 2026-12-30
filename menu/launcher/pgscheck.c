@@ -2,13 +2,15 @@
  * BSD-3-Clause. */
 #include "pgsparts.h"
 
+#define DAMAGED_DIR OM_PGS_QUAR "/DAMAGED"
+
 /* Cleared by CLEAR (every write to the memory comes after it), by quarantine_foreign and at the start of a run; a
  * resume sets it only by running the check again itself. */
 uint8_t g_memory_verified;
 static uint8_t s_accounted[OM_PGS_LIST];                /* a listed record found in a file, or needing none */
 
 /* --- a folder against the memory ---------------------------------------------------------------------------------- */
-/* reserved and damaged records are never archived: accounted for; *intact counts the others */
+/* reserved, nameless and damaged records are never archived: accounted for; *intact counts the others */
 static int count_records(uint32_t records, uint32_t *intact)
 {
     char name[12];
@@ -17,7 +19,7 @@ static int count_records(uint32_t records, uint32_t *intact)
     *intact = 0;
     memset(s_accounted, 0, sizeof s_accounted);
     for (i = 0; i < records; i++) {
-        if (om_pgs_reserved(g_env->list[i].name)) { s_accounted[i] = 1; continue; }
+        if (!bram_save_name(i, name)) { s_accounted[i] = 1; continue; }
         rc = bram_check_listed(i, name);
         if (rc && rc != OM_BUP_BROKEN) return rc;
         if (rc) s_accounted[i] = 1;
@@ -36,7 +38,7 @@ static int is_in_memory(const om_bup_dir *d, uint32_t len, uint32_t records, int
     *found = 0;
     for (i = 0; i < records && !*found; i++) {
         if (s_accounted[i] || !om_bup_name_norm(name, g_env->list[i].name) || memcmp(name, d->name, 12)) continue;
-        if ((rc = bram_read(name, g_env->chk, OM_PGS_REC, &m)) != 0) return rc == OM_BUP_BROKEN ? OM_E_CRC : rc;
+        if ((rc = bram_read(i, name, g_env->chk, OM_PGS_REC, &m)) != 0) return rc == OM_BUP_BROKEN ? OM_E_CRC : rc;
         if (m.datasize == d->datasize && len == OM_BUP_HDR + d->datasize
             && !memcmp(g_env->chk, g_env->rec + OM_BUP_HDR, d->datasize)
             && !memcmp(m.comment, d->comment, OM_BUP_COMMENT)
@@ -89,7 +91,8 @@ static int alternates_are_copies(const char *dir, const char *follows)
 int verify_folder(const char *dir, const char *follows, int unfinished)
 {
     uint32_t records, files, i, len, intact, matched = 0, carried = 0;
-    int rc, found, torn;
+    int rc, found;
+    version_verdict v;
     om_bup_dir d;
     if ((rc = bram_list(&records)) != 0) return rc;
     if ((rc = card_list(dir, &files)) != 0) return rc;
@@ -102,8 +105,8 @@ int verify_folder(const char *dir, const char *follows, int unfinished)
         if ((rc = is_in_memory(&d, len, records, &found)) != 0) return rc;
         if (found) { matched++; continue; }
         if (carried == OM_PGS_LIST || strlen(file) >= OM_PGS_FNAME) return OM_E_CRC;
-        if ((rc = version_use(len, 1, &torn)) < 0) return rc;
-        if (rc != VERSION_FILL) return OM_E_CRC;
+        if ((rc = version_use(len, 1, &v)) != 0) return rc;
+        if (v.use != VERSION_FILL) return OM_E_CRC;
         if ((rc = bram_list(&records)) != 0) return rc;
         strcpy(g_env->taken[carried++], file);           /* checked below, once this listing is read */
     }
@@ -129,9 +132,7 @@ static int count_torn(const char *current)
     int rc;
     if ((rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name) || om_pgs_reserved(name)
-            || bram_check_listed(i, name) != OM_BUP_BROKEN)
-            continue;
+        if (!bram_save_name(i, name) || bram_check_listed(i, name) != OM_BUP_BROKEN) continue;
         g_torn_seen++;
         if ((rc = set_scan(OM_OP_ARCHIVE_BRAM_TO, current, &n, 0)) != 0) return rc;
         for (k = 0; k < n && !(g_env->ents[k].win && !memcmp(g_env->ents[k].hdr + 0x10, name, 11)); k++) ;
@@ -194,6 +195,27 @@ static int account_from(const char *dir, uint32_t *left)
     return 0;
 }
 
+uint8_t g_memory_imaged;
+int keep_damaged(void)
+{
+    char dir[OM_PGS_DIR], path[PATHMAX], name[12];
+    uint32_t records, i, n;
+    int rc = 0;
+    if (g_memory_imaged) return 0;
+    if ((rc = bram_list(&records)) != 0) return rc;
+    for (i = 0; i < records && !rc; i++)
+        if (bram_save_name(i, name)) rc = bram_check_listed(i, name);
+    if (rc != OM_BUP_BROKEN) return rc;
+    if ((rc = om_bram_image(g_env->rec)) != 0) return rc;
+    if ((rc = quarantine_next(DAMAGED_DIR, &n)) != 0) return rc;
+    put_num(put_text(dir, DAMAGED_DIR "/"), n, 1);
+    if ((rc = card_mkdirs(dir)) != 0) return rc;
+    card_path(path, dir, "MEMORY.BKR");
+    if ((rc = om_sdw_write_file(path, g_env->rec, OM_BRAM_IMAGE, 1, g_env->scr, g_env->gap, 0)) != 0) return rc;
+    g_memory_imaged = 1;
+    return 0;
+}
+
 static int touches_saves(int op)
 {
     return op == OM_OP_ARCHIVE_BRAM_TO || op == OM_OP_QUARANTINE || op == OM_OP_LOAD_DIR_TO_BRAM
@@ -209,9 +231,8 @@ int memory_on_card(void)
     if ((rc = om_pgs_plan(&g_journal.s, ops, OM_PGS_MAX_OPS, &nops)) != 0) return rc;
     if ((rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        s_accounted[i] = (uint8_t)om_pgs_reserved(g_env->list[i].name);
+        s_accounted[i] = (uint8_t)!bram_save_name(i, name);
         if (s_accounted[i]) continue;
-        if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_PGS_E_FOREIGN;
         rc = bram_check_listed(i, name);
         if (rc && rc != OM_BUP_BROKEN) return rc;
         s_accounted[i] = rc != 0;

@@ -84,7 +84,7 @@ static int lst(scan_t *s, const char *p, uint32_t *files, uint32_t first, uint32
         } else if (bup(st->name, len))
             (*files)++;
     }
-    return len == SAT_ETIMEDOUT ? OM_SDW_ERR(len) : 0;
+    return om_sdw_list_end(len);
 }
 
 static void add(scan_t *s, const char *key, uint32_t n)

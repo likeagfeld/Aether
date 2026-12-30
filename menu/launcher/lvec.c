@@ -74,7 +74,7 @@ void om_exc(uint32_t vec, uint32_t pc, uint32_t sr)
 {
     static char what[48], detail[48];
     char h[9];
-    om_lerr e;
+    static om_lerr e;                                   /* its unset fields are 0 */
     char *p;
     om_txt_display(1);
     p = cat(what, "EXC: ");

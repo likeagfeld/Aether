@@ -14,7 +14,7 @@ static struct {
 } s_newer;
 static uint32_t s_nslot;                                /* of g_held.slot */
 
-void ops_begin(void) { s_newer.ok = 0; g_memory_verified = 0; }
+void ops_begin(void) { s_newer.ok = 0; g_memory_verified = g_memory_imaged = 0; }
 
 /* --- archive ------------------------------------------------------------------------------------------------------ */
 /* writes the generation the plan chose and never touches a file that is there; 0: the current set equals the memory */
@@ -94,8 +94,17 @@ static int slot_record_of(const om_pgs_ent *e)
     for (k = 0; k < s_nslot; k++) if (!memcmp(g_held.slot[k].hdr + 0x10, e->hdr + 0x10, 11)) return (int)k;
     return -1;
 }
-/* a session's or a foreign memory's records are archived: then no general copy replaces a record of the slot */
-static int general_never_replaces(void) { return g_journal.s.has_marker || g_journal.s.foreign; }
+/* Not over a session's or a foreign memory's records, which are archived; nor in a slot with an archive: it was played
+ * on, though OM_PGS_STAMP may be missing (stamp_loaded can't write it while the slot has no folder). */
+static int general_replaces(const char *slot_dir, int *does)
+{
+    char current[OM_PGS_DIR];
+    int rc;
+    *does = 0;
+    if (g_journal.s.has_marker || g_journal.s.foreign) return 0;
+    if ((rc = current_set(slot_dir, current)) == 0) *does = !strcmp(current, slot_dir);
+    return rc;
+}
 
 static void chdir_for_load(const char *dir)
 {
@@ -107,8 +116,8 @@ static int need_of_newer(const char *dir, const char *slot_dir, uint32_t *need)
 {
     char current[OM_PGS_DIR];
     uint32_t n, i;
-    int rc, k;
-    if (general_never_replaces()) return 0;
+    int rc, k, does;
+    if ((rc = general_replaces(slot_dir, &does)) != 0 || !does) return rc;
     card_chdir_home();
     if ((rc = load_slot_records(slot_dir)) != 0) return rc;
     chdir_for_load(dir);
@@ -143,26 +152,54 @@ static int need_of_folder(const char *dir, uint32_t *need)
     return 0;
 }
 
+/* The slot's saves, just listed in g_env->ents, against the general ones in the memory: of one with a later date the
+ * player is told, unless LOAD_NEWER loads it. */
+static int find_newer_general(const om_pgs_op *ops, uint32_t nops, uint32_t i)
+{
+    char name[12];
+    uint32_t records, k;
+    int rc, at, does = 0;
+    if (g_journal.s.has_marker || g_journal.s.foreign || !strcmp(ops[i].dir, OM_PGS_GENERAL)) return 0;
+    if (i + 1 < nops && ops[i + 1].op == OM_OP_LOAD_NEWER && (rc = general_replaces(ops[i].dir, &does)) != 0) return rc;
+    if ((rc = bram_list(&records)) != 0) return rc;
+    for (k = 0; k < g_scan.n && !does; k++) {
+        const om_pgs_ent *e = &g_env->ents[k];
+        if (!e->win || (at = bram_find(e->hdr, records)) < 0) continue;
+        if (g_env->list[at].date <= om_be32(e->hdr + 0x28)) continue;
+        if (bram_check_listed((uint32_t)at, name)) continue;            /* damaged */
+        swap_more("GAME'S OWN SAVE LOADED.  GENERAL SAVES  MAY HAVE A NEWER ONE");
+        return 0;
+    }
+    return 0;
+}
+
 /* ops: from CHECK_FITS on */
 static int check_fits(const om_pgs_op *ops, uint32_t nops)
 {
     om_bram_info info;
-    char line[OM_PGS_MSG];
+    char line[OM_PGS_MSG], name[12];
     uint32_t records, i, room, need = 0;
-    int rc = 0, marker = 0;
+    int rc = 0, marker = 0, has = 0, general = 0;
+    om_bup_dir d;
     if ((rc = om_bram_info_get(0, &info)) != 0) return rc;
     if ((rc = bram_list(&records)) != 0) return rc;
     room = info.freeblock;
-    for (i = 0; i < records; i++) if (!om_pgs_reserved(g_env->list[i].name)) room += g_env->list[i].blocks;
+    for (i = 0; i < records; i++) if (bram_save_name(i, name)) room += g_env->list[i].blocks;
+    if (room > info.totalblock) room = info.totalblock;  /* a damaged record's own count may be nonsense */
     for (i = 0; i < nops && !rc; i++) {
         marker |= ops[i].op == OM_OP_WRITE_MARKER;
         if (ops[i].op == OM_OP_LOAD_NEWER && i > 0) rc = need_of_newer(ops[i].dir, ops[i - 1].dir, &need);
-        else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) rc = need_of_folder(ops[i].dir, &need);
+        else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) {
+            general |= !strcmp(ops[i].dir, OM_PGS_GENERAL);
+            if ((rc = need_of_folder(ops[i].dir, &need)) == 0) rc = find_newer_general(ops, nops, i);
+        }
     }
     if (rc) return rc;
-    if (marker && !bram_has(OM_PGS_MARKER)) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
-    if (need <= room) return 0;
+    if (marker && (rc = record_there(OM_PGS_MARKER, &d, &has)) != 0) return rc;
+    if (marker && !has) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
+    if (need <= room) return keep_damaged();            /* here the memory is untouched yet */
     om_pgs_fit_msg(line, sizeof line, need, info.blocksize);
+    g_result->general_full = (uint8_t)general;
     return swap_fail(OM_OP_CHECK_FITS, OM_E_FULL, line);
 }
 
@@ -174,13 +211,11 @@ static int clear_memory(void)
     int rc, verified = g_memory_verified;
     g_memory_verified = 0;
     if (!verified && (rc = memory_on_card()) != 0) return rc;    /* nothing is deleted that is not on the card */
-    if ((rc = bram_list(&records)) != 0) return rc;
+    if ((rc = keep_damaged()) != 0 || (rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-        if (om_pgs_reserved(name)) continue;
-        rc = bram_delete(name);
-        if (rc && rc != OM_BUP_NOTFOUND) return rc;
+        if (bram_save_name(i, name) && (rc = bram_delete(name)) != 0) return rc;
     }
+    g_memory_imaged = 1;                                /* from here on it holds only what the card gave */
     return 0;
 }
 
@@ -196,16 +231,20 @@ static int read_save(const char *dir, const char *file, uint32_t *len, om_bup_di
 static int load_folder(const char *dir)
 {
     char current[OM_PGS_DIR];
-    uint32_t n, i, len;
-    int rc;
+    uint32_t n, i, len, id;
+    int rc, back = 0;
     om_bup_dir d;
     chdir_for_load(dir);
     if ((rc = set_scan_current(OM_OP_LOAD_DIR_TO_BRAM, dir, &n, 1, current)) != 0) return rc;
     for (i = 0; i < n; i++) {
         if (!g_env->ents[i].win) continue;
         if ((rc = read_save(current, g_env->ents[i].name, &len, &d)) != 0) return rc;
-        if ((rc = bram_write(&d, g_env->rec + OM_BUP_HDR)) != 0) return rc;
+        if ((rc = bram_write_save(&d, g_env->rec + OM_BUP_HDR)) != 0) return rc;
+        back |= file_version(g_env->rec, len, &id) && put_back_has(id);
     }
+    if (strcmp(dir, OM_PGS_GENERAL)) return 0;
+    if (back) swap_more("GENERAL SAVES PUT BACK FROM THE CARD.   DELETE: MANAGE SAVES, CARD");
+    put_back_done();
     return 0;
 }
 
@@ -229,16 +268,16 @@ static int load_newer_copy(const char *dir, const char *file, const char *slot_d
     unread = card_read(path, g_env->chk, &slot_len);
     if (!unread && same_version(len, slot_len)) return 0;
     differs_notice(g_journal.s.want_gid);
-    if (slot_len >= OM_BUP_HDR && file_version(g_env->chk, slot_len, &id)) version_tell(id);
-    return bram_write(&d, g_env->rec + OM_BUP_HDR);
+    if (file_version(g_env->chk, slot_len, &id)) version_tell(id);
+    return bram_write_save(&d, g_env->rec + OM_BUP_HDR);
 }
 
 static int load_newer(const char *dir, const char *slot_dir)
 {
     char current[OM_PGS_DIR];
     uint32_t n, i;
-    int rc, k, known;
-    if (general_never_replaces()) return 0;
+    int rc, k, known, does;
+    if ((rc = general_replaces(slot_dir, &does)) != 0 || !does) return rc;
     if ((rc = load_slot_records(slot_dir)) != 0) return rc;
     known = s_newer.ok && !strcmp(s_newer.slot_dir, slot_dir);
     n = s_newer.n;

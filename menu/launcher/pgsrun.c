@@ -4,10 +4,9 @@
 const om_pgs_env *g_env;
 om_pgs_result *g_result;
 char g_set_label[OM_GID_MAX + 16];
-uint32_t g_torn_seen, g_torn_kept;
+uint32_t g_torn_seen, g_torn_kept, g_damaged_left, g_nameless;
 
 /* --- what the player is told -------------------------------------------------------------------------------------- */
-void swap_notice(const char *line) { put_cut(g_result->notice, line, OM_PGS_NOTICE); }
 void swap_say(const char *line) { if (g_env->say) g_env->say(line); }
 
 static int is_library_error(int rc)
@@ -21,6 +20,7 @@ int swap_fail(int op, int rc, const char *line)
     if (g_result->rc) return g_result->rc;
     g_result->rc = rc ? rc : -1;
     g_result->op = (uint8_t)op;
+    if (!line && rc == OM_BRAM_E_UNSTEADY) line = "SAVES: NOT READ CLEARLY, TRY AGAIN";
     if (line)
         put_cut(g_result->line, line, OM_PGS_MSG);
     else if (is_library_error(rc))
@@ -31,6 +31,8 @@ int swap_fail(int op, int rc, const char *line)
     }
     return g_result->rc;
 }
+
+static uint8_t s_only_differs;                          /* the notice is differs_notice's: a damaged save goes before it */
 
 /* the first one of a run; "<whose>:" fills the first row of 40, the rest is the second (lseq.c) */
 void differs_notice(const char *whose)
@@ -44,12 +46,34 @@ void differs_notice(const char *whose)
     while (n < 40) line[n++] = ' ';
     strcpy(line + 40, "IMPORTED SAVE DIFFERS - KEPT BOTH");
     swap_notice(line);
+    s_only_differs = 1;
+}
+
+void swap_notice(const char *line)
+{
+    s_only_differs = 0;
+    put_cut(g_result->notice, line, OM_PGS_NOTICE);
+}
+
+void swap_more(const char *line)
+{
+    char (*more)[OM_PGS_NOTICE] = g_result->more;
+    if (more[0][0] && !strcmp(more[0], line)) return;
+    put_cut(more[more[0][0] != 0], line, OM_PGS_NOTICE);
 }
 
 static void torn_notice(void)
 {
     char line[OM_PGS_NOTICE + 16];
-    if (!g_torn_seen || g_result->notice[0]) return;
+    if (g_result->notice[0] && !s_only_differs) return;
+    if (!g_torn_seen && g_damaged_left) {
+        g_torn_seen = g_damaged_left;
+        strcpy(g_set_label, g_journal.s.want_gid);
+    }
+    if (!g_torn_seen) {
+        if (g_nameless) swap_notice("SAVE WITH A BAD NAME IN CONSOLE MEMORY: LEFT THERE, NOT COPIED");
+        return;
+    }
     put_text(put_text(put_text(line, g_set_label[0] ? g_set_label : "SAVES"), ": DAMAGED SAVE IN CONSOLE MEMORY, "),
              g_torn_kept ? "KEPT THE CARD COPY" : "NO COPY ON THE CARD");
     swap_notice(line);
@@ -138,18 +162,19 @@ static int weigh_card_copies(const char *current, uint32_t n, uint32_t *need)
 {
     char path[PATHMAX];
     uint32_t i, len, id;
-    int rc, torn, use, had_list = versions_listed();
+    int rc, had_list = versions_listed();
+    version_verdict v;
     *need = 0;
     for (i = 0; i < n; i++) {
         candidate_path(path, current, i);
         if ((rc = card_read(path, g_env->rec, &len)) != 0) return load_failed(rc);
-        if ((use = version_use(len, !g_held.version[i].alternate, &torn)) < 0) return load_failed(use);
-        if (use == VERSION_ALTERNATE && !g_held.version[i].alternate && file_version(g_env->rec, len, &id)
+        if ((rc = version_use(len, !g_held.version[i].alternate, &v)) != 0) return load_failed(rc);
+        if (v.use == VERSION_ALTERNATE && !g_held.version[i].alternate && file_version(g_env->rec, len, &id)
             && !version_was_told(id)) {
             differs_notice(g_journal.s.want_gid);
             version_add_told(id);
         }
-        if (use == VERSION_FILL) *need += header_blocks(g_env->rec);
+        if (v.use == VERSION_FILL) { *need += header_blocks(g_env->rec); g_torn_seen += (uint32_t)v.torn; }
         else if (!had_list) note_older_version(len);
     }
     return 0;
@@ -159,15 +184,16 @@ static int write_card_copies(const char *current, uint32_t n)
 {
     char path[PATHMAX];
     uint32_t i, len;
-    int rc, torn, use;
+    int rc;
+    version_verdict v;
     om_bup_dir d;
     for (i = 0; i < n; i++) {
         candidate_path(path, current, i);
         if ((rc = card_read(path, g_env->rec, &len)) != 0) return load_failed(rc);
-        if ((use = version_use(len, !g_held.version[i].alternate, &torn)) < 0) return load_failed(use);
-        if (use != VERSION_FILL) continue;
+        if ((rc = version_use(len, !g_held.version[i].alternate, &v)) != 0) return load_failed(rc);
+        if (v.use != VERSION_FILL) continue;
         if ((rc = om_bup_decode_hdr(g_env->rec, len, &d)) != 0) return load_failed(rc);
-        if ((rc = bram_write(&d, g_env->rec + OM_BUP_HDR)) != 0) return load_failed(rc);
+        if ((rc = bram_write_save(&d, g_env->rec + OM_BUP_HDR)) != 0) return load_failed(rc);
     }
     return 0;
 }
@@ -190,6 +216,11 @@ static int load_card_copies(void)
         om_pgs_fit_msg(line, sizeof line, need, info.blocksize);
         swap_notice(line);
         return 0;
+    }
+    if (g_torn_seen) {                                  /* written over by the card's copies */
+        if ((rc = keep_damaged()) != 0) return swap_fail(OM_OP_QUARANTINE, rc, 0);
+        strcpy(g_set_label, s->want_gid);
+        g_torn_kept = g_torn_seen;
     }
     swap_say("SAVES: LOADING CARD COPIES");
     return write_card_copies(current, n);
@@ -273,7 +304,7 @@ static int open_memory(int idle, int *stop)
 
 /* *foreign: another menu or a memory manager was here. The marker counts only with its own ACTIVE.TXT, and ACTIVE.TXT
  * without a marker means that the marker is gone. */
-static int read_session(session *marker, int *foreign)
+static int read_marker_and_active(session *marker, int *foreign)
 {
     session active;
     int rc;
@@ -286,6 +317,19 @@ static int read_session(session *marker, int *foreign)
     else if (marker->has)
         *foreign = strcmp(marker->gid, active.gid) || marker->slot != active.slot || marker->nonce != active.nonce;
     return 0;
+}
+
+/* a foreign memory goes to the quarantine, so the marker is asked for twice */
+static int read_session(session *marker, int *foreign)
+{
+    session again;
+    int rc, still, listed;
+    if ((rc = read_marker_and_active(marker, foreign)) != 0) return rc;
+    if ((rc = bram_lists(OM_PGS_MARKER, &listed)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
+    if (listed != marker->has) return swap_fail(OM_OP_COUNT, OM_BRAM_E_UNSTEADY, 0);
+    if (!*foreign) return 0;
+    if ((rc = read_marker_and_active(&again, &still)) != 0) return rc;
+    return still && !memcmp(marker, &again, sizeof again) ? 0 : swap_fail(OM_OP_COUNT, OM_BRAM_E_UNSTEADY, 0);
 }
 
 static int describe_launch(const session *marker, const request *want)
@@ -360,7 +404,7 @@ static void begin(const om_pgs_env *e, om_pgs_result *r)
     g_result = r;
     memset(r, 0, sizeof *r);
     memset(&g_progress, 0, sizeof g_progress);
-    g_torn_seen = g_torn_kept = 0;
+    g_torn_seen = g_torn_kept = g_damaged_left = g_nameless = 0;
     g_set_label[0] = 0;
     state_begin();
     versions_begin();
@@ -370,12 +414,13 @@ static void begin(const om_pgs_env *e, om_pgs_result *r)
 
 static int run(const request *want)
 {
-    int rc, journal, idle, stop;
+    int rc, journal, idle, stop, kai;
     if ((rc = read_journal(&journal)) != 0) return rc;
     if ((rc = is_idle(journal, want, &idle)) != 0) return rc;
     if (idle && !g_env->backup) return 0;
     if ((rc = open_memory(idle, &stop)) != 0 || stop) return rc;
-    if (bram_has(OM_PGS_KAI_MARKER)) {                  /* Kai holds a game's set in the memory; the journal stays */
+    if ((rc = bram_lists(OM_PGS_KAI_MARKER, &kai)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
+    if (kai) {                                          /* Kai holds a game's set in the memory; the journal stays */
         g_result->paused = 1;
         swap_notice("SAVES: KAI'S PSEUDO_BRAM IN BRAM, NO SWAP");
         return 0;
@@ -392,8 +437,8 @@ int om_pgs_run(const om_pgs_env *e, uint8_t saves, uint8_t slot, const char *gid
     begin(e, r);
     rc = run(&want);
     if (e->now_us) r->t_ms = (e->now_us() - t0) / 1000u;
+    torn_notice();
     r->torn = (uint8_t)(g_torn_seen > 255u ? 255u : g_torn_seen);
     r->torn_kept = (uint8_t)(g_torn_kept > 255u ? 255u : g_torn_kept);
-    torn_notice();
     return rc;
 }

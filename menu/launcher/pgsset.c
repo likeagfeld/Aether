@@ -27,8 +27,8 @@ static int read_header(int op, const char *dir, om_pgs_ent *e, int strict)
         e->win = !om_pgs_reserved(d.name);
         return 0;
     }
-    if (!strict) return 0;
     if (rc != OM_E_FULL && rc != OM_E_SHORT && rc != OM_E_MAGIC && rc != OM_E_FIELD) return rc;
+    if (!strict) return 0;
     put_text(put_text(line, rc == OM_E_FULL ? "SAVES: TOO BIG " : "SAVES: BAD FILE "), e->name);
     return swap_fail(op, rc, line);
 }
@@ -94,29 +94,32 @@ int set_or_alt_has_copy(const char *dir, uint32_t len)
 }
 
 /* --- a card version against the console's memory ------------------------------------------------------------------ */
-int version_use(uint32_t len, int is_main, int *torn)
+int version_use(uint32_t len, int is_main, version_verdict *v)
 {
     char name[12];
     uint32_t n, id;
-    int i, rc;
+    int i, rc, deleted = 0;
     om_bup_dir d;
-    *torn = 0;
-    if (len < OM_BUP_HDR) return VERSION_SKIP;
+    v->torn = 0;
+    v->use = VERSION_SKIP;
+    if (len < OM_BUP_HDR) return 0;
     if ((rc = bram_list(&n)) != 0) return rc;
     if ((i = bram_find(g_env->rec, n)) < 0) {           /* deleted in the game, or new to the card */
-        if (versions_listed() && file_version(g_env->rec, len, &id) && version_was_loaded(id)) return VERSION_SKIP;
-        return VERSION_FILL;
+        if (file_version(g_env->rec, len, &id) && (rc = version_was_deleted(id, &deleted)) != 0) return rc;
+        if (!deleted) v->use = VERSION_FILL;
+        return 0;
     }
     rc = bram_read_listed((uint32_t)i, name, &d);
-    if (rc == OM_BUP_BROKEN) { *torn = 1; return is_main ? VERSION_FILL : VERSION_ALTERNATE; }
+    if (rc == OM_BUP_BROKEN) { v->torn = 1; v->use = is_main ? VERSION_FILL : VERSION_ALTERNATE; return 0; }
     if (rc) return rc;
     if (len == OM_BUP_HDR + d.datasize && om_be32(g_env->rec + 0x28) == d.date
         && !memcmp(g_env->rec + OM_BUP_HDR, g_env->chk, d.datasize))
-        return VERSION_SKIP;                            /* the same version */
-    if (!file_version(g_env->rec, len, &id)) return VERSION_SKIP;
-    if (version_was_imported(id)) return VERSION_ALTERNATE;
-    if (!versions_listed()) return VERSION_SKIP;        /* no list: taken for the session's own older copy */
-    return version_was_loaded(id) ? VERSION_SKIP : VERSION_ALTERNATE;   /* loaded: the memory's copy is newer */
+        return 0;                                       /* the same version */
+    if (!file_version(g_env->rec, len, &id)) return 0;
+    if (version_was_imported(id)) { v->use = VERSION_ALTERNATE; return 0; }
+    if (!versions_listed()) return 0;                   /* no list: taken for the session's own older copy */
+    if (!version_was_loaded(id)) v->use = VERSION_ALTERNATE;            /* loaded: the memory's copy is newer */
+    return 0;
 }
 
 /* those of the listed entries, behind the n that are in */
@@ -188,25 +191,26 @@ static const char *owner_of(const char *set)
 
 static int carry_version(const char *dir, const char *alt, const char *follows, uint32_t i, uint32_t *ntaken)
 {
-    candidate *v = &g_held.version[i];
+    candidate *c = &g_held.version[i];
+    version_verdict v;
     char path[PATHMAX], name[12];
     uint32_t len, id;
-    int rc, torn, use;
+    int rc;
     candidate_path(path, follows, i);
     if ((rc = card_read(path, g_env->rec, &len)) != 0) return rc;
-    memcpy(v->hdr, g_env->rec, OM_BUP_HDR);
-    if ((use = version_use(len, !v->alternate, &torn)) < 0) return use;
-    if (use == VERSION_FILL && fills_already(i)) use = VERSION_ALTERNATE;
-    v->use = (uint8_t)use;
-    if (use == VERSION_SKIP) return 0;
-    if (torn && use == VERSION_FILL) g_torn_kept++;
-    if (use == VERSION_ALTERNATE && !v->alternate && file_version(g_env->rec, len, &id) && !version_was_told(id))
+    memcpy(c->hdr, g_env->rec, OM_BUP_HDR);
+    if ((rc = version_use(len, !c->alternate, &v)) != 0) return rc;
+    if (v.use == VERSION_FILL && fills_already(i)) v.use = VERSION_ALTERNATE;
+    c->use = (uint8_t)v.use;
+    if (v.use == VERSION_SKIP) return 0;
+    if (v.torn && v.use == VERSION_FILL) g_torn_kept++;
+    if (v.use == VERSION_ALTERNATE && !c->alternate && file_version(g_env->rec, len, &id) && !version_was_told(id))
         differs_notice(owner_of(follows));
-    if (set_has_copy(use == VERSION_FILL ? dir : alt, len)) return 0;  /* carried already (a resume) */
-    if (use == VERSION_ALTERNATE && (rc = card_mkdirs(alt)) != 0) return rc;
+    if (set_has_copy(v.use == VERSION_FILL ? dir : alt, len)) return 0;  /* carried already (a resume) */
+    if (v.use == VERSION_ALTERNATE && (rc = card_mkdirs(alt)) != 0) return rc;
     memcpy(name, g_env->rec + 0x10, 11);
     name[11] = 0;
-    return put_save(use == VERSION_FILL ? dir : alt, name, len, ntaken);
+    return put_save(v.use == VERSION_FILL ? dir : alt, name, len, ntaken);
 }
 
 /* what the set before (follows) holds and the memory does not: into dir, or into its ALT/ */
@@ -252,10 +256,9 @@ int copy_memory_to(const char *dir, const char *follows)
     for (i = 0; i < before; i++) take_name(&ntaken, g_env->ents[i].name);
     if ((rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-        if (om_pgs_reserved(name)) continue;
+        if (!bram_save_name(i, name)) continue;
         /* a name the library lists but cannot read back fails here, before anything is cleared */
-        rc = bram_read(name, g_env->rec + OM_BUP_HDR, OM_PGS_REC - OM_BUP_HDR - 4u, &d);
+        rc = bram_read(i, name, g_env->rec + OM_BUP_HDR, OM_PGS_REC - OM_BUP_HDR - 4u, &d);
         if (rc == OM_BUP_BROKEN) { g_torn_seen++; continue; }
         if (rc) return rc;
         if (is_there(dir, name, &d, before)) continue;

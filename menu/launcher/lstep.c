@@ -41,6 +41,7 @@ int launch_fail(om_lerr *e, int step, int rc, const char *what, const char *deta
     e->rc = rc;
     e->what = what;
     e->detail = detail;
+    e->hint[0] = e->hint[1] = 0;
     return rc ? rc : -1;
 }
 
@@ -73,6 +74,8 @@ void say_notice(const char *line, const char *more, int row)
         om_ls_line(2, all, om_lg_c.err);
         om_ls_line(3, rest, om_lg_c.err);
     } else {
+        put_blank_row(row);                             /* a longer notice may stand there */
+        put_blank_row(row + 1);
         om_txt_puts(0, row, line, 2);
         if (more) om_txt_puts(0, row + 1, more, 2);
     }

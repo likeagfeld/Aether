@@ -1512,11 +1512,11 @@ static void sim_gl(void)
         fake_bram_del("GENSAVE_001");
         CHECK_INT(om_pgs_run(&env, 1, 0, "T-2222@U", &pr), 0);
         CHECK_INT(om_pgs_run(&env, 0, 0, "T-2222@U", &pr), 0);
-        CHECK((i = fake_bram_find("GENSAVE_001")) >= 0 && fake_bram_dir(i)->date == 3000);
+        /* pass 0 left the console empty, which is no deletion (pgsvers.c) */
+        CHECK((i = fake_bram_find("GENSAVE_001")) >= 0 && fake_bram_dir(i)->date == (pass ? 3000 : 100));
         CHECK(hist_has("aether/SAVES/_GENERAL", "GENSAVE_001", 100));      /* the console's: history */
     }
-    /* the game-folder rule, both ways: _GENERAL's current set already holds the record in another version -- a
-     * conflict, never written over (the Kai copy stays where it is) */
+    /* _GENERAL's current set already holds the record in another version: a conflict, never written over */
     put_bup("SAVES/LATEST/GENSAVE_001.BUP", "GENSAVE_001", 70, 8, 4000);
     CHECK_INT(om_pgs_import(&env, &r, note), 0);
     CHECK_INT(r.kai, 0); CHECK_INT(r.conflicts, 1);

@@ -13,7 +13,6 @@
 #define SAVE_HEAD  260u                                 /* what is read of a save file for its header */
 
 /* svcard.c: names are from /aether, the working folder while the save manager runs */
-int sv_exists(const char *path);
 int sv_join(char *out, uint32_t cap, const char *dir, const char *file);        /* OM_E_FULL: longer than cap */
 int sv_folder_of(const char *gid, char out[OM_PGS_DIR]);  /* a game's folder under SAVES */
 int sv_list_set(om_sv *v, uint32_t set, int alt);       /* the set's saves, or those of its ALT/, behind v->it's */

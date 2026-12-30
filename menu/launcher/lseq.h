@@ -5,7 +5,7 @@
 #include "handoff.h"
 #include "jhboot.h"
 /* trace: step 9's boot trace for the error screen (om_boot_last for JHL, om_cwx_last for CWX); NULL before step 9 */
-typedef struct { int step, rc; const char *what, *detail; const om_boot_trace *trace; } om_lerr;
+typedef struct { int step, rc; const char *what, *detail; const om_boot_trace *trace; const char *hint[2]; } om_lerr;
 void om_restore_vdp1(void);
 void om_reset_interrupts(void);
 #define OM_LSEQ_RETURN   0x40000000u

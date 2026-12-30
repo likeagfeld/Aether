@@ -17,12 +17,15 @@
 #define OM_BRAM_E_SMPC     -144        /* the SMPC never took RESDISA/RESENAB (SF stayed set) */
 #define OM_BRAM_E_FORMATTED -145       /* om_bram_format_blank: the device is formatted, so it is never formatted */
 
+#define OM_BRAM_E_UNSTEADY  -146        /* asked twice, and the two answers differ */
+
 typedef struct { uint32_t totalsize, totalblock, blocksize, freesize, freeblock, datanum; } om_bram_info;   /* BupStat */
 typedef struct { uint16_t unit_id, partition; } om_bram_unit;                                               /* BupConfig */
 
 int om_bram_init(uint8_t *lib, uint8_t *work);                 /* BUP_Init, then BUP_Stat(0): 0, OM_BUP_UNFORMAT, ... */
 /* The save manager only. */
 int om_bram_use(uint32_t dev);
+/* out is looked at again by the reads up to the next write or delete */
 int om_bram_list(om_bup_dir *out, uint32_t cap, uint32_t *n);  /* BUP_Dir(0, "", cap): OM_E_TABLESIZE when over cap,
                                                                   *n = the full count, cap entries filled */
 int om_bram_stat(uint32_t *free_blocks, uint32_t *block_size);
@@ -32,6 +35,9 @@ int om_bram_info_get(uint32_t datasize, om_bram_info *i);      /* the whole BupS
 int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
 int om_bram_write(const om_bup_dir *d, const uint8_t *data);   /* BUP_Write (owsw OFF: overwrite), then BUP_Verify */
 int om_bram_delete(const char name[12]);
+#define OM_BRAM_IMAGE 32768u
+/* the console's memory as its chip holds it, byte for byte: what an emulator keeps as a .BKR file */
+int om_bram_image(uint8_t out[OM_BRAM_IMAGE]);
 #ifdef OM_SV_POPUP
 int om_bram_format_blank(uint32_t dev);
 /* 1 only when the device's raw header, read twice straight from the bus (bupfile.h om_bup_raw_blank), has

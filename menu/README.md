@@ -44,10 +44,13 @@ What keeps saves safe:
 
 - The card only gains files. An archive is a new folder `G<sss>/G<nnnnn>`, whole once `DONE.TXT` is in it; the newest whole one is the folder's current set (`src/savegen.h`). A file is written under another name, read back and renamed.
 - The memory is cleared only after each of its records was found on the card, byte for byte.
+- What the backup library calls damaged or not there is asked for a second time; two different answers stop the launch. Before a save that is damaged is deleted or written over, the whole memory goes to `SAVES/_QUARANTINE/DAMAGED/<n>/MEMORY.BKR`, 32 KB as an emulator keeps them.
+- A record whose name is no text stays in the console's memory through every swap, as Aether's own and Kai's do; each launch says so.
+- An error of the card or of the library never counts as an answer: not as "no such file", not as a folder's end (`om_sdw_list_end`), not as a number of bytes.
 - An operation that fails before the clearing leaves the memory alone. One that fails later is undone: cleared, the old set loaded, the old marker written.
 - After a power cut the next launch finds the journal. It goes on where the journal stands, if the memory is still the one the journal names (`resume_swap`).
 - A memory that Aether did not leave (another menu, a lost marker) is copied to `SAVES/_QUARANTINE/<n>` and the general set comes back.
-- Two versions of a save are never merged by date. The one in the memory counts; the other is kept in the set's `ALT/`, and the player is told once. `ACTIVE.TXT` and `SAVES/GENLIST.TXT` list the versions that were loaded, so that a save deleted in the game stays deleted.
+- Two versions of a save are never merged by date. The one in the memory counts; the other is kept in the set's `ALT/`, and the player is told once. `ACTIVE.TXT` and `SAVES/GENLIST.TXT` list the versions that were loaded, so that a save deleted in the game stays deleted. In a memory without the marker that counts only while a loaded save is still there unchanged: a console whose battery died, another console, or a player who deleted all of the general saves look the same, and there they come back: `ACTIVE.TXT`'s "B" line keeps which ones, and the launch that loads them again says so.
 
 Which file is which, from the top down (`pgsparts.h`):
 
@@ -64,7 +67,7 @@ Which file is which, from the top down (`pgsparts.h`):
 
 `POPUP.BIN` has the rest: Manage saves (`svmgr.c`, `svcard.c`) and the import from Kai and Rings (`pgsimp*.c`, `pgsimp.h`).
 
-`test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write.
+`test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write; `test_saveerr`, `test_svmgrerr` and `test_imperr` with an error at every command.
 
 Prefixes that don't name their file:
 

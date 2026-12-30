@@ -586,6 +586,20 @@ class Limits(unittest.TestCase):
         self.assertEqual({n for n, g in adapterfile.GAMES.items() if g.lets}, {"winter-heat", "virtua-racing"})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
 
+    def test_a_visit_behind_v_blank_out_needs_the_place_of_the_scrolls_write(self):
+        g = adapterfile.GAMES["battle-garegga"]
+        try:
+            for after, more, ok in (((0x0601B888, "in"), {}, 1), ((0x0601B888, 0x0020636C, "in"), {}, 1), (("in",), {}, 0), (1, {}, 0), ((1, "in"), {}, 0), ((0x0602D38A, "out"), {}, 0), ((0x0601B888, "in"), {"until": 24}, 0),
+                                    ((0x0601B888, "in"), {"movie": ("G", 0, 0x0600603C)}, 0)):
+                with self.subTest(after=after, **more):
+                    adapterfile.GAMES["battle-garegga"] = g._replace(after=after, **more)
+                    if ok:
+                        self.assertIn("-DLS_P2_AFTER=1", adapterfile.flags("battle-garegga"))
+                    else:
+                        self.assertRaises(SystemExit, adapterfile.flags, "battle-garegga")
+        finally:
+            adapterfile.GAMES["battle-garegga"] = g
+
 
 if __name__ == "__main__":
     unittest.main()

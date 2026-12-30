@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "satiator.h"
+#include "bupfile.h"
 
 #define MAXFD 8
 static FILE *s_fds[MAXFD];
@@ -16,6 +17,7 @@ static char s_dirpath[1100];
 int fake_reads, fake_max_read;
 /* the next s_stat(NULL,...) returns SAT_ETIMEDOUT, once: a timeout in a folder listing */
 int fake_force_timeout;
+int fake_dir_end;                                  /* s_stat(NULL,...) at a folder's end: FR_OK and no name */
 
 /* Hooks. fake_log: a letter per call (O open to write, o to read, W S K C N U M). fake_fail_*: call skip+1 of that op
  * and the next times-1 return rc ('T' = a named s_stat). fake_cut_*: after it all calls fail until fake_reboot. */
@@ -48,6 +50,19 @@ int fake_mutate(void)
     if (k == fake_mut_fail) return fake_mut_fail_rc;
     return k == fake_mut_cut ? 1 : 0;
 }
+/* the fake_fault_at-th command (1: the next) does nothing and answers fake_fault_rc, one of the backup library
+ * (fake_bram.c) fake_fault_lib; and the fake_fault_more after it. fake_fault_kind: only commands of that letter count */
+int fake_cmd_n, fake_fault_at, fake_fault_more, fake_fault_rc = -FR_DISK_ERR, fake_fault_lib = OM_BUP_NON;
+char fake_fault_kind;
+int fake_fault(char kind, int library)
+{
+    int k;
+    if (fake_fault_kind && kind != fake_fault_kind) return 0;
+    k = ++fake_cmd_n;
+    if (!fake_fault_at || k < fake_fault_at || k > fake_fault_at + fake_fault_more) return 0;
+    return library ? fake_fault_lib : fake_fault_rc;
+}
+#define FAULT(kind) do { int _f = fake_fault(kind, 0); if (_f) return _f; } while (0)
 #define MUT(dead_after) do { int _m = fake_mutate(); if (_m < 0) return _m; if (_m) dead_after = 1; } while (0)
 
 static void logf_(const char *tok, long v)
@@ -73,138 +88,7 @@ static void cut_after(int op)
     fake_cut_op = 0;
 }
 
-
-/* With fake_r1_on, deleting or overwriting a save file (*.BUP, *.BKP) counts as a violation unless each record it
- * holds has a copy elsewhere on the card: the same data, or a later one. */
-/* With fake_addonly, any delete, overwrite, move or rename-over of a *.BUP or *.BKP is a violation; only Tidy
- * (fake_tidy_ok) may delete one, and only if an identical copy stays on the card. */
-#include "bupfile.h"
-int fake_r1_on, fake_r1_violations;
-int fake_addonly, fake_addonly_violations, fake_tidy_ok;
-
-typedef struct { char name[12], comment[11]; uint8_t lang; uint32_t date, size; const uint8_t *data; } r1rec;
-
-static uint8_t *r1_load(const char *p, long *n)
-{
-    FILE *f = fopen(p, "rb");
-    uint8_t *b;
-    if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
-    *n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    b = (uint8_t *)malloc((size_t)*n + 1);
-    if (fread(b, 1, (size_t)*n, f) != (size_t)*n) { free(b); b = NULL; }
-    fclose(f);
-    return b;
-}
-
-static int r1_ext(const char *p, const char *e)
-{
-    size_t n = strlen(p);
-    return n > 4 && p[n - 4] == '.' && (p[n - 3] | 32) == e[0] && (p[n - 2] | 32) == e[1] && (p[n - 1] | 32) == e[2];
-}
-
-/* the records of a file: a decodable .BUP (one), a whole .BKP (its count); -1 for neither */
-static int r1_recs(const char *p, const uint8_t *b, long n, r1rec *out, int cap)
-{
-    om_bup_dir d;
-    if (r1_ext(p, "bup")) {
-        if (!b || om_bup_decode_hdr(b, (uint32_t)n, &d)) return -1;
-        memcpy(out[0].name, d.name, 12); memcpy(out[0].comment, d.comment, 11); out[0].lang = d.language;
-        out[0].date = d.date; out[0].size = d.datasize; out[0].data = b + 64;
-        return 1;
-    }
-    if (r1_ext(p, "bkp") && b && n >= 64 && !memcmp(b, "OMSATBKP", 8)) {
-        uint32_t cnt = ((uint32_t)b[10] << 8) | b[11], off = 64 + cnt * 32, k;
-        int m = 0;
-        for (k = 0; k < cnt && m < cap; k++) {
-            if (off + 64 > (uint32_t)n || om_bup_decode_hdr(b + off, (uint32_t)n - off, &d)) return -1;   /* partial */
-            memcpy(out[m].name, d.name, 12); memcpy(out[m].comment, d.comment, 11); out[m].lang = d.language;
-            out[m].date = d.date; out[m].size = d.datasize; out[m].data = b + off + 64;
-            m++;
-            off += 64 + d.datasize + ((4 - (d.datasize & 3)) & 3);
-        }
-        return m;
-    }
-    return -1;
-}
-
-static unsigned r1_seq(const char *p)
-{
-    const char *b = strrchr(p, '/');
-    unsigned v = 0;
-    int k;
-    b = b ? b + 1 : p;
-    for (k = 0; k < 5 && b[k] >= '0' && b[k] <= '9'; k++) v = v * 10u + (unsigned)(b[k] - '0');
-    return k == 5 ? v : 0;
-}
-
-static int r1_found;
-static int r1_strict;
-static void r1_walk(const char *dir, const char *self, const r1rec *r, int self_bkp, unsigned self_seq)
-{
-    DIR *d = opendir(dir);
-    struct dirent *e;
-    if (!d) return;
-    while (!r1_found && (e = readdir(d))) {
-        char p[1400];
-        struct stat sb;
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-        if (stat(p, &sb)) continue;
-        if (S_ISDIR(sb.st_mode)) { r1_walk(p, self, r, self_bkp, self_seq); continue; }
-        if (!strcmp(p, self) || !(r1_ext(p, "bup") || r1_ext(p, "bkp"))) continue;
-        {
-            static r1rec c[600];
-            long n = 0;
-            uint8_t *b = r1_load(p, &n);
-            int m = r1_recs(p, b, n, c, 600), k;
-            int later_gen = self_bkp && r1_ext(p, "bkp") && r1_seq(p) > self_seq;
-            for (k = 0; k < m && !r1_found; k++) {
-                if (memcmp(c[k].name, r->name, 12) || memcmp(c[k].comment, r->comment, 11) || c[k].lang != r->lang) continue;
-                if ((!r1_strict && (c[k].date > r->date || (later_gen && c[k].date == r->date))) ||
-                    (c[k].date == r->date && c[k].size == r->size && !memcmp(c[k].data, r->data, r->size)))
-                    r1_found = 1;
-            }
-            free(b);
-        }
-    }
-    closedir(d);
-}
-
-static void r1_check(const char *p, const char *what)
-{
-    static r1rec recs[600];
-    long n = 0;
-    uint8_t *b;
-    int m, k;
-    const char *root = getenv("FAKE_SD_ROOT");
-    if (!(r1_ext(p, "bup") || r1_ext(p, "bkp"))) return;
-    if (fake_addonly && !(fake_tidy_ok && !strcmp(what, "unlink"))) {
-        if (fake_addonly_violations++ < 8) printf("ADD-ONLY VIOLATION: %s %s\n", what, p);
-        return;
-    }
-    if (!fake_r1_on && !fake_tidy_ok) return;
-    b = r1_load(p, &n);
-    m = r1_recs(p, b, n, recs, 600);
-    r1_strict = fake_tidy_ok;
-    if (fake_tidy_ok && m < 0 && r1_ext(p, "bup") && b && n >= 64) {      /* Tidy: a record file it cannot decode */
-        if (fake_addonly_violations++ < 8) printf("TIDY VIOLATION: unlink of a non-record %s\n", p);
-    }
-    for (k = 0; k < m; k++) {
-        r1_found = 0;
-        r1_walk(root ? root : ".", p, &recs[k], r1_ext(p, "bkp"), r1_seq(p));
-        if (!r1_found && fake_tidy_ok) {
-            if (fake_addonly_violations++ < 8)
-                printf("TIDY VIOLATION: unlink %s has no byte-identical copy of %.11s left\n", p, recs[k].name);
-        } else if (!r1_found) {
-            if (fake_r1_violations++ < 8)
-                printf("R1 VIOLATION: %s %s drops the last card copy of %.11s (date %u, %u B)\n", what, p,
-                       recs[k].name, recs[k].date, recs[k].size);
-        }
-    }
-    free(b);
-}
+#include "fake_keep.h"
 
 /* 1: a name under a missing folder gives FR_NO_PATH, as the real FatFs does; 0 (default): FR_NO_FILE for every
  * missing name */
@@ -306,6 +190,7 @@ int s_chdir(const char *f)
     struct stat sb;
     aligned(f, "chdir name");
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('h');
     fake_paths++;
     fake_c_chdir++;
     TRACE("chdir", f);
@@ -333,6 +218,7 @@ int s_open(const char *f, int flags)
     int i, r, cut = 0;
     aligned(f, "filename");
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('o');
     fake_paths++;
     fake_c_open++;
     TRACE((flags & FA_WRITE) ? "open-w" : "open", f);
@@ -376,6 +262,7 @@ int s_rename(const char *old, const char *new)
     struct stat sb;
     int r, cut = 0;
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('n');
     fake_c_rename++;
     TRACE("rename", old);
     if ((r = inject('N')) != 0) return r;
@@ -404,6 +291,7 @@ int s_unlink(const char *f)
     int r, cut = 0;
     aligned(f, "unlink name");
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('u');
     fake_c_unlink++;
     TRACE("unlink", f);
     if ((r = inject('U')) != 0) return r;
@@ -428,6 +316,7 @@ int s_mkdir(const char *f)
     TRACE("mkdir", f);
     aligned(f, "mkdir name");
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('m');
     full(p, f);
     if (!stat(p, &sb)) return -FR_EXIST;
     if ((r = inject('M')) != 0) return r;          /* mkdir can fail */
@@ -446,6 +335,7 @@ int s_close(int fd)
 {
     int f = fake_fail_close;
     if (fake_dead) return -FR_NOT_READY;
+    if (!f) f = fake_fault('c', 0);                /* closed all the same */
     if (fd < 0 || fd >= MAXFD || !s_fds[fd]) return -FR_INVALID_OBJECT;
     fake_us += FAKE_CMD_US;
     fake_c_close++;
@@ -463,6 +353,7 @@ int s_sync(int fd)
 {
     int f = fake_fail_sync;
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('y');
     if (fd < 0 || fd >= MAXFD || !s_fds[fd]) return -FR_INVALID_OBJECT;
     fake_syncs++;
     fake_fail_sync = 0;
@@ -496,6 +387,7 @@ int s_truncate(int fd)
 int s_seek(int fd, int off, int whence)
 {
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('k');
     fake_us += FAKE_CMD_US;
     if (whence == C_SEEK_SET) logf_("K", off);
     if (fseek(s_fds[fd], off, whence == C_SEEK_SET ? SEEK_SET : whence == C_SEEK_CUR ? SEEK_CUR : SEEK_END)) return -FR_INT_ERR;
@@ -505,6 +397,7 @@ int s_seek(int fd, int off, int whence)
 int s_read(int fd, void *buf, int len)
 {
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('r');
     if (len > S_MAXBUF || len < 0) return -FR_INVALID_PARAMETER;
     aligned(buf, "read buffer");
     fake_reads++;
@@ -522,6 +415,7 @@ int s_write(int fd, const void *buf, int len)
     long at;
     int r, cut = 0;
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('w');
     if (len > S_MAXBUF || len < 0) return -FR_INVALID_PARAMETER;
     aligned(buf, "write buffer");
     if ((r = inject('W')) != 0) return r;
@@ -546,6 +440,7 @@ int s_opendir(const char *f)
 {
     aligned(f, "dirname");
     if (fake_dead) return -FR_NOT_READY;
+    FAULT('p');
     fake_paths++;
     fake_c_opendir++;
     TRACE("opendir", f);
@@ -572,14 +467,21 @@ int s_stat(const char *f, s_stat_t *st, int sz)
     fake_us += FAKE_CMD_US;
     if (!f) {
         struct dirent *d;
+        int f_rc;
         fake_c_dirent++;
         if (fake_force_timeout) { fake_force_timeout = 0; return SAT_ETIMEDOUT; }
+        if ((f_rc = fake_fault('d', 0)) != 0) {
+            if (s_dir) closedir(s_dir);
+            s_dir = NULL;                          /* FatFs: after an error the next entry reads as the end */
+            return f_rc;
+        }
         d = s_dir ? readdir(s_dir) : NULL;
-        if (!d) return -FR_NO_FILE;
+        if (!d) return fake_dir_end;
         snprintf(p, sizeof p, "%s/%s", s_dirpath, d->d_name);
         name = d->d_name;
     } else {
         int r;
+        FAULT('s');
         aligned(f, "stat name");
         fake_paths++;
         fake_c_stat++;

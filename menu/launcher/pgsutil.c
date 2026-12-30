@@ -58,6 +58,13 @@ char *put_hex8(char *o, uint32_t v)
     return o;
 }
 
+uint32_t first_line(const uint8_t *text, uint32_t len)
+{
+    uint32_t n;
+    for (n = 0; n < len && text[n] != '\n'; n++) ;
+    return n < len ? n + 1 : len;
+}
+
 /* --- the card ----------------------------------------------------------------------------------------------------- */
 uint32_t g_entry[(300 + 4) / 4];
 
@@ -70,6 +77,15 @@ const char *aligned_name(const char *path)
 
 int card_absent(int rc) { return rc == -FR_NO_FILE || rc == -FR_NO_PATH; }
 int card_rc(int rc) { return rc < 0 ? OM_SDW_ERR(rc) : 0; }
+
+int card_exists(const char *path)
+{
+    int rc;
+    om_yield();
+    rc = s_stat(aligned_name(path), ENTRY, ENTRY_CAP);
+    if (rc >= 0) return 1;
+    return card_absent(rc) ? 0 : card_rc(rc);
+}
 
 int card_mkdir(const char *path)
 {
@@ -98,7 +114,7 @@ int is_dot_entry(void) { return !strcmp(ENTRY->name, ".") || !strcmp(ENTRY->name
 
 int card_each(const char *path, entry_fn fn, void *ctx)
 {
-    int len, rc;
+    int len, rc, end;
     uint32_t k = 0;
     om_yield();
     if ((rc = s_opendir(aligned_name(path))) < 0) return card_absent(rc) ? 0 : card_rc(rc);
@@ -107,7 +123,8 @@ int card_each(const char *path, entry_fn fn, void *ctx)
         if (!(++k & 15u)) om_yield_draw();           /* inside a listing: a frame, no card command (yield.h) */
         if (!rc && !is_dot_entry()) rc = fn(ctx, (uint32_t)len);
     }
-    return len == SAT_ETIMEDOUT ? card_rc(len) : rc;
+    if ((end = om_sdw_list_end(len)) != 0) return end;
+    return rc;
 }
 
 int card_read_head(const char *path, void *buf, uint32_t n)
@@ -121,6 +138,26 @@ int card_read_head(const char *path, void *buf, uint32_t n)
     return (uint32_t)got == n ? 0 : OM_E_SHORT;
 }
 
+int record_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
+{
+    int rc;
+    om_yield();
+    rc = om_bram_read(name, buf, cap, d);
+    if (rc != OM_BUP_BROKEN && rc != OM_BUP_NOTFOUND) return rc;
+    om_yield();
+    return om_bram_read(name, buf, cap, d) == rc ? rc : OM_BRAM_E_UNSTEADY;
+}
+
+int record_there(const char name[12], om_bup_dir *d, int *there)
+{
+    uint8_t none[4];
+    int rc;
+    om_yield();
+    rc = om_bram_read(name, none, 0, d);
+    *there = rc != OM_BUP_NOTFOUND;
+    return !*there || rc == OM_E_FULL || rc == OM_BUP_BROKEN ? 0 : rc;  /* there: as no byte is asked for */
+}
+
 int ends_with(const char *name, const char *ext)
 {
     uint32_t n = (uint32_t)strlen(name);
@@ -131,6 +168,7 @@ int ends_with(const char *name, const char *ext)
 int file_version(const uint8_t *file, uint32_t len, uint32_t *id)
 {
     char name[12];
+    if (len < OM_BUP_HDR) return 0;
     memcpy(name, file + 0x10, 11);
     name[11] = 0;
     if (!om_bup_name_norm(name, name)) return 0;

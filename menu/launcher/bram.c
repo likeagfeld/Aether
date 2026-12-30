@@ -24,6 +24,8 @@ static BupConfig s_conf[3];
 static uint32_t s_entry, s_ok, s_dev;    /* s_dev: the device the calls below use (om_bram_use) */
 static uint32_t s_name[3];             /* 12 B, 4-aligned */
 static BupDir s_find[FIND_MAX];
+static const om_bup_dir *s_all;         /* the device's last listing, 0 once it may differ from the device */
+static uint32_t s_nall;
 static BupStat s_stat;
 
 static const uint8_t *nm(const char name[12])
@@ -52,6 +54,7 @@ int om_bram_init(uint8_t *lib, uint8_t *work)
     volatile uint32_t *wg = (volatile uint32_t *)(work + OM_BRAM_WORK_BYTES);
     int rc;
     s_ok = 0;
+    s_all = 0;
     s_dev = DEV_BUILTIN;
     s_entry = BUP_LIB_ADDRESS;
     if (!s_entry || (s_entry & 1u))
@@ -79,6 +82,7 @@ int om_bram_use(uint32_t dev)
 {
     if (!s_ok) return OM_BRAM_E_NOINIT;
     if (dev > 2u || (dev && !s_conf[dev].unit_id)) return OM_BRAM_E_NOUNIT;
+    if (s_dev != dev) s_all = 0;
     s_dev = dev;
     return BUP_Stat(s_dev, 0, &s_stat);
 }
@@ -107,6 +111,8 @@ int om_bram_list(om_bup_dir *out, uint32_t cap, uint32_t *n)
     if (cap > 0xFFFFu) cap = 0xFFFFu;
     memset(s_name, 0, sizeof s_name);                  /* "": every record */
     r = BUP_Dir(s_dev, (Uint8 *)s_name, (Uint16)cap, (BupDir *)out);
+    s_all = r < 0 ? 0 : out;
+    s_nall = (uint32_t)r;
     if (r < 0) {
         *n = (uint32_t)-r;
         return OM_E_TABLESIZE;
@@ -115,18 +121,26 @@ int om_bram_list(om_bup_dir *out, uint32_t cap, uint32_t *n)
     return 0;
 }
 
-static int find(const uint8_t *name, om_bup_dir *d)
-{   /* BUP_Dir matches forward (a prefix), so pick the exact name among the hits */
-    Sint32 r = BUP_Dir(s_dev, (Uint8 *)name, (Uint16)FIND_MAX, s_find), k, over = r < 0;
+/* one with something behind its name's end only when there is no other: the library reads the other */
+static int find_among(const om_bup_dir *entry, uint32_t n, const uint8_t *name, om_bup_dir *d)
+{
     char got[12];
-    if (over) r = FIND_MAX;
-    for (k = 0; k < r; k++)
-        if (om_bup_name_norm(got, (const char *)s_find[k].filename) && !memcmp(got, name, 12)) {
-            memcpy(d, &s_find[k], sizeof *d);
-            memcpy(d->name, got, 12);
-            return 0;
-        }
-    return over ? OM_E_TABLESIZE : OM_BUP_NOTFOUND;       /* more prefix hits than kept is not "absent" */
+    uint32_t k, half = n;
+    for (k = 0; k < n && memcmp(entry[k].name, name, 11); k++)
+        if (half == n && om_bup_name_norm(got, entry[k].name) && !memcmp(got, name, 12)) half = k;
+    if (k == n) k = half;
+    if (k == n) return OM_BUP_NOTFOUND;
+    memcpy(d, &entry[k], sizeof *d);
+    memcpy(d->name, name, 12);
+    return 0;
+}
+
+static int find(const uint8_t *name, om_bup_dir *d)
+{   /* BUP_Dir matches forward (a prefix); with more hits than fit, the listing knows */
+    Sint32 r = BUP_Dir(s_dev, (Uint8 *)name, (Uint16)FIND_MAX, s_find);
+    if (r >= 0) return find_among((const om_bup_dir *)s_find, (uint32_t)r, name, d);
+    if (!find_among((const om_bup_dir *)s_find, FIND_MAX, name, d)) return 0;
+    return s_all ? find_among(s_all, s_nall, name, d) : OM_E_TABLESIZE;
 }
 
 int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
@@ -136,6 +150,7 @@ int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
     if (!s_ok) return OM_BRAM_E_NOINIT;
     if (!(n = nm(name))) return OM_E_FIELD;
     if ((rc = find(n, d)) != 0) return rc;
+    if (s_dev == DEV_BUILTIN && d->datasize > OM_BRAM_IMAGE) return OM_BUP_BROKEN;      /* longer than its memory */
     if (cap < d->datasize) return OM_E_FULL;
     if (cap > d->datasize) buf[d->datasize] = 0xA5;
     rc = BUP_Read(s_dev, (Uint8 *)n, buf);
@@ -154,6 +169,7 @@ int om_bram_write(const om_bup_dir *d, const uint8_t *data)
     memcpy(&w, d, sizeof w);                           /* BUP_Write takes all but blocksize as input */
     memcpy(w.filename, n, 12);
     if ((rc = reset_off()) != 0) return rc;
+    s_all = 0;
     rc = reset_on(BUP_Write(s_dev, &w, (volatile Uint8 *)data, OFF));
     if (rc) return rc;
     return BUP_Verify(s_dev, (Uint8 *)n, (volatile Uint8 *)data);
@@ -166,7 +182,17 @@ int om_bram_delete(const char name[12])
     if (!s_ok) return OM_BRAM_E_NOINIT;
     if (!(n = nm(name))) return OM_E_FIELD;
     if ((rc = reset_off()) != 0) return rc;
+    s_all = 0;
     return reset_on(BUP_Delete(s_dev, (Uint8 *)n));
+}
+
+int om_bram_image(uint8_t out[OM_BRAM_IMAGE])
+{
+    const volatile uint8_t *chip = (const volatile uint8_t *)0x20180001u;       /* a byte-wide chip at odd addresses */
+    uint32_t i;
+    for (i = 0; i < OM_BRAM_IMAGE; i++) out[i] = chip[2u * i];
+    for (i = 0; i < OM_BRAM_IMAGE; i++) if (out[i] != chip[2u * i]) return OM_BRAM_E_UNSTEADY;
+    return 0;
 }
 
 #ifdef OM_SV_POPUP

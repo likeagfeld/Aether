@@ -83,15 +83,21 @@ static void show_times(const om_pgs_result *r)
     else om_txt_puts(1, 21, line, 0);
 }
 
-static void show_result(const om_pgs_result *r)
+static void show_notice(const char *notice)
 {
     static char row[41];
-    size_t n = strlen(r->notice);
-    if (n) {
-        memcpy(row, r->notice, n < 40 ? n : 40);
-        row[n < 40 ? n : 40] = 0;
-        say_notice(row, n > 40 ? r->notice + 40 : 0, 15);
-    }
+    size_t n = strlen(notice);
+    if (!n) return;
+    memcpy(row, notice, n < 40 ? n : 40);
+    row[n < 40 ? n : 40] = 0;
+    say_notice(row, n > 40 ? notice + 40 : 0, 15);
+}
+
+static void show_result(const om_pgs_result *r)
+{
+    show_notice(r->notice);
+    show_notice(r->more[0]);
+    show_notice(r->more[1]);
     show_times(r);
 }
 
@@ -135,5 +141,10 @@ int swap_saves(const om_handoff *h, const char *game_dir, om_lerr *e)
     if (!rc) { show_result(&r); return 0; }
     strcpy(what, r.undone ? "SAVE SWAP UNDONE, SAVES AS BEFORE: " : "SAVE SWAP STOPPED: ");
     strncat(what, om_pgs_op_name(r.op), sizeof what - 1 - strlen(what));
-    return launch_fail(e, 3, rc, what, r.line);
+    launch_fail(e, 3, rc, what, r.line);
+    if (r.general_full) {
+        e->hint[0] = "Delete some general saves in";
+        e->hint[1] = "Settings > Manage saves";
+    }
+    return rc;
 }

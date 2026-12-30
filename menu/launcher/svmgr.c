@@ -26,7 +26,7 @@ const char *om_sv_why(int r)
 
 /* --- the console and the cartridge -------------------------------------------------------------------------------- */
 static uint32_t device_of(int dev) { return dev == OM_SV_CART ? 1u : 0u; }
-static int library_rc(int rc) { return rc > 0 ? OM_SV_LIB(rc) : rc; }
+static int library_rc(int rc) { return rc == OM_BRAM_E_UNSTEADY ? OM_SV_LIB(0) : rc > 0 ? OM_SV_LIB(rc) : rc; }
 
 static int select_device(om_sv *v, int dev)
 {
@@ -34,35 +34,44 @@ static int select_device(om_sv *v, int dev)
     return om_bram_use(device_of(dev)) ? OM_SVR_NODEV : 0;
 }
 
-/* the marker counts only with its own ACTIVE.TXT */
+/* the marker counts only with its own ACTIVE.TXT, whose first line is the marker's; the loaded versions follow it */
 static int is_foreign(om_sv *v, uint32_t nonce)
 {
     uint8_t *line = v->e->chk, slot;
     char gid[OM_GID_MAX];
     uint32_t active_nonce, fp, len;
     if (om_sdw_read_head(ACTIVE, line, SAVE_HEAD, &len)
-        || om_pgs_marker_parse(line, len, gid, &slot, &active_nonce, &fp) != OM_OK)
+        || om_pgs_marker_parse(line, first_line(line, len), gid, &slot, &active_nonce, &fp) != OM_OK)
         return 1;
     return strcmp(gid, v->mgid) || slot != v->mslot || active_nonce != nonce;
+}
+
+/* whose saves the console's memory holds */
+static int read_markers(om_sv *v)
+{
+    uint8_t *buf = v->e->rec;
+    om_bup_dir d;
+    uint32_t nonce;
+    int rc, there;
+    if ((rc = om_bram_use(0)) != 0) return rc;
+    rc = om_bram_read(OM_PGS_MARKER, buf, OM_PGS_REC, &d);
+    if (rc && rc != OM_BUP_NOTFOUND && rc != OM_BUP_BROKEN) return rc;
+    if (rc == OM_BUP_BROKEN) v->foreign = 1;            /* as the save swap reads it (pgsrun.c) */
+    if (!rc && om_pgs_marker_parse(buf, d.datasize, v->mgid, &v->mslot, &nonce, 0) == OM_OK) {
+        v->marker = 1;
+        v->foreign = (uint8_t)is_foreign(v, nonce);
+    }
+    if ((rc = record_there(OM_PGS_KAI_MARKER, &d, &there)) == 0) v->kai = (uint8_t)there;
+    return rc;
 }
 
 /* the library's Init, both devices' state, the console's marker and Kai's */
 static void open_devices(om_sv *v)
 {
-    uint8_t *buf = v->e->rec;
-    om_bup_dir d;
-    uint32_t nonce;
     v->marker = v->kai = v->foreign = 0;
     v->con_rc = om_bram_init(v->e->lib, v->e->work);
     v->cart_rc = v->con_rc ? v->con_rc : om_bram_use(1);
-    if (v->con_rc) return;
-    om_bram_use(0);
-    if (om_bram_read(OM_PGS_MARKER, buf, OM_PGS_REC, &d) == 0
-        && om_pgs_marker_parse(buf, d.datasize, v->mgid, &v->mslot, &nonce, 0) == OM_OK) {
-        v->marker = 1;
-        v->foreign = (uint8_t)is_foreign(v, nonce);
-    }
-    v->kai = om_bram_read(OM_PGS_KAI_MARKER, buf, OM_PGS_REC, &d) == 0;
+    if (!v->con_rc) v->con_rc = read_markers(v);
 }
 
 int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uint32_t bigcap, om_sv_item *items,
@@ -76,7 +85,8 @@ int om_sv_open(om_sv *v, const om_pgs_env *e, const char *gid, uint8_t *big, uin
     v->cap = cap;
     v->date = date ? date : "";
     strncpy(v->gid, gid ? gid : "", sizeof v->gid - 1);
-    v->journal = (uint8_t)(sv_exists(JOURNAL) || sv_exists(JOURNAL ".NEW"));   /* as the swap reads it (sdwrite.h) */
+    /* as the swap reads it (sdwrite.h); one that can't be asked for counts as there */
+    v->journal = (uint8_t)(card_exists(JOURNAL) != 0 || card_exists(JOURNAL ".NEW") != 0);
     open_devices(v);
     return om_sv_set_folder(v, "");
 }
@@ -123,21 +133,23 @@ static int list_device(om_sv *v, int dev)
 }
 
 /* of a device's records only those whose names the game's sets on the card hold; the sets are listed behind them */
-static void keep_own(om_sv *v)
+static int keep_own(om_sv *v)
 {
     om_sv_item *all = v->it;
     uint32_t cap = v->cap, n = v->n, i, k, set;
+    int rc = 0;
     for (i = 0; i < n; i++) all[i].mine = 0;
     v->it += n;
     v->cap -= n;
     v->n = 0;
-    for (set = 0; set < v->nset; set++) sv_list_set(v, set, 0);
+    for (set = 0; set < v->nset && !rc; set++) rc = sv_list_set(v, set, 0);
     for (i = 0; i < n; i++)
         for (k = 0; k < v->n; k++) if (!memcmp(all[i].d.name, v->it[k].d.name, 12)) all[i].mine = 1;
     v->it = all;
     v->cap = cap;
     v->n = 0;
-    for (i = 0; i < n; i++) if (all[i].mine) all[v->n++] = all[i];
+    for (i = 0; i < n && !rc; i++) if (all[i].mine) all[v->n++] = all[i];
+    return rc;
 }
 
 /* the console holds the set of the game the manager was opened for */
@@ -153,8 +165,8 @@ int om_sv_list(om_sv *v, int dev)
         return rc;
     }
     if ((rc = list_device(v, dev)) != 0) return rc;
-    if (v->gid[0] && !(dev == OM_SV_CON && holds_own_game(v))) keep_own(v);
-    return 0;
+    if (v->gid[0] && !(dev == OM_SV_CON && holds_own_game(v))) rc = keep_own(v);
+    return rc;
 }
 
 /* --- copies made first -------------------------------------------------------------------------------------------- */
@@ -166,7 +178,7 @@ static int load(om_sv *v, const om_sv_item *x, uint32_t *len, om_bup_dir *d)
     if (x->dev == OM_SV_SD) return sv_read_save(v, x, len, d);
     if ((rc = select_device(v, x->dev)) != 0) return rc;
     if (x->d.datasize + OM_BUP_HDR + 4u > v->bigcap) return OM_SVR_TOOBIG;
-    if ((rc = om_bram_read(x->d.name, v->big + OM_BUP_HDR, v->bigcap - OM_BUP_HDR, d)) != 0)
+    if ((rc = record_read(x->d.name, v->big + OM_BUP_HDR, v->bigcap - OM_BUP_HDR, d)) != 0)
         return rc == OM_E_FULL ? OM_SVR_TOOBIG : library_rc(rc);
     memcpy(d->name, x->d.name, 12);
     if ((rc = om_bup_encode_hdr(d, v->big)) != OM_OK) return rc;
@@ -227,11 +239,13 @@ static int keep_copy(om_sv *v, int dev, const char name[12])
 }
 
 /* --- copying and deleting ----------------------------------------------------------------------------------------- */
-static int has_record(om_sv *v, int dev, const char name[12], om_bup_dir *d)
+static int has_record(om_sv *v, int dev, const char name[12], om_bup_dir *d, int *has)
 {
-    if (select_device(v, dev)) return 0;
-    memset(d, 0, sizeof *d);
-    return om_bram_read(name, v->e->chk, 0, d) != OM_BUP_NOTFOUND;     /* there: OM_E_FULL, as no byte is asked for */
+    int rc;
+    *has = 0;
+    if ((rc = select_device(v, dev)) != 0) return rc;
+    if ((rc = record_there(name, d, has)) != 0 || *has) return library_rc(rc);
+    return library_rc(record_there(name, d, has));      /* "not there": written without a copy, so asked twice */
 }
 
 /* the console holds this set: its game folder and slot are the marker's */
@@ -258,14 +272,14 @@ int om_sv_copy(om_sv *v, const om_sv_item *x, int to, int confirm)
     om_bup_dir d, old;
     om_bram_info info;
     uint32_t len;
-    int rc;
+    int rc, has;
     if (to != OM_SV_CON && to != OM_SV_CART) return OM_E_FIELD;
     if (v->journal) return OM_SVR_JOURNAL;
     if (to == x->dev) return OM_E_FIELD;
     if (to == OM_SV_CON && (rc = may_go_to_console(v, x)) != 0) return rc;
     if ((rc = load(v, x, &len, &d)) != 0) return rc;
-    if (select_device(v, to)) return OM_SVR_NODEV;
-    if (has_record(v, to, d.name, &old)) {
+    if ((rc = has_record(v, to, d.name, &old, &has)) != 0) return rc;
+    if (has) {
         if (!confirm) return OM_SV_ASK;
         if ((rc = keep_copy(v, to, d.name)) != 0) return rc;
         if ((rc = load(v, x, &len, &d)) != 0) return rc;          /* the copy went through the same buffers */
@@ -300,8 +314,9 @@ int om_sv_set_loaded(om_sv *v, uint32_t si)
 int om_sv_in_console(om_sv *v, const om_sv_item *x, om_sv_item *con)
 {
     om_bup_dir d;
+    int has;
     if (x->dev != OM_SV_SD || !om_sv_set_loaded(v, x->set)) return 0;
-    if (!has_record(v, OM_SV_CON, x->d.name, &d)) return 0;
+    if (has_record(v, OM_SV_CON, x->d.name, &d, &has) || !has) return 0;
     memset(con, 0, sizeof *con);
     con->d = d;
     memcpy(con->d.name, x->d.name, 12);

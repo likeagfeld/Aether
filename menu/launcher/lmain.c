@@ -118,6 +118,8 @@ static void show_error_lg(const om_lerr *e)
     om_ls_meta(1, l, om_lg_c.dim);
     om_ls_line(0, "A: re-launch Aether", om_lg_c.txt);
     om_ls_line(1, "B or C: reset the console", om_lg_c.txt);
+    om_ls_line(2, e->hint[0], om_lg_c.err);
+    om_ls_line(3, e->hint[1], om_lg_c.err);
 }
 
 /* A CWX launch that failed at or after step 9 (High Work RAM, .lui with it, is gone): the orbiting logo
@@ -186,6 +188,10 @@ static void show_error(const om_lerr *e)
     om_txt_putn(3, 19, e->rc, 0);
     if (e->step == 9)
         show_boot_trace(e->trace ? e->trace : om_boot_last(), txt_row);
+    if (e->hint[0]) {
+        om_txt_puts(0, 21, e->hint[0], 1);
+        om_txt_puts(0, 22, e->hint[1], 1);
+    }
     om_txt_puts(0, 24, "A: re-launch Aether", 1);
     om_txt_puts(0, 25, "B or C: reset console", 1);
 }

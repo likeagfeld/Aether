@@ -231,9 +231,13 @@ static void copies(void)
     {
         char p[700];
         FILE *fa;
+        unsigned i;
         snprintf(p, sizeof p, "%s/aether/SAVES/ACTIVE.TXT", root);
         fa = fopen(p, "wb");
         fputs("MK-81500@U 0 12345678 00000000\n", fa);
+        fputs("R", fa);                                           /* and the versions it was loaded with */
+        for (i = 0; i < 40; i++) fprintf(fa, " %08X", 0x1000u + i);
+        fputs("\n", fa);
         fclose(fa);
     }
     CHECK_INT(open_(GID), 0);

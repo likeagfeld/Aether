@@ -15,9 +15,11 @@ extern om_pgs_result *g_result;
 int swap_fail(int op, int rc, const char *line);        /* the first failure is the one reported; its rc */
 void swap_say(const char *line);
 void swap_notice(const char *line);
+void swap_more(const char *line);                        /* after the notice, when the launch goes on */
 void differs_notice(const char *whose);                 /* "IMPORTED SAVE DIFFERS - KEPT BOTH" */
 extern char g_set_label[OM_GID_MAX + 16];               /* whose saves were archived, for the damaged-save notice */
 extern uint32_t g_torn_seen, g_torn_kept;               /* damaged records met; their card copies kept current */
+extern uint32_t g_damaged_left, g_nameless;             /* what the memory still has of them (versions_append) */
 extern om_pgs_prog g_progress;
 void progress_step(uint32_t step, uint32_t steps, const char *name);
 void progress_file(const char *file, uint32_t len, int done);
@@ -29,7 +31,6 @@ void card_path(char out[PATHMAX], const char *dir, const char *file);
 const char *state_file(const char *name);               /* as the card takes it from the working folder */
 void card_chdir_home(void);                             /* to /aether */
 void card_chdir_set(const char *dir, uint32_t files);   /* into dir when it is worth it for that many files */
-int card_exists(const char *path);                      /* 1, 0, or < 0 */
 int card_unlink(const char *path);                      /* 0 for a file that is gone already */
 int card_mkdirs(const char *dir);
 int card_mkdir_saves(void);
@@ -47,11 +48,13 @@ extern struct scan { char dir[OM_PGS_DIR]; uint32_t n; uint8_t ok, strict; } g_s
 /* pgsbram.c: the console's memory, its listing kept until something is written */
 void bram_forget(void);
 int bram_list(uint32_t *n);                             /* into g_env->list */
-int bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);
+int bram_lists(const char *name, int *listed);
+int bram_read(uint32_t i, const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);     /* listed record i */
 int bram_write(const om_bup_dir *d, const uint8_t *data);
+int bram_write_save(const om_bup_dir *d, const uint8_t *data);          /* a card's, tried twice; a wrong one is taken out */
 int bram_delete(const char name[12]);
-int bram_has(const char *name);
 void bram_name(char out[12], const char *name);
+int bram_save_name(uint32_t i, char name[12]);          /* of a listed record; 0: a reserved one, or none can ask for it */
 int bram_fingerprint(uint32_t *fp, uint16_t *records);
 int bram_read_listed(uint32_t i, char name[12], om_bup_dir *d);        /* into g_env->chk; OM_BUP_BROKEN: damaged */
 int bram_check_listed(uint32_t i, char name[12]);       /* 0 or OM_BUP_BROKEN; g_env->chk may stay as it is */
@@ -77,12 +80,17 @@ void versions_begin(void);
 int versions_load(const char *dir);                     /* the folder of the session, or _GENERAL */
 int versions_listed(void);                              /* 1: the last session left a list */
 int version_was_loaded(uint32_t id);
+int version_was_deleted(uint32_t id, int *deleted);     /* of a save the memory lacks; g_env->chk is used */
 int version_was_told(uint32_t id);
 int version_was_imported(uint32_t id);
 void version_add_loaded(uint32_t id);
 void version_add_told(uint32_t id);
 void version_tell(uint32_t id);                         /* told in this run: for the list it writes */
 /* the lists behind the file's first len1 bytes in g_env->rec; keep: with the versions of the list that was read */
+/* the general saves missing in the console that did not count as deleted: kept over the games' sessions in ACTIVE.TXT */
+void put_back_read(uint32_t len);                       /* from ACTIVE.TXT in g_env->chk */
+int put_back_has(uint32_t id);
+void put_back_done(void);                               /* the general set was loaded */
 int versions_append(uint32_t len1, int keep, uint32_t *len);
 
 /* pgsset.c: the saves of one folder, and copying the console's memory into one */
@@ -92,10 +100,9 @@ int set_scan(int op, const char *dir, uint32_t *n, int strict);
 int set_scan_current(int op, const char *dir, uint32_t *n, int strict, char current[OM_PGS_DIR]);
 int set_has_copy(const char *dir, uint32_t len);        /* a file with the bytes of g_env->rec */
 int set_or_alt_has_copy(const char *dir, uint32_t len);
-enum { VERSION_SKIP, VERSION_FILL, VERSION_ALTERNATE };
-/* What a save file (g_env->rec) of a current set is for, given the console's memory now. < 0: an error; the backup
- * library's codes (above 0) come out as they are, so its 1 and 2 read as FILL and ALTERNATE. */
-int version_use(uint32_t len, int is_main, int *torn);
+/* what a save file of a current set is for, given the console's memory now; torn: the memory's own is damaged */
+typedef struct { enum { VERSION_SKIP, VERSION_FILL, VERSION_ALTERNATE } use; int torn; } version_verdict;
+int version_use(uint32_t len, int is_main, version_verdict *v);         /* the file is in g_env->rec; 0 or an error */
 int copy_memory_to(const char *dir, const char *follows);
 /* the files a current set and its ALT/ hold (candidates), or a slot's loaded records (slot_records) */
 typedef struct { uint8_t hdr[OM_BUP_HDR]; char file[OM_PGS_FNAME]; uint8_t alternate, use; } candidate;
@@ -109,6 +116,9 @@ extern uint8_t g_memory_verified;                       /* the archive holds the
 int verify_folder(const char *dir, const char *follows, int unfinished);
 int archived_folder(const char *dir, char out[OM_PGS_DIR]);
 int plan_generation(const om_pgs_op *ops, uint32_t n);
+/* An image of the whole memory on the card when a record in it is damaged: before one is deleted or written over. */
+int keep_damaged(void);
+extern uint8_t g_memory_imaged;                         /* by this swap */
 int memory_on_card(void);                               /* 0, or OM_PGS_E_FOREIGN: a record has no copy there */
 
 /* pgsops.c: the operations of a plan (pgsplan.h) */
@@ -119,6 +129,7 @@ int quarantine_memory(const char *dir);
 /* pgsswap.c: a plan run from its first operation or from the journal, and undone when it fails */
 int run_swap(int undo, uint32_t from, uint8_t phase, int resumed);
 int resume_swap(void);
+int quarantine_next(const char *parent, uint32_t *n);   /* the number of a new folder in it */
 int quarantine_foreign(void);                           /* the memory is not what Aether left */
 void stamp_loaded(void);
 #endif
