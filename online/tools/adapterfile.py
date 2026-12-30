@@ -104,7 +104,9 @@ GAMES = {
          "E1006030627022288907E200607020088FFC72012622AFF4312C88018FF17101"),)),
     # port: the light gun's V-BLANK-OUT routine (0x06046D70) sets IOSEL, DDR2 and PDR2 in every field, and its start (0x060476A0) the external
     # latch, with which a read of EXTEN latches no line
-    "manx-tt": Game(0x06001010, 0x06001C00, 4, 24, 8, lets=1, dense=1, waits=1, port=((0x06046D9C, "2B90D15B", "0009D15B"), (0x06046DA4, "D15A2190",
+    # no lets: where it steps every field, a packet of 9 bytes needs two exchanges in each. With lets the first ends 16 lines later, the step then
+    # sends below LS_P2_LAST, the second is left out, 55 bytes queue up and 60 steps take 63 fields (without: 60, as over the NetLink; emulated)
+    "manx-tt": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, port=((0x06046D9C, "2B90D15B", "0009D15B"), (0x06046DA4, "D15A2190",
          "D15A0009"), (0x06046DA8, "D15A2120", "D15A0009"), (0x060476BC, "00090202", "00090002"),)),
     # pieces: the main stack came down to 0x06001BE8, and a visit takes 250 bytes more
     "nights": Game(0x06001010, 0x06001A80, 4, 24, 8, lets=1, dense=1, root=1, waits=1, pieces=((0x06001010, 0x06001A80, ()), (0x06000CC0, 0x06000D00,

@@ -596,6 +596,10 @@ class Limits(unittest.TestCase):
         self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
 
+    def test_a_game_that_needs_two_exchanges_a_field_has_the_time_for_the_second(self):
+        """Manx TT steps every field before a race: with other interrupts let in the second exchange came too late in the picture, and 60 steps took 63 fields."""
+        self.assertNotIn("-DLS_P2_LETS=1", adapterfile.flags("manx-tt"))
+
     def test_a_game_that_orders_the_frame_change_between_v_blanks_has_its_visit_behind_them(self):
         """Sega Rally's loops tell V-BLANK-OUT to change the frame once V-BLANK-IN is done: a visit in between kept every second frame back."""
         self.assertIn("-DLS_P2_AFTER=1", adapterfile.flags("sega-rally"))
