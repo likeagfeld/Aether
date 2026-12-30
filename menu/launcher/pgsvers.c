@@ -108,10 +108,11 @@ int versions_append(uint32_t len1, int keep, uint32_t *len)
     if ((rc = bram_list(&records)) != 0) return rc;
     text[n++] = 'R';
     from = n;
+    g_damaged_left = g_nameless = 0;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name) || om_pgs_reserved(name)) continue;
-        rc = record_read(name, g_env->chk, OM_PGS_REC, &d);
-        if (rc == OM_BUP_BROKEN) continue;              /* no version to list */
+        if (!bram_save_name(i, name)) { g_nameless += !om_pgs_reserved(g_env->list[i].name); continue; }
+        rc = bram_read(i, name, g_env->chk, OM_PGS_REC, &d);
+        if (rc == OM_BUP_BROKEN) { g_damaged_left++; continue; }        /* no version to list */
         if (rc) return rc;
         n = put_new_id(from, n, om_pgs_rec_id(name, d.date, d.datasize, om_crc32(0, g_env->chk, d.datasize)));
     }

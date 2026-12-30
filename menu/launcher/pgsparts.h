@@ -18,6 +18,7 @@ void swap_notice(const char *line);
 void differs_notice(const char *whose);                 /* "IMPORTED SAVE DIFFERS - KEPT BOTH" */
 extern char g_set_label[OM_GID_MAX + 16];               /* whose saves were archived, for the damaged-save notice */
 extern uint32_t g_torn_seen, g_torn_kept;               /* damaged records met; their card copies kept current */
+extern uint32_t g_damaged_left, g_nameless;             /* what the memory still has of them (versions_append) */
 extern om_pgs_prog g_progress;
 void progress_step(uint32_t step, uint32_t steps, const char *name);
 void progress_file(const char *file, uint32_t len, int done);
@@ -47,10 +48,12 @@ extern struct scan { char dir[OM_PGS_DIR]; uint32_t n; uint8_t ok, strict; } g_s
 void bram_forget(void);
 int bram_list(uint32_t *n);                             /* into g_env->list */
 int bram_lists(const char *name, int *listed);
+int bram_read(uint32_t i, const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d);     /* listed record i */
 int bram_write(const om_bup_dir *d, const uint8_t *data);
 int bram_write_save(const om_bup_dir *d, const uint8_t *data);          /* a card's, tried twice; a wrong one is taken out */
 int bram_delete(const char name[12]);
 void bram_name(char out[12], const char *name);
+int bram_save_name(uint32_t i, char name[12]);          /* of a listed record; 0: a reserved one, or none can ask for it */
 int bram_fingerprint(uint32_t *fp, uint16_t *records);
 int bram_read_listed(uint32_t i, char name[12], om_bup_dir *d);        /* into g_env->chk; OM_BUP_BROKEN: damaged */
 int bram_check_listed(uint32_t i, char name[12]);       /* 0 or OM_BUP_BROKEN; g_env->chk may stay as it is */

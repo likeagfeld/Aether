@@ -4,7 +4,7 @@
 const om_pgs_env *g_env;
 om_pgs_result *g_result;
 char g_set_label[OM_GID_MAX + 16];
-uint32_t g_torn_seen, g_torn_kept;
+uint32_t g_torn_seen, g_torn_kept, g_damaged_left, g_nameless;
 
 /* --- what the player is told -------------------------------------------------------------------------------------- */
 void swap_say(const char *line) { if (g_env->say) g_env->say(line); }
@@ -20,7 +20,7 @@ int swap_fail(int op, int rc, const char *line)
     if (g_result->rc) return g_result->rc;
     g_result->rc = rc ? rc : -1;
     g_result->op = (uint8_t)op;
-    if (!line && rc == OM_BRAM_E_UNSTEADY) line = "SAVES: NOT READ CLEARLY, LAUNCH AGAIN";
+    if (!line && rc == OM_BRAM_E_UNSTEADY) line = "SAVES: NOT READ CLEARLY, TRY AGAIN";
     if (line)
         put_cut(g_result->line, line, OM_PGS_MSG);
     else if (is_library_error(rc))
@@ -58,7 +58,15 @@ void swap_notice(const char *line)
 static void torn_notice(void)
 {
     char line[OM_PGS_NOTICE + 16];
-    if (!g_torn_seen || (g_result->notice[0] && !s_only_differs)) return;
+    if (g_result->notice[0] && !s_only_differs) return;
+    if (!g_torn_seen && g_damaged_left) {
+        g_torn_seen = g_damaged_left;
+        strcpy(g_set_label, g_journal.s.want_gid);
+    }
+    if (!g_torn_seen) {
+        if (g_nameless) swap_notice("SAVE WITH A BAD NAME IN CONSOLE MEMORY: LEFT THERE, NOT COPIED");
+        return;
+    }
     put_text(put_text(put_text(line, g_set_label[0] ? g_set_label : "SAVES"), ": DAMAGED SAVE IN CONSOLE MEMORY, "),
              g_torn_kept ? "KEPT THE CARD COPY" : "NO COPY ON THE CARD");
     swap_notice(line);
@@ -389,7 +397,7 @@ static void begin(const om_pgs_env *e, om_pgs_result *r)
     g_result = r;
     memset(r, 0, sizeof *r);
     memset(&g_progress, 0, sizeof g_progress);
-    g_torn_seen = g_torn_kept = 0;
+    g_torn_seen = g_torn_kept = g_damaged_left = g_nameless = 0;
     g_set_label[0] = 0;
     state_begin();
     versions_begin();
@@ -422,8 +430,8 @@ int om_pgs_run(const om_pgs_env *e, uint8_t saves, uint8_t slot, const char *gid
     begin(e, r);
     rc = run(&want);
     if (e->now_us) r->t_ms = (e->now_us() - t0) / 1000u;
+    torn_notice();
     r->torn = (uint8_t)(g_torn_seen > 255u ? 255u : g_torn_seen);
     r->torn_kept = (uint8_t)(g_torn_kept > 255u ? 255u : g_torn_kept);
-    torn_notice();
     return rc;
 }

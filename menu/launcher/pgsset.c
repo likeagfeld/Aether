@@ -256,10 +256,9 @@ int copy_memory_to(const char *dir, const char *follows)
     for (i = 0; i < before; i++) take_name(&ntaken, g_env->ents[i].name);
     if ((rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-        if (om_pgs_reserved(name)) continue;
+        if (!bram_save_name(i, name)) continue;
         /* a name the library lists but cannot read back fails here, before anything is cleared */
-        rc = record_read(name, g_env->rec + OM_BUP_HDR, OM_PGS_REC - OM_BUP_HDR - 4u, &d);
+        rc = bram_read(i, name, g_env->rec + OM_BUP_HDR, OM_PGS_REC - OM_BUP_HDR - 4u, &d);
         if (rc == OM_BUP_BROKEN) { g_torn_seen++; continue; }
         if (rc) return rc;
         if (is_there(dir, name, &d, before)) continue;

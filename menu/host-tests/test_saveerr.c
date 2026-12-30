@@ -213,7 +213,7 @@ static void good_save_called(int code)
         launch(OTHER);
         if (!k) reads = fake_cmd_n;
         no_fault();
-        said += r.rc && !strcmp(r.line, "SAVES: NOT READ CLEARLY, LAUNCH AGAIN");
+        said += r.rc && !strcmp(r.line, "SAVES: NOT READ CLEARLY, TRY AGAIN");
         lost += memory_date("NEW") != 2000 && strcmp(sum, card_says("cat $(find . -name 'NEW*.BUP') </dev/null | cksum"));
     }
     CHECK_INT(lost, 0);

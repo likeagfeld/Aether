@@ -25,6 +25,7 @@ typedef struct { uint16_t unit_id, partition; } om_bram_unit;                   
 int om_bram_init(uint8_t *lib, uint8_t *work);                 /* BUP_Init, then BUP_Stat(0): 0, OM_BUP_UNFORMAT, ... */
 /* The save manager only. */
 int om_bram_use(uint32_t dev);
+/* out is looked at again by the reads up to the next write or delete */
 int om_bram_list(om_bup_dir *out, uint32_t cap, uint32_t *n);  /* BUP_Dir(0, "", cap): OM_E_TABLESIZE when over cap,
                                                                   *n = the full count, cap entries filled */
 int om_bram_stat(uint32_t *free_blocks, uint32_t *block_size);

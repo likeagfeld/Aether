@@ -1,0 +1,98 @@
+/* menu/host-tests/test_savestory.c -- a player's days with the save swap, launch by launch: which save the game finds,
+ * and what is said. BSD-3-Clause. */
+#include "savecard.h"
+#include "uifont.h"
+
+static om_pgs_result r;
+static int launch(const char *game) { return om_pgs_run(&sc_env, 1, 0, game, &r); }
+
+/* a notice on both screens: two lines of 166 px broken at a space (lstep.c wrap), and rows of 40 characters */
+static int fits(const char *notice)
+{
+    char line[OM_PGS_NOTICE];
+    size_t k, cut = 0;
+    strcpy(line, notice);
+    for (k = 1; notice[k]; k++) {
+        line[k] = 0;
+        if (notice[k] == ' ' && om_uf_width(&om_face_small, line) <= 166) cut = k;
+        line[k] = notice[k];
+    }
+    return (strlen(notice) <= 40 || notice[39] == ' ') && om_uf_width(&om_face_small, notice + cut + 1) <= 166;
+}
+
+/* --- a record whose head is spoiled ------------------------------------------------------------------------------- */
+static void one_good_one_bad(void (*spoil)(const char *))
+{
+    wipe();
+    CHECK_INT(launch(GAME), 0);
+    in_memory("GOOD", 300, 100);
+    in_memory("BAD", 100, 200);
+    spoil("BAD");
+}
+
+static void nonsense_size(void)
+{
+    int before;
+    one_good_one_bad(fake_bram_bad_size);
+    before = fake_bram_count();
+    CHECK_INT(launch(GAME), 0);
+    CHECK_STR(r.notice, GAME ": DAMAGED SAVE IN CONSOLE MEMORY, NO COPY ON THE CARD");
+    CHECK_INT(fake_bram_count(), before);
+    CHECK_INT(launch(OTHER), 0);
+    CHECK_STR(r.notice, GAME ": DAMAGED SAVE IN CONSOLE MEMORY, NO COPY ON THE CARD");
+    CHECK_INT(atoi(card_says("find _QUARANTINE/DAMAGED -name MEMORY.BKR | wc -l")), 1);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("GOOD"), 100);
+    CHECK_STR(r.notice, "");
+}
+
+static int holds(const char bytes[4])
+{
+    int i, n = 0;
+    for (i = 0; i < fake_bram_count(); i++) n += !memcmp(fake_bram_dir(i)->name, bytes, 4);
+    return n == 1;
+}
+
+static void bad_tail_and_size(const char *name) { fake_bram_bad_size(name); fake_bram_bad_tail(name); }
+
+/* it stays in the console, whatever is loaded around it */
+static void nonsense_name(void (*spoil)(const char *), const char bytes[4])
+{
+    static const char *const game[] = { GAME, OTHER, GAME, GAME };
+    uint32_t i;
+    CHECK(fits("SAVE WITH A BAD NAME IN CONSOLE MEMORY: LEFT THERE, NOT COPIED"));
+    one_good_one_bad(spoil);
+    for (i = 0; i < 4; i++) {
+        CHECK_INT(launch(game[i]), 0);
+        CHECK_STR(r.notice, "SAVE WITH A BAD NAME IN CONSOLE MEMORY: LEFT THERE, NOT COPIED");
+        CHECK_INT(memory_date("GOOD"), strcmp(game[i], GAME) ? 0 : 100);
+        CHECK(holds(bytes));
+    }
+}
+
+/* a cut left two records of one name: the library reaches the first only. The other goes with an image */
+static void two_of_one_name(void)
+{
+    wipe();
+    CHECK_INT(launch(GAME), 0);
+    in_memory("OPTIONS", 300, 100);
+    in_memory("OPTIONS", 200, 200);
+    CHECK_INT(launch(OTHER), 0);
+    CHECK(strstr(r.notice, "DAMAGED SAVE IN CONSOLE MEMORY") != 0);
+    CHECK_INT(atoi(card_says("find _QUARANTINE/DAMAGED -name MEMORY.BKR | wc -l")), 1);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("OPTIONS"), 100);
+    CHECK_INT(fake_bram_count(), 2);
+}
+
+int main(void)
+{
+    sc_begin();
+    nonsense_size();
+    nonsense_name(fake_bram_bad_name, "\x83\x91" "D");
+    nonsense_name(fake_bram_bad_tail, "B\0\0X");
+    nonsense_name(bad_tail_and_size, "B\0\0X");
+    two_of_one_name();
+    sc_end();
+    return th_done("test_savestory");
+}

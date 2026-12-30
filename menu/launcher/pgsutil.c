@@ -155,7 +155,7 @@ int record_there(const char name[12], om_bup_dir *d, int *there)
     om_yield();
     rc = om_bram_read(name, none, 0, d);
     *there = rc != OM_BUP_NOTFOUND;
-    return !*there || rc == OM_E_FULL ? 0 : rc;         /* there: OM_E_FULL, as no byte is asked for */
+    return !*there || rc == OM_E_FULL || rc == OM_BUP_BROKEN ? 0 : rc;  /* there: as no byte is asked for */
 }
 
 int ends_with(const char *name, const char *ext)

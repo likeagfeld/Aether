@@ -85,11 +85,16 @@ EXTRA_test_pgscost := $(EXTRA_test_pgsrun)
 EXTRA_test_pgsrun_abs := $(EXTRA_test_pgsrun)
 # the Kai/Rings import and the BRAM backup, with the clock's formatter (smpcwait.c)
 EXTRA_test_pgsbak := $(SDW) ../app/sd.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
+# the save memory's own calls, over a stand-in for the library's header
+EXTRA_test_bram := ../launcher/bram.c
+CFLAGS_test_bram := -Istub_bup
 # the save manager (svmgr.c) over the same fakes, with the BRAM backup it runs before a console save goes
 EXTRA_test_svmgr := $(SDW) ../launcher/svmgr.c ../launcher/svcard.c $(SWAP) $(IMPORT) ../launcher/smpcwait.c fake_bram.c fake_satiator.c
 CFLAGS_test_svmgr := -DOM_SV_POPUP
 # the save swap and the save manager with an error at one command
 EXTRA_test_saveerr := $(EXTRA_test_svmgr)
+EXTRA_test_savestory := $(EXTRA_test_svmgr)
+CFLAGS_test_savestory := -DOM_SV_POPUP
 EXTRA_test_svmgrerr := $(EXTRA_test_svmgr)
 CFLAGS_test_svmgrerr := -DOM_SV_POPUP
 EXTRA_test_imperr := $(EXTRA_test_svmgr)

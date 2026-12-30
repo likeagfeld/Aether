@@ -43,7 +43,16 @@ static int find(const char name[12])
     int i;
     if (!om_bup_name_norm(a, name)) return -2;
     for (i = 0; i < s_n; i++)
-        if (om_bup_name_norm(b, s_r[i].d.name) && !memcmp(a, b, 12)) return i;
+        if (om_bup_name_norm(b, s_r[i].d.name) && !memcmp(b, s_r[i].d.name, 11) && !memcmp(a, b, 12)) return i;
+    return -1;
+}
+
+/* one with something behind its name's end: BUP_Dir finds it by the name, and no other call does */
+static int find_half(const char name[12])
+{
+    char b[12];
+    int i;
+    for (i = 0; i < s_n; i++) if (om_bup_name_norm(b, s_r[i].d.name) && !memcmp(name, b, 12)) return i;
     return -1;
 }
 
@@ -211,8 +220,10 @@ int om_bram_read(const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
     if (fake_dead) return OM_BUP_NON;
     FAULT('R');
     if ((k = find(name)) == -2) return OM_E_FIELD;
-    if (k < 0) return OM_BUP_NOTFOUND;
+    if (k < 0 && (k = find_half(name)) < 0) return OM_BUP_NOTFOUND;
     *d = s_r[k].d;
+    if (!s_dev && d->datasize > OM_BRAM_IMAGE) return OM_BUP_BROKEN;
+    if (find(name) < 0) return OM_BUP_NOTFOUND;
     if (cap < d->datasize) return OM_E_FULL;
     if (s_r[k].broken) return OM_BUP_BROKEN;
     memcpy(buf, s_r[k].data, d->datasize);
@@ -297,6 +308,24 @@ int om_bram_image(uint8_t out[OM_BRAM_IMAGE])
 
 uint32_t om_bram_lib_entry(void) { return 0x7D600u; }
 int om_bram_reset_mode(void) { return 1; }
+
+/* a record whose head is spoiled: a size no save has, or a name that is no text */
+void fake_bram_bad_size(const char *name)
+{
+    int k = fake_bram_find(name);
+    if (k >= 0) { s_r[k].d.datasize = 0x65000064u; s_r[k].broken = 1; }
+}
+void fake_bram_bad_name(const char *name)
+{
+    int k = fake_bram_find(name);
+    if (k >= 0) memcpy(s_r[k].d.name, "\x83\x91", 2);
+}
+
+void fake_bram_bad_tail(const char *name)
+{   /* half of the name written: the library compares all 11 bytes, and no call can ask for these */
+    int k = fake_bram_find(name);
+    if (k >= 0) memcpy(s_r[k].d.name + 1, "\0\0X", 3);
+}
 
 /* a record torn in place (as a power cut during the game's own save), for the backup's tests */
 void fake_bram_tear(const char *name)

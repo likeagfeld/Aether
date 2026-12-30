@@ -147,14 +147,15 @@ static int need_of_folder(const char *dir, uint32_t *need)
 static int check_fits(const om_pgs_op *ops, uint32_t nops)
 {
     om_bram_info info;
-    char line[OM_PGS_MSG];
+    char line[OM_PGS_MSG], name[12];
     uint32_t records, i, room, need = 0;
     int rc = 0, marker = 0, has = 0;
     om_bup_dir d;
     if ((rc = om_bram_info_get(0, &info)) != 0) return rc;
     if ((rc = bram_list(&records)) != 0) return rc;
     room = info.freeblock;
-    for (i = 0; i < records; i++) if (!om_pgs_reserved(g_env->list[i].name)) room += g_env->list[i].blocks;
+    for (i = 0; i < records; i++) if (bram_save_name(i, name)) room += g_env->list[i].blocks;
+    if (room > info.totalblock) room = info.totalblock;  /* a damaged record's own count may be nonsense */
     for (i = 0; i < nops && !rc; i++) {
         marker |= ops[i].op == OM_OP_WRITE_MARKER;
         if (ops[i].op == OM_OP_LOAD_NEWER && i > 0) rc = need_of_newer(ops[i].dir, ops[i - 1].dir, &need);
@@ -178,8 +179,7 @@ static int clear_memory(void)
     if (!verified && (rc = memory_on_card()) != 0) return rc;    /* nothing is deleted that is not on the card */
     if ((rc = keep_damaged()) != 0 || (rc = bram_list(&records)) != 0) return rc;
     for (i = 0; i < records; i++) {
-        if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-        if (!om_pgs_reserved(name) && (rc = bram_delete(name)) != 0) return rc;
+        if (bram_save_name(i, name) && (rc = bram_delete(name)) != 0) return rc;
     }
     g_memory_imaged = 1;                                /* from here on it holds only what the card gave */
     return 0;

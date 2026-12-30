@@ -5,7 +5,7 @@
  * backup, which lists into the same table. */
 static uint8_t s_listed;
 static uint32_t s_nlisted;
-enum { UNREAD, INTACT, DAMAGED };
+enum { UNREAD, INTACT, DAMAGED, UNNAMED };
 static uint8_t s_state[OM_PGS_LIST];
 
 void bram_forget(void) { s_listed = 0; }
@@ -58,6 +58,24 @@ int bram_write_save(const om_bup_dir *d, const uint8_t *data)
 
 void bram_name(char out[12], const char *name) { memset(out, 0, 12); memcpy(out, name, strlen(name)); }
 
+/* A name with something behind its end may be half a name: then the library lists the record and finds it by no name. */
+int bram_save_name(uint32_t i, char name[12])
+{
+    int rc;
+    if (!om_bup_name_norm(name, g_env->list[i].name) || om_pgs_reserved(name)) return 0;
+    if (!memcmp(name, g_env->list[i].name, 11)) return 1;
+    rc = bram_check_listed(i, name);
+    return rc != OM_BUP_NOTFOUND && rc != OM_BUP_BROKEN;
+}
+
+/* A cut can leave two records of one name, and the library reads the first: the other counts as damaged. */
+int bram_read(uint32_t i, const char name[12], uint8_t *buf, uint32_t cap, om_bup_dir *d)
+{
+    int rc = record_read(name, buf, cap, d);
+    const om_bup_dir *l = &g_env->list[i];
+    return !rc && (d->date != l->date || d->datasize != l->datasize) ? OM_BUP_BROKEN : rc;
+}
+
 int bram_fingerprint(uint32_t *fp, uint16_t *records)
 {
     uint32_t n, counted;
@@ -72,8 +90,9 @@ int bram_read_listed(uint32_t i, char name[12], om_bup_dir *d)
 {
     int rc;
     if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-    rc = record_read(name, g_env->chk, OM_PGS_REC, d);
-    if (s_listed && i < OM_PGS_LIST && (!rc || rc == OM_BUP_BROKEN)) s_state[i] = rc ? DAMAGED : INTACT;
+    rc = bram_read(i, name, g_env->chk, OM_PGS_REC, d);
+    if (s_listed && i < OM_PGS_LIST)
+        s_state[i] = !rc ? INTACT : rc == OM_BUP_BROKEN ? DAMAGED : rc == OM_BUP_NOTFOUND ? UNNAMED : UNREAD;
     return rc;
 }
 
@@ -81,8 +100,8 @@ int bram_check_listed(uint32_t i, char name[12])
 {
     om_bup_dir d;
     if (!om_bup_name_norm(name, g_env->list[i].name)) return OM_E_FIELD;
-    if (s_listed && i < OM_PGS_LIST && s_state[i] != UNREAD) return s_state[i] == DAMAGED ? OM_BUP_BROKEN : 0;
-    return bram_read_listed(i, name, &d);
+    if (!s_listed || i >= OM_PGS_LIST || s_state[i] == UNREAD) return bram_read_listed(i, name, &d);
+    return s_state[i] == INTACT ? 0 : s_state[i] == DAMAGED ? OM_BUP_BROKEN : OM_BUP_NOTFOUND;
 }
 
 int bram_find(const uint8_t *hdr, uint32_t n)
@@ -90,8 +109,6 @@ int bram_find(const uint8_t *hdr, uint32_t n)
     char name[12];
     uint32_t i;
     for (i = 0; i < n; i++)
-        if (om_bup_name_norm(name, g_env->list[i].name) && !om_pgs_reserved(name) && !memcmp(name, hdr + 0x10, 11)
-            && !name[11])
-            return (int)i;
+        if (bram_save_name(i, name) && !memcmp(name, hdr + 0x10, 11)) return (int)i;
     return -1;
 }
