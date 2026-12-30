@@ -39,7 +39,7 @@ void om_audio_event(unsigned ev)
     s_events[ev]++;
     switch (ev) {
     case OM_AEV_SELECT: om_sfx(OM_SFX_SELECT); break;
-    case OM_AEV_MUSIC_FADE_OUT: audio_music_leave(); break;
+    case OM_AEV_MUSIC_PAUSE: audio_music_leave(); break;
     case OM_AEV_MUSIC_RESUME: audio_music_return(); break;
     case OM_AEV_SCREAM: audio_scream(); break;
     default: break;

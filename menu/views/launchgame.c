@@ -336,7 +336,7 @@ OM_COLD void launch_selected(om_card *c, const om_tree *t, Uint8 area, const om_
     g_picked_disc = 0xFFFFu;
     g_room_row = 0xFFFFu;
     om_audio_event(OM_AEV_SELECT);
-    om_audio_event(OM_AEV_MUSIC_FADE_OUT);                 /* the music fades out here */
+    om_audio_event(OM_AEV_MUSIC_PAUSE);                    /* the music fades out here */
     om_art_invalidate(); /* an in-flight art job closes its file: one SD file at a time */
     launch_opts(c, idx, &e, &g, room);                 /* after the art job, which stages in OM_LW_STAGE */
     give_launcher_look(&g.opts, row);

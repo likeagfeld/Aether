@@ -216,8 +216,20 @@ CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 CFLAGS_test_betatag := -DOM_BETA=7
 
 .PHONY: run clean FORCE $(TESTS)
-run: $(addprefix $(GEN)/,$(TESTS))
+run: $(addprefix $(GEN)/,$(TESTS)) compiles
 	@set -e; for t in $(TESTS); do $(GEN)/$$t; done; echo "host-tests: $(words $(TESTS)) binaries passed"
+
+# The console's own files, most of them in no test: they are only compiled, against stub_sgl/sgl.h, so a wrong call or a
+# missing include shows here. Not main.c (SH-2 assembly) and the overlays' entries (32-bit addresses in their headers).
+CONSOLE := $(filter-out ../app/main.c ../app/onnet.c ../pop/pmain.c ../pop/pdiag.c,$(wildcard ../app/*.c ../views/*.c ../ui/*.c ../pop/*.c))
+compiles: $(addprefix compiles-,$(CONSOLE))
+	@echo "compiles: $(words $(CONSOLE)) of the console's files"
+$(addprefix compiles-,$(CONSOLE)): compiles-%:
+	@$(CC) -std=gnu99 -fsyntax-only -w -Werror=implicit-function-declaration -Werror=incompatible-pointer-types \
+	    -Werror=int-conversion -DOM_SV_POPUP -DSB_P2LINK -DSATURN_UART_BUS_HOOKS -Istub_sgl -I$(SRC) -I../app -I../views \
+	    -I../ui -I../pop -I../launcher -I../lib/satiator -I../lib/saturn-io/include -I../lib/saturn-io/src \
+	    -I../../online -I../../online/helper/tests/stub $*
+.PHONY: compiles $(addprefix compiles-,$(CONSOLE))
 
 $(GEN)/cases.inc: gen_cases.py $(wildcard ../../contract/fixtures/*.json) ../../tools/omsat/lnchhdr.py
 	mkdir -p $(GEN)

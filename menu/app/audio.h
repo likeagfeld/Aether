@@ -5,8 +5,8 @@
 
 enum {
     OM_AEV_SELECT,            /* A on a game: the select sound */
-    OM_AEV_MUSIC_FADE_OUT,    /* the launch starts: the menu music fades out (500 ms) */
-    OM_AEV_MUSIC_RESUME,      /* the launch was canceled or failed: the music comes back (re-primed, faded in) */
+    OM_AEV_MUSIC_PAUSE,       /* the music fades out (500 ms), remembers its place and reads the card no more */
+    OM_AEV_MUSIC_RESUME,      /* ... and goes on from there, faded in */
     OM_AEV_SCREAM,            /* "Starting game...": the scream, on silence */
     OM_AEV_COUNT
 };
