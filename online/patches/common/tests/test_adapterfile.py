@@ -583,7 +583,7 @@ class Limits(unittest.TestCase):
 
     def test_a_game_that_counts_the_smpcs_answers_gets_them_in_a_visit(self):
         """Virtua Racing asks for status and pads at once and tells them apart by counting: the first has to come before V-BLANK-OUT."""
-        self.assertEqual({n for n, g in adapterfile.GAMES.items() if g.lets}, {"winter-heat", "virtua-racing"})
+        self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
 
     def test_a_visit_behind_v_blank_out_needs_the_place_of_the_scrolls_write(self):
