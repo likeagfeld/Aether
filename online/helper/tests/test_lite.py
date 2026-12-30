@@ -69,7 +69,7 @@ class Lite(test_rooms.Rooms):
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
         self.assertEqual(a.rooms.start(), (0, 2))
         self.advance(1.0)
-        self.assertEqual((a.want, b.want), (BM, BM))
+        self.assertEqual((a.partner.want, b.partner.want), (BM, BM))
 
     def test_a_lite_console_reset_mid_game_is_back_in_its_room_and_never_restarted(self):
         a, b, c = ls = self.room3()
@@ -282,7 +282,7 @@ class Libraries(test_rooms.Rooms):
         self.assertEqual((r.phase, r.count_end, r.start), (sb.PH_IDLE, None, None))
         self.assertEqual(r.news[1], "C doesn't have SATURN BOMBERMAN")
         self.advance(1.0)
-        self.assertEqual((b.want, c.want), (0, 0))
+        self.assertEqual((b.partner.want, c.partner.want), (0, 0))
         self.until(lambda: b.rooms.news_now()[1] == "C doesn't have SATURN BOMBERMAN", 5, "B reads why")
 
     def test_a_switch_to_a_game_someone_lacks_is_refused(self):

@@ -389,9 +389,9 @@ class Lockstep:
         self.go_t = self.alive_t = self.L.clock()
         self.mark = (self.go_t, 0, 0, 0)
         L = self.L
-        if self.rcfg and L.want == game:
-            L.want_done_t = max(L.want_t, L.want_done_t)
-            L.want, L.want_until, L.want_launch = 0, None, False    # the room's start is used up
+        if self.rcfg and L.partner.want == game:
+            L.partner.want_done_t = max(L.partner.want_t, L.partner.want_done_t)
+            L.partner.forget_pick()    # the room's start is used up
         log.info("lockstep %08X: our Saturn said GO", self.sid)
         self.L.set_local(where=W_PLAYING, partner=self.host_hid if not self.host else self.L.hid)
         return True

@@ -36,12 +36,12 @@ class Companion:
         if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
             return "Loading the lobby"
         if L.loading or H.launch_at is not None:
-            return self._where(W_LOADING, L.want or H.pick)
+            return self._where(W_LOADING, L.partner.want or H.pick)
         where = L._where_out()
         if L.view.lobby_state() == LB_OFFLINE and where != W_PLAYING:
             return "Offline"
         if where == W_PLAYING:
-            pt = L.patch
+            pt = L.relay.patch
             if not ((L.ls is not None and L.ls.active) or (pt is not None and (pt.active or pt.held_since is not None))):
                 return "Game over: press Reset" if not H.lobby_disc_here() else "Game over"
             return ("Playing " + self._title(L.local["game"])).strip()
@@ -144,7 +144,7 @@ class Companion:
                                  "rows": [dict(x, late=None if x["late"] is None else round(x["late"])) for x in rows],
                                  "waits_on": worst["name"] if worst else None, "t": round(h["t"], 1)}
             return out, (now - h["t"]) if h else None
-        pt = L.patch
+        pt = L.relay.patch
         if pt is not None and pt.active:
             p = L.peers.get(pt.hid)
             return ({"kind": "relay", "title": self._title(pt.game), "partner": pt.name, "sent": pt.tx_bytes,

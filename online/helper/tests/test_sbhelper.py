@@ -840,7 +840,7 @@ class DteLines(unittest.TestCase):
         k = KeepLine("setUp")
         k.setUp()
         try:
-            links = k.srv.links = k.srv.saturn.links = mock.MagicMock(patch=None)
+            links = k.srv.links = k.srv.saturn.links = mock.MagicMock(**{"relay.patch": None})
             k.srv.saturn.line.said_bps = 9
             s = socket.create_connection(k.srv.saturn.addr, timeout=2)
             with self.assertLogs(sb.log, "INFO") as logs:

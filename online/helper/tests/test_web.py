@@ -140,7 +140,7 @@ class Host(Page):
         self.assertEqual(self.seat_names(wa)[:3], ["C", "A", "B"])
         self.assertEqual(self.do(wa, op="start"), (200, {"ok": True, "arg": 3}))
         self.advance(1.0)
-        self.assertEqual((a.want, b.want, c.want), (BM, BM, BM))
+        self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (BM, BM, BM))
         self.assertTrue(self.get(wb)["room"]["playing"])
         self.assertEqual(self.do(wa, op="start"), (200, {"ok": True, "arg": 3}))     # again: harmless
         room = self.get(wb)["room"]
@@ -150,7 +150,7 @@ class Host(Page):
         self.assertEqual(self.do(wa, op="decide", what="maybe")[0], 400)
         self.assertEqual(self.do(wa, op="decide", what="cancel"), (200, {"ok": True, "arg": 3}))
         self.advance(1.0)
-        self.assertEqual((self.get(wb)["room"]["phase"], a.want, b.want, c.want), ("idle", 0, 0, 0))
+        self.assertEqual((self.get(wb)["room"]["phase"], a.partner.want, b.partner.want, c.partner.want), ("idle", 0, 0, 0))
 
 
 class Round3(Page):
@@ -710,7 +710,7 @@ class LiveSwaps(Page):
         self.advance(1.0)
         st = a.rooms.room().start
         self.assertEqual((st["plays"], st["watchers"]), ([a.hid, b.hid, c.hid], [d.hid]))
-        self.assertEqual(d.want, BM)                            # D's console loads the game too
+        self.assertEqual(d.partner.want, BM)                            # D's console loads the game too
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
@@ -939,7 +939,7 @@ class Others(Page):
             self.assertEqual((status, reply["ok"]), (403, False), req)
         self.advance(1.0)
         self.assertEqual(a.rooms.room().seats, before)
-        self.assertEqual((a.rooms.room().game, a.rooms.room().private, a.want), (BM, False, 0))
+        self.assertEqual((a.rooms.room().game, a.rooms.room().private, a.partner.want), (BM, False, 0))
         self.assertEqual(self.do(wb, op="seat", player=b.hid.hex(), seat=5)[0], 200)        # an open port: its own
         self.advance(1.0)
         self.assertEqual(self.seat_names(wa)[:5], ["A", None, "C", None, "B"])

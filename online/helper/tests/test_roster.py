@@ -73,7 +73,7 @@ class Helper(Roster):
         a, b = self.group("ANNA", "BEN")
         h, _ = self.helper(a, SAT | ROSTER)
         g = self.gen(self.poll(h, held=0))
-        b.ask_peer(next(p.idx for p in b.peers.values() if p.hid == a.hid))
+        b.partner.ask(next(p.idx for p in b.peers.values() if p.hid == a.hid))
         self.advance(1.5)
         st = self.poll(h, held=g)
         self.assertEqual(st[1], 1)

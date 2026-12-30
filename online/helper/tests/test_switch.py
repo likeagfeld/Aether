@@ -155,7 +155,7 @@ class Switch(test_rooms.Rooms):
         self.advance(1.0)
         for l in ls:
             self.assertNotEqual(l.ls.sid, sid, l.name)
-            self.assertEqual(l.want, GH, l.name)                        # the next game's start is pending everywhere
+            self.assertEqual(l.partner.want, GH, l.name)                        # the next game's start is pending everywhere
         r = a.rooms.room()
         self.assertEqual((r.game, r.start["game"], r.phase), (GH, GH, sb.PH_LOADING))
         rows = {l.name: self.bundles(l.name) for l in ls}
@@ -228,7 +228,7 @@ class Switch(test_rooms.Rooms):
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
         self.assertEqual(a.rooms.switch(GH), (0, 2))
         self.advance(1.0)
-        self.assertEqual((a.rooms.room().game, a.want, b.want), (GH, GH, GH))
+        self.assertEqual((a.rooms.room().game, a.partner.want, b.partner.want), (GH, GH, GH))
         self.assertEqual(b.rooms.switch(DH), (sb.E_NOT_HOST, 0))
 
     def test_a_relay_game_ends_for_everyone_then_the_next_starts(self):
@@ -253,7 +253,7 @@ class Switch(test_rooms.Rooms):
         r = a.rooms.room()
         self.assertEqual((r.ended, r.start["stamp"], r.start["game"]), (old, old + 1, BM))
         self.assertEqual(ended, [DH])                                   # B's relay game ended, not the new start
-        self.assertEqual(b.want, BM)
+        self.assertEqual(b.partner.want, BM)
 
 
 class Loads(test_rooms.Rooms):
@@ -276,7 +276,7 @@ class Loads(test_rooms.Rooms):
         (a,) = self.group("A", games=GAMES)
         h = self.helper(a)
         h.client_games = dict(GAMES)
-        a.want, a.want_t = GH, 7
+        a.partner.want, a.partner.want_t = GH, 7
         a.rooms.cur = (1, 1, GH, 5)
         call = h.new_call()
         self.assertEqual(self.hello(h, call, BM, 0x5F | sb.CAP_ROOMS | sb.CAP_LOADS_DISCS), sb.T_WELCOME)
@@ -312,7 +312,7 @@ class Loads(test_rooms.Rooms):
         self.assertTrue(a.hook_reset(DH))                               # not on this MiSTer: its console goes back
         h.launcher = None
         self.assertTrue(a.hook_reset(GH))
-        h.game, a.want, a.local["where"] = BM, BM, sb.W_PLAYING
+        h.game, a.partner.want, a.local["where"] = BM, BM, sb.W_PLAYING
         h.client_games = dict(GAMES)
         self.assertEqual(h.manual_step(), "Press Reset on your Saturn to restart SATURN BOMBERMAN")
 

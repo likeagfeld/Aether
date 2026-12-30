@@ -16,6 +16,7 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `peers`, `links`, `matchmaker`, `stun`, `text_addresses` | the other players' helpers: found, linked, talked to |
 | `strangers` | addresses we hold no link to: refused, logged, ignored for a while |
 | `household` | the other helpers in this house, and which way to them comes first |
+| `partner`, `classic_relay` | asking another player to play; a classic NetLink game's bytes between two consoles |
 | `game_lists`, `player_view` | which games each player can load; the players as the menu and the page show them |
 | `lockstep`, `lockstep_wire`, `lockstep_relay`, `lockstep_feed` | a game that all consoles play in step |
 | `console_pace` | how much a console can take and how long its line takes, measured in the game: the same for every kind of line |

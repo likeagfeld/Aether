@@ -179,7 +179,7 @@ class Status(People):
         self.room(a, b, c)
         own = lambda: self.seen(b, b)[1]
         self.assertEqual(own(), sb.W_IN_ROOM)
-        b.loading, b.want = True, BM
+        b.loading, b.partner.want = True, BM
         self.assertEqual((own(), b.view.status_of(b.hid)), (sb.W_LOADING, (sb.W_LOADING, BM)))
         b.loading = False
         b.set_returning(True)
@@ -331,7 +331,7 @@ class Lists(People):
         self.assertNotIn(d.hid, st["watchers"])
         self.assertEqual(a.rooms.news_now()[1], "D doesn't have SATURN BOMBERMAN")
         self.advance(1.0)
-        self.assertEqual((b.want, c.want, d.want), (BM, BM, 0))
+        self.assertEqual((b.partner.want, c.partner.want, d.partner.want), (BM, BM, 0))
 
     def not_stopped(self, a, *others):
         self.advance(1.0)
@@ -430,7 +430,7 @@ class Lists(People):
         ha, _ = self.menu(a, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
         self.menu(b, ver=5, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games=None)
         self.advance(1.5)
-        a.partner_peer = lambda: a.peers[b.hid]
+        a.partner.peer = lambda: a.peers[b.hid]
         self.assertEqual(ha.pick_list()[0], [(BM, sb.GAME_HERE | sb.GAME_THEIRS | sb.GAME_PLAYABLE, "SATURN BOMBERMAN")])
         a.rooms.create()
         self.advance(2.5)
@@ -615,7 +615,7 @@ class NoGames(Lists):
             self.assertEqual(a.rooms.news_now()[1], "No online games on your card")
             self.assertEqual(a.rooms.start(), (0, 2))
             self.assertEqual(sorted(a.rooms.room().start["plays"]), sorted([b.hid, c.hid]))
-            self.assertEqual(a.want, 0)
+            self.assertEqual(a.partner.want, 0)
 
     def test_nobody_with_games_has_no_playable_row(self):
         a, b = self.hosting("A", "B", game=0)

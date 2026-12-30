@@ -70,7 +70,7 @@ class RemadeDiscs(test_rooms.Rooms):
             self.assertTrue(b.rooms.room().mflags[b.hid] & sb.M_NO_GAME)
             self.assertNotEqual(a.rooms.start()[0], 0)
             self.advance(2.0)
-            self.assertEqual((a.want, b.want), (0, 0))
+            self.assertEqual((a.partner.want, b.partner.want), (0, 0))
             self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
         self.each(check)
 
@@ -86,7 +86,7 @@ class RemadeDiscs(test_rooms.Rooms):
             self.assertNotIn(c.hid, st["watchers"])
             self.assertEqual((st["kind"], st["pad"]), sb.game_seats(title, REMADE[title][0])[1:3])
             self.advance(1.0)
-            self.assertEqual((a.want, b.want, c.want), (host, host, 0))
+            self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (host, host, 0))
             self.assertEqual(c.rooms.news_now()[1], "You don't have " + title)
             self.assertEqual(a.rooms.news_now()[1], "C doesn't have " + title)
         self.each(check)

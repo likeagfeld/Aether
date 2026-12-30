@@ -83,7 +83,7 @@ class Leave(test_rooms.Rooms):
         self.assertEqual((r.phase, r.start["stamp"]), (sb.PH_IDLE, start))      # back in the room: no next start
         for l in ls:
             self.assertNotEqual(l.ls.sid, sid, l.name)
-            self.assertEqual(l.want, 0, l.name)
+            self.assertEqual(l.partner.want, 0, l.name)
             self.assertTrue(l.returning, l.name)
         rows = {l.name: self.bundles(l.name) for l in ls}
         self.assertEqual({n: len(v) for n, v in rows.items()}, {"A": stop, "B": stop, "C": stop})
@@ -1074,11 +1074,11 @@ class NoLobbyDisc(test_rooms.Rooms):
                 if sent:
                     self.run_for(1.0)
                 self.assertEqual(self.loads(), int(sent))
-                b.want = BM
+                b.partner.want = BM
                 self.h._partner_pick(BM, "the room's start")
                 self.run_for(3.0)
                 self.assertEqual((self.loads(), self.h.launcher.written), (1, [self.own]))
-                self.assertTrue(b.loading and b.want_launch)            # the room waits for it
+                self.assertTrue(b.loading and b.partner.want_launch)            # the room waits for it
 
     def test_a_start_that_ends_leaves_the_return_loading(self):
         ls, b = self.leave(1)

@@ -671,7 +671,7 @@ class MidGame(Aether):
         for l in (b, c):
             l.set_local(game=DH, where=sb.W_SWITCHBOARD)
         self.advance(2.0)
-        self.assertTrue(b.go(b.patch.idx, DH) and c.go(c.patch.idx, DH))
+        self.assertTrue(b.relay.go(b.relay.patch.idx, DH) and c.relay.go(c.relay.patch.idx, DH))
         self.advance(3.0)
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
         over = self.over(b, c)
@@ -679,7 +679,7 @@ class MidGame(Aether):
         self.until(lambda: b.rooms.hosting(), sb.LOSS_S + sb.ROOM_LOST_S + 5, "B takes over", dt=0.5)
         self.advance(3.0)
         for l in (b, c):
-            self.assertTrue(l.patch and l.patch.active, l.name)
+            self.assertTrue(l.relay.patch and l.relay.patch.active, l.name)
             self.assertFalse(over[l.name], l.name)
             self.assertEqual(l.rooms.room().phase, sb.PH_PLAYING, l.name)
             self.assertEqual(l.rooms.room().host, b.hid, l.name)
@@ -709,7 +709,7 @@ class MidGame(Aether):
         self.assertNotIn(c.hid, r.start["plays"] + r.start["watchers"])     # not in the running game
         self.assertNotIn(c.hid, a.ls.recv)
         self.advance(2.0)
-        self.assertEqual((c.want, c.ls.rcfg, c.ls.sid, c.rooms.cur), (0, None, None, None))
+        self.assertEqual((c.partner.want, c.ls.rcfg, c.ls.sid, c.rooms.cur), (0, None, None, None))
         self.assertEqual(c.rooms.seat(c.hid, 3), (sb.E_PLAYING, 0))         # no seat mid-game
         self.assertEqual(c.rooms.wait(True), (0, 0))
         self.advance(1.0)

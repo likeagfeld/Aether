@@ -115,7 +115,8 @@ class Ticks(unittest.TestCase):
                              "127.0.0.1", 0, clock=lambda: self.t)
         self.addCleanup(self.srv.close)
         self.ran = []
-        self.srv.links = types.SimpleNamespace(udp=None, wake_r=None, ls=None, patch=None, shutdown=lambda: None,
+        self.srv.links = types.SimpleNamespace(udp=None, wake_r=None, ls=None,
+                                               relay=types.SimpleNamespace(patch=None), shutdown=lambda: None,
                                                close=lambda: None, next_due=lambda: None,
                                                tick=lambda: self.ran.append("links") or 1 // 0)
         self.srv.helper.tick = lambda: self.ran.append("helper") or [][1]

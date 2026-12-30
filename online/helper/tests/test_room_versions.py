@@ -331,7 +331,7 @@ class Seat(Versions):
         self.assertEqual(self.news(a)[0], "BEN needs to update SATURN BOMBERMAN")
         self.assertEqual(self.do(a, sb.RO_START)[1], 2)                                 # the host starts without BEN
         self.advance(1.0)
-        self.assertEqual((a.want, b.want, c.want), (BM, 0, BM))
+        self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (BM, 0, BM))
 
     def test_the_host_behind_is_told_to_update_and_the_guest_whom_it_waits_for(self):
         a, b, c = self.pair(V1, V2)
@@ -483,7 +483,7 @@ class Seat(Versions):
         self.join(b, a, V1, watch=1)
         self.do(a, sb.RO_START)
         self.advance(1.0)
-        self.assertEqual((a.want, b.want, c.want), (BM, 0, BM))
+        self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (BM, 0, BM))
         self.assertEqual(self.news(a)[0], "BEN needs to update SATURN BOMBERMAN")
 
     def test_the_wait_line_passes_over_it(self):
@@ -616,10 +616,10 @@ class NewHost(Versions):
         b.peers[a.hid].picks.clear()
         self.do(a, sb.RO_START)
         self.advance(0.5)
-        self.assertEqual((b.want, b.rooms.mine), (0, a.rooms.mine))     # not loaded, and not left
+        self.assertEqual((b.partner.want, b.rooms.mine), (0, a.rooms.mine))     # not loaded, and not left
         dead[0] = False
         self.advance(sb.ROOM_S + 0.5)
-        self.assertEqual((a.want, b.want), (BM, BM))
+        self.assertEqual([getattr(l, "partner", l).want for l in (a, b)], [BM, BM])       # an older helper has none
 
 
 class Promised(Versions):
@@ -920,7 +920,7 @@ class AtLoad(Versions):
             self.advance(1.0)
         self.assertIn("NOT THE SAME DISC: ADA disc D0000001 build B0000001, BEN disc D0000009 build B0000009",
                       "\n".join(logs.output))
-        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur, c.want), (sb.PH_IDLE, None, None, 0))
+        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur, c.partner.want), (sb.PH_IDLE, None, None, 0))
         self.assertFalse(self.playing(a, b))
         self.assertEqual(self.poll(b)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))    # back to its menu
         self.assertEqual(self.news(a)[0], "BEN has another version")
@@ -1396,7 +1396,7 @@ class OldHelper(Versions):
             self.seated(a, "NEW", "OLDIE")
             self.do(a, sb.RO_START)
             self.advance(1.0)
-            self.assertEqual((a.want, b.want), (BM, BM))
+            self.assertEqual([getattr(l, "partner", l).want for l in (a, b)], [BM, BM])       # an older helper has none
 
     def test_an_old_host_is_played_with_as_today_with_an_empty_list_and_with_one(self):
         for rows in ({}, ONE):
@@ -1406,7 +1406,7 @@ class OldHelper(Versions):
             self.seated(a, "OLDIE", "NEW")
             self.do(a, sb.RO_START)
             self.advance(1.0)
-            self.assertEqual((a.want, b.want), (BM, BM))
+            self.assertEqual([getattr(l, "partner", l).want for l in (a, b)], [BM, BM])       # an older helper has none
 
     def test_an_old_guest_does_not_sit_once_two_are_out_and_reads_it_as_news(self):
         a, b = self.together("NEW", "OLDIE", TWO)
@@ -1449,7 +1449,7 @@ class OldHelper(Versions):
         self.do(a, sb.RO_START)
         for _ in range(32):                                             # until it is known to be old, and after
             self.advance(0.25)
-            self.assertEqual(b.want, 0)
+            self.assertEqual(b.partner.want, 0)
         self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's DreamPi or PC is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
 

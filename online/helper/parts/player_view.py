@@ -107,7 +107,7 @@ class PlayerView:
         lobby = ver >= LOBBY_SATURN_VERSION
         roster = lobby and self.L.roster_client
         everyone = self.shown()
-        partner = self.L.partner_peer()
+        partner = self.L.partner.peer()
         now = self.L.clock()
         if roster:
             rows = [self._state_row(p, switching, lobby, partner, now, ver) for p in everyone]
@@ -127,7 +127,7 @@ class PlayerView:
         if lobby:
             body += bytes([min(len(everyone), 255), 0 if roster and not shown else start, self.lobby_state(),
                            partner.idx if partner else 0])
-            body += struct.pack(">IBB", self.L.want, int(self.L.want_launch), games_gen & 0xFF)
+            body += struct.pack(">IBB", self.L.partner.want, int(self.L.partner.want_launch), games_gen & 0xFF)
             body += bytes(self.L.rooms.gens())    # rooms gen, our room's gen (a client re-reads ROOMS?/ROOM?)
             secs = self.L.rooms.countdown()
             body += bytes([0xFF if secs is None else min(secs, 0xFE)])
@@ -149,7 +149,7 @@ class PlayerView:
                 return W_RETURNING, 0
             where, game = self.L._where_out(), self.L.local["game"]
             if self.L.loading:
-                return W_LOADING, self.L.want or game
+                return W_LOADING, self.L.partner.want or game
             away = self.L._absent_out()
         else:
             p = self.L.peers.get(hid)
@@ -179,13 +179,13 @@ class PlayerView:
             where, game = self.row_where(p, switching, lobby)
             where = W_RETURNING if where == W_RECONNECTING else where
         if lobby:
-            mine = ((R_ASKED if self.L.ask == p.hid else 0) | (R_PARTNER if partner is p else 0) |
-                    (R_READY if self.L.ready_for == p.hid else 0))
+            mine = ((R_ASKED if self.L.partner.asked == p.hid else 0) | (R_PARTNER if partner is p else 0) |
+                    (R_READY if self.L.partner.ready_for == p.hid else 0))
             theirs = ((R_THEY_ASKED if p.ask == self.L.hid and not p.hide_ask else 0) |
-                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L._they_ready(p) else 0))
+                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L.partner.they_ready(p) else 0))
         else:
-            mine = int(self.L.ready_for == p.hid or self.L.ask == p.hid)
-            theirs = int(self.L._they_ready(p) or (p.state == "linked" and p.ask == self.L.hid))
+            mine = int(self.L.partner.ready_for == p.hid or self.L.partner.asked == p.hid)
+            theirs = int(self.L.partner.they_ready(p) or (p.state == "linked" and p.ask == self.L.hid))
         nm = self.shown_name(p).encode("ascii", "replace")[:12]
         return struct.pack(">BBIBB", p.idx, where, game, mine, theirs) + nm + bytes(12 - len(nm))
 

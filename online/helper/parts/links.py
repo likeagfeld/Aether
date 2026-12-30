@@ -24,6 +24,8 @@ class Links:
         self.household = Household(self)
         self.lists = GameLists(self)
         self.view = PlayerView(self)
+        self.partner = Partner(self)
+        self.relay = ClassicRelay(self)
         self.hid = self._load_state()
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -39,11 +41,6 @@ class Links:
         self.cands = []
         self.next_idx = 1
         self.local = {"name": "", "game": 0, "title": "", "where": W_AWAY, "partner": NO_HID, "pick": 0}
-        self.ready_for = None           # the one peer (helper id) our Saturn chose to start with
-        self.epoch = 0
-        self.go_sent = None             # (key, nonce, next send) while both sides look ready
-        self.patch = None               # Patch, pending or active
-        self.done = collections.OrderedDict()
         self.line = SaturnLine()        # to our own Saturn
         self.next_save = clock() + SAVE_S
         self.unsaved = False            # the state file waits for the end of a game (_save_later)
@@ -116,10 +113,7 @@ class Links:
         self.intro_seen = {}            # (hid, hid) -> when we first saw that pair unlinked
         self.hung_up = {}               # hid -> until when we refuse it (INFO lists it so nobody introduces it)
         # asking to play, and the pending start
-        self.ask = None
-        self.want, self.want_t, self.want_done_t, self.want_until = 0, 0, 0, None
-        self.want_pick = False          # want came from a pick (the partner loads it), not an old Saturn's READY
-        self.want_launch = False        # this helper is loading the wanted disc
+        self.partner.want, self.partner.want_t, self.partner.want_done_t, self.partner.want_until = 0, 0, 0, None
         self.on_want = lambda game: None    # the partner picked a game: the Helper loads it if it can
         self.on_game_over = lambda game, why: None      # a game our Saturn was playing ended
         self.hook_reset = lambda game: False            # a switch to game: our Saturn's hook resets it (no launcher)
@@ -289,10 +283,10 @@ class Links:
         self.info_seq += 1
         L = self.local
         if p.ver >= LOBBY_HELPER_VERSION:
-            ready = [self.ready_for] if self.ready_for else []
+            ready = [self.partner.ready_for] if self.partner.ready_for else []
         else:
-            ready = [self.ask] if self.ask else []      # an older helper reads it as READY in its game
-        body = (struct.pack(">IBII", self.info_seq, self._where_out(), L["game"], self.epoch) +
+            ready = [self.partner.asked] if self.partner.asked else []  # an older helper reads it as READY in its game
+        body = (struct.pack(">IBII", self.info_seq, self._where_out(), L["game"], self.partner.epoch) +
                 _pack_str(L["name"], 12) + _pack_str(L["title"], TITLE_MAX) + bytes([len(ready)]) + b"".join(ready) +
                 L["partner"] + struct.pack(">I", L["pick"]))
         gen, _, plain = self.games_source()
@@ -300,8 +294,10 @@ class Links:
         members = [q.hid for q in self.peers.values() if q.state == "linked" and q.sess][:MAX_PEERS]
         members += [h for h, t in self.hung_up.items() if now < t and h not in members][:MAX_PEERS]
         ext = socket.inet_aton(self.ext[0]) if self.ext else bytes(4)
-        body += (bytes([self._lflags(plain)]) + struct.pack(">H", self._absent_out()) + ext + (self.ask or NO_HID) +
-                 struct.pack(">IIB", self.want, self.want_t if self.want_pick else 0, gen & 0xFF) +
+        body += (bytes([self._lflags(plain)]) + struct.pack(">H", self._absent_out()) + ext +
+                 (self.partner.asked or NO_HID) +
+                 struct.pack(">IIB", self.partner.want, self.partner.want_t if self.partner.want_picked else 0,
+                             gen & 0xFF) +
                  bytes([len(members)]) + b"".join(members))
         # then our stamp, the echo of its last one and how long we held it (ms): its round trip to us. An
         # older helper stops reading at the members.
@@ -391,9 +387,9 @@ class Links:
         self.local.update(changed)
         self.chores_t = 0.0
         self._note_play(self.hid, self.local["where"])
-        self._update_ready(quiet=True)
+        self.partner.update_ready(quiet=True)
         self._info_all()
-        self._try_match()
+        self.relay.try_match()
 
     # -- the Saturn's requests --
 
@@ -433,115 +429,6 @@ class Links:
     def full(self):
         return len(self.active()) >= MAX_PEERS
 
-    # -- asking to play (design 5): one partner at a time; then either picks a game and both start it --
-
-    def partner_peer(self):
-        """The other seat of the relay game our room is starting, else the peer we asked that asked us back."""
-        if self.rooms.mate is not None and self.want:
-            p = self.peers.get(self.rooms.mate)
-            return p if p is not None and p.state == "linked" else None
-        p = self.peers.get(self.ask) if self.ask else None
-        return p if p is not None and p.state == "linked" and p.ask == self.hid else None
-
-    def ask_peer(self, idx):
-        """Ask p to play, or accept p's ask. 0 or the E_ code."""
-        p = self._peer_by_idx(idx)
-        if p is None or p.state != "linked" or p.lflags & L_LEFT:
-            return E_NO_PEER
-        if self.patch:
-            return E_BUSY
-        if self.ask != p.hid:
-            self._set_ask(p.hid, "asked %s to play" % p.label() if p.ask != self.hid else
-                          "accepted %s's ask" % p.label())
-        p.hide_ask = False
-        return 0
-
-    def _set_ask(self, hid, why):
-        self.ask = hid
-        self.want, self.want_until, self.want_launch = 0, None, False
-        if why:
-            log.info(why)
-        self._update_ready()
-        self._info_all()
-
-    def decline(self, idx):
-        p = self._peer_by_idx(idx)
-        if p is None:
-            return E_NO_PEER
-        if p.state == "linked":
-            for _ in range(3):
-                self._send(D_DECLINE, b"", p)
-        p.hide_ask = True
-        log.info("declined %s's ask", p.label())
-        if self.ask == p.hid:
-            self._set_ask(None, None)
-        return 0
-
-    def _on_decline(self, p):
-        if self.ask != p.hid:
-            return
-        p.declined_until = self.clock() + DECLINED_S
-        self._set_ask(None, "%s declined" % p.label())
-
-    def pick_want(self, game):
-        """Our player picked game to play with the partner: both systems load it, then start it."""
-        p = self.partner_peer()
-        if p is None:
-            return E_NOT_PARTNER
-        if self.patch:
-            return E_BUSY
-        self.want_t = max(self.want_t, p.want_t, self.want_done_t) + 1
-        self.want, self.want_until, self.want_launch, self.want_pick = game, self.clock() + WANT_S, False, True
-        log.info("picked %08X to play with %s (pick %d)", game, p.label(), self.want_t)
-        self._update_ready()
-        self._info_all()
-        return 0
-
-    def drop_want(self, why):
-        """The pending start ends here (our client cannot load it); the same pick is never adopted again."""
-        if not self.want:
-            return
-        p = self.partner_peer()
-        self.want_done_t = max(self.want_t, p.want_t if p else 0, self.want_done_t)
-        log.info("pick %08X dropped: %s", self.want, why)
-        self.want, self.want_until, self.want_launch = 0, None, False
-        self._update_ready()
-        self._info_all()
-
-    def _adopt_want(self, p):
-        if (p is not self.partner_peer() or not p.want or p.want == self.want or p.want_t <= self.want_done_t or
-                (p.want_t, p.hid) <= (self.want_t, self.hid)):
-            return
-        self.want, self.want_t, self.want_pick = p.want, p.want_t, True
-        self.want_until, self.want_launch = self.clock() + WANT_S, False
-        log.info("%s picked %08X to play with us", p.label(), p.want)
-        self.on_want(p.want)
-
-    def _ready_target(self):
-        """The peer the latch may start our current game with now, or None."""
-        p = self.partner_peer()
-        g, L = self.local["game"], self.local
-        if p is None or self.patch or not g or L["where"] != W_SWITCHBOARD or (self.lobby_on and not self.present):
-            return None
-        if p.members is None:           # an older helper: its READY is for its own game
-            return p.hid if p.game == g and self.want in (0, g) else None
-        return p.hid if self.want == g else None
-
-    def _update_ready(self, quiet=False):
-        if self.patch:
-            return                      # a start is agreed: ready stays as the peer saw it until our GO
-        t = self._ready_target()
-        if t == self.ready_for:
-            return
-        self.ready_for = t
-        self.epoch += 1
-        self.go_sent = None
-        if t is not None:
-            log.info("ready to start %08X with %s (epoch %d)", self.local["game"], self.peers[t].label(), self.epoch)
-        if not quiet:
-            self._info_all()
-        self._try_match()
-
     def start_find(self, room, role, addr=None):
         """False when every peer slot is taken."""
         self.cancel_find(quiet=True)
@@ -576,7 +463,7 @@ class Links:
     def shutdown(self):
         if self.find:
             self.find.stop.set()
-        self.end_patch("helper stopping")
+        self.relay.end("helper stopping")
         in_room = self.rooms.room() is not None
         self.rooms.leave_all("helper stopping")
         self._save_state(in_room)       # the next start tells its player the room did not come with it
@@ -821,19 +708,19 @@ class Links:
             log.info("%s is back after %.1fs", p.label(), now - p.since)
             self.chores_t = 0.0
             p.state, p.since = "linked", now
-            self._back(p)
+            self.relay.back(p)
         if dtype == D_INFO:
             self._on_info(p, body)
         elif dtype == D_GO:
-            self._on_go(p, body)
+            self.relay.on_go(p, body)
         elif dtype == D_DATA:
-            self._on_data(p, body)
+            self.relay.on_data(p, body)
         elif dtype == D_HANGUP:
-            self._on_hangup(p, body)
+            self.relay.on_hangup(p, body)
         elif dtype == D_INTRO:
             self._on_intro(p, body, now)
         elif dtype == D_DECLINE:
-            self._on_decline(p)
+            self.partner.on_decline(p)
         elif dtype == D_GAMES_Q:
             self.lists.on_question(p, body)
         elif dtype == D_GAMES:
@@ -1061,7 +948,7 @@ class Links:
             log.info("%s: new session (its helper restarted, or we did)", p.label())
             if p.state == "lost":
                 p.state, p.since = "linked", now
-                self._back(p)
+                self.relay.back(p)
         else:
             if self.full():
                 log.info("HELLO from %s:%d refused: %d peers already", addr[0], addr[1], MAX_PEERS)
@@ -1292,30 +1179,28 @@ class Links:
         p.name, p.where, p.game, p.title, p.pick = name, where, game, title, pick
         self._note_play(p.hid, where)
         p.ready_for, p.epoch, p.partner = ready, epoch, partner
-        pt = self.patch
+        pt = self.relay.patch
         if pt and pt.hid == p.hid:
             if where == W_PLAYING and partner == self.hid:
                 pt.peer_joined = True
                 if pt.active:
                     self.mark_played(p)
             elif pt.peer_joined and pt.held_since is not None:
-                self._end_held("it left the game")
+                self.relay.end_held("it left the game")
             elif pt.peer_joined and pt.active and not pt.peer_left:
                 pt.peer_left = True
                 self.on_game_over(pt.game, "%s left the game" % p.label())
-        if pt and not pt.active and pt.hid == p.hid and not self._they_ready(p):
-            self.end_patch("it is no longer ready")
-        self._adopt_want(p)
+        if pt and not pt.active and pt.hid == p.hid and not self.partner.they_ready(p):
+            self.relay.end("it is no longer ready")
+        self.partner.adopt(p)
         if (p.members is not None and not p.lflags & L_PLAIN and p.games_have != p.games_gen and
                 self.clock() - p.games_asked > GAMES_ASK_S):
             p.games_asked = self.clock()
             self._send(D_GAMES_Q, bytes([p.games_gen & 0xFF]), p)
         if p.lflags & L_PLAIN:
             p.games, p.games_have = None, p.games_gen
-        self._update_ready()
-        self._try_match()
-
-    # -- ready, the match latch (design 4, decision 4) and the relay --
+        self.partner.update_ready()
+        self.relay.try_match()
 
     def _peer_by_idx(self, idx):
         for p in self.peers.values():
@@ -1323,271 +1208,13 @@ class Links:
                 return p
         return None
 
-    def ready(self, idx, game):
-        """A Saturn before version 5: ask p and pick our current game in one step. 0, or the E_ code."""
-        p = self._peer_by_idx(idx)
-        if p is None or p.state != "linked":
-            return E_NO_PEER
-        if game != self.local["game"]:
-            return E_OTHER_GAME
-        if self.patch:
-            return E_BUSY
-        if self.ask != p.hid or self.want != game:
-            self.ask = p.hid
-            self.want, self.want_until, self.want_launch, self.want_pick = game, None, False, False
-            log.info("READY for %s in %08X", p.label(), game)
-            self._update_ready()
-            self._info_all()
-        self._try_match()
-        return 0
-
-    def unready(self):
-        if self.patch:
-            return E_BUSY
-        if self.ask is not None:
-            log.info("ask cancelled")
-        self._set_ask(None, None)
-        self.clear_ready("UNREADY")
-        return 0
-
-    def clear_ready(self, why, forget=False):
-        """A pending start ends (MY_GAME, HELLO, UNREADY, call end); forget: the ask and pick go too (a Saturn
-        before version 5, whose READY was for one game)."""
-        if self.patch and not self.patch.active:
-            self.end_patch(why)
-        if forget and (self.ask or self.want):
-            log.info("ready cleared (%s)", why)
-            self.ask, self.want, self.want_until, self.want_launch = None, 0, None, False
-        elif self.ready_for is not None:
-            log.info("ready cleared (%s)", why)
-        self.ready_for = None
-        self.go_sent = None
-        self.epoch += 1
-        self._update_ready(quiet=True)
-        self._info_all()
-
-    def _they_ready(self, p):
-        """p chose to start its game with us, or is already in that game with us."""
-        if p.state != "linked":
-            return False
-        return (p.where == W_SWITCHBOARD and self.hid in p.ready_for) or (p.where == W_PLAYING and p.partner == self.hid)
-
-    def _go_body(self, game, mine, theirs, nonce):
-        return struct.pack(">IIII", game, mine, theirs, nonce)
-
-    def _send_go(self, p, body, reply=False):
-        self._send(D_GO, body + bytes([GO_REPLY if reply else 0]), p)
-        self.stats["go_tx"] += 1
-
-    def _try_match(self):
-        if self.patch or self.ready_for is None or self.local["where"] != W_SWITCHBOARD:
-            return
-        p = self.peers.get(self.ready_for)
-        game = self.local["game"]
-        if p is None or not self._they_ready(p) or p.game != game:
-            self.go_sent = None
-            return
-        key = (p.hid, game, self.epoch, p.epoch)
-        now = self.clock()
-        if self.go_sent is None or self.go_sent[0] != key:
-            self.go_sent = [key, struct.unpack(">I", os.urandom(4))[0] | 1, now]
-        if now >= self.go_sent[2]:
-            self.go_sent[2] = now + GO_RESEND_S
-            self._send_go(p, self._go_body(game, self.epoch, p.epoch, self.go_sent[1]))
-        g = p.go
-        if g and g[0] == game and g[2] == self.epoch and g[1] == p.epoch:
-            self._commit(p, game, self.go_sent[1], g[3])
-
-    def _commit(self, p, game, mine, theirs):
-        master = (mine, self.hid) > (theirs, p.hid)
-        seed = mine if master else theirs
-        body = self._go_body(game, self.epoch, p.epoch, mine)
-        self.patch = Patch(p.hid, p.idx, p.name, game, master, seed, (mine ^ theirs) or 1, body)
-        self.patch.theirs = theirs
-        self.go_sent = None
-        self._send_go(p, body)
-        log.info("match with %s in %08X: %s, seed %08X, relay %08X; START waits for our Saturn's POLL", p.label(),
-                 game, "master" if master else "slave", seed, self.patch.pid)
-
-    def _on_go(self, p, body):
-        if len(body) < 16:
-            return
-        g = struct.unpack(">IIII", body[:16])
-        pt = self.patch
-        if pt and pt.hid == p.hid:
-            if g[3] == pt.theirs and not body[16:17] == bytes([GO_REPLY]):
-                self._send_go(p, pt.my_go, reply=True)  # it has not seen ours yet; a reply is never answered
-            return
-        p.go = g
-        self._try_match()
-
-    def start_body(self):
-        """START for our Saturn's POLL while a match waits for its GO, else None."""
-        pt = self.patch
-        if not pt or pt.active:
-            return None
-        nm = pt.name.encode("ascii", "replace")[:12]
-        return struct.pack(">BIBI", pt.idx, pt.game, int(pt.master), pt.seed) + nm + bytes(12 - len(nm))
-
-    def go(self, idx, game):
-        pt = self.patch
-        if not pt or pt.active or pt.idx != idx or pt.game != game or pt.hid not in self.peers:
-            return False
-        pt.active = True
-        self.ready_for = None
-        p = self.peers[pt.hid]
-        self.want_done_t = max(self.want_t, p.want_t, self.want_done_t)
-        self.want, self.want_until, self.want_launch = 0, None, False      # the pick is used up
-        if pt.peer_joined:
-            self.mark_played(self.peers[pt.hid])
-        log.info("relay %08X to %s begins (our Saturn's GO)", pt.pid, self.peers[pt.hid].label())
-        self.set_local(where=W_PLAYING, partner=pt.hid)
-        return True
-
-    def flush_early(self):
-        pt = self.patch
-        if pt and pt.active and pt.early:
-            data, pt.early = bytes(pt.early), bytearray()
-            if not self.line.deliver(data):
-                pt.dropped += len(data)
-
-    def relay_out(self, data):
-        """Our Saturn's bytes to the patched peer; dropped (and counted) when there is none."""
-        pt = self.patch
-        p = self.peers.get(pt.hid) if pt and pt.active else None
-        if p is None or p.state == "gone":
-            self.stats["relay_dropped"] = self.stats.get("relay_dropped", 0) + len(data)
-            return
-        for i in range(0, len(data), DATA_CHUNK):
-            chunk = bytes(data[i:i + DATA_CHUNK])
-            pt.hist.appendleft((pt.tx_seq, chunk))
-            pt.tx_seq += 1
-            pt.tx_bytes += len(chunk)
-            body = struct.pack(">I", pt.pid) + b"".join(struct.pack(">IH", q, len(c)) + c for q, c in pt.hist)
-            for _ in range(2):
-                self._send(D_DATA, body, p)
-            self.stats["data_tx"] += 2
-
-    def _on_data(self, p, body):
-        if len(body) < 4:
-            return
-        pid = struct.unpack(">I", body[:4])[0]
-        entries, off = [], 4
-        while off + 6 <= len(body):
-            q, n = struct.unpack(">IH", body[off:off + 6])
-            if off + 6 + n > len(body):
-                break
-            entries.append((q, bytes(body[off + 6:off + 6 + n])))
-            off += 6 + n
-        pt = self.patch if self.patch and self.patch.pid == pid and self.patch.hid == p.hid else None
-        old = self.done.get(pid) if pt is None else None
-        if old is not None and old.hid != p.hid:
-            old = None
-        target = pt or old
-        if target is None:
-            self.stats["ignored"] += 1
-            return
-        self.stats["data_rx"] += 1
-        for q, payload in sorted(entries):
-            if q < target.rx_next:
-                continue
-            target.lost += q - target.rx_next
-            target.rx_next = q + 1
-            if old is not None:
-                old.late += len(payload)
-                old.last_late = self.clock()
-            elif pt.active:
-                pt.rx_bytes += len(payload)
-                if not self.line.deliver(payload):
-                    pt.dropped += len(payload)
-            elif len(pt.early) + len(payload) <= EARLY_MAX:
-                pt.rx_bytes += len(payload)
-                pt.early += payload
-            else:
-                pt.dropped += len(payload)
-
-    def end_patch(self, why):
-        """Ends the relay (or the pending start); returns its game, or 0."""
-        pt, self.patch = self.patch, None
-        if pt is None:
-            return 0
-        p = self.peers.get(pt.hid)
-        log.info("relay %08X to %s ended (%s): %s", pt.pid, p.label() if p else pt.name, why, pt.summary())
-        self.done[pt.pid] = pt
-        while len(self.done) > DONE_KEEP:
-            self.done.popitem(last=False)
-        if pt.active:
-            self.local["partner"] = NO_HID
-            self._info_all()
-            self.on_game_over(pt.game, why)
-        return pt.game
-
-    def hold_patch(self, why, tell=True, hang_up=False, lost=False):
-        """Our Saturn's call is down mid-game: keep the relay for the game's redial. tell: the peer mirrors it."""
-        pt = self.patch
-        if not pt or not pt.active or pt.held_since is not None:
-            return
-        pt.held_since = self.clock()
-        if tell:
-            pt.drops += 1
-            pt.lost_drop = lost
-            self._send_hangup(pt)
-        log.info("relay %08X held (%s): waiting up to %.0fs for the game to call back", pt.pid, why, HELD_S)
-        if hang_up:
-            self.line.hangup()
-
-    def _send_hangup(self, pt):
-        p = self.peers.get(pt.hid)
-        if p and p.state != "gone":
-            for _ in range(3):
-                self._send(D_HANGUP, struct.pack(">IHB", pt.pid, pt.drops, int(pt.lost_drop)), p)
-
-    def resume_patch(self):
-        """A new local call while the relay is live: the game's redial. Returns the game."""
-        pt = self.patch
-        if not pt or not pt.active:
-            return 0
-        p = self.peers.get(pt.hid)
-        held = " after %.1fs" % (self.clock() - pt.held_since) if pt.held_since is not None else ""
-        pt.held_since = None
-        pt.resumes += 1
-        log.info("relay %08X to %s: the game called back%s; relay resumed (call-back %d)", pt.pid,
-                 p.label() if p else pt.name, held, pt.resumes)
-        return pt.game
-
-    def _on_hangup(self, p, body):
-        if len(body) < 7:
-            return
-        pid, n, lost = struct.unpack(">IHB", body[:7])
-        pt = self.patch
-        if not pt or not pt.active or pt.pid != pid or pt.hid != p.hid or n <= pt.peer_drops:
-            return
-        pt.peer_drops = n
-        if lost and pt.lost_drop:
-            pt.lost_drop = False
-            log.info("relay %08X: %s dropped its call for the same silence; ours is already down", pid, p.label())
-            return
-        log.info("relay %08X: %s's call dropped (%d); dropping ours so both games redial", pid, p.label(), n)
-        self.hold_patch("its call dropped", tell=False, hang_up=True)
-
-    def _back(self, p):
-        pt = self.patch
-        if pt and pt.active and pt.hid == p.hid and pt.drops:
-            self._send_hangup(pt)       # it may have missed our call dropping while it was lost
-
-    def _end_held(self, why):
-        held = self.patch is not None and self.patch.held_since is not None
-        self.end_patch(why)
-        if held:
-            self.set_local(where=W_AWAY, partner=NO_HID)
-
     def _peer_ended(self, p, why):
-        if self.patch and self.patch.hid == p.hid:
-            self.end_patch(why)
-        if self.ask == p.hid:
-            self.ask, self.want, self.want_until, self.want_launch = None, 0, None, False
-        if self.ready_for == p.hid:
-            self.clear_ready(why)
+        if self.relay.patch and self.relay.patch.hid == p.hid:
+            self.relay.end(why)
+        if self.partner.asked == p.hid:
+            self.partner.forget()
+        if self.partner.ready_for == p.hid:
+            self.partner.clear_ready(why)
 
     def tick(self):
         now = self.clock()
@@ -1596,7 +1223,7 @@ class Links:
         finally:                        # a fault in the lobby does not stop a game: its frames go out here
             if self.ls:
                 self.ls.tick()
-        for pt in self.done.values():
+        for pt in self.relay.done.values():
             if pt.late != pt.late_logged and now - pt.last_late > 2.0:
                 pt.late_logged = pt.late
                 log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
@@ -1655,15 +1282,15 @@ class Links:
                 p.state, p.since, self.chores_t = "lost", now, 0.0
                 log.info("lost %s: silent for %.1fs", p.label(), now - p.last_rx)
                 self._save_later()
-                if self.patch and self.patch.active and self.patch.hid == p.hid:
-                    self.hold_patch("peer lost", hang_up=True, lost=True)
-                    if self.ready_for == p.hid:
-                        self.clear_ready("peer lost")
+                if self.relay.patch and self.relay.patch.active and self.relay.patch.hid == p.hid:
+                    self.relay.hold("peer lost", hang_up=True, lost=True)
+                    if self.partner.ready_for == p.hid:
+                        self.partner.clear_ready("peer lost")
                 else:
                     self._peer_ended(p, "peer lost")
             elif p.state == "lost" and now - p.since > LOST_KEEP_S:
-                if self.patch and self.patch.hid == p.hid:
-                    self._end_held("peer forgotten")
+                if self.relay.patch and self.relay.patch.hid == p.hid:
+                    self.relay.end_held("peer forgotten")
                 del self.peers[p.hid]
                 log.info("forgot %s", p.label())
                 continue
@@ -1674,19 +1301,19 @@ class Links:
                 if p.state == "linked" and not p.rx_max and p.sess_nonces:      # our last HELLO may be lost: again
                     self._hello(p.addr, p.sess_nonces[1], p.sess_nonces[0], p.token, reply=True)
                 self._info(p)
-        pt = self.patch
+        pt = self.relay.patch
         if pt and pt.held_since is not None and now - pt.held_since > HELD_S:
-            self._end_held("the game did not call back")
-        if self.want and self.want_until is not None and now >= self.want_until:
-            log.info("pick %08X expired: both systems did not reach it in %.0f s", self.want, WANT_S)
-            self.want, self.want_until, self.want_launch = 0, None, False
-            self._update_ready()
+            self.relay.end_held("the game did not call back")
+        if self.partner.want and self.partner.want_until is not None and now >= self.partner.want_until:
+            log.info("pick %08X expired: both systems did not reach it in %.0f s", self.partner.want, WANT_S)
+            self.partner.forget_pick()
+            self.partner.update_ready()
         if self.returning and now >= self.returning_until:
             self.set_returning(False)
         if now >= self.chores_t or not self._game_runs():
             self.chores_t = now + CHORES_S
             self._chores(now)
-        self._try_match()
+        self.relay.try_match()
 
     def _game_runs(self):
         """Our Saturn is in a lockstep game that nobody is starting or stopping."""
@@ -1800,7 +1427,7 @@ class Links:
             self.reconnecting = not (self.saturn_bye or self.loading or self.returning)
         self.chores_t = 0.0
         log.info("our Saturn is %s", "here" if present else "away")
-        self._update_ready(quiet=True)
+        self.partner.update_ready(quiet=True)
         self._info_all()
 
     def held_away(self):
@@ -1839,9 +1466,6 @@ class Links:
             self.idle_left = self.gone_left = False
         log.info("the player went %s", "online" if on else "offline")
 
-    def _playing(self):
-        return bool(self.patch and self.patch.active)
-
     def join_lobby(self):
         self.in_lobby, self.heal_at, self.need_heal = True, None, None
         self.merge_at, self.merge_step, self.alone_n = None, 0, 0
@@ -1868,7 +1492,7 @@ class Links:
         self.rooms.leave_all(why)
         n = 0
         for p in list(self.peers.values()):
-            if p.state == "gone" or self.household.is_member(p) or (self.patch and self.patch.hid == p.hid):
+            if p.state == "gone" or self.household.is_member(p) or (self.relay.patch and self.relay.patch.hid == p.hid):
                 continue
             self._bye(p)
             self._peer_ended(p, "we left the lobby")
@@ -2096,7 +1720,7 @@ class Links:
             elif self.touch_counts and now - self.last_touch >= IDLE_LEAVE_S and self.rooms.room() is None:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
                 why, self.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
-            elif (not self.present and not self._playing() and self.absent_since is not None and
+            elif (not self.present and not self.relay.playing() and self.absent_since is not None and
                   now - self.absent_since >= self.away_hold_s()):
                 why, self.gone_left = "our Saturn has been away %.0f minutes" % ((now - self.absent_since) // 60), True
             elif (not self.present and self.away_hold_s() > GONE_LEAVE_S and

@@ -1376,121 +1376,121 @@ class Ask(Lobby):
 
     def test_decline_then_accept(self):
         a, b = self.pair()
-        self.assertEqual(a.ask_peer(self.idx(a, b)), 0)
+        self.assertEqual(a.partner.ask(self.idx(a, b)), 0)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][3] & sb.R_THEY_ASKED, sb.R_THEY_ASKED)
         self.assertEqual(self.row(a, "B")[0][2] & sb.R_ASKED, sb.R_ASKED)
-        self.assertEqual(b.decline(self.idx(b, a)), 0)
+        self.assertEqual(b.partner.decline(self.idx(b, a)), 0)
         self.advance(1.0)
         self.assertEqual(self.row(a, "B")[0][3] & sb.R_DECLINED, sb.R_DECLINED)
-        self.assertIsNone(a.ask)
+        self.assertIsNone(a.partner.asked)
         self.assertEqual(self.row(b, "A")[0][3] & sb.R_THEY_ASKED, 0)
         self.advance(sb.DECLINED_S + 1)
         self.assertEqual(self.row(a, "B")[0][3] & sb.R_DECLINED, 0)
-        a.ask_peer(self.idx(a, b))
+        a.partner.ask(self.idx(a, b))
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][3] & sb.R_THEY_ASKED, sb.R_THEY_ASKED)    # a new ask shows again
-        b.ask_peer(self.idx(b, a))                  # ACCEPT
+        b.partner.ask(self.idx(b, a))                  # ACCEPT
         self.advance(1.5)
-        self.assertIs(a.partner_peer(), a.peers[b.hid])
-        self.assertIs(b.partner_peer(), b.peers[a.hid])
+        self.assertIs(a.partner.peer(), a.peers[b.hid])
+        self.assertIs(b.partner.peer(), b.peers[a.hid])
         self.assertEqual(self.row(a, "B")[0][2] & sb.R_PARTNER, sb.R_PARTNER)
-        self.assertIsNone(a.patch)                  # accepting starts nothing: a game is picked next
+        self.assertIsNone(a.relay.patch)                  # accepting starts nothing: a game is picked next
 
     def test_either_picks_and_both_start_it_once(self):
         a, b = self.pair(GAME_B)
         loads = []
         b.on_want = loads.append
-        a.ask_peer(self.idx(a, b))
+        a.partner.ask(self.idx(a, b))
         self.advance(1.0)
-        b.ask_peer(self.idx(b, a))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.0)
-        self.assertEqual(b.pick_want(GAME_A), 0)    # B picks A's game: A is on it, B must load it
+        self.assertEqual(b.partner.pick(GAME_A), 0)    # B picks A's game: A is on it, B must load it
         self.advance(1.0)
-        self.assertEqual((a.want, b.want, loads), (GAME_A, GAME_A, []))
-        self.assertIsNone(a.patch)
+        self.assertEqual((a.partner.want, b.partner.want, loads), (GAME_A, GAME_A, []))
+        self.assertIsNone(a.relay.patch)
         b.set_present(False)                        # B's system loads the disc
         b.set_local(game=GAME_A, where=sb.W_AWAY)
         self.advance(5)
         b.set_local(where=sb.W_SWITCHBOARD)         # its switchboard says HELLO on the new disc
         b.set_present(True)
         self.advance(2)
-        self.assertTrue(a.patch and b.patch)
-        sa, sb_ = a.start_body(), b.start_body()
+        self.assertTrue(a.relay.patch and b.relay.patch)
+        sa, sb_ = a.relay.start_body(), b.relay.start_body()
         self.assertEqual(sa[6:10], sb_[6:10])
         self.assertEqual(sa[5] + sb_[5], 1)
-        self.assertTrue(a.go(a.patch.idx, GAME_A) and b.go(b.patch.idx, GAME_A))
-        self.assertEqual((a.want, b.want), (0, 0))
+        self.assertTrue(a.relay.go(a.relay.patch.idx, GAME_A) and b.relay.go(b.relay.patch.idx, GAME_A))
+        self.assertEqual((a.partner.want, b.partner.want), (0, 0))
         self.advance(2)
         for l in (a, b):                            # back from the game: the pick is used up, nothing restarts
-            l.end_patch("re-attach")
-            l.clear_ready("HELLO")
+            l.relay.end("re-attach")
+            l.partner.clear_ready("HELLO")
             l.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
         self.advance(5)
-        self.assertEqual((a.patch, b.patch, a.want, b.want), (None, None, 0, 0))
-        self.assertIs(a.partner_peer(), a.peers[b.hid])
+        self.assertEqual((a.relay.patch, b.relay.patch, a.partner.want, b.partner.want), (None, None, 0, 0))
+        self.assertIs(a.partner.peer(), a.peers[b.hid])
 
     def test_my_game_right_after_hello_keeps_the_start_agreed_between(self):
         a, b = self.pair()
-        a.ask_peer(self.idx(a, b))
-        b.ask_peer(self.idx(b, a))
+        a.partner.ask(self.idx(a, b))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.5)
         ha = sb.Helper(os.path.join(self.dir, "a.txt"), links=a, clock=self.clock)
         call = ha.new_call()
         hello = bytes([5]) + struct.pack(">I", 0x5F) + struct.pack(">I", GAME_A) + bytes([3]) + b"T A"
         self.assertEqual(sb.Decoder().feed(ha.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
-        b.pick_want(GAME_A)                         # the partner's pick lands between HELLO and MY_GAME
+        b.partner.pick(GAME_A)                         # the partner's pick lands between HELLO and MY_GAME
         self.advance(1.0)
-        self.assertTrue(a.patch)
+        self.assertTrue(a.relay.patch)
         ha.handle(call, sb.T_MY_GAME, 2, struct.pack(">I", GAME_A) + bytes([3]) + b"T A")
-        self.assertTrue(a.patch and a.start_body())
+        self.assertTrue(a.relay.patch and a.relay.start_body())
         ha.handle(call, sb.T_MY_GAME, 3, struct.pack(">I", GAME_B) + bytes([3]) + b"T B")
-        self.assertIsNone(a.patch)                  # a different disc does cancel it
+        self.assertIsNone(a.relay.patch)                  # a different disc does cancel it
 
     def test_the_discs_second_hello_keeps_the_start_agreed_between(self):
         a, b = self.pair()
-        a.ask_peer(self.idx(a, b))
-        b.ask_peer(self.idx(b, a))
+        a.partner.ask(self.idx(a, b))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.5)
         ha = sb.Helper(os.path.join(self.dir, "a.txt"), links=a, clock=self.clock)
         call = ha.new_call()
         hello = lambda caps, game: bytes([5]) + struct.pack(">II", caps, game) + bytes([3]) + b"T A"
         ha.handle(call, sb.T_HELLO, 1, hello(0x225F, GAME_A))
-        b.pick_want(GAME_A)                         # the partner's pick lands between the two HELLOs
+        b.partner.pick(GAME_A)                         # the partner's pick lands between the two HELLOs
         self.advance(1.0)
-        self.assertTrue(a.patch)
+        self.assertTrue(a.relay.patch)
         ha.handle(call, sb.T_HELLO, 2, hello(0x235F, GAME_A))      # again, saying it loads discs
-        self.assertTrue(a.patch and a.start_body())
+        self.assertTrue(a.relay.patch and a.relay.start_body())
         self.assertEqual(ha.saturn_caps, 0x235F)
         ha.handle(call, sb.T_HELLO, 3, hello(0x225F, GAME_A))
-        self.assertIsNone(a.patch)                  # a reset's HELLO on the same disc still re-attaches
+        self.assertIsNone(a.relay.patch)                  # a reset's HELLO on the same disc still re-attaches
 
     def test_the_partner_load_is_asked_of_the_helper(self):
         a, b = self.pair(GAME_B)
         loads = []
         b.on_want = loads.append
-        a.ask_peer(self.idx(a, b))
-        b.ask_peer(self.idx(b, a))
+        a.partner.ask(self.idx(a, b))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.5)
-        a.pick_want(GAME_B)                         # A picks B's game: A loads it, B has it already
+        a.partner.pick(GAME_B)                         # A picks B's game: A loads it, B has it already
         self.advance(1.0)
         self.assertEqual(loads, [GAME_B])
         self.assertEqual(self.row(a, "B")[1][4:8], struct.pack(">I", GAME_B))   # STATE trailer: the pending game
 
     def test_simultaneous_picks_agree(self):
         a, b = self.pair(GAME_B)
-        a.ask_peer(self.idx(a, b))
-        b.ask_peer(self.idx(b, a))
+        a.partner.ask(self.idx(a, b))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.5)
-        a.pick_want(GAME_A)
-        b.pick_want(GAME_B)
+        a.partner.pick(GAME_A)
+        b.partner.pick(GAME_B)
         self.advance(2.0)
-        self.assertEqual(a.want, b.want)
+        self.assertEqual(a.partner.want, b.partner.want)
 
     def test_ask_needs_a_linked_peer_and_no_game_running(self):
         a, b = self.pair()
-        self.assertEqual(a.ask_peer(99), sb.E_NO_PEER)
-        self.assertEqual(a.pick_want(GAME_A), sb.E_NOT_PARTNER)
+        self.assertEqual(a.partner.ask(99), sb.E_NO_PEER)
+        self.assertEqual(a.partner.pick(GAME_A), sb.E_NOT_PARTNER)
 
 
 class MenuClient(Lobby):
@@ -1515,10 +1515,10 @@ class MenuClient(Lobby):
         return self.frame(h, 0x12, b"\x00\x00")
 
     def partners(self, a, b):
-        a.ask_peer(self.idx(a, b))
-        b.ask_peer(self.idx(b, a))
+        a.partner.ask(self.idx(a, b))
+        b.partner.ask(self.idx(b, a))
         self.advance(1.5)
-        self.assertIs(a.partner_peer(), a.peers[b.hid])
+        self.assertIs(a.partner.peer(), a.peers[b.hid])
 
     def send_list(self, ha, rows, gen=1):
         body = bytes([gen, 0, len(rows), 0, len(rows)]) + b"".join(struct.pack(">I", g) + bytes([len(t)]) + t
@@ -1536,7 +1536,7 @@ class MenuClient(Lobby):
         rows = {r[0]: r[1] for r in sb.pick_rows(dict(b.games_source()[1]), b.peers[a.hid].games)}
         self.assertEqual(rows[0x777], sb.GAME_THEIRS)            # B: "you don't have it"
         self.assertEqual(self.poll(ha)[0], sb.T_STATE)
-        b.pick_want(GAME_A)
+        b.partner.pick(GAME_A)
         self.advance(1.0)
         t, _, body = self.poll(ha)
         self.assertEqual((t, body), (0x38, struct.pack(">IB", GAME_A, 2) + b"\x08DIE HARD\x01B"))
@@ -1561,24 +1561,24 @@ class MenuClient(Lobby):
         self.assertEqual(len(ha.client_games), 3)                # kept: the disc's switchboard does not resend it
         b.set_local(game=GAME_A)                                 # B's MiSTer loaded it too
         self.advance(2.0)
-        self.assertTrue(a.patch and b.patch and a.start_body() and b.start_body())
+        self.assertTrue(a.relay.patch and b.relay.patch and a.relay.start_body() and b.relay.start_body())
 
     def test_a_menu_that_cannot_load_ends_the_pending_start_for_good(self):
         a, b = self.pair(GAME_B)
         ha = self.menu_helper(a)
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         self.assertEqual(self.poll(ha)[0], 0x38)
         self.assertEqual(self.frame(ha, 0x1A, struct.pack(">IB", GAME_B, 1))[0], sb.T_OK)
-        self.assertEqual(a.want, 0)
+        self.assertEqual(a.partner.want, 0)
         # the pick is marked done: the check below alone passes without it whenever B's random id is the lower one
-        self.assertGreaterEqual(a.want_done_t, a.peers[b.hid].want_t)
+        self.assertGreaterEqual(a.partner.want_done_t, a.peers[b.hid].want_t)
         self.advance(3.0)
-        self.assertEqual((a.want, self.poll(ha)[0]), (0, sb.T_STATE))     # B's standing pick is not taken again
-        b.pick_want(GAME_A)                                      # a new pick is
+        self.assertEqual((a.partner.want, self.poll(ha)[0]), (0, sb.T_STATE))     # B's standing pick is not taken again
+        b.partner.pick(GAME_A)                                      # a new pick is
         self.advance(1.0)
-        self.assertEqual(a.want, GAME_A)
+        self.assertEqual(a.partner.want, GAME_A)
         self.assertEqual(self.poll(ha)[0], 0x38)
 
     def test_a_pick_outside_the_menus_list_is_not_loaded(self):
@@ -1586,7 +1586,7 @@ class MenuClient(Lobby):
         ha = self.menu_helper(a)
         self.send_list(ha, [(GAME_A, b"DIE HARD")])
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         self.assertEqual(self.poll(ha)[0], sb.T_STATE)
 
@@ -1594,7 +1594,7 @@ class MenuClient(Lobby):
         a, b = self.pair(GAME_B)
         ha = self.menu_helper(a, caps=0x5F)
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         t, _, st = self.poll(ha)
         self.assertEqual(t, sb.T_STATE)
@@ -1685,7 +1685,7 @@ class MenuClientC(Lobby):
         self.assertEqual(ha.client_games, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
         self.partners(a, b)
         self.assertEqual(c("poll")[0], "1")
-        b.pick_want(GAME_A)
+        b.partner.pick(GAME_A)
         self.advance(1.0)
         self.assertEqual(c("poll"), "3 %08X 2 DIE HARD|B" % GAME_A)
         self.assertEqual(c("loading %X 0" % GAME_A), "1")
@@ -1713,7 +1713,7 @@ class MenuClientC(Lobby):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a)
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         self.assertEqual(c("poll")[0], "3")
         c.mute = True
@@ -1746,11 +1746,11 @@ class MenuClientC(Lobby):
         a, b = self.pair(GAME_B)
         ha, c = self.client(a)
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         self.assertEqual(c("poll")[0], "3")
         self.assertEqual(c("loading %X 1" % GAME_B), "1")
-        self.assertEqual((c.sent[-1], a.want), ((0x1A, struct.pack(">IB", GAME_B, 1)), 0))
+        self.assertEqual((c.sent[-1], a.partner.want), ((0x1A, struct.pack(">IB", GAME_B, 1)), 0))
 
     def test_a_long_list_goes_in_full_pages_and_an_empty_one_in_one(self):
         a, b = self.pair(GAME_B)
@@ -1770,7 +1770,7 @@ class MenuClientC(Lobby):
         self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x5F | sb.CAP_ROSTER | sb.CAP_DEBUG, GAME_A) +
                                      b"\x08DIE HARD"))
         self.partners(a, b)
-        b.pick_want(GAME_B)
+        b.partner.pick(GAME_B)
         self.advance(1.0)
         self.assertEqual(c("poll_sb")[0], "1")
         self.assertEqual(c("poll")[0], "1")         # LOAD is never sent without caps 100

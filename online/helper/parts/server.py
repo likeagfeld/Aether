@@ -105,7 +105,7 @@ class Server:
         """STATUS_FILE says idle, in call or in game when that changes: a service that updates the helper restarts it
         only while it says idle."""
         L, c = self.links, self.saturn.conn
-        if (L and ((L.ls and L.ls.sid is not None) or L.patch is not None)) or (
+        if (L and ((L.ls and L.ls.sid is not None) or L.relay.patch is not None)) or (
                 c and c["mode"] in ("relay", "lockstep")):
             s = "in game"
         else:

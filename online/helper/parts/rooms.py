@@ -514,7 +514,7 @@ class Rooms:
         if st["kind"] != K_LOCKSTEP:
             for h in [x for x in st["plays"] if x]:
                 if h == L.hid:
-                    if L.patch is not None and L.patch.active and L.patch.game == st["game"]:
+                    if L.relay.patch is not None and L.relay.patch.active and L.relay.patch.game == st["game"]:
                         return True
                     continue
                 p = L.peers.get(h)
@@ -707,12 +707,12 @@ class Rooms:
                 L.ls.rcfg = None
             if L.ls.sid == sid:
                 L.ls.on_release(why)
-        if L.patch is not None and not L.patch.active and L.patch.game == game:
-            L.end_patch(why)
-        if L.want == game:
-            L.want_done_t = max(L.want_t, L.want_done_t)
-            L.want, L.want_until, L.want_launch = 0, None, False
-            L._update_ready()
+        if L.relay.patch is not None and not L.relay.patch.active and L.relay.patch.game == game:
+            L.relay.end(why)
+        if L.partner.want == game:
+            L.partner.want_done_t = max(L.partner.want_t, L.partner.want_done_t)
+            L.partner.forget_pick()
+            L.partner.update_ready()
             L._info_all()
         self.mate = None
         self.on_unstart(game)
@@ -1156,8 +1156,8 @@ class Rooms:
         self.cur = (r.rid, st["stamp"], st["game"], st["sid"])
         L = self.L
         now = L.clock()
-        L.want_t = max(L.want_t, L.want_done_t) + 1
-        L.want, L.want_until, L.want_launch, L.want_pick = st["game"], now + WANT_S, False, True
+        L.partner.want_t = max(L.partner.want_t, L.partner.want_done_t) + 1
+        L.partner.want, L.partner.want_until, L.partner.want_launch, L.partner.want_picked = st["game"], now + WANT_S, False, True
         if st["kind"] == K_RELAY:
             self.mate = next((h for h in st["plays"] if h and h != me), None)
         else:
@@ -1170,7 +1170,7 @@ class Rooms:
         L.discs.begin(r.rid, st["stamp"], st["game"], r.title,
                       [("P%d" % (i + 1), h) for i, h in enumerate(st["plays"]) if h] +
                       [("watching", h) for h in st["watchers"]])
-        L._update_ready()
+        L.partner.update_ready()
         L._info_all()
         self.on_start(st["game"])
 
@@ -1284,7 +1284,7 @@ class Rooms:
         self.no_games_told = none
         live = {(r.rid, r.start["stamp"]) for r in self.rooms.values() if r.start and r.phase != PH_IDLE}
         self.L.played = {k for k in self.L.played if k[:2] in live}
-        if self.mate and not self.L.want:
+        if self.mate and not self.L.partner.want:
             self.mate = None
         if self.asked:
             self._watch_ask(now)
@@ -1330,7 +1330,7 @@ class Rooms:
     # -- this helper's player's actions --
 
     def create(self, private=False):
-        if self.L._playing():
+        if self.L.relay.playing():
             return E_BUSY, 0
         if self.mine is not None:
             self.leave()
@@ -1397,7 +1397,7 @@ class Rooms:
         if p is None or p.state != "linked" or p.lflags & L_LEFT:
             return E_NO_PEER, 0
         if not self.rooms_client(hid):
-            return self.L.ask_peer(p.idx), 1
+            return self.L.partner.ask(p.idx), 1
         if self.mine is None:
             err, _ = self.create(private=True)
             if err:
@@ -1739,8 +1739,8 @@ class Rooms:
             if L.ls is not None and L.ls.sid is not None and L.ls.sid == st["sid"]:
                 L.ls.back_to_room()             # our console is sent back, never left waiting in the game
                 L.ls.on_release(why)
-            elif st["kind"] != K_LOCKSTEP and L.patch is not None and L.patch.game == st["game"]:
-                L.end_patch(why)
+            elif st["kind"] != K_LOCKSTEP and L.relay.patch is not None and L.relay.patch.game == st["game"]:
+                L.relay.end(why)
         if self.cur and st and self.cur[1] == st["stamp"]:
             self._unstart(why)
 
@@ -1888,7 +1888,7 @@ class Rooms:
         while loading, to its lapse while the host decides); while it plays without us, until our side of a relay game
         gives up waiting for it; or None."""
         r = self.room()
-        pt = self.L.patch
+        pt = self.L.relay.patch
         if r is not None and r.phase == PH_PLAYING and pt is not None and pt.held_since is not None:
             return max(0, int(pt.held_since + HELD_S - self.L.clock() + 0.999))
         if r is not None and r.phase == PH_IDLE and r.count_end is not None:

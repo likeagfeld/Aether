@@ -288,10 +288,10 @@ class HelperStatus(unittest.TestCase):
         self.srv.saturn._close("test")
         self.srv.step(0.01)
         self.assertEqual(self.state(), "idle")
-        self.srv.links = types.SimpleNamespace(ls=types.SimpleNamespace(sid=0x1234), patch=None)
+        self.srv.links = types.SimpleNamespace(ls=types.SimpleNamespace(sid=0x1234), relay=types.SimpleNamespace(patch=None))
         self.srv._write_status()
         self.assertEqual(self.state(), "in game")    # a room's game starting, before its GO
-        self.srv.links = types.SimpleNamespace(ls=None, patch=object())
+        self.srv.links = types.SimpleNamespace(ls=None, relay=types.SimpleNamespace(patch=object()))
         self.srv._write_status()
         self.assertEqual(self.state(), "in game")
         self.srv.links = None

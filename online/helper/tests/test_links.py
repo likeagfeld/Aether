@@ -282,21 +282,21 @@ class Play(LinkTest):
 
     def test_match_needs_both_sides(self):
         a, b = self.pair()
-        self.assertEqual(a.ready(self.idx(a, "BOB"), GAME_A), 0)
+        self.assertEqual(a.partner.ready(self.idx(a, "BOB"), GAME_A), 0)
         self.advance(2.0)
-        self.assertIsNone(a.patch)
-        self.assertIsNone(b.patch)
+        self.assertIsNone(a.relay.patch)
+        self.assertIsNone(b.relay.patch)
         self.assertEqual(flags_of(b, "ALICE"), (0, 1))
         self.assertEqual(flags_of(a, "BOB"), (1, 0))
-        self.assertEqual(b.ready(self.idx(b, "ALICE"), GAME_A), 0)
+        self.assertEqual(b.partner.ready(self.idx(b, "ALICE"), GAME_A), 0)
         self.pump()
-        self.assertTrue(a.patch and b.patch)
+        self.assertTrue(a.relay.patch and b.relay.patch)
         self.advance(5.0)
         self.assertLess(a.stats["go_tx"] + b.stats["go_tx"], 8)    # agreed: no GO traffic after the match
-        self.assertNotEqual(a.patch.master, b.patch.master)
-        self.assertEqual((a.patch.seed, a.patch.pid, a.patch.game), (b.patch.seed, b.patch.pid, b.patch.game))
-        self.assertEqual(a.patch.seed, max(a.go_sent[1] if a.go_sent else 0, a.patch.seed))
-        sa, sb_ = a.start_body(), b.start_body()
+        self.assertNotEqual(a.relay.patch.master, b.relay.patch.master)
+        self.assertEqual((a.relay.patch.seed, a.relay.patch.pid, a.relay.patch.game), (b.relay.patch.seed, b.relay.patch.pid, b.relay.patch.game))
+        self.assertEqual(a.relay.patch.seed, max(a.partner.go_sent[1] if a.partner.go_sent else 0, a.relay.patch.seed))
+        sa, sb_ = a.relay.start_body(), b.relay.start_body()
         self.assertEqual((sa[0], struct.unpack(">I", sa[1:5])[0]), (self.idx(a, "BOB"), GAME_A))
         self.assertEqual(sa[5] + sb_[5], 1)
         self.assertEqual(sa[6:10], sb_[6:10])
@@ -304,38 +304,38 @@ class Play(LinkTest):
 
     def test_ready_for_another_game_refused(self):
         a, b = self.pair()
-        self.assertEqual(a.ready(self.idx(a, "BOB"), GAME_B), sb.E_OTHER_GAME)
-        self.assertEqual(a.ready(99, GAME_A), sb.E_NO_PEER)
+        self.assertEqual(a.partner.ready(self.idx(a, "BOB"), GAME_B), sb.E_OTHER_GAME)
+        self.assertEqual(a.partner.ready(99, GAME_A), sb.E_NO_PEER)
 
     def test_mismatched_games_never_start(self):
         a, b = self.pair(GAME_B)
-        a.ready(self.idx(a, "BOB"), GAME_A)
-        b.ready(self.idx(b, "ALICE"), GAME_B)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_B)
         self.advance(3.0)
-        self.assertIsNone(a.patch)
-        self.assertIsNone(b.patch)
+        self.assertIsNone(a.relay.patch)
+        self.assertIsNone(b.relay.patch)
         self.assertEqual((a.stats["go_tx"], b.stats["go_tx"]), (0, 0))
-        b.clear_ready("MY_GAME", forget=True)            # B swaps to A's disc: its ready is gone
+        b.partner.clear_ready("MY_GAME", forget=True)            # B swaps to A's disc: its ready is gone
         b.set_local(game=GAME_A)
         self.advance(3.0)
-        self.assertIsNone(a.patch)
+        self.assertIsNone(a.relay.patch)
         self.assertEqual(flags_of(a, "BOB"), (1, 0))
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.pump()
-        self.assertTrue(a.patch and b.patch)
+        self.assertTrue(a.relay.patch and b.relay.patch)
 
     def test_unready_cancels(self):
         a, b = self.pair()
-        a.ready(self.idx(a, "BOB"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
         self.pump()
         self.assertEqual(flags_of(b, "ALICE"), (0, 1))
-        self.assertEqual(a.unready(), 0)
+        self.assertEqual(a.partner.unready(), 0)
         self.pump()
         self.assertEqual(flags_of(b, "ALICE"), (0, 0))
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.advance(3.0)
-        self.assertIsNone(a.patch)
-        self.assertIsNone(b.patch)
+        self.assertIsNone(a.relay.patch)
+        self.assertIsNone(b.relay.patch)
 
     def test_go_naming_a_stale_epoch_is_refused(self):
         a, b = self.pair()
@@ -345,48 +345,48 @@ class Play(LinkTest):
         drop = [True]
         b._send = lambda t, body, p: (sent.append(body) if t == sb.D_GO else None,
                                       None if t == sb.D_GO and drop[0] else real(t, body, p))
-        a.ready(self.idx(a, "BOB"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
         self.pump()
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.pump()                                      # B's GO never reaches A
         self.assertTrue(sent)
         old = sent[-1]
-        self.assertIsNone(a.patch)
-        a.unready()
-        a.ready(self.idx(a, "BOB"), GAME_A)              # a new round on A
-        a._on_go(a.peers[b.hid], old)
-        self.assertIsNone(a.patch)
+        self.assertIsNone(a.relay.patch)
+        a.partner.unready()
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)              # a new round on A
+        a.relay.on_go(a.peers[b.hid], old)
+        self.assertIsNone(a.relay.patch)
         drop[0] = False
         self.advance(1.5)
-        self.assertTrue(a.patch and b.patch)
-        self.assertEqual(a.patch.pid, b.patch.pid)
+        self.assertTrue(a.relay.patch and b.relay.patch)
+        self.assertEqual(a.relay.patch.pid, b.relay.patch.pid)
 
     def test_a_lost_commit_go_is_repeated_once_asked(self):
         a, b = self.pair()
         real = a._send
         a._send = lambda t, body, addr: None if t == sb.D_GO and body[-1] == 0 else real(t, body, addr)
-        a.ready(self.idx(a, "BOB"), GAME_A)
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.advance(2.0)                                # only A's replies to B's repeated GO get through
-        self.assertTrue(a.patch and b.patch)
-        self.assertEqual(a.patch.pid, b.patch.pid)
+        self.assertTrue(a.relay.patch and b.relay.patch)
+        self.assertEqual(a.relay.patch.pid, b.relay.patch.pid)
 
     def test_ready_is_for_one_player_and_the_game_goes_to_one(self):
         a, b, c = self.make("ALICE"), self.make("BOB"), self.make("CAROL")
         self.link(a, b)
         self.link(a, c)
-        a.ready(self.idx(a, "BOB"), GAME_A)
-        a.ready(self.idx(a, "CAROL"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
+        a.partner.ready(self.idx(a, "CAROL"), GAME_A)
         self.pump()
         self.assertEqual((flags_of(b, "ALICE"), flags_of(c, "ALICE")), ((0, 0), (0, 1)))
-        a.ready(self.idx(a, "BOB"), GAME_A)
-        c.ready(self.idx(c, "ALICE"), GAME_A)
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
+        c.partner.ready(self.idx(c, "ALICE"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.advance(2.0)
-        self.assertEqual(a.patch.hid, b.hid)
-        self.assertTrue(b.patch)
-        self.assertIsNone(c.patch)
-        self.assertTrue(a.go(self.idx(a, "BOB"), GAME_A))
+        self.assertEqual(a.relay.patch.hid, b.hid)
+        self.assertTrue(b.relay.patch)
+        self.assertIsNone(c.relay.patch)
+        self.assertTrue(a.relay.go(self.idx(a, "BOB"), GAME_A))
         self.pump()
         self.assertEqual(rows(c)[1]["ALICE"][1], sb.W_WITH_OTHER)
         self.assertEqual(rows(b)[1]["ALICE"][1], sb.W_WITH_ME)
@@ -396,21 +396,21 @@ class Play(LinkTest):
         got = {a: bytearray(), b: bytearray()}
         a.line.deliver = lambda d: (got[a].extend(d), True)[1]
         b.line.deliver = lambda d: (got[b].extend(d), True)[1]
-        a.ready(self.idx(a, "BOB"), GAME_A)
-        b.ready(self.idx(b, "ALICE"), GAME_A)
+        a.partner.ready(self.idx(a, "BOB"), GAME_A)
+        b.partner.ready(self.idx(b, "ALICE"), GAME_A)
         self.pump()
         return a, b, got
 
     def test_relay_delivers_each_byte_once_in_order_through_loss(self):
         a, b, got = self.started()
-        self.assertFalse(a.go(self.idx(a, "BOB"), GAME_B))
-        self.assertTrue(a.go(self.idx(a, "BOB"), GAME_A))
+        self.assertFalse(a.relay.go(self.idx(a, "BOB"), GAME_B))
+        self.assertTrue(a.relay.go(self.idx(a, "BOB"), GAME_A))
         sent = bytes(random.Random(5).randrange(256) for _ in range(6000))
-        a.relay_out(sent[:700])                          # before B's Saturn has said GO: held for it
+        a.relay.send(sent[:700])                          # before B's Saturn has said GO: held for it
         self.pump()
         self.assertEqual(got[b], b"")
-        self.assertTrue(b.go(self.idx(b, "ALICE"), GAME_A))
-        b.flush_early()
+        self.assertTrue(b.relay.go(self.idx(b, "ALICE"), GAME_A))
+        b.relay.flush_early()
         self.assertEqual(bytes(got[b]), sent[:700])
         n, real = [0], a._send
 
@@ -422,12 +422,12 @@ class Play(LinkTest):
             real(t, body, addr)
         a._send = lossy
         for i in range(700, len(sent), 97):
-            a.relay_out(sent[i:i + 97])
+            a.relay.send(sent[i:i + 97])
             self.pump(rounds=1)
         self.pump()
         self.assertEqual(bytes(got[b]), sent)
-        self.assertEqual((a.patch.tx_bytes, b.patch.rx_bytes), (len(sent), len(sent)))
-        b.relay_out(b"back")
+        self.assertEqual((a.relay.patch.tx_bytes, b.relay.patch.rx_bytes), (len(sent), len(sent)))
+        b.relay.send(b"back")
         self.pump()
         self.assertEqual(bytes(got[a]), b"back")
 
@@ -435,46 +435,46 @@ class Play(LinkTest):
         a, b, got = self.started()
         c = self.make("CAROL")
         self.link(a, c)
-        a.go(self.idx(a, "BOB"), GAME_A)
-        b.go(self.idx(b, "ALICE"), GAME_A)
-        pid = a.patch.pid
+        a.relay.go(self.idx(a, "BOB"), GAME_A)
+        b.relay.go(self.idx(b, "ALICE"), GAME_A)
+        pid = a.relay.patch.pid
         c._send(sb.D_DATA, struct.pack(">I", pid) + struct.pack(">IH", 0, 3) + b"bad", c.peers[a.hid])
         self.pump()
         self.assertEqual(got[a], b"")
-        b.end_patch("test")
-        a.end_patch("test")
+        b.relay.end("test")
+        a.relay.end("test")
         b._send(sb.D_DATA, struct.pack(">I", pid) + struct.pack(">IH", 5, 4) + b"late", b.peers[a.hid])
         self.pump()
         self.assertEqual(got[a], b"")
-        self.assertEqual(a.done[pid].late, 4)
+        self.assertEqual(a.relay.done[pid].late, 4)
 
     def playing(self):
         a, b, got = self.started()
         hung = {a: 0, b: 0}
         a.line.hangup = lambda: hung.__setitem__(a, hung[a] + 1)
         b.line.hangup = lambda: hung.__setitem__(b, hung[b] + 1)
-        a.go(self.idx(a, "BOB"), GAME_A)
-        b.go(self.idx(b, "ALICE"), GAME_A)
+        a.relay.go(self.idx(a, "BOB"), GAME_A)
+        b.relay.go(self.idx(b, "ALICE"), GAME_A)
         self.pump()
         return a, b, got, hung
 
     def test_a_dropped_call_holds_the_relay_and_the_peer_drops_its_own(self):
         a, b, got, hung = self.playing()
-        a.hold_patch("local call ended")                 # A's Saturn lost carrier: its game will redial
+        a.relay.hold("local call ended")                 # A's Saturn lost carrier: its game will redial
         self.pump()
-        self.assertIsNotNone(a.patch.held_since)
-        self.assertIsNotNone(b.patch.held_since)
+        self.assertIsNotNone(a.relay.patch.held_since)
+        self.assertIsNotNone(b.relay.patch.held_since)
         self.assertEqual((hung[a], hung[b]), (0, 1))     # B's call dropped for it, as one phone call would
-        self.assertEqual(a.resume_patch(), GAME_A)       # each game's redial reaches its own helper
-        self.assertEqual(b.resume_patch(), GAME_A)
-        a.relay_out(b"after the redial")
-        b.relay_out(b"me too")
+        self.assertEqual(a.relay.resume(), GAME_A)       # each game's redial reaches its own helper
+        self.assertEqual(b.relay.resume(), GAME_A)
+        a.relay.send(b"after the redial")
+        b.relay.send(b"me too")
         self.pump()
         self.assertEqual((bytes(got[b]), bytes(got[a])), (b"after the redial", b"me too"))
-        a._send_hangup(a.patch)                          # a stale repeat of the same drop
+        a.relay.send_hangup(a.relay.patch)                          # a stale repeat of the same drop
         self.pump()
         self.assertEqual(hung[b], 1)
-        a.hold_patch("local call ended")                 # a second drop is a new event
+        a.relay.hold("local call ended")                 # a second drop is a new event
         self.pump()
         self.assertEqual(hung[b], 2)
         self.assertEqual(rows(b)[1]["ALICE"][1], sb.W_WITH_ME)
@@ -483,14 +483,14 @@ class Play(LinkTest):
         a, b, got, hung = self.playing()
         self.advance(sb.LOSS_S + 1, skip=(a,))           # A hears nothing from B; B still hears A
         self.assertEqual(rows(a)[1]["BOB"][1], sb.W_LOST)
-        self.assertIsNotNone(a.patch.held_since)
+        self.assertIsNotNone(a.relay.patch.held_since)
         self.assertEqual(hung[a], 1)
         self.assertEqual(hung[b], 1)                     # A's drop notice reached B
-        a.resume_patch()
-        b.resume_patch()
+        a.relay.resume()
+        b.relay.resume()
         self.advance(3.0)
         self.assertEqual((hung[a], hung[b]), (1, 1))     # the link coming back drops nobody again
-        a.relay_out(b"rejoined")
+        a.relay.send(b"rejoined")
         self.pump()
         self.assertEqual(bytes(got[b]), b"rejoined")
 
@@ -503,35 +503,35 @@ class Play(LinkTest):
         lose[0] = False
         self.advance(2.0)
         self.assertEqual(hung[b], 1)
-        self.assertIsNotNone(b.patch.held_since)
+        self.assertIsNotNone(b.relay.patch.held_since)
 
     def test_held_relay_ends_if_the_game_never_calls_back(self):
         a, b, got, hung = self.playing()
-        a.hold_patch("local call ended")
+        a.relay.hold("local call ended")
         self.advance(sb.HELD_S - 2)
-        self.assertTrue(a.patch)
+        self.assertTrue(a.relay.patch)
         self.advance(3.0)
-        self.assertIsNone(a.patch)
+        self.assertIsNone(a.relay.patch)
         self.assertEqual(a.local["where"], sb.W_AWAY)
-        a.relay_out(b"nobody")
+        a.relay.send(b"nobody")
         self.assertEqual(a.stats["relay_dropped"], 6)
 
     def test_held_relay_ends_when_the_peer_leaves_the_game(self):
         a, b, got, hung = self.playing()
-        a.hold_patch("local call ended")
+        a.relay.hold("local call ended")
         self.pump()
-        b.end_patch("re-attach")                         # B's player reset to the switchboard
+        b.relay.end("re-attach")                         # B's player reset to the switchboard
         b.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
         self.pump()
-        self.assertIsNone(a.patch)
+        self.assertIsNone(a.relay.patch)
         self.assertEqual(a.local["where"], sb.W_AWAY)
 
     def test_pending_start_dropped_when_ready_cleared(self):
         a, b, got = self.started()
-        self.assertTrue(a.start_body())
-        a.clear_ready("HELLO")
-        self.assertIsNone(a.start_body())
-        self.assertFalse(a.go(self.idx(a, "BOB"), GAME_A))
+        self.assertTrue(a.relay.start_body())
+        a.partner.clear_ready("HELLO")
+        self.assertIsNone(a.relay.start_body())
+        self.assertFalse(a.relay.go(self.idx(a, "BOB"), GAME_A))
 
 
 class Restart(LinkTest):
@@ -683,16 +683,16 @@ class Intro(LinkTest):
 
     def play(self, a, b):
         """One game between a and b: both choose, both GO, the relay runs; then both back in the switchboard."""
-        a.ready(rows(a)[1][b.local["name"]][0], a.local["game"])
-        b.ready(rows(b)[1][a.local["name"]][0], b.local["game"])
+        a.partner.ready(rows(a)[1][b.local["name"]][0], a.local["game"])
+        b.partner.ready(rows(b)[1][a.local["name"]][0], b.local["game"])
         self.pump()
-        self.assertTrue(a.patch and b.patch)
-        a.go(a.patch.idx, a.patch.game)
-        b.go(b.patch.idx, b.patch.game)
+        self.assertTrue(a.relay.patch and b.relay.patch)
+        a.relay.go(a.relay.patch.idx, a.relay.patch.game)
+        b.relay.go(b.relay.patch.idx, b.relay.patch.game)
         self.advance(1.5)
         for l in (a, b):
-            l.end_patch("re-attach")
-            l.clear_ready("HELLO", forget=True)
+            l.relay.end("re-attach")
+            l.partner.clear_ready("HELLO", forget=True)
             l.set_local(where=sb.W_SWITCHBOARD, partner=sb.NO_HID)
         self.advance(1.5)
 
@@ -743,13 +743,13 @@ class Intro(LinkTest):
     def test_a_start_that_never_ran_is_not_played(self):
         a, b = self.make_s("ALICE", "a"), self.make_s("BOB", "b")
         self.link(a, b)
-        a.ready(rows(a)[1]["BOB"][0], GAME_A)
-        b.ready(rows(b)[1]["ALICE"][0], GAME_A)
+        a.partner.ready(rows(a)[1]["BOB"][0], GAME_A)
+        b.partner.ready(rows(b)[1]["ALICE"][0], GAME_A)
         self.pump()
-        a.go(a.patch.idx, a.patch.game)                          # B's Saturn never says GO
+        a.relay.go(a.relay.patch.idx, a.relay.patch.game)                          # B's Saturn never says GO
         self.advance(2.0)
         self.assertEqual((a.peers[b.hid].played, b.peers[a.hid].played), (False, False))
-        b.go(b.patch.idx, b.patch.game)
+        b.relay.go(b.relay.patch.idx, b.relay.patch.game)
         self.advance(1.0)
         self.assertEqual((a.peers[b.hid].played, b.peers[a.hid].played), (True, True))
 

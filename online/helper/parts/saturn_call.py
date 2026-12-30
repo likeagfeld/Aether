@@ -109,8 +109,8 @@ class SaturnCall:
         self.ncall += 1
         self.line.new_call()
         call, mode, now = self.helper.new_call(), "control", self.clock()
-        if self.links and self.links.patch and self.links.patch.active:
-            call.update(resumed=True, relay_game=self.links.resume_patch())
+        if self.links and self.links.relay.patch and self.links.relay.patch.active:
+            call.update(resumed=True, relay_game=self.links.relay.resume())
             mode = "relay"              # a game's redial; a switchboard's HELLO still re-attaches (held bytes)
         self.conn = {"sock": sock, "dec": Decoder(), "call": call, "n": self.ncall, "mode": mode,
                      "last_rx": now - REATTACH_QUIET_S if mode == "relay" else now, "hold": None,
@@ -175,7 +175,7 @@ class SaturnCall:
                 if c["call"].pop("go", False):
                     c.update(mode="relay", go=(seq, reply), go_until=self.clock() + GO_RETRY_S, rq=bytearray())
                     log.info("call %d: relay mode", c["n"])
-                    self.links.flush_early()
+                    self.links.relay.flush_early()
                     if self.conn is c and i + 1 < len(data):
                         self._relay_in(c, data[i + 1:])
                     return
@@ -201,7 +201,7 @@ class SaturnCall:
             c.update(hold=bytearray(), hold_until=now + HOLD_S, hold_dec=Decoder(), quiet=now - c["last_rx"])
         c["last_rx"] = now
         if c["hold"] is None:
-            self.links.relay_out(data)
+            self.links.relay.send(data)
             return
         c["hold"] += data
         if any(t == T_HELLO for t, _, _ in c["hold_dec"].feed(data)):
@@ -214,7 +214,7 @@ class SaturnCall:
 
     def _release(self, c):
         held, c["hold"] = bytes(c["hold"]), None
-        self.links.relay_out(held)
+        self.links.relay.send(held)
 
     def _lockstep_in(self, c, data):
         """Game frames for the session; a switchboard's HELLO (reset, disc swap) re-attaches."""

@@ -110,7 +110,7 @@ class Helper:
         if self.own_back and game == self.game and (self.launch_at is not None or self.lobby_loading):
             log.info("%s %08X: its disc is loading already", what, game)
             if L:
-                L.want_launch = True
+                L.partner.want_launch = True
                 L.loading = self.lobby_loading      # else _launch says so
                 L._info_all()
             return
@@ -123,7 +123,7 @@ class Helper:
             return
         g = self.shelf.find(game) if self.client_games is None else None
         if self._load_here(g, game, what):
-            self.links.want_launch = True
+            self.links.partner.want_launch = True
         elif not (g and self.launcher and self.launcher.available()):
             log.info("%s %08X: %s", what, game, "not in our online folder" if not g else "the player swaps the disc")
 
@@ -158,7 +158,7 @@ class Helper:
         if self.load and self.load[0] == game:
             self.load = None
         if self.links:
-            self.links.want_launch = False
+            self.links.partner.want_launch = False
 
     def _way_back(self):
         """(cue, what, own) of the disc that takes our Saturn from its game back to the room: the lobby disc, else its
@@ -179,7 +179,7 @@ class Helper:
         self.own_back, self.launch_lobby, self.press_reset = False, 0, True
         log.warning("back to the room: %s; our player must press Reset", why)
         if self.links:
-            self.links.want_launch = False
+            self.links.partner.want_launch = False
             self.links.set_returning(False)
 
     def _game_over(self, game, why):
@@ -259,15 +259,15 @@ class Helper:
     def manual_step(self):
         """What our player must do by hand for the room's start, or None: a console that cannot load discs."""
         L = self.links
-        if not L or not L.want or L.want == self.game and L.local["where"] == W_SWITCHBOARD:
+        if not L or not L.partner.want or L.partner.want == self.game and L.local["where"] == W_SWITCHBOARD:
             return None
-        if self.launcher and self.launcher.available() and self.client_games is None and self.shelf.find(L.want):
+        if self.launcher and self.launcher.available() and self.client_games is None and self.shelf.find(L.partner.want):
             return None
         r = L.rooms.room()
-        title = (r.title if r is not None and r.game == L.want else "") or L.rooms.title_of(L.want) or \
-            L.view.title_for(L.want) or "%08X" % L.want
+        title = (r.title if r is not None and r.game == L.partner.want else "") or L.rooms.title_of(L.partner.want) or \
+            L.view.title_for(L.partner.want) or "%08X" % L.partner.want
         in_game = L.reset_needed or (L.local["where"] == W_PLAYING and not (L.ls is not None and L.ls.active))
-        if L.want == self.game:
+        if L.partner.want == self.game:
             return "Press Reset on your Saturn to restart %s" % title
         if in_game:
             return "Press Reset on your Saturn" + ("" if self.saturn_caps & CAP_LOADS_DISCS else
@@ -302,7 +302,7 @@ class Helper:
         if self.links and self.links.rooms.room() is not None:
             rows = self.room_rows()
             return rows, self.list_gens("pick", (0x100, rows))
-        p = self.links.partner_peer() if self.links else None
+        p = self.links.partner.peer() if self.links else None
         listing, plain = self.mine()
         if p is None:
             rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
@@ -349,7 +349,7 @@ class Helper:
                 log.warning("back to the room: its own disc has not called back; our player must press Reset")
             self.lobby_loading = False
             if self.links:
-                self.links.loading = self.links.want_launch = False
+                self.links.loading = self.links.partner.want_launch = False
                 self.links._info_all()
 
     def _launch(self, now):
@@ -364,7 +364,7 @@ class Helper:
                     self.launch_lobby = 0
                     self.lobby_loading = True
                     self.loading_until, self.loading_s = now + PICK_S, PICK_S
-                    if self.own_back and self.links and self.links.want_launch:     # a start waits for this disc
+                    if self.own_back and self.links and self.links.partner.want_launch:     # a start waits for this disc
                         self.links.loading = True
                         self.links._info_all()
                 elif self.links:
@@ -414,13 +414,13 @@ class Helper:
         game = struct.unpack(">I", body[:4])[0]
         if game == LOBBY_PICK:
             return self._back_to_lobby(seq)
-        partner = self.links.partner_peer() if self.links else None
+        partner = self.links.partner.peer() if self.links else None
         if partner is not None and self.saturn_ver >= LOBBY_SATURN_VERSION:
             rows, _ = self.pick_list()
             row = next((r for r in rows if r[0] == game), None)
             if row is not None and not row[1] & GAME_PLAYABLE:
                 return self._error(seq, E_NOT_PLAYABLE, row[1])
-            err = self.links.pick_want(game)
+            err = self.links.partner.pick(game)
             if err:
                 return self._error(seq, err)
             if game == self.game:
@@ -448,8 +448,8 @@ class Helper:
             self.launch_lobby = 0
             self.launch_at = self.clock() + LAUNCH_DELAY_S
             self.launch_until, self.launch_waited = self.launch_at + LAUNCH_WAIT_S, False
-            if self.links and self.links.want == game:
-                self.links.want_launch = True
+            if self.links and self.links.partner.want == game:
+                self.links.partner.want_launch = True
         self._set_pick(game)
         log.info("PICK %08X %s%s", game, g["title"] if g else "(not in the games folder)",
                  "; loading %s" % self.shelf.mgl_path(g["cue"]) if launch else "; the player swaps the disc")
@@ -461,10 +461,10 @@ class Helper:
     def _pending(self):
         """(game, partner name) of a start the partner and we agreed on, waiting for both discs, or None."""
         L = self.links
-        p = L.partner_peer() if L else None
-        if L and L.ls and not (p is not None and L.want):
+        p = L.partner.peer() if L else None
+        if L and L.ls and not (p is not None and L.partner.want):
             return L.ls.pending_start(self.game)
-        return (L.want, p.name) if p is not None and L.want else None
+        return (L.partner.want, p.name) if p is not None and L.partner.want else None
 
     def call_ended(self, call):
         self.lt.end("local call ended")
@@ -473,14 +473,14 @@ class Helper:
             self.saturn_caps, self.load = 0, None
         if self.links and self.links.ls and not self.links.ls.reattach() and self.links.ls.active:
             self.links.ls.end("local call ended")
-        pt = self.links.patch if self.links else None
+        pt = self.links.relay.patch if self.links else None
         if pt and pt.active and (call.get("hello") or call.get("resumed")):
-            self.links.hold_patch("local call ended")
+            self.links.relay.hold("local call ended")
             self.in_end = False
             return
         if self.links and call.get("hello"):
-            self.links.end_patch("local call ended")
-            self.links.clear_ready("local call ended", forget=call.get("ver", 0) < LOBBY_SATURN_VERSION)
+            self.links.relay.end("local call ended")
+            self.links.partner.clear_ready("local call ended", forget=call.get("ver", 0) < LOBBY_SATURN_VERSION)
             self.links.set_local(where=W_AWAY, partner=NO_HID)
         self.in_end = False
 
@@ -524,9 +524,9 @@ class Helper:
         if why == LOAD_RETURN:
             return struct.pack(">IB", game, why) + _pack_str("", TITLE_MAX) + _pack_str("", 12)
         L = self.links
-        p = L.partner_peer() if L else None
+        p = L.partner.peer() if L else None
         again = L is not None and L.ls is not None and L.ls.reloading() == game
-        if not again and not ((L is not None and L.want == game) if p is not None or why == LOAD_PARTNER else
+        if not again and not ((L is not None and L.partner.want == game) if p is not None or why == LOAD_PARTNER else
                               self.pick == game):
             self.load = None
             return None
@@ -608,20 +608,20 @@ class Helper:
             return self._ok(seq)
         if status == LD_FAILED:
             log.info("LOADING %08X: the Saturn cannot load it", game)
-            if L and L.want == game:
-                L.drop_want("our Saturn cannot load it")
+            if L and L.partner.want == game:
+                L.partner.drop("our Saturn cannot load it")
             if self.pick == game:
                 self._set_pick(0)
             return self._ok(seq)
         log.info("LOADING %08X %s", game, (self.client_games or {}).get(game, ""))
-        if L and L.want == game:
-            self.loaded_t = L.want_t
+        if L and L.partner.want == game:
+            self.loaded_t = L.partner.want_t
         call["loading"] = True
         self.launch_at = None
         self.loading_until, self.loading_s = self.clock() + LOAD_HOLD_S, LOAD_HOLD_S
         if L:
             L.loading = True
-            L.want_launch = bool(game) and L.want == game
+            L.partner.want_launch = bool(game) and L.partner.want == game
         if game:
             self._set_pick(game, LOAD_HOLD_S)
         if L:
@@ -838,12 +838,12 @@ class Helper:
                 # which every switchboard disc sends (sbc.h SB_CAPS)
                 L.touch_counts = ver >= LOBBY_SATURN_VERSION and not caps & CAP_UNATTENDED
                 L.touch()
-                L.loading = L.want_launch = L.reset_needed = False
+                L.loading = L.partner.want_launch = L.reset_needed = False
                 if not again:
-                    L.end_patch("re-attach")
+                    L.relay.end("re-attach")
                     if L.ls and not L.ls.reattach() and L.ls.active:
                         L.ls.end("our Saturn re-attached")
-                    L.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
+                    L.partner.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
                 L.my_save, L.my_packed, L.save_total, L.save_due = None, None, 0, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
                 L.set_present(True)
@@ -851,13 +851,13 @@ class Helper:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
             L = self.links
-            if caps & CAP_LOADS_DISCS and L and L.want and L.want != self.game and (L.rooms.cur or L.partner_peer()):
-                if self.loaded_t == L.want_t:
+            if caps & CAP_LOADS_DISCS and L and L.partner.want and L.partner.want != self.game and (L.rooms.cur or L.partner.peer()):
+                if self.loaded_t == L.partner.want_t:
                     log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
-                             L.want, self.game)
+                             L.partner.want, self.game)
                 else:
-                    self.load = (L.want, LOAD_PARTNER)
-                    log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.want)
+                    self.load = (L.partner.want, LOAD_PARTNER)
+                    log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)
             reboot = L.ls.reloading() if L and L.ls else 0
             if caps & CAP_LOADS_DISCS and reboot and reboot != self.game and not L.ls.reload_sent:
                 self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True
@@ -929,7 +929,7 @@ class Helper:
         if ftype == T_MY_GAME:
             same = len(body) >= 4 and struct.unpack(">I", body[:4])[0] == self.game
             if self.links and not same:     # the switchboard repeats HELLO's game: a start agreed since then stands
-                self.links.clear_ready("MY_GAME")
+                self.links.partner.clear_ready("MY_GAME")
             if not self._set_game(body, 0):
                 return self._error(seq, E_BAD_BODY)
             if self.pick == self.game:
@@ -944,7 +944,7 @@ class Helper:
             if self.links and self.links.returning and not call.get("returning") and \
                     not (self.load and self.load[0] == LOBBY_PICK):
                 self.links.set_returning(False)
-            start = self.links.start_body() if self.links else None
+            start = self.links.relay.start_body() if self.links else None
             ls = self.links.ls if self.links else None
             if ls and ls.pending and not ls.save_wait and ls.game == self.game:
                 start = ls.pending
@@ -1023,9 +1023,9 @@ class Helper:
             if not body or (ftype == T_ANSWER and len(body) < 2):
                 return self._error(seq, E_BAD_BODY)
             if ftype == T_ASK or body[1]:
-                err = self.links.ask_peer(body[0])
+                err = self.links.partner.ask(body[0])
             else:
-                err = self.links.decline(body[0])
+                err = self.links.partner.decline(body[0])
             return self._error(seq, err) if err else self._ok(seq)
         if ftype == T_FIND:
             return self._find(seq, body)
@@ -1033,21 +1033,21 @@ class Helper:
             self.links.cancel_find()
             return self._ok(seq)
         if ftype == T_UNREADY:
-            err = self.links.unready()
+            err = self.links.partner.unready()
             return self._error(seq, err) if err else self._ok(seq)
         if ftype in (T_READY, T_GO):
             if len(body) < 5:
                 return self._error(seq, E_BAD_BODY)
             idx, game = body[0], struct.unpack(">I", body[1:5])[0]
             if ftype == T_READY:
-                err = self.links.ready(idx, game)
+                err = self.links.partner.ready(idx, game)
                 return self._error(seq, err) if err else self._ok(seq)
             if self.links.ls and self.links.ls.pending:
                 if not self._ls_offered(call) or not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
                 call["ls_go"] = self.links.slow_back = True
                 return encode(T_GO_ACK, seq)
-            if not self.links.go(idx, game):
+            if not self.links.relay.go(idx, game):
                 log.info("GO %d %08X refused: no such start pending", idx, game)
                 return self._error(seq, E_NO_MATCH)
             call["go"] = True

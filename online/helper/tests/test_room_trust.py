@@ -51,7 +51,7 @@ class Trust(test_rooms.Rooms):
         self.send(x, v, self.forged(x, [x, v], loading=DH))
         self.advance(3.0)
         self.assertEqual((v.rooms.mine, v.rooms.hosting()), (mine, True))       # still in our own room
-        self.assertEqual((v.want, v.rooms.cur), (0, None))                      # and our console loads nothing
+        self.assertEqual((v.partner.want, v.rooms.cur), (0, None))                      # and our console loads nothing
         r = v.rooms.rooms.get(RID)
         self.assertIsNotNone(r)                                                 # the lobby still lists it
         self.assertNotIn(v.hid, r.members)
@@ -61,7 +61,7 @@ class Trust(test_rooms.Rooms):
         for ver in (1, 2, 3):
             self.send(x, v, self.forged(x, [x, v], ver=ver, loading=DH))
             self.advance(1.0)
-        self.assertEqual((v.rooms.mine, v.want, v.rooms.cur), (None, 0, None))
+        self.assertEqual((v.rooms.mine, v.partner.want, v.rooms.cur), (None, 0, None))
 
     def test_we_are_not_made_the_host_of_a_room_we_are_not_in(self):
         v, x = self.group("V", "X")
