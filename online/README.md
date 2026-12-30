@@ -3,7 +3,7 @@
 `sb/` is the switchboard image (the program an online disc boots into: lobby, rooms, the call) with its front
 (`sb/aether/`), the lobby and link test discs; `patches/` holds each game's lockstep hook and its disc maker, with the
 shared code in `patches/common/`, and each game's `NOTES.md` is that hook's technical record (addresses, measurements,
-what was tested); `helper/` is the DreamPi helper (`sbhelper.py`) and its tests; `tools/` makes the discs and the feed
+what was tested); `helper/` is the DreamPi helper and its tests: its source is `helper/parts/`, which `helper/join.py` joins into the one file players get, `sbhelper.py`; `tools/` makes the discs and the feed
 (`mkonline.py`, `mkaether.py`, `mkdisc.py`, `mkmanifest.py`, `mkcue.py`, `mkdesc.py`); `aether/` is the feed
 (`games.json` and its BPS patches); `games.json` lists every disc the switchboard makes. `service/`, `dreampi/`
 and `tools/matchlocal.py` are Aether's own.
