@@ -18,7 +18,7 @@ menu/launcher/pgsimpfile.c menu/launcher/pgsutil.c menu/launcher/pgsutil.h menu/
 menu/launcher/pgsrun.h menu/launcher/bram.h
 menu/src/pgsplan.c menu/src/pgsplan.h menu/src/bupfile.c menu/src/bupfile.h menu/src/sdwrite.c menu/src/sdwrite.h
 menu/src/gameid.c menu/src/gameid.h menu/src/om_fmt.c menu/src/om_fmt.h menu/lib/satiator/satiator.h
-menu/host-tests/fake_satiator.c menu/src/savegen.c menu/src/savegen.h"
+menu/host-tests/fake_satiator.c menu/host-tests/fake_keep.h menu/src/savegen.c menu/src/savegen.h"
 {
     echo "# manager/golden/sources.txt -- SHA-256 (LF line endings) of the console import's sources at the pin."
     echo "# Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree."
