@@ -288,7 +288,7 @@ class NeverRan(test_edge_checks.Game):
     def test_a_word_before_the_first_run_is_not_taken_for_a_console_that_never_ran_at_a_stop(self):
         self.start(("A", "B"), "")
         self.on(5)
-        self.assertEqual(self.h.runs, {})
+        self.assertEqual(self.h.bundles.runs, {})
 
 
 class Stop(test_edge_checks.Game):

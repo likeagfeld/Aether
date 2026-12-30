@@ -1911,7 +1911,7 @@ class DelayLoop(unittest.TestCase):
             ls.seat_pads.on_bundle(p, bundle(8, [b"\x79\x79"]))
         self.assertEqual(sum("came back after we went solo" in m for m in logs.output), 1)
         ls.seat_pads.inputs.update({6: 0x33, 7: 0x34, 8: 0x35})
-        ls.seat_pads._fill_alone()
+        ls.seat_pads.fill_alone()
         self.assertEqual(ls.feed.have, 9)
         self.assertEqual([ls.feed.bundles[f] for f in range(4, 9)],
                          [bytes([0, 0x31 + f - 4]) for f in range(4, 9)])   # our own pad alone, never the host's rows

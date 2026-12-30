@@ -1169,7 +1169,7 @@ class Start(Rooms):
         self.advance(1.0)
         for l in (a, b, c, d):
             self.assertEqual(l.partner.want, BM, l.name)
-            self.assertEqual(l.ls.session_start.pending(BM), (BM, "3 PLAYERS"), l.name)
+            self.assertEqual(l.ls.session_start.offer(BM), (BM, "3 PLAYERS"), l.name)
         for l in (a, b, c, d):                                  # each disc's switchboard comes up
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         self.advance(2.0)
