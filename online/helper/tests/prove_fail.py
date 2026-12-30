@@ -473,7 +473,7 @@ MUTATIONS = [
      "(self.first_candidate(addr, ext_port) or self.loose_candidate(addr, ext_port))",
      "self.first_candidate(addr, ext_port)"),
     (PY, "port rewrite: the peer's port unknown at its link",
-     "            p.ext_port = ext_port       # _lobby_linked compares it\n", ""),
+     "            p.ext_port = ext_port       # Lobby.linked compares it\n", ""),
     (PY, "port rewrite: a linked lobby candidate kept", "c.addr in (p.addr, (p.addr[0], p.ext_port))",
      "c.addr == p.addr"),
     (PY, "port rewrite: refusals without the claimed port", "        if ext_port is None:\n            log.info(\"HELLO from",
