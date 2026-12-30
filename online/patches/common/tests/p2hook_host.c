@@ -48,6 +48,8 @@ static unsigned short picture_due;
 static unsigned short due_bits = 0xFFFF;
 #define LS_P2_LETS lets
 #define LS_P2_AFTER after
+#define LS_P2_TURNS turns
+static int turns;                              /* fields of visits in turns, after a step that lasted too long */
 static int after;                               /* V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine */
 static int lets;                                /* a visit lets in what the program under it let in */
 static unsigned long asks;                      /* the long in the game's pad routine */
@@ -359,8 +361,6 @@ static void a_word_for_one_vblank(void)
     held_back = picture_due = 0, due_bits = 0xFFFF;
 }
 
-/* A game whose main program writes the picture's scroll right after its wait for V-blank: no visit begins before V-blank is over and the game's
- * V-BLANK-OUT routine has run, not for a packet either. Then one, with what V-BLANK-IN would have carried. None where V-BLANK-IN would have made none. */
 /* A step a field, its packet written in V-blank before the main program writes the scroll: the ring has to have room then, or the hook waits
  * and the scroll comes late. OUT: the line where the game's V-BLANK-OUT routine ends, 0: the game keeps it shut; PASS: where its main program is
  * through with its work and the hook looks at the status, once. LOST: one field in so many has no visit, 0: none. QUEUED: bytes at the start.
@@ -439,6 +439,93 @@ static void the_ring_empties(void)
     until = was_until, chunk = was_chunk;
 }
 
+/* A game at 60 steps a second whose every other step is long: with a visit in it, it lasts two fields. The visits have to come to lie on the short ones. */
+static int long_steps(int fields, int calm)
+{
+    int i, step = 0, late = 0, lost = 0;
+
+    fresh(1, 73);
+    poll_every = 100, idle_at = 0x06006000, idle_span = 0x40, held_back = 1, padw = 1, after = 1;
+    ls_p2_begin();
+    for (i = 0; i < fields; i++) {
+        int n;
+
+        beam_line = 0;
+        if (!late)
+            for (n = 0; n < 7; n++)         /* a packet of two pads: a field without a visit and a long step make three */
+                p2_wr((unsigned char)n);
+        n = (int)A.starts;
+        (void)visits_of(late ? 0x06007000 : 0x06006000, 2);
+        tvstat = 0, beam_line = 0x1FF >> dense;
+        ls_p2_after();
+        n = (int)A.starts - n;
+        if (late) {
+            late = 0, step++, lost++;
+            continue;
+        }
+        if (n && !(step & 1) && i >= calm)
+            late = 1;
+        else
+            step++;
+    }
+    beam_line = 0;
+    CHECK(P2_USED(P2.th, P2.tt) <= 24, "%d bytes wait at the end", P2_USED(P2.th, P2.tt));
+    return lost;
+}
+static void visits_in_turns(void)
+{
+    int n;
+
+    if (!LS_P2_LATE)
+        return;
+    turns = 0, n = long_steps(60, 0);
+    CHECK(n > 15, "%d steps of 60 fields too long without the turns", n);
+    turns = 30, n = long_steps(200, 0);
+    CHECK(n >= 1 && n <= 8, "%d steps of 200 fields too long", n);
+    n = long_steps(60, 60);
+    CHECK(!n && A.starts >= 58, "%d fields lost, %ld visits in 60 fields of a game that keeps time", n, A.starts);
+    (void)long_steps(21, 0);                /* in the middle of the turns the hook begins to wait: every field has its visit again */
+    held_back = 0;
+    packet_of(0xA6, 0x80);
+    for (n = 0; n < 6; n++) {
+        long was = A.starts;
+
+        beam_line = 0;
+        (void)visits_of(0x06006000, 2);
+        tvstat = 0, beam_line = 0x1FF >> dense;
+        ls_p2_after();
+        CHECK(A.starts > was, "field %d of a wait has no visit", n);
+    }
+    held_back = 1;
+    (void)long_steps(21, 0);                /* three packets wait: one exchange all the same, the rest with the next visit */
+    for (n = 0; n < 21; n++)
+        p2_wr((unsigned char)n);
+    for (n = 0; n < 4; n++) {
+        long was = A.starts;
+
+        beam_line = 0;
+        (void)visits_of(0x06006000, 2);
+        tvstat = 0, beam_line = 0x1FF >> dense;
+        ls_p2_after();
+        CHECK(P2H.turns && A.starts - was <= 1, "field %d: %ld exchanges in one visit", n, A.starts - was);
+    }
+    CHECK(!p2_left(), "%d bytes wait after two visits", p2_left());
+    beam_line = 0;
+    (void)long_steps(21, 0);                /* it keeps time from here on: the turns end */
+    for (n = 0; n < 60; n++) {
+        long was = A.starts;
+
+        beam_line = 0;
+        (void)visits_of(0x06006000, 2);
+        tvstat = 0, beam_line = 0x1FF >> dense;
+        ls_p2_after();
+        CHECK(n < 40 || A.starts > was, "field %d: still in turns", n);
+    }
+    beam_line = 0;
+    turns = held_back = after = 0, idle_at = idle_span = 0;
+}
+/* A game whose main program writes the picture's scroll right after its wait for V-blank: no visit begins before V-blank is over and the game's
+ * V-BLANK-OUT routine has run, not for a packet either. Then one, with what V-BLANK-IN would have carried. None where V-BLANK-IN would have made none. */
 static void behind_vblank_out(void)
 {
     int i, k, n;
@@ -1613,9 +1700,10 @@ int main(void)
     a_word_for_one_vblank();
     behind_vblank_out();
     the_ring_empties();
+    visits_in_turns();
     a_hidden_vblank();
     for (last_line = 1; last_line >= 0; last_line--)
-        a_packet_leaves_at_once(), one_visit_a_field(), the_games_interrupts_come_first(), a_wait_looks_again(), held_up(), behind_vblank_out(), a_hidden_vblank();
+        a_packet_leaves_at_once(), one_visit_a_field(), the_games_interrupts_come_first(), a_wait_looks_again(), held_up(), behind_vblank_out(), visits_in_turns(), a_hidden_vblank();
     last_line = 0;
     no_frame_left_open();
     over_at_its_line();

@@ -41,6 +41,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
 # after: V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine (LS_P2_AFTER). (the places where the main program writes the scroll, then the
 # interrupt that ends its wait for V-blank): for a game that writes it in V-blank, "in". One whose wait ends at V-BLANK-OUT would write it during the visit
+# turns: LS_P2_TURNS, for a game whose long steps lose a picture to a visit: for that many fields after one, a visit in every other field at most
 # lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
@@ -62,7 +63,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -71,8 +72,8 @@ GAMES = {
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
     # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place
-    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, after=(0x0601B888, "in"), pieces=((0x06001010, 0x06001C00, ()),
-         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
+    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, after=(0x0601B888, "in"), turns=240, pieces=((0x06001010, 0x06001C00, ()),
+         (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at", "p2_begin", "p2m_sysres_c")))),
     "decathlete": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     # idle, span: SGL's wait for the next frame (slSynch) with the routine it calls in there. A step that ends in V-blank has to be there before
@@ -226,6 +227,8 @@ def flags(name):
     if g.after:
         behind_out(name, g)
         out.append(("LS_P2_AFTER", 1))
+    if g.turns:
+        out.append(("LS_P2_TURNS", g.turns))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

@@ -92,6 +92,9 @@ static int __attribute__((noinline)) ls_p2_at(void)
 #ifndef LS_P2_SEEN_BITS
 #define LS_P2_SEEN_BITS 0xFFFF              /* of LS_P2_SEEN's word */
 #endif
+#ifndef LS_P2_TURNS
+#define LS_P2_TURNS 0                       /* n: for n fields after one that found the game at work, no two visits in a row */
+#endif
 #ifndef LS_P2_PADS
 #define LS_P2_PADS 160                      /* one in the picture at this line, before the pads are read */
 #endif
@@ -144,6 +147,10 @@ static struct {
     p2_byte wait;             /* bit 7, LS_STALL of the last whole packet: the hook waits */
     p2_byte info, at;         /* the packet's info byte; how many come after it (0: none is looked for) */
     p2_byte none;             /* fields without a visit; LS_P2_FREE: since the last packet, 4 for a visit that lasted past V-blank, 1 for another */
+#if defined P2_HOST || LS_P2_TURNS
+    p2_byte turns;            /* fields left in which visits take turns with none */
+    p2_byte last;             /* the field before had one */
+#endif
 } P2H P2_STATE;                     /* ls_p2_begin clears it */
 
 /* May a visit of our own begin here? */
@@ -233,8 +240,21 @@ LS_FN void ls_p2_field(void)
     }
     P2H.went = 0;
 #if defined P2_HOST || LS_P2_SPAN    /* a host test's LS_P2_SPAN is a variable */
-    if (LS_P2_SPAN && !film && ls_p2_v[0].pc - LS_P2_IDLE >= LS_P2_SPAN && !P2H.wait && ++P2H.none <= LS_P2_NONE)
-        return;                     /* the game is at work */
+    if (LS_P2_SPAN && !film && ls_p2_v[0].pc - LS_P2_IDLE >= LS_P2_SPAN && !P2H.wait && ++P2H.none <= LS_P2_NONE) {     /* the game is at work */
+#if defined P2_HOST || LS_P2_TURNS
+        P2H.turns = LS_P2_TURNS;
+        P2H.last = 0;
+#endif
+        return;
+    }
+#endif
+#if defined P2_HOST || LS_P2_TURNS    /* a step with a visit in it was too long: the next visit comes in the next step, and then in every other one */
+    if (P2H.turns) {
+        P2H.turns--;
+        P2H.last ^= 1;
+        if (!P2H.last && !P2H.wait)
+            return;
+    }
 #endif
     if (LS_P2_FREE && P2H.none >= 4 * LS_P2_NONE) {    /* a game that looks for V-blank itself has not seen one: this one is its own */
         P2H.none = 0;
@@ -264,6 +284,11 @@ LS_FN void ls_p2_after(void)
     at = LS_P2_LINE();      /* V-BLANK-OUT comes in the last line before the picture: the counter may be at V-blank's still */
     if (ls_p2_on != LS_P2_UP || (at >= LS_P2_LAST && at < LS_P2_TOP))
         return;
+#if defined P2_HOST || LS_P2_TURNS
+    if (P2H.turns)
+        (void)p2_visit(LS_P2_UNTIL);           /* one exchange: a second would make the short step too long */
+    else
+#endif
     p2_pump(LS_P2_UNTIL);
     P2H.none = p2_left() ? LS_P2_NONE : 0;     /* as V-BLANK-IN's */
     if (ls_p2_on != LS_P2_UP)       /* as V-BLANK-IN's */
@@ -444,6 +469,9 @@ LS_FN void ls_p2_begin(void)
 #endif
     p2_begin();
     ls_p2_v[0].low = P2H.owed = P2H.left = P2H.idle = P2H.went = P2H.wait = P2H.none = 0;
+#if defined P2_HOST || LS_P2_TURNS
+    P2H.turns = P2H.last = 0;
+#endif
     ls_p2_on = LS_P2_UP;
 }
 
