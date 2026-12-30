@@ -522,7 +522,8 @@ P2_FN int p2_left(void)
 
 /* Interrupts masked, in V-blank. MORE(): there is time for another visit. One follows at once while bytes are left, three in all.
  * None where the visits are over at line 24: a second one never came to its end there, and the adapter stood in the open frame until
- * the next field. When that had no visit (NiGHTS), the game had the port back and read a pad off it. */
+ * the next field. When that had no visit (NiGHTS), the game had the port back and read a pad off it.
+ * LS_P2_AFTER: V-BLANK-OUT has been, so none is made once more for it. */
 P2_FN void p2_pump(int until)
 {
     int n = P2_VISITS, most = LS_P2_UNTIL < 50 ? 1 : 3;
@@ -530,9 +531,9 @@ P2_FN void p2_pump(int until)
     do {
         if (P2.bad == P2_DEAD)
             break;
-        if (!p2_visit(until) && LS_P2_LATE && P2.bad == 1)
+        if (!p2_visit(until) && LS_P2_LATE && !LS_P2_AFTER && P2.bad == 1)
             n++;                    /* once more: V-BLANK-OUT may come at this same place in every field */
-    } while (--most && (--n > 0 || (LS_P2_LATE && p2_left())) && P2_MORE() && !p2_over(until));
+    } while (--most && ((!LS_P2_AFTER && --n > 0) || (LS_P2_LATE && p2_left())) && P2_MORE() && !p2_over(until));
 }
 
 P2_FN unsigned char p2_rd(int reg)

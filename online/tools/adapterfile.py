@@ -109,15 +109,19 @@ GAMES = {
     # first up past V-BLANK-OUT, and the game took the status for its pads
     "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, lets=1),
     "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    # The four with after: their picture was broken over the adapter. 48: the visit begins at V-BLANK-OUT, and one of 8 bytes is over by then
-    "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x0601D8AC, "in")),
-    "salamander": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x0020636C, 0x06017858, 0x06016BE0, 0x06003188, "in")),     # its menu and its three games
-    "batsugun": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x06021624, 0x06021914, "in"), own=((1, "hook_isr", "hook_isr_orig"),)),
-    "elevator-action": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x060073C8, "in")),
+    # The four with after: their picture was broken over the adapter. 130: the visit
+    # begins behind the game's V-BLANK-OUT routine, at line 45 to 55 in Sexy Parodius, and there is time for a second one while bytes wait
+    "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x0601D8AC, "in")),
+    "salamander": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x0020636C, 0x06017858, 0x06016BE0, 0x06003188, "in")),     # its menu and its three games
+    "batsugun": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x06021624, 0x06021914, "in"), own=((1, "hook_isr", "hook_isr_orig"),)),
+    # it counts lines with the H-BLANK interrupt for the light of a dark floor, and keeps V-BLANK-OUT shut: its visits come at the end of its pass, at
+    # the main program's level, and that interrupt gets in
+    "elevator-action": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x060073C8, "in")),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
     "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "puzzle-bobble-3": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    # a scrolling picture of the story sets an H-BLANK interrupt: a visit at V-BLANK-IN's level that goes on into the picture would hold it up
     "shadows-of-the-tusk": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "virtua-fighter-remix": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
     "worldwide-soccer-98": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
@@ -198,7 +202,7 @@ def behind_out(name, g):
         raise SystemExit("%s: its wait ends at V-BLANK-OUT: a visit there comes before the scroll's write" % name)
     if g.movie:
         raise SystemExit("%s: its movie waits for a draw end's flag that is cleared after V-BLANK-OUT" % name)
-    if g.until < 48:
+    if g.until < 100:       # behind the game's routine it may begin at line 55, and it takes 35 lines: one that is cut each time leaves the ring full
         raise SystemExit("%s: a visit that begins behind V-BLANK-OUT does not end before line %d" % (name, g.until))
 
 

@@ -569,7 +569,7 @@ class Limits(unittest.TestCase):
     TRIED = {"cho-aniki", "manx-tt", "nights", "street-fighter-alpha", "sonic-r", "three-dirty-dwarves", "burning-rangers", "guardian-heroes",
              "virtua-racing"}
     # 24 and 8 put in, and nobody has said yet how many lines they show: a name leaves this list for MEASURED or TRIED, never without a play
-    OPEN = {"puzzle-fighter", "sexy-parodius", "salamander", "batsugun", "elevator-action", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
+    OPEN = {"puzzle-fighter", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
             "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
 
     def test_a_short_limit_leaves_room_for_a_whole_exchange(self):
@@ -589,7 +589,7 @@ class Limits(unittest.TestCase):
     def test_a_visit_behind_v_blank_out_needs_the_place_of_the_scrolls_write(self):
         g = adapterfile.GAMES["battle-garegga"]
         try:
-            for after, more, ok in (((0x0601B888, "in"), {}, 1), ((0x0601B888, 0x0020636C, "in"), {}, 1), (("in",), {}, 0), (1, {}, 0), ((1, "in"), {}, 0), ((0x0602D38A, "out"), {}, 0), ((0x0601B888, "in"), {"until": 24}, 0),
+            for after, more, ok in (((0x0601B888, "in"), {}, 1), ((0x0601B888, 0x0020636C, "in"), {}, 1), (("in",), {}, 0), (1, {}, 0), ((1, "in"), {}, 0), ((0x0602D38A, "out"), {}, 0), ((0x0601B888, "in"), {"until": 24}, 0), ((0x0601B888, "in"), {"until": 48}, 0),
                                     ((0x0601B888, "in"), {"movie": ("G", 0, 0x0600603C)}, 0)):
                 with self.subTest(after=after, **more):
                     adapterfile.GAMES["battle-garegga"] = g._replace(after=after, **more)

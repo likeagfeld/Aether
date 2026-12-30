@@ -393,9 +393,15 @@ LS_FN void ls_p2_look(void)
     if (!LS_P2_VBLANK()) {
         ls_p2_v[0].low = 1;
         ls_p2_vec(1);
+        if (LS_P2_AFTER && P2H.owed == 2 && !(ls_p2_v[0].came | ls_p2_v[1].came)) {    /* the game keeps V-BLANK-OUT shut: its visit comes here,
+                                         * or the ring fills and every packet waits for room with the scroll behind it */
+            P2H.owed = 0;
+            goto visit;
+        }
         if (P2.rh != P2.rt || !LS_P2_POLL)
             P2H.idle = 0;
         else if (++P2H.idle >= LS_P2_POLL) {
+visit:
             P2H.idle = 0;
             if (ls_p2_room()) {
                 P2_UNMASK(sr);              /* a visit this wait came in on is void now: it could not go on before the wait ends */

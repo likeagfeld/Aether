@@ -81,15 +81,30 @@ static void (*volatile vec[2])(void);           /* the V-blank vectors */
 static long field_starts;                       /* A.starts when this V-blank began */
 
 /* What a port access takes: 27 us a bit with the longest wait after each, 18.6 with the shortest (as logged), and what the acknowledge adds. */
+/* A game that counts the picture's lines with the H-BLANK interrupt: one a line, 6 us, and the SCU keeps no second one while the first is held up. */
+static int counts_lines, hb_line, hb_due, hb_taken, hb_lost;
+static void hblank(void)
+{
+    if (!counts_lines)
+        return;
+    for (; hb_line < (int)line_now(); hb_line++) {
+        hb_lost += hb_due;
+        hb_due = 1;
+    }
+    if (hb_due && !locked)
+        hb_due = 0, hb_taken++, us += 6;
+}
 static int clocked(int wr, int edge)
 {
     if (wr) {
         us += edge ? 8 + (25 + P2.hold) * 0.14 : 1;
         if (edge)
             ack_at = us + ack_us;
+        hblank();
         return 0;
     }
     us += 0.8;
+    hblank();
     return us < ack_at;
 }
 
@@ -346,6 +361,84 @@ static void a_word_for_one_vblank(void)
 
 /* A game whose main program writes the picture's scroll right after its wait for V-blank: no visit begins before V-blank is over and the game's
  * V-BLANK-OUT routine has run, not for a packet either. Then one, with what V-BLANK-IN would have carried. None where V-BLANK-IN would have made none. */
+/* A step a field, its packet written in V-blank before the main program writes the scroll: the ring has to have room then, or the hook waits
+ * and the scroll comes late. OUT: the line where the game's V-BLANK-OUT routine ends, 0: the game keeps it shut; PASS: where its main program is
+ * through with its work and the hook looks at the status, once. LOST: one field in so many has no visit, 0: none. QUEUED: bytes at the start.
+ * Back: the most bytes that wait at a V-BLANK-IN after the first WITHIN fields; held_steps counts the steps that found no room. */
+static int held_steps, held_last, low_in;
+static int ring_of_steps(int out, int pass, int lost, int queued, int pad, int within)
+{
+    int i, k, n, most_q = 0;
+
+    fresh(1, 73);
+    poll_every = 100, idle_at = idle_span = 0, held_back = 1, padw = pad, after = 1;
+    ls_p2_begin();
+    for (i = 0; i < 4; i++)
+        vblank(0), tvstat = 0, beam_line = 0, (void)status(), ls_p2_after();
+    timed = 1, ack_us = 5.5, P2.hold = 40, P2.slow = 1;
+    held_steps = 0, held_last = -1, low_in = -1, hb_taken = hb_lost = 0;
+    for (i = 0; i < queued; i++)
+        p2_wr((unsigned char)i), A.to[A.tot++] = (unsigned char)i;
+    for (i = 0; i < 200; i++) {
+        us = 120, ack_at = 0, tvstat = 8, ist |= 1, pc = 0x06003C44;
+        n = P2_USED(P2.th, P2.tt);
+        if (i >= within && n > most_q)
+            most_q = n;
+        if (low_in < 0 && n <= pad + 5)
+            low_in = i;
+        interrupt();
+        if (!(status() & 0x20)) {
+            held_steps++, held_last = i;
+            for (k = 0; k < 4000 && !(status() & 0x20); k++)
+                us += 3;
+        }
+        for (k = 0; k < pad + 5; k++) {
+            unsigned char v = k == 0 ? 0xA4 : k == pad + 2 ? 0x01 : 0x80;
+
+            A.to[A.tot++] = v;
+            hook_wr(v);
+        }
+        if (out && us < 2415 + out * 63.5)
+            us = 2415 + out * 63.5;
+        if (out && !(lost && i % lost == lost - 1))
+            tvstat = 0, ls_p2_after();
+        if (us < 2415 + pass * 63.5)
+            us = 2415 + pass * 63.5;
+        tvstat = 0;
+        if (out || !(lost && i % lost == lost - 1)) {
+            counts_lines = !out, hb_line = (int)line_now(), hb_due = 0;
+            n = (int)A.starts, k = hb_taken - hb_line;
+            (void)status();
+            CHECK(out || held_last == i || (int)A.starts - n == 1, "field %d: %d visits at the end of the pass", i, (int)A.starts - n);
+            CHECK(out || hb_line - hb_due + k == hb_taken, "field %d: %d lines have gone by, %d are counted", i, hb_line + k, hb_taken);
+            counts_lines = 0;
+        }
+    }
+    CHECK(!hb_lost && (out || hb_taken > 5000), "a visit at the end of the pass: the game counts %d lines and misses %d", hb_taken, hb_lost);
+    timed = 0, tvstat = 0, after = held_back = 0;
+    return most_q;
+}
+static void the_ring_empties(void)
+{
+    static const struct { int out, pass, lost, queued, pad; } T[] = {
+        { 1, 150, 0, 0, 2 }, { 45, 150, 0, 0, 2 }, { 45, 150, 0, 46, 2 }, { 45, 150, 10, 46, 2 }, { 0, 90, 0, 0, 2 }, { 0, 90, 10, 46, 2 },
+        { 45, 150, 10, 46, 4 } };
+    int i, was_until = until, was_chunk = chunk;
+
+    if (!LS_P2_LATE)
+        return;
+    until = 130, chunk = 8;
+    for (i = 0; i < (int)(sizeof T / sizeof *T); i++) {
+        int q = ring_of_steps(T[i].out, T[i].pass, T[i].lost, T[i].queued, T[i].pad, 60);
+
+        /* 46 bytes and a packet at the start: with one visit the next step waits once, for the visit's bytes stay till the adapter has them */
+        CHECK(q <= 46 && held_last <= 1 && low_in >= 0, "routine to line %d, pass to %d, one visit in %d lost, %d bytes at the start, pad of %d: %d bytes wait "
+              "after 60 fields, %d steps found no room, the last in field %d; down to a packet in field %d", T[i].out, T[i].pass, T[i].lost, T[i].queued, T[i].pad,
+              q, held_steps, held_last, low_in);
+    }
+    until = was_until, chunk = was_chunk;
+}
+
 static void behind_vblank_out(void)
 {
     int i, k, n;
@@ -361,8 +454,19 @@ static void behind_vblank_out(void)
         picture_due = i % 5 == 4;
         n = (int)A.starts;
         CHECK(visits_of(0x06003C44, 2) == 0, "field %d: a visit in V-BLANK-IN", i);
-        if (i % 3 == 0)                     /* V-BLANK-OUT did not come: the next field's is still made */
+        if (i % 3 == 0) {                   /* V-BLANK-OUT did not come: the first status read in the picture has the visit, one, and the next field's is still made */
+            tvstat = 0;
+            ls_p2_v[1].came = 1, (void)status(), ls_p2_v[1].came = 0;
+            CHECK(A.starts == n, "field %d: a visit in the game's V-BLANK-OUT routine", i);
+            beam_line = i % 2 ? 200 : 0, (void)status();
+            CHECK((A.starts > n) == !(picture_due || i % 2), "field %d: V-BLANK-OUT is shut: %d visits at the first status read in line %d", i,
+                  (int)A.starts - n, (int)beam_line);
+            beam_line = 0;
+            n = (int)A.starts, (void)status();
+            CHECK(A.starts == n, "field %d: two visits in the picture", i);
             CHECK(visits_of(0x06003C44, 2) == 0, "field %d: a visit in the next V-BLANK-IN", i);
+            n = (int)A.starts;
+        }
         packet_of(0xA6, 0x80);
         packet_of(0xA4, 0x01);              /* it ends a wait: at once, but for this */
         CHECK(A.starts == n && p2_left(), "field %d: a visit before the main program's work in V-blank", i);
@@ -1508,6 +1612,7 @@ int main(void)
     a_packet_that_waits();
     a_word_for_one_vblank();
     behind_vblank_out();
+    the_ring_empties();
     a_hidden_vblank();
     for (last_line = 1; last_line >= 0; last_line--)
         a_packet_leaves_at_once(), one_visit_a_field(), the_games_interrupts_come_first(), a_wait_looks_again(), held_up(), behind_vblank_out(), a_hidden_vblank();
