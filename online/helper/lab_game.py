@@ -201,8 +201,8 @@ class Games:
         with open(base + ".hold", "w") as f:
             f.write("%d\n" % p["hold"])
         if self.saved_path is None:
-            self.saved_path = (ls.path,)
-        ls.path, ls.mtime, ls.next_check = base, None, 0.0
+            self.saved_path = (ls.session_file.path,)
+        ls.session_file.look_at(base)
         self.plan["file"] = base
         self.cfg_pending = (base, cfg)
         self.log("session_file", path=base, cfg=cfg, hold=p["hold"], published=False)
@@ -218,15 +218,15 @@ class Games:
             json.dump(cfg, f)
         ls = self.ls()
         if ls is not None:
-            ls.mtime, ls.next_check = None, 0.0
+            ls.session_file.look_at(ls.session_file.path)
         self.log("session_file", path=base, published=True)
 
     def _restore(self):
         ls = self.ls()
         if ls is not None and self.saved_path is not None:
-            ls.path, ls.mtime, ls.next_check = self.saved_path[0], None, 0.0
+            ls.session_file.look_at(self.saved_path[0])
             ls.cfg = None
-            ls.reload()
+            ls.session_file.reload()
         self.saved_path = None
 
     def _phase(self, ph):

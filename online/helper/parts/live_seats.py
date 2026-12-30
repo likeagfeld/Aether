@@ -20,7 +20,7 @@ class LiveSeats:
         if s == self.ls.src:
             run = self.ls.feed.run
         elif self.ls.edge is None:
-            run = self.ls.runs.get(s, -1)
+            run = self.ls.bundles.runs.get(s, -1)
         elif self.ls.state_checks.next.get(s):
             run = 4 * self.ls.state_checks.next[s] - 4        # Per player: a run comes only with its checks,
         elif self.L.clock() - self.in_t.get(s, 1e18) >= 1.0:
@@ -40,7 +40,7 @@ class LiveSeats:
         if self.ls.edge is not None and self.ls.edge.cap is not None:
             log.info("lockstep %08X: Per player: the ports stay as they are (the game is stopping)", self.ls.sid)
             return None
-        self.ls._flush()
+        self.ls.bundles.flush()
         if self.ls.sid is None:
             return None
         f = r.remap([self.ls.srcs.index(h) if h is not None and h in self.ls.srcs else None for h in hids])
@@ -63,7 +63,7 @@ class LiveSeats:
             return f
         for _ in range(3):
             self.send_map()
-        self.ls._emit()
+        self.ls.bundles.emit()
         return f
 
     def send_map(self):

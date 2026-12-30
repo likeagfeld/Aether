@@ -100,7 +100,7 @@ class OwnTurn:
         """A seat: who our game says competes and, in a stretch, the pads our Saturn played from the run the host
         lacks."""
         p, f = self.L.peers.get(self.ls.host_hid), self.ls.feed
-        if p is None or not p.sess or f is None or self.ls.save_wait:
+        if p is None or not p.sess or f is None or self.ls.shared_save.waiting:
             return
         pads, run = [], self.need
         while run is not None and run in f.exact and len(pads) < 64:
@@ -128,6 +128,6 @@ class OwnTurn:
         if n and (l is None or l["src"] != src) and p.sess:   # it missed the word that its stretch is over
             self.L._send(D_LS_LOCAL, struct.pack(">IBBIII", self.ls.sid, src, 0, 0, 0, self.ls.relay.next), p)
         if self.ls.edge is None:
-            self.ls._emit_later()
+            self.ls.bundles.emit_later()
 
 

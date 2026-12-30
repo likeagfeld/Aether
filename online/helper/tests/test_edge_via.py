@@ -248,7 +248,7 @@ class Helpers(test_edge_checks.Game):
         self.advance(2.0)
         self.cons = []
         for l in ls:
-            self.assertTrue(l.ls.go(test_edge_checks.BM), l.name)
+            self.assertTrue(l.ls.boot.go(test_edge_checks.BM), l.name)
             self.cons.append(test_edge_checks.Console(l, l.ls.src, l.ls.seats))
         self.play(30)
         self.same(*self.cons)

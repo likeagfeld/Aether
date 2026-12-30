@@ -218,7 +218,7 @@ class DebugRemote:
             if ls is None:
                 return "error: the Saturn is in a game (lockstep mode) with no session"
             if cmd == "menu":
-                return ls.ctl_pad(PAD_ABCS, PAD_COMBO_FIELDS, "menu: A+B+C+START %d" % PAD_COMBO_FIELDS)
+                return ls.remote_pad.hold(PAD_ABCS, PAD_COMBO_FIELDS, "menu: A+B+C+START %d" % PAD_COMBO_FIELDS)
             if not args or len(args) > 2:
                 return "error: pad BUTTONS [FIELDS], e.g. pad A, pad START 8, pad A+B+C+START 20"
             try:
@@ -228,7 +228,7 @@ class DebugRemote:
                 return "error: %s" % e
             if not 0 <= fields <= 255:
                 return "error: fields is 0-255"
-            return ls.ctl_pad(pad, fields, "pad %s %d" % (pad_names(pad), fields))
+            return ls.remote_pad.hold(pad, fields, "pad %s %d" % (pad_names(pad), fields))
         caps = h.saturn_caps if self.srv.saturn.conn["call"].get("hello") else 0
         job = {"sock": sock, "t": self.clock()}
         if cmd == "pad":

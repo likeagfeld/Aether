@@ -196,7 +196,7 @@ class Round3(Page):
             self.assertEqual([s.get("status") for s in self.get(w)["room"]["seats"][:2]],
                              ["Loading SATURN BOMBERMAN"] * 2)
         for l in (a, b):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.advance(1.0)
         for w in (wa, wb):
             self.assertTrue(all(s["status"].startswith("Playing") for s in self.get(w)["room"]["seats"][:2]))
@@ -239,7 +239,7 @@ class Round3(Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in (a, b, c):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         for run in range(10):
             for l in (a, b, c):
                 l.ls.from_saturn(sb.ls_up(run, 0))
@@ -277,7 +277,7 @@ class Round5(Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         return ls, ws
 
     def runs(self, ls, first, n, pad=lambda l, run: 0):
@@ -673,7 +673,7 @@ class LiveSwaps(Page):
             self.advance(2.0)
         self.on = [l for l in ls if l.name not in go_without]
         for l in self.on:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.run = 0
         return ls, ws
 
@@ -715,7 +715,7 @@ class LiveSwaps(Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.on, self.run = ls, 0
         self.runs(30)
         self.advance(1.0)
@@ -821,7 +821,7 @@ class LiveSwaps(Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in (b, c, d):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.on, self.run = [b, c, d], 0
         self.runs(20)
         self.advance(1.0)

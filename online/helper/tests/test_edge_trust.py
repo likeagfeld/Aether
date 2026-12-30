@@ -51,7 +51,7 @@ class Edge(test_web.Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in self.on:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
             self.assertEqual(l.ls.edge is not None, sync == "edge", l.name)
         self.run = 0
         self.runs(40)

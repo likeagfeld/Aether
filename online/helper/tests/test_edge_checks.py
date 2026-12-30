@@ -90,7 +90,7 @@ class Game(test_rooms.Rooms):
         self.advance(2.0)
         self.cons = []
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
             self.assertEqual(l.ls.edge is not None, mode is None, l.name)
             self.cons.append(Console(l, l.ls.src, l.ls.seats, **(consoles or {}).get(l.name, {})))
         return ls

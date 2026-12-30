@@ -216,7 +216,7 @@ class OnTime(test_edge_checks.Game):
     def test_a_helper_that_sends_nothing_does_not_spin(self):
         """A seat that waits for the host's save says nothing in the game."""
         a, _ = self.standing(None)
-        a.ls.save_buf = bytearray(8)
+        a.ls.shared_save.buf = bytearray(8)
         self.turns(a, 0.2, 1.0)
         self.assertLess(self.turns(a, 0.5, 1.0), 15)
 

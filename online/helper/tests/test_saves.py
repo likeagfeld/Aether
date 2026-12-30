@@ -280,10 +280,10 @@ class Exchange(Base):
 
     def test_a_save_that_is_not_this_discs_is_no_start(self):
         ls, cs = self.room("A", "B")
-        good = ls[0].ls.shared
+        good = ls[0].ls.shared_save.data
         for bad in (b"OTHERGAME_1" + good[11:], good[:28] + struct.pack(">I", 289) + good[32:], good[:30]):
             for l in ls:
-                l.ls.shared, l.ls.packed = bad, None
+                l.ls.shared_save.data, l.ls.shared_save.packed = bad, None
             self.start(*cs)
             self.assertEqual([c.take() for c in cs], [(-1, 0, b"")] * 2, bad[:12])
 
@@ -331,7 +331,7 @@ class ExchangePacked(Exchange):
     def test_a_save_that_does_not_pack_goes_plain(self):
         noise = random.Random(5).randbytes(700) if hasattr(random.Random, "randbytes") else os.urandom(700)
         ls, cs = self.room("A", "B", saves=[noise, None])
-        self.assertEqual(ls[0].ls.packed, ls[0].ls.shared)
+        self.assertEqual(ls[0].ls.shared_save.packed, ls[0].ls.shared_save.data)
         self.start(*cs)
         self.assertEqual([c.take() for c in cs], [(736, own, self.file(noise)) for own in (1, 0)])
 
@@ -350,7 +350,7 @@ class ExchangePacked(Exchange):
         self.start(cs[1])
         g = cs[1]
         self.assertEqual(self.answer(g, lambda b: b)[0], 326)
-        size = len(ls[1].ls.packed)
+        size = len(ls[1].ls.shared_save.packed)
         for at in list(range(0, size, 7)) + [size - 1]:                 # one bit of the packed bytes
             def flip(b):
                 off, n = struct.unpack(">H", b[9:11])[0], len(b) - 11
@@ -376,7 +376,7 @@ class ExchangePacked(Exchange):
     def test_no_head_a_helper_can_send_writes_past_the_save(self):
         ls, cs = self.room("A", "B", saves=[self.HOST, None])
         self.start(cs[1])
-        g, good = cs[1], ls[0].ls.shared
+        g, good = cs[1], ls[0].ls.shared_save.data
         crc = sb.save_crc(good)
         self.assertEqual(self.serve(g, 326, crc, good), (326, 0, good))                 # plain
         cap, big = "take %s %%d" % NAME, bytes(range(256)) * 48
@@ -402,7 +402,7 @@ class ExchangePacked(Exchange):
         """The head changes between pieces, whichever of them is the right one."""
         ls, cs = self.room("A", "B", saves=[self.HOST, None])
         self.start(cs[1])
-        other = bytes(ls[1].ls.shared[:-1]) + b"!"
+        other = bytes(ls[1].ls.shared_save.data[:-1]) + b"!"
         for first in (True, False):
             self.assertEqual(self.answer(cs[1], lambda b: b if (b[9:11] == b"\0\0") == first else
                                          b[:3] + struct.pack(">I", sb.save_crc(other)) + b[7:]), (-1, 0, b""))
@@ -460,7 +460,7 @@ class ExchangePacked(Exchange):
         self.ask(cs[0].h, sb.T_SAVE_ZQ, b"\0\0\0")
         self.ask(cs[1].h, sb.T_SAVE_ZPUT, struct.pack(">HIHH", 900, 1, 300, 0) + b"x")
         self.advance(sb.LS_PENDING_S - 3, dt=0.5)
-        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)
         self.advance(5, dt=0.5)
         self.assertIsNone(a.ls.sid)
 
@@ -613,7 +613,7 @@ class Start(Base):
             self.assertGreater(x.take()[0], 0)
             self.assertEqual(x("go %X" % BM)[0], "1")
         self.fails(cs[2])
-        self.assertTrue(c.ls.pending)
+        self.assertTrue(c.ls.boot.pending)
         self.assertNotIn(a.ls.recv[c.hid], a.ls.relay.dead)     # held for it meanwhile
         t0 = self.clock.t
         self.until(lambda: c.ls.sid is None, sb.LS_PENDING_S + 1, "C's session ends 20 s after its last SAVE?")
@@ -667,7 +667,7 @@ class NoneIsNone(Base):
 
     def held(self, l):
         """l's helper never gets the host's save."""
-        l.ls._on_save = lambda p, body: None
+        l.ls.shared_save.on_save = lambda p, body: None
 
     def test_a_helper_still_waiting_for_the_save_says_neither_none_nor_go(self):
         a, b = self.bm_room("A", "B")
@@ -676,8 +676,8 @@ class NoneIsNone(Base):
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(ca)
         self.send(cb)
-        self.until(lambda: b.ls.pending, 10, "B's session opens")
-        self.assertTrue(b.ls.save_wait)
+        self.until(lambda: b.ls.boot.pending, 10, "B's session opens")
+        self.assertTrue(b.ls.shared_save.waiting)
         self.assertEqual(cb("poll")[0], "1")                    # no START
         for t in (sb.T_SAVE_Q, sb.T_SAVE_ZQ):
             self.assertEqual(self.ask(cb.h, t, b"\0\0\x73"), (sb.T_ERROR, bytes([sb.E_BUSY, 0])))
@@ -692,7 +692,7 @@ class NoneIsNone(Base):
         self.start(cs[1])
         ls = b.ls
         ls._begin(ls.sid ^ 0x10, BM, ls.seats, ls.delay, ls.src, a.hid, ls.width, ls.srcs)
-        ls.shared = b"another session's save"
+        ls.shared_save.data = b"another session's save"
         self.assertEqual(cs[1].take()[0], -1)
         self.assertEqual(self.go(cs[1].h)[0], sb.T_ERROR)
         self.assertFalse(ls.active)
@@ -720,18 +720,18 @@ class NoneIsNone(Base):
 
     def test_a_save_longer_than_a_helper_takes_is_no_start(self):
         a, b = self.bm_room("A", "B")
-        start = a.ls.save_start
-        a.ls.save_start = lambda: struct.pack(">HI", sb.SAVE_MAX + 1, 0) if a.ls.shared else start()
+        start = a.ls.shared_save.start_tail
+        a.ls.shared_save.start_tail = lambda: struct.pack(">HI", sb.SAVE_MAX + 1, 0) if a.ls.shared_save.data else start()
         a.rooms.start()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(ca)
         self.send(cb)
-        self.until(lambda: b.ls.pending, 10, "B's session opens")
+        self.until(lambda: b.ls.boot.pending, 10, "B's session opens")
         self.assertEqual(cb("poll")[0], "1")
         self.assertEqual(self.go(cb.h)[0], sb.T_ERROR)
         p = next(p for p in b.peers.values() if p.hid == a.hid)
-        b.ls._on_save(p, struct.pack(">IHH", b.ls.sid, 0, 0))   # nor does an empty piece make it whole
-        self.assertTrue(b.ls.save_wait)
+        b.ls.shared_save.on_save(p, struct.pack(">IHH", b.ls.sid, 0, 0))   # nor does an empty piece make it whole
+        self.assertTrue(b.ls.shared_save.waiting)
 
 
 class NoneIsNonePacked(NoneIsNone):

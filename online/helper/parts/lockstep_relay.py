@@ -63,7 +63,7 @@ class LsRelay:
         self.late = 0
         self.last = [0] * self.nsrc     # frames each source's pad was the last one in
         self.hold = None                # bundle nothing from this frame on: every console stops at the same run
-        self.head = 0                   # the pad frame waited for once _emit_later's are bundled (never under pnext)
+        self.head = 0                   # the pad frame waited for once HostBundles.emit_later's are bundled (never under pnext)
         self.got = {}                   # source -> its pads are in for every pad frame from pnext up to this one
         self.first_t = {}               # frame -> when its first pad came in
         self.late_sum, self.late_n, self.last_mark = [0.0] * self.nsrc, [0] * self.nsrc, [0] * self.nsrc

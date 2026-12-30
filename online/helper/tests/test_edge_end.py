@@ -76,7 +76,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
         self.advance(2.0)
         cons = []
         for seat, l in enumerate((a, b)):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
             self.assertEqual(l.ls.edge is not None, sync == "edge", l.name)
             cons.append(Console(l, seat, 2))
         for _ in range(60):                     # play ~120 runs
@@ -88,7 +88,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
 
     def play(self, sync):
         a, b, cons = self.start(sync)
-        ans = a.ls.ctl_pad(sb.PAD_ABCS, sb.PAD_COMBO_FIELDS, "menu")      # `ctl menu` on the host's seat
+        ans = a.ls.remote_pad.hold(sb.PAD_ABCS, sb.PAD_COMBO_FIELDS, "menu")      # `ctl menu` on the host's seat
         self.assertTrue(ans.startswith("ok"), ans)
         self.stops = {}                         # helper -> (its stop frame, its edge hold) as first seen
         for _ in range(400):                    # up to 20 s: the leave, its release, the stop, the end, the resets

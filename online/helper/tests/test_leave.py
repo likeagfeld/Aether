@@ -459,7 +459,7 @@ class LeaveSilent(test_rooms.Rooms):
         a, b, c = ls = self.room3()
         self.play(ls, 40)
         b.debug_remote = True
-        self.assertTrue(b.ls.ctl_pad(sb.PAD_ABCS, 30, "menu").startswith("ok"))
+        self.assertTrue(b.ls.remote_pad.hold(sb.PAD_ABCS, 30, "menu").startswith("ok"))
         self.send(b, 0, LEAD)
         self.advance(3.0)                                           # its hook saw no combo: silent is a load
         self.assertIsNotNone(b.ls.sid)
@@ -577,7 +577,7 @@ class Ctl(test_rooms.Rooms):
 
     def ctl(self, l, pad, fields, remote=True):
         l.debug_remote = remote
-        return l.ls.ctl_pad(pad, fields, "pad %s %d" % (sb.pad_names(pad), fields))
+        return l.ls.remote_pad.hold(pad, fields, "pad %s %d" % (sb.pad_names(pad), fields))
 
     def test_a_ctl_pad_is_in_every_bundle_at_its_runs_on_our_seat_only(self):
         a, b, c = ls = self.room3()
@@ -630,7 +630,7 @@ class Ctl(test_rooms.Rooms):
         self.advance(0.5)
         got = self.ctl(b, sb.PAD_BITS["A"], 10, remote=False)
         self.assertTrue(got.startswith("error"), got)
-        self.assertIsNone(b.ls.ctl)
+        self.assertIsNone(b.ls.remote_pad.held)
         got = self.ctl(b, sb.PAD_ABCS, sb.PAD_COMBO_FIELDS, remote=False)
         self.assertTrue(got.startswith("error"), got)
         self.play(ls, 60)
@@ -1258,7 +1258,7 @@ class NoShow(test_rooms.Rooms):
         self.assertEqual(self.hello_game(h, call, BM, DISC), sb.T_WELCOME)
         sid = c.ls.sid
         t, _, body = self.poll(h, call)
-        self.assertEqual((t, c.ls.sid, body), (sb.T_START, sid, c.ls.start_body))
+        self.assertEqual((t, c.ls.sid, body), (sb.T_START, sid, c.ls.boot.start_body))
         h.handle(call, sb.T_GO, 4, bytes([0]) + struct.pack(">I", BM))
         self.assertTrue(c.ls.active)
         self.run_runs([c], 10)
@@ -1292,7 +1292,7 @@ class NoShow(test_rooms.Rooms):
         self.assertEqual(self.hello_game(h, call, BM, DISC), sb.T_WELCOME)
         self.assertEqual(self.hello_game(h, call, BM, DISC | sb.CAP_LOADS_DISCS), sb.T_WELCOME)   # the probe's HELLO
         t, _, body = self.poll(h, call)
-        self.assertEqual((t, c.ls.sid, body), (sb.T_START, sid, c.ls.start_body))
+        self.assertEqual((t, c.ls.sid, body), (sb.T_START, sid, c.ls.boot.start_body))
 
     def test_a_satiator_is_sent_load_again_once_its_switchboard_calls_back(self):
         a, b, c = ls = self.room3()
@@ -1333,7 +1333,7 @@ class NoShow(test_rooms.Rooms):
         call = h.new_call()
         self.hello_game(h, call, BM, DISC)
         t, _, body = self.poll(h, call)
-        self.assertEqual((t, body), (sb.T_START, c.ls.start_body))
+        self.assertEqual((t, body), (sb.T_START, c.ls.boot.start_body))
 
     def test_a_mister_whose_call_drops_on_the_retry_gets_start_25s_later(self):
         self.mister_back_after(25)
@@ -1420,7 +1420,7 @@ class NoShow(test_rooms.Rooms):
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=GAMES[game])
         self.advance(2.0)
         for l in (a, b):
-            self.assertTrue(l.ls.go(game), l.name)
+            self.assertTrue(l.ls.boot.go(game), l.name)
             self.assertIsNotNone(l.ls.edge, l.name)
         return a, b
 
@@ -1531,7 +1531,7 @@ class NoShow(test_rooms.Rooms):
         for _ in range(3):
             self.run_runs([a, b], 10)
             self.wait(sb.LS_BOOT_RETRY_S / 3 + 0.5, h)
-        self.assertIsNotNone(c.ls.boot_retry)                           # retried: LOAD waits for its call back
+        self.assertIsNotNone(c.ls.boot.retry)                           # retried: LOAD waits for its call back
         return a, b, c, h, call
 
     def test_a_silent_satiator_is_let_go_from_its_last_sign_not_its_deferred_retry(self):

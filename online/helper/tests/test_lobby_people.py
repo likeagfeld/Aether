@@ -47,7 +47,7 @@ class People(test_leave.Leave):
     def go(self, *ls):
         """Their switchboards say GO and the game's first runs come in."""
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         for run in range(10):
             for l in ls:
                 l.ls.from_saturn(sb.ls_up(run, 0))

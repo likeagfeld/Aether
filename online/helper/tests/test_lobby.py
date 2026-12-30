@@ -1321,7 +1321,7 @@ class Idle(Lobby):
             l.ls = sb.Lockstep(l)
             l.ls._begin(0x5151, GAME_A, 2, 6, seat, a.hid, 2)
             l.ls.recv = {b.hid: 1} if seat == 0 else {}
-            self.assertTrue(l.ls.go(GAME_A))
+            self.assertTrue(l.ls.boot.go(GAME_A))
         self.advance(sb.IDLE_LEAVE_S + 10, dt=1.0)
         self.assertEqual((self.linked(a), self.linked(b)), (["B"], ["A"]))
         a.ls.active = b.ls.active = False           # the game is over: ten idle minutes from here
@@ -1699,7 +1699,7 @@ class MenuClientC(Lobby):
         a.ls = sb.Lockstep(a)
         a.ls._begin(0x1234567, GAME_A, 6, 4, 1, b.hid, 2)
         self.assertEqual(c("poll_sb"), "2 %08X 2 4C530602 %08X" % (GAME_A, sb.ls_session_seed(0x1234567)))
-        a.ls.pending = a.ls.pending[:22]                     # an older helper: nothing after the name
+        a.ls.boot.pending = a.ls.boot.pending[:22]                     # an older helper: nothing after the name
         self.assertEqual(c("poll_sb"), "2 %08X 2 4C530602 00000000" % GAME_A)
 
     def test_our_own_pick_answers_3_and_the_load_follows(self):

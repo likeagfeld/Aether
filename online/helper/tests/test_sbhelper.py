@@ -562,7 +562,7 @@ class LeaveReturn(unittest.TestCase):
         self.d = sb.Decoder()
         KeepReturn.hello(self, self.s, self.d)
         links.ls._begin(0x1234, GAME, 1, 2, 0, links.hid, 2, ["P"])
-        self.assertTrue(links.ls.go(GAME))
+        self.assertTrue(links.ls.boot.go(GAME))
         self.srv.saturn.conn.update(mode="lockstep", ls_dec=sb.Decoder())
         self.got = b""
         for r in range(20):

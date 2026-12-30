@@ -474,7 +474,7 @@ class Word(unittest.TestCase):
                     return real(info, pad)
                 c.send = send
             if left:
-                s.ls[0]._emit()         # as a seat that leaves does
+                s.ls[0].bundles.emit()         # as a seat that leaves does
             s.play()
             self.assertEqual(s.ls[0].feed.rate, 60.0)
             out.append(([c.played for c in s.cons], s.delays, [c.waits for c in s.cons]))

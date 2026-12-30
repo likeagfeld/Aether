@@ -170,7 +170,7 @@ class Games(tl.LabCase):
         self.assertEqual((cfg["seats"], cfg["replay"]), (["ALICE", "BOB"], os.path.join(self.recs, "WH.lsrec")))
         self.assertNotIn("replay", json.load(open(os.path.join(b.lab.log.dir, "S6.session.json"))))
         for x in (a, b):                                    # the lockstep's own session file is back
-            self.assertIsNone(x.srv.helper.links.ls.path)
+            self.assertIsNone(x.srv.helper.links.ls.session_file.path)
             self.assertIsNone(x.srv.helper.links.ls.cfg)
 
     def test_a_game_step_plays_with_the_recordings_seed_on_both_consoles(self):

@@ -373,7 +373,7 @@ class CheckParts(unittest.TestCase):
         ls.relay.parts = False
         ls.host, ls.src = True, 0
         ls.host_delay.host_pace = sb.RunPace()
-        ls.pump = ls._emit = lambda: None
+        ls.pump = ls.bundles.emit = lambda: None
         ls.from_saturn(sb.ls_up(0, 0, sb.LS_STALL | sb.LS_CAP_PARTS, 2, True, sb.LS_LEAD_NONE))
         self.assertTrue(ls.relay.parts)
 
@@ -1754,7 +1754,7 @@ class DelayLoop(unittest.TestCase):
         """A datagram names the pad frame of its last row only, so a raise's first rows come stamped with older pads."""
         ls = sb.Lockstep(None)
         ls.host, ls.host_hid, ls.sid, ls.seats, ls.width = False, "H", 7, 2, 1
-        ls.host_next, ls.host_pnext, ls.solo, ls.pump = 0, None, False, lambda: None
+        ls.seat_pads.host_next, ls.seat_pads.host_pnext, ls.seat_pads.solo, ls.pump = 0, None, False, lambda: None
         clock = Clock()
         f = ls.feed = sb.LsFeed(1, 2, 4, clock)
         p = type("P", (), {"hid": "H"})()
@@ -1764,8 +1764,8 @@ class DelayLoop(unittest.TestCase):
         for r in range(10):                             # 10 runs, each pad's bundle back 50 ms on
             f._pad_in(4 + r, clock.t)
             clock.t += 0.050
-            ls._on_bundle(p, bundle(4 + r, 1, 5 + r))
-        ls._on_bundle(p, bundle(14, 8, 14))             # then 8 frames of delay added at once
+            ls.seat_pads.on_bundle(p, bundle(4 + r, 1, 5 + r))
+        ls.seat_pads.on_bundle(p, bundle(14, 8, 14))             # then 8 frames of delay added at once
         self.assertEqual(f.pframe[14], 6)
         self.assertEqual([round(x, 6) for x in f.trips.loops], [0.05] * 10)
 
@@ -1841,7 +1841,7 @@ class DelayLoop(unittest.TestCase):
     def test_a_seat_takes_the_pad_frames_and_its_lead_from_the_bundles_trailer(self):
         ls = sb.Lockstep(None)
         ls.host, ls.host_hid, ls.sid, ls.seats, ls.width = False, "H", 7, 2, 1
-        ls.host_next, ls.host_pnext, ls.solo = 0, None, False
+        ls.seat_pads.host_next, ls.seat_pads.host_pnext, ls.seat_pads.solo = 0, None, False
         ls.feed = sb.LsFeed(1, 2, 4, Clock())
         ls.pump = lambda: None
         p = type("P", (), {"hid": "H"})()
@@ -1849,16 +1849,16 @@ class DelayLoop(unittest.TestCase):
         def bundle(first, n, pnext, leads):
             return struct.pack(">IIBB", 7, first, n, 2) + bytes(2 * n) + struct.pack(">I", pnext) + b"".join(
                 struct.pack(">H", x) for x in leads)
-        ls._on_bundle(p, bundle(0, 6, 4, [0xFFFF, 0xFFFF, 0, 5, 10, 15]))     # 2 frames of delay added
+        ls.seat_pads.on_bundle(p, bundle(0, 6, 4, [0xFFFF, 0xFFFF, 0, 5, 10, 15]))     # 2 frames of delay added
         self.assertEqual([ls.feed.pframe[f] for f in range(2, 6)], [0, 1, 2, 3])
         self.assertEqual([ls.feed.lead[f] for f in range(2, 6)], [0.0, 0.005, 0.01, 0.015])
         self.assertNotIn(0, ls.feed.pframe)             # no lead known: no loop on it
-        ls._on_bundle(p, bundle(4, 3, 4, [99, 99, 20]))     # a third frame added
+        ls.seat_pads.on_bundle(p, bundle(4, 3, 4, [99, 99, 20]))     # a third frame added
         self.assertEqual([ls.feed.pframe[f] for f in range(4, 7)], [2, 3, 3])   # 4 and 5 kept from their first copy
-        ls._on_bundle(p, bundle(9, 2, 8, [30, 31]))     # 7 and 8 lost
-        ls._on_bundle(p, bundle(9, 2, 7, [40, 41]))     # a later copy
+        ls.seat_pads.on_bundle(p, bundle(9, 2, 8, [30, 31]))     # 7 and 8 lost
+        ls.seat_pads.on_bundle(p, bundle(9, 2, 7, [40, 41]))     # a later copy
         self.assertEqual((ls.feed.have, ls.feed.pframe[9], ls.feed.lead[10]), (7, 6, 0.031))
-        ls._on_bundle(p, struct.pack(">IIBB", 7, 11, 1, 2) + bytes(2) + struct.pack(">I", 9))   # an older host
+        ls.seat_pads.on_bundle(p, struct.pack(">IIBB", 7, 11, 1, 2) + bytes(2) + struct.pack(">I", 9))   # an older host
         self.assertNotIn(11, ls.feed.pframe)
 
     def test_a_lost_datagram_either_way_is_sent_again_on_the_next_resend(self):
@@ -1869,24 +1869,24 @@ class DelayLoop(unittest.TestCase):
         L = type("L", (), {"peers": {"S": p, "H": p}, "_send": lambda self_, t, body, to: sent.append((t, body)),
                            "clock": Clock()})()
         host = sb.Lockstep(L)
-        host.sid, host.recv, host.have = 7, {"S": 1}, {"S": 0}
+        host.sid, host.recv, host.bundles.have = 7, {"S": 1}, {"S": 0}
         host.relay = r = sb.LsRelay(2, 2, Clock())
         r.lined_up = True
         for fr in range(2, 12):
             r.put(0, fr, 0)
             r.put(1, fr, 0)
         r.emit()
-        host.have["S"] = 6                              # its last D_LS_IN: bundles 0-5 in; 6-11 went out and were lost
-        host._send_bundles("S", host.have["S"])
+        host.bundles.have["S"] = 6                              # its last D_LS_IN: bundles 0-5 in; 6-11 went out and were lost
+        host.bundles.send("S", host.bundles.have["S"])
         first, n = struct.unpack(">II", sent[-1][1][:8])[1], sent[-1][1][8]
         self.assertEqual((sent[-1][0], first, n), (sb.D_LS_BUNDLE, 6, 6))
         seat = sb.Lockstep(L)
         seat.sid, seat.src, seat.host_hid = 7, 1, "H"
-        seat.host_next, seat.host_pnext = 10, 8         # the host has bundled pad frames under 8
-        seat.inputs = {fr: 0x10 + fr for fr in range(6, 14)}    # the D_LS_IN with 8-13 was lost
-        seat.late_sent = {6: 2, 7: 2}                           # 6 and 7 went up in time
-        seat.feed, seat.alive_t = sb.LsFeed(1, 2, 2, Clock()), 0.0
-        seat._send_in()
+        seat.seat_pads.host_next, seat.seat_pads.host_pnext = 10, 8         # the host has bundled pad frames under 8
+        seat.seat_pads.inputs = {fr: 0x10 + fr for fr in range(6, 14)}    # the D_LS_IN with 8-13 was lost
+        seat.seat_pads.late_sent = {6: 2, 7: 2}                           # 6 and 7 went up in time
+        seat.feed, seat.boot.alive_t = sb.LsFeed(1, 2, 2, Clock()), 0.0
+        seat.seat_pads.send()
         t, body = sent[-1]
         first, n = struct.unpack(">IBIIB", body[:14])[3:]
         self.assertEqual((t, first, list(body[14:14 + n])), (sb.D_LS_IN, 8, [0x10 + fr for fr in range(8, 14)]))
@@ -1895,27 +1895,27 @@ class DelayLoop(unittest.TestCase):
         ls = sb.Lockstep(None)
         ls.host, ls.host_hid, ls.sid, ls.seats, ls.width, ls.delay = False, "H", 7, 2, 1, 2
         ls.relay, ls.ports, ls.src = None, [0, 1], 1
-        ls.host_next, ls.host_pnext, ls.solo, ls.solo_heard, ls.inputs = 0, None, False, False, {}
+        ls.seat_pads.host_next, ls.seat_pads.host_pnext, ls.seat_pads.solo, ls.seat_pads.solo_heard, ls.seat_pads.inputs = 0, None, False, False, {}
         ls.feed = sb.LsFeed(1, 2, 2, Clock())
         ls.pump = lambda: None
         p = type("P", (), {"hid": "H"})()
 
         def bundle(first, rows):
             return struct.pack(">IIBB", 7, first, len(rows), 2) + b"".join(rows) + struct.pack(">I", first + len(rows))
-        ls._on_bundle(p, bundle(0, [bytes([0x10 + f, 0x20 + f]) for f in range(4)]))
-        ls.inputs = {4: 0x31, 5: 0x32}
-        ls._go_solo("the host's helper is lost")
+        ls.seat_pads.on_bundle(p, bundle(0, [bytes([0x10 + f, 0x20 + f]) for f in range(4)]))
+        ls.seat_pads.inputs = {4: 0x31, 5: 0x32}
+        ls.seat_pads.go_solo("the host's helper is lost")
         self.assertEqual(ls.feed.have, 6)
         with self.assertLogs(sb.log, "INFO") as logs:
-            ls._on_bundle(p, bundle(6, [b"\x77\x77", b"\x78\x78"]))     # the host's link back: frames not played yet
-            ls._on_bundle(p, bundle(8, [b"\x79\x79"]))
+            ls.seat_pads.on_bundle(p, bundle(6, [b"\x77\x77", b"\x78\x78"]))     # the host's link back: frames not played yet
+            ls.seat_pads.on_bundle(p, bundle(8, [b"\x79\x79"]))
         self.assertEqual(sum("came back after we went solo" in m for m in logs.output), 1)
-        ls.inputs.update({6: 0x33, 7: 0x34, 8: 0x35})
-        ls._solo()
+        ls.seat_pads.inputs.update({6: 0x33, 7: 0x34, 8: 0x35})
+        ls.seat_pads._fill_alone()
         self.assertEqual(ls.feed.have, 9)
         self.assertEqual([ls.feed.bundles[f] for f in range(4, 9)],
                          [bytes([0, 0x31 + f - 4]) for f in range(4, 9)])   # our own pad alone, never the host's rows
-        self.assertEqual(ls.host_next, 4)
+        self.assertEqual(ls.seat_pads.host_next, 4)
 
     def test_the_host_sends_each_seat_its_own_lead(self):
         sent = []
@@ -1931,13 +1931,13 @@ class DelayLoop(unittest.TestCase):
         clock.t += 0.1
         r.put(0, 1, 6)
         r.emit()
-        ls._send_bundles("S", 0)
+        ls.bundles.send("S", 0)
         seat = sb.Lockstep(None)
         seat.host, seat.host_hid, seat.sid, seat.seats, seat.width = False, "H", 7, 2, 1
-        seat.host_next, seat.host_pnext, seat.solo = 0, None, False
+        seat.seat_pads.host_next, seat.seat_pads.host_pnext, seat.seat_pads.solo = 0, None, False
         seat.feed = sb.LsFeed(1, 2, 1, Clock())
         seat.pump = lambda: None
-        seat._on_bundle(type("P", (), {"hid": "H"})(), sent[-1])
+        seat.seat_pads.on_bundle(type("P", (), {"hid": "H"})(), sent[-1])
         self.assertEqual((seat.feed.pframe[1], seat.feed.lead[1]), (1, 0.1))   # seat 2's pad was in 100 ms early
         self.assertNotIn(0, seat.feed.pframe)           # bundle 0 plays no pad
 
@@ -1955,14 +1955,14 @@ class DelayLoop(unittest.TestCase):
             r.lead_of = lambda f, src: 0.01
             seat = sb.Lockstep(None)
             seat.host, seat.host_hid, seat.sid, seat.seats, seat.width = False, "H", 7, seats, width
-            seat.host_next, seat.host_pnext, seat.solo = 0, None, False
+            seat.seat_pads.host_next, seat.seat_pads.host_pnext, seat.seat_pads.solo = 0, None, False
             seat.feed = sb.LsFeed(1, seats, 6, clock, width)
             seat.pump = lambda: None
-            while seat.host_next < 60:
-                ls._send_bundles("S", seat.host_next)
+            while seat.seat_pads.host_next < 60:
+                ls.bundles.send("S", seat.seat_pads.host_next)
                 self.assertLessEqual(len(sent[-1]), sb.EDGE_BODY)
-                self.assertEqual(struct.unpack(">IIBB", sent[-1][:10])[2], min(most, 60 - seat.host_next))
-                seat._on_bundle(type("P", (), {"hid": "H"})(), sent[-1])
+                self.assertEqual(struct.unpack(">IIBB", sent[-1][:10])[2], min(most, 60 - seat.seat_pads.host_next))
+                seat.seat_pads.on_bundle(type("P", (), {"hid": "H"})(), sent[-1])
             self.assertEqual([seat.feed.bundles[f][0] for f in range(60)], list(range(60)))
             named = {f: p for f, p in seat.feed.pframe.items() if f >= 6}
             self.assertTrue(named)
@@ -2938,12 +2938,13 @@ class Analog(unittest.TestCase):
     def test_a_remote_pad_lands_in_the_button_word(self):
         fake = types.SimpleNamespace(L=types.SimpleNamespace(debug_remote=True), feed=types.SimpleNamespace(run=10),
                                      leaving=types.SimpleNamespace(stop=None, left=False),
-                                     active=True, sid=1, width=self.W, seat=0, ctl=None)
-        sb.Lockstep.ctl_pad(fake, 0x0800, 3, "x")
-        self.assertEqual(fake.ctl["bits"], 0x0008 << 16)
+                                     active=True, sid=1, width=self.W, seat=0)
+        pad = sb.RemotePad(fake)
+        pad.hold(0x0800, 3, "x")
+        self.assertEqual(pad.held["bits"], 0x0008 << 16)
         fake.width = 2
-        sb.Lockstep.ctl_pad(fake, 0x0800, 3, "x")
-        self.assertEqual(fake.ctl["bits"], 0x0008)
+        pad.hold(0x0800, 3, "x")
+        self.assertEqual(pad.held["bits"], 0x0008)
 
 
 def session_file(d, seats, delay=3, game=BOMBERMAN, pad=None, extra=None):

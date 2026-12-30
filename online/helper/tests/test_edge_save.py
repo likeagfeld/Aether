@@ -29,10 +29,10 @@ def old_seat(l):
     real = l.ls.per_player.tick
 
     def tick(now):
-        sid, buf, l.ls.save_buf = l.ls.sid, l.ls.save_buf, None
+        sid, buf, l.ls.shared_save.buf = l.ls.sid, l.ls.shared_save.buf, None
         real(now)
         if l.ls.sid == sid:
-            l.ls.save_buf = buf
+            l.ls.shared_save.buf = buf
     l.ls.per_player.tick = tick
 
 
@@ -64,8 +64,8 @@ class Lost(test_edge_checks.Game):
         went = set()
         for _ in range(int(((0 if loss == ONE else loss) + 10.0) / 0.05)):
             for l in ls:
-                if l.name not in went and l.ls.pending and not l.ls.save_wait:
-                    self.assertTrue(l.ls.go(BM), l.name)
+                if l.name not in went and l.ls.boot.pending and not l.ls.shared_save.waiting:
+                    self.assertTrue(l.ls.boot.go(BM), l.name)
                     went.add(l.name)
                     self.cons.append(test_edge_checks.Console(l, l.ls.src, l.ls.seats))
             self.play(0.05)
@@ -76,7 +76,7 @@ class Lost(test_edge_checks.Game):
     def one_game(self, ls):
         """All play the same game from its first frame, nobody was given up on, and the host sends the save no more."""
         for l in ls:
-            self.assertEqual(l.ls.shared, SAVE, l.name)
+            self.assertEqual(l.ls.shared_save.data, SAVE, l.name)
         k = min(len(c.frames) for c in self.cons)
         self.assertGreater(k, 120)
         for c in self.cons:
@@ -122,7 +122,7 @@ class Lost(test_edge_checks.Game):
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         self.advance(4.0, dt=0.05)
-        self.assertTrue(c.ls.save_wait)
+        self.assertTrue(c.ls.shared_save.waiting)
         self.assertNotIn(sb.D_LS_EDGE, said)
 
 

@@ -89,7 +89,7 @@ class Room(test_rooms.Rooms):
         self.cons = {}
         for l in up:
             if (go is None or l.name in go) and l.ls.sid is not None:
-                self.assertTrue(l.ls.go(BM), l.name)
+                self.assertTrue(l.ls.boot.go(BM), l.name)
                 src = (self.players + self.watchers).index(l)
                 self.cons[l.name] = Console(l, src, len(self.players))
 
@@ -411,8 +411,7 @@ class Flood(Room):
         self.room(1)
         self.play(3)
         a, b = self.a, self.players[0]
-        if hasattr(a.ls, "pace"):
-            a.ls.pace.left = 0.0
+        a.ls.bundles.pace.left = 0.0
         self.play(2)                                # at 60 runs a second the credit is back
         at = a.ls.relay.next
         b.ls.from_saturn(b"".join(sb.ls_up(r, 0, lead=LEAD) for r in range(b.ls.feed.run + 1, b.ls.feed.run + 61)))
@@ -455,7 +454,7 @@ class Reads(test_rooms.Rooms):
         a, b = self.group("A", "B")
         a.ls = ls = sb.Lockstep(a)
         ls.sid, seen = 1, []
-        ls._on_in = lambda p, body: seen.append(p)
+        ls.bundles.on_pads = lambda p, body: seen.append(p)
         ls._on_end = None
         p = a.peers[b.hid]
         for _ in range(2000):

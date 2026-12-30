@@ -123,7 +123,7 @@ class Leaving:
         over: dict(why, news) when the game is over and not switched."""
         if not (self.ls.host and self.ls.relay is not None and self.ls.sid is not None):
             return None
-        self.ls._flush()
+        self.ls.bundles.flush()
         if self.ls.sid is None:            # our Saturn's line was dead: the game is over for every console
             if done:
                 done()
@@ -156,8 +156,8 @@ class Leaving:
             if s in r.dead or (e is not None and e.gone(s)) or (s != self.ls.src and s not in heard) or \
                     (s == self.ls.src and (not self.ls.active or self.ls.feed.leave_gone(self.L.clock()))):
                 continue
-            run = self.ls.feed.run if s == self.ls.src else self.ls.runs.get(s, -1)
-            if 0 <= run < st["frame"] or (run < 0 and s != self.ls.src and s not in self.ls.runs):
+            run = self.ls.feed.run if s == self.ls.src else self.ls.bundles.runs.get(s, -1)
+            if 0 <= run < st["frame"] or (run < 0 and s != self.ls.src and s not in self.ls.bundles.runs):
                 out.append(s)
         return out
 

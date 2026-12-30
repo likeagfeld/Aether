@@ -463,7 +463,7 @@ class Helper:
         L = self.links
         p = L.partner.peer() if L else None
         if L and L.ls and not (p is not None and L.partner.want):
-            return L.ls.pending_start(self.game)
+            return L.ls.session_start.offer(self.game)
         return (L.partner.want, p.name) if p is not None and L.partner.want else None
 
     def call_ended(self, call):
@@ -471,7 +471,7 @@ class Helper:
         self.in_end = True
         if call.get("hello"):
             self.saturn_caps, self.load = 0, None
-        if self.links and self.links.ls and not self.links.ls.reattach() and self.links.ls.active:
+        if self.links and self.links.ls and not self.links.ls.boot.reattach() and self.links.ls.active:
             self.links.ls.end("local call ended")
         pt = self.links.relay.patch if self.links else None
         if pt and pt.active and (call.get("hello") or call.get("resumed")):
@@ -525,7 +525,7 @@ class Helper:
             return struct.pack(">IB", game, why) + _pack_str("", TITLE_MAX) + _pack_str("", 12)
         L = self.links
         p = L.partner.peer() if L else None
-        again = L is not None and L.ls is not None and L.ls.reloading() == game
+        again = L is not None and L.ls is not None and L.ls.boot.reloading() == game
         if not again and not ((L is not None and L.partner.want == game) if p is not None or why == LOAD_PARTNER else
                               self.pick == game):
             self.load = None
@@ -750,19 +750,19 @@ class Helper:
         if live and not self._ls_offered(call):
             log.info("SAVE_ZQ: refused, the session is not the one our Saturn was offered")
             return self._error(seq, E_BUSY)
-        if not live or ls.shared is None:
+        if not live or ls.shared_save.data is None:
             return encode(T_SAVE_Z, seq, bytes(SAVE_Z_HEAD))
-        if ls.packed is None:           # before our Saturn's GO: no game is on this line, nor starts without it
-            ls.packed = save_pack(ls.shared)
-        piece = ls.packed[off:off + min(size, 126 - SAVE_Z_HEAD)]
-        return encode(T_SAVE_Z, seq, struct.pack(">BHIHH", SAVE_OWN if ls.host else 1, len(ls.shared), save_crc(ls.shared),
-                                                 len(ls.packed), off) + piece)
+        if ls.shared_save.packed is None:           # before our Saturn's GO: no game is on this line, nor starts without it
+            ls.shared_save.packed = save_pack(ls.shared_save.data)
+        piece = ls.shared_save.packed[off:off + min(size, 126 - SAVE_Z_HEAD)]
+        return encode(T_SAVE_Z, seq, struct.pack(">BHIHH", SAVE_OWN if ls.host else 1, len(ls.shared_save.data), save_crc(ls.shared_save.data),
+                                                 len(ls.shared_save.packed), off) + piece)
 
     def _ls_offered(self, call):
         """The session is the one whose START this call last had, its save here: its SAVE? and GO go through. False: it
         began again since, or still waits for the host's save."""
         ls = self.links.ls
-        return not ls.save_wait and call.get("ls_offered", ls.sid) == ls.sid
+        return not ls.shared_save.waiting and call.get("ls_offered", ls.sid) == ls.sid
 
     def _save_q(self, call, seq, body):
         """SAVE? off u16 [piece u8] -> SAVE has u8 (0: no shared save in this session; SAVE_OWN: it is our Saturn's
@@ -779,7 +779,7 @@ class Helper:
         if live and not self._ls_offered(call):
             log.info("SAVE?: refused, the session is not the one our Saturn was offered")
             return self._error(seq, E_BUSY)
-        blob = ls.shared if live else None
+        blob = ls.shared_save.data if live else None
         if blob is None:
             return encode(T_SAVE, seq, struct.pack(">BHH", 0, 0, 0))
         has = SAVE_OWN if ls.host else 1
@@ -788,7 +788,7 @@ class Helper:
     def handle(self, call, ftype, seq, body):
         """Reply bytes for one request, or None."""
         if self.links and self.links.ls:
-            self.links.ls.saturn_spoke()
+            self.links.ls.boot.saturn_spoke()
         if ftype == T_HELLO:
             if len(body) < 5:
                 return self._error(seq, E_BAD_BODY)
@@ -841,7 +841,7 @@ class Helper:
                 L.presence.loading = L.partner.want_launch = L.reset_needed = False
                 if not again:
                     L.relay.end("re-attach")
-                    if L.ls and not L.ls.reattach() and L.ls.active:
+                    if L.ls and not L.ls.boot.reattach() and L.ls.active:
                         L.ls.end("our Saturn re-attached")
                     L.partner.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
                 L.my_save, L.my_packed, L.save_total, L.save_due = None, None, 0, bool(caps & CAP_SAVE)
@@ -858,9 +858,9 @@ class Helper:
                 else:
                     self.load = (L.partner.want, LOAD_PARTNER)
                     log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)
-            reboot = L.ls.reloading() if L and L.ls else 0
-            if caps & CAP_LOADS_DISCS and reboot and reboot != self.game and not L.ls.reload_sent:
-                self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True
+            reboot = L.ls.boot.reloading() if L and L.ls else 0
+            if caps & CAP_LOADS_DISCS and reboot and reboot != self.game and not L.ls.boot.reload_sent:
+                self.load, L.ls.boot.reload_sent = (reboot, LOAD_PARTNER), True
                 log.info("boot retry %08X: our Saturn loads it again (LOAD on its next POLL)", reboot)
             if L and L.presence.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \
                     (self.sat_menu or caps & CAP_LOADS_DISCS):
@@ -946,8 +946,8 @@ class Helper:
                 self.links.presence.set_returning(False)
             start = self.links.relay.start_body() if self.links else None
             ls = self.links.ls if self.links else None
-            if ls and ls.pending and not ls.save_wait and ls.game == self.game:
-                start = ls.pending
+            if ls and ls.boot.pending and not ls.shared_save.waiting and ls.game == self.game:
+                start = ls.boot.pending
                 call["ls_offered"] = ls.sid
             if start:
                 return encode(T_START, seq, start)
@@ -1042,8 +1042,8 @@ class Helper:
             if ftype == T_READY:
                 err = self.links.partner.ready(idx, game)
                 return self._error(seq, err) if err else self._ok(seq)
-            if self.links.ls and self.links.ls.pending:
-                if not self._ls_offered(call) or not self.links.ls.go(game):
+            if self.links.ls and self.links.ls.boot.pending:
+                if not self._ls_offered(call) or not self.links.ls.boot.go(game):
                     return self._error(seq, E_NO_MATCH)
                 call["ls_go"] = self.links.presence.slow_back = True
                 return encode(T_GO_ACK, seq)

@@ -161,7 +161,7 @@ class Sim:
                   nsrc=None if self.adaptive else self.n)
         if s == 0:
             ls.recv = {h: i for i, h in enumerate(hids) if i}
-        ls.pending, ls.active = None, True
+        ls.boot.pending, ls.active = None, True
         ls.feed.trips.fast = True
         ls.deliver = lambda data, c=self.cons[s]: self.down(c, bytes(data))
         return ls
@@ -181,7 +181,7 @@ class Sim:
         if self.ls[s].edge is not None:
             self.ls[s].per_player.tick(self.t)
         elif self.adaptive:
-            self.ls[s]._flush()
+            self.ls[s].bundles.flush()
 
     def dgram(self, to, frm, dtype, body):
         ls = self.ls[to]
@@ -197,14 +197,14 @@ class Sim:
                 ls.per_player.tick(self.t)
             elif s:                     # Lockstep.tick's timers
                 if self.t >= ls.next_send:
-                    ls._send_in()
+                    ls.seat_pads.send()
             else:
                 if self.t >= ls.next_send:
                     ls.next_send = self.t + sb.LS_RESEND_S
                     for hid in ls.recv:
-                        ls._send_bundles(hid, ls.have.get(hid, 0))
+                        ls.bundles.send(hid, ls.bundles.have.get(hid, 0))
                 ls.host_delay.adapt()
-                ls._emit()
+                ls.bundles.emit()
             ls.pump()
         if self.hook:
             self.hook(self, self.t)

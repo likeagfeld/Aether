@@ -46,7 +46,7 @@ class Switch(test_rooms.Rooms):
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=GAMES[game])
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(game), l.name)
+            self.assertTrue(l.ls.boot.go(game), l.name)
         self.runs = {l.name: 0 for l in ls}
         return ls
 

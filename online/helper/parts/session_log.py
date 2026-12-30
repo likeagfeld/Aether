@@ -19,7 +19,8 @@ class SessionLog:
     def summary(self):
         f = self.ls.feed
         e = self.ls.edge
-        s = "frame %d" % (e.next_rel if e is not None else self.ls.relay.next if self.ls.relay else self.ls.host_next)
+        s = "frame %d" % (e.next_rel if e is not None else self.ls.relay.next
+                          if self.ls.relay else self.ls.seat_pads.host_next)
         if e is not None:               # Per player: our own seat's delay, as every helper's line says it
             d = e.last_delay(e.seat) if e.seat < e.nsrc else EDGE_DROP
             d = d if d == EDGE_DROP else max(d, e.floor)
@@ -41,7 +42,8 @@ class SessionLog:
             s += "; %s; seats given up %s; late pads %d; last pad in by seat %s; seats %s" % (
                 r.desync_text(self.ls._src_name), sorted(x + 1 for x in r.dead) or "none", r.late,
                 "/".join(map(str, r.last)),
-                " ".join("%s:%s" % (k + 1 if isinstance(k, int) else k, "/".join(str(v.get(x, "-")) for x in LS_AUX[1:]))
+                " ".join("%s:%s" % (k + 1 if isinstance(k, int) else k,
+                                    "/".join(str(v.get(x, "-")) for x in LS_AUX[1:]))
                          for k, v in sorted(self.stats.items(), key=lambda kv: str(kv[0]))))
         if self.ls.probe and f and f.probe:
             s += "; " + self.ls.probe.text(self.ls.seat)
@@ -87,9 +89,9 @@ class SessionLog:
         now = self.L.clock()
         self.health = dict(t=now, frame=frame, fps=None if fps10 == LS_UNKNOWN else fps10 / 10.0, rows=rows,
                            delay=delay)
-        # every console in the game gets bundles 20 times a second: reports without them come to one that was given up on
+    # every console in the game gets bundles 20 times a second: reports without them come to one that was given up on
         self.unfed_t = now if self.unfed_t is None else self.unfed_t
-        if frame and self.ls.active and not self.ls.solo and self.ls.leaving.stop is None and \
+        if frame and self.ls.active and not self.ls.seat_pads.solo and self.ls.leaving.stop is None and \
                 self.ls.feed.run >= 0 and now - self.unfed_t >= LS_LOST_S:
             self.ls.leaving.cut_home(now, "the host reports frame %d and sends us no bundles" % frame)
 
@@ -100,7 +102,7 @@ class SessionLog:
             self.next_report = now + LS_REPORT_S
             self.ls.state_checks.watch()
             f, (t, up, down, fr) = self.ls.feed, self.mark
-            frame = f.run if self.ls.edge is not None else self.ls.relay.next if self.ls.relay else self.ls.host_next
+            frame = f.run if self.ls.edge is not None else self.ls.relay.next if self.ls.relay else self.ls.seat_pads.host_next
             dt = max(now - t, 1e-6)
             log.info("lockstep %08X: %.0f frames/s, Saturn link %.0f B/s up %.0f B/s down; %s", self.ls.sid,
                      (frame - fr) / dt, (f.up_bytes - up) / dt, (f.down_bytes - down) / dt, self.summary())
@@ -147,10 +149,10 @@ class SessionLog:
         if r is not None and isinstance(r.heard, list):
             return "the other seats: " + (", ".join(
                 "%s heard %.1f s ago, console %.1f s ago%s" % (self.ls._src_name(s), now - r.heard[s], now - r.alive[s],
-                                                              " (given up)" if s in r.dead else "")
+                                                               " (given up)" if s in r.dead else "")
                 for s in range(r.nsrc) if s != self.ls.src) or "none")
         host = self.L.peers.get(self.ls.host_hid)
-        return "the host's helper %s, its frame %d" % (host.state if host else "gone", self.ls.host_next)
+        return "the host's helper %s, its frame %d" % (host.state if host else "gone", self.ls.seat_pads.host_next)
 
     def stuck_said(self, f):
         """Our Saturn's freeze reports, logged; the silence log says that one came."""

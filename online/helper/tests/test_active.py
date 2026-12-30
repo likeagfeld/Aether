@@ -136,7 +136,7 @@ class Session(test_rooms.Rooms):
             l.set_local(game=WH4, where=sb.W_SWITCHBOARD, title="WINTER HEAT")
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(WH4), l.name)
+            self.assertTrue(l.ls.boot.go(WH4), l.name)
         seats, self.relay = a.ls.seats, a.ls.relay
         self.cons = [Console(self.exe, seats, i * self.FRAME / (n + 1)) for i in range(n)]
         tell = a.ls.own_turn.tell
@@ -204,7 +204,7 @@ class Session(test_rooms.Rooms):
                 data = self.up[i].get(now)
                 if data:
                     l.ls.from_saturn(data)
-                    l.ls._flush()               # the main loop's tick follows in the same pass
+                    l.ls.bundles.flush()               # the main loop's tick follows in the same pass
                 data = bytearray(self.down[i].get(now))
                 for k in [k for k in self.down_flip.get(i, ()) if k[0] <= now]:
                     self.down_flip[i].remove(k)
@@ -820,11 +820,11 @@ class Trailing(Session):
         b, sent = self.ls[1].ls, []
         send = b.L._send
         b.L._send = lambda t, body, p: (sent.append(body) if t == sb.D_LS_IN else None, send(t, body, p))[1]
-        done = b.host_next if b.host_pnext is None else b.host_pnext
-        b.inputs.clear()
-        b.inputs.update({done - 3: A, done - 2: START, done - 1: 0, done: 0})
+        done = b.seat_pads.host_next if b.seat_pads.host_pnext is None else b.seat_pads.host_pnext
+        b.seat_pads.inputs.clear()
+        b.seat_pads.inputs.update({done - 3: A, done - 2: START, done - 1: 0, done: 0})
         for _ in range(3):
-            b._send_in()
+            b.seat_pads.send()
         firsts = [struct.unpack(">IBIIB", body[:14])[3:] for body in sent[-3:]]
         self.assertEqual(firsts, [(done - 2, 3), (done - 2, 3), (done - 1, 2)])     # the A before it never; one before
 

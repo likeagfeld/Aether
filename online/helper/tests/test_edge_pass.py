@@ -48,7 +48,7 @@ class Pass(test_links.LinkTest):
             l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
             l.ls.per_player.own = None        # the schedule's delay alone: these count single pads
-            self.assertTrue(l.ls.go(GAME))
+            self.assertTrue(l.ls.boot.go(GAME))
         self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], [], sb.LsDownParser(2)
         step, send = us.ls.per_player.tick, us._send
 
@@ -310,7 +310,7 @@ class Pass(test_links.LinkTest):
             us.on_readable(us.udp)
 
         def quiet(us):
-            us.ls._flush = lambda real=us.ls._flush: (setattr(us.ls, "_flush", real), real())[1]
+            us.ls.bundles.flush = lambda real=us.ls.bundles.flush: (setattr(us.ls.bundles, "flush", real), real())[1]
             us.ls.feed.keepalive, us.ls.feed.last_rx = True, self.clock.t - sb.LS_QUIET_WAIT_S - 1
             self.assertFalse(us.ls._saturn_quiet(self.clock.t))
         done = []

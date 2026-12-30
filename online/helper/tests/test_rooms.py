@@ -255,7 +255,7 @@ class DelayMode(Rooms):
         for l in (a, b):
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=title)
         self.advance(2.0)
-        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)
         a.ls.host_delay.adapt()
         return a, b
 
@@ -1169,14 +1169,14 @@ class Start(Rooms):
         self.advance(1.0)
         for l in (a, b, c, d):
             self.assertEqual(l.partner.want, BM, l.name)
-            self.assertEqual(l.ls.pending_start(BM), (BM, "3 PLAYERS"), l.name)
+            self.assertEqual(l.ls.session_start.pending(BM), (BM, "3 PLAYERS"), l.name)
         for l in (a, b, c, d):                                  # each disc's switchboard comes up
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         self.advance(2.0)
         for l in (a, b, c, d):
-            self.assertTrue(l.ls.pending, l.name)
-            self.assertEqual(struct.unpack(">I", l.ls.pending[6:10])[0], sb.ls_start_seed(3, 1), l.name)
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.pending, l.name)
+            self.assertEqual(struct.unpack(">I", l.ls.boot.pending[6:10])[0], sb.ls_start_seed(3, 1), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.assertEqual(a.ls.recv, {b.hid: 1, c.hid: 2, d.hid: 3})   # the watcher is a source, in no port
         self.assertEqual(a.ls.relay.dead, set())
         frames = {}
@@ -1230,7 +1230,7 @@ class Start(Rooms):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         self.advance(2.0)
         for l in (a, b, c, d):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
             self.assertIsNotNone(l.ls.edge, l.name)
         for run in range(80):                                   # A, B and C play; D only watches
             for l, seat in ((a, 0), (b, 1), (c, 2)):
@@ -1270,7 +1270,7 @@ class Start(Rooms):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         self.advance(2.0)
         for l in (a, b):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
             self.assertIsNotNone(l.ls.edge, l.name)
         with self.assertLogs(sb.log, "INFO") as logs:
             for run in range(260):                              # 13 s of play
@@ -1302,7 +1302,7 @@ class Start(Rooms):
             for l in (a, b):
                 l.set_local(game=BM, where=sb.W_SWITCHBOARD)
             self.advance(2.0)
-        self.assertTrue(a.ls.go(BM))
+        self.assertTrue(a.ls.boot.go(BM))
         self.assertIsNone(a.ls.edge)
         off = [m for m in logs.output if "--sync edge off" in m]
         self.assertEqual(len(off), 1, logs.output)
@@ -1461,10 +1461,10 @@ class StartFlow(Rooms):
         self.assertIsNone(a.ls.sid)
         self.assertEqual(a.rooms.decide(sb.DEC_GO), (0, 1))    # start without C
         self.advance(2.0)
-        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)
         self.assertEqual(a.ls.relay.dead, {2})                  # C's pad is not plugged in: no idle bomber
         self.assertEqual(a.ls.relay.absent, {2})
-        self.assertTrue(a.ls.go(BM) and b.ls.go(BM))
+        self.assertTrue(a.ls.boot.go(BM) and b.ls.boot.go(BM))
         self.advance(1.0)
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
 
@@ -1481,7 +1481,7 @@ class StartFlow(Rooms):
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
         self.advance(2.0)
         self.assertEqual(a.rooms.missing(a.rooms.room()), [])
-        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)
         b.rooms.leave()                                         # out of the room, ten idle minutes have passed
         self.advance(3.0, dt=1.0)
         self.assertEqual(b.view.lobby_state(), sb.LB_IDLE_LEFT)
@@ -1493,9 +1493,9 @@ class StartFlow(Rooms):
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, b.hid])
         self.on_disc(a, b)
         self.advance(2.0)
-        self.assertTrue(a.ls.pending and b.ls.pending)
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)
         self.assertEqual((a.ls.relay.dead, a.ls.relay.absent), ({1}, {1}))
-        self.assertTrue(a.ls.go(BM) and b.ls.go(BM))
+        self.assertTrue(a.ls.boot.go(BM) and b.ls.boot.go(BM))
         a.ls.relay.lined_up = True
         a.ls.relay.emit()
         self.assertEqual(a.ls.relay.bundles[0], bytes([0, sb.LS_ABSENT[1], 0]))
@@ -1509,16 +1509,16 @@ class StartFlow(Rooms):
         self.assertEqual(a.rooms.decide(sb.DEC_CANCEL), (0, 1))
         self.advance(1.0)
         for l in (a, b, c):
-            self.assertEqual((l.rooms.room().phase, l.partner.want, l.ls.rcfg, l.ls.pending), (sb.PH_IDLE, 0, None, None),
+            self.assertEqual((l.rooms.room().phase, l.partner.want, l.ls.rcfg, l.ls.boot.pending), (sb.PH_IDLE, 0, None, None),
                              l.name)
         self.on_disc(c)                                         # C arrives after all
         self.advance(sb.START_LOAD_S, dt=1.0)
         for l in (a, b, c):
-            self.assertEqual((l.ls.sid, l.ls.pending), (None, None), l.name)
+            self.assertEqual((l.ls.sid, l.ls.boot.pending), (None, None), l.name)
         self.assertEqual(a.rooms.start(), (0, 3))               # the next start works on the first press
         self.advance(2.0)
         for l in (a, b, c):
-            self.assertTrue(l.ls.pending, l.name)
+            self.assertTrue(l.ls.boot.pending, l.name)
 
     def test_a_start_nobody_decides_lapses_everywhere(self):
         a, b = self.bm_room("A", "B")
@@ -1529,7 +1529,7 @@ class StartFlow(Rooms):
             self.assertEqual((l.rooms.room().phase, l.partner.want, l.ls.rcfg, l.ls.sid), (sb.PH_IDLE, 0, None, None), l.name)
         self.on_disc(b)
         self.advance(5.0)
-        self.assertEqual((a.ls.pending, b.ls.pending), (None, None))
+        self.assertEqual((a.ls.boot.pending, b.ls.boot.pending), (None, None))
 
     def test_leaving_a_starting_room_for_a_new_one_never_fires_the_old_start(self):
         a, b, c = self.bm_room("A", "B", "C")
@@ -1552,7 +1552,7 @@ class StartFlow(Rooms):
         self.on_disc(a, b, c)
         self.advance(sb.START_LOAD_S + 5, dt=1.0)
         for l in (a, b, c):                                     # the user's "game started by itself"
-            self.assertIsNone(l.ls.pending, l.name)
+            self.assertIsNone(l.ls.boot.pending, l.name)
             self.assertNotEqual(l.ls.sid, old_sid, l.name)
         self.assertNotEqual(a.rooms.mine, old)
 
@@ -1565,7 +1565,7 @@ class StartFlow(Rooms):
         self.assertEqual((c.partner.want, c.ls.rcfg), (0, None))        # at once, whatever the host's answer
         self.until(lambda: c.hid not in a.rooms.room().start["plays"], 5, "C dropped from the start")
         self.advance(1.5)
-        self.assertTrue(a.ls.pending and b.ls.pending)         # nobody left to wait for
+        self.assertTrue(a.ls.boot.pending and b.ls.boot.pending)         # nobody left to wait for
 
     def test_the_host_resetting_mid_game_ends_it_for_everyone_and_the_room_starts_again(self):
         a, b, c = self.bm_room("A", "B", "C")
@@ -1573,7 +1573,7 @@ class StartFlow(Rooms):
         self.on_disc(a, b, c)
         self.advance(2.0)
         for l in (a, b, c):
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         for run in range(10):
             for l in (a, b, c):
                 l.ls.from_saturn(sb.ls_up(run, 0))
@@ -1589,7 +1589,7 @@ class StartFlow(Rooms):
         self.advance(1.0)
         for l in (b, c):
             self.assertIsNone(l.ls.sid, l.name)                 # ended, not playing on alone
-            self.assertFalse(l.ls.solo, l.name)
+            self.assertFalse(l.ls.seat_pads.solo, l.name)
             self.assertTrue(l.presence.returning, l.name)                 # sent back to the room (R11 14:49Z: never "press Reset")
             self.assertEqual(l.rooms.room().phase, sb.PH_IDLE, l.name)
         for l in (b, c):                                        # back in the room on the game's panel
@@ -1597,26 +1597,26 @@ class StartFlow(Rooms):
         self.assertEqual(a.rooms.start(), (0, 3))               # the first press
         self.advance(2.0)
         for l in (a, b, c):
-            self.assertTrue(l.ls.pending, l.name)
+            self.assertTrue(l.ls.boot.pending, l.name)
 
     def test_the_room_hosts_end_of_its_game_ends_a_seat_that_never_hears_of_the_room(self):
         a, b = self.bm_room("A", "B")
         a.rooms.start()
         self.on_disc(a, b)
         self.advance(2.0)
-        self.assertTrue(a.ls.go(BM) and b.ls.go(BM))
+        self.assertTrue(a.ls.boot.go(BM) and b.ls.boot.go(BM))
         sid = b.ls.sid
         b.ls.on_datagram(sb.D_LS_END, b.peers[a.hid], struct.pack(">IB", sid, 0))      # only the LS_END arrives
-        self.assertEqual((b.ls.sid, b.ls.solo), (None, False))
+        self.assertEqual((b.ls.sid, b.ls.seat_pads.solo), (None, False))
 
     def test_a_start_our_saturn_never_takes_lapses(self):
         a, b = self.bm_room("A", "B")
         a.rooms.start()
         self.on_disc(a, b)
         self.advance(2.0)
-        self.assertTrue(a.ls.pending)
+        self.assertTrue(a.ls.boot.pending)
         self.advance(sb.LS_PENDING_S + 1, dt=0.5)               # nobody polled
-        self.assertEqual((a.ls.sid, a.ls.pending), (None, None))
+        self.assertEqual((a.ls.sid, a.ls.boot.pending), (None, None))
         self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
 
     def test_a_console_still_in_the_last_game_is_sent_to_the_new_one(self):
@@ -1626,7 +1626,7 @@ class StartFlow(Rooms):
         a.rooms.start()
         self.on_disc(a, b)
         self.advance(2.0)
-        self.assertTrue(a.ls.go(BM) and b.ls.go(BM))
+        self.assertTrue(a.ls.boot.go(BM) and b.ls.boot.go(BM))
         self.advance(1.0)
         a.ls.end("our Saturn re-attached")
         a.set_local(where=sb.W_SWITCHBOARD)
@@ -2227,7 +2227,7 @@ class Friction(Rooms):
         self.on_disc(*ls)
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         for run in range(10):
             for l in ls:
                 l.ls.from_saturn(sb.ls_up(run, 0))
@@ -2494,8 +2494,8 @@ class StartWindow(Rooms):
         return self.ask(h, sb.T_GO, b"\0" + struct.pack(">I", BM))
 
     def opened(self, *ls):
-        self.until(lambda: all(l.ls.pending for l in ls), 10, "the session opens")
-        self.until(lambda: not any(l.ls.save_wait for l in ls), 10, "the host's save reaches every helper")
+        self.until(lambda: all(l.ls.boot.pending for l in ls), 10, "the session opens")
+        self.until(lambda: not any(l.ls.shared_save.waiting for l in ls), 10, "the host's save reaches every helper")
 
     def test_an_11_kb_save_at_modem_pace_still_takes_its_start(self):
         a, b = self.bm_room("A", "B")
@@ -2521,10 +2521,10 @@ class StartWindow(Rooms):
         while off is not None:
             off = self.puts(hb, self.SAVE, off)
             self.step(self.PIECE_S)
-            if a.ls.pending:                            # the host's Saturn takes its START at once
+            if a.ls.boot.pending:                            # the host's Saturn takes its START at once
                 self.take_start([ha], [bytearray()])
                 self.assertEqual(self.go(ha)[0], sb.T_GO_ACK)
-        self.assertTrue(a.ls.active and b.ls.pending)
+        self.assertTrue(a.ls.active and b.ls.boot.pending)
         self.assertGreater(self.clock.t - b.ls.t0, sb.LS_PENDING_S)     # it opened early in the upload
         self.take_start([hb], [bytearray()])
         self.assertEqual(self.go(hb)[0], sb.T_GO_ACK)
@@ -2542,7 +2542,7 @@ class StartWindow(Rooms):
             off = self.gets(ha, off, out)
             self.step(self.PIECE_S)
         self.advance(sb.LS_PENDING_S - 2, dt=0.5)
-        self.assertTrue(a.ls.pending)                   # the window counts from its last SAVE
+        self.assertTrue(a.ls.boot.pending)                   # the window counts from its last SAVE
         self.advance(3, dt=0.5)
         self.assertIsNone(a.ls.sid)
 

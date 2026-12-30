@@ -29,7 +29,7 @@ class PerPlayer:
             hids = [h for h in self.ls.rcfg["plays"] + list(self.ls.rcfg["watchers"]) if h and h != self.L.hid]
         elif self.ls.cfg:
             for i, nm in enumerate(self.ls.cfg["seats"]):
-                p = self.ls._peer(nm) if i != self.ls.src else None
+                p = self.ls.session_file.peer(nm) if i != self.ls.src else None
                 if p is not None:
                     hids.append(p.hid)
         return [p for p in (self.L.peers.get(h) for h in hids) if p is not None and p.sess]
@@ -41,7 +41,7 @@ class PerPlayer:
         now = self.L.clock()
         last = [self.L.edge_paths.get(self.ls.srcs[s]) if s < len(self.ls.srcs) else None for s in range(self.ls.seats)]
         budgets = [b if b is not None and now - t <= EDGE_PATH_KEEP_S else None for t, b in (x or (0, None)
-                                                                                                for x in last)]
+                                                                                             for x in last)]
         for s, w in enumerate(self.seats.capped(budgets, [delay] * self.ls.seats, self._run_s())):
             if w is not None and w > delay and self.ls.edge.start(s, w):
                 log.info("lockstep %08X: Per player: seat %d starts at delay %d (its last path %.0f ms)", self.ls.sid,
@@ -124,7 +124,7 @@ class PerPlayer:
         want = [None] * e.nsrc
         if self.ls.edge_v2 and self.ls.host_delay.game_fixed is None and self.ls.host_delay.mode() == DM_ADAPTIVE:
             want = self.seats.capped(self._budgets(), [top if s in new else d for s, d in enumerate(now)],
-                                             self._run_s())
+                                     self._run_s())
         return {s: top if want[s] is None else want[s] for s in new}
 
     def measure(self, now):
@@ -173,8 +173,8 @@ class PerPlayer:
                     if b is not None and s < len(self.ls.srcs) and self.ls.srcs[s]:
                         self.L.edge_paths[self.ls.srcs[s]] = (now, b)
             for s, d in self.seats.evaluate(now, e.own_next, budgets,
-                                                 [e.last_delay(s) for s in range(e.nsrc)], run_s, idle,
-                                                 edge_run_s(up) if up > f.rate else None):
+                                            [e.last_delay(s) for s in range(e.nsrc)], run_s, idle,
+                                            edge_run_s(up) if up > f.rate else None):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, "
                          "%.0f runs/s)%s",
                          self.ls.sid, s + 1, e.last_delay(s), d,
@@ -220,7 +220,8 @@ class PerPlayer:
             if e.words and now >= v.next_t:
                 self.look(now)
             v = v if v.via else None
-        wait = self.ls.save_wait    # an older host takes our first D_LS_EDGE as "it has the save" and sends no more
+        # an older host takes our first D_LS_EDGE as "it has the save" and sends no more
+        wait = self.ls.shared_save.waiting
         for s, own in () if wait else e.laggards(now):
             p = self.ls._peer_of(s)
             if p is not None and p.sess:
@@ -267,7 +268,7 @@ class PerPlayer:
 
     def name(self, s):
         return "P%d %s" % (s + 1, self.ls._src_name(s)) if s < self.ls.seats else "W%d %s" % (s - self.ls.seats + 1,
-                                                                                        self.ls._src_name(s))
+                                                                                              self.ls._src_name(s))
 
     def text(self, now):
         """--sync edge's state line (periodic and `ctl edge`): ours, what we hold of each seat, each peer's."""
@@ -321,7 +322,7 @@ class PerPlayer:
         if self.ls.host:
             return self.ls.recv.get(p.hid) == s
         mine = [i for i, h in enumerate(self.ls.srcs)
-                if i != self.ls.src and (h == p.hid or (isinstance(h, str) and self.ls._peer(h) is p))]
+                if i != self.ls.src and (h == p.hid or (isinstance(h, str) and self.ls.session_file.peer(h) is p))]
         if s < self.ls.seats or s == self.ls.edge.host_seat or self.ls.edge.nsrc > self.ls.seats:
             return s in mine
         # a watcher: its place in our list may not be the host's (the list was still settling at START)
@@ -334,7 +335,7 @@ class PerPlayer:
         if len(body) > 4 and not self._from(p, body[4]):
             self.dropped(p, body, ValueError("its helper is not seat %d's" % (body[4] + 1)))
             return
-        if self.ls.host and not self.ls.shared:
+        if self.ls.host and not self.ls.shared_save.data:
             self.ls.acked.add(p.hid)    # it took our START; with a save only D_LS_IN says so: that waits for the save
         try:
             tail = self.ls.edge.receive(body[4:], self.L.clock())

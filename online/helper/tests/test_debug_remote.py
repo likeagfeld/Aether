@@ -217,7 +217,8 @@ class Ctl(unittest.TestCase):
     def test_in_a_lockstep_game_pad_and_menu_go_to_our_seat_and_load_is_refused(self):
         self.call(0x5F | CAP_DEBUG)
         got = []
-        ls = types.SimpleNamespace(ctl_pad=lambda pad, fields, what: got.append((pad, fields)) or "ok %s" % what)
+        ls = types.SimpleNamespace(remote_pad=types.SimpleNamespace(
+            hold=lambda pad, fields, what: got.append((pad, fields)) or "ok %s" % what))
         self.srv.debug._lockstep = lambda: ls
         self.srv.saturn.conn["mode"] = "lockstep"
         try:

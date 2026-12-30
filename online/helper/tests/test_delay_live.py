@@ -590,7 +590,7 @@ class Live(test_web.Page):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title="SATURN BOMBERMAN")
         self.advance(2.0)
         for l in ls:
-            self.assertTrue(l.ls.go(BM), l.name)
+            self.assertTrue(l.ls.boot.go(BM), l.name)
         self.on, self.run = ls, 0
 
     runs = test_web.LiveSwaps.runs

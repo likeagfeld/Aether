@@ -89,7 +89,7 @@ class Lost(test_edge_checks.Game):
             self.advance(2.0, dt=0.05)
             self.cons = []
             for l in ls:
-                self.assertTrue(l.ls.go(BM), l.name)
+                self.assertTrue(l.ls.boot.go(BM), l.name)
                 self.cons.append(test_edge_checks.Console(l, l.ls.src, l.ls.seats))
             self.play(sb.START_EXPIRE_S + sb.ROOM_LOST_S)
             self.held(ls)

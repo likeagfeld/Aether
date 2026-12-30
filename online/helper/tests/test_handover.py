@@ -29,10 +29,10 @@ class Handover(test_edge_checks.Game):
     def test_a_watcher_that_lost_a_bundle_for_good_goes_back_to_the_room(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)
-        real, w.ls._on_bundle = w.ls._on_bundle, lambda p, body: None       # heard all the time, and hears no bundle
+        real, w.ls.seat_pads.on_bundle = w.ls.seat_pads.on_bundle, lambda p, body: None       # heard all the time, and hears no bundle
         said, w.ls.session_log.on_health = w.ls.session_log.on_health, lambda p, body: None
         self.play(12)
-        w.ls._on_bundle, w.ls.session_log.on_health = real, said
+        w.ls.seat_pads.on_bundle, w.ls.session_log.on_health = real, said
         self.play(3)
         self.assertIsNone(w.ls.sid)
         self.assertIsNotNone(self.cons[2].reset_at)                         # its console left the game
@@ -44,9 +44,9 @@ class Handover(test_edge_checks.Game):
     def test_a_shorter_gap_is_filled(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)
-        real, w.ls._on_bundle = w.ls._on_bundle, lambda p, body: None
+        real, w.ls.seat_pads.on_bundle = w.ls.seat_pads.on_bundle, lambda p, body: None
         self.play(4)
-        w.ls._on_bundle = real
+        w.ls.seat_pads.on_bundle = real
         self.play(3)
         self.assertLess(a.ls.relay.next - w.ls.feed.have, 20)
         self.assertEqual(a.ls.relay.dead, set())
@@ -176,9 +176,9 @@ class Handover(test_edge_checks.Game):
     def test_a_short_break_of_the_way_in_sends_nobody_home(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)
-        real, b.ls._on_bundle = b.ls._on_bundle, lambda p, body: None       # reports come, bundles do not
+        real, b.ls.seat_pads.on_bundle = b.ls.seat_pads.on_bundle, lambda p, body: None       # reports come, bundles do not
         self.play(sb.LS_LOST_S - 0.5)
-        b.ls._on_bundle = real
+        b.ls.seat_pads.on_bundle = real
         self.play(5)
         self.assertIsNotNone(b.ls.sid)
         self.runs_on()

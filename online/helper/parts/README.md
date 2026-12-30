@@ -23,6 +23,8 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `partner`, `classic_relay` | asking another player to play; a classic NetLink game's bytes between two consoles |
 | `game_lists`, `player_view` | which games each player can load; the players as the menu and the page show them |
 | `lockstep`, `lockstep_wire`, `lockstep_relay`, `lockstep_feed` | a game that all consoles play in step |
+| `session_start`, `session_file`, `saturn_boot` | how such a game starts: from a room, from a test's file; our Saturn from START to its first run |
+| `host_bundles`, `seat_pads`, `shared_save` | the pads: the host's side, a seat's side; the save all start from |
 | `host_delay` | the input delay of such a game: Adaptive, Fixed, At breaks |
 | `own_turn` | only one player competes: that one's pad is played at once (Winter Heat, Decathlete) |
 | `live_seats` | which console's pad each port plays, changed while the game runs |
@@ -30,11 +32,11 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `state_checks`, `session_log` | are the consoles in step; what the log says of a game, a console gone silent |
 | `console_pace` | how much a console can take and how long its line takes, measured in the game: the same for every kind of line |
 | `per_player`, `edge_seats`, `edge_session`, `edge_paths` | the delay choice Per player ("edge" in the code): every helper sends its pads to every other |
-| `lag_probe` | a measurement of delays |
+| `lag_probe`, `remote_pad` | our test rigs': a measurement of delays, buttons pressed from outside |
 | `room`, `rooms`, `disc_versions`, `game_facts` | rooms, and which disc a player needs |
 | `games_here`, `disc_images`, `saves` | the games on this computer's folders and a MiSTer; a shared save |
 | `web_*` | the page for a phone |
-| `notes`, `link_test`, `debug_remote`, `live_status` | the notes players write each other, the Link Test disc, our test rigs' remote pad, who is playing |
+| `notes`, `link_test`, `debug_remote`, `live_status` | the notes players write each other, the Link Test disc, our test rigs' commands, who is playing |
 | `small_tools`, `main` | the rest; the command line and the start |
 
 ## Adding a kind of connection
