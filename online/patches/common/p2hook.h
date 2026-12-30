@@ -115,7 +115,10 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #endif
 #ifndef LS_P2_LETS
 #define LS_P2_LETS 0                        /* 1: a visit lets in what the interrupted program let in. The SCU offers the CPU one interrupt at a time,
-                                             * and one below level 14 that has to wait (Winter Heat: the SMPC's answer) keeps V-BLANK-OUT out */
+                                             * and one below level 14 that has to wait (Winter Heat: the SMPC's answer) keeps V-BLANK-OUT out. So it
+                                             * is in the emulator; the SCU manual does not say what a refused one does to a higher one. The System
+                                             * Library User's Guide (ST-162-R1, SCU Interrupt Routine Priority Change) forbids the case: SR alone,
+                                             * without the SCU's mask, may be 0 or 15 only, the SH-2 must never refuse what the SCU lets through */
 #endif
 #ifndef LS_P2_BRIEF
 #define LS_P2_BRIEF 0                       /* 1: a status read visits in V-blank only for a caller that is masked itself */
