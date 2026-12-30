@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: How full is the hook's send ring over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
+- **Result:** A pass ends at line 49 (median) over the NetLink, 1 of 1,500 after line 160, no late scroll. The visits in the picture shut out the H-BLANK interrupt it counts lines with for its dark floors: the dark part is displaced (first adapter play, steps 5750 and 6000)
+- **Verdict:** answered (emulator)
+- **Raw data:** `~/sblab/visits`: `out2/`, `cols-all.txt`
+
 ### 2026-12-29: Why is the scroll still written late over the adapter?
 
 - **Ran on:** Emulator with Farkus's log of every visit, rooms of two; `claude/wifi-adapter` at 79948b34

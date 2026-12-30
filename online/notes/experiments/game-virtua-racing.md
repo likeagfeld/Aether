@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: How full is the hook's send ring over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
+- **Result:** At most 30 bytes queued in the race, no late scroll there; some 190 late register copies at screen changes in the menus
+- **Verdict:** answered (emulator)
+- **Raw data:** `~/sblab/visits`: `out2/`, `cols-all.txt`
+
 ### 2026-12-29: With the WiFi adapter's fix, does every press arrive, in the menu and in a race?
 
 - **Ran on:** Emulator, rooms of two with their own helpers: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at d5776287

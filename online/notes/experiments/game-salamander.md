@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: How full is the hook's send ring over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
+- **Result:** The send ring is full (over 46 bytes queued at V-BLANK-IN) in 35 to 75 % of the fields of Salamander and Lifeforce, and every late scroll is in such a field. Salamander 2 has it in two of three fields and no late scroll: it writes the scroll before our step, and gets slower instead (1.5 to 1.6 fields a step)
+- **Verdict:** answered (emulator)
+- **Raw data:** `~/sblab/visits`: `out2/`, `cols-all.txt`
+
 ### 2026-12-29: Is the picture whole with the visit behind V-BLANK-OUT?
 
 - **Ran on:** Emulator, rooms of two: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at 79948b34. Pictures every 250 steps, looked at at full size

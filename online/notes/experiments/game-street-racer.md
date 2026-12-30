@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: How full is the hook's send ring over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
+- **Result:** At most 14 bytes queued in the race, no late scroll, none cut
+- **Verdict:** answered (emulator)
+- **Raw data:** `~/sblab/visits`: `out2/`, `cols-all.txt`
+
 ### 2026-12-29: With the WiFi adapter's longer visit, are exchanges still cut off, and does it cost pictures?
 
 - **Ran on:** Emulator, rooms of two with their own helpers: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at d5776287

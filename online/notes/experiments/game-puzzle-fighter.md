@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: How full is the hook's send ring over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
+- **Result:** In a match for two at most 14 bytes are queued, no late scroll, no exchange cut. The first try never left the menus; the pictures showed it
+- **Verdict:** answered (emulator)
+- **Raw data:** `~/sblab/visits`: `out2/`, `cols-all.txt`
+
 ### 2026-12-29: Does it play over the WiFi adapter, and is the picture right?
 
 - **Ran on:** Emulator, a room of two with the emulated adapter; `claude/wifi-adapter` at 74164543. The pictures were compared with a play over the emulated NetLink
