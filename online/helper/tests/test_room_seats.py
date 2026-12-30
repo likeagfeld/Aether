@@ -131,7 +131,7 @@ class OlderClients(Seats):
         v.line.ms = 0
         h, call = self.menu(v, ver=ver, caps=caps, game=game, title=title, games=GAMES)
         snap("ROOMS", *self.rooms(h, call))
-        snap("STATE", v.state_body(True, 0, ver, 0))
+        snap("STATE", v.view.state_body(True, 0, ver, 0))
         test_rooms.lists(guest, {BM: GAMES[BM]})
         guest._info_all()
         self.assertEqual(guest.rooms.leave(), (0, 0))
@@ -359,11 +359,11 @@ class WhoLacks(Seats):
         ls, h, call = self.room("C")
         a, b, c, d = ls
         self.newcomer((a, c, d), b, games=None)
-        self.assertTrue(a.list_due(b.hid))
+        self.assertTrue(a.lists.due(b.hid))
         self.assertEqual(self.refused(h, call), ["C"])
         c.rooms.leave()
         self.advance(0.5)
-        self.assertTrue(a.list_due(b.hid))
+        self.assertTrue(a.lists.due(b.hid))
         self.assertEqual(self.refused(h, call), [])                     # refused, and nobody known to lack it
         self.assertEqual(a.rooms.news_now()[1], "B's games are not read yet")
 
@@ -372,7 +372,7 @@ class WhoLacks(Seats):
         a, b, c, d = ls
         self.silent(b, (a, c, d))
         self.advance(2.5)
-        self.assertEqual(a.no_games(b.hid), sb.OUT_CARD)
+        self.assertEqual(a.lists.no_games(b.hid), sb.OUT_CARD)
         self.assertEqual(self.refused(h, call), ["C"])
         c.rooms.leave()
         self.advance(1.0)

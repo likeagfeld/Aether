@@ -251,14 +251,14 @@ class Pings(Aether):
         pb, pa = a.peers[b.hid], b.peers[a.hid]
         self.assertIsNotNone(pb.rtt)
         self.assertIsNotNone(pa.rtt)
-        self.assertLess(a.ping_ms(pb), 0xFFFF)
-        self.assertEqual(a.ping_ms(pb), 200 + int(round(pb.rtt * 1000)))
+        self.assertLess(a.view.ping_ms(pb), 0xFFFF)
+        self.assertEqual(a.view.ping_ms(pb), 200 + int(round(pb.rtt * 1000)))
         b.line.ms = 0                            # not measured yet: no number, never one too small
         self.advance(3.0)
-        self.assertEqual((a.ping_ms(pb), b.ping_ms(pa)), (0xFFFF, 0xFFFF))
+        self.assertEqual((a.view.ping_ms(pb), b.view.ping_ms(pa)), (0xFFFF, 0xFFFF))
         b.line.ms = 121                          # told in 4 ms, rounded up
         self.advance(3.0)
-        self.assertEqual(a.ping_ms(pb), 224 + int(round(pb.rtt * 1000)))
+        self.assertEqual(a.view.ping_ms(pb), 224 + int(round(pb.rtt * 1000)))
 
     def test_an_older_helpers_info_has_no_stamp_and_its_ping_stays_unknown(self):
         a, b = self.group("ANNA", "BEN")
@@ -275,7 +275,7 @@ class Pings(Aether):
         self.advance(4.0)
         self.assertTrue(sent)
         self.assertIsNone(a.peers[b.hid].rtt)
-        self.assertEqual(a.ping_ms(a.peers[b.hid]), 0xFFFF)
+        self.assertEqual(a.view.ping_ms(a.peers[b.hid]), 0xFFFF)
 
     def test_a_client_asks_for_pings_with_a_caps_bit_and_aethers_title_still_gets_them(self):
         a, b = self.group("ANNA", "BEN")
@@ -297,7 +297,7 @@ class Pings(Aether):
         self.advance(3.0)
         a.pings_client = False
         self.assertEqual(len(a.rooms.room_tail()), 2 + 2 + len(a.rooms.news_now(True)[1]) + 2)   # ends at the mode
-        body = a.state_body(True, 0, sb.LOBBY_SATURN_VERSION, 0)
+        body = a.view.state_body(True, 0, sb.LOBBY_SATURN_VERSION, 0)
         self.assertEqual(len(body), 2 + 20 * body[1] + 13)
 
     def test_the_room_tail_carries_each_members_ping_and_ours_is_unknown(self):
@@ -308,25 +308,25 @@ class Pings(Aether):
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "BEN in")
         self.advance(3.0)
-        self.assertEqual(tail_pings(a.rooms.room_tail()), [0xFFFF, a.ping_ms(a.peers[b.hid])])
-        self.assertEqual(tail_pings(b.rooms.room_tail()), [b.ping_ms(b.peers[a.hid]), 0xFFFF])
-        self.assertLess(a.ping_ms(a.peers[b.hid]), 0xFFFF)
+        self.assertEqual(tail_pings(a.rooms.room_tail()), [0xFFFF, a.view.ping_ms(a.peers[b.hid])])
+        self.assertEqual(tail_pings(b.rooms.room_tail()), [b.view.ping_ms(b.peers[a.hid]), 0xFFFF])
+        self.assertLess(a.view.ping_ms(a.peers[b.hid]), 0xFFFF)
 
     def test_each_state_page_ends_with_its_rows_pings(self):
         names = ["ANNA"] + ["P%d" % i for i in range(6)]
         ls = self.group(*names)
         a = ls[0]
         self.advance(4.0)
-        everyone = a.shown()
+        everyone = a.view.shown()
         self.assertGreater(len(everyone), sb.STATE_PAGE)
         for start in (0, sb.STATE_PAGE):
-            body = a.state_body(True, 0, sb.LOBBY_SATURN_VERSION, start)
+            body = a.view.state_body(True, 0, sb.LOBBY_SATURN_VERSION, start)
             rows = body[1]
             self.assertLessEqual(len(body) + 2, sb.MAX_LEN)
             at = 2 + 20 * rows + 13
             self.assertEqual(body[at], rows)
             got = list(struct.unpack(">%dH" % rows, body[at + 1:at + 1 + 2 * rows]))
-            self.assertEqual(got, [a.ping_ms(p) for p in everyone[start:start + rows]])
+            self.assertEqual(got, [a.view.ping_ms(p) for p in everyone[start:start + rows]])
 
 
 class FullRoom(Aether):
@@ -557,11 +557,11 @@ class PingsC(Aether):
         self.until(lambda: len(a.rooms.room().members) == 3, 5, "CARL in")
         self.advance(3.0)
         self.assertEqual(c("poll")[0], "1")
-        want = {p.name: str(c3.ping_ms(p)) for p in c3.shown()}
+        want = {p.name: str(c3.view.ping_ms(p)) for p in c3.view.shown()}
         self.assertEqual(dict(x.split(":") for x in c("pings").split("|")[1:]), want)
         self.assertNotIn("65535", want.values())
         rp = dict(x.split(":") for x in c("rping").split("|")[1:])
-        self.assertEqual(rp, {"ANNA": str(c3.ping_ms(c3.peers[a.hid])), "BEN": str(c3.ping_ms(c3.peers[b.hid])),
+        self.assertEqual(rp, {"ANNA": str(c3.view.ping_ms(c3.peers[a.hid])), "BEN": str(c3.view.ping_ms(c3.peers[b.hid])),
                               "CARL": "65535"})
 
     def test_the_saturn_reads_who_is_ready_and_says_it_is(self):
@@ -592,8 +592,8 @@ class PingsC(Aether):
         self.advance(3.0)
         self.assertEqual(c("poll")[0], "1")
         self.assertNotEqual(c("pings"), "1|ANNA:65535")
-        state = b.state_body
-        b.state_body = lambda *x, **k: state(*x, **k)[:-3]      # one row: its ping trailer cut off
+        state = b.view.state_body
+        b.view.state_body = lambda *x, **k: state(*x, **k)[:-3]      # one row: its ping trailer cut off
         self.assertEqual(c("poll")[0], "1")
         self.assertEqual(c("pings"), "1|ANNA:65535")
 
@@ -1124,7 +1124,7 @@ class Countdown(Aether):
     def test_any_host_counts_down_and_every_consoles_state_shows_the_seconds(self):
         a, b, c = self.bm_room("A", "B", "C")
         self.assertFalse(a.pings_client or b.pings_client)     # a switchboard host and guests: no pings
-        self.assertEqual(a.state_body(True, 0, 5, 0)[-1], 0xFF)
+        self.assertEqual(a.view.state_body(True, 0, 5, 0)[-1], 0xFF)
         self.assertEqual(a.rooms.start(), (0, 3))
         self.assertEqual(a.rooms.start(), (0, 3))               # pressed again: it stands, the same answer
         self.assertEqual((a.rooms.room().phase, a.rooms.room().start), (sb.PH_IDLE, None))
@@ -1132,7 +1132,7 @@ class Countdown(Aether):
         self.advance(1.5)                                       # (a guest's copy: one room's trip behind)
         for l in (a, b, c):                                     # STATE's seconds byte, the panel's and the menus'
             self.assertIn(l.rooms.countdown(), (3, 4), l.name)
-            self.assertEqual(l.state_body(True, 0, 5, 0)[-1], l.rooms.countdown())
+            self.assertEqual(l.view.state_body(True, 0, 5, 0)[-1], l.rooms.countdown())
         self.advance(sb.START_COUNT_S)
         self.assertEqual(a.rooms.room().phase, sb.PH_LOADING)
         self.assertLessEqual(a.rooms.countdown(), sb.START_LOAD_S)     # on to the load's own seconds
@@ -1320,7 +1320,7 @@ class Status(test_rooms.Rooms):
 
     def where(self, viewer, l):
         p = viewer.peers[l.hid]
-        return viewer._state_row(p, True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
+        return viewer.view._state_row(p, True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
 
     def test_lobby_room_and_loading(self):
         a, b, c = self.group("A", "B", "C")
@@ -1328,14 +1328,14 @@ class Status(test_rooms.Rooms):
         b.rooms.create()
         b.rooms.set_game(BM)
         self.advance(2.5)
-        self.assertEqual(a.status_of(b.hid), (sb.W_IN_ROOM, a.rooms.handle(self.room_of(a, b).rid)))
+        self.assertEqual(a.view.status_of(b.hid), (sb.W_IN_ROOM, a.rooms.handle(self.room_of(a, b).rid)))
         self.assertEqual(self.where(a, b), sb.W_IN_ROOM)
         self.assertEqual(self.where(a, c), sb.W_SWITCHBOARD)
         c.rooms.join(self.room_of(c, b).rid)
         self.until(lambda: len(b.rooms.room().members) == 2, 5, "C joined")
         self.assertEqual(b.rooms.start()[0], 0)
         self.advance(1.0)
-        self.assertEqual(a.status_of(c.hid), (sb.W_LOADING, BM))       # the start's, before its game says so
+        self.assertEqual(a.view.status_of(c.hid), (sb.W_LOADING, BM))       # the start's, before its game says so
         self.assertEqual(self.where(a, b), sb.W_LOADING)
 
     def test_playing_returning_and_a_dropped_call(self):
@@ -1447,8 +1447,8 @@ class OlderMenus(test_rooms.Rooms):
 
     def test_the_lobby_codes_an_older_menu_knows(self):
         a, b, c = self.group("A", "B", "C")
-        old = lambda l: a._state_row(a.peers[l.hid], True, True, None, self.clock(), 5)[1]
-        new = lambda l: a._state_row(a.peers[l.hid], True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
+        old = lambda l: a.view._state_row(a.peers[l.hid], True, True, None, self.clock(), 5)[1]
+        new = lambda l: a.view._state_row(a.peers[l.hid], True, True, None, self.clock(), sb.STATUS_SATURN_VERSION)[1]
         b.rooms.create()
         b.rooms.set_game(BM)
         self.advance(2.5)

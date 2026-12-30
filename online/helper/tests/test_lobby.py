@@ -211,7 +211,7 @@ class Lobby(unittest.TestCase):
         """(where, game, mine, theirs) from l's STATE pages for the named peer, and the trailer."""
         start, total = 0, 1
         while start < total:
-            body = l.state_body(True, 0, ver, start)
+            body = l.view.state_body(True, 0, ver, start)
             n = body[1]
             for i in range(n):
                 r = body[2 + 20 * i:22 + 20 * i]
@@ -219,7 +219,7 @@ class Lobby(unittest.TestCase):
                     return (r[1], struct.unpack(">I", r[2:6])[0], r[6], r[7]), body[2 + 20 * n:]
             total = body[2 + 20 * n]
             start += max(n, 1)
-        return None, l.state_body(True, 0, ver, 0)[2 + 20 * l.state_body(True, 0, ver, 0)[1]:]
+        return None, l.view.state_body(True, 0, ver, 0)[2 + 20 * l.view.state_body(True, 0, ver, 0)[1]:]
 
     def requests(self, l, action=None):
         ip = sb.ip12(l.ext[0])
@@ -245,7 +245,7 @@ class Join(Lobby):
         self.advance(60)
         self.assertTrue(self.meshed(group))
         for l in group:
-            self.assertEqual((l.find, l.lobby_state()), (None, sb.LB_IN))
+            self.assertEqual((l.find, l.view.lobby_state()), (None, sb.LB_IN))
             self.assert_paced(l)
             self.assertLessEqual(len(self.requests(l, "match")), 6)     # join look twice, a heal and a ladder step
         self.until(lambda: len(self.mm.waiting()) == 1, 10, "one door waits")
@@ -258,7 +258,7 @@ class Join(Lobby):
         self.assertEqual({len(l.active()) for l in group}, {CAP})
         self.advance(5, dt=0.5)
         self.assertEqual(self.mm.waiting(), [])                 # every one is full: nobody waits in the room
-        self.assertEqual({l.lobby_state() for l in group}, {sb.LB_FULL})
+        self.assertEqual({l.view.lobby_state() for l in group}, {sb.LB_FULL})
         late = self.make("LATE")
         self.advance(sb.HEAL_S[1] + 10, dt=0.5)
         self.until(lambda: self.mm.waiting() == [late.ext[0]], 10, "the late one waits alone", dt=0.5)
@@ -282,7 +282,7 @@ class Join(Lobby):
         self.assertTrue(self.meshed(rest))
         late = self.make("LATE")
         self.until(lambda: self.meshed(rest + [late]), 30, "a newcomer still meets everyone")
-        self.assertEqual(hub.lobby_state(), sb.LB_OFFLINE)
+        self.assertEqual(hub.view.lobby_state(), sb.LB_OFFLINE)
 
     def test_two_lobbies_that_formed_at_once_merge(self):
         a, b = self.make("A", stagger=0), self.make("B", stagger=0)    # both look in one tick: nobody waits yet
@@ -998,7 +998,7 @@ class OneNat(Lobby):
         self.advance(10)
         d = self.make("DREAMPI", hid=0x20, pub=self.HOME, lan="10.0.0.70", stagger=0)
         d._send = (lambda send: lambda t, body, q: send(t, body[:-4] if t == sb.D_INFO else body, q))(d._send)
-        d._house_first = lambda now: False          # and, as an older helper, it announces before STUN answers
+        d.household.first = lambda now: False          # and, as an older helper, it announces before STUN answers
         with self.assertLogs("sbhelper", "INFO") as got:
             self.advance(sb.VOUCH_S + sb.MESH_RETRY_S + 10)     # an older DreamPi helper: its port never comes
         self.assertEqual(m.peers[d.hid].ext_port, 0)
@@ -1221,7 +1221,7 @@ class OneNat(Lobby):
         b = self.make("SAM", hid=0x20, pub=self.HOME, lan="10.0.0.70")
         a = self.make("SAM", hid=0x40, pub="73.12.4.9", lan="192.168.1.5")
         self.until(lambda: self.meshed([h, b, a]), 60, "HUB, both SAMs linked")
-        self.assertEqual(h.shown_name(h.peers[a.hid]), "SAM-40")
+        self.assertEqual(h.view.shown_name(h.peers[a.hid]), "SAM-40")
         b.set_online(False)                         # left the lobby: keeps only its household link to HUB
         self.until(lambda: b.hid not in {p.hid for p in a.peers.values() if p.state == "linked"}, 30, "SAM left")
         self.mm.timeout("-1", "73.12.4.9")          # the newcomer's look reaches HUB
@@ -1232,7 +1232,7 @@ class OneNat(Lobby):
             self.step()
             p = r.peers.get(a.hid)
             if p is not None and p.name:
-                seen.add(r.shown_name(p))
+                seen.add(r.view.shown_name(p))
         self.assertTrue(self.meshed([h, a, r]), "ROO met SAM by HUB's introduction")
         self.assertEqual(a.peers[r.hid].vouched_by, h.hid)
         self.assertEqual(seen, {"SAM-40"})          # as HUB's room rows show it
@@ -1240,7 +1240,7 @@ class OneNat(Lobby):
     def rows_of(self, l):
         out, start, total = [], 0, 1
         while start < total:
-            body = l.state_body(True, 0, sb.LOBBY_SATURN_VERSION, start)
+            body = l.view.state_body(True, 0, sb.LOBBY_SATURN_VERSION, start)
             n = body[1]
             out += [body[2 + 20 * i + 8:22 + 20 * i].rstrip(b"\0").decode() for i in range(n)]
             total = body[2 + 20 * n]
@@ -1274,7 +1274,7 @@ class StockGuard(Lobby):
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         a.set_present(False)
         self.advance(sb.GONE_LEAVE_S + 2)
-        self.assertEqual((self.linked(a), self.linked(b), a.lobby_state()), ([], [], sb.LB_GONE_LEFT))
+        self.assertEqual((self.linked(a), self.linked(b), a.view.lobby_state()), ([], [], sb.LB_GONE_LEFT))
         a.set_present(True)
         self.until(lambda: self.meshed([a, b]), 20, "back in the lobby")
 
@@ -1306,7 +1306,7 @@ class Idle(Lobby):
             if not self.linked(a):
                 break
         self.assertAlmostEqual(self.clock.t - a.last_touch, sb.IDLE_LEAVE_S, delta=1.5)
-        self.assertEqual((self.linked(b), a.lobby_state()), ([], sb.LB_IDLE_LEFT))
+        self.assertEqual((self.linked(b), a.view.lobby_state()), ([], sb.LB_IDLE_LEFT))
         self.assertNotIn(a.ext[0], self.mm.waiting())
         a.touch()                                   # any button: back
         self.until(lambda: self.meshed([a, b]), 20, "back after a touch")
@@ -1325,7 +1325,7 @@ class Idle(Lobby):
         self.assertEqual((self.linked(a), self.linked(b)), (["B"], ["A"]))
         a.ls.active = b.ls.active = False           # the game is over: ten idle minutes from here
         self.advance(sb.IDLE_LEAVE_S + 10, dt=1.0)
-        self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertEqual(a.view.lobby_state(), sb.LB_IDLE_LEFT)
 
     def hello_then_ten_minutes(self, caps):
         a, b = self.make("A"), self.make("B")
@@ -1340,12 +1340,12 @@ class Idle(Lobby):
     def test_a_remote_driven_saturn_is_never_idle(self):
         """A Saturn whose HELLO says CAP_UNATTENDED (nobody at its pads) never idles out of the lobby."""
         a = self.hello_then_ten_minutes(0x5F | sb.CAP_DEBUG | sb.CAP_UNATTENDED)
-        self.assertNotEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertNotEqual(a.view.lobby_state(), sb.LB_IDLE_LEFT)
         self.assertEqual(self.linked(a), ["B"])
 
     def test_a_saturn_without_cap_unattended_still_leaves_after_ten_idle_minutes(self):
         a = self.hello_then_ten_minutes(0x5F)
-        self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertEqual(a.view.lobby_state(), sb.LB_IDLE_LEFT)
 
     def test_a_switchboard_disc_hello_still_leaves_after_ten_idle_minutes(self):
         """Every switchboard disc HELLOs with CAP_DEBUG (sbc.h SB_CAPS): a disc's HELLO, exactly SB_CAPS, still idles out."""
@@ -1355,7 +1355,7 @@ class Idle(Lobby):
             caps |= getattr(sb, "CAP_" + name)
         self.assertTrue(caps & sb.CAP_DEBUG)                     # the premise: a disc's HELLO says CAP_DEBUG
         a = self.hello_then_ten_minutes(caps)
-        self.assertEqual(a.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertEqual(a.view.lobby_state(), sb.LB_IDLE_LEFT)
 
     def test_an_old_saturn_is_never_idle(self):
         a, b = self.make("A"), self.make("B")

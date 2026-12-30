@@ -31,7 +31,7 @@ class Room:
         self.count_end = None           # the clock time the host's Start countdown ends (None: none runs)
         self.count_n = 0                # the players that countdown's start had (Start pressed again answers it)
         self.count_late = False         # the room was told whose list the ended countdown waits for
-        self.sat_out = set()            # host: the members not counted (Links.no_games) or not seated for their disc
+        self.sat_out = set()            # host: the members not counted (Links.lists.no_games) or not seated for their disc
         self.benched = set()            # host: of those, the ones that watch only because no seat was left to sit out in
         self.gated = {}                 # host: member -> why its disc keeps it from a seat, as the room was last told
         self.away = set()               # host: the members whose Saturn the room was told is reconnecting

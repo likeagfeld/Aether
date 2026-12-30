@@ -43,7 +43,7 @@ class Rooms:
             return self.L.local["name"]
         p = self.L.peers.get(hid)
         if p is not None and p.name:
-            return self.L.shown_name(p)
+            return self.L.view.shown_name(p)
         return (r.names.get(hid, "") if r else "") or "PLAYER"
 
     def _linked(self, hid):
@@ -62,7 +62,7 @@ class Rooms:
             return False
         if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:
             return False                # an older helper cannot play its pads: as if it had not the disc
-        return game in self.L.peer_games(p)
+        return game in self.L.lists.of_peer(p)
 
     def _small(self, hid, game):
         """That player's helper says it has no memory for game, its room's."""
@@ -71,7 +71,7 @@ class Rooms:
 
     def counted(self, r):
         """The members whose games a pick must be in: everyone known to have any online game, watchers too."""
-        return [h for h in r.members if not self.L.no_games(h)]
+        return [h for h in r.members if not self.L.lists.no_games(h)]
 
     def _note_gate(self, r):
         """Host, between games: who may not sit for its disc is said, to our player with what to do about it, and a
@@ -122,7 +122,7 @@ class Rooms:
         uses, and is seated again once it may be. True when anyone moved."""
         if not r.game or r.playing:
             return False
-        used, out = self.used(r), {h for h in r.members if self.L.no_games(h)}
+        used, out = self.used(r), {h for h in r.members if self.L.lists.no_games(h)}
         gates = {h: self.L.versions.gate(r, h) for h in r.members if h not in out}
         gated = {h for h, why in gates.items() if why > 0}
         moved = [s[0] for s in r.seats[:used] if s and s[0] in out | gated]
@@ -139,7 +139,7 @@ class Rooms:
         if others:
             self._tell(*self._who_lacks(r, others, r.title, r.game))
         out |= gated | {h for h, why in gates.items() if why == G_WAIT and not self._in_game_seat(r, h)}
-        out |= {h for h in r.sat_out if h in r.members and self.L.list_due(h)}      # its card answers now: once it is read
+        out |= {h for h in r.sat_out if h in r.members and self.L.lists.due(h)}      # its card answers now: once it is read
         back, r.sat_out = r.sat_out - out, out
         for h in back & r.benched:
             r.benched.discard(h)
@@ -167,7 +167,7 @@ class Rooms:
         """(why each of hids cannot play game, by name; the same in NEWS_MAX)"""
         by = {}
         for h in hids:
-            why = self.L.out_why(h) or (OUT_SMALL if self._small(h, game) else 0)
+            why = self.L.lists.out_why(h) or (OUT_SMALL if self._small(h, game) else 0)
             by.setdefault(why, []).append(self.name_of(h, r))
         said = [self._no_game(by[why], title) if not why else self._no_game(by[why], title, NO_MEMORY) if why == OUT_SMALL else
                 self._out_line(by[why], why) for why in sorted(by)]
@@ -176,20 +176,20 @@ class Rooms:
 
     def _why_me(self):
         """What our own player reads when it is not counted."""
-        why = self.L.out_why(self.L.hid)
+        why = self.L.lists.out_why(self.L.hid)
         return NO_GAMES_HERE if why == OUT_NONE and not self.L.menu_ver else OUT_ME.get(why, "")
 
     def lacking(self, r, game, title, hids=None):
         """(how many of those who count for a pick, or of hids, cannot load game; the line that names them; it for a
         Saturn)"""
         lack = [h for h in (self.counted(r) if hids is None else hids) if not self.has_game(h, game)]
-        sure = [h for h in lack if not self.L.list_due(h)]
+        sure = [h for h in lack if not self.L.lists.due(h)]
         return (len(lack),) + self._who_lacks(r, sure or lack, title, game)
 
     def lackers(self, game):
         """The peer idx of each member of our room known to lack game; none for one whose list or card is not read."""
         r = self.room()
-        lack = [h for h in self.counted(r) if not self.has_game(h, game) and not self.L.list_due(h)] if r else []
+        lack = [h for h in self.counted(r) if not self.has_game(h, game) and not self.L.lists.due(h)] if r else []
         return [x for x in map(self._idx, lack) if x is not None][:ROOM_MEMBERS]
 
     def _start_lacking(self, r, count):
@@ -197,7 +197,7 @@ class Rooms:
         looks again at a list still on its way."""
         return self.lacking(r, r.game, r.title or "the game",
                             [s[0] for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and
-                             not self.L.no_games(s[0]) and not (count and self.L.list_due(s[0]))])
+                             not self.L.lists.no_games(s[0]) and not (count and self.L.lists.due(s[0]))])
 
     def rooms_client(self, hid):
         if hid == self.L.hid:
@@ -282,7 +282,7 @@ class Rooms:
                     return
                 plays = [i for i in free if i < used]
                 out = [i for i in free if i >= used]
-                owner = not r.game or ((self.has_game(h, r.game) or self.L.list_due(h)) and
+                owner = not r.game or ((self.has_game(h, r.game) or self.L.lists.due(h)) and
                                        self.L.versions.gate(r, h) == 0)
                 r.seats[(plays or out)[0] if owner else (out or plays)[0]] = (h, 0)
 
@@ -338,7 +338,7 @@ class Rooms:
         """(text, short) while our player waits alone for others in a room with a game picked, or somebody's disc keeps
         them from a seat; else None."""
         r = self.room()
-        if r is None or not r.game or r.playing or r.phase != PH_IDLE or r.count_end or self.L.no_games(self.L.hid):
+        if r is None or not r.game or r.playing or r.phase != PH_IDLE or r.count_end or self.L.lists.no_games(self.L.hid):
             return None
         why = self.L.versions.gate(r, self.L.hid)
         if why > 0:
@@ -377,7 +377,7 @@ class Rooms:
             f = r.mflags.get(h, 0) & M_DETACHED
             p = self.L.peers.get(h)
             f |= M_HOST if h == r.host else 0
-            f |= M_NO_GAME if r.game and not self.has_game(h, r.game) and not self.L.list_due(h) else 0
+            f |= M_NO_GAME if r.game and not self.has_game(h, r.game) and not self.L.lists.due(h) else 0
             f |= M_WANTS if h in r.requests else 0
             f |= M_OLD if not self.rooms_client(h) else 0
             f |= M_LOST if h != self.L.hid and (p is None or p.state != "linked") else 0
@@ -1144,7 +1144,7 @@ class Rooms:
                 return                  # nothing loads yet: its next D_ROOM is looked at again
         self.done[r.rid] = st["stamp"]
         if me not in st["plays"] and me not in st["watchers"]:
-            self.L.end_wait(me)
+            self.L.lists.end_wait(me)
             if me in r.members and self._why_me():
                 self._tell(self._why_me())
             elif me in r.members and not self.has_game(me, st["game"]):
@@ -1194,8 +1194,8 @@ class Rooms:
                 over = r.count_end is not None and now >= r.count_end
                 if over:
                     for h in r.members:
-                        self.L.end_wait(h)
-                due = [s[0] for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and self.L.list_due(s[0])]
+                        self.L.lists.end_wait(h)
+                due = [s[0] for s in r.seats[:self.used(r)] if s and self._can_play(s[0]) and self.L.lists.due(s[0])]
                 wait = self._unchecked(r)
                 if over and (due or wait) and not r.count_late:
                     r.count_late = True
@@ -1277,7 +1277,7 @@ class Rooms:
         self.L.versions.send(now)
         self._tell_gate(r)
         r = self.room()
-        why = self.L.no_games(me) if r is not None else 0
+        why = self.L.lists.no_games(me) if r is not None else 0
         none = (r.rid, r.game, why) if why else None
         if none and none != self.no_games_told:
             self._tell(self._why_me())
@@ -1440,18 +1440,18 @@ class Rooms:
             return err, 0
         if r.phase == PH_PLAYING:
             return E_PLAYING, 0
-        lack, line, short = self.lacking(r, game, self.title_of(game) or self.L.title_for(game) or "that game")
+        lack, line, short = self.lacking(r, game, self.title_of(game) or self.L.view.title_for(game) or "that game")
         if game and lack:
             self._tell(line, short)
             return E_NOT_IN_GAME, lack
-        if game and self._too_many(r, game, title or self.title_of(game) or self.L.title_for(game) or ""):
+        if game and self._too_many(r, game, title or self.title_of(game) or self.L.view.title_for(game) or ""):
             return E_TOO_MANY, 0
         self.L.file_ids(game, fresh=True)
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
             self._cancel(r, "the host picked another game", send=False)
         r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
-        r.title = title if title is not None else (self.title_of(game) or self.L.title_for(game) or "")
+        r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self._set_seats(r, self._nseats(r))
         moves = self._seat_owners(r)
         if moves:
@@ -1791,7 +1791,7 @@ class Rooms:
             return E_NO_GAME, 0
         L, st = self.L, r.start
         name = self.name_of(L.hid)
-        title = r.title if game == r.game else (self.title_of(game) or L.title_for(game))
+        title = r.title if game == r.game else (self.title_of(game) or L.view.title_for(game))
         lack, line, short = (self._start_lacking(r, START_COUNT_S > 0) if game == r.game else
                              self.lacking(r, game, title or "that game"))
         if lack:
@@ -1926,7 +1926,7 @@ class Rooms:
                           "private": r.private, "playing": r.playing, "seats": len(r.seats), "taken": r.taken(),
                           "members": len(r.members), "mine": r.rid == self.mine, "invited": self.invited(r)})
         out = {"me": who(me), "rooms": rooms, "room": None,
-               "players": [who(p.hid) for p in self.L.shown() if p.state == "linked" and not self.in_room(p.hid)]}
+               "players": [who(p.hid) for p in self.L.view.shown() if p.state == "linked" and not self.in_room(p.hid)]}
         r = self.room()
         if r is not None:
             host = r.host == me
@@ -1993,7 +1993,7 @@ class Rooms:
             row = [0xFF if idx is None else idx, seat, r.mflags.get(h, 0) if seat != SEAT_INVITED else 0,
                    r.requests.get(h, SEAT_NONE)]
             if self.L.status_client:        # an older reader takes this byte as the name's length
-                where = self.L.status_of(h)[0]
+                where = self.L.view.status_of(h)[0]
                 row.append((W_PLAYING if where == W_WITH_OTHER else where) | self.L.versions.status_bits(r, h))
             out.append(bytes(row) + _pack_str(self.name_of(h, r), 12))
         return out
@@ -2037,7 +2037,7 @@ class Rooms:
             return tail
         # then, for Aether's menu, each member's ping (ms, 0xFFFF unknown, ours too): at most ROOM_PINGS
         held = rows[:ROOM_PINGS]
-        pings = [self.L.with_conn(0xFFFF if h == self.L.hid else self.L.ping_ms(self.L.peers.get(h)), h) for h in held]
+        pings = [self.L.view.with_conn(0xFFFF if h == self.L.hid else self.L.view.ping_ms(self.L.peers.get(h)), h) for h in held]
         tail += bytes([len(pings)]) + b"".join(struct.pack(">H", v) for v in pings)
         # then who is ready: the member rows' count and a 16-bit mask, row 0 the lowest bit
         mask = sum(1 << i for i, h in enumerate(rows[:16]) if h in r.ready)

@@ -139,7 +139,8 @@ class Sim:
         hids = [bytes([i + 1]) * 8 for i in range(self.n)]
         L = types.SimpleNamespace(clock=lambda: self.t, hid=hids[s], my_save=None, lag_probe=None, line=sb.SaturnLine(),
                                   active_player=True, edge_paths={}, sync="edge", silence_log=False, debug_remote=False, local={},
-                                  title_for=lambda g: "WINTER HEAT", house_paths=lambda: "", want=0, save_t=0.0)
+                                  view=types.SimpleNamespace(title_for=lambda g: "WINTER HEAT"),
+                                  household=types.SimpleNamespace(paths=lambda: ""), want=0, save_t=0.0)
         L.rooms = types.SimpleNamespace(room=lambda: None, name_of=lambda h: "P%d" % h[0], game_news=lambda *a: None)
         L.set_local = lambda **k: None
         L.peers = {h: types.SimpleNamespace(hid=h, sess=True, name="P%d" % h[0], state="linked", members=None,

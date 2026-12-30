@@ -324,7 +324,7 @@ class RoomVersions:
         if not r.ping_max or hid == r.host or self.L.hid not in (hid, r.host) or \
                 (seat is not None and seat < self.L.rooms.used(r)):
             return 0
-        ms = self.L.ping_ms(self.L.peers.get(r.host if hid == self.L.hid else hid))
+        ms = self.L.view.ping_ms(self.L.peers.get(r.host if hid == self.L.hid else hid))
         return ms if r.ping_max < ms < 0xFFFF else 0
 
     def host_too_old(self, r):

@@ -337,11 +337,11 @@ class Lockstep:
             bytes(12 - len(nm)) + struct.pack(">I", self.game_seed)
         self.start_body = self.pending
         self.t0 = self.alive_t = self.L.clock()
-        house = self.L.house_paths()
+        house = self.L.household.paths()
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
                  "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
                  "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
-        if self.host and (_room_game(self.L.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
+        if self.host and (_room_game(self.L.view.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
             log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
                      "the one player competing plays its own pad at once" if self.L.active_player else
                      "every pad waits for the delay")
@@ -654,7 +654,7 @@ class Lockstep:
         f = self.feed
         if self.sid is None or not self.active or f is None or f.p1_start is not None:
             return None
-        title = (self.L.title_for(self.game) or "").upper()
+        title = (self.L.view.title_for(self.game) or "").upper()
         if not any(k in title for k in TITLE_START):
             return None
         name = self._p1_name()
@@ -913,7 +913,7 @@ class Lockstep:
         """Host: (source, port) of the one player the consoles' games say competes now, in a ROOM_ACTIVE game, or None.
         The report at the latest run counts: a console playing alone is ahead of the rest."""
         r = self.relay
-        if not self.L.active_player or not self.turns or self.stop is not None or (_room_game(self.L.title_for(self.game), self.game) or
+        if not self.L.active_player or not self.turns or self.stop is not None or (_room_game(self.L.view.title_for(self.game), self.game) or
                                                        (None,))[0] not in ROOM_ACTIVE:
             return None
         trun, mask = max(self.turns.values())

@@ -101,7 +101,7 @@ class Helper(Roster):
         self.assertTrue(a.pings_client and a.roster_client)
         pb = a.peers[b.hid]
         a.line.ms = pb.line_ms = 4
-        a.shown = lambda: [pb]                   # the INFO the simulated net carries does not move rtt from here on
+        a.view.shown = lambda: [pb]                   # the INFO the simulated net carries does not move rtt from here on
         pb.ping_step, pb.rtt = None, 0.032
 
         def ping(st):
@@ -191,17 +191,17 @@ class RosterC(CBase):
     def test_a_change_between_pages_is_not_held(self):
         ls = self.seven()
         h, c = self.client(ls[0])
-        real = ls[0].state_body
+        real = ls[0].view.state_body
 
         def change_after_page_0(*a, **k):
             body = real(*a, **k)
             if body[1] and body[2 + 20 * body[1] + 1] == 0:
                 next(iter(ls[0].peers.values())).name = "MOVED"
             return body
-        ls[0].state_body = change_after_page_0
+        ls[0].view.state_body = change_after_page_0
         self.assertEqual(c("pollall"), "1 2 6")
         self.assertEqual(c("rgen").split()[0], "0")
-        ls[0].state_body = real
+        ls[0].view.state_body = real
         self.assertEqual(c("pollall"), "1 2 6")                          # read again in full
         self.assertEqual(c("pollall"), "1 1 6")
 
@@ -256,13 +256,13 @@ class RosterC(CBase):
         h, c = self.client(ls[0], AETHER | ROSTER, "AETHER")
         self.assertEqual(c("pollall"), "1 2 6")
         got = {x.split(":")[0]: int(x.split(":")[1]) for x in c("pings").split("|")[1:]}
-        self.assertEqual(got, {ls[0].shown_name(p): ls[0].ping_stepped(p) for p in ls[0].shown()})
+        self.assertEqual(got, {ls[0].view.shown_name(p): ls[0].view.ping_stepped(p) for p in ls[0].view.shown()})
         self.assertTrue(set(got.values()) <= set(sb.PING_STEPS))
 
     def test_every_rows_ping_is_read_whatever_the_gen(self):
         ls = self.seven()
         h, c = self.client(ls[0], AETHER | ROSTER, "AETHER")
-        ls[0].roster_gens = lambda key, content: 1          # where an older layout had the count: 1 of 5 rows
+        ls[0].view.roster_gens = lambda key, content: 1          # where an older layout had the count: 1 of 5 rows
         self.assertEqual(c("pollall"), "1 2 6")
         self.assertNotIn(":65535", c("pings"))
 
@@ -280,7 +280,7 @@ class Bytes(CBase):
     def measure(self, peers, caps, title):
         ls = self.group(*["P%02d" % i for i in range(peers + 1)])
         a = ls[0]
-        self.assertEqual(len(a.shown()), peers)
+        self.assertEqual(len(a.view.shown()), peers)
         h, c = self.client(a, caps, title)
         self.cycle(c)
         idle = self.cycle(c)

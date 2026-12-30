@@ -1664,7 +1664,7 @@ class Want(unittest.TestCase):
         ls = sb.Lockstep.__new__(sb.Lockstep)
         ls.relay = sb.LsRelay(2, 6, test_rooms.test_lobby.Clock(), 2)
         ls.turns, ls.stop, ls.game, ls.raced = {0: (run, mask), 1: (run - 4, 0)}, None, WH4, -sb.LS_RACE_RUNS
-        ls.L = type("L", (), {"title_for": staticmethod(lambda game: "WINTER HEAT"), "active_player": True})()
+        ls.L = type("L", (), {"view": type("V", (), {"title_for": staticmethod(lambda game: "WINTER HEAT")}), "active_player": True})()
         return ls
 
     def test_one_player_competing_is_wanted_and_two_or_a_mixed_report_never(self):

@@ -418,7 +418,7 @@ class Grace(Rooms):
         self.off(a)
         self.advance(sb.RECONNECT_SAY_S + 1)
         self.assertEqual(b.rooms.news_now()[1], "A is reconnecting...")
-        self.assertEqual(b._row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
+        self.assertEqual(b.view.row_where(b.peers[a.hid], True, True), (sb.W_RECONNECTING, 0))
         self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
         self.assertEqual(self.row(b, "A", ver=5)[0][0], sb.W_RETURNING)      # Beta 5/6 have no code for it
         self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
@@ -429,7 +429,7 @@ class Grace(Rooms):
         self.on(a)
         self.advance(1.0)
         self.assertEqual(b.rooms.news_now()[1], "A is back")
-        self.assertNotEqual(b._row_where(b.peers[a.hid], True, True)[0], sb.W_RECONNECTING)
+        self.assertNotEqual(b.view.row_where(b.peers[a.hid], True, True)[0], sb.W_RECONNECTING)
         self.advance(sb.LOAD_HOLD_S)
         self.assertEqual((a.rooms.mine, a.rooms.hosting(), self.seats(c)[:3]), (rid, True, ["A", "B", "C"]))
 
@@ -441,7 +441,7 @@ class Grace(Rooms):
         self.assertTrue(a.rooms.hosting())
         self.advance(10)
         self.until(lambda: b.rooms.hosting() and c.rooms.room() and c.rooms.room().host == b.hid, 5, "B hosts")
-        self.assertEqual((b.rooms.mine, a.rooms.mine, a.lobby_state()), (rid, None, sb.LB_GONE_LEFT))
+        self.assertEqual((b.rooms.mine, a.rooms.mine, a.view.lobby_state()), (rid, None, sb.LB_GONE_LEFT))
         self.assertEqual(self.seats(c)[:3], [None, "B", "C"])
 
     def test_a_members_saturn_going_off_keeps_its_seat_and_the_host_hears_it(self):
@@ -1449,7 +1449,7 @@ class StartFlow(Rooms):
         self.assertTrue(r.mflags[c.hid] & sb.M_LOADING)
         self.until(lambda: b.rooms.room().mflags.get(c.hid, 0) & sb.M_LOADING, 5, "B sees C loading")
         self.assertLessEqual(a.rooms.countdown(), sb.START_LOAD_S)
-        self.assertEqual(a.state_body(True, 0, 5, 0)[-1], a.rooms.countdown())     # the Saturn's countdown
+        self.assertEqual(a.view.state_body(True, 0, 5, 0)[-1], a.rooms.countdown())     # the Saturn's countdown
         self.advance(sb.START_LOAD_S + 2, dt=1.0)
         self.assertEqual(a.rooms.room().phase, sb.PH_WAITING)   # not quietly started without C
         self.assertIsNone(a.ls.sid)
@@ -1474,7 +1474,7 @@ class StartFlow(Rooms):
         a.touch()
         b.touch()
         self.advance(sb.IDLE_LEAVE_S + 60, dt=1.0)              # nobody presses anything for eleven minutes
-        self.assertEqual((a.lobby_state(), b.lobby_state()), (sb.LB_IN, sb.LB_IN))
+        self.assertEqual((a.view.lobby_state(), b.view.lobby_state()), (sb.LB_IN, sb.LB_IN))
         self.assertEqual(self.row(a, "B")[0][0], sb.W_IN_ROOM)  # still shown in the room
         self.assertEqual(sorted(self.seats(a)[:2]), ["A", "B"])
         self.assertEqual(a.rooms.start(), (0, 2))               # the host starts from the page: both play
@@ -1484,7 +1484,7 @@ class StartFlow(Rooms):
         self.assertTrue(a.ls.pending and b.ls.pending)
         b.rooms.leave()                                         # out of the room, ten idle minutes have passed
         self.advance(3.0, dt=1.0)
-        self.assertEqual(b.lobby_state(), sb.LB_IDLE_LEFT)
+        self.assertEqual(b.view.lobby_state(), sb.LB_IDLE_LEFT)
 
     def test_an_empty_seat_between_players_is_an_unplugged_pad(self):
         a, b = self.bm_room("A", "B")
@@ -1789,7 +1789,7 @@ class SlowCallBack(Rooms):
         self.until(lambda: "A still loading - seat held" in b.rooms.news[1], 5, "B told why A is not there")
         self.run_for(ha, sb.GONE_LEAVE_S + 30 - sb.START_LOAD_S)       # past the old two minutes
         r = a.rooms.room()
-        self.assertEqual((a.lobby_state(), r is not None and r.host == a.hid), (sb.LB_IN, True))
+        self.assertEqual((a.view.lobby_state(), r is not None and r.host == a.hid), (sb.LB_IN, True))
         self.assertEqual((r.start["sid"], r.phase in (sb.PH_LOADING, sb.PH_WAITING)), (sid, True))
         self.assertEqual(self.room_of(b, a).rid, r.rid)
         self.assertTrue(b.rooms.room() is not None and b.rooms.room().rid == r.rid)
@@ -1842,9 +1842,9 @@ class SlowCallBack(Rooms):
     def test_a_saturn_that_never_calls_back_still_leaves_in_the_end(self):
         a, b, ha = self.started_and_away()
         self.run_for(ha, sb.LOAD_HOLD_S - 10)
-        self.assertEqual(a.lobby_state(), sb.LB_IN)
+        self.assertEqual(a.view.lobby_state(), sb.LB_IN)
         self.run_for(ha, 15)
-        self.assertEqual((a.lobby_state(), a.rooms.room(), a.loading), (sb.LB_GONE_LEFT, None, False))
+        self.assertEqual((a.view.lobby_state(), a.rooms.room(), a.loading), (sb.LB_GONE_LEFT, None, False))
         self.until(lambda: b.rooms.room() is None or b.rooms.room().host == b.hid, 15, "B's room goes on without A")
 
     # a menu that has just booted knows no room, and takes a room's LOAD only while it knows one (menu/app/onglue.c)
@@ -1956,9 +1956,9 @@ class SlowCallBack(Rooms):
         a.loading = True                                    # no Helper here to lapse it
         a.set_present(False)
         self.advance(sb.LOAD_HOLD_S - 5, dt=1.0)
-        self.assertEqual(a.lobby_state(), sb.LB_IN)
+        self.assertEqual(a.view.lobby_state(), sb.LB_IN)
         self.advance(10, dt=1.0)
-        self.assertEqual(a.lobby_state(), sb.LB_GONE_LEFT)
+        self.assertEqual(a.view.lobby_state(), sb.LB_GONE_LEFT)
 
 
 class RoomsC(Rooms):
@@ -2041,7 +2041,7 @@ class RoomsC(Rooms):
         self.advance(2.0)
         r = a.rooms.room()
         self.assertEqual(b.rooms.room().ping_max, 300)
-        self.assertGreater(b.ping_ms(b.peers[a.hid]), 300)
+        self.assertGreater(b.view.ping_ms(b.peers[a.hid]), 300)
         self.assertIn(r.seat_of(d.hid), range(a.rooms.used(r)))
         self.assertNotIn(r.seat_of(b.hid), range(a.rooms.used(r)))      # it watches
         self.assertEqual(d.rooms.leave()[0], 0)

@@ -265,7 +265,7 @@ class Helper:
             return None
         r = L.rooms.room()
         title = (r.title if r is not None and r.game == L.want else "") or L.rooms.title_of(L.want) or \
-            L.title_for(L.want) or "%08X" % L.want
+            L.view.title_for(L.want) or "%08X" % L.want
         in_game = L.reset_needed or (L.local["where"] == W_PLAYING and not (L.ls is not None and L.ls.active))
         if L.want == self.game:
             return "Press Reset on your Saturn to restart %s" % title
@@ -308,7 +308,7 @@ class Helper:
             rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
         else:
             ours = dict(listing) if not plain else {self.game: self.title} if self.game else {}
-            rows = pick_rows(ours, self.links.peer_games(p))
+            rows = pick_rows(ours, self.links.lists.of_peer(p))
         return rows, self.list_gens("pick", (p.idx if p else 0, rows))
 
     def _set_pick(self, game, hold=PICK_S):
@@ -530,9 +530,9 @@ class Helper:
                               self.pick == game):
             self.load = None
             return None
-        title = (self.client_games or {}).get(game) or (L.title_for(game) if L else "")
+        title = (self.client_games or {}).get(game) or (L.view.title_for(game) if L else "")
         return (struct.pack(">IB", game, why) + _pack_str(title, TITLE_MAX) +
-                _pack_str(L.shown_name(p) if p is not None else "", 12))
+                _pack_str(L.view.shown_name(p) if p is not None else "", 12))
 
     def _room_first(self, call):
         """Whether this POLL gets STATE before the room's LOAD: a menu that has just booted ignores that LOAD until it
@@ -959,14 +959,14 @@ class Helper:
             if not self.links:
                 return encode(T_STATE, seq, bytes([busy, 0]))
             gen = self.pick_list()[1] if call["ver"] >= LOBBY_SATURN_VERSION else 0
-            return encode(T_STATE, seq, self.links.state_body(call["ver"] >= PICK_SATURN_VERSION, busy, call["ver"],
+            return encode(T_STATE, seq, self.links.view.state_body(call["ver"] >= PICK_SATURN_VERSION, busy, call["ver"],
                                                               body[0] if body else 0, gen,
                                                               body[2] if len(body) >= 3 else None))
         if ftype == T_TITLE_Q:
             if len(body) < 4:
                 return self._error(seq, E_BAD_BODY)
             game = struct.unpack(">I", body[:4])[0]
-            title = self.links.title_for(game) if self.links else (self.title if game == self.game else "")
+            title = self.links.view.title_for(game) if self.links else (self.title if game == self.game else "")
             return encode(T_TITLE, seq, body[:4] + _pack_str(title, TITLE_MAX))
         if ftype == T_BYE:
             log.info("BYE reason %d", body[0] if body else 0)

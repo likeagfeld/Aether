@@ -11,7 +11,7 @@ class Companion:
         self.cost_s, self.builds = 0.0, 0
 
     def _title(self, game):
-        return (self.L.title_for(game) or "%08X" % game) if game else ""
+        return (self.L.view.title_for(game) or "%08X" % game) if game else ""
 
     def _where(self, where, game):
         t = self._title(game)
@@ -32,13 +32,13 @@ class Companion:
         if L.returning:
             return "Returning to the room"
         if L.away_said():
-            return self._where(*L.status_of(L.hid))
+            return self._where(*L.view.status_of(L.hid))
         if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
             return "Loading the lobby"
         if L.loading or H.launch_at is not None:
             return self._where(W_LOADING, L.want or H.pick)
         where = L._where_out()
-        if L.lobby_state() == LB_OFFLINE and where != W_PLAYING:
+        if L.view.lobby_state() == LB_OFFLINE and where != W_PLAYING:
             return "Offline"
         if where == W_PLAYING:
             pt = L.patch
@@ -47,11 +47,11 @@ class Companion:
             return ("Playing " + self._title(L.local["game"])).strip()
         if where == W_SWITCHBOARD and L._lflags(False) & L_IDLE:
             return "Idle"
-        return self._where(*(L.status_of(L.hid) if where == W_AWAY else (where, L.local["game"])))
+        return self._where(*(L.view.status_of(L.hid) if where == W_AWAY else (where, L.local["game"])))
 
     def _theirs(self, p):
-        w = self.L._row_where(p, True, True)
-        return self._where(*(self.L.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))
+        w = self.L.view.row_where(p, True, True)
+        return self._where(*(self.L.view.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))
 
     def _who(self, h, r=None):
         return {"id": h.hex(), "name": self.L.rooms.name_of(h, r), "me": h == self.L.hid}
@@ -73,7 +73,7 @@ class Companion:
         if port is not None and ls.seat_gone(port) and not status.startswith("Returning"):
             status = "Left - idle pad"
         if status == "In lobby":       # on the menu, here; or a start's member on its game disc before play
-            w, g = self.L.status_of(h)
+            w, g = self.L.view.status_of(h)
             status = self._where(W_LOADING, g) if w == W_LOADING else "In the room"
         out = dict(self._who(h, r), status=status, tags=[t for bit, t in MEMBER_FLAGS if fl & bit])
         if h == R.next_host(r):
@@ -165,7 +165,7 @@ class Companion:
             return "In your room" if r.host == me else "In %s's room" % R.name_of(r.host, r)
         players = [dict(self._who(me), status=where(me, self._mine()), room=mine is not None, invite=False)]
         others = []
-        for p in L.shown():
+        for p in L.view.shown():
             if p.state == "gone":
                 continue
             status = self._theirs(p)
@@ -191,17 +191,17 @@ class Companion:
                 " - " + (mine.title or "no game yet") + " - " + PHASE_TEXT[mine.phase]
         else:
             where = ("Not in the lobby", "Looking for players", "In the lobby", "Left the lobby (idle)", "Offline",
-                     "Lobby full", "Left the lobby (Saturn off)")[L.lobby_state()]
+                     "Lobby full", "Left the lobby (Saturn off)")[L.view.lobby_state()]
         prompt = L.ls.title_prompt() if L.ls is not None else None
         if prompt:
             where = prompt
-        st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.lobby_state(), "players": players,
+        st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.view.lobby_state(), "players": players,
               "prompt": prompt,
               "mister": bool(self.H.launcher and self.H.launcher.available()),
-              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t, _ in L.out_of_date()],
+              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t, _ in L.view.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
-              "linktest": self.H.lt.view(), "house": {"mode": L.house_mode(), "forced": L.house_forced},
+              "linktest": self.H.lt.view(), "house": {"mode": L.household.mode(), "forced": L.household.forced},
               "note": WEB_ERRORS.get(code, "Refused (error %d)." % code)
               if code not in (0, E_RESTARTED) and L.clock() < until else None}
         st.update(L.notes.view())
@@ -252,9 +252,9 @@ class Companion:
         if op == "house":
             if req.get("value") not in list(HOUSE_MODES):
                 return 400, {"ok": False, "error": "Bad request."}
-            if L.house_forced:
+            if L.household.forced:
                 return 409, {"ok": False, "error": "This helper was started with --lan-addr, which decides it."}
-            L.set_house(req["value"])
+            L.household.choose(req["value"])
             return 200, {"ok": True}
         try:
             kw = {}

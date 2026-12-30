@@ -36,7 +36,7 @@ class Clock:
 
 def rows(links):
     """STATE as {name: (idx, where, game)} plus the flags."""
-    body = links.state_body()
+    body = links.view.state_body()
     out = {}
     for i in range(body[1]):
         r = body[2 + 20 * i:2 + 20 * (i + 1)]
@@ -105,7 +105,7 @@ class Links(LinkTest):
         self.assertEqual(ra["BOB"][1:], (sb.W_SWITCHBOARD, GAME_B))
         self.assertEqual(rb["ALICE"][1:], (sb.W_SWITCHBOARD, GAME_A))
         self.assertEqual(fa & (sb.F_FINDING | sb.F_FIND_FOUND), sb.F_FIND_FOUND)
-        self.assertEqual(a.title_for(GAME_B), "T BOB")
+        self.assertEqual(a.view.title_for(GAME_B), "T BOB")
 
     def test_change_is_sent_at_once(self):
         a, b = self.make("ALICE"), self.make("BOB")
@@ -207,8 +207,8 @@ class Links(LinkTest):
         self.assertFalse(a.start_find(None, sb.ROLE_DIRECT, self.addr(extra)))
         extra.start_find(None, sb.ROLE_DIRECT, self.addr(a))
         self.pump()
-        self.assertEqual((len(a.peers), a.state_body()[1]), (sb.MAX_PEERS, sb.OLD_STATE_ROWS))
-        pages = [a.state_body(ver=sb.LOBBY_SATURN_VERSION, start=s) for s in range(0, sb.MAX_PEERS, sb.STATE_PAGE)]
+        self.assertEqual((len(a.peers), a.view.state_body()[1]), (sb.MAX_PEERS, sb.OLD_STATE_ROWS))
+        pages = [a.view.state_body(ver=sb.LOBBY_SATURN_VERSION, start=s) for s in range(0, sb.MAX_PEERS, sb.STATE_PAGE)]
         self.assertEqual({b[2 + 20 * b[1]] for b in pages}, {sb.MAX_PEERS})      # the trailer's total
         names = [b[2 + 20 * i + 8:2 + 20 * i + 20].rstrip(b"\0").decode() for b in pages for i in range(b[1])]
         self.assertEqual(sorted(names), sorted("P%d" % i for i in range(sb.MAX_PEERS)))
@@ -261,7 +261,7 @@ class Links(LinkTest):
 
 def flags_of(links, name):
     """(i_ready, they_ready) from STATE for the named peer."""
-    body = links.state_body()
+    body = links.view.state_body()
     for i in range(body[1]):
         r = body[2 + 20 * i:2 + 20 * (i + 1)]
         if r[8:20].rstrip(b"\0").decode() == name:
@@ -988,7 +988,7 @@ class FirstContactGuard(Security):
                self.hello(os.urandom(8))]                                     # no token: an HMAC failure
         for d in bad:
             a._datagram(d, self.EVIL2)
-        self.assertTrue(a._blocked(self.EVIL2, self.clock()))
+        self.assertTrue(a.strangers.blocked(self.EVIL2, self.clock()))
 
     def test_a_late_or_lan_hello_is_not_a_strike(self):
         """First contact from a helper our find is not reaching (a late answer, a LAN neighbour) is refused, never
@@ -996,7 +996,7 @@ class FirstContactGuard(Security):
         a = self.make("ALICE")
         for _ in range(sb.STRIKES_MAX * 4):
             a._datagram(self.first(), self.EVIL2)
-        self.assertFalse(a._blocked(self.EVIL2, self.clock()))
+        self.assertFalse(a.strangers.blocked(self.EVIL2, self.clock()))
         self.assertEqual(a.stats["blocked"], 0)
 
     def test_an_established_link_cannot_be_blocked(self):
@@ -1008,7 +1008,7 @@ class FirstContactGuard(Security):
             a._datagram(bytes(d), p.addr)
             a._datagram(self.hello(b.hid), p.addr)
             a._datagram(sb.DGRAM + bytes(2), p.addr)
-        self.assertFalse(a._blocked(p.addr, self.clock()))
+        self.assertFalse(a.strangers.blocked(p.addr, self.clock()))
         b.set_local(name="BOB2")
         self.pump(rounds=2)
         self.assertIn("BOB2", rows(a)[1])
@@ -1021,7 +1021,7 @@ class FirstContactGuard(Security):
         evil = self.evil.getsockname()
         for _ in range(sb.STRIKES_MAX):
             a._datagram(self.hello(os.urandom(8)), evil)
-        self.assertTrue(a._blocked(evil, self.clock()))
+        self.assertTrue(a.strangers.blocked(evil, self.clock()))
         heard = []
         real = b._sendto
         b._sendto = lambda data, addr: (heard.append(data), real(data, addr))
@@ -1035,7 +1035,7 @@ class FirstContactGuard(Security):
         a, c = self.make("ALICE"), self.make("CAROL")
         for _ in range(sb.STRIKES_MAX):
             a._datagram(self.hello(os.urandom(8)), self.addr(c))
-        self.assertTrue(a._blocked(self.addr(c), self.clock()))
+        self.assertTrue(a.strangers.blocked(self.addr(c), self.clock()))
         self.link(a, c)
         self.assertIn("CAROL", rows(a)[1])
 
@@ -1054,7 +1054,7 @@ class FirstContactGuard(Security):
         ip = self.EVIL2[0]
         for i in range(sb.STRIKES_MAX):                                       # a new source port each time
             a._datagram(self.hello(os.urandom(8)), (ip, 40000 + i))
-        self.assertTrue(a._blocked((ip, 50000), self.clock()))
+        self.assertTrue(a.strangers.blocked((ip, 50000), self.clock()))
         refused = a.stats["refused"]
         a._datagram(self.hello(os.urandom(8)), (ip, 50000))
         self.assertEqual((a.stats["refused"], a.stats["blocked"]), (refused, 1))
@@ -1092,7 +1092,7 @@ class FirstContactGuard(Security):
         self.assertEqual(sb.LAN_CAND_IP_MAX, len(sb.LAN_PORTS))
         self.assertEqual(sorted(c.addr[1] for c in a.cands if c.lobby), list(sb.LAN_PORTS))
         self.assertEqual(a.stats["lan_capped"], len(sb.LAN_PORTS) * 2)
-        self.assertFalse(a._blocked((ip, 20011), self.clock()))
+        self.assertFalse(a.strangers.blocked((ip, 20011), self.clock()))
         a._datagram(self.lan_first(), ("192.168.1.21", 20011))               # another IP still gets through
         self.assertEqual(len([c for c in a.cands if c.lobby]), len(sb.LAN_PORTS) + 1)
         self.clock.t += sb.LAN_CAND_WINDOW_S + 0.1
@@ -1110,7 +1110,7 @@ class FirstContactGuard(Security):
         a = self.make("ALICE")
         for i in range(sb.STRIKE_ADDRS_MAX + 50):
             a._datagram(sb.DGRAM + bytes(4), ("198.51.%d.%d" % (i >> 8 & 255, i & 255), 1000 + i))
-        self.assertLessEqual(len(a.strikes), sb.STRIKE_ADDRS_MAX)
+        self.assertLessEqual(len(a.strangers.strikes), sb.STRIKE_ADDRS_MAX)
 
     @staticmethod
     def junk_ip(i):
@@ -1121,11 +1121,11 @@ class FirstContactGuard(Security):
         a = self.make("ALICE")
         for _ in range(sb.STRIKES_MAX):
             a._datagram(self.hello(os.urandom(8)), self.EVIL2)
-        self.assertTrue(a._blocked(self.EVIL2, self.clock()))
+        self.assertTrue(a.strangers.blocked(self.EVIL2, self.clock()))
         for i in range(sb.STRIKE_ADDRS_MAX + 100):
             a._datagram(sb.DGRAM + bytes(4), self.junk_ip(i))
-        self.assertLessEqual(len(a.strikes), sb.STRIKE_ADDRS_MAX)
-        self.assertTrue(a._blocked(self.EVIL2, self.clock()))
+        self.assertLessEqual(len(a.strangers.strikes), sb.STRIKE_ADDRS_MAX)
+        self.assertTrue(a.strangers.blocked(self.EVIL2, self.clock()))
 
     def test_strike_table_trims_to_three_quarters_once(self):
         """Full, a new IP trims the table once to three quarters: the next quarter of new IPs costs no scan."""
@@ -1133,13 +1133,13 @@ class FirstContactGuard(Security):
         full, keep = sb.STRIKE_ADDRS_MAX, sb.STRIKE_ADDRS_MAX - sb.STRIKE_ADDRS_MAX // 4
         for i in range(full):
             a._datagram(sb.DGRAM + bytes(4), self.junk_ip(i))
-        self.assertEqual(len(a.strikes), full)
+        self.assertEqual(len(a.strangers.strikes), full)
         a._datagram(sb.DGRAM + bytes(4), self.junk_ip(full))
-        self.assertEqual(len(a.strikes), keep + 1)
+        self.assertEqual(len(a.strangers.strikes), keep + 1)
         sizes = []
         for i in range(full + 1, full + full // 4):
             a._datagram(sb.DGRAM + bytes(4), self.junk_ip(i))
-            sizes.append(len(a.strikes))
+            sizes.append(len(a.strangers.strikes))
         self.assertEqual(sizes, list(range(keep + 2, full + 1)))           # one more each: no trim in between
 
     def test_strike_table_trim_drops_expired_entries_first(self):
@@ -1150,7 +1150,7 @@ class FirstContactGuard(Security):
         self.clock.t += sb.STRIKE_WINDOW_S + 1
         for i in range(old, sb.STRIKE_ADDRS_MAX + 1):
             a._datagram(sb.DGRAM + bytes(4), self.junk_ip(i))
-        self.assertEqual(set(a.strikes), {self.junk_ip(i)[0] for i in range(old, sb.STRIKE_ADDRS_MAX + 1)})
+        self.assertEqual(set(a.strangers.strikes), {self.junk_ip(i)[0] for i in range(old, sb.STRIKE_ADDRS_MAX + 1)})
 
     def lan_target_first(self, pub, echo=sb.NO_NONCE, ext_port=40001):
         head = struct.pack(">BBHH", sb.VERSION, sb.HELLO_FIRST, 0, ext_port) + os.urandom(8) + echo + pub
@@ -1164,7 +1164,7 @@ class FirstContactGuard(Security):
         a.cands.append(sb.Candidate(("203.0.113.7", 40001), self.clock(), lan_target=40001))
         for _ in range(sb.STRIKES_MAX):
             a._datagram(self.lan_target_first((1).to_bytes(sb.DH_LEN, "big")), ("192.168.1.30", 20011))
-        self.assertTrue(a._blocked(("192.168.1.30", 1), self.clock()))
+        self.assertTrue(a.strangers.blocked(("192.168.1.30", 1), self.clock()))
 
     def test_a_mismatched_reply_by_lan_target_is_a_strike(self):
         a = self.make("ALICE")
@@ -1173,7 +1173,7 @@ class FirstContactGuard(Security):
         pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
         for _ in range(sb.STRIKES_MAX):
             a._datagram(self.lan_target_first(pub, echo=os.urandom(8)), ("192.168.1.30", 20011))
-        self.assertTrue(a._blocked(("192.168.1.30", 1), self.clock()))
+        self.assertTrue(a.strangers.blocked(("192.168.1.30", 1), self.clock()))
 
     def logged(self, fn):
         """The sbhelper log lines fn() writes (a marker line keeps assertLogs from failing on none)."""
@@ -1192,7 +1192,7 @@ class FirstContactGuard(Security):
         self.assertEqual(len(lines), 1)
         self.assertIn(" ignored: ", lines[0])
         self.assertEqual(a.stats["refused"], 500)
-        self.assertEqual(len(a.refused), 1)
+        self.assertEqual(len(a.strangers.refused), 1)
 
     def test_refusals_from_many_ips_are_capped_per_window(self):
         """Rotating source IPs: at most REFUSED_LINES_MAX lines per REFUSED_LOG_S, then one line saying how many
@@ -1204,7 +1204,7 @@ class FirstContactGuard(Security):
                 a._datagram(self.first(), ("10.9.%d.%d" % (i >> 8, i & 255), 1000))
         lines = self.logged(flood)
         self.assertEqual(len(lines), sb.REFUSED_LINES_MAX)
-        self.assertLessEqual(len(a.refused), sb.REFUSED_LINES_MAX)
+        self.assertLessEqual(len(a.strangers.refused), sb.REFUSED_LINES_MAX)
         self.clock.t += sb.REFUSED_LOG_S
         lines = self.logged(lambda: a._datagram(self.first(), ("10.9.200.1", 1000)))
         self.assertEqual(len(lines), 2)
@@ -1231,36 +1231,36 @@ class FirstContactGuard(Security):
         """_log_once's table (refusal and introduction lines) never grows past REFUSED_LOG_MAX keys."""
         a = self.make("ALICE")
         for i in range(sb.REFUSED_LOG_MAX + 50):
-            a._log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
-        self.assertLessEqual(len(a.refused), sb.REFUSED_LOG_MAX)
+            a.strangers.log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
+        self.assertLessEqual(len(a.strangers.refused), sb.REFUSED_LOG_MAX)
 
     def test_refused_log_table_drops_expired_lines_first(self):
         """Full: the lines whose hold has run out go first (an introduction's 300 s one, older, stays)."""
         a = self.make("ALICE")
         intro = ("intro of CAROL", ("198.51.100.7", 20011))
-        self.assertTrue(a._log_once(intro, self.clock(), 300.0))
+        self.assertTrue(a.strangers.log_once(intro, self.clock(), 300.0))
         for i in range(sb.REFUSED_LOG_MAX - 1):
-            a._log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
-        self.assertEqual(len(a.refused), sb.REFUSED_LOG_MAX)
+            a.strangers.log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
+        self.assertEqual(len(a.strangers.refused), sb.REFUSED_LOG_MAX)
         self.clock.t += 11.0
         new = ("bad first-contact key", "203.0.113.10")
-        self.assertTrue(a._log_once(new, self.clock(), sb.REFUSED_LOG_S))
-        self.assertEqual(set(a.refused), {intro, new})
-        self.assertFalse(a._log_once(intro, self.clock(), 300.0))          # still held
+        self.assertTrue(a.strangers.log_once(new, self.clock(), sb.REFUSED_LOG_S))
+        self.assertEqual(set(a.strangers.refused), {intro, new})
+        self.assertFalse(a.strangers.log_once(intro, self.clock(), 300.0))          # still held
 
     def test_refused_log_table_drops_the_least_recently_logged(self):
         """Full and none expired: the least recently logged go, and a line just logged stays held."""
         a = self.make("ALICE")
         for i in range(sb.REFUSED_LOG_MAX):
-            a._log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
+            a.strangers.log_once(("why", "10.8.%d.%d" % (i >> 8, i & 255)), self.clock(), sb.REFUSED_LOG_S)
             self.clock.t += 0.001
         new = ("bad first-contact key", "203.0.113.10")
-        self.assertTrue(a._log_once(new, self.clock(), sb.REFUSED_LOG_S))
-        self.assertLessEqual(len(a.refused), sb.REFUSED_LOG_MAX)
-        self.assertNotIn(("why", "10.8.0.0"), a.refused)
+        self.assertTrue(a.strangers.log_once(new, self.clock(), sb.REFUSED_LOG_S))
+        self.assertLessEqual(len(a.strangers.refused), sb.REFUSED_LOG_MAX)
+        self.assertNotIn(("why", "10.8.0.0"), a.strangers.refused)
         last = sb.REFUSED_LOG_MAX - 1
-        self.assertIn(("why", "10.8.%d.%d" % (last >> 8, last & 255)), a.refused)
-        self.assertFalse(a._log_once(new, self.clock(), sb.REFUSED_LOG_S))
+        self.assertIn(("why", "10.8.%d.%d" % (last >> 8, last & 255)), a.strangers.refused)
+        self.assertFalse(a.strangers.log_once(new, self.clock(), sb.REFUSED_LOG_S))
 
     def test_dh_starts_are_capped_per_address(self):
         a = self.make("ALICE")
@@ -1344,7 +1344,7 @@ class FirstContactGuard(Security):
         with self.assertLogs("sbhelper", "ERROR") as got:
             a.on_readable(a.udp)
         self.assertEqual((len(got.records), a.stats["dgram_errors"]), (1, 20))
-        self.assertTrue(a._blocked(self.evil.getsockname(), self.clock()))
+        self.assertTrue(a.strangers.blocked(self.evil.getsockname(), self.clock()))
 
     def test_fuzz_first_contact_and_introductions(self):
         """Random and mutated datagrams into HELLO, first contact and INTRO handling: nothing raises, and the link
@@ -1548,7 +1548,7 @@ class TwoIntroductions(Security):
                     l._datagram(self.hello_of(w, 1 - i, token), self.OTHER)
                 self.assertIs(l.hs[w.ends[1 - i].hid].vouch, vs[0], why)
                 self.assertEqual((len(w.sent[i]), l.stats["refused"]), (n, sb.STRIKES_MAX), why)
-                self.assertTrue(l._blocked(self.OTHER, self.clock()), why)
+                self.assertTrue(l.strangers.blocked(self.OTHER, self.clock()), why)
 
     def test_one_we_hung_up_on_is_not_followed(self):
         w, l, vs = self.pending(1)
@@ -1710,8 +1710,8 @@ class PortRewrite(Security):
                 a._datagram(self.lan_target_first((1).to_bytes(sb.DH_LEN, "big")), (self.IP, 1266))
                 a._datagram(self.lan_target_first(mine, echo=os.urandom(8)), (self.IP, 1266))
         lines = self.logged(bad)
-        self.assertFalse(a._blocked((self.IP, 1), self.clock()))
-        self.assertEqual((a.strikes, a.stats["struck"]), ({}, 0))
+        self.assertFalse(a.strangers.blocked((self.IP, 1), self.clock()))
+        self.assertEqual((a.strangers.strikes, a.stats["struck"]), ({}, 0))
         self.assertTrue(any("bad first-contact key" in m for m in lines), lines)
 
     def test_loose_hellos_with_no_token_do_not_block_the_ip(self):
@@ -1725,10 +1725,10 @@ class PortRewrite(Security):
                         (self.IP, 1266))
         for _ in range(sb.STRIKES_MAX * 2):
             bad(40001)
-        self.assertEqual((a.strikes, a.stats["struck"]), ({}, 0))
+        self.assertEqual((a.strangers.strikes, a.stats["struck"]), ({}, 0))
         for _ in range(sb.STRIKES_MAX):
             bad(40002)                                                     # not the candidate's port: struck as ever
-        self.assertTrue(a._blocked((self.IP, 1), self.clock()))
+        self.assertTrue(a.strangers.blocked((self.IP, 1), self.clock()))
 
     def test_a_linked_players_proven_hello_on_a_rewritten_port_ends_the_find(self):
         a, b, net = self.hairpin_pair(rewrite=(0,))
@@ -1789,7 +1789,7 @@ class PortRewrite(Security):
         c.vouched.append(sb.Vouch(os.urandom(sb.TOKEN_LEN), b.ext, "ALICE", b"A" * 8, self.clock()))
         self.run_hairpin(net, 10.0)
         self.assertEqual((b.peers, c.peers), ({}, {}))
-        self.assertTrue(b._blocked(c.ext, self.clock()))
+        self.assertTrue(b.strangers.blocked(c.ext, self.clock()))
         for x, y in ((b, c), (c, b)):
             self.finding(x)
             x._add_candidate(y.ext)
@@ -1835,20 +1835,20 @@ class PortRewrite(Security):
             x._add_candidate(y.ext)
         self.run_hairpin(net)
         p = b.peers[c.hid]
-        self.assertEqual((p.addr, p.ext_ip, b._household_peer(p), b._house_ok()),
+        self.assertEqual((p.addr, p.ext_ip, b.household.is_member(p), b.household.ok()),
                          (Outside.OUT, Outside.OUT[0], False, True))
         c.set_present(True)
         c.set_present(False)                                               # a household member so would hold us back
         lines = self.logged(lambda: self.claim(c, (self.PUB, 20012), net))
         self.assertEqual((p.state, p.lflags & sb.L_PRESENT, p.absent < sb.HOUSE_BLOCK_S), ("linked", 0, True))
-        self.assertEqual((p.ext_ip, b._household_peer(p), b._house_ok(), b._house_blocked(), b.house_paths()),
+        self.assertEqual((p.ext_ip, b.household.is_member(p), b.household.ok(), b.household.blocked(), b.household.paths()),
                          (None, False, True, False, ""))
         self.assertFalse(any("household link" in m for m in lines), lines)
 
     def test_a_claim_that_is_the_address_we_see_is_kept(self):
         a, b, net = self.hairpin_pair(rewrite=(0,))
         p = b.peers[a.hid]
-        self.assertEqual((p.addr[0], p.ext_ip, p.ext_port, b._household_peer(p)), (self.PUB, self.PUB, a.ext[1], True))
+        self.assertEqual((p.addr[0], p.ext_ip, p.ext_port, b.household.is_member(p)), (self.PUB, self.PUB, a.ext[1], True))
         b.start_find(None, sb.ROLE_DIRECT, (self.PUB, 40002))              # another port on its IP is looked for
         self.assertEqual([c.addr for c in b.cands], [(self.PUB, 40002)])
         p.state = "gone"                                                   # its claim ends with its link
@@ -1863,7 +1863,7 @@ class PortRewrite(Security):
             x._add_candidate((self.PUB, y.ext[1]), lan_target=y.ext[1])
         lines = self.logged(lambda: self.run_hairpin(net, sb.CANDIDATE_S + 1))
         p = b.peers[a.hid]
-        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), (net.lan[a], "linked", self.PUB, True))
+        self.assertEqual((p.addr, p.state, p.ext_ip, b.household.is_member(p)), (net.lan[a], "linked", self.PUB, True))
         self.assertTrue(any(m.startswith("household link to ") and m.endswith(" over lan" + sb.HOUSE_LATE)
                             for m in lines), lines)
 
@@ -1879,7 +1879,7 @@ class PortRewrite(Security):
             x.ext = (self.PUB, x.ext[1])                                   # as its STUN saw it: the carrier's public IP
         self.run_hairpin(net)
         p = b.peers[a.hid]
-        self.assertEqual((p.addr, p.state, p.ext_ip, b._household_peer(p)), ((cg, 20011), "linked", self.PUB, True))
+        self.assertEqual((p.addr, p.state, p.ext_ip, b.household.is_member(p)), ((cg, 20011), "linked", self.PUB, True))
         self.finding(b)
         b._add_candidate((self.PUB, 20011))                                # so the matchmaker's answer for it is known
         self.assertEqual((b.find, b.cands), (None, []))
@@ -1981,7 +1981,7 @@ class PortRewrite(Security):
         self.recent(a, (self.PUB, 1290), b.ext[1])
         self.run_hairpin(net, 20.0)
         self.assertEqual((a.peers, b.peers), ({}, {}))
-        self.assertTrue(b._blocked(a.ext, self.clock()))
+        self.assertTrue(b.strangers.blocked(a.ext, self.clock()))
         for x, y in ((a, b), (b, a)):
             self.finding(x)
             x._add_candidate(y.ext)
@@ -2076,7 +2076,7 @@ class HouseSetting(Security):
         a.ext = (self.PUB, 20011)
         a.sent = []
         a._sendto = lambda data, addr: a.sent.append((bytes(data), addr))
-        a.set_house(mode)
+        a.household.choose(mode)
         return a
 
     def reached(self, a, secs=3.0):
@@ -2101,7 +2101,7 @@ class HouseSetting(Security):
         a, b = self.make("ALICE"), self.make("BOB")
         net = House(self.PUB, (a, b), hairpin)
         for l, m, o in ((a, ma, b), (b, mb, a)):
-            l.set_house(m)
+            l.household.choose(m)
             self.finding(l)
             l._add_candidate((self.PUB, o.ext[1]), lan_target=o.ext[1])
         self.run_hairpin(net, sb.CANDIDATE_S + 1)
@@ -2113,7 +2113,7 @@ class HouseSetting(Security):
             with self.subTest(a=ma, b=mb):
                 a, b, net = self.pair_up(ma, mb)
                 self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
-                self.assertEqual((a.house_path(a.peers[b.hid]), b.house_path(b.peers[a.hid])), (path, path))
+                self.assertEqual((a.household.path(a.peers[b.hid]), b.household.path(b.peers[a.hid])), (path, path))
                 for l in (a, b):
                     self.all.remove(l)
                     l.close()
@@ -2162,17 +2162,17 @@ class HouseSetting(Security):
                                 ("introduced", self.token_hello(os.urandom(8), v.token))):
                     with self.subTest(mode=mode, addr=addr, what=what):
                         del a.sent[:]
-                        a.refused.clear()
+                        a.strangers.refused.clear()
                         a.cands = [sb.Candidate(self.HAIR, self.clock(), 20012), sb.Candidate(self.OUT, self.clock())]
                         lines = self.logged(lambda: a._datagram(d, addr))
                         if mode == "auto" and addr == self.LAN:     # held while the public address has its turn
                             self.assertEqual((a.sent, lines), ([], []))
                             self.clock.t += sb.HOUSE_PUBLIC_S
-                            lines = self.logged(lambda: a._house_tick(self.clock()))
+                            lines = self.logged(lambda: a.household.tick(self.clock()))
                         self.assertEqual([x[1] for x in a.sent], [addr] if addr in allowed else [])
                         said = any(self.SAYS.get(mode, "-") in m for m in lines)
                         self.assertEqual(said, addr not in allowed, lines)
-                self.assertEqual(a.strikes, {})
+                self.assertEqual(a.strangers.strikes, {})
 
     def test_introductions_in_each_mode(self):
         for mode, want in (("auto", {self.LAN, self.HAIR, self.OUT, "lan"}), ("internet", {self.HAIR, self.OUT}),
@@ -2208,7 +2208,7 @@ class HouseSetting(Security):
 
     def test_a_change_keeps_the_link_there_is(self):
         a, b, net = self.pair_up("home", "auto")
-        a.set_house("internet")
+        a.household.choose("internet")
         self.run_hairpin(net, 30.0)
         self.assertTrue(self.linked_to(a, b) and self.linked_to(b, a))
         p = a.peers[b.hid]
@@ -2231,20 +2231,20 @@ class HouseSetting(Security):
         def saved():
             with open(path) as f:
                 return json.load(f)
-        self.assertEqual((a.house, sorted(saved())), ("auto", ["id", "peers"]))
-        lines = self.logged(lambda: a.set_house("internet"))
+        self.assertEqual((a.household.choice, sorted(saved())), ("auto", ["id", "peers"]))
+        lines = self.logged(lambda: a.household.choose("internet"))
         self.assertTrue(any("Automatic -> Internet only" in m for m in lines), lines)
-        self.assertEqual(self.logged(lambda: a.set_house("internet")), [])
+        self.assertEqual(self.logged(lambda: a.household.choose("internet")), [])
         b = self.make_s("ALICE", "a")
-        self.assertEqual((b.house, b.hid), ("internet", a.hid))
-        b.set_house("auto")
+        self.assertEqual((b.household.choice, b.hid), ("internet", a.hid))
+        b.household.choose("auto")
         self.assertEqual(sorted(saved()), ["id", "peers"])             # Automatic leaves the file as it always was
         d = dict(saved(), house=["nonsense"])
         with open(path, "w") as f:
             json.dump(d, f)
-        self.assertEqual((self.make_s("ALICE", "a").house, self.all[-1].hid), ("auto", a.hid))
+        self.assertEqual((self.make_s("ALICE", "a").household.choice, self.all[-1].hid), ("auto", a.hid))
         with self.assertRaises(ValueError):
-            a.set_house("both")
+            a.household.choose("both")
 
     def test_the_lan_addr_flag_or_its_env_twin_overrides_the_state(self):
         for args, env, forced in (([], {}, False), (["--lan-addr", "127.0.0.1"], {}, True),
@@ -2255,7 +2255,7 @@ class HouseSetting(Security):
                 with open(os.path.join(d, "sbhelper_state.json"), "w") as f:
                     json.dump({"id": "01" * 8, "peers": {}, "house": "internet"}, f)
                 L = self.main_links(d, args, env)
-                self.assertEqual((L.house, L.house_forced, L.house_mode()),
+                self.assertEqual((L.household.choice, L.household.forced, L.household.mode()),
                                  ("internet", forced, "auto" if forced else "internet"))
                 self.assertEqual(L.lan_addr, "127.0.0.1" if "127.0.0.1" in args or env else "255.255.255.255")
 
@@ -2319,7 +2319,7 @@ class HouseAuto(Security):
         a, b = self.make_s("ALICE", tag + "a"), self.make_s("BOB", tag + "b")
         net = Home(self.PUB, (a, b), hairpin, (a,) if rewrite else ())
         for l, m, o in ((a, modes[0], b), (b, modes[1], a)):
-            l.set_house(m)
+            l.household.choose(m)
             if route == "lobby":        # both in the lobby: their LAN announces meet, no matchmaker is asked
                 l.in_lobby, l.lan_n, l.lan_since, l.lan_next = True, os.urandom(8), self.clock(), self.clock()
             else:                       # a find: the matchmaker names the other at the household's public address
@@ -2342,7 +2342,7 @@ class HouseAuto(Security):
         return None
 
     def paths(self, a, b):
-        return tuple(l.house_path(l.peers[o.hid]) if self.linked_to(l, o) else None for l, o in ((a, b), (b, a)))
+        return tuple(l.household.path(l.peers[o.hid]) if self.linked_to(l, o) else None for l, o in ((a, b), (b, a)))
 
     def said(self, lines, how):
         return [m for m in lines if m.startswith("household link to ") and m.endswith(how)]
@@ -2371,7 +2371,7 @@ class HouseAuto(Security):
         self.spend(net, 3.0)
         self.assertEqual(self.paths(a, b), ("lan", "lan"))
         for l in (a, b):
-            l.set_house("auto")
+            l.household.choose("auto")
             self.assertTrue(sb._private(l.recent[(b if l is a else a).hid]["addr"][0]))
         return a, b, net
 
@@ -2518,16 +2518,16 @@ class HouseAuto(Security):
         a.cands.append(sb.Candidate((self.PUB, 40001), self.clock(), lan_target=40001))
         for _ in range(sb.STRIKES_MAX):                                    # bad keys answering for our candidate
             a._datagram(self.lan_hello(sb.HELLO_FIRST, (1).to_bytes(sb.DH_LEN, "big"), 40001), evil)
-        self.assertEqual((len(a.house_try), a._blocked(evil, self.clock())), (sb.STRIKES_MAX, False))
+        self.assertEqual((len(a.household.tries), a.strangers.blocked(evil, self.clock())), (sb.STRIKES_MAX, False))
         self.clock.t += self.N
-        a._house_tick(self.clock())
-        self.assertTrue(a._blocked(evil, self.clock()))                    # judged as ever, 5 s later
-        a.house_try.clear()
+        a.household.tick(self.clock())
+        self.assertTrue(a.strangers.blocked(evil, self.clock()))                    # judged as ever, 5 s later
+        a.household.tries.clear()
         del a.cands[:], a.sent[:]
         pub = pow(2, 99991, sb.DH_P).to_bytes(sb.DH_LEN, "big")
         a._datagram(self.lan_hello(sb.HELLO_FIRST | sb.HELLO_LAN, pub, 20012), evil)   # its announce, struck out
-        a._house_tick(self.clock())
-        self.assertEqual((a.house_try, a.cands, a.sent), ({}, [], []))
+        a.household.tick(self.clock())
+        self.assertEqual((a.household.tries, a.cands, a.sent), ({}, [], []))
 
     # -- a router that cannot hairpin is remembered: the wait is paid once a day, not at every link (#15) --
 
@@ -2546,7 +2546,7 @@ class HouseAuto(Security):
     def again(self, a, b, route="find"):
         """Both forget the other and meet anew."""
         for l, o in ((a, b), (b, a)):
-            l.peers.clear(), l.recent.clear(), l.hs.clear(), l.house_try.clear()
+            l.peers.clear(), l.recent.clear(), l.hs.clear(), l.household.tries.clear()
             del l.cands[:]
             if route == "find":
                 self.finding(l)
@@ -2629,7 +2629,7 @@ class HouseAuto(Security):
     def with_record(self, tag, value, mode="auto"):
         """A helper started from a state file that holds value as the remembered failure."""
         a = self.make_s("ALICE", tag)
-        a.set_house(mode)
+        a.household.choose(mode)
         a._save_state()
         with open(a.state_file) as f:
             d = json.load(f)
@@ -2646,9 +2646,9 @@ class HouseAuto(Security):
 
     def test_a_changed_public_address_forgets_it_at_once(self):
         a = self.with_record("c", {"ip": self.PUB, "t": time.time()})
-        self.assertFalse(a._house_first(self.clock()))
+        self.assertFalse(a.household.first(self.clock()))
         a.ext = ("11.0.0.99", 20011)
-        lines = self.logged(lambda: self.assertTrue(a._house_first(self.clock())))
+        lines = self.logged(lambda: self.assertTrue(a.household.first(self.clock())))
         self.assertTrue(any("public address changed" in m for m in lines), lines)
         self.assertIsNone(self.record(a))
 
@@ -2657,14 +2657,14 @@ class HouseAuto(Security):
         for i, value in enumerate(("x", [self.PUB, 1], {"ip": 7, "t": 1.0}, {"ip": self.PUB, "t": "x"},
                                    {"ip": self.PUB}, future)):
             a = self.with_record("z%d" % i, value)
-            self.assertTrue(a._house_first(self.clock()), value)
+            self.assertTrue(a.household.first(self.clock()), value)
 
     def test_home_network_only_does_not_name_the_record(self):
         a = self.with_record("ho", {"ip": self.PUB, "t": time.time()}, "home")
         p = sb.Peer(1, os.urandom(8), ("192.168.1.11", 20012), self.clock(), os.urandom(sb.TOKEN_LEN))
-        self.assertTrue(a._house_line(p).endswith(" over lan"))
-        a.set_house("auto")
-        self.assertTrue(a._house_line(p).endswith(self.INSIDE % "24 h"))
+        self.assertTrue(a.household.line(p).endswith(" over lan"))
+        a.household.choose("auto")
+        self.assertTrue(a.household.line(p).endswith(self.INSIDE % "24 h"))
 
     def test_internet_only_ignores_the_record_and_keeps_it(self):
         a = self.with_record("io", {"ip": self.PUB, "t": time.time()}, "internet")

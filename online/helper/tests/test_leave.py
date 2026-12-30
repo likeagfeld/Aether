@@ -207,7 +207,7 @@ class Leave(test_rooms.Rooms):
         c.set_present(False)
         self.advance(1.0)
         self.assertEqual(self.row(a, "B")[0][0], sb.W_RETURNING)
-        self.assertEqual(a._row_where(a.peers[b.hid], True, True), (sb.W_RETURNING, 0))
+        self.assertEqual(a.view.row_where(a.peers[b.hid], True, True), (sb.W_RETURNING, 0))
         self.advance(sb.GONE_LEAVE_S + 10)
         self.assertTrue(b.in_lobby)
         self.assertFalse(c.in_lobby)
@@ -1798,7 +1798,7 @@ class ResetButton(test_rooms.Rooms):
         self.assertEqual(l.rooms.news_now()[1], "Reset pressed: back to the room")
         self.advance(1.0)
         for x in others:
-            self.assertEqual(x.status_of(l.hid)[0], sb.W_RETURNING, x.name)
+            self.assertEqual(x.view.status_of(l.hid)[0], sb.W_RETURNING, x.name)
         self.loading(h, call)
         call = self.gone(h, call, 0)
         end = self.clock() + 2 * sb.GONE_LEAVE_S - 40                   # a slow way back, within LOAD_HOLD_S

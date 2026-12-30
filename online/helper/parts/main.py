@@ -154,11 +154,11 @@ def main(argv=None):
                 return 2
             links.lag_probe = a.lag_probe
             log.info("lag probe: %s", a.lag_probe)
-        links.house_forced = bool(a.lan_addr)
+        links.household.forced = bool(a.lan_addr)
         links.lan_addr = a.lan_addr or links.lan_addr
-        if links.house != "auto":
-            log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
-                     " (not used: --lan-addr is given)" if links.house_forced else "")
+        if links.household.choice != "auto":
+            log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.household.choice],
+                     " (not used: --lan-addr is given)" if links.household.forced else "")
         links.sync = a.sync
         links.line.told_kind = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
         if a.allow_unknown_disc:

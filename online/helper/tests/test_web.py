@@ -514,7 +514,7 @@ class Round6(Page):
 
     def test_going_offline_drops_the_player_from_every_peer_at_once(self):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C", home=("A", "B"))
-        self.assertTrue(b._household_peer(b.peers[a.hid]))
+        self.assertTrue(b.household.is_member(b.peers[a.hid]))
         self.assertEqual((self.names(wb), self.names(wc)), (["A", "B", "C"], ["A", "B", "C"]))
         a.set_online(False)
         self.advance(1.5)
@@ -905,7 +905,7 @@ class OutOfDate(Page):
 
     def test_helpers_of_one_version_say_nothing(self):
         (a, b), (wa, wb) = self.pages("A", "B")
-        self.assertEqual((a.out_of_date(), self.get(wa)["out_of_date"], self.get(wb)["out_of_date"]), ([], [], []))
+        self.assertEqual((a.view.out_of_date(), self.get(wa)["out_of_date"], self.get(wb)["out_of_date"]), ([], [], []))
 
 
 class Others(Page):
@@ -968,21 +968,21 @@ class HouseSetting(Page):
         self.assertEqual(self.get(w)["house"], {"mode": "auto", "forced": False})
         for mode in ("internet", "home", "auto", "home"):
             self.assertEqual(self.do(w, op="house", value=mode), (200, {"ok": True}))
-            self.assertEqual((a.house, self.get(w)["house"]["mode"]), (mode, mode))
+            self.assertEqual((a.household.choice, self.get(w)["house"]["mode"]), (mode, mode))
         for bad in ("both", "", "Automatic", None, 1, ["auto"], {"auto": 1}):
             self.assertEqual(self.do(w, op="house", value=bad)[0], 400, bad)
         self.assertEqual(self.do(w, op="house")[0], 400)
-        self.assertEqual(a.house, "home")
+        self.assertEqual(a.household.choice, "home")
         body = json.dumps({"op": "house", "value": "auto"}).encode()
         self.assertEqual(w.handle("POST", "/api/do", "", dict(LAN_HOST, **{"content-type": "application/json"}), body,
                                   "192.168.1.30")[0], 403)                      # no X-Switchboard
-        self.assertEqual(a.house, "home")
+        self.assertEqual(a.household.choice, "home")
 
     def test_a_given_lan_addr_locks_it(self):
         (a,), (w,) = self.pages("A")
-        a.house_forced = True
+        a.household.forced = True
         self.assertEqual(self.do(w, op="house", value="home")[0], 409)
-        self.assertEqual((a.house, self.get(w)["house"]), ("auto", {"mode": "auto", "forced": True}))
+        self.assertEqual((a.household.choice, self.get(w)["house"]), ("auto", {"mode": "auto", "forced": True}))
 
     def test_it_is_under_advanced(self):
         page = sb.COMPANION_HTML
