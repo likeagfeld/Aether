@@ -3,7 +3,6 @@ GPL-3.0-or-later. Uses tools/omsat read-only (the Python reference, design spec 
 
     python manager/golden/mkcases.py --bup-corpus     -> manager/golden/expect/bup_corpus.json
     python manager/golden/mkcases.py --cases          -> manager/golden/cases/{corpus,merge,existing,rerun,cart,sticky,gens,highslot}.json
-    python manager/golden/mkcases.py --tidy-cases     -> manager/golden/tidy_cases/*.json (M6 Task 24b)
     python manager/golden/mkcases.py --match-real     -> manager/golden/expect/match_real.json
     python manager/golden/mkcases.py --gamesdb-fill   -> manager/golden/expect/gamesdb_fill.json
     python manager/golden/mkcases.py --artpak         -> manager/golden/expect/artpak.json
@@ -257,165 +256,6 @@ def case_gens() -> dict:
 
 
 # --- Tidy cases (SPEC §5.17 Tidy saves), realized by realize.py and by the C# TempCard -----------------
-def bkp(path: str, seq: int, recs: list[dict], cut: int = 0) -> dict:
-    """A BRAM backup generation (pgsbak.h layout; realize.py builds it): recs are bup() dicts (their paths unused);
-    cut: bytes cut off the end (a torn file)."""
-    return {"path": path, "bkp": {"seq": seq, "date": "20261122-120000", "marker": "T-00001@U 0", "cut": cut,
-                                  "recs": [{k: v for k, v in r.items() if k != "path"} for r in recs]}}
-
-
-def tidy_gens() -> dict:
-    """Every Tidy rule on one card (ops: preview, run, preview, run -- the second pair finds nothing)."""
-    G = "aether/SAVES/T-00001[U]"
-
-    def a1(p, **k): return bup(p, "A_SAV", 300, 10, 1, **k)       # A_SAV version 1
-    def a2(p, **k): return bup(p, "A_SAV", 310, 20, 2, **k)       # version 2
-    def a3(p): return bup(p, "A_SAV", 320, 30, 3)                  # version 3 (in an incomplete generation only)
-    def cfg(p, **k): return bup(p, "B_CFG", 120, 5, 4, **k)       # never changes
-    files = [
-        a1(f"{G}/A_SAV.BUP"), cfg(f"{G}/B_CFG.BUP", save_id=7),     # pre-24b files (a save_id outside the record)
-        a1(f"{G}/G000/G00001/A_SAV.BUP"), cfg(f"{G}/G000/G00001/B_CFG.BUP"), done(f"{G}/G000/G00001/DONE.TXT"),
-        a2(f"{G}/G000/G00002/A_SAV.BUP"), cfg(f"{G}/G000/G00002/B_CFG.BUP"), done(f"{G}/G000/G00002/DONE.TXT"),
-        {"path": f"{G}/G000/G00002/A_SAV.BUP.TMP", "raw": "00"},
-        a2(f"{G}/G000/G00003/A_SAV.BUP"), cfg(f"{G}/G000/G00003/B_CFG.BUP"), done(f"{G}/G000/G00003/DONE.TXT"),
-        a3(f"{G}/G000/G00004/A_SAV.BUP"), cfg(f"{G}/G000/G00004/B_CFG.BUP"),           # incomplete: not current
-        cfg(f"{G}/CART/B_CFG.BUP"),                                                     # CART: never touched
-        bup(f"{G}/A_SAV~1.BUP", "A_SAV", 300, 10, 9),                                   # same name and date, other data
-        bup(f"{G}/ABCDEFGHIJKLMNOP.BUP", "B_CFG", 120, 5, 4),                           # a 20-byte name: left alone
-        {"path": f"{G}/JUNK.BUP", "raw": "566d656d00"},                                  # does not decode
-        # slot 1, with its own generation
-        bup(f"{G}/01/S1_SAV.BUP", "S1_SAV", 40, 3, 11), bup(f"{G}/01/G000/G00001/S1_SAV.BUP", "S1_SAV", 40, 3, 11),
-        done(f"{G}/01/G000/G00001/DONE.TXT"),
-        # T-00002: shards; G000 holds only a duplicate of the current G00100 -> emptied, removed, then the shard; an
-        # empty shard G002 on top (dirs). T-00003: G00098 holds a folder (never removed), G00097 a .BUP that does not
-        # decode (kept, so its generation stays)
-        bup("aether/SAVES/T-00002[U]/G000/G00099/C_SAV.BUP", "C_SAV", 50, 1, 20),
-        done("aether/SAVES/T-00002[U]/G000/G00099/DONE.TXT"),
-        bup("aether/SAVES/T-00002[U]/G001/G00100/C_SAV.BUP", "C_SAV", 50, 1, 20),
-        done("aether/SAVES/T-00002[U]/G001/G00100/DONE.TXT"),
-        {"path": "aether/SAVES/T-00003[U]/G000/G00098/SUB/X.TXT", "raw": "00"},
-        bup("aether/SAVES/T-00003[U]/G000/G00098/D_SAV.BUP", "D_SAV", 50, 1, 21),
-        {"path": "aether/SAVES/T-00003[U]/G000/G00097/BAD.BUP", "raw": "00" * 70},
-        bup("aether/SAVES/T-00003[U]/G000/G00099/D_SAV.BUP", "D_SAV", 50, 1, 21),
-        done("aether/SAVES/T-00003[U]/G000/G00099/DONE.TXT"),
-        # _GENERAL with generations
-        bup("aether/SAVES/_GENERAL/GENERAL_SAV.BUP", "GENERAL_SAV", 40, 1, 30),
-        bup("aether/SAVES/_GENERAL/G000/G00001/GENERAL_SAV.BUP", "GENERAL_SAV", 40, 1, 30),
-        done("aether/SAVES/_GENERAL/G000/G00001/DONE.TXT"),
-        # never touched: the quarantine, IMPORT.TXT, Kai's and Rings' folders, a folder name too long for the table
-        cfg("aether/SAVES/_QUARANTINE/IMPORT/T-00001[U]/B_CFG.BUP"),
-        {"path": "aether/SAVES/IMPORT.TXT", "raw": b"kai=0\n".hex()},
-        cfg("SAVES/BRAM/T-00001[U]/B_CFG.BUP"), cfg("satiator-saves/T-00001/B_CFG.BUP"),
-        cfg("aether/SAVES/T-00004[U]-LONG-NAME-XX/B_CFG.BUP"),
-        cfg("aether/SAVES/T-00004[U]-LONG-NAME-XX/G000/G00001/B_CFG.BUP"),
-        # the BRAM backups: flat (before Task 24b) and in shards
-        bkp("aether/SAVES/_BACKUP/00001-20261101-120000.BKP", 1, [a1("x"), cfg("x")]),      # covered: removed
-        bkp("aether/SAVES/_BACKUP/00002.BKP", 2, [cfg("x"), bup("x", "Z_SAV", 30, 1, 40)]), # Z_SAV nowhere else
-        bkp("aether/SAVES/_BACKUP/000/00003-20261102-120000.BKP", 3,
-            [a2("x"), cfg("x"), bup("x", "GENERAL_SAV", 40, 1, 30)]),
-        bkp("aether/SAVES/_BACKUP/000/00004.BKP", 4, [a2("x")], cut=10),                    # torn: kept
-        bkp("aether/SAVES/_BACKUP/000/00005.BKP", 5, [a3("x")]),                            # A_SAV v3 kept in G00004
-        bkp("aether/SAVES/_BACKUP/000/00006.BKP", 6, [bup("x", "S1_SAV", 40, 3, 11), bup("x", "C_SAV", 50, 1, 20)]),
-        {"path": "aether/SAVES/_BACKUP/000/00007.TMP", "raw": "00"},
-        bkp("aether/SAVES/_BACKUP/001/00100-20261120-120000.BKP", 100, [a2("x"), cfg("x")]),
-        bkp("aether/SAVES/_BACKUP/003/00300.BKP", 300, [cfg("x")]),                         # the newest: never
-        {"path": "aether/SAVES/_BACKUP/002/README", "raw": ""},
-    ]
-    return {"ops": "prpr", "dirs": ["aether/SAVES/_BACKUP/004", "aether/SAVES/T-00002[U]/G002"], "files": files}
-
-
-def tidy_plain() -> dict:
-    """A card from before Task 24b: no generations, so every save file is current and kept (two copies of a record
-    under two names included); the flat backups go when the folders cover them, never the newest."""
-    G = "aether/SAVES/MK-81214[UT]"
-    files = [bup(f"{G}/SCORCHER_01.BUP", "SCORCHER_01", 300, 60, 3), bup(f"{G}/SCORCHER_01~1.BUP", "SCORCHER_01", 300, 60, 3),
-             bup(f"{G}/03/SLOTSAVE_03.BUP", "SLOTSAVE_03", 50, 20, 14)]
-    files += [bkp(f"aether/SAVES/_BACKUP/{n:05d}.BKP", n, [bup("x", "SCORCHER_01", 300, 60, 3)]) for n in (1, 2, 3)]
-    files += [bkp("aether/SAVES/_BACKUP/00004-20261122-120000.BKP", 4, [bup("x", "SLOTSAVE_03", 50, 20, 14)])]
-    return {"ops": "prr", "dirs": [], "files": files}
-
-
-def tidy_busy(name: str) -> dict:
-    files = tidy_plain()["files"]
-    if name == "busy":
-        files.append({"path": "aether/SAVES/JOURNAL.TXT", "raw": b"op=0".hex()})
-    elif name == "busy_new":
-        files.append({"path": "aether/SAVES/JOURNAL.TXT.NEW", "raw": b"op=0".hex()})
-    else:                                                       # an empty journal: no swap pending
-        files.append({"path": "aether/SAVES/JOURNAL.TXT", "raw": ""})
-    return {"ops": "pr", "dirs": [], "files": files}
-
-
-def tidy_random() -> dict:
-    """A card shaped like the launcher's (test_pgsbak.c make_card): 12 games played in turn over 120 launches, slot 0
-    and every 7th launch slot 1; each archive a new generation (some left without DONE.TXT, as a cut leaves one; now and
-    then a jump into the next shard); a settings record that never changes and a save that changes on some launches;
-    _GENERAL; a backup every launch, in shards (every 9th flat, as before Task 24b). Seeded: the same card every time."""
-    st = [4242]
-
-    def rnd(n: int) -> int:
-        st[0] = (st[0] * 1103515245 + 12345) & 0xFFFFFFFF
-        return (st[0] >> 16) % n
-
-    files: list[dict] = []
-    gen: dict[str, int] = {}
-    ver = {g: 1 for g in range(12)}
-    for launch in range(1, 121):
-        game = rnd(12)
-        slot = 1 if launch % 7 == 0 else 0
-        d = f"aether/SAVES/T-{game:05d}[U]" + (f"/0{slot}" if slot else "")
-        n = gen.get(d, 0) + 1 + (95 if rnd(40) == 0 else 0)
-        gen[d] = n
-        if rnd(2):
-            ver[game] += 1
-        gd = f"{d}/G{n // 100:03d}/G{n:05d}"
-        recs = [bup(f"{gd}/C{game:05d}_CFG.BUP", f"C{game:05d}_CFG", 120, 50, game),
-                bup(f"{gd}/G{game:05d}_SAV.BUP", f"G{game:05d}_SAV", 64 + (ver[game] * 37) % 900, 100000 + ver[game],
-                    1000 + game * 50 + ver[game])]
-        files += recs
-        if rnd(15):
-            files.append(done(f"{gd}/DONE.TXT"))
-        if launch % 5 == 0:
-            files.append(bup(f"aether/SAVES/_GENERAL/G000/G{launch // 5:05d}/GENERAL_SAV.BUP", "GENERAL_SAV", 40, 1, 7))
-            files.append(done(f"aether/SAVES/_GENERAL/G000/G{launch // 5:05d}/DONE.TXT"))
-        bpath = (f"aether/SAVES/_BACKUP/{launch:05d}.BKP" if launch % 9 == 0 else
-                 f"aether/SAVES/_BACKUP/{launch // 100:03d}/{launch:05d}-20261122-120000.BKP")
-        files.append(bkp(bpath, launch, recs + [bup("x", "GENERAL_SAV", 40, 1, 7)]))
-    return {"ops": "prpr", "dirs": [], "files": files}
-
-
-def tidy_nosaves() -> dict:
-    """An Aether card with no /aether/SAVES at all (the journal check's FR_NO_PATH is absent):
-    nothing to do, no error."""
-    return {"ops": "pr", "dirs": ["aether"], "files": [{"path": "aether/LAUNCHER.BIN", "raw": "00"}]}
-
-
-def tidy_alt() -> dict:
-    """a generation may hold ALT/, alternate imports that are never loaded. M6 Task 24c
-    (c1b784b): ALT/ is now deduped across generations too, but only against other ALT/ members -- G00001's own A_SAV
-    and its ALT/A_SAV both duplicate the current G00002's, so both go, emptying G00001 (its ALT/ removed, then the
-    generation itself); the current G00002's ALT/ is kept. A backup's record is covered by a kept ALT/ copy too, so
-    00001 (Z_SAV, whose only copy is G00002's ALT/) and 00002 (A_SAV, covered by the current set) both go; only the
-    newest (00003) is never removed."""
-    G = "aether/SAVES/T-00001[U]"
-    return {"ops": "prpr", "dirs": [], "files": [
-        bup(f"{G}/G000/G00001/A_SAV.BUP", "A_SAV", 100, 10, 1),
-        bup(f"{G}/G000/G00001/ALT/A_SAV.BUP", "A_SAV", 100, 10, 1),
-        done(f"{G}/G000/G00001/DONE.TXT"),
-        bup(f"{G}/G000/G00002/A_SAV.BUP", "A_SAV", 100, 10, 1),
-        bup(f"{G}/G000/G00002/ALT/A_SAV.BUP", "A_SAV", 100, 10, 1),
-        bup(f"{G}/G000/G00002/ALT/Z_SAV.BUP", "Z_SAV", 30, 5, 9),
-        done(f"{G}/G000/G00002/DONE.TXT"),
-        bkp("aether/SAVES/_BACKUP/000/00001.BKP", 1, [bup("x", "Z_SAV", 30, 5, 9)]),
-        bkp("aether/SAVES/_BACKUP/000/00002.BKP", 2, [bup("x", "A_SAV", 100, 10, 1)]),
-        bkp("aether/SAVES/_BACKUP/000/00003.BKP", 3, [bup("x", "A_SAV", 100, 10, 1)]),
-    ]}
-
-
-def tidy_cases() -> dict:
-    return {"gens": tidy_gens(), "plain": tidy_plain(), "busy": tidy_busy("busy"),
-            "busy_new": tidy_busy("busy_new"), "journal_empty": tidy_busy("empty"),
-            "random": tidy_random(), "nosaves": tidy_nosaves(), "alt": tidy_alt()}
 
 
 def match_real() -> dict:
@@ -498,15 +338,6 @@ def main(argv: list[str]) -> int:
                          ("rerun", case_rerun), ("cart", case_cart), ("sticky", case_sticky), ("gens", case_gens),
                          ("highslot", case_highslot)):
             (d / f"{name}.json").write_text(json.dumps(fn(), indent=1, sort_keys=True) + "\n", newline="\n")
-            print(d / f"{name}.json")
-        return 0
-    if argv == ["--tidy-cases"]:
-        d = REPO / "manager/golden/tidy_cases"
-        d.mkdir(exist_ok=True)
-        for name, spec in tidy_cases().items():
-            text = (json.dumps(spec, sort_keys=True, separators=(",", ":")) if name == "random"   # generated: compact
-                    else json.dumps(spec, indent=1, sort_keys=True))
-            (d / f"{name}.json").write_text(text + "\n", newline="\n")
             print(d / f"{name}.json")
         return 0
     print(__doc__)

@@ -198,9 +198,6 @@ public class ShellSmokeTests
         Assert.Equal(before, card.Manifest());
     }
 
-    // "Tidy saves" (RunTidy) is removed for 0.1 (returns post-0.1 with proper UI) -- its own CardWriteGuard/cancel/
-    // golden-tidy tests went with it; Core.Saves.SaveTidy's own tests are untouched.
-
     /// <summary>Final review I-5: a close during Build card never leaves half a card: it cancels the build while that is
     /// still safe (nothing replaced yet), else waits for the install transaction to finish; then the window closes.</summary>
     [Fact]

@@ -2,7 +2,7 @@
 Aether Card Manager, GPL-3.0-or-later. The C# test (Tests/Saves/TempCard.cs) realizes the same spec the same way.
 
     python realize.py CASE.json OUTDIR                        lay the case's files under OUTDIR (must not exist)
-    python realize.py --manifest CARDDIR --sha SHA [--counts LINE]... [--log LINE]...   print the expect JSON
+    python realize.py --manifest CARDDIR --sha SHA [--counts LINE]...   print the expect JSON
 
 Spec: {"runs": n, "files": [{"path", "hdr" (64-byte hex), "data": {"len", "seed"}, "tail" (hex)} | {"path", "raw" (hex)} |
        {"path", "head" (hex), "len"} (head then zeros) | {"path", "bkp": {"seq", "date", "marker", "cut", "recs": [...]}}],
@@ -85,14 +85,11 @@ def main(argv: list[str]) -> int:
         ap.add_argument("--manifest", required=True)
         ap.add_argument("--sha", required=True)
         ap.add_argument("--counts", action="append", default=[])
-        ap.add_argument("--log", action="append", default=None)       # a Tidy case: tidy_main.c's lines, verbatim
         a = ap.parse_args(argv)
         card = Path(a.manifest)
         txt = card / "aether/SAVES/IMPORT.TXT"
         out = {"pgsbak_sha": a.sha, "runs": [parse_counts(c) for c in a.counts],
                "import_txt": txt.read_text("ascii") if txt.exists() else None, "tree": manifest(card)}
-        if a.log is not None:
-            out["log"] = a.log
         sys.stdout.write(json.dumps(out, indent=1, sort_keys=True) + "\n")
         return 0
     if len(argv) == 2:

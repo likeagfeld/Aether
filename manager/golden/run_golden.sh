@@ -1,9 +1,7 @@
 #!/bin/sh
 # manager/golden/run_golden.sh <sha> -- regenerate manager/golden/expect/<case>.json from the console's own save import
 # (menu/launcher/pgsimp*.c at <sha>, host-compiled) and manager/golden/sources.txt, the SHA-256 of every source of it at
-# <sha> (the C# test fails when the working tree's copy differs: review-1 I-1). The console's Tidy saves is gone in 0.1
-# (52e13a6 removed launcher/tidy.c and r1.c): manager/golden/expect/tidy_<case>.json stay as generated at 014189c, its
-# last commit, by this script's earlier version (git show 014189c:manager/golden/run_golden.sh).
+# <sha> (the C# test fails when the working tree's copy differs: review-1 I-1).
 # Aether Card Manager, GPL-3.0-or-later. Run from the repo root.
 # The sources are taken from the commit (git archive), never from the working tree, and everything is built and run in
 # manager/golden/out/ (gitignored) and the container's /tmp: build/host-tests (the menu's host tests) is never touched.
