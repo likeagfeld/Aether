@@ -93,6 +93,7 @@ int active_read(session *a)
     if (rc) return rc;
     if (!len) return 0;                                 /* an interrupted first write: no ACTIVE.TXT */
     a->has = 1;
+    put_back_read(len);
     return om_pgs_marker_parse(g_env->chk, first_line(g_env->chk, len), a->gid, &a->slot, &a->nonce, &fp) ? OM_E_FIELD : 0;
 }
 

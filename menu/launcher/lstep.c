@@ -41,6 +41,7 @@ int launch_fail(om_lerr *e, int step, int rc, const char *what, const char *deta
     e->rc = rc;
     e->what = what;
     e->detail = detail;
+    e->hint[0] = e->hint[1] = 0;
     return rc ? rc : -1;
 }
 

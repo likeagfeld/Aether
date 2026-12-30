@@ -158,7 +158,7 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
     om_bram_info info;
     char line[OM_PGS_MSG], name[12];
     uint32_t records, i, room, need = 0;
-    int rc = 0, marker = 0, has = 0;
+    int rc = 0, marker = 0, has = 0, general = 0;
     om_bup_dir d;
     if ((rc = om_bram_info_get(0, &info)) != 0) return rc;
     if ((rc = bram_list(&records)) != 0) return rc;
@@ -168,13 +168,17 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
     for (i = 0; i < nops && !rc; i++) {
         marker |= ops[i].op == OM_OP_WRITE_MARKER;
         if (ops[i].op == OM_OP_LOAD_NEWER && i > 0) rc = need_of_newer(ops[i].dir, ops[i - 1].dir, &need);
-        else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) rc = need_of_folder(ops[i].dir, &need);
+        else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) {
+            general |= !strcmp(ops[i].dir, OM_PGS_GENERAL);
+            rc = need_of_folder(ops[i].dir, &need);
+        }
     }
     if (rc) return rc;
     if (marker && (rc = record_there(OM_PGS_MARKER, &d, &has)) != 0) return rc;
     if (marker && !has) need += om_pgs_blocks(OM_GID_MAX + 13u, 0);
     if (need <= room) return keep_damaged();            /* here the memory is untouched yet */
     om_pgs_fit_msg(line, sizeof line, need, info.blocksize);
+    g_result->general_full = (uint8_t)general;
     return swap_fail(OM_OP_CHECK_FITS, OM_E_FULL, line);
 }
 
@@ -206,8 +210,8 @@ static int read_save(const char *dir, const char *file, uint32_t *len, om_bup_di
 static int load_folder(const char *dir)
 {
     char current[OM_PGS_DIR];
-    uint32_t n, i, len;
-    int rc;
+    uint32_t n, i, len, id;
+    int rc, back = 0;
     om_bup_dir d;
     chdir_for_load(dir);
     if ((rc = set_scan_current(OM_OP_LOAD_DIR_TO_BRAM, dir, &n, 1, current)) != 0) return rc;
@@ -215,7 +219,11 @@ static int load_folder(const char *dir)
         if (!g_env->ents[i].win) continue;
         if ((rc = read_save(current, g_env->ents[i].name, &len, &d)) != 0) return rc;
         if ((rc = bram_write_save(&d, g_env->rec + OM_BUP_HDR)) != 0) return rc;
+        back |= file_version(g_env->rec, len, &id) && put_back_has(id);
     }
+    if (strcmp(dir, OM_PGS_GENERAL)) return 0;
+    if (back) swap_more("GENERAL SAVES PUT BACK FROM THE CARD.   DELETE: MANAGE SAVES, CARD");
+    put_back_done();
     return 0;
 }
 

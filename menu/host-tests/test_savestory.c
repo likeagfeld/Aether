@@ -1,6 +1,7 @@
 /* menu/host-tests/test_savestory.c -- a player's days with the save swap, launch by launch: which save the game finds,
  * and what is said. BSD-3-Clause. */
 #include "savecard.h"
+#include "svmgr.h"
 #include "uifont.h"
 
 static om_pgs_result r;
@@ -12,6 +13,8 @@ static void play(const char *name, uint32_t size, uint32_t date)
     fake_bram_del(name);
     in_memory(name, size, date);
 }
+
+#define PUT_BACK "GENERAL SAVES PUT BACK FROM THE CARD.   DELETE: MANAGE SAVES, CARD"
 
 /* a notice on both screens: two lines of 166 px broken at a space (lstep.c wrap), and rows of 40 characters */
 static int fits(const char *notice)
@@ -140,6 +143,10 @@ static void general_session(const char *gone_a, const char *gone_b, const char *
     if (gone_b) fake_bram_del(gone_b);
     if (from_elsewhere) in_memory(from_elsewhere, 100, 500);
     CHECK_INT(launch(GAME), 0);
+    CHECK_STR(r.more[0], "");
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(launch(OTHER), 0);
+    CHECK_STR(r.more[0], "");
     CHECK_INT(launch_with_saves_off(), 0);
 }
 
@@ -148,6 +155,10 @@ static void empty_console(void)
     general_session("OLDGAME", "OTHERGAME", 0);         /* the battery, or a player who deleted all: they come back */
     CHECK_INT(memory_date("OLDGAME"), 100);
     CHECK_INT(memory_date("OTHERGAME"), 110);
+    CHECK_STR(r.more[0], PUT_BACK);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(launch_with_saves_off(), 0);
+    CHECK_STR(r.more[0], "");                           /* once */
     general_session("OLDGAME", "OTHERGAME", "HISGAME"); /* another console: its save joins them */
     CHECK_INT(memory_date("OLDGAME"), 100);
     CHECK_INT(memory_date("OTHERGAME"), 110);
@@ -158,6 +169,58 @@ static void empty_console(void)
     general_session("OLDGAME", 0, 0);                   /* the other one is as it was left: this one was deleted */
     CHECK_INT(memory_date("OLDGAME"), 0);
     CHECK_INT(memory_date("OTHERGAME"), 110);
+    CHECK_STR(r.more[0], "");
+    fake_bram_del("OTHERGAME");                         /* a new game that starts with the general saves */
+    CHECK_INT(om_pgs_run(&sc_env, 2, 0, "T-7001H@U", &r), 0);
+    CHECK_INT(memory_date("OTHERGAME"), 110);
+    CHECK_STR(r.more[0], PUT_BACK);
+    CHECK(fits(PUT_BACK));
+}
+
+/* --- general saves that don't fit --------------------------------------------------------------------------------- */
+static uint32_t big[(OM_BUP_HDR + 0x10000u) / 4];
+static om_sv_item items[50];
+static om_sv v;
+
+static void delete_general(const char *name)
+{
+    static uint32_t folder[2];
+    uint32_t i;
+    strcpy((char *)folder, "/aether");
+    s_chdir((const char *)folder);
+    CHECK_INT(om_sv_open(&v, &sc_env, "", (uint8_t *)big, sizeof big, items, 50, ""), 0);
+    CHECK_INT(om_sv_set_folder(&v, "_GENERAL"), 0);
+    CHECK_INT(om_sv_list(&v, OM_SV_SD), 0);
+    for (i = 0; i < v.n && strncmp(v.it[i].d.name, name, 11); i++) ;
+    CHECK(i < v.n);
+    if (i < v.n) CHECK_INT(om_sv_delete(&v, &v.it[i]), 0);
+}
+
+/* two consoles' general saves: more than 32 KB. Manage saves makes the room, with the game's saves in the console */
+static void general_saves_too_big(void)
+{
+    wipe();
+    in_memory("OLDGAME", 17000, 100);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(launch_with_saves_off(), 0);
+    fake_bram_del("OLDGAME");
+    in_memory("HISGAME", 15000, 200);
+    CHECK_INT(launch(GAME), 0);
+    CHECK(launch_with_saves_off() != 0);
+    CHECK(strstr(r.line, "DO NOT FIT") != 0);
+    CHECK_INT(r.general_full, 1);
+    delete_general("OLDGAME");
+    CHECK_INT(launch_with_saves_off(), 0);
+    CHECK_INT(memory_date("HISGAME"), 200);
+    CHECK_INT(memory_date("OLDGAME"), 0);
+    CHECK_STR(r.more[0], "");                           /* it was deleted, for good */
+    wipe();
+    in_memory("OTHERS", 2000, 1);
+    on_card(SET, "ONE", 17000, 1);
+    on_card(SET, "TWO", 17000, 1);
+    CHECK(launch(GAME) != 0);
+    CHECK(strstr(r.line, "DO NOT FIT") != 0);
+    CHECK_INT(r.general_full, 0);
 }
 
 int main(void)
@@ -170,6 +233,7 @@ int main(void)
     two_of_one_name();
     first_days();
     empty_console();
+    general_saves_too_big();
     sc_end();
     return th_done("test_savestory");
 }

@@ -1,5 +1,6 @@
 /* menu/launcher/pgsvers.c -- the versions ACTIVE.TXT and GENLIST.TXT list, see pgsparts.h. A line is its letter and
- * " XXXXXXXX" an id: "R" loaded, "A" differences the player was told of, "I" (GENLIST.TXT) imported. BSD-3-Clause. */
+ * " XXXXXXXX" an id: "R" loaded, "A" differences the player was told of, "B" (ACTIVE.TXT) put_back_read's, "I"
+ * (GENLIST.TXT) imported. BSD-3-Clause. */
 #include "pgsparts.h"
 
 static uint32_t s_loaded[OM_PGS_LIST], s_nloaded;
@@ -9,7 +10,9 @@ static uint32_t s_told[TOLD_MAX], s_ntold;              /* by the sessions befor
 static uint32_t s_told_now[TOLD_MAX], s_ntold_now;
 static uint32_t s_imported[TOLD_MAX], s_nimported;      /* into _GENERAL and never loaded (pgsimp.c) */
 
-void versions_begin(void) { s_ntold_now = 0; }
+static uint32_t s_back[TOLD_MAX], s_nback;
+
+void versions_begin(void) { s_ntold_now = s_nback = 0; }
 
 static int hex8(const uint8_t *d, uint32_t *v)
 {
@@ -38,13 +41,20 @@ static uint32_t line_end(uint32_t at, uint32_t len)
     return at;
 }
 
-static void read_imported(uint32_t len)
+/* the ids of every line of that letter, from the line at `at` on */
+static void read_lines(uint8_t letter, uint32_t at, uint32_t len, uint32_t *id, uint32_t *n)
 {
-    uint32_t at, end;
-    for (at = 0; at < len; at = end + 1) {
+    uint32_t end;
+    for (; at < len; at = end + 1) {
         end = line_end(at, len);
-        if (end > at && g_env->chk[at] == 'I') read_ids(at + 1, end, s_imported, TOLD_MAX, &s_nimported);
+        if (end > at && g_env->chk[at] == letter) read_ids(at + 1, end, id, TOLD_MAX, n);
     }
+}
+
+void put_back_read(uint32_t len)
+{
+    s_nback = 0;
+    read_lines('B', line_end(0, len) + 1, len, s_back, &s_nback);       /* the first line begins with a game */
 }
 
 int versions_load(const char *dir)
@@ -59,7 +69,7 @@ int versions_load(const char *dir)
     if (rc == OM_SDW_NOFILE) return 0;
     if (rc) return rc;
     if (general) {                                      /* its "R" line may follow its "I" line */
-        read_imported(len);
+        read_lines('I', 0, len, s_imported, &s_nimported);
         for (at = 0; at + 1 < len && text[at + 1] != 'R'; ) at = line_end(at + 1, len);
     } else
         at = line_end(0, len);
@@ -99,8 +109,11 @@ int version_was_deleted(uint32_t id, int *deleted)
     }
     if (s_left == UNASKED) s_left = NONE_LEFT;
     *deleted = s_left == SOME_LEFT;
+    if (!*deleted && !put_back_has(id) && s_nback < TOLD_MAX) s_back[s_nback++] = id;
     return 0;
 }
+int put_back_has(uint32_t id) { return holds(s_back, s_nback, id); }
+void put_back_done(void) { s_nback = 0; }
 int version_was_told(uint32_t id) { return holds(s_told, s_ntold, id); }
 int version_was_imported(uint32_t id) { return holds(s_imported, s_nimported, id); }
 void version_add_loaded(uint32_t id) { if (s_nloaded < OM_PGS_LIST) s_loaded[s_nloaded++] = id; }
@@ -120,6 +133,16 @@ static uint32_t put_new_id(uint32_t from, uint32_t at, uint32_t id)
     uint32_t k, v;
     for (k = from; k < at; k += 9) if (hex8(g_env->rec + k + 1, &v) && v == id) return at;
     return at + 10 > OM_PGS_REC ? at : put_id(at, id);
+}
+
+static uint32_t put_line(uint32_t n, uint8_t letter, const uint32_t *id, uint32_t nid)
+{
+    uint32_t i;
+    if (!nid || n + 2 + nid * 9u > OM_PGS_REC) return n;
+    g_env->rec[n++] = letter;
+    for (i = 0; i < nid; i++) n = put_id(n, id[i]);
+    g_env->rec[n++] = '\n';
+    return n;
 }
 
 int versions_append(uint32_t len1, int keep, uint32_t *len)
@@ -143,11 +166,7 @@ int versions_append(uint32_t len1, int keep, uint32_t *len)
     }
     for (i = 0; keep && i < s_nloaded; i++) n = put_new_id(from, n, s_loaded[i]);
     text[n++] = '\n';
-    if (ntold && n + 2 + ntold * 9u <= OM_PGS_REC) {
-        text[n++] = 'A';
-        for (i = 0; i < ntold; i++) n = put_id(n, told[i]);
-        text[n++] = '\n';
-    }
-    *len = n;
+    n = put_line(n, 'A', told, ntold);
+    *len = put_line(n, 'B', s_back, s_nback);
     return 0;
 }

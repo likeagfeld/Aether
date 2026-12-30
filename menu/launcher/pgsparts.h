@@ -15,6 +15,7 @@ extern om_pgs_result *g_result;
 int swap_fail(int op, int rc, const char *line);        /* the first failure is the one reported; its rc */
 void swap_say(const char *line);
 void swap_notice(const char *line);
+void swap_more(const char *line);                        /* after the notice, when the launch goes on */
 void differs_notice(const char *whose);                 /* "IMPORTED SAVE DIFFERS - KEPT BOTH" */
 extern char g_set_label[OM_GID_MAX + 16];               /* whose saves were archived, for the damaged-save notice */
 extern uint32_t g_torn_seen, g_torn_kept;               /* damaged records met; their card copies kept current */
@@ -86,6 +87,10 @@ void version_add_loaded(uint32_t id);
 void version_add_told(uint32_t id);
 void version_tell(uint32_t id);                         /* told in this run: for the list it writes */
 /* the lists behind the file's first len1 bytes in g_env->rec; keep: with the versions of the list that was read */
+/* the general saves missing in the console that did not count as deleted: kept over the games' sessions in ACTIVE.TXT */
+void put_back_read(uint32_t len);                       /* from ACTIVE.TXT in g_env->chk */
+int put_back_has(uint32_t id);
+void put_back_done(void);                               /* the general set was loaded */
 int versions_append(uint32_t len1, int keep, uint32_t *len);
 
 /* pgsset.c: the saves of one folder, and copying the console's memory into one */

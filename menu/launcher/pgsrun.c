@@ -55,6 +55,13 @@ void swap_notice(const char *line)
     put_cut(g_result->notice, line, OM_PGS_NOTICE);
 }
 
+void swap_more(const char *line)
+{
+    char (*more)[OM_PGS_NOTICE] = g_result->more;
+    if (more[0][0] && !strcmp(more[0], line)) return;
+    put_cut(more[more[0][0] != 0], line, OM_PGS_NOTICE);
+}
+
 static void torn_notice(void)
 {
     char line[OM_PGS_NOTICE + 16];

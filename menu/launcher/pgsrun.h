@@ -75,6 +75,8 @@ typedef struct {
     char bak_notice[OM_PGS_MSG];
     /* env.now_us: the whole run (ms), a stat named from the card root and one named from /aether (us); 0 = not timed */
     uint32_t t_ms, t_root_us, t_rel_us;
+    char more[2][OM_PGS_NOTICE];      /* said after notice ("" = none): about the general saves, nothing wrong */
+    uint8_t general_full;             /* the general saves are among those that do not fit */
 } om_pgs_result;
 
 int om_pgs_run(const om_pgs_env *e, uint8_t saves, uint8_t slot, const char *gid, om_pgs_result *r);
