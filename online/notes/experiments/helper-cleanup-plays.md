@@ -20,6 +20,7 @@
 | Winter Heat, 11 | 30 | 5 / 12 / 3 (35 with 5, 13 with 6, 1 with 7) | 101 ms | 13 ms | 4,531 |
 | Saturn Bomberman, 11 | 60 | 12 / 55 / 0 | 100 ms | 8 ms | 9,154 |
 
+  An independent check drove the old and the new code with the same simulated network (367 runs, 2 to 4 helpers, 4.9 million datagrams, about 1,480 games started) and recorded 1,900 tests in both: identical.
 - **Verdict:** works
 - **Raw data:** `~/sblab/helper-cleanup/mister/results` (split-heat, split-bomb) on R11's Mac
 
