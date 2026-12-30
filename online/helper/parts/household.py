@@ -66,8 +66,8 @@ class Household:
         ip = self.ip()
         if ip:
             return not _private(ip)
-        asked = [t for t in (self.L.lan_since if self.L.in_lobby else None, self.asked_stun) if t is not None]
-        return bool(self.L.stun_host) and bool(asked) and now - max(asked) < HOUSE_PUBLIC_S
+        asked = [t for t in (self.L.lobby.lan_since if self.L.lobby.joined else None, self.asked_stun) if t is not None]
+        return bool(self.L.finder.stun_host) and bool(asked) and now - max(asked) < HOUSE_PUBLIC_S
 
     def early(self, since, now):
         """Not yet the home network's turn: the public address is tried alone for HOUSE_PUBLIC_S."""
@@ -86,7 +86,7 @@ class Household:
         if t is None:
             if len(self.tries) >= DH_GLOBAL_MAX:
                 return False
-            c = next((c for c in self.L.cands if c.lan_target == port), None)
+            c = next((c for c in self.L.contact.cands if c.lan_target == port), None)
             t = self.tries[hid] = [c.since if c else now, None, None, c is not None]
         if now - t[0] >= HOUSE_PUBLIC_S:
             return False
@@ -100,7 +100,7 @@ class Household:
                     del self.tries[hid]     # the next HELLO from there begins anew
             elif not self.early(t[0], now):
                 addr, body, t[1], t[2] = t[1], t[2], None, None
-                self.L._on_hello(hid, addr, body, now)    # the public address did not answer: as it always was
+                self.L.contact.on_hello(hid, addr, body, now)    # the public address did not answer: as it always was
             elif t[3] is False and self.ip():
                 t[3] = self._reach(hid, t[1], t[2], now) or None      # None: nothing to try there
 
@@ -112,12 +112,12 @@ class Household:
         if p is not None and p.state == "linked":
             return False
         pub = (self.ip(), port)
-        if any(c.addr == pub for c in self.L.cands):
+        if any(c.addr == pub for c in self.L.contact.cands):
             return True
-        if not (flags & HELLO_FIRST and self.L._lan_ok(addr, flags, echo) and self.L.strangers.lan_cand_ok(addr, now)):
+        if not (flags & HELLO_FIRST and self.L.lobby.lan_ok(addr, flags, echo) and self.L.strangers.lan_cand_ok(addr, now)):
             return False
-        self.L.lan_next = min(self.L.lan_next, now)
-        return self.L._lobby_cand(pub)
+        self.L.lobby.lan_next = min(self.L.lobby.lan_next, now)
+        return self.L.lobby._candidate(pub)
 
     @staticmethod
     def path(p):

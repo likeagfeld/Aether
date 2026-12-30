@@ -143,7 +143,7 @@ def main(argv=None):
     try:
         links = Links(port=a.udp_port, host=a.udp_host, room=a.room, matchmaker=mm, stun=(sh, int(sp)),
                       state_file=state, lobby=a.lobby == "on")
-        links.lan_ports = parse_ports(a.lan_ports)
+        links.lobby.lan_ports = parse_ports(a.lan_ports)
         links.silence_log = a.silence_log == "on"
         links.active_player = a.active_player == "on"
         if a.lag_probe:
@@ -155,7 +155,7 @@ def main(argv=None):
             links.lag_probe = a.lag_probe
             log.info("lag probe: %s", a.lag_probe)
         links.household.forced = bool(a.lan_addr)
-        links.lan_addr = a.lan_addr or links.lan_addr
+        links.lobby.lan_addr = a.lan_addr or links.lobby.lan_addr
         if links.household.choice != "auto":
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.household.choice],
                      " (not used: --lan-addr is given)" if links.household.forced else "")

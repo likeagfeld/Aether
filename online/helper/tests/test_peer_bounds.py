@@ -105,7 +105,7 @@ class Reflection(Pair):
                 self.intro(x, v, ("203.0.113.200", 1024 + burst * 20 + i))
             self.advance(1.0)
         windows = (self.clock.t - t0) / sb.VOUCH_S + 1
-        self.assertLessEqual(len(v.vouched), sb.MAX_PEERS)
+        self.assertLessEqual(len(v.intros.vouched), sb.MAX_PEERS)
         self.assertLessEqual(len(out), windows * sb.INTROS_PER_PEER, "%d addresses were sent a HELLO" % len(out))
 
     def test_an_introduction_to_no_real_helper_address_is_dropped(self):
@@ -115,14 +115,14 @@ class Reflection(Pair):
                      ("0.0.0.0", 20011), tuple(v.ext), tuple(v.sock.lan)):
             self.intro(x, v, addr)
             self.advance(1.0)
-            self.assertEqual(v.vouched, [], addr)
+            self.assertEqual(v.intros.vouched, [], addr)
         self.assertEqual(out, set())
 
     def test_an_honest_introduction_is_still_taken(self):
         v, x = self.pair()
         self.intro(x, v, ("203.0.113.9", 20011))
         self.advance(1.0)
-        self.assertEqual([w.addr for w in v.vouched], [("203.0.113.9", 20011)])
+        self.assertEqual([w.addr for w in v.intros.vouched], [("203.0.113.9", 20011)])
 
     def test_a_game_list_is_sent_to_a_peer_only_so_often(self):
         v, x = self.pair()

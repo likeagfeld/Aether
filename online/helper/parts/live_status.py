@@ -15,7 +15,7 @@ def live_report(L):
     lobby name and, in a room, its number, seats, host, private and the game's title from our own table. Nothing
     else: no address, no helper id, no other player, nothing of the modem or line. There is no hiding: a helper that
     reports says its player's name."""
-    if not L.in_lobby:
+    if not L.lobby.joined:
         return None
     d, name = {"v": 1, "state": "lobby"}, L.local["name"]
     if NAME_RE.fullmatch(name) and name == name.strip():

@@ -106,7 +106,7 @@ class Partner:
         p = self.peer()
         g, L = self.L.local["game"], self.L.local
         if p is None or self.L.relay.patch or not g or L["where"] != W_SWITCHBOARD or \
-                (self.L.lobby_on and not self.L.present):
+                (self.L.lobby.on and not self.L.present):
             return None
         if p.members is None:           # an older helper: its READY is for its own game
             return p.hid if p.game == g and self.want in (0, g) else None

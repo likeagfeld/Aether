@@ -209,12 +209,12 @@ class Leave(test_rooms.Rooms):
         self.assertEqual(self.row(a, "B")[0][0], sb.W_RETURNING)
         self.assertEqual(a.view.row_where(a.peers[b.hid], True, True), (sb.W_RETURNING, 0))
         self.advance(sb.GONE_LEAVE_S + 10)
-        self.assertTrue(b.in_lobby)
-        self.assertFalse(c.in_lobby)
+        self.assertTrue(b.lobby.joined)
+        self.assertFalse(c.lobby.joined)
         self.assertIn(b.hid, a.rooms.room().members)
         self.assertEqual(self.row(a, "B")[0][0], sb.W_RETURNING)
         self.advance(sb.LOAD_HOLD_S - sb.GONE_LEAVE_S)
-        self.assertFalse(b.in_lobby)                                    # 240 s and not back: the away rule again
+        self.assertFalse(b.lobby.joined)                                    # 240 s and not back: the away rule again
         self.assertFalse(b.returning)
 
     def test_an_older_helper_without_the_returning_byte_reads_as_not_returning(self):
@@ -1097,7 +1097,7 @@ class NoLobbyDisc(test_rooms.Rooms):
         b.rooms.leave_all("the room closed")
         self.back(b)
         self.assertIsNone(b.rooms.room())
-        self.assertEqual((b.returning, b.in_lobby), (False, True))
+        self.assertEqual((b.returning, b.lobby.joined), (False, True))
         self.assertEqual(b.rooms.create()[0], 0)
 
 

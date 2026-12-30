@@ -109,8 +109,8 @@ class Games(tl.LabCase):
         b = Bench(self.tmp, self.clock, "B", "BOB", lb, console=cb, plan=seat_b(plan()), role="B", recordings=self.recs,
                   **opt)
         self.benches += [a, b]
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.run_until(lambda: a.lab.peer() is not None and b.lab.peer() is not None, 10, dt=0.01)
         self.assertIsNotNone(a.lab.peer())
         return a, b
@@ -428,8 +428,8 @@ class Mister(Games):
                 h.launcher = fake_front.FakeLauncher(x.client)
             out.append(x)
         self.benches += out
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.run_until(lambda: out[0].lab.peer() is not None and out[1].lab.peer() is not None, 10, dt=0.01)
         return out
 

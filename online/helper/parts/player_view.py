@@ -120,8 +120,8 @@ class PlayerView:
         else:
             shown = everyone[start:start + STATE_PAGE] if lobby else everyone[:OLD_STATE_ROWS]
             rows = b"".join(self._state_row(p, switching, lobby, partner, now, ver) for p in shown)
-        fl = self.L.flags | flags | (F_FINDING if self.L.phase == "look" else 0)
-        if self.L.lobby_on and self.L.mm_error:
+        fl = self.L.flags | flags | (F_FINDING if self.L.lobby.phase == "look" else 0)
+        if self.L.lobby.on and self.L.lobby.mm_error:
             fl |= F_FIND_ERROR
         body = bytes([fl, len(shown)]) + rows
         if lobby:
@@ -190,7 +190,7 @@ class PlayerView:
         return struct.pack(">BBIBB", p.idx, where, game, mine, theirs) + nm + bytes(12 - len(nm))
 
     def lobby_state(self):
-        if not self.L.lobby_on:
+        if not self.L.lobby.on:
             return LB_OFF
         if not self.L.online:
             return LB_OFFLINE
@@ -198,11 +198,11 @@ class PlayerView:
             return LB_IDLE_LEFT
         if self.L.gone_left:
             return LB_GONE_LEFT
-        if not self.L.in_lobby:
+        if not self.L.lobby.joined:
             return LB_OFF
         if self.L.full():
             return LB_FULL
-        return LB_LOOKING if self.L.phase == "look" else LB_IN
+        return LB_LOOKING if self.L.lobby.phase == "look" else LB_IN
 
     def title_for(self, game):
         if game == self.L.local["game"]:

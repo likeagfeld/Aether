@@ -944,8 +944,8 @@ class Peers(LabCase):
         b = self.bench(links=lb, plan=plan if plan_b is None else plan_b, role="B", cfg=cfg_b, **opt)
         if md5_b:
             b.lab.helper_md5 = md5_b
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.run_until(lambda: a.lab.peer() is not None and b.lab.peer() is not None, 10, dt=0.01)
         self.assertIsNotNone(a.lab.peer())
         return a, b
@@ -1154,11 +1154,11 @@ class Peers(LabCase):
         b.client.close()                                        # our Saturn is away (a redial slow to come back)
         b.step = lambda: b.srv.step(0)
         self.run_until(lambda: not L.present, 10)
-        L.lobby_on, L.in_lobby, L.online = True, True, True
+        L.lobby.on, L.lobby.joined, L.online = True, True, True
         L.absent_since = self.clock.t - (sb.GONE_LEAVE_S - 5)   # away almost 2 minutes, and on past them
         self.assertIsNone(b.lab.session.stopped)
         self.run_until(lambda: False, 30.0)
-        self.assertTrue(L.in_lobby)
+        self.assertTrue(L.lobby.joined)
 
     def test_the_dreampi_service_switch_runs_off_the_helpers_loop(self):
         """Step 4 (#20, S92161FE, B's journal 12:46:46-53): `sudo sh dreampi_lab.sh stop` ran inside the helper's loop
@@ -1290,8 +1290,8 @@ class Peers(LabCase):
         b = self.bench(links=lb, plan=plan, role="B")
         b.client.close()                                # B's Saturn is not on its helper yet
         b.step = lambda: b.srv.step(0)
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.assertTrue(self.run_until(lambda: a.lab.peer_state.get("hello"), 20, dt=0.01))
         self.run_until(lambda: False, 30)
         self.assertFalse(a.lab.session.history, "A ran %s before B's Saturn came" % a.outcomes())
@@ -2108,8 +2108,8 @@ class Peers(LabCase):
         lb.set_local(name="BOB", game=sb.LT_MATCH, title="LINK TEST", where=sb.W_SWITCHBOARD)
         a = self.bench(links=la, plan=[ls.Step("S0 IDENT", 0, lw.P_IDENT), line], role="A")
         b = self.bench(links=lb, plan=[ls.Step("S0 IDENT", 0, lw.P_IDENT)], role="B")   # its console runs no LINE
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 300), (a.outcomes(), b.outcomes()))
         r = a.lab.session.history[1]
         self.assertEqual(r.outcome, "incomplete")
@@ -2126,8 +2126,8 @@ class Peers(LabCase):
         a.client.disc.connect_at = self.clock() + 1e9           # its console calls once both peers are linked
         for k, L in enumerate(links[1:], 1):                    # one direct find at a time
             self.benches.append(_LinksOnly(L))
-            links[0].start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", L.port))
-            L.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", links[0].port))
+            links[0].finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", L.port))
+            L.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", links[0].port))
             self.run_until(lambda: sum(1 for p in links[0].peers.values() if p.state == "linked" and p.name) == k,
                            20, dt=0.01)
         a.client.disc.connect_at = self.clock()
@@ -2180,8 +2180,8 @@ class Peers(LabCase):
         self.run_until(lambda: False, 30, dt=0.01)                 # B's helper is up, not linked yet
         self.assertEqual(a.disc.steps, {})                          # A's console is up; no IDENT yet
         self.assertIn("waiting_for_peer", [e["ev"] for e in a.events()])
-        la.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
-        lb.start_find(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
+        la.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", lb.port))
+        lb.finder.start(None, sb.ROLE_DIRECT, ("127.0.0.1", la.port))
         self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 200), (a.outcomes(), b.outcomes()))
         self.assertEqual(b.lab.sid, SES)                            # B joined A's session
         for x in (a, b):

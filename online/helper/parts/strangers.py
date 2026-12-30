@@ -25,8 +25,8 @@ class Strangers:
         if ext_port is None:
             log.info("HELLO from %s:%d ignored: %s", addr[0], addr[1], why)
             return
-        pend = ", ".join("%s:%d" % c.addr for c in self.L.cands[:4]) + (
-            " and %d more" % (len(self.L.cands) - 4) if len(self.L.cands) > 4 else "")
+        pend = ", ".join("%s:%d" % c.addr for c in self.L.contact.cands[:4]) + (
+            " and %d more" % (len(self.L.contact.cands) - 4) if len(self.L.contact.cands) > 4 else "")
         log.info("HELLO from %s:%d ignored: %s (it claims port %d; pending: %s)", addr[0], addr[1], why, ext_port,
                  pend or "none")
 
@@ -58,7 +58,7 @@ class Strangers:
     def known(self, addr):
         """An address we hold a link to, recently held one, or are reaching (a find, an introduction): never struck."""
         return (any(p.addr == addr and p.state != "gone" for p in self.L.peers.values()) or
-                any(c.addr == addr for c in self.L.cands) or any(v.addr == addr for v in self.L.vouched) or
+                any(c.addr == addr for c in self.L.contact.cands) or any(v.addr == addr for v in self.L.intros.vouched) or
                 any(r.get("addr") == addr for r in self.L.recent.values()))
 
     def blocked(self, addr, now):
@@ -73,7 +73,7 @@ class Strangers:
         return True
 
     def strike(self, addr, now, why, ext_port=None):
-        if self.known(addr) or (ext_port and self.L._loose_candidate(addr, ext_port)):
+        if self.known(addr) or (ext_port and self.L.contact.loose_candidate(addr, ext_port)):
             return
         ip = addr[0]
         e = self.strikes.get(ip)

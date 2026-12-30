@@ -422,7 +422,7 @@ class Grace(Rooms):
         self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)          # a Saturn shows "Reconnecting"
         self.assertEqual(self.row(b, "A", ver=5)[0][0], sb.W_RETURNING)      # Beta 5/6 have no code for it
         self.advance(sb.GONE_LEAVE_S - sb.RECONNECT_SAY_S - 10)
-        self.assertTrue(a.in_lobby)
+        self.assertTrue(a.lobby.joined)
         self.assertEqual((a.rooms.mine, a.rooms.hosting()), (rid, True))
         self.assertEqual(self.room_of(b, a).rid, rid)
         self.assertEqual(self.seats(c)[:3], ["A", "B", "C"])
@@ -489,7 +489,7 @@ class Grace(Rooms):
         self.assertEqual(a.rooms.kick(b.hid), (0, 0))
         self.until(lambda: b.rooms.mine is None, 5, "B out of the room")
         self.advance(sb.GONE_LEAVE_S + 5)
-        self.assertFalse(b.in_lobby)                                            # the lobby's own two minutes
+        self.assertFalse(b.lobby.joined)                                            # the lobby's own two minutes
 
     def test_the_host_leaving_on_purpose_hands_over_at_once_and_gets_no_grace_after(self):
         a, b, c = self.room3()
@@ -962,7 +962,7 @@ class HangUp(Rooms):
         self.until(lambda: b.hid not in a.rooms.room().members, 2, "B is out")
         self.until(lambda: b.hid not in c.rooms.room().members, 2, "for C too")
         self.assertIsNone(b.rooms.mine)
-        self.assertTrue(b.in_lobby)                                             # the lobby's own two minutes
+        self.assertTrue(b.lobby.joined)                                             # the lobby's own two minutes
 
     def test_a_host_who_disconnects_hands_the_room_on_at_once(self):
         a, b, c = Grace.room3(self)

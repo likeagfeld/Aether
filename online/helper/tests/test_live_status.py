@@ -142,7 +142,7 @@ class Report(test_rooms.Rooms):
 
     def test_outside_the_lobby_there_is_none(self):
         a = self.make("A", online=False)
-        self.assertFalse(a.in_lobby)
+        self.assertFalse(a.lobby.joined)
         self.assertIsNone(sb.live_report(a))
 
     def test_the_name_is_always_sent_and_the_helper_holds_no_choice(self):
@@ -943,7 +943,7 @@ class Evening(test_rooms.Rooms):
         self.advance(5)
         b.rooms.leave()
         self.advance(5)
-        c.leave_lobby("the test")
+        c.lobby.leave("the test")
         self.advance(90)
         self.files = sorted(os.listdir(self.dir))
 case = Evening()

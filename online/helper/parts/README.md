@@ -13,7 +13,9 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `saturn_line`, `saturn_call`, `keep_bytes`, `frames`, `line_diag` | the line to our own Saturn: **only these know what kind it is**; its call, its frames, what it says about its line |
 | `server` | the loop: waits for the call, the other helpers and the page, and gives each its turn |
 | `helper` | what our Saturn asks and is told |
-| `peers`, `links`, `matchmaker`, `stun`, `text_addresses` | the other players' helpers: found, linked, talked to |
+| `links`, `peers`, `text_addresses` | the other players' helpers: one socket, who is there, what we tell each other |
+| `lobby`, `finder`, `matchmaker`, `stun` | meeting them: the one lobby, a search our player asks for, the servers for both |
+| `first_contact`, `introductions` | two helpers prove who they are; a peer introduces another |
 | `strangers` | addresses we hold no link to: refused, logged, ignored for a while |
 | `household` | the other helpers in this house, and which way to them comes first |
 | `partner`, `classic_relay` | asking another player to play; a classic NetLink game's bytes between two consoles |

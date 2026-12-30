@@ -104,7 +104,7 @@ class Switch(test_rooms.Rooms):
         del a.peers[d.hid]
         d.peers.pop(a.hid)
         d.recent.pop(a.hid, None)
-        d.hs.pop(a.hid, None)
+        d.contact.hs.pop(a.hid, None)
         self.until(lambda: d.hid in a.peers and a.peers[d.hid].state == "linked", 90, "D links again")
         self.assertNotEqual(a.peers[d.hid].token, old)
         return a.peers[d.hid].token

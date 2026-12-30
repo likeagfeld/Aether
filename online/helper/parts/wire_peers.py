@@ -48,7 +48,7 @@ INTRO_WINDOW_S = 30.0       # the helper a find reached may introduce us to its 
 VOUCH_S = 30.0
 INTROS_PER_PEER = 19        # introductions taken from one peer per VOUCH_S (a full lobby's members); the rest are dropped
 PENDING_S = 30.0
-HS_KEEP_S = 2.0             # the lower helper id keeps the HELLO exchange it began this long (Links._keeps)
+HS_KEEP_S = 2.0             # the lower helper id keeps the HELLO exchange it began this long (Links.contact._keeps)
 # RFC 3526 group 14: first contact agrees the pair's token without sending it
 DH_P = int("FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD"
            "3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F2411"

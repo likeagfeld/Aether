@@ -60,11 +60,11 @@ class Hostile:
         L = self.L = sb.Links(port=0, room=a.room, matchmaker=NoMatchmaker(), stun=("127.0.0.1", 9),
                               state_file=os.path.join(self.dir, "state.json"), lobby=True)
         L.udp = OnlyTo(L.udp, self.victim)
-        L.lan_addr, L.lan_ports = ip, [int(port)]
+        L.lobby.lan_addr, L.lobby.lan_ports = ip, [int(port)]
         L.present = L.ever_present = True
         L.touch_counts, L.absent_since = False, None
         L.set_local(name="HOSTILE", where=sb.W_SWITCHBOARD)
-        L.join_lobby()
+        L.lobby.join()
         self.p = None
         self.used = []
 

@@ -1030,7 +1030,7 @@ class Helper:
         if ftype == T_FIND:
             return self._find(seq, body)
         if ftype == T_CANCEL_FIND:
-            self.links.cancel_find()
+            self.links.finder.cancel()
             return self._ok(seq)
         if ftype == T_UNREADY:
             err = self.links.partner.unready()
@@ -1144,7 +1144,7 @@ class Helper:
             addr = parse_address(_ascii(raw)) if raw is not None else None
             if addr is None:
                 return self._error(seq, E_BAD_BODY)
-        if not self.links.start_find(room.decode() if room != b"\x00\x00" else None, role, addr):
+        if not self.links.finder.start(room.decode() if room != b"\x00\x00" else None, role, addr):
             return self._error(seq, E_FULL, MAX_PEERS)
         return self._ok(seq)
 

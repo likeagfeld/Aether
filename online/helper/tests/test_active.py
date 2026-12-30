@@ -845,7 +845,7 @@ class SlowPasses(Session):
                 data = self.late_up[i].get(self.clock.t)
                 if data:
                     l.ls.from_saturn(data)
-                l._events()
+                l.finder.take_events()
                 l.tick()
 
     def turn(self, run):

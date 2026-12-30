@@ -1378,7 +1378,7 @@ class Restarted(Page):
         self.all.remove(old)
         l = sb.Links(port=20011, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
                      udp=old.sock, mm_sync=True, matchmaker=self.mm, stun=None, state_file=old.state_file)
-        l.stun_host, l.ext, l.sock, l.name = None, old.ext, old.sock, old.name
+        l.finder.stun_host, l.ext, l.sock, l.name = None, old.ext, old.sock, old.name
         self.assertEqual(l.hid, old.hid)
         l.set_local(name=old.name, game=0, title="SATURN ONLINE", where=sb.W_SWITCHBOARD)
         self.all.append(l)
