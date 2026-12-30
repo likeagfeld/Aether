@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Is the picture whole with the visit behind V-BLANK-OUT?
+
+- **Ran on:** Emulator, rooms of two: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at 79948b34. Pictures every 250 steps, looked at at full size
+- **Result:** Two players through stage 1 and to stage 2's boss, lives held at 3 (0x060B139C, 0x060B139E). Every picture whole, 1.0 fields a step, no exchange cut off, delay 5, over the NetLink 9. Back in the room from the running game
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/adapter7`: ga-SBBATS, gn-SBBATS; `play4.py`, `count4.py`, `fold.py`, `gaps.py`
+
 ### 2026-12-29: Does it play over the WiFi adapter, and is the picture right?
 
 - **Ran on:** Emulator, a room of two with the emulated adapter; `claude/wifi-adapter` at 74164543. The pictures were compared with a play over the emulated NetLink

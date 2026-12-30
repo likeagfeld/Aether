@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Is the picture whole with the visit behind V-BLANK-OUT?
+
+- **Ran on:** Emulator, rooms of two: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at 79948b34. Pictures every 250 steps, looked at at full size
+- **Result:** All three games with two players, each a short piece. The score line stands there twice in 3 of 43 pictures on each console, all in play in Salamander and Lifeforce. In play 1.2 to 1.7 fields a step, over the NetLink 1.0; 24 % of the exchanges cut off; of 240 held fields 177 to 225 arrive in play, over the NetLink all; delay up to 30. Back in the room from the running game
+- **Verdict:** better, not cured, and slower than over the NetLink (emulator)
+- **Raw data:** `~/sblab/adapter7`: ga-SBSALA, gn-SBSALA; `play4.py`, `count4.py`, `fold.py`, `gaps.py`
+
 ### 2026-12-29: Does it play over the WiFi adapter, and is the picture right?
 
 - **Ran on:** Emulator, a room of two with the emulated adapter; `claude/wifi-adapter` at 74164543. The pictures were compared with a play over the emulated NetLink
