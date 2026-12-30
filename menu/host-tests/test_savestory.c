@@ -178,7 +178,7 @@ static void empty_console(void)
 }
 
 /* --- a newer save among the general ones ------------------------------------------------------------------------- */
-#define NEWER "GENERAL SAVES HAVE A NEWER SAVE OF THIS GAME, ITS OWN WAS LOADED"
+#define NEWER "GENERAL SAVES MAY HAVE A NEWER SAVE OF  THIS GAME, ITS OWN WAS LOADED"
 /* the game's own save, then one with saves off dated `date`, and the game with its own again */
 static void saves_off_between(uint32_t date)
 {

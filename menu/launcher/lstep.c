@@ -74,6 +74,8 @@ void say_notice(const char *line, const char *more, int row)
         om_ls_line(2, all, om_lg_c.err);
         om_ls_line(3, rest, om_lg_c.err);
     } else {
+        put_blank_row(row);                             /* a longer notice may stand there */
+        put_blank_row(row + 1);
         om_txt_puts(0, row, line, 2);
         if (more) om_txt_puts(0, row + 1, more, 2);
     }
