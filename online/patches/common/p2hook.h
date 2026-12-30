@@ -131,8 +131,16 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
                                              * scroll in V-blank, after its wait for it: a visit first makes that write come into the picture, and NBG2
                                              * and NBG3 begin anew from their top at that line. Not for one that clears a flag of the draw end's then */
 #endif
+#ifndef LS_P2_ENDS
+#define LS_P2_ENDS 0                        /* 1, LS_P2_AFTER: V-BLANK-OUT is shut and the hook looks at the status once, at the end of the main program's
+                                             * pass. What is left to send goes then, up to three frames; a pass that ends in the last lines before the
+                                             * picture waits for it. With one frame a pass and none for one in V-blank the ring fills */
+#endif
+#ifndef LS_P2_TICK
+#define LS_P2_TICK() ((void)0)
+#endif
 #define LS_P2_MASK(sr, was) (((sr) & ~0xF0UL) | (LS_P2_LETS ? (was) & 0xF0 : 0xD0))     /* SR during a visit */
-#define P2_MORE() (LS_P2_LATE ? ls_p2_on == LS_P2_UP : LS_P2_VBLANK() != 0)
+#define P2_MORE() (LS_P2_ENDS ? ls_p2_room() : LS_P2_LATE ? ls_p2_on == LS_P2_UP : LS_P2_VBLANK() != 0)
 enum { LS_P2_NEW, LS_P2_UP, LS_P2_OVER };   /* over: nothing begins it again before the next launch */
 typedef void (*ls_p2_fn)(void);
 struct ls_p2_v {
@@ -149,6 +157,7 @@ volatile struct ls_p2_v ls_p2_v[2] __attribute__((section(".data"))) = { { 0, 0,
 #ifdef LS_P2_HANG
 static signed char p2_hung;
 #endif
+LS_FN int ls_p2_room(void);
 #include "p2link.h"
 
 static struct {
@@ -320,13 +329,13 @@ void __attribute__((used)) ls_p2_isr_c(volatile struct ls_p2_v *v)
 
     if (v != ls_p2_v) {
         v->came = 0;
-        if (!LS_P2_AFTER)
+        if (!LS_P2_AFTER || LS_P2_ENDS)     /* LS_P2_ENDS: it is shut; if it came, the next status read in the picture visits */
             return;
     }
     sr = p2_mask();
     if (LS_P2_LATE)                 /* the visit is longer than V-blank: V-BLANK-OUT (level 14) comes in between */
         P2_UNMASK(LS_P2_MASK(sr, v->sr));
-    if (LS_P2_AFTER && v != ls_p2_v)
+    if (LS_P2_AFTER && !LS_P2_ENDS && v != ls_p2_v)
         ls_p2_after();
     else
         ls_p2_field();
@@ -429,8 +438,12 @@ LS_FN void ls_p2_vec(int put)
 /* At every status read. */
 LS_FN void ls_p2_look(void)
 {
-    unsigned long sr = p2_mask();
+    unsigned long sr;
 
+    if (LS_P2_ENDS && P2H.owed == 2 && LS_P2_LINE() >= 254)      /* behind the scroll's place: the main program only waits for V-blank now */
+        while (LS_P2_VBLANK())
+            LS_P2_TICK();
+    sr = p2_mask();
     if (!LS_P2_VBLANK()) {
         ls_p2_v[0].low = 1;
         ls_p2_vec(1);
@@ -446,7 +459,10 @@ visit:
             P2H.idle = 0;
             if (ls_p2_room()) {
                 P2_UNMASK(sr);              /* a visit this wait came in on is void now: it could not go on before the wait ends */
-                (void)p2_visit(LS_P2_PADS);
+                if (LS_P2_ENDS)
+                    p2_pump(LS_P2_UNTIL);
+                else
+                    (void)p2_visit(LS_P2_PADS);
                 return;
             }
         }

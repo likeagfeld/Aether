@@ -47,6 +47,8 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # (emulated; the SCU manual is silent, Sega's System Library guide, ST-162-R1, forbids to raise SR alone: p2hook.h LS_P2_LETS)
 # inside: 1, the hook sends in V-BLANK-OUT, which comes in the middle of a visit (LS_P2_INSIDE)
 # brief: 1, V-BLANK-IN that comes while a status read masks it is let in at once, no visit before it (LS_P2_BRIEF): for a game whose scroll came late by it
+# ends: 1, with after, for a game that keeps V-BLANK-OUT shut: at the end of its pass up to three frames leave, and a pass that ends in V-blank's last
+# lines waits for the picture (LS_P2_ENDS)
 # second: how far down the second SH-2's stack may come from 06001000, with a reserve: no piece below that reaches over it
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
@@ -68,7 +70,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second ends", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -122,7 +124,7 @@ GAMES = {
     "batsugun": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x06021624, 0x06021914, "in"), own=((1, "hook_isr", "hook_isr_orig"),)),
     # it counts lines with the H-BLANK interrupt for the light of a dark floor, and keeps V-BLANK-OUT shut: its visits come at the end of its pass, at
     # the main program's level, and that interrupt gets in
-    "elevator-action": Game(0x06001010, 0x06001C00, 2, 130, 8, dense=1, waits=1, after=(0x060073C8, "in")),
+    "elevator-action": Game(0x06001010, 0x06001C00, 2, 159, 8, dense=1, waits=1, after=(0x060073C8, "in"), ends=1),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
     # until 38 in the next two: 240 lines, and the game's V-BLANK-IN routine lasts to line 249 and 252: a whole frame is not over at line 24
@@ -241,6 +243,8 @@ def flags(name):
         out.append(("LS_P2_INSIDE", 1))
     if g.brief:
         out.append(("LS_P2_BRIEF", 1))
+    if g.ends:
+        out.append(("LS_P2_ENDS", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

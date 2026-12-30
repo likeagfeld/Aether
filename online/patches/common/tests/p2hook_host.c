@@ -52,6 +52,10 @@ static unsigned short due_bits = 0xFFFF;
 #define LS_P2_LETS lets
 #define LS_P2_AFTER after
 #define LS_P2_TURNS turns
+#define LS_P2_ENDS ends
+#define LS_P2_TICK() (us += 3, hblank())
+static void hblank(void);
+static int ends;                                /* the hook's one look at the status is the end of the pass */
 static int turns;                              /* fields of visits in turns, after a step that lasted too long */
 static int after;                               /* V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine */
 static int lets;                                /* a visit lets in what the program under it let in */
@@ -366,7 +370,7 @@ static void a_word_for_one_vblank(void)
 
 /* A step a field, its packet written in V-blank before the main program writes the scroll: the ring has to have room then, or the hook waits
  * and the scroll comes late. OUT: the line where the game's V-BLANK-OUT routine ends, 0: the game keeps it shut; PASS: where its main program is
- * through with its work and the hook looks at the status, once. LOST: one field in so many has no visit, 0: none. QUEUED: bytes at the start.
+ * through with its work and the hook looks at the status, once; below 0: so many lines before the picture. LOST: one field in so many has no visit, 0: none. QUEUED: bytes at the start.
  * Back: the most bytes that wait at a V-BLANK-IN after the first WITHIN fields; held_steps counts the steps that found no room. */
 static int held_steps, held_last, low_in;
 static int ring_of_steps(int out, int pass, int lost, int queued, int pad, int within)
@@ -407,39 +411,41 @@ static int ring_of_steps(int out, int pass, int lost, int queued, int pad, int w
             tvstat = 0, ls_p2_after();
         if (us < 2415 + pass * 63.5)
             us = 2415 + pass * 63.5;
-        tvstat = 0;
+        tvstat = pass < 0 ? 8 : 0;
         if (out || !(lost && i % lost == lost - 1)) {
             counts_lines = !out, hb_line = (int)line_now(), hb_due = 0;
             n = (int)A.starts, k = hb_taken - hb_line;
             (void)status();
-            CHECK(out || held_last == i || (int)A.starts - n == 1, "field %d: %d visits at the end of the pass", i, (int)A.starts - n);
+            CHECK(out || held_last == i || (ends ? (int)A.starts > n && (int)A.starts <= n + 3 : (int)A.starts - n == 1), "field %d: %d visits at the end of the pass", i, (int)A.starts - n);
+            CHECK(!ends || line_now() < 160, "field %d: the last visit ends in line %d", i, (int)line_now());
             CHECK(out || hb_line - hb_due + k == hb_taken, "field %d: %d lines have gone by, %d are counted", i, hb_line + k, hb_taken);
             counts_lines = 0;
         }
     }
-    CHECK(!hb_lost && (out || hb_taken > 5000), "a visit at the end of the pass: the game counts %d lines and misses %d", hb_taken, hb_lost);
+    CHECK(!hb_lost && (out || pass < 0 || hb_taken > 5000), "a visit at the end of the pass: the game counts %d lines and misses %d", hb_taken, hb_lost);
     timed = 0, tvstat = 0, after = held_back = 0;
     return most_q;
 }
 static void the_ring_empties(void)
 {
-    static const struct { int out, pass, lost, queued, pad; } T[] = {
-        { 1, 150, 0, 0, 2 }, { 45, 150, 0, 0, 2 }, { 45, 150, 0, 46, 2 }, { 45, 150, 10, 46, 2 }, { 0, 90, 0, 0, 2 }, { 0, 90, 10, 46, 2 },
-        { 45, 150, 10, 46, 4 } };
+    static const struct { int out, pass, lost, queued, pad, ends, most; } T[] = {
+        { 1, 150, 0, 0, 2, 0, 46 }, { 45, 150, 0, 0, 2, 0, 46 }, { 45, 150, 0, 46, 2, 0, 46 }, { 45, 150, 10, 46, 2, 0, 46 }, { 0, 90, 0, 0, 2, 0, 46 }, { 0, 90, 10, 46, 2, 0, 46 },
+        { 45, 150, 10, 46, 4, 0, 46 },
+        { 0, -3, 0, 46, 2, 1, 14 }, { 0, -8, 0, 0, 2, 1, 14 }, { 0, 49, 10, 46, 2, 1, 14 }, { 0, 65, 3, 46, 2, 1, 21 } };   /* Elevator Action Returns: its opening, and in play */
     int i, was_until = until, was_chunk = chunk;
 
     if (!LS_P2_LATE)
         return;
     until = 130, chunk = 8;
     for (i = 0; i < (int)(sizeof T / sizeof *T); i++) {
-        int q = ring_of_steps(T[i].out, T[i].pass, T[i].lost, T[i].queued, T[i].pad, 60);
+        int q = (ends = T[i].ends, until = ends ? 159 : 130, ring_of_steps(T[i].out, T[i].pass, T[i].lost, T[i].queued, T[i].pad, 60)), most = T[i].most;
 
         /* 46 bytes and a packet at the start: with one visit the next step waits once, for the visit's bytes stay till the adapter has them */
-        CHECK(q <= 46 && held_last <= 1 && low_in >= 0, "routine to line %d, pass to %d, one visit in %d lost, %d bytes at the start, pad of %d: %d bytes wait "
+        CHECK(q <= most && held_last <= 1 && low_in >= 0, "routine to line %d, pass to %d, one visit in %d lost, %d bytes at the start, pad of %d: %d bytes wait "
               "after 60 fields, %d steps found no room, the last in field %d; down to a packet in field %d", T[i].out, T[i].pass, T[i].lost, T[i].queued, T[i].pad,
               q, held_steps, held_last, low_in);
     }
-    until = was_until, chunk = was_chunk;
+    until = was_until, chunk = was_chunk, ends = 0;
 }
 
 /* A game at 60 steps a second whose every other step is long: with a visit in it, it lasts two fields. The visits have to come to lie on the short ones. */
