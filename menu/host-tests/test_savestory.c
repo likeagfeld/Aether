@@ -177,6 +177,38 @@ static void empty_console(void)
     CHECK(fits(PUT_BACK));
 }
 
+/* --- a newer save among the general ones ------------------------------------------------------------------------- */
+#define NEWER "GENERAL SAVES HAVE A NEWER SAVE OF THIS GAME, ITS OWN WAS LOADED"
+/* the game's own save, then one with saves off dated `date`, and the game with its own again */
+static void saves_off_between(uint32_t date)
+{
+    wipe();
+    CHECK_INT(launch(GAME), 0);
+    in_memory("PROGRESS", 300, 200);
+    CHECK_INT(launch(OTHER), 0);
+    CHECK_INT(launch_with_saves_off(), 0);
+    in_memory("PROGRESS", 300, date);
+    in_memory("ANOTHER", 100, 900);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("PROGRESS"), 200);
+    CHECK_STR(r.notice, "");
+}
+
+static void newer_among_general(void)
+{
+    CHECK(fits(NEWER));
+    saves_off_between(300);
+    CHECK_STR(r.more[0], NEWER);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_STR(r.more[0], "");
+    CHECK_INT(launch(OTHER), 0);
+    CHECK_STR(r.more[0], "");
+    CHECK_INT(launch(GAME), 0);
+    CHECK_STR(r.more[0], "");                           /* not from the general saves */
+    saves_off_between(100);
+    CHECK_STR(r.more[0], "");
+}
+
 /* --- general saves that don't fit --------------------------------------------------------------------------------- */
 static uint32_t big[(OM_BUP_HDR + 0x10000u) / 4];
 static om_sv_item items[50];
@@ -234,6 +266,7 @@ int main(void)
     first_days();
     empty_console();
     general_saves_too_big();
+    newer_among_general();
     sc_end();
     return th_done("test_savestory");
 }

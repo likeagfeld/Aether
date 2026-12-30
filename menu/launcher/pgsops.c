@@ -152,6 +152,27 @@ static int need_of_folder(const char *dir, uint32_t *need)
     return 0;
 }
 
+/* The slot's saves, just listed in g_env->ents, against the general ones in the memory: of one with a later date the
+ * player is told, unless LOAD_NEWER loads it. */
+static int find_newer_general(const om_pgs_op *ops, uint32_t nops, uint32_t i)
+{
+    char name[12];
+    uint32_t records, k;
+    int rc, at, does = 0;
+    if (g_journal.s.has_marker || g_journal.s.foreign || !strcmp(ops[i].dir, OM_PGS_GENERAL)) return 0;
+    if (i + 1 < nops && ops[i + 1].op == OM_OP_LOAD_NEWER && (rc = general_replaces(ops[i].dir, &does)) != 0) return rc;
+    if ((rc = bram_list(&records)) != 0) return rc;
+    for (k = 0; k < g_scan.n && !does; k++) {
+        const om_pgs_ent *e = &g_env->ents[k];
+        if (!e->win || (at = bram_find(e->hdr, records)) < 0) continue;
+        if (g_env->list[at].date <= om_be32(e->hdr + 0x28)) continue;
+        if (bram_check_listed((uint32_t)at, name)) continue;            /* damaged */
+        swap_more("GENERAL SAVES HAVE A NEWER SAVE OF THIS GAME, ITS OWN WAS LOADED");
+        return 0;
+    }
+    return 0;
+}
+
 /* ops: from CHECK_FITS on */
 static int check_fits(const om_pgs_op *ops, uint32_t nops)
 {
@@ -170,7 +191,7 @@ static int check_fits(const om_pgs_op *ops, uint32_t nops)
         if (ops[i].op == OM_OP_LOAD_NEWER && i > 0) rc = need_of_newer(ops[i].dir, ops[i - 1].dir, &need);
         else if (ops[i].op == OM_OP_LOAD_DIR_TO_BRAM) {
             general |= !strcmp(ops[i].dir, OM_PGS_GENERAL);
-            rc = need_of_folder(ops[i].dir, &need);
+            if ((rc = need_of_folder(ops[i].dir, &need)) == 0) rc = find_newer_general(ops, nops, i);
         }
     }
     if (rc) return rc;
