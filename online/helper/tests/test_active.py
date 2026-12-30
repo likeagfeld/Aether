@@ -1382,7 +1382,7 @@ class Feed(unittest.TestCase):
             f.sent_at[run] = clock.t
             clock.t += 0.05
             f.feed(sb.ls_up(run, 0, width=2, lead=sb.LS_LEAD_NONE))
-            self.assertEqual(len(f.rtt_samples), run - 1)
+            self.assertEqual(len(f.trips.samples), run - 1)
 
     def test_the_hooks_own_leave_idles_its_pad_from_that_run_and_a_ctl_leave_does_not(self):
         f, _ = self.feed()

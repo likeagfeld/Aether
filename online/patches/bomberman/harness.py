@@ -432,7 +432,7 @@ def main():
     st.update(syncs=h.syncs, movie_syncs=h.movie_syncs, fields=h.fields, count=h.s.peek(COUNT, 1)[0], types=h.s.peek(TYPES, 12).hex(),
               bundles=h.feed.have, digest=h.feed.digest.hexdigest()[:16], up_bad=h.feed.parser.bad,
               ready_stalls=h.ready_stalls, ready_bad=h.ready_bad, hashes=h.hashes, hash_split=h.hash_split,
-              v3=h.feed.v3, every=h.feed.every, spare=h.feed.spare(), rtt=h.feed.rtt, packets=h.feed.packets,
+              v3=h.feed.v3, every=h.feed.every, spare=h.feed.holds.spare(h.feed.rate), rtt=h.feed.trips.rtt, packets=h.feed.packets,
               leaving=h.feed.leaving, hooked=h.u32(GETPER_LIT) == h.getper, wpress=h.wpress, holds=h.holds)
     print(json.dumps(st), flush=True)
 

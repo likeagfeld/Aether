@@ -1504,7 +1504,7 @@ class SeatRunner:
         return st["late_n"] / float(len(st["late_win"])) if self._window_full(st.get("late_win", ())) else None
 
     def _held(self, st):
-        """Our LEAD as LsFeed.spare() gives it: (fewest spare fields over the last LS_LOWER_RUNS runs + 1, the first run
+        """Our LEAD as HeldBundles.spare() gives it: (fewest spare fields over the last LS_LOWER_RUNS runs + 1, the first run
         that covers), once that many runs have come since the last change; else (None, 0)."""
         sl, frm = st.get("slack"), st.get("slack_from")
         if not sl or frm is None or sl[-1][0] - frm < self.lab.sb.LS_LOWER_RUNS:

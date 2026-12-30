@@ -176,7 +176,7 @@ class Harness:
         if window:
             self.feed.queue = self.feed.queue_v2 = window
         if rare:
-            self.feed.want_every = lambda: False
+            self.feed.trips.want_every = lambda: False
         self.jitter, self.rng = jitter, random.Random(seed)
         self.tx = 0
         self.bot_next = 0
@@ -355,7 +355,7 @@ class Harness:
         # the helper's pump also wakes within the field when its FIFO window frees (next_due, wake_in): those bytes
         # are in the ring before the field runs
         while f.v2 and f.sent < f.have and not self.s.peek(MB + 4, 1)[0]:
-            w = f.wake_in(f.clock())
+            w = f.fifo.wake_in(f.clock())
             if self.sub + w >= sb.LS_FIELD_S:
                 break
             self.sub += w
@@ -875,7 +875,7 @@ def main():
                 pos.append([int.from_bytes(h.s.peek(ob + k, 4), "big", signed=True) >> 16 for k in (0x30, 0x34, 0x38)]
                            if 0x06000000 <= ob < 0x06100000 else None)
             print(json.dumps(dict(pos=st["run"], field=h.fields, scene=h.s.peek(0x060FFC00, 1)[0], up=h.up_bytes,
-                                  down=h.down_bytes, ahead=h.feed.have - st["run"], waits=h.feed.waits,
+                                  down=h.down_bytes, ahead=h.feed.have - st["run"], waits=h.feed.trips.waits,
                                   wait_ends=h.wait_ends, p1=pos[0], p2=pos[1],
                                   pads=["%08x" % br.br_wide(st["run"], k) for k in (0, 1)])), flush=True)
         if a.watch_write:
@@ -961,7 +961,7 @@ def main():
     bad = [r for r in runs if h.rebuilt[r] >> (16 if h.width == 4 else 0) != h.taken[r]]    # the log: the button word
     f = h.feed
     out = dict(st, fields=h.fields - armed_at, packets=f.packets, up_bad=f.parser.bad, v2=f.v2, v3=f.v3,
-               every=f.every, spare=f.spare(), rtt=f.rtt, waits=f.waits, queue=f.queue, aux=f.aux, naks=f.naks,
+               every=f.every, spare=f.holds.spare(f.rate), rtt=f.trips.rtt, waits=f.trips.waits, queue=f.queue, aux=f.aux, naks=f.naks,
                bundles=f.have, wait_ends=h.wait_ends, pads_checked=len(runs), pad_bad=len(bad), first_bad=bad[:3],
                changed=sum(1 for r in runs if r and h.taken.get(r - 1) is not None and h.taken[r] != h.taken[r - 1]),
                leaving=getattr(f, "leaving", None), ring_max=h.ring_max, up_bytes=h.up_bytes,

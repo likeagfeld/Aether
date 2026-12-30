@@ -774,16 +774,16 @@ class FeedV2(unittest.TestCase):
             for fr in range(40):
                 f.add(fr, bytes([fr, fr]))
             self.feed(f, 0, 0, sb.LS_STALL | (sb.LS_CAP_READ2 if read2 else 0))
-            self.assertEqual(f.read2, read2)
+            self.assertEqual(f.fifo.read2, read2)
             clock.t += 10.0
             self.assertEqual(len(f.out()), 16)
             clock.t += sb.LS_FIFO_WIN2_S + 0.001
             self.assertEqual(len(f.out()), 16 if read2 else 0, read2)
         f.feed(sb.ls_up(1, 0, sb.LS_VALID | sb.LS_CAP_READ2, 1, True))
-        self.assertTrue(f.read2)                        # a check's value never takes it away, nor says it
+        self.assertTrue(f.fifo.read2)                        # a check's value never takes it away, nor says it
         g = sb.LsFeed(0, 2, 2, Clock())
         self.feed(g, 0, 0, sb.LS_VALID | sb.LS_CAP_READ2)
-        self.assertFalse(g.read2)
+        self.assertFalse(g.fifo.read2)
 
     def read2_lost(self, win_fields):
         """Seven two-byte pads all changing, sent through a 14400 line (the other tests' 30 ms +-3 ms) into a hook that
@@ -791,8 +791,8 @@ class FeedV2(unittest.TestCase):
         clock = Clock()
         seats = 7
         f = sb.LsFeed(0, seats, 6, clock, width=2)
-        f.read2 = True
-        f.win_s = lambda: win_fields * sb.LS_FIELD_S if win_fields else sb.LsFeed.win_s(f)
+        f.fifo.read2 = True
+        f.fifo.win_s = lambda: win_fields * sb.LS_FIELD_S if win_fields else sb.SendRoom.win_s(f.fifo)
         for fr in range(300):
             f.add(fr, bytes((fr + s) & 0xFF for s in range(2 * seats)))
         sends, t0 = [], clock.t
@@ -943,7 +943,7 @@ class FeedV2(unittest.TestCase):
         self.feed(f, 1, 0, sb.LS_STALL)                 # it waits for bundle 1, sent a second ago ...
         clock.t += 0.7
         self.feed(f, 2)                                 # ... which came: a 0.7 s round trip
-        self.assertAlmostEqual(f.rtt, 0.7, places=3)
+        self.assertAlmostEqual(f.trips.rtt, 0.7, places=3)
         f.out()                                         # bundles from here on are sent now
         self.feed(f, f.sent - 1, 0, sb.LS_STALL)
         r, sent = f.run, f.sent
@@ -967,7 +967,7 @@ class FeedV2(unittest.TestCase):
         self.feed(f, 7, 0, sb.LS_VALID | 2)            # ... 2: the count is the change since its first report
         self.assertEqual(f.aux["rx_bad"], 1)
         self.assertGreater(f.sent, 8)
-        f.rtt = 10.0                                    # time alone would not go back for 25 s
+        f.trips.rtt = 10.0                                    # time alone would not go back for 25 s
         self.feed(f, 7, 0, sb.LS_STALL)
         self.assertEqual((f.naks, f.sent), (1, 7))
         f.out()
@@ -983,14 +983,14 @@ class FeedV2(unittest.TestCase):
             clock.t += 2 / 60.0
             self.feed(f, r)
             f.out()
-        self.assertEqual(f.need, 0)                     # it never waited
+        self.assertEqual(f.trips.need, 0)                     # it never waited
         clock.t += 0.01
         self.feed(f, 120, 0, sb.LS_STALL)
         sent = f.sent_at[120]
         clock.t = sent + 0.3
         self.feed(f, 121)
         self.assertAlmostEqual(f.fps, 60.0, delta=2.0)
-        self.assertEqual(f.need, int(-(-0.3 * f.fps // 1)) + sb.LS_DELAY_MARGIN + sb.LS_UPK - 1)
+        self.assertEqual(f.trips.need, int(-(-0.3 * f.fps // 1)) + sb.LS_DELAY_MARGIN + sb.LS_UPK - 1)
 
 
 class RelayDelay(unittest.TestCase):
@@ -1061,7 +1061,7 @@ class FeedV3(unittest.TestCase):
             f.out()
         clock.t += 0.5                                  # it loads: 2 bytes of its FIFO are left
         f.room(clock.t)
-        f.since_step = sb.LS_FIFO - 2
+        f.fifo.since_step = sb.LS_FIFO - 2
         for fr in range(5, 12):
             f.add(fr, bytes([4]))
         self.assertEqual((len(f.out()), f.sent), (2, 12))
@@ -1076,7 +1076,7 @@ class FeedV3(unittest.TestCase):
         self.assertEqual((f.naks, f.sent), (0, 12))     # late, not lost: no go-back
         clock.t += 0.05
         self.feed(f, 5, info=0, every=True)
-        self.assertLess(f.rtt or 0.0, 0.1)              # ... and no round trip of 2 s
+        self.assertLess(f.trips.rtt or 0.0, 0.1)              # ... and no round trip of 2 s
         self.feed(f, 6, info=sb.LS_STALL, every=True)
         clock.t += sb.LS_NAK_S
         self.feed(f, 6, info=sb.LS_STALL, every=True)
@@ -1116,8 +1116,8 @@ class FeedV3(unittest.TestCase):
         f.sent_at[2] = clock.t
         clock.t += 0.1
         self.feed(f, 2, held=sb.LS_LEAD_NONE)           # ... a 100 ms round trip
-        self.assertEqual(f.waits, 1)
-        self.assertEqual(f.need, int(-(-0.1 * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps) + sb.LS_UPK - 1)
+        self.assertEqual(f.trips.waits, 1)
+        self.assertEqual(f.trips.need, int(-(-0.1 * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps) + sb.LS_UPK - 1)
         clock.t += sb.LS_RATE_S
         self.assertEqual(self.rates(f.out()), [1])
         self.feed(f, 3, held=4, every=True)
@@ -1127,7 +1127,7 @@ class FeedV3(unittest.TestCase):
         f.sent_at[4] = clock.t
         clock.t += 0.1
         self.feed(f, 4, every=True)
-        self.assertEqual(f.need, int(-(-f.rtt * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps))   # no unchanged-pad wait
+        self.assertEqual(f.trips.need, int(-(-f.trips.rtt * max(f.fps, 1.0) // 1)) + sb.ls_margin(f.fps))   # no unchanged-pad wait
 
     def test_a_round_trip_that_fills_the_line_goes_back_to_rare_for_the_session(self):
         clock = Clock()
@@ -1141,8 +1141,8 @@ class FeedV3(unittest.TestCase):
             f.sent_at[r] = clock.t
             clock.t += rtt
             self.feed(f, r, every=True)
-        self.assertTrue(f.slow_line)
-        self.assertFalse(f.want_every())
+        self.assertTrue(f.trips.slow_line)
+        self.assertFalse(f.trips.want_every())
         clock.t += sb.LS_RATE_S
         self.assertEqual(self.rates(f.out()), [sb.LS_UPK])
 
@@ -1162,16 +1162,16 @@ class FeedV3(unittest.TestCase):
             self.feed(f, r, every=True)
         for r, rtt in enumerate((0.1, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), 1):
             wait(r, rtt)                                # (the first 1 s of it a spike: LS_SPIKE_S)
-        self.assertGreater(f.rtt, sb.LS_FAST_RTT)       # smoothed: past the threshold, but the line was fast once
-        self.assertTrue(f.want_every())
+        self.assertGreater(f.trips.rtt, sb.LS_FAST_RTT)       # smoothed: past the threshold, but the line was fast once
+        self.assertTrue(f.trips.want_every())
         clock.t += sb.LS_RTT_STALE_S                    # the spell is over; the next wait is 0.1 s again
         wait(9, 0.1)
-        self.assertAlmostEqual(f.rtt, 0.1, places=3)
-        self.assertLessEqual(f.need, 7 + sb.LS_DELAY_MARGIN)
+        self.assertAlmostEqual(f.trips.rtt, 0.1, places=3)
+        self.assertLessEqual(f.trips.need, 7 + sb.LS_DELAY_MARGIN)
         wait(10, 0.14)                                  # within a burst: smoothed, not taken whole
-        self.assertAlmostEqual(f.rtt, 0.108, places=3)
+        self.assertAlmostEqual(f.trips.rtt, 0.108, places=3)
         wait(11, 0.4)                                   # a spike (past LS_SPIKE_X): not the line
-        self.assertAlmostEqual(f.rtt, 0.108, places=3)
+        self.assertAlmostEqual(f.trips.rtt, 0.108, places=3)
 
     def test_an_older_v2_hook_is_asked_a_few_times_then_only_now_and_then(self):
         clock = Clock()
@@ -1193,7 +1193,7 @@ class FeedV3(unittest.TestCase):
         for fr in range(600):
             f.add(fr, bytes([0]))
         f.feed(sb.ls_up(0, 0, 0, v2=True))
-        f.fast = True                                   # a short round trip: it should send every run
+        f.trips.fast = True                                   # a short round trip: it should send every run
         for _ in range(sb.LS_RATE_TRIES):               # every quick ask lost (an overrun while the game boots)
             clock.t += sb.LS_RATE_S
             f.out()
@@ -1280,12 +1280,12 @@ class FeedV3(unittest.TestCase):
         self.feed(f, 0, held=9)
         for r in range(1, sb.LS_LOWER_RUNS):
             self.feed(f, r, held=sb.LS_LEAD_NONE if r == 50 else 7 if r == 40 else 9)
-        self.assertIsNone(f.spare())                    # not yet a whole window
+        self.assertIsNone(f.holds.spare(f.rate))                    # not yet a whole window
         self.feed(f, sb.LS_LOWER_RUNS, held=9)
-        self.assertEqual(f.spare(), (7, 0))
+        self.assertEqual(f.holds.spare(f.rate), (7, 0))
         for r in range(sb.LS_LOWER_RUNS + 1, sb.LS_LOWER_RUNS + 60):
             self.feed(f, r, held=9)
-        self.assertEqual(f.spare(), (9, 59))            # the 7 at run 40 has left the window
+        self.assertEqual(f.holds.spare(f.rate), (9, 59))            # the 7 at run 40 has left the window
         self.assertEqual(f.link()["held"], 9)
 
     def test_the_fewest_held_is_the_windows_own_at_any_rate(self):
@@ -1297,12 +1297,12 @@ class FeedV3(unittest.TestCase):
                 run += rng.choice((0, 1, 1, 1, 5, 40 if rng.random() < 0.02 else 1))
                 if rng.random() < 0.01:
                     f.rate = rng.choice((20.0, 30.0, 45.0, 60.0))
-                f._hold(run, rng.choice((3, 9, 9, 12, rng.randrange(31))))
+                f.holds.add(run, rng.choice((3, 9, 9, 12, rng.randrange(31))), f.rate)
                 win = sb.ls_runs(sb.LS_LOWER_S, f.rate)
-                want = None if run - f.held_from < win else (
-                    min(h for r, h in f.held if r >= run - win), max(f.held_from, run - win))
-                self.assertEqual(f.spare(), want)
-            self.assertLess(len(f.least), 32)
+                want = None if run - f.holds.since < win else (
+                    min(h for r, h in f.holds.held if r >= run - win), max(f.holds.since, run - win))
+                self.assertEqual(f.holds.spare(f.rate), want)
+            self.assertLess(len(f.holds.least), 32)
 
 
 class RelayLower(unittest.TestCase):
@@ -1572,18 +1572,18 @@ class DelayTuning(unittest.TestCase):
         f, clock = self.feed()
         self.wait_once(f, clock, 10, 0.9)               # one sample taken during a host stall
         self.wait_once(f, clock, 11, 0.05)
-        self.assertFalse(f.slow_line)
+        self.assertFalse(f.trips.slow_line)
 
     def test_a_slow_line_is_fast_again_after_fast_round_trips(self):
         f, clock = self.feed()
         for r in range(10, 10 + sb.LS_SLOW_SAMPLES):
             self.wait_once(f, clock, r, 0.9)
-        self.assertTrue(f.slow_line)
+        self.assertTrue(f.trips.slow_line)
         for r in range(20, 20 + sb.LS_FAST_SAMPLES - 1):
             self.wait_once(f, clock, r, 0.05)
-        self.assertTrue(f.slow_line)
+        self.assertTrue(f.trips.slow_line)
         self.wait_once(f, clock, 40, 0.05)
-        self.assertFalse(f.slow_line)
+        self.assertFalse(f.trips.slow_line)
 
     def test_a_spikes_waits_leave_the_round_trip_and_a_spell_moves_it(self):
         """#34 review C: a 250 ms spike's waits come one after another; smoothed in, they took a 106 ms line's round
@@ -1592,32 +1592,32 @@ class DelayTuning(unittest.TestCase):
         f, clock = self.feed()
         for r in range(5):
             self.wait_once(f, clock, r, 0.106)
-        need = f.need
+        need = f.trips.need
         for r in range(10, 18):                         # a spike: 8 waits of 250 ms ending within 0.3 s
             f.sent_at[r], f.waiting = clock.t - 0.25, r
             f._waited(clock.t)
             clock.t += 0.04
-        self.assertEqual(f.need, need)
-        self.assertEqual(f.waits, 13)                   # each still a wait (it puts a lowering back)
+        self.assertEqual(f.trips.need, need)
+        self.assertEqual(f.trips.waits, 13)                   # each still a wait (it puts a lowering back)
         clock.t += 20.0
         for r in range(20, 40):                         # a spell: 0.3 s round trips for 3 s
             self.wait_once(f, clock, r, 0.3)
             clock.t += 0.05
-        self.assertGreater(f.need, 15)
+        self.assertGreater(f.trips.need, 15)
 
     def test_a_wait_spanning_a_go_back_asks_for_nothing(self):
         f, clock = self.feed()
         self.wait_once(f, clock, 5, 0.05)
-        need = f.need
+        need = f.trips.need
         f.run, f.sent = 20, 25
         f.sent_at[20] = clock.t - 1.0                   # sent long ago: the go-back below re-sends from 20
         f.waiting = 20
         f.feed(sb.ls_up(20, 0, sb.LS_STALL, 1, v2=True))   # a stall on a run already sent: a go-back
         self.assertEqual(f.naks, 1)
         clock.t += 2.0                                  # the Saturn was loading
-        f.spike = (clock.t - 3.0, clock.t - 0.1)        # (amid a slow spell: past LS_SPIKE_S, no spike)
+        f.trips.spike = (clock.t - 3.0, clock.t - 0.1)        # (amid a slow spell: past LS_SPIKE_S, no spike)
         f._waited(clock.t)
-        self.assertEqual(f.need, need)
+        self.assertEqual(f.trips.need, need)
 
     def test_an_old_run_keepalive_marks_a_load(self):
         f, clock = self.feed()
@@ -1627,9 +1627,9 @@ class DelayTuning(unittest.TestCase):
         f.feed(sb.ls_up(90, 0, 0, 1, v2=True))          # an old run: the hook keeps the line alive while it loads
         f.waiting = 101
         clock.t += 2.0
-        need = f.need
+        need = f.trips.need
         f._waited(clock.t)
-        self.assertEqual(f.need, need)
+        self.assertEqual(f.trips.need, need)
 
 
 class DelayLoop(unittest.TestCase):
@@ -1661,7 +1661,7 @@ class DelayLoop(unittest.TestCase):
     def end_wait(self, f, clock, modem):
         clock.t = f.sent_at[4] + modem
         f.feed(sb.ls_up(5, 0x10, 0))                    # an A5 hook says the wait ended with its next run
-        self.assertEqual(f.waits, 1)
+        self.assertEqual(f.trips.waits, 1)
 
     def test_a_long_internet_leg_is_in_the_ask(self):
         f, clock = self.seat()
@@ -1671,11 +1671,11 @@ class DelayLoop(unittest.TestCase):
         f.add(4, bytes([0, 0x10]), 4, 0.0)
         f.out()
         self.end_wait(f, clock, 0.055)                  # a short modem leg
-        self.assertAlmostEqual(f.rtt, 0.055, places=6)  # the modem's own round trip is still the modem's ...
-        self.assertTrue(f.fast and not f.slow_line)     # ... so the line's pace and go-backs are as before
-        self.assertAlmostEqual(f.nak_after(), sb.LS_NAK_S)
+        self.assertAlmostEqual(f.trips.rtt, 0.055, places=6)  # the modem's own round trip is still the modem's ...
+        self.assertTrue(f.trips.fast and not f.trips.slow_line)     # ... so the line's pace and go-backs are as before
+        self.assertAlmostEqual(f.trips.nak_after(), sb.LS_NAK_S)
         # 0.205 s x 60 = 12.3 frames: 13 + 3. Timed from the send alone: 0.055 x 60 = 3.3: 4 + 3
-        self.assertEqual(f.need, 13 + sb.LS_DELAY_MARGIN)
+        self.assertEqual(f.trips.need, 13 + sb.LS_DELAY_MARGIN)
 
     def test_a_slow_game_asks_for_the_margin_in_time_not_frames(self):
         f, clock = self.seat()
@@ -1688,7 +1688,7 @@ class DelayLoop(unittest.TestCase):
         self.end_wait(f, clock, 0.055)
         # 0.205 s x 17 = 3.5 frames: 4, and the 50 ms margin is one 59 ms run (three runs would be 176 ms)
         self.assertEqual(sb.ls_margin(17.0), 1)
-        self.assertEqual(f.need, 4 + 1)
+        self.assertEqual(f.trips.need, 4 + 1)
 
     def test_the_margin_is_three_frames_at_60_and_scales_down_with_the_rate(self):
         self.assertEqual([sb.ls_margin(x) for x in (60.0, 59.94, 50.0, 30.0, 20.0, 17.0, 0.0)], [3, 3, 3, 2, 1, 1, 3])
@@ -1701,7 +1701,7 @@ class DelayLoop(unittest.TestCase):
         f.add(4, bytes([0, 0x10]), 4, 0.100)
         f.out()
         self.end_wait(f, clock, 0.055)
-        self.assertEqual(f.need, 7 + sb.LS_DELAY_MARGIN)    # 0.105 s x 60 = 6.3 frames
+        self.assertEqual(f.trips.need, 7 + sb.LS_DELAY_MARGIN)    # 0.105 s x 60 = 6.3 frames
 
     def test_with_an_older_host_it_asks_for_its_modem_leg_as_before(self):
         f, clock = self.seat()
@@ -1711,14 +1711,14 @@ class DelayLoop(unittest.TestCase):
         f.add(4, bytes([0, 0x10]))                      # no pad frame, no lead
         f.out()
         self.end_wait(f, clock, 0.055)
-        self.assertIsNone(f.loop)
-        self.assertEqual(f.need, 4 + sb.LS_DELAY_MARGIN)
+        self.assertIsNone(f.trips.loop)
+        self.assertEqual(f.trips.need, 4 + sb.LS_DELAY_MARGIN)
 
     def test_a_short_path_asks_what_it_did(self):
         f, clock = self.seat()
         f.feed(sb.ls_up(0, 0x10, 0))
         f.add(4, bytes([0, 0x10]), 4, 0.0)              # the bundle playing run 0's pad is back at once ...
-        f.credit = 64
+        f.fifo.credit = 64
         f.out()                                         # ... and sent at once
         sent = f.sent_at[4]
         clock.t += 1 / 60.0
@@ -1729,8 +1729,8 @@ class DelayLoop(unittest.TestCase):
         f.feed(sb.ls_up(4, 0x10, sb.LS_STALL))
         self.assertEqual(f.sent_at[4], sent)
         self.end_wait(f, clock, 0.105)                  # the modem alone makes it wait
-        self.assertEqual(f.need, int(-(-f.rtt * 60.0 // 1)) + sb.LS_DELAY_MARGIN)
-        self.assertEqual(f.need, 7 + sb.LS_DELAY_MARGIN)    # 0.105 s x 60 = 6.3 frames
+        self.assertEqual(f.trips.need, int(-(-f.trips.rtt * 60.0 // 1)) + sb.LS_DELAY_MARGIN)
+        self.assertEqual(f.trips.need, 7 + sb.LS_DELAY_MARGIN)    # 0.105 s x 60 = 6.3 frames
 
     def test_a_loop_that_spans_a_load_asks_only_for_its_modem_leg(self):
         f, clock = self.seat()
@@ -1740,8 +1740,8 @@ class DelayLoop(unittest.TestCase):
         f.add(4, bytes([0, 0x10]), 4, 0.0)
         f.out()
         self.end_wait(f, clock, 0.055)
-        self.assertEqual(f.need, 4 + sb.LS_DELAY_MARGIN)
-        self.assertIsNone(f.loop)
+        self.assertEqual(f.trips.need, 4 + sb.LS_DELAY_MARGIN)
+        self.assertIsNone(f.trips.loop)
 
     def test_a_raises_repeats_are_no_loop(self):
         """A bundle repeated to add delay plays the pad the one before it played: timed again, a start's 171 ms wait for
@@ -1754,9 +1754,9 @@ class DelayLoop(unittest.TestCase):
         clock.t += 0.110
         f.add(5, bytes([0, 0x10]), 4, 0.0)
         f.add(6, bytes([0, 0x10]), 4, 0.0)
-        self.assertEqual([round(x, 6) for x in f.loops], [0.1])
+        self.assertEqual([round(x, 6) for x in f.trips.loops], [0.1])
         f.add(7, bytes([0, 0x10]), 5, 0.0)              # run 1's own bundle is one
-        self.assertEqual(len(f.loops), 2)
+        self.assertEqual(len(f.trips.loops), 2)
 
     def test_a_seats_rows_of_a_raise_are_no_loop(self):
         """A datagram names the pad frame of its last row only, so a raise's first rows come stamped with older pads."""
@@ -1775,7 +1775,7 @@ class DelayLoop(unittest.TestCase):
             ls._on_bundle(p, bundle(4 + r, 1, 5 + r))
         ls._on_bundle(p, bundle(14, 8, 14))             # then 8 frames of delay added at once
         self.assertEqual(f.pframe[14], 6)
-        self.assertEqual([round(x, 6) for x in f.loops], [0.05] * 10)
+        self.assertEqual([round(x, 6) for x in f.trips.loops], [0.05] * 10)
 
     def rare_ask(self, fps, rtt):
         """The ask of a hook that sends every LS_UPK runs, its first wait measured at this runs/s."""
@@ -1785,7 +1785,7 @@ class DelayLoop(unittest.TestCase):
         f.sent_at[10], f.waiting = clock.t, 10
         clock.t += rtt
         f._waited(clock.t)
-        return f.ask
+        return f.trips.ask
 
     def test_a_hook_about_to_send_every_run_asks_for_no_rare_pads(self):
         """At 7 runs in the first second, 4 runs of lateness read as 0.6 s and took the delay to the queue's cap."""
@@ -1815,10 +1815,10 @@ class DelayLoop(unittest.TestCase):
         clock = Clock()
         f = sb.LsFeed(1, 2, 20, clock)
         f.fps, f.fps_mark = 60.0, (clock.t + 1e6, 0)
-        f.credit, f.burst_max = 10 ** 6, 10 ** 6
+        f.fifo.credit, f.fifo.burst_max = 10 ** 6, 10 ** 6
         for fr in range(20):
             f.add(fr, bytes(2), fr, 0.0)
-        f.rtt = 0.05
+        f.trips.rtt = 0.05
         sched = {}
         self.play(f, clock, range(0, 300), lambda r: 0.095, sched)     # 95 ms back from the host, every bundle
         self.play(f, clock, [300], lambda r: 0.500, sched)             # then one 500 ms spike: the Saturn waits on 320
@@ -1829,8 +1829,8 @@ class DelayLoop(unittest.TestCase):
         f.out()
         clock.t += 0.05
         f.feed(sb.ls_up(321, 0x10, 0))
-        self.assertEqual(f.waits, 1)
-        self.assertEqual(f.need, 9 + sb.LS_DELAY_MARGIN)   # (0.095 + 0.05) x 60 = 8.7 frames, not the spike's 33
+        self.assertEqual(f.trips.waits, 1)
+        self.assertEqual(f.trips.need, 9 + sb.LS_DELAY_MARGIN)   # (0.095 + 0.05) x 60 = 8.7 frames, not the spike's 33
 
     def test_the_host_knows_the_pad_frame_each_bundle_plays(self):
         r = sb.LsRelay(2, 1, Clock())
@@ -2199,7 +2199,7 @@ class LoopSim:
         held = 0
         while n + held in self.sat[c]:
             held += 1
-        f._hold(n, min(held, 254))                      # LEAD: the bundles its hook holds at the step
+        f.holds.add(n, min(held, 254), f.rate)                      # LEAD: the bundles its hook holds at the step
         self.sat[c].discard(n)
         self.run[c] += 1
         self.left[c] -= 1
@@ -3586,12 +3586,12 @@ class DelaySeconds(unittest.TestCase):
         lead(0, 9)
         for r in range(1, w):
             lead(r, 7 if r == 10 else 9)
-        self.assertIsNone(f.spare())                    # not yet 5 s of runs
+        self.assertIsNone(f.holds.spare(f.rate))                    # not yet 5 s of runs
         lead(w, 9)
-        self.assertEqual(f.spare(), (7, 0))
+        self.assertEqual(f.holds.spare(f.rate), (7, 0))
         for r in range(w + 1, w + 20):
             lead(r, 9)
-        self.assertEqual(f.spare(), (9, 19))            # the 7 at run 10 is more than 5 s old
+        self.assertEqual(f.holds.spare(f.rate), (9, 19))            # the 7 at run 10 is more than 5 s old
 
     def test_a_rate_unknown_is_60_and_one_measured_across_a_load_is_clamped(self):
         self.assertEqual(sb.ls_runs(sb.LS_LOWER_S, sb.ls_step_rate(0.0)), sb.LS_LOWER_RUNS)
@@ -3604,18 +3604,18 @@ class DelaySeconds(unittest.TestCase):
         lead = lambda r, held: f.feed(sb.ls_up(r, 0, 0, v2=True, lead=held))  # noqa: E731
         for r in range(400):
             lead(r, 3 if r == 250 else 9)
-        self.assertEqual(f.spare()[0], 3)
+        self.assertEqual(f.holds.spare(f.rate)[0], 3)
         f.fps = f.rate = self.RATE                      # play at 17: the last 5 s are the last 85 runs
-        self.assertEqual(f.spare(), (9, 399 - self.runs(sb.LS_LOWER_S)))
+        self.assertEqual(f.holds.spare(f.rate), (9, 399 - self.runs(sb.LS_LOWER_S)))
 
     def test_the_ask_is_a_quantile_of_the_last_10_s_of_loops(self):
         f, clock = self.slow_feed()
         for k in range(600):                            # 35 s of runs: a slow spell, then 10 s of a quick loop
-            f.loops.append(0.5 if k < 600 - self.runs(sb.LS_LOOP_S) else 0.05)
+            f.trips.loops.append(0.5 if k < 600 - self.runs(sb.LS_LOOP_S) else 0.05)
         f.sent_at[5], f.waiting = clock.t, 5
         clock.t += 0.1
         f._waited(clock.t)
-        self.assertAlmostEqual(f.loop, 0.05 + f.rtt)
+        self.assertAlmostEqual(f.trips.loop, 0.05 + f.trips.rtt)
 
     def host(self, delay=12):
         ls, clock = self.ls(delay)

@@ -161,7 +161,7 @@ class Sim:
         if s == 0:
             ls.recv = {h: i for i, h in enumerate(hids) if i}
         ls.pending, ls.active = None, True
-        ls.feed.fast = True
+        ls.feed.trips.fast = True
         ls.deliver = lambda data, c=self.cons[s]: self.down(c, bytes(data))
         return ls
 

@@ -154,10 +154,10 @@ class Console(L.Harness):
             self.out_msgs.append(("hash", frame, h))
         self.feed.hashes = []
         f = self.feed
-        if f.waits != self.rtt_seen:
-            self.rtt_seen = f.waits
-            self.rtts.append([self.fields, f.wait_run, round(f.rtt_samples[-1][1] * 1000), round(f.rtt * 1000),
-                              round(f.ask * 1000) if f.ask is not None else None, f.need, round(f.fps, 1)])
+        if f.trips.waits != self.rtt_seen:
+            self.rtt_seen = f.trips.waits
+            self.rtts.append([self.fields, f.trips.wait_run, round(f.trips.samples[-1][1] * 1000), round(f.trips.rtt * 1000),
+                              round(f.trips.ask * 1000) if f.trips.ask is not None else None, f.trips.need, round(f.fps, 1)])
         for f in self.relay.emit():
             self.feed.add(f, self.relay.bundles[f])
             if self.relay.bundles[f] == sync.to_bytes(self.width, "big") * self.seats:
@@ -209,7 +209,7 @@ class Console(L.Harness):
         self.silences.append(dict(
             field=self.fields, run=run, quiet=n, hook_next=self.u32(self.S + self.next_at), unread=(rh - rt) & 0x7F,
             line=len(self.line), have=f.have, sent=f.sent, window=f.run + f.queue, loading=f.loading,
-            stalled=f.stalled, since_step=f.since_step, tail=len(f.tail), room=f.room(now), fps=round(f.fps, 1),
+            stalled=f.stalled, since_step=f.fifo.since_step, tail=len(f.tail), room=f.room(now), fps=round(f.fps, 1),
             every=f.every, pads=self.relay.next))
 
     def hold_step(self):
@@ -364,7 +364,7 @@ def run_console(a, seat, pipe, q):
     if a.dump_end:
         (out / "end.bin").write_bytes(L.C_ram(h.s))
     r = dict(run=last, fields=h.fields, armed_at=armed_at, stuck_for=h.fields - at, stuck=bool(stuck),
-             waits=h.feed.waits, dropped=h.dropped, drop_runs=sorted(set(h.drop_runs))[:40], naks=h.feed.naks, syncs=getattr(h, "syncs", 0), seats=h.state()["seats"], split=h.split,
+             waits=h.feed.trips.waits, dropped=h.dropped, drop_runs=sorted(set(h.drop_runs))[:40], naks=h.feed.naks, syncs=getattr(h, "syncs", 0), seats=h.state()["seats"], split=h.split,
              held=len(h.logic_of), pads=h.relay.next, bundles=h.feed.have, marks=marks)
     r["up_bytes"] = h.up_bytes
     r.update(ends=h.ends[:20], sync_from=[f for f in h.sync_at if f - 1 not in h.sync_at][:20], lost=h.lost)

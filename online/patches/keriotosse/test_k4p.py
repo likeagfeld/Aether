@@ -117,14 +117,14 @@ def helper_quiet(info):
         t[0] = r / 60.0
         f.feed(sb.ls_up(r, 0x0400, sb.LS_VALID, W, v2=True))
     f.sent_at.update((r, r / 60.0) for r in range(16))
-    f.sent, f.rtt, f.rtt_t, f.fps = 16, 0.05, t[0], 60.0
-    need = f.need
+    f.sent, f.trips.rtt, f.trips.t, f.fps = 16, 0.05, t[0], 60.0
+    need = f.trips.need
     for k in range(4):
         t[0] = 0.7 + 0.5 * k
         f.feed(sb.ls_up(10, 0, info, W, v2=True))
     t[0] = 2.3
     f.feed(sb.ls_up(12, 0x0400, sb.LS_VALID, W, v2=True))
-    return f.naks, f.waits, f.need - need
+    return f.naks, f.trips.waits, f.trips.need - need
 
 
 def keepalive_ok(got):

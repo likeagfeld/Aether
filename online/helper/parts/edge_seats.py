@@ -11,14 +11,14 @@ def edge_run_s(fps):
 
 class EdgeDelay:
     """--sync edge's path budget for one seat (#20 B1 point 1; aether-sim edge_model path_budget). The EDGE_Q quantile
-    of the seat's whole path over the last EDGE_WINDOW_S: up packet + modem round trip + half the helper-to-helper
+    of the seat's whole path over the last EDGE_WINDOW_S: up packet + line round trip + half the helper-to-helper
     round trip + FIFO wait + the read's phase, the legs summed as histograms (the tail of the sum, not the sum of the
     tails). Pure: no clock or socket of its own."""
 
     def __init__(self, reads=1, width=1, q=EDGE_Q, field_s=EDGE_FIELD_S, window=EDGE_WINDOW_S, bps=DTE_BPS):
         self.reads, self.q, self.field_s, self.window = reads, q, field_s, window
         self.up_s = {1: 6, 4: 9}.get(width, 7) * 10.0 / bps     # an A4 packet on our own Saturn's serial line (8N1)
-        self.legs = {"modem": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
+        self.legs = {"wait": collections.deque(), "lead": collections.deque(), "internet": collections.deque(),
                      "fifo": collections.deque()}
         self.bins = {leg: collections.deque() for leg in self.legs}     # each sample's histogram bin, in step with legs
         self.floor, self.full = None, False     # a thin window asks no less than this (s); True: a full window's budget
@@ -31,11 +31,11 @@ class EdgeDelay:
             d.popleft()
             bins.popleft()
 
-    def modem(self, t, rtt):
-        self._add("modem", t, rtt)
+    def wait(self, t, rtt):
+        self._add("wait", t, rtt)
 
     def lead(self, t, rtt):
-        """A step's LEAD bound on the modem round trip: the read's phase is already in it."""
+        """A step's LEAD bound on the line's round trip: the read's phase is already in it."""
         self._add("lead", t, rtt)
 
     def internet(self, t, rtt):
@@ -77,13 +77,13 @@ class EdgeDelay:
 
     def budget(self, now, delay=None, run_s=None):
         """This seat's path budget (s) over [now - EDGE_WINDOW_S, now]; None (unknown) with fewer than
-        EDGE_MIN_SAMPLES modem round trips in it. With fewer than EDGE_LOWER_SAMPLES it asks no less than the last full
+        EDGE_MIN_SAMPLES round trips of the line in it. With fewer than EDGE_LOWER_SAMPLES it asks no less than the last full
         window did; before one, than it ever asked, from delay (the seat's at first) at run_s on."""
-        nw, nl = self.count(now, "modem"), self.count(now, "lead")
+        nw, nl = self.count(now, "wait"), self.count(now, "lead")
         if nw + nl < EDGE_MIN_SAMPLES:
             return None
         n = max(1, int(round(self.field_s / self.reads / EDGE_BIN_S)))
-        waits = self._hist("modem", now) if nw else {}
+        waits = self._hist("wait", now) if nw else {}
         leads = self._hist("lead", now) if nl else {}
         first = min(itertools.chain(waits, leads))
         line = [0.0] * (max([k + n for k in waits] + [k + 1 for k in leads]) - first)
@@ -105,7 +105,7 @@ class EdgeDelay:
                 self.floor = b
         return b
 
-    LEGS = {"modem": "a wait's modem round trip", "lead": "modem round trip", "internet": "helper to helper",
+    LEGS = {"wait": "a wait's modem round trip", "lead": "modem round trip", "internet": "helper to helper",
             "fifo": "FIFO wait"}
 
     def longest(self, now):
@@ -122,7 +122,7 @@ class EdgeDelay:
             self.LEGS[best[1]], best[0] * 1000, best[2], best[3])
 
     def _quantile(self, line, first, rest):
-        """The q quantile (s) of the modem's leg (its shares by bin, from bin `first` on) plus the rest's ({bin: share}),
+        """The q quantile (s) of the line's leg (its shares by bin, from bin `first` on) plus the rest's ({bin: share}),
         by bisection: the sum's own histogram, the most of the work, is never built."""
         under = list(itertools.accumulate(line))
         rest, top = list(rest.items()), len(line) - 1
