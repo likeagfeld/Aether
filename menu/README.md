@@ -18,6 +18,7 @@ C for the Saturn (SGL), built with `tools/sbuild.py`. What runs on the console:
 - `app/` for Aether Online: `onnet.c` is the program's entry and its keys; `onlink.c` runs the link once a frame and `onglue.c` is the link's state; `onmodem.c` is the call, `onidx.c` the card's reads and when they may be asked, `onprefs.c` its settings. `onparts.h` says which is where.
 - `pop/`: `pmain.c` is POPUP.BIN's entry; each popup is drawn by its own `*view.c` with what is in `popaint.c`; `psave*.c` is Manage saves without its picture. `pdiag*.c` is the diagnostics screen, DIAG.BIN's.
 - `views/`: the screens. `gamelist.c` is the main loop and the keys; `frame.c` draws one frame; `listrows.c`, `details.c` and `status.c` are its parts; `launchpanel.c`, `launchask.c` and `launchgame.c` start a game; `viewstate.h` is what they share. The start-up is `interstitial.c` with its picture in `istlscene.c`; a launch's loading screen is `loading.c` with `preload.c` (its film read ahead), `loadfilm.c` (the film), `loadsteps.c` (the launch) and `loaddraw.c`. `ondraw.c` draws Aether Online's screens: a file each for the lobby, the room, the lists, the dialogs and going online, `onpaint.c` and `onsignal.c` under them, `onviews.h` says which is where.
+- The list screen, by what you see: a row's icon, name, star, flag and disc count, the cursor bar and the scrollbar are `listrows.c`; the logo and clock above, the folder line, the title and the line under it, and the cover are `details.c`; the button hints and the messages at the bottom are `status.c`; the panels behind it all are `frame.c`'s `draw_panels`. `details.c`'s `prepare_details_build` chooses the words of the line under the title; a game's come from `om_meta_line` in `src/uiline.c`.
 - `lib/`: other people's code (`satiator`, `saturn-io`); `spikes/`: old hardware trials, not built into anything.
 
 - `launcher/`: `LAUNCHER.BIN`, and the save code that `POPUP.BIN` has too; the next section.
@@ -90,7 +91,8 @@ Prefixes that don't name their file:
 
 ## Building and testing
 
-- `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time); `sh tools/hosttest.sh test_browse` runs one in a second. No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
+- **While you work: `sh tools/hosttest.sh test_browse` runs that one test in a second.**
+- `sh tools/hosttest.sh` runs every host test in Docker (2 minutes the first time). No test covers `views/gamelist.c` and its parts, apart from a few that read the source.
 - `sh tools/sbuild.sh --app` builds the disc image, `--launcher` the launcher. Both need the image in `docker/README.md`.
 - Stand-ins the tests share are in `host-tests/fake_*`: the card (`fake_satiator.c`), the save memory (`fake_bram.c`), drawing and text (`fake_screen.c`), the console around the modem (`fake_console.c`), the helper (`fake_onnet.h`). In `fake_screen.c` and `fake_console.c` a test's own function goes before theirs; what a view newly calls gets its stand-in there, once. `python3 menu/host-tests/prove_fail_menu.py` puts known faults into the code and expects a test to fail for each.
 - `--app-fake` builds a menu that carries its own small card and a pad script, for an emulator without a Satiator: `cd tools && python -m omsat.fakecard --help`.
@@ -114,7 +116,7 @@ The Card Manager has its own code for each of these (`manager/VibeMenuCardManage
 
 ## Adding a setting
 
-1. `contract/settings.json`: the setting, where its line is to stand in the file, with its row in the Card Manager (`"manager"`). Then `cd tools && python -m omsat.gen_settings`. That is all for reading, keeping and writing it in both programs, and for the Card Manager's window. The code uses it as `s->key`.
+1. `contract/settings.json`: the setting, where its line is to stand in the file, with its row in the Card Manager (`"manager"`). Then `cd tools && python -m omsat.gen_settings`. That is all for reading, keeping and writing it in both programs, and for the Card Manager's window. The code uses it as `s->key`. The keys under a game's `[section]` in `PERGAME.INI` (`src/pergame.c`) and `USEREDIT.INI` are not settings and don't stand in `settings.json`: `loader`, `cheats`, `saves` and `igr` are the name of a setting and of a game's own choice.
 2. If the menu shows it: its row in `src/overlay.h`, what its keys do in `src/overlay.c` (`settings_key`), its label, the label's width (`setting_label_cap`) and its value (`setting_value`) in `views/ovdraw.c`, and the scripts in `app/fake/fakepad.c` that count presses down to a row below it.
 3. If it takes effect at once: `apply_changed` in `views/gamelist.c`.
 

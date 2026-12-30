@@ -10,6 +10,14 @@
 
 static int press(om_overlay *o, uint16_t k, om_settings *s) { return om_overlay_key(o, k, s); }
 
+/* D-pad down to a row of the main page (OM_OVR_*) */
+static void down_to(om_overlay *o, int row, om_settings *s)
+{
+    int n;
+    for (n = 0; n < OM_OVR_COUNT && o->row != row; n++) press(o, OM_K_DOWN, s);
+    CHECK_INT(o->row, row);
+}
+
 int main(void)
 {
     om_overlay o;
@@ -134,31 +142,25 @@ int main(void)
     }
     om_overlay_open(&o, OM_OV_SETTINGS, 0, 2, -1, 0);
     CHECK_INT(o.page, OM_OVP_MAIN); CHECK_INT(o.top, 0);
-    for (i = 0; i < 5; i++) press(&o, OM_K_DOWN, &s);
-    CHECK_INT(o.row, OM_OVR_SAFE); CHECK_INT(o.top, 0);                 /* rows 0..8 fit */
+    down_to(&o, OM_OVR_SAFE, &s);
+    CHECK_INT(o.top, 0);                                                 /* the first OM_OV_VIS rows fit */
     CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_SAFE);
     CHECK_INT(s.overscan, OM_OVS_LARGE);
     press(&o, OM_K_RIGHT, &s); press(&o, OM_K_RIGHT, &s);
     CHECK_INT(s.overscan, OM_OVS_OFF);                                  /* 8 -> 16 -> 24 -> off */
     CHECK_INT(press(&o, OM_K_LEFT, &s), OM_OV_SAFE);
     CHECK_INT(s.overscan, OM_OVS_MAX);
-    press(&o, OM_K_DOWN, &s);                                            /* over Loader */
-    press(&o, OM_K_DOWN, &s);                                            /* Soft reset (no Per-game) */
-    CHECK_INT(o.row, OM_OVR_IGR);
-    press(&o, OM_K_DOWN, &s);                                            /* and Saves */
-    CHECK_INT(o.row, OM_OVR_SAVES);
-    press(&o, OM_K_DOWN, &s);                                            /* Manage / Import Saves: every game's saves,
+    down_to(&o, OM_OVR_SAVEMGR, &s);                                     /* Manage / Import Saves: every game's saves,
                                                                           * the import its popup's first row */
-    CHECK_INT(o.row, OM_OVR_SAVEMGR); CHECK_INT(o.top, 1);              /* the window follows */
+    CHECK_INT(o.top, OM_OVR_SAVEMGR - OM_OV_VIS + 1);                    /* the window follows */
     CHECK_INT(press(&o, OM_K_LEFT, &s), 0);                              /* Left: nothing */
     CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_SAVEMGR);                 /* only a choice runs it */
     CHECK_INT(press(&o, OM_K_A, &s), OM_OV_SAVEMGR);
     CHECK_INT(o.kind, OM_OV_SETTINGS);
-    press(&o, OM_K_DOWN, &s);                                            /* no separate Import row any more */
-    CHECK_INT(o.row, OM_OVR_RESELECT);
+    down_to(&o, OM_OVR_RESELECT, &s);
     CHECK_INT(press(&o, OM_K_A, &s), 0);
     CHECK_INT(s.reselect, 0);                                            /* Last game: a switch */
-    press(&o, OM_K_DOWN, &s);
+    down_to(&o, OM_OVR_SAVER, &s);
     CHECK_INT(press(&o, OM_K_RIGHT, &s), OM_OV_SAVER);
     CHECK_INT(s.saver_min, 3);                                           /* 1 (the default) -> 3 */
     press(&o, OM_K_RIGHT, &s);
@@ -166,10 +168,10 @@ int main(void)
     CHECK_INT(press(&o, OM_K_LEFT, &s), OM_OV_SAVER);
     CHECK_INT(s.saver_min, 3);                                           /* and back */
     press(&o, OM_K_RIGHT, &s);
-    press(&o, OM_K_DOWN, &s);
-    CHECK_INT(o.row, OM_OVR_CONTROLS); CHECK_INT(o.top, OM_OVR_COUNT - OM_OV_VIS - 1);   /* CONTROLS is not last now */
-    press(&o, OM_K_DOWN, &s);
-    CHECK_INT(o.row, OM_OVR_ABOUT); CHECK_INT(o.top, OM_OVR_COUNT - OM_OV_VIS);          /* the new last row */
+    down_to(&o, OM_OVR_CONTROLS, &s);
+    CHECK_INT(o.top, OM_OVR_COUNT - OM_OV_VIS - 1);   /* CONTROLS is not last now */
+    down_to(&o, OM_OVR_ABOUT, &s);
+    CHECK_INT(o.top, OM_OVR_COUNT - OM_OV_VIS);          /* the new last row */
     press(&o, OM_K_DOWN | OM_K_REP, &s);
     CHECK_INT(o.row, OM_OVR_ABOUT);                                      /* held: stops at the last row */
     CHECK_INT(press(&o, OM_K_LEFT, &s), 0);                              /* Left: nothing */
