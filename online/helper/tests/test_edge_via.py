@@ -241,7 +241,7 @@ class Helpers(test_edge_checks.Game):
         a = ls[0]
         self.assertIsNone(a.rooms.who_plays.apart([l.hid for l in ls], a.hid))
         self.assertFalse(a.peers[ls[1].hid].members & {ls[2].hid})
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0)
         for l in ls:
             l.set_local(game=test_edge_checks.BM, where=sb.W_SWITCHBOARD)

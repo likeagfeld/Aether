@@ -1,6 +1,7 @@
 class SaturnLine:
-    """The line to our own Saturn: a DreamPi's modem, a MiSTer, an emulator or an adapter. Only this part and the Server,
-    which has the call, know which; the rest asks here for its speed, round trip and kind, and hands over bytes."""
+    """The line to our own Saturn: a DreamPi's modem, a MiSTer, an emulator or an adapter. Only this part and SaturnCall
+    know which; the rest asks here for its speed, round trip and kind, and hands over bytes. Who loads a disc is another
+    matter: DiscLaunch, SaturnLoads."""
 
     def __init__(self):
         self.told_kind = CONN_UNKNOWN   # --connection: this helper's own word on how its Saturn is connected

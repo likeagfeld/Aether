@@ -265,7 +265,7 @@ class Games:
         """A MiSTer with the disc loads it now (its core reload); any other console is answered at its HELLO."""
         srv = self.lab.helper
         gid, disc = self._target()
-        if gid is None or not (srv.launcher and srv.launcher.available()) or srv.our_games.sent is not None:
+        if gid is None or not (srv.launcher and srv.launcher.available()) or srv.our_games.from_saturn is not None:
             return
         g = srv.shelf.find(gid)
         if g and srv.launch.load_here(g, gid, "lab %s" % self.plan["step"]):
@@ -275,7 +275,7 @@ class Games:
     # ---- sbhelper hooks ----
 
     def on_hello(self, caps, game):
-        """Server.handle(HELLO), after its own loads: answer a front (any LOAD client) with the phase's disc. A MiSTer's
+        """SaturnHello.answer, after its own loads: answer a front (any LOAD client) with the phase's disc. A MiSTer's
         old linktest dialling again before the game's core load (exit_to_menu with no Satiator: connect() at once) has
         had that load cancelled by its HELLO: it is set again, and its LT_GO is not linktest back (call_open)."""
         if self.phase is None or self.plan is None:
@@ -291,7 +291,7 @@ class Games:
         self._arm(caps, game)
 
     def on_my_game(self, game):
-        """Server.handle(MY_GAME): the game disc's menu is up; its session file now (not at its HELLOs)."""
+        """Helper._my_game: the game disc's menu is up; its session file now (not at its HELLOs)."""
         if self.phase != GAME or self.plan is None or game != int(self.plan["game_id"], 16):
             return
         self.log("my_game", game="%08X" % game)
@@ -303,7 +303,7 @@ class Games:
         gid, disc = self._target()
         if gid is None or not caps & sb.CAP_LOADS_DISCS or game == gid:
             return
-        srv.loads.due = (gid, sb.LOAD_OWN)
+        srv.loads.next_load = (gid, sb.LOAD_OWN)
         srv.set_pick(gid, sb.LOAD_HOLD_S)
         self.log("load", game="%08X" % gid, disc=disc, to="%08X" % game)
 

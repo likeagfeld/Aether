@@ -4,7 +4,7 @@ class OurGames:
 
     def __init__(self, helper):
         self.helper, self.links = helper, helper.links
-        self.sent = None                # {id: title} from MY_GAMES: used instead of the online folders
+        self.from_saturn = None                # {id: title} from MY_GAMES: used instead of the online folders
         self.part = {}
         self.file_pairs = {}            # match id -> GameShelf.disc_now when that game was last picked
         self.list_key, self.list_gen = None, random.randrange(256)
@@ -12,19 +12,23 @@ class OurGames:
 
     def forget(self):
         """Our Saturn has no list of its own any more: the online folders' again."""
-        self.sent, self.part = None, {}
+        self.from_saturn, self.part = None, {}
+
+    def new_program(self):
+        """HELLO: a page of the list from another call is no part of this one's."""
+        self.part = {}
 
     def mine(self):
         """([(id, title)], plain): the client's MY_GAMES list when it sent one, else the online folders'."""
         if self.links and self.links.card_unread:
             return [], True
-        if self.sent is not None:
-            return sorted(self.sent.items(), key=lambda kv: (kv[1], kv[0])), False
+        if self.from_saturn is not None:
+            return sorted(self.from_saturn.items(), key=lambda kv: (kv[1], kv[0])), False
         return self.helper.shelf.listing(), self.helper.shelf.plain()
 
     def source(self):
         listing, plain = self.mine()
-        key = (self.sent is not None, plain, tuple(listing))
+        key = (self.from_saturn is not None, plain, tuple(listing))
         if key != self.list_key:
             self.list_key, self.list_gen = key, (self.list_gen + 1) & 0xFF
         return self.list_gen, listing, plain
@@ -32,14 +36,14 @@ class OurGames:
     def file_ids(self, game, fresh=False):
         """The pair of the disc file here that our Saturn would play game from, for a listed game; None: it loads its
         own."""
-        if not ROOM_PROGRAMS.get(game) or self.sent is not None or self.helper.saturn_caps & CAP_LOADS_DISCS:
+        if not ROOM_PROGRAMS.get(game) or self.from_saturn is not None or self.helper.saturn_caps & CAP_LOADS_DISCS:
             return None
         if fresh or self.file_pairs.get(game) is None:
             self.file_pairs[game] = self.helper.shelf.disc_now(game)
         return self.file_pairs[game]
 
     def busy(self):
-        return self.sent is None and self.helper.shelf.busy
+        return self.from_saturn is None and self.helper.shelf.busy
 
     def room_rows(self):
         """GAMES rows in our room: every game we or a member list, 01 we have it, 02 another member has it, 04 every
@@ -91,7 +95,7 @@ class OurGames:
             self.forget()
             return self.helper.ok(seq)
         if flags & MYG_CLEAR:
-            if self.sent is not None:
+            if self.from_saturn is not None:
                 log.info("MY_GAMES: cleared; the online folders' list again")
             self.forget()
             return self.helper.ok(seq)
@@ -111,13 +115,13 @@ class OurGames:
         self.part[start] = part
         got = sum(len(v) for k, v in self.part.items() if k != "gen")
         if got >= total:
-            self.sent = {g: t for k, v in self.part.items() if k != "gen" for g, t in v if g}
+            self.from_saturn = {g: t for k, v in self.part.items() if k != "gen" for g, t in v if g}
             self.part = {}
             if self.links:
                 self.links.card_unread = False
-            log.info("MY_GAMES: %d game%s from the Saturn%s", len(self.sent),
-                     "" if len(self.sent) == 1 else "s",
-                     "".join("\n  %08X %s" % kv for kv in sorted(self.sent.items())))
+            log.info("MY_GAMES: %d game%s from the Saturn%s", len(self.from_saturn),
+                     "" if len(self.from_saturn) == 1 else "s",
+                     "".join("\n  %08X %s" % kv for kv in sorted(self.from_saturn.items())))
         return encode(T_OK, seq, bytes([0, min(got, 255)]))
 
 

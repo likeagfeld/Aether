@@ -27,7 +27,7 @@ virtual seats ask for nothing). What it is fed stands in for each console's LsFe
     DELAY_CAP;
   - the modem round trip (R11, #20 22:01Z): a window starts from the modem leg's round trip as measured all session
     (lab_stamps: the median of its last RTT_RECENT_N PONGs and LINE echoes; else the last LINE step's
-    median; else RTT_S), and every wait of the console moves it as the host's _waited does: the wait's time from our
+    median; else RTT_S), and every wait of the console moves it as RoundTrips.wait does: the wait's time from our
     send of its bundle to the console's next run in, smoothed 0.8/0.2, the lower of the two after LS_RTT_STALE_S;
     the spike rule (#34) keeps a wait over LS_SPIKE_X round trips out of it until such waits have gone on
     LS_SPIKE_S (a slow line, then). The loop samples are not filtered, as the host's are not.
@@ -1171,7 +1171,7 @@ class SeatRunner:
         st.setdefault("stall_runs", set()).add(w)
         q = st.get("loops_sorted") or []
         if q:
-            # main's need (LsFeed._waited): a rare hook's pad reaches the host up to LS_UPK - 1 runs after its run. The
+            # main's need (RoundTrips.wait): a rare hook's pad reaches the host up to LS_UPK - 1 runs after its run. The
             # lab sends no LS_RATE, so its consoles send every run: rare is 0, the term kept so the two stay one rule
             rare = 0
             st["ask"] = min(DELAY_CAP, int(math.ceil(q[min(len(q) - 1, int(LOOP_SHARE * len(q)))])) +
@@ -1189,7 +1189,7 @@ class SeatRunner:
 
     def _rtt_waited(self, st, now):
         """A wait of the console ended (its next run came in): the modem round trip from our send of the bundle it
-        waited for, by the host's rule (sbhelper's Lockstep._waited, #34's spike rule)."""
+        waited for, by the host's rule (sbhelper's RoundTrips.wait, #34's spike rule)."""
         sb = self.lab.sb
         w, st["waiting"] = st["waiting"], None
         self._console_wait(st, w)

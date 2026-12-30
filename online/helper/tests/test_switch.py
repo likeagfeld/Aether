@@ -40,7 +40,7 @@ class Switch(test_rooms.Rooms):
             l.rooms.join(self.room_of(l, a).rid)
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == len(ls), 5, "joined")
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.advance(1.0 + count)
         for l in ls:
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=GAMES[game])
@@ -239,7 +239,7 @@ class Switch(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        a.rooms.start.press()
+        a.rooms.host_start.press()
         self.advance(1.0)
         r = a.rooms.room()
         old = r.start["stamp"]
@@ -275,7 +275,7 @@ class Loads(test_rooms.Rooms):
     def test_a_disc_switchboard_that_loads_discs_gets_load_for_the_pending_start(self):
         (a,) = self.group("A", games=GAMES)
         h = self.helper(a)
-        h.our_games.sent = dict(GAMES)
+        h.our_games.from_saturn = dict(GAMES)
         a.partner.want, a.partner.want_t = GH, 7
         a.rooms.our_start.current = (1, 1, GH, 5)
         call = h.new_call()
@@ -313,7 +313,7 @@ class Loads(test_rooms.Rooms):
         h.launcher = None
         self.assertTrue(a.hook_reset(GH))
         h.game, a.partner.want, a.local["where"] = BM, BM, sb.W_PLAYING
-        h.our_games.sent = dict(GAMES)
+        h.our_games.from_saturn = dict(GAMES)
         self.assertEqual(h.launch.manual_step(), "Press Reset on your Saturn to restart SATURN BOMBERMAN")
 
 

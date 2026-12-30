@@ -525,9 +525,9 @@ class MenuClient(PickBase):
         return struct.unpack(">I", body[1:5])[0]
 
     def send_list(self, gen=1):
-        rows, before = self.MENU_LIST, self.h.our_games.sent
+        rows, before = self.MENU_LIST, self.h.our_games.from_saturn
         self.assertEqual(self.ask(MY_GAMES, my_games(gen, 6, 0, rows[:4]))[::2], (sb.T_OK, b"\x00\x04"))
-        self.assertEqual(self.h.our_games.sent, before)            # not until every entry is in
+        self.assertEqual(self.h.our_games.from_saturn, before)            # not until every entry is in
         self.assertEqual(self.ask(MY_GAMES, my_games(gen, 6, 4, rows[4:]))[::2], (sb.T_OK, b"\x00\x06"))
 
     def poll(self):
@@ -573,13 +573,13 @@ class MenuClient(PickBase):
         for body in (b"\x01\x00\x02", my_games(1, 1, 0, [(1, b"A"), (2, b"B")]),
                      my_games(1, 2, 0, [(1, b"A")])[:-1], my_games(1, 1, 0, [(1, b"X" * 25)])):
             self.assertEqual(self.ask(MY_GAMES, body)[2][0], sb.E_BAD_BODY)
-        self.assertIsNone(self.h.our_games.sent)
+        self.assertIsNone(self.h.our_games.from_saturn)
 
     def test_a_new_generation_restarts_the_pages(self):
         self.menu()
         self.ask(MY_GAMES, my_games(1, 6, 0, self.MENU_LIST[:4]))
         self.assertEqual(self.ask(MY_GAMES, my_games(2, 6, 4, self.MENU_LIST[4:]))[2], b"\x00\x02")
-        self.assertIsNone(self.h.our_games.sent)
+        self.assertIsNone(self.h.our_games.from_saturn)
 
     def test_own_pick_is_loaded_by_the_client_not_the_mister(self):
         self.menu()
@@ -605,7 +605,7 @@ class MenuClient(PickBase):
         self.ask(sb.T_PICK, struct.pack(">I", LAST_BRONX))
         self.ask(LOADING, struct.pack(">IB", LAST_BRONX, 0))
         self.assertEqual(self.ask(sb.T_HELLO, hello(5, LAST_BRONX, b"LAST BRONX"))[0], sb.T_WELCOME)
-        self.assertEqual((self.h.pick, self.h.loads.until, self.h.loads.due), (0, None, None))
+        self.assertEqual((self.h.pick, self.h.loads.until, self.h.loads.next_load), (0, None, None))
         self.assertEqual(self.poll()[0], sb.T_STATE)
 
     def test_a_failed_load_clears_the_pick(self):
@@ -635,11 +635,11 @@ class MenuClient(PickBase):
         self.run_for(3 * sb.GONE_LEAVE_S)
         self.disc_hello()
         self.h.set_presence(True)
-        self.assertEqual(len(self.h.our_games.sent), 6)            # the disc's switchboard does not resend it
+        self.assertEqual(len(self.h.our_games.from_saturn), 6)            # the disc's switchboard does not resend it
         self.assertFalse(self.h.our_games.source()[2])
         self.call = self.h.new_call()
         self.assertEqual(self.ask(sb.T_HELLO, hello(5, OTHER, b"ELSEWHERE"))[0], sb.T_WELCOME)
-        self.assertIsNone(self.h.our_games.sent)                   # another Saturn or a CD: the folders again
+        self.assertIsNone(self.h.our_games.from_saturn)                   # another Saturn or a CD: the folders again
 
     def disc_hello(self):
         self.call = self.h.new_call()

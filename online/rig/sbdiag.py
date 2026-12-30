@@ -109,8 +109,8 @@ _begin = sb.Lockstep._begin
 
 def _begin_hook(self, *a, **kw):
     _begin(self, *a, **kw)
-    if self.relay is not None and self.path:
-        self.relay.hold_path = self.path + ".hold"
+    if self.relay is not None and self.session_file.path:
+        self.relay.hold_path = self.session_file.path + ".hold"
 
 
 sb.Lockstep._begin = _begin_hook

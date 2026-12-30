@@ -1,6 +1,7 @@
 class WhoPlays:
     """Who in a room can play its game, and the words for who can't: the game isn't on their card, their disc is
-    another, their helper too small or too old, or too far away."""
+    another, their helper too small or too old, or too far away. The rule for a disc and a ping (gate), and its words,
+    are in RoomVersions."""
 
     def __init__(self, rooms):
         self.rooms, self.L = rooms, rooms.L

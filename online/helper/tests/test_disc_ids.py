@@ -148,7 +148,7 @@ class AtTheStart(test_rooms.Rooms):
         for l in ls[1:]:
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(a.rooms.room().members) == n, 5, "all in")
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.advance(1.0)
         return ls
 

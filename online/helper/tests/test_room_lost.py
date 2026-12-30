@@ -68,7 +68,7 @@ class Lost(test_edge_checks.Game):
 
     def started(self, names):
         ls = self.room(names)
-        self.assertEqual(ls[0].rooms.start.press()[0], 0)
+        self.assertEqual(ls[0].rooms.host_start.press()[0], 0)
         self.until(lambda: all(l.rooms.our_start.current for l in ls), 10, "every helper has the start", dt=0.05)
         return ls
 
@@ -178,7 +178,7 @@ class Lost(test_edge_checks.Game):
         real = a.rooms.messages.on_request
 
         def on_req(p, body):
-            r = a.rooms.rooms.get(int.from_bytes(body[:4], "big"))
+            r = a.rooms.by_id.get(int.from_bytes(body[:4], "big"))
             if body[4] != sb.RQ_ASK or r is None or r.host != a.hid or r.closed or p.hid not in r.members:
                 real(p, body)
         a.rooms.messages.on_request = on_req

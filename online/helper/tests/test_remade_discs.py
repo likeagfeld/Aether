@@ -68,7 +68,7 @@ class RemadeDiscs(test_rooms.Rooms):
             self.assertEqual(a.rooms.set_game(host), (0, 0))
             self.join(a, b)
             self.assertTrue(b.rooms.room().mflags[b.hid] & sb.M_NO_GAME)
-            self.assertNotEqual(a.rooms.start.press()[0], 0)
+            self.assertNotEqual(a.rooms.host_start.press()[0], 0)
             self.advance(2.0)
             self.assertEqual((a.partner.want, b.partner.want), (0, 0))
             self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
@@ -80,7 +80,7 @@ class RemadeDiscs(test_rooms.Rooms):
             a.rooms.create()
             self.assertEqual(a.rooms.set_game(host), (0, 0))
             self.join(a, b, c)
-            self.assertEqual(a.rooms.start.press(), (0, 2))
+            self.assertEqual(a.rooms.host_start.press(), (0, 2))
             st = a.rooms.room().start
             self.assertEqual([h for h in st["plays"] if h], [a.hid, b.hid])
             self.assertNotIn(c.hid, st["watchers"])

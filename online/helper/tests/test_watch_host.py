@@ -77,14 +77,14 @@ class Room(test_rooms.Rooms):
 
     def begin(self, ready=None, go=None):
         a = self.a
-        self.assertEqual(a.rooms.start.press(), (0, len(self.players)))
+        self.assertEqual(a.rooms.host_start.press(), (0, len(self.players)))
         self.advance(1.0)
         up = [l for l in self.ls if ready is None or l.name in ready]
         for l in up:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         if len(up) < len(self.ls):
             self.advance(sb.START_LOAD_S + 1, dt=0.5)
-            self.assertEqual(a.rooms.start.decide(sb.DEC_GO)[0], 0)
+            self.assertEqual(a.rooms.host_start.decide(sb.DEC_GO)[0], 0)
         self.advance(2.0)
         self.cons = {}
         for l in up:

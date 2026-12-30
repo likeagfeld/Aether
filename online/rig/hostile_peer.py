@@ -155,7 +155,7 @@ class Hostile:
         if not before.get("room"):
             return dict(skipped="the victim is in no room")
         rid = int(before["room"]["id"], 16)
-        old = self.L.rooms.rooms.get(rid)
+        old = self.L.rooms.by_id.get(rid)
         ver = (old.ver if old else 0) + 1000
         self.used.append((rid, ver))
         self.send(self.room(rid, ver=ver, members=[self.L.hid, self.p.hid]), secs=6)

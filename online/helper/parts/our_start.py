@@ -73,8 +73,7 @@ class OurStart:
         if L.relay.patch is not None and not L.relay.patch.active and L.relay.patch.game == game:
             L.relay.end(why)
         if L.partner.want == game:
-            L.partner.want_done_t = max(L.partner.want_t, L.partner.want_done_t)
-            L.partner.forget_pick()
+            L.partner.used_up()
             L.partner.update_ready()
             L._info_all()
         self.mate = None
@@ -107,7 +106,7 @@ class OurStart:
         if r is None or r.host != self.L.hid or not r.start or r.start["sid"] != sid:
             return
         if r.phase == PH_PLAYING:
-            self.rooms.start.set_phase(r, PH_IDLE, "its game is over (%s)" % why)
+            self.rooms.host_start.set_phase(r, PH_IDLE, "its game is over (%s)" % why)
             if news:
                 self.rooms.say(r, news)
             elif not (self.switching and self.switching[0] == r.rid):
@@ -118,7 +117,7 @@ class OurStart:
         elif r.phase in (PH_LOADING, PH_WAITING):
             if news:
                 self.rooms.say(r, "The start stopped: nobody to play")
-            self.rooms.start.cancel(r, why)
+            self.rooms.host_start.cancel(r, why)
 
     def end_game(self):
         """Host: the room's game ends for everyone (a start that is loading, or counting down, is cancelled); they are
@@ -128,18 +127,18 @@ class OurStart:
             return err, 0
         self.switching = None
         if r.count_end is not None and r.phase == PH_IDLE:  # an older disc's way to cancel: it has no DECIDE when idle
-            return self.rooms.start.stop_count(r)
+            return self.rooms.host_start.stop_count(r)
         name = self.rooms.name_of(self.L.hid)
         if r.phase in (PH_LOADING, PH_WAITING):
-            self.rooms.start.say_cancelled(r)
-            self.rooms.start.cancel(r, "the host cancelled it")
+            self.rooms.host_start.say_cancelled(r)
+            self.rooms.host_start.cancel(r, "the host cancelled it")
             return 0, 0
         if r.phase != PH_PLAYING:
             return 0, 0
         st = r.start
         r.ended = st["stamp"] if st else 0
         self.rooms.say(r, "%s ended the game - back to the room" % name, me_too=False)
-        self.rooms.start.set_phase(r, PH_IDLE, "the host ended the game")
+        self.rooms.host_start.set_phase(r, PH_IDLE, "the host ended the game")
         self.rooms.changed(r)
         self.end_here(st, "the host ended the game")
         for _ in range(2):
@@ -183,7 +182,7 @@ class OurStart:
             self.rooms.say(r, "%s %s" % (name, what), me_too=False)
         elif r.phase in (PH_LOADING, PH_WAITING):
             self.rooms.say(r, "%s %s" % (name, what), me_too=False)
-            self.rooms.start.cancel(r, "the host switches the game")
+            self.rooms.host_start.cancel(r, "the host switches the game")
         self.switching = (r.rid, game)
         return self._switch_go(r.rid)
 
@@ -194,12 +193,12 @@ class OurStart:
         if not sw or sw[0] != rid or r is None or r.rid != rid or r.host != self.L.hid:
             return E_NO_ROOM, 0
         if r.phase != PH_IDLE:
-            self.rooms.start.set_phase(r, PH_IDLE, "the switch's game is over")
+            self.rooms.host_start.set_phase(r, PH_IDLE, "the switch's game is over")
         if sw[1] != r.game:
             err, _ = self.rooms.set_game(sw[1])
             if err:
                 return err, 0
-        err, n = self.rooms.start.press()
+        err, n = self.rooms.host_start.press()
         if err:
             log.info("room %08X: the switch to %08X did not start (error %d)", rid, sw[1], err)
         return err, n

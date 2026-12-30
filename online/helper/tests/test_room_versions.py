@@ -718,7 +718,7 @@ class MenuC(Versions):
         got = c("hello %X 0 AETHER" % MENU).split()
         self.assertEqual(got[:2], ["ok", l.name])
         self.assertTrue(int(got[2], 16) & 0x00400000)
-        l.h.our_games.sent = dict(test_lobby_people.GAMES)
+        l.h.our_games.from_saturn = dict(test_lobby_people.GAMES)
         return c
 
     def disc(self, c, op, a=0, b=0, rep=None):
@@ -1074,7 +1074,7 @@ class AtLoad(Versions):
         self.fresh()
         a, b = self.people("ADA", "BEN")
         for l, pair in ((a, V1), (b, V1)):
-            l.h.our_games.sent = None
+            l.h.our_games.from_saturn = None
             self.boots(l, pair, LITE & ~sb.CAP_SAVE)
         self.advance(2.0)
         a.rooms.create()
@@ -1083,7 +1083,7 @@ class AtLoad(Versions):
         b.rooms.join(self.room_of(b, a).rid)
         self.advance(1.0)
         self.seated(a, "ADA", "BEN")
-        a.rooms.start.press()
+        a.rooms.host_start.press()
         self.advance(1.0)
         self.assertTrue(self.playing(a, b))                             # already on the disc, whose ids are known
 
@@ -1091,7 +1091,7 @@ class AtLoad(Versions):
         self.fresh()
         a, b = self.people("ADA", "BEN")
         for l, pair in ((a, V1), (b, DEV)):
-            l.h.our_games.sent = None
+            l.h.our_games.from_saturn = None
             self.boots(l, pair, LITE)
         self.advance(2.0)
         a.rooms.create()

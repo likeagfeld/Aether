@@ -344,10 +344,10 @@ class LabHooks(Ctl):
                     self.lab(stopped="why")):
             self.srv.debug._lab(lab)
             self.assertFalse(self.srv.debug.jobs, lab)
-        self.srv.helper.loads.due = (LT_MATCH, sb.LOAD_OWN)         # the lab's own LOAD (lab_game's LINK phase) goes first
+        self.srv.helper.loads.next_load = (LT_MATCH, sb.LOAD_OWN)         # the lab's own LOAD (lab_game's LINK phase) goes first
         self.srv.debug._lab(self.lab(phase="link"))
         self.assertFalse(self.srv.debug.jobs)
-        self.srv.helper.loads.due = None
+        self.srv.helper.loads.next_load = None
         self.srv.debug._lab(self.lab(phase="link"))
         self.assertEqual(self.srv.debug.jobs[0]["game"], LT_MATCH)
 

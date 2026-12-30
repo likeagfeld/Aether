@@ -4,18 +4,22 @@ class SaturnLoads:
 
     def __init__(self, helper):
         self.helper, self.links = helper, helper.links
-        self.due = None                 # (game, LOAD_ why): a LOAD answers the next POLL
+        self.next_load = None                 # (game, LOAD_ why): a LOAD answers the next POLL
         self.until = self.secs = None
         self.loaded_t = None            # the pending start (want_t) our Saturn last said LOADING for
         self.from_menu = False          # a Satiator menu (HELLO game 0, caps LOADS_DISCS) launched our Saturn's disc
         self.menu_disc = None           # [game, LOADs left]: the disc that menu launched, while it may go back to it
         self.return_sent = False        # this return to the room's LOAD of LOBBY_PICK was taken (LOADING)
 
+    def new_program(self):
+        """HELLO: the disc it was told to load, or was loading, is there or never came."""
+        self.next_load = self.until = None
+
     def body(self):
         """LOAD for a client that mounts images itself, while its pick or the partner's still stands, else None."""
-        if not self.due:
+        if not self.next_load:
             return None
-        game, why = self.due
+        game, why = self.next_load
         if why == LOAD_RETURN:
             return struct.pack(">IB", game, why) + _pack_str("", TITLE_MAX) + _pack_str("", 12)
         L = self.links
@@ -23,9 +27,9 @@ class SaturnLoads:
         again = L is not None and L.ls is not None and L.ls.boot.reloading() == game
         if not again and not ((L is not None and L.partner.want == game) if p is not None or why == LOAD_PARTNER else
                               self.helper.pick == game):
-            self.due = None
+            self.next_load = None
             return None
-        title = (self.helper.our_games.sent or {}).get(game) or (L.view.title_for(game) if L else "")
+        title = (self.helper.our_games.from_saturn or {}).get(game) or (L.view.title_for(game) if L else "")
         return (struct.pack(">IB", game, why) + _pack_str(title, TITLE_MAX) +
                 _pack_str(L.view.shown_name(p) if p is not None else "", 12))
 
@@ -42,8 +46,8 @@ class SaturnLoads:
         if len(body) < 5:
             return self.helper.error(seq, E_BAD_BODY)
         game, status = struct.unpack(">IB", body[:5])
-        if self.due and self.due[0] == game:
-            self.due = None
+        if self.next_load and self.next_load[0] == game:
+            self.next_load = None
         L = self.links
         if game == LOBBY_PICK:
             self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
@@ -60,7 +64,7 @@ class SaturnLoads:
             if self.helper.pick == game:
                 self.helper.set_pick(0)
             return self.helper.ok(seq)
-        log.info("LOADING %08X %s", game, (self.helper.our_games.sent or {}).get(game, ""))
+        log.info("LOADING %08X %s", game, (self.helper.our_games.from_saturn or {}).get(game, ""))
         if L and L.partner.want == game:
             self.loaded_t = L.partner.want_t
         call["loading"] = True
@@ -94,13 +98,13 @@ class SaturnLoads:
             return
         if not self.menu_disc[1]:
             log.info("RESET: our Saturn does not take the way back to its menu; it stays on its disc's own lobby")
-            self.menu_disc = self.due = None
+            self.menu_disc = self.next_load = None
             call["was_reset"] = False
             return
         self.menu_disc[1] -= 1
-        if self.due:
+        if self.next_load:
             return
-        self.due = (LOBBY_PICK, LOAD_RETURN)
+        self.next_load = (LOBBY_PICK, LOAD_RETURN)
         log.info("RESET: our Saturn was RESET on %08X; back to the Satiator menu it came from (LOAD)", self.helper.game)
         if self.links:
             self.links.presence.set_returning(True)

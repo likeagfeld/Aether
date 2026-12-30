@@ -19,11 +19,11 @@ class RoomScreen:
         return self.handles[rid]
 
     def by_handle(self, h):
-        return next((rid for rid, x in self.handles.items() if x == h and rid in self.rooms.rooms), None)
+        return next((rid for rid, x in self.handles.items() if x == h and rid in self.rooms.by_id), None)
 
     def listed(self):
         """Rooms to show: ours first, then the ones that invited us, then by host name."""
-        rs = [r for r in self.rooms.rooms.values() if not r.closed]
+        rs = [r for r in self.rooms.by_id.values() if not r.closed]
         return sorted(rs,
                       key=lambda r: (r.rid != self.rooms.mine, not self.rooms.invited(r),
                                      self.rooms.name_of(r.host, r), r.rid))
@@ -55,7 +55,7 @@ class RoomScreen:
                 "invited": [who(h, r) for h in r.invites],
                 "waiting": [who(h, r) for h in r.line],
                 "requests": [dict(who(h, r), seat=s) for h, s in r.requests.items()],
-                "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": self.rooms.start.countdown(),
+                "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": self.rooms.host_start.countdown(),
                 "used": game_seats(r.title, r.game)[0] if r.game else ROOM_SEATS_MAX,
                 "not_loaded": [who(h, r) for h in missing],
                 "can": (["game", "private", "delay", "seat", "grant", "invite", "start", "wait", "leave"] if host else

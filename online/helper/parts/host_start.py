@@ -1,4 +1,4 @@
-class RoomStart:
+class HostStart:
     """The start of a room's game, by its host: who plays, the countdown, everybody's disc loading, the question when
     one doesn't, the game running and its end."""
 

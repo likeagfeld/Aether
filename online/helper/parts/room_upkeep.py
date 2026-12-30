@@ -8,7 +8,7 @@ class RoomUpkeep:
         self.in_file = (False, 0.0)     # (the state file says we are in a room, when it last said so)
 
     def tick(self, now):
-        for r in list(self.rooms.rooms.values()):
+        for r in list(self.rooms.by_id.values()):
             if r.host == self.L.hid:
                 self._host_turn(r, now)
             else:
@@ -23,7 +23,7 @@ class RoomUpkeep:
         if none and none != self.no_games_told:
             self.L.news.tell(self.rooms.who_plays.why_me())
         self.no_games_told = none
-        live = {(r.rid, r.start["stamp"]) for r in self.rooms.rooms.values() if r.start and r.phase != PH_IDLE}
+        live = {(r.rid, r.start["stamp"]) for r in self.rooms.by_id.values() if r.start and r.phase != PH_IDLE}
         self.L.played = {k for k in self.L.played if k[:2] in live}
         if self.rooms.our_start.mate and not self.L.partner.want:
             self.rooms.our_start.mate = None
@@ -42,7 +42,7 @@ class RoomUpkeep:
                     (p.state == "lost" and now - p.since >= ROOM_LOST_S)):
                 why = "left the lobby" if p and p.lflags & L_LEFT else "is gone"
                 self.rooms.remove(r, h, "%s %s" % (self.rooms.name_of(h, r), why))
-        if r.rid not in self.rooms.rooms:
+        if r.rid not in self.rooms.by_id:
             return
         r.invites = [h for h in r.invites if self.rooms.linked(h)]
         if self.rooms.who_plays.note_gate(r) | self.rooms.seating.sit_out(r):
@@ -62,18 +62,18 @@ class RoomUpkeep:
             self.L.news.tell(line, short)
             self.rooms.changed(r)
         if over and not due and not wait:       # a list, or which disc a player has, on its way holds the count
-            err, _ = self.rooms.start.begin(r)  # the countdown ended: the load starts now
+            err, _ = self.rooms.host_start.begin(r)  # the countdown ended: the load starts now
             if err:
                 r.count_end = None
                 if err == E_NOBODY:
                     self.rooms.say(r, "The start stopped: nobody to play")
                 self.rooms.changed(r, "the countdown ended but the start could not (error %d)" % err)
-            if r.rid not in self.rooms.rooms:
+            if r.rid not in self.rooms.by_id:
                 return
         if self._say_away(r):
             self.rooms.changed(r)
         before = (dict(r.mflags), r.phase)
-        self.rooms.start.step(r, now)
+        self.rooms.host_start.step(r, now)
         self.rooms.refresh_flags(r)
         if (dict(r.mflags), r.phase) != before:
             r.ver += 1
@@ -127,7 +127,7 @@ class RoomUpkeep:
         r.requests.pop(old, None)
         r.count_end = None      # the old host's countdown: the new host starts again
         if r.phase in (PH_LOADING, PH_WAITING):
-            self.rooms.start.cancel(r, "the host is gone", send=False)
+            self.rooms.host_start.cancel(r, "the host is gone", send=False)
         st = r.start if r.phase == PH_PLAYING else None
         if st and st["kind"] != K_LOCKSTEP and old not in st["plays"]:
             st = None           # a relay game the host only watched runs on between its two seats
@@ -135,7 +135,7 @@ class RoomUpkeep:
             r.ended = st["stamp"]
             self.rooms.say(r, "%s is gone - game over, %s hosts" % (
                 self.rooms.name_of(old, r), self.rooms.name_of(self.L.hid)), me_too=False)
-            self.rooms.start.set_phase(r, PH_IDLE, "the host is gone: its game is over")
+            self.rooms.host_start.set_phase(r, PH_IDLE, "the host is gone: its game is over")
         self.rooms.seating.fill(r)
         self.rooms.changed(r)
         if st:

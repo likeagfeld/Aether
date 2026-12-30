@@ -107,14 +107,14 @@ class Lockstep:
             v2 = EDGE_V2 if self.edge_v2 else None
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
                                     nsrc=nsrc)
-            self.per_player.path = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
+            self.per_player.path_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
                                              bps=self.L.line.bps)
             if self.edge_v2:
                 t, b = getattr(self.L, "edge_own", None) or (-1e9, None)
                 self.per_player.own = EdgeOwn(b if now - t <= EDGE_PATH_KEEP_S else None)
             if self.host:
                 self.relay.at = 0
-                self.per_player.seats = EdgeSeats(self.edge.nsrc, now, v2=v2)
+                self.per_player.seat_delays = EdgeSeats(self.edge.nsrc, now, v2=v2)
                 self.per_player.via = EdgeVia()
                 for f, x, d in (self.cfg or {}).get("edge_sched", ()) if not self.rcfg else ():
                     log.info("lockstep %08X: --sync edge: seat %d at delay %d from frame %d (the session file)", sid,
@@ -456,7 +456,7 @@ class Lockstep:
         for hid, src in self.recv.items():
             if src not in self.relay.dead and src not in self.relay.ports and hid in self.bundles.have and \
                     self.relay.next - self.bundles.have[hid] > LS_FAR:
-                self.per_player.watch_far(src, now,
+                self.leaving.watch_far(src, now,
                                           "lacks bundle %d, which is no longer held" % self.bundles.have[hid])
         spared = set(self.relay.spared)
         for src in self.relay.check_no_show(self.src):

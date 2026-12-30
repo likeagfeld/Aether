@@ -53,7 +53,7 @@ class Flood(test_rooms.Rooms):
         with within(5):
             rows = v.rooms.screen._rooms_rows()
         self.assertLessEqual(len(rows), sb.ROOMS_PER_HOST)
-        self.assertLessEqual(len(v.rooms.rooms), sb.ROOMS_PER_HOST)
+        self.assertLessEqual(len(v.rooms.by_id), sb.ROOMS_PER_HOST)
 
     def test_handles_are_never_handed_out_forever(self):
         v, x = self.group("V", "X")
@@ -69,7 +69,7 @@ class Flood(test_rooms.Rooms):
             with within(5):
                 v.rooms.screen._rooms_rows()
             self.advance(sb.ROOM_LOST_S + 3)                                    # x never sends them again
-        self.assertEqual((v.rooms.rooms, v.rooms.screen.handles, v.rooms.our_start.done), ({}, {}, {}))
+        self.assertEqual((v.rooms.by_id, v.rooms.screen.handles, v.rooms.our_start.done), ({}, {}, {}))
 
     def test_a_closed_room_frees_its_handle(self):
         a, b = self.group("A", "B")
@@ -88,8 +88,8 @@ class Flood(test_rooms.Rooms):
         b.rooms.join(a.rooms.mine)
         self.until(lambda: b.rooms.mine == a.rooms.mine, 5, "B joined")
         self.flood(a, b, 300)
-        self.assertIn(b.rooms.mine, b.rooms.rooms)
-        self.assertLessEqual(len(b.rooms.rooms), sb.ROOMS_PER_HOST + 1)
+        self.assertIn(b.rooms.mine, b.rooms.by_id)
+        self.assertLessEqual(len(b.rooms.by_id), sb.ROOMS_PER_HOST + 1)
 
     def test_a_byte_that_is_no_phase_drops_the_room(self):
         a, b = self.group("A", "B")

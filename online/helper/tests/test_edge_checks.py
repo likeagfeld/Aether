@@ -83,7 +83,7 @@ class Game(test_rooms.Rooms):
             if l.name in old:           # a helper that sends no checks and reads no tail
                 l.ls.state_checks.tail = lambda p, now: b""
                 l.ls.state_checks.on_checks = lambda p, src, tail: None
-        self.assertEqual(ls[0].rooms.start.press()[0], 0)
+        self.assertEqual(ls[0].rooms.host_start.press()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0 if sb.START_COUNT_S else 1.0)
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
@@ -369,7 +369,7 @@ class Refused(Game):
     def test_a_seated_players_old_helper_is_named(self):
         for watch in ((), ("FARKUS2",)):
             ls, a = self.refuse(watch)
-            self.assertEqual(a.rooms.start.press(), (sb.E_OLD_HELPER, 0))
+            self.assertEqual(a.rooms.host_start.press(), (sb.E_OLD_HELPER, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
             self.assertEqual(a.news.now()[1], "FARKUS2's DreamPi or PC is too old for Per player: update it, or "
@@ -378,7 +378,7 @@ class Refused(Game):
             self.advance(2.0)
             self.assertEqual(ls[1].rooms.room().news[1], "Update FARKUS2's DreamPi or PC")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
-            self.assertEqual(a.rooms.start.press()[0], 0)
+            self.assertEqual(a.rooms.host_start.press()[0], 0)
             self.tearDown()
             self.setUp()
 
@@ -386,7 +386,7 @@ class Refused(Game):
         ls, a = self.refuse()
         for p in a.peers.values():
             p.ver = sb.PER_PLAYER_VERSION - 1
-        self.assertEqual(a.rooms.start.press(), (sb.E_OLD_HELPER, 0))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_OLD_HELPER, 0))
         self.assertRegex(a.news.now()[1], r"^\w+'s and \w+'s DreamPi or PC are too old for Per player: update them, ")
 
     def test_the_mode_picked_while_the_start_counts_down(self):
@@ -394,7 +394,7 @@ class Refused(Game):
         a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
         was, sb.START_COUNT_S = sb.START_COUNT_S, 5.0
         self.addCleanup(setattr, sb, "START_COUNT_S", was)
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         a.rooms.set_delay_mode(sb.DM_EDGE)
         self.advance(6.0)
         self.assertEqual((a.rooms.room().phase, a.rooms.room().count_end), (sb.PH_IDLE, None))
@@ -423,7 +423,7 @@ class NotLinked(Game):
     def test_the_start_is_refused_and_names_the_two(self):
         for watch in ((), ("C",)):
             ls, a = self.apart(watch)
-            self.assertEqual(a.rooms.start.press(), (sb.E_NOT_LINKED, 0))
+            self.assertEqual(a.rooms.host_start.press(), (sb.E_NOT_LINKED, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
             self.assertRegex(a.news.now()[1], "^(B and C|C and B) are not linked to each other, and C's DreamPi or "
@@ -431,13 +431,13 @@ class NotLinked(Game):
                                                     "seconds, or pick another delay choice$")
             self.assertRegex(a.news.now(short=True)[1], "^(B and C|C and B) not linked$")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
-            self.assertEqual(a.rooms.start.press()[0], 0)
+            self.assertEqual(a.rooms.host_start.press()[0], 0)
             self.tearDown()
             self.setUp()
 
     def test_with_new_helpers_the_start_stands(self):
         ls, a = self.apart(old="")
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.assertEqual(a.rooms.room().dmode, sb.DM_EDGE)
 
     def test_the_lockstep_host_is_the_one_that_has_to_pass_them_on(self):
@@ -456,13 +456,13 @@ class NotLinked(Game):
 
     def test_a_link_only_one_of_them_has_said_yet_is_one(self):
         ls, a = self.apart(one_way=True)
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
 
     def test_once_they_are_linked_the_start_stands(self):
         ls, a = self.apart()
-        self.assertEqual(a.rooms.start.press()[0], sb.E_NOT_LINKED)
+        self.assertEqual(a.rooms.host_start.press()[0], sb.E_NOT_LINKED)
         self.advance(sb.INFO_S + 1)                                     # both say it in their next INFO
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
 
     def test_the_host_and_a_member_who_does_not_play_are_no_matter(self):
         ls, a = self.apart()
@@ -477,7 +477,7 @@ class NotLinked(Game):
     def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
         ls, a = self.apart()
         a.rooms.name_of = lambda h, r=None: "N" * 12
-        a.rooms.start.press()
+        a.rooms.host_start.press()
         self.assertTrue(a.news.now(short=True)[1].endswith("not linked"))
         self.assertLessEqual(len(a.news.now(short=True)[1]), sb.NEWS_MAX)
 

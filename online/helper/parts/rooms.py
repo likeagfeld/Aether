@@ -6,14 +6,14 @@ class Rooms:
         self.L = links
         self.seating = RoomSeating(self)
         self.who_plays = WhoPlays(self)
-        self.start = RoomStart(self)
+        self.host_start = HostStart(self)
         self.start_loading = StartLoading(self)
         self.our_start = OurStart(self)
         self.live_ports = LivePorts(self)
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
         self.upkeep = RoomUpkeep(self)
-        self.rooms = {}                 # rid -> Room
+        self.by_id = {}                 # rid -> Room
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
@@ -24,7 +24,7 @@ class Rooms:
     # -- reading --
 
     def room(self):
-        return self.rooms.get(self.mine) if self.mine is not None else None
+        return self.by_id.get(self.mine) if self.mine is not None else None
 
     def hosting(self):
         r = self.room()
@@ -52,7 +52,7 @@ class Rooms:
 
     def forget(self, rid):
         """The room is gone from our list: its handle and the start we acted on go with it."""
-        self.rooms.pop(rid, None)
+        self.by_id.pop(rid, None)
         self.screen.handles.pop(rid, None)
         self.our_start.done.pop(rid, None)
 
@@ -74,7 +74,7 @@ class Rooms:
         return self.linked(h) and not self.reconnecting(h)
 
     def room_of(self, hid):
-        return next((r for r in self.rooms.values() if not r.closed and hid in r.members), None)
+        return next((r for r in self.by_id.values() if not r.closed and hid in r.members), None)
 
     # -- the host's side --
 
@@ -163,7 +163,7 @@ class Rooms:
         r.mflags.pop(hid, None)
         if r.start and r.phase in (PH_LOADING, PH_WAITING):
             if hid == r.host:
-                self.start.cancel(r, "the host left", send=False)
+                self.host_start.cancel(r, "the host left", send=False)
             else:
                 r.start["plays"] = [h if h != hid else None for h in r.start["plays"]]
                 r.start["watchers"] = [h for h in r.start["watchers"] if h != hid]
@@ -200,14 +200,14 @@ class Rooms:
         rid = struct.unpack(">I", os.urandom(4))[0] | 1
         r = Room(rid, self.L.hid, now)
         r.private = private
-        self.rooms[rid] = r
+        self.by_id[rid] = r
         self.mine, self.messages.joining = rid, None
         self.add(r, self.L.hid)
         self.changed(r, "created (%s)" % ("private" if private else "public"))
         return 0, self.screen.handle(rid)
 
     def join(self, rid, watch=False):
-        r = self.rooms.get(rid)
+        r = self.by_id.get(rid)
         if r is None or r.closed:
             return E_NO_ROOM, 0
         if self.mine == rid:
@@ -215,7 +215,7 @@ class Rooms:
         if r.private and not self.invited(r):
             return E_PRIVATE, 0
         if r.phase in (PH_LOADING, PH_WAITING):
-            return self.start.busy(r), 0
+            return self.host_start.busy(r), 0
         if self.L.versions.host_too_old(r):
             self.L.news.tell(*self.L.versions.own_line(r, G_OLD_HOST))
             return E_DISC, 0
@@ -243,7 +243,7 @@ class Rooms:
         return 0, 0
 
     def answer(self, rid, yes):
-        r = self.rooms.get(rid)
+        r = self.by_id.get(rid)
         if r is None:
             return E_NO_ROOM, 0
         if yes:
@@ -302,7 +302,7 @@ class Rooms:
         self.L.file_ids(game, fresh=True)
         self.L.versions.forget()
         if r.phase != PH_IDLE or r.count_end is not None:
-            self.start.cancel(r, "the host picked another game", send=False)
+            self.host_start.cancel(r, "the host picked another game", send=False)
         r.game, r.game_t = game, self.L.clock() if game != r.game else r.game_t
         r.title = title if title is not None else (self.title_of(game) or self.L.view.title_for(game) or "")
         self.seating.resize(r, self.seating.room_seats(r))
@@ -364,7 +364,7 @@ class Rooms:
         if live:
             return self.live_ports.move(r, hid, seat, live)
         if r.playing:
-            return self.start.busy(r), 0
+            return self.host_start.busy(r), 0
         if r.host == me:
             who = self.who_plays.cannot_sit(r, hid, seat) if seat is not None else None
             if who:
@@ -426,7 +426,7 @@ class Rooms:
         if yes and live:
             return self.live_ports.move(r, hid, r.requests[hid], live)
         if yes and r.playing:
-            return self.start.busy(r), 0
+            return self.host_start.busy(r), 0
         seat = r.requests.pop(hid)
         if yes:
             who = self.who_plays.cannot_sit(r, hid, seat)
@@ -461,8 +461,8 @@ class Rooms:
 
     def mark_ready(self, r, hid, yes):
         """Host: hid is ready (or not); refused while a start loads or the game plays."""
-        if self.start.busy(r):
-            return self.start.busy(r)
+        if self.host_start.busy(r):
+            return self.host_start.busy(r)
         if yes == (hid in r.ready):
             return 0
         if yes:
@@ -486,7 +486,7 @@ class Rooms:
         fn = {"create": self.create, "join": self.join, "leave": self.leave, "invite": self.invite,
               "answer": self.answer, "game": self.set_game, "private": self.set_private, "delay": self.set_delay_mode,
               "seat": self.seat,
-              "request": self.request, "grant": self.grant, "start": self.start.press, "decide": self.start.decide,
+              "request": self.request, "grant": self.grant, "start": self.host_start.press, "decide": self.host_start.decide,
               "end": self.our_start.end_game, "kick": self.kick, "switch": self.our_start.switch, "wait": self.wait}[op]
         return fn(**kw)
 

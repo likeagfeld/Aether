@@ -56,7 +56,7 @@ class Lost(test_edge_checks.Game):
                         return
             real(dtype, body, p)
         a._send = send
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0)
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
@@ -117,7 +117,7 @@ class Lost(test_edge_checks.Game):
         real, said, send = a._send, [], c._send
         a._send = lambda d, body, p: None if d == sb.D_LS_SAVE and p.name == "C" else real(d, body, p)
         c._send = lambda d, body, p: (said.append(d), send(d, body, p))[1]
-        a.rooms.start.press()
+        a.rooms.host_start.press()
         self.advance(sb.START_COUNT_S + 1.0)
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)

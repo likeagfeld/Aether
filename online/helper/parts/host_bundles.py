@@ -120,7 +120,7 @@ class HostBundles:
                 self.runs[seat] = -1 if run == 0xFFFFFFFF else run
                 if not edge and run != 0xFFFFFFFF and seat in self.ls.relay.dead:
                     # given up on, and back: it would wait for good. Its hook runs
-                    self.ls.per_player.send_home(seat, self.L.clock())
+                    self.ls.leaving.send_home(seat, self.L.clock())
             if fl & 8 and off + 18 <= len(body):    # then how long ago its Saturn last showed life, 0.1 s
                 quiet = struct.unpack(">H", body[off + 16:off + 18])[0]
                 self.ls.relay.seen_alive(seat, self.L.clock() - quiet / 10.0)

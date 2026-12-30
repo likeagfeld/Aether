@@ -103,7 +103,7 @@ class Companion:
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
                "my_seat": None if r.seat_of(me) is None else r.seat_of(me) + 1,
                "my_request": r.requests[me] + 1 if me in r.requests else None, "games": [],
-               "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": R.start.countdown(),
+               "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": R.host_start.countdown(),
                "used": game_seats(r.title, r.game)[0] if r.game else ROOM_SEATS_MAX,
                "not_loaded": [R.name_of(h, r) for h in (R.start_loading.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else [])],
                "live": bool(live and host), "in_game": sorted(h.hex() for h in live[3]) if live else [],

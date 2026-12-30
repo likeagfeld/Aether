@@ -11,6 +11,11 @@ class DiscLaunch:
         self.at = self.until = None
         self.waited = False
 
+    def new_program(self):
+        """HELLO: a disc is there, so none is on its way."""
+        self.at, self.lobby, self.lobby_loading = None, 0, False
+        self.own_back = self.press_reset = False
+
     def for_start(self, game, what="partner's pick"):
         """The partner picked game (or our room started it): load it here when we can (a MiSTer with the disc), else
         our player puts it in."""
@@ -28,13 +33,13 @@ class DiscLaunch:
                 L._info_all()
             return
         if self.helper.saturn_caps & CAP_LOADS_DISCS:
-            if self.helper.our_games.sent is not None and game not in self.helper.our_games.sent:
+            if self.helper.our_games.from_saturn is not None and game not in self.helper.our_games.from_saturn:
                 log.info("%s %08X: not in the list our Saturn sent", what, game)
                 return
-            self.helper.loads.due = (game, LOAD_PARTNER)
+            self.helper.loads.next_load = (game, LOAD_PARTNER)
             log.info("%s %08X: our Saturn is told to load it", what, game)
             return
-        g = self.helper.shelf.find(game) if self.helper.our_games.sent is None else None
+        g = self.helper.shelf.find(game) if self.helper.our_games.from_saturn is None else None
         if self.load_here(g, game, what):
             self.links.partner.want_launch = True
         elif not (g and self.helper.launcher and self.helper.launcher.available()):
@@ -57,7 +62,7 @@ class DiscLaunch:
 
     def retry_boot(self, game):
         """Our Saturn's game never ran after GO: load its disc again. Returns how, or None (nothing here can)."""
-        if self.load_here(self.helper.shelf.find(game) if self.helper.our_games.sent is None else None, game,
+        if self.load_here(self.helper.shelf.find(game) if self.helper.our_games.from_saturn is None else None, game,
                            "boot retry"):
             return "load_core"
         if self.helper.saturn_caps & CAP_LOADS_DISCS or self.helper.loads.from_menu:
@@ -69,8 +74,8 @@ class DiscLaunch:
         if self.at is not None and not self.lobby:
             self.at = None
             log.info("start of %08X ended: its load is cancelled", game)
-        if self.helper.loads.due and self.helper.loads.due[0] == game:
-            self.helper.loads.due = None
+        if self.helper.loads.next_load and self.helper.loads.next_load[0] == game:
+            self.helper.loads.next_load = None
         if self.links:
             self.links.partner.want_launch = False
 
@@ -80,7 +85,7 @@ class DiscLaunch:
         if self.helper.shelf.lobby:
             return self.helper.shelf.lobby, "the lobby disc", False
         if not self.helper.lobby_return or self.helper.lab or self.helper.in_hello or \
-                self.helper.our_games.sent is not None or self.helper.loads.from_menu or \
+                self.helper.our_games.from_saturn is not None or self.helper.loads.from_menu or \
                 self.helper.saturn_caps & CAP_LOADS_DISCS or \
                     (self.links and self.links.local["where"] == W_SWITCHBOARD):
             return None
@@ -133,7 +138,7 @@ class DiscLaunch:
         """Our Saturn leaves its game for the room: a MiSTer loads the lobby disc, or without one the game's own (True);
         else its hook resets the console, and a Satiator's switchboard is then sent back to the menu (HELLO)."""
         self.helper.loads.return_sent = False
-        way = self._way_back() if self.helper.our_games.sent is None and self.helper.launcher and \
+        way = self._way_back() if self.helper.our_games.from_saturn is None and self.helper.launcher and \
             self.helper.launcher.available() else None
         if way is None:
             return False
@@ -164,7 +169,7 @@ class DiscLaunch:
         elif self.helper.saturn_caps & CAP_MENU_RETURN and (self.helper.loads.from_menu
                                                             or self.helper.saturn_caps & CAP_LOADS_DISCS):
             L.presence.set_returning(True)
-            self.helper.loads.due = (LOBBY_PICK, LOAD_RETURN)
+            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
             log.info("start of %08X ended before our Saturn's GO (%s): its switchboard returns to the menu (LOAD)",
                      game, why)
         else:
@@ -173,7 +178,7 @@ class DiscLaunch:
 
     def hook_resets(self, game):
         """A switch to game: our Saturn's game hook resets the console, unless this helper loads game itself."""
-        return not (self.helper.our_games.sent is None and self.helper.launcher and self.helper.launcher.available() and
+        return not (self.helper.our_games.from_saturn is None and self.helper.launcher and self.helper.launcher.available() and
                     self.helper.shelf.find(game))
 
     def manual_step(self):
@@ -181,7 +186,7 @@ class DiscLaunch:
         L = self.links
         if not L or not L.partner.want or L.partner.want == self.helper.game and L.local["where"] == W_SWITCHBOARD:
             return None
-        if self.helper.launcher and self.helper.launcher.available() and self.helper.our_games.sent is None and \
+        if self.helper.launcher and self.helper.launcher.available() and self.helper.our_games.from_saturn is None and \
                 self.helper.shelf.find(L.partner.want):
             return None
         r = L.rooms.room()

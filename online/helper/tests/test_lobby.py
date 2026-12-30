@@ -1559,7 +1559,7 @@ class MenuClient(Lobby):
         a.presence.set_here(True)
         self.advance(1.0)
         self.assertEqual(self.row(b, "A")[0][:2], (sb.W_SWITCHBOARD, GAME_A))
-        self.assertEqual(len(ha.our_games.sent), 3)                # kept: the disc's switchboard does not resend it
+        self.assertEqual(len(ha.our_games.from_saturn), 3)                # kept: the disc's switchboard does not resend it
         b.set_local(game=GAME_A)                                 # B's MiSTer loaded it too
         self.advance(2.0)
         self.assertTrue(a.relay.patch and b.relay.patch and a.relay.start_body() and b.relay.start_body())
@@ -1683,7 +1683,7 @@ class MenuClientC(Lobby):
         self.assertEqual(c.sent[0], (sb.T_HELLO, bytes([SBC_VERSION]) + struct.pack(">II", 0x15F, 0) + b"\x0dSATIATOR MENU"))
         self.assertTrue(int(c("hello 15F 4 0 SATIATOR MENU").split()[2], 16) & 0x80)
         self.assertEqual(c("mygames 1 %X=DIE_HARD %X=LAST_BRONX 777=ONLY_THE_MENU" % (GAME_A, GAME_B)), "1")
-        self.assertEqual(ha.our_games.sent, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
+        self.assertEqual(ha.our_games.from_saturn, {GAME_A: "DIE HARD", GAME_B: "LAST BRONX", 0x777: "ONLY THE MENU"})
         self.partners(a, b)
         self.assertEqual(c("poll")[0], "1")
         b.partner.pick(GAME_A)
@@ -1758,12 +1758,12 @@ class MenuClientC(Lobby):
         ha, c = self.client(a)
         rows = {0x100 + i: "GAME %02d %s" % (i, "X" * 16) for i in range(11)}
         self.assertEqual(c("mygames 4 " + " ".join("%X=%s" % (g, t.replace(" ", "_")) for g, t in rows.items())), "1")
-        self.assertEqual(ha.our_games.sent, rows)
+        self.assertEqual(ha.our_games.from_saturn, rows)
         pages = [body for t, body in c.sent if t == 0x19]
         self.assertEqual([(p[3], p[4]) for p in pages], [(0, 4), (4, 4), (8, 3)])
         self.assertTrue(all(len(p) <= 126 for p in pages))
         self.assertEqual(c("mygames 5"), "1")
-        self.assertEqual((c.sent[-1], ha.our_games.sent), ((0x19, bytes([5, 0, 0, 0, 0])), {}))
+        self.assertEqual((c.sent[-1], ha.our_games.from_saturn), ((0x19, bytes([5, 0, 0, 0, 0])), {}))
 
     def test_the_switchboards_own_calls_are_unchanged(self):
         a, b = self.pair(GAME_B)

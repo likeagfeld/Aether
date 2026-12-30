@@ -70,9 +70,7 @@ class ClassicRelay:
             return False
         pt.active = True
         self.L.partner.ready_for = None
-        p = self.L.peers[pt.hid]
-        self.L.partner.want_done_t = max(self.L.partner.want_t, p.want_t, self.L.partner.want_done_t)
-        self.L.partner.forget_pick()      # the pick is used up
+        self.L.partner.used_up(self.L.peers[pt.hid].want_t)
         if pt.peer_joined:
             self.L.mark_played(self.L.peers[pt.hid])
         log.info("relay %08X to %s begins (our Saturn's GO)", pt.pid, self.L.peers[pt.hid].label())

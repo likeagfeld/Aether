@@ -129,7 +129,7 @@ class PlayerView:
                            partner.idx if partner else 0])
             body += struct.pack(">IBB", self.L.partner.want, int(self.L.partner.want_launch), games_gen & 0xFF)
             body += bytes(self.L.rooms.screen.gens())    # rooms gen, our room's gen (a client re-reads ROOMS?/ROOM?)
-            secs = self.L.rooms.start.countdown()
+            secs = self.L.rooms.host_start.countdown()
             body += bytes([0xFF if secs is None else min(secs, 0xFE)])
         if roster:
             # then the roster gen, and with pings a u16 for each row (no count): five rows fill the 126 bytes

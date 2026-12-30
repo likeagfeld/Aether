@@ -11,6 +11,7 @@ class Leaving:
         self.stop = None                # every console leaves at this frame: dict(frame, game, t, done callback)
         self.left = False               # our player's A+B+C+Start was acted on
         self.end_after = None           # (why, tell): the game ended; we end once our player's A+B+C+Start is up
+        self.far_t = {}                 # host: a source out of the game -> when it was last sent back to the room
         self.empty_t = None             # host: since when nobody plays (empty_check)
         self.over_news = None           # and what the room is told if it ends so
 
@@ -40,6 +41,24 @@ class Leaving:
             self.leaver = dict(feed=f, stop=stop, sid=self.ls.sid, t=now, load=True)
             return
         self._send_away(f, stop, self.ls.sid)
+
+    def watch_far(self, s, now, why):
+        """Host: a watcher that cannot keep up with the game (its link works in one direction only, or loses too much)
+        is told to go back to the room; again each second it is still heard."""
+        if s not in self.ls.relay.dead:
+            self.ls.relay.dead.add(s)
+            log.info("lockstep %08X: %s %s: it goes back to the room", self.ls.sid, self.ls._src_name(s), why)
+            name = self.ls._src_name(s)
+            self.L.rooms.game_news("%s stopped watching: its link does not keep up with the game" % name,
+                                   "%s stopped watching: bad link" % name)
+        self.send_home(s, now)
+
+    def send_home(self, s, now):
+        """Host: a console no longer in the game, but still heard, goes back to the room."""
+        q = self.ls._peer_of(s)
+        if q is not None and q.sess and now - self.far_t.get(s, -1e9) >= 1.0:
+            self.far_t[s] = now
+            self.L._send(D_LS_END, struct.pack(">IB", self.ls.sid, 0), q)
 
     def _send_away(self, f, stop, sid, reset=True):
         """leave_for's last step. reset False: only a launcher's load. Returns whether it was done."""

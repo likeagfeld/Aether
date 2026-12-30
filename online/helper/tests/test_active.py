@@ -131,7 +131,7 @@ class Session(test_rooms.Rooms):
             l.rooms.join(self.room_of(l, a).rid)
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == n, 5, "joined")
-        self.assertEqual(a.rooms.start.press(), (0, n))
+        self.assertEqual(a.rooms.host_start.press(), (0, n))
         for l in ls:
             l.set_local(game=WH4, where=sb.W_SWITCHBOARD, title="WINTER HEAT")
         self.advance(2.0)

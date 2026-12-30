@@ -1,6 +1,6 @@
 class DiscCheck:
     """A room start's seats' disc ids (D_DISC, our Saturn's HELLO): one line per seat once its ids are known, and a
-    WARNING when two seats' game files differ. It only logs; RoomStart._check_discs acts on a listed game's."""
+    WARNING when two seats' game files differ. It only logs; HostStart._check_discs acts on a listed game's."""
 
     def __init__(self, links):
         self.L = links
@@ -97,7 +97,8 @@ def _old_lines(name):
 
 class RoomVersions:
     """Which version of the room's game each member would play: the pair of checksums its disc sends, known before the
-    disc loads from its menu's report, its own disc's HELLO or the disc file here. Only for games in ROOM_PROGRAMS."""
+    disc loads from its menu's report, its own disc's HELLO or the disc file here. Only for games in ROOM_PROGRAMS.
+    gate says why a member takes no seat (G_*, the room's ping limit too); line and own_line are its words."""
 
     allow_unknown = False               # --allow-unknown-disc
 

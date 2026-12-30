@@ -21,7 +21,7 @@ class RoomMessages:
         if len(body) < 6:
             return
         rid, op, a = struct.unpack(">IBB", body[:6])
-        r = self.rooms.rooms.get(rid)
+        r = self.rooms.by_id.get(rid)
         if r is None or r.host != self.L.hid or r.closed:
             if op != RQ_LEAVE:
                 self._refuse(p, rid, op, E_NO_ROOM)
@@ -43,7 +43,7 @@ class RoomMessages:
             if r.private and p.hid not in r.invites:
                 return self._refuse(p, rid, op, E_PRIVATE)
             if r.phase in (PH_LOADING, PH_WAITING):
-                return self._refuse(p, rid, op, self.rooms.start.busy(r))
+                return self._refuse(p, rid, op, self.rooms.host_start.busy(r))
             if len(r.members) >= game_members(r.title, r.game):
                 return self._refuse(p, rid, op, E_FULL)
             invited = p.hid in r.invites
@@ -74,7 +74,7 @@ class RoomMessages:
             if err:
                 self._refuse(p, rid, op, err)
         elif r.playing and op in (RQ_TAKE, RQ_DETACH):
-            self._refuse(p, rid, op, self.rooms.start.busy(r))
+            self._refuse(p, rid, op, self.rooms.host_start.busy(r))
         elif op == RQ_TAKE:
             if a >= len(r.seats) or (r.seats[a] and r.seats[a][0] != p.hid):
                 return self._refuse(p, rid, op, E_SEAT)
@@ -101,7 +101,7 @@ class RoomMessages:
         r = room_unpack(body, now)
         if r is None:
             return
-        old = self.rooms.rooms.get(r.rid)
+        old = self.rooms.by_id.get(r.rid)
         me = self.L.hid
         if r.host == p.hid:
             self.L.versions.heard_room(p, r)
@@ -150,7 +150,7 @@ class RoomMessages:
             self._cap(r.host, r.rid)
         if me in r.members and (old is None or old.game != r.game):
             self.L.file_ids(r.game, fresh=True)
-        self.rooms.rooms[r.rid] = r
+        self.rooms.by_id[r.rid] = r
         if me not in r.invites:
             self.rooms.declined.discard(r.rid)
         if me in r.members:
@@ -177,13 +177,13 @@ class RoomMessages:
 
     def on_refusal(self, p, body):
         if len(body) >= 6 and body[4] == RQ_ASK:
-            r = self.rooms.rooms.get(struct.unpack(">I", body[:4])[0])
+            r = self.rooms.by_id.get(struct.unpack(">I", body[:4])[0])
             if r is not None and r.host == p.hid:
                 r.denied = self.L.clock()
             return
         if len(body) >= 6 and self.L.clock() < self.asked_until.get(p.hid, 0.0):
             rid, op, code = struct.unpack(">IBB", body[:6])
-            r = self.rooms.rooms.get(rid)
+            r = self.rooms.by_id.get(rid)
             if op == RQ_JOIN and self.joining and self.joining[0] == rid and r is not None and r.host == p.hid:
                 self.joining = None
             self.rooms.note = (code, self.L.clock() + ROOM_NOTE_S)
@@ -259,7 +259,7 @@ class RoomMessages:
     def _cap(self, hid, rid):
         """Before rid becomes hid's room here: hid's rooms heard longest ago go, down to ROOMS_PER_HOST with it."""
         keep = (rid, self.rooms.mine, self.joining[0] if self.joining else None)
-        theirs = sorted((r for r in self.rooms.rooms.values() if r.host == hid and r.rid not in keep),
+        theirs = sorted((r for r in self.rooms.by_id.values() if r.host == hid and r.rid not in keep),
                         key=lambda r: r.heard)
         for r in theirs[:max(0, len(theirs) - (ROOMS_PER_HOST - 1))]:
             self.rooms.forget(r.rid)

@@ -35,7 +35,7 @@ class Page(test_rooms.Rooms):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
-        h.our_games.sent = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
+        h.our_games.from_saturn = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
         l.rooms_client = True
         return sb.Web(sb.Companion(h), None, clock=self.clock, listen=False)
 

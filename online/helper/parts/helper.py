@@ -125,11 +125,11 @@ class Helper:
             return self.ok(seq)
         if self.saturn_caps & CAP_LOADS_DISCS:
             self.launch.at, self.launch.lobby = None, 0
-            self.loads.due = (game, LOAD_OWN)
+            self.loads.next_load = (game, LOAD_OWN)
             self.set_pick(game)
             log.info("PICK %08X: our Saturn loads it", game)
             return encode(T_OK, seq, bytes([0, PICK_LOAD_IT]))
-        g = self.shelf.find(game) if self.our_games.sent is None else None
+        g = self.shelf.find(game) if self.our_games.from_saturn is None else None
         launch = bool(g and self.launcher and self.launcher.available())
         if launch:
             path = self.shelf.mgl_path(g["cue"])
@@ -163,7 +163,7 @@ class Helper:
         self.lt.end("local call ended")
         self.in_end = True
         if call.get("hello"):
-            self.saturn_caps, self.loads.due = 0, None
+            self.saturn_caps, self.loads.next_load = 0, None
         if self.links and self.links.ls and not self.links.ls.boot.reattach() and self.links.ls.active:
             self.links.ls.end("local call ended")
         pt = self.links.relay.patch if self.links else None
@@ -273,7 +273,7 @@ class Helper:
         if call.get("was_reset"):
             self.loads.reset_back(call)
         if self.links and self.links.presence.returning and not call.get("returning") and \
-                not (self.loads.due and self.loads.due[0] == LOBBY_PICK):
+                not (self.loads.next_load and self.loads.next_load[0] == LOBBY_PICK):
             self.links.presence.set_returning(False)
         start = self.links.relay.start_body() if self.links else None
         ls = self.links.ls if self.links else None
@@ -319,7 +319,7 @@ class Helper:
         if call["ver"] >= LOBBY_SATURN_VERSION and self.links:
             rows, gen = self.our_games.pick_list()
             return encode(T_GAMES, seq, self.shelf.page(body[0] if body else 0, rows, gen, busy))
-        if self.our_games.sent is not None:
+        if self.our_games.from_saturn is not None:
             rows = [(gid, GAME_HERE, t) for gid, t in self.our_games.mine()[0]]
             return encode(T_GAMES, seq,
                           self.shelf.page(body[0] if body else 0, rows, self.our_games.source()[0], busy))

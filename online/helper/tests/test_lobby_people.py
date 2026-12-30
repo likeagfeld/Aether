@@ -33,7 +33,7 @@ class People(test_leave.Leave):
         else:
             h.keep_line = True          # an older helper (test_room_versions)
         l.games_source = h.our_games.source
-        h.our_games.sent = None if games is None else dict(games)
+        h.our_games.from_saturn = None if games is None else dict(games)
         call = h.new_call()
         self.ask(h, call, sb.T_HELLO, bytes([ver]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title,
                  sb.T_WELCOME)
@@ -163,12 +163,12 @@ class Status(People):
             l.ls = sb.Lockstep(l)
             l.ls.deliver = lambda data: True
         self.room(a, b, c)
-        self.assertEqual(a.rooms.start.press(), (0, 3))
+        self.assertEqual(a.rooms.host_start.press(), (0, 3))
         for l in (a, c):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title=GAMES[BM])
         self.advance(1.5)
         self.assertEqual(self.seen(a, b), (sb.W_LOADING, sb.W_LOADING))
-        a.rooms.start.decide(sb.DEC_GO)                                               # the host starts without B
+        a.rooms.host_start.decide(sb.DEC_GO)                                               # the host starts without B
         self.advance(1.0)
         self.go(a, c)
         self.assertEqual(c.rooms.room().phase, sb.PH_PLAYING)
@@ -244,12 +244,12 @@ class Lists(People):
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 3, 5, "joined")
         self.assertEqual(self.seats(a)[:3], ["A", "B", None])                   # P2, not a seat past the game's
-        self.assertEqual(a.rooms.start.press(), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_NOT_IN_GAME, 1))
         self.assertEqual(a.news.now()[1], "B's games are not read yet")
         self.my_games(h, call, GAMES)
         self.advance(sb.GAMES_ASK_S + 2)
         self.assertEqual(self.seats(a)[:3], ["A", "B", None])
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
 
     def unread(self):
@@ -270,11 +270,11 @@ class Lists(People):
         a, b = self.unread()
         self.assertEqual(self.seats(a)[:2], ["A", "B"])
         self.assertFalse(a.rooms.room().mflags[b.hid] & sb.M_NO_GAME)
-        self.assertEqual(a.rooms.start.press(), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_NOT_IN_GAME, 1))
         self.assertEqual(a.news.now()[1], "B's games are not read yet")
         self.assertEqual(a.rooms.set_game(DH), (sb.E_NOT_IN_GAME, 1))
         self.advance(8.0)
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
 
     def count(self, secs):
         self.addCleanup(setattr, sb, "START_COUNT_S", sb.START_COUNT_S)
@@ -283,7 +283,7 @@ class Lists(People):
     def test_the_start_counts_down_while_a_list_is_on_its_way(self):
         self.count(10.0)
         a, b = self.unread()
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
         self.assertIsNotNone(a.rooms.room().count_end)
         self.advance(11.0)
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, b.hid])
@@ -292,7 +292,7 @@ class Lists(People):
         self.count(10.0)
         a, b = self.unread()
         b.games_source = lambda: (9, [(DH, GAMES[DH])], False)
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
         self.advance(11.0)
         r = a.rooms.room()
         self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
@@ -382,7 +382,7 @@ class Lists(People):
                 l.games_source = lambda n=n: (20 + n, [(DH, GAMES[DH])], False)
                 l._info_all()
             self.until(lambda: sum(a.rooms.who_plays.has_game(l.hid, BM) for l in (b, c, d)) == 3 - n, 8, "A knows")
-            self.assertEqual(a.rooms.start.press(), (sb.E_NOT_IN_GAME, n))
+            self.assertEqual(a.rooms.host_start.press(), (sb.E_NOT_IN_GAME, n))
             self.assertEqual(a.news.now()[1], "%s %s have SATURN BOMBERMAN" % (
                 ", ".join(names[1:n + 1]), "doesn't" if n == 1 else "don't"))   # the page: all of it
             self.assertEqual(a.news.now(short=True)[1], short)
@@ -418,10 +418,10 @@ class Lists(People):
         b.games_source = lambda: (9, [(DH, GAMES[DH])], False)                  # another card, and then its call drops
         b._info_all()
         self.until(lambda: not a.rooms.who_plays.has_game(b.hid, BM), 8, "A knows")
-        self.assertEqual(a.rooms.start.press(), (sb.E_NOT_IN_GAME, 1))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_NOT_IN_GAME, 1))
         b.presence.set_here(False)
         self.advance(sb.RECONNECT_SAY_S + 1.5)
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, c.hid])
 
     def test_two_discs_with_no_list_share_the_game_both_announced(self):
@@ -476,7 +476,7 @@ class NoGames(Lists):
 
     def plays(self, a, *who):
         """Start takes who, in that order, and nobody else."""
-        self.assertEqual(a.rooms.start.press(), (0, len(who)))
+        self.assertEqual(a.rooms.host_start.press(), (0, len(who)))
         st = a.rooms.room().start
         self.assertEqual(([h for h in st["plays"] if h], st["watchers"]), ([l.hid for l in who], []))
 
@@ -489,7 +489,7 @@ class NoGames(Lists):
                 self.empty(b, (a, c, d), sends)
                 self.joined(a, b, c)
                 self.advance(wait)
-                self.assertEqual(a.rooms.start.press(), (0, 2), (sends, wait))
+                self.assertEqual(a.rooms.host_start.press(), (0, 2), (sends, wait))
                 self.advance(sb.LIST_WAIT_S + 1.0)                              # the count waits for the list, if it must
                 self.assertEqual(self.seats(a)[:2], ["A", "C"], (sends, wait))  # C has the seat B held
                 self.assertEqual(a.rooms.room().start["plays"], [a.hid, c.hid])
@@ -573,7 +573,7 @@ class NoGames(Lists):
         self.joined(a, b)
         self.advance(4.0)
         self.assertEqual(self.seats(a)[:2], ["A", None])
-        self.assertEqual(a.rooms.start.press(), (sb.E_NOBODY, 0))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_NOBODY, 0))
         self.my_games(h, call, {DH: GAMES[DH]})
         self.advance(sb.GAMES_ASK_S + 2)
         self.assertEqual(a.rooms.set_game(BM), (sb.E_NOT_IN_GAME, 1))           # some games: today's rule
@@ -613,7 +613,7 @@ class NoGames(Lists):
             self.assertEqual(sorted(self.seats(a)[:2]), ["B", "C"])
             self.advance(1.0)
             self.assertEqual(a.news.now()[1], "No online games on your card")
-            self.assertEqual(a.rooms.start.press(), (0, 2))
+            self.assertEqual(a.rooms.host_start.press(), (0, 2))
             self.assertEqual(sorted(a.rooms.room().start["plays"]), sorted([b.hid, c.hid]))
             self.assertEqual(a.partner.want, 0)
 
@@ -627,7 +627,7 @@ class NoGames(Lists):
         a.peers[b.hid].games = {}
         a.rooms.title_of = lambda g: GAMES[g]
         self.assertEqual(a.rooms.set_game(BM), (0, 0))
-        self.assertEqual(a.rooms.start.press(), (sb.E_NOBODY, 0))
+        self.assertEqual(a.rooms.host_start.press(), (sb.E_NOBODY, 0))
 
     def test_restart_and_a_switch_do_not_ask_it(self):
         for game in (0, test_leave.GH):
@@ -768,7 +768,7 @@ class WhyNot(NoGames):
         self.ask(h, call, sb.T_HELLO, hello, sb.T_WELCOME)
         self.assertFalse(b.lists.no_games(b.hid))                                     # the list stands until the menu says
         self.unread(h, call)
-        self.assertIsNone(h.our_games.sent)
+        self.assertIsNone(h.our_games.from_saturn)
         self.advance(1.5)
         self.assertEqual((a.lists.no_games(b.hid), b.lists.no_games(b.hid)), (sb.OUT_CARD,) * 2)
         self.ask(h, call, sb.T_HELLO, hello, sb.T_WELCOME)
@@ -820,7 +820,7 @@ class WhyNot(NoGames):
         self.ask(h, call, sb.T_MY_GAMES, bytes([1, 0, 2, 1, 1]) + struct.pack(">I", DH) + name, sb.T_OK)
         self.ask(h, call, sb.T_HELLO, bytes([6]) + struct.pack(">II", MENU, 0) + b"\6AETHER", sb.T_WELCOME)
         self.ask(h, call, sb.T_MY_GAMES, bytes([1, 0, 2, 0, 1]) + struct.pack(">I", BM) + name, sb.T_OK)
-        self.assertIsNone(h.our_games.sent)
+        self.assertIsNone(h.our_games.from_saturn)
 
     def test_a_folder_not_read_in_time_is_said_as_that(self):
         a, b = self.group("A", "B")
@@ -885,7 +885,7 @@ class WhyNot(NoGames):
     def counted_down(self, a):
         """The seconds from A's Start to the load."""
         t = self.clock()
-        self.assertEqual(a.rooms.start.press()[0], 0)
+        self.assertEqual(a.rooms.host_start.press()[0], 0)
         self.until(lambda: a.rooms.room().start, 30, "the load begins")
         return self.clock() - t
 
@@ -913,7 +913,7 @@ class WhyNot(NoGames):
         self.joined(a, b, c)
         h, call = self.newcomer((a, c), b, games=None)
         self.advance(0.5)
-        self.assertEqual(a.rooms.start.press(), (0, 3))
+        self.assertEqual(a.rooms.host_start.press(), (0, 3))
         self.advance(4.5)
         self.assertEqual({l.news.now()[1] for l in (a, b, c)}, {"Starting in 5 s"})
         self.advance(1.5)
@@ -935,10 +935,10 @@ class WhyNot(NoGames):
         self.newcomer((a,), b, games=None)
         self.advance(0.5)
         for _ in range(2):
-            self.assertEqual(a.rooms.start.press(), (0, 2))
+            self.assertEqual(a.rooms.host_start.press(), (0, 2))
             self.advance(6.0)
             self.assertEqual(b.news.now()[1], "B's games are not read yet")
-            self.assertEqual(a.rooms.start.decide(sb.DEC_CANCEL), (0, 0))
+            self.assertEqual(a.rooms.host_start.decide(sb.DEC_CANCEL), (0, 0))
             self.advance(1.0)
             self.assertEqual(b.news.now()[1], "A cancelled the start")
 
@@ -1101,7 +1101,7 @@ class NeedsPlayers(Lists):
 
     def test_enough_people_who_cannot_play_get_the_lines_that_say_so(self):
         a, b = self.unread()
-        self.assertEqual(a.rooms.start.press()[0], sb.E_NOT_IN_GAME)
+        self.assertEqual(a.rooms.host_start.press()[0], sb.E_NOT_IN_GAME)
         self.assertEqual(a.news.now()[1], "B's games are not read yet")
         self.advance(sb.NEWS_S + 1)
         self.assertEqual(a.news.now(), (0, ""))
@@ -1157,7 +1157,7 @@ class OlderMenuBytes(People):
         with open(pf, "w") as f:
             f.write("V\n")
         h = sb.Helper(pf, links=v, clock=self.clock)
-        h.our_games.sent = dict(GAMES)
+        h.our_games.from_saturn = dict(GAMES)
         call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title
 
@@ -1201,7 +1201,7 @@ class OlderMenuBytes(People):
         snap("E off the call")
         self.advance(30.0)
         snap("E off for long")
-        a.rooms.start.press()
+        a.rooms.host_start.press()
         self.advance(1.0)
         snap("the start stands")
         b.presence.loading = True
@@ -1214,7 +1214,7 @@ class OlderMenuBytes(People):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title=GAMES[BM])
         self.advance(1.5)
         snap("on their disc")
-        a.rooms.start.decide(sb.DEC_GO)                           # V, a watcher, never loads
+        a.rooms.host_start.decide(sb.DEC_GO)                           # V, a watcher, never loads
         self.advance(1.0)
         self.go(a, b, c)
         self.assertEqual(v.rooms.room().phase, sb.PH_PLAYING)

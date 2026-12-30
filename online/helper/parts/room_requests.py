@@ -77,9 +77,9 @@ class RoomRequests:
             h = hid_of(a)
             err, arg = R.grant(h, bool(b)) if h else (E_NO_PEER, 0)
         elif op == RO_START:
-            err, arg = R.start.press()
+            err, arg = R.host_start.press()
         elif op == RO_DECIDE:
-            err, arg = R.start.decide(a)
+            err, arg = R.host_start.decide(a)
         elif op == RO_END:
             err, arg = R.our_start.end_game()
         elif op == RO_KICK:

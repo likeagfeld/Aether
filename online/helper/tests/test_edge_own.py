@@ -217,7 +217,7 @@ class Games(unittest.TestCase):
         s = self.play([("run", 1500, 60.0)])
         e = s.ls[0].edge
         for ls in s.ls:
-            path = ls.per_player.path.budget(s.t, None, F)
+            path = ls.per_player.path_delay.budget(s.t, None, F)
             self.assertAlmostEqual(ls.edge.budget, path + F, delta=0.004)
             self.assertAlmostEqual(ls.L.edge_own[1], path + F, delta=0.004)
             own = sb.EdgeDelay.fields(path, F) + 1

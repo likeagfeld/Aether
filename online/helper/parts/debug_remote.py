@@ -164,7 +164,7 @@ class DebugRemote:
         return self.h.links.ls if self.h.links is not None else None
 
     def _mister(self):
-        return bool(self.h.launcher and self.h.launcher.available() and self.h.our_games.sent is None)
+        return bool(self.h.launcher and self.h.launcher.available() and self.h.our_games.from_saturn is None)
 
     def resolve(self, name):
         """(game id, title) for a disc named by id, title or CTL_DISCS name, among the games our Saturn can load."""
@@ -365,7 +365,7 @@ class DebugRemote:
             self.jobs.append(dict(kind="pad", pad=PAD_ABCS, fields=PAD_COMBO_FIELDS, sock=None, t=self.clock(),
                                   what="lab loop: SBLINK back to the menu (A+B+C+START %d)" % PAD_COMBO_FIELDS))
             return
-        if over or self.jobs or not self.menu_up or self.lab_loaded or self.h.loads.due is not None or \
+        if over or self.jobs or not self.menu_up or self.lab_loaded or self.h.loads.next_load is not None or \
                 getattr(lab.games, "phase", None) in ("front", "game"):
             return
         game, title = self.resolve("SBLINK")

@@ -69,7 +69,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.start.press(), (0, 2))
+        self.assertEqual(a.rooms.host_start.press(), (0, 2))
         self.advance(1.0)
         for l in (a, b):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)

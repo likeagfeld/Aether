@@ -12,6 +12,11 @@ class Partner:
         self.epoch = 0
         self.go_sent = None             # (key, nonce, next send) while both sides look ready
 
+    def used_up(self, theirs=0):
+        """The pick has done its work: it is forgotten, and no pick up to its time (or the partner's) is taken again."""
+        self.want_done_t = max(self.want_t, theirs, self.want_done_t)
+        self.forget_pick()
+
     def forget_pick(self):
         self.want, self.want_until, self.want_launch = 0, None, False
 

@@ -52,7 +52,7 @@ class Trust(test_rooms.Rooms):
         self.advance(3.0)
         self.assertEqual((v.rooms.mine, v.rooms.hosting()), (mine, True))       # still in our own room
         self.assertEqual((v.partner.want, v.rooms.our_start.current), (0, None))                      # and our console loads nothing
-        r = v.rooms.rooms.get(RID)
+        r = v.rooms.by_id.get(RID)
         self.assertIsNotNone(r)                                                 # the lobby still lists it
         self.assertNotIn(v.hid, r.members)
 
@@ -69,7 +69,7 @@ class Trust(test_rooms.Rooms):
         self.send(x, v, self.forged(v, [v], ver=2))                             # x "hands" its room to us
         self.advance(3.0)
         self.assertIsNone(v.rooms.mine)
-        self.assertEqual([r.rid for r in v.rooms.rooms.values() if r.host == v.hid], [])
+        self.assertEqual([r.rid for r in v.rooms.by_id.values() if r.host == v.hid], [])
 
     def test_a_host_that_lists_us_unasked_is_told_we_are_not_in(self):
         a, b = self.group("A", "B")
@@ -140,7 +140,7 @@ class Trust(test_rooms.Rooms):
         ghost = types.SimpleNamespace(hid=b"\x77" * 8, name="G")
         self.send(x, v, self.forged(x, [x, ghost]))
         self.send(x, v, self.forged(ghost, [ghost], ver=2))
-        self.assertEqual(v.rooms.rooms[RID].host, x.hid)
+        self.assertEqual(v.rooms.by_id[RID].host, x.hid)
 
 
 if __name__ == "__main__":

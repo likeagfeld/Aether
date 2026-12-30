@@ -11,9 +11,8 @@ class PerPlayer:
         self.wait = None                # [the frame release waits at, since when, when last said]
         self.ran = False                # the host: every console's game has sent a run
         self.next_report = 0.0          # the next edge state line
-        self.path = None                # our seat's path budget (EdgeDelay)
-        self.seats = None               # the host's per-seat delays (EdgeSeats)
-        self.far_t = {}                 # host: a source out of the game -> when it was last sent back to the room
+        self.path_delay = None                # our seat's path budget (EdgeDelay)
+        self.seat_delays = None               # the host's per-seat delays (EdgeSeats)
         self.own = None                 # Per player: our seat's own word on its delay (EdgeOwn), and when last asked
         self.own_t = 0.0
         self.via = None                 # the host's pads for helpers with no link to each other (EdgeVia)
@@ -42,7 +41,7 @@ class PerPlayer:
         last = [self.L.edge_paths.get(self.ls.srcs[s]) if s < len(self.ls.srcs) else None for s in range(self.ls.seats)]
         budgets = [b if b is not None and now - t <= EDGE_PATH_KEEP_S else None for t, b in (x or (0, None)
                                                                                              for x in last)]
-        for s, w in enumerate(self.seats.capped(budgets, [delay] * self.ls.seats, self._run_s())):
+        for s, w in enumerate(self.seat_delays.capped(budgets, [delay] * self.ls.seats, self._run_s())):
             if w is not None and w > delay and self.ls.edge.start(s, w):
                 log.info("lockstep %08X: Per player: seat %d starts at delay %d (its last path %.0f ms)", self.ls.sid,
                          s + 1, w, budgets[s] * 1000)
@@ -76,24 +75,6 @@ class PerPlayer:
         for p, s in self.via.stuck:
             self._no_link(p, s)
 
-    def watch_far(self, s, now, why):
-        """Host: a watcher that cannot keep up with the game (its link works in one direction only, or loses too much)
-        is told to go back to the room; again each second it is still heard."""
-        if s not in self.ls.relay.dead:
-            self.ls.relay.dead.add(s)
-            log.info("lockstep %08X: %s %s: it goes back to the room", self.ls.sid, self.ls._src_name(s), why)
-            name = self.ls._src_name(s)
-            self.L.rooms.game_news("%s stopped watching: its link does not keep up with the game" % name,
-                                   "%s stopped watching: bad link" % name)
-        self.send_home(s, now)
-
-    def send_home(self, s, now):
-        """Host: a console no longer in the game, but still heard, goes back to the room."""
-        q = self.ls._peer_of(s)
-        if q is not None and q.sess and now - self.far_t.get(s, -1e9) >= 1.0:
-            self.far_t[s] = now
-            self.L._send(D_LS_END, struct.pack(">IB", self.ls.sid, 0), q)
-
     def _no_link(self, p, s):
         """Host: helper p is too old to take seat s's pads from us, and everyone waits for it. The later seat of the two
         goes back to the room; the others play on with an idle pad there."""
@@ -123,13 +104,13 @@ class PerPlayer:
         top = max([d for d in now if d != EDGE_DROP] or [self.ls.delay])
         want = [None] * e.nsrc
         if self.ls.edge_v2 and self.ls.host_delay.game_fixed is None and self.ls.host_delay.mode() == DM_ADAPTIVE:
-            want = self.seats.capped(self._budgets(), [top if s in new else d for s, d in enumerate(now)],
+            want = self.seat_delays.capped(self._budgets(), [top if s in new else d for s, d in enumerate(now)],
                                      self._run_s())
         return {s: top if want[s] is None else want[s] for s in new}
 
     def measure(self, now):
         """Our seat's legs into its EdgeDelay; the host's per-seat delays every EDGE_WINDOW_S and its drops."""
-        e, ed, f = self.ls.edge, self.path, self.ls.feed
+        e, ed, f = self.ls.edge, self.path_delay, self.ls.feed
         ed.reads = 2 if f.fifo.read2 else 1
         idle = f.loading or (f.step_t is not None and now - f.step_t > 1.0)     # no runs moving: a sample is no path
         run_s = edge_run_s(f.rate)      # Adaptive's step rate: a load's slow second does not move it
@@ -172,7 +153,7 @@ class PerPlayer:
                 for s, b in enumerate(budgets):
                     if b is not None and s < len(self.ls.srcs) and self.ls.srcs[s]:
                         self.L.edge_paths[self.ls.srcs[s]] = (now, b)
-            for s, d in self.seats.evaluate(now, e.own_next, budgets,
+            for s, d in self.seat_delays.evaluate(now, e.own_next, budgets,
                                             [e.last_delay(s) for s in range(e.nsrc)], run_s, idle,
                                             edge_run_s(up) if up > f.rate else None):
                 log.info("lockstep %08X: --sync edge: seat %d's delay %d -> %d from frame %d (its path %s, "
@@ -206,17 +187,17 @@ class PerPlayer:
         sched = e.delay_at(e.decided + 1)
         if sched == EDGE_DROP:
             return
-        e.floor = own.delay(now, e.budget, self.path.full, f.rate, f.cap, sched)
+        e.floor = own.delay(now, e.budget, self.path_delay.full, f.rate, f.cap, sched)
 
     def tick(self, now):
         e = self.ls.edge
-        if self.ls.feed is not None and self.path is not None:
+        if self.ls.feed is not None and self.path_delay is not None:
             self.measure(now)
         v = self.via
         if v is not None:
             for s in [s for s in e.words if e.too_far(s)]:
                 e.words.discard(s)
-                self.watch_far(s, now, "is more than %d frames behind the game" % EDGE_WATCH_FAR)
+                self.ls.leaving.watch_far(s, now, "is more than %d frames behind the game" % EDGE_WATCH_FAR)
             if e.words and now >= v.next_t:
                 self.look(now)
             v = v if v.via else None
@@ -245,14 +226,14 @@ class PerPlayer:
                 self.ls.feed.add(f, ls_row(list(row), self.ls.width), f)
         if self.ls.host:
             self.ls.relay.at = e.next_rel
-        if (not self.ls.host or self.own is not None) and e.seat < e.nsrc and self.path is not None:
+        if (not self.ls.host or self.own is not None) and e.seat < e.nsrc and self.path_delay is not None:
             d = e.last_delay(e.seat)    # the host knows our path only as a sum: its leg is named here
             d = d if d == EDGE_DROP else max(d, e.floor)
             if d != self.own_delay and d != EDGE_DROP:
                 if self.own_delay is not None:
                     log.info("lockstep %08X: our delay (seat %d) %d -> %d; %s", self.ls.sid, e.seat + 1,
                              self.own_delay, d,
-                             self.path.longest(now) or "no path measured")
+                             self.path_delay.longest(now) or "no path measured")
                 self.own_delay = d
         if not self.ls.host and e.ports_at() != self.ls.ports:
             self.ls.ports = e.ports_at()

@@ -22,8 +22,7 @@ class SaturnBoot:
         self.ls.session_log.mark = (self.go_t, 0, 0, 0)
         L = self.L
         if self.ls.rcfg and L.partner.want == game:
-            L.partner.want_done_t = max(L.partner.want_t, L.partner.want_done_t)
-            L.partner.forget_pick()    # the room's start is used up
+            L.partner.used_up()
         log.info("lockstep %08X: our Saturn said GO", self.ls.sid)
         self.L.set_local(where=W_PLAYING, partner=self.ls.host_hid if not self.ls.host else self.L.hid)
         return True

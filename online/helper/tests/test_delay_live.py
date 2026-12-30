@@ -615,15 +615,15 @@ class PerPlayer(Live):
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
         ls[1].line.said_bps = 28800                   # B's modem alone is on a faster serial line
         self.start(ls, ws)
-        up = [l.ls.per_player.path.up_s for l in ls]
+        up = [l.ls.per_player.path_delay.up_s for l in ls]
         self.assertEqual((up[1] * 2, up[2]), (up[0], up[0]))
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertTrue(l.ls.edge_v2, l.name)
-            self.assertEqual(l.ls.per_player.path.window, sb.EDGE_V2["edge_window"], l.name)
+            self.assertEqual(l.ls.per_player.path_delay.window, sb.EDGE_V2["edge_window"], l.name)
             self.assertIsNotNone(l.ls.per_player.own, l.name)
             l.ls.per_player.own = None                                                # the schedule's delay alone, below
-        self.assertEqual(a.ls.per_player.seats.v2, sb.EDGE_V2)
+        self.assertEqual(a.ls.per_player.seat_delays.v2, sb.EDGE_V2)
         self.runs(120)
         self.same(ls, 3)
         for f in range(BM_DELAY, 60):
@@ -659,8 +659,8 @@ class PerPlayer(Live):
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertFalse(l.ls.edge_v2, l.name)
-            self.assertEqual(l.ls.per_player.path.window, sb.EDGE_WINDOW_S, l.name)
-        self.assertIsNone(ls[0].ls.per_player.seats.v2)
+            self.assertEqual(l.ls.per_player.path_delay.window, sb.EDGE_WINDOW_S, l.name)
+        self.assertIsNone(ls[0].ls.per_player.seat_delays.v2)
 
 
 class Switch(Live):

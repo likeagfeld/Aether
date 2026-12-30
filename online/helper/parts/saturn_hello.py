@@ -27,8 +27,8 @@ class SaturnHello:
             self.helper.loads.from_menu = bool(caps & CAP_LOADS_DISCS)
             self.helper.menu_title = self.helper.title    # a menu or a switchboard disc: the page's theme may follow it
         call["was_reset"] = self.helper.loads.was_reset(caps, same_line)
-        if self.helper.our_games.sent is not None and not caps & CAP_LOADS_DISCS and self.helper.game and \
-                self.helper.game not in self.helper.our_games.sent:
+        if self.helper.our_games.from_saturn is not None and not caps & CAP_LOADS_DISCS and self.helper.game and \
+                self.helper.game not in self.helper.our_games.from_saturn:
             log.info("the Saturn's game list dropped: %08X %r is not in it", self.helper.game, self.helper.title)
             self.helper.our_games.forget()
         if self.links:
@@ -64,10 +64,9 @@ class SaturnHello:
         self.links.card_unread = self.links.card_unread and self.links.menu_ver >= STATUS_SATURN_VERSION
 
     def _start_afresh(self):
-        self.helper.our_games.part = {}         # a page from another call is no part of this one's list
-        self.helper.launch.at = self.helper.loads.due = self.helper.loads.until = None
-        self.helper.launch.lobby, self.helper.in_hello, self.helper.launch.lobby_loading = 0, True, False
-        self.helper.launch.own_back = self.helper.launch.press_reset = False
+        for part in (self.helper.our_games, self.helper.launch, self.helper.loads):
+            part.new_program()
+        self.helper.in_hello = True
         self.helper.set_pick(0)
         self.helper.shelf.refresh()
 
@@ -98,15 +97,15 @@ class SaturnHello:
                 log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                          L.partner.want, self.helper.game)
             else:
-                self.helper.loads.due = (L.partner.want, LOAD_PARTNER)
+                self.helper.loads.next_load = (L.partner.want, LOAD_PARTNER)
                 log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)
         reboot = L.ls.boot.reloading() if L and L.ls else 0
         if caps & CAP_LOADS_DISCS and reboot and reboot != self.helper.game and not L.ls.boot.reload_sent:
-            self.helper.loads.due, L.ls.boot.reload_sent = (reboot, LOAD_PARTNER), True
+            self.helper.loads.next_load, L.ls.boot.reload_sent = (reboot, LOAD_PARTNER), True
             log.info("boot retry %08X: our Saturn loads it again (LOAD on its next POLL)", reboot)
         if L and L.presence.returning and self.helper.game and caps & CAP_MENU_RETURN and \
                 not self.helper.loads.return_sent and (self.helper.loads.from_menu or caps & CAP_LOADS_DISCS):
-            self.helper.loads.due = (LOBBY_PICK, LOAD_RETURN)
+            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
             log.info("back to the room: our Saturn's switchboard returns to the Satiator menu (LOAD)")
 
     def _welcome(self, seq, name, ver, caps, was):
