@@ -39,6 +39,8 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # in every 4th field (a load); the helper takes a console silent for 1.5 s for one that was reset. span 0: at every one
 # chain: the vector the hook puts itself in front of (common/ls_vbl.h ls_vbl_chain), 0 V-BLANK-IN, 1 V-BLANK-OUT
 # own: ((vector, routine, the word with the one it displaced), ...), the hook's other chains, under names of their own
+# after: V-BLANK-IN's visit comes behind the game's V-BLANK-OUT routine (LS_P2_AFTER). (the places where the main program writes the scroll, then the
+# interrupt that ends its wait for V-blank): for a game that writes it in V-blank, "in". One whose wait ends at V-BLANK-OUT would write it during the visit
 # lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
@@ -60,15 +62,16 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
-    "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag
+    "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag; no dense: double density is only in
+    # its menus, and there every line limit comes sooner, never later: no visit was cut in 3,315
     "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C),    # the hook's own reads in SGL's wait, and that wait
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, chain=0),    # the second SH-2's stack came down to 0x06000E30 (emulated)
     # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place
-    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
+    "battle-garegga": Game(0x06001010, 0x06001C00, 2, idle=0x0601BAE2, span=0x1C, dense=1, waits=1, after=(0x0601B888, "in"), pieces=((0x06001010, 0x06001C00, ()),
          (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     "decathlete": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
     "fighting-vipers": Game(0x06001010, 0x06001C00, 2, dense=1, waits=1),
@@ -106,10 +109,11 @@ GAMES = {
     # first up past V-BLANK-OUT, and the game took the status for its pads
     "virtua-racing": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1, lets=1),
     "puzzle-fighter": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "salamander": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
-    "batsugun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1, own=((1, "hook_isr", "hook_isr_orig"),)),
-    "elevator-action": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
+    # The four with after: their picture was broken over the adapter. 48: the visit begins at V-BLANK-OUT, and one of 8 bytes is over by then
+    "sexy-parodius": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x0601D8AC, "in")),
+    "salamander": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x0020636C, 0x06017858, 0x06016BE0, 0x06003188, "in")),     # its menu and its three games
+    "batsugun": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x06021624, 0x06021914, "in"), own=((1, "hook_isr", "hook_isr_orig"),)),
+    "elevator-action": Game(0x06001010, 0x06001C00, 2, 48, 8, dense=1, waits=1, after=(0x060073C8, "in")),
     # The next six: NOT MEASURED at all, no image is here yet: neither whether the game leaves the module's place alone, nor a play with the adapter
     "daytona": Game(0x06001010, 0x06001C00, 4, 24, 8, dense=1, waits=1),
     "puyo-puyo-sun": Game(0x06001010, 0x06001C00, 2, 24, 8, dense=1, waits=1),
@@ -182,6 +186,22 @@ def direct(g):
     return "{p2m_rd}" in str(g.code) or "{p2m_wr}" in str(g.code)
 
 
+def behind_out(name, g):
+    """A visit behind V-BLANK-OUT is for a game that has been read: nothing else says that its scroll is written by then."""
+    try:
+        *at, ends = g.after
+    except TypeError:
+        raise SystemExit("%s: after= names the place of the scroll's write and the interrupt that ends the wait before it" % name)
+    if not at or not all(0x06003000 <= a < 0x06100000 or 0x00200000 <= a < 0x00300000 for a in at):
+        raise SystemExit("%s: the scroll's write is not in the game's memory" % name)
+    if ends != "in":
+        raise SystemExit("%s: its wait ends at V-BLANK-OUT: a visit there comes before the scroll's write" % name)
+    if g.movie:
+        raise SystemExit("%s: its movie waits for a draw end's flag that is cleared after V-BLANK-OUT" % name)
+    if g.until < 48:
+        raise SystemExit("%s: a visit that begins behind V-BLANK-OUT does not end before line %d" % (name, g.until))
+
+
 def flags(name):
     """What patches/common/p2mod/build.sh builds this game's module with: its address, then the compiler's defines."""
     g = GAMES[name]
@@ -199,6 +219,9 @@ def flags(name):
         out += [("LS_P2_SEEN", seen)] + ([("LS_P2_SEEN_BITS", bits)] if bits else [])
     if g.lets:
         out.append(("LS_P2_LETS", 1))
+    if g.after:
+        behind_out(name, g)
+        out.append(("LS_P2_AFTER", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:
