@@ -1,13 +1,13 @@
 # manager/golden/sources.txt -- SHA-256 (LF line endings) of the console import's sources at the pin.
 # Written by run_golden.sh; checked by SaveImporterGoldenTests against the working tree.
-pinned 84b5469
+pinned 8290d67
 96be629d1cf587c8540a1c9ed7f44b09a37b9744a5575090ac01a451c8b45183 menu/launcher/pgsimp.c
 b0a105174d5113d07945b9f0e4162bdfaf2520ab88652717db55cad1d4b8638f menu/launcher/pgsimp.h
 b81da0d8da5d037fe34f2dd8efe4a5c911397b39356b06825f0907f08c1bc09f menu/launcher/pgsimpgame.c
 1d526c4eb01dd6abc512aac55e1c720b34653601dd492051413ebaedb2f7a193 menu/launcher/pgsimpslot.c
 d0e5cf2faeb2cedb55ad1eba1078ebf7261b939c7b530b476dc15a5cb9b3d1a1 menu/launcher/pgsimpfile.c
-440dfc59669fad912f1dcfe31a784f8b7d48e0279de7b5c8b01982c8e1325473 menu/launcher/pgsutil.c
-84479f5c60f445d38becb064389cde1640b75727625845ace456a8bb324aba1e menu/launcher/pgsutil.h
+8fb69416fb5af110543f2f549b8bb988414851933fb8a11e69aee244c8af470e menu/launcher/pgsutil.c
+69a5d44fa1896a7312b1aa54a729107f8e599cb982ec73b266fa73b157ca5555 menu/launcher/pgsutil.h
 8e28e8191bd7832bb8fed1e9feabafca803486733c1399788e56749d388fbf14 menu/launcher/pgsbak.c
 b920c75c619316da011c76ef4ebba9fc6821c09d29cf3a1d6ed788752f41c415 menu/launcher/pgsbak.h
 686df8b1a11416584470f8fe1034be5e049b046205b4bb640d85cacd8252133b menu/launcher/pgsrun.h
