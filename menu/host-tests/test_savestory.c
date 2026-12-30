@@ -5,6 +5,13 @@
 
 static om_pgs_result r;
 static int launch(const char *game) { return om_pgs_run(&sc_env, 1, 0, game, &r); }
+static int launch_with_saves_off(void) { return om_pgs_run(&sc_env, 0, 0, GAME, &r); }
+/* the game writes a save over the one it has */
+static void play(const char *name, uint32_t size, uint32_t date)
+{
+    fake_bram_del(name);
+    in_memory(name, size, date);
+}
 
 /* a notice on both screens: two lines of 166 px broken at a space (lstep.c wrap), and rows of 40 characters */
 static int fits(const char *notice)
@@ -85,6 +92,40 @@ static void two_of_one_name(void)
     CHECK_INT(fake_bram_count(), 2);
 }
 
+/* --- a game's first days ------------------------------------------------------------------------------------------ */
+/* An old save of the game among the general ones; its first launch with saves of its own, a newer save, once with saves
+ * off, and back. `cut`: the power goes at that change of the first launch, and the game is started again. */
+static void newest_after_general(int cut)
+{
+    wipe();
+    in_memory("PROGRESS", 300, 100);
+    fake_mut_n = 0;
+    fake_mut_cut = cut;
+    launch(GAME);
+    fake_mut_cut = -1;
+    if (fake_dead) {
+        fake_reboot();
+        CHECK_INT(launch(GAME), 0);
+    }
+    CHECK(fake_bram_find("PROGRESS") < 0);
+    play("PROGRESS", 300, 200);
+    CHECK_INT(launch_with_saves_off(), 0);
+    CHECK_INT(memory_date("PROGRESS"), 100);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(memory_date("PROGRESS"), 200);
+    CHECK_STR(r.notice, "");
+}
+
+static void first_days(void)
+{
+    int k, changes;
+    newest_after_general(-1);
+    newest_after_general(100000);
+    changes = fake_mut_n;
+    CHECK(changes > 5);
+    for (k = 1; k <= changes && k <= 60; k++) newest_after_general(k);
+}
+
 int main(void)
 {
     sc_begin();
@@ -93,6 +134,7 @@ int main(void)
     nonsense_name(fake_bram_bad_tail, "B\0\0X");
     nonsense_name(bad_tail_and_size, "B\0\0X");
     two_of_one_name();
+    first_days();
     sc_end();
     return th_done("test_savestory");
 }

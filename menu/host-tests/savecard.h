@@ -14,6 +14,7 @@
 
 extern int fake_cmd_n, fake_fault_at, fake_fault_more, fake_fault_rc, fake_fault_lib, fake_dir_end, fake_nopath;
 extern char fake_fault_kind;
+extern int fake_dead, fake_mut_n, fake_mut_cut;
 void fake_reboot(void);
 void fake_bram_reset(void);
 void fake_bram_put(const char *name, const uint8_t *data, uint32_t size, uint32_t date);

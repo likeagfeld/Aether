@@ -94,8 +94,17 @@ static int slot_record_of(const om_pgs_ent *e)
     for (k = 0; k < s_nslot; k++) if (!memcmp(g_held.slot[k].hdr + 0x10, e->hdr + 0x10, 11)) return (int)k;
     return -1;
 }
-/* a session's or a foreign memory's records are archived: then no general copy replaces a record of the slot */
-static int general_never_replaces(void) { return g_journal.s.has_marker || g_journal.s.foreign; }
+/* Not over a session's or a foreign memory's records, which are archived; nor in a slot with an archive: it was played
+ * on, though OM_PGS_STAMP may be missing (stamp_loaded can't write it while the slot has no folder). */
+static int general_replaces(const char *slot_dir, int *does)
+{
+    char current[OM_PGS_DIR];
+    int rc;
+    *does = 0;
+    if (g_journal.s.has_marker || g_journal.s.foreign) return 0;
+    if ((rc = current_set(slot_dir, current)) == 0) *does = !strcmp(current, slot_dir);
+    return rc;
+}
 
 static void chdir_for_load(const char *dir)
 {
@@ -107,8 +116,8 @@ static int need_of_newer(const char *dir, const char *slot_dir, uint32_t *need)
 {
     char current[OM_PGS_DIR];
     uint32_t n, i;
-    int rc, k;
-    if (general_never_replaces()) return 0;
+    int rc, k, does;
+    if ((rc = general_replaces(slot_dir, &does)) != 0 || !does) return rc;
     card_chdir_home();
     if ((rc = load_slot_records(slot_dir)) != 0) return rc;
     chdir_for_load(dir);
@@ -238,8 +247,8 @@ static int load_newer(const char *dir, const char *slot_dir)
 {
     char current[OM_PGS_DIR];
     uint32_t n, i;
-    int rc, k, known;
-    if (general_never_replaces()) return 0;
+    int rc, k, known, does;
+    if ((rc = general_replaces(slot_dir, &does)) != 0 || !does) return rc;
     if ((rc = load_slot_records(slot_dir)) != 0) return rc;
     known = s_newer.ok && !strcmp(s_newer.slot_dir, slot_dir);
     n = s_newer.n;
