@@ -596,6 +596,11 @@ class Limits(unittest.TestCase):
         self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
 
+    def test_the_first_answer_after_a_changed_request_meets_no_visit(self):
+        """asks: the first request with 08H is still answered right behind V-BLANK-OUT. Let in, that comes in the middle of a visit, and port 2 is the
+        adapter for one field (WarCraft II, three plays of three)."""
+        self.assertEqual([n for n, g in adapterfile.GAMES.items() if g.asks and g.lets], [])
+
     def test_a_full_frame_is_all_only_where_a_bundle_never_outgrows_one(self):
         """LS_P2_FULL 0: the other seat's pad, sync, run, mask and check in one frame. A third seat would need a second frame a step."""
         self.assertEqual([n for n, g in adapterfile.GAMES.items() if not g.full], ["warcraft-ii"])

@@ -201,7 +201,7 @@ GAMES = {
     "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210)),
     # padw 12: a packet carries twelve bytes. idle, span: its two waits, 0x06004628 and 0x06004670; two visits take 6.7 ms, and a step that has
     # much to do got a third picture. own: its V-BLANK-IN routine. asks: its request, in 1.BIN
-    "warcraft-ii": Game(0x06001010, 0x06001C00, 12, lets=1, full=0, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1, inside=1,
+    "warcraft-ii": Game(0x06001010, 0x06001C00, 12, full=0, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1, inside=1,
          pieces=((0x06001010, 0x06001C00, ()), (0x06000CD0, 0x06000F60, ("p2m_sysres_c", "ls_p2_end", "p2_off", "p2_begin", "ls_p2_begin",
          "ls_p2_vec1", "ls_p2_room", "ls_p2_vblank"))), own=((0, "xb_vbl_isr", "xb_vbl_orig"),), asks=(0x0604AA24, 0xE10A2210, 0xE1082210)),
 }
