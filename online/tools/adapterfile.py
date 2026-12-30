@@ -79,7 +79,8 @@ GAMES = {
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
     "cotton-boomerang": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x060370D8, 0x7390),    # its draw end routine writes a colour, no flag; no dense: double density is only in
     # its menus, and there every line limit comes sooner, never later: no visit was cut in 3,315
-    "dodonpachi": Game(0x06001010, 0x06001C00, 2, 100, 16, 0x06003360, 0x134C, brief=1),    # the hook's own reads in SGL's wait, and that wait
+    "dodonpachi": Game(0x06001010, 0x06001C00, 2, 48, 16, 0x06001010, 0x369C, brief=1),    # the module's status read, the hook's own reads in SGL's
+    # wait, and that wait; nothing of the game's runs in between. 48: one exchange, a second came out of the step's time (159 fields lost, 43, 27; emulated)
     "fire-pro-s": Game(0x06001010, 0x06001C00, 2, 38, lets=1, chain=0, brief=1),    # 38: one exchange. Its packet is written in the middle of the first
     # one and the second follows at once, 33 lines more; a wait in V-BLANK-OUT cut 120 of those, 52 bytes queued (emulated). The second SH-2's stack came down to 0x06000E30 (emulated)
     # idle, span: its wait for the next frame, which mixes its random numbers. pieces: with that the module is too long for one place

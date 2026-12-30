@@ -84,6 +84,13 @@ class Limits(unittest.TestCase):
             with self.subTest(name):
                 self.assertLessEqual(at + WHOLE + SLOWER - LAST_BYTE - 263, adapterfile.GAMES[name].until)
 
+    def test_a_wait_that_reads_the_module_all_the_time_is_idle_in_it_too(self):
+        """DoDonPachi: V-BLANK-IN met its wait inside the module's status read in 2 of 3 fields and counted it as work; the packets left in the
+        picture instead, 40 lines of the step's own time each, and 3,300 steps took 159 fields more"""
+        g = adapterfile.GAMES["dodonpachi"]
+        self.assertLessEqual(g.idle, g.base)
+        self.assertGreaterEqual(g.idle + g.span, g.end)
+
 
 if __name__ == "__main__":
     unittest.main()
