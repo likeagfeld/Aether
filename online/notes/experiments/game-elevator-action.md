@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does the fix for the full send ring cure the picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at a31fa5ba
+- **Result:** In play 500 to 502 fields for 500 steps, late scrolls in 3 of 5 plays (1, 22 and 1 on a console). The opening and the title still break: a pass ends 3 lines before the picture there, so no status read makes a visit and the ring fills. In play a visit takes 8 bytes out and a step puts 7 in, so one late pass is hard to make up for. The dark floor's edge is right in 224 pictures. The H-BLANK line table was uniform while floors were dark, so it isn't what darkens mission 1, as an earlier entry says
+- **Verdict:** better, the title is still broken (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, `report/numbers.txt`
+
 ### 2026-12-29: How full is the hook's send ring over the adapter?
 
 - **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34

@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does the fix for the full send ring cure the picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at a31fa5ba
+- **Result:** NetLink only, for the late register copies: 31 and 29, all outside the race; over the adapter it was 407 and 408
+- **Verdict:** the visits cause most of them (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, `report/numbers.txt`
+
 ### 2026-12-29: How full is the hook's send ring over the adapter?
 
 - **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34

@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does the fix for the full send ring cure the picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at a31fa5ba
+- **Result:** No late scroll in play, at most 14 bytes queued, 500 fields for 500 steps as over the NetLink, delay 5 (NetLink 9), into stage 2
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, `report/numbers.txt`
+
 ### 2026-12-29: How full is the hook's send ring over the adapter?
 
 - **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
