@@ -176,7 +176,7 @@ class Harness:
         if window:
             self.feed.queue = self.feed.queue_v2 = window
         if rare:
-            self.feed.want_every = lambda: False
+            self.feed.trips.want_every = lambda: False
         self.jitter, self.rng = jitter, random.Random(seed)
         self.tx = 0
         self.bot_next = 0
