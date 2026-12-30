@@ -83,6 +83,7 @@ static u32 step(struct cpu *c)
         case 0x0028: c->mach = c->macl = 0; return 0;
         case 0x0009: return 0;
         case 0x000B: c->pc = p; slot(c, c->pr); return 0;
+        case 0x002B: v = rd(c, r[15] + 4, 4); c->sr = v & 0x3F0; c->t = v & 1; v = rd(c, r[15], 4); r[15] += 8; c->pc = p; slot(c, v); return 0;
         }
         switch (i) {
         case 0x02: r[n] = c->sr | c->t; return 0;

@@ -363,6 +363,16 @@ class AdapterFile(unittest.TestCase):
         with self.assertRaises(SystemExit):
             adapterfile.Adapter(hook, self.head(0x1000) + code + bytes(0x200))
 
+    def test_past_the_hook_is_for_one_that_stands_in_v_blank_in(self):
+        for vector in (0, 1, None):
+            self.chained(vector)
+            adapterfile.GAMES["chain"] = adapterfile.GAMES["chain"]._replace(past=1)
+            with self.subTest(chain=vector):
+                if vector == 0:
+                    self.assertIn("-DLS_P2_PAST=1", adapterfile.flags("chain"))
+                else:
+                    self.assertRaises(SystemExit, adapterfile.flags, "chain")
+
     def test_a_second_chain_has_the_modules_stub_too(self):
         """Keriotosse, WarCraft II and Batsugun have a chain under another name. Unknown, it and the module's each take the vector's front again,
         call one another for ever, and the stack runs over."""

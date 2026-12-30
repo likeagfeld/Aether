@@ -49,6 +49,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # brief: 1, V-BLANK-IN that comes while a status read masks it is let in at once, no visit before it (LS_P2_BRIEF): for a game whose scroll came late by it
 # ends: 1, with after, for a game that keeps V-BLANK-OUT shut: at the end of its pass up to three frames leave, and a pass that ends in V-blank's last
 # lines waits for the picture (LS_P2_ENDS)
+# past: 1, with chain 0, for a hook whose chain only reads the modem there: V-BLANK-IN goes past it, straight to the game's routine (LS_P2_PAST)
 # second: how far down the second SH-2's stack may come from 06001000, with a reserve: no piece below that reaches over it
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
@@ -70,7 +71,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second ends", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second ends past", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -93,8 +94,9 @@ GAMES = {
     "cho-aniki": Game(0x06001010, 0x06001C00, 2, 24, 8, idle=0x06012808, span=0xC, chain=1, dense=1, waits=1, pieces=((0x06001010, 0x06001C00, ()),
          (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_end", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")))),
     # its wait for the picture has to see V-blank, 1.46 ms in 240 lines, and a visit hides it: the game's wait and the hook's look at the
-    # finished picture first now
-    "die-hard": Game(0x06001010, 0x06001C00, 2, lets=1, chain=0, dense=1, waits=1, port=((0x06029E40,
+    # finished picture first now. past: it asks for the erase of its picture's upper part in V-BLANK-IN. Over the adapter the hook's read before it took
+    # that a line further, too late for the VDP1: an old scene stayed there (emulated)
+    "die-hard": Game(0x06001010, 0x06001C00, 2, lets=1, chain=0, past=1, dense=1, waits=1, port=((0x06029E40,
          "DC11A001243277016260222889FBA001645374016060880189FB2C4260E088018FF23D4C",
          "DC11243260E06260222889076453606020088FFC74012C42AFF43D4C88018FF177010009"),), code=(("hook_wait", 0x24,
          "E100627022288F03E200AFFA710172016070880189FB2622312C603088018BF0",
@@ -246,6 +248,10 @@ def flags(name):
         out.append(("LS_P2_BRIEF", 1))
     if g.ends:
         out.append(("LS_P2_ENDS", 1))
+    if g.past:
+        if g.chain != 0:
+            raise SystemExit("%s: past= is for a hook that chains itself into V-BLANK-IN" % name)
+        out.append(("LS_P2_PAST", 1))
     if g.asks:
         out += zip(("LS_P2_ASK", "LS_P2_ASK_WAS", "LS_P2_ASK_NEW"), g.asks)
     if g.hang:

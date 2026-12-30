@@ -123,6 +123,11 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #ifndef LS_P2_BRIEF
 #define LS_P2_BRIEF 0                       /* 1: a status read visits in V-blank only for a caller that is masked itself */
 #endif
+#ifndef LS_P2_PAST
+#define LS_P2_PAST 0                        /* 1: a hook that chains itself into V-BLANK-IN (ls_vbl.h) only reads the modem there. Here the bytes come in the visit, behind
+                                             * the game's routine: past the hook, straight to that one. For a game that asks for the VDP1's erase in V-blank:
+                                             * TVMR's VBE has to be set before the first H-BLANK-IN after V-BLANK-IN (VDP1 User's Manual, ST-013-R3, TVMR) */
+#endif
 #ifndef P2_SHUT
 #define P2_SHUT(sr) (((sr) & 0xF0) == 0xF0) /* V-BLANK-IN is level 15 */
 #endif
@@ -372,7 +377,16 @@ __asm__(".text\n"
 #endif
         "  mova 1f,r0\n"
         "  mov.l r0,@-r15\n"
+#if LS_P2_PAST
+        "  mov.l @(12,r1),r0\n"        /* v->chain: the word with the game's own routine */
+        "  tst r0,r0\n"
+        "  bf 8f\n"
+        "  mov r1,r0\n"               /* v->game */
+        "8:\n"
+        "  mov.l @r0,r0\n"
+#else
         "  mov.l @r1,r0\n"
+#endif
         "  jmp @r0\n"
         "  nop\n"
         "  .align 2\n"

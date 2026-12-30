@@ -233,6 +233,8 @@ online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_s
 online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__radiant_silvergun	no build
 online/patches/common/tests:test_hook_saves.HookSaves.test_with_no_session_the_save_is_the_consoles_own__winter_heat	no build
 online/patches/common/tests:test_igr_ranges.Ranges.test_no_hook_build_overlaps_the_stub_or_the_guard	no hook builds
+online/patches/common/tests:test_p2mod.P2Mod.test_a_packet_inside_a_visit_starts_the_count_anew	no module of a game with LS_P2_INSIDE is built
+online/patches/common/tests:test_p2mod.Past.test_v_blank_in_goes_straight_to_the_games_routine	no module of a game with LS_P2_PAST is built
 online/patches/common/tests:test_vcdiff.FireProS.test_kactusken_real_names_unlocked	FPS_T1 (vanilla Fire Prowrestling S (Japan) (2M) Track 1) not set
 online/patches/cotton-boomerang:test_cb.Disc.test_a00_is_the_retail_one_with_the_hook	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
 online/patches/cotton-boomerang:test_cb.Disc.test_audio_tracks_untouched	needs CB_CUE (the Redump image) and CB_DISC (mkonline.py's SBCOTTON)
