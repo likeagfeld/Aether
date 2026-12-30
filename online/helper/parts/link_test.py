@@ -171,7 +171,7 @@ class LinkTest:
         self.dial = _ascii(raw) if raw is not None else ""
         m = re.search(r"\d{3,6}", self.connect)
         if m:
-            self.line_Bps = min(int(m.group()), self.L and self.L.dte_bps or DTE_BPS) / 10.0
+            self.line_Bps = min(int(m.group()), self.L.line.bps if self.L else DTE_BPS) / 10.0
         log.info("link test: begins (disc version %d); CONNECT %r; dial %r", self.sat_ver, self.connect or "unknown",
                  self.dial or "unknown")
         if self.lab:  # lab mode hook (helper/lab_mode.py)

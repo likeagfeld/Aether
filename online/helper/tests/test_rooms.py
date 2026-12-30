@@ -935,7 +935,7 @@ class HangUp(Rooms):
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, clock=self.clock)
         h.client_games = {DH: "DIE HARD ARCADE", BM: "SATURN BOMBERMAN"}
-        h.keep_line = keep
+        h.line.keep_s = 60.0 if keep else 0.0
         call = h.new_call()
         hello = bytes([5]) + struct.pack(">II", caps, game) + b"\x06AETHER"
         self.assertEqual(sb.Decoder().feed(h.handle(call, sb.T_HELLO, 1, hello))[0][0], sb.T_WELCOME)
@@ -2001,9 +2001,9 @@ class RoomsC(Rooms):
 
     def test_each_players_connection_reaches_the_saturn(self):
         a, b, d = self.group("A", "B", "D")
-        a.modem, a.dte_bps = "SEGA NetLink Adapter MP1.00", 28800
-        b.modem = sb.MISTER_MODEM                                       # no card of a MiSTer's here: the emulator
-        d.conn_set = sb.CONN_WIFI
+        a.line.modem, a.line.said_bps = "SEGA NetLink Adapter MP1.00", 28800
+        b.line.modem = sb.MISTER_MODEM                                       # no card of a MiSTer's here: the emulator
+        d.line.told_kind = sb.CONN_WIFI
         a.rooms.create()
         a.rooms.set_game(BM)
         self.advance(2.5)
@@ -2018,7 +2018,7 @@ class RoomsC(Rooms):
         self.assertEqual(c("conns").split(), ["A=%d" % (sb.CONN_MODEM | sb.CONN_FAST), "B=%d" % sb.CONN_EMULATOR,
                                               "D=%d" % sb.CONN_WIFI])
         gen = b.rooms.gens()[1]
-        a.dte_bps = 14400
+        a.line.said_bps = 14400
         self.advance(3.0)
         self.assertNotEqual(b.rooms.gens()[1], gen)                     # the Saturn reads the room again
         self.assertEqual(c("conns").split()[0], "A=%d" % sb.CONN_MODEM)
@@ -2027,7 +2027,7 @@ class RoomsC(Rooms):
         a, b, d = self.group("A", "TWELVELETTER", "D")
         ha, c = self.client(a)
         self.assertEqual(c("hello %X 4 0 SATURN ONLINE" % (0x25F | sb.CAP_PINGS | sb.CAP_LINKS))[:4], "ok A")
-        a.line_ms, b.line_ms, d.line_ms = 4, 100, 4          # this net's own way: 250 ms
+        a.line.ms, b.line.ms, d.line.ms = 4, 100, 4          # this net's own way: 250 ms
         a.rooms.create()
         a.rooms.set_game(DH)
         self.advance(4.0)

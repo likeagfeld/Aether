@@ -316,7 +316,7 @@ class Lockstep:
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
                                     nsrc=nsrc)
             self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
-                                        bps=self.L.dte_bps or DTE_BPS)
+                                        bps=self.L.line.bps)
             if self.edge_v2:
                 t, b = getattr(self.L, "edge_own", None) or (-1e9, None)
                 self.edge_own = EdgeOwn(b if now - t <= EDGE_PATH_KEEP_S else None)
@@ -2467,7 +2467,7 @@ class Lockstep:
     def _quiet_away(self):
         self.L.set_local(where=W_AWAY, partner=NO_HID)
         if self.leaver is None:         # a leaver's line: a hang-up resets a waiting hook, so the Server ends it by
-            self.L.drop_line("our Saturn was reset: its line is free for its next call")    # itself, its hold over
+            self.L.line.drop("our Saturn was reset: its line is free for its next call")    # itself, its hold over
 
     def _seat_no(self):
         s = self.seat
@@ -2544,7 +2544,7 @@ class Lockstep:
             log.warning("lockstep %08X: the silence log failed and is off until the helper restarts: %r", self.sid, e)
         quiet = lambda: self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)
         if quiet():
-            self.L.drain_saturn()
+            self.L.line.drain()
             if self.edge is not None and not quiet():
                 self._edge_tick(self.L.clock())     # tick()'s own is behind us: what was just read must not wait
             self._flush()

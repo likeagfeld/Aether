@@ -54,8 +54,7 @@ class Links:
         self.go_sent = None             # (key, nonce, next send) while both sides look ready
         self.patch = None               # Patch, pending or active
         self.done = collections.OrderedDict()
-        self.deliver = lambda data: False
-        self.hangup = lambda: None      # drop our Saturn's call: its game sees carrier loss and redials
+        self.line = SaturnLine()        # to our own Saturn
         self.next_save = clock() + SAVE_S
         self.unsaved = False            # the state file waits for the end of a game (_save_later)
         self.started = clock()
@@ -141,16 +140,10 @@ class Links:
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
         self.played = set()             # (room, start stamp, hid): that member played in that start
         self.listless = {}              # helper id -> since when its Saturn is on a menu that has sent no game list
-        self.drop_line = lambda why: None               # end the local call (the Server's)
-        self.drain_saturn = lambda: None                # read what our Saturn sent that is still unread (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
-        self.conn_set = CONN_UNKNOWN    # --connection: this helper's own word on its Saturn's link
-        self.line_ms = 0                # our Saturn's own line there and back, as it said on this call (0: it did not)
-        self.modem = ""                 # our Saturn's modem's ATI0 text, as last said
-        self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
         self.my_save_game = 0
@@ -483,7 +476,7 @@ class Links:
             (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
-        body += bytes([self.conn_of(self.hid), min(255, -(-self.line_ms // 4))])      # and its line, in 4 ms, up
+        body += bytes([self.conn_of(self.hid), min(255, -(-self.line.ms // 4))])      # and its line, in 4 ms, up
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -525,9 +518,9 @@ class Links:
     def ping_ms(self, p):
         """The whole way from our Saturn to a linked peer's and back in ms: our line, the helpers' way, its line. 0xFFFF
         while any of them is not known, so never too small a number."""
-        if p is None or p.state != "linked" or p.rtt is None or not self.line_ms or not p.line_ms:
+        if p is None or p.state != "linked" or p.rtt is None or not self.line.ms or not p.line_ms:
             return 0xFFFF
-        return min(0xFFFE, self.line_ms + int(round(p.rtt * 1000)) + p.line_ms)
+        return min(0xFFFE, self.line.ms + int(round(p.rtt * 1000)) + p.line_ms)
 
     def with_conn(self, ms, hid):
         """A ping as our Saturn reads it: with CAP_LINKS how that player is connected in the top four bits, ms below."""
@@ -730,15 +723,11 @@ class Links:
                          if (here[h] or h in self.listless) and self._no_list(h)}
 
     def conn_of(self, hid):
-        """How that player's Saturn is connected: CONN_*, with CONN_FAST. Ours: --connection, else what its modem said."""
+        """How that player's Saturn is connected: CONN_*, with CONN_FAST."""
         if hid != self.hid:
             p = self.peers.get(hid)
             return p.conn if p is not None else CONN_UNKNOWN
-        kind = self.conn_set
-        if not kind and self.modem:
-            kind = (CONN_MODEM if self.modem != MISTER_MODEM else
-                    CONN_MISTER if os.path.isdir(MISTER_CARD) else CONN_EMULATOR)
-        return kind | (CONN_FAST if kind == CONN_MODEM and self.dte_bps == 28800 else 0)
+        return self.line.kind
 
     def _menu_flags(self):
         return (X_SENDS_LIST if self.menu_ver >= STATUS_SATURN_VERSION else 0) | (X_NO_CARD if self.card_unread else 0)
@@ -1986,7 +1975,7 @@ class Links:
         pt = self.patch
         if pt and pt.active and pt.early:
             data, pt.early = bytes(pt.early), bytearray()
-            if not self.deliver(data):
+            if not self.line.deliver(data):
                 pt.dropped += len(data)
 
     def relay_out(self, data):
@@ -2036,7 +2025,7 @@ class Links:
                 old.last_late = self.clock()
             elif pt.active:
                 pt.rx_bytes += len(payload)
-                if not self.deliver(payload):
+                if not self.line.deliver(payload):
                     pt.dropped += len(payload)
             elif len(pt.early) + len(payload) <= EARLY_MAX:
                 pt.rx_bytes += len(payload)
@@ -2072,7 +2061,7 @@ class Links:
             self._send_hangup(pt)
         log.info("relay %08X held (%s): waiting up to %.0fs for the game to call back", pt.pid, why, HELD_S)
         if hang_up:
-            self.hangup()
+            self.line.hangup()
 
     def _send_hangup(self, pt):
         p = self.peers.get(pt.hid)

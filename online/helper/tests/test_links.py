@@ -394,8 +394,8 @@ class Play(LinkTest):
     def started(self, drop_every=0):
         a, b = self.pair()
         got = {a: bytearray(), b: bytearray()}
-        a.deliver = lambda d: (got[a].extend(d), True)[1]
-        b.deliver = lambda d: (got[b].extend(d), True)[1]
+        a.line.deliver = lambda d: (got[a].extend(d), True)[1]
+        b.line.deliver = lambda d: (got[b].extend(d), True)[1]
         a.ready(self.idx(a, "BOB"), GAME_A)
         b.ready(self.idx(b, "ALICE"), GAME_A)
         self.pump()
@@ -451,8 +451,8 @@ class Play(LinkTest):
     def playing(self):
         a, b, got = self.started()
         hung = {a: 0, b: 0}
-        a.hangup = lambda: hung.__setitem__(a, hung[a] + 1)
-        b.hangup = lambda: hung.__setitem__(b, hung[b] + 1)
+        a.line.hangup = lambda: hung.__setitem__(a, hung[a] + 1)
+        b.line.hangup = lambda: hung.__setitem__(b, hung[b] + 1)
         a.go(self.idx(a, "BOB"), GAME_A)
         b.go(self.idx(b, "ALICE"), GAME_A)
         self.pump()

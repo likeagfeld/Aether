@@ -228,7 +228,9 @@ class PeersNotice(unittest.TestCase):
 
 class SerialLine(unittest.TestCase):
     def rate(self, connect, dte_bps):
-        lt = sb.LinkTest(types.SimpleNamespace(dte_bps=dte_bps), Clock())
+        line = sb.SaturnLine()
+        line.said_bps = dte_bps
+        lt = sb.LinkTest(types.SimpleNamespace(line=line), Clock())
         lt.begin(bytes([1, len(connect)]) + connect + bytes([0]))
         return lt.line_Bps
 

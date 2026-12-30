@@ -100,7 +100,7 @@ class Helper(Roster):
         h, _ = self.helper(a, AETHER | ROSTER, title=b"AETHER")
         self.assertTrue(a.pings_client and a.roster_client)
         pb = a.peers[b.hid]
-        a.line_ms = pb.line_ms = 4
+        a.line.ms = pb.line_ms = 4
         a.shown = lambda: [pb]                   # the INFO the simulated net carries does not move rtt from here on
         pb.ping_step, pb.rtt = None, 0.032
 

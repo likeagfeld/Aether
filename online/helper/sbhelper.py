@@ -1052,6 +1052,44 @@ class DteDiag:
         return out
 
 
+class SaturnLine:
+    """The line to our own Saturn: a DreamPi's modem, a MiSTer, an emulator or an adapter. Only this part and the Server,
+    which has the call, know which; the rest asks here for its speed, round trip and kind, and hands over bytes."""
+
+    def __init__(self):
+        self.told_kind = CONN_UNKNOWN   # --connection: this helper's own word on how its Saturn is connected
+        self.modem = ""                 # its modem's ATI0 text, as last said
+        self.said_bps = 0               # its serial line, as our Saturn said it on this call (0: it did not)
+        self.ms = 0                     # there and back, as it said on this call (0: it did not)
+        self.keep_s = 0.0               # --keep-line: after LOADING or a return the call is kept this long (0: off)
+        self.survives_reset = lambda: False     # the call stays up when our Saturn is reset (a MiSTer's does)
+        # the Server's, while it runs:
+        self.deliver = lambda data: False       # a classic game's bytes to our Saturn; whether they went out
+        self.hangup = lambda: None              # its game sees carrier loss and redials
+        self.drop = lambda why: None            # our Saturn was reset: end the call
+        self.drain = lambda: None               # read what our Saturn sent that is still unread
+
+    @property
+    def bps(self):
+        return self.said_bps or DTE_BPS
+
+    @property
+    def kind(self):
+        """CONN_*, with CONN_FAST: --connection's word, else what its modem said."""
+        kind = self.told_kind
+        if not kind and self.modem:
+            kind = (CONN_MODEM if self.modem != MISTER_MODEM else
+                    CONN_MISTER if os.path.isdir(MISTER_CARD) else CONN_EMULATOR)
+        return kind | (CONN_FAST if kind == CONN_MODEM and self.said_bps == 28800 else 0)
+
+    def new_call(self):
+        self.said_bps = self.ms = 0
+
+    def heard(self, diag):
+        """What our Saturn has said about its line on this call (a DteDiag)."""
+        self.said_bps, self.modem, self.ms = diag.bps, diag.modem or self.modem, diag.rtt
+
+
 def _lenstr(body, off, limit):
     """(bytes, next offset) for a len+bytes field, or (None, off) if it does not fit."""
     if off >= len(body) or body[off] > limit or off + 1 + body[off] > len(body):
@@ -1426,8 +1464,7 @@ class Links:
         self.go_sent = None             # (key, nonce, next send) while both sides look ready
         self.patch = None               # Patch, pending or active
         self.done = collections.OrderedDict()
-        self.deliver = lambda data: False
-        self.hangup = lambda: None      # drop our Saturn's call: its game sees carrier loss and redials
+        self.line = SaturnLine()        # to our own Saturn
         self.next_save = clock() + SAVE_S
         self.unsaved = False            # the state file waits for the end of a game (_save_later)
         self.started = clock()
@@ -1513,16 +1550,10 @@ class Links:
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
         self.played = set()             # (room, start stamp, hid): that member played in that start
         self.listless = {}              # helper id -> since when its Saturn is on a menu that has sent no game list
-        self.drop_line = lambda why: None               # end the local call (the Server's)
-        self.drain_saturn = lambda: None                # read what our Saturn sent that is still unread (the Server's)
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
         self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
-        self.conn_set = CONN_UNKNOWN    # --connection: this helper's own word on its Saturn's link
-        self.line_ms = 0                # our Saturn's own line there and back, as it said on this call (0: it did not)
-        self.modem = ""                 # our Saturn's modem's ATI0 text, as last said
-        self.dte_bps = 0                # our Saturn's serial line, as it said on this call (0: it did not)
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
         self.my_packed = None           # ... as save_pack makes it, when our Saturn sent it so
         self.my_save_game = 0
@@ -1855,7 +1886,7 @@ class Links:
             (X_EDGE if self.sync == "edge" else 0) | self.xcaps | self._menu_flags()
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
-        body += bytes([self.conn_of(self.hid), min(255, -(-self.line_ms // 4))])      # and its line, in 4 ms, up
+        body += bytes([self.conn_of(self.hid), min(255, -(-self.line.ms // 4))])      # and its line, in 4 ms, up
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -1897,9 +1928,9 @@ class Links:
     def ping_ms(self, p):
         """The whole way from our Saturn to a linked peer's and back in ms: our line, the helpers' way, its line. 0xFFFF
         while any of them is not known, so never too small a number."""
-        if p is None or p.state != "linked" or p.rtt is None or not self.line_ms or not p.line_ms:
+        if p is None or p.state != "linked" or p.rtt is None or not self.line.ms or not p.line_ms:
             return 0xFFFF
-        return min(0xFFFE, self.line_ms + int(round(p.rtt * 1000)) + p.line_ms)
+        return min(0xFFFE, self.line.ms + int(round(p.rtt * 1000)) + p.line_ms)
 
     def with_conn(self, ms, hid):
         """A ping as our Saturn reads it: with CAP_LINKS how that player is connected in the top four bits, ms below."""
@@ -2102,15 +2133,11 @@ class Links:
                          if (here[h] or h in self.listless) and self._no_list(h)}
 
     def conn_of(self, hid):
-        """How that player's Saturn is connected: CONN_*, with CONN_FAST. Ours: --connection, else what its modem said."""
+        """How that player's Saturn is connected: CONN_*, with CONN_FAST."""
         if hid != self.hid:
             p = self.peers.get(hid)
             return p.conn if p is not None else CONN_UNKNOWN
-        kind = self.conn_set
-        if not kind and self.modem:
-            kind = (CONN_MODEM if self.modem != MISTER_MODEM else
-                    CONN_MISTER if os.path.isdir(MISTER_CARD) else CONN_EMULATOR)
-        return kind | (CONN_FAST if kind == CONN_MODEM and self.dte_bps == 28800 else 0)
+        return self.line.kind
 
     def _menu_flags(self):
         return (X_SENDS_LIST if self.menu_ver >= STATUS_SATURN_VERSION else 0) | (X_NO_CARD if self.card_unread else 0)
@@ -3358,7 +3385,7 @@ class Links:
         pt = self.patch
         if pt and pt.active and pt.early:
             data, pt.early = bytes(pt.early), bytearray()
-            if not self.deliver(data):
+            if not self.line.deliver(data):
                 pt.dropped += len(data)
 
     def relay_out(self, data):
@@ -3408,7 +3435,7 @@ class Links:
                 old.last_late = self.clock()
             elif pt.active:
                 pt.rx_bytes += len(payload)
-                if not self.deliver(payload):
+                if not self.line.deliver(payload):
                     pt.dropped += len(payload)
             elif len(pt.early) + len(payload) <= EARLY_MAX:
                 pt.rx_bytes += len(payload)
@@ -3444,7 +3471,7 @@ class Links:
             self._send_hangup(pt)
         log.info("relay %08X held (%s): waiting up to %.0fs for the game to call back", pt.pid, why, HELD_S)
         if hang_up:
-            self.hangup()
+            self.line.hangup()
 
     def _send_hangup(self, pt):
         p = self.peers.get(pt.hid)
@@ -6995,7 +7022,7 @@ class Lockstep:
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
                                     nsrc=nsrc)
             self.edge_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
-                                        bps=self.L.dte_bps or DTE_BPS)
+                                        bps=self.L.line.bps)
             if self.edge_v2:
                 t, b = getattr(self.L, "edge_own", None) or (-1e9, None)
                 self.edge_own = EdgeOwn(b if now - t <= EDGE_PATH_KEEP_S else None)
@@ -9146,7 +9173,7 @@ class Lockstep:
     def _quiet_away(self):
         self.L.set_local(where=W_AWAY, partner=NO_HID)
         if self.leaver is None:         # a leaver's line: a hang-up resets a waiting hook, so the Server ends it by
-            self.L.drop_line("our Saturn was reset: its line is free for its next call")    # itself, its hold over
+            self.L.line.drop("our Saturn was reset: its line is free for its next call")    # itself, its hold over
 
     def _seat_no(self):
         s = self.seat
@@ -9223,7 +9250,7 @@ class Lockstep:
             log.warning("lockstep %08X: the silence log failed and is off until the helper restarts: %r", self.sid, e)
         quiet = lambda: self.active and f.keepalive and now - f.last_rx >= (LS_QUIET_WAIT_S if f.stalled else LS_QUIET_S)
         if quiet():
-            self.L.drain_saturn()
+            self.L.line.drain()
             if self.edge is not None and not quiet():
                 self._edge_tick(self.L.clock())     # tick()'s own is behind us: what was just read must not wait
             self._flush()
@@ -12599,7 +12626,7 @@ class LinkTest:
         self.dial = _ascii(raw) if raw is not None else ""
         m = re.search(r"\d{3,6}", self.connect)
         if m:
-            self.line_Bps = min(int(m.group()), self.L and self.L.dte_bps or DTE_BPS) / 10.0
+            self.line_Bps = min(int(m.group()), self.L.line.bps if self.L else DTE_BPS) / 10.0
         log.info("link test: begins (disc version %d); CONNECT %r; dial %r", self.sat_ver, self.connect or "unknown",
                  self.dial or "unknown")
         if self.lab:  # lab mode hook (helper/lab_mode.py)
@@ -13447,7 +13474,8 @@ class Helper:
         self.lab = None  # lab mode hook (helper/lab_mode.py): lab_mode.attach sets it
         self.debug_caps = 0             # --debug-remote: CAP_DEBUG in WELCOME
         self.agent_notes = None         # attach_agent_notes: note.in / note.out beside the state file
-        self.keep_line = False          # --keep-line: CAP_KEEP_LINE in WELCOME
+        self.line = links.line if links else SaturnLine()
+        self.line.survives_reset = lambda: bool(self.launcher and self.launcher.available())    # a MiSTer's daemon keeps it
         if links:
             links.lt = self.lt
             links.on_want = self._partner_pick
@@ -13991,7 +14019,7 @@ class Helper:
         """A BYE nobody calls back from: the menu's plain one. A disc's, or any without --keep-line, may be on its way
         back to the menu, whose own call then wants the seat."""
         L = self.links
-        return (self.keep_line and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
+        return (self.line.keep_s and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
                 bool(call["caps"] & CAP_LOADS_DISCS) and
                 not (call.get("loading") or call.get("returning") or L.loading or L.returning))
 
@@ -14289,7 +14317,7 @@ class Helper:
             if self.lab:  # lab mode hook (helper/lab_mode.py)
                 caps_out |= self.lab.caps()
             caps_out |= self.debug_caps
-            if self.keep_line:
+            if self.line.keep_s:
                 caps_out |= CAP_KEEP_LINE
             body_out = bytes([VERSION]) + struct.pack(">I", caps_out) + bytes([len(nb)]) + nb + struct.pack(">I", was)
             pend = self._pending()
@@ -16319,16 +16347,15 @@ class Server:
         self.lsock.listen(4)
         self.lsock.setblocking(False)
         self.sel.register(self.lsock, selectors.EVENT_READ)
-        self.links = helper.links
-        if self.links is not None:
-            self.links.drain_saturn = self._drain_saturn
+        self.links, self.line = helper.links, helper.line
+        self.line.drain = self._drain_saturn
+        self.line.deliver = self._to_saturn
+        self.line.hangup = self._hangup
+        self.line.drop = self._drop_line
         self.clock = clock or (self.links.clock if self.links else time.monotonic)
         if self.links:
             self.sel.register(self.links.udp, selectors.EVENT_READ)
             self.sel.register(self.links.wake_r, selectors.EVENT_READ)
-            self.links.deliver = self._to_saturn
-            self.links.hangup = self._hangup
-            self.links.drop_line = self._drop_line
             if self.links.ls:
                 self.links.ls.deliver = self._ls_to_saturn
         helper.lt.deliver = self._lt_to_saturn
@@ -16341,22 +16368,12 @@ class Server:
         self.stopping = False           # stop_soon: serve_forever returns after this step
         self.keep_running = False       # main: a tick that raises is logged, not the end of the process
         self.tick_errors = {}           # part -> (logged again from, failures since the last log)
-        self._keep_line_s = 0.0         # --keep-line: after LOADING or a return keep the call this long (0: off)
         self.keep_line_bytes = False    # --debug-keep-line-bytes: log our Saturn's bytes during a keep-line wait
         self.debug = None               # --debug-remote: a DebugRemote
         self.live = None                # main: a LiveStatus when LIVE_STATUS is on and this player is not a rig's
         self.web = None
         if web is not None and self.links:      # (host, port, udp host)
             self.web = Web(Companion(helper), self.sel, web[0], web[1], self.clock, web[2])
-
-    @property
-    def keep_line_s(self):
-        return self._keep_line_s
-
-    @keep_line_s.setter
-    def keep_line_s(self, secs):
-        self._keep_line_s = secs
-        self.helper.keep_line = bool(secs)
 
     def _close(self, why, linger=False):
         """linger: the Saturn said BYE and hangs up next; its bytes are read and dropped until the far end closes."""
@@ -16392,8 +16409,7 @@ class Server:
         sock.setblocking(True)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.ncall += 1
-        if self.links:
-            self.links.dte_bps = self.links.line_ms = 0
+        self.line.new_call()
         call, mode, now = self.helper.new_call(), "control", self.clock()
         if self.links and self.links.patch and self.links.patch.active:
             call.update(resumed=True, relay_game=self.links.resume_patch())
@@ -16422,7 +16438,7 @@ class Server:
                 c.pop(k, None)
         elif c["call"].get("loading") and "keep_t" not in c:
             c["keep_t"] = now
-            log.info("keep-line: LOADING; the call is kept up to %.0f s for the disc to reattach", self.keep_line_s)
+            log.info("keep-line: LOADING; the call is kept up to %.0f s for the disc to reattach", self.line.keep_s)
 
     def _keep_line(self, c):
         """--keep-line: a quiet LOADING call stays up until the disc's HELLO, or keep_line_s after LOADING."""
@@ -16432,7 +16448,7 @@ class Server:
             c["keep_wait"] = True
             log.info("keep-line: waiting for reattach (LOADING %.1f s ago; last byte from the Saturn %.1f s after it)",
                      now - t, c["last_rx"] - t)
-        if now - t >= self.keep_line_s:
+        if now - t >= self.line.keep_s:
             log.info("keep-line: no reattach after %.1f s: hanging up (last byte from the Saturn %.1f s after LOADING)",
                      now - t, c["last_rx"] - t)
             if self.keep_line_bytes:
@@ -16443,7 +16459,7 @@ class Server:
     def _keep_return(self, c, why):
         """--keep-line: our Saturn goes back to its menu (BYE_KEEP, or a reset): its call ends for the helper as on a
         hang-up, but the line stays up keep_line_s for the menu's HELLO on it."""
-        log.info("keep-line: return (%s); the call is kept up to %.0f s for the menu to reattach", why, self.keep_line_s)
+        log.info("keep-line: return (%s); the call is kept up to %.0f s for the menu to reattach", why, self.line.keep_s)
         if self.keep_line_bytes and "keep_t" in c:
             self._kb_end(c, "another return")
         self.helper.call_ended(c["call"])
@@ -16453,7 +16469,7 @@ class Server:
 
     def _keep_return_check(self, c):
         now = self.clock()
-        if now - c["keep_t"] >= self.keep_line_s:
+        if now - c["keep_t"] >= self.line.keep_s:
             log.info("keep-line: return: no reattach after %.1f s: hanging up (last byte from the Saturn %.1f s after "
                      "the return)", now - c["keep_t"], c["last_rx"] - c["keep_t"])
             if self.keep_line_bytes:
@@ -16509,7 +16525,7 @@ class Server:
 
     def _keep_line_due(self, c):
         now, t = self.clock(), c.get("keep_t", self.clock())
-        due = t + self.keep_line_s
+        due = t + self.line.keep_s
         if not c.get("keep_wait"):
             due = min(due, c["last_rx"] + LOADING_DROP_S)
         return max(0.0, due - now)
@@ -16517,23 +16533,22 @@ class Server:
     def _after_game(self, c):
         """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset. Without
         --keep-line that is a hang-up, on which a waiting hook resets its console: not while the combo may be held."""
-        launcher = self.helper.launcher
-        if not self.keep_line_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():
+        if not self.line.keep_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():
             return False
         return bool(c and c["mode"] == "lockstep" and not (self.links and self.links.ls and self.links.ls.active) and
-                    not (launcher and launcher.available()))
+                    not self.line.survives_reset())
 
     def _drop_line(self, why):
         """Our Saturn was reset: a modem line (a DreamPi's) is gone with it, so end ours now and the line is free
-        for its redial. A MiSTer's daemon keeps the call across a reset (the launcher marks one). A RESET we just
-        sent holds it until drop_due: step() drops it then (the session is over)."""
-        launcher, c = self.helper.launcher, self.conn
-        if not c or (launcher and launcher.available()):
+        for its redial. One that survives a reset is kept. A RESET we just sent holds it until drop_due: step() drops
+        it then (the session is over)."""
+        c = self.conn
+        if not c or self.line.survives_reset():
             return
         if not self.drop_due(c, self.clock()):
             log.info("call %d: the line is dropped once the RESET we sent has had %.1f s", c["n"], LS_QUIET_S)
             return
-        if getattr(self, "keep_line_s", 0):
+        if self.line.keep_s:
             self._keep_return(c, why)
             return
         self._close(why)
@@ -16629,10 +16644,7 @@ class Server:
             log.info("call %d: %s", c["n"], line)
         for line in c.setdefault("dte", DteDiag()).feed(data):
             log.info("call %d: %s", c["n"], line)
-            if self.links:
-                self.links.dte_bps = c["dte"].bps
-                self.links.modem = c["dte"].modem or self.links.modem
-                self.links.line_ms = c["dte"].rtt
+            self.line.heard(c["dte"])
         if c["mode"] == "relay":
             self._relay_in(c, data)
         elif c["mode"] == "lockstep":
@@ -16659,12 +16671,12 @@ class Server:
                 reply = self.helper.handle(c["call"], ftype, seq, body)
                 if self.debug:
                     reply = self.debug.wrap(c, ftype, seq, reply)
-                if self.keep_line_s:
+                if self.line.keep_s:
                     self._keep_line_frame(c, ftype)
                 if reply and not self._send(c, reply):
                     return
                 why = c["call"].pop("close", None)
-                if why and c["call"].pop("keep", False) and self.keep_line_s:
+                if why and c["call"].pop("keep", False) and self.line.keep_s:
                     self._keep_return(c, why)
                     continue
                 if why:
@@ -16771,10 +16783,10 @@ class Server:
             due = max(0.0, c["hold_until"] - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if c and c["mode"] == "control" and c["call"].get("loading"):
-            due = self._keep_line_due(c) if self.keep_line_s else max(0.0, c["last_rx"] + LOADING_DROP_S - self.clock())
+            due = self._keep_line_due(c) if self.line.keep_s else max(0.0, c["last_rx"] + LOADING_DROP_S - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if c and c.get("keep_return") and "keep_t" in c:
-            due = max(0.0, c["keep_t"] + self.keep_line_s - self.clock())
+            due = max(0.0, c["keep_t"] + self.line.keep_s - self.clock())
             timeout = due if timeout is None else min(timeout, due)
         if self._after_game(c):
             due = max(0.0, self.quiet_from(c) + LS_QUIET_S - self.clock())
@@ -16839,7 +16851,7 @@ class Server:
         if c and c.get("keep_return") and "keep_t" in c:
             self._keep_return_check(c)
         c = self.conn
-        if c and c["mode"] == "control" and c["call"].get("loading") and self.keep_line_s:
+        if c and c["mode"] == "control" and c["call"].get("loading") and self.line.keep_s:
             self._keep_line(c)
         elif c and c["mode"] == "control" and c["call"].get("loading") and self.clock() - c["last_rx"] >= LOADING_DROP_S:
             self._close("our Saturn is booting the disc: its line is free for the disc's call")
@@ -17083,7 +17095,7 @@ def main(argv=None):
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
                      " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
-        links.conn_set = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
+        links.line.told_kind = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
         if a.allow_unknown_disc:
             links.versions.allow_unknown = True
             log.warning("--allow-unknown-disc: on: a player whose disc is not known may take a seat")
@@ -17100,11 +17112,11 @@ def main(argv=None):
         srv.live = LiveStatus(clock=srv.clock)
         srv.live.warm()
     srv.keep_running = True
-    srv.keep_line_s = max(0.0, a.keep_line)
-    if srv.keep_line_s:
+    links.line.keep_s = max(0.0, a.keep_line)
+    if links.line.keep_s:
         log.info("keep-line: on, %.0f s: after LOADING the call waits for the disc to reattach, after a return to the "
-                 "menu for the menu", srv.keep_line_s)
-    if a.debug_keep_line_bytes and srv.keep_line_s:
+                 "menu for the menu", links.line.keep_s)
+    if a.debug_keep_line_bytes and links.line.keep_s:
         srv.keep_line_bytes = True
         log.info("keep-line bytes: on (debug): our Saturn's bytes during a keep-line wait are logged in hex")
     elif a.debug_keep_line_bytes:

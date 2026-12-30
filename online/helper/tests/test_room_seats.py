@@ -123,12 +123,12 @@ class OlderClients(Seats):
             out.extend("%d %08X %s %s" % (ver, caps, what, b.hex()) for b in bodies)
         self.fresh()
         a, _ = self.group("A", "B")
-        a.line_ms = 0                   # it never says how long its line takes (linkrtt.h): no number anywhere
+        a.line.ms = 0                   # it never says how long its line takes (linkrtt.h): no number anywhere
         snap("ROOMS, none", *self.rooms(*self.menu(a, ver=ver, caps=caps, game=game, title=title)))
         self.fresh()
         ls = self.town()
         v, guest = ls[0], ls[-1]
-        v.line_ms = 0
+        v.line.ms = 0
         h, call = self.menu(v, ver=ver, caps=caps, game=game, title=title, games=GAMES)
         snap("ROOMS", *self.rooms(h, call))
         snap("STATE", v.state_body(True, 0, ver, 0))

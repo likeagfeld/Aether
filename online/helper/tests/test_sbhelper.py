@@ -332,7 +332,7 @@ class KeepLine(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.t = 1000.0
         self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt")), "127.0.0.1", 0, clock=lambda: self.t)
-        self.srv.keep_line_s = 60.0
+        self.srv.line.keep_s = 60.0
 
     def tearDown(self):
         self.srv.close()
@@ -397,7 +397,7 @@ class KeepLine(unittest.TestCase):
         s.close()
 
     def test_off_by_default(self):
-        self.assertEqual(sb.Server(sb.Helper(os.path.join(self.dir, "q.txt")), "127.0.0.1", 0).keep_line_s, 0.0)
+        self.assertEqual(sb.Server(sb.Helper(os.path.join(self.dir, "q.txt")), "127.0.0.1", 0).line.keep_s, 0.0)
 
     def test_an_igr_diag_line_is_logged_between_frames_and_split_across_reads(self):
         head = b"IGR1 060003C0 FFFFFFA5 00004F22 D6FD7BE3 00000100"
@@ -413,7 +413,7 @@ class KeepLine(unittest.TestCase):
                       "first=00004F22 last=D6FD7BE3 -> kept", "\n".join(logs.output))
         s.close()
         self.assertEqual(sb.build_parser().parse_args([]).keep_line, 0.0)
-        self.srv.keep_line_s = 0.0
+        self.srv.line.keep_s = 0.0
         s, _ = self.loading()
         self.advance(sb.LOADING_DROP_S + 0.1)
         self.assertIsNone(self.srv.conn)
@@ -495,7 +495,7 @@ class KeepReturn(unittest.TestCase):
         s.close()
 
     def test_off_by_default(self):
-        self.srv.keep_line_s = 0.0
+        self.srv.line.keep_s = 0.0
         with self.assertLogs(sb.log, "INFO") as logs:
             s = socket.create_connection(self.srv.addr, timeout=2)
             d = sb.Decoder()
@@ -556,7 +556,7 @@ class LeaveReturn(unittest.TestCase):
         links.ls = sb.Lockstep(links)
         self.links = links
         self.srv = sb.Server(sb.Helper(os.path.join(self.dir, "p.txt"), links, clock=clock), "127.0.0.1", 0, clock=clock)
-        self.srv.keep_line_s = self.KEEP
+        self.srv.line.keep_s = self.KEEP
         self.s = socket.create_connection(self.srv.addr, timeout=2)
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)    # Nagle holds a packet 40 ms; the clock is ours
         self.d = sb.Decoder()
@@ -611,7 +611,7 @@ class LeaveReturn(unittest.TestCase):
 
     def test_a_disc_reset_in_its_game_is_sent_back_to_its_menu_on_the_kept_call(self):
         self.srv.helper.menu_disc = [GAME, sb.RESET_LOADS]              # Aether launched it
-        self.srv.keep_line_s = 240.0
+        self.srv.line.keep_s = 240.0
         self.up(18)                                                     # an old run: its hook keeps alive
         self.advance(sb.LS_QUIET_WAIT_S + 1)
         self.assertEqual(self.srv.conn["mode"], "control")
@@ -676,7 +676,7 @@ class LeaveReturn(unittest.TestCase):
 
     def test_a_keepalive_hook_that_pressed_and_went_quiet_is_not_hung_up_on_while_the_combo_may_be_held(self):
         """Without --keep-line the quiet end hung up at once, on which a waiting hook resets its console."""
-        self.srv.keep_line_s = 0.0
+        self.srv.line.keep_s = 0.0
         self.alive()
         self.up(20, leave=True)
         self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
@@ -687,7 +687,7 @@ class LeaveReturn(unittest.TestCase):
         self.assertIsNone(self.srv.conn)                                # its line is free for its redial
 
     def test_a_keepalive_hook_that_went_quiet_without_the_leave_bit_is_reset_and_hung_up_on_as_before(self):
-        self.srv.keep_line_s = 0.0
+        self.srv.line.keep_s = 0.0
         self.alive()
         self.up(20)
         self.advance(sb.LS_QUIET_S + 0.25)
@@ -699,7 +699,7 @@ class LeaveReturn(unittest.TestCase):
 
     def test_without_keep_line_the_call_is_not_dropped_while_the_combo_may_be_held(self):
         """A dropped call makes a waiting hook reset its console: not before today's bound."""
-        self.srv.keep_line_s = 0.0
+        self.srv.line.keep_s = 0.0
         self.up(20, leave=True)
         self.advance(sb.LS_LEAVE_HOLD_S - 0.5)
         self.assertIsNone(self.links.ls.sid)
@@ -840,14 +840,15 @@ class DteLines(unittest.TestCase):
         k = KeepLine("setUp")
         k.setUp()
         try:
-            links = k.srv.links = mock.MagicMock(patch=None, dte_bps=9)
+            links = k.srv.links = mock.MagicMock(patch=None)
+            k.srv.line.said_bps = 9
             s = socket.create_connection(k.srv.addr, timeout=2)
             with self.assertLogs(sb.log, "INFO") as logs:
                 k.srv._accept()
-                self.assertEqual(links.dte_bps, 0)
+                self.assertEqual(k.srv.line.said_bps, 0)
                 s.sendall(self.line(b"SBDTE 4 A 0 200"))
                 k.srv._read()
-            self.assertEqual(links.dte_bps, 28800)
+            self.assertEqual(k.srv.line.said_bps, 28800)
             self.assertIn("call 1: serial line: 28800 (the modem's ATI0), dialled here after 200 fields",
                           "\n".join(logs.output))
             s.close()

@@ -42,7 +42,8 @@ class Helper:
         self.lab = None  # lab mode hook (helper/lab_mode.py): lab_mode.attach sets it
         self.debug_caps = 0             # --debug-remote: CAP_DEBUG in WELCOME
         self.agent_notes = None         # attach_agent_notes: note.in / note.out beside the state file
-        self.keep_line = False          # --keep-line: CAP_KEEP_LINE in WELCOME
+        self.line = links.line if links else SaturnLine()
+        self.line.survives_reset = lambda: bool(self.launcher and self.launcher.available())    # a MiSTer's daemon keeps it
         if links:
             links.lt = self.lt
             links.on_want = self._partner_pick
@@ -586,7 +587,7 @@ class Helper:
         """A BYE nobody calls back from: the menu's plain one. A disc's, or any without --keep-line, may be on its way
         back to the menu, whose own call then wants the seat."""
         L = self.links
-        return (self.keep_line and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
+        return (self.line.keep_s and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
                 bool(call["caps"] & CAP_LOADS_DISCS) and
                 not (call.get("loading") or call.get("returning") or L.loading or L.returning))
 
@@ -884,7 +885,7 @@ class Helper:
             if self.lab:  # lab mode hook (helper/lab_mode.py)
                 caps_out |= self.lab.caps()
             caps_out |= self.debug_caps
-            if self.keep_line:
+            if self.line.keep_s:
                 caps_out |= CAP_KEEP_LINE
             body_out = bytes([VERSION]) + struct.pack(">I", caps_out) + bytes([len(nb)]) + nb + struct.pack(">I", was)
             pend = self._pending()

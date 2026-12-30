@@ -160,7 +160,10 @@ class Lobby(unittest.TestCase):
         l = sb.Links(port=port, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
                      udp=sock, mm_sync=True, matchmaker=self.mm, stun=None)
         l.stun_host = None
-        l.line_ms = 100             # its Saturn has said how long its own line takes (linkrtt.h)
+        if hasattr(l, "line"):      # its Saturn has said how long its own line takes (linkrtt.h)
+            l.line.ms = 100
+        else:
+            l.line_ms = 100         # an older helper (test_room_versions)
         if hid is not None:
             l.hid = hid if isinstance(hid, bytes) else bytes([hid]) * 8     # the lowest linked id is the door
         l.ext = (pub, sock.ext)

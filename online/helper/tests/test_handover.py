@@ -160,7 +160,7 @@ class Handover(test_edge_checks.Game):
             if where == "step":
                 b.ls.deliver = end                                          # its next bundle finds the call gone
             else:
-                b.drain_saturn, b.ls.feed.keepalive = end, True             # as what it reads of a silent Saturn may
+                b.line.drain, b.ls.feed.keepalive = end, True             # as what it reads of a silent Saturn may
                 b.ls.feed.last_rx = self.clock.t - sb.LS_QUIET_WAIT_S - 1
                 b.ls._edge_tick = lambda now: None
             for _ in range(40):

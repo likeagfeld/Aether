@@ -28,7 +28,10 @@ class People(test_leave.Leave):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
-        h.keep_line = True
+        if hasattr(h, "line"):
+            h.line.keep_s = 60.0
+        else:
+            h.keep_line = True          # an older helper (test_room_versions)
         l.games_source = h.games_source
         h.client_games = None if games is None else dict(games)
         call = h.new_call()
@@ -1137,7 +1140,7 @@ class OlderMenuBytes(People):
         out = []
         names = ("V", "A", "B", "C", "D", "E")
         v, a, b, c, d, e = ls = [self.make(n, hid=i + 1) for i, n in enumerate(names)]
-        v.line_ms = 0                                       # it never says how long its line takes: no number anywhere
+        v.line.ms = 0                                       # it never says how long its line takes: no number anywhere
         self.until(lambda: self.meshed(ls), 60, "linked")
         for l in ls:
             test_rooms.lists(l, GAMES)

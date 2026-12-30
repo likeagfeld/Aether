@@ -253,10 +253,10 @@ class Pings(Aether):
         self.assertIsNotNone(pa.rtt)
         self.assertLess(a.ping_ms(pb), 0xFFFF)
         self.assertEqual(a.ping_ms(pb), 200 + int(round(pb.rtt * 1000)))
-        b.line_ms = 0                            # not measured yet: no number, never one too small
+        b.line.ms = 0                            # not measured yet: no number, never one too small
         self.advance(3.0)
         self.assertEqual((a.ping_ms(pb), b.ping_ms(pa)), (0xFFFF, 0xFFFF))
-        b.line_ms = 121                          # told in 4 ms, rounded up
+        b.line.ms = 121                          # told in 4 ms, rounded up
         self.advance(3.0)
         self.assertEqual(a.ping_ms(pb), 224 + int(round(pb.rtt * 1000)))
 
@@ -824,7 +824,7 @@ class Drain(Aether):
     def quiet_but_pending(self, l):
         l.ls.from_saturn(sb.ls_up(5, 0, lead=sb.LS_LEAD_RESET | sb.LS_LEAD_NONE))   # a keepalive: an old run
         reads = []
-        l.drain_saturn = lambda: (reads.append(1), l.ls.from_saturn(sb.ls_up(11, 0, lead=sb.LS_LEAD_NONE)))
+        l.line.drain = lambda: (reads.append(1), l.ls.from_saturn(sb.ls_up(11, 0, lead=sb.LS_LEAD_NONE)))
         return reads
 
     def test_a_seat_reads_what_is_waiting_before_it_calls_its_saturn_quiet(self):
@@ -902,7 +902,7 @@ class Flush(unittest.TestCase):
         import types
         closed, now = [], [10.0]
         srv = types.SimpleNamespace(conn={"n": 1, "mode": "lockstep", "last_rx": 0.0, "reset_t": 10.0},
-                                    helper=types.SimpleNamespace(launcher=None), clock=lambda: now[0],
+                                    line=sb.SaturnLine(), clock=lambda: now[0],
                                     drop_due=sb.Server.drop_due, _close=closed.append)
         sb.Server._drop_line(srv, "reset")              # the host's quiet: the RESET went out just now
         self.assertEqual(closed, [])

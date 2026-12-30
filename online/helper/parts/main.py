@@ -160,7 +160,7 @@ def main(argv=None):
             log.info("Saturns in this house link over: %s%s", HOUSE_MODES[links.house],
                      " (not used: --lan-addr is given)" if links.house_forced else "")
         links.sync = a.sync
-        links.conn_set = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
+        links.line.told_kind = CONN_NAMES.get(a.connection, CONN_UNKNOWN)
         if a.allow_unknown_disc:
             links.versions.allow_unknown = True
             log.warning("--allow-unknown-disc: on: a player whose disc is not known may take a seat")
@@ -177,11 +177,11 @@ def main(argv=None):
         srv.live = LiveStatus(clock=srv.clock)
         srv.live.warm()
     srv.keep_running = True
-    srv.keep_line_s = max(0.0, a.keep_line)
-    if srv.keep_line_s:
+    links.line.keep_s = max(0.0, a.keep_line)
+    if links.line.keep_s:
         log.info("keep-line: on, %.0f s: after LOADING the call waits for the disc to reattach, after a return to the "
-                 "menu for the menu", srv.keep_line_s)
-    if a.debug_keep_line_bytes and srv.keep_line_s:
+                 "menu for the menu", links.line.keep_s)
+    if a.debug_keep_line_bytes and links.line.keep_s:
         srv.keep_line_bytes = True
         log.info("keep-line bytes: on (debug): our Saturn's bytes during a keep-line wait are logged in hex")
     elif a.debug_keep_line_bytes:

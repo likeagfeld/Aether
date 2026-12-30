@@ -20,7 +20,7 @@ ORDER = """
 intro
 wire_saturn wire_peers
 settings_links settings_games settings_lobby settings_lockstep settings_rooms room_games wire_rooms
-frames line_diag text_addresses stun matchmaker peers links
+frames line_diag saturn_line text_addresses stun matchmaker peers links
 lockstep_wire lockstep_relay lockstep_feed edge_seats edge_session lag_probe edge_paths lockstep
 game_facts disc_versions room rooms
 small_tools disc_images games_here link_test notes saves
