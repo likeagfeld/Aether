@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does it play it at full speed, with a whole picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at b02c059f, a build for this test only from an image that isn't in Redump's list, deleted since
+- **Result:** A match for two at 500 fields for 500 steps, as over the NetLink; at most 14 bytes queued, delay 4 to 8 (NetLink 10 to 11), 0 desyncs, both back in the room. The registers are copied after the picture has begun in 304 and 321 of 3,901 fields (NetLink none): a masked status read makes the visit inside V-blank at line 241 and holds V-BLANK-IN up. Nothing wrong was seen in the pictures. Main processor's stack over the NetLink: not below 06001D00 in play
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, st-*, `report2/numbers.txt`
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

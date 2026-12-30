@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does it play it at full speed, with a whole picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at b02c059f, a build for this test only from an image with a changed boot area, deleted since
+- **Result:** A match for two at 1,000 fields for 500 steps, as over the NetLink; at most 14 bytes queued, delay 3 to 4 (NetLink 5 to 6), 0 desyncs, both back in the room. Late scroll in about half the fields on both consoles; over the NetLink on console 2 only (915 of 2,139; console 1 has 1). Stacks over the NetLink in play: main processor not below 06001D00, second processor down to 06000F88
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, st-*, `report2/numbers.txt`
+
 ### 2026-12-25: Three consoles in a room: does everyone stay in step when the watcher and a player trade places mid-fight?
 
 - **Ran on:** Emulator, three consoles with their own helpers, modelled 14400 line at 15 ms, Adaptive

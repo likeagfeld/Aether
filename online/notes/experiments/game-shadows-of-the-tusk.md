@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does it play it at full speed, with a whole picture over the adapter?
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at b02c059f, a build for this test only from an image with a changed boot area, deleted since
+- **Result:** Two plays over the adapter, 533 and 568 fields for 500 steps (NetLink 534 and 550), at most 14 bytes queued, no late scroll, delay 4 (NetLink 9 to 11), 0 desyncs, both back in the room. **Barely played:** both stayed in player 1's first turn, in menus and commands. Over the NetLink console 1 didn't leave once: the one-second press of the four buttons fell into the load after the duel; a second press wasn't tried. Stacks over the NetLink in play: main processor not below 06001D00, second processor down to 06000FF8
+- **Verdict:** works as far as it was played (emulator)
+- **Raw data:** `~/sblab/fix`: a-*, n-*, st-*, `report2/numbers.txt`
+
 ### 2026-12-26: Does a new player have every character, and does a duel stay in step?
 
 - **Ran on:** Emulator, two consoles compared step by step, no save on either. No modem line model
