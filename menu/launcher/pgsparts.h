@@ -79,6 +79,7 @@ void versions_begin(void);
 int versions_load(const char *dir);                     /* the folder of the session, or _GENERAL */
 int versions_listed(void);                              /* 1: the last session left a list */
 int version_was_loaded(uint32_t id);
+int version_was_deleted(uint32_t id, int *deleted);     /* of a save the memory lacks; g_env->chk is used */
 int version_was_told(uint32_t id);
 int version_was_imported(uint32_t id);
 void version_add_loaded(uint32_t id);

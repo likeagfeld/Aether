@@ -50,7 +50,7 @@ What keeps saves safe:
 - An operation that fails before the clearing leaves the memory alone. One that fails later is undone: cleared, the old set loaded, the old marker written.
 - After a power cut the next launch finds the journal. It goes on where the journal stands, if the memory is still the one the journal names (`resume_swap`).
 - A memory that Aether did not leave (another menu, a lost marker) is copied to `SAVES/_QUARANTINE/<n>` and the general set comes back.
-- Two versions of a save are never merged by date. The one in the memory counts; the other is kept in the set's `ALT/`, and the player is told once. `ACTIVE.TXT` and `SAVES/GENLIST.TXT` list the versions that were loaded, so that a save deleted in the game stays deleted.
+- Two versions of a save are never merged by date. The one in the memory counts; the other is kept in the set's `ALT/`, and the player is told once. `ACTIVE.TXT` and `SAVES/GENLIST.TXT` list the versions that were loaded, so that a save deleted in the game stays deleted. In a memory without the marker that counts only while a loaded save is still there unchanged: a console whose battery died, another console, or a player who deleted all of the general saves look the same, and there they come back.
 
 Which file is which, from the top down (`pgsparts.h`):
 

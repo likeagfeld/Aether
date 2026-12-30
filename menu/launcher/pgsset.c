@@ -98,15 +98,15 @@ int version_use(uint32_t len, int is_main, version_verdict *v)
 {
     char name[12];
     uint32_t n, id;
-    int i, rc;
+    int i, rc, deleted = 0;
     om_bup_dir d;
     v->torn = 0;
     v->use = VERSION_SKIP;
     if (len < OM_BUP_HDR) return 0;
     if ((rc = bram_list(&n)) != 0) return rc;
     if ((i = bram_find(g_env->rec, n)) < 0) {           /* deleted in the game, or new to the card */
-        if (versions_listed() && file_version(g_env->rec, len, &id) && version_was_loaded(id)) return 0;
-        v->use = VERSION_FILL;
+        if (file_version(g_env->rec, len, &id) && (rc = version_was_deleted(id, &deleted)) != 0) return rc;
+        if (!deleted) v->use = VERSION_FILL;
         return 0;
     }
     rc = bram_read_listed((uint32_t)i, name, &d);

@@ -126,6 +126,40 @@ static void first_days(void)
     for (k = 1; k <= changes && k <= 60; k++) newest_after_general(k);
 }
 
+/* --- the general saves and an empty console ----------------------------------------------------------------------- */
+/* a session with the general saves; then `gone` are not in the console any more, and it may have a save from elsewhere */
+static void general_session(const char *gone_a, const char *gone_b, const char *from_elsewhere)
+{
+    wipe();
+    in_memory("OLDGAME", 300, 100);
+    in_memory("OTHERGAME", 200, 110);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(launch_with_saves_off(), 0);
+    CHECK_INT(memory_date("OLDGAME"), 100);
+    if (gone_a) fake_bram_del(gone_a);
+    if (gone_b) fake_bram_del(gone_b);
+    if (from_elsewhere) in_memory(from_elsewhere, 100, 500);
+    CHECK_INT(launch(GAME), 0);
+    CHECK_INT(launch_with_saves_off(), 0);
+}
+
+static void empty_console(void)
+{
+    general_session("OLDGAME", "OTHERGAME", 0);         /* the battery, or a player who deleted all: they come back */
+    CHECK_INT(memory_date("OLDGAME"), 100);
+    CHECK_INT(memory_date("OTHERGAME"), 110);
+    general_session("OLDGAME", "OTHERGAME", "HISGAME"); /* another console: its save joins them */
+    CHECK_INT(memory_date("OLDGAME"), 100);
+    CHECK_INT(memory_date("OTHERGAME"), 110);
+    CHECK_INT(memory_date("HISGAME"), 500);
+    general_session("OLDGAME", "OTHERGAME", "OLDGAME"); /* one with the same game: its own save of it counts */
+    CHECK_INT(memory_date("OLDGAME"), 500);
+    CHECK_INT(memory_date("OTHERGAME"), 110);
+    general_session("OLDGAME", 0, 0);                   /* the other one is as it was left: this one was deleted */
+    CHECK_INT(memory_date("OLDGAME"), 0);
+    CHECK_INT(memory_date("OTHERGAME"), 110);
+}
+
 int main(void)
 {
     sc_begin();
@@ -135,6 +169,7 @@ int main(void)
     nonsense_name(bad_tail_and_size, "B\0\0X");
     two_of_one_name();
     first_days();
+    empty_console();
     sc_end();
     return th_done("test_savestory");
 }

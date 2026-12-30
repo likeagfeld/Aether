@@ -4,6 +4,7 @@
 
 static uint32_t s_loaded[OM_PGS_LIST], s_nloaded;
 static uint8_t s_have_list;
+static enum { UNASKED, NONE_LEFT, SOME_LEFT } s_left;   /* loaded versions the memory still holds as they were */
 static uint32_t s_told[TOLD_MAX], s_ntold;              /* by the sessions before */
 static uint32_t s_told_now[TOLD_MAX], s_ntold_now;
 static uint32_t s_imported[TOLD_MAX], s_nimported;      /* into _GENERAL and never loaded (pgsimp.c) */
@@ -53,6 +54,7 @@ int versions_load(const char *dir)
     uint32_t len = 0, at;                               /* at: the '\n' before the line looked at */
     s_nloaded = s_ntold = s_nimported = 0;
     s_have_list = 0;
+    s_left = UNASKED;
     rc = state_read(general ? OM_PGS_GENLIST : OM_PGS_ACTIVE, &len);
     if (rc == OM_SDW_NOFILE) return 0;
     if (rc) return rc;
@@ -76,6 +78,29 @@ static int holds(const uint32_t *id, uint32_t n, uint32_t want)
 }
 int versions_listed(void) { return s_have_list; }
 int version_was_loaded(uint32_t id) { return holds(s_loaded, s_nloaded, id); }
+
+/* A memory without the marker is the one that was left only if a loaded save is still in it, unchanged: an empty one had
+ * its battery die, or it is another console's. */
+int version_was_deleted(uint32_t id, int *deleted)
+{
+    char name[12];
+    uint32_t records, i;
+    int rc;
+    om_bup_dir d;
+    *deleted = s_have_list && version_was_loaded(id);
+    if (!*deleted || g_journal.s.has_marker) return 0;
+    if (s_left == UNASKED && (rc = bram_list(&records)) != 0) return rc;
+    for (i = 0; s_left == UNASKED && i < records; i++) {
+        if (!bram_save_name(i, name)) continue;
+        rc = bram_read(i, name, g_env->chk, OM_PGS_REC, &d);
+        if (rc && rc != OM_BUP_BROKEN) return rc;
+        if (!rc && version_was_loaded(om_pgs_rec_id(name, d.date, d.datasize, om_crc32(0, g_env->chk, d.datasize))))
+            s_left = SOME_LEFT;
+    }
+    if (s_left == UNASKED) s_left = NONE_LEFT;
+    *deleted = s_left == SOME_LEFT;
+    return 0;
+}
 int version_was_told(uint32_t id) { return holds(s_told, s_ntold, id); }
 int version_was_imported(uint32_t id) { return holds(s_imported, s_nimported, id); }
 void version_add_loaded(uint32_t id) { if (s_nloaded < OM_PGS_LIST) s_loaded[s_nloaded++] = id; }
