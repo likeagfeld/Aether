@@ -189,7 +189,10 @@ GAMES = {
          ("ls_rx", 0x1E4, "25895001", "{p2m_rd}"), ("hook_ovl", 0x88, "D22060702230C801", "D220470BE414C801"), ("hook_ovl", 0xB8,
          "671364502260AFE4", "6713470BE400AFE4"), ("hook_ovl", 0x104, "25895015", "{p2m_rd}"),)),
     # own: its V-BLANK-IN routine, set anew at every load of the game's
-    "keriotosse": Game(0x06001010, 0x06001C00, 2, lets=1, chain=1, dense=1, waits=1, brief=1, own=((0, "ker_vbl_isr", "ker_vbl_orig"),)),
+    # code: no read of the modem in V-BLANK-OUT, before the game's routine asks for the frame change there: over the adapter it took a line more, the VDP1
+    # had looked already, and 1,788 of 1,872 frames came a field late (emulated; now as over the NetLink). V-BLANK-IN and the hook's wait read too
+    "keriotosse": Game(0x06001010, 0x06001C00, 2, lets=1, chain=1, dense=1, waits=1, brief=1, own=((0, "ker_vbl_isr", "ker_vbl_orig"),),
+         code=(("ls_vbl_core", 0x30, "D108410B", "00090009"),)),
     # ask: the hook's wait on leaving asks for the pads with 0AH
     "legend-of-oasis": Game(0x06001010, 0x06001C00, 2, lets=1, dense=1, ask=1, waits=1),
     # pieces: with a visit the main stack comes down to 0x06001BD6 or lower. 0x0603C574-0x0603C83B is the tail of the game's table of 256

@@ -91,6 +91,11 @@ class Limits(unittest.TestCase):
         self.assertLessEqual(g.idle, g.base)
         self.assertGreaterEqual(g.idle + g.span, g.end)
 
+    def test_no_read_before_a_frame_change_asked_for_in_v_blank_out(self):
+        """Keriotosse: its V-BLANK-OUT routine asks for the frame change, behind the hook's read of the modem. Over the adapter the read took it
+        past the VDP1's look, and 1,788 of 1,872 frames came a field late. The call of ls_rx goes there, the rest of ls_vbl_core stays"""
+        self.assertIn(("ls_vbl_core", 0x30, "D108410B", "00090009"), adapterfile.GAMES["keriotosse"].code)
+
 
 if __name__ == "__main__":
     unittest.main()
