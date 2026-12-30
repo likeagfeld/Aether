@@ -152,7 +152,7 @@ class SaturnCall:
             c["last_rx"] = now
             self._control_in(c, data)
             if self.conn is c and c.get("keep_return") and "keep_t" in c and self.links and self.links.ls:
-                self.links.ls.leaver_in(data)   # no HELLO yet: a console counted as gone may be in its game still
+                self.links.ls.leaving.leaver_in(data)   # no HELLO yet: a console counted as gone may be in its game still
 
     def _control_in(self, c, data):
         for i in range(len(data)):
@@ -366,7 +366,7 @@ class SaturnCall:
     def _after_game(self, c):
         """A lockstep call whose session is over, on a line a reset drops: the game waits on, alive, until reset. Without
         --keep-line that is a hang-up, on which a waiting hook resets its console: not while the combo may be held."""
-        if not self.line.keep_s and self.links and self.links.ls and self.links.ls.leaver_may_hold():
+        if not self.line.keep_s and self.links and self.links.ls and self.links.ls.leaving.leaver_may_hold():
             return False
         return bool(c and c["mode"] == "lockstep" and not (self.links and self.links.ls and self.links.ls.active) and
                     not self.line.survives_reset())

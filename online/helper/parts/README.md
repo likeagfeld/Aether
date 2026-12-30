@@ -17,16 +17,38 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `lobby`, `finder`, `matchmaker`, `stun` | meeting them: the one lobby, a search our player asks for, the servers for both |
 | `first_contact`, `introductions` | two helpers prove who they are; a peer introduces another |
 | `known_peers` | the state file: who we are, whom we were linked to lately |
-| `presence` | our own Saturn as the others see it: here, away, idle, loading, coming back |
+| `presence` | our own Saturn as the others see it: here, away, idle, loading, coming back (`lobby` acts on it: out after ten idle minutes) |
 | `strangers` | addresses we hold no link to: refused, logged, ignored for a while |
 | `household` | the other helpers in this house, and which way to them comes first |
 | `partner`, `classic_relay` | asking another player to play; a classic NetLink game's bytes between two consoles |
 | `game_lists`, `player_view` | which games each player can load; the players as the menu and the page show them |
 | `lockstep`, `lockstep_wire`, `lockstep_relay`, `lockstep_feed` | a game that all consoles play in step |
+| `host_delay` | the input delay of such a game: Adaptive, Fixed, At breaks |
+| `own_turn` | only one player competes: that one's pad is played at once (Winter Heat, Decathlete) |
+| `live_seats` | which console's pad each port plays, changed while the game runs |
+| `leaving` | a player leaves, is lost or never plays; the room stops the game |
+| `state_checks`, `session_log` | are the consoles in step; what the log says of a game, a console gone silent |
 | `console_pace` | how much a console can take and how long its line takes, measured in the game: the same for every kind of line |
-| `edge_seats`, `edge_session`, `edge_paths`, `lag_probe` | the delay choice Per player; a measurement of delays |
+| `per_player`, `edge_seats`, `edge_session`, `edge_paths` | the delay choice Per player ("edge" in the code): every helper sends its pads to every other |
+| `lag_probe` | a measurement of delays |
 | `room`, `rooms`, `disc_versions`, `game_facts` | rooms, and which disc a player needs |
 | `games_here`, `disc_images`, `saves` | the games on this computer's folders and a MiSTer; a shared save |
 | `web_*` | the page for a phone |
-| `notes`, `link_test`, `debug_remote`, `live_status` | notes, the Link Test disc, our test rigs' remote pad, who is playing |
+| `notes`, `link_test`, `debug_remote`, `live_status` | the notes players write each other, the Link Test disc, our test rigs' remote pad, who is playing |
 | `small_tools`, `main` | the rest; the command line and the start |
+
+## Adding a kind of connection
+
+A new device (as a DreamPi's modem, a MiSTer, an emulator, a WiFi adapter) needs, besides the line itself in `saturn_line` and `saturn_call`:
+
+1. `wire_peers`: its number (`CONN_*`, under 8) and its name for `--connection` (`CONN_NAMES`). Without `--connection`, `SaturnLine.kind` tells it by what its modem says.
+2. The other side of the wire: `SB_CONN_*` in `online/sbc.h` and `online/sb/sbc.h`.
+3. Its tag beside the ping: `k_conn` in `online/sb/aether/screen.c` and in `menu/views/onsignal.c`. The page shows no kind.
+
+Everything else asks `L.line` for its speed and round trip; `console_pace` measures what it can take.
+
+## Tests
+
+`cd online/helper/tests && python3 -m unittest test_lobby` runs one file. The names follow the features, not the files here: `test_lobby`, `test_rooms`,
+`test_lockstep`, `test_per_player` and `test_edge_*`, `test_leave`, `test_web`. `test_parts` fails while `sbhelper.py` isn't joined anew. A rule that must
+not break gets a line in `prove_fail.py`, which breaks it on purpose and expects a test to fail; `test_prove_list` says when such a line no longer fits the code.

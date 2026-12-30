@@ -139,8 +139,8 @@ class Session(test_rooms.Rooms):
             self.assertTrue(l.ls.go(WH4), l.name)
         seats, self.relay = a.ls.seats, a.ls.relay
         self.cons = [Console(self.exe, seats, i * self.FRAME / (n + 1)) for i in range(n)]
-        tell = a.ls._local_tell
-        a.ls._local_tell = lambda resend=False: (self.events.extend(a.ls.relay.loc_events), tell(resend))[1]
+        tell = a.ls.own_turn.tell
+        a.ls.own_turn.tell = lambda resend=False: (self.events.extend(a.ls.relay.loc_events), tell(resend))[1]
         deliver = self.net.deliver
 
         def lossy(src, data, dst):
@@ -300,14 +300,14 @@ class Stretch(Session):
         self.play(15)
         a, at = self.ls[0].ls, self.relay.next
         self.assertEqual(self.relay.loc["src"], 0)
-        before, links = self.relay.delay_now(), a._console_links
+        before, links = self.relay.delay_now(), a.host_delay.console_links
 
         def waited():                   # B stood still 0.3 s when A's stretch began, and its helper timed that
             cons, l = links()
             if cons is not None:
                 l[1] = dict(l[1], need=19, ask=0.3, waits=(l[1]["waits"] or 0) ^ 0x80, wait_run=at)
             return cons, l
-        a._console_links = waited
+        a.host_delay.console_links = waited
         most = 0
         for _ in range(60):                                             # (a raise would come down again by the end)
             self.play(0.5)
@@ -455,7 +455,7 @@ class Faults(Session):
         self.start(2)
         self.play(18)
         a = self.ls[0].ls
-        frame = a.stop_all(sb.LOBBY_PICK, None)
+        frame = a.leaving.stop_all(sb.LOBBY_PICK, None)
         self.assertGreaterEqual(frame, len(self.cons[0].rows))          # past what the skier had already played
         self.play(3)
         self.assertEqual([len(c.rows) for c in self.cons], [frame, frame])
@@ -533,13 +533,13 @@ class Concurrent(Session):
     def start(self, n, names="ABCD"):
         """As Session.start; self.begun: at each stretch's begin, (its port, the latest turn the host had been told)."""
         ls = super().start(n, names)
-        self.begun, host, tell = [], ls[0].ls, ls[0].ls._local_tell
+        self.begun, host, tell = [], ls[0].ls, ls[0].ls.own_turn.tell
 
         def told(resend=False):
-            self.begun += [(e[2], max(host.turns.values())[1] & ~sb.LS_TURN_HALF)
+            self.begun += [(e[2], max(host.own_turn.turns.values())[1] & ~sb.LS_TURN_HALF)
                            for e in host.relay.loc_events if e[0] == "begin"]
             return tell(resend)
-        host._local_tell = told
+        host.own_turn.tell = told
         return ls
 
     def check(self, rows, who=None):
@@ -640,7 +640,7 @@ class Concurrent(Session):
         a, b = self.ls
         self.play(17)
         self.assertEqual(self.events, [])
-        at = a.ls.seat_ports([b.hid, a.hid])                            # B's console plays port 1 from here
+        at = a.ls.live_seats.seat_ports([b.hid, a.hid])                            # B's console plays port 1 from here
         self.assertIsNotNone(at)
         self.play(33)
         rows = self.same(1150)
@@ -658,7 +658,7 @@ class Concurrent(Session):
         a, b, c = self.ls
         self.play(15)
         self.assertEqual(self.relay.loc["src"], 1)
-        at = a.ls.seat_ports([a.hid, None, c.hid])
+        at = a.ls.live_seats.seat_ports([a.hid, None, c.hid])
         self.assertGreaterEqual(at, self.relay.next)
         self.play(15)
         rows = self.same(800)
@@ -1031,14 +1031,14 @@ class LateWord(Session):
     def test_a_word_of_a_stretch_that_is_over_is_not_taken_when_it_comes_late(self):
         self.start(2)
         b, host = self.ls[1].ls, self.ls[1].peers[self.ls[0].hid]
-        words, take = [], b._on_local
-        b._on_local = lambda p, body: (words.append(body), take(p, body))
+        words, take = [], b.own_turn.on_local
+        b.own_turn.on_local = lambda p, body: (words.append(body), take(p, body))
         self.play(33)
         self.assertEqual(self.relay.loc["src"], 0)                      # seat 1's second turn: seat 2 has none now
         self.assertIsNone(b.feed.loc)
         old = next(w for w in words if struct.unpack(">IBBIII", w[:18])[4])
         take(host, old)
-        self.assertEqual((b.feed.loc, b.loc_need), (None, None))
+        self.assertEqual((b.feed.loc, b.own_turn.need), (None, None))
 
 
 class Rate(Session):
@@ -1057,13 +1057,13 @@ class Rate(Session):
         self.start(2)
         a = self.ls[0].ls
         self.play(4.5)
-        self.assertEqual((a.feed.rate, a._step_rate()), (60.0, 60.0))
+        self.assertEqual((a.feed.rate, a.host_delay.step_rate()), (60.0, 60.0))
         before = self.relay.delay_now()
         while len(self.cons[0].rows) < 320:                             # run 300 is under a second ago
             self.play(0.1)
         self.assertEqual(a.feed.measured, 60.0)
         self.assertEqual(self.relay.loc["src"], 0)                      # LS_TURN_HALF is no player's bit
-        self.assertEqual(a._step_rate(), 30.0)
+        self.assertEqual(a.host_delay.step_rate(), 30.0)
         self.assertLessEqual(self.relay.delay_now(), (before + 1) // 2)     # in the stretch: for the frames after it
         self.play(28)
         rows = self.same(1050)
@@ -1658,33 +1658,32 @@ class Relay(unittest.TestCase):
 
 
 class Want(unittest.TestCase):
-    """Lockstep._local_want alone: what the host does with a turn report."""
+    """OwnTurn.want alone: what the host does with a turn report."""
 
     def host(self, mask, run=500):
-        ls = sb.Lockstep.__new__(sb.Lockstep)
+        ls = sb.Lockstep(type("L", (), {"view": type("V", (), {"title_for": staticmethod(lambda game: "WINTER HEAT")}), "active_player": True})())
         ls.relay = sb.LsRelay(2, 6, test_rooms.test_lobby.Clock(), 2)
-        ls.turns, ls.stop, ls.game, ls.raced = {0: (run, mask), 1: (run - 4, 0)}, None, WH4, -sb.LS_RACE_RUNS
-        ls.L = type("L", (), {"view": type("V", (), {"title_for": staticmethod(lambda game: "WINTER HEAT")}), "active_player": True})()
+        ls.own_turn.turns, ls.game = {0: (run, mask), 1: (run - 4, 0)}, WH4
         return ls
 
     def test_one_player_competing_is_wanted_and_two_or_a_mixed_report_never(self):
         for mask, want in ((1, (0, 0)), (2, (1, 1)), (sb.LS_TURN_MENU, None), (0, None), (3, None), (4, None),
                            (sb.LS_TURN_MENU | 1, None), (1 | sb.LS_TURN_HALF, (0, 0)), (3 | sb.LS_TURN_HALF, None)):
             ls = self.host(mask)
-            self.assertEqual(ls._local_want(), want, "turn %02X" % mask)
+            self.assertEqual(ls.own_turn.want(), want, "turn %02X" % mask)
             self.assertEqual(ls.relay.loc_from, 500 + 3 + sb.LS_RACE_RUNS if mask & 3 == 3 else 0, "turn %02X" % mask)
 
     def test_a_console_that_reports_no_turn_is_never_let_play_alone(self):
         ls = self.host(2)
-        self.assertEqual(ls._local_want(), (1, 1))
-        del ls.turns[1]                                                 # its hook has no active player: seat 1's says so
-        self.assertIsNone(ls._local_want())
+        self.assertEqual(ls.own_turn.want(), (1, 1))
+        del ls.own_turn.turns[1]                                                 # its hook has no active player: seat 1's says so
+        self.assertIsNone(ls.own_turn.want())
 
     def test_after_a_report_of_two_none_begins_for_the_race_window_past_the_next_report(self):
         ls = self.host(3, 500)
-        self.assertIsNone(ls._local_want())
-        ls.turns[0] = (504, 1)                                          # the heat ended at run 501, 502 or 503
-        self.assertEqual(ls._local_want(), (0, 0))                      # wanted, and the relay holds it back:
+        self.assertIsNone(ls.own_turn.want())
+        ls.own_turn.turns[0] = (504, 1)                                          # the heat ended at run 501, 502 or 503
+        self.assertEqual(ls.own_turn.want(), (0, 0))                      # wanted, and the relay holds it back:
         self.assertEqual(ls.relay.loc_from, 503 + sb.LS_RACE_RUNS)      # no console plays alone before (lsnet.h)
 
 

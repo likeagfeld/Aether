@@ -441,8 +441,8 @@ class Round5(Page):
             a.ls.from_saturn(sb.ls_up(20, 0, sb.LS_STALL))
             self.assertEqual((f.packets, f.parser.bad, f.last_rx), (got + 1, bad, self.clock.t), cut)
             a.ls.from_saturn(self.report())                     # and the next whole one is read
-            self.assertEqual(a.ls.stuck[1], 19)
-            a.ls.stuck = None
+            self.assertEqual(a.ls.session_log.stuck[1], 19)
+            a.ls.session_log.stuck = None
 
     def test_pads_that_look_like_a_report_are_pads(self):
         (a, b), _ = self.playing(("A", "B"))
@@ -464,7 +464,7 @@ class Round5(Page):
             self.assertEqual(self.silent("A", 20)[2], [])
 
     def test_an_error_in_the_silence_log_turns_it_off_and_the_game_goes_on(self):
-        with mock.patch.object(sb.Lockstep, "_last_packet", side_effect=KeyError("x")):
+        with mock.patch.object(sb.SessionLog, "_last_packet", side_effect=KeyError("x")):
             a, b, logs = self.silent("A", 20)
         self.assertEqual((a.silence_log, b.silence_log), (False, True))
         self.assertIsNotNone(a.ls.sid)

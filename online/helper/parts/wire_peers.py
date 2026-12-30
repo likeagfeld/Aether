@@ -29,10 +29,10 @@ X_SENDS_LIST = 0x10         # ... it is on a menu that says what is on its card,
 X_VIA = 0x40                # ... it plays a living seat's pads that the lockstep host passes on (EdgeVia)
 X_NO_CARD = 0x20            # ... that menu says its card did not answer (MYG_UNREAD)
 X_NO_MEMORY = 0x80          # ... its helper (an adapter) has no memory for the game of the room it is in, as large as that is
-# INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected
+# INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected. A kind is under 8
 CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
 CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
-CONN_FAST = 0x08            # ... with CONN_MODEM: its serial line runs at 28,800
+CONN_FAST = 0x08            # with CONN_MODEM: its serial line runs at 28,800
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
 GO_REPLY = 0x01

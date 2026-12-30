@@ -144,10 +144,10 @@ class Switch(test_rooms.Rooms):
         sid = a.ls.sid
         t0 = self.clock()
         self.assertEqual(a.rooms.switch(GH), (0, 0))
-        stop = a.ls.stop["frame"]
+        stop = a.ls.leaving.stop["frame"]
         self.assertGreater(stop, 20)
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
-        self.assertEqual((b.ls.stop["frame"], c.ls.stop["frame"], b.ls.stop["game"]), (stop, stop, GH))
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
+        self.assertEqual((b.ls.leaving.stop["frame"], c.ls.leaving.stop["frame"], b.ls.leaving.stop["game"]), (stop, stop, GH))
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)           # the old game until every console is there
         self.play(ls, 80, upto=stop)                                    # each runs on to the stop frame, then waits
         self.until(lambda: a.ls.sid is None, 3, "the host ends the session once every console is at the frame")
@@ -172,7 +172,7 @@ class Switch(test_rooms.Rooms):
         self.play(ls, 30)
         self.advance(0.5)
         a.rooms.switch(GH)
-        stop = a.ls.stop["frame"]
+        stop = a.ls.leaving.stop["frame"]
         self.advance(1.0)
         self.play([a, b], 60, upto=stop)                                # C's console stalls short of it
         self.advance(sb.LS_STOP_S / 2)
@@ -200,7 +200,7 @@ class Switch(test_rooms.Rooms):
         self.advance(0.5)
         sid, stamp = a.ls.sid, a.rooms.room().start["stamp"]
         self.assertEqual(a.rooms.switch(0), (0, 0))
-        self.play(ls, 60, upto=a.ls.stop["frame"])
+        self.play(ls, 60, upto=a.ls.leaving.stop["frame"])
         self.until(lambda: a.rooms.room().start["stamp"] == stamp + 1, 3, "a new start")
         r = a.rooms.room()
         self.assertEqual((r.game, r.start["game"]), (BM, BM))
@@ -212,7 +212,7 @@ class Switch(test_rooms.Rooms):
         self.play(ls, 30, lead=sb.LS_LEAD_NONE)                         # LEAD without the reset bit: an older hook
         self.advance(0.5)
         a.rooms.switch(GH)
-        self.play(ls, 60, lead=sb.LS_LEAD_NONE, upto=a.ls.stop["frame"])
+        self.play(ls, 60, lead=sb.LS_LEAD_NONE, upto=a.ls.leaving.stop["frame"])
         self.until(lambda: a.ls.sid is None, 3, "ended")
         self.advance(1.0)
         for n in "ABC":

@@ -126,7 +126,7 @@ class Companion:
             names = ["" if s is None or s >= len(ls.srcs) or not ls.srcs[s] else ls._src_name(s) for s in ports]
             names += ["P%d" % (i + 1) for i in range(len(names), ls.seats)]
             f = ls.feed
-            delay = ls.health["delay"] if ls.health else ls.delay
+            delay = ls.session_log.health["delay"] if ls.session_log.health else ls.delay
             out = {"kind": "lockstep", "title": self._title(ls.game), "delay": delay, "seats": ls.seats,
                    "host": L.rooms.name_of(ls.host_hid), "you_host": ls.host, "started": ls.active,
                    "you": {"seat": None if ls.seat is None else ls.seat + 1, "stalls": f.aux["stalls"],
@@ -134,8 +134,8 @@ class Companion:
                    "report": None, "desyncs": ls.relay.desync if ls.relay and ls.relay.checked_n else None,
                    "checks": ls.relay.desync_text(ls._src_name) if ls.relay else None, "sid": "%08x" % ls.sid,
                    "first_differed": dict((p, f) for p, (f, _) in ls.relay.part_first.items()) if ls.relay else None,
-                   "method": ls.method_view() if ls.host and ls.room else None}
-            h = ls.health
+                   "method": ls.host_delay.method_view() if ls.host and ls.room else None}
+            h = ls.session_log.health
             if h:
                 rows = [dict(x, seat=i + 1, name=names[i]) for i, x in enumerate(h["rows"][:len(names)])]
                 live = [x for x in rows if not x["gone"] and x["held"]]
@@ -228,14 +228,14 @@ class Companion:
         if ls is None or not ls.host or ls.sid is None:
             return 409, {"ok": False, "error": "No game of yours is playing: pick the room's input delay instead."}
         m = DELAY_MODES.index(mode)
-        err = ls.method_refused(m, n)
+        err = ls.host_delay.method_refused(m, n)
         if not err:
             R.set_delay_mode(m)         # the room shows it; it ends any method set before
-            err = ls.method(m, n)
+            err = ls.host_delay.method(m, n)
         log.info("companion: method %s%s -> %s", mode, "" if n is None else " %d" % n, err or "OK")
         L.presence.touch()
-        return (409, {"ok": False, "error": err, "method": ls.method_view()}) if err else \
-            (200, {"ok": True, "method": ls.method_view()})
+        return (409, {"ok": False, "error": err, "method": ls.host_delay.method_view()}) if err else \
+            (200, {"ok": True, "method": ls.host_delay.method_view()})
 
     def act(self, req):
         """(HTTP status, reply) for one action from the page."""

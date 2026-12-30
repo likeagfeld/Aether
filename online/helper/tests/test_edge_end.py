@@ -96,8 +96,8 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
                 c.tick()
             self.advance(0.05, dt=0.05)
             for l in (a, b):
-                if l.name not in self.stops and l.ls.sid is not None and l.ls.stop and l.ls.stop.get("frame"):
-                    self.stops[l.name] = (l.ls.stop["frame"], l.ls.edge.cap if l.ls.edge is not None else None)
+                if l.name not in self.stops and l.ls.sid is not None and l.ls.leaving.stop and l.ls.leaving.stop.get("frame"):
+                    self.stops[l.name] = (l.ls.leaving.stop["frame"], l.ls.edge.cap if l.ls.edge is not None else None)
             if all(c.reset_at is not None for c in cons) and a.ls.sid is None and b.ls.sid is None:
                 break
         return a, b, cons

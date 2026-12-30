@@ -54,17 +54,17 @@ class Broken(unittest.TestCase):
 
     def test_to_a_watcher_too_whose_way_is_nobodys_delay(self):
         s = self.play(between(1, 2, lambda t: t > 10), watch=1, net=0.040)
-        self.assertTrue(s.ls[0].edge_via.raised)
+        self.assertTrue(s.ls[0].per_player.via.raised)
         self.assertEqual([d for t, d in s.delays if t > s.t0 + 10], [])
 
     def test_a_whole_link_is_passed_nothing(self):
         s = self.play(lambda t, a, b: False, secs=15, loss=0.02)
-        v = s.ls[0].edge_via
+        v = s.ls[0].per_player.via
         self.assertEqual((v.via, v.tries, v.raised), ({}, {}, {}))
 
     def test_a_moment_without_it_raises_no_delay(self):
         s = self.play(between(1, 2, lambda t: 10 < t < 10.6))
-        v = s.ls[0].edge_via
+        v = s.ls[0].per_player.via
         self.assertTrue(v.tries)
         self.assertEqual((v.via, v.raised), ({}, {}))
         self.assertEqual([d for t, d in s.delays if t > s.t0 + 10], [])
@@ -93,8 +93,8 @@ class Broken(unittest.TestCase):
 
     def test_it_ends_once_the_link_is_back(self):
         s = self.play(between(1, 2, lambda t: 10 < t < 40), secs=150, net=0.040)
-        self.assertEqual(s.ls[0].edge_via.via, {})
-        self.assertGreater(s.t, max(s.ls[0].edge_via.raised.values()))
+        self.assertEqual(s.ls[0].per_player.via.via, {})
+        self.assertGreater(s.t, max(s.ls[0].per_player.via.raised.values()))
         before = [d for t, d in s.delays if t < s.t0 + 10][-1]
         self.assertLessEqual(max(a - b for a, b in zip(s.delays[-1][1], before)), 1)    # as far as a delay comes down
 
@@ -258,7 +258,7 @@ class Helpers(test_edge_checks.Game):
         for l in ls:
             if l.name in names:
                 l.xcaps &= ~sb.X_VIA
-                l.ls._cut_home = lambda *a: None                                # nor does it leave by itself once it was dropped
+                l.ls.leaving.cut_home = lambda *a: None                                # nor does it leave by itself once it was dropped
         self.advance(1.5)
 
     def test_with_an_older_helper_the_later_seat_goes_after_3_s_and_the_others_play_on(self):
@@ -308,7 +308,7 @@ class Helpers(test_edge_checks.Game):
     def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
         ls = self.game(("A", "B", "C"))
         ls[0].ls._src_name = lambda s: "N" * 12
-        ls[0].ls._edge_no_link(1, 2)
+        ls[0].ls.per_player._no_link(1, 2)
         self.assertEqual(ls[0].rooms.room().news[1], "N" * 12 + " is an idle pad now")
 
 

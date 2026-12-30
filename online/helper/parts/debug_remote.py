@@ -200,7 +200,7 @@ class DebugRemote:
             ls = self._lockstep()
             if ls is None or ls.edge is None or ls.sid is None:
                 return "error: no --sync edge game on this helper"
-            return "ok edge %08X\n%s" % (ls.sid, ls.edge_text(self.clock() if hasattr(self, "clock") else
+            return "ok edge %08X\n%s" % (ls.sid, ls.per_player.text(self.clock() if hasattr(self, "clock") else
                                                                 time.monotonic()).replace("; ", "\n"))
         if cmd == "active":
             if args not in (["on"], ["off"]) or h.links is None:

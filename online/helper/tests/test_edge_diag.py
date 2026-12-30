@@ -54,7 +54,7 @@ class EdgeDiag(test_rooms.Rooms):
     def test_a_malformed_edge_datagram_is_logged_with_its_sender_size_and_first_bytes(self):
         a, b = self.game()
         body = struct.pack(">I", b.ls.sid) + b"\x01\x02\x03"
-        b.ls._on_edge(self.peer(b, "A"), body)
+        b.ls.per_player.on_pads(self.peer(b, "A"), body)
         got = self.lines.having("dropped a D_LS_EDGE")
         self.assertEqual(len(got), 1, self.lines.msgs[-5:])
         self.assertIn("from A", got[0])
@@ -62,18 +62,18 @@ class EdgeDiag(test_rooms.Rooms):
         self.assertIn("010203", got[0])
         self.assertRegex(got[0], r"error|Error")
         for _ in range(5):                          # more within the window: counted, not logged
-            b.ls._on_edge(self.peer(b, "A"), body)
+            b.ls.per_player.on_pads(self.peer(b, "A"), body)
         self.assertEqual(len(self.lines.having("dropped a D_LS_EDGE")), 1)
         self.run_for(sb.EDGE_DROP_LOG_S + 0.1)    # the game plays on (silent consoles would end it)
         self.assertIsNotNone(b.ls.edge)
-        b.ls._on_edge(self.peer(b, "A"), body)
+        b.ls.per_player.on_pads(self.peer(b, "A"), body)
         got = self.lines.having("dropped a D_LS_EDGE")
         self.assertEqual(len(got), 2)
         self.assertIn("5 more dropped since", got[1])
 
     def test_a_datagram_of_another_session_is_not_a_drop(self):
         a, b = self.game()
-        b.ls._on_edge(self.peer(b, "A"), struct.pack(">I", (b.ls.sid + 1) & 0xFFFFFFFF) + b"\x01\x02\x03")
+        b.ls.per_player.on_pads(self.peer(b, "A"), struct.pack(">I", (b.ls.sid + 1) & 0xFFFFFFFF) + b"\x01\x02\x03")
         self.assertEqual(self.lines.having("dropped a D_LS_EDGE"), [])
 
     # (2)

@@ -43,7 +43,7 @@ class InARoom(test_edge_checks.Game):
             self.assertGreaterEqual(len(ran), 4, l.name)
             self.assertLessEqual(max(b - a for a, b in zip([t] + ran, ran)), sb.CHORES_S + 0.0051)
         a = ls[0]
-        self.assertIsNotNone(a.ls.stop_all(sb.LOBBY_PICK, None))    # the game stops: every pass from here on
+        self.assertIsNotNone(a.ls.leaving.stop_all(sb.LOBBY_PICK, None))    # the game stops: every pass from here on
         ran = counted(a)
         for _ in range(20):
             self.pass_of(a)

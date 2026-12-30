@@ -47,10 +47,10 @@ class Pass(test_links.LinkTest):
                              game=GAME, lshost=a.hid, pad=1, delay=DELAY, t=0)
             l.ls._begin(7, GAME, 2, DELAY, seat, a.hid, 1, [a.hid, b.hid], edge=edge)
             l.ls.recv = {b.hid: 1} if l is a else {}
-            l.ls.edge_own = None        # the schedule's delay alone: these count single pads
+            l.ls.per_player.own = None        # the schedule's delay alone: these count single pads
             self.assertTrue(l.ls.go(GAME))
         self.srv, self.us, self.steps, self.sent, self.down = srv, us, [], [], sb.LsDownParser(2)
-        step, send = us.ls._edge_tick, us._send
+        step, send = us.ls.per_player.tick, us._send
 
         def ticked(now):
             self.steps.append(now)
@@ -59,7 +59,7 @@ class Pass(test_links.LinkTest):
         def sending(dtype, body, p):
             self.sent += [bytes(body)] * (dtype == (sb.D_LS_EDGE if edge else sb.D_LS_BUNDLE))
             return send(dtype, body, p)
-        us.ls._edge_tick, us._send = ticked, sending
+        us.ls.per_player.tick, us._send = ticked, sending
         self.wake()
         self.far.on_readable(self.far.udp)      # the host's horizon, whichever it is
         self.rows()
@@ -86,7 +86,7 @@ class Pass(test_links.LinkTest):
         """The other console's runs, a check at every 4th, a D_LS_EDGE each."""
         for r in runs:
             self.far.ls.from_saturn(sb.ls_up(r, 0, 0 if r % 4 else sb.LS_VALID | 5, lead=LEAD))
-            self.far.ls._edge_tick(self.clock())
+            self.far.ls.per_player.tick(self.clock())
 
     def test_one_edge_step_a_pass_however_many_datagrams_waited(self):
         for host in (False, True):
@@ -157,8 +157,8 @@ class Pass(test_links.LinkTest):
 
             def state():
                 e = {k: v for k, v in vars(f.edge).items() if not k.startswith("_")}
-                return repr((e, f.check_next, f.check_due, f.check_ack, f.feed.hashes, f.relay and f.relay.hashes,
-                             f.relay and f.relay.checked, p.rtt, list(p.rtt_samples), f.edge_drops))
+                return repr((e, f.state_checks.next, f.state_checks.due, f.state_checks.ack, f.feed.hashes, f.relay and f.relay.hashes,
+                             f.relay and f.relay.checked, p.rtt, list(p.rtt_samples), f.per_player.drops))
             seen = []
             for body in self.sent:
                 f.on_datagram(sb.D_LS_EDGE, p, body)
@@ -246,9 +246,9 @@ class Pass(test_links.LinkTest):
             us.on_readable(us.udp)
             r = us.ls.relay
             if what == "stop":
-                self.assertEqual(us.ls.stop_all(sb.LOBBY_PICK, None), 6 + DELAY)
+                self.assertEqual(us.ls.leaving.stop_all(sb.LOBBY_PICK, None), 6 + DELAY)
             elif what == "ports":
-                self.assertEqual(us.ls.seat_ports([self.far.hid, us.hid]), 6 + DELAY)
+                self.assertEqual(us.ls.live_seats.seat_ports([self.far.hid, us.hid]), 6 + DELAY)
             self.assertEqual(r.next, 6 + DELAY, what)
             self.assertEqual([b[1] for f, b in r.bundles.items() if f >= DELAY], [0x04] * 6, what)
 
@@ -294,7 +294,7 @@ class Pass(test_links.LinkTest):
             self.far_in(0, 1, 2)
             self.saturn(0, 1, 2)
             self.wake(us.udp, srv.saturn.conn["sock"])
-            self.assertEqual(us.ls.stop_all(GAME, lambda: done.append(1)), 3 + DELAY)
+            self.assertEqual(us.ls.leaving.stop_all(GAME, lambda: done.append(1)), 3 + DELAY)
             self.assertEqual(done, [])                  # the consoles are not there yet
             if dead:
                 srv.saturn._close("the line")
@@ -315,8 +315,8 @@ class Pass(test_links.LinkTest):
             self.assertFalse(us.ls._saturn_quiet(self.clock.t))
         done = []
         for name, way in (("end", lambda us: us.ls.end("test")), ("leave", leave), ("quiet", quiet),
-                          ("stop", lambda us: self.assertIsNone(us.ls.stop_all(sb.LOBBY_PICK, lambda: done.append(1)))),
-                          ("ports", lambda us: self.assertIsNone(us.ls.seat_ports([self.far.hid, us.hid]))),
+                          ("stop", lambda us: self.assertIsNone(us.ls.leaving.stop_all(sb.LOBBY_PICK, lambda: done.append(1)))),
+                          ("ports", lambda us: self.assertIsNone(us.ls.live_seats.seat_ports([self.far.hid, us.hid]))),
                           ("tick", lambda us: us.tick())):
             srv, us = self.server(True, edge=False), self.us
             self.far_in(0, 1, 2)

@@ -64,7 +64,7 @@ class Budget(unittest.TestCase):
 class Rate(unittest.TestCase):
     def test_paths_are_counted_at_the_step_rate_never_at_a_loads_slow_second(self):
         s = pp.Sim(shape=[("run", 900, 60.0), ("load", 4.7), ("run", 600, 30.0)])
-        seats, seen = s.ls[0].edge_seats, []
+        seats, seen = s.ls[0].per_player.seats, []
         real = seats.evaluate
         seats.evaluate = lambda now, run, b, d, run_s=None, *more: (
             seen.append(round(run_s, 5)), real(now, run, b, d, run_s, *more))[1]
@@ -164,7 +164,7 @@ class Start(unittest.TestCase):
             ls.feed.trips.fast = False
         s.play()
         self.assertTrue(s.same()[1])
-        return s, [max([0.0] + [x for d in ls.edge_delay.legs.values() for _, x in d]) for ls in s.ls]
+        return s, [max([0.0] + [x for d in ls.per_player.path.legs.values() for _, x in d]) for ls in s.ls]
 
     def test_a_silent_hooks_load_in_its_first_runs_is_in_no_leg(self):
         for runs, pause in ((1, 2.4), (3, 2.4), (7, 2.4), (1, 0.45), (3, 0.45), (7, 0.45)):
@@ -176,7 +176,7 @@ class Start(unittest.TestCase):
         for runs in (1, 3, 7):
             s, most = self.game(runs, 2.4, alive=True)
             for ls in s.ls:                 # the 12 frames of its start go out at once: the last waits 128 ms, for nobody
-                self.assertLess(max([0] + [x for _, x in ls.edge_delay.legs["fifo"]]), 0.03, runs)
+                self.assertLess(max([0] + [x for _, x in ls.per_player.path.legs["fifo"]]), 0.03, runs)
             self.assertLess(max(most), 1.0, runs)
             self.assertLess(max(max(d) for _, d in s.delays), 16, runs)
 
@@ -257,7 +257,7 @@ class Longest(unittest.TestCase):
                         s.done = True
                         for ls in s.ls:
                             for k in range(8):
-                                getattr(ls.edge_delay, leg)(t, 1.0 * (2 if leg == "internet" else 1))
+                                getattr(ls.per_player.path, leg)(t, 1.0 * (2 if leg == "internet" else 1))
                 pp.Sim(shape=[("run", 900, 60.0)], hook=late).play()
             finally:
                 log.info = keep
@@ -291,7 +291,7 @@ class Odd(unittest.TestCase):
             if k < n and t >= s.t0 + 20 + 0.7 * k:
                 s.odd = k + 1
                 for ls in s.ls:
-                    getattr(ls.edge_delay, leg)(t, secs)
+                    getattr(ls.per_player.path, leg)(t, secs)
         s = pp.Sim(shape=[("run", 2100, 60.0)], hook=hook).play()
         was = [d for t, d in s.delays if t < s.t0 + 20][-1]
         return max(x - y for t, d in s.delays if t >= s.t0 + 20 for x, y in zip(d, was)) if s.delays[-1][0] > s.t0 + 20 else 0
@@ -317,8 +317,8 @@ class Odd(unittest.TestCase):
         taps = lambda s: lambda r: pp.A if (r + 3 * s) % 9 < 2 else 0       # noqa: E731
         s, seen = pp.Sim(shape=pp.pieces(), pads=taps), []
         for ls in s.ls:
-            real = ls.edge_delay.fifo
-            ls.edge_delay.fifo = lambda t, x, real=real: (seen.append(x), real(t, x))
+            real = ls.per_player.path.fifo
+            ls.per_player.path.fifo = lambda t, x, real=real: (seen.append(x), real(t, x))
         s.play()
         self.assertGreater(len(seen), 5000)
         self.assertLess(max(seen), 0.5)
@@ -329,7 +329,7 @@ class Left(unittest.TestCase):
         """Its helper lives on in the room, on a line that has got bad; the other seat's still counts."""
         def hook(s, t):
             if t >= s.t0 + 8:
-                s.ls[2]._edge_tick, s.ls[2].pump = lambda now: None, lambda: None       # it left: silent for the session
+                s.ls[2].per_player.tick, s.ls[2].pump = lambda now: None, lambda: None       # it left: silent for the session
                 s.cons[2].end = 0
                 for ls in s.ls[:2]:
                     ls.L.peers[bytes([3]) * 8].rtt_samples.append((t, 0.9))
@@ -339,7 +339,7 @@ class Left(unittest.TestCase):
         s.play(limit=45)
         for ls in s.ls[:2]:
             self.assertTrue(ls.edge.gone(2))
-            got = [(t, x) for t, x in ls.edge_delay.legs["internet"] if t > s.t0 + 12]
+            got = [(t, x) for t, x in ls.per_player.path.legs["internet"] if t > s.t0 + 12]
             self.assertGreater(len(got), 10)
             self.assertLess(max(x for _, x in got), 0.1)
 
@@ -352,7 +352,7 @@ class Watcher(unittest.TestCase):
             if join and t >= s.t0 + join and s.ls[0].relay.ports == [0, 1]:
                 h = s.ls[0]
                 h.relay.remap([0, 2])
-                h.edge.remap(h.relay.ports, h._edge_join_delays(h.relay.ports))
+                h.edge.remap(h.relay.ports, h.per_player.join_delays(h.relay.ports))
         s = pp.Sim(n=3, watch=1, far={2: far}, shape=[("run", 1800, 60.0)], hook=hook)
         s.play(limit=45)
         self.assertTrue(s.same()[1])
@@ -397,7 +397,7 @@ class InRate(unittest.TestCase):
                         got, self.box[s] = self.box[s], []
                         for fn, a in got:
                             fn(self, *a)
-                        self.ls[s]._edge_tick(self.t)
+                        self.ls[s].per_player.tick(self.t)
                         self.ls[s].pump()
                 self.at(self.t + 0.001, self.tick)
         S.box, S.next = [[] for _ in range(seats)], [0.002 * s for s in range(seats)]
@@ -614,9 +614,9 @@ class Convert(unittest.TestCase):
             sum_s = 0.0
             for k in (0, 8, 16):                # the change at another point of the host's measured second
                 s = pp.Sim(shape=[("run", 1200, 60.0), ("load", 4.7), ("run", 1200 + k, 30.0), ("run", 600, 60.0)])
-                seats = s.ls[0].edge_seats
+                seats = s.ls[0].per_player.seats
                 for ls in s.ls:
-                    ls.edge_own = None
+                    ls.per_player.own = None
                 if not lend:
                     real = seats.evaluate
                     seats.evaluate = lambda now, run, b, d, run_s=None, loading=False, up_s=None, real=real: real(

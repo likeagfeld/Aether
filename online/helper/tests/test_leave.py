@@ -71,10 +71,10 @@ class Leave(test_rooms.Rooms):
         sid, start = a.ls.sid, a.rooms.room().start["stamp"]
         t0 = self.clock()
         self.press(a)
-        stop = a.ls.stop["frame"]
-        self.assertEqual(a.ls.stop["game"], sb.LOBBY_PICK)
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
-        self.assertEqual((b.ls.stop["frame"], c.ls.stop["frame"]), (stop, stop))
+        stop = a.ls.leaving.stop["frame"]
+        self.assertEqual(a.ls.leaving.stop["game"], sb.LOBBY_PICK)
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
+        self.assertEqual((b.ls.leaving.stop["frame"], c.ls.leaving.stop["frame"]), (stop, stop))
         self.play(ls, 80, upto=stop)
         self.until(lambda: a.ls.sid is None, 3, "the host ends the session once every console is at the frame")
         self.assertLess(self.clock() - t0, sb.LS_STOP_S)
@@ -129,10 +129,10 @@ class Leave(test_rooms.Rooms):
         a, b, c = ls = self.room3()
         self.play(ls, 40)
         self.hold(ls, a, 2.0)
-        self.assertEqual((a.ls.sid is not None, a.ls.stop), (True, None))
+        self.assertEqual((a.ls.sid is not None, a.ls.leaving.stop), (True, None))
         self.assertFalse(any(sb.ls_reset() in bytes(v) for v in self.out.values()))
         self.send(a, 0, LEAD)
-        stop = a.ls.stop["frame"]
+        stop = a.ls.leaving.stop["frame"]
         self.play(ls, 80, upto=stop)
         self.until(lambda: a.ls.sid is None, 3, "the host ends the session once every console is at the frame")
         self.assertTrue(all(self.out[n].endswith(sb.ls_reset()) for n in "ABC"))
@@ -153,8 +153,8 @@ class Leave(test_rooms.Rooms):
         t0 = self.clock()
         self.send(b, 0x0F, LEAVE)
         self.press(a)                                                   # the host ends the game while B holds
-        stop = a.ls.stop["frame"]
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+        stop = a.ls.leaving.stop["frame"]
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
         self.hold(ls, b, 1.5, upto=stop)
         self.until(lambda: c.ls.sid is None, 3, "the host's end reaches C")
         self.assertIsNotNone(b.ls.sid)
@@ -169,8 +169,8 @@ class Leave(test_rooms.Rooms):
         t0 = self.clock()
         self.send(a, 0x0F, LEAVE)
         self.assertEqual(a.rooms.switch(GH), (0, 0))                    # the panel switches while A's player holds
-        stop = a.ls.stop["frame"]
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+        stop = a.ls.leaving.stop["frame"]
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
         self.hold(ls, a, 2.0, upto=stop)
         self.assertIsNotNone(a.ls.sid)
         self.assertFalse(any(sb.ls_reset() in bytes(v) for v in self.out.values()))
@@ -195,7 +195,7 @@ class Leave(test_rooms.Rooms):
         self.press(b, lead=LEAD)                                        # an older hook: the pad alone says nothing
         self.press(a, lead=LEAD)
         self.advance(1.0)
-        self.assertTrue(all(l.ls.sid is not None and l.ls.stop is None and not l.presence.returning for l in ls))
+        self.assertTrue(all(l.ls.sid is not None and l.ls.leaving.stop is None and not l.presence.returning for l in ls))
 
     def test_a_leaving_console_is_held_240_s_and_others_see_it_returning(self):
         a, b, c = ls = self.room3()
@@ -291,9 +291,9 @@ class LeaveSilent(test_rooms.Rooms):
         self.send(l, 0x0F, LEAVE, stall=sb.LS_STALL)                # a hook in a wait: it is still in the game
         self.advance(1.5)
         self.assertIsNotNone(l.ls.sid)
-        self.assertFalse(l.ls.left)
+        self.assertFalse(l.ls.leaving.left)
         self.advance(1.0)
-        self.assertTrue(l.ls.sid is None or l.ls.left)              # 2 s from that STALL
+        self.assertTrue(l.ls.sid is None or l.ls.leaving.left)              # 2 s from that STALL
         self.assertEqual(self.resets(l.name), 0)
 
     def test_a_hosts_stall_at_1500_ms_cancels_the_shortcut(self):
@@ -360,7 +360,7 @@ class LeaveSilent(test_rooms.Rooms):
         self.play(ls, 40)
         self.left(a)
         self.advance(5.0)                                           # nobody reaches the stop frame: the host waits
-        self.assertIsNotNone(a.ls.stop)
+        self.assertIsNotNone(a.ls.leaving.stop)
         for _ in range(10):                                         # past LS_LEAVE_HOLD_S from the press, and the stop's
             self.send(a, 0x0F, LEAVE, stall=sb.LS_STALL)
             self.advance(0.5)
@@ -556,11 +556,11 @@ class LeaveQuiet(test_rooms.Rooms):
     def test_a_host_that_went_quiet_without_the_leave_bit_is_reset_at_once_as_before(self):
         a, b, c = self.quiet(0, False)
         self.assertEqual(self.resets("A"), 3)
-        self.assertIsNone(a.ls.leaver)
+        self.assertIsNone(a.ls.leaving.leaver)
 
     def test_a_guest_that_went_quiet_without_the_leave_bit_is_left_as_before(self):
         a, b, c = self.quiet(1, False)
-        self.assertIsNone(b.ls.leaver)
+        self.assertIsNone(b.ls.leaving.leaver)
         self.assertFalse(b.presence.returning)
         self.advance(8.0)
         for _ in range(3):
@@ -1616,7 +1616,7 @@ class CancelledStart(test_rooms.Rooms):
         self.assertFalse(self.news_on(hb, call))                    # then it lapses as any news does
 
     def test_news_told_while_the_console_returns_waits_too(self):
-        # the host's no-show line (Lockstep.seat_left) told after B's LOADING of the menu
+        # the host's no-show line (Leaving.seat_left) told after B's LOADING of the menu
         hb, call = self.cancelled(back=True, during=lambda a: a.rooms.game_news(
             "C didn't load - playing on without them", "C didn't load: playing on"))
         self.assertTrue(self.news_on(hb, call, b"C didn't load"))

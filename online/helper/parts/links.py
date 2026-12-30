@@ -1,8 +1,8 @@
 class Links:
     """Peer links on one UDP socket; driven by the Server's loop (tick + on_readable)."""
 
-    silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (Lockstep._silence_watch)
-    active_player = True                # --active-player: this helper's as the lockstep host (Lockstep._local_want)
+    silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (SessionLog.silence_watch)
+    active_player = True                # --active-player: this helper's as the lockstep host (OwnTurn.want)
     debug_remote = False                # --debug-remote: ctl may hold our Saturn's pad in a lockstep game
 
     def __init__(self, port=DEFAULT_UDP_PORT, host="0.0.0.0", room=DEFAULT_ROOM, matchmaker=None,
@@ -572,7 +572,7 @@ class Links:
     def _game_runs(self):
         """Our Saturn is in a lockstep game that nobody is starting or stopping."""
         ls, r = self.ls, self.rooms.room()
-        return ls is not None and ls.sid is not None and ls.active and ls.stop is None and \
+        return ls is not None and ls.sid is not None and ls.active and ls.leaving.stop is None and \
             (r is None or r.phase == PH_PLAYING)
 
     def _chores(self, now):

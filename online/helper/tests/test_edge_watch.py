@@ -172,10 +172,10 @@ class Room(test_edge_checks.Game):
         ls = self.game(("A", "B", "W"), watch=("W",))
         self.play(6)
         w = ls[2].ls
-        real, w._on_edge = w._on_edge, lambda p, body: None
+        real, w.per_player.on_pads = w.per_player.on_pads, lambda p, body: None
         self.play(10)
         self.assertGreater(ls[0].ls.edge.next_rel - w.edge.next_rel, 300)
-        w._on_edge = real
+        w.per_player.on_pads = real
         self.play(4)
         self.assertLess(ls[0].ls.edge.next_rel - w.edge.next_rel, 20)
 
@@ -183,7 +183,7 @@ class Room(test_edge_checks.Game):
         ls = self.game(("A", "B", "W"), watch=("W",))
         self.play(6)
         w = ls[2]
-        w.ls._on_edge = lambda p, body: None                            # nothing of the game reaches it
+        w.ls.per_player.on_pads = lambda p, body: None                            # nothing of the game reaches it
         run = self.cons[0].run
         self.play(15)
         self.assertIsNotNone(w.ls.sid)

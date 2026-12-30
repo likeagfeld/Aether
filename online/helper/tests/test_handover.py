@@ -30,9 +30,9 @@ class Handover(test_edge_checks.Game):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(6)
         real, w.ls._on_bundle = w.ls._on_bundle, lambda p, body: None       # heard all the time, and hears no bundle
-        said, w.ls._on_health = w.ls._on_health, lambda p, body: None
+        said, w.ls.session_log.on_health = w.ls.session_log.on_health, lambda p, body: None
         self.play(12)
-        w.ls._on_bundle, w.ls._on_health = real, said
+        w.ls._on_bundle, w.ls.session_log.on_health = real, said
         self.play(3)
         self.assertIsNone(w.ls.sid)
         self.assertIsNotNone(self.cons[2].reset_at)                         # its console left the game
@@ -162,7 +162,7 @@ class Handover(test_edge_checks.Game):
             else:
                 b.line.drain, b.ls.feed.keepalive = end, True             # as what it reads of a silent Saturn may
                 b.ls.feed.last_rx = self.clock.t - sb.LS_QUIET_WAIT_S - 1
-                b.ls._edge_tick = lambda now: None
+                b.ls.per_player.tick = lambda now: None
             for _ in range(40):
                 self.cons[0].tick()
                 self.advance(0.05, dt=0.05, skip=(b,))
@@ -186,11 +186,11 @@ class Handover(test_edge_checks.Game):
     def test_a_room_host_outside_the_game_gets_its_ports_once_the_console_is_ready(self):
         a, b, w = self.start(sb.DM_ADAPTIVE)
         self.play(1, skip=lambda i, c: c.seat == 2)
-        a.ls._seat_asked([a.hid, w.hid])
+        a.ls.live_seats.asked([a.hid, w.hid])
         self.play(0.5, skip=lambda i, c: c.seat == 2)
         self.assertEqual(a.ls.relay.ports, [0, 1])
         self.play(1)                                                        # it starts, a second and a half behind
-        self.assertEqual((a.ls.relay.ports, a.ls.seat_due), ([0, 2], None))
+        self.assertEqual((a.ls.relay.ports, a.ls.live_seats.due), ([0, 2], None))
         self.runs_on()
 
 

@@ -234,10 +234,10 @@ class DelayMode(Rooms):
         self.assertEqual(a.rooms.start(), (0, 2))
         self.advance(1.0)
         for l in (a, b):
-            self.assertEqual((l.ls.rcfg["dmode"], l.ls.delay_mode()), (sb.DM_FIXED, sb.DM_FIXED), l.name)
+            self.assertEqual((l.ls.rcfg["dmode"], l.ls.host_delay.mode()), (sb.DM_FIXED, sb.DM_FIXED), l.name)
         a.rooms.set_delay_mode(sb.DM_BREAKS)                                 # while it plays: from now on
-        self.until(lambda: b.ls.delay_mode() == sb.DM_BREAKS, 5, "B's copy follows")
-        self.assertEqual(a.ls.delay_mode(), sb.DM_BREAKS)
+        self.until(lambda: b.ls.host_delay.mode() == sb.DM_BREAKS, 5, "B's copy follows")
+        self.assertEqual(a.ls.host_delay.mode(), sb.DM_BREAKS)
 
     def started(self, game, title):
         """A two-console room on this game in Breaks mode, started and on the disc: (host, seat)."""
@@ -256,24 +256,24 @@ class DelayMode(Rooms):
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=title)
         self.advance(2.0)
         self.assertTrue(a.ls.pending and b.ls.pending)
-        a.ls._adapt_delay()
+        a.ls.host_delay.adapt()
         return a, b
 
     @mock.patch.dict(sb.ROOM_FIXED_DELAY, sb.GAME_FIXED_DELAY)     # --game-delay
     def test_a_game_with_its_own_delay_starts_at_it_whatever_the_rooms_mode(self):
         a, b = self.started(WH4, "WINTER HEAT")
         d = sb.ROOM_FIXED_DELAY["WINTER HEAT"]          # the table, not a copy of it: 10 -> 8 -> 7 broke the copy
-        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.game_fixed, a.ls.relay.delay_now()), (d, d, d, d))
+        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.host_delay.game_fixed, a.ls.relay.delay_now()), (d, d, d, d))
         self.assertEqual(a.ls.relay.breaks, 0)                              # Breaks is not acted on
 
     def test_winter_heat_follows_the_rooms_mode_by_default(self):
         a, b = self.started(WH4, "WINTER HEAT")
-        self.assertIsNone(a.ls.game_fixed)
+        self.assertIsNone(a.ls.host_delay.game_fixed)
         self.assertNotEqual(a.ls.delay, sb.GAME_FIXED_DELAY["WINTER HEAT"])
 
     def test_a_game_without_its_own_delay_follows_the_rooms_mode(self):
         a, b = self.started(BM, "SATURN BOMBERMAN")
-        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.game_fixed), (BM_DELAY, BM_DELAY, None))
+        self.assertEqual((a.ls.delay, b.ls.delay, a.ls.host_delay.game_fixed), (BM_DELAY, BM_DELAY, None))
         self.assertEqual(a.ls.relay.breaks, sb.LS_BREAK_RUNS)
 
     def test_an_older_helpers_room_reads_adaptive_and_an_older_reader_stops_before_the_mode(self):

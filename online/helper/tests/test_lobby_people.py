@@ -322,8 +322,8 @@ class Lists(People):
         a, b, c, d = self.late()
         old = a.rooms.room().start["stamp"]
         self.assertEqual(a.rooms.switch(0), (0, 0))
-        stop = a.ls.stop["frame"]
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+        stop = a.ls.leaving.stop["frame"]
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
         self.play([a, b, c], 80, upto=stop)
         self.until(lambda: a.rooms.room().start["stamp"] != old, 5, "it starts again")
         st = a.rooms.room().start
@@ -337,7 +337,7 @@ class Lists(People):
         self.advance(1.0)
         self.assertEqual((a.rooms.switching, a.rooms.room().phase), (None, sb.PH_PLAYING))
         for l in (a,) + others:
-            self.assertTrue(l.ls.active and l.ls.stop is None, l.name)
+            self.assertTrue(l.ls.active and l.ls.leaving.stop is None, l.name)
 
     def test_a_switch_to_a_game_the_late_joiner_lacks_is_refused_and_nobody_is_stopped(self):
         a, b, c, d = self.late()
@@ -642,8 +642,8 @@ class NoGames(Lists):
             self.playing_until(ls, lambda: d.hid in a.rooms.room().members and a.lists.no_games(d.hid), "A knows")
             old = a.rooms.room().start["stamp"]
             self.assertEqual(a.rooms.switch(game), (0, 0))
-            stop = a.ls.stop["frame"]
-            self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+            stop = a.ls.leaving.stop["frame"]
+            self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
             self.play(ls, 80, upto=stop)
             self.until(lambda: a.rooms.room().start["stamp"] != old, 5, "it starts")
             st = a.rooms.room().start
@@ -659,7 +659,7 @@ class NoGames(Lists):
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])                    # no seat moves while they play
         old = a.rooms.room().start["stamp"]
         self.assertEqual(a.rooms.switch(0), (0, 0))
-        stop = a.ls.stop["frame"]
+        stop = a.ls.leaving.stop["frame"]
         self.play([a, c], 80, upto=stop)
         self.until(lambda: a.rooms.room().start["stamp"] != old, 5, "it starts")
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, c.hid])

@@ -81,8 +81,8 @@ class Game(test_rooms.Rooms):
         ls = self.room(names, watch, mode)
         for l in ls:
             if l.name in old:           # a helper that sends no checks and reads no tail
-                l.ls._checks_tail = lambda p, now: b""
-                l.ls._on_checks = lambda p, src, tail: None
+                l.ls.state_checks.tail = lambda p, now: b""
+                l.ls.state_checks.on_checks = lambda p, src, tail: None
         self.assertEqual(ls[0].rooms.start()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0 if sb.START_COUNT_S else 1.0)
         for l in ls:
@@ -152,7 +152,7 @@ class Compared(Game):
         n = min(a.run, b.run) - 40
         for run in range(max(0, n - 200) // 4 * 4, n, 4):               # the frame a row is under is the consoles' run
             self.assertEqual(ls[0].ls.relay.hashes[run], {0: a.checks[run], 1: b.checks[run]}, run)
-        self.assertRegex(ls[0].ls.summary(), r"desyncs 0; checks compared: \d{3} runs, seat 1 \d{3}, seat 2 \d{3}; seats")
+        self.assertRegex(ls[0].ls.session_log.summary(), r"desyncs 0; checks compared: \d{3} runs, seat 1 \d{3}, seat 2 \d{3}; seats")
         self.assertEqual(ls[0].rooms.L.ls.relay.at, ls[0].ls.edge.next_rel)
 
     def test_consoles_at_different_runs_with_loss_and_reordering_never_split(self):
@@ -161,7 +161,7 @@ class Compared(Game):
 
     def test_four_seats_and_a_watcher(self):
         ls = self.clean(("A", "B", "C", "D", "W"), watch=("W",), loss=0.1, late=0.06)
-        self.assertRegex(ls[0].ls.summary(), r"seat 4 \d+, watcher W \d+")
+        self.assertRegex(ls[0].ls.session_log.summary(), r"seat 4 \d+, watcher W \d+")
 
     def test_a_hook_that_sends_every_5th_run_is_compared_where_it_sends_a_check(self):
         ls = self.game(("A", "B"), consoles={"B": dict(every=5)})
@@ -183,7 +183,7 @@ class Compared(Game):
         ls = self.game(("A", "B"))
         self.play(20)
         r, end = ls[0].ls.relay, ls[0].ls.edge.horizon
-        self.assertEqual(ls[0].ls.stop_all(sb.LOBBY_PICK, None), end)
+        self.assertEqual(ls[0].ls.leaving.stop_all(sb.LOBBY_PICK, None), end)
         self.play(5)
         self.assertEqual((ls[0].ls.sid, ls[1].ls.sid), (None, None))
         self.assertEqual(r.desync, 0)
@@ -223,7 +223,7 @@ class Split(Game):
 
     def test_a_seats_split_is_counted_from_its_first_frame(self):
         r, ls = self.check(("A", "B"), "B", 400)
-        self.assertRegex(ls[0].ls.summary(), r"desyncs \d+ \(first at frame 400: \{.*\}\); checks compared: \d+ runs")
+        self.assertRegex(ls[0].ls.session_log.summary(), r"desyncs \d+ \(first at frame 400: \{.*\}\); checks compared: \d+ runs")
 
     def test_the_hosts_own_split_is_counted(self):
         self.check(("A", "B"), "A", 400)
@@ -242,7 +242,7 @@ class Split(Game):
         self.assertEqual(list(r.part_first), ["fields"])
         self.assertEqual(r.part_first["fields"], (408, 392))
         self.assertEqual(r.first_desync[0], 408)
-        self.assertIn("checks first differed: state -, fpf -, fields 408 (equal at 392)", ls[0].ls.summary())
+        self.assertIn("checks first differed: state -, fpf -, fields 408 (equal at 392)", ls[0].ls.session_log.summary())
 
     def test_a_cd_part_is_a_hint(self):
         r, _ = self.split(("A", "B"), "B", 400, part="cd")
@@ -253,14 +253,14 @@ class Split(Game):
         _, ls = self.check(("A", "B"), "B", 400)
         ls[0].ls._begin(5, BM, 2, 6, 0, ls[0].hid, 1, [l.hid for l in ls], edge=True, nsrc=2)
         r = ls[0].ls.relay
-        self.assertEqual((r.desync, r.checked_n, r.at, ls[0].ls.check_next), (0, 0, 0, {}))
+        self.assertEqual((r.desync, r.checked_n, r.at, ls[0].ls.state_checks.next), (0, 0, 0, {}))
 
 
 class NotCompared(Game):
     def test_an_old_seats_helper(self):
         ls = self.game(("A", "B", "C"), old=("C",))
         self.play(40)
-        text = ls[0].ls.summary()
+        text = ls[0].ls.session_log.summary()
         self.assertRegex(text, r"desyncs 0; checks compared: \d+ runs, seat 1 \d+, seat 2 \d+; not compared: seat 3 "
                                r"\(no checks from C\); seats given up")
         self.assertEqual(len(self.lines.having("checks not compared: no checks from C (seat 3)")), 1)
@@ -268,7 +268,7 @@ class NotCompared(Game):
     def test_with_nothing_compared_the_count_is_unknown_and_not_0(self):
         ls = self.game(("A", "B"), old=("B",))
         self.play(40)
-        text = ls[0].ls.summary()
+        text = ls[0].ls.session_log.summary()
         self.assertIn("desyncs unknown; checks compared: none; not compared: seat 1, seat 2 (no checks from B)", text)
         self.assertNotIn("desyncs 0", text)
         self.bounded(ls)
@@ -279,7 +279,7 @@ class NotCompared(Game):
         self.assertEqual(len(self.lines.having("the host's helper takes none")), 1)
         b = ls[1].ls
         self.assertLessEqual(len(b.feed.hashes), sb.LS_CHECKS_KEEP)
-        self.assertEqual(b._checks_tail(self.peer(ls[1], "A"), self.clock()), b"")      # and it stops sending them
+        self.assertEqual(b.state_checks.tail(self.peer(ls[1], "A"), self.clock()), b"")      # and it stops sending them
         self.assertIsNotNone(b.sid)
 
     def peer(self, l, name):
@@ -288,9 +288,9 @@ class NotCompared(Game):
     def test_a_seat_whose_checks_stop_is_said(self):
         ls = self.game(("A", "B"))
         self.play(20)
-        ls[1].ls._checks_tail = lambda p, now: b""
+        ls[1].ls.state_checks.tail = lambda p, now: b""
         self.play(30)
-        self.assertRegex(ls[0].ls.summary(), r"\d+ runs, none now; not compared: seat 1, "
+        self.assertRegex(ls[0].ls.session_log.summary(), r"\d+ runs, none now; not compared: seat 1, "
                                              r"seat 2 \(none from B since run \d+\)")
         self.assertEqual(len(self.lines.having("checks not compared: none from B since run")), 1)
 
@@ -308,8 +308,8 @@ class NotCompared(Game):
         e, r = ls[0].ls.edge, ls[0].ls.relay
         x = e.drop(1)
         k = (x + 3) // 4
-        ls[0].ls.check_next[1] = k - 2
-        ls[0].ls._on_checks(self.peer(ls[0], "B"), 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, k - 2, 4) + bytes(4))
+        ls[0].ls.state_checks.next[1] = k - 2
+        ls[0].ls.state_checks.on_checks(self.peer(ls[0], "B"), 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, k - 2, 4) + bytes(4))
         self.assertIn(1, r.hashes.get(4 * (k - 1), {}))
         self.assertNotIn(1, r.hashes.get(4 * k, {}))
 
@@ -317,18 +317,18 @@ class NotCompared(Game):
         ls = self.game(("A", "B"))
         self.play(5)
         b, p, now = ls[1].ls, self.peer(ls[1], "A"), self.clock()
-        b.feed.hashes, b.check_sent = [(400, 5), (408, 6)], (-1, 0.0)
+        b.feed.hashes, b.state_checks.sent = [(400, 5), (408, 6)], (-1, 0.0)
         tail = sb.struct.pack(">BIB", sb.EDGE_CHECKS, 100, 3) + b"\x05\xff\x06"      # none at run 404
-        self.assertEqual(b._checks_tail(p, now), tail)
-        self.assertEqual(b._checks_tail(p, now + sb.EDGE_CHECKS_S / 2), b"")
-        self.assertEqual(b._checks_tail(p, now + 1.01 * sb.EDGE_CHECKS_S), tail)
+        self.assertEqual(b.state_checks.tail(p, now), tail)
+        self.assertEqual(b.state_checks.tail(p, now + sb.EDGE_CHECKS_S / 2), b"")
+        self.assertEqual(b.state_checks.tail(p, now + 1.01 * sb.EDGE_CHECKS_S), tail)
 
     def test_a_run_whose_check_was_never_sent_is_not_compared(self):
         ls = self.game(("A", "B"))
         self.play(5)
         h = ls[0].ls
-        k = h.check_next[1] + 5
-        h._on_checks(self.peer(ls[0], "B"), 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, k, 3) + b"\x05\xff\x06")
+        k = h.state_checks.next[1] + 5
+        h.state_checks.on_checks(self.peer(ls[0], "B"), 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, k, 3) + b"\x05\xff\x06")
         self.assertEqual([1 in h.relay.hashes.get(4 * (k + i), {}) for i in range(3)], [True, False, True])
 
     def test_a_check_far_ahead_or_a_cut_tail_is_not_kept(self):
@@ -336,13 +336,13 @@ class NotCompared(Game):
         self.play(5)
         h, p = ls[0].ls, self.peer(ls[0], "B")
         n = len(h.relay.hashes)
-        h._on_checks(p, 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0xFFFFFFFE, 200) + bytes(200))
+        h.state_checks.on_checks(p, 1, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0xFFFFFFFE, 200) + bytes(200))
         self.assertEqual(len(h.relay.hashes), n)
         self.assertLess(h.relay.check_at[1], h.relay.frame_now() + sb.LS_KEEP)      # nor counts as sent: that console would
-        h._checks_tail(p, self.clock())                                             # never be named as one that stopped
+        h.state_checks.tail(p, self.clock())                                             # never be named as one that stopped
         for tail in (b"", b"\x01", b"\x09" * 20, sb.struct.pack(">BIB", sb.EDGE_CHECKS, 0, 9) + b"\0"):
-            h._on_checks(p, 1, tail)
-        self.assertEqual(h.check_due, set())
+            h.state_checks.on_checks(p, 1, tail)
+        self.assertEqual(h.state_checks.due, set())
 
     def test_the_page_says_it(self):
         h = sb.Companion.__new__(sb.Companion)

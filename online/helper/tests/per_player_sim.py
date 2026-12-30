@@ -179,7 +179,7 @@ class Sim:
     def woken(self, s):
         """The rest of the main loop's pass a packet woke: links.tick() follows every handler."""
         if self.ls[s].edge is not None:
-            self.ls[s]._edge_tick(self.t)
+            self.ls[s].per_player.tick(self.t)
         elif self.adaptive:
             self.ls[s]._flush()
 
@@ -194,7 +194,7 @@ class Sim:
     def tick(self):
         for s, ls in enumerate(self.ls):
             if not self.adaptive:
-                ls._edge_tick(self.t)
+                ls.per_player.tick(self.t)
             elif s:                     # Lockstep.tick's timers
                 if self.t >= ls.next_send:
                     ls._send_in()
@@ -203,7 +203,7 @@ class Sim:
                     ls.next_send = self.t + sb.LS_RESEND_S
                     for hid in ls.recv:
                         ls._send_bundles(hid, ls.have.get(hid, 0))
-                ls._adapt_delay()
+                ls.host_delay.adapt()
                 ls._emit()
             ls.pump()
         if self.hook:

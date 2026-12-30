@@ -706,7 +706,7 @@ class Rooms:
             if L.ls.rcfg is not None and L.ls.rcfg["sid"] == sid:
                 L.ls.rcfg = None
             if L.ls.sid == sid:
-                L.ls.on_release(why)
+                L.ls.leaving.on_release(why)
         if L.relay.patch is not None and not L.relay.patch.active and L.relay.patch.game == game:
             L.relay.end(why)
         if L.partner.want == game:
@@ -858,7 +858,7 @@ class Rooms:
         ls = self.L.ls
         if st["lshost"] == self.L.hid and ls is not None and ls.sid == st["sid"] and ls.relay is not None:
             for h in [h for h in after if h is not None and h not in before]:
-                why = ls.port_wait(h)
+                why = ls.live_seats.port_wait(h)
                 if why:
                     r.seats, r.mflags = saved
                     self.refusal = "%s's game is %s: no port for it now." % (self.name_of(h, r), why)
@@ -881,7 +881,7 @@ class Rooms:
         L = self.L
         if st["lshost"] == L.hid:
             if L.ls is not None and L.ls.sid == st["sid"]:
-                L.ls.seat_ports(hids)
+                L.ls.live_seats.seat_ports(hids)
             return
         p = L.peers.get(st["lshost"])
         if p is not None and p.sess:
@@ -1481,9 +1481,9 @@ class Rooms:
             return E_BAD_BODY, 0
         ls = self.L.ls
         if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
-            ls.live = ls.live or dict(mode=ls.delay_mode(), n=None)    # Per player starts with the next game
-        elif ls is not None and ls.live:
-            ls.live = None              # the room's mode from now on (a method set while playing ends)
+            ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)    # Per player starts with the next game
+        elif ls is not None and ls.host_delay.live:
+            ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
         if r.dmode != mode:
             r.dmode = mode
             self._changed(r, "input delay %s" % DELAY_MODES[mode])
@@ -1737,8 +1737,8 @@ class Rooms:
         L = self.L
         if st:
             if L.ls is not None and L.ls.sid is not None and L.ls.sid == st["sid"]:
-                L.ls.back_to_room()             # our console is sent back, never left waiting in the game
-                L.ls.on_release(why)
+                L.ls.leaving.back_to_room()             # our console is sent back, never left waiting in the game
+                L.ls.leaving.on_release(why)
             elif st["kind"] != K_LOCKSTEP and L.relay.patch is not None and L.relay.patch.game == st["game"]:
                 L.relay.end(why)
         if self.cur and st and self.cur[1] == st["stamp"]:
@@ -1806,12 +1806,12 @@ class Rooms:
             if st["kind"] == K_LOCKSTEP and ls is not None and ls.sid == st["sid"] and ls.host and ls.relay:
                 if self.switching and self.switching[0] == r.rid:
                     self.switching = (r.rid, game)
-                    ls.stop_all(game, lambda rid=r.rid: self._switch_go(rid))
+                    ls.leaving.stop_all(game, lambda rid=r.rid: self._switch_go(rid))
                     return 0, 0
                 self.switching = (r.rid, game)
                 self._say(r, "%s %s" % (name, what), me_too=False)
                 self._changed(r, "the host %s" % what)
-                ls.stop_all(game, lambda rid=r.rid: self._switch_go(rid))
+                ls.leaving.stop_all(game, lambda rid=r.rid: self._switch_go(rid))
                 return 0, 0
             self.end_game()
             self._say(r, "%s %s" % (name, what), me_too=False)

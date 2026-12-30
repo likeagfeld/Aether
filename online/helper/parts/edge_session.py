@@ -369,7 +369,7 @@ class EdgeSession:
                     s0=s0, sched=sched, relay=fits)
 
     def receive(self, data, now):
-        """A D_LS_EDGE of the helper seated at its `seat` byte: Lockstep._on_edge has checked who sent it. Its tail."""
+        """A D_LS_EDGE of the helper seated at its `seat` byte: PerPlayer.on_pads has checked who sent it. Its tail."""
         m = edge_unpack(data, self.nsrc, self.width)
         s = m["seat"]
         self.heard[s] = now

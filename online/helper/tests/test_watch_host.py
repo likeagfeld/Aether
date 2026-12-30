@@ -218,7 +218,7 @@ class NobodyPlays(Room):
         self.room(2, edge=edge)
         self.play(3)
         slow = self.cons.pop("C")
-        self.a.ls.stop_all(sb.LOBBY_PICK, None)
+        self.a.ls.leaving.stop_all(sb.LOBBY_PICK, None)
         self.play(4)
         self.assertIsNotNone(self.a.ls.sid, "C has not reached the stop frame")
         self.cons["C"] = slow

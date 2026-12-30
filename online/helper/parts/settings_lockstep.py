@@ -162,7 +162,7 @@ LS_CHECKS_KEEP = 64         # checks (run % 4 == 0) a feed holds until they are 
 EDGE_CHECKS = 1             # D_LS_EDGE's tail: a seat's checks to the host, or the host's word of what it has of them
 EDGE_CHECKS_S = 0.1         # ... unacknowledged ones go again this often
 EDGE_STALL_S = 2.0          # --sync edge: a release that waits this long says which frame and seats
-EDGE_DROP_LOG_S = 10.0      # ... a D_LS_EDGE _on_edge drops: logged at most this often per sender, the rest counted
+EDGE_DROP_LOG_S = 10.0      # ... a D_LS_EDGE PerPlayer.on_pads drops: logged at most this often per sender, the rest counted
 LS_DIGEST_EVERY = 600       # frames: each helper logs a digest of every bundle so far, to compare across seats
 EDGE_Q = 0.995              # --sync edge (#20): the delay is this quantile of a press's whole path (R11, A2)
 EDGE_FIELD_S = 1 / 59.825   # ... in the Saturn's measured fields (S0FF11EF: ~1,916 ppm slow of the nominal 59.94 Hz)

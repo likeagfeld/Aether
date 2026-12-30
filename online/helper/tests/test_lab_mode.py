@@ -2833,7 +2833,7 @@ class Off(unittest.TestCase):
 
 
 class AdaptRules(unittest.TestCase):
-    """S5's adaptive delay is the room host's own sbhelper.Lockstep._adapt_delay (lab_seats.HostModel; R11's step 1
+    """S5's adaptive delay is the room host's own sbhelper.HostDelay.adapt (lab_seats.HostModel; R11's step 1
     review), on the lab's two consoles: an ask is remeasured only on a wait, a console's highest recent ask is a floor
     under any lowering, a console faster than the session counts less the margin unless the helper waits on it as
     often as it is late (with hysteresis), only a judged console's wait puts a lowering back, and B's waits (with its
@@ -2880,10 +2880,10 @@ class AdaptRules(unittest.TestCase):
                     peer_wait_run=(peer or {}).get("wait_run"), paced=paced, delay_late=[], sid=1)
         h = r.st["host"] = lab_seats.HostModel(r, r.st, 1.0)
         for c in (0, 1):
-            h.stall_hist[c] = collections.deque([(R - n, 0)])
-            h.last_hist[c] = collections.deque([(R - n, 0)])
+            h.host_delay.stall_hist[c] = collections.deque([(R - n, 0)])
+            h.host_delay.last_hist[c] = collections.deque([(R - n, 0)])
         if paced is not None:
-            h.paced = [h.NAMES.index(x) for x in paced]
+            h.host_delay.paced = [h.NAMES.index(x) for x in paced]
         return r.st
 
     def look(self, r, at=None):
@@ -2892,19 +2892,19 @@ class AdaptRules(unittest.TestCase):
 
     def test_the_peer_link_is_not_reported_before_bs_first_report(self):
         """R11's step 4 approval, F4: before B's first report the lab host fed the model a peer link of waits 0, need
-        0 and wait run 0, a console that never waited. Main's _console_links says "not reported" (None) while a
+        0 and wait run 0, a console that never waited. Main's console_links says "not reported" (None) while a
         played console has no link, and the host then moves nothing; the lab leaves B's link out until it reports."""
         r = self.runner()
         st = self.st(r, own=dict(ask=20, waits=3, wait_run=self.R - 5), peer=dict(ask=9, waits=1))
         st["peer_rep"] = st["peer_ask"] = st["peer_wait_run"] = None       # B in the window, no report yet
         r._feed(st, st["host"], self.R)
-        consoles, links = st["host"]._console_links()
+        consoles, links = st["host"].host_delay.console_links()
         self.assertIsNone(consoles)
         self.assertNotIn(1, links)
         self.assertEqual(self.look(r), 12)          # nothing moves on our console's ask alone
         st = self.st(r, own=dict(ask=20, waits=3, wait_run=self.R - 5), peer=dict(ask=9, waits=1))
         r._feed(st, st["host"], self.R)
-        self.assertEqual(st["host"]._console_links()[0], [0, 1])
+        self.assertEqual(st["host"].host_delay.console_links()[0], [0, 1])
 
     def test_s5_starts_from_the_measured_modem_leg_and_its_waits_move_it_by_the_hosts_rule(self):
         """R11, #20 22:01Z: S5's adaptive model takes the modem leg's round trip as measured all session, not the LINE
@@ -2956,10 +2956,10 @@ class AdaptRules(unittest.TestCase):
     def test_a_quiet_window_never_lowers_under_a_consoles_ask_until_it_lapses(self):
         r = self.runner()
         self.st(r, have=14, own=dict(ask=10, waits=1, wait_run=self.R - 50, spare=9))
-        r.st["host"].asked[0] = 1                   # its wait was looked at: the ask is a floor, not a raise
+        r.st["host"].host_delay.asked[0] = 1                   # its wait was looked at: the ask is a floor, not a raise
         self.assertEqual(self.look(r), 10)          # the spare alone (9) would take it to 14 - 8 = 6
         self.st(r, have=14, own=dict(ask=10, waits=1, wait_run=self.R - sb.LS_FLOOR_RUNS, spare=9))
-        r.st["host"].asked[0] = 1
+        r.st["host"].host_delay.asked[0] = 1
         self.assertEqual(self.look(r), 14 - (9 - sb.LS_LOWER_SPARE))    # no wait for LS_FLOOR_RUNS: it lapsed
 
     def test_a_fresh_ask_raises_whichever_console_waited(self):
@@ -2968,7 +2968,7 @@ class AdaptRules(unittest.TestCase):
         self.assertEqual(self.look(r), 11)          # B's wait, not ours: main raises on any console's fresh ask
         r = self.runner()
         self.st(r, have=6, own=dict(ask=11, waits=0, wait_run=None, spare=0))
-        r.st["host"].asked[0] = 0                   # its waits as last looked at: none since
+        r.st["host"].host_delay.asked[0] = 0                   # its waits as last looked at: none since
         self.assertEqual(self.look(r), 6)           # an ask with no wait behind it moves nothing
 
     def test_a_console_faster_than_the_session_asks_less_the_margin(self):
@@ -3005,18 +3005,18 @@ class AdaptRules(unittest.TestCase):
     def test_a_faster_consoles_spare_does_not_hold_a_lowering_back(self):
         r = self.runner()
         self.st(r, have=14, own=dict(spare=6), peer=dict(late=30, last=0, spare=1, waits=0))
-        r.st["host"].asked.update({0: 0, 1: 0})
+        r.st["host"].host_delay.asked.update({0: 0, 1: 0})
         self.assertEqual(self.look(r), 14 - (6 - sb.LS_LOWER_SPARE))   # B's 1 spare is its clock's, not the line's
         r = self.runner()
         self.st(r, have=14, own=dict(spare=6), peer=dict(late=0, last=0, spare=1, waits=0))
-        r.st["host"].asked.update({0: 0, 1: 0})
+        r.st["host"].host_delay.asked.update({0: 0, 1: 0})
         self.assertEqual(self.look(r), 14)          # B sets the pace beside us: its 1 spare holds it
 
     def test_bs_wait_puts_a_lowering_back(self):
         r = self.runner()
         self.st(r, have=10, own=dict(spare=0), peer=dict(ask=8, waits=3, wait_run=self.R - 1, spare=0))
-        r.st["host"].asked.update({0: 0, 1: 2})
-        r.st["host"].lowered = (self.R - 100, 4)
+        r.st["host"].host_delay.asked.update({0: 0, 1: 2})
+        r.st["host"].host_delay.lowered = (self.R - 100, 4)
         self.assertEqual(self.look(r), 14)          # back to 10 + 4, though B asks only 8
         self.assertEqual(r.st["lower_after"], 1.0 + sb.LS_LOWER_BACKOFF_S[0])
         self.assertEqual(r.st["backoff"], 2 * sb.LS_LOWER_BACKOFF_S[0])
@@ -3028,11 +3028,11 @@ class AdaptRules(unittest.TestCase):
         r = self.runner()
         self.st(r, have=6, own=dict(spare=0), peer=dict(ask=8, waits=3, wait_run=self.R - 1, late=30, last=0,
                                                          spare=0))
-        r.st["host"].asked.update({0: 0, 1: 2})
-        r.st["host"].lowered = (self.R - 100, 4)
-        r.st["host"].paced = [0]
+        r.st["host"].host_delay.asked.update({0: 0, 1: 2})
+        r.st["host"].host_delay.lowered = (self.R - 100, 4)
+        r.st["host"].host_delay.paced = [0]
         self.assertEqual(self.look(r), 8 - sb.LS_DELAY_MARGIN if 8 - sb.LS_DELAY_MARGIN > 6 else 6)
-        self.assertEqual(r.st["host"].lowered, (self.R - 100, 4))      # not put back: B is faster, not judged
+        self.assertEqual(r.st["host"].host_delay.lowered, (self.R - 100, 4))      # not put back: B is faster, not judged
         self.assertEqual(r.st["backoff"], sb.LS_LOWER_BACKOFF_S[0])
 
     def test_a_lowering_is_dated_at_the_run_it_takes_effect(self):
@@ -3041,32 +3041,32 @@ class AdaptRules(unittest.TestCase):
         "held" was judged ~230 runs after the real change. Main's `changed` is the frame a change lands."""
         r = self.runner()
         self.st(r, have=14, own=dict(spare=6))
-        r.st["host"].asked[0] = 0
+        r.st["host"].host_delay.asked[0] = 0
         k = 6 - sb.LS_LOWER_SPARE
         self.assertEqual(self.look(r), 14 - k)
         n = r.st["sched"][-1][0]
         self.assertEqual(n, self.R + lab_seats.DELAY_AHEAD)
-        self.assertEqual((r.st["host"].lowered, r.st["host"].relay.changed), ((n + 14, k), n + 14))
+        self.assertEqual((r.st["host"].host_delay.lowered, r.st["host"].relay.changed), ((n + 14, k), n + 14))
         r.st.update(waits=1, wait_run=self.R + 30, ask=5)               # a wait while the old delay still plays
         self.assertEqual(self.look(r, at=self.R + 31), 14 - k)          # not put back
-        self.assertEqual((r.st["host"].lowered, r.st["backoff"]), ((n + 14, k), sb.LS_LOWER_BACKOFF_S[0]))
+        self.assertEqual((r.st["host"].host_delay.lowered, r.st["backoff"]), ((n + 14, k), sb.LS_LOWER_BACKOFF_S[0]))
 
     def test_the_lab_runs_the_hosts_own_adapt_delay(self):
-        """The decision is sbhelper's code, not a copy: a change to Lockstep._adapt_delay is the lab's."""
+        """The decision is sbhelper's code, not a copy: a change to HostDelay.adapt is the lab's."""
         r = self.runner()
         self.st(r, have=6, own=dict(spare=0), peer=dict(ask=11, waits=1, wait_run=self.R - 1, spare=0))
         called = []
-        orig = sb.Lockstep._adapt_delay
+        orig = sb.HostDelay.adapt
 
         def spy(self_):
             called.append(self_)
             return orig(self_)
-        sb.Lockstep._adapt_delay = spy
+        sb.HostDelay.adapt = spy
         try:
             self.assertEqual(self.look(r), 11)
         finally:
-            sb.Lockstep._adapt_delay = orig
-        self.assertEqual(called, [r.st["host"]])
+            sb.HostDelay.adapt = orig
+        self.assertEqual(called, [r.st["host"].host_delay])
 
     def test_an_ask_is_remeasured_only_on_a_wait_the_console_reports(self):
         """R11's step 1 review, 2 (`if late:` -> `if True:` was caught by nothing), and step 2's, 1: a wait is the

@@ -15,25 +15,25 @@ ONE, SHORT, LONG = "one", 0.02, 8.0         # one datagram, once; all of them fo
 
 def old_host(l):
     """A host's helper that takes a console's first D_LS_EDGE for the answer to its START."""
-    real = l.ls._on_edge
+    real = l.ls.per_player.on_pads
 
     def on_edge(p, body):
         if l.ls.host and l.ls.edge is not None and body[:4] == l.ls.sid.to_bytes(4, "big"):
             l.ls.acked.add(p.hid)
         real(p, body)
-    l.ls._on_edge = on_edge
+    l.ls.per_player.on_pads = on_edge
 
 
 def old_seat(l):
     """A seat's helper that sends D_LS_EDGE while it still waits for the save."""
-    real = l.ls._edge_tick
+    real = l.ls.per_player.tick
 
     def tick(now):
         sid, buf, l.ls.save_buf = l.ls.sid, l.ls.save_buf, None
         real(now)
         if l.ls.sid == sid:
             l.ls.save_buf = buf
-    l.ls._edge_tick = tick
+    l.ls.per_player.tick = tick
 
 
 class Lost(test_edge_checks.Game):

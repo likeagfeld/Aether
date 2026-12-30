@@ -112,10 +112,9 @@ class EdgeRate(unittest.TestCase):
         e = types.SimpleNamespace(seat=0, nsrc=1, horizon=0, budget=None, delay_at=lambda h, s: 6, gone=lambda s: False,
                                   watching=lambda s: False)
         ed = sb.EdgeDelay()
-        me = types.SimpleNamespace(edge=e, edge_delay=ed, feed=f, edge_budget_t=0.0, host=False, edge_via=None,
-                                   edge_own=None, edge_v2=False,
-                                   _edge_peers=lambda: [p])
-        sb.Lockstep._edge_measure(me, 10.0)
+        pp = sb.PerPlayer(types.SimpleNamespace(L=None, edge=e, feed=f, host=False, edge_v2=False))
+        pp.path, pp.peers = ed, lambda: [p]
+        pp.measure(10.0)
         return ed, f
 
     def test_samples_taken_while_loading_or_idle_are_dropped(self):
@@ -128,24 +127,18 @@ class EdgeRate(unittest.TestCase):
 
 
 class Session:
-    """Two consoles on one steady path (pad in to bundle back: PATH s each) under the host's own _adapt_delay and each
+    """Two consoles on one steady path (pad in to bundle back: PATH s each) under the host's own HostDelay.adapt and each
     seat's own LsFeed rate and ask. Run n steps a run's time after the last, or when its bundle is back (a wait)."""
     PATH = 0.150
 
     def __init__(self, delay=6):
         self.t = 1000.0
         clock = lambda: self.t
-        ls = sb.Lockstep.__new__(sb.Lockstep)
-        ls.L, ls.sid, ls.delay, ls.src, ls.srcs, ls.seats = types.SimpleNamespace(clock=clock), 1, delay, 0, ["A", "B"], 2
+        ls = sb.Lockstep(types.SimpleNamespace(clock=clock))
+        ls.sid, ls.delay, ls.src, ls.srcs, ls.seats, ls.t_first = 1, delay, 0, ["A", "B"], 2, self.t
         ls.relay = sb.LsRelay(2, delay, clock)
         ls.relay.consoles = {0, 1}
         ls.relay.lined_up = True
-        ls.links_of, ls.asked, ls.lowered = {}, {}, None
-        ls.lower_after, ls.backoff = 0.0, sb.LS_LOWER_BACKOFF_S[0]
-        ls.rcfg, ls.cfg = None, None
-        ls.dmode, ls.fixed, ls.t_first = sb.DM_ADAPTIVE, None, self.t
-        ls.game_fixed, ls.game_capped = None, False
-        ls.stats, ls.stall_hist, ls.paced, ls.need_hist, ls.last_hist = {}, {}, None, {}, {}
         self.ls, self.feeds = ls, [sb.LsFeed(s, 2, delay, clock, 2) for s in (0, 1)]
         for f in self.feeds:
             f.queue = sb.LS_QUEUE2
@@ -178,8 +171,8 @@ class Session:
                     f.fps, f.fps_mark = (n - f.fps_mark[1]) / (self.t - f.fps_mark[0]), (self.t, n)
                     f._rate_in()
             r.next = r.pnext = n + 1
-            self.ls.links_of = {1: self.feeds[1].link()}
-            self.ls._adapt_delay()
+            self.ls.host_delay.links_of = {1: self.feeds[1].link()}
+            self.ls.host_delay.adapt()
             if r.repeat or r.lower:                     # every console makes the change at this frame
                 r.shift, r.repeat, r.lower, r.changed = r.shift + r.repeat - r.lower, 0, 0, r.next
             self.log.append((self.t, rate, self.delay(), self.delay() / float(rate)))
@@ -238,15 +231,15 @@ class FasterScreen(unittest.TestCase):
         s = Session(6)
         ls, r = s.ls, s.ls.relay
         ls.feed = types.SimpleNamespace(rate=30.0, fps=30.0, cap=None, link=s.feeds[0].link)
-        ls.src, ls.lent, ls.host_pace = None, None, sb.RunPace()
-        ls.links_of = {k: dict(self.link(1, 1), ask=ask) for k in (0, 1)}
+        ls.src, ls.host_delay.lent, ls.host_delay.host_pace = None, None, sb.RunPace()
+        ls.host_delay.links_of = {k: dict(self.link(1, 1), ask=ask) for k in (0, 1)}
         for k in range(40):
             s.t += 1 / 30.0
-            ls.host_pace.ran(s.t)
-        ls._adapt_delay()
+            ls.host_delay.host_pace.ran(s.t)
+        ls.host_delay.adapt()
         self.made(r)
         s.t += 0.5
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 12)
         self.made(r)
         return s, ls, r
@@ -260,30 +253,30 @@ class FasterScreen(unittest.TestCase):
     def test_what_was_lent_is_kept_when_the_rate_follows_and_not_doubled(self):
         s, ls, r = self.lending()
         ls.feed.rate = 60.0
-        ls._adapt_delay()
-        self.assertEqual((r.delay_now(), ls.lent), (12, None))
+        ls.host_delay.adapt()
+        self.assertEqual((r.delay_now(), ls.host_delay.lent), (12, None))
 
     def test_a_change_of_method_keeps_the_delay_and_ends_the_loan(self):
         s, ls, r = self.lending()
-        ls.live = dict(mode=sb.DM_FIXED, n=10)
-        ls._adapt_delay()
+        ls.host_delay.live = dict(mode=sb.DM_FIXED, n=10)
+        ls.host_delay.adapt()
         self.made(r)
-        ls.live = dict(mode=sb.DM_ADAPTIVE, n=None)
+        ls.host_delay.live = dict(mode=sb.DM_ADAPTIVE, n=None)
         for _ in range(3):
             s.t += 0.02
-            ls._adapt_delay()
-        self.assertIsNotNone(ls.delay_time)
+            ls.host_delay.adapt()
+        self.assertIsNotNone(ls.host_delay.delay_time)
 
     def test_a_wait_while_lent_still_counts_once_it_is_given_back(self):
         s, ls, r = self.lending()
-        ls.links_of[1] = dict(self.link(1, 2), ask=0.250)
-        ls._adapt_delay()
+        ls.host_delay.links_of[1] = dict(self.link(1, 2), ask=0.250)
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 12)
         for k in range(40):
             s.t += 1 / 30.0
-            ls.host_pace.ran(s.t)
-        ls._adapt_delay()
-        self.assertEqual((r.delay_now(), ls.lent), (9, None))           # 250 + 50 ms at 30 a second
+            ls.host_delay.host_pace.ran(s.t)
+        ls.host_delay.adapt()
+        self.assertEqual((r.delay_now(), ls.host_delay.lent), (9, None))           # 250 + 50 ms at 30 a second
 
 
 class DelayAsTime(unittest.TestCase):
@@ -376,20 +369,20 @@ class DelayAsTime(unittest.TestCase):
         ls, r = self.host(30.0, 6)
         ls.src = None
         lk = dict(self.link(12, 1), ask=0.134)          # 12: the console's own count, taken on a 60 a second screen
-        self.assertEqual((ls._need(lk), ls._need(lk, False)), (6, 5))     # (134 + 50) ms and 134 ms at 30 a second
+        self.assertEqual((ls.host_delay._need(lk), ls.host_delay._need(lk, False)), (6, 5))     # (134 + 50) ms and 134 ms at 30 a second
         ls.feed.rate = 60.0
-        self.assertEqual((ls._need(lk), ls._need(lk, False)), (12, 9))
+        self.assertEqual((ls.host_delay._need(lk), ls.host_delay._need(lk, False)), (12, 9))
         ls.feed.rate = 20.0
-        self.assertEqual((ls._need(lk), ls._need(lk, False)), (4, 3))
-        self.assertEqual(ls._need(self.link(12, 1)), 12)                  # no time: its count
+        self.assertEqual((ls.host_delay._need(lk), ls.host_delay._need(lk, False)), (4, 3))
+        self.assertEqual(ls.host_delay._need(self.link(12, 1)), 12)                  # no time: its count
 
     def test_onto_a_faster_screen_the_delay_is_no_more_than_the_asks_there(self):
         ls, r = self.host(30.0, 11)                     # 11 runs: raised while the 60 a second screen still read 30
         ls.src = None
-        ls.links_of = {0: dict(self.link(12, 1), ask=0.134), 1: dict(self.link(12, 1), ask=0.120)}
-        ls._adapt_delay()
+        ls.host_delay.links_of = {0: dict(self.link(12, 1), ask=0.134), 1: dict(self.link(12, 1), ask=0.120)}
+        ls.host_delay.adapt()
         ls.feed.rate = 60.0
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 12)             # not 22
 
     def host(self, rate, delay):
@@ -403,39 +396,39 @@ class DelayAsTime(unittest.TestCase):
     def test_the_lowering_and_floor_windows_are_times_not_runs(self):
         ls, r = self.host(20.0, 6)
         ls.src = None
-        ls.delay_time = (20.0, 6, 0.3)
-        ls.links_of = {0: self.link(6, 1, held=5, held_from=100), 1: self.link(6, 1, held=5, held_from=100)}
+        ls.host_delay.delay_time = (20.0, 6, 0.3)
+        ls.host_delay.links_of = {0: self.link(6, 1, held=5, held_from=100), 1: self.link(6, 1, held=5, held_from=100)}
         r.next = r.pnext = sb.ls_runs(sb.LS_FLOOR_S, 20.0) - 1
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 6)              # 30 s since the waits the asks were measured on: not yet
         r.next = r.pnext = sb.ls_runs(sb.LS_FLOOR_S, 20.0) + sb.ls_runs(sb.LS_LOWER_S, 20.0) + 1
         self.assertLess(r.next, sb.LS_FLOOR_RUNS)       # 35 s at 20 a second, not the 90 s that 1,800 runs are
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 6 - (5 - 1 - sb.LS_LOWER_SPARE))
 
     def test_a_frozen_fixed_delay_keeps_its_time_and_a_typed_fixed_n_its_runs(self):
         ls, r = self.host(60.0, 12)
         ls.src = None
-        ls.delay_mode = lambda: sb.DM_FIXED
-        ls.dmode, ls.fixed = sb.DM_FIXED, 12
-        ls.links_of = {0: self.link(), 1: self.link()}
-        ls._adapt_delay()
+        ls.host_delay.mode = lambda: sb.DM_FIXED
+        ls.host_delay.dmode, ls.host_delay.fixed = sb.DM_FIXED, 12
+        ls.host_delay.links_of = {0: self.link(), 1: self.link()}
+        ls.host_delay.adapt()
         ls.feed.rate = 30.0
-        ls._adapt_delay()
-        self.assertEqual((r.delay_now(), ls.fixed), (6, 6))
+        ls.host_delay.adapt()
+        self.assertEqual((r.delay_now(), ls.host_delay.fixed), (6, 6))
         ls.feed.rate = 60.0
-        ls._adapt_delay()
-        self.assertEqual((r.delay_now(), ls.fixed), (12, 12))
-        ls.live = dict(mode=sb.DM_FIXED, n=7)           # the host typed 7 frames: 7 at any rate
-        ls._adapt_delay()
+        ls.host_delay.adapt()
+        self.assertEqual((r.delay_now(), ls.host_delay.fixed), (12, 12))
+        ls.host_delay.live = dict(mode=sb.DM_FIXED, n=7)           # the host typed 7 frames: 7 at any rate
+        ls.host_delay.adapt()
         ls.feed.rate = 30.0
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 7)
-        ls.live = dict(mode=sb.DM_ADAPTIVE, n=None)     # Adaptive again: 7 runs at 30 a second are its time
-        ls.delay_mode = lambda: sb.DM_ADAPTIVE
-        ls._adapt_delay()
+        ls.host_delay.live = dict(mode=sb.DM_ADAPTIVE, n=None)     # Adaptive again: 7 runs at 30 a second are its time
+        ls.host_delay.mode = lambda: sb.DM_ADAPTIVE
+        ls.host_delay.adapt()
         ls.feed.rate = 60.0
-        ls._adapt_delay()
+        ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 14)
 
 
@@ -479,7 +472,7 @@ class SaidRate(unittest.TestCase):
 
 
 class Fed:
-    """A real LsFeed fed its Saturn's own packets on a clock, under the host's own _adapt_delay (both consoles' links
+    """A real LsFeed fed its Saturn's own packets on a clock, under the host's own HostDelay.adapt (both consoles' links
     are this feed's)."""
 
     def __init__(self, delay=6):
@@ -497,8 +490,8 @@ class Fed:
             self.f.feed(sb.ls_up(self.run, 0, 0, 2, v2=True, lead=h))
             self.run += 1
             self.r.next = self.r.pnext = self.run
-            self.ls.links_of = {1: self.f.link()}
-            self.ls._adapt_delay()
+            self.ls.host_delay.links_of = {1: self.f.link()}
+            self.ls.host_delay.adapt()
             if self.r.repeat or self.r.lower:
                 self.r.shift, self.r.repeat, self.r.lower = self.r.shift + self.r.repeat - self.r.lower, 0, 0
                 self.r.changed = self.r.next
@@ -542,9 +535,9 @@ class Carried(unittest.TestCase):
         g.play(17, 17 * 4, 2)
         self.assertAlmostEqual(g.f.rate, 17.0, places=3)
         lk = dict(g.f.link(), need=9, ask=0.240)
-        self.assertEqual(g.ls._need(lk), 5)             # (240 + 50) ms at 17 a second; 6 at 20
+        self.assertEqual(g.ls.host_delay._need(lk), 5)             # (240 + 50) ms at 17 a second; 6 at 20
         self.assertEqual(g.delays[-1], 2)               # the 100 ms start: 2 runs
-        self.assertEqual(sb.ls_runs(sb.LS_FLOOR_S, g.ls._step_rate()), 510)
+        self.assertEqual(sb.ls_runs(sb.LS_FLOOR_S, g.ls.host_delay.step_rate()), 510)
 
     def test_the_ask_is_a_quantile_of_the_last_10_s_of_loops_at_the_step_rate(self):
         t = [100.0]
@@ -622,15 +615,15 @@ class PerPlayer(Live):
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
         ls[1].line.said_bps = 28800                   # B's modem alone is on a faster serial line
         self.start(ls, ws)
-        up = [l.ls.edge_delay.up_s for l in ls]
+        up = [l.ls.per_player.path.up_s for l in ls]
         self.assertEqual((up[1] * 2, up[2]), (up[0], up[0]))
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertTrue(l.ls.edge_v2, l.name)
-            self.assertEqual(l.ls.edge_delay.window, sb.EDGE_V2["edge_window"], l.name)
-            self.assertIsNotNone(l.ls.edge_own, l.name)
-            l.ls.edge_own = None                                                # the schedule's delay alone, below
-        self.assertEqual(a.ls.edge_seats.v2, sb.EDGE_V2)
+            self.assertEqual(l.ls.per_player.path.window, sb.EDGE_V2["edge_window"], l.name)
+            self.assertIsNotNone(l.ls.per_player.own, l.name)
+            l.ls.per_player.own = None                                                # the schedule's delay alone, below
+        self.assertEqual(a.ls.per_player.seats.v2, sb.EDGE_V2)
         self.runs(120)
         self.same(ls, 3)
         for f in range(BM_DELAY, 60):
@@ -647,7 +640,7 @@ class PerPlayer(Live):
         self.start(ls, ws)
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
-            l.ls.edge_own = None
+            l.ls.per_player.own = None
         self.runs(120)
         self.assertEqual([a.ls.edge.delay_at(0, s) for s in range(2)], [BM_DELAY, 14])
         self.same(ls, 2)
@@ -666,8 +659,8 @@ class PerPlayer(Live):
         for l in ls:
             self.assertIsNotNone(l.ls.edge, l.name)
             self.assertFalse(l.ls.edge_v2, l.name)
-            self.assertEqual(l.ls.edge_delay.window, sb.EDGE_WINDOW_S, l.name)
-        self.assertIsNone(ls[0].ls.edge_seats.v2)
+            self.assertEqual(l.ls.per_player.path.window, sb.EDGE_WINDOW_S, l.name)
+        self.assertIsNone(ls[0].ls.per_player.seats.v2)
 
 
 class Switch(Live):
@@ -710,12 +703,12 @@ class Switch(Live):
         self.assertEqual(self.do(wa, op="delay", mode="edge")[0], 200)
         self.runs(40)
         self.assertEqual(a.rooms.room().dmode, sb.DM_EDGE)
-        self.assertEqual((a.ls.delay_mode(), a.ls.relay.delay + a.ls.relay.shift), (sb.DM_FIXED, 10))
+        self.assertEqual((a.ls.host_delay.mode(), a.ls.relay.delay + a.ls.relay.shift), (sb.DM_FIXED, 10))
         self.assertEqual(self.do(wa, op="delay", mode="breaks")[0], 200)     # the room's mode again: it plays
-        self.assertEqual(a.ls.delay_mode(), sb.DM_BREAKS)
+        self.assertEqual(a.ls.host_delay.mode(), sb.DM_BREAKS)
         self.assertEqual(a.rooms.set_delay_mode(sb.DM_EDGE), (0, sb.DM_EDGE))    # a Saturn's ROOM_DO: as the page's
         self.runs(20)
-        self.assertEqual((a.rooms.room().dmode, a.ls.delay_mode()), (sb.DM_EDGE, sb.DM_BREAKS))
+        self.assertEqual((a.rooms.room().dmode, a.ls.host_delay.mode()), (sb.DM_EDGE, sb.DM_BREAKS))
         self.assertIsNone(a.ls.edge)
         self.same(ls, 2)
 

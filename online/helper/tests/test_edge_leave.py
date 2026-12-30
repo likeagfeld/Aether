@@ -24,7 +24,7 @@ class Leave(test_edge_checks.Game):
         self.src, self.ls = l.ls.src, ls
         still = dict((c, 0.0) for c in self.stay)
         t0, was, since = self.clock(), dict((c, c.run) for c in self.stay), dict((c, self.clock()) for c in self.stay)
-        (how or (lambda x, c: x.ls.our_player_left()))(l, left)
+        (how or (lambda x, c: x.ls.leaving.our_player_left()))(l, left)
         skip = (l,) if how == self.dies else ()
         while self.clock() < t0 + secs:
             for c in self.stay if how == self.dies else self.cons:
@@ -169,7 +169,7 @@ class Leave(test_edge_checks.Game):
     def test_a_watcher_that_was_given_a_seat_leaves(self):
         def before(ls, l):
             h = ls[0].ls
-            self.assertIsNotNone(h.seat_ports([ls[0].hid, l.hid]))
+            self.assertIsNotNone(h.live_seats.seat_ports([ls[0].hid, l.hid]))
             self.play(4)
         self.assertLess(self.leave(("A", "B", "W"), "W", watch=("W",), before=before), 0.4)
         self.assertEqual(len(self.drops()), 1)
@@ -180,7 +180,7 @@ class Leave(test_edge_checks.Game):
         sent = []
         real = ls[0]._send
         ls[0]._send = lambda d, body, p: (sent.append((d, len(body))), real(d, body, p))
-        ls[0].ls.our_player_left()
+        ls[0].ls.leaving.our_player_left()
         self.play(5)
         self.assertEqual([l.ls.sid for l in ls], [None, None])
         self.assertTrue(all(c.reset_at is not None for c in self.cons))
@@ -300,14 +300,14 @@ class Stop(test_edge_checks.Game):
         dead = [self.cons[i] for i in dead]
         self.play(6, skip=lambda i, c: c in dead)
         how(ls)
-        stop, t = ls[0].ls.stop, self.clock()
+        stop, t = ls[0].ls.leaving.stop, self.clock()
         while any(l.ls.sid is not None for l in ls):
             self.assertLess(self.clock() - t, secs)
             for c in self.cons:
                 if c not in dead:
                     c.tick()
             self.advance(0.05, dt=0.05)
-            stop = stop or ls[0].ls.stop
+            stop = stop or ls[0].ls.leaving.stop
         self.assertEqual({len(c.frames) for c in self.cons if c not in dead and not c.quiet}, {stop["frame"]})
         return self.clock() - t
 
@@ -384,9 +384,9 @@ class Notice(test_edge_checks.Game):
         head = struct.pack(">IB", h.sid, 0)
         sched = list(h.edge.sched)
         for t in (b"", tail[:8], tail[:-1], tail + b"\0", tail[:8] + b"\xff" + tail[9:]):
-            h._seat_leaves(1, head + t)
+            h.leaving.seat_leaves(1, head + t)
             self.assertEqual(h.edge.sched, sched)
-        h._seat_leaves(1, head + tail)
+        h.leaving.seat_leaves(1, head + tail)
         self.assertEqual(len(h.edge.sched), len(sched) + 1)
 
     def test_a_seat_is_only_its_own_peers_to_give_up(self):
@@ -403,11 +403,11 @@ class Notice(test_edge_checks.Game):
         self.play(6)
         h = ls[0].ls.edge
         for l in ls:
-            l.ls.edge_own, l.ls.edge.floor = None, 0
+            l.ls.per_player.own, l.ls.edge.floor = None, 0
         h.schedule(0, 1, 11)
         self.play(3)
-        self.assertRegex(ls[0].ls.summary(), r"^frame \d{3}, delay %d; our Saturn" % h.delay_at(h.horizon, 0))
-        self.assertRegex(ls[1].ls.summary(), r"^frame \d{3}, delay %d; our Saturn" % h.delay_at(h.horizon, 1))
+        self.assertRegex(ls[0].ls.session_log.summary(), r"^frame \d{3}, delay %d; our Saturn" % h.delay_at(h.horizon, 0))
+        self.assertRegex(ls[1].ls.session_log.summary(), r"^frame \d{3}, delay %d; our Saturn" % h.delay_at(h.horizon, 1))
 
 
 if __name__ == "__main__":

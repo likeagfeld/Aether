@@ -340,14 +340,14 @@ class Games:
                                   first=None if rel.first_desync is None else rel.first_desync[0])
             frame = ls.relay.next if ls.relay is not None else (ls.feed.run if ls.feed is not None else None)
             r["last_frame"] = frame
-            if ls.stop is not None and ls.stop.get("frame") is not None:
-                r["stopped_at"] = ls.stop["frame"]
+            if ls.leaving.stop is not None and ls.leaving.stop.get("frame") is not None:
+                r["stopped_at"] = ls.leaving.stop["frame"]
             if now - self.info_t >= INFO_EVERY_S:
                 self.info_t = now
-                r["summary"] = ls.summary()
-            if ls.relay is not None and ls.stop is None and ls.relay.hold is not None and \
+                r["summary"] = ls.session_log.summary()
+            if ls.relay is not None and ls.leaving.stop is None and ls.relay.hold is not None and \
                     ls.relay.next >= ls.relay.hold:
-                at = ls.stop_all(self.sb().LT_MATCH, None)
+                at = ls.leaving.stop_all(self.sb().LT_MATCH, None)
                 r["stopped_at"] = at
                 self.log("stop", frame=at, why="the recording's end" if ls.relay.hold == self.plan.get("frames")
                          else "the stop frame")
@@ -381,8 +381,8 @@ class Games:
         run.helper["game"] = dict(self.rec or {}, phase=self.phase)
         self.log("timeout", phase=self.phase)
         ls = self.ls()
-        if ls is not None and ls.sid is not None and ls.relay is not None and ls.stop is None:
-            ls.stop_all(self.sb().LT_MATCH, None)
+        if ls is not None and ls.sid is not None and ls.relay is not None and ls.leaving.stop is None:
+            ls.leaving.stop_all(self.sb().LT_MATCH, None)
         if self.rec is not None and not self.rec.get("ended"):
             self.rec["ended"] = "the step's budget ran out in phase %s" % self.phase
         self._phase(LINK)

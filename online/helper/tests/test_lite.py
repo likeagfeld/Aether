@@ -92,8 +92,8 @@ class Lite(test_rooms.Rooms):
         self.play(ls, 40)
         self.advance(0.5)
         self.press(a)                                                   # the host ends it for everyone
-        stop = a.ls.stop["frame"]
-        self.until(lambda: b.ls.stop is not None and c.ls.stop is not None, 3, "every console hears the stop")
+        stop = a.ls.leaving.stop["frame"]
+        self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
         self.play(ls, 80, upto=stop)
         self.until(lambda: a.ls.sid is None, 3, "the session ends")
         self.assertTrue(self.out["B"].endswith(sb.ls_reset()))         # B's hook reboots its disc
@@ -138,7 +138,7 @@ class Lite(test_rooms.Rooms):
         self.play(ls, 40)
         self.advance(0.5)
         self.press(a)                                                   # the host ends it for everyone
-        stop = a.ls.stop["frame"]
+        stop = a.ls.leaving.stop["frame"]
         self.play(ls, 80, upto=stop)
         self.until(lambda: a.ls.sid is None, 3, "the session ends")
         self.gone(h, call)

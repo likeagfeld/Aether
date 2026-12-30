@@ -9,7 +9,7 @@ apply_run), so a 4-seat window's seats 4-9 are 0 in the helper's hash too.
 Each config runs with the input delay three ways on the same lines (#20, 22:58Z; R11's 21:59Z on #28: the room's
 RO_DELAY modes, no new setting): "adaptive", then "fixed" at 12, then "fixed" at 15. Fixed N here is the delay held at N
 for the whole window (the room's DM_FIXED instead freezes a measured delay; the lab compares against a set N, as
-agreed). Adaptive runs the room host's own decision, sbhelper's Lockstep._adapt_delay itself (HostModel: R11's step 1
+agreed). Adaptive runs the room host's own decision, sbhelper's HostDelay.adapt itself (HostModel: R11's step 1
 review, so the model cannot drift from the system measured), on the lab's timeline for two consoles, A and B (the
 virtual seats ask for nothing). What it is fed stands in for each console's LsFeed.link() and the host's counters:
   - need, waits, wait_run (#28's loop ask): every released run r gives a loop sample, the delay that would have
@@ -541,7 +541,7 @@ OWED_FIELDS = 4             # bytes owed past this many fields' worth after a st
 
 
 class _HostRelay:
-    """The LsRelay part HostModel shows the host's _adapt_delay: the frame bundled (the run released), the delay
+    """The LsRelay part HostModel shows the host's HostDelay: the frame bundled (the run released), the delay
     with every change asked for (the schedule's last entry), a change still to take effect, and add_delay, which is the
     lab's own schedule change (_change: both consoles make it at the same run)."""
     replay = None
@@ -568,13 +568,13 @@ class _HostRelay:
     def add_delay(self, n):
         h = self.host
         have = self.delay_now()
-        if n > 0 and h.was_lowered and h.lowered is None:
+        if n > 0 and h.was_lowered and h.host_delay.lowered is None:
             why = "put back: a wait after the lowering at run %d" % h.was_lowered[0]
         elif n > 0:
             why = "a wait asks %d" % (have + n)
         else:
             why = "every console held %s over the last %d runs" % (h.held_text, h.runner.lab.sb.LS_LOWER_RUNS)
-        h.runner._change(h.st, have + n, "run %d: %s; the asks %s (sbhelper's _adapt_delay)" % (
+        h.runner._change(h.st, have + n, "run %d: %s; the asks %s (sbhelper's HostDelay.adapt)" % (
             self.next, why, h.asks_text))
         # main's `changed`: the frame the change lands, here its first sample's row at the delay before it
         self.landed = h.st["sched"][-1][0] + have
@@ -582,10 +582,9 @@ class _HostRelay:
 
 
 class HostModel:
-    """sbhelper's Lockstep._adapt_delay, the room host's own code, on the lab's two consoles (0: ours, 1: the lab
-    peer's): its state (asked, the floor's history, the pace, a lowering and its backoff) lives here for the window,
-    and every call sees what _feed gives it as the consoles' links and counters. Only the decider (lab host A, or B
-    once it leads alone) runs it."""
+    """sbhelper's HostDelay, the room host's own code, on the lab's two consoles (0: ours, 1: the lab peer's): what
+    HostDelay asks its Lockstep for, as _feed gives it, for the window. Only the decider (lab host A, or B once it
+    leads alone) runs it."""
     NAMES = ("own", "peer")
 
     def __init__(self, runner, st, now):
@@ -594,53 +593,16 @@ class HostModel:
         self.relay = _HostRelay(self)
         self.sid = st.get("sid") or 0
         self.L = type("Clock", (), dict(clock=staticmethod(runner.lab.clock)))
-        self.links_of, self.feed, self.src = {}, None, None
-        self.asked, self.need_hist, self.stall_hist, self.last_hist = {}, {}, {}, {}
-        self.stalls = {}
-        self.paced = None
-        self.lowered = None
-        self.lower_after = self.trial = 0.0
-        self.backoff = sb.LS_LOWER_BACKOFF_S[0]
-        self.game_fixed = self.fixed = None
-        self.dmode = sb.DM_ADAPTIVE
+        self.rcfg = self.cfg = self.feed = self.src = None      # neither a room's start nor a session file: Adaptive
+        self.loc_void = 0                                       # no player plays alone here
         self.t_first = now
+        self.stalls = {}
         self.was_lowered, self.asks_text, self.held_text = None, "", ""
-
-    def delay_mode(self):
-        return self.sb.DM_ADAPTIVE
-
-    def _console_links(self):
-        return self.sb.Lockstep._console_links(self)
-
-    def _up_rate(self, rate):
-        return self.sb.Lockstep._up_rate(self, rate)
-
-    def _stall_share(self, s, frame, *win):
-        return self.sb.Lockstep._stall_share(self, s, frame, *win)
-
-    def _last_share(self, s, frame, *win):
-        return self.sb.Lockstep._last_share(self, s, frame, *win)
-
-    def _share(self, hist, s, frame, n, *win):
-        return self.sb.Lockstep._share(self, hist, s, frame, n, *win)
-
-    def _stalls_of(self, s):
-        return self.stalls.get(s)
-
-    def _step_rate(self):
-        return self.sb.Lockstep._step_rate(self)
-
-    def _hold_time(self, cap, consoles, links):
-        return self.sb.Lockstep._hold_time(self, cap, consoles, links)
-
-    def _need(self, link, margin=True, rate=None):
-        return self.sb.Lockstep._need(self, link, margin, rate)
+        self.host_delay = sb.HostDelay(self)
+        self.host_delay._stalls_of = lambda s: self.stalls.get(s)
 
     def _src_name(self, s):
         return self.NAMES[s]
-
-    def adapt(self):
-        self.sb.Lockstep._adapt_delay(self)
 
 
 class FifoRunner:
@@ -1318,7 +1280,7 @@ class SeatRunner:
     def _report(self, st):
         """Our report (REPORT bytes, last in every LAB_SEAT): our waits (u8), our late runs over the last LS_LOWER_RUNS
         (u16; FFFF: not a window yet: the log's), our LEAD (held i16, -32768: not a window yet; held_from u32), our last
-        wait's run (u32; FFFFFFFF: none) and our late runs, a running count (u16). The lab host's _adapt_delay takes
+        wait's run (u32; FFFFFFFF: none) and our late runs, a running count (u16). The lab host's HostDelay takes
         B's link and stall count from it."""
         share = self._late_share(st)
         held, held_from = self._held(st)
@@ -1513,7 +1475,7 @@ class SeatRunner:
         return max(-32767, min(254, held)), max(frm, sl[-1][0] - self.lab.sb.LS_LOWER_RUNS)
 
     def _feed(self, st, h, r):
-        """What the host's _adapt_delay sees at run r: each console's link (LsFeed.link()) and the counters its pace
+        """What the host's HostDelay sees at run r: each console's link (LsFeed.link()) and the counters its pace
         reads (the stall count, the relay's last-in count). The peer is a console while it is in the window."""
         sb = self.lab.sb
         rel = h.relay
@@ -1534,35 +1496,36 @@ class SeatRunner:
         if st["has_peer"]:
             rel.consoles = [0, 1]
             rep = st.get("peer_rep")
-            if rep is not None:     # before B's first report its link is not reported, as main's _console_links (F4)
+            if rep is not None:     # before B's first report its link is not reported, as main's console_links (F4)
                 links[1] = dict(queue=sb.LS_QUEUE2, need=st.get("peer_ask") or 0, waits=rep.get("waits", 0),
                                 wait_run=st.get("peer_wait_run") or 0, held=rep.get("held"),
                                 held_from=rep.get("held_from", 0))
                 h.stalls[1] = rep.get("late_total")
-        h.links_of = links
+        h.host_delay.links_of = links
         h.asks_text = ", ".join("%s %s" % (h.NAMES[c], links[c]["need"]) for c in sorted(links))
         h.held_text = ", ".join("%s %s" % (h.NAMES[c], links[c]["held"]) for c in sorted(links))
 
     def _adapt(self, st, r, now):
-        """The room host's own _adapt_delay (HostModel), fed the lab's two consoles at run r."""
+        """The room host's own HostDelay.adapt (HostModel), fed the lab's two consoles at run r."""
         h = st.get("host")
         if h is None:
             h = st["host"] = HostModel(self, st, now)
         self._feed(st, h, r)
-        paced, h.was_lowered = h.paced, h.lowered
+        d = h.host_delay
+        paced, h.was_lowered = d.paced, d.lowered
         h.relay.landed = None
-        h.adapt()
-        if h.lowered is not None and h.lowered[0] == r and h.relay.landed is not None:
-            h.lowered = (h.relay.landed, h.lowered[1])      # dated where it lands, as main's (R11's step 2 review)
+        d.adapt()
+        if d.lowered is not None and d.lowered[0] == r and h.relay.landed is not None:
+            d.lowered = (h.relay.landed, d.lowered[1])      # dated where it lands, as main's (R11's step 2 review)
             h.relay.changed = max(h.relay.changed, h.relay.landed)
-        if h.paced != paced:
-            st["paced"] = [h.NAMES[c] for c in h.paced]
-            fast = [h.NAMES[c] for c in h.relay.consoles if c not in h.paced]
+        if d.paced != paced:
+            st["paced"] = [h.NAMES[c] for c in d.paced]
+            fast = [h.NAMES[c] for c in h.relay.consoles if c not in d.paced]
             if fast:
                 self._w("pace", paced=st["paced"], faster=fast,
                         why="%s faster than the session (sbhelper's pace rule): its waits and LEAD do not move the "
                             "delay" % ", ".join(fast))
-        st["lowered"], st["lower_after"], st["backoff"] = h.lowered, h.lower_after, h.backoff
+        st["lowered"], st["lower_after"], st["backoff"] = d.lowered, d.lower_after, d.backoff
 
     def _change(self, st, to, why):
         have = st["sched"][-1][1]
