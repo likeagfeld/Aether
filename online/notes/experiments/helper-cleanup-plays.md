@@ -2,13 +2,28 @@
 
 **Question:** Does the tidied helper play like the one before it?
 
-**Verdict:** Yes so far: the Saturn's connection as a part of its own plays like before in Winter Heat and Saturn Bomberman.
+**Verdict:** Yes so far: the Saturn's connection and the console's pace as parts of their own play like before in Winter Heat and Saturn Bomberman.
 
 **Setup:** The emulator on R11's Mac (line model 14400 bps, 15 ms) against R11's MiSTer in the same house, Winter Heat (30 steps a second, the one who competes plays its own pad at once) and Saturn Bomberman (60 steps, both play all the time; no computer players, both walk, bomb and take cover), Adaptive, scripted presses on both pads, private room 93. The MiSTer runs the tested helper from its own folder; the installed one is only stopped meanwhile.
 
 **Read this first:** It proves nothing about a real modem. The delay changes in the disc's loads, where the game's pace is measured again; compare the delays in play (5, and 9 or 10 at 60 steps a second).
 
 ## Runs, newest first
+
+### 2026-12-30: How much a console takes and how long its line takes, in parts of their own (RoundTrips, SendRoom, HeldBundles)
+
+- **Ran on:** emulator (host, player 1) and MiSTer (player 2), the same helper on both, md5 d606fd65; before it = the run below
+- **Result:** like before; 0 differences in every game, both consoles back in the room after 17.9 to 18.0 s.
+
+| Game, minutes | Steps a second, median | Delay, lines with 9 / 10 / 11 or more | Emulator's round trip, median | MiSTer's | Checks compared |
+|---|---|---|---|---|---|
+| Winter Heat, 11 | 30 | 12 / 6 / 2 (36 with 5, 13 with 6) | 99 ms | 10 ms | 4,487 |
+| Saturn Bomberman, 5 | 60 | 9 / 24 / 0 | 98 ms | 9 ms | 3,794 |
+| Saturn Bomberman, 5 | 60 | 3 / 28 / 2 | 100 ms | 10 ms | 4,313 |
+
+  One go-back in the Winter Heat game, as in the run below. Beside the games, an independent check fed the old and the new code the same simulated consoles (432 games, 192 sessions of 2 to 10 helpers): bytes, times and log lines were equal.
+- **Verdict:** works
+- **Raw data:** `~/sblab/helper-cleanup/mister/results` (pace-heat, ab1-pace-bomb, ab2-pace-bomb) on R11's Mac
 
 ### 2026-12-30: The Saturn's connection in a part of its own (SaturnLine, SaturnCall)
 
