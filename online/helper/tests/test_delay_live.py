@@ -611,7 +611,7 @@ class PerPlayer(Live):
         for l in ls:
             self.assertEqual(l.sync, "host", l.name)
             self.until(lambda: l.rooms.room().dmode == sb.DM_EDGE, 5, "every copy of the room says Per player")
-            self.assertEqual(l.rooms.room_tail()[-1], sb.DM_EDGE, l.name)        # what its Saturn's ROOM reads
+            self.assertEqual(l.rooms.screen._room_tail()[-1], sb.DM_EDGE, l.name)        # what its Saturn's ROOM reads
         self.assertEqual(self.get(ws[0])["room"]["delay_mode"], "edge")
         ls[1].line.said_bps = 28800                   # B's modem alone is on a faster serial line
         self.start(ls, ws)

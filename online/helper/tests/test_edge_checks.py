@@ -83,7 +83,7 @@ class Game(test_rooms.Rooms):
             if l.name in old:           # a helper that sends no checks and reads no tail
                 l.ls.state_checks.tail = lambda p, now: b""
                 l.ls.state_checks.on_checks = lambda p, src, tail: None
-        self.assertEqual(ls[0].rooms.start()[0], 0)
+        self.assertEqual(ls[0].rooms.start.press()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0 if sb.START_COUNT_S else 1.0)
         for l in ls:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
@@ -369,16 +369,16 @@ class Refused(Game):
     def test_a_seated_players_old_helper_is_named(self):
         for watch in ((), ("FARKUS2",)):
             ls, a = self.refuse(watch)
-            self.assertEqual(a.rooms.start(), (sb.E_OLD_HELPER, 0))
+            self.assertEqual(a.rooms.start.press(), (sb.E_OLD_HELPER, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
-            self.assertEqual(a.rooms.news_now()[1], "FARKUS2's DreamPi or PC is too old for Per player: update it, or "
+            self.assertEqual(a.news.now()[1], "FARKUS2's DreamPi or PC is too old for Per player: update it, or "
                                                     "pick another delay choice")
-            self.assertEqual(a.rooms.news_now(short=True)[1], "Update FARKUS2's DreamPi or PC")        # its Saturn's
+            self.assertEqual(a.news.now(short=True)[1], "Update FARKUS2's DreamPi or PC")        # its Saturn's
             self.advance(2.0)
             self.assertEqual(ls[1].rooms.room().news[1], "Update FARKUS2's DreamPi or PC")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
-            self.assertEqual(a.rooms.start()[0], 0)
+            self.assertEqual(a.rooms.start.press()[0], 0)
             self.tearDown()
             self.setUp()
 
@@ -386,19 +386,19 @@ class Refused(Game):
         ls, a = self.refuse()
         for p in a.peers.values():
             p.ver = sb.PER_PLAYER_VERSION - 1
-        self.assertEqual(a.rooms.start(), (sb.E_OLD_HELPER, 0))
-        self.assertRegex(a.rooms.news_now()[1], r"^\w+'s and \w+'s DreamPi or PC are too old for Per player: update them, ")
+        self.assertEqual(a.rooms.start.press(), (sb.E_OLD_HELPER, 0))
+        self.assertRegex(a.news.now()[1], r"^\w+'s and \w+'s DreamPi or PC are too old for Per player: update them, ")
 
     def test_the_mode_picked_while_the_start_counts_down(self):
         ls, a = self.refuse()
         a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
         was, sb.START_COUNT_S = sb.START_COUNT_S, 5.0
         self.addCleanup(setattr, sb, "START_COUNT_S", was)
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         a.rooms.set_delay_mode(sb.DM_EDGE)
         self.advance(6.0)
         self.assertEqual((a.rooms.room().phase, a.rooms.room().count_end), (sb.PH_IDLE, None))
-        self.assertIn("FARKUS2", a.rooms.news_now(short=True)[1])
+        self.assertIn("FARKUS2", a.news.now(short=True)[1])
 
     def test_the_short_line_fits_the_rooms_news_with_the_longest_name(self):
         self.assertLessEqual(len(sb._old_lines("N" * 12)[1]), sb.NEWS_MAX)
@@ -423,63 +423,63 @@ class NotLinked(Game):
     def test_the_start_is_refused_and_names_the_two(self):
         for watch in ((), ("C",)):
             ls, a = self.apart(watch)
-            self.assertEqual(a.rooms.start(), (sb.E_NOT_LINKED, 0))
+            self.assertEqual(a.rooms.start.press(), (sb.E_NOT_LINKED, 0))
             r = a.rooms.room()
             self.assertEqual((r.phase, r.start, r.count_end), (sb.PH_IDLE, None, None))
-            self.assertRegex(a.rooms.news_now()[1], "^(B and C|C and B) are not linked to each other, and C's DreamPi or "
+            self.assertRegex(a.news.now()[1], "^(B and C|C and B) are not linked to each other, and C's DreamPi or "
                                                     "PC is too old for Per player without that: update it, wait a few "
                                                     "seconds, or pick another delay choice$")
-            self.assertRegex(a.rooms.news_now(short=True)[1], "^(B and C|C and B) not linked$")
+            self.assertRegex(a.news.now(short=True)[1], "^(B and C|C and B) not linked$")
             a.rooms.set_delay_mode(sb.DM_ADAPTIVE)
-            self.assertEqual(a.rooms.start()[0], 0)
+            self.assertEqual(a.rooms.start.press()[0], 0)
             self.tearDown()
             self.setUp()
 
     def test_with_new_helpers_the_start_stands(self):
         ls, a = self.apart(old="")
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         self.assertEqual(a.rooms.room().dmode, sb.DM_EDGE)
 
     def test_the_lockstep_host_is_the_one_that_has_to_pass_them_on(self):
         ls, a = self.apart(old="")
         b, c = ls[1].hid, ls[2].hid
-        self.assertIsNone(a.rooms._apart([b, c], a.hid))
-        self.assertIsNotNone(a.rooms._apart([b, c], b))                 # A sits out: B would run it, with no link to C
-        line, _, old = a.rooms._apart_line(a.rooms.room(), (b, c), b)
+        self.assertIsNone(a.rooms.who_plays.apart([b, c], a.hid))
+        self.assertIsNotNone(a.rooms.who_plays.apart([b, c], b))                 # A sits out: B would run it, with no link to C
+        line, _, old = a.rooms.who_plays.apart_line(a.rooms.room(), (b, c), b)
         self.assertEqual((line, old), ("B and C are not linked to each other", None))
-        self.assertIsNone(a.rooms._apart([b, c], b"\7" * 8))            # someone linked to both
+        self.assertIsNone(a.rooms.who_plays.apart([b, c], b"\7" * 8))            # someone linked to both
         self.names["A2"] = p = self.names["B"].__class__.__new__(self.names["B"].__class__)
         p.__dict__.update(self.names["B"].__dict__, hid=b"\7" * 8, xflags=0)
         a.peers[p.hid] = p
-        self.assertIsNotNone(a.rooms._apart([b, c], p.hid))             # ... but too old to pass pads on
+        self.assertIsNotNone(a.rooms.who_plays.apart([b, c], p.hid))             # ... but too old to pass pads on
         del a.peers[p.hid]
 
     def test_a_link_only_one_of_them_has_said_yet_is_one(self):
         ls, a = self.apart(one_way=True)
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
 
     def test_once_they_are_linked_the_start_stands(self):
         ls, a = self.apart()
-        self.assertEqual(a.rooms.start()[0], sb.E_NOT_LINKED)
+        self.assertEqual(a.rooms.start.press()[0], sb.E_NOT_LINKED)
         self.advance(sb.INFO_S + 1)                                     # both say it in their next INFO
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
 
     def test_the_host_and_a_member_who_does_not_play_are_no_matter(self):
         ls, a = self.apart()
         for p in (self.names["B"], self.names["C"]):
             p.members = p.members | {self.names["B"].hid, self.names["C"].hid} - {p.hid}
             p.members = p.members - {a.hid}
-        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
+        self.assertIsNone(a.rooms.who_plays.apart([l.hid for l in ls], a.hid))
         self.names["B"].members = None                                  # a helper that never says its links
         self.names["C"].members = set()
-        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
+        self.assertIsNone(a.rooms.who_plays.apart([l.hid for l in ls], a.hid))
 
     def test_the_short_line_fits_the_rooms_news_with_the_longest_names(self):
         ls, a = self.apart()
         a.rooms.name_of = lambda h, r=None: "N" * 12
-        a.rooms.start()
-        self.assertTrue(a.rooms.news_now(short=True)[1].endswith("not linked"))
-        self.assertLessEqual(len(a.rooms.news_now(short=True)[1]), sb.NEWS_MAX)
+        a.rooms.start.press()
+        self.assertTrue(a.news.now(short=True)[1].endswith("not linked"))
+        self.assertLessEqual(len(a.news.now(short=True)[1]), sb.NEWS_MAX)
 
 
 class Dropped(Game):

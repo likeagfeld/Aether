@@ -69,7 +69,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.start(), (0, 2))
+        self.assertEqual(a.rooms.start.press(), (0, 2))
         self.advance(1.0)
         for l in (a, b):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
@@ -151,7 +151,7 @@ class HostEndsWithCtlMenu(test_rooms.Rooms):
     def check_companion_end(self, sync):
         """The host's companion `end` mid-game: every console goes back to the room."""
         a, b, cons = self.start(sync)
-        self.assertEqual(a.rooms.end_game(), (0, 0))
+        self.assertEqual(a.rooms.our_start.end_game(), (0, 0))
         for _ in range(int(20 / 0.05)):
             for c in cons:
                 c.tick()

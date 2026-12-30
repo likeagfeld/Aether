@@ -77,7 +77,7 @@ class InARoom(test_edge_checks.Game):
         a, b, c = ls
         self.at_once(a, "a member's INFO", b._info_all)
         self.at_once(a, "a member asks for something", lambda: b._send(sb.D_ROOM_REQ, bytes(12), b.peers[a.hid]))
-        self.at_once(b, "the host changes the room", lambda: a.rooms._changed(a.rooms.room()))
+        self.at_once(b, "the host changes the room", lambda: a.rooms.changed(a.rooms.room()))
         self.at_once(a, "our own player does", lambda: a.rooms.game_news("x", "x"))
         self.at_once(a, "our Saturn's menu", lambda: a.set_local(where=sb.W_AWAY))
         self.at_once(a, "our Saturn went away", lambda: a.presence.set_here(not a.presence.here))

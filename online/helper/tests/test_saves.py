@@ -168,7 +168,7 @@ class Base(Rooms):
             if l.name in watch:
                 ls[0].rooms.seat(l.hid, None)
         self.advance(1.0)
-        ls[0].rooms.start()
+        ls[0].rooms.start.press()
         saves = saves or [self.HOST] + [self.GUEST] * (len(ls) - 1)
         cs = [self.console(l, s, (caps or {}).get(l.name)) for l, s in zip(ls, saves)]
         for c in cs:
@@ -258,7 +258,7 @@ class Exchange(Base):
 
     def test_a_save_that_goes_up_over_a_bad_line_is_whole_or_holds_the_start(self):
         a, b = self.bm_room("A", "B")
-        a.rooms.start()
+        a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(cb)
         ca.arm(lambda i, t, bd, r: [None] if i % 2 else [r])        # every other answer lost
@@ -435,7 +435,7 @@ class ExchangePacked(Exchange):
 
     def test_a_packed_save_the_helper_does_not_take_goes_plain(self):
         a, b = self.bm_room("A", "B")
-        a.rooms.start()
+        a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(cb)
         real = ca.h._save_zput
@@ -645,7 +645,7 @@ class Start(Base):
     def test_a_host_whose_save_never_went_up_starts_nobody(self):
         """No session opens without its save: nobody has one the others lack; the room gives the start up."""
         a, b = self.bm_room("A", "B")
-        a.rooms.start()
+        a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(cb)
         ca.arm(lambda i, t, bd, r: [None] if i else [r])
@@ -672,7 +672,7 @@ class NoneIsNone(Base):
     def test_a_helper_still_waiting_for_the_save_says_neither_none_nor_go(self):
         a, b = self.bm_room("A", "B")
         self.held(b)
-        a.rooms.start()
+        a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(ca)
         self.send(cb)
@@ -702,7 +702,7 @@ class NoneIsNone(Base):
     def test_a_session_that_ended_is_no_go(self):
         (a, b), cs = self.room("A", "B")
         self.start(cs[1])
-        a.rooms.end_game()
+        a.rooms.our_start.end_game()
         self.advance(1.0)
         self.assertEqual(cs[1].take()[0], 0)
         self.assertEqual(self.go(cs[1].h)[0], sb.T_ERROR)
@@ -722,7 +722,7 @@ class NoneIsNone(Base):
         a, b = self.bm_room("A", "B")
         start = a.ls.shared_save.start_tail
         a.ls.shared_save.start_tail = lambda: struct.pack(">HI", sb.SAVE_MAX + 1, 0) if a.ls.shared_save.data else start()
-        a.rooms.start()
+        a.rooms.start.press()
         ca, cb = self.console(a, self.HOST), self.console(b, None)
         self.send(ca)
         self.send(cb)

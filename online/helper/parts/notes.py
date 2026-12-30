@@ -38,7 +38,7 @@ class Notes:
         L, R = self.L, self.L.rooms
         r = R.room()
         if r is not None:
-            return [L.peers[h] for h in r.members if h != L.hid and h in L.peers and R._linked(h)], True
+            return [L.peers[h] for h in r.members if h != L.hid and h in L.peers and R.linked(h)], True
         return [p for p in L.view.shown() if p.state == "linked" and p.sess is not None], False
 
     def from_page(self, req):

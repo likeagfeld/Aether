@@ -63,7 +63,7 @@ class Companion:
         status = self._mine() if h == self.L.hid else (self._theirs(p) if p else "")
         if r.playing:
             fl &= ~M_OLD                # a game's own switchboard never shows rooms
-        live = self.L.rooms._live_ports(r)
+        live = self.L.rooms.live_ports.now(r)
         seat = r.seat_of(h)
         if live and (seat is None or seat >= live[1] or seat in live[2]) and status.startswith("Playing"):
             status = "Watching " + r.title
@@ -87,9 +87,9 @@ class Companion:
         return out
 
     def _room(self, r):
-        L, R, me = self.L, self.L.rooms, self.L.hid
+        R, me = self.L.rooms, self.L.hid
         host = r.host == me
-        live = R._live_ports(r)
+        live = R.live_ports.now(r)
         seats = []
         for i, s in enumerate(r.seats):
             seats.append(dict(self._member(r, s[0]), seat=i + 1) if s else {"seat": i + 1})
@@ -103,18 +103,18 @@ class Companion:
                "requests": [dict(self._who(h, r), seat=s + 1) for h, s in r.requests.items()],
                "my_seat": None if r.seat_of(me) is None else r.seat_of(me) + 1,
                "my_request": r.requests[me] + 1 if me in r.requests else None, "games": [],
-               "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": R.countdown(),
+               "phase": ("idle", "loading", "waiting", "playing")[r.phase], "secs": R.start.countdown(),
                "used": game_seats(r.title, r.game)[0] if r.game else ROOM_SEATS_MAX,
-               "not_loaded": [R.name_of(h, r) for h in (R.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else [])],
+               "not_loaded": [R.name_of(h, r) for h in (R.start_loading.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else [])],
                "live": bool(live and host), "in_game": sorted(h.hex() for h in live[3]) if live else [],
                "can_ask": not host and (r.phase == PH_IDLE or bool(live)),   # a guest asks for a seat mid-game too
-               "switching": bool(host and R.switching and R.switching[0] == r.rid)}
+               "switching": bool(host and R.our_start.switching and R.our_start.switching[0] == r.rid)}
         if host:
             for g, fl, t in self.H.room_rows():
                 if fl & GAME_HERE:
                     out["games"].append({"id": "%08x" % g, "title": t, "all": bool(fl & GAME_PLAYABLE),
-                                         "without": [R.name_of(h, r) for h in R.counted(r) if not R.has_game(h, g)]})
-            out["no_games"] = R._why_me() or NO_GAMES_HERE
+                                         "without": [R.name_of(h, r) for h in R.who_plays.counted(r) if not R.who_plays.has_game(h, g)]})
+            out["no_games"] = R.who_plays.why_me() or NO_GAMES_HERE
             out["games"].sort(key=lambda x: (x["title"].encode("ascii", "replace"), x["id"]))     # the panel's order
         return out
 
@@ -176,7 +176,7 @@ class Companion:
                                    mine and (p.hid in mine.members or p.hid in mine.invites))))
         players += sorted(others, key=lambda x: not x.pop("free"))     # free players first
         rooms = []
-        for r in R.listed():
+        for r in R.screen.listed():
             if r.rid == R.mine:
                 continue
             rooms.append({"id": "%08x" % r.rid, "host": self._who(r.host, r), "title": r.title,
@@ -198,7 +198,7 @@ class Companion:
         st = {"me": dict(self._who(me), status=players[0]["status"]), "lobby": L.view.lobby_state(), "players": players,
               "prompt": prompt,
               "mister": bool(self.H.launcher and self.H.launcher.available()),
-              "where": where, "news": R.news_now()[1] or None, "out_of_date": [t for _, t, _ in L.view.out_of_date()],
+              "where": where, "news": L.news.now()[1] or None, "out_of_date": [t for _, t, _ in L.view.out_of_date()],
               "rooms": rooms, "room": self._room(mine) if mine else None, "health": health,
               "todo": self.H.manual_step(),
               "linktest": self.H.lt.view(), "house": {"mode": L.household.mode(), "forced": L.household.forced},
@@ -295,7 +295,7 @@ class Companion:
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:
             lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
-            why = R.news_now()[1] + "." if lacks else \
+            why = L.news.now()[1] + "." if lacks else \
                 R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY, E_TOO_MANY) else WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}
         return 200, {"ok": True, "arg": arg}

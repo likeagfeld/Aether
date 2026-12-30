@@ -91,7 +91,7 @@ class Leave(test_rooms.Rooms):
         self.assertTrue(self.out["B"].endswith(reset) and self.out["C"].endswith(reset))
         self.assertNotIn(reset, bytes(self.out["A"]))                   # a MiSTer: its helper loads the lobby disc
         self.assertEqual(self.lobby_loads, ["A"])
-        self.assertIn("A ended the game - back to the room", b.rooms.news_now()[1])
+        self.assertIn("A ended the game - back to the room", b.news.now()[1])
 
     def test_anyone_elses_leave_takes_only_that_console_out(self):
         a, b, c = ls = self.room3()
@@ -111,7 +111,7 @@ class Leave(test_rooms.Rooms):
         self.assertEqual(a.ls.sid, sid)
         self.assertEqual({row[1] for row in rows[before:]}, {0})        # B's port: an idle pad
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
-        self.assertIn("B left", c.rooms.news_now()[1])
+        self.assertIn("B left", c.news.now()[1])
         self.assertNotIn(sb.ls_reset(), bytes(self.out["A"]) + bytes(self.out["C"]))
 
     def test_a_held_leave_resets_the_console_only_once_released(self):
@@ -168,7 +168,7 @@ class Leave(test_rooms.Rooms):
         self.play(ls, 40)
         t0 = self.clock()
         self.send(a, 0x0F, LEAVE)
-        self.assertEqual(a.rooms.switch(GH), (0, 0))                    # the panel switches while A's player holds
+        self.assertEqual(a.rooms.our_start.switch(GH), (0, 0))                    # the panel switches while A's player holds
         stop = a.ls.leaving.stop["frame"]
         self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
         self.hold(ls, a, 2.0, upto=stop)
@@ -182,7 +182,7 @@ class Leave(test_rooms.Rooms):
         a, b, c = ls = self.room3()
         self.play(ls, 40)
         self.send(b, 0x0F, LEAVE)
-        self.assertEqual(a.rooms.end_game(), (0, 0))
+        self.assertEqual(a.rooms.our_start.end_game(), (0, 0))
         self.hold(ls, b, 1.0)
         self.assertEqual((a.ls.sid, c.ls.sid), (None, None))
         self.assertIsNotNone(b.ls.sid)                                  # its MiSTer's lobby reload waits too
@@ -890,10 +890,10 @@ class NoLobbyDisc(test_rooms.Rooms):
         self.assertEqual((self.loads(), b.rooms.room().rid, b.presence.returning), (1, rid, False))
 
     def test_the_host_ends_the_game_with_a_lobby_disc(self):
-        self.ends(True, lambda a, b: a.rooms.end_game())
+        self.ends(True, lambda a, b: a.rooms.our_start.end_game())
 
     def test_the_host_ends_the_game_without_a_lobby_disc(self):
-        self.ends(False, lambda a, b: a.rooms.end_game())
+        self.ends(False, lambda a, b: a.rooms.our_start.end_game())
 
     def test_a_game_over_with_a_lobby_disc(self):
         self.ends(True, lambda a, b: b.ls.end("the host is gone"))
@@ -1050,10 +1050,10 @@ class NoLobbyDisc(test_rooms.Rooms):
     def cancelled(self, lobby):
         a, b = self.bm_room("A", "B")
         self.console(b, lobby)
-        a.rooms.start()
+        a.rooms.start.press()
         self.on_disc(a, b)
         self.advance(1.0)
-        self.assertEqual(a.rooms.decide(sb.DEC_CANCEL), (0, 0))
+        self.assertEqual(a.rooms.start.decide(sb.DEC_CANCEL), (0, 0))
         self.run_for(2.0)
         return b
 
@@ -1186,8 +1186,8 @@ class NoShow(test_rooms.Rooms):
         self.assertEqual(self.bundles("B"), rows[:len(self.bundles("B"))])
         self.assertIn(2, a.ls.relay.dead)
         self.assertEqual(a.rooms.room().phase, sb.PH_PLAYING)
-        self.assertIn("C didn't load - playing on without them", a.rooms.news[1])
-        self.assertIn("C didn't load: playing on", b.rooms.news_now()[1])
+        self.assertIn("C didn't load - playing on without them", a.news.last[1])
+        self.assertIn("C didn't load: playing on", b.news.now()[1])
 
     def test_the_no_show_clock_starts_with_the_session_not_the_countdown(self):
         self.addCleanup(setattr, sb, "START_COUNT_S", sb.START_COUNT_S)
@@ -1200,7 +1200,7 @@ class NoShow(test_rooms.Rooms):
         self.advance(15)
         self.run_runs([a, b], 20)
         self.assertIn(2, a.ls.relay.dead)
-        self.assertIn("C didn't load - playing on without them", a.rooms.news[1])
+        self.assertIn("C didn't load - playing on without them", a.news.last[1])
 
     def test_a_slow_load_and_a_later_stall_are_never_given_up_on(self):
         a, b, c = ls = self.room3()
@@ -1414,7 +1414,7 @@ class NoShow(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         self.advance(1.0)
         for l in (a, b):
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=GAMES[game])
@@ -1475,7 +1475,7 @@ class NoShow(test_rooms.Rooms):
             self.booting(c, 6, every=None, others=(a, b))
         self.assertIn(2, a.ls.relay.dead)
         self.assertTrue(any("no sign of its console in 90 s" in m for m in logs.output))
-        self.assertIn("C didn't load - playing on without them", a.rooms.news[1])
+        self.assertIn("C didn't load - playing on without them", a.news.last[1])
 
     def test_an_older_seat_helper_is_judged_from_the_session_start_as_before(self):
         a, b, c = ls = self.room3()
@@ -1590,10 +1590,10 @@ class CancelledStart(test_rooms.Rooms):
     def cancelled(self, back, during=None):
         a, b = self.bm_room("A", "B")
         hb, cb = self.helper(b)
-        a.rooms.start()
+        a.rooms.start.press()
         self.on_disc(a, b)
         self.advance(1.0)
-        self.assertEqual(a.rooms.decide(sb.DEC_CANCEL), (0, 0))
+        self.assertEqual(a.rooms.start.decide(sb.DEC_CANCEL), (0, 0))
         self.advance(1.0)
         self.assertTrue(self.news_on(hb, cb))                       # what B's disc reads before it leaves
         if back:
@@ -1795,7 +1795,7 @@ class ResetButton(test_rooms.Rooms):
         self.assertEqual(others[0].ls.sid is not None, i != 0)          # the others play on without a guest
         self.assertEqual(self.hello_game(h, call, BM, self.BARE), sb.T_WELCOME)
         self.is_back(h, call)
-        self.assertEqual(l.rooms.news_now()[1], "Reset pressed: back to the room")
+        self.assertEqual(l.news.now()[1], "Reset pressed: back to the room")
         self.advance(1.0)
         for x in others:
             self.assertEqual(x.view.status_of(l.hid)[0], sb.W_RETURNING, x.name)
@@ -1811,7 +1811,7 @@ class ResetButton(test_rooms.Rooms):
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
         self.assertFalse(l.presence.returning)
         self.assertEqual(l.rooms.room().seat_of(l.hid), i)
-        self.assertEqual(l.rooms.news_now()[1],         # held for the menu; the host's word on a guest comes after it
+        self.assertEqual(l.news.now()[1],         # held for the menu; the host's word on a guest comes after it
                          "B is back" if i else "Reset pressed: back to the room")
         self.assertEqual(h.client_games, GAMES)
 

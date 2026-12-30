@@ -40,7 +40,7 @@ class Switch(test_rooms.Rooms):
             l.rooms.join(self.room_of(l, a).rid)
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == len(ls), 5, "joined")
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         self.advance(1.0 + count)
         for l in ls:
             l.set_local(game=game, where=sb.W_SWITCHBOARD, title=GAMES[game])
@@ -143,7 +143,7 @@ class Switch(test_rooms.Rooms):
         self.advance(0.5)
         sid = a.ls.sid
         t0 = self.clock()
-        self.assertEqual(a.rooms.switch(GH), (0, 0))
+        self.assertEqual(a.rooms.our_start.switch(GH), (0, 0))
         stop = a.ls.leaving.stop["frame"]
         self.assertGreater(stop, 20)
         self.until(lambda: b.ls.leaving.stop is not None and c.ls.leaving.stop is not None, 3, "every console hears the stop")
@@ -165,13 +165,13 @@ class Switch(test_rooms.Rooms):
         reset = sb.ls_reset()
         self.assertTrue(self.out["B"].endswith(reset) and self.out["C"].endswith(reset))
         self.assertNotIn(reset, bytes(self.out["A"]))                   # a MiSTer: its helper loads the disc instead
-        self.assertIn("switches everyone to GUARDIAN HEROES", b.rooms.news_now()[1])
+        self.assertIn("switches everyone to GUARDIAN HEROES", b.news.now()[1])
 
     def test_a_console_that_never_reaches_the_stop_frame_does_not_hold_the_switch(self):
         a, b, c = ls = self.room3()
         self.play(ls, 30)
         self.advance(0.5)
-        a.rooms.switch(GH)
+        a.rooms.our_start.switch(GH)
         stop = a.ls.leaving.stop["frame"]
         self.advance(1.0)
         self.play([a, b], 60, upto=stop)                                # C's console stalls short of it
@@ -187,7 +187,7 @@ class Switch(test_rooms.Rooms):
         self.play([a, b], 30)                                           # C's game sits at its boot prompt: no runs
         self.advance(1.0)
         t0 = self.clock()
-        a.rooms.switch(GH)                                              # bundle 0 waits for C: nobody moved
+        a.rooms.our_start.switch(GH)                                              # bundle 0 waits for C: nobody moved
         self.until(lambda: a.ls.sid is None, 3, "ended without waiting for C")
         self.assertLess(self.clock() - t0, sb.LS_STOP_S)
         self.advance(1.0)
@@ -199,19 +199,19 @@ class Switch(test_rooms.Rooms):
         self.play(ls, 30)
         self.advance(0.5)
         sid, stamp = a.ls.sid, a.rooms.room().start["stamp"]
-        self.assertEqual(a.rooms.switch(0), (0, 0))
+        self.assertEqual(a.rooms.our_start.switch(0), (0, 0))
         self.play(ls, 60, upto=a.ls.leaving.stop["frame"])
         self.until(lambda: a.rooms.room().start["stamp"] == stamp + 1, 3, "a new start")
         r = a.rooms.room()
         self.assertEqual((r.game, r.start["game"]), (BM, BM))
         self.assertNotEqual(r.start["sid"], sid)
-        self.assertIn("restarts SATURN BOMBERMAN", c.rooms.news_now()[1])
+        self.assertIn("restarts SATURN BOMBERMAN", c.news.now()[1])
 
     def test_an_old_hook_is_never_sent_a_reset(self):
         a, b, c = ls = self.room3()
         self.play(ls, 30, lead=sb.LS_LEAD_NONE)                         # LEAD without the reset bit: an older hook
         self.advance(0.5)
-        a.rooms.switch(GH)
+        a.rooms.our_start.switch(GH)
         self.play(ls, 60, lead=sb.LS_LEAD_NONE, upto=a.ls.leaving.stop["frame"])
         self.until(lambda: a.ls.sid is None, 3, "ended")
         self.advance(1.0)
@@ -226,10 +226,10 @@ class Switch(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        self.assertEqual(a.rooms.switch(GH), (0, 2))
+        self.assertEqual(a.rooms.our_start.switch(GH), (0, 2))
         self.advance(1.0)
         self.assertEqual((a.rooms.room().game, a.partner.want, b.partner.want), (GH, GH, GH))
-        self.assertEqual(b.rooms.switch(DH), (sb.E_NOT_HOST, 0))
+        self.assertEqual(b.rooms.our_start.switch(DH), (sb.E_NOT_HOST, 0))
 
     def test_a_relay_game_ends_for_everyone_then_the_next_starts(self):
         ls = self.group("A", "B", games=GAMES)
@@ -239,16 +239,16 @@ class Switch(test_rooms.Rooms):
         self.advance(2.5)
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
-        a.rooms.start()
+        a.rooms.start.press()
         self.advance(1.0)
         r = a.rooms.room()
         old = r.start["stamp"]
         r.phase = sb.PH_PLAYING                                         # both seats are in the relay game
         ended = []
-        b.rooms._end_here = (lambda f: lambda st, why: ended.append(st["game"]) or f(st, why))(b.rooms._end_here)
-        self.assertEqual(a.rooms.switch(BM)[0], 0)
+        b.rooms.our_start.end_here = (lambda f: lambda st, why: ended.append(st["game"]) or f(st, why))(b.rooms.our_start.end_here)
+        self.assertEqual(a.rooms.our_start.switch(BM)[0], 0)
         # B hears only the room as it is now: ended = the old start, and already the next start
-        b.rooms._on_room(b.peers[a.hid], sb.room_pack(a.rooms.room(), self.clock()))
+        b.rooms.messages.on_room(b.peers[a.hid], sb.room_pack(a.rooms.room(), self.clock()))
         self.advance(1.0)
         r = a.rooms.room()
         self.assertEqual((r.ended, r.start["stamp"], r.start["game"]), (old, old + 1, BM))
@@ -277,7 +277,7 @@ class Loads(test_rooms.Rooms):
         h = self.helper(a)
         h.client_games = dict(GAMES)
         a.partner.want, a.partner.want_t = GH, 7
-        a.rooms.cur = (1, 1, GH, 5)
+        a.rooms.our_start.current = (1, 1, GH, 5)
         call = h.new_call()
         self.assertEqual(self.hello(h, call, BM, 0x5F | sb.CAP_ROOMS | sb.CAP_LOADS_DISCS), sb.T_WELCOME)
         t, _, body = self.poll(h, call)

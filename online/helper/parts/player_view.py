@@ -77,7 +77,7 @@ class PlayerView:
             if h not in self.old_told:
                 self.old_told.add(h)
                 log.warning("%s (ours is version %d)", text, self.L.version)
-                self.L.rooms._tell(text, short)
+                self.L.news.tell(text, short)
 
     def shown(self):
         """The peers a player sees: not one that left the lobby and kept only the household link."""
@@ -128,8 +128,8 @@ class PlayerView:
             body += bytes([min(len(everyone), 255), 0 if roster and not shown else start, self.lobby_state(),
                            partner.idx if partner else 0])
             body += struct.pack(">IBB", self.L.partner.want, int(self.L.partner.want_launch), games_gen & 0xFF)
-            body += bytes(self.L.rooms.gens())    # rooms gen, our room's gen (a client re-reads ROOMS?/ROOM?)
-            secs = self.L.rooms.countdown()
+            body += bytes(self.L.rooms.screen.gens())    # rooms gen, our room's gen (a client re-reads ROOMS?/ROOM?)
+            secs = self.L.rooms.start.countdown()
             body += bytes([0xFF if secs is None else min(secs, 0xFE)])
         if roster:
             # then the roster gen, and with pings a u16 for each row (no count): five rows fill the 126 bytes
@@ -166,11 +166,11 @@ class PlayerView:
         r = self.L.rooms.room_of(hid)
         if r is None:
             return where, game
-        if r.start and r.phase != PH_IDLE and hid in self.L.rooms._included(r.start) and \
+        if r.start and r.phase != PH_IDLE and hid in self.L.rooms.start_loading.included(r.start) and \
                 (r.phase != PH_PLAYING or game == r.start["game"]) and \
                 (r.rid, r.start["stamp"], hid) not in self.L.played:      # one that left the game is back in the room
             return W_LOADING, r.game
-        return W_IN_ROOM, self.L.rooms.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
+        return W_IN_ROOM, self.L.rooms.screen.handle(r.rid)      # the room's ROOMS handle: the Saturn names its host
 
     def _state_row(self, p, switching, lobby, partner, now, ver=0):
         if lobby and ver >= STATUS_SATURN_VERSION:

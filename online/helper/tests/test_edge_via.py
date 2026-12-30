@@ -239,9 +239,9 @@ class Helpers(test_edge_checks.Game):
         self.cut(ls, "B", "C")
         self.advance(sb.LOSS_S + 2)
         a = ls[0]
-        self.assertIsNone(a.rooms._apart([l.hid for l in ls], a.hid))
+        self.assertIsNone(a.rooms.who_plays.apart([l.hid for l in ls], a.hid))
         self.assertFalse(a.peers[ls[1].hid].members & {ls[2].hid})
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         self.advance(sb.START_COUNT_S + 1.0)
         for l in ls:
             l.set_local(game=test_edge_checks.BM, where=sb.W_SWITCHBOARD)
@@ -272,8 +272,8 @@ class Helpers(test_edge_checks.Game):
             self.play(2.5)
             self.assertTrue(ls[0].ls.edge.gone(2), old)
             self.assertIn("C is out: no link to B, and %s's DreamPi or PC is too old to play without one" % old[-1],
-                          ls[0].rooms.news[1].replace("and B's", "and C's") if old == "BC" else ls[0].rooms.news[1])
-            self.assertEqual(ls[1].rooms.news_now()[1], "C is out: no link to B")
+                          ls[0].news.last[1].replace("and B's", "and C's") if old == "BC" else ls[0].news.last[1])
+            self.assertEqual(ls[1].news.now()[1], "C is out: no link to B")
             run = self.cons[0].run
             self.play(20)
             self.assertGreater(self.cons[0].run, run + 700)

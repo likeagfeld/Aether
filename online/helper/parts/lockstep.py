@@ -169,7 +169,7 @@ class Lockstep:
                     for _ in range(3):
                         self.L._send(D_LS_END, body, p)
         self._reset()
-        self.L.rooms.on_session_end(sid, why, stop.get("news") if stop else None)
+        self.L.rooms.our_start.on_session_end(sid, why, stop.get("news") if stop else None)
         if stop is not None and stop.get("done"):       # what waited for the stop, however the game ended
             stop["done"]()
 

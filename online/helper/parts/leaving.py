@@ -250,7 +250,7 @@ class Leaving:
         """A seat or a watcher the host has given up on, while we still hear it: its game is no longer the others'. Our
         Saturn goes back to the room, and its player is told why."""
         log.info("lockstep %08X: %s: our Saturn leaves the game", self.ls.sid, what)
-        self.L.rooms._tell("Your link to the other players broke: you are back in the room",
+        self.L.news.tell("Your link to the other players broke: you are back in the room",
                            "Your link broke: back in the room")
         self.stop = dict(frame=None, game=LOBBY_PICK, t=now, own=True)
         self.ls.end("the host gave us up")

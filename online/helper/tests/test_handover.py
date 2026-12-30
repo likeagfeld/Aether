@@ -134,7 +134,7 @@ class Handover(test_edge_checks.Game):
                 ls, out = self.one_way(mode, who)
                 self.assertIsNone(out.ls.sid, (mode, who))
                 self.assertIsNotNone(self.cons[who].reset_at, (mode, who))
-                self.assertEqual(out.rooms.news_now(True)[1], "Your link broke: back in the room", (mode, who))
+                self.assertEqual(out.news.now(True)[1], "Your link broke: back in the room", (mode, who))
                 self.assertIsNotNone(ls[0].ls.sid)
                 self.runs_on_without(who)
                 self.tearDown()

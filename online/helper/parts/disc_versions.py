@@ -1,6 +1,6 @@
 class DiscCheck:
     """A room start's seats' disc ids (D_DISC, our Saturn's HELLO): one line per seat once its ids are known, and a
-    WARNING when two seats' game files differ. It only logs; Rooms._check_discs acts on a listed game's."""
+    WARNING when two seats' game files differ. It only logs; RoomStart._check_discs acts on a listed game's."""
 
     def __init__(self, links):
         self.L = links
@@ -165,7 +165,7 @@ class RoomVersions:
         last reported."""
         if not self.rows(game) or not sat[0]:
             return
-        me, cur, rep = (self.L.hid, game), self.L.rooms.cur, self.reports.get(game)
+        me, cur, rep = (self.L.hid, game), self.L.rooms.our_start.current, self.reports.get(game)
         if cur and cur[2] == game and self.claim and self.claim[1] and self.claim[1] != sat:
             if self.wrong.get(me) != self.claim[1]:
                 log.warning("%08X: our Saturn's disc is disc %08X build %08X, reported as disc %08X build %08X: not seated "
@@ -187,7 +187,7 @@ class RoomVersions:
             if now[0] == PK_OK and now[1] in (wrong, (0, 0), None):
                 return PK_BAD, None
             del self.wrong[(L.hid, game)]
-        elif self.claim and L.rooms.cur and L.rooms.cur[2] == game:
+        elif self.claim and L.rooms.our_start.current and L.rooms.our_start.current[2] == game:
             return self.claim
         if rep:
             return rep
@@ -322,7 +322,7 @@ class RoomVersions:
         else 0. Only those two know it: for anyone else, and before it is measured, nobody is too far."""
         seat = r.seat_of(hid)
         if not r.ping_max or hid == r.host or self.L.hid not in (hid, r.host) or \
-                (seat is not None and seat < self.L.rooms.used(r)):
+                (seat is not None and seat < self.L.rooms.seating.used(r)):
             return 0
         ms = self.L.view.ping_ms(self.L.peers.get(r.host if hid == self.L.hid else hid))
         return ms if r.ping_max < ms < 0xFFFF else 0
@@ -353,7 +353,7 @@ class RoomVersions:
 
     def begin(self, st):
         """Host: a start as it goes out, with what each of its players' discs was reported to be."""
-        self.claims = {h: self.pick_of(h, st["game"])[1] for h in Rooms._included(st)} if self.rows(st["game"]) else {}
+        self.claims = {h: self.pick_of(h, st["game"])[1] for h in StartLoading.included(st)} if self.rows(st["game"]) else {}
         self._new_discs(st["game"])
         self.allowed.clear()
 

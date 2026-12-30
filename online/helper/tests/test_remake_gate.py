@@ -64,19 +64,19 @@ class OldMenusKeepTheirRoomScreen(test_rooms.Rooms):
         b.rooms.join(self.room_of(b, a).rid)
         self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joined")
         r = a.rooms.room()
-        rows = a.rooms.room_rows()
+        rows = a.rooms.screen._room_rows()
         self.assertEqual(len(rows), 2)
         for row, (name, seat) in zip(rows, (("A", 0), ("B", 1))):
             self.assertEqual(len(row), 4 + 1 + len(name))
             self.assertEqual(row[1], seat)
             self.assertEqual(row[4:], bytes([len(name)]) + name.encode())
-        head = a.rooms.room_head()
+        head = a.rooms.screen._room_head()
         self.assertEqual(len(head), struct.calcsize(">BBIBBBB"))
         self.assertEqual(struct.unpack(">BBIBBBB", head)[3], len(r.seats))
-        tail = a.rooms.room_tail()
+        tail = a.rooms.screen._room_tail()
         news = tail[2:]
         self.assertEqual(len(tail), 2 + 1 + 1 + news[1] + 2)
-        body = a.rooms.room_body(0)
+        body = a.rooms.screen.room_body(0)
         self.assertEqual(body, bytes([body[0]]) + head + bytes([2, 0, 2]) + b"".join(rows) + tail)
 
 

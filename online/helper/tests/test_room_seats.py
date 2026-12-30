@@ -97,8 +97,8 @@ class Seats(test_lobby_people.People):
         self.joined(ten, g2)
         r = play.rooms.room()
         r.phase, r.playing = sb.PH_PLAYING, True
-        with mock.patch.object(play.rooms, "tick", lambda *a: None):    # no console plays: its room is not to notice
-            play.rooms._changed(r, "it plays")
+        with mock.patch.object(play.rooms.upkeep, "tick", lambda *a: None):    # no console plays: its room is not to notice
+            play.rooms.changed(r, "it plays")
             self.advance(1.0)
         return ls
 
@@ -365,7 +365,7 @@ class WhoLacks(Seats):
         self.advance(0.5)
         self.assertTrue(a.lists.due(b.hid))
         self.assertEqual(self.refused(h, call), [])                     # refused, and nobody known to lack it
-        self.assertEqual(a.rooms.news_now()[1], "B's games are not read yet")
+        self.assertEqual(a.news.now()[1], "B's games are not read yet")
 
     def test_a_card_that_does_not_answer_is_not_a_missing_game(self):
         ls, h, call = self.room("C")

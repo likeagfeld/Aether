@@ -77,14 +77,14 @@ class Room(test_rooms.Rooms):
 
     def begin(self, ready=None, go=None):
         a = self.a
-        self.assertEqual(a.rooms.start(), (0, len(self.players)))
+        self.assertEqual(a.rooms.start.press(), (0, len(self.players)))
         self.advance(1.0)
         up = [l for l in self.ls if ready is None or l.name in ready]
         for l in up:
             l.set_local(game=BM, where=sb.W_SWITCHBOARD)
         if len(up) < len(self.ls):
             self.advance(sb.START_LOAD_S + 1, dt=0.5)
-            self.assertEqual(a.rooms.decide(sb.DEC_GO)[0], 0)
+            self.assertEqual(a.rooms.start.decide(sb.DEC_GO)[0], 0)
         self.advance(2.0)
         self.cons = {}
         for l in up:
@@ -115,7 +115,7 @@ class Room(test_rooms.Rooms):
         for l in back:
             self.assertIn(a.hid, l.rooms.room().members, l.name)
             self.assertEqual(l.rooms.room().phase, sb.PH_IDLE, l.name)
-            self.assertIn(news, l.rooms.news[1], l.name)
+            self.assertIn(news, l.news.last[1], l.name)
         for l in back:
             if l.name in self.cons and not self.cons[l.name].quiet:
                 self.assertIsNotNone(self.cons[l.name].reset_at, "%s's console is sent back" % l.name)
@@ -316,7 +316,7 @@ class PlayGoesOn(Room):
         self.play(3)
         self.leave(self.players[0])
         self.goes_on()
-        self.assertIn("idle pad", self.a.rooms.news[1])
+        self.assertIn("idle pad", self.a.news.last[1])
 
 
 class Guard(unittest.TestCase):

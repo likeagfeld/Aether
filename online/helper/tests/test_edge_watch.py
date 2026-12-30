@@ -190,7 +190,7 @@ class Room(test_edge_checks.Game):
         self.play(25)
         self.assertGreater(min(c.run for c in self.cons[:2]), run + 1500)       # 40 runs a second here
         self.assertIsNone(w.ls.sid)                                     # back in the room
-        self.assertIn("W stopped watching: its link does not keep up", ls[0].rooms.news[1] + str(self.lines.msgs))
+        self.assertIn("W stopped watching: its link does not keep up", ls[0].news.last[1] + str(self.lines.msgs))
         self.assertEqual(len(self.lines.having("frames behind the game: it goes back")), 1)
         self.assertEqual((ls[0].ls.relay.desync, ls[0].ls.edge.gone(1)), (0, False))
 

@@ -58,8 +58,8 @@ class Lost(test_edge_checks.Game):
 
     def test_a_room_asked_for_is_sent_at_once(self):
         a, b = self.in_game()
-        real = a.rooms._send_room
-        a.rooms._send_room = lambda r, to=None: real(r, to) if to else None     # none by itself
+        real = a.rooms.messages.send
+        a.rooms.messages.send = lambda r, to=None: real(r, to) if to else None     # none by itself
         t0 = self.clock()
         self.play(sb.ROOM_LOST_S + 1.0)
         self.assertLess(self.clock() - b.rooms.room().heard, sb.ROOM_ASK_S + sb.ROOM_S)
@@ -68,8 +68,8 @@ class Lost(test_edge_checks.Game):
 
     def started(self, names):
         ls = self.room(names)
-        self.assertEqual(ls[0].rooms.start()[0], 0)
-        self.until(lambda: all(l.rooms.cur for l in ls), 10, "every helper has the start", dt=0.05)
+        self.assertEqual(ls[0].rooms.start.press()[0], 0)
+        self.until(lambda: all(l.rooms.our_start.current for l in ls), 10, "every helper has the start", dt=0.05)
         return ls
 
     def test_a_start_goes_on_and_its_game_too(self):
@@ -83,7 +83,7 @@ class Lost(test_edge_checks.Game):
             self.cut(ls[0], b)
             self.advance(2 * sb.ROOM_LOST_S, dt=0.05)           # the discs load
             self.held(ls)
-            self.assertIsNotNone(b.rooms.cur)
+            self.assertIsNotNone(b.rooms.our_start.current)
             for l in ls:
                 l.set_local(game=BM, where=sb.W_SWITCHBOARD)
             self.advance(2.0, dt=0.05)
@@ -102,7 +102,7 @@ class Lost(test_edge_checks.Game):
         self.assertGreaterEqual(self.clock() - t0, least)
         self.assertLessEqual(self.clock() - t0, most)
         self.advance(1.0, dt=0.05)
-        self.assertIsNone(b.rooms.cur)
+        self.assertIsNone(b.rooms.our_start.current)
         self.assertIsNone(b.ls.sid)
 
     def in_game(self, names=("A", "B"), loading=False):
@@ -123,7 +123,7 @@ class Lost(test_edge_checks.Game):
     def test_a_host_that_holds_the_room_no_more_is_gone_though_it_is_heard(self):
         """No D_ROOM of its reaches the guest, so only its answer says so."""
         def restarted(a):
-            a.rooms = sb.Rooms(a)
+            a.rooms, a.news = sb.Rooms(a), sb.PlayerNews(a)
             a.ls = sb.Lockstep(a)
             a.ls.deliver = lambda data: True
 
@@ -163,25 +163,25 @@ class Lost(test_edge_checks.Game):
     def test_a_guest_put_out_of_the_room_hears_it_by_asking(self):
         a, b, c = self.in_game(("A", "B", "C"))
         self.cut(a, b)
-        a.rooms._remove(a.rooms.room(), b.hid, "put out")
+        a.rooms.remove(a.rooms.room(), b.hid, "put out")
         self.play(sb.ROOM_ASK_S - 1.0)
         self.assertIsNotNone(b.rooms.room())
         told = []
         a._send = lambda d, body, p: (told.append(p.name) if d == sb.D_ROOM else None, sb.Links._send(a, d, body, p))
-        a.rooms._send_room = lambda r, to=None: to and sb.Rooms._send_room(a.rooms, r, to)      # only what is asked for
+        a.rooms.messages.send = lambda r, to=None: to and sb.RoomMessages.send(a.rooms, r, to)      # only what is asked for
         self.until(lambda: b.rooms.room() is None, 2 * sb.ROOM_S + 1.5, "B hears it is out", dt=0.05)
         self.assertEqual(set(told), {"B"})
 
     def test_beside_a_host_that_does_not_know_the_question(self):
         """It answers for a room it does not hold, and says nothing for one it does."""
         a, b = self.in_game()
-        real = a.rooms._on_req
+        real = a.rooms.messages.on_request
 
         def on_req(p, body):
             r = a.rooms.rooms.get(int.from_bytes(body[:4], "big"))
             if body[4] != sb.RQ_ASK or r is None or r.host != a.hid or r.closed or p.hid not in r.members:
                 real(p, body)
-        a.rooms._on_req = on_req
+        a.rooms.messages.on_request = on_req
         self.cut(a, b, (sb.D_ROOM, sb.D_LS_STOP, sb.D_LS_END))
         self.play(3 * sb.ROOM_LOST_S)
         self.held((a, b))

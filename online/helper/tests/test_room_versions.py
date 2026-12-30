@@ -87,12 +87,12 @@ class Versions(test_lobby_people.People):
         self.advance(2.5)
 
     def join(self, l, host, disc=V1, watch=0):
-        self.do(l, sb.RO_JOIN, l.rooms.handle(self.room_of(l, host).rid), watch, disc)
+        self.do(l, sb.RO_JOIN, l.rooms.screen.handle(self.room_of(l, host).rid), watch, disc)
         self.advance(1.0)
         self.assertIn(l.hid, host.rooms.room().members)
 
     def seated(self, a, *names):
-        n = a.rooms.used(a.rooms.room())
+        n = a.rooms.seating.used(a.rooms.room())
         self.assertEqual([x for x in self.seats(a)[:n] if x], list(names))
 
     def bits(self, viewer, l):
@@ -101,7 +101,7 @@ class Versions(test_lobby_people.People):
 
     def news(self, l):
         """(on its Saturn, on its page)"""
-        return l.rooms.news_now(short=True)[1], l.rooms.news_now()[1]
+        return l.news.now(short=True)[1], l.news.now()[1]
 
 
 class Stamp(unittest.TestCase):
@@ -153,7 +153,7 @@ class Known(Versions):
         self.assertEqual(a.versions.my_pick(BM), (sb.PK_OK, V1))
         a.rooms.invite(b.hid)
         self.advance(2.5)
-        self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 1, V1)
+        self.do(b, sb.RO_ANSWER, b.rooms.screen.handle(a.rooms.mine), 1, V1)
         self.advance(1.0)
         self.assertIn(b.hid, a.rooms.room().members)
         self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_OK, V1))
@@ -295,7 +295,7 @@ class Empty(Versions):
             self.assertEqual((a.versions.reports, a.peers[b.hid].picks), ({}, {}))
             self.assertEqual(self.seats(a)[:2], ["A", "B"])
             a.status_client = True
-            out.append([r[1:] for r in a.rooms.room_rows()])
+            out.append([r[1:] for r in a.rooms.screen._room_rows()])
         self.assertEqual(out[0], out[1])
 
 
@@ -453,7 +453,7 @@ class Seat(Versions):
     def test_a_player_the_host_cannot_seat_reads_it_as_you_again(self):
         a, b, c = self.pair(V2, V1)
         self.advance(sb.NEWS_S + 1)
-        a.rooms._say(a.rooms.room(), "SOMETHING ELSE")
+        a.rooms.say(a.rooms.room(), "SOMETHING ELSE")
         self.advance(1.0)
         self.assertEqual(self.news(b)[0], "SOMETHING ELSE")
         self.do(a, sb.RO_SEAT, 5, a.peers[b.hid].idx, want=sb.T_ERROR)
@@ -490,8 +490,8 @@ class Seat(Versions):
         a, b, c = self.pair(V2, V1)
         r = a.rooms.room()
         r.line = [b.hid]
-        a.rooms._rotate(r)
-        self.assertNotIn(b.hid, [s[0] for s in r.seats[:a.rooms.used(r)] if s])
+        a.rooms.seating.rotate(r)
+        self.assertNotIn(b.hid, [s[0] for s in r.seats[:a.rooms.seating.used(r)] if s])
 
     def test_an_invite_accepted(self):
         sb.ROOM_PROGRAMS = TWO
@@ -499,7 +499,7 @@ class Seat(Versions):
         self.host(a, V2)
         a.rooms.invite(b.hid)
         self.advance(1.0)
-        self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 1, V1)
+        self.do(b, sb.RO_ANSWER, b.rooms.screen.handle(a.rooms.mine), 1, V1)
         self.advance(1.0)
         self.seated(a, "ADA")
         self.assertEqual(self.news(b)[0], "You need to update SATURN BOMBERMAN")
@@ -553,8 +553,8 @@ class HostsFault(Versions):
 
     def test_the_host_reads_that_it_is_its_own_card(self):
         a, b, c = self.room(sb.G_NO_HOST)
-        out = a.rooms.used(a.rooms.room()) + 1
-        a.rooms._move(a.rooms.room(), b.hid, out)
+        out = a.rooms.seating.used(a.rooms.room()) + 1
+        a.rooms.seating.move(a.rooms.room(), b.hid, out)
         self.assertEqual(a.rooms.seat(b.hid, 1), (sb.E_DISC, 0))
         self.assertEqual(self.news(a)[1], "Your card did not answer")
         self.assertEqual(a.rooms.room().news[1], "No answer from A")
@@ -643,12 +643,12 @@ class Promised(Versions):
             b.versions.menu_reports = before
             a.rooms.invite(b.hid)
             self.advance(1.0)
-            self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 0)
+            self.do(b, sb.RO_ANSWER, b.rooms.screen.handle(a.rooms.mine), 0)
             self.advance(1.0)
             self.assertIs(b.versions.menu_reports, before)
         a.rooms.invite(b.hid)
         self.advance(1.0)
-        self.do(b, sb.RO_ANSWER, b.rooms.handle(a.rooms.mine), 1)       # accepted without one: an old menu
+        self.do(b, sb.RO_ANSWER, b.rooms.screen.handle(a.rooms.mine), 1)       # accepted without one: an old menu
         self.assertIs(b.versions.menu_reports, False)
 
     def test_a_stamp_of_another_game_is_no_valid_stamp(self):
@@ -683,12 +683,12 @@ class Promised(Versions):
         self.do(b, sb.RO_DISC, disc=V1)
         self.advance(0.5)
         r = a.rooms.room()
-        was, sent = (r.ver, a.rooms.news, b.rooms.news, self.seats(a)), []
+        was, sent = (r.ver, a.news.last, b.news.last, self.seats(a)), []
         b._send = lambda t, body, p, send=b._send: (sent.append(t), send(t, body, p))
         self.do(b, sb.RO_DISC, disc=V1)
         self.assertEqual(sent, [])
         self.advance(0.5)
-        self.assertEqual((r.ver, a.rooms.news, b.rooms.news, self.seats(a)), was)
+        self.assertEqual((r.ver, a.news.last, b.news.last, self.seats(a)), was)
 
 
 class MenuC(Versions):
@@ -734,7 +734,7 @@ class MenuC(Versions):
         self.assertEqual(a.versions.my_pick(BM), (sb.PK_OK, V1))
         self.advance(2.5)
         rid = a.rooms.mine
-        self.assertEqual(self.disc(cb, sb.RO_JOIN, b.rooms.handle(rid)), "0 0")
+        self.assertEqual(self.disc(cb, sb.RO_JOIN, b.rooms.screen.handle(rid)), "0 0")
         self.advance(1.0)
         self.seated(a, "ADA", "BEN")
         self.assertEqual(self.disc(cb, sb.RO_DISC, rep=report(2)), "0 0")
@@ -743,7 +743,7 @@ class MenuC(Versions):
         self.advance(1.0)
         a.rooms.invite(b.hid)
         self.advance(1.0)
-        self.assertEqual(self.disc(cb, sb.RO_ANSWER, b.rooms.handle(rid), 1), "0 0")
+        self.assertEqual(self.disc(cb, sb.RO_ANSWER, b.rooms.screen.handle(rid), 1), "0 0")
         self.advance(1.0)
         self.assertEqual(a.versions.pick_of(b.hid, BM), (sb.PK_OK, V1))
 
@@ -920,7 +920,7 @@ class AtLoad(Versions):
             self.advance(1.0)
         self.assertIn("NOT THE SAME DISC: ADA disc D0000001 build B0000001, BEN disc D0000009 build B0000009",
                       "\n".join(logs.output))
-        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur, c.partner.want), (sb.PH_IDLE, None, None, 0))
+        self.assertEqual((a.rooms.room().phase, a.rooms.our_start.current, b.rooms.our_start.current, c.partner.want), (sb.PH_IDLE, None, None, 0))
         self.assertFalse(self.playing(a, b))
         self.assertEqual(self.poll(b)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))    # back to its menu
         self.assertEqual(self.news(a)[0], "BEN has another version")
@@ -964,13 +964,13 @@ class AtLoad(Versions):
                 self.assertEqual(self.news(a)[0], "BEN needs to make SATURN BOMBERMAN again")
             self.do(bad, sb.RO_DISC, disc=V2)                           # the same stamp again changes nothing
             self.advance(1.0)
-            self.assertNotIn(bad.name, self.seats(a)[:a.rooms.used(a.rooms.room())])
+            self.assertNotIn(bad.name, self.seats(a)[:a.rooms.seating.used(a.rooms.room())])
             self.do(bad, sb.RO_DISC, disc=V1 if bad is b else V3)
             self.advance(1.0)
             self.assertNotEqual(a.versions.pick_of(bad.hid, BM)[0], sb.PK_BAD)
             self.do(bad, sb.RO_DISC, disc=V2)
             self.advance(1.0)
-            self.assertIn(bad.name, self.seats(a)[:a.rooms.used(a.rooms.room())])
+            self.assertIn(bad.name, self.seats(a)[:a.rooms.seating.used(a.rooms.room())])
 
     def test_discs_that_are_the_same_and_not_what_was_reported_do_not_play(self):
         """The whole path between two helpers: stamps V2, discs that both send V1."""
@@ -982,7 +982,7 @@ class AtLoad(Versions):
             self.advance(1.0)
         said = "disc D0000001 build B0000001 (reported as disc D0000001 build B0000002)"
         self.assertTrue([m for m in logs.output if "NOT THE SAME DISC" in m and "ADA " + said in m and "BEN " + said in m])
-        self.assertEqual((a.rooms.room().phase, a.rooms.cur, b.rooms.cur), (sb.PH_IDLE, None, None))
+        self.assertEqual((a.rooms.room().phase, a.rooms.our_start.current, b.rooms.our_start.current), (sb.PH_IDLE, None, None))
         self.assertFalse(self.playing(a, b))
         for l in ls:
             self.assertEqual(self.poll(l)[1][:5], struct.pack(">IB", sb.LOBBY_PICK, sb.LOAD_RETURN))
@@ -1007,7 +1007,7 @@ class AtLoad(Versions):
         a, b = self.start(ONE, V1, V1)
         b.peers[a.hid].disc = a.peers[b.hid].disc = None
         self.assertIsNone(a.versions.sent(b.hid, BM))
-        a.rooms.end_game()
+        a.rooms.our_start.end_game()
         a.peers[b.hid].disc = (BM, V1, (0, 0))                          # what BEN's disc sent a game ago
         self.advance(1.0)
         self.do(a, sb.RO_START)
@@ -1019,7 +1019,7 @@ class AtLoad(Versions):
         self.boots(c, DEV)
         self.boots(a, V1)
         self.advance(1.0)
-        self.assertEqual((a.rooms.room().phase, a.rooms.room().start["watchers"], c.rooms.cur), (sb.PH_LOADING, [], None))
+        self.assertEqual((a.rooms.room().phase, a.rooms.room().start["watchers"], c.rooms.our_start.current), (sb.PH_LOADING, [], None))
         self.assertEqual(self.news(a)[0], "CAT has another version")
         self.boots(b, V1)
         self.advance(1.0)
@@ -1037,7 +1037,7 @@ class AtLoad(Versions):
         self.do(a, sb.RO_DECIDE, sb.DEC_GO)
         self.advance(1.0)
         self.assertTrue(self.playing(a, b))
-        self.assertEqual((c.rooms.cur, c.ls.sid), (None, None))
+        self.assertEqual((c.rooms.our_start.current, c.ls.sid), (None, None))
 
     def test_a_silent_watcher_is_left_out_and_nobody_is_asked(self):
         a, b, c = self.start(ONE, V1, V1, V1, watch=("CAT",))
@@ -1068,7 +1068,7 @@ class AtLoad(Versions):
         self.boots(c, DEV)
         self.advance(1.0)
         self.assertTrue(self.playing(a, b))
-        self.assertIsNone(c.rooms.cur)
+        self.assertIsNone(c.rooms.our_start.current)
 
     def test_a_lite_room_with_the_same_disc_starts_without_loading_it_again(self):
         self.fresh()
@@ -1083,7 +1083,7 @@ class AtLoad(Versions):
         b.rooms.join(self.room_of(b, a).rid)
         self.advance(1.0)
         self.seated(a, "ADA", "BEN")
-        a.rooms.start()
+        a.rooms.start.press()
         self.advance(1.0)
         self.assertTrue(self.playing(a, b))                             # already on the disc, whose ids are known
 
@@ -1197,9 +1197,9 @@ class Said(AtLoad):
         b.peers[a.hid].picks.clear()
         self.advance(sb.OLD_HOST_S + sb.ROOM_S)
         rid = self.room_of(b, a).rid
-        self.do(b, sb.RO_JOIN, b.rooms.handle(rid), 0, V1, want=sb.T_ERROR)
+        self.do(b, sb.RO_JOIN, b.rooms.screen.handle(rid), 0, V1, want=sb.T_ERROR)
         b.versions.allow_unknown = True
-        self.do(b, sb.RO_JOIN, b.rooms.handle(rid), 0, V1)
+        self.do(b, sb.RO_JOIN, b.rooms.screen.handle(rid), 0, V1)
 
     def test_the_switch_is_off_unless_given(self):
         self.assertFalse(sb.build_parser().parse_args([]).allow_unknown_disc)
@@ -1247,8 +1247,8 @@ class SaveMoves(AtLoad):
         c.set_local(where=sb.W_PLAYING, partner=a.hid)                  # some lockstep host let it in
         self.advance(1.0)
         r = a.rooms.room()
-        self.assertTrue(a.rooms._ready(c.hid, r.start, r.start_t))
-        self.assertEqual(a.rooms.missing(r), [c.hid])
+        self.assertTrue(a.rooms.start_loading.ready(c.hid, r.start, r.start_t))
+        self.assertEqual(a.rooms.start_loading.missing(r), [c.hid])
         self.assertEqual(r.mflags[c.hid] & (sb.M_LOADED | sb.M_LOADING), sb.M_LOADING)
         self.assertFalse(self.playing(a, b))
         self.at(sb.START_LOAD_S + 1)
@@ -1421,14 +1421,14 @@ class OldHelper(Versions):
     def test_an_old_host_is_refused_once_two_are_out(self):
         a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
         self.advance(sb.OLD_HOST_S + sb.ROOM_S)
-        got = self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
+        got = self.do(b, sb.RO_JOIN, b.rooms.screen.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
         self.assertEqual((got[0], self.news(b)[0]), (sb.E_DISC, "OLDIE's DreamPi or PC is out of date"))
         self.advance(1.0)
         self.assertNotIn(b.hid, a.rooms.room().members)
 
     def test_an_old_host_joined_before_it_is_known_to_be_one_is_left_again(self):
         a, b = self.together("OLDIE", "NEW", TWO, hdisc=None)
-        self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1)
+        self.do(b, sb.RO_JOIN, b.rooms.screen.handle(self.room_of(b, a).rid), 0, V1)
         self.advance(sb.OLD_HOST_S + 2 * sb.ROOM_S)
         self.assertEqual((b.rooms.mine, self.news(b)[0]), (None, "OLDIE's DreamPi or PC is out of date"))
         self.assertNotIn(b.hid, a.rooms.room().members)
@@ -1464,11 +1464,11 @@ class OldHelper(Versions):
         a, b = self.together("NEW", name, TWO)
         self.join(b, a, None)
         self.advance(1.0)
-        self.assertEqual((a.rooms.news_now()[1], self.news(a)[0], self.news(b)[0]), (said, short, short))
+        self.assertEqual((a.news.now()[1], self.news(a)[0], self.news(b)[0]), (said, short, short))
         a, b = self.together(name, "NEW", TWO, hdisc=None)
         self.advance(sb.OLD_HOST_S + sb.ROOM_S)
-        self.do(b, sb.RO_JOIN, b.rooms.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
-        self.assertEqual((b.rooms.news_now()[1], self.news(b)[0]), (said, short))
+        self.do(b, sb.RO_JOIN, b.rooms.screen.handle(self.room_of(b, a).rid), 0, V1, want=sb.T_ERROR)
+        self.assertEqual((b.news.now()[1], self.news(b)[0]), (said, short))
 
     def test_an_old_helper_on_a_lite_disc_is_known_by_what_its_disc_sent(self):
         a, b = self.together("NEW", "OLDIE", TWO)

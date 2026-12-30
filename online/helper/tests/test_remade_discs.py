@@ -68,7 +68,7 @@ class RemadeDiscs(test_rooms.Rooms):
             self.assertEqual(a.rooms.set_game(host), (0, 0))
             self.join(a, b)
             self.assertTrue(b.rooms.room().mflags[b.hid] & sb.M_NO_GAME)
-            self.assertNotEqual(a.rooms.start()[0], 0)
+            self.assertNotEqual(a.rooms.start.press()[0], 0)
             self.advance(2.0)
             self.assertEqual((a.partner.want, b.partner.want), (0, 0))
             self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
@@ -80,15 +80,15 @@ class RemadeDiscs(test_rooms.Rooms):
             a.rooms.create()
             self.assertEqual(a.rooms.set_game(host), (0, 0))
             self.join(a, b, c)
-            self.assertEqual(a.rooms.start(), (0, 2))
+            self.assertEqual(a.rooms.start.press(), (0, 2))
             st = a.rooms.room().start
             self.assertEqual([h for h in st["plays"] if h], [a.hid, b.hid])
             self.assertNotIn(c.hid, st["watchers"])
             self.assertEqual((st["kind"], st["pad"]), sb.game_seats(title, REMADE[title][0])[1:3])
             self.advance(1.0)
             self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (host, host, 0))
-            self.assertEqual(c.rooms.news_now()[1], "You don't have " + title)
-            self.assertEqual(a.rooms.news_now()[1], "C doesn't have " + title)
+            self.assertEqual(c.news.now()[1], "You don't have " + title)
+            self.assertEqual(a.news.now()[1], "C doesn't have " + title)
         self.each(check)
 
     def test_the_game_cannot_be_picked_with_the_other_disc_in_the_room(self):
@@ -97,7 +97,7 @@ class RemadeDiscs(test_rooms.Rooms):
             a.rooms.create()
             self.join(a, b)
             self.assertEqual(a.rooms.set_game(host), (sb.E_NOT_IN_GAME, 1))
-            self.assertTrue(a.rooms.news_now()[1].startswith("B doesn't have "))
+            self.assertTrue(a.news.now()[1].startswith("B doesn't have "))
         self.each(check)
 
     def test_both_discs_play_by_the_same_rules(self):

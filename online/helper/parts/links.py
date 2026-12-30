@@ -82,7 +82,8 @@ class Links:
         self.links_client = False       # ... CAP_LINKS
         self.status_client = False      # our Saturn is STATUS_SATURN_VERSION: ROOM rows' status byte, the new lobby codes
         self.rooms = Rooms(self)
-        self.rooms.restarted(self.known.was_in_room)
+        self.news = PlayerNews(self)
+        self.rooms.upkeep.restarted(self.known.was_in_room)
         self.disc = None                # (game, (files, whole) our Saturn sent, (files, whole) of its file here)
         self.discs = DiscCheck(self)
         self.file_ids = lambda game, fresh=False: None  # the pair of the disc file this helper would load (the Helper's)
@@ -358,11 +359,11 @@ class Links:
         elif dtype == D_LT and self.lt:
             self.lt.on_datagram(p, body)
         elif dtype == D_ROOM:
-            self.rooms._on_room(p, body)
+            self.rooms.messages.on_room(p, body)
         elif dtype == D_ROOM_REQ:
-            self.rooms._on_req(p, body)
+            self.rooms.messages.on_request(p, body)
         elif dtype == D_ROOM_NO:
-            self.rooms._on_no(p, body)
+            self.rooms.messages.on_refusal(p, body)
         elif dtype == D_NOTE:
             self.notes.on_datagram(p, body)
         elif dtype == D_DISC:
@@ -582,7 +583,7 @@ class Links:
         self.lobby.tick(now)
         self.intros.mesh(now)
         self.lists.note(now)
-        self.rooms.tick(now)
+        self.rooms.upkeep.tick(now)
         self.view.warn_out_of_date()
 
     def next_due(self):

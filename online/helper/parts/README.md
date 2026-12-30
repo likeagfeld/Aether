@@ -2,7 +2,8 @@
 
 `../sbhelper.py` is these files one after the other: edit here, run `python3 online/helper/join.py`, commit both. The updater that players have
 installed fetches that one file, so it stays one. Edited it directly (or merged a change of it)? `join.py --back` puts the edits into the files here.
-They share one namespace and import nothing from each other; `join.py` has their order.
+They share one namespace and import nothing from each other; `join.py` has their order. A part of a bigger class is reached by its file's name:
+`ls.host_delay`, `rooms.our_start` (without `room_` or `host_` where that would say it twice: `rooms.seating`, `rooms.start`, `ls.bundles`).
 
 | Files | What |
 |---|---|
@@ -33,7 +34,14 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `console_pace` | how much a console can take and how long its line takes, measured in the game: the same for every kind of line |
 | `per_player`, `edge_seats`, `edge_session`, `edge_paths` | the delay choice Per player ("edge" in the code): every helper sends its pads to every other |
 | `lag_probe`, `remote_pad` | our test rigs': a measurement of delays, buttons pressed from outside |
-| `room`, `rooms`, `disc_versions`, `game_facts` | rooms, and which disc a player needs |
+| `player_news` | **telling our player something**: `L.news.tell(text, short)`; a room's host tells the whole room with `rooms.say` |
+| `room`, `rooms` | a room; the rooms we know, and what our player does with them (`create`, `join`, `set_game`, ...) |
+| `who_plays`, `disc_versions`, `game_facts` | who in the room can play its game, the words for who can't, which disc a player needs |
+| `room_seating`, `live_ports` | who sits where; the seats changed while the game plays |
+| `room_start`, `start_loading` | the host's side of a start: countdown, everybody's disc loading, the game, its end |
+| `our_start` | our own console's part in its room's game |
+| `room_messages`, `room_upkeep` | a room between helpers; what every pass does, a new host when the old one is gone |
+| `room_screen` | the rooms as the Saturn and the page show them |
 | `games_here`, `disc_images`, `saves` | the games on this computer's folders and a MiSTer; a shared save |
 | `web_*` | the page for a phone |
 | `notes`, `link_test`, `debug_remote`, `live_status` | the notes players write each other, the Link Test disc, our test rigs' commands, who is playing |

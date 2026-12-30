@@ -200,7 +200,7 @@ class NeverRan(test_edge_checks.Game):
         self.play(secs, skip=lambda i, c: c in self.dead)
 
     def news(self, l):
-        return l.rooms.news_now()[1]
+        return l.news.now()[1]
 
     def test_the_others_wait_90_s_and_play_on_without_it(self):
         a, b, c = self.start(("A", "B", "C"), "C")
@@ -208,7 +208,7 @@ class NeverRan(test_edge_checks.Game):
         self.assertLess(self.cons[0].run, 20)
         self.assertFalse(self.h.edge.gone(2))
         self.on(10)
-        self.assertIn("C didn't load - playing on without them", a.rooms.news[1])
+        self.assertIn("C didn't load - playing on without them", a.news.last[1])
         self.assertEqual(self.news(b), "C didn't load: playing on")
         self.on(15)
         x, y = self.cons[0], self.cons[1]
@@ -312,7 +312,7 @@ class Stop(test_edge_checks.Game):
         return self.clock() - t
 
     def test_a_console_that_never_ran(self):
-        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.switch(0), dead=(2,)), 3)
+        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.our_start.switch(0), dead=(2,)), 3)
 
     def test_the_hosts_own_console_reset_itself_and_its_hook_sends_no_keepalive(self):
         def leave(ls):
@@ -322,7 +322,7 @@ class Stop(test_edge_checks.Game):
         self.assertLess(self.ends_in(leave), sb.LS_LEAVE_GONE_S + 2.5)
 
     def test_every_console_there_is_waited_for_with_its_pads(self):
-        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.switch(0)), 3)
+        self.assertLess(self.ends_in(lambda ls: ls[0].rooms.our_start.switch(0)), 3)
         self.assertNotEqual({f[1] for f in self.cons[0].frames[-40:]}, {0})
         self.assertFalse(self.lines.having("sends no more pads"))
 

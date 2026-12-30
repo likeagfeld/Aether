@@ -47,8 +47,8 @@ class Helper:
         if links:
             links.lt = self.lt
             links.on_want = self._partner_pick
-            links.rooms.on_start = lambda game: self._partner_pick(game, "the room's start")
-            links.rooms.on_unstart = self._unstart
+            links.rooms.our_start.on_start = lambda game: self._partner_pick(game, "the room's start")
+            links.rooms.our_start.on_unstart = self._unstart
             links.rooms.title_of = lambda game: dict(self.mine()[0]).get(game, "")
             links.on_game_over = self._game_over
             links.hook_reset = self._hook_resets
@@ -281,7 +281,7 @@ class Helper:
         r = R.room()
         listing, plain = self.mine()
         titles = dict(listing) if not plain else {self.game: self.title} if self.game else {}
-        counted = R.counted(r)
+        counted = R.who_plays.counted(r)
         for h in r.members:
             p = self.links.peers.get(h)
             if p is not None and p.games:
@@ -289,9 +289,9 @@ class Helper:
                     titles.setdefault(g, t)
         rows = []
         for g, t in titles.items():
-            fl = GAME_HERE if R.has_game(self.links.hid, g) else 0
-            fl |= GAME_THEIRS if any(h != self.links.hid and R.has_game(h, g) for h in r.members) else 0
-            fl |= GAME_PLAYABLE if all(R.has_game(h, g) for h in counted) else 0
+            fl = GAME_HERE if R.who_plays.has_game(self.links.hid, g) else 0
+            fl |= GAME_THEIRS if any(h != self.links.hid and R.who_plays.has_game(h, g) for h in r.members) else 0
+            fl |= GAME_PLAYABLE if all(R.who_plays.has_game(h, g) for h in counted) else 0
             rows.append((g, fl, t))
         rows.sort(key=lambda x: (not x[1] & GAME_HERE, not x[1] & GAME_PLAYABLE, x[2], x[0]))
         return rows
@@ -514,7 +514,7 @@ class Helper:
         if self.links:
             self.links.presence.set_returning(True)
             if self.links.rooms.room() is not None:
-                self.links.rooms._tell("Reset pressed: back to the room")
+                self.links.news.tell("Reset pressed: back to the room")
 
     def _load_body(self):
         """LOAD for a client that mounts images itself, while its pick or the partner's still stands, else None."""
@@ -538,7 +538,7 @@ class Helper:
         """Whether this POLL gets STATE before the room's LOAD: a menu that has just booted ignores that LOAD until it
         has read its room, which it does after a STATE. Until it loads, as its ROOM? may go unanswered too."""
         if call.get("stated") or self.game or not self.saturn_caps & CAP_ROOMS or \
-                not (self.links and self.links.rooms.cur):
+                not (self.links and self.links.rooms.our_start.current):
             return False
         n = call["room_first"] = call.get("room_first", 0) + 1
         return n % ROOM_FIRST_POLLS == 1
@@ -601,7 +601,7 @@ class Helper:
         if game == LOBBY_PICK:
             self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
             if L:
-                L.rooms.hold_news()
+                L.news.hold()
             self.return_sent = call["returning"] = True
             log.info("LOADING the menu: our Saturn goes back to the menu that launched its disc (%s)",
                      "it cannot" if status == LD_FAILED else "returning")
@@ -851,7 +851,7 @@ class Helper:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
             L = self.links
-            if caps & CAP_LOADS_DISCS and L and L.partner.want and L.partner.want != self.game and (L.rooms.cur or L.partner.peer()):
+            if caps & CAP_LOADS_DISCS and L and L.partner.want and L.partner.want != self.game and (L.rooms.our_start.current or L.partner.peer()):
                 if self.loaded_t == L.partner.want_t:
                     log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                              L.partner.want, self.game)
@@ -1007,9 +1007,9 @@ class Helper:
                 self.links.rooms_client = True      # a program that reads rooms shows them (an invite reaches it)
                 self.links._info_all()
             if ftype == T_ROOMS_Q:
-                return encode(T_ROOMS, seq, self.links.rooms.rooms_body(body[0] if body else 0))
+                return encode(T_ROOMS, seq, self.links.rooms.screen.rooms_body(body[0] if body else 0))
             if ftype == T_ROOM_Q:
-                return encode(T_ROOM, seq, self.links.rooms.room_body(body[0] if body else 0))
+                return encode(T_ROOM, seq, self.links.rooms.screen.room_body(body[0] if body else 0))
             last = call.get("room_do")
             if last and last[:2] == (seq, body):
                 return last[2]          # a resend (our answer was lost): CREATE or INVITE must not run twice
@@ -1081,7 +1081,7 @@ class Helper:
         if op == RO_CREATE:
             err, arg = R.create(private=bool(a))
         elif op == RO_JOIN:
-            rid = R.by_handle(a)
+            rid = R.screen.by_handle(a)
             err, arg = R.join(rid, watch=bool(b)) if rid is not None else (E_NO_ROOM, 0)
         elif op == RO_LEAVE:
             err, arg = R.leave()
@@ -1089,12 +1089,12 @@ class Helper:
             h = hid_of(a)
             err, arg = R.invite(h) if h else (E_NO_PEER, 0)
         elif op == RO_ANSWER:
-            rid = R.by_handle(a)
+            rid = R.screen.by_handle(a)
             err, arg = R.answer(rid, bool(b)) if rid is not None else (E_NO_ROOM, 0)
         elif op == RO_GAME:
             err, arg = R.set_game(b)
             if err == E_NOT_IN_GAME and L.seats_client:
-                lack = R.lackers(b)
+                lack = R.who_plays.lackers(b)
                 more = bytes([len(lack)] + lack)
         elif op == RO_PRIVATE:
             err, arg = R.set_private(bool(a))
@@ -1107,16 +1107,16 @@ class Helper:
             h = hid_of(a)
             err, arg = R.grant(h, bool(b)) if h else (E_NO_PEER, 0)
         elif op == RO_START:
-            err, arg = R.start()
+            err, arg = R.start.press()
         elif op == RO_DECIDE:
-            err, arg = R.decide(a)
+            err, arg = R.start.decide(a)
         elif op == RO_END:
-            err, arg = R.end_game()
+            err, arg = R.our_start.end_game()
         elif op == RO_KICK:
             h = hid_of(a)
             err, arg = R.kick(h) if h else (E_NO_PEER, 0)
         elif op == RO_SWITCH:
-            err, arg = R.switch(b)
+            err, arg = R.our_start.switch(b)
         elif op == RO_DELAY:
             err, arg = R.set_delay_mode(a)
         elif op == RO_PINGS:

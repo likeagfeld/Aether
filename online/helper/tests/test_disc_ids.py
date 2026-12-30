@@ -148,7 +148,7 @@ class AtTheStart(test_rooms.Rooms):
         for l in ls[1:]:
             l.rooms.join(self.room_of(l, a).rid)
         self.until(lambda: len(a.rooms.room().members) == n, 5, "all in")
-        self.assertEqual(a.rooms.start()[0], 0)
+        self.assertEqual(a.rooms.start.press()[0], 0)
         self.advance(1.0)
         return ls
 
@@ -175,7 +175,7 @@ class AtTheStart(test_rooms.Rooms):
         self.assertIn("DISCS DIFFER", warn[0])
         self.assertIn("P3 C disc 77778888 build 9999AAAA", warn[0])
         for l in ls:
-            self.assertIsNotNone(l.rooms.cur)                   # play goes on
+            self.assertIsNotNone(l.rooms.our_start.current)                   # play goes on
 
     def test_another_front_is_said_but_is_no_warning(self):
         ls = self.start(2)

@@ -45,20 +45,20 @@ class Flood(test_rooms.Rooms):
 
     def flood(self, x, v, n, **kw):
         for i in range(n):
-            v.rooms._on_room(v.peers[x.hid], self.room(x, 0x5000 + 2 * i + 1, **kw))
+            v.rooms.messages.on_room(v.peers[x.hid], self.room(x, 0x5000 + 2 * i + 1, **kw))
 
     def test_a_flood_of_rooms_never_hangs_the_room_list(self):
         v, x = self.group("V", "X")
         self.flood(x, v, 300)
         with within(5):
-            rows = v.rooms.rooms_rows()
+            rows = v.rooms.screen._rooms_rows()
         self.assertLessEqual(len(rows), sb.ROOMS_PER_HOST)
         self.assertLessEqual(len(v.rooms.rooms), sb.ROOMS_PER_HOST)
 
     def test_handles_are_never_handed_out_forever(self):
         v, x = self.group("V", "X")
         with within(5):
-            hs = [v.rooms.handle(rid) for rid in range(1, 400)]
+            hs = [v.rooms.screen.handle(rid) for rid in range(1, 400)]
         self.assertEqual(len(set(hs[:254])), 254)
         self.assertEqual(set(hs[254:]), {0})                                    # no handle left: not a room's
 
@@ -67,19 +67,19 @@ class Flood(test_rooms.Rooms):
         for k in range(3):
             self.flood(x, v, 100, phase=sb.PH_LOADING)
             with within(5):
-                v.rooms.rooms_rows()
+                v.rooms.screen._rooms_rows()
             self.advance(sb.ROOM_LOST_S + 3)                                    # x never sends them again
-        self.assertEqual((v.rooms.rooms, v.rooms.handles, v.rooms.done), ({}, {}, {}))
+        self.assertEqual((v.rooms.rooms, v.rooms.screen.handles, v.rooms.our_start.done), ({}, {}, {}))
 
     def test_a_closed_room_frees_its_handle(self):
         a, b = self.group("A", "B")
         a.rooms.create()
         self.until(lambda: self.room_of(b, a) is not None, 5, "B lists it")
-        b.rooms.rooms_rows()
-        self.assertEqual(len(b.rooms.handles), 1)
+        b.rooms.screen._rooms_rows()
+        self.assertEqual(len(b.rooms.screen.handles), 1)
         a.rooms.leave()
         self.until(lambda: self.room_of(b, a) is None, 5, "closed")
-        self.assertEqual((b.rooms.handles, a.rooms.handles), ({}, {}))
+        self.assertEqual((b.rooms.screen.handles, a.rooms.screen.handles), ({}, {}))
 
     def test_the_room_we_are_in_outlasts_its_hosts_flood(self):
         a, b = self.group("A", "B")
@@ -100,9 +100,9 @@ class Flood(test_rooms.Rooms):
         for phase in (4, 9, 255):
             body = self.room(a, a.rooms.mine, phase=phase, members=[a, b], ver=a.rooms.room().ver + 9)
             self.assertIsNone(sb.room_unpack(body, self.clock()), phase)
-            b.rooms._on_room(b.peers[a.hid], body)
+            b.rooms.messages.on_room(b.peers[a.hid], body)
         self.assertEqual(b.rooms.room().phase, sb.PH_IDLE)
-        self.assertEqual(b.rooms.view()["room"]["phase"], "idle")               # what Web.tick builds every tick
+        self.assertEqual(b.rooms.screen.view()["room"]["phase"], "idle")               # what Web.tick builds every tick
         self.assertIsNotNone(sb.room_unpack(self.room(a, 1, phase=sb.PH_PLAYING), self.clock()))
 
 

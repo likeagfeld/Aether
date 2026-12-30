@@ -21,8 +21,8 @@ class Partner:
 
     def peer(self):
         """The other seat of the relay game our room is starting, else the peer we asked that asked us back."""
-        if self.L.rooms.mate is not None and self.want:
-            p = self.L.peers.get(self.L.rooms.mate)
+        if self.L.rooms.our_start.mate is not None and self.want:
+            p = self.L.peers.get(self.L.rooms.our_start.mate)
             return p if p is not None and p.state == "linked" else None
         p = self.L.peers.get(self.asked) if self.asked else None
         return p if p is not None and p.state == "linked" and p.ask == self.L.hid else None

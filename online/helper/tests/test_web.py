@@ -539,7 +539,7 @@ class Round6(Page):
         self.advance(1.5)
         self.assertFalse(any(r["invited"] for r in self.get(wa)["rooms"]))
         self.assertFalse(any(row[1] & sb.RF_INVITED for row in [struct.unpack(">BB", x[:2]) for x in
-                                                                a.rooms.rooms_rows()]))
+                                                                a.rooms.screen._rooms_rows()]))
         self.assertEqual([x["name"] for x in self.get(wb)["room"]["invited"]], ["C"])
         self.assertEqual(self.do(wb, op="invite", player=a.hid.hex())[0], 409)
         self.advance(1.5)
@@ -566,7 +566,7 @@ class Round6Polish(Page):
         self.advance(1.0)
         tags = {s["name"]: s["tags"] for s in self.get(wc)["room"]["seats"] if s.get("name")}
         self.assertEqual((tags["B"], tags["C"]), (["NEXT HOST"], []))
-        self.assertEqual(c.rooms.room_tail()[3 + c.rooms.room_tail()[3] + 1], c.peers[b.hid].idx)    # the Saturn's byte
+        self.assertEqual(c.rooms.screen._room_tail()[3 + c.rooms.screen._room_tail()[3] + 1], c.peers[b.hid].idx)    # the Saturn's byte
         self.do(wa, op="leave")
         self.until(lambda: b.rooms.room() is not None and b.rooms.room().host == b.hid, 5, "B hosts")
         self.until(lambda: {s["name"]: s["tags"] for s in self.get(wc)["room"]["seats"] if s.get("name")}.get("C") ==
@@ -628,11 +628,11 @@ class Round6Polish(Page):
             self.advance(0.3)
         self.until(lambda: len(a.rooms.room().members) == 10, 10, "joined")
         for l in ls:
-            l.rooms._tell("X" * 60)
+            l.news.tell("X" * 60)
         for l in ls:
             seen, start, total = 0, 0, 1
             while start < total:
-                body = l.rooms.room_body(start)
+                body = l.rooms.screen.room_body(start)
                 sb.encode(sb.T_ROOM, 1, body)                  # raises if it does not fit one frame
                 total, n = body[11], body[13]
                 self.assertGreater(n, 0)
@@ -857,13 +857,13 @@ class OutOfDate(Page):
             l = make(n, *a, **k)
             if n == "C":
                 l.version = sb.VERSION - 1
-            tell = l.rooms._tell
+            tell = l.news.tell
 
             def told(text, short=None):
                 tell(text, short)
                 tells.setdefault(n, []).append(text)
-                tails[n] = l.rooms.room_tail()          # what our Saturn's ROOM carries just then
-            l.rooms._tell = told
+                tails[n] = l.rooms.screen._room_tail()          # what our Saturn's ROOM carries just then
+            l.news.tell = told
             return l
         self.make = made
         with self.assertLogs(sb.log, "WARNING") as logs:
@@ -900,8 +900,8 @@ class OutOfDate(Page):
         self.make = made
         (a, _), (wa, _) = self.pages("A", "ABCDEFGHIJKL")
         said = "ABCDEFGHIJKL's DreamPi or PC is out of date"
-        self.assertEqual((a.rooms.news[1], self.get(wa)["out_of_date"]), (said, [said]))
-        self.assertIn(b"Update ABCDEFGHIJKL's DreamPi or PC", a.rooms.room_tail())
+        self.assertEqual((a.news.last[1], self.get(wa)["out_of_date"]), (said, [said]))
+        self.assertIn(b"Update ABCDEFGHIJKL's DreamPi or PC", a.rooms.screen._room_tail())
 
     def test_helpers_of_one_version_say_nothing(self):
         (a, b), (wa, wb) = self.pages("A", "B")
@@ -1392,20 +1392,20 @@ class Restarted(Page):
         st = self.get(wn)
         self.assertTrue(st["news"].startswith(self.LONG), st["news"])
         self.assertEqual((st["room"], st["note"]), (None, None))
-        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)          # the menu: "You're no longer in the room"
-        self.assertIn(self.SHORT, n.rooms.room_tail())                    # the room program's news rows
+        self.assertEqual(n.rooms.screen._room_head()[-1], sb.E_RESTARTED)          # the menu: "You're no longer in the room"
+        self.assertIn(self.SHORT, n.rooms.screen._room_tail())                    # the room program's news rows
         n.presence.set_here(True)
-        n.rooms.room_body(0)                    # the Saturn's first ROOM?
+        n.rooms.screen.room_body(0)                    # the Saturn's first ROOM?
         self.advance(sb.ROOM_NOTE_S - 2)
-        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
-        self.assertIn(self.SHORT, n.rooms.room_tail())
+        self.assertEqual(n.rooms.screen._room_head()[-1], sb.E_RESTARTED)
+        self.assertIn(self.SHORT, n.rooms.screen._room_tail())
         self.advance(sb.NEWS_S)
-        self.assertEqual((n.rooms.room_head()[-1], self.get(wn)["news"]), (0, None))
-        self.assertNotIn(self.SHORT, n.rooms.room_tail())
+        self.assertEqual((n.rooms.screen._room_head()[-1], self.get(wn)["news"]), (0, None))
+        self.assertNotIn(self.SHORT, n.rooms.screen._room_tail())
         self.assertFalse(self.kept(n))          # said once: the next start says nothing
         self.assertEqual(self.seat_names(wb)[:2], ["B", None])
         n2, wn2 = self.again(n)
-        self.assertEqual((self.get(wn2)["news"], n2.rooms.room_head()[-1]), (None, 0))
+        self.assertEqual((self.get(wn2)["news"], n2.rooms.screen._room_head()[-1]), (None, 0))
 
     def test_a_helper_stopped_in_the_usual_way_tells_its_player_too(self):
         a, b, wa, wb = self.in_a_room()
@@ -1413,7 +1413,7 @@ class Restarted(Page):
         self.assertTrue(self.kept(a))
         n, wn = self.again(a)
         self.assertTrue(self.get(wn)["news"].startswith(self.LONG))
-        self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
+        self.assertEqual(n.rooms.screen._room_head()[-1], sb.E_RESTARTED)
 
     def test_a_helper_whose_player_left_the_room_says_nothing(self):
         a, b, wa, wb = self.in_a_room()
@@ -1423,7 +1423,7 @@ class Restarted(Page):
         a.shutdown()
         self.assertFalse(self.kept(a))
         n, wn = self.again(a)
-        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
+        self.assertEqual((self.get(wn)["news"], n.rooms.screen._room_head()[-1]), (None, 0))
 
     def test_a_helper_started_long_after_says_nothing(self):
         a, b, wa, wb = self.in_a_room()
@@ -1434,7 +1434,7 @@ class Restarted(Page):
         self.advance(sb.RESTART_SAY_S + 5, dt=5.0)
         self.all.append(a)
         n, wn = self.again(a)
-        self.assertEqual((self.get(wn)["news"], n.rooms.room_head()[-1]), (None, 0))
+        self.assertEqual((self.get(wn)["news"], n.rooms.screen._room_head()[-1]), (None, 0))
 
 
 if __name__ == "__main__":

@@ -166,16 +166,16 @@ class Refusals(test_rooms.Rooms):
         self.until(lambda: self.room_of(c, a) is not None, 5, "C lists A's room")
         rid = self.room_of(c, a).rid
         a.sock.inbox.clear()
-        c.rooms.joining = (rid, self.clock.t + sb.ROOM_LOST_S)      # asked, the host's answer not here yet
+        c.rooms.messages.joining = (rid, self.clock.t + sb.ROOM_LOST_S)      # asked, the host's answer not here yet
         self.no(b, c, rid)
         self.step(0.25, skip=(a,))
-        self.assertEqual((c.rooms.joining[0], c.rooms.note), (rid, (0, 0.0)))
+        self.assertEqual((c.rooms.messages.joining[0], c.rooms.note), (rid, (0, 0.0)))
 
     def test_the_host_we_asked_still_refuses_us(self):
         a, b, c = self.group("A", "B", "C")
         a.rooms.invite(b.hid)                                       # a private room
         self.until(lambda: self.room_of(c, a) is not None, 5, "C lists it")
-        c.rooms._req(self.room_of(c, a), sb.RQ_JOIN)
+        c.rooms.messages.ask(self.room_of(c, a), sb.RQ_JOIN)
         self.advance(1.0)
         self.assertEqual(c.rooms.note[0], sb.E_PRIVATE)
 
