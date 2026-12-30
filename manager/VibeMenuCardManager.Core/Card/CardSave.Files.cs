@@ -110,21 +110,23 @@ sealed partial class CardSave
         }
     }
 
-    /// <summary>The list of imported general saves, put right where an older Card Manager wrote it. A list or a save that can't be
-    /// read is left as it is: it must not stop the player's other changes.</summary>
+    /// <summary>The list of imported general saves, put right where an older Card Manager wrote it. When that can't be done, the
+    /// list stays as it is: it must not stop the player's other changes.</summary>
     void WriteGeneralList()
     {
         CheckCardAndCancel();
-        byte[]? list;
-        try { list = GeneralList.WithMissingIds(fs); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        int undoBefore = _undo.Count;
+        try
         {
-            About.AppLog.Write($"Save changes: {GeneralList.ListPath} not looked at: {e.Message}");
-            return;
+            if (GeneralList.WithMissingIds(fs) is not byte[] list) return;
+            WriteTracked(GeneralList.ListPath, list);
+            About.AppLog.Write($"Save changes: {GeneralList.ListPath}: ids added for saves an older version imported");
         }
-        if (list == null) return;
-        WriteTracked(GeneralList.ListPath, list);
-        About.AppLog.Write($"Save changes: {GeneralList.ListPath}: ids added for saves an older version imported");
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && e is not CardChangedException)
+        {
+            while (_undo.Count > undoBefore) { _undo[^1](); _undo.RemoveAt(_undo.Count - 1); }
+            About.AppLog.Write($"Save changes: {GeneralList.ListPath} left as it is: {e.Message}");
+        }
     }
 
     void WriteEditsAndRebuild()

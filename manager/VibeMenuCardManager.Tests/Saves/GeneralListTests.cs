@@ -42,18 +42,18 @@ public class GeneralListTests
         [.. card.Manifest().Where(r => r.Path.StartsWith("aether/SAVES/", StringComparison.Ordinal) && !r.Path.EndsWith("GENLIST.TXT", StringComparison.Ordinal))];
 
     [Fact]
-    public void The_right_id_is_added_and_the_old_one_stays()
+    public void The_right_id_takes_the_old_ones_place_and_that_goes_to_the_end()
     {
         using var card = CardWith($"\nI {Plain} {Old}\n");
-        Assert.Equal($"\nI {Plain} {Old} {Right}\n", Saved(card));
-        Assert.Equal($"\nI {Plain} {Old} {Right}\n", Saved(card));       // and only once
+        Assert.Equal($"\nI {Plain} {Right} {Old}\n", Saved(card));
+        Assert.Equal($"\nI {Plain} {Right} {Old}\n", Saved(card));       // and only once
     }
 
     [Fact]
     public void The_consoles_own_lines_stay()
     {
         using var card = CardWith($"\nR 12345678 {Plain}\nA 0000BEEF\nI {Old}\n");
-        Assert.Equal($"\nR 12345678 {Plain}\nA 0000BEEF\nI {Old} {Right}\n", Saved(card));
+        Assert.Equal($"\nR 12345678 {Plain}\nA 0000BEEF\nI {Right} {Old}\n", Saved(card));
     }
 
     [Theory]
@@ -73,7 +73,7 @@ public class GeneralListTests
         using var card = CardWith($"\nI {Old}\n", Path.Combine("G000", "G00002"));
         string g = Path.Combine(card.Dir, "aether", "SAVES", "_GENERAL", "G000");
         File.WriteAllText(Path.Combine(g, "G00002", "DONE.TXT"), "");
-        Assert.Equal($"\nI {Old} {Right}\n", Saved(card));
+        Assert.Equal($"\nI {Right} {Old}\n", Saved(card));
 
         File.WriteAllText(ListOf(card), $"\nI {Old}\n");
         Directory.CreateDirectory(Path.Combine(g, "G00003"));
@@ -98,5 +98,33 @@ public class GeneralListTests
         var load = CardEdits.Load(card.Dir, 20261230);
         Assert.Throws<ApplyStoppedException>(() => CardEdits.Apply(new CardFs(card.Dir) { FailWrite = "/aether/GAMES.DB.NEW" }, load, 20261230, null, CancellationToken.None));
         Assert.Equal(list, File.ReadAllText(ListOf(card)));
+    }
+
+    [Fact]
+    public void In_a_long_list_the_right_id_is_among_the_64_the_console_reads()
+    {
+        string others = string.Concat(Enumerable.Range(1, 63).Select(n => " " + n.ToString("X8")));
+        using var card = CardWith($"\nI{others} {Old} 0000BEEF\n");
+        Assert.Equal($"\nI{others} {Right} 0000BEEF {Old}\n", Saved(card));
+    }
+
+    [Theory]
+    [InlineData("in use")]
+    [InlineData("a folder in the way")]
+    [InlineData("cut off")]
+    [InlineData("too big")]
+    public void A_list_that_cannot_be_written_does_not_stop_the_other_changes(string how)
+    {
+        string list = $"\nI {Old}\n" + (how == "too big" ? new string('x', 40000) : "");
+        using var card = CardWith(list);
+        var load = CardEdits.Load(card.Dir, 20261230);
+        load.Rows[0].Favorite = true;
+        if (how == "a folder in the way") Directory.CreateDirectory(ListOf(card) + ".NEW");
+        var fs = new CardFs(card.Dir);
+        if (how == "cut off") fs.FailWrite = GeneralList.ListPath + ".NEW";
+        using (how == "in use" ? File.Open(ListOf(card), FileMode.Open, FileAccess.Read, FileShare.None) : null)
+            CardEdits.Apply(fs, load, 20261230, null, CancellationToken.None);
+        Assert.Equal(list, File.ReadAllText(ListOf(card)));
+        Assert.Contains(load.Rows[0].Path, File.ReadAllText(Path.Combine(card.Dir, "aether", "FAVS.TXT")));
     }
 }

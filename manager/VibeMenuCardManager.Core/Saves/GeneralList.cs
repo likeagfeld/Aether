@@ -62,10 +62,11 @@ sealed class GeneralList
         return Encoding.Latin1.GetBytes(text.Append('\n').ToString());
     }
 
-    /// <summary>GENLIST.TXT with the console's id beside each one an older Card Manager made without the bytes after a save's
-    /// data; null when there is none.</summary>
+    /// <summary>GENLIST.TXT with the console's id for each one an older Card Manager made without the bytes after a save's data; null
+    /// when there is none. The console reads only the first ids: its own takes the old one's place, and that goes to the end.</summary>
     public static byte[]? WithMissingIds(CardFs card)
     {
+        if (card.List(SaveImporter.Saves).All(e => "/aether/SAVES/" + e.Name != ListPath || e.Size > SaveFiles.MaxRecordFile)) return null;
         var list = new GeneralList();
         foreach (var line in Lines(card).Where(l => l[0] == 'I')) list.AddIdsOf(line);
         if (list.ids.Count == 0) return null;
@@ -73,8 +74,11 @@ sealed class GeneralList
         string set = SaveGen.Cur(card, "/aether/" + SaveImporter.General).Path;
         foreach (var e in card.List(set).Where(e => !e.IsDir && SaveFiles.IsSave(e.Name) && e.Size <= SaveFiles.MaxRecordFile))
         {
-            var file = card.ReadAll(set + "/" + e.Name);
-            if (list.ids.Count < MaxIds && IdsOf(file) is var (whole, dataOnly) && list.ids.Contains(dataOnly)) added |= list.Add(whole);
+            if (list.ids.Count >= MaxIds || IdsOf(card.ReadAll(set + "/" + e.Name)) is not var (whole, dataOnly)) continue;
+            int at = list.ids.IndexOf(dataOnly);
+            if (at < 0 || !list.Add(whole)) continue;
+            (list.ids[at], list.ids[^1]) = (whole, dataOnly);
+            added = true;
         }
         return added ? list.TextWith(card) : null;
     }

@@ -646,7 +646,7 @@ static void setup_genimp(void)
 }
 
 /* The same with bytes after the import's data, as some of Kai's saves have, and an "I" line that an older Card Manager
- * wrote without them, put right by Save changes: the old id, then this console's */
+ * wrote without them, put right by Save changes: this console's id, then the old one */
 static void setup_genimp_tail(void)
 {
     char a[200], nm[12] = "SAKURA_0001";
@@ -659,8 +659,8 @@ static void setup_genimp_tail(void)
     f = fopen(a, "ab");
     fwrite(whole + 400, 1, 3, f);
     fclose(f);
-    snprintf(a, sizeof a, "\nI %08X %08X\n", om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 400)),
-             om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 403)));
+    snprintf(a, sizeof a, "\nI %08X %08X\n", om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 403)),
+             om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 400)));
     sd_text("GENLIST.TXT", a);
 }
 
