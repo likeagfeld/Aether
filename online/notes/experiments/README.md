@@ -103,7 +103,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Manx TT SuperBike](game-manx-tt.md) | Can two people race online, each with a full screen? | Works on the emulator: a whole race and the next one, a room of three with a player swapped in play | 2026-12-26 |
 | [Street Racer Extra](game-street-racer.md) | Can up to eight people race online, each with a full screen? | Works on the emulator: whole races for two and eight, a room of three with seats traded in play | 2026-12-29 |
 | [Virtua Racing](game-virtua-racing.md) | Can two people race online, each with a full screen? | Works on the emulator: whole races, a room of three with a player swapped in play. One console stopped once in OPTIONS, not explained | 2026-12-30 |
-| [Super Puzzle Fighter II Turbo](game-puzzle-fighter.md) | Can two people play each other online? | Works on the emulator: a whole match, a room of three with a player swapped in play | 2026-12-29 |
+| [Super Puzzle Fighter II Turbo](game-puzzle-fighter.md) | Can two people play each other online? | Works on the emulator: a whole match, a room of three with a player swapped in play | 2026-12-30 |
 | [Sexy Parodius](game-sexy-parodius.md) | Can two people play it together online? | Works on the emulator: all stages and the ending, a room of three with a player swapped in play | 2026-12-30 |
 | [Salamander Deluxe Pack Plus](game-salamander.md) | Can two people play its three games together online? | Works on the emulator: all three games, a room of three with a player swapped in play in each | 2026-12-30 |
 | [Batsugun](game-batsugun.md) | Can two people play it together online? | Works on the emulator: a whole game, a room of three with a player swapped in play. December's hang is gone | 2026-12-30 |

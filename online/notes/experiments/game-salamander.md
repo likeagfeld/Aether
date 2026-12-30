@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-30: Does the main processor's stack reach the adapter's module?
+
+- **Ran on:** Emulator, room of two over the emulated NetLink, a log of all writes to 06000CC0-06001D00; `claude/wifi-adapter` at b02c059f
+- **Result:** No, not in this play (two players, all three games, 10,800 steps): the main stack never came below 06001D00, the module ends at 06001C00. Second processor down to 06000F94; the module starts at 06001010. How far above 06001D00 the main stack stops wasn't measured. 0 desyncs, both back in the room
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: st-*
+
 ### 2026-12-30: Does the fix for the full send ring cure the picture over the adapter?
 
 - **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at a31fa5ba
