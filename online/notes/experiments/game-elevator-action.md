@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Why is the scroll still written late over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, rooms of two; `claude/wifi-adapter` at 79948b34
+- **Result:** The game keeps V-BLANK-OUT shut in the SCU's mask, so the visit behind it hardly ever begins (2 in 1,536 fields). 42 % of the fields have two visits from the hook's wait, and the scroll is written behind them at line 107; the others have none and are on time
+- **Verdict:** the row's setting can't work in this game (emulator)
+- **Raw data:** `~/sblab/visits`: va-SB*, vn-SB*, `late.py`; sent as `out/`
+
 ### 2026-12-29: Is the picture whole with the visit behind V-BLANK-OUT?
 
 - **Ran on:** Emulator, rooms of two: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at 79948b34. Pictures every 250 steps, looked at at full size

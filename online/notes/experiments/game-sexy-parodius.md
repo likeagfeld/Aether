@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-29: Why is the scroll still written late over the adapter?
+
+- **Ran on:** Emulator with Farkus's log of every visit, rooms of two; `claude/wifi-adapter` at 79948b34
+- **Result:** In a third of the fields of play the scroll is written at line 80 to 150. The visit behind V-BLANK-OUT begins 45 lines after that interrupt (median), 7 of 10 such visits are cut at the limit of 48 lines. A masked status read in V-blank began 45 visits, none before a late write. Over the NetLink no late write in 501 fields. The checks that differ begin at steps where we set the lives; without that after step 4350 none came
+- **Verdict:** the visit begins too late behind the game's own V-BLANK-OUT routine (emulator)
+- **Raw data:** `~/sblab/visits`: va-SB*, vn-SB*, `late.py`; sent as `out/`
+
 ### 2026-12-29: Is the picture whole with the visit behind V-BLANK-OUT?
 
 - **Ran on:** Emulator, rooms of two: the emulated adapter, and the emulated NetLink at 14400, 15 ms; `claude/wifi-adapter` at 79948b34. Pictures every 250 steps, looked at at full size
