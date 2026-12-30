@@ -67,7 +67,7 @@ Which file is which, from the top down (`pgsparts.h`):
 
 `POPUP.BIN` has the rest: Manage saves (`svmgr.c`, `svcard.c`) and the import from Kai and Rings (`pgsimp*.c`, `pgsimp.h`).
 
-`test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write; `test_saveerr`, `test_svmgrerr` and `test_imperr` with an error at every command.
+`test_pgsrun`, `test_pgsbak` and `test_svmgr` run all of it over a card in a folder and a memory in a table, with a power cut or an error at every write; `test_saveerr`, `test_svmgrerr` and `test_imperr` with an error at every command. What only a real Saturn can show is in `launcher/TESTING.md`: the steps to go through before players get a change here.
 
 Prefixes that don't name their file:
 
