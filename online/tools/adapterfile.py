@@ -166,9 +166,10 @@ GAMES = {
     # game's program brings along, are put right by the new ls_lsr
     # second: its picture unpacker is a chain of 15 routines, each calling the one before: down to 0x06000F84, and 124 bytes for an interrupt and what
     # was not seen. 0x06003EB0: behind the hook in the IP, in front of its mailbox
-    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, inside=1, second=0x06000F00, pieces=((0x06001010, 0x06001A80, ()),
-         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F00, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")),
-         (0x06003EB0, 0x06003FF8, ("p2m_wr_c", ))), code=(("ls_lsr", 0x0,
+    # 0x06001A00: the main stack came down to 0x06001A84 in play with a visit in it
+    "guardian-heroes": Game(0x06001010, 0x06001A00, 2, 24, 8, dense=1, root=1, waits=1, inside=1, second=0x06000F00, pieces=((0x06001010, 0x06001A00, ()),
+         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F00, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at", "p2_begin", "p2_chk")),
+         (0x06003EB0, 0x06003FF8, ("p2m_wr_c", "p2_left"))), code=(("ls_lsr", 0x0,
          "D210E600D110632060332160C8028D11643CD30ED50E853C670377016073813C60638036E700632060332170C8018B0391062419000B604363502160AFF30009",
          "D1086212D00832008B09D008210271B4D0072102D0071101D107D0082102D103412BE4140600313025895019{p2m_rd}4D0BE418C880E00006002FC48032E008"),
          ("ls_out", 0x0, "D104655CD004E2002150D1042120402B0009000925895001", "4F222F46655CD003400B6453D00264F6402B4F26{p2m_wr}"),

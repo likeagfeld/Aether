@@ -33,6 +33,19 @@ class Places(unittest.TestCase):
             adapterfile.script("guardian-heroes")
 
 
+# How far down the main stack came in play over the emulated adapter, with a visit in it and V-BLANK-OUT's work in that (write logs)
+STACK = {"bomberman": 0x06001CE4, "nights": 0x06001BA8, "guardian-heroes": 0x06001A84}
+DEEPER = 100    # bytes: V-BLANK-IN in the middle of a status read and V-BLANK-OUT in the deepest part of a visit, at once: 68 by reading
+
+
+class Stack(unittest.TestCase):
+    def test_the_module_lies_below_the_main_stack(self):
+        """Guardian Heroes: 36 bytes were left between the module's end and the lowest word written"""
+        for name, low in STACK.items():
+            with self.subTest(name):
+                self.assertLessEqual(max(hi for lo, hi, _ in adapterfile.GAMES[name].pieces or ((0x06001010, adapterfile.GAMES[name].end, ()),) if lo < 0x06002000), low - DEEPER)
+
+
 # The line at which 95 of 100 visits had begun, in play over the emulated adapter (visits logs): the games whose V-BLANK-IN visit is over early
 BEGUN = {"cho-aniki": 242, "manx-tt": 243, "nights": 240, "street-fighter-alpha": 226, "guardian-heroes": 238, "sonic-r": 239, "three-dirty-dwarves": 228,
          "virtua-racing": 229, "puzzle-fighter": 227, "street-racer": 257, "puyo-puyo-sun": 249, "puzzle-bobble-3": 253}
