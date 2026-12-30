@@ -45,6 +45,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # lets: 1, a visit lets in every interrupt the program under it let in (LS_P2_LETS)
 # inside: 1, the hook sends in V-BLANK-OUT, which comes in the middle of a visit (LS_P2_INSIDE)
 # brief: 1, V-BLANK-IN that comes while a status read masks it is let in at once, no visit before it (LS_P2_BRIEF): for a game whose scroll came late by it
+# second: how far down the second SH-2's stack may come from 06001000, with a reserve: no piece below that reaches over it
 # asks: (address, the long there, the long that comes there): the game's own pad request with 0AH, in a file that is not its first: 08H from the
 # session's begin (LS_P2_ASK)
 # until: the picture line at which a V-BLANK-IN visit is over whatever the adapter does; chunk: a frame's bytes, 16 or 8. 24 and 8 for a game
@@ -65,7 +66,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -158,9 +159,11 @@ GAMES = {
     # pieces: in play something writes 0x06001BD0-0x06001BF7 and 0x06000F90-0x06000FDF, and the IP 0x06000D00-0x06000D57 at its start
     # code: the hook has no ls_rd and ls_wr of its own, so each place that touches the modem is named. Those in its second part, which the
     # game's program brings along, are put right by the new ls_lsr
-    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, inside=1, pieces=((0x06001010, 0x06001A80, ()),
-         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F90, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "p2m_wr_c",
-         "ls_p2_at"))), code=(("ls_lsr", 0x0,
+    # second: its picture unpacker is a chain of 15 routines, each calling the one before: down to 0x06000F84, and 124 bytes for an interrupt and what
+    # was not seen. 0x06003EB0: behind the hook in the IP, in front of its mailbox
+    "guardian-heroes": Game(0x06001010, 0x06001A80, 2, 24, 8, dense=1, root=1, waits=1, inside=1, second=0x06000F00, pieces=((0x06001010, 0x06001A80, ()),
+         (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F00, ("p2_off", "ls_p2_begin", "ls_p2_vec1", "ls_p2_at")),
+         (0x06003EB0, 0x06003FF8, ("p2m_wr_c", ))), code=(("ls_lsr", 0x0,
          "D210E600D110632060332160C8028D11643CD30ED50E853C670377016073813C60638036E700632060332170C8018B0391062419000B604363502160AFF30009",
          "D1086212D00832008B09D008210271B4D0072102D0071101D107D0082102D103412BE4140600313025895019{p2m_rd}4D0BE418C880E00006002FC48032E008"),
          ("ls_out", 0x0, "D104655CD004E2002150D1042120402B0009000925895001", "4F222F46655CD003400B6453D00264F6402B4F26{p2m_wr}"),
@@ -255,6 +258,8 @@ def script(name):
         return ""
     if len(g.pieces) > 4 or g.pieces[0][:2] != (g.base, g.end) or len(g.pieces) < 2:
         raise SystemExit("%s: two to four pieces, base and end the first" % name)
+    if g.second and any(lo < 0x06001000 and hi > g.second for lo, hi, _ in g.pieces):
+        raise SystemExit("%s: a piece reaches into the second SH-2's stack, which may come down to 0x%08X" % (name, g.second))
     named = "".join("    .p%d 0x%08X : { %s . = ALIGN(4); }\n    ASSERT(ADDR(.p%d) + SIZEOF(.p%d) <= 0x%08X, \"piece %d is too long\")\n" % (
         i, lo, " ".join("KEEP(*(.text.%s))" % f for f in names), i, i, hi, i) for i, (lo, hi, names) in enumerate(g.pieces) if i)
     return ("ENTRY(_p2m_rd)\nSECTIONS\n{\n    .state 0x%08X (NOLOAD) : { *(.state) }\n    ASSERT(SIZEOF(.state) <= 0x%X, \"STATE_END\")\n" % (STATE, STATE_END - STATE) +
@@ -458,6 +463,8 @@ class Adapter:
         self.record, self.hookfile, self.jumps, self.late = None, None, [], []
         if self.game.pieces and IP_COPY in ip and any(at < IP_COPIED[1] and at + len(code) > IP_COPIED[0] for at, code in self.pieces):
             raise SystemExit("the game's IP writes %08X-%08X at its start, over a piece of the module" % IP_COPIED)
+        if any(at < IP_ADDR + len(ip) and at + len(code) > IP_ADDR and any(ip[max(at - IP_ADDR, 0):at + len(code) - IP_ADDR]) for at, code in self.pieces):
+            raise SystemExit("a piece of the module lies over something in the game's IP")
         if struct.unpack_from(">I", ip, IP_LAST)[0] != 0x5EC:
             raise SystemExit("the IP's last call is not the boot ROM's: the module cannot be put in place")
         if first:
