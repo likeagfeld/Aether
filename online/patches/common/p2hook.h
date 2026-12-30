@@ -403,7 +403,8 @@ LS_FN void ls_p2_look(void)
                 return;
             }
         }
-    } else if (ls_p2_v[0].low) {       /* V-BLANK-IN has not come yet: it is masked. When it has, the visit follows the game's work */
+    } else if (!LS_P2_AFTER && ls_p2_v[0].low) {    /* V-BLANK-IN has not come yet: it is masked. When it has, the visit follows the game's work.
+                                         * LS_P2_AFTER: only this read masks it, or the wait's reads in the picture visit; none in V-blank */
         ls_p2_v[0].low = 0;
         P2H.owed = 1;
         p2_pump(LS_P2_UNTIL);

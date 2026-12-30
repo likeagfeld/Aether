@@ -348,7 +348,7 @@ static void a_word_for_one_vblank(void)
  * V-BLANK-OUT routine has run, not for a packet either. Then one, with what V-BLANK-IN would have carried. None where V-BLANK-IN would have made none. */
 static void behind_vblank_out(void)
 {
-    int i, n;
+    int i, k, n;
 
     if (!LS_P2_LATE)
         return;
@@ -381,6 +381,30 @@ static void behind_vblank_out(void)
         CHECK(A.starts == n, "field %d: a second visit without a V-BLANK-IN", i);
     }
     picture_due = 0;
+    for (i = 0; i < 4; i++) {               /* V-BLANK-IN comes while a status read of a wait has the interrupts masked for a moment */
+        beam_line = 100, tvstat = 0;
+        (void)status();
+        n = (int)A.starts;
+        tvstat = 8, beam_line = LS_P2_TOP, ist |= 1;
+        (void)status();
+        CHECK(A.starts == n, "wait %d: a masked status read visits in V-blank", i);
+        CHECK(visits_of(0x06003C44, 2) == 0, "wait %d: a visit in V-BLANK-IN", i);
+        tvstat = 0, beam_line = 0x1FF >> dense;
+        ls_p2_after();
+        CHECK(A.starts > n, "wait %d: no visit behind V-BLANK-OUT", i);
+    }
+    for (i = 0; i < 4; i++) {               /* a wait with interrupts masked all the time: its reads in the picture visit, those in V-blank do not */
+        n = (int)A.starts;
+        tvstat = 8, beam_line = LS_P2_TOP;
+        for (k = 0; k < 300; k++)
+            (void)status();
+        CHECK(A.starts == n, "masked field %d: a visit in V-blank", i);
+        tvstat = 0, beam_line = 20;
+        for (k = 0; k < 300; k++)
+            (void)status();
+        CHECK(A.starts > n, "masked field %d: no visit in the picture", i);
+    }
+    ist = 0;
     visits_of(0x06003C44, 2);               /* the call is over before V-BLANK-OUT */
     ls_p2_end();
     n = (int)A.starts, tvstat = 0, beam_line = 0;
