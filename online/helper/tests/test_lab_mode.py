@@ -1153,9 +1153,9 @@ class Peers(LabCase):
         L = b.srv.helper.links
         b.client.close()                                        # our Saturn is away (a redial slow to come back)
         b.step = lambda: b.srv.step(0)
-        self.run_until(lambda: not L.present, 10)
-        L.lobby.on, L.lobby.joined, L.online = True, True, True
-        L.absent_since = self.clock.t - (sb.GONE_LEAVE_S - 5)   # away almost 2 minutes, and on past them
+        self.run_until(lambda: not L.presence.here, 10)
+        L.lobby.on, L.lobby.joined, L.presence.online = True, True, True
+        L.presence.absent_since = self.clock.t - (sb.GONE_LEAVE_S - 5)   # away almost 2 minutes, and on past them
         self.assertIsNone(b.lab.session.stopped)
         self.run_until(lambda: False, 30.0)
         self.assertTrue(L.lobby.joined)
@@ -1268,14 +1268,14 @@ class Peers(LabCase):
         raw = lambda x: x.lab.session and x.lab.session.run and x.lab.session.run.state == "raw"   # noqa: E731
         self.assertTrue(self.run_until(lambda: raw(a) and raw(b), 60), (a.outcomes(), b.outcomes()))
         for x in (a, b):
-            x.srv.helper.links.last_touch = self.clock.t - 2 * sb.IDLE_LEAVE_S
+            x.srv.helper.links.presence.last_touch = self.clock.t - 2 * sb.IDLE_LEAVE_S
         self.run_until(lambda: False, 1.0)
         for x in (a, b):
-            self.assertLess(self.clock.t - x.srv.helper.links.last_touch, 0.5, x.name)
+            self.assertLess(self.clock.t - x.srv.helper.links.presence.last_touch, 0.5, x.name)
         self.assertTrue(self.run_until(lambda: ended(a)() and ended(b)(), 120), (a.outcomes(), b.outcomes()))
         self.run_until(lambda: False, 3.0)
         for x in (a, b):
-            self.assertGreaterEqual(self.clock.t - x.srv.helper.links.last_touch, 2.5, x.name)
+            self.assertGreaterEqual(self.clock.t - x.srv.helper.links.presence.last_touch, 2.5, x.name)
 
     def test_a_waits_for_the_peers_saturn_not_only_its_helper(self):
         """Mixed session (#20, B5F9598): B was a DreamPi helper, up and linked while its Saturn sat in Aether's menu.
@@ -1325,9 +1325,9 @@ class Peers(LabCase):
         b = self.bench(links=lb, plan=[ls.Step("S0 IDENT", 0, lw.P_IDENT)], role="B")
         self.assertTrue(self.run_until(lambda: b.lab.ltgo is not None, 30))
         self.assertIsNone(b.lab.session)                            # B: no session before A's HELLO
-        b.srv.helper.links.last_touch = self.clock.t - 2 * sb.IDLE_LEAVE_S
+        b.srv.helper.links.presence.last_touch = self.clock.t - 2 * sb.IDLE_LEAVE_S
         self.run_until(lambda: False, 1.0)
-        self.assertLess(self.clock.t - b.srv.helper.links.last_touch, 0.5)
+        self.assertLess(self.clock.t - b.srv.helper.links.presence.last_touch, 0.5)
 
     def test_s5_never_sends_more_than_a_fifo_in_a_field_and_a_half(self):
         """Our pair after the go-back (#20 fix round): 126 overruns in one 18,000-field window, the go-backs' resends

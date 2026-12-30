@@ -46,7 +46,7 @@ class Lite(test_rooms.Rooms):
     def gone(self, h, call):
         """Its line drops: the call ends and its Saturn is away (as Server.step finds it)."""
         h.call_ended(call)
-        h.links.set_present(False)
+        h.links.presence.set_here(False)
 
     def reboot(self, h, call):
         """The hook's one SYSRES: the line drops, the disc boots, its switchboard dials and says HELLO."""
@@ -99,7 +99,7 @@ class Lite(test_rooms.Rooms):
         self.assertTrue(self.out["B"].endswith(sb.ls_reset()))         # B's hook reboots its disc
         call = self.reboot(h, call)
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
-        self.assertFalse(b.returning)
+        self.assertFalse(b.presence.returning)
         self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
         self.assertIn(b.hid, a.rooms.room().members)
         self.assertEqual(b.rooms.room().seat_of(b.hid), 1)              # its seat kept
@@ -129,7 +129,7 @@ class Lite(test_rooms.Rooms):
         call = h.new_call()
         self.assertEqual(self.hello_game(h, call, BM, LITE), sb.T_WELCOME)
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
-        self.assertFalse(b.returning)
+        self.assertFalse(b.presence.returning)
         self.assertEqual(b.rooms.room().seat_of(b.hid), 1)
 
     def test_a_lite_console_that_swaps_discs_keeps_its_seat_and_is_asked_for_the_rooms_disc(self):
@@ -174,12 +174,12 @@ class Lite(test_rooms.Rooms):
         (a,) = self.group("A", games=GAMES)
         h = self.helper(a)
         h.game, a.local["game"] = BM, BM
-        a.set_returning(True)
+        a.presence.set_returning(True)
         self.assertFalse(h._leave_to_room())
         call = h.new_call()
         self.hello_game(h, call, BM, LITE)
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
-        self.assertFalse(a.returning)
+        self.assertFalse(a.presence.returning)
 
 
 class Libraries(test_rooms.Rooms):

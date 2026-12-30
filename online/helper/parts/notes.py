@@ -49,7 +49,7 @@ class Notes:
         if len(text) > NOTE_MAX:
             return 400, {"ok": False, "error": "A note is at most %d characters." % NOTE_MAX}
         L = self.L
-        L.touch()
+        L.presence.touch()
         to, room = self.recipients()
         if not to:
             return 409, {"ok": False, "error": "Nobody to send it to."}

@@ -631,7 +631,7 @@ class Start(Base):
         self.advance(sb.LS_PENDING_S + 3, dt=0.5)
         self.assertEqual((a.ls.sid, b.ls.sid), (None, None))
         self.assertEqual(a.rooms.room().phase, sb.PH_IDLE)
-        self.assertTrue(b.returning)
+        self.assertTrue(b.presence.returning)
 
     def test_a_save_that_comes_on_the_third_offer_starts(self):
         (a, b), cs = self.room("A", "B")

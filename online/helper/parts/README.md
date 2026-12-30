@@ -16,6 +16,8 @@ They share one namespace and import nothing from each other; `join.py` has their
 | `links`, `peers`, `text_addresses` | the other players' helpers: one socket, who is there, what we tell each other |
 | `lobby`, `finder`, `matchmaker`, `stun` | meeting them: the one lobby, a search our player asks for, the servers for both |
 | `first_contact`, `introductions` | two helpers prove who they are; a peer introduces another |
+| `known_peers` | the state file: who we are, whom we were linked to lately |
+| `presence` | our own Saturn as the others see it: here, away, idle, loading, coming back |
 | `strangers` | addresses we hold no link to: refused, logged, ignored for a while |
 | `household` | the other helpers in this house, and which way to them comes first |
 | `partner`, `classic_relay` | asking another player to play; a classic NetLink game's bytes between two consoles |

@@ -170,7 +170,7 @@ class Lobby(unittest.TestCase):
         l.sock, l.name = sock, name
         l.set_local(name=name, game=game, title="T " + name, where=sb.W_SWITCHBOARD)
         if online:
-            l.set_present(True)
+            l.presence.set_here(True) if hasattr(l, "presence") else l.set_present(True)     # an older helper
         self.all.append(l)
         if stagger:
             self.advance(stagger)
@@ -272,7 +272,7 @@ class Join(Lobby):
         self.advance(3)
         rest = [self.make("P%d" % i) for i in range(4)]
         self.until(lambda: self.meshed([hub] + rest), 30, "all linked")
-        hub.set_online(False)                                   # GO OFFLINE on the hub
+        hub.presence.set_online(False)                                   # GO OFFLINE on the hub
         self.advance(2)
         self.assertEqual(self.linked(hub), [])
         for x in rest:
@@ -306,7 +306,7 @@ class Join(Lobby):
 
     def test_rewait_is_rare_and_the_entry_never_expires(self):
         a = self.make("A")
-        a.touch_counts = False                      # untouched for 40 minutes would leave the lobby
+        a.presence.touch_counts = False                      # untouched for 40 minutes would leave the lobby
         self.advance(40 * 60, dt=1.0)
         waits = self.requests(a, "wait")
         # a lone helper's heal finds only itself, so the heal ladder (MERGE_S, MERGE_STEPS) looks again a few times
@@ -361,7 +361,7 @@ class Door(Lobby):
     def test_the_door_leaving_hands_over_within_seconds(self):
         group = self.six()
         d = self.door(group)
-        d.set_online(False)
+        d.presence.set_online(False)
         rest = [l for l in group if l is not d]
         self.until(lambda: len(self.mm.waiting()) == 1 and self.mm.waiting()[0] != d.ext[0], 5, "the next door")
         self.advance(30)
@@ -385,7 +385,7 @@ class Door(Lobby):
             group = self.six()
             d = self.door(group)
             if gone == "bye":
-                d.set_online(False)
+                d.presence.set_online(False)
             else:
                 self.net.down.add(d.sock)
             self.all.remove(d)
@@ -614,7 +614,7 @@ class Alone(Lobby):
 
     def test_alone_it_looks_again_three_times_then_as_ever(self):
         a = self.make("A")
-        a.touch_counts = False
+        a.presence.touch_counts = False
         self.advance(15 * 60)
         self.assert_gaps(self.waits_to_looks(a), self.HEAL, *[self.AGAIN] * 3, self.merge(0), self.merge(1),
                          self.merge(2), (sb.REWAIT_S[0], sb.REWAIT_S[1] + sb.POLL_S + 2))
@@ -651,9 +651,9 @@ class Alone(Lobby):
     def test_a_new_lobby_entry_counts_afresh(self):
         a = self.make("A")
         self.until(lambda: a.lobby.alone_n == sb.ALONE_TRIES, 80, "all used")
-        a.set_online(False)
+        a.presence.set_online(False)
         self.advance(3.0)
-        a.set_online(True)
+        a.presence.set_online(True)
         t = self.clock.t
         self.advance(90)
         self.assert_gaps(self.waits_to_looks(a, t), self.HEAL, *[self.AGAIN] * 3)
@@ -664,7 +664,7 @@ class Alone(Lobby):
         b = self.make("B", hid=1)                                   # the door: A's entry goes
         self.until(lambda: self.meshed([a, b]) and not a.lobby.entry, 40, "linked, B waits")
         self.advance(20)
-        b.set_online(False)
+        b.presence.set_online(False)
         t = self.clock.t
         self.advance(90)
         self.assert_gaps(self.waits_to_looks(a, t), self.HEAL, *[self.AGAIN] * 3)
@@ -692,7 +692,7 @@ class Alone(Lobby):
         self.heal_after(20.0)
         door = ls.pop(0)
         self.assertTrue(door.lobby.entry)
-        door.set_online(False)
+        door.presence.set_online(False)
         t = self.clock.t
         self.advance(120)
         self.assert_gaps(self.waits_to_looks(ls[0], t), (20.0, 25.0), self.merge(ls[0].lobby.merge_step - 2))
@@ -706,7 +706,7 @@ class LostEntry(Lobby):
 
     def lone(self, name="A", settle=400, **kw):
         a = self.make(name, **kw)
-        a.touch_counts = False
+        a.presence.touch_counts = False
         self.advance(settle)                        # past its last MERGE_S look
         return a
 
@@ -760,7 +760,7 @@ class LostEntry(Lobby):
             self.lost_look(a)
             t = self.clock.t
             if why == "away":
-                a.set_present(False)
+                a.presence.set_here(False)
             elif why == "full":
                 a.full = lambda: True
             else:
@@ -817,7 +817,7 @@ class LostEntry(Lobby):
         a = self.make("A", hid=1, pub=self.HOME, lan="10.0.0.60", stagger=0)
         b = self.make("B", hid=2, pub=self.HOME, lan="10.0.0.70", port=20012, stagger=0)
         for l in (a, b):
-            l.touch_counts = False
+            l.presence.touch_counts = False
             if not linked:                          # one public address, no path between them (carrier NAT, Wi-Fi)
                 l.contact.hello = lambda *args, **kw: None
         self.advance(400)
@@ -921,7 +921,7 @@ class Household(Lobby):
         self.advance(10)
         holder = min((m, d), key=lambda l: l.hid)
         other = d if holder is m else m
-        other.set_present(False)                    # e.g. the DreamPi's Saturn dials a stock game
+        other.presence.set_here(False)                    # e.g. the DreamPi's Saturn dials a stock game
         self.advance(2)
         self.assertNotIn("203.0.113.5", self.mm.waiting())
         self.until(lambda: self.mm.waiting() == [o1.ext[0]], 10, "an outsider is the door meanwhile")
@@ -931,7 +931,7 @@ class Household(Lobby):
         self.assertEqual(self.mm.rows.get(sb.ip12("203.0.113.5")), stock)     # the stock wait was never moved
         self.assertFalse(any(q["action"] == "wait" for q in self.mm.log if q["t"] > self.clock.t - sb.HOUSE_BLOCK_S
                              + 10 and q["client_ip"] == sb.ip12("203.0.113.5")))
-        other.set_present(True)
+        other.presence.set_here(True)
         self.until(lambda: "203.0.113.5" in self.mm.waiting(), 10, "the household waits again")
 
 
@@ -1010,7 +1010,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([m, e, f, d]), 60, "all linked")
         self.advance(5)
         self.assertEqual(self.mm.rows[sb.ip12(self.HOME)][1], m.ext[1])     # the lowest id holds it
-        m.set_online(False)
+        m.presence.set_online(False)
         self.until(lambda: self.mm.rows.get(sb.ip12(self.HOME), [0, 0])[1] == e.ext[1], 20, "EMU waits instead")
         late = self.make("LATE", hid=0x50, pub="24.8.1.3", lan="192.168.7.7")
         self.until(lambda: self.meshed([e, f, d, late]), 60, "a newcomer meets the household")
@@ -1152,7 +1152,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([m, e, f, d]), 60, "all linked")
         self.advance(2)
         self.assertIn("MISTER-20", self.rows_of(f))
-        m.set_online(False)
+        m.presence.set_online(False)
         self.until(lambda: m.hid not in {p.hid for p in f.peers.values() if p.state == "linked"}, 30, "MISTER left")
         self.advance(5)
         self.assertIn("MISTER-20", self.rows_of(f))     # no flicker back to MISTER while the room lasts
@@ -1206,7 +1206,7 @@ class OneNat(Lobby):
 
     def test_an_introduction_does_not_replace_a_recent_token_from_another_address(self):
         a = self.make("A", hid=0x20)
-        a.recent[b"R" * 8] = {"addr": ("198.51.100.9", 20011), "name": "R", "seen": self.wall(), "token": b"k" * 32,
+        a.known.recent[b"R" * 8] = {"addr": ("198.51.100.9", 20011), "name": "R", "seen": self.wall(), "token": b"k" * 32,
                               "played": True, "ext_port": 20012}
         for addr, ok in ((("198.51.100.8", 20011), False), (("198.51.100.9", 20013), False),
                          (("198.51.100.9", 20011), True), (("198.51.100.9", 20012), True)):
@@ -1215,7 +1215,7 @@ class OneNat(Lobby):
             head = struct.pack(">BBHH", sb.VERSION, 0, 0, addr[1]) + b"n" * 8 + sb.NO_NONCE
             a.contact.on_hello(b"R" * 8, addr, head + sb._mac(b"t" * 32, b"hello", b"R" * 8, head)[:sb.HELLO_MAC], self.clock.t)
             self.assertEqual(b"R" * 8 in a.contact.hs, ok, addr)
-            self.assertEqual(a.recent[b"R" * 8]["token"], b"k" * 32)
+            self.assertEqual(a.known.recent[b"R" * 8]["token"], b"k" * 32)
 
     def test_an_introduction_carries_the_shown_name(self):
         h = self.make("HUB", hid=1, pub=self.HOME, lan="10.0.0.60")
@@ -1223,7 +1223,7 @@ class OneNat(Lobby):
         a = self.make("SAM", hid=0x40, pub="73.12.4.9", lan="192.168.1.5")
         self.until(lambda: self.meshed([h, b, a]), 60, "HUB, both SAMs linked")
         self.assertEqual(h.view.shown_name(h.peers[a.hid]), "SAM-40")
-        b.set_online(False)                         # left the lobby: keeps only its household link to HUB
+        b.presence.set_online(False)                         # left the lobby: keeps only its household link to HUB
         self.until(lambda: b.hid not in {p.hid for p in a.peers.values() if p.state == "linked"}, 30, "SAM left")
         self.mm.timeout("-1", "73.12.4.9")          # the newcomer's look reaches HUB
         r = self.make("ROO", hid=0x50, pub="24.8.1.3", lan="192.168.7.7")
@@ -1259,7 +1259,7 @@ class StockGuard(Lobby):
         ip = sb.ip12(a.ext[0])
         self.until(lambda: self.mm.log[-1]["client_ip"] == ip and self.mm.log[-1]["t"] == self.clock.t, 10,
                    "a request from A just now")
-        a.set_present(False)                        # the Saturn left the helper call (a stock game, a reset)
+        a.presence.set_here(False)                        # the Saturn left the helper call (a stock game, a reset)
         n = len(self.mm.log)
         self.step()                                 # 0.25 s later: the timeout goes ahead of the 1 s gap
         self.assertEqual([q["action"] for q in self.mm.log[n:] if q["client_ip"] == sb.ip12(a.ext[0])], ["timeout"])
@@ -1267,25 +1267,25 @@ class StockGuard(Lobby):
         self.advance(sb.GONE_LEAVE_S - 5)
         self.assertEqual(self.mm.rows[sb.ip12(a.ext[0])][0], "09")        # no lobby wait over the stock one
         self.assertEqual(self.linked(a), [b.name])                          # links stay while it may come back
-        a.set_present(True)
+        a.presence.set_here(True)
         self.until(lambda: a.ext[0] in self.mm.waiting(), 5, "waiting again once back")
 
     def test_saturn_gone_two_minutes_leaves_the_lobby(self):
         a, b = self.make("A"), self.make("B")
         self.until(lambda: self.meshed([a, b]), 20, "linked")
-        a.set_present(False)
+        a.presence.set_here(False)
         self.advance(sb.GONE_LEAVE_S + 2)
         self.assertEqual((self.linked(a), self.linked(b), a.view.lobby_state()), ([], [], sb.LB_GONE_LEFT))
-        a.set_present(True)
+        a.presence.set_here(True)
         self.until(lambda: self.meshed([a, b]), 20, "back in the lobby")
 
     def test_off_shown_while_away(self):
         a, b = self.make("A"), self.make("B")
         self.until(lambda: self.meshed([a, b]), 20, "linked")
-        a.set_present(False)
+        a.presence.set_here(False)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_RECONNECTING)     # Offline after AWAY_GRACE_S
-        a.set_present(True)
+        a.presence.set_here(True)
         self.advance(1.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)
 
@@ -1294,29 +1294,29 @@ class Idle(Lobby):
     def test_idle_after_two_minutes_and_out_after_ten(self):
         a, b = self.make("A"), self.make("B")
         self.until(lambda: self.meshed([a, b]), 20, "linked")
-        a.touch()
-        b.touch()
+        a.presence.touch()
+        b.presence.touch()
         self.advance(sb.IDLE_S - 5, dt=0.5)
-        b.touch()
+        b.presence.touch()
         self.assertEqual(self.row(b, "A")[0][0], sb.W_SWITCHBOARD)
         self.advance(10, dt=0.5)
         self.assertEqual(self.row(b, "A")[0][0], sb.W_IDLE)
         for _ in range(int(sb.IDLE_LEAVE_S)):
             self.step(1.0)
-            b.touch()
+            b.presence.touch()
             if not self.linked(a):
                 break
-        self.assertAlmostEqual(self.clock.t - a.last_touch, sb.IDLE_LEAVE_S, delta=1.5)
+        self.assertAlmostEqual(self.clock.t - a.presence.last_touch, sb.IDLE_LEAVE_S, delta=1.5)
         self.assertEqual((self.linked(b), a.view.lobby_state()), ([], sb.LB_IDLE_LEFT))
         self.assertNotIn(a.ext[0], self.mm.waiting())
-        a.touch()                                   # any button: back
+        a.presence.touch()                                   # any button: back
         self.until(lambda: self.meshed([a, b]), 20, "back after a touch")
 
     def test_a_lockstep_game_is_not_idle_and_keeps_its_links(self):
         a, b = self.make("A"), self.make("B")
         self.until(lambda: self.meshed([a, b]), 20, "linked")
-        a.touch()
-        b.touch()
+        a.presence.touch()
+        b.presence.touch()
         for l, other, seat in ((a, b, 0), (b, a, 1)):
             l.ls = sb.Lockstep(l)
             l.ls._begin(0x5151, GAME_A, 2, 6, seat, a.hid, 2)
@@ -1335,7 +1335,7 @@ class Idle(Lobby):
         ha.handle(ha.new_call(), sb.T_HELLO, 1, bytes([5]) + struct.pack(">II", caps, 0) + bytes([6]) + b"AETHER")
         for _ in range(int(sb.IDLE_LEAVE_S) + 10):
             self.step(1.0)
-            b.touch()
+            b.presence.touch()
         return a
 
     def test_a_remote_driven_saturn_is_never_idle(self):
@@ -1360,7 +1360,7 @@ class Idle(Lobby):
 
     def test_an_old_saturn_is_never_idle(self):
         a, b = self.make("A"), self.make("B")
-        a.touch_counts = b.touch_counts = False
+        a.presence.touch_counts = b.presence.touch_counts = False
         self.until(lambda: self.meshed([a, b]), 20, "linked")
         self.advance(sb.IDLE_LEAVE_S + 10, dt=1.0)
         self.assertEqual(self.linked(a), ["B"])
@@ -1410,11 +1410,11 @@ class Ask(Lobby):
         self.advance(1.0)
         self.assertEqual((a.partner.want, b.partner.want, loads), (GAME_A, GAME_A, []))
         self.assertIsNone(a.relay.patch)
-        b.set_present(False)                        # B's system loads the disc
+        b.presence.set_here(False)                        # B's system loads the disc
         b.set_local(game=GAME_A, where=sb.W_AWAY)
         self.advance(5)
         b.set_local(where=sb.W_SWITCHBOARD)         # its switchboard says HELLO on the new disc
-        b.set_present(True)
+        b.presence.set_here(True)
         self.advance(2)
         self.assertTrue(a.relay.patch and b.relay.patch)
         sa, sb_ = a.relay.start_body(), b.relay.start_body()
@@ -1549,14 +1549,14 @@ class MenuClient(Lobby):
         self.assertEqual((tr[4:8], tr[8]), (struct.pack(">I", GAME_A), 1))   # pending game, loading here
         self.advance(1.0)
         self.assertEqual(self.row(b, "A")[0][:2], (sb.W_LOADING, GAME_A))
-        a.set_present(False)                                     # the menu boots the image: silent
+        a.presence.set_here(False)                                     # the menu boots the image: silent
         self.advance(5)
         self.assertEqual(self.row(b, "A")[0][:2], (sb.W_LOADING, GAME_A))
         ha.call = ha.new_call()                                  # the disc's switchboard re-attaches
         t, _, w = self.frame(ha, sb.T_HELLO, bytes([5]) + struct.pack(">II", 0x5F, GAME_A) + b"\x08DIE HARD")
         at = 6 + w[5] + 4
         self.assertEqual((w[at:at + 4], w[at + 5:at + 6]), (struct.pack(">I", GAME_A), b"B"))
-        a.set_present(True)
+        a.presence.set_here(True)
         self.advance(1.0)
         self.assertEqual(self.row(b, "A")[0][:2], (sb.W_SWITCHBOARD, GAME_A))
         self.assertEqual(len(ha.client_games), 3)                # kept: the disc's switchboard does not resend it

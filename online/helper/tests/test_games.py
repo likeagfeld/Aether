@@ -596,7 +596,7 @@ class MenuClient(PickBase):
         self.assertEqual(self.h.pick, LAST_BRONX)
         self.assertIsNotNone(self.h.loading_until)
         self.run_for(sb.LOAD_HOLD_S - 1)
-        self.assertEqual((self.h.pick, self.h.links.loading if self.h.links else True), (LAST_BRONX, True))
+        self.assertEqual((self.h.pick, self.h.links.presence.loading if self.h.links else True), (LAST_BRONX, True))
         self.run_for(2)
         self.assertIsNone(self.h.loading_until)                  # no HELLO from the disc: LOADING lapses
 
@@ -727,9 +727,9 @@ class LobbyReturn(PickBase):
 
     def fake_links(self, where):
         import types
-        self.h.links = types.SimpleNamespace(local={"where": where}, present=where != sb.W_AWAY,
-                                             partner=types.SimpleNamespace(want_launch=False),
-                                             loading=False, _info_all=lambda: None)
+        self.h.links = types.SimpleNamespace(local={"where": where},
+                                             presence=types.SimpleNamespace(here=where != sb.W_AWAY, loading=False),
+                                             partner=types.SimpleNamespace(want_launch=False), _info_all=lambda: None)
 
     def test_a_room_start_for_this_disc_keeps_it_no_lobby_reload(self):
         self.fake_links(sb.W_SWITCHBOARD)

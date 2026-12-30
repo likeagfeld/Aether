@@ -114,6 +114,20 @@ class Introductions:
         except OSError:
             return None
 
+    def say_hello(self, now):
+        """To each helper introduced to us, until it answers or VOUCH_S are over."""
+        for v in list(self.vouched):
+            if now >= v.until:
+                self.vouched.remove(v)
+                log.info("introduction to %s at %s:%d ended: no link in %.0fs", v.name, v.addr[0], v.addr[1], VOUCH_S)
+            elif now >= v.next_hello:
+                v.next_hello = now + (HELLO_S if v.hid is None else RELINK_FAST_S)      # heard: an answer was lost
+                if not self.L.household.path_blocked(v.addr):
+                    self.L.contact.hello(v.addr, v.n, key=v.token)
+                if v.hid is None and self.L.ext and v.addr[0] == self.L.ext[0] and self.L.household.mode() != "internet":
+                    if not self.L.household.early(v.until - VOUCH_S, now):
+                        self.vouch_lan(v, now)     # one household: our router may not hairpin
+
     def vouch_lan(self, v, now):
         if now < v.lan_next or v.lan_rounds >= LAN_HELLO_ROUNDS:
             return

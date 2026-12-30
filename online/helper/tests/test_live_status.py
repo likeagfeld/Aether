@@ -903,7 +903,7 @@ class NoChoice(test_web.Page):
             json.dump(dict(d, live="hide"), f)              # a word no helper writes: read by nothing
         l = sb.Links(port=0, host="127.0.0.1", clock=self.clock, broadcast_ports=(), state_file=path)
         self.assertFalse(hasattr(l, "live"))
-        l._save_state()
+        l.known.save()
         with open(path) as f:
             self.assertNotIn("live", json.load(f))
         l.close()

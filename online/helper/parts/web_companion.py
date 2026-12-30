@@ -29,15 +29,15 @@ class Companion:
         L, H = self.L, self.H
         if H.press_reset:
             return "Game over: press Reset"
-        if L.returning:
+        if L.presence.returning:
             return "Returning to the room"
-        if L.away_said():
+        if L.presence.away_said():
             return self._where(*L.view.status_of(L.hid))
         if H.lobby_loading or (H.launch_at is not None and H.launch_lobby):
             return "Loading the lobby"
-        if L.loading or H.launch_at is not None:
+        if L.presence.loading or H.launch_at is not None:
             return self._where(W_LOADING, L.partner.want or H.pick)
-        where = L._where_out()
+        where = L.presence.where()
         if L.view.lobby_state() == LB_OFFLINE and where != W_PLAYING:
             return "Offline"
         if where == W_PLAYING:
@@ -233,7 +233,7 @@ class Companion:
             R.set_delay_mode(m)         # the room shows it; it ends any method set before
             err = ls.method(m, n)
         log.info("companion: method %s%s -> %s", mode, "" if n is None else " %d" % n, err or "OK")
-        L.touch()
+        L.presence.touch()
         return (409, {"ok": False, "error": err, "method": ls.method_view()}) if err else \
             (200, {"ok": True, "method": ls.method_view()})
 
@@ -290,7 +290,7 @@ class Companion:
             log.info("companion: %s refused: not the host", op)
             return 403, {"ok": False, "error": WEB_ERRORS[E_NOT_HOST]}
         err, arg = R.do("switch" if op == "restart" else op, **kw)
-        L.touch()
+        L.presence.touch()
         log.info("companion: %s %s -> %s", op, " ".join("%s=%s" % (k, v.hex() if isinstance(v, bytes) else v)
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:

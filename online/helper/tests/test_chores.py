@@ -80,7 +80,7 @@ class InARoom(test_edge_checks.Game):
         self.at_once(b, "the host changes the room", lambda: a.rooms._changed(a.rooms.room()))
         self.at_once(a, "our own player does", lambda: a.rooms.game_news("x", "x"))
         self.at_once(a, "our Saturn's menu", lambda: a.set_local(where=sb.W_AWAY))
-        self.at_once(a, "our Saturn went away", lambda: a.set_present(not a.present))
+        self.at_once(a, "our Saturn went away", lambda: a.presence.set_here(not a.presence.here))
         self.at_once(a, "the matchmaker answers", lambda: a.on_readable(a.wake_r))
         self.at_once(a, "a player goes silent", lambda: setattr(a.peers[c.hid], "last_rx", self.clock.t - sb.LOSS_S - 1))
         self.at_once(a, "and is heard again", lambda: c._send(sb.D_LS_EDGE, sb.struct.pack(">I", 1), c.peers[a.hid]))

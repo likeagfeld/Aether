@@ -647,7 +647,7 @@ class MidGame(Aether):
         for l in (b, c):
             self.assertIsNone(l.ls.sid, l.name)                 # ended, not playing on alone
             self.assertFalse(l.ls.solo, l.name)
-            self.assertTrue(l.returning, l.name)                 # sent back to the room (R11 14:49Z)
+            self.assertTrue(l.presence.returning, l.name)                 # sent back to the room (R11 14:49Z)
             self.assertEqual(l.rooms.room().phase, sb.PH_IDLE, l.name)
             self.assertEqual(l.rooms.room().host, b.hid, l.name)
         self.assertIsNone(b.rooms.cur)
@@ -784,7 +784,7 @@ class HostQuiet(Aether):
         self.assertEqual([sent[n].count(sb.ls_reset()) for n in "BC"], [3, 3])
         for l in (a, b, c):
             self.assertIsNone(l.ls.sid, l.name)
-        self.assertTrue(b.returning and c.returning)
+        self.assertTrue(b.presence.returning and c.presence.returning)
         r = a.rooms.room()
         self.assertEqual((r.phase, sorted(r.members)), (sb.PH_IDLE, sorted([a.hid, b.hid, c.hid])))
 
@@ -1344,23 +1344,23 @@ class Status(test_rooms.Rooms):
         self.advance(1.5)
         self.assertIn(self.where(a, b), (sb.W_WITH_ME, sb.W_WITH_OTHER))
         b.set_local(where=sb.W_SWITCHBOARD)
-        b.set_returning(True)
+        b.presence.set_returning(True)
         self.advance(1.5)
         self.assertEqual(self.where(a, b), sb.W_RETURNING)
-        b.set_returning(False)
-        b.set_present(False)                                        # its call dropped: redialling
+        b.presence.set_returning(False)
+        b.presence.set_here(False)                                        # its call dropped: redialling
         self.advance(sb.RECONNECT_SAY_S + 1.5)
         self.assertEqual(self.where(a, b), sb.W_RECONNECTING)       # not "in the lobby", not "returning"
         self.advance(sb.AWAY_GRACE_S)
         self.assertEqual(self.where(a, b), sb.W_OFFLINE)
-        b.set_present(True)
+        b.presence.set_here(True)
         self.advance(1.5)
         self.assertEqual(self.where(a, b), sb.W_SWITCHBOARD)
 
     def test_a_saturn_off_the_call_reads_reconnecting_then_offline(self):
         a, b = self.group("A", "B")
-        b.saturn_bye = True                                         # it said BYE (no call kept): not "reconnecting"
-        b.set_present(False)
+        b.presence.said_bye = True                                         # it said BYE (no call kept): not "reconnecting"
+        b.presence.set_here(False)
         self.advance(2.0)
         self.assertEqual(self.where(a, b), sb.W_RECONNECTING)
         self.advance(sb.AWAY_GRACE_S)
@@ -1380,7 +1380,7 @@ class Status(test_rooms.Rooms):
             l.rooms.join(self.room_of(l, a).rid)
             self.advance(0.5)
         self.until(lambda: len(a.rooms.room().members) == 3, 5, "joined")
-        c.set_returning(True)
+        c.presence.set_returning(True)
         self.advance(1.5)
 
         a.status_client = True
@@ -1430,7 +1430,7 @@ class OlderMenus(test_rooms.Rooms):
         self.assertGreater(sb.STATUS_SATURN_VERSION, sb.LOBBY_SATURN_VERSION)
         a, b = self.group("A", "B")
         self.hello(a, 5)
-        self.assertTrue(a.touch_counts)                         # a lobby Saturn, not refused
+        self.assertTrue(a.presence.touch_counts)                         # a lobby Saturn, not refused
         self.assertFalse(a.status_client)
 
     def test_room_rows_carry_the_status_byte_only_for_version_6(self):
@@ -1453,7 +1453,7 @@ class OlderMenus(test_rooms.Rooms):
         b.rooms.set_game(BM)
         self.advance(2.5)
         self.assertEqual((new(b), old(b)), (sb.W_IN_ROOM, sb.W_SWITCHBOARD))
-        c.set_present(False)                                    # its call dropped: redialling
+        c.presence.set_here(False)                                    # its call dropped: redialling
         self.advance(sb.RECONNECT_SAY_S + 1.5)
         self.assertEqual((new(c), old(c)), (sb.W_RECONNECTING, sb.W_AWAY))    # what AO's helper sends them
         self.advance(sb.AWAY_GRACE_S)

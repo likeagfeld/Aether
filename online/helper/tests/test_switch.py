@@ -65,45 +65,45 @@ class Switch(test_rooms.Rooms):
     def test_the_30_s_state_save_waits_for_the_games_end_and_leaves_no_cycle(self):
         """It ends in an fsync, in the loop that feeds the console; the room's own save (ROOM_KEEP_S) goes on."""
         ls = a, b, c = self.room3()
-        a.state_file = os.path.join(self.dir, "a.json")
+        a.known.file = os.path.join(self.dir, "a.json")
         for _ in range(3):
             self.play(ls, 40)
             self.advance(sb.SAVE_S)
         self.assertTrue(a.ls.active)
-        self.assertFalse(os.path.exists(a.state_file))
+        self.assertFalse(os.path.exists(a.known.file))
         a.ls.end("the game is over")
         self.advance(0.5)
-        with open(a.state_file) as f:
+        with open(a.known.file) as f:
             self.assertEqual(set(json.load(f)["peers"]), {b.hid.hex(), c.hid.hex()})
         gc.collect()
         gc.disable()
         self.addCleanup(gc.enable)
-        a._save_state()
+        a.known.save()
         self.assertEqual(gc.collect(), 0)
 
     def in_game(self):
         """A plays with B and C, its state file written before; D is in the lobby. writes: when A's file was written since."""
         ls = self.room3(("A", "B", "C", "D"))
         a, d = ls[0], ls[3]
-        a.state_file = os.path.join(self.dir, "a.json")
-        a._save_state()
+        a.known.file = os.path.join(self.dir, "a.json")
+        a.known.save()
         self.writes, real = [], os.replace
         self.addCleanup(setattr, os, "replace", real)
-        os.replace = lambda x, to: (self.writes.append(self.clock()) if to == a.state_file else None, real(x, to))[1]
+        os.replace = lambda x, to: (self.writes.append(self.clock()) if to == a.known.file else None, real(x, to))[1]
         self.assertTrue(a.ls.active)
         return ls, a, d
 
     def saved(self, l):
-        with open(l.state_file) as f:
+        with open(l.known.file) as f:
             return json.load(f)["peers"]
 
     def relink(self, a, d):
         """D's helper starts again without what it knew: a new token for the pair, while A plays."""
         old = a.peers[d.hid].token
-        a._forget_recent(d.hid)
+        a.known.forget(d.hid)
         del a.peers[d.hid]
         d.peers.pop(a.hid)
-        d.recent.pop(a.hid, None)
+        d.known.recent.pop(a.hid, None)
         d.contact.hs.pop(a.hid, None)
         self.until(lambda: d.hid in a.peers and a.peers[d.hid].state == "linked", 90, "D links again")
         self.assertNotEqual(a.peers[d.hid].token, old)
@@ -112,19 +112,19 @@ class Switch(test_rooms.Rooms):
     def test_a_link_or_a_loss_during_a_game_is_written_when_it_is_over(self):
         ls, a, d = self.in_game()
         token = self.relink(a, d)
-        self.assertEqual(a.recent[d.hid]["token"], token)           # known at once: a relink needs it
-        d.set_present(False)
+        self.assertEqual(a.known.recent[d.hid]["token"], token)           # known at once: a relink needs it
+        d.presence.set_here(False)
         d.sock.inbox.clear()
         self.net.down.add(d.sock)
         self.until(lambda: a.peers[d.hid].state == "lost", 2 * sb.LOSS_S, "D is lost")
         self.assertTrue(a.ls.active)
         self.assertEqual(self.writes, [])
-        a.next_save = self.clock() + sb.SAVE_S                      # not by the 30 s save
+        a.known.next_save = self.clock() + sb.SAVE_S                      # not by the 30 s save
         a.ls.end("the game is over")
         self.advance(0.5)
         self.assertEqual(len(self.writes), 1)
         self.assertEqual(self.saved(a)[d.hid.hex()]["token"], token.hex())
-        a._forget_recent(d.hid)                                     # no game: at once, as before
+        a.known.forget(d.hid)                                     # no game: at once, as before
         self.assertEqual((len(self.writes), d.hid.hex() in self.saved(a)), (2, False))
 
     def test_a_helper_stopped_during_a_game_loses_no_link(self):

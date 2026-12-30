@@ -145,8 +145,8 @@ class Links(LinkTest):
         a, b = self.make("ALICE"), self.make("BOB")
         self.link(a, b)
         idx = rows(a)[1]["BOB"][0]
-        a.recent.clear()                                     # no relink HELLOs: its INFO alone must bring it back
-        b.recent.clear()
+        a.known.recent.clear()                                     # no relink HELLOs: its INFO alone must bring it back
+        b.known.recent.clear()
         self.advance(sb.LOSS_S - 0.5, skip=(a,))           # a hears nothing from b
         self.assertEqual(rows(a)[1]["BOB"][1], sb.W_SWITCHBOARD)
         self.advance(1.0, skip=(a,))
@@ -633,7 +633,7 @@ class Restart(LinkTest):
         self.assertIn(d2.hid, c.peers)
         self.advance(sb.RELINK_SLOW_S * 3)
         self.assertEqual(d2.stats["refused"], 0)         # C's relinks to the old DAVE reached the new one
-        self.assertNotIn(d.hid, c.recent)
+        self.assertNotIn(d.hid, c.known.recent)
 
     def idx(self, l, name):
         return rows(l)[1][name][0]
@@ -1837,8 +1837,8 @@ class PortRewrite(Security):
         p = b.peers[c.hid]
         self.assertEqual((p.addr, p.ext_ip, b.household.is_member(p), b.household.ok()),
                          (Outside.OUT, Outside.OUT[0], False, True))
-        c.set_present(True)
-        c.set_present(False)                                               # a household member so would hold us back
+        c.presence.set_here(True)
+        c.presence.set_here(False)                                               # a household member so would hold us back
         lines = self.logged(lambda: self.claim(c, (self.PUB, 20012), net))
         self.assertEqual((p.state, p.lflags & sb.L_PRESENT, p.absent < sb.HOUSE_BLOCK_S), ("linked", 0, True))
         self.assertEqual((p.ext_ip, b.household.is_member(p), b.household.ok(), b.household.blocked(), b.household.paths()),
@@ -1932,7 +1932,7 @@ class PortRewrite(Security):
 
     def recent(self, a, addr, ext_port):
         hid = os.urandom(8)
-        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
+        a.known.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
                          "played": True, "ext_port": ext_port}
         return hid
 
@@ -1940,8 +1940,8 @@ class PortRewrite(Security):
         """The addresses one round of relinks says HELLO to."""
         sent = []
         a._sendto = lambda data, addr: sent.append(addr)
-        a.relink_next.clear()
-        a._relink(self.clock())
+        a.contact.relink_next.clear()
+        a.contact.relink(self.clock())
         return sent
 
     def test_a_recent_peer_is_called_at_both_its_ports(self):
@@ -1952,7 +1952,7 @@ class PortRewrite(Security):
         self.assertEqual(self.logged(lambda: self.called(a)), [])          # said once
         a.finder.stun_host = None                                                 # Automatic would ask it for a LAN peer
         for addr, port in (((self.IP, 1266), 1266), ((self.IP, 1266), 0), (("192.168.1.5", 20011), 40001)):
-            a.recent.clear()
+            a.known.recent.clear()
             self.recent(a, addr, port)
             self.assertEqual(self.called(a), [addr])
 
@@ -1965,14 +1965,14 @@ class PortRewrite(Security):
         a, b, net = self.hairpin_pair(rewrite=(0,))                        # b has a at :1266, forwarded :20011
         hid = self.recent(b, (self.PUB, 1290), 1266)                       # a false port: where the linked one is
         self.assertEqual(self.called(b), [(self.PUB, 1290)])
-        b.recent[hid]["ext_port"] = a.ext[1]                               # its forwarded one
+        b.known.recent[hid]["ext_port"] = a.ext[1]                               # its forwarded one
         self.assertEqual(self.called(b), [(self.PUB, 1290)])
-        self.assertIn(hid, b.recent)
-        b.recent[hid].update(addr=(self.PUB, 1266), ext_port=40009)        # its old mapping is another's now
+        self.assertIn(hid, b.known.recent)
+        b.known.recent[hid].update(addr=(self.PUB, 1266), ext_port=40009)        # its old mapping is another's now
         self.assertEqual(self.called(b), [(self.PUB, 40009)])
-        b.recent[hid]["ext_port"] = 0
+        b.known.recent[hid]["ext_port"] = 0
         self.assertEqual(self.called(b), [])
-        self.assertNotIn(hid, b.recent)
+        self.assertNotIn(hid, b.known.recent)
 
     def test_a_false_port_in_recent_reaches_only_a_helper_that_refuses_it(self):
         """The most it gains: a stranger's helper on its own IP strikes ours. A find between the two still links."""
@@ -1990,7 +1990,7 @@ class PortRewrite(Security):
 
     def test_the_state_file_keeps_the_forwarded_port_and_older_files_load(self):
         a, b, net = self.saved_pair(rewrite=(0, 1))
-        with open(b.state_file) as f:
+        with open(b.known.file) as f:
             d = json.load(f)
         v = d["peers"][a.hid.hex()]
         self.assertEqual((v["addr"], v["ext_port"]), (list(net.src[a]), a.ext[1]))      # addr: what older helpers read
@@ -1998,14 +1998,14 @@ class PortRewrite(Security):
             v["ext_port"] = port
             if port is None:
                 del v["ext_port"]                                          # written by an older helper
-            with open(b.state_file, "w") as f:
+            with open(b.known.file, "w") as f:
                 json.dump(d, f)
             c = self.make_s("BOB", "BOB")
-            r = c.recent[a.hid]
+            r = c.known.recent[a.hid]
             self.assertEqual((c.hid, r["addr"], r["token"], r["ext_port"]),
                              (b.hid, net.src[a], b.peers[a.hid].token, want), port)
-            c._save_state()                                                # and it stays through a save
-            with open(b.state_file) as f:
+            c.known.save()                                                # and it stays through a save
+            with open(b.known.file) as f:
                 self.assertEqual(json.load(f)["peers"][a.hid.hex()]["ext_port"], want)
 
     def test_a_household_link_logs_its_path(self):
@@ -2090,7 +2090,7 @@ class HouseSetting(Security):
 
     def recent(self, a, addr):
         hid, token = os.urandom(8), os.urandom(sb.TOKEN_LEN)
-        a.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": token, "played": True}
+        a.known.recent[hid] = {"addr": addr, "name": "R", "seen": a.wall(), "token": token, "played": True}
         return hid, token
 
     def token_hello(self, hid, token, n=None):
@@ -2141,7 +2141,7 @@ class HouseSetting(Security):
         a = self.at_home("home")
         self.recent(a, self.HAIR)
         self.recent(a, self.OUT)
-        a._save_state()
+        a.known.save()
         b = self.make_s("ALICE", "a")                                  # restarted: no STUN answer yet
         b.sent = []
         b._sendto = lambda data, addr: b.sent.append((bytes(data), addr))
@@ -2372,7 +2372,7 @@ class HouseAuto(Security):
         self.assertEqual(self.paths(a, b), ("lan", "lan"))
         for l in (a, b):
             l.household.choose("auto")
-            self.assertTrue(sb._private(l.recent[(b if l is a else a).hid]["addr"][0]))
+            self.assertTrue(sb._private(l.known.recent[(b if l is a else a).hid]["addr"][0]))
         return a, b, net
 
     def test_the_wait_is_half_a_candidates_life(self):
@@ -2535,7 +2535,7 @@ class HouseAuto(Security):
     INSIDE = " over lan: the public address did not answer from inside this house (tried again after %s)"
 
     def record(self, l):
-        with open(l.state_file) as f:
+        with open(l.known.file) as f:
             return json.load(f).get("house_lan")
 
     def later(self, secs, *links):
@@ -2546,7 +2546,7 @@ class HouseAuto(Security):
     def again(self, a, b, route="find"):
         """Both forget the other and meet anew."""
         for l, o in ((a, b), (b, a)):
-            l.peers.clear(), l.recent.clear(), l.contact.hs.clear(), l.household.tries.clear()
+            l.peers.clear(), l.known.recent.clear(), l.contact.hs.clear(), l.household.tries.clear()
             del l.contact.cands[:]
             if route == "find":
                 self.finding(l)
@@ -2630,11 +2630,11 @@ class HouseAuto(Security):
         """A helper started from a state file that holds value as the remembered failure."""
         a = self.make_s("ALICE", tag)
         a.household.choose(mode)
-        a._save_state()
-        with open(a.state_file) as f:
+        a.known.save()
+        with open(a.known.file) as f:
             d = json.load(f)
         d["house_lan"] = value
-        with open(a.state_file, "w") as f:
+        with open(a.known.file, "w") as f:
             json.dump(d, f)
         self.retire(a)
         was = a.hid
@@ -2669,13 +2669,13 @@ class HouseAuto(Security):
     def test_internet_only_ignores_the_record_and_keeps_it(self):
         a = self.with_record("io", {"ip": self.PUB, "t": time.time()}, "internet")
         a.contact.cands = [sb.Candidate((self.PUB, 20012), self.clock(), 20012)]
-        a.recent[os.urandom(8)] = {"addr": ("192.168.1.11", 20012), "name": "R", "seen": a.wall(),
+        a.known.recent[os.urandom(8)] = {"addr": ("192.168.1.11", 20012), "name": "R", "seen": a.wall(),
                                    "token": os.urandom(sb.TOKEN_LEN), "played": True}
         for _ in range(4):
             self.clock.t += 0.5
             a.tick()
         self.assertEqual(set(a.sent), {(self.PUB, 20012)})
-        a._save_state()
+        a.known.save()
         self.assertEqual(self.record(a)["ip"], self.PUB)
 
     def test_a_working_hairpin_records_nothing(self):
@@ -2683,7 +2683,7 @@ class HouseAuto(Security):
         self.spend(net, 3.0)
         self.assertEqual(self.paths(a, b), ("public", "public"))
         for l in (a, b):
-            with open(l.state_file) as f:
+            with open(l.known.file) as f:
                 self.assertEqual(sorted(json.load(f)), ["id", "peers"])    # Automatic: the file as it always was
 
     # -- what the mutations of the first tests needed --
@@ -2734,7 +2734,7 @@ class HouseAuto(Security):
         a.ext, a.sent = (self.PUB, 20011), []
         a._sendto = lambda data, addr: a.sent.append(addr)
         there = ("12.0.0.77", 20011)
-        a.recent[os.urandom(8)] = {"addr": there, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
+        a.known.recent[os.urandom(8)] = {"addr": there, "name": "R", "seen": a.wall(), "token": os.urandom(sb.TOKEN_LEN),
                                    "played": True}
         a.contact.cands = [sb.Candidate(self.OUT, self.clock())]
         a.tick()

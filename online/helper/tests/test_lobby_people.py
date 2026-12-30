@@ -90,7 +90,7 @@ class Status(People):
     def test_a_dropped_member_reads_offline_after_the_grace_while_its_seat_is_still_held(self):
         a, b, c = self.group("A", "B", "C")
         self.room(a, b, c)
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(sb.RECONNECT_SAY_S + 2)
         self.assertEqual(self.seen(a, b), (sb.W_RECONNECTING, sb.W_RECONNECTING))
         self.assertEqual(self.page(a, b), ("Reconnecting", "Reconnecting"))
@@ -103,10 +103,10 @@ class Status(People):
         self.advance(sb.GONE_LEAVE_S - sb.AWAY_GRACE_S - 10)
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])                    # held until GONE_LEAVE_S
         self.assertEqual(self.seen(a, b), (sb.W_OFFLINE, sb.W_OFFLINE))
-        b.set_present(True)                                                     # back in time: its room, its seat
+        b.presence.set_here(True)                                                     # back in time: its room, its seat
         self.advance(1.5)
         self.assertEqual(self.seen(a, b), (sb.W_IN_ROOM, sb.W_IN_ROOM))
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(sb.GONE_LEAVE_S + 5)
         self.assertEqual(self.seats(a)[:3], ["A", None, "C"])
         self.assertEqual(self.seen(a, b), (sb.W_GONE, None))                    # a menu lists no W_GONE
@@ -128,7 +128,7 @@ class Status(People):
         self.assertIn(self.seen(a, b)[0], (sb.W_WITH_ME, sb.W_WITH_OTHER))
         self.assertEqual(self.seen(a, b)[1], sb.W_PLAYING)
         self.press(b)                                                           # A+B+C+Start
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(1.5)
         for l in (a, c):
             self.assertEqual(self.seen(l, b), (sb.W_RETURNING, sb.W_RETURNING), l.name)
@@ -148,7 +148,7 @@ class Status(People):
         self.play(ls, 40)
         self.advance(1.0)
         self.press(b)
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(20.0)
         h, call = self.menu(b, caps=LITE, game=BM, title=b"SATURN BOMBERMAN", games={BM: GAMES[BM]})   # its disc again
         self.ask(h, call, sb.T_POLL, b"\0\0", sb.T_STATE)
@@ -179,12 +179,12 @@ class Status(People):
         self.room(a, b, c)
         own = lambda: self.seen(b, b)[1]
         self.assertEqual(own(), sb.W_IN_ROOM)
-        b.loading, b.partner.want = True, BM
+        b.presence.loading, b.partner.want = True, BM
         self.assertEqual((own(), b.view.status_of(b.hid)), (sb.W_LOADING, (sb.W_LOADING, BM)))
-        b.loading = False
-        b.set_returning(True)
+        b.presence.loading = False
+        b.presence.set_returning(True)
         self.assertEqual((own(), b.view.status_of(b.hid)), (sb.W_RETURNING, (sb.W_RETURNING, 0)))
-        b.set_returning(False)
+        b.presence.set_returning(False)
         del a.peers[c.hid]
         self.assertEqual(self.seen(a, c), (None, sb.W_OFFLINE))
 
@@ -210,7 +210,7 @@ class Status(People):
         self.assertEqual(self.seen(a, b), (sb.W_IN_ROOM, sb.W_IN_ROOM))
         self.ask(h, call, sb.T_BYE, b"\0", sb.T_OK)                             # Disconnect
         h.call_ended(call)
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(1.5)
         for l in (a, c):
             where, member = self.seen(l, b)
@@ -419,7 +419,7 @@ class Lists(People):
         b._info_all()
         self.until(lambda: not a.rooms.has_game(b.hid, BM), 8, "A knows")
         self.assertEqual(a.rooms.start(), (sb.E_NOT_IN_GAME, 1))
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(sb.RECONNECT_SAY_S + 1.5)
         self.assertEqual(a.rooms.start(), (0, 2))
         self.assertEqual(a.rooms.room().start["plays"], [a.hid, None, c.hid])
@@ -678,15 +678,15 @@ class NoGames(Lists):
     def test_a_menu_first_seen_late_has_its_whole_wait(self):
         """The wait counts from the menu, not from the helper's start or its Saturn's absence."""
         a, b = self.group("A", "B")
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(1.5)
         self.empty(b, (a,), False)
-        b.set_present(False)
+        b.presence.set_here(False)
         b.lists.listless.clear()
         a.lists.listless.clear()
         self.advance(3 * sb.LIST_WAIT_S)
         self.assertFalse(b.lists.no_games(b.hid))
-        b.set_present(True)
+        b.presence.set_here(True)
         self.advance(sb.LIST_WAIT_S - 2.0)
         self.assertFalse(a.lists.no_games(b.hid) or b.lists.no_games(b.hid))
         self.advance(4.0)
@@ -964,7 +964,7 @@ class WhyNot(NoGames):
         self.joined(a, b, c)
         self.newcomer((a, c), b, games=None)
         self.advance(1.0)
-        b.set_present(False)
+        b.presence.set_here(False)
         self.advance(sb.RECONNECT_SAY_S + 1.5)
         self.assertTrue(a.lists.due(b.hid) and a.rooms.reconnecting(b.hid))
         self.assertEqual(self.seats(a)[:3], ["A", "B", "C"])
@@ -1187,16 +1187,16 @@ class OlderMenuBytes(People):
         self.until(lambda: len(a.rooms.room().members) == 4, 5, "joined")
         self.advance(1.5)
         snap("in the room")
-        c.set_present(False)
+        c.presence.set_here(False)
         self.advance(4.0)
         snap("C dropped 4 s")
         self.advance(sb.RECONNECT_SAY_S)
         snap("C reconnecting")
         self.advance(30.0)
         snap("C gone 40 s")
-        c.set_present(True)
-        e.saturn_bye = True
-        e.set_present(False)                                # not in a room, hung up
+        c.presence.set_here(True)
+        e.presence.said_bye = True
+        e.presence.set_here(False)                                # not in a room, hung up
         self.advance(2.0)
         snap("E off the call")
         self.advance(30.0)
@@ -1204,12 +1204,12 @@ class OlderMenuBytes(People):
         a.rooms.start()
         self.advance(1.0)
         snap("the start stands")
-        b.loading = True
-        b.set_present(False)
+        b.presence.loading = True
+        b.presence.set_here(False)
         self.advance(1.5)
         snap("B loads")
-        b.loading = False
-        b.set_present(True)
+        b.presence.loading = False
+        b.presence.set_here(True)
         for l in (a, b, c):
             l.set_local(game=BM, where=sb.W_SWITCHBOARD, title=GAMES[BM])
         self.advance(1.5)
@@ -1220,16 +1220,16 @@ class OlderMenuBytes(People):
         self.assertEqual(v.rooms.room().phase, sb.PH_PLAYING)
         snap("they play")
         c.set_local(where=sb.W_SWITCHBOARD)                 # C leaves the running game
-        c.set_returning(True)
+        c.presence.set_returning(True)
         self.advance(1.5)
         snap("C returns")
-        c.set_returning(False)
+        c.presence.set_returning(False)
         c.set_local(game=0, title="SATURN ONLINE")
         self.advance(1.5)
         snap("C is back")
         c.rooms.leave_all("our player hung up")
-        c.saturn_bye = True
-        c.set_present(False)
+        c.presence.said_bye = True
+        c.presence.set_here(False)
         self.advance(1.5)
         snap("C hung up")
         v.peers[b.hid].state = "lost"

@@ -493,7 +493,7 @@ class Lockstep:
         if not (self.active and f is not None):
             return
         if stop["game"] == LOBBY_PICK:
-            self.L.set_returning(True)
+            self.L.presence.set_returning(True)
         if f.leave_gone(now) or stop.get("gone"):
             log.info("lockstep %08X: our Saturn silent %.1f s since its player's leave at run %d: its hook reset it; no "
                      "RESET is sent unless it is heard again", self.sid, now - f.last_rx, f.run)
@@ -2209,7 +2209,7 @@ class Lockstep:
             log.info("lockstep: room session %08X lapsed before it started", c["sid"])
             self.rcfg = None
             return
-        if not (L.present and L.local["where"] == W_SWITCHBOARD and L.local["game"] == c["game"]) or L.save_due:
+        if not (L.presence.here and L.local["where"] == W_SWITCHBOARD and L.local["game"] == c["game"]) or L.save_due:
             return
         ready, waiting = {}, []
         srcs = c["plays"] + list(c["watchers"])
@@ -2272,7 +2272,7 @@ class Lockstep:
         if self.sid is not None or not cfg or self.my_seat() != 0 or now < self.next_start:
             return
         L = self.L
-        if not (L.present and L.local["where"] == W_SWITCHBOARD and L.local["game"] == cfg["game"]) or L.save_due:
+        if not (L.presence.here and L.local["where"] == W_SWITCHBOARD and L.local["game"] == cfg["game"]) or L.save_due:
             return
         peers = {}
         plain = []

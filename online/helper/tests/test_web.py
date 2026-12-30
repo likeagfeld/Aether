@@ -61,9 +61,9 @@ class Page(test_rooms.Rooms):
 class Shows(Page):
     def test_the_lobby_shows_each_players_status(self):
         (a, b, c, d), (wa, wb, wc, wd) = self.pages("A", "B", "C", "D")
-        b.set_present(False)                    # reset or a disc swap: the helper is up, its Saturn is not
-        c.last_touch = self.clock() - sb.IDLE_S - 1
-        d.loading = True
+        b.presence.set_here(False)                    # reset or a disc swap: the helper is up, its Saturn is not
+        c.presence.last_touch = self.clock() - sb.IDLE_S - 1
+        d.presence.loading = True
         for l in (b, c, d):
             l._info_all()
         self.advance(1.0)
@@ -73,7 +73,7 @@ class Shows(Page):
         self.assertEqual((st["where"], st["news"]), ("In the lobby", None))
         self.assertEqual((st["me"]["name"], st["lobby"]), ("A", sb.LB_IN))
         self.assertEqual(st["room"], None)
-        a.last_touch = self.clock() - sb.IDLE_S - 1
+        a.presence.last_touch = self.clock() - sb.IDLE_S - 1
         self.assertEqual(self.get(wa)["me"]["status"], "Idle")
 
     def test_a_game_a_member_lacks_is_refused_on_the_page_by_name(self):
@@ -489,7 +489,7 @@ class Round5(Page):
         self.assertEqual(self.do(wa, op="end")[0], 200)
         self.advance(1.0)
         self.assertEqual(self.get(wa)["me"]["status"], "Returning to the room")    # sent back, never "press Reset" (R11 14:49Z)
-        a.set_returning(False)                                  # the return's hold over (a MiSTer then loads the lobby)
+        a.presence.set_returning(False)                                  # the return's hold over (a MiSTer then loads the lobby)
         wa.C.H.lobby_loading = True
         self.assertEqual(self.get(wa)["me"]["status"], "Loading the lobby")
 
@@ -498,8 +498,8 @@ class Round5(Page):
         self.runs((a, b), 0, 10)
         self.assertEqual(self.do(wa, op="end")[0], 200)
         self.advance(1.0)
-        a.set_returning(False)
-        with mock.patch.object(a, "_where_out", return_value=sb.W_PLAYING):     # its console has not come back
+        a.presence.set_returning(False)
+        with mock.patch.object(a.presence, "where", return_value=sb.W_PLAYING):     # its console has not come back
             self.assertEqual(self.get(wa)["me"]["status"], "Game over: press Reset")    # no lobby disc to load here
             with mock.patch.object(wa.C.H, "lobby_disc_here", return_value=True):
                 self.assertEqual(self.get(wa)["me"]["status"], "Game over")
@@ -516,7 +516,7 @@ class Round6(Page):
         (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C", home=("A", "B"))
         self.assertTrue(b.household.is_member(b.peers[a.hid]))
         self.assertEqual((self.names(wb), self.names(wc)), (["A", "B", "C"], ["A", "B", "C"]))
-        a.set_online(False)
+        a.presence.set_online(False)
         self.advance(1.5)
         self.assertEqual((self.names(wb), self.names(wc)), (["B", "C"], ["B", "C"]))
         self.assertIsNone(self.row(b, "A")[0])
@@ -525,7 +525,7 @@ class Round6(Page):
         st = self.get(wa)
         self.assertEqual((st["me"]["status"], st["where"], st["lobby"]), ("Offline", "Offline", sb.LB_OFFLINE))
         self.assertEqual(self.do(wb, op="invite", player=a.hid.hex())[0], 409)
-        a.set_online(True)
+        a.presence.set_online(True)
         self.until(lambda: self.names(wb) == ["A", "B", "C"] and self.names(wc) == ["A", "B", "C"], 30, "back online")
         self.assertEqual(self.get(wa)["me"]["status"], "In lobby")
 
@@ -535,7 +535,7 @@ class Round6(Page):
         self.do(wb, op="invite", player=a.hid.hex())
         self.do(wb, op="invite", player=c.hid.hex())
         self.until(lambda: any(r["invited"] for r in self.get(wa)["rooms"]), 5, "A is invited")
-        a.set_online(False)
+        a.presence.set_online(False)
         self.advance(1.5)
         self.assertFalse(any(r["invited"] for r in self.get(wa)["rooms"]))
         self.assertFalse(any(row[1] & sb.RF_INVITED for row in [struct.unpack(">BB", x[:2]) for x in
@@ -1361,7 +1361,7 @@ class Restarted(Page):
 
     def in_a_room(self):
         (a, b), (wa, wb) = self.pages("A", "B")
-        a.state_file = os.path.join(self.dir, "A-state.json")
+        a.known.file = os.path.join(self.dir, "A-state.json")
         self.do(wb, op="create")
         self.advance(2.5)
         self.assertEqual(self.do(wa, op="join", room=self.get(wa)["rooms"][0]["id"])[0], 200)
@@ -1370,14 +1370,14 @@ class Restarted(Page):
         return a, b, wa, wb
 
     def kept(self, l):
-        with open(l.state_file) as f:
+        with open(l.known.file) as f:
             return "room" in json.load(f)
 
     def again(self, old):
         """old's helper as a new process on the same state file and address."""
         self.all.remove(old)
         l = sb.Links(port=20011, clock=self.clock, wall=self.wall, broadcast_ports=(20011, 20012, 20013), lobby=True,
-                     udp=old.sock, mm_sync=True, matchmaker=self.mm, stun=None, state_file=old.state_file)
+                     udp=old.sock, mm_sync=True, matchmaker=self.mm, stun=None, state_file=old.known.file)
         l.finder.stun_host, l.ext, l.sock, l.name = None, old.ext, old.sock, old.name
         self.assertEqual(l.hid, old.hid)
         l.set_local(name=old.name, game=0, title="SATURN ONLINE", where=sb.W_SWITCHBOARD)
@@ -1394,7 +1394,7 @@ class Restarted(Page):
         self.assertEqual((st["room"], st["note"]), (None, None))
         self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)          # the menu: "You're no longer in the room"
         self.assertIn(self.SHORT, n.rooms.room_tail())                    # the room program's news rows
-        n.set_present(True)
+        n.presence.set_here(True)
         n.rooms.room_body(0)                    # the Saturn's first ROOM?
         self.advance(sb.ROOM_NOTE_S - 2)
         self.assertEqual(n.rooms.room_head()[-1], sb.E_RESTARTED)
@@ -1428,7 +1428,7 @@ class Restarted(Page):
     def test_a_helper_started_long_after_says_nothing(self):
         a, b, wa, wb = self.in_a_room()
         self.advance(sb.ROOM_KEEP_S + 5, dt=5.0)        # the file is kept current while the room lasts
-        with open(a.state_file) as f:
+        with open(a.known.file) as f:
             self.assertGreater(json.load(f)["room"]["t"], self.wall() - 10)
         self.all.remove(a)                               # the helper stops; nothing starts it for a long time
         self.advance(sb.RESTART_SAY_S + 5, dt=5.0)

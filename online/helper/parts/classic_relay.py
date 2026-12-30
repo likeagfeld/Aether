@@ -219,4 +219,15 @@ class ClassicRelay:
     def playing(self):
         return bool(self.patch and self.patch.active)
 
+    def tick(self, now):
+        pt = self.patch
+        if pt and pt.held_since is not None and now - pt.held_since > HELD_S:
+            self.end_held("the game did not call back")
+
+    def log_late(self, now):
+        for pt in self.done.values():
+            if pt.late != pt.late_logged and now - pt.last_late > 2.0:
+                pt.late_logged = pt.late
+                log.info("relay %08X: %d B arrived from the peer after it ended", pt.pid, pt.late)
+
 

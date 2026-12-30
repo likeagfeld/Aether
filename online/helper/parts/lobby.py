@@ -64,7 +64,7 @@ class Lobby:
             self.L._bye(p)
             self.L._peer_ended(p, "we left the lobby")
             del self.L.peers[p.hid]
-            self.L._forget_recent(p.hid)
+            self.L.known.forget(p.hid)
             n += 1
         self.L.contact.cands = [c for c in self.L.contact.cands if not c.lobby]
         self.L.intros.vouched = []
@@ -118,7 +118,7 @@ class Lobby:
                 self.need_heal = HEAL_S     # a lobby that lost its door may have split: look once it waits
 
     def _want_entry(self):
-        return (self.joined and self.phase == "listen" and self.L.present and not self.L.full() and
+        return (self.joined and self.phase == "listen" and self.L.presence.here and not self.L.full() and
                 self.L.ext is not None and self.L.household.ok() and self.door)
 
     def mm_issue(self, op):
@@ -277,37 +277,37 @@ class Lobby:
 
     def tick(self, now):
         if self.L.ls and self.L.ls.active:
-            self.L.last_touch = now           # a lockstep game sends no POLLs: playing it is not being idle
+            self.L.presence.last_touch = now           # a lockstep game sends no POLLs: playing it is not being idle
         if not self.on:
             return
         if self.joined:
             why = None
-            if not self.L.online:
+            if not self.L.presence.online:
                 why = "the player went offline"
-            elif self.L.touch_counts and now - self.L.last_touch >= IDLE_LEAVE_S and self.L.rooms.room() is None:
+            elif self.L.presence.touch_counts and now - self.L.presence.last_touch >= IDLE_LEAVE_S and self.L.rooms.room() is None:
                 # a room member waiting for friends stays: idleness shows, it never drops a seat from a start
-                why, self.L.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
-            elif (not self.L.present and not self.L.relay.playing() and self.L.absent_since is not None and
-                  now - self.L.absent_since >= self.L.away_hold_s()):
-                why = "our Saturn has been away %.0f minutes" % ((now - self.L.absent_since) // 60)
-                self.L.gone_left = True
-            elif (not self.L.present and self.L.away_hold_s() > GONE_LEAVE_S and
-                  self.L.absent_since is not None and
-                  not self.L.hold_said and
-                  now - self.L.absent_since >= GONE_LEAVE_S):
-                self.L.hold_said = True
+                why, self.L.presence.idle_left = "idle for %.0f minutes" % (IDLE_LEAVE_S / 60), True
+            elif (not self.L.presence.here and not self.L.relay.playing() and self.L.presence.absent_since is not None and
+                  now - self.L.presence.absent_since >= self.L.presence.away_hold_s()):
+                why = "our Saturn has been away %.0f minutes" % ((now - self.L.presence.absent_since) // 60)
+                self.L.presence.gone_left = True
+            elif (not self.L.presence.here and self.L.presence.away_hold_s() > GONE_LEAVE_S and
+                  self.L.presence.absent_since is not None and
+                  not self.L.presence.hold_said and
+                  now - self.L.presence.absent_since >= GONE_LEAVE_S):
+                self.L.presence.hold_said = True
                 log.info("our Saturn has been away %.0f minutes, %s: its room and seat are held up to %.0f minutes",
-                         GONE_LEAVE_S / 60, "reconnecting" if self.L.held_away() else "loading", LOAD_HOLD_S / 60)
+                         GONE_LEAVE_S / 60, "reconnecting" if self.L.presence.held_away() else "loading", LOAD_HOLD_S / 60)
             if why:
                 self.leave(why)
-        elif self.L.online and self.L.present and not self.L.idle_left and not self.L.gone_left:
+        elif self.L.presence.online and self.L.presence.here and not self.L.presence.idle_left and not self.L.presence.gone_left:
             self.join()
         if self.joined:
             self.lan_announce(now)
         self._update_door(now)
         if self.mm_busy:
             return
-        if self.entry and not (self.joined and self.L.present and not self.L.household.blocked()):
+        if self.entry and not (self.joined and self.L.presence.here and not self.L.household.blocked()):
             self.mm_plan = []
             self.mm_issue("timeout")       # never stay waiting while away: a stock wait may follow
             return
@@ -356,7 +356,7 @@ class Lobby:
             return
         if not self.entry:
             # not the door: a member that found nobody still heals (match only), as the door would
-            if self.door or self.phase != "listen" or not self.L.present or self.L.full():
+            if self.door or self.phase != "listen" or not self.L.presence.here or self.L.full():
                 return
             if self.need_heal:
                 self.need_heal, self.heal_at = None, now + random.uniform(*self.need_heal)

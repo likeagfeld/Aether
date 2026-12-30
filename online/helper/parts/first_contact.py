@@ -10,6 +10,8 @@ class FirstContact:
         self.firsts = {}                # ... -> its last first-contact one, though an introduction's may have replaced it
         self.cands = []                 # addresses we say HELLO to: Candidates
         self.next_idx = 1
+        self.started = links.clock()
+        self.relink_next = {}           # helper id -> when a recent peer is called again
 
     def _tokens(self, hid):
         """Tokens a HELLO from hid may prove: a live link's or a recent peer's, and a handshake's in progress."""
@@ -17,8 +19,8 @@ class FirstContact:
         p = self.L.peers.get(hid)
         if p is not None and p.state != "gone":
             out.append(p.token)
-        elif self.L._is_recent(hid):
-            out.append(self.L.recent[hid]["token"])
+        elif self.L.known.is_recent(hid):
+            out.append(self.L.known.recent[hid]["token"])
         for h in (self.hs.get(hid), self.firsts.get(hid)):
             if h is not None and h.pending() and h.key not in out:
                 out.append(h.key)
@@ -32,10 +34,38 @@ class FirstContact:
         self.L._sendto(DGRAM + bytes([D_HELLO]) + self.L.hid + head + mac, addr)
         self.L.stats["hello_tx"] += 1
 
+    def say_hello(self, now):
+        """To each candidate, again every HELLO_S; one that never answers is dropped, and a FIND may end with it."""
+        for c in list(self.cands):
+            if now >= c.deadline:
+                self.cands.remove(c)
+                why = HOUSE_WHY[self.L.household.mode()] if c.lan_target or self.L.household.path_blocked(c.addr) else ""
+                log.info("candidate %s:%d did not answer HELLO in %.0fs: %s", c.addr[0], c.addr[1], CANDIDATE_S,
+                         why or "not a switchboard")
+                if c.lobby:
+                    if self.L.lobby.look_cand == c.addr:
+                        self.L.lobby.look_cand = None   # a dead helper's entry: look again
+                    continue
+                if self.L.finder.find and not self.cands:
+                    f = self.L.finder.find
+                    self.L.finder.find = None
+                    log.info("FIND ended: nobody answered")
+                    self.L.flags = (self.L.flags & ~(F_FINDING | F_RESULTS)) | F_FIND_NONE
+                    if f.role != ROLE_DIRECT and self.L.ext:
+                        threading.Thread(target=self.L.lobby.deregister, args=(f.room, self.L.ext[0]), daemon=True).start()
+                continue
+            if now >= c.next_hello:
+                c.next_hello = now + HELLO_S
+                if not self.L.household.path_blocked(c.addr):
+                    self.hello(c.addr, c.n, first=True)
+                if c.lan_target and self.L.household.mode() != "internet":
+                    if not self.L.household.early(c.since, now):
+                        self.L.intros.lan_hello(c.lan_target, c.n, first=True)
+
     def add_candidate(self, addr, lan_target=0):
         now = self.L.clock()
         for p in self.L.active():
-            if p.addr == addr or (p.ext_ip == addr[0] and p.ext_port == addr[1]):    # as _lobby_cand
+            if p.addr == addr or (p.ext_ip == addr[0] and p.ext_port == addr[1]):    # as Lobby._candidate
                 self.resolve(p)
                 return
         self.cands.append(Candidate(addr, now, lan_target))
@@ -161,7 +191,7 @@ class FirstContact:
         elif not authed:
             was = h.vouch if h is not None and live is None else None
             met = h is not None and h.pub is not None and live is None      # in a first contact with it
-            alone = live is None and was is None and self.L._recent_at(hid, addr)     # it may not have our token
+            alone = live is None and was is None and self.L.known.recent_at(hid, addr)     # it may not have our token
             v = self.L.intros.vouch_for(hid, head, mac) if key is None or was is not None or met or alone else None
             if was is not None and v is not None and v.addr != was.addr:
                 v = None                    # not another introduction of the same helper
@@ -228,7 +258,7 @@ class FirstContact:
                 del self.L.peers[hid]
             p = self.L.peers[hid] = Peer(self._new_idx(), hid, addr, now, h.key)
             p.ext_port = ext_port       # _lobby_linked compares it
-            r = self.L.recent.get(hid)
+            r = self.L.known.recent.get(hid)
             if h.pub is not None:
                 p.found = p.intro_due = True
                 p.gen = self.L.finder.gen if self.L.finder.find else 0
@@ -259,7 +289,7 @@ class FirstContact:
             log.info(self.L.household.line(p))
         self.firsts.pop(hid, None)
         self.hs[hid] = Handshake(h.key)  # a fresh nonce: a replay of this exchange proves nothing
-        self.L._save_later()
+        self.L.known.save_later()
         if not reply:
             self.hello(addr, mine, theirs, h.key, reply=True)
         self.L._info(p)
@@ -271,5 +301,65 @@ class FirstContact:
         idx = self.next_idx
         self.next_idx = idx % 254 + 1
         return idx
+
+    def expire(self, now):
+        for hs in (self.hs, self.firsts):
+            for hid, h in list(hs.items()):
+                if h.until is not None and now >= h.until:
+                    del hs[hid]
+
+    def relink(self, now):
+        """HELLO to recent peers we hold no link to (a restart on either side), as the matchmaker's answer would."""
+        if self.L.full():
+            return
+        held = {p.addr: p for p in self.L.peers.values() if p.state == "linked"}
+        taken = set(held) | {(a[0], p.ext_port) for a, p in held.items()}
+        for hid, r in list(self.L.known.recent.items()):
+            p = self.L.peers.get(hid)
+            if (p is not None and p.state == "linked") or not self.L.known.is_recent(hid):
+                continue
+            addr = p.addr if p is not None else r["addr"]
+            real = (addr[0], p.ext_port if p is not None else r.get("ext_port", 0))
+            if not real[1] or real == addr or real in taken or _private(addr[0]):
+                real = None             # else its forwarded port: its router may have dropped the one it rewrote to
+            if addr in held and real is None:
+                log.info("recent peer %s forgotten: %s holds its address %s:%d now", hid.hex()[:8],
+                         held[addr].label(), addr[0], addr[1])
+                self.L.known.forget(hid)
+                continue
+            if self.L.household.path_blocked(addr):
+                continue
+            if now < self.relink_next.get(hid, 0):
+                continue
+            fast = now - self.started < RELINK_FAST_FOR or (p is not None and now - p.since < RELINK_FAST_FOR)
+            self.relink_next[hid] = now + (RELINK_FAST_S if fast else RELINK_SLOW_S)
+            h = self.hs.get(hid)
+            if h is not None and h.vouch is not None:
+                continue                    # an introduction's exchange with it is under way
+            if h is None or h.key != r["token"]:
+                h = self.hs[hid] = Handshake(r["token"])
+            if (_lan(addr[0]) and self.L.household.mode() == "auto" and self.L.household.ip() is None and
+                    self.L.finder.stun_host and self.L.household.asked_stun is None and not self.L.lobby.mm_busy and
+                    not self.L.household.inside()):
+                self.L.household.asked_stun = now       # Automatic: our public address first, and we do not know it yet
+                self.L.lobby.mm_issue("stun")
+            if _lan(addr[0]) and self.L.household.first(now):
+                # Automatic: a helper last linked on our LAN is called at our public address first, on its
+                # forwarded port (an older state file has none: the port it has at home)
+                t = self.L.household.tries.setdefault(hid, [now, None, None, False])
+                ip, port = self.L.household.ip(), (p.ext_port if p is not None else r.get("ext_port", 0)) or addr[1]
+                if ip is not None and (ip, port) not in taken:
+                    t[3] = True
+                    self.hello((ip, port), h.n, key=h.key)
+                if now - t[0] < HOUSE_PUBLIC_S:
+                    self.relink_next[hid] = min(self.relink_next[hid], t[0] + HOUSE_PUBLIC_S)
+                    continue
+            if addr not in held:
+                self.hello(addr, h.n, key=h.key)
+            if real:
+                self.hello(real, h.n, key=h.key)
+                if self.L.strangers.log_once(("relink", hid), now, INTRO_LOG_S):
+                    log.info("recent peer %s at %s:%d is called at %s:%d too (its forwarded port)",
+                             hid.hex()[:8], addr[0], addr[1], real[0], real[1])
 
 

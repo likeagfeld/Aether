@@ -434,7 +434,7 @@ def ctl_main(argv):
     ap.add_argument("--state-file", default=os.environ.get("SBHELPER_STATE_FILE"))
     ap.add_argument("words", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
-    state = a.state_file or os.path.join(os.path.dirname(os.path.abspath(a.player_file)), "sbhelper_state.json")
+    state = a.known.file or os.path.join(os.path.dirname(os.path.abspath(a.player_file)), "sbhelper_state.json")
     words = [re.sub(r"[\r\n]+", " ", w) for w in a.words]     # one command is one line
     code, text = ctl_request(a.sock or ctl_path(state), words)
     print(text)

@@ -22,7 +22,7 @@ class GameLists:
 
     def note(self, now):
         here = {p.hid: p.lflags & L_PRESENT for p in self.L.peers.values()}
-        here[self.L.hid] = self.L.present
+        here[self.L.hid] = self.L.presence.here
         self.listless = {h: self.listless.get(h, now) for h in here
                          if (here[h] or h in self.listless) and self.missing(h)}
 

@@ -191,13 +191,13 @@ class RoomVersions:
             return self.claim
         if rep:
             return rep
-        sat = self._on_disc(game, L.local["game"] if L.present else 0, L.disc)
+        sat = self._on_disc(game, L.local["game"] if L.presence.here else 0, L.disc)
         if sat:
             return PK_OK, sat
         here = L.file_ids(game)
         if here:
             return (PK_OK, here) if here[0] else (PK_NO_STAMP, None)
-        if L.present and L.local["game"] == game and L.disc and L.disc[0] == game:
+        if L.presence.here and L.local["game"] == game and L.disc and L.disc[0] == game:
             return PK_NO_STAMP, None    # it is on that disc, which sent no ids
         if (L.hid, game) in self.loaded:
             return PK_OK, self.loaded[(L.hid, game)]
@@ -247,7 +247,7 @@ class RoomVersions:
         """That player's Saturn is on its menu, which can say what is on its card."""
         L = self.L
         if hid == L.hid:
-            return L.present and not L.loading and not L.returning and not L.local["game"]
+            return L.presence.here and not L.presence.loading and not L.presence.returning and not L.local["game"]
         p = L.peers.get(hid)
         return p is not None and p.lflags & (L_PRESENT | L_LOADING) == L_PRESENT and not p.game
 

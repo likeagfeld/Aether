@@ -61,8 +61,8 @@ class Hostile:
                               state_file=os.path.join(self.dir, "state.json"), lobby=True)
         L.udp = OnlyTo(L.udp, self.victim)
         L.lobby.lan_addr, L.lobby.lan_ports = ip, [int(port)]
-        L.present = L.ever_present = True
-        L.touch_counts, L.absent_since = False, None
+        L.presence.here = L.presence.ever_here = True
+        L.presence.touch_counts, L.presence.absent_since = False, None
         L.set_local(name="HOSTILE", where=sb.W_SWITCHBOARD)
         L.lobby.join()
         self.p = None

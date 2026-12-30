@@ -145,12 +145,12 @@ class PlayerView:
         reconnecting or offline. A start's members read loading until their game says so, or the others play without
         them."""
         if hid == self.L.hid:
-            if self.L.returning:
+            if self.L.presence.returning:
                 return W_RETURNING, 0
-            where, game = self.L._where_out(), self.L.local["game"]
-            if self.L.loading:
+            where, game = self.L.presence.where(), self.L.local["game"]
+            if self.L.presence.loading:
                 return W_LOADING, self.L.partner.want or game
-            away = self.L._absent_out()
+            away = self.L.presence.absent_s()
         else:
             p = self.L.peers.get(hid)
             if p is None:
@@ -192,11 +192,11 @@ class PlayerView:
     def lobby_state(self):
         if not self.L.lobby.on:
             return LB_OFF
-        if not self.L.online:
+        if not self.L.presence.online:
             return LB_OFFLINE
-        if self.L.idle_left:
+        if self.L.presence.idle_left:
             return LB_IDLE_LEFT
-        if self.L.gone_left:
+        if self.L.presence.gone_left:
             return LB_GONE_LEFT
         if not self.L.lobby.joined:
             return LB_OFF

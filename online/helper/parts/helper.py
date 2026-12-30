@@ -70,7 +70,7 @@ class Helper:
         elif self.away_since is None:
             self.away_since = self.clock()
         if self.links:
-            self.links.set_present(present)
+            self.links.presence.set_here(present)
 
     def mine(self):
         """([(id, title)], plain): the client's MY_GAMES list when it sent one, else the online folders'."""
@@ -102,7 +102,7 @@ class Helper:
         """The partner picked game (or our room started it): load it here when we can (a MiSTer with the disc), else
         our player puts it in."""
         L = self.links
-        if game == self.game and (L is None or (L.present and L.local["where"] == W_SWITCHBOARD)):
+        if game == self.game and (L is None or (L.presence.here and L.local["where"] == W_SWITCHBOARD)):
             if self.launch_at is not None and self.launch_lobby:
                 self.launch_at, self.launch_lobby = None, 0     # the start is for this disc: no lobby reload
                 log.info("%s %08X: this disc; the lobby reload is off", what, game)
@@ -111,7 +111,7 @@ class Helper:
             log.info("%s %08X: its disc is loading already", what, game)
             if L:
                 L.partner.want_launch = True
-                L.loading = self.lobby_loading      # else _launch says so
+                L.presence.loading = self.lobby_loading      # else _launch says so
                 L._info_all()
             return
         if self.saturn_caps & CAP_LOADS_DISCS:
@@ -180,7 +180,7 @@ class Helper:
         log.warning("back to the room: %s; our player must press Reset", why)
         if self.links:
             self.links.partner.want_launch = False
-            self.links.set_returning(False)
+            self.links.presence.set_returning(False)
 
     def _game_over(self, game, why):
         """The game our Saturn was in ended (its switchboard came back, or the others left): on a MiSTer, load the
@@ -241,9 +241,9 @@ class Helper:
         if not (game and game == self.game and L.local["where"] == W_SWITCHBOARD):
             return
         if self._leave_to_room():
-            L.set_returning(True)
+            L.presence.set_returning(True)
         elif self.saturn_caps & CAP_MENU_RETURN and (self.sat_menu or self.saturn_caps & CAP_LOADS_DISCS):
-            L.set_returning(True)
+            L.presence.set_returning(True)
             self.load = (LOBBY_PICK, LOAD_RETURN)
             log.info("start of %08X ended before our Saturn's GO (%s): its switchboard returns to the menu (LOAD)",
                      game, why)
@@ -349,7 +349,7 @@ class Helper:
                 log.warning("back to the room: its own disc has not called back; our player must press Reset")
             self.lobby_loading = False
             if self.links:
-                self.links.loading = self.links.partner.want_launch = False
+                self.links.presence.loading = self.links.partner.want_launch = False
                 self.links._info_all()
 
     def _launch(self, now):
@@ -365,10 +365,10 @@ class Helper:
                     self.lobby_loading = True
                     self.loading_until, self.loading_s = now + PICK_S, PICK_S
                     if self.own_back and self.links and self.links.partner.want_launch:     # a start waits for this disc
-                        self.links.loading = True
+                        self.links.presence.loading = True
                         self.links._info_all()
                 elif self.links:
-                    self.links.loading = True
+                    self.links.presence.loading = True
                     self.links._info_all()
                 return
             except OSError as e:
@@ -512,7 +512,7 @@ class Helper:
         self.load = (LOBBY_PICK, LOAD_RETURN)
         log.info("RESET: our Saturn was RESET on %08X; back to the Satiator menu it came from (LOAD)", self.game)
         if self.links:
-            self.links.set_returning(True)
+            self.links.presence.set_returning(True)
             if self.links.rooms.room() is not None:
                 self.links.rooms._tell("Reset pressed: back to the room")
 
@@ -589,7 +589,7 @@ class Helper:
         L = self.links
         return (self.line.keep_s and body[:1] != bytes([BYE_KEEP]) and call.get("hello_game") == 0 and
                 bool(call["caps"] & CAP_LOADS_DISCS) and
-                not (call.get("loading") or call.get("returning") or L.loading or L.returning))
+                not (call.get("loading") or call.get("returning") or L.presence.loading or L.presence.returning))
 
     def _loading(self, call, seq, body):
         if len(body) < 5:
@@ -620,7 +620,7 @@ class Helper:
         self.launch_at = None
         self.loading_until, self.loading_s = self.clock() + LOAD_HOLD_S, LOAD_HOLD_S
         if L:
-            L.loading = True
+            L.presence.loading = True
             L.partner.want_launch = bool(game) and L.partner.want == game
         if game:
             self._set_pick(game, LOAD_HOLD_S)
@@ -817,7 +817,7 @@ class Helper:
                 self.links.rooms_client = bool(caps & CAP_ROOMS)
                 self.links.pings_client = bool(caps & CAP_PINGS) or self.title == AETHER_TITLE
                 self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
-                self.links.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
+                self.links.presence.slow_back = bool(self.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)
                 self.links.seats_client = bool(caps & CAP_ROOM_SEATS)
                 self.links.links_client = bool(caps & CAP_LINKS)
                 self.links.status_client = ver >= STATUS_SATURN_VERSION
@@ -836,9 +836,9 @@ class Helper:
                 L = self.links
                 # a Saturn nobody sits at (CAP_UNATTENDED: a test card driven remotely) is never idle; not CAP_DEBUG,
                 # which every switchboard disc sends (sbc.h SB_CAPS)
-                L.touch_counts = ver >= LOBBY_SATURN_VERSION and not caps & CAP_UNATTENDED
-                L.touch()
-                L.loading = L.partner.want_launch = L.reset_needed = False
+                L.presence.touch_counts = ver >= LOBBY_SATURN_VERSION and not caps & CAP_UNATTENDED
+                L.presence.touch()
+                L.presence.loading = L.partner.want_launch = L.reset_needed = False
                 if not again:
                     L.relay.end("re-attach")
                     if L.ls and not L.ls.reattach() and L.ls.active:
@@ -846,7 +846,7 @@ class Helper:
                     L.partner.clear_ready("HELLO", forget=ver < LOBBY_SATURN_VERSION)
                 L.my_save, L.my_packed, L.save_total, L.save_due = None, None, 0, bool(caps & CAP_SAVE)
                 L.set_local(name=name, where=W_SWITCHBOARD, partner=NO_HID)
-                L.set_present(True)
+                L.presence.set_here(True)
             if returning and not self.launch_lobby:
                 self._game_over(returning, "its switchboard came back")
             self.in_hello = False
@@ -862,7 +862,7 @@ class Helper:
             if caps & CAP_LOADS_DISCS and reboot and reboot != self.game and not L.ls.reload_sent:
                 self.load, L.ls.reload_sent = (reboot, LOAD_PARTNER), True
                 log.info("boot retry %08X: our Saturn loads it again (LOAD on its next POLL)", reboot)
-            if L and L.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \
+            if L and L.presence.returning and self.game and caps & CAP_MENU_RETURN and not self.return_sent and \
                     (self.sat_menu or caps & CAP_LOADS_DISCS):
                 self.load = (LOBBY_PICK, LOAD_RETURN)
                 log.info("back to the room: our Saturn's switchboard returns to the Satiator menu (LOAD)")
@@ -900,7 +900,7 @@ class Helper:
             return self._error(seq, E_NEED_HELLO)
         if self.links and (ftype != T_POLL or call["ver"] < LOBBY_SATURN_VERSION or (len(body) >= 2 and body[1] & 1)) and \
                 not (ftype == T_ROOM_DO and body[:1] == bytes([RO_DISC])):      # sent by the menu, not its player
-            self.links.touch()
+            self.links.presence.touch()
         if ftype == T_SAVE_PUT:
             return self._save_put(call, seq, body)
         if ftype == T_SAVE_Q:
@@ -941,9 +941,9 @@ class Helper:
         if ftype == T_POLL:
             if call.get("was_reset"):
                 self._reset_back(call)
-            if self.links and self.links.returning and not call.get("returning") and \
+            if self.links and self.links.presence.returning and not call.get("returning") and \
                     not (self.load and self.load[0] == LOBBY_PICK):
-                self.links.set_returning(False)
+                self.links.presence.set_returning(False)
             start = self.links.relay.start_body() if self.links else None
             ls = self.links.ls if self.links else None
             if ls and ls.pending and not ls.save_wait and ls.game == self.game:
@@ -972,7 +972,7 @@ class Helper:
             log.info("BYE reason %d", body[0] if body else 0)
             self.menu_disc, call["was_reset"] = None, False
             if self.links:
-                self.links.saturn_bye = True
+                self.links.presence.said_bye = True
                 if self._hung_up(call, body):
                     self.links.rooms.leave_all("our player hung up")
             call["close"] = "BYE: the Saturn hangs up"
@@ -1017,7 +1017,7 @@ class Helper:
             call["room_do"] = (seq, body, reply)
             return reply
         if ftype == T_ONLINE:
-            self.links.set_online(bool(body[0]) if body else True)
+            self.links.presence.set_online(bool(body[0]) if body else True)
             return self._ok(seq)
         if ftype in (T_ASK, T_ANSWER):
             if not body or (ftype == T_ANSWER and len(body) < 2):
@@ -1045,14 +1045,14 @@ class Helper:
             if self.links.ls and self.links.ls.pending:
                 if not self._ls_offered(call) or not self.links.ls.go(game):
                     return self._error(seq, E_NO_MATCH)
-                call["ls_go"] = self.links.slow_back = True
+                call["ls_go"] = self.links.presence.slow_back = True
                 return encode(T_GO_ACK, seq)
             if not self.links.relay.go(idx, game):
                 log.info("GO %d %08X refused: no such start pending", idx, game)
                 return self._error(seq, E_NO_MATCH)
             call["go"] = True
             call["relay_game"] = game
-            self.links.slow_back = True
+            self.links.presence.slow_back = True
             return encode(T_GO_ACK, seq)
         if not body:
             return self._error(seq, E_BAD_BODY)

@@ -836,7 +836,7 @@ class GameChange(Versions):
     def test_a_player_away_from_its_menu_has_longer_and_not_for_ever(self):
         a, b, c = self.ls
         self.do(b, sb.RO_DISC, disc=V2)
-        c.loading = True                                                # on its way back from the game before
+        c.presence.loading = True                                                # on its way back from the game before
         c._info_all()
         self.advance(sb.PICK_WAIT_S + 5)
         self.seated(a, "ADA", "BEN", "CAT")

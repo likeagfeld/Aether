@@ -59,7 +59,7 @@ class Strangers:
         """An address we hold a link to, recently held one, or are reaching (a find, an introduction): never struck."""
         return (any(p.addr == addr and p.state != "gone" for p in self.L.peers.values()) or
                 any(c.addr == addr for c in self.L.contact.cands) or any(v.addr == addr for v in self.L.intros.vouched) or
-                any(r.get("addr") == addr for r in self.L.recent.values()))
+                any(r.get("addr") == addr for r in self.L.known.recent.values()))
 
     def blocked(self, addr, now):
         e = self.strikes.get(addr[0])

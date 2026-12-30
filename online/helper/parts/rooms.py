@@ -397,7 +397,7 @@ class Rooms:
         if h == L.hid:
             if L.ls is not None and L.ls.sid == st["sid"]:
                 return True
-            return L.present and L.local["where"] == W_SWITCHBOARD and L.local["game"] == st["game"]
+            return L.presence.here and L.local["where"] == W_SWITCHBOARD and L.local["game"] == st["game"]
         p = L.peers.get(h)
         if p is None or p.state != "linked" or p.sess is None or p.game != st["game"]:
             return False
@@ -408,7 +408,7 @@ class Rooms:
     def _still_loading(self, h):
         """That console's helper says it is loading a disc (its Saturn said LOADING and has not said HELLO)."""
         if h == self.L.hid:
-            return bool(self.L.loading)
+            return bool(self.L.presence.loading)
         p = self.L.peers.get(h)
         return p is not None and p.state == "linked" and bool(p.lflags & L_LOADING)
 
@@ -417,7 +417,7 @@ class Rooms:
         if self._still_loading(h):
             return False
         if h == self.L.hid:
-            return self.L._where_out() == W_AWAY
+            return self.L.presence.where() == W_AWAY
         p = self.L.peers.get(h)
         return p is None or p.state != "linked" or p.where == W_AWAY or self.reconnecting(h)
 
@@ -540,7 +540,7 @@ class Rooms:
     def reconnecting(self, hid):
         """That member's Saturn dropped its call unexpectedly and its helper holds its seat for it to call back."""
         if hid == self.L.hid:
-            return self.L.away_said()
+            return self.L.presence.away_said()
         p = self.L.peers.get(hid)
         return p is not None and p.state == "linked" and bool(p.xflags & X_RECONNECTING)
 
@@ -733,7 +733,7 @@ class Rooms:
         for h in [x for x in st["plays"] if x] + st["watchers"]:
             if h == self.L.hid:
                 where, game = self.L.local["where"], self.L.local["game"]
-                loading = self.L.loading
+                loading = self.L.presence.loading
             else:
                 p = self.L.peers.get(h)
                 if p is None or p.state != "linked":
@@ -1291,7 +1291,7 @@ class Rooms:
         kept, t = self.kept
         if (self.room() is not None) != kept or (kept and self.L.wall() - t >= ROOM_KEEP_S):
             self.kept = (self.room() is not None, self.L.wall())
-            self.L._save_state()
+            self.L.known.save()
 
     def _unchecked(self, r):
         """{player in a seat of the game: G_WAIT} whose disc is not known yet; it ends (RoomVersions._late)."""

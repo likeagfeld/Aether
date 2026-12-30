@@ -20,7 +20,7 @@ class Household:
         if mode != self.choice:
             log.info("Saturns in this house link over: %s -> %s", HOUSE_MODES[self.choice], HOUSE_MODES[mode])
             self.choice = mode
-            self.L._save_state()
+            self.L.known.save()
 
     def mode(self):
         return "auto" if self.forced else self.choice
@@ -43,7 +43,7 @@ class Household:
         if ip and ip != dead[0]:
             log.info("our public address changed: the public path between Saturns in this house is tried again")
             self.dead = None
-            self.L._save_state()
+            self.L.known.save()
             return 0
         left = dead[1] + HOUSE_RETRY_S - self.L.wall()
         return left if 0 < left <= HOUSE_RETRY_S else 0     # past it, or a clock that went back

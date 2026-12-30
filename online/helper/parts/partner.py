@@ -106,7 +106,7 @@ class Partner:
         p = self.peer()
         g, L = self.L.local["game"], self.L.local
         if p is None or self.L.relay.patch or not g or L["where"] != W_SWITCHBOARD or \
-                (self.L.lobby.on and not self.L.present):
+                (self.L.lobby.on and not self.L.presence.here):
             return None
         if p.members is None:           # an older helper: its READY is for its own game
             return p.hid if p.game == g and self.want in (0, g) else None
@@ -177,5 +177,11 @@ class Partner:
             return False
         return (p.where == W_SWITCHBOARD and self.L.hid in p.ready_for) or \
             (p.where == W_PLAYING and p.partner == self.L.hid)
+
+    def tick(self, now):
+        if self.want and self.want_until is not None and now >= self.want_until:
+            log.info("pick %08X expired: both systems did not reach it in %.0f s", self.want, WANT_S)
+            self.forget_pick()
+            self.update_ready()
 
 
