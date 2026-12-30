@@ -113,6 +113,7 @@ def case_bundles(H):
     prev = bytes(2 * W)
     for f in range(40):
         cur = bytes(W) + bytes(rnd.getrandbits(8) for _ in range(W)) if f % 3 else prev
+        assert len(sb.ls_down(f, prev, cur, W)) <= 16      # one frame of the WiFi adapter's: tools/adapterfile.py full
         H("setrun 0 %d" % f)
         H("rx 0 " + h(sb.ls_down(f, prev, cur, W)))
         assert H("row 0 %d" % f) == "%s %s" % (h(cur[:W]), h(cur[W:])), f

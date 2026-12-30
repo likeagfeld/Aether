@@ -596,6 +596,16 @@ class Limits(unittest.TestCase):
         self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
 
+    def test_a_full_frame_is_all_only_where_a_bundle_never_outgrows_one(self):
+        """LS_P2_FULL 0: the other seat's pad, sync, run, mask and check in one frame. A third seat would need a second frame a step."""
+        self.assertEqual([n for n, g in adapterfile.GAMES.items() if not g.full], ["warcraft-ii"])
+        for name in ("warcraft-ii",):
+            src = "".join(p.read_text(encoding="utf-8") for p in sorted((adapterfile.PATCHES / name).glob("*.c")) if p.name != "host_test.c")
+            self.assertEqual(re.findall(r"#define LS_SEATS +(\d+)", src), ["2"])
+            g = adapterfile.GAMES[name]
+            self.assertLessEqual(g.padw + 4, g.chunk)
+            self.assertIn("-DLS_P2_FULL=0", adapterfile.flags(name))
+
     def test_a_packet_written_in_the_middle_of_a_visit_waits_for_the_next(self):
         """Fire Pro Wrestling S answers the pads in there: with time for a second exchange the packet went at once, for 33 lines of the main program's time in every field."""
         self.assertLess(adapterfile.GAMES["fire-pro-s"].until, 43)
