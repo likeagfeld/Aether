@@ -730,6 +730,7 @@ class LobbyReturn(PickBase):
         self.h.links = types.SimpleNamespace(local={"where": where},
                                              presence=types.SimpleNamespace(here=where != sb.W_AWAY, loading=False),
                                              partner=types.SimpleNamespace(want_launch=False), _info_all=lambda: None)
+        self.h.launch.links = self.h.links
 
     def test_a_room_start_for_this_disc_keeps_it_no_lobby_reload(self):
         self.fake_links(sb.W_SWITCHBOARD)

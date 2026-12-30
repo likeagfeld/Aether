@@ -28,12 +28,11 @@ class People(test_leave.Leave):
         with open(pf, "w") as f:
             f.write(l.name + "\n")
         h = sb.Helper(pf, links=l, shelf=sb.GameShelf(folders=[]), clock=self.clock)
-        if hasattr(h, "line"):
-            h.line.keep_s = 60.0
-        else:
-            h.keep_line = True          # an older helper (test_room_versions)
-        l.games_source = h.our_games.source
-        h.our_games.from_saturn = None if games is None else dict(games)
+        listed = None if games is None else dict(games)
+        if hasattr(h, "our_games"):
+            h.line.keep_s, h.our_games.from_saturn, l.games_source = 60.0, listed, h.our_games.source
+        else:                           # an older helper (test_room_versions)
+            h.keep_line, h.client_games, l.games_source = True, listed, h.games_source
         call = h.new_call()
         self.ask(h, call, sb.T_HELLO, bytes([ver]) + struct.pack(">II", caps, game) + bytes([len(title)]) + title,
                  sb.T_WELCOME)

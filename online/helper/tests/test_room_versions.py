@@ -43,6 +43,12 @@ def report(status=0, game=BM, field=None):
 OTHER_GAME = report(0, DH, stamp(DH))
 
 
+def part(whole, name):
+    """whole's part, or whole itself: an older helper (OldHelper) has no parts."""
+    return getattr(whole, name, whole)
+
+
+
 class Versions(test_lobby_people.People):
     LIST = ONE
 
@@ -87,12 +93,12 @@ class Versions(test_lobby_people.People):
         self.advance(2.5)
 
     def join(self, l, host, disc=V1, watch=0):
-        self.do(l, sb.RO_JOIN, l.rooms.screen.handle(self.room_of(l, host).rid), watch, disc)
+        self.do(l, sb.RO_JOIN, part(l.rooms, "screen").handle(self.room_of(l, host).rid), watch, disc)
         self.advance(1.0)
         self.assertIn(l.hid, host.rooms.room().members)
 
     def seated(self, a, *names):
-        n = a.rooms.seating.used(a.rooms.room())
+        n = part(a.rooms, "seating").used(a.rooms.room())
         self.assertEqual([x for x in self.seats(a)[:n] if x], list(names))
 
     def bits(self, viewer, l):
@@ -101,7 +107,8 @@ class Versions(test_lobby_people.People):
 
     def news(self, l):
         """(on its Saturn, on its page)"""
-        return l.news.now(short=True)[1], l.news.now()[1]
+        now = l.news.now if hasattr(l, "news") else l.rooms.news_now
+        return now(short=True)[1], now()[1]
 
 
 class Stamp(unittest.TestCase):
@@ -718,7 +725,10 @@ class MenuC(Versions):
         got = c("hello %X 0 AETHER" % MENU).split()
         self.assertEqual(got[:2], ["ok", l.name])
         self.assertTrue(int(got[2], 16) & 0x00400000)
-        l.h.our_games.from_saturn = dict(test_lobby_people.GAMES)
+        if hasattr(l.h, "our_games"):
+            l.h.our_games.from_saturn = dict(test_lobby_people.GAMES)
+        else:
+            l.h.client_games = dict(test_lobby_people.GAMES)    # OLD_HELPER's
         return c
 
     def disc(self, c, op, a=0, b=0, rep=None):

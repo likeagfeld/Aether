@@ -113,7 +113,7 @@ class EdgeRate(unittest.TestCase):
                                   watching=lambda s: False)
         ed = sb.EdgeDelay()
         pp = sb.PerPlayer(types.SimpleNamespace(L=None, edge=e, feed=f, host=False, edge_v2=False))
-        pp.path, pp.peers = ed, lambda: [p]
+        pp.path_delay, pp.peers = ed, lambda: [p]
         pp.measure(10.0)
         return ed, f
 

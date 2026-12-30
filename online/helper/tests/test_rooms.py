@@ -50,7 +50,8 @@ class Rooms(test_lobby.Lobby):
         return ls
 
     def room_of(self, l, host):
-        return next((r for r in l.rooms.by_id.values() if r.host == host.hid and not r.closed), None)
+        rooms = l.rooms.by_id if hasattr(l.rooms, "by_id") else l.rooms.rooms       # an older helper's
+        return next((r for r in rooms.values() if r.host == host.hid and not r.closed), None)
 
     def seats(self, l):
         r = l.rooms.room()

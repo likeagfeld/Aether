@@ -501,7 +501,7 @@ class Round5(Page):
         a.presence.set_returning(False)
         with mock.patch.object(a.presence, "where", return_value=sb.W_PLAYING):     # its console has not come back
             self.assertEqual(self.get(wa)["me"]["status"], "Game over: press Reset")    # no lobby disc to load here
-            with mock.patch.object(wa.C.H, "lobby_disc_here", return_value=True):
+            with mock.patch.object(wa.C.H.launch, "lobby_disc_here", return_value=True):
                 self.assertEqual(self.get(wa)["me"]["status"], "Game over")
 
 
