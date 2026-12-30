@@ -2,6 +2,7 @@
 // Save changes: the files in /aether that hold the player's choices, and the rebuilt game list.
 using System.Text;
 using VibeMenuCardManager.Core.Formats;
+using VibeMenuCardManager.Core.Saves;
 
 namespace VibeMenuCardManager.Core.Card;
 
@@ -107,6 +108,23 @@ sealed partial class CardSave
             WriteTracked("/aether/SETTINGS.INI", Encoding.Latin1.GetBytes(merged));
             _report.Steps.Add("settings");
         }
+    }
+
+    /// <summary>The list of imported general saves, put right where an older Card Manager wrote it. A list or a save that can't be
+    /// read is left as it is: it must not stop the player's other changes.</summary>
+    void WriteGeneralList()
+    {
+        CheckCardAndCancel();
+        byte[]? list;
+        try { list = GeneralList.WithMissingIds(fs); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            About.AppLog.Write($"Save changes: {GeneralList.ListPath} not looked at: {e.Message}");
+            return;
+        }
+        if (list == null) return;
+        WriteTracked(GeneralList.ListPath, list);
+        About.AppLog.Write($"Save changes: {GeneralList.ListPath}: ids added for saves an older version imported");
     }
 
     void WriteEditsAndRebuild()

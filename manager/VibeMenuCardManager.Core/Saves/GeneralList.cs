@@ -8,7 +8,7 @@ namespace VibeMenuCardManager.Core.Saves;
 
 sealed class GeneralList
 {
-    const string ListPath = "/aether/SAVES/GENLIST.TXT";
+    public const string ListPath = "/aether/SAVES/GENLIST.TXT";
     const int MaxIds = 128;
     const int MaxOtherLines = (SaveFiles.MaxRecordFile + 4) / 2;  // bytes, as the console's buffer has them
 
@@ -24,7 +24,12 @@ sealed class GeneralList
         Add(IdOf(name, Be.Get32(file, 0x28), Be.Get32(file, 0x2C), Crc32.HashToUInt32(file.AsSpan(BupFile.Hdr))));   // with bytes after the data
     }
 
-    void Add(uint id) { if (!ids.Contains(id)) ids.Add(id); }
+    bool Add(uint id)
+    {
+        if (ids.Contains(id)) return false;
+        ids.Add(id);
+        return true;
+    }
 
     static uint IdOf(byte[] name12, uint date, uint size, uint dataCrc)
     {
@@ -41,14 +46,48 @@ sealed class GeneralList
     public void AddTo(CardFs card)
     {
         if (ids.Count == 0) return;
+        byte[] list = TextWith(card);
+        card.MkDir(SaveImporter.Saves);
+        card.WriteReplace(ListPath, list);
+    }
+
+    byte[] TextWith(CardFs card)
+    {
         var text = new StringBuilder("\n");
         foreach (var line in Lines(card))
             if (line[0] == 'I') AddIdsOf(line);
             else if (text.Length + line.Length + 1 < MaxOtherLines) text.Append(line).Append('\n');
         text.Append('I');
         foreach (var id in ids) text.Append(' ').Append(id.ToString("X8", CultureInfo.InvariantCulture));
-        card.MkDir(SaveImporter.Saves);
-        card.WriteReplace(ListPath, Encoding.Latin1.GetBytes(text.Append('\n').ToString()));
+        return Encoding.Latin1.GetBytes(text.Append('\n').ToString());
+    }
+
+    /// <summary>GENLIST.TXT with the console's id beside each one an older Card Manager made without the bytes after a save's
+    /// data; null when there is none.</summary>
+    public static byte[]? WithMissingIds(CardFs card)
+    {
+        var list = new GeneralList();
+        foreach (var line in Lines(card).Where(l => l[0] == 'I')) list.AddIdsOf(line);
+        if (list.ids.Count == 0) return null;
+        bool added = false;
+        string set = SaveGen.Cur(card, "/aether/" + SaveImporter.General).Path;
+        foreach (var e in card.List(set).Where(e => !e.IsDir && SaveFiles.IsSave(e.Name) && e.Size <= SaveFiles.MaxRecordFile))
+        {
+            var file = card.ReadAll(set + "/" + e.Name);
+            if (list.ids.Count < MaxIds && IdsOf(file) is var (whole, dataOnly) && list.ids.Contains(dataOnly)) added |= list.Add(whole);
+        }
+        return added ? list.TextWith(card) : null;
+    }
+
+    /// <summary>A save file's id as the console makes it, and as an older Card Manager did; null when they are the same.</summary>
+    static (uint Whole, uint DataOnly)? IdsOf(byte[] file)
+    {
+        if (file.Length < BupFile.Hdr) return null;
+        var name = SaveFiles.Name12(file.AsSpan(0x10, 11));
+        uint date = Be.Get32(file, 0x28), size = Be.Get32(file, 0x2C);
+        if (!BupFile.NameNorm(name, name) || size >= file.Length - BupFile.Hdr) return null;
+        return (IdOf(name, date, size, Crc32.HashToUInt32(file.AsSpan(BupFile.Hdr))),
+                IdOf(name, date, size, Crc32.HashToUInt32(file.AsSpan(BupFile.Hdr, (int)size))));
     }
 
     static string[] Lines(CardFs card)

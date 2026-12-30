@@ -645,6 +645,25 @@ static void setup_genimp(void)
     keep("SAKURA_0001", 400, 11); keep("SAKURA_0001", 400, 41);
 }
 
+/* The same with bytes after the import's data, as some of Kai's saves have, and an "I" line that an older Card Manager
+ * wrote without them, put right by Save changes: the old id, then this console's */
+static void setup_genimp_tail(void)
+{
+    char a[200], nm[12] = "SAKURA_0001";
+    uint8_t whole[403];
+    FILE *f;
+    setup_genimp();
+    memcpy(whole, content(400, 41), 400);
+    memcpy(whole + 400, "\1\2\3", 3);
+    snprintf(a, sizeof a, "%s/aether/SAVES/_GENERAL/SAKURA_0001.BUP", root);
+    f = fopen(a, "ab");
+    fwrite(whole + 400, 1, 3, f);
+    fclose(f);
+    snprintf(a, sizeof a, "\nI %08X %08X\n", om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 400)),
+             om_pgs_rec_id(nm, 3000, 400, om_crc32(0, whole, 403)));
+    sd_text("GENLIST.TXT", a);
+}
+
 static const scen k_scen[] = {
     { "A case 2", setup_a, 1, 0, GA },
     { "B case 3 move", setup_b, 1, 2, GH },
@@ -1868,13 +1887,14 @@ int main(void)
     }
 
     /* O, clean: the general import kept as an alternate, BRAM's copy current, the notice */
-    wipe(); setup_genimp();
-    CHECK_INT(run(&k_scen[14], &r), 0);
-    CHECK(!strcmp(k_scen[14].name, "O case 3 general import"));
-    CHECK(!strncmp(r.notice, "GENERAL SAVES:", 14) && strstr(r.notice, "IMPORTED SAVE DIFFERS - KEPT BOTH"));
-    {
+    for (i = 0; i < 2; i++) {
         unsigned g[16];
         char q[300];
+        wipe();
+        if (i) setup_genimp_tail(); else setup_genimp();
+        CHECK_INT(run(&k_scen[14], &r), 0);
+        CHECK(!strcmp(k_scen[14].name, "O case 3 general import"));
+        CHECK(!strncmp(r.notice, "GENERAL SAVES:", 14) && strstr(r.notice, "IMPORTED SAVE DIFFERS - KEPT BOTH"));
         CHECK(gens_of("_GENERAL", g, 16) >= 1);
         snprintf(q, sizeof q, "_GENERAL/G%03u/G%05u/ALT/SAKURA_0001~1.BUP", g[0] / 100, g[0]);
         CHECK(sd_exists(q) || (q[strlen(q) - 6] = 0, strcat(q, ".BUP"), sd_exists(q)));
