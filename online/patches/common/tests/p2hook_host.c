@@ -40,6 +40,9 @@ static unsigned long idle_at, idle_span, pc;     /* the game's own idle code; wh
 #define LS_P2_IDLE idle_at
 #define LS_P2_SPAN idle_span
 #define LS_P2_WAITS held_back
+static int brief;                               /* LS_P2_BRIEF; locked says whether the caller is masked itself */
+#define LS_P2_BRIEF brief
+#define P2_SHUT(sr) ((sr) != 0)
 #define LS_P2_FREE (held_back || keeps_free)
 static int held_back, keeps_free;
 #define LS_P2_SEEN (&picture_due)
@@ -1014,6 +1017,41 @@ static void both_ways(int noise)
     printf("both_ways_%d_fields %ld\n", noise, fields);
 }
 
+/* LS_P2_BRIEF. V-BLANK-IN comes while a status read masks it for a moment: it comes in right after, with the game's work first and then the visit. A wait
+ * that is masked itself has its visit from the read, and that interrupt, when it comes at last, none. */
+static void a_brief_mask(void)
+{
+    int i;
+    long n;
+
+    brief = 1;
+    fresh(1, 71);
+    ls_p2_begin();
+    for (i = 0; i < 10; i++) {
+        tvstat = 0;
+        (void)status();
+        n = A.starts;
+        vblank(1);
+        (void)status();
+        CHECK(A.starts == n, "field %d: the read visits, and V-BLANK-IN waits for it", i);
+        interrupt();
+        CHECK(A.starts > n, "field %d: no visit behind V-BLANK-IN", i);
+    }
+    for (i = 0; i < 10; i++) {
+        tvstat = 0, locked = 1;
+        (void)status();
+        n = A.starts;
+        vblank(1);
+        (void)status();
+        CHECK(A.starts > n, "masked field %d: no visit", i);
+        CHECK(locked == 1, "masked field %d: let in", i);
+        n = A.starts, locked = 0;
+        interrupt();
+        CHECK(A.starts == n, "masked field %d: a second visit when the interrupt comes", i);
+    }
+    brief = 0;
+}
+
 /* A long wait with interrupts masked: only its own status reads can visit. */
 static void masked_wait(void)
 {
@@ -1697,6 +1735,7 @@ int main(void)
     the_games_pad_request();
     a_game_at_work();
     a_packet_that_waits();
+    a_brief_mask();
     a_word_for_one_vblank();
     behind_vblank_out();
     the_ring_empties();

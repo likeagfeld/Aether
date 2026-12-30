@@ -25,6 +25,8 @@
  *  - LS_P2_FREE: a game that looks for V-blank itself would never see one that every visit outlasts. While it sends nothing, one field in 4 to
  *    13 has no visit.
  *  - LS_P2_INSIDE: the hook sends in V-BLANK-OUT, which comes in the middle of a visit: that packet starts LS_P2_FREE's count anew too.
+ *  - LS_P2_BRIEF: a status read masks V-BLANK-IN for a moment. If it comes just then it is not taken for one that a wait keeps out: it comes in
+ *    right after the read, and the scroll that the game writes there is not held up by a visit.
  * They run with the caller's interrupts as they are: V-BLANK-IN may cut one off and makes its own.
  * No visit holds up what the game does in its own V-BLANK handlers: a packet written in V-BLANK-OUT's goes with the next V-BLANK-IN, one
  * written in V-BLANK-IN's when that is done. Only a wait in there, for which the game stands still anyway, visits.
@@ -114,6 +116,12 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #ifndef LS_P2_LETS
 #define LS_P2_LETS 0                        /* 1: a visit lets in what the interrupted program let in. The SCU offers the CPU one interrupt at a time,
                                              * and one below level 14 that has to wait (Winter Heat: the SMPC's answer) keeps V-BLANK-OUT out */
+#endif
+#ifndef LS_P2_BRIEF
+#define LS_P2_BRIEF 0                       /* 1: a status read visits in V-blank only for a caller that is masked itself */
+#endif
+#ifndef P2_SHUT
+#define P2_SHUT(sr) (((sr) & 0xF0) == 0xF0) /* V-BLANK-IN is level 15 */
 #endif
 #ifndef LS_P2_AFTER
 #define LS_P2_AFTER 0                       /* 1: V-BLANK-IN's visit begins behind the game's V-BLANK-OUT routine. For a game whose main program writes the
@@ -439,7 +447,7 @@ visit:
                 return;
             }
         }
-    } else if (!LS_P2_AFTER && ls_p2_v[0].low) {    /* V-BLANK-IN has not come yet: it is masked. When it has, the visit follows the game's work.
+    } else if (!LS_P2_AFTER && ls_p2_v[0].low && (!LS_P2_BRIEF || P2_SHUT(sr))) {    /* V-BLANK-IN has not come yet: it is masked. When it has, the visit follows the game's work.
                                          * LS_P2_AFTER: only this read masks it, or the wait's reads in the picture visit; none in V-blank */
         ls_p2_v[0].low = 0;
         P2H.owed = 1;
