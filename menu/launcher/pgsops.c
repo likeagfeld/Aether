@@ -167,7 +167,7 @@ static int find_newer_general(const om_pgs_op *ops, uint32_t nops, uint32_t i)
         if (!e->win || (at = bram_find(e->hdr, records)) < 0) continue;
         if (g_env->list[at].date <= om_be32(e->hdr + 0x28)) continue;
         if (bram_check_listed((uint32_t)at, name)) continue;            /* damaged */
-        swap_more("GENERAL SAVES MAY HAVE A NEWER SAVE OF  THIS GAME, ITS OWN WAS LOADED");
+        swap_more("GAME'S OWN SAVE LOADED.  GENERAL SAVES  MAY HAVE A NEWER ONE");
         return 0;
     }
     return 0;
