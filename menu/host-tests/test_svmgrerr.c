@@ -1,5 +1,5 @@
-/* menu/host-tests/test_svmgrerr.c -- Manage saves when the card or the backup library answers with an error, once. The
- * session is one from before ACTIVE.TXT listed versions: svmgr.c takes one with a list for another menu's. BSD-3-Clause. */
+/* menu/host-tests/test_svmgrerr.c -- Manage saves when the card or the backup library answers with an error, once.
+ * BSD-3-Clause. */
 #include "savecard.h"
 #include "svmgr.h"
 
@@ -30,7 +30,7 @@ static void replaced_with_a_copy(int code)
     for (c = kind; *c; c++)
         for (k = 0, commands = 1; k <= commands; k++) {
             const om_sv_item *x;
-            import_waiting_with("");
+            import_waiting();
             CHECK_INT(manage(GAME), 0);
             x = listed(OM_SV_SD, "PLAYED");
             CHECK(x != 0);
@@ -52,7 +52,7 @@ static void markers_unread(void)
     const om_sv_item *x;
     int k;
     for (k = 1; k <= 2; k++) {
-        import_waiting_with("");
+        import_waiting();
         fault('R', k, 0);
         CHECK_INT(manage(GAME), 0);
         no_fault();

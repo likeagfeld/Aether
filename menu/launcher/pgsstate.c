@@ -83,14 +83,6 @@ int marker_read(session *m)
     return om_pgs_marker_parse(line, d.datasize, m->gid, &m->slot, &m->nonce, NULL) ? OM_E_FIELD : 0;
 }
 
-/* g_env->chk's first line with its '\n', or all of it */
-static uint32_t first_line(uint32_t len)
-{
-    uint32_t n;
-    for (n = 0; n < len && g_env->chk[n] != '\n'; n++) ;
-    return n < len ? n + 1 : len;
-}
-
 int active_read(session *a)
 {
     uint32_t len = 0, fp;
@@ -101,7 +93,7 @@ int active_read(session *a)
     if (rc) return rc;
     if (!len) return 0;                                 /* an interrupted first write: no ACTIVE.TXT */
     a->has = 1;
-    return om_pgs_marker_parse(g_env->chk, first_line(len), a->gid, &a->slot, &a->nonce, &fp) ? OM_E_FIELD : 0;
+    return om_pgs_marker_parse(g_env->chk, first_line(g_env->chk, len), a->gid, &a->slot, &a->nonce, &fp) ? OM_E_FIELD : 0;
 }
 
 static uint32_t new_nonce(uint32_t fp)
@@ -167,7 +159,7 @@ int active_refresh(void)
     uint32_t len = 0, len1, n, now = 0;
     int rc;
     if ((rc = state_read(OM_PGS_ACTIVE, &len)) != 0) return rc;
-    len1 = first_line(len);
+    len1 = first_line(g_env->chk, len);
     if (!len || g_env->chk[len1 - 1] != '\n') return 0;
     memcpy(g_env->rec, g_env->chk, len1);
     if ((rc = versions_append(len1, 1, &n)) != 0) return rc;

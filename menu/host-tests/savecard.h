@@ -133,6 +133,14 @@ static inline void import_waiting_with(const char *versions)
     on_card(SET, "IMPORTED", 300, 500);
 }
 
+/* ... as the launcher leaves it: ACTIVE.TXT lists the version it loaded */
+static inline void import_waiting(void)
+{
+    char loaded[40];
+    snprintf(loaded, sizeof loaded, "R %08X\n", version("PLAYED", 200, 1000));
+    import_waiting_with(loaded);
+}
+
 /* the date a record has in the memory; 0: it is not there, or damaged */
 static inline uint32_t memory_date(const char *name)
 {

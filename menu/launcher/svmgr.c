@@ -34,14 +34,14 @@ static int select_device(om_sv *v, int dev)
     return om_bram_use(device_of(dev)) ? OM_SVR_NODEV : 0;
 }
 
-/* the marker counts only with its own ACTIVE.TXT */
+/* the marker counts only with its own ACTIVE.TXT, whose first line is the marker's; the loaded versions follow it */
 static int is_foreign(om_sv *v, uint32_t nonce)
 {
     uint8_t *line = v->e->chk, slot;
     char gid[OM_GID_MAX];
     uint32_t active_nonce, fp, len;
     if (om_sdw_read_head(ACTIVE, line, SAVE_HEAD, &len)
-        || om_pgs_marker_parse(line, len, gid, &slot, &active_nonce, &fp) != OM_OK)
+        || om_pgs_marker_parse(line, first_line(line, len), gid, &slot, &active_nonce, &fp) != OM_OK)
         return 1;
     return strcmp(gid, v->mgid) || slot != v->mslot || active_nonce != nonce;
 }

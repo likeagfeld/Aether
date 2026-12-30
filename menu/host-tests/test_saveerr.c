@@ -8,13 +8,6 @@
 static om_pgs_result r;
 static int launch(const char *game) { return om_pgs_run(&sc_env, 1, 0, game, &r); }
 
-static void import_waiting(void)
-{
-    char loaded[40];
-    snprintf(loaded, sizeof loaded, "R %08X\n", version("PLAYED", 200, 1000));
-    import_waiting_with(loaded);
-}
-
 /* `code` once at each of a launch's reads: the played save stays, and a missing import is told */
 static void import_with(int code)
 {

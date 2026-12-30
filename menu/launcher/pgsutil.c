@@ -58,6 +58,13 @@ char *put_hex8(char *o, uint32_t v)
     return o;
 }
 
+uint32_t first_line(const uint8_t *text, uint32_t len)
+{
+    uint32_t n;
+    for (n = 0; n < len && text[n] != '\n'; n++) ;
+    return n < len ? n + 1 : len;
+}
+
 /* --- the card ----------------------------------------------------------------------------------------------------- */
 uint32_t g_entry[(300 + 4) / 4];
 

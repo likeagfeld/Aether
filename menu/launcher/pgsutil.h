@@ -17,6 +17,7 @@ char *put_int(char *o, int v);
 void put_cut(char *out, const char *s, uint32_t cap);    /* at most cap bytes, the NUL among them */
 void put_path(char *out, const char *dir, const char *file);     /* "<dir>/<file>"; out may be dir */
 char *put_hex8(char *o, uint32_t v);                    /* 8 digits, no NUL */
+uint32_t first_line(const uint8_t *text, uint32_t len); /* its length with its '\n', or len: there is none */
 
 /* the last s_stat's answer: s_stat_t, its name behind it */
 extern uint32_t g_entry[(300 + 4) / 4];
