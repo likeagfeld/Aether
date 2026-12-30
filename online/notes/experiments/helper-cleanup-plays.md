@@ -2,13 +2,27 @@
 
 **Question:** Does the tidied helper play like the one before it?
 
-**Verdict:** Yes so far: the Saturn's connection and the console's pace as parts of their own play like before in Winter Heat and Saturn Bomberman.
+**Verdict:** Yes so far: the connection, the console's pace and the part about the other helpers play like before, each split up in Winter Heat and Saturn Bomberman.
 
 **Setup:** The emulator on R11's Mac (line model 14400 bps, 15 ms) against R11's MiSTer in the same house, Winter Heat (30 steps a second, the one who competes plays its own pad at once) and Saturn Bomberman (60 steps, both play all the time; no computer players, both walk, bomb and take cover), Adaptive, scripted presses on both pads, private room 93. The MiSTer runs the tested helper from its own folder; the installed one is only stopped meanwhile.
 
 **Read this first:** It proves nothing about a real modem. The delay changes in the disc's loads, where the game's pace is measured again; compare the delays in play (5, and 9 or 10 at 60 steps a second).
 
 ## Runs, newest first
+
+### 2026-12-30: The part about the other players' helpers (Links) in thirteen parts
+
+- **Ran on:** emulator (host, player 1) and MiSTer (player 2), the same helper on both, md5 dd564ef7
+- **Result:** like the runs below; 0 differences, no go-back, both consoles back in the room after 17.9 to 18.5 s.
+
+| Game, minutes | Steps a second, median | Delay, lines with 9 / 10 / 11 or more | Emulator's round trip, median | MiSTer's | Checks compared |
+|---|---|---|---|---|---|
+| Winter Heat, 11 | 30 | 3 / 15 / 2 (37 with 5, 8 with 4) | 99 ms | 10 ms | 4,481 |
+| Saturn Bomberman, 11 | 60 | 40 / 27 / 0 | 99 ms | 9 ms | 6,680 |
+
+  Delay 4 came after two seconds the helper read as 20 steps a second; that rule is not new. Three pictures of Winter Heat are black on both consoles: they fell into its loads. An independent check drove the old and the new code with the same simulated network (230 runs, 2 to 12 helpers, 14 million datagrams): identical; it found one broken command of the test rigs (`ctl`), repaired.
+- **Verdict:** works
+- **Raw data:** `~/sblab/helper-cleanup/mister/results` (links-heat, links-bomb) on R11's Mac
 
 ### 2026-12-30: How much a console takes and how long its line takes, in parts of their own (RoundTrips, SendRoom, HeldBundles)
 
