@@ -160,7 +160,7 @@ MUTATIONS = [
     (PY, "saves: GO before the save is here", "            if not self.saves.offered(call) or not self.links.ls.boot.go(game):", "            if not self.links.ls.boot.go(game):"),
     (PY, "saves: SAVE? of another session answered", "        if live and not self.offered(call):\n            log.info(\"SAVE?:",
      "        if False:\n            log.info(\"SAVE?:"),
-    (PY, "saves: a save too long is none", "            self.buf, self.crc = bytearray(), None ", "                    pass "),
+    (PY, "saves: a save too long is none", "            self.buf, self.crc = bytearray(), None ", "            pass "),
     (PY, "switch: no stop frame", "            self.ls.relay.hold = f if self.ls.relay.hold is None else min(self.ls.relay.hold, f)\n",
      "            pass\n"),
     (PY, "switch: no run in LS_IN", "                self.runs[seat] = -1 if run == 0xFFFFFFFF else run", "                pass"),
