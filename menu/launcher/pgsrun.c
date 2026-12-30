@@ -308,8 +308,11 @@ static int read_marker_and_active(session *marker, int *foreign)
 static int read_session(session *marker, int *foreign)
 {
     session again;
-    int rc, still;
-    if ((rc = read_marker_and_active(marker, foreign)) != 0 || !*foreign) return rc;
+    int rc, still, listed;
+    if ((rc = read_marker_and_active(marker, foreign)) != 0) return rc;
+    if ((rc = bram_lists(OM_PGS_MARKER, &listed)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
+    if (listed != marker->has) return swap_fail(OM_OP_COUNT, OM_BRAM_E_UNSTEADY, 0);
+    if (!*foreign) return 0;
     if ((rc = read_marker_and_active(&again, &still)) != 0) return rc;
     return still && !memcmp(marker, &again, sizeof again) ? 0 : swap_fail(OM_OP_COUNT, OM_BRAM_E_UNSTEADY, 0);
 }
@@ -397,12 +400,11 @@ static void begin(const om_pgs_env *e, om_pgs_result *r)
 static int run(const request *want)
 {
     int rc, journal, idle, stop, kai;
-    om_bup_dir d;
     if ((rc = read_journal(&journal)) != 0) return rc;
     if ((rc = is_idle(journal, want, &idle)) != 0) return rc;
     if (idle && !g_env->backup) return 0;
     if ((rc = open_memory(idle, &stop)) != 0 || stop) return rc;
-    if ((rc = record_there(OM_PGS_KAI_MARKER, &d, &kai)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
+    if ((rc = bram_lists(OM_PGS_KAI_MARKER, &kai)) != 0) return swap_fail(OM_OP_COUNT, rc, 0);
     if (kai) {                                          /* Kai holds a game's set in the memory; the journal stays */
         g_result->paused = 1;
         swap_notice("SAVES: KAI'S PSEUDO_BRAM IN BRAM, NO SWAP");

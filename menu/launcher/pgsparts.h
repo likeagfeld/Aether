@@ -46,6 +46,7 @@ extern struct scan { char dir[OM_PGS_DIR]; uint32_t n; uint8_t ok, strict; } g_s
 /* pgsbram.c: the console's memory, its listing kept until something is written */
 void bram_forget(void);
 int bram_list(uint32_t *n);                             /* into g_env->list */
+int bram_lists(const char *name, int *listed);
 int bram_write(const om_bup_dir *d, const uint8_t *data);
 int bram_write_save(const om_bup_dir *d, const uint8_t *data);          /* a card's, tried twice; a wrong one is taken out */
 int bram_delete(const char name[12]);

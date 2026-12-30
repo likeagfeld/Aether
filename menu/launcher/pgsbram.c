@@ -20,6 +20,16 @@ int bram_list(uint32_t *n)
     return rc;
 }
 
+int bram_lists(const char *name, int *listed)
+{
+    uint32_t i, n;
+    int rc;
+    *listed = 0;
+    if ((rc = bram_list(&n)) != 0) return rc;
+    for (i = 0; i < n && !*listed; i++) *listed = !strncmp(g_env->list[i].name, name, 11);
+    return 0;
+}
+
 int bram_write(const om_bup_dir *d, const uint8_t *data)
 {
     int rc;

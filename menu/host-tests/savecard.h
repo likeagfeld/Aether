@@ -120,6 +120,19 @@ static inline void session_of(const char *game, const char *versions)
     sc_file("SAVES/ACTIVE.TXT", t, (uint32_t)strlen(t));
 }
 
+#define GAME  "MK-81088@U"
+#define SET   "MK-81088[U]"
+#define OTHER "T-1229G@U"
+/* an import waits in the set of the game in the memory, which the player has played on */
+static inline void import_waiting_with(const char *versions)
+{
+    wipe();
+    in_memory("PLAYED", 200, 2000);
+    session_of(GAME, versions);
+    on_card(SET, "PLAYED", 200, 1000);
+    on_card(SET, "IMPORTED", 300, 500);
+}
+
 /* the date a record has in the memory; 0: it is not there, or damaged */
 static inline uint32_t memory_date(const char *name)
 {
