@@ -43,7 +43,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 
 | Test | Question | Verdict | Last run |
 | --- | --- | --- | --- |
-| [Plays for the helper's clean-up](helper-cleanup-plays.md) | Does the tidied helper play like the one before it? | Numbers from before the clean-up are in: 0 differences, delay 5 in play | 2026-12-30 |
+| [Plays for the helper's clean-up](helper-cleanup-plays.md) | Does the tidied helper play like the one before it? | Yes so far: the connection part plays like before in Winter Heat and Saturn Bomberman | 2026-12-30 |
 | [Winter Heat, 2026-12-03](winter-heat-desync.md) | Why did the first Winter Heat between two real Saturns fall out of step? | Never explained; not seen again since | 2026-12-07 |
 | [Replaying recorded input](recorded-replays.md) | Does the same recorded input give the same game twice? | Works; the differences were a random seed and a drive hint | 2026-12-23 |
 | [The first games in step](first-lockstep-runs.md) | Do consoles, emulators and a MiSTer play one game in step? | Works | 2026-12-17 |

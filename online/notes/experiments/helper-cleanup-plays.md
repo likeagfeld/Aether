@@ -2,13 +2,31 @@
 
 **Question:** Does the tidied helper play like the one before it?
 
-**Verdict:** The numbers of the helper before any change are in; the tidied parts are compared with them.
+**Verdict:** Yes so far: the Saturn's connection as a part of its own plays like before in Winter Heat and Saturn Bomberman.
 
-**Setup:** The emulator on R11's Mac (line model 14400 bps, 15 ms) against R11's MiSTer in the same house, Winter Heat, Adaptive, scripted presses on both pads, private room 93. The MiSTer runs the tested helper from its own folder; the installed one is only stopped meanwhile.
+**Setup:** The emulator on R11's Mac (line model 14400 bps, 15 ms) against R11's MiSTer in the same house, Winter Heat (30 steps a second, the one who competes plays its own pad at once) and Saturn Bomberman (60 steps, both play all the time; no computer players, both walk, bomb and take cover), Adaptive, scripted presses on both pads, private room 93. The MiSTer runs the tested helper from its own folder; the installed one is only stopped meanwhile.
 
 **Read this first:** It proves nothing about a real modem. The delay changes in the disc's loads, where the game's pace is measured again; compare the delays in play (5, and 9 or 10 at 60 steps a second).
 
 ## Runs, newest first
+
+### 2026-12-30: The Saturn's connection in a part of its own (SaturnLine, SaturnCall)
+
+- **Ran on:** emulator (host, player 1) and MiSTer (player 2), the same helper on both; before = md5 d5a3aede, after = 7ececa26
+- **Result:** the same within a run's own spread; 0 differences in every game, both consoles back in the room each time.
+
+| Game, minutes | Helper | Steps a second, median | Delay, lines with 9 / 10 / 11 or more | Emulator's round trip, median | MiSTer's | Checks compared |
+|---|---|---|---|---|---|---|
+| Winter Heat, 11 | before | 30 | 11 / 7 / 0 (45 with 5) | 97 ms | 9 ms | 4,221 |
+| Winter Heat, 11 | after | 30 | 1 / 18 / 2 (45 with 5) | 104 ms | 11 ms | 4,491 |
+| Saturn Bomberman, 5 | before | 60 | 13 / 19 / 2 | 97 ms | 8 ms | 4,354 |
+| Saturn Bomberman, 5 | after | 60 | 20 / 13 / 0 | 98 ms | 10 ms | 3,280 |
+| Saturn Bomberman, 5 | after | 60 | 10 / 21 / 2 | 98 ms | 9 ms | 4,309 |
+
+  Leave to the room 17.3 to 18.5 s in all. One go-back in the Winter Heat game after, none elsewhere. The MiSTer's round trip hangs on its first few waits: it read 8 to 15 ms from one start to the next with the same helper.
+- **Thrown away:** a 25-minute Winter Heat that stood in pause (a START press), and four Bomberman games in which the MiSTer's player never walked (its pad map has the stick, not the cross, as directions); the user saw it in the pictures.
+- **Verdict:** works
+- **Raw data:** `~/sblab/helper-cleanup/mister/results` (saturnline-2026-12-30, ab1-*, ab2-*) on R11's Mac
 
 ### 2026-12-30: What are the numbers of the helper before the clean-up?
 
