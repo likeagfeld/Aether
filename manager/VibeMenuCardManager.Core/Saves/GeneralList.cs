@@ -20,9 +20,8 @@ sealed class GeneralList
         var file = card.ReadAll(save);
         if (file.Length < BupFile.Hdr) return;
         var name = SaveFiles.Name12(file.AsSpan(0x10, 11));
-        uint size = Be.Get32(file, 0x2C);
-        if (!BupFile.NameNorm(name, name) || file.Length < BupFile.Hdr + size) return;
-        Add(IdOf(name, Be.Get32(file, 0x28), size, Crc32.HashToUInt32(file.AsSpan(BupFile.Hdr, (int)size))));
+        if (!BupFile.NameNorm(name, name)) return;
+        Add(IdOf(name, Be.Get32(file, 0x28), Be.Get32(file, 0x2C), Crc32.HashToUInt32(file.AsSpan(BupFile.Hdr))));   // with bytes after the data
     }
 
     void Add(uint id) { if (!ids.Contains(id)) ids.Add(id); }

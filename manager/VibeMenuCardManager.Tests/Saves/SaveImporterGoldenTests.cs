@@ -102,8 +102,8 @@ public class SaveImporterGoldenTests
         Assert.DoesNotContain(gens.Tree, t => t.Path.StartsWith("aether/SAVES/MK-81214[UT]/G000/G00004/S", StringComparison.Ordinal) && t.Path != "aether/SAVES/MK-81214[UT]/G000/G00004/SCORCHER_02.BUP");
         // Rings [SLOT10]-[SLOT19] placement and Kai's SAVES/LATEST into _GENERAL
         var hs = ImportGolden.Load("highslot");
-        Assert.Equal(new() { ["kai"] = 1, ["rings"] = 2, ["present"] = 0, ["skipped"] = 0, ["conflicts"] = 0, ["older"] = 0, ["cart"] = 0, ["rc"] = 0 }, hs.Runs[0]);
-        Assert.Equal(4, hs.Runs[1]["present"]);     // the second run: every placement already its own (idempotent)
+        Assert.Equal(new() { ["kai"] = 2, ["rings"] = 2, ["present"] = 0, ["skipped"] = 0, ["conflicts"] = 0, ["older"] = 0, ["cart"] = 1, ["rc"] = 0 }, hs.Runs[0]);
+        Assert.Equal(6, hs.Runs[1]["present"]);     // the second run: every placement already its own (idempotent)
         Assert.Contains(hs.Tree, t => t.Path == "aether/SAVES/T-300/02/GAMESAV_001.BUP");          // not slot 01's: a new slot
         Assert.Contains(hs.Tree, t => t.Path == "aether/SAVES/T-300/01/GAMESAV_001.BUP");          // slot 01 untouched
         Assert.Contains(hs.Tree, t => t.Path == "aether/SAVES/T-301/ALT/GAMESAV_001.BUP");         // every slot full: ALT/

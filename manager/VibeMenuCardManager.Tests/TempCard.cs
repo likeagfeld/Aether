@@ -25,29 +25,8 @@ public sealed class TempCard : IDisposable
         return b;
     }
 
-    /// <summary>realize.py bkp_bytes: a BRAM backup generation (menu/launcher/pgsbak.h layout).</summary>
-    public static byte[] Bkp(JsonElement k)
-    {
-        var imgs = k.GetProperty("recs").EnumerateArray().Select(Content).ToList();
-        var body = imgs.SelectMany(i => i.Concat(new byte[(4 - i.Length % 4) % 4])).ToArray();
-        var h = new byte[64];
-        "OMSATBKP"u8.CopyTo(h);
-        Be.Put16(h, 8, 1);
-        Be.Put16(h, 10, (ushort)imgs.Count);
-        Be.Put32(h, 12, (uint)body.Length);
-        Be.Put32(h, 16, System.IO.Hashing.Crc32.HashToUInt32(body));
-        Be.Put32(h, 20, k.GetProperty("seq").GetUInt32());
-        System.Text.Encoding.ASCII.GetBytes(k.GetProperty("date").GetString()!).CopyTo(h, 24);
-        var m = System.Text.Encoding.ASCII.GetBytes(k.GetProperty("marker").GetString()!.PadRight(24));
-        m.CopyTo(h, 40);
-        byte[] raw = [.. h, .. imgs.SelectMany(i => i[0x10..0x30]), .. body];
-        int cut = k.GetProperty("cut").GetInt32();
-        return raw[..(raw.Length - cut)];
-    }
-
     public static byte[] Content(JsonElement f)
     {
-        if (f.TryGetProperty("bkp", out var bk)) return Bkp(bk);
         if (f.TryGetProperty("raw", out var raw)) return Convert.FromHexString(raw.GetString()!);
         if (f.TryGetProperty("head", out var head))
         {

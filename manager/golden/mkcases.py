@@ -215,7 +215,8 @@ def case_highslot() -> dict:
     a run again (runs: 2) finds 02 already its (present, nothing copied). T-301 has all 10 slots already filled with a
     GAMESAV_001 that [SLOT17] does not match: every slot full, into ALT/ as an alternate; a run again finds it there
     (present). Kai's SAVES/LATEST holds GENSAVE_001, in no BRAM/<game> folder: copied into _GENERAL and noted on
-    GENLIST.TXT's "I" line (fix I9); a run again is idempotent (present, the same GENLIST.TXT)."""
+    GENLIST.TXT's "I" line (fix I9); a run again is idempotent (present, the same GENLIST.TXT). GENSAVE_002 has bytes
+    after its data, which its id counts; GENBIG_0001 goes into CART and gets no id."""
     files = [
         bup("aether/SAVES/T-300/01/GAMEOPT_001.BUP", "GAMEOPT_001", 30, 10, 101),
         bup("aether/SAVES/T-300/01/GAMESAV_001.BUP", "GAMESAV_001", 60, 50, 102),
@@ -227,6 +228,8 @@ def case_highslot() -> dict:
         files.append(bup(p, "GAMESAV_001", 60, 20 + k, 110 + k))
     files.append(bup("satiator-saves/[SLOT17]/T-301/GAMESAV_001.BUP", "GAMESAV_001", 60, 90, 120))
     files.append(bup("SAVES/LATEST/GENSAVE_001.BUP", "GENSAVE_001", 70, 3000, 130))
+    files.append(bup("SAVES/LATEST/GENSAVE_002.BUP", "GENSAVE_002", 70, 3000, 131, tail=bytes([1, 2, 3])))
+    files.append(bup("SAVES/LATEST/GENBIG_0001.BUP", "GENBIG_0001", 40000, 3000, 132))
     return {"runs": 2, "dirs": ["aether"], "files": files}
 
 
@@ -253,9 +256,6 @@ def case_gens() -> dict:
         bup("aether/SAVES/T-123/G000/G00001/ABC_SAVE_01.BUP", "ABC_SAVE_01", 60, 1, 55),
     ]
     return {"runs": 2, "dirs": ["aether"], "files": files}
-
-
-# --- Tidy cases (SPEC §5.17 Tidy saves), realized by realize.py and by the C# TempCard -----------------
 
 
 def match_real() -> dict:

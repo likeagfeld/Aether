@@ -38,7 +38,7 @@ static class ImportSlot
         string set = SaveGen.Cur(run.Card, path).Path;
         var into = new Destination(run, rule == ConflictRule.AllToAlt ? set + "/ALT" : set, older, rule, set + "/ALT", copied);
         foreach (var versions in ByRecord(saves.Where(s => !s.ForCart))) into.Take(versions);
-        into = new Destination(run, path + "/" + Cart, older + "/" + Cart, ConflictRule.Count, "", copied) { IsCart = true };
+        into = new Destination(run, path + "/" + Cart, older + "/" + Cart, ConflictRule.Count, "", copied: null) { IsCart = true };
         foreach (var versions in ByRecord(saves.Where(s => s.ForCart))) into.Take(versions);
         return slots;
     }
