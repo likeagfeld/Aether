@@ -5,6 +5,8 @@
 #include "layout.h"
 #include "uitext.h"
 
+int fake_shapes_ignored = 1;                            /* fake_screen.c: the texts are looked at alone */
+
 /* stubs. The hint slots are the ones prewarm gives the default hints; on them every om_ut_text call and every raster
  * is counted, and a refusal (s_refuse) returns -1 and keeps the old text */
 static const char *const k_def[4] = { "L/R or A: change", "\xC2\xB7 B/Start: close, save", "L/R or A: change",

@@ -1,5 +1,7 @@
 /* menu/host-tests/fake_screen.c -- drawing, text slots and cover art that do nothing, for a test of a view: what it wants to see it
  * defines itself, and its own is taken (all here are weak). A function a view newly calls gets its stand-in here. BSD-3-Clause. */
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "art.h"
 #include "ondraw.h"
@@ -11,12 +13,16 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 #define FAKE __attribute__((weak))
 
-FAKE void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z) { }
+/* a shape a test didn't expect would escape its layout checks: it says so and stops. A test that looks at no shapes sets this to 1 */
+FAKE int fake_shapes_ignored;
+#define UNSEEN(name) do { if (fake_shapes_ignored) return; printf("FAIL %s drawn, and this test has no " name " of its own\n", name); exit(1); } while (0)
+FAKE void om_v1_sprite(int x, int y, uint32_t tex, int w, int h, uint32_t lut, uint16_t pmod, int z) { UNSEEN("om_v1_sprite"); }
 FAKE void om_v1_scaled(int x0, int y0, int x1, int y1, uint32_t tex, int w, int h, uint32_t lut, uint32_t gour, uint16_t pmod,
-                       int z) { }
-FAKE void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z) { }
-FAKE void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z) { }
-FAKE void om_v1_clip(int x0, int y0, int x1, int y1, int z) { }
+                       int z) { UNSEEN("om_v1_scaled"); }
+FAKE void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t gour, uint16_t pmod, int z) { UNSEEN("om_v1_quad"); }
+FAKE void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z) { UNSEEN("om_v1_line"); }
+FAKE void om_v1_clip(int x0, int y0, int x1, int y1, int z) { UNSEEN("om_v1_clip"); }
+
 FAKE void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { }
 FAKE uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
 FAKE void om_v1_write(uint32_t off, const uint16_t *src, uint32_t n) { }

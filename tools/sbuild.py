@@ -550,7 +550,7 @@ def online_objects(out: Path, flags: list) -> list[Path]:
 
 
 def menu_symbols_used(objs: list, entry: str) -> list[str]:
-    """the menu's and SGL's functions and variables an overlay reaches from its entry: the menu is linked to keep them"""
+    """the menu's and SGL's functions and variables an overlay's objects name: the menu is linked to keep them"""
     joined = objs[0].parent / "joined.o"
     run([PFX + "ld", "-r", "--gc-sections", "-e", entry, *objs, "-o", joined])
     names = subprocess.run([PFX + "nm", "-u", str(joined)], check=True, capture_output=True, text=True).stdout.split()

@@ -9,6 +9,7 @@
 #include "v1.h"
 #include "vdp2theme.h"
 
+int fake_shapes_ignored = 1;                            /* fake_screen.c: the texts are looked at alone */
 static uint32_t s_list, s_shown;
 static int s_list_names, s_texts;
 uint32_t om_v1_list(void) { return s_list; }
