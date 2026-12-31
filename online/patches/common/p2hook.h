@@ -120,6 +120,10 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
                                              * Library User's Guide (ST-162-R1, SCU Interrupt Routine Priority Change) forbids the case: SR alone,
                                              * without the SCU's mask, may be 0 or 15 only, the SH-2 must never refuse what the SCU lets through */
 #endif
+#ifndef LS_P2_FULL
+#define LS_P2_FULL 1                        /* 0: a full frame of the adapter's asks for no second one at once. For a game whose bundle is just that long
+                                             * (WarCraft II, 16 bytes a step): the adapter, without its receipt yet, sends the same bytes again, 3.4 ms */
+#endif
 #ifndef LS_P2_BRIEF
 #define LS_P2_BRIEF 0                       /* 1: a status read visits in V-blank only for a caller that is masked itself */
 #endif

@@ -577,7 +577,7 @@ class Limits(unittest.TestCase):
     MEASURED = {"street-racer": (240, 1060)}
     # tried with 24 as they are, few exchanges cut: Cho Aniki 5 of 5,527, Manx TT 8 of 10,811, Guardian Heroes 83 of 5,570, all in loads
     TRIED = {"cho-aniki", "manx-tt", "nights", "street-fighter-alpha", "sonic-r", "three-dirty-dwarves", "burning-rangers", "guardian-heroes",
-             "virtua-racing"}
+             "virtua-racing", "fire-pro-s", "dodonpachi"}
     # 24 and 8 put in, and nobody has said yet how many lines they show: a name leaves this list for MEASURED or TRIED, never without a play
     OPEN = {"puzzle-fighter", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
             "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
@@ -595,6 +595,29 @@ class Limits(unittest.TestCase):
         """Virtua Racing asks for status and pads at once and tells them apart by counting: the first has to come before V-BLANK-OUT."""
         self.assertLessEqual({"winter-heat", "virtua-racing"}, {n for n, g in adapterfile.GAMES.items() if g.lets})
         self.assertIn("-DLS_P2_LETS=1", adapterfile.flags("virtua-racing"))
+
+    def test_the_first_answer_after_a_changed_request_meets_no_visit(self):
+        """asks: the first request with 08H is still answered right behind V-BLANK-OUT. Let in, that comes in the middle of a visit, and port 2 is the
+        adapter for one field (WarCraft II, three plays of three)."""
+        self.assertEqual([n for n, g in adapterfile.GAMES.items() if g.asks and g.lets], [])
+
+    def test_a_full_frame_is_all_only_where_a_bundle_never_outgrows_one(self):
+        """LS_P2_FULL 0: the other seat's pad, sync, run, mask and check in one frame. A third seat would need a second frame a step."""
+        self.assertEqual([n for n, g in adapterfile.GAMES.items() if not g.full], ["warcraft-ii"])
+        for name in ("warcraft-ii",):
+            src = "".join(p.read_text(encoding="utf-8") for p in sorted((adapterfile.PATCHES / name).glob("*.c")) if p.name != "host_test.c")
+            self.assertEqual(re.findall(r"#define LS_SEATS +(\d+)", src), ["2"])
+            g = adapterfile.GAMES[name]
+            self.assertLessEqual(g.padw + 4, g.chunk)
+            self.assertIn("-DLS_P2_FULL=0", adapterfile.flags(name))
+
+    def test_a_packet_written_in_the_middle_of_a_visit_waits_for_the_next(self):
+        """Fire Pro Wrestling S answers the pads in there: with time for a second exchange the packet went at once, for 33 lines of the main program's time in every field."""
+        self.assertLess(adapterfile.GAMES["fire-pro-s"].until, 43)
+
+    def test_a_game_that_needs_two_exchanges_a_field_has_the_time_for_the_second(self):
+        """Manx TT steps every field before a race: with other interrupts let in the second exchange came too late in the picture, and 60 steps took 63 fields."""
+        self.assertNotIn("-DLS_P2_LETS=1", adapterfile.flags("manx-tt"))
 
     def test_a_game_that_orders_the_frame_change_between_v_blanks_has_its_visit_behind_them(self):
         """Sega Rally's loops tell V-BLANK-OUT to change the frame once V-BLANK-IN is done: a visit in between kept every second frame back."""

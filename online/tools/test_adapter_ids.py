@@ -33,17 +33,42 @@ class Places(unittest.TestCase):
             adapterfile.script("guardian-heroes")
 
 
-# How far down the main stack came in play over the emulated adapter, with a visit in it and V-BLANK-OUT's work in that (write logs)
-STACK = {"bomberman": 0x06001CE4, "nights": 0x06001BA8, "guardian-heroes": 0x06001A84}
+# Main stacks that begin near the module: how far down they came in play over the emulated adapter, with a visit in it and V-BLANK-OUT's work in that
+# (write logs)
+STACK = {"nights": 0x06001BA8, "guardian-heroes": 0x06001A84, "die-hard": 0x06001CB0, "sonic-r": 0x06001B30}
 DEEPER = 100    # bytes: V-BLANK-IN in the middle of a status read and V-BLANK-OUT in the deepest part of a visit, at once: 68 by reading
+# Main stacks that begin elsewhere (the value at the first visit, emulated). FAR: a reserve, not a measured depth
+STARTS = {"battle-garegga": 0x06005C28, "cho-aniki": 0x06010000, "cotton-boomerang": 0x06043068, "decathlete": 0x06005910, "dodonpachi": 0x0602FFA8,
+          "fighting-vipers": 0x060FFC00, "megamix": 0x060FFC00, "virtua-fighter-2": 0x060FFC00, "fire-pro-s": 0x060FFC00, "guardian-force": 0x06012BD4,
+          "keriotosse": 0x0600BC20, "legend-of-oasis": 0x060F7D34, "manx-tt": 0x0601209C, "radiant-silvergun": 0x06015C7C,
+          "three-dirty-dwarves": 0x06004000, "virtual-on": 0x06100000, "warcraft-ii": 0x060653C0, "winter-heat": 0x06012834, "bomberman": 0x060BCBC0,
+          "sega-rally": 0x0604FD5C}
+FAR = 0x1000
+# Nobody has measured these yet: a name leaves the list for one of the two above, never without a play
+UNKNOWN = {"burning-rangers", "street-fighter-alpha", "street-racer", "virtua-racing", "puzzle-fighter", "sexy-parodius", "salamander", "batsugun",
+           "elevator-action", "daytona", "puyo-puyo-sun", "puzzle-bobble-3", "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98",
+           "blast-chamber", "death-tank", "duke-nukem-3d", "astal"}
+
+
+def pieces(name):
+    g = adapterfile.GAMES[name]
+    return [(lo, hi) for lo, hi, _ in g.pieces] or [(0x06001010, g.end)]
 
 
 class Stack(unittest.TestCase):
+    def test_every_game_is_in_one_list(self):
+        self.assertEqual(sorted([*STACK, *STARTS, *UNKNOWN]), sorted(adapterfile.GAMES))
+
     def test_the_module_lies_below_the_main_stack(self):
         """Guardian Heroes: 36 bytes were left between the module's end and the lowest word written"""
         for name, low in STACK.items():
             with self.subTest(name):
-                self.assertLessEqual(max(hi for lo, hi, _ in adapterfile.GAMES[name].pieces or ((0x06001010, adapterfile.GAMES[name].end, ()),) if lo < 0x06002000), low - DEEPER)
+                self.assertLessEqual(max(hi for lo, hi in pieces(name) if lo < 0x06002000), low - DEEPER)
+
+    def test_no_piece_lies_under_a_stack_that_begins_elsewhere(self):
+        for name, start in STARTS.items():
+            with self.subTest(name):
+                self.assertEqual([p for p in pieces(name) if p[0] < start and p[1] > start - FAR], [])
 
 
 # The line at which 95 of 100 visits had begun, in play over the emulated adapter (visits logs): the games whose V-BLANK-IN visit is over early
@@ -58,6 +83,18 @@ class Limits(unittest.TestCase):
         for name, at in BEGUN.items():
             with self.subTest(name):
                 self.assertLessEqual(at + WHOLE + SLOWER - LAST_BYTE - 263, adapterfile.GAMES[name].until)
+
+    def test_a_wait_that_reads_the_module_all_the_time_is_idle_in_it_too(self):
+        """DoDonPachi: V-BLANK-IN met its wait inside the module's status read in 2 of 3 fields and counted it as work; the packets left in the
+        picture instead, 40 lines of the step's own time each, and 3,300 steps took 159 fields more"""
+        g = adapterfile.GAMES["dodonpachi"]
+        self.assertLessEqual(g.idle, g.base)
+        self.assertGreaterEqual(g.idle + g.span, g.end)
+
+    def test_no_read_before_a_frame_change_asked_for_in_v_blank_out(self):
+        """Keriotosse: its V-BLANK-OUT routine asks for the frame change, behind the hook's read of the modem. Over the adapter the read took it
+        past the VDP1's look, and 1,788 of 1,872 frames came a field late. The call of ls_rx goes there, the rest of ls_vbl_core stays"""
+        self.assertIn(("ls_vbl_core", 0x30, "D108410B", "00090009"), adapterfile.GAMES["keriotosse"].code)
 
 
 if __name__ == "__main__":

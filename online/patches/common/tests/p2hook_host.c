@@ -50,6 +50,8 @@ static unsigned short picture_due;
 #define LS_P2_SEEN_BITS due_bits
 static unsigned short due_bits = 0xFFFF;
 #define LS_P2_LETS lets
+#define LS_P2_FULL full_asks
+static int full_asks = 1;                       /* a full frame may not be all the adapter holds: one more at once */
 #define LS_P2_AFTER after
 #define LS_P2_TURNS turns
 #define LS_P2_ENDS ends
@@ -943,6 +945,39 @@ static void more_at_once(void)
     }
 }
 
+/* LS_P2_FULL 0. The other console's input is 16 bytes a step, two fields of the game's: one full frame, and the adapter has no more. A second one brings
+ * the same bytes again and a third begins too late to end. 17 bytes up still take two at once. What a wait or a load leaves standing goes down by 8 bytes
+ * a step, though this adapter sends every full frame twice; one that sends the next bytes ahead of the receipt takes 16. */
+static void a_full_frame_is_all(void)
+{
+    int i, k, n, got, step, most_left = 0;
+
+    fresh(1, 81);
+    full_asks = 0, poll_every = 100, padw = 12, held_back = 1, until = 100, chunk = 16;
+    ls_p2_begin();
+    for (i = 0; i < 6; i++)
+        (void)visits_of(0x06001000, 1);
+    for (step = got = 0; step < 40; step++) {
+        for (i = 0; i < (step == 20 ? 80 : 16); i++)        /* five steps' at once */
+            A.to[A.tot++] = (unsigned char)i;
+        n = (int)A.starts;
+        (void)visits_of(0x06001000, 1);
+        CHECK(A.starts - n == 1, "step %d: %ld frames for one full one", step, A.starts - n);
+        for (P2H.none = 0, i = 0; i < 17; i++)              /* as after a packet of the hook's */
+            p2_wr((unsigned char)i);
+        k = (int)A.fromn, n = (int)A.starts;
+        (void)visits_of(0x06001000, 1);
+        CHECK(A.fromn - k == 17 && A.starts - n == 2, "step %d: %ld of 17 bytes left in %ld frames", step, A.fromn - k, A.starts - n);
+        for (; p2_rd(5) & 1; got++)
+            (void)p2_rd(0);
+        if (A.tot - got > most_left)
+            most_left = (int)(A.tot - got);
+        CHECK((step >= 20 && step < 28) || A.tot - got <= 16, "step %d: %ld bytes wait at the adapter", step, A.tot - got);
+    }
+    printf("full_frame_left %d\n", most_left);
+    full_asks = 1, held_back = 0;
+}
+
 /* A movie: a visit at V-BLANK-IN in every field, though the game is at work, but none while it waits for its frame change. */
 static void a_movie(void)
 {
@@ -1753,7 +1788,7 @@ int main(void)
     no_frame_left_open();
     over_at_its_line();
     if (LS_P2_LATE)
-        a_slow_spell(), a_movie(), held_back = 1, a_movie(), held_back = 0, more_at_once();
+        a_slow_spell(), a_movie(), held_back = 1, a_movie(), held_back = 0, more_at_once(), a_full_frame_is_all();
     a_wait_in_the_games_interrupt();
     an_end_before_it_began();
     held_up();

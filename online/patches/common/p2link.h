@@ -344,7 +344,7 @@ failed:
     P2.seen = 1;
 #ifdef P2_FIELD
     P2.sent = live != 0;
-    P2.full = in[2] >= P2_CHUNK;
+    P2.full = LS_P2_FULL && in[2] >= P2_CHUNK;
 #else
     if (P2.nout && !((in[1] << 1 ^ P2.tseq) & 0x80)) {
         P2.nout = P2.wire = 0;
