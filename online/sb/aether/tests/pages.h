@@ -91,6 +91,18 @@ static void shown(uint64_t pic)
     lv = now;
 }
 
+/* the page just drawn, for the checks of the fields after it */
+static void shows(void)
+{
+    page_t* n = &g_page[++g_n & 7];
+    n->pic = vt.now;
+    n->card = s_has_card;
+    n->passed = 0;
+    n->dots = s_has_card && DOT_Y;
+    n->rest = (uint16_t)(c555(mixc(DOT_BG, C_HI, 96)) & 0x7FFFu);
+    g_c.pages++;
+}
+
 static void page(const view_t* v)
 {
     static panel_t q;
@@ -110,13 +122,7 @@ static void page(const view_t* v)
     vt_page_end();
     g_drawing = 0;
     for (int i = 0; i < g_n_unsaid; i++) wrong |= g_unsaid[i] != vt.was && g_unsaid[i] != vt.now;
-    page_t* n = &g_page[++g_n & 7];
-    n->pic = vt.now;
-    n->card = s_has_card;
-    n->passed = 0;
-    n->dots = s_has_card && DOT_Y;
-    n->rest = (uint16_t)(c555(mixc(DOT_BG, C_HI, 96)) & 0x7FFFu);
-    g_c.pages++;
+    shows();
     g_c.torn += vt.torn;
     g_c.drawn += wrong;
     g_c.switches += vt.live != 1 || !vt.live_last;
