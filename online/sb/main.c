@@ -767,6 +767,35 @@ static bool dial_open_late(uint8_t div) { return dial_open(div) || (p2dial_late(
 #define dial_open_late dial_open
 #endif
 
+#ifdef SB_P2LINK
+static bool upd_open(void) { return p2bus_choose() && link_open(); }
+#include "p2upd.h"
+#include "aether/updbox.h"
+
+static bool g_upd_quit;
+static unsigned upd_pressed(void)
+{
+    unsigned in = pn_presses();
+    if (in & PANEL_QUIT) { g_upd_quit = true; in |= PANEL_B; }
+    return in;
+}
+
+/* Is there an update for what we are connected with? Asked before a call, never with one up. */
+static void offer_update(void)
+{
+    bool pads = g_pad_tick;
+    g_pad_tick = true;
+    upd_box(&screen_ops, upd_pressed);
+    g_pad_tick = pads;
+    g_pad_edges = 0;
+    if (g_upd_quit) g_pad_combo = true;         /* A+B+C+Start in the box: back once the call is over with */
+    g_upd_quit = false;
+    PN.dirty = 1;
+}
+#else
+#define offer_update() ((void)0)
+#endif
+
 static bool helper_boot(void);
 
 /* Dial the helper's code; false leaves no call up and the library released. */
@@ -844,7 +873,9 @@ static bool helper_boot(void)
             return false;
         }
     }
-    return !old_disc() && helper_dial();
+    if (old_disc()) return false;
+    offer_update();
+    return helper_dial();
 }
 
 static void helper_leave(void)

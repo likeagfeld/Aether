@@ -65,6 +65,7 @@ static bool g_on;
 static uint8_t dte_held(dte_t* d) { (void)d; return 0; }
 static bool link_open(int m, const char* n, uint8_t d) { (void)m; (void)n; (void)d; boots++; return true; }
 static int rejoin(void) { return 0; }
+static void offer_update(void) {}
 static bool dte_reattach(dte_t* d, int (*r)(void)) { (void)d; (void)r; return false; }
 static void hang_up(void) {}
 static bool hello(int n) { (void)n; return g_on = true; }

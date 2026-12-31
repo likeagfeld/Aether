@@ -93,6 +93,9 @@ static int s_nrows, s_list_x, s_list_y, s_cursor;
 static panel_card_t s_card;
 static char s_card_buf[4][104];
 static int s_has_card;
+#ifdef SB_P2LINK
+static int s_bar = -1;                              /* the card's bar, in percent; -1: none */
+#endif
 static char s_room_game[40], s_room_line[PANEL_ROW_W + 1];
 static int s_is_room;
 static panel_lroom_t s_lr;
@@ -601,10 +604,15 @@ static void place(const ae_place_t* p, int i)
  * the card is the boxes plus 8 px above and below, centred under the header. A card too tall for that (a long
  * message) drops the mark and stands under AETHER over ONLINE alone. A game that starts or loads has its cover at the
  * card's left, once the lobby has read it (screen_cover). */
-enum { L_TITLE, L_STATUS, L_LINE, L_DETAIL, L_DOTS, L_HINT, L_NOTE };
+enum { L_TITLE, L_STATUS, L_LINE, L_DETAIL, L_DOTS, L_HINT, L_NOTE, L_BAR };
 static const struct { uint8_t face, h, base; } k_line[] = {
     { F_TITLE, 20, 15 }, { F_BODY, 16, 12 }, { F_BODY, 14, 11 }, { F_SMALL, 13, 10 }, { 0, 12, 3 }, { F_SMALL, 15, 12 },
-    { F_SMALL, 11, 9 } };
+    { F_SMALL, 11, 9 },
+#ifdef SB_P2LINK
+    { 0, 18, 6 },
+#endif
+};
+#define BAR_W       160
 #define CREDIT_BASE 208                             /* the credit's baseline: inside the title-safe 212 */
 #define ART_H       72                              /* the cover's height; a square one is as wide */
 #define BAND_BOT    196                             /* the card ends here, above the credit */
@@ -663,6 +671,9 @@ static void draw_card(void)
     }
     if (detail[0]) { txt[n] = detail; kind[n++] = L_DETAIL; }
     if (c->kind == PANEL_CARD_BUSY || c->kind == PANEL_CARD_START) { txt[n] = 0; kind[n++] = L_DOTS; }
+#ifdef SB_P2LINK
+    if (s_bar >= 0) { txt[n] = 0; kind[n++] = L_BAR; }
+#endif
     if (hint && hint[0]) { txt[n] = hint; kind[n++] = L_HINT; }
     if (s_note) { txt[n] = s_note; kind[n++] = L_NOTE; }
     for (int i = 0; i < n; i++) h += k_line[kind[i]].h;
@@ -690,6 +701,13 @@ static void draw_card(void)
         int b = ly + k_line[kind[i]].base;
         uint32_t ink = kind[i] == L_TITLE ? C_TXT : kind[i] == L_STATUS ? C_HI : kind[i] == L_LINE ? C_TXT :
                        kind[i] == L_NOTE ? C_AMB : C_DIM;
+#ifdef SB_P2LINK
+        if (kind[i] == L_BAR) {
+            cmd_rect(s_mid - BAR_W / 2, b, BAR_W, 6, c555(mixc(card_at(b), C_DIM, 90)));
+            cmd_rect(s_mid - BAR_W / 2, b, BAR_W * s_bar / 100, 6, c555(C_HI));
+            continue;
+        }
+#endif
         if (kind[i] != L_DOTS) { centred(k_line[kind[i]].face, b, txt[i], ink, card_at(b - 4), iw); continue; }
         DOT_BG = card_at(b + 3);
         for (int d = 0; d < 3; d++) {
@@ -723,9 +741,15 @@ static void d_begin(void* u)
     s_is_room = 0;
     s_lroom = s_lname = s_llobby = 0;
     s_note = 0;
+#ifdef SB_P2LINK
+    s_bar = -1;
+#endif
 }
 
 static void d_note(void* u, const char* line) { (void)u; s_note = line; }
+#ifdef SB_P2LINK
+void screen_bar(int percent) { s_bar = percent; }
+#endif
 
 static void d_room(void* u, const char* game, const char* line)
 {

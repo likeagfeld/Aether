@@ -34,6 +34,7 @@ int sbc_error;
 
 static void say_log(const char* s) { strcat(g_log, s); strcat(g_log, ";"); }
 static void say(const char* s) { say_log(s); }
+static void offer_update(void) { say_log("offer"); }     /* ../../p2upd.h: before a dial, never with a call up */
 static bool link_init(saturn_io_mode_t m, const char* n, uint8_t div) { (void)n; (void)div; if (m == SATURN_IO_MODE_DIAL) k.call_up = false; g_open = true; return true; }
 static void link_close(void) { g_open = false; k.call_up = false; }
 static int saturn_io_open(void) { return k.modem ? SATURN_IO_OK : 1; }
@@ -120,7 +121,7 @@ static unsigned knock(int screen, int dirty)
 }
 
 #define LOOK "Looking for the modem\x80;"
-#define CALL "Calling your DreamPi or PC\x80;"
+#define CALL "offer;Calling your DreamPi or PC\x80;"
 
 int main(void)
 {

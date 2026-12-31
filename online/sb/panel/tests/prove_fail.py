@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """prove_fail.py: each mutation of panel.c must make test_panel fail (run.sh with PANEL_SRC = the mutant); a "card:"
 mutation, the SB_FRONT_AETHER build's aether/tests/run.sh; an "sbc:" or "main:" one is of
-sbc.c or main.c, a "smpcpad:" one of smpcpad.c; a "verline:" one of verline.h (also aether/tests/run.sh)."""
+sbc.c or main.c, a "smpcpad:" one of smpcpad.c; a "p2upd:" or "updbox:" one of p2upd.h or aether/updbox.h; a "verline:" one of verline.h (also aether/tests/run.sh)."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -12,7 +12,32 @@ MAIN = (HERE.parent.parent / "main.c").read_text()
 SMPCPAD = (HERE.parent.parent / "smpcpad.c").read_text()
 VERLINE = (HERE.parent.parent / "verline.h").read_text()
 
+UPDATE = (HERE.parent.parent / "p2upd.h").read_text()
+UPDBOX = (HERE.parent.parent / "aether" / "updbox.h").read_text()
+
 MUTANTS = [
+    ("p2upd: a modem is asked", "!g_upd.shown && p2bus_on()", "!g_upd.shown"),
+    ("p2upd: the same program asks again", "!g_upd.shown && p2bus_on()", "p2bus_on()"),
+    ("p2upd: a second for the answer", "((fps) * 3u / 10u)", "(fps)"),
+    ("p2upd: still for ever", "if (!before(g_upd.end)) upd_sorry();\n        else if (!before(g_upd.next)) upd_send(UPD_POLL", "if (!before(g_upd.next)) upd_send(UPD_POLL"),
+    ("p2upd: never back, waited for ever", "if (!before(g_upd.end)) upd_sorry();\n        else if (!before(g_upd.next) && upd_open())", "if (!before(g_upd.next) && upd_open())"),
+    ("p2upd: every answer is progress", "v < 100 && v > g_upd.best", "v < 100"),
+    ("p2upd: a slow one is given up", "g_upd.best = (uint8_t)v; g_upd.end = g_frames + UPD_STILL_S * g_fps;", "g_upd.best = (uint8_t)v;"),
+    ("p2upd: one that began anew is waited for", "(g_upd.ran && a < UPD_A_RUNS)", "0"),
+    ("p2upd: why it failed is not heard", "a == UPD_A_FAILED || a == UPD_A_ERROR || (g_upd.ran", "a == UPD_A_ERROR || (g_upd.ran"),
+    ("p2upd: a no to the order", "        if (a == UPD_A_ERROR) { upd_sorry(); return; }\n        break;\n    case UPD_POLL:", "        break;\n    case UPD_POLL:"),
+    ("p2upd: the dial starts on the old link", "    link_close();                       /* the dial", "    /* the dial"),
+    ("p2upd: not down yet is back", "a == UPD_A_SILENT || a == UPD_A_DONE) upd_away", "a == UPD_A_SILENT) upd_away"),
+    ("p2upd: the old version back is a success", "else if (a == UPD_A_READY || a == UPD_A_FAILED) upd_sorry();", ""),
+    ("p2upd: Later is not said", 'upd_send(UPD_LATER, "AT%U=L")', "g_upd.at = UPD_CALL"),
+    ("p2upd: installed is offered as new", "g_upd.restart = a == UPD_A_DONE;", "g_upd.restart = false;"),
+    ("p2upd: a version of any letters", "if (!i || t[i]) return;", "if (!i) return;"),
+    ("p2upd: no version", "if (!i || t[i]) return;", "if (t[i]) return;"),
+    ("p2upd: the message is gone at once", "#define UPD_SORRY_S 4u", "#define UPD_SORRY_S 0u"),
+    ("updbox: A acts at once", "#define UPD_ALONE 6u", "#define UPD_ALONE 0u"),
+    ("updbox: an older press counts", "if (before(from)) in = 0;", "(void)from;"),
+    ("updbox: no bar", "screen_bar(at);", "screen_bar(-1);"),
+    ("updbox: drawn every field", "look != shown || at != bar", "look != shown || at != bar || bar"),
     ("lite: every game's rooms listed", 'return !one_game(p) || e->game == p->host->only_game', 'return 1 || e->game == p->host->only_game'),
     ('lite: the Games row stays', "    if (lite(p)) return;                        /* the game is this disc's */", '    if (0) return;'),
     ('lite: Create sets no game', ' && (!one_game(p) || room_do(p, SB_RO_GAME, 0, p->host->only_game) >= 0)', ''),
@@ -381,7 +406,7 @@ MUTANTS = [
 
 def run(src, card=False, of="panel"):
     with tempfile.TemporaryDirectory() as d:
-        f = Path(d) / (of + (".h" if of == "verline" else ".c"))
+        f = Path(d) / (of + (".h" if of in ("verline", "p2upd", "updbox") else ".c"))
         f.write_text(src)
         env = dict(os.environ, OUT=d, **{of.upper() + "_SRC": str(f)})
         sh = HERE.parent.parent / "aether" / "tests" / "run.sh" if card else HERE / "run.sh"
@@ -398,8 +423,8 @@ def main():
     for name, old, new in MUTANTS:
         if only and not any(o in name for o in only.split(",")):
             continue
-        of = next((k for k in ("sbc", "main", "smpcpad", "verline") if name.startswith(k + ":")), "panel")
-        src = {"sbc": SBC, "main": MAIN, "smpcpad": SMPCPAD, "verline": VERLINE, "panel": SRC}[of]
+        of = next((k for k in ("sbc", "main", "smpcpad", "verline", "p2upd", "updbox") if name.startswith(k + ":")), "panel")
+        src = {"sbc": SBC, "main": MAIN, "smpcpad": SMPCPAD, "verline": VERLINE, "p2upd": UPDATE, "updbox": UPDBOX, "panel": SRC}[of]
         if src.count(old) != 1:
             sys.exit("mutation '%s': %d matches" % (name, src.count(old)))
         r = run(src.replace(old, new), name.startswith("card:") or of == "verline", of)
