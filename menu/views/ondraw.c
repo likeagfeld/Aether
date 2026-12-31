@@ -95,6 +95,7 @@ static void hint_bar(const om_onui *ui)
     uint8_t n = om_hints(ui, hints), i, blank_w = (uint8_t)on_text_w(" ");
     int total = 0, gap;
     uint16_t band = om_ui_mix(on_backdrop(160, 213), ON_BLACK, 190);
+    *end = 0;                                           /* no hint at all: while the adapter updates */
     for (i = 0; i < n; i++) total += badge_icon(hints[i].key)->w + 4 + on_text_w(hints[i].label);
     gap = n > 1 ? (296 - total - n * (blank_w - 1)) / (n - 1) : 0;   /* an item's blanks round up */
     gap = gap > 16 ? 16 : gap < 4 ? 4 : gap;

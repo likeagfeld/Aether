@@ -43,7 +43,7 @@ static om_odlobby lobby;
 static om_style style;
 
 static void box(const char *what, int kind, const char *title, const char *line, int words)
-{   /* words: the texts to be seen, the chip's and "Getting you online" among them */
+{   /* words: the texts to be seen, the chip's and the button bar's among them */
     static uint32_t at = 5000;
     int i;
     ui.dl = (uint8_t)kind; ui.dl_title = title; ui.dl_line = line;
@@ -74,9 +74,9 @@ int main(void)
     box("no box", OM_DL_NONE, "", "", 2);
     box("offered", OM_DL_UPDATE, "Adapter update 0.1.1 is ready.", "Update now", 5);
     box("loaded already", OM_DL_UPDATE, "Adapter update 10.10.10 is ready.", "Restart now", 5);
-    box("under way", OM_DL_UPDATING, "Updating the adapter.", "Don't switch off.", 4);
-    box("restarting", OM_DL_UPDATING, "Restarting the adapter", "", 3);
-    box("failed", OM_DL_UPDATING, "The update didn't work.", "Going online with the current version.", 4);
+    box("under way", OM_DL_UPDATING, "Updating the adapter.", "Don't switch off.", 3);
+    box("restarting", OM_DL_UPDATING, "Restarting the adapter", "", 2);
+    box("failed", OM_DL_UPDATING, "The update didn't work.", "Going online with the current version.", 3);
     box("a name taken", OM_DL_NAME_TAKEN, "", "", 4);
     box("closed", OM_DL_NONE, "", "", 2);
     return th_done("test_onconbox");
