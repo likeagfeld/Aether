@@ -2567,6 +2567,86 @@ static void test_lite_host(void)
     host.only_game = 0;
 }
 
+static void test_lite_gone(void)
+{
+    start("lite: the player whose actions are up leaves: the box closes and one line says who");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    CHECK(P.ldl == PANEL_LDL_ACTS, "the popup");
+    draw();
+    fake.room.row[1].seat = 3;                    /* moved: still their box, with their name */
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    draw();
+    CHECK(P.ldl == PANEL_LDL_ACTS && P.screen == PANEL_S_ROOM, "moved to another seat: it stays");
+    fake.room.row[1] = fake.room.row[--fake.room.n];
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(!P.ldl && P.screen == PANEL_S_MESSAGE && !strcmp(P.msg, "MAC left the room."), "%d, %d, '%s'", P.ldl, P.screen, P.msg);
+    fake.log[0] = '\0';
+    press(PANEL_A);
+    CHECK(!fake.log[0] && P.screen == PANEL_S_ROOM && !P.ldl, "the A meant for the box does nothing in the room: %s", fake.log);
+    CHECK(panel_poll(&P) == 1 && P.screen == PANEL_S_ROOM, "told once");
+
+    start("lite: they leave while the host picks a seat for them");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    press(PANEL_A);
+    CHECK(P.lmove == 2, "picking");
+    fake.room.row[1] = fake.room.row[--fake.room.n];
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1, "poll");
+    CHECK(!P.lmove && P.screen == PANEL_S_MESSAGE && !strcmp(P.msg, "MAC left the room."), "%d, %d, '%s'", P.lmove, P.screen, P.msg);
+
+    start("lite: another one leaves: the box stays");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    fake.room.n--;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && P.ldl == PANEL_LDL_ACTS && P.screen == PANEL_S_ROOM, "%d, %d", P.ldl, P.screen);
+
+    start("lite: we are in another room by the next poll: the box closes and nothing is said");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    fake.room.handle++;
+    fake.rooms.room[0].handle++;
+    fake.room.row[1] = fake.room.row[--fake.room.n];
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && !P.ldl && P.screen != PANEL_S_MESSAGE, "%d, %d, '%s'", P.ldl, P.screen, P.msg);
+
+    start("lite: their own question is over the box when they leave: both go in the same poll");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    fake.room.row[1].flags |= SB_M_WANTS;
+    fake.room.row[1].req = 4;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && P.screen == PANEL_S_ASK && P.prompt == PANEL_P_REQUEST, "asked: %d", P.screen);
+    fake.room.row[1] = fake.room.row[--fake.room.n];
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && !P.ldl && P.screen == PANEL_S_MESSAGE && !strcmp(P.msg, "MAC left the room."), "%d, %d, '%s'", P.ldl, P.screen, P.msg);
+
+    start("lite: another question is over the box when they leave: the box is gone when it is answered");
+    lite_room_of_three(1);
+    lite_go(PANEL_RIGHT, "P2  MAC");
+    press(PANEL_A);
+    int last = fake.room.n - 1;
+    fake.room.row[last].flags |= SB_M_WANTS;
+    fake.room.row[last].req = 4;
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && P.screen == PANEL_S_ASK, "asked: %d", P.screen);
+    fake.room.row[1] = fake.room.row[--fake.room.n];
+    fake_rooms_changed();
+    CHECK(panel_poll(&P) == 1 && P.screen == PANEL_S_ASK && !P.ldl, "%d, %d", P.ldl, P.screen);
+    press(PANEL_B);
+    CHECK(P.screen == PANEL_S_ROOM && !P.ldl, "%d, %d", P.ldl, P.screen);
+    host.only_game = 0;
+}
+
 static void test_lite_no_menu_row(void)
 {
     start("lite: no menu to go back to (no exit row from main), online or not");
@@ -2642,6 +2722,7 @@ int main(void)
     test_lite_join_choice();
     test_lite_room();
     test_lite_host();
+    test_lite_gone();
     test_lite_no_menu_row();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
