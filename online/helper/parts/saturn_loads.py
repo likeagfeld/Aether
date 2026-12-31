@@ -2,8 +2,8 @@ class SaturnLoads:
     """Discs our Saturn loads itself, from a menu on a Satiator: LOAD tells it to, LOADING says it does; after a game,
     or a RESET in one, it goes back to that menu."""
 
-    def __init__(self, helper: Helper):
-        self.helper, self.links = helper, helper.links
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
         self.next_load = None                 # (game, LOAD_ why): a LOAD answers the next POLL
         self.until = self.secs = None
         self.loaded_t = None            # the pending start (want_t) our Saturn last said LOADING for

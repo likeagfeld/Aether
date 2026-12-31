@@ -2,8 +2,8 @@ class SaturnBoot:
     """Our own Saturn from the START it is given to its game's first run: its GO, its signs of life, and its disc loaded
     once more when nothing comes."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

@@ -76,10 +76,11 @@ These read the parts from outside and follow a rename: `lab_*.py`, `online/rig` 
 
 ## Types
 
-Only where the parts meet: what a part belongs to (`def __init__(self, links: Links)`), and an object that begins as `None` or `{}` and is another part's
-business (`self.ls: Lockstep = None`, `self.peers: Dict[bytes, Peer] = {}`). From these the checker works out the rest, so a new part needs the one in
-its `__init__`; nothing inside a part needs any. `python3 online/helper/check_names.py` (it wants `pip install mypy`; GitHub runs it) then finds a name that
-is gone, in the helper and in the tools that reach into it. Python 3.7 runs them as they are: annotations aren't evaluated (`intro`).
+Only where the parts meet, as comments, so any Python the helper runs on still takes them: what a part belongs to (`self.L = links  # type: Links`), and an
+object that begins as `None` or `{}` and that others use (`self.ls = None  # type: Lockstep`). From these the checker works out what it can of the rest; a
+new part needs the one line in its `__init__`. `python3 online/helper/check_names.py` (it wants `pip install mypy`; GitHub runs it) then finds a name that
+is gone, in the helper and in the tools that reach into it. It doesn't find all: a room or a peer handed to a function as `r` or `p` has no type there,
+nor has `self.sb` in the lab files. After a rename, search the old name as well.
 
 ## Tests
 

@@ -2,8 +2,8 @@ class RoomScreen:
     """The rooms and ours as our player sees them: the pages of ROOMS and ROOM for the Saturn, plain data for the
     page."""
 
-    def __init__(self, rooms: Rooms):
-        self.rooms, self.L = rooms, rooms.L
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
         self.handles, self.next_handle = {}, 1
         self.gen = Generations()
 

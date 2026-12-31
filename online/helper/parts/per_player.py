@@ -2,8 +2,8 @@ class PerPlayer:
     """The delay choice Per player: every helper sends its pads to every other, and each player's own path decides the
     delay of their own pad."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

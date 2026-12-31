@@ -2,8 +2,8 @@ class Partner:
     """Asking another player to play: one partner at a time, then either picks a game and both load and start it. Here are
     the ask, the pick (want) and who is ready."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.asked = None               # the helper id our player asked to play, or whose ask it accepted
         self.want, self.want_t, self.want_done_t, self.want_until = 0, 0, 0, None
         self.want_picked = False        # want came from a pick (the partner loads it), not an old Saturn's READY

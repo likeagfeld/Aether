@@ -2,8 +2,8 @@ class DiscLaunch:
     """Discs this helper loads itself, on a MiSTer: the game a start or our player picked, the same one again when it
     didn't boot, and Aether's own disc when a game is over."""
 
-    def __init__(self, helper: Helper):
-        self.helper, self.links = helper, helper.links
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
         self.lobby = 0                  # the game whose end the pending load_core (the lobby disc's) follows
         self.lobby_loading = False      # that load_core went out: the lobby disc is coming (until its HELLO)
         self.own_back = False           # that load_core's disc is the game's own: no lobby disc here

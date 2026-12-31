@@ -117,7 +117,7 @@ class LinkTest:
     helpers deliver them to their own Saturn, or bounce them back), and log both sides' numbers."""
 
     def __init__(self, links=None, clock=time.monotonic, log_path=None):
-        self.L = links
+        self.L = links  # type: Links
         self.clock = clock
         self.log_path = log_path
         self.deliver = None             # bytes to our Saturn, while the call is in link test mode
@@ -130,7 +130,7 @@ class LinkTest:
 
     def _reset(self):
         now = self.clock()
-        self.cfg: Dict[str, Any] = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])
+        self.cfg = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])  # type: dict
         self.parser = LtParser()
         self.connect = self.dial = ""
         self.sat_ver = 0

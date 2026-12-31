@@ -2,8 +2,8 @@ class Presence:
     """Our own Saturn as the others see it: here or away, idle, loading a disc, on its way back from a game; and how long
     its place is kept meanwhile."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.online = True              # the player's ONLINE choice
         self.here = False               # it is on the helper call: in the switchboard or a relayed game
         self.ever_here = False

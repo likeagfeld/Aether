@@ -17,7 +17,9 @@ KINDS = re.compile(r"\[(attr-defined|call-arg|name-defined)\]$")
 # --prove: (file, a name, what it is taken for): both were broken like this by a rename
 FAULTS = [("../rig/sbdiag.py", "self.session_file.path", "self.path"),
           (HELPER, "self.L.news.tell(", "self.L.rooms._tell("),
-          (HELPER, "self.rooms.by_id", "self.rooms.rooms")]
+          (HELPER, "self.rooms.by_id", "self.rooms.rooms"),
+          (HELPER, "def rooms_body(", "def rooms_page("),
+          ("../rig/lsharness.py", "sb.LsFeed(", "sb.LockFeed(")]
 
 
 def missing(here):
@@ -29,7 +31,8 @@ def missing(here):
     with open(os.path.join(here, HELPER), encoding="utf-8") as f:
         ours = set(re.findall(r"^class (\w+)", f.read(), re.M)) | {"sbhelper"}
     return [l for l in got.stdout.splitlines() if KINDS.search(l) and
-            (l.startswith(HELPER) or ours & set(re.findall(r'"(\w+)', l)))]
+            (l.startswith(HELPER) or "[call-arg]" in l or "Module has no" in l or
+             ours & set(re.findall(r'"(\w+)', l)))]
 
 
 def prove():

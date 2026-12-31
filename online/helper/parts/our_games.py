@@ -2,9 +2,9 @@ class OurGames:
     """The games our own Saturn can load: the list its menu sent (MY_GAMES), else what is in this computer's online
     folders; and that list as the menu and the page show it, in a room and with a partner."""
 
-    def __init__(self, helper: Helper):
-        self.helper, self.links = helper, helper.links
-        self.from_saturn: Dict[int, str] = None     # from MY_GAMES: used instead of the online folders
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
+        self.from_saturn = None  # type: dict[int, str]  # from MY_GAMES: used instead of the online folders
         self.part = {}
         self.file_pairs = {}            # match id -> GameShelf.disc_now when that game was last picked
         self.list_key, self.list_gen = None, random.randrange(256)

@@ -4,7 +4,6 @@ class Links:
     silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (SessionLog.silence_watch)
     active_player = True                # --active-player: this helper's as the lockstep host (OwnTurn.want)
     debug_remote = False                # --debug-remote: ctl may hold our Saturn's pad in a lockstep game
-    edge_own: tuple                     # Per player: (when, our path's time), what our next game starts at
 
     def __init__(self, port=DEFAULT_UDP_PORT, host="0.0.0.0", room=DEFAULT_ROOM, matchmaker=None,
                  stun=DEFAULT_STUN, clock=time.monotonic, broadcast_ports=(DEFAULT_UDP_PORT,), state_file=None,
@@ -34,8 +33,8 @@ class Links:
         self.dgram_error_log = 0.0      # when the next datagram error may be logged with its traceback
         self.room = room
         self.broadcast_ports = broadcast_ports
-        self.peers: Dict[bytes, Peer] = {}
-        self.local: Dict[str, Any] = {"name": "", "game": 0, "title": "", "where": W_AWAY, "partner": NO_HID, "pick": 0}
+        self.peers = {}  # type: dict[bytes, Peer]
+        self.local = {"name": "", "game": 0, "title": "", "where": W_AWAY, "partner": NO_HID, "pick": 0}  # type: dict
         self.line = SaturnLine()        # to our own Saturn
         self.info_seq = 0
         self.flags = 0
@@ -62,9 +61,10 @@ class Links:
         self.leave_to_room = lambda: False              # our Saturn leaves its game: True when we load a disc for it
         self.retry_boot = lambda game: None             # our Saturn's game never ran: how its disc loads again, or None
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
+        self.edge_own = None            # Per player: (when, our path's time), what our next game starts at
         self.played = set()             # (room, start stamp, hid): that member played in that start
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
-        self.ls: Lockstep = None        # when a session file is given (or a room starts one)
+        self.ls = None  # type: Lockstep  # when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT

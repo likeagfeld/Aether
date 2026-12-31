@@ -56,14 +56,14 @@ class NoMatchmaker:
 class Hostile:
     def __init__(self, a):
         spec = importlib.util.spec_from_file_location("sbhelper", a.helper)
-        self.L: "sbhelper.Links"
         self.sb = sb = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sb)
         ip, port = a.victim.rsplit(":", 1)
         self.victim, self.page, self.pid = (ip, int(port)), a.page, a.pid
         self.dir = tempfile.mkdtemp(prefix="hostile-")
-        L = self.L = sb.Links(port=0, room=a.room, matchmaker=NoMatchmaker(), stun=("127.0.0.1", 9),
+        L = sb.Links(port=0, room=a.room, matchmaker=NoMatchmaker(), stun=("127.0.0.1", 9),
                               state_file=os.path.join(self.dir, "state.json"), lobby=True)
+        self.L = L  # type: sbhelper.Links
         L.udp = OnlyTo(L.udp, self.victim)
         L.lobby.lan_addr, L.lobby.lan_ports = ip, [int(port)]
         L.presence.here = L.presence.ever_here = True

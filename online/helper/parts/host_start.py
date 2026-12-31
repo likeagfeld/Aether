@@ -2,8 +2,8 @@ class HostStart:
     """The start of a room's game, by its host: who plays, the countdown, everybody's disc loading, the question when
     one doesn't, the game running and its end."""
 
-    def __init__(self, rooms: Rooms):
-        self.rooms, self.L = rooms, rooms.L
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
 
     def press(self):
         """Host: every seated console with the game (and, in a lockstep game, every watcher) loads it and goes in.

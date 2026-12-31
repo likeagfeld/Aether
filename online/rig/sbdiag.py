@@ -40,6 +40,7 @@ log = logging.getLogger("sbdiag")
 hashes = open(os.path.join(DIR, "hashes.csv"), "a")
 
 _put_hash = sb.LsRelay.put_hash
+hold_path = {}                  # a host's LsRelay -> the file that holds its session
 
 
 def put_hash(self: "sbhelper.LsRelay", seat, frame, h):
@@ -47,7 +48,7 @@ def put_hash(self: "sbhelper.LsRelay", seat, frame, h):
     hashes.flush()
     first = self.first_desync
     _put_hash(self, seat, frame, h)
-    path = getattr(self, "hold_path", None)     # _begin_hook's
+    path = hold_path.get(self)
     if HOLD and first is None and self.first_desync is not None and path:
         self.hold = self.next + 2
         with open(path, "w") as f:
@@ -114,7 +115,7 @@ _begin = sb.Lockstep._begin
 def _begin_hook(self: "sbhelper.Lockstep", *a, **kw):
     _begin(self, *a, **kw)
     if self.relay is not None and self.session_file.path:
-        self.relay.hold_path = self.session_file.path + ".hold"
+        hold_path[self.relay] = self.session_file.path + ".hold"
 
 
 sb.Lockstep._begin = _begin_hook

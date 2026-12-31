@@ -2,8 +2,8 @@ class Leaving:
     """How a lockstep game ends: a player leaves with A+B+C+Start, a seat is lost or never plays, the room stops
     everybody at one frame; and our own Saturn sent back to its room or its next disc."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.leaver = None              # our Saturn, gone by its own reset as its session ended (leaver_tick)
         self.reset()
 

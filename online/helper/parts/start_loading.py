@@ -2,8 +2,8 @@ class StartLoading:
     """Where each console of a room's start is: on the disc, still loading it, hung up, or on a disc that doesn't say
     which it is."""
 
-    def __init__(self, rooms: Rooms):
-        self.rooms, self.L = rooms, rooms.L
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
 
     @staticmethod
     def included(st):

@@ -1,8 +1,8 @@
 class PlayerView:
     """The players as our Saturn's menu and the page show them: names, where they are, pings, and STATE's rows."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.suffixes = {}              # hid -> the id bytes (hex) shown after its name, kept for the session
         self.old_told = set()           # the helpers out_of_date() has named to our player
         self.roster_gens = Generations()

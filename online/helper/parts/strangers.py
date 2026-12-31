@@ -2,8 +2,8 @@ class Strangers:
     """Addresses we hold no link to: what is refused, what is logged of it, and whose packets are ignored for a while (too
     many bad ones, too many first contacts)."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.refused = {}               # (why, IP) -> held until (log_once), least recently logged first
         self.lines = [0.0, 0, 0]        # this window's end, refused-HELLO lines in it, and those not logged
         self.strikes = {}               # IP -> [strikes, first strike, ignored until]

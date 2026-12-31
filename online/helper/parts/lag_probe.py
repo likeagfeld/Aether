@@ -15,7 +15,7 @@ class LagProbe:
         game, _, rest = spec.partition(",")
         if game not in LP_PRESETS:
             raise ValueError("--lag-probe: one of %s" % ", ".join(sorted(LP_PRESETS)))
-        o: Dict[str, Any] = dict(LP_PRESETS[game])
+        o = dict(LP_PRESETS[game])  # type: dict
         for kv in filter(None, rest.split(",")):
             k, _, v = kv.partition("=")
             if k not in o:

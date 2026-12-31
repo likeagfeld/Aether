@@ -2,8 +2,8 @@ class FirstContact:
     """HELLO: how two helpers prove who they are and agree on a key. First contact (Diffie-Hellman, only to a candidate of
     ours), or proof of a token we hold: a recent peer's or an introduction's."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
         self.hs = {}                    # helper id -> Handshake

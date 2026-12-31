@@ -2,8 +2,8 @@ class SessionStart:
     """How a room's game starts: its host waits for every console on the disc, picks who decides the pads and tells the
     others."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
 
     def configure(self, cfg):
         """A room started a lockstep game: game, plays (helper id or None per seat), watchers, lshost, sid, pad,

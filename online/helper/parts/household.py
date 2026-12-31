@@ -2,8 +2,8 @@ class Household:
     """The other helpers behind our public address, and "Saturns in this house link over": which new links may be made,
     and by which way first. A link that is up stays."""
 
-    def __init__(self, links: Links):
-        self.L = links
+    def __init__(self, links):
+        self.L = links  # type: Links
         self.choice = "auto"            # HOUSE_MODES
         self.saved_ip = None            # the public IP the state file had: "home" needs it before STUN answers
         # Automatic: hid -> [since, addr, body, tried]: the public address of a helper on our LAN has its turn first;

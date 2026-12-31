@@ -2,8 +2,8 @@ class LivePorts:
     """A room's seats changed while its game plays: a player gets another's port, every console's game taking it at one
     frame."""
 
-    def __init__(self, rooms: Rooms):
-        self.rooms, self.L = rooms, rooms.L
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
 
     def now(self, r):
         """While the room's lockstep game plays: (its start, the ports it has, the ports with no pad plugged in, the

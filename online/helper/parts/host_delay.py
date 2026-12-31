@@ -2,8 +2,8 @@ class HostDelay:
     """The input delay of a lockstep game, as its host sets it: Adaptive, Fixed, At breaks, or a game's own. What the
     consoles ask for, how long they wait, and when it may come down."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

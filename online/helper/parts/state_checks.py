@@ -1,8 +1,8 @@
 class StateChecks:
     """Are the consoles in step: each hook's checks of its game's state, sent to the host, which compares them."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

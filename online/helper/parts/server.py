@@ -31,8 +31,8 @@ class Server:
     """The helper's one loop: waits for the call of our Saturn, the other helpers, the page and the test rig, and gives
     each its turn."""
 
-    def __init__(self, helper: Helper, host, port, clock=None, web=None):
-        self.helper, self.links = helper, helper.links
+    def __init__(self, helper, host, port, clock=None, web=None):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
         self.clock = clock or (self.links.clock if self.links else time.monotonic)
         self.sel = selectors.DefaultSelector()
         self.loop = LoopWatch()
@@ -44,9 +44,9 @@ class Server:
         self.stopping = False           # stop_soon: serve_forever returns after this step
         self.keep_running = False       # main: a tick that raises is logged, not the end of the process
         self.tick_errors = {}           # part -> (logged again from, failures since the last log)
-        self.debug: DebugRemote = None               # --debug-remote: a DebugRemote
-        self.live: LiveStatus = None                # main: a LiveStatus when LIVE_STATUS is on and this player is not a rig's
-        self.web: Web = None
+        self.debug = None  # type: DebugRemote  # --debug-remote
+        self.live = None  # type: LiveStatus  # main: when LIVE_STATUS is on and this player is not a rig's
+        self.web = None  # type: Web
         if web is not None and self.links:      # (host, port, udp host)
             self.web = Web(Companion(helper), self.sel, web[0], web[1], self.clock, web[2])
 

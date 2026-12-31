@@ -23,8 +23,8 @@ class Options(unittest.TestCase):
     def dests(fn):
         for call in ast.walk(fn):
             if isinstance(call, ast.Call) and getattr(call.func, "attr", "") == "add_argument":
-                named = [k.value.value for k in call.keywords if k.arg == "dest"]
-                flags = [x.value for x in call.args]
+                named = [ast.literal_eval(k.value) for k in call.keywords if k.arg == "dest"]
+                flags = [ast.literal_eval(x) for x in call.args]
                 flag = next((f for f in flags if f.startswith("--")), flags[0])
                 yield named[0] if named else flag.lstrip("-").replace("-", "_")
 

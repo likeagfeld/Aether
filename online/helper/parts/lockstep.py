@@ -3,10 +3,10 @@ class Lockstep:
     sends each frame's to all (or, Per player, every helper sends its own to every other). A room starts it, or a test's
     session file. This class holds the session itself and gives each part its turn (tick)."""
 
-    def __init__(self, links: Links, path=None):
-        self.L = links
-        self.cfg: dict = None           # a session file's, as SessionFile read it
-        self.rcfg: dict = None          # a room's start: it replaces the session file while it stands
+    def __init__(self, links, path=None):
+        self.L = links  # type: Links
+        self.cfg = None  # type: dict  # a session file's, as SessionFile read it
+        self.rcfg = None  # type: dict  # a room's start: it replaces the session file while it stands
         self.last_tick = None           # when tick last ran (LS_HELD_UP_S)
         self.deliver = lambda data: False
         self.leaving = Leaving(self)
@@ -33,7 +33,7 @@ class Lockstep:
         for part in self.per_session:
             part.reset()
         self.sid = None
-        self.edge = None                # --sync edge: this session's EdgeSession (None: the host bundles, as ever)
+        self.edge = None  # type: EdgeSession  # --sync edge: this session's (None: the host bundles, as ever)
         self.host = False
         self.src = None                 # our Saturn's source: its pad goes in whichever port plays it
         self.srcs = []                  # source -> helper id (a room's start) or name (a session file)
@@ -41,8 +41,8 @@ class Lockstep:
         self.seats = self.delay = 0
         self.width = 1
         self.game = 0
-        self.relay = None
-        self.feed = None
+        self.relay = None  # type: LsRelay  # the host's
+        self.feed = None  # type: LsFeed
         self.active = False             # our Saturn said GO: its bytes are game frames
         self.host_hid = None
         self.recv = {}                  # helper id -> its seat, or None for a watcher (host)

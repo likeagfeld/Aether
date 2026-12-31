@@ -2,8 +2,8 @@ class SeatPads:
     """A seat's side of the pads: ours go to the host, its bundles come back; without the host our Saturn plays on
     alone."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

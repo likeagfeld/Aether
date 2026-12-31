@@ -29,7 +29,8 @@ class DebugRemote:
     stream; a load to a menu replaces the STATE answering its next POLL with a LOAD."""
 
     def __init__(self, server, path):
-        self.srv, self.h, self.clock, self.path = server, server.helper, server.clock, path
+        self.srv, self.h = server, server.helper  # type: Server, Helper
+        self.clock, self.path = server.clock, path
         self.seq = 0
         self.jobs = collections.deque()     # {"kind": "pad"/"load", "sock", "t", ...}, oldest first
         self.ready_t = 0.0                  # the next pad goes no earlier: the last one's hold, then CTL_GAP_S

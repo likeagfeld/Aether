@@ -6,7 +6,7 @@ class Helper:
         self.player = PlayerFile(player_file)
         self.lobby_return = lobby_return
         self.in_hello = self.in_end = False     # inside a HELLO, inside the end of a call
-        self.links = links
+        self.links = links  # type: Links
         self.shelf = shelf or GameShelf(folders=[])
         self.launcher = launcher
         self.clock = clock or (links.clock if links else time.monotonic)

@@ -2,8 +2,8 @@ class OwnTurn:
     """The one player whose game says that only they compete plays their own pad at once (ROOM_ACTIVE games: Winter
     Heat, Decathlete); the others see it as it arrives."""
 
-    def __init__(self, ls: Lockstep):
-        self.ls, self.L = ls, ls.L
+    def __init__(self, ls):
+        self.ls, self.L = ls, ls.L  # type: Lockstep, Links
         self.reset()
 
     def reset(self):

@@ -2,8 +2,8 @@ class RoomSeating:
     """Who sits where in a room we host: the seats its game uses, the wait line, and who moves up when a game is
     over."""
 
-    def __init__(self, rooms: Rooms):
-        self.rooms, self.L = rooms, rooms.L
+    def __init__(self, rooms):
+        self.rooms, self.L = rooms, rooms.L  # type: Rooms, Links
 
     def room_seats(self, r):
         return ROOM_SEATS_MAX

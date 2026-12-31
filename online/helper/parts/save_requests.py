@@ -2,8 +2,8 @@ class SaveRequests:
     """Our Saturn's saves over the call: its own for a game it may host (SAVE_PUT, SAVE_ZPUT), and the shared one of the
     game about to start (SAVE?, SAVE_ZQ)."""
 
-    def __init__(self, helper: Helper):
-        self.helper, self.links = helper, helper.links
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
         self.kept = collections.OrderedDict()  # game -> (our Saturn's save for it, its packed form), the newest last
 
     def put(self, call, seq, body):

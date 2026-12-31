@@ -2,9 +2,9 @@ class ClassicRelay:
     """A classic NetLink game between two consoles: the match (both sides' GO), then its bytes as they come, and a call
     that drops and comes back."""
 
-    def __init__(self, links: Links):
-        self.L = links
-        self.patch: Patch = None               # Patch, pending or active
+    def __init__(self, links):
+        self.L = links  # type: Links
+        self.patch = None  # type: Patch  # pending or active
         self.done = collections.OrderedDict()   # relay id -> an ended one, whose late bytes are counted
 
     def _go_body(self, game, mine, theirs, nonce):
