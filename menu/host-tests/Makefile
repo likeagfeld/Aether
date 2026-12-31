@@ -210,6 +210,9 @@ CFLAGS_test_diagtitle := -I../pop
 # the Online screens' texts over the real uitext.c, frame by frame
 EXTRA_test_onsteady := $(ONVIEWS) ../ui/uitext.c fake_screen.c
 CFLAGS_test_onsteady := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
+# Aether Online opened a second time: its screens' tables in the menu's work RAM hold what was left there
+EXTRA_test_onagain := $(filter-out ../views/onpaint.c,$(ONVIEWS)) ../ui/uitext.c fake_screen.c
+CFLAGS_test_onagain := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := $(ONVIEWS) fake_screen.c
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all

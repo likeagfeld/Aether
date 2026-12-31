@@ -23,6 +23,7 @@ FAKE void om_v1_quad(int x0, int y0, int x1, int y1, uint16_t color, uint32_t go
 FAKE void om_v1_line(int xa, int ya, int xb, int yb, uint16_t color, uint16_t pmod, int z) { UNSEEN("om_v1_line"); }
 FAKE void om_v1_clip(int x0, int y0, int x1, int y1, int z) { UNSEEN("om_v1_clip"); }
 
+FAKE om_ut om_ut_lent[OM_UT_LENT];
 FAKE void om_v1_gouraud(uint32_t at, uint16_t a, uint16_t b, uint16_t c, uint16_t d) { }
 FAKE uint16_t om_v1_gour_delta(int dr, int dg, int db) { return (uint16_t)(dr + dg + db); }
 FAKE void om_v1_write(uint32_t off, const uint16_t *src, uint32_t n) { }

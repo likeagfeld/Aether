@@ -200,9 +200,9 @@ def test_online_overlay_sources_stay_out_of_the_menu():
         menu = sbuild._app_sources(fake)
         assert not set(menu) & (set(online) | set(sbuild.libupd_files()))
         assert sbuild.ONLINE_MENUS_OWN | {"libupdld.c"} <= {p.name for p in menu}
-    assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00226000, 0x00226000 + 0x16800)
+    assert (sbuild.ON_BASE, sbuild.ON_END) == (0x00226000, 0x00226000 + 0x16000)
     lay = (sbuild.MSRC / "omlayout.h").read_text()
-    assert "OM_LW_ONLINE           0x00226000u" in lay and "OM_LW_ONLINE_MAX       0x00016800u" in lay
+    assert "OM_LW_ONLINE           0x00226000u" in lay and "OM_LW_ONLINE_MAX       0x00016000u" in lay
     assert "OM_LW_GAMESDB_MAX      0x00026000u" in lay
     assert "ASSERT(___on_bss_end <= 0x0023C000" in (sbuild.APP / "online.ld").read_text()
     assert "ASSERT(___lu_bss_end <= 0x0023C000" in (sbuild.APP / "libupd.ld").read_text()

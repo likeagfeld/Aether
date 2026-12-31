@@ -11,6 +11,7 @@
 #define RAS_MAX_W 504u                      /* CMDSIZE width field: 6 bits of w / 8 */
 #define RAS_MAX_H 21u                       /* the tallest face (hero, 16 + 5) */
 static uint8_t s_ras[RAS_MAX_W / 2 * RAS_MAX_H] __attribute__((aligned(4)));
+om_ut om_ut_lent[OM_UT_LENT];
 static uint32_t s_pool = OM_VRAM_UI, s_end = OM_VRAM_UI_END;   /* s_end: lowered by om_ut_pool_cap */
 static uint32_t s_last_us, s_worst_us, s_count, s_frame_us;
 static int32_t s_budget_us = 1 << 30;

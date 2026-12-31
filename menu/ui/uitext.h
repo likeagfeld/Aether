@@ -20,6 +20,11 @@ typedef struct {
     uint8_t face, asc, lut_ok, blut_ok;   /* blut_ok: the band LUTs match the main LUT (written on first marquee use) */
 } om_ut;
 
+/* the menu's work RAM lent to the Online screens (views/onpaint.c), whose own room (OM_LW_ONLINE_MAX) is full. It outlives
+ * ONLINE.BIN's memory, which is cleared at each opening: the screens clear this then too */
+#define OM_UT_LENT 32
+extern om_ut om_ut_lent[OM_UT_LENT];
+
 void om_ut_reset_pool(void);
 uint32_t om_ut_pool_used(void);                         /* bytes of OM_VRAM_UI handed out */
 /* swaps the pool's next byte and end with *pool / *end: om_ut_alloc hands out another range until swapped back

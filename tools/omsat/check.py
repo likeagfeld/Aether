@@ -14,7 +14,7 @@ GDB_MAX_FILE = 0x00026000 - 4        # menu/app/sd.c:65 `size + 4 > cap`; cap OM
 LIB_MAX_FILE = 208 * 1024 - 4        # sd.c:65; cap OM_LIBBUF (menu/app/main.c:23)
 ART_MAX_HEAD = 0x0001E000 - 4        # menu/app/card.c:37 `need + 4 > arttab_cap`; cap OM_LW_ARTTAB_MAX (0x20000 -> 0x1E000)
 ART_MAX_ENTRIES = (ART_MAX_HEAD - bf.HEADER_SIZE) // 48
-VRT_MAX_FILE = 0x00003800 - 4        # sd.c:65; cap OM_LW_VRTILES_MAX (omlayout.h), menu/app/card.c load_vrt
+VRT_MAX_FILE = 0x00004000 - 4        # sd.c:65; cap OM_LW_VRTILES_MAX (omlayout.h), menu/app/card.c load_vrt
 BLG_MAX_FILE = 0x00002000            # whole sectors <= OM_LW_BIGLOGO_MAX (omlayout.h), menu/app/audioboot.c disc read
 
 

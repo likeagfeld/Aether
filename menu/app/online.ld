@@ -12,4 +12,4 @@ SECTIONS
     ___on_img_len = ___on_img_end - 0x00226000;
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
-ASSERT(___on_bss_end <= 0x0023C800, "ONLINE.BIN (with .bss) runs past OM_LW_ONLINE + OM_LW_ONLINE_MAX (omlayout.h)")
+ASSERT(___on_bss_end <= 0x0023C000, "ONLINE.BIN (with .bss) runs past OM_LW_ONLINE + OM_LW_ONLINE_MAX (omlayout.h)")

@@ -522,7 +522,7 @@ POP_FAKE_KEEP = ("_s_mkdir", "_s_chdir", "_s_rename", "_s_opendir", "_s_stat", "
 
 ONLINE = ROOT / "online"
 SATIO = ROOT / "menu" / "lib" / "saturn-io"
-ON_BASE, ON_END = 0x00226000, 0x0023C800     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
+ON_BASE, ON_END = 0x00226000, 0x0023C000     # omlayout.h OM_LW_ONLINE .. + OM_LW_ONLINE_MAX (online.ld asserts the end)
 ON_CRC_UNSET = 0x4F4E4C21                    # menu/app/online.h: om_online_crc's placeholder, replaced in 0.BIN
 ONLINE_CLIENT = ("sbframe.c", "sbc.c", "nlc.c", "linkspeed.c", "linkheld.c")
 ONLINE_MENUS_OWN = frozenset({"online.c", "onlinerow.c", "onini.c"})   # named on*.c, but the menu's: it loads ONLINE.BIN
@@ -567,7 +567,7 @@ def build_online(out: Path, menu_elf: Path, objs: list) -> tuple[Path, dict]:
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_online FAILED: {why}"))
     need(syms.get("_om_on_header") == ON_BASE, "_om_on_header is not at OM_LW_ONLINE (online.ld .onhdr first)")
-    need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 90 KB")
+    need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 88 KB")
     hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
     secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
     stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]
@@ -619,7 +619,7 @@ def build_libupd(out: Path, menu_elf: Path, flags: list) -> tuple[Path, dict]:
     syms = nm_symbols(elf)
     need = lambda ok, why: None if ok else (_ for _ in ()).throw(SystemExit(f"build_libupd FAILED: {why}"))
     need(syms.get("_om_lu_header") == ON_BASE, "_om_lu_header is not at OM_LW_ONLINE (libupd.ld .luhdr first)")
-    need(syms.get("___lu_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 90 KB")
+    need(syms.get("___lu_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 88 KB")
     dup = []
     for m in LU_RESIDENT_ONLY:
         if (out / m).is_file():

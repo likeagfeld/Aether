@@ -7,9 +7,9 @@
 #define OM_LW_GAMESDB          0x00200000u
 #define OM_LW_GAMESDB_MAX      0x00026000u
 #define OM_LW_ONLINE           0x00226000u            /* ONLINE.BIN, the Aether Online overlay (tools/sbuild.py) */
-#define OM_LW_ONLINE_MAX       0x00016800u
-#define OM_LW_VRTILES          0x0023C800u            /* VRTILES.BIN, with GAMES.DB */
-#define OM_LW_VRTILES_MAX      0x00003800u            /* 7 disc sectors, to OM_LW_ARTTAB; reloaded with it after a launch */
+#define OM_LW_ONLINE_MAX       0x00016000u
+#define OM_LW_VRTILES          0x0023C000u            /* VRTILES.BIN, with GAMES.DB */
+#define OM_LW_VRTILES_MAX      0x00004000u            /* ends at OM_LW_ARTTAB; reloaded with it after a launch */
 #define OM_LW_ARTTAB           0x00240000u
 _Static_assert(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX == OM_LW_ONLINE, "GAMES.DB runs into ONLINE.BIN");
 _Static_assert(OM_LW_ONLINE + OM_LW_ONLINE_MAX == OM_LW_VRTILES, "ONLINE.BIN runs into VRTILES");

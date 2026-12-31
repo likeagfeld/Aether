@@ -35,9 +35,12 @@ static om_ut s_title_slot[N_TITLE], s_wide_slot[N_WIDE], s_medium_slot[N_MEDIUM]
 static om_ut *const k_slots[SLOT_CLASSES] = { s_title_slot, s_wide_slot, s_medium_slot, s_small_slot };
 static const uint8_t k_slot_count[SLOT_CLASSES] = { N_TITLE, N_WIDE, N_MEDIUM, N_SMALL };
 static const uint8_t k_slot_w8[SLOT_CLASSES] = { W_TITLE / 8, W_WIDE / 8, W_MEDIUM / 8, W_SMALL / 8 };
-static om_ut s_badge[N_BADGES], s_digit[N_DIGITS];
+static om_ut s_badge[N_BADGES];
 static const om_icon *s_badge_shown[N_BADGES];
-static om_ut s_table[N_TABLES];                         /* colour tables alone: these have no texture */
+/* in the menu's work RAM: colour tables alone (these have no texture), then the digits */
+#define s_table om_ut_lent
+#define s_digit (&om_ut_lent[N_TABLES])
+typedef char lent_fits[N_TABLES + N_DIGITS <= OM_UT_LENT ? 1 : -1];
 static uint8_t s_first_slot[SLOT_CLASSES], s_next_slot[SLOT_CLASSES], s_tables_used;   /* this frame's */
 enum { SLOTS_NOT_MADE, SLOTS_MADE, SLOTS_TOO_MANY };
 static uint8_t s_slots;
@@ -64,6 +67,7 @@ static int slots_make(void)
     static const uint8_t k_order[SLOT_CLASSES] = { SLOT_TITLE, SLOT_MEDIUM, SLOT_SMALL, SLOT_WIDE };
     int k, i, full = 0, small_h = om_uf_height(&om_face_small);
     uint32_t pool = POOL_START, end = POOL_END;
+    memset(om_ut_lent, 0, sizeof om_ut_lent);           /* the last visit's */
     om_ut_pool_swap(&pool, &end);                       /* om_ut_alloc hands out the saver range until swapped back */
     for (k = 0; k < SLOT_CLASSES; k++) {
         int class = k_order[k], h = class == SLOT_TITLE ? om_uf_height(&om_face_title) : small_h;
