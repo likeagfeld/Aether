@@ -15,7 +15,7 @@
 #define VT_TIGHT 2                         /* the lines 2 px closer: both are capitals (no descender under line 1), so
                                             * the tag clears the loading screen's progress bar (layout.h VERTAG) */
 static const uint16_t k_ramp[16] = { 0, 17, 34, 51, 68, 85, 102, 119, 137, 154, 171, 188, 205, 222, 239, 256 };
-static const char *const k_line[2] = { OM_VERSION_TAG, OM_VERSION_LINE2 };   /* "FARKUS & RUDGER" over "0.3 BETA N" */
+static const char *const k_line[2] = { OM_VERSION_TAG, OM_VERSION_TAG2 };   /* "FARKUS & RUDGER" over "0.3 BETA N" */
 static uint16_t s_w8[2], s_w[2], s_h, s_asc;
 static uint8_t s_ok;
 static uint16_t s_lut_bg;

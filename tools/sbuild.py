@@ -360,6 +360,11 @@ def beta() -> int:
 def build_id_flags() -> list[str]:
     n = beta()
     flags = [f"-DOM_BETA={n}"] if n else []
+    test = os.environ.get("OM_BETA_TEST", "").strip()   # 1: a build for testers, its startup tag ends in TEST
+    if test not in ("", "0", "1") or (test == "1" and not n):
+        raise SystemExit(f"OM_BETA_TEST {test!r}: 1 with a beta number, else unset")
+    if test == "1":
+        flags.append("-DOM_BETA_TEST")
     bid = os.environ.get("OM_BUILD_ID", "").strip()
     if not bid:
         return flags

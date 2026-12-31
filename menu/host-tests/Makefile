@@ -220,6 +220,7 @@ CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protec
 CFLAGS_test_hdrmark := -I../views -I../ui -Istub
 # a numbered beta build (tools/sbuild.py passes -DOM_BETA from manager/release/BETA)
 CFLAGS_test_betatag := -DOM_BETA=7
+CFLAGS_test_betatest := -DOM_BETA=8 -DOM_BETA_TEST
 
 .PHONY: run clean FORCE $(TESTS)
 run: $(addprefix $(GEN)/,$(TESTS)) compiles

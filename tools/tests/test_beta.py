@@ -38,6 +38,19 @@ def test_OM_BETA_overrides_the_file(tmp_path, monkeypatch):
     assert sbuild.beta() == 12
 
 
+def test_a_testers_build_says_so_and_a_release_cannot(monkeypatch):
+    monkeypatch.delenv("OM_BUILD_ID", raising=False)
+    monkeypatch.setenv("OM_BETA", "8")
+    monkeypatch.delenv("OM_BETA_TEST", raising=False)
+    assert sbuild.build_id_flags() == ["-DOM_BETA=8"]
+    monkeypatch.setenv("OM_BETA_TEST", "1")
+    assert sbuild.build_id_flags() == ["-DOM_BETA=8", "-DOM_BETA_TEST"]
+    monkeypatch.setenv("OM_BETA", "0")
+    with pytest.raises(SystemExit, match="OM_BETA_TEST"):
+        sbuild.build_id_flags()
+    assert "OM_BETA_TEST" not in _ps1()                      # package.ps1 never hands it to the build
+
+
 @pytest.mark.parametrize("bad", ["x", "-1", "100", "1.5"])
 def test_a_bad_beta_number_stops_the_build(tmp_path, monkeypatch, bad):
     monkeypatch.setattr(sbuild, "BETA_FILE", tmp_path / "BETA")

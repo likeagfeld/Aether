@@ -26,5 +26,6 @@ int main(void)
     CHECK_STR(OM_BUILD_STRING, "Aether " VIBEMENU_VERSION " dev beta7");   /* after the build id: every reader of
                                                                            * "Aether <ver> <sha>" still matches */
     CHECK_STR(OM_VERSION_LINE2_WIDEST, VIBEMENU_VERSION " BETA 99");
+    CHECK_STR(OM_VERSION_TAG2, OM_VERSION_LINE2);                         /* no testers' build: no TEST */
     return th_done("test_betatag");
 }

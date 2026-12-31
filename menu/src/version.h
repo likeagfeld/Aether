@@ -24,4 +24,12 @@
 #define OM_VERSION_TAG "FARKUS & RUDGER"
 #define OM_VERSION_LINE2 VIBEMENU_VERSION " BETA" OM_BETA_NUM
 #define OM_VERSION_LINE2_WIDEST VIBEMENU_VERSION " BETA 99"   /* the layout's room for any beta's line */
+/* a build for testers before a beta is out (OM_BETA_TEST=1, tools/sbuild.py): the startup tag alone says so. The build
+ * string stays a beta's own: the Card Manager reads that one */
+#ifdef OM_BETA_TEST
+#define OM_VERSION_TAG2 OM_VERSION_LINE2 " TEST"
+#else
+#define OM_VERSION_TAG2 OM_VERSION_LINE2
+#endif
+#define OM_VERSION_TAG2_WIDEST OM_VERSION_LINE2_WIDEST " TEST"
 #endif

@@ -154,6 +154,7 @@ int main(void)
         int pen = pb > p1 ? pb : p1;                               /* two lines: the wider one's extent */
         CHECK(p2 <= pb);                                           /* this build's line is never wider than the widest */
         CHECK(p1 <= 96 && pb <= 96);                               /* each line's texture cap (vertag.c VT_CAP) */
+        CHECK(om_uf_width_tracked(f, OM_VERSION_TAG2_WIDEST, 0) <= pen);   /* a testers' build: no wider than the tag */
         printf("vertag: \"%s\" %d px, \"%s\" %d px (widest \"%s\" %d px) of 96\n", OM_VERSION_TAG, p1,
                OM_VERSION_LINE2, p2, OM_VERSION_LINE2_WIDEST, pb);
         /* the loading screen's counts line (x up to ISTL_TEXT's right edge) ends above the two-line tag */
