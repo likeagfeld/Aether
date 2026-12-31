@@ -97,7 +97,7 @@ $(BUILDDIR)/satboot.o: satboot.c satlaunch.h cdread.h cdwait.h | $(BUILDDIR)
 	    -fno-zero-initialized-in-bss -c $< -o $@
 # The switchboard's own main, panel and satcmd objects (SB_FRONT_AETHER), and aether/
 AETHER_HDRS = verline.h aether/screen.h aether/lists.h aether/aether_mark.h aether/aether_icons.h aether/cover.h panel/panel.h sbc.h
-$(BUILDDIR)/aether/main.o: main.c p2bus.h p2dial.h padline.h dirhold.h launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h sbframe.h smpcpad.h satret.h satcmd.h $(AETHER_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/aether/main.o: main.c p2bus.h p2dial.h p2upd.h aether/updbox.h padline.h dirhold.h launch.h cdread.h igrkeep.h ../patches/common/igrdiag.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h sbframe.h smpcpad.h satret.h satcmd.h $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/aether/panel.o: panel/panel.c panel/panel.h sbc.h | $(BUILDDIR)
@@ -110,7 +110,7 @@ $(BUILDDIR)/aether/%.o: aether/%.c $(AETHER_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -c $< -o $@
 LOBBY_HDRS = $(AETHER_HDRS) sbdte.h ../linkspeed.h lobby/page.h lobby/rows.h lobby/pages.h
-$(BUILDDIR)/lobby/main.o: lobby/main.c p2bus.h p2dial.h lobby/pads.h dirhold.h nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
+$(BUILDDIR)/lobby/main.o: lobby/main.c p2bus.h p2dial.h p2upd.h aether/updbox.h lobby/pads.h dirhold.h nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/lobby/panel.o: panel/panel.c $(LOBBY_HDRS) | $(BUILDDIR)

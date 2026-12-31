@@ -5,6 +5,7 @@
 #include "onatsync.h"
 #include "ondte.h"
 #include "vdp2theme.h"
+#include "../../online/sb/p2bus.h"
 #include <saturn_io/net.h>
 #include <saturn_io/uart.h>
 
@@ -253,4 +254,27 @@ void modem_hangup(void)
         saturn_io_release();
     }
     port2_give();
+}
+
+int modem_is_open(void) { return s_open; }
+
+void modem_let_go(void)
+{
+    s_syncing = s_looking = 0;
+    if (s_open) {
+        s_open = 0;
+        saturn_io_release();
+    }
+    port2_give();
+}
+
+int modem_adapter_open(void)
+{   /* it comes back from a restart: never the NetLink in its place */
+    if (!port2_step(0)) return 0;
+    if (!p2bus_on()) {
+        modem_let_go();
+        return 0;
+    }
+    s_looking = 1;                                      /* chosen: modem_open goes on from here */
+    return modem_open() != MODEM_WAIT && s_open;
 }

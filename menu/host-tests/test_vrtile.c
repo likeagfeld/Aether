@@ -18,8 +18,9 @@ int main(void)
     const uint8_t *tiles = NULL;
     static uint16_t out[OM_VRT_W * OM_VRT_H] __attribute__((aligned(4)));
     const uint16_t roles[OM_VRT_ROLES] = { BASE, ACC, HI, GOLD, WHITE };
-    CHECK(flen + 4u <= OM_LW_VRTILES_MAX);                             /* fits its LWRAM region (sd.c read slack) */
-    CHECK_INT(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX, OM_LW_ONLINE);         /* GAMES.DB, then ONLINE.BIN (88 KB), */
+    CHECK(flen + 4u <= OM_LW_VRTILES_MAX);                             /* fits its LWRAM region (sd.c read slack), */
+    CHECK((flen + 2047u) / 2048u * 2048u <= OM_LW_VRTILES_MAX);         /* and off a disc in whole sectors */
+    CHECK_INT(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX, OM_LW_ONLINE);         /* GAMES.DB, then ONLINE.BIN (90 KB), */
     CHECK_INT(OM_LW_ONLINE + OM_LW_ONLINE_MAX, OM_LW_VRTILES);          /* then the tiles */
     CHECK_INT(OM_LW_GAMESDB_MAX, 0x26000u);                             /* GAMES.DB v2: 152 KB */
     CHECK_INT(om_vrtile_open(file, flen, &tiles, &len), OM_OK);

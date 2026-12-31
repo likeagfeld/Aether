@@ -295,11 +295,18 @@ static void modem_step(om_glue *g, om_onui *ui, uint32_t frame)
     }
     step_ok(g, ui, OM_STEP_MODEM);
     g->stage = OM_GS_DIAL;
+    if (r != 1 && !g->back && !g->reconnecting && update_begin()) g->stage = OM_GS_UPDATE;     /* a player's own connect */
     if (r != 1 || g->no_reattach) return;
     g->reattach = OM_GR_QUIET;                          /* a call is up: HELLO on it */
     g->second_speed = 0;
     g->next_poll = frame + REATTACH_QUIET;
     g->stage = OM_GS_HELLO;
+}
+
+static void update_stage(om_glue *g, om_onui *ui)
+{   /* the adapter's own update: then the call, or the modem looked for again (the adapter restarted, or is gone) */
+    int r = update_step(ui);
+    if (r != UPDATE_WAIT) g->stage = r == UPDATE_CALL ? OM_GS_DIAL : OM_GS_MODEM;
 }
 
 static void dial_step(om_glue *g, om_onui *ui)
@@ -332,6 +339,7 @@ void om_glue_step(om_glue *g, om_onui *ui, uint32_t frame)
     count_show(g, ui, frame);
     switch (g->stage) {
     case OM_GS_MODEM:   modem_step(g, ui, frame); break;
+    case OM_GS_UPDATE:  update_stage(g, ui); break;
     case OM_GS_DIAL:
     case OM_GS_CALLING: dial_step(g, ui); break;
     case OM_GS_HELLO:   helper_step(g, ui, frame); break;

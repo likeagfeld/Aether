@@ -127,6 +127,7 @@ static void actions_box(const om_onui *ui)
 typedef struct {
     const char *title, *line, *button[2];
     uint16_t edge, line_colour;
+    uint8_t bar;                                        /* percent + 1 in place of the buttons; 0: none */
     char text[48], text2[LINE_CAP];                     /* room for the words put together */
 } message;
 
@@ -196,6 +197,7 @@ static void message_words(message *m, const om_onui *ui, const om_odlobby *lobby
     m->title = ui->dl_title;
     m->line = ui->dl_line;
     m->edge = box_edge();
+    m->bar = 0;
     m->line_colour = g_colour[C_PALE];
     buttons_set(m, "OK", 0);
     switch (ui->dl) {
@@ -221,6 +223,14 @@ static void message_words(message *m, const om_onui *ui, const om_odlobby *lobby
         break;
     case OM_DL_REMOVE: remove_words(m, ui, lobby); break;
     case OM_DL_CONNTEST: link_test_words(m, ui, lobby); break;
+    case OM_DL_UPDATE:
+        buttons_set(m, ui->dl_line, "Later");
+        m->line = 0;
+        break;
+    case OM_DL_UPDATING:
+        buttons_set(m, 0, 0);
+        m->bar = ui->upd_bar;
+        break;
     case OM_DL_JOINQ: m->title = "That room is gone"; break;
     default: break;
     }
@@ -261,6 +271,10 @@ static void message_box(const message *m, int selected)
         g_text_max_w = 200;
         on_text(SLOT_WIDE, m->line, 60, y + 11);
         y += 15;
+    }
+    if (m->bar) {
+        on_rect(60, y + 6, 260, y + 12, om_ui_mix(g_colour[C_DIALOG], g_colour[C_ACCENT2], 90), Z_ON_BAR);
+        if (m->bar > 1) on_rect(60, y + 6, 60 + (m->bar - 1) * 2, y + 12, g_colour[C_ACCENT], Z_ON_DECO);
     }
     draw_buttons(m->button, m->button[1] ? selected : 0, y + 2);
 }

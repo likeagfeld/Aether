@@ -6,6 +6,9 @@
 #define MODEM_WAIT 2
 int modem_open(void);                       /* 1: a call is up, the UART at its speed; MODEM_WAIT: again next frame */
 int modem_dial_begin(void);
+int modem_is_open(void);
+void modem_let_go(void);                    /* the line's registers alone: nothing is hung up */
+int modem_adapter_open(void);               /* 1: the adapter on port 2 is there and its line open; 0: again next frame */
 int modem_dial_step(void);
 void modem_hangup(void);
 int modem_redivide(uint8_t div);            /* the open UART at another speed, the call left up: 0 done */

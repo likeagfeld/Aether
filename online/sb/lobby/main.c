@@ -216,6 +216,25 @@ static bool link_open(saturn_io_mode_t mode, const char* number, uint8_t div)
 
 static bool dial_open(uint8_t div) { return link_open(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div); }
 
+#ifdef SB_P2LINK
+static bool upd_open(void) { return p2bus_choose() && link_open(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte)); }
+#include "p2upd.h"
+#include "aether/updbox.h"
+
+static unsigned upd_pressed(void)
+{
+    unsigned in = g_combo ? PANEL_B : 0;        /* A+B+C+Start: back once the call is over with */
+    presses_go(0);
+    for (; g_presses && g_press[0].go; press_take(0)) in |= panel_button(g_press[0].button);
+    return in;
+}
+
+/* Is there an update for what we are connected with? Asked before a call, never with one up. */
+static void offer_update(void) { upd_box(&screen_ops, upd_pressed); }
+#else
+#define offer_update() ((void)0)
+#endif
+
 /* Re-attaches to a helper call left up (the MiSTer keeps it across a disc change), else dials the helper. */
 static void connect(void)
 {
@@ -229,6 +248,7 @@ static void connect(void)
         if (dte_reattach(&g_dte, rejoin)) return;
         dte_drop(&g_dte, hang_up);
     }
+    offer_update();
     say("Calling your DreamPi or PC" ELL);
     if (!dte_dial(&g_dte, dial_open)) {
         down("No modem found", true);

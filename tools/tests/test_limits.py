@@ -21,7 +21,7 @@ def test_limits_match_the_c_source():
     kb = int(re.search(r"#define OM_LIBBUF \((\d+)u \* 1024u\)", _c("menu/app/main.c")).group(1))
     assert "if (size + 4 > cap)" in _c("menu/app/sd.c")              # sd.c:65 read slack
     assert "need + 4 > b->arttab_cap" in _c("menu/app/card.c")      # card.c:37
-    assert check.GDB_MAX_FILE == gdb_cap - 4 == 155_644               # 0x26000 cap (GAMES.DB v2; ONLINE.BIN 88 KB above it)
+    assert check.GDB_MAX_FILE == gdb_cap - 4 == 155_644               # 0x26000 cap (GAMES.DB v2; ONLINE.BIN 90 KB above it)
     assert check.LIB_MAX_FILE == kb * 1024 - 4 == 212_988
     assert check.ART_MAX_HEAD == art_cap - 4 == 122_876              # 0x1E000 cap (BIGLOGO.BIN above it)
     assert check.ART_MAX_ENTRIES == (check.ART_MAX_HEAD - 64) // 48 == 2_558

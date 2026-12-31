@@ -21,9 +21,10 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     uint8_t n = 0;
     if (u->dl == OM_DL_HELP) return bar(out, 0, "RClose\0BClose\0");
     if (u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
+    if (u->dl == OM_DL_UPDATING) return 0;
     if (u->dl != OM_DL_NONE)
         return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
-                           u->dl == OM_DL_REJOIN ? "AOK\0BCancel\0" : "AOK\0");
+                           u->dl == OM_DL_REJOIN || u->dl == OM_DL_UPDATE ? "AOK\0BCancel\0" : "AOK\0");
     switch (u->sc) {
     case OM_SC_LIBRARY:
         if (u->sel == 0 && u->sess.st == OM_SS_OFF) return bar(out, 0, "AGo online\0BBack\0SSettings\0");

@@ -68,6 +68,8 @@ static void helper_hang_up(void) { dcd = 0; }
 #include "fake_dte.h"
 static bool helper_hello(void);
 static bool helper_dial(void);
+static int offers;
+static void offer_update(void) { CHECK(!dcd && g_open, "an offer in a call, or with the link let go"); offers++; }
 
 static int  g_pad_rule, pad_reads, pad_lines;
 static bool g_pad_tick;
@@ -165,10 +167,11 @@ static void older_disc(void)
         file_how = damaged ? P2FILE_BAD : P2FILE_NONE;
         g_helper_expected = false;
         unused = t[i].unused << older, no_uart = !t[i].uart, answers = t[i].answers, dcd = t[i].up, deaf = t[i].deaf;
-        ats = dials = 0;
+        ats = dials = offers = 0;
         said[0] = '\0';
         bool on = helper_boot();
         CHECK(on == t[i].on && ats == t[i].ats && dials == t[i].dials, "%s: online %d, %d ATs, %d dials", t[i].what, on, ats, dials);
+        CHECK(offers == dials, "%s: %d offers", t[i].what, offers);
         CHECK(!strcmp(g_why, on ? "none" : older ? "Update your WiFi adapter" : damaged ? "Damaged disc: make it again" : "Update your disc for the adapter") &&
               strlen(g_why) <= 33, "%s: '%s'", t[i].what, g_why);
         CHECK(on || older ? !g_note : g_note && strlen(g_note) < sizeof(((panel_t*)0)->msg) && strstr(g_note, damaged ? "is damaged. Make it again" : "yet. Update it"),

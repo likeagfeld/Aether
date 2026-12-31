@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC, SMPCPAD_SRC: the panel.c, sbc.c, main.c and smpcpad.c to test
+# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC, SMPCPAD_SRC, P2UPD_SRC, UPDBOX_SRC: the panel.c, sbc.c, main.c, smpcpad.c ... to test
 # (prove_fail.py passes mutants).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -64,6 +64,14 @@ sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^st
     -e '/^static bool dial_open(uint8_t div)$/,/^}$/p' -e '/^static bool dial_open(uint8_t div) {/p' "${LOBBY_SRC:-$TOP/lobby/main.c}" > "$OUT/lobby/main_answer.inc"
 cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -DLOBBY -I"$OUT/lobby" -I"$TOP" -o "$OUT/test_lobby_answer" "$HERE/test_main_answer.c"
 "$OUT/test_lobby_answer"
+# the update offer: the adapter with it, and one from before it
+mkdir -p "$OUT/upd/aether"
+cp "${P2UPD_SRC:-$TOP/p2upd.h}" "$OUT/upd/p2upd.h"
+cp "${UPDBOX_SRC:-$TOP/aether/updbox.h}" "$OUT/upd/aether/updbox.h"
+for d in "" -DOLD; do
+    cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable $d -DSB_FRONT_AETHER -I"$OUT/upd" -I"$TOP" -I"$TOP/panel" -o "$OUT/test_update" "$HERE/test_update.c"
+    "$OUT/test_update"
+done
 # mkmanifest.py finds the disc's version by this literal in the built image
 if grep -q 'ls(&l, "v" LOBBY_VERSION)' "${MAIN_SRC:-$TOP/main.c}"; then echo "main version literal: 1 checks, 0 failed"
 else echo "main version literal: 1 checks, 1 failed"; exit 1; fi

@@ -7,6 +7,7 @@
 #include "onmodem.h"
 #include "onui.h"
 #include "onstamp.h"
+#include "onupdate.h"
 
 #define OM_GLUE_CODE   "7926"               /* the helper's number: room -1, one helper shared with switchboard */
 /* 0x208435F: a menu client that shows rooms, ROOM with pings, Ready and the start's ms, and is sent the lobby's rows
@@ -65,7 +66,7 @@ typedef uint8_t (*om_glue_disc_fn)(uint32_t game, int asked, uint8_t *stamp);
 typedef int (*om_glue_do_disc_fn)(uint8_t op, uint8_t a, uint32_t b, const uint8_t *disc);
 enum { OM_GR_NONE, OM_GR_QUIET, OM_GR_HELLO };        /* a re-attach: silence and the marker first, then its HELLO */
 enum { OM_GH_ROOMS = 1, OM_GH_ROOM = 2 };
-enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
+enum { OM_GS_OFF, OM_GS_MODEM, OM_GS_UPDATE, OM_GS_DIAL, OM_GS_CALLING, OM_GS_HELLO, OM_GS_NAME, OM_GS_ONLINE };
 typedef struct {
     uint8_t stage, reconnecting, tries, misses;     /* OM_GS_*; reconnecting: RECONNECTED, not the checklist */
     uint8_t due;                            /* a HELLO or POLL try went unanswered: its reply may still come */
