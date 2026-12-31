@@ -103,6 +103,20 @@ public class AdapterSessionTests
         await r.Until(AdapterStep.Ready);
     }
 
+    [Theory]                    // WiFi counts bytes, not letters: 32 for the name, 8 to 63 for the password, or none
+    [InlineData("", 8, false)]
+    [InlineData("1234567890123456789012345678901", 8, true)]
+    [InlineData("12345678901234567890123456789012", 8, true)]
+    [InlineData("123456789012345678901234567890123", 8, false)]
+    [InlineData("\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9", 8, true)]
+    [InlineData("\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9", 8, false)]
+    [InlineData("Home", 0, true)]
+    [InlineData("Home", 7, false)]
+    [InlineData("Home", 63, true)]
+    [InlineData("Home", 64, false)]
+    public void Only_a_wifi_the_adapter_can_use_is_taken(string name, int password, bool good) =>
+        Assert.Equal(good, HomeWifi.Problem(name, new string('p', password)) is null);
+
     [Theory]
     [InlineData("v1.8.3 hw2 saturn", "", "HW2")]
     [InlineData("v1.8.3 hw1 n64", "", "Saturn version")]
