@@ -652,7 +652,8 @@ MUTATIONS = [
     (PY, "leave: returning not told", "xf = (X_RETURNING if self.presence.returning else 0) |", "xf = 0 |"),
     (PY, "leave: an older INFO keeps returning", "p.xflags = body[at + 10] if at + 11 <= len(body) else 0",
      "p.xflags = body[at + 10] if at + 11 <= len(body) else p.xflags"),
-    (PY, "leave: returning shown as loading", "X_RETURNING:\n            return W_RETURNING, 0", "X_RETURNING:\n            pass"),
+    (PY, "leave: returning shown as loading", "X_RETURNING:\n            return (W_RECONNECTING if p.xflags & X_RECONNECTING else W_RETURNING), 0",
+     "X_RETURNING:\n            pass"),
     (PY, "leave: no LOAD back to the menu",
      "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)\n            log.info(\"back to",
      "            log.info(\"back to"),
@@ -1988,8 +1989,8 @@ MUTATIONS = [
     (PY, "rooms: a BYE not marked", "            self.links.presence.said_bye = True\n", ""),
     (PY, "rooms: a BYE held for the next call", "            self.reconnecting = self.said_bye = False\n",
      "            self.reconnecting = False\n"),
-    (PY, "rooms: grace outside a room", "        return self.reconnecting and not self.here and self.L.rooms.mine is not None",
-     "        return self.reconnecting and not self.here"),
+    (PY, "rooms: grace outside a room", "        return (self.reconnecting or self.returning) and not self.here and self.L.rooms.mine is not None",
+     "        return (self.reconnecting or self.returning) and not self.here"),
     (PY, "rooms: reconnecting not told", "(X_RECONNECTING if self.presence.away_said() else 0)", "0"),
     (PY, "rooms: no reconnecting news", "        if self._say_away(r):", "        if False:"),
     (PY, "rooms: reconnecting shown as off", "            return W_RECONNECTING, 0\n", "            pass\n"),
@@ -2004,8 +2005,11 @@ MUTATIONS = [
      "plays = [s[0] if s and self.rooms.can_play(s[0])", "plays = [s[0] if s and self.rooms.linked(s[0])"),
     (PY, "rooms: grace2: a start waits for a reconnecting watcher",
      "h not in players and self.rooms.can_play(h) and", "h not in players and self.rooms.linked(h) and"),
-    (PY, "rooms: grace2: no debounce", "                self.L.clock() - self.absent_since >= RECONNECT_SAY_S)",
+    (PY, "rooms: grace2: no debounce", "                self.L.clock() - self.absent_since >= late)",
      "                True)"),
+    (PY, "late return: a start waits for it as long as for any other", "return (self.reconnecting or self.returning) and not", "return self.reconnecting and not"),
+    (PY, "late return: left out as soon as one that dropped", "        late = RETURN_SAY_S if self.returning else RECONNECT_SAY_S\n", "        late = RECONNECT_SAY_S\n"),
+    (PY, "late return: shown returning to the end", "(W_RECONNECTING if p.xflags & X_RECONNECTING else W_RETURNING), 0", "W_RETURNING, 0"),
     (PY, "rooms: grace2: one name in the news", "        text = line(True)", "        gone, back = gone[-1:], back[-1:]\n        text = line(True)"),
     (PY, "rooms: grace2: long names cut off", "        text = text if len(text) <= NEWS_MAX else line(False)\n", ""),
     (PY, "rooms: grace2: a new host says it again", "        r.away = {h for h in r.members if self.rooms.reconnecting(h)}    # a member made host",
@@ -2699,6 +2703,8 @@ def main():
                 mods = ["test_edge_leave"]
             elif what.startswith("resend:"):
                 mods = ["test_resend"]
+            elif what.startswith("late return:"):
+                mods = ["test_late_return"]
             elif what.startswith("room lost:"):
                 mods = ["test_room_lost"]
             elif what.startswith("edge save:"):

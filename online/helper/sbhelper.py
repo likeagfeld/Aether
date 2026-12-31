@@ -315,6 +315,7 @@ KEEP_BYTES_LINE = 64        # bytes shown in hex per line
 KEEP_BYTES_MAX = 4096       # bytes shown in hex per keep-line wait; the rest are counted
 LOAD_HOLD_S = 240.0         # a Saturn loading, leaving a game or rebooting keeps its room, seat and start this long
 RECONNECT_SAY_S = 8.0       # a held Saturn is said to be reconnecting only once silent this long (PRESENT_S and a margin)
+RETURN_SAY_S = 90.0         # ... on its way back from a game this long: a real one that had to call again took up to 80 s
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
 DECLINED_S = 10.0
@@ -1869,7 +1870,7 @@ class PlayerView:
         if where == W_PLAYING and p.partner != self.L.hid:
             where = W_WITH_OTHER
         if lobby and p.state == "linked" and p.xflags & X_RETURNING:
-            return W_RETURNING, 0
+            return (W_RECONNECTING if p.xflags & X_RECONNECTING else W_RETURNING), 0
         if lobby and p.state == "linked" and p.xflags & X_RECONNECTING and \
                 where in (W_CONNECTING, W_SWITCHBOARD, W_AWAY):
             return W_RECONNECTING, 0
@@ -2568,17 +2569,18 @@ class Presence:
         self.L._info_all()
 
     def held_away(self):
-        """Our Saturn's call dropped unexpectedly and we are still in its room: held for it to call back."""
-        return self.reconnecting and not self.here and self.L.rooms.mine is not None
+        """Our Saturn's call dropped unexpectedly, or it left a game, and we are still in its room: held for it to call back."""
+        return (self.reconnecting or self.returning) and not self.here and self.L.rooms.mine is not None
 
     def away_hold_s(self):
         """How long our away Saturn keeps its room, seat and place in the lobby."""
         return LOAD_HOLD_S if self.loading or self.returning or (self.held_away() and self.slow_back) else GONE_LEAVE_S
 
     def away_said(self):
-        """Held away and silent past RECONNECT_SAY_S: told to peers, left out of starts and of the host's place."""
+        """Held away for too long: told to peers, left out of starts and of the host's place."""
+        late = RETURN_SAY_S if self.returning else RECONNECT_SAY_S
         return (self.held_away() and self.absent_since is not None and
-                self.L.clock() - self.absent_since >= RECONNECT_SAY_S)
+                self.L.clock() - self.absent_since >= late)
 
     def set_returning(self, on):
         if on:

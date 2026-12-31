@@ -89,7 +89,7 @@ class PlayerView:
         if where == W_PLAYING and p.partner != self.L.hid:
             where = W_WITH_OTHER
         if lobby and p.state == "linked" and p.xflags & X_RETURNING:
-            return W_RETURNING, 0
+            return (W_RECONNECTING if p.xflags & X_RECONNECTING else W_RETURNING), 0
         if lobby and p.state == "linked" and p.xflags & X_RECONNECTING and \
                 where in (W_CONNECTING, W_SWITCHBOARD, W_AWAY):
             return W_RECONNECTING, 0

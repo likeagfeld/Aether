@@ -212,7 +212,7 @@ class Leave(test_rooms.Rooms):
         self.assertTrue(b.lobby.joined)
         self.assertFalse(c.lobby.joined)
         self.assertIn(b.hid, a.rooms.room().members)
-        self.assertEqual(self.row(a, "B")[0][0], sb.W_RETURNING)
+        self.assertEqual(self.row(a, "B")[0][0], sb.W_OFFLINE)          # past RETURN_SAY_S
         self.advance(sb.LOAD_HOLD_S - sb.GONE_LEAVE_S)
         self.assertFalse(b.lobby.joined)                                    # 240 s and not back: the away rule again
         self.assertFalse(b.presence.returning)
@@ -1811,6 +1811,7 @@ class ResetButton(test_rooms.Rooms):
         self.assertEqual(self.poll(h, call)[0], sb.T_STATE)
         self.assertFalse(l.presence.returning)
         self.assertEqual(l.rooms.room().seat_of(l.hid), i)
+        self.advance(1.0)
         self.assertEqual(l.news.now()[1],         # held for the menu; the host's word on a guest comes after it
                          "B is back" if i else "Reset pressed: back to the room")
         self.assertEqual(h.our_games.from_saturn, GAMES)

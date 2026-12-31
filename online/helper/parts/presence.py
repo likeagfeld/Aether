@@ -37,17 +37,18 @@ class Presence:
         self.L._info_all()
 
     def held_away(self):
-        """Our Saturn's call dropped unexpectedly and we are still in its room: held for it to call back."""
-        return self.reconnecting and not self.here and self.L.rooms.mine is not None
+        """Our Saturn's call dropped unexpectedly, or it left a game, and we are still in its room: held for it to call back."""
+        return (self.reconnecting or self.returning) and not self.here and self.L.rooms.mine is not None
 
     def away_hold_s(self):
         """How long our away Saturn keeps its room, seat and place in the lobby."""
         return LOAD_HOLD_S if self.loading or self.returning or (self.held_away() and self.slow_back) else GONE_LEAVE_S
 
     def away_said(self):
-        """Held away and silent past RECONNECT_SAY_S: told to peers, left out of starts and of the host's place."""
+        """Held away for too long: told to peers, left out of starts and of the host's place."""
+        late = RETURN_SAY_S if self.returning else RECONNECT_SAY_S
         return (self.held_away() and self.absent_since is not None and
-                self.L.clock() - self.absent_since >= RECONNECT_SAY_S)
+                self.L.clock() - self.absent_since >= late)
 
     def set_returning(self, on):
         if on:

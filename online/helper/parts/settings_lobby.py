@@ -24,6 +24,7 @@ KEEP_BYTES_LINE = 64        # bytes shown in hex per line
 KEEP_BYTES_MAX = 4096       # bytes shown in hex per keep-line wait; the rest are counted
 LOAD_HOLD_S = 240.0         # a Saturn loading, leaving a game or rebooting keeps its room, seat and start this long
 RECONNECT_SAY_S = 8.0       # a held Saturn is said to be reconnecting only once silent this long (PRESENT_S and a margin)
+RETURN_SAY_S = 90.0         # ... on its way back from a game this long: a real one that had to call again took up to 80 s
 HOUSE_BLOCK_S = 150.0       # a household member whose Saturn left this recently may be in a stock wait (120 s)
 WANT_S = 300.0              # a picked game waits this long for both systems to load it
 DECLINED_S = 10.0
