@@ -498,11 +498,13 @@ static const char* fit(int f, const char* s, int w, char* out)
     return out;
 }
 
+static int s_mid = 160;                              /* the card's text is centred here: right of the game's cover */
+
 static void centred(int f, int base, const char* s, uint32_t ink, uint32_t bg, int w)
 {
     char b[104];
     const char* t = fit(f, s, w, b);
-    text_at(f, (320 - text_w(f, t)) / 2, base, t, lut_ramp(bg, ink));
+    text_at(f, s_mid - text_w(f, t) / 2, base, t, lut_ramp(bg, ink));
 }
 
 /* A game's title as the menu writes it: an all-capitals disc title in title case ("THREE DIRTY DWARVES 3P" ->
@@ -597,12 +599,14 @@ static void place(const ae_place_t* p, int i)
 
 /* The status card: the header, the card and its lines, the credit. Each line is a box (its height, its baseline in it);
  * the card is the boxes plus 8 px above and below, centred under the header. A card too tall for that (a long
- * message) drops the mark and stands under AETHER over ONLINE alone. */
+ * message) drops the mark and stands under AETHER over ONLINE alone. A game that starts or loads has its cover at the
+ * card's left, once the lobby has read it (screen_cover). */
 enum { L_TITLE, L_STATUS, L_LINE, L_DETAIL, L_DOTS, L_HINT, L_NOTE };
 static const struct { uint8_t face, h, base; } k_line[] = {
     { F_TITLE, 20, 15 }, { F_BODY, 16, 12 }, { F_BODY, 14, 11 }, { F_SMALL, 13, 10 }, { 0, 12, 3 }, { F_SMALL, 15, 12 },
     { F_SMALL, 11, 9 } };
 #define CREDIT_BASE 208                             /* the credit's baseline: inside the title-safe 212 */
+#define ART_H       72                              /* the cover's height; a square one is as wide */
 #define BAND_BOT    196                             /* the card ends here, above the credit */
 
 static void draw_card(void)
@@ -611,7 +615,7 @@ static void draw_card(void)
     char title[40], status[104], detail[104], lines[5][104];
     const char *txt[10], *hint = c->hint;
     uint8_t kind[10];
-    int n = 0, nl = 0, h = 16, y, iw = CARD_W - 2 * CARD_PAD, top, bot = BAND_BOT;
+    int n = 0, nl = 0, h = 16, y, iw = CARD_W - 2 * CARD_PAD, top, bot = BAND_BOT, art = 0, in = 0, go = c->kind == PANEL_CARD_START;
     const ae_place_t *word = &ae_at_word, *onl = &ae_at_online;
 
     title[0] = status[0] = detail[0] = '\0';
@@ -628,6 +632,7 @@ static void draw_card(void)
             hint = b + 2;
             *b = '\0';
         }
+        go = !strncmp(status, "Starting ", 9) || !strncmp(status, "Loading ", 8);
         if (!strncmp(status, "Starting ", 9)) {
             char* w = strstr(status + 8, " with ");
             if (w && w[6]) { strcpy(detail, "with "); strncat(detail, w + 6, 40); }
@@ -644,6 +649,10 @@ static void draw_card(void)
     }
     ell(status);
     ell(detail);
+    if (s_cover && go) {
+        art = s_cover_h > s_cover_w ? ART_H * 16 / 25 : ART_H;
+        iw -= art + 4;
+    }
 
     if (title[0]) { txt[n] = title; kind[n++] = L_TITLE; }
     if (c->kind == PANEL_CARD_MESSAGE) {
@@ -657,6 +666,7 @@ static void draw_card(void)
     if (hint && hint[0]) { txt[n] = hint; kind[n++] = L_HINT; }
     if (s_note) { txt[n] = s_note; kind[n++] = L_NOTE; }
     for (int i = 0; i < n; i++) h += k_line[kind[i]].h;
+    if (art && h < ART_H + 16) { in = (ART_H + 16 - h) / 2; h = ART_H + 16; }
 
     top = ae_at_online.y + ae_online.h + 10;
     if (s_note) { top -= 4; bot += 2; }                  /* its line, and the mark stays */
@@ -670,15 +680,20 @@ static void draw_card(void)
     place(onl, 2);
 
     draw_card_box(y, h);
+    if (art) {
+        int ay = y + (h - ART_H) / 2;
+        cmd_scaled(CARD_X + 10, ay, CARD_X + 9 + art, ay + ART_H - 1, s_cover, s_cover_w, s_cover_h);
+        s_mid = (CARD_X + 10 + art + CARD_X + CARD_W) / 2;
+    }
     DOT_Y = 0;
-    for (int i = 0, ly = y + 8; i < n; ly += k_line[kind[i]].h, i++) {
+    for (int i = 0, ly = y + 8 + in; i < n; ly += k_line[kind[i]].h, i++) {
         int b = ly + k_line[kind[i]].base;
         uint32_t ink = kind[i] == L_TITLE ? C_TXT : kind[i] == L_STATUS ? C_HI : kind[i] == L_LINE ? C_TXT :
                        kind[i] == L_NOTE ? C_AMB : C_DIM;
         if (kind[i] != L_DOTS) { centred(k_line[kind[i]].face, b, txt[i], ink, card_at(b - 4), iw); continue; }
         DOT_BG = card_at(b + 3);
         for (int d = 0; d < 3; d++) {
-            int x = 160 - 13 + 10 * d;
+            int x = s_mid - 13 + 10 * d;
             cmd_rect(x + 1, b, 4, 6, (uint16_t)(DOT_CODE + (uint32_t)d));       /* a 6x6 dot, its corners cut */
             cmd_rect(x, b + 1, 6, 4, (uint16_t)(DOT_CODE + (uint32_t)d));
         }
@@ -687,6 +702,7 @@ static void draw_card(void)
         dots(s_t);
 #endif
     }
+    s_mid = 160;
     {
         uint32_t ink = mixc(grad(CREDIT_BASE - 3), C_DIM, 200), bg = grad(CREDIT_BASE - 3);
         if (!s_ver_full) { centred(F_SMALL, CREDIT_BASE, CREDIT, ink, bg, SAFE_X1 - SAFE_X0); return; }

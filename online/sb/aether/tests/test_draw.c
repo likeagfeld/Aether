@@ -242,6 +242,51 @@ static void test_told_seats(void)
     CHECK(cut_in(100, 115) == 1, "the check sees a cut line: an older helper's '10 in room' beside the widest name");
 }
 
+/* the scaled sprites on the screen: only the game's cover is one */
+static int covers(int* w, int* h)
+{
+    int n = 0;
+    for (int i = 0; i < (int)s_slot; i++) {
+        const uint16_t* d = &g_v1.vram[i * (SATURN_VDP1_HW_CMD_BYTES / 2u)];
+        if ((d[0] & 15u) != 1u || (d[0] & 0x4000u)) continue;
+        n++;
+        *w = (int16_t)d[10] - (int16_t)d[6] + 1;
+        *h = (int16_t)d[11] - (int16_t)d[7] + 1;
+        CHECK((int16_t)d[6] >= CARD_X && (int16_t)d[10] < CARD_X + CARD_W, "the cover is in the card");
+    }
+    return n;
+}
+
+/* A game that starts or loads shows its cover on the card; nothing else on a card does. */
+static void test_card_cover(void)
+{
+    static const struct { const char* says; int n; } k[] = {
+        { "Starting with FARKUS", 1 }, { "Starting BOMBERMAN with WWWWWWWWWWWW", 1 }, { "Loading THREE DIRTY DWARVES...", 1 },
+        { "Joining the game", 0 }, { "Back to Aether...", 0 } };
+    int w = 0, h = 0;
+    for (int tall = 0; tall < 2; tall++)
+        for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+            panel_init(&P, &host);
+            screen_cover_use(screen_cover_vram(), tall ? 128 : 160, tall ? 200 : 160);
+            panel_busy(&P, k[i].says);
+            panel_draw(&P, &screen_ops);
+            render();
+            CHECK(covers(&w, &h) == k[i].n, "'%s': %d covers", k[i].says, covers(&w, &h));
+            if (k[i].n) CHECK(h == 72 && w == (tall ? 46 : 72), "'%s': the cover is %dx%d", k[i].says, w, h);
+            screen_cover_use(0, 0, 0);
+            panel_draw(&P, &screen_ops);
+            render();
+            CHECK(!covers(&w, &h), "'%s': a cover on a disc without one", k[i].says);
+        }
+    screen_cover_use(screen_cover_vram(), 160, 160);
+    panel_init(&P, &host);
+    panel_message(&P, "Online", "The disc did not load. Put it in.");
+    panel_draw(&P, &screen_ops);
+    render();
+    CHECK(!covers(&w, &h), "a message has no cover");
+    screen_cover_use(0, 0, 0);
+}
+
 int main(void)
 {
     screen_init();
@@ -249,6 +294,7 @@ int main(void)
     test_badges();
     test_bar_fits();
     test_own_page();
+    test_card_cover();
     printf("test_draw: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
