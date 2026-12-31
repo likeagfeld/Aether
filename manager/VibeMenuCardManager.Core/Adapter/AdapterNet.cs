@@ -112,8 +112,9 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
         catch (Exception e) when (e is HttpRequestException or JsonException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested) { return null; }
     }
 
+    /// <summary>"keep" takes longest: the adapter checks both of its programs before it answers.</summary>
     public async Task<string?> Tell(string host, string what, CancellationToken ct) =>
-        await Post(host, what, ReadOnlyMemory<byte>.Empty, 10, ct) is { } a ? No(a) : NoAnswer;
+        await Post(host, what, ReadOnlyMemory<byte>.Empty, what == "keep" ? 30 : 10, ct) is { } a ? No(a) : NoAnswer;
 
     const int Piece = 32768;
 

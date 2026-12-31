@@ -41,10 +41,11 @@
     <!-- the helper is the switchboard's (online/helper), with its Aether page theme -->
     <EmbeddedResource Include="..\..\online\helper\sbhelper.py" LogicalName="kit/sbhelper/sbhelper.py" Link="kit\sbhelper\sbhelper.py" />
     <EmbeddedResource Include="..\..\online\helper\themes\aether.json" LogicalName="kit/sbhelper/themes/aether.json" Link="kit\sbhelper\themes\aether.json" />
+    <!-- the WiFi adapter's programs, one matching set per build, for.txt = whose (shown in the title): -p:AdapterFiles=<folder> -->
+    <EmbeddedResource Include="$(AdapterFiles)\*" Condition="'$(AdapterFiles)' != ''" LogicalName="adapter/%(Filename)%(Extension)" Link="adapter\%(Filename)%(Extension)" />
     <!-- M-art-pack: the Card Manager's bundled GAMES.DB (build/db/GAMES.DB, ~168 KB, built by tools/omsat), for
          "Match to game..." to search. A build artifact, never committed (see .gitignore's build/); conditional so a
          dev checkout without a build/db copy still builds (BuiltInDb.Load() then returns null). -->
-    <EmbeddedResource Include="..\..\build\adapter\*" LogicalName="adapter/%(Filename)%(Extension)" Link="adapter\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\build\db\GAMES.DB" LogicalName="GAMES.DB" Link="GAMES.DB"
                        Condition="Exists('..\..\build\db\GAMES.DB')" />
     <!-- the Aether Online Diagnostics Tool (online/sb/build.sh's SBLINK), put on every card (Online/DiagnosticsDisc.cs);
