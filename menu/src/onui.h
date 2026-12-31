@@ -10,11 +10,12 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
        OM_SC_SETTINGS, OM_SC_TERMS, OM_SC_CHANGE_GAME };   /* CHANGE_GAME: the host's game list, in the library (onpicker.c) */
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
-       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE };
+       OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE,
+       OM_DL_UPDATE, OM_DL_UPDATING };   /* the adapter's own update: offered; under way, restarting or failed (no key) */
 enum { OM_JOIN_PLAY, OM_JOIN_WATCH, OM_JOIN_CANCEL };   /* JOINQ, A on a room: its dl_sel */
 /* COUNT: the room's start counting down; REJOIN: a redial found us in a room; REMOVE: the host picked a game one
  * player lacks */
-#define OM_DL_LAST OM_DL_REMOVE
+#define OM_DL_LAST OM_DL_UPDATING
 enum { OM_PK_A = 1, OM_PK_B = 2, OM_PK_C = 4, OM_PK_X = 8, OM_PK_Y = 16, OM_PK_Z = 32, OM_PK_R = 64,
        OM_PK_ST = 128, OM_PK_UP = 256, OM_PK_DOWN = 512, OM_PK_LEFT = 1024, OM_PK_RIGHT = 2048,
        OM_PK_REP = 4096 };   /* REP: the Up / Down is a held auto-repeat, not a fresh press */
@@ -72,6 +73,8 @@ typedef struct om_onui {
     uint16_t news_n;
     char rm[OM_NAME_MAX + 1];              /* OM_DL_REMOVE: the player who lacks the game picked, */
     uint32_t rm_game;                      /* and that game (the link's id of it) */
+    uint8_t upd_key;                       /* OM_DL_UPDATE's answer for onupdate.c: 1 yes, 2 later */
+    uint8_t upd_bar;                       /* OM_DL_UPDATING: percent + 1 (0: no bar) */
 } om_onui;
 /* a room's places (OM_SC_ROOM rows): its game's seats, then the members not in a seat: the wait line in its order
  * (NEXT UP), those watching, the invited */

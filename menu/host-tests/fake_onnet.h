@@ -369,9 +369,15 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
     }
 }
 
+static void (*s_at_line)(const uint8_t *, int);                /* the AT lines before a call (test_onupdate.c) */
+#ifndef OM_TEST_UPDATE
+int update_begin(void) { return 0; }
+int update_step(om_onui *ui) { (void)ui; return UPDATE_CALL; }
+#endif
 int saturn_io_write_raw(const uint8_t *buf, int len)
 {
     int i;
+    if (s_at_line && (buf[0] == 'A' || buf[0] == '\r')) { s_at_line(buf, len); return len; }
     if (s_lock && s_div != s_lock) return len;                 /* the wrong rate: nothing the helper can read */
     for (i = 0; i < len; i++) {
         if (!s_hello_any && buf[i] == 0xA5u && !s_a5++) s_a5_at = g_frames;

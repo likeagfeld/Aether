@@ -73,6 +73,7 @@ static void first_button(om_onui *ui, uint8_t kind)
         break;
     case OM_DL_LEAVE_ROOM: leave_our_room(ui); break;
     case OM_DL_REMOVE: onui_ask_link(ui, OM_LA_SETGAME, 1, ui->rm_game); break;   /* the link: rm out, then the game */
+    case OM_DL_UPDATE: ui->upd_key = 1; break;
     case OM_DL_HOST_LEAVE:                              /* the helper's CREATE leaves the old room */
         onui_leave_room(ui, 0);
         onui_make_held_room(ui);
@@ -88,6 +89,7 @@ static void second_button(om_onui *ui, uint8_t kind)
         if (ui->badge) ui->badge--;
         onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 0);
         break;
+    case OM_DL_UPDATE: ui->upd_key = 2; break;
     case OM_DL_LEAVE_ROOM:
     case OM_DL_HOST_LEAVE: ui->host = 0; break;         /* Stay: no new room either */
     case OM_DL_REJOIN:                                  /* Leave it: then the room held for it, if any */
@@ -116,6 +118,7 @@ void onui_press_dialog(om_onui *ui, uint16_t keys)
     case OM_DL_HELP: if (keys & (OM_PK_R | OM_PK_B)) ui->dl = OM_DL_NONE; break;
     case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel != OM_JOIN_CANCEL) onui_join_room(ui, ui->dl_sel); break;
     case OM_DL_ROOM_ACT: if (press_list(ui, ui->n_acts, keys)) onui_do_action(ui, ui->acts[ui->dl_sel]); break;
+    case OM_DL_UPDATING: break;
     default: press_buttons(ui, kind, keys); break;
     }
 }

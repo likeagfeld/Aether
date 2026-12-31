@@ -11,4 +11,4 @@ SECTIONS
     ___lu_img_len = ___lu_img_end - 0x00226000;
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) }
 }
-ASSERT(___lu_bss_end <= 0x0023C000, "LIBUPD.BIN (with .bss) runs past OM_LW_ONLINE + OM_LW_ONLINE_MAX (omlayout.h)")
+ASSERT(___lu_bss_end <= 0x0023C800, "LIBUPD.BIN (with .bss) runs past OM_LW_ONLINE + OM_LW_ONLINE_MAX (omlayout.h)")

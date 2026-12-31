@@ -304,6 +304,9 @@ int main(void)
                 strcpy(u.rm, s_long ? "WWWWWWWWWWWW" : "BEN"); l.pick = title();   /* OM_DL_REMOVE's */
                 u.dl = (uint8_t)dl; u.dl_title = s_long ? "WWWWWWWWWWWW ended the game - back to the" : "Title";
                 u.dl_line = s_long ? "The start was cancelled: not everyone lo" : "A line";
+                u.upd_bar = dl == OM_DL_UPDATING ? 100 : 0;
+                if (dl == OM_DL_UPDATE) { u.dl_title = "Adapter update 0.11.22.333.44 is ready."; u.dl_line = "Restart now"; }
+                if (dl == OM_DL_UPDATING && lg) { u.dl_title = "The update didn't work."; u.dl_line = "Going online with the current version."; }
                 snprintf(n, sizeof n, "room_dialog%02d_%s_%d", dl, k_art[a], lg); check(n);
                 u.sc = OM_SC_LOBBY; u.sess.in_room = 0;
                 snprintf(n, sizeof n, "lobby_dialog%02d_%s_%d", dl, k_art[a], lg); check(n);
