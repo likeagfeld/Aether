@@ -2,11 +2,21 @@
 // The full firmware shipped with this Card Manager: the small first program takes it from this PC over the home network, so an
 // install needs nothing from the internet. The adapter checks it against the signed text; nothing here has to be trusted.
 using System.Security.Cryptography;
+using System.Text;
 
 namespace VibeMenuCardManager.Core.Adapter;
 
 public sealed record FullFirmware(byte[] Signed, byte[] Image)
 {
+    /// <summary>The firmware's name in its signed text; empty when there is none or the image itself has another one.</summary>
+    public string Project { get; } = Named(Signed, Image);
+
+    static string Named(byte[] signed, byte[] image)
+    {
+        var said = Encoding.ASCII.GetString(signed).Split('\n').Where(l => l.StartsWith("project = ", StringComparison.Ordinal)).Select(l => l[10..].TrimEnd()).ToArray();
+        return said.Length == 1 && image.Length >= 112 && said[0] == BlueRetroRules.Text(image[80..112]) ? said[0] : "";
+    }
+
     /// <summary>Null when this build has none (the adapter then loads it itself) or when it is not whole.</summary>
     public static FullFirmware? Shipped()
     {

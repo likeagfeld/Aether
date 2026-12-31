@@ -30,7 +30,7 @@ public class AdapterWindowUiTests
     public async Task One_button_installs_and_one_puts_BlueRetro_back() => await HeadlessApp.Run(async () =>
     {
         var a = new FakeAdapter { Now = FakeAdapter.Runs.BlueRetro };
-        var w = new AdapterWindow(new AdapterSession(a, a, FakeAdapter.Door(), true, Fast));
+        var w = new AdapterWindow(new AdapterSession(a, a, FakeAdapter.Door(), true, Fast, full: AdapterNetTests.Full(70_000)));
         w.Show();
         Assert.True(w.WantAether.IsEffectivelyVisible && w.WantBlueRetro.IsEffectivelyVisible);      // the first thing the player sees
         Assert.False(w.StartOver.IsEffectivelyVisible);
@@ -40,6 +40,8 @@ public class AdapterWindowUiTests
         Assert.True(w.WifiName.IsEffectivelyVisible);       // it was found already: no wait
         Assert.False(w.WantAether.IsEffectivelyVisible);
         Assert.True(w.MayClose);
+        Assert.True(w.Rescue.IsEffectivelyVisible);         // read while everything still works
+        Assert.Contains("five times", w.Rescue.Text);
         Click(w.Main);
         Assert.Equal("Enter the name of your WiFi.", w.Wrong.Text);
         w.WifiName.Text = "Home"; w.WifiPassword.Text = "short";
@@ -51,6 +53,7 @@ public class AdapterWindowUiTests
         await Until(() => w.Page.IsVisible, "installed");
         Assert.False(w.WifiName.IsEffectivelyVisible);
         Assert.Equal(1, a.Starts);
+        Assert.True(w.Rescue.IsEffectivelyVisible);
         Click(w.Back);
         await Until(() => a.Backs == 1 && w.Line.Text == "BlueRetro is back.", "back");
         w.Close();
@@ -85,7 +88,7 @@ public class AdapterWindowUiTests
         m.AdapterPrompt = (_, x) => { shown.SetResult(x); return Task.CompletedTask; };
         m.GetLogicalDescendants().OfType<Menu>().First().Items.OfType<MenuItem>().Single(x => (x.Header as string) == "_File")
          .Items.OfType<MenuItem>().Single(x => (x.Header as string) == MainWindow.AdapterMenuItem).Command!.Execute(null);
-        Assert.Equal("Setup WiFi Adapter", (await shown.Task.WaitAsync(TimeSpan.FromSeconds(10))).Title);
+        Assert.StartsWith("Setup WiFi Adapter", (await shown.Task.WaitAsync(TimeSpan.FromSeconds(10))).Title);
         return true;
     });
 }

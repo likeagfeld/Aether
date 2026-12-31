@@ -9,13 +9,15 @@ namespace VibeMenuCardManager.Tests.Adapter;
 
 public class AdapterNetTests
 {
-    public static FullFirmware Full(int size)
+    public static FullFirmware Full(int size, string project = "aether-wifi-adapter", string? signedFor = null)
     {
         var b = new byte[size];
         new Random(2).NextBytes(b);
         b[0] = 0xE9;
+        b.AsSpan(80, 32).Clear();
+        Encoding.ASCII.GetBytes(project).CopyTo(b, 80);
         SHA256.HashData(b.AsSpan(0, size - 32)).CopyTo(b, size - 32);
-        return FullFirmware.Open(Encoding.ASCII.GetBytes("signed"), b) ?? throw new InvalidOperationException("full");
+        return FullFirmware.Open(Encoding.ASCII.GetBytes($"aether-adapter-channel 1\nversion = 0.1.2\nproject = {signedFor ?? project}\n"), b) ?? throw new InvalidOperationException("full");
     }
 
     /// <summary>The program's upload as door_web.c does it: a piece only counts at the place it is waiting for.</summary>

@@ -46,6 +46,9 @@ public sealed class AdapterWindow : Window
     public readonly TextBlock Percent = new() { FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right };
     public readonly StackPanel Choices = new() { Spacing = 8 };
     public readonly Expander More = new() { Header = "More", HorizontalAlignment = HorizontalAlignment.Stretch };
+    /// <summary>The way out by switching the Saturn on and off. It can be selected and copied.</summary>
+    public readonly SelectableTextBlock Rescue = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap };
+    readonly Border _rescue = new() { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 9) };
     readonly TextBlock _details = new() { TextWrapping = TextWrapping.Wrap };
     readonly Border _dot = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 9, 12, 0) };
     readonly StackPanel _wifi;
@@ -63,13 +66,15 @@ public sealed class AdapterWindow : Window
         _session = session;
         _view = session.View;
         Title = Core.Adapter.DoorFile.ShippedFor() is { Length: > 0 } whose ? $"Setup WiFi Adapter: {whose}" : "Setup WiFi Adapter";
-        Width = 560; Height = 460; MinWidth = 460; MinHeight = 420;
+        Width = 560; Height = 560; MinWidth = 460; MinHeight = 420;
         AppTheme.ApplyToWindow(this);
         Next.Bind(TextBlock.ForegroundProperty, "Muted");
         Percent.Bind(TextBlock.ForegroundProperty, "Muted");
         _details.Bind(TextBlock.ForegroundProperty, "Muted");
         Wrong.Bind(TextBlock.ForegroundProperty, "Warn");
         More.Content = _details;
+        _rescue.Child = Rescue;
+        _rescue.Bind(Border.BorderBrushProperty, "Muted");
         _wifi = new StackPanel { Spacing = 8, Children = { WifiName, WifiPassword, ShowPassword } };
         ShowPassword.IsCheckedChanged += (_, _) => WifiPassword.PasswordChar = ShowPassword.IsChecked == true ? '\0' : '•';
         _start = new StackPanel { Spacing = 12, Children = { WantAether, WantBlueRetro } };
@@ -95,7 +100,7 @@ public sealed class AdapterWindow : Window
                     Content = new StackPanel
                     {
                         Margin = new Thickness(28, 26, 28, 16), Spacing = 14,
-                        Children = { head, Next, _start, Choices, _wifi, Wrong, Main, new StackPanel { Spacing = 4, Children = { Bar, Percent } }, More },
+                        Children = { head, Next, _start, Choices, _wifi, Wrong, Main, new StackPanel { Spacing = 4, Children = { Bar, Percent } }, _rescue, More },
                     },
                 },
             },
@@ -153,7 +158,7 @@ public sealed class AdapterWindow : Window
                 AdapterStep.NoBluetooth => v.Line + " " + v.Next,
                 AdapterStep.Ready or AdapterStep.Refused or AdapterStep.Installed or AdapterStep.Choose => v.Line,
                 _ => "Switch the Saturn on with the adapter in it.",
-            });
+            }, WayHome: v.Step == AdapterStep.Searching ? v.WayHome : "");
         if (_goal != Goal.BlueRetro) return v;
         if (v.Step is AdapterStep.Ready or AdapterStep.Refused)
             return new(v.Step, "This adapter already has BlueRetro.", "There is nothing to put back.", Details: v.Details);
@@ -187,6 +192,8 @@ public sealed class AdapterWindow : Window
         Percent.IsVisible = v.Progress != null;
         Percent.Text = v.Progress is { } p ? $"{(int)(p * 100)} %" : "";
         _details.Text = v.Details;
+        Rescue.Text = v.WayHome;
+        _rescue.IsVisible = v.WayHome != "";
         More.IsVisible = v.Details != "";
         _dot.Bind(Border.BackgroundProperty, v.Step switch
         {

@@ -26,7 +26,7 @@ public class AdapterSessionTests
         public Rig(Action<FakeAdapter>? set = null, bool open = true, FullFirmware? full = null)
         {
             set?.Invoke(A);
-            S = new(A, A, FakeAdapter.Door(), open, Fast, full: full);
+            S = new(A, A, FakeAdapter.Door(), open, Fast, full: full ?? AdapterNetTests.Full(70_000));
             S.Changed += v => { lock (Seen) Seen.Add(v); };
             _run = Task.Run(() => S.Run(_stop.Token));
         }
@@ -70,7 +70,7 @@ public class AdapterSessionTests
         r.S.Install(Wifi);
         var v = await r.Until(AdapterStep.Installed);
         Assert.Equal("Home", r.A.WifiName);
-        Assert.Equal((1, 1), (r.A.Starts, r.A.Fetches));
+        Assert.Equal((1, 1, 0), (r.A.Starts, r.A.Gives, r.A.Fetches));
         Assert.True(v.CanGoBack);
         Assert.Equal("http://192.0.2.7/", v.Page);
         r.S.GoBack();

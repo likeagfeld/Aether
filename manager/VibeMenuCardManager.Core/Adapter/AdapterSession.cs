@@ -15,7 +15,7 @@ public sealed record AdapterChoice(ulong Id, string Text);
 
 /// <summary>What the window shows: what was found, the one thing to do next, and the button, if there is one.</summary>
 public sealed record AdapterView(AdapterStep Step, string Line, string Next = "", string? Button = null, double? Progress = null, bool AskWifi = false,
-                                 bool CanGoBack = false, string? Page = null, IReadOnlyList<AdapterChoice>? Choices = null, string Details = "");
+                                 bool CanGoBack = false, string? Page = null, IReadOnlyList<AdapterChoice>? Choices = null, string Details = "", string WayHome = "");
 
 /// <summary>How long things may take. The tests use short ones.</summary>
 public sealed record AdapterTimes
@@ -41,6 +41,10 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
 {
     const int Piece = 244;      // what BlueRetro's own web page sends in one write
     readonly AdapterTimes _t = times ?? new();
+    readonly WayHome? _way = full == null ? null : WayHome.For(full.Project);
+    /// <summary>Shown from before the install until it is done, and whenever the adapter doesn't answer.</summary>
+    string Way => installOpen && door != null ? _way?.Text ?? "" : "";
+    bool _installed;
     readonly ConcurrentDictionary<ulong, (Heard H, long At)> _heard = new();
     readonly object _lock = new();
     ulong? _chosen;
@@ -138,7 +142,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         var all = InReach();
         if (all.Count == 0)
         {
-            Show(_searching.Elapsed < _t.Hint ? Searching : Searching with { Next = "Switch the Saturn on with the adapter in it. If a controller is connected to the adapter, switch the controller off: BlueRetro can't be found while one is connected." });
+            Show(_searching.Elapsed < _t.Hint ? Searching : Searching with { Next = "Switch the Saturn on with the adapter in it. If a controller is connected to the adapter, switch the controller off: BlueRetro can't be found while one is connected.", WayHome = Way });
             await Pause(_t.Look, ct);
             return;
         }
@@ -207,7 +211,8 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         await using var closing = link;
         Log($"adapter: connected to BlueRetro {self.Version}");
         string details = $"BlueRetro {self.Version}\nBluetooth address {self.Address}";
-        var no = BlueRetroRules.Refuse(self) ?? (door == null || !installOpen ? "Installing over Bluetooth isn't open yet. It comes with an update of this app." : null);
+        var no = BlueRetroRules.Refuse(self) ?? (door == null || !installOpen ? "Installing over Bluetooth isn't open yet. It comes with an update of this app." : null)
+                 ?? (_way == null ? "This Card Manager doesn't know the firmware it came with, so it can't be installed." : null);
         while (link.Up)
         {
             _heard[h.Id] = (h, Stopwatch.GetTimestamp());       // connected, it no longer announces itself
@@ -224,7 +229,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                 lock (_lock) { w = _install; _install = null; }
                 if (w != null) { await InstallOn(link, h, self, w, ct); return; }
                 Show(new(AdapterStep.Ready, $"Found your adapter: BlueRetro {self.Short}.", "Enter your WiFi, then press Install. BlueRetro stays on the adapter, so you can go back.",
-                         "Install", AskWifi: true, CanGoBack: false, Details: details));
+                         "Install", AskWifi: true, CanGoBack: false, Details: details, WayHome: Way));
             }
             await Pause(_t.Look, ct);
         }
@@ -272,8 +277,8 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         finally { Array.Clear(file); _lookNet = true; }
     }
 
-    static AdapterView Sending(double p, int tries) =>
-        new(AdapterStep.Sending, "Step 1 of 2: sending…", tries == 0 ? "Leave the Saturn on." : "The connection broke off, so it's starting again. Leave the Saturn on, near this PC.", Progress: p);
+    AdapterView Sending(double p, int tries) =>
+        new(AdapterStep.Sending, "Step 1 of 2: sending…", tries == 0 ? "Leave the Saturn on." : "The connection broke off, so it's starting again. Leave the Saturn on, near this PC.", Progress: p, WayHome: Way);
 
     /// <summary>True when the adapter restarted into what was sent; false when it refused it and still runs BlueRetro.</summary>
     async Task<bool> Send(IBlueRetroLink link, byte[] file, int tries, CancellationToken ct)
@@ -291,7 +296,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
             int p = (int)(200L * (at + part.Length) / file.Length);
             if (p != shown) { shown = p; Show(Sending(p / 200.0, tries)); }
         }
-        Show(new(AdapterStep.Starting, "The adapter is starting…", "Leave the Saturn on."));
+        Show(new(AdapterStep.Starting, "The adapter is starting…", "Leave the Saturn on.", WayHome: Way));
         try { await Say(BlueRetroService.UpdateEnd, _t.Answer); }
         catch (LinkLostException) { return true; }              // gone before it could answer: Follow sees which of the two it is
         for (var sw = Stopwatch.StartNew(); sw.Elapsed < _t.Restart;) { if (!link.Up) return true; await Task.Delay(_t.Look, ct); }
@@ -314,8 +319,8 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                 return;
             }
             Show(sw.Elapsed < _t.Home
-                ? new(AdapterStep.Starting, "The adapter is joining your WiFi…", "Leave the Saturn on.")
-                : new(AdapterStep.Starting, "The adapter isn't on your WiFi yet.", "The WiFi name or password may be wrong. Join the WiFi \"Aether-Setup\" with this PC or a phone and enter it there. This window goes on by itself."));
+                ? new(AdapterStep.Starting, "The adapter is joining your WiFi…", "Leave the Saturn on.", WayHome: Way)
+                : new(AdapterStep.Starting, "The adapter isn't on your WiFi yet.", "The WiFi name or password may be wrong. Join the WiFi \"Aether-Setup\" with this PC or a phone and enter it there. This window goes on by itself.", WayHome: Way));
             await Pause(_t.Poll, ct);
         }
     }
@@ -355,7 +360,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                 {
                     _again = false;
                     Show(new(AdapterStep.Installed, $"Your adapter is ready (version {now.Version}).", now.Update == "" ? "You can play. Its settings are on its own page." : $"Version {now.Update} is out. The adapter installs it by itself when nobody plays.",
-                             "Look again", CanGoBack: now.CanGoBack, Page: PageOf(now), Details: details));
+                             "Look again", CanGoBack: now.CanGoBack, Page: PageOf(now), Details: details, WayHome: _installed ? Way : ""));
                     loading = false;
                     // somebody may be playing over it: it is not asked again until the player wants something
                     while (!_again && !_back && InReach().Count == 0) await Pause(_t.Poll, ct);
@@ -365,22 +370,24 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                 }
                 else if (!now.Ok)
                     Show(new(AdapterStep.Failed, "The adapter can't use our firmware.", "BlueRetro comes back by itself. " + now.Why, CanGoBack: true, Details: details));
+                else if (full != null && _way == null)
+                    Show(new(AdapterStep.Failed, "The firmware can't be installed.", "This Card Manager doesn't know the firmware it came with. Press Put BlueRetro back.", CanGoBack: true, Details: details));
                 else if (now.Full != "" && !now.Busy)
                 {
-                    loading = true;
-                    Show(new(AdapterStep.Loading, "Step 2 of 2: starting…", "Leave the Saturn on.", Progress: 1));
+                    loading = _installed = true;
+                    Show(new(AdapterStep.Loading, "Step 2 of 2: starting…", "Leave the Saturn on.", Progress: 1, WayHome: Way));
                     if (await net.Tell(host, "keep", ct) is { } no) Log("adapter: keep: " + no);
                 }
                 else if (now.Busy)
                 {
                     asked = true;
-                    Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: now.Total > 0 ? (double)now.Have / now.Total : 0, Details: details));
+                    Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: now.Total > 0 ? (double)now.Have / now.Total : 0, Details: details, WayHome: Way));
                 }
                 else if (!asked || _again || loading)
                 {
                     // the first time by itself, and again by itself: a download that broke off changes nothing
                     _again = false; asked = true; loading = true;
-                    Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", now.Text == "" ? "Leave the Saturn on." : now.Text + " Trying again.", CanGoBack: true, Details: details));
+                    Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", now.Text == "" ? "Leave the Saturn on." : now.Text + " Trying again.", CanGoBack: true, Details: details, WayHome: Way));
                     if (await Load(host, details, ct) is { } no) Log("adapter: loading: " + no);
                 }
                 await Pause(_t.Poll, ct);
@@ -393,7 +400,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
     Task<string?> Load(string host, string details, CancellationToken ct)
     {
         if (full == null) return net.Tell(host, "fetch", ct);
-        return net.Give(host, full, n => Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: (double)n / full.Image.Length, Details: details)), ct);
+        return net.Give(host, full, n => Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: (double)n / full.Image.Length, Details: details, WayHome: Way)), ct);
     }
 
     /// <summary>Back to BlueRetro, which never left the adapter.</summary>
@@ -402,7 +409,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         Show(new(AdapterStep.GoingBack, "Putting BlueRetro back…", "Leave the Saturn on."));
         if (await net.Tell(s.Host, "back", ct) is { } no)
         {
-            Show(new(AdapterStep.Failed, "That didn't work yet.", no + " Or hold the adapter's button for 15 seconds: that puts BlueRetro back too.", "Try again"));
+            Show(new(AdapterStep.Failed, "That didn't work yet.", no + " Or hold the adapter's button for 15 seconds: that puts BlueRetro back too.", "Try again", WayHome: Way));
             await UntilAgain(ct);
             return;
         }
@@ -411,7 +418,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         for (var sw = Stopwatch.StartNew(); sw.Elapsed < _t.Home && InReach().Count == 0;) await Pause(_t.Poll, ct);
         Show(InReach().Count > 0
             ? new(AdapterStep.Back, "BlueRetro is back.", "Your adapter is as it was. Use your controller as usual.", "Look again")
-            : new(AdapterStep.Failed, "The adapter restarted, but BlueRetro hasn't shown up here.", "Switch the Saturn off and on. If it still doesn't show up, press Look again.", "Look again"));
+            : new(AdapterStep.Failed, "The adapter restarted, but BlueRetro hasn't shown up here.", "Switch the Saturn off and on. If it still doesn't show up, press Look again.", "Look again", WayHome: Way));
         await UntilAgain(ct);
     }
 }
