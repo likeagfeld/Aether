@@ -32,7 +32,7 @@ MENU_SBC = os.path.join(REPO, "sbc.c")                          # the menu's cli
 MKROOMS = os.path.join(REPO, "tools", "mkrooms.py")
 
 MUTATIONS = [
-    (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
+    (PY, "live status: the switch is off", "LIVE_STATUS = True ", "LIVE_STATUS = False "),
     (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
     (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
     (PY, "live status: a report for every change", "LIVE_MIN_S = 5.0 ", "LIVE_MIN_S = 0.0 "),
