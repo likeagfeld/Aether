@@ -1,0 +1,88 @@
+// Aether Card Manager, GPL-3.0-or-later.
+// Windows' own Bluetooth functions, called directly: the interface ids and the places of their methods.
+// Nothing else ships for it. The numbers come from Microsoft's metadata (winrt_slots.py in the adapter's project).
+namespace VibeMenuCardManager.Core.Adapter;
+
+static class WinBluetoothTable
+{
+    internal static readonly Guid IBluetoothAdapterStatics = new("8b02fb6a-ac4c-4741-8661-8eab7d17ea9f");
+    internal const int IBluetoothAdapterStatics_GetDefaultAsync = 8;
+    internal static readonly Guid IBluetoothAdapter = new("7974f04c-5f7a-4a34-9225-a855f84b1a8b");
+    internal const int IBluetoothAdapter_get_IsLowEnergySupported = 9;
+    internal const int IBluetoothAdapter_GetRadioAsync = 13;
+    internal static readonly Guid IRadio = new("252118df-b33e-416a-875f-1cf38ae2d83e");
+    internal const int IRadio_get_State = 9;
+    internal static readonly Guid IBluetoothLEAdvertisementWatcher = new("a6ac336f-f3d3-4297-8d6c-c81ea6623f40");
+    internal const int IBluetoothLEAdvertisementWatcher_get_Status = 10;
+    internal const int IBluetoothLEAdvertisementWatcher_put_ScanningMode = 12;
+    internal const int IBluetoothLEAdvertisementWatcher_Start = 17;
+    internal const int IBluetoothLEAdvertisementWatcher_Stop = 18;
+    internal const int IBluetoothLEAdvertisementWatcher_add_Received = 19;
+    internal const int IBluetoothLEAdvertisementWatcher_add_Stopped = 21;
+    internal static readonly Guid IBluetoothLEAdvertisementReceivedEventArgs = new("27987ddf-e596-41be-8d43-9e6731d4a913");
+    internal const int IBluetoothLEAdvertisementReceivedEventArgs_get_RawSignalStrengthInDBm = 6;
+    internal const int IBluetoothLEAdvertisementReceivedEventArgs_get_BluetoothAddress = 7;
+    internal const int IBluetoothLEAdvertisementReceivedEventArgs_get_Advertisement = 10;
+    internal static readonly Guid IBluetoothLEAdvertisement = new("066fb2b7-33d1-4e7d-8367-cf81d0f79653");
+    internal const int IBluetoothLEAdvertisement_get_LocalName = 8;
+    internal static readonly Guid IBluetoothLEAdvertisementWatcherStoppedEventArgs = new("dd40f84d-e7b9-43e3-9c04-0685d085fd8c");
+    internal const int IBluetoothLEAdvertisementWatcherStoppedEventArgs_get_Error = 6;
+    internal static readonly Guid IBluetoothLEDeviceStatics = new("c8cf1a19-f0b6-4bf0-8689-41303de2d9f4");
+    internal const int IBluetoothLEDeviceStatics_FromBluetoothAddressAsync = 7;
+    internal static readonly Guid IBluetoothLEDevice = new("b5ee2f7b-4ad8-4642-ac48-80a0b500e887");
+    internal const int IBluetoothLEDevice_get_ConnectionStatus = 9;
+    internal const int IBluetoothLEDevice_add_ConnectionStatusChanged = 16;
+    internal static readonly Guid IBluetoothLEDevice3 = new("aee9e493-44ac-40dc-af33-b2c13c01ca46");
+    internal const int IBluetoothLEDevice3_GetGattServicesForUuidWithCacheModeAsync = 11;
+    internal static readonly Guid IGattDeviceServicesResult = new("171dd3ee-016d-419d-838a-576cf475a3d8");
+    internal const int IGattDeviceServicesResult_get_Status = 6;
+    internal const int IGattDeviceServicesResult_get_Services = 8;
+    internal static readonly Guid IGattDeviceService = new("ac7b7c05-b33c-47cf-990f-6b8f5577df71");
+    internal const int IGattDeviceService_get_Uuid = 9;
+    internal static readonly Guid IGattDeviceService3 = new("b293a950-0c53-437c-a9b3-5c3210c6e569");
+    internal const int IGattDeviceService3_get_Session = 7;
+    internal const int IGattDeviceService3_GetCharacteristicsWithCacheModeAsync = 12;
+    internal static readonly Guid IGattCharacteristicsResult = new("1194945c-b257-4f3e-9db7-f68bc9a9aef2");
+    internal const int IGattCharacteristicsResult_get_Status = 6;
+    internal const int IGattCharacteristicsResult_get_Characteristics = 8;
+    internal static readonly Guid IGattCharacteristic = new("59cb50c1-5934-4f68-a198-eb864fa44e6b");
+    internal const int IGattCharacteristic_get_Uuid = 11;
+    internal const int IGattCharacteristic_ReadValueWithCacheModeAsync = 15;
+    internal const int IGattCharacteristic_WriteValueWithOptionAsync = 17;
+    internal static readonly Guid IGattCharacteristic3 = new("3f3c663e-93d4-406b-b817-db81f8ed53b3");
+    internal const int IGattCharacteristic3_WriteValueWithResultAndOptionAsync = 11;
+    internal static readonly Guid IGattReadResult = new("63a66f08-1aea-4c4c-a50f-97bae474b348");
+    internal const int IGattReadResult_get_Status = 6;
+    internal const int IGattReadResult_get_Value = 7;
+    internal static readonly Guid IGattWriteResult = new("4991ddb1-cb2b-44f7-99fc-d29a2871dc9b");
+    internal const int IGattWriteResult_get_Status = 6;
+    internal const int IGattWriteResult_get_ProtocolError = 7;
+    internal static readonly Guid IGattSession = new("d23b5143-e04e-4c24-999c-9c256f9856b1");
+    internal const int IGattSession_put_MaintainConnection = 8;
+    internal const int IGattSession_get_MaxPduSize = 10;
+    internal static readonly Guid IBuffer = new("905a0fe0-bc53-11df-8c49-001e4fc686da");
+    internal const int IBuffer_get_Length = 7;
+    internal static readonly Guid ICryptographicBufferStatics = new("320b7e22-3cb0-4cdf-8663-1d28910065eb");
+    internal const int ICryptographicBufferStatics_CreateFromByteArray = 9;
+    internal const int ICryptographicBufferStatics_CopyToByteArray = 10;
+    internal static readonly Guid IAsyncInfo = new("00000036-0000-0000-c000-000000000046");
+    internal const int IAsyncInfo_get_Status = 7;
+    internal const int IAsyncInfo_get_ErrorCode = 8;
+    internal const int IAsyncInfo_Cancel = 9;
+    internal const int IAsyncInfo_Close = 10;
+    internal static readonly Guid IClosable = new("30d5a829-7fa4-4026-83bb-d75bae4ea99e");
+    internal const int IClosable_Close = 6;
+    internal static readonly Guid IAsyncOperation = new("9fc2b0bb-e446-44e2-aa61-9cab8f636af2");
+    internal const int IAsyncOperation_put_Completed = 6;
+    internal const int IAsyncOperation_GetResults = 8;
+    internal static readonly Guid ReceivedHandler = new("90eb4eca-d465-5ea0-a61c-033c8c5ecef2");
+    internal static readonly Guid StoppedHandler = new("9936a4db-dc99-55c3-9e9b-bf4854bd9eab");
+    internal static readonly Guid BluetoothAdapterReady = new("10a10a88-90e0-511a-9a08-d75feb52a19f");
+    internal static readonly Guid RadioReady = new("8a5c7e3a-80e2-585b-8630-7a8e777f0354");
+    internal static readonly Guid BluetoothLEDeviceReady = new("9156b79f-c54a-5277-8f8b-d2cc43c7e004");
+    internal static readonly Guid GattDeviceServicesResultReady = new("74ab0892-a631-5d6c-b1b4-bd2e1a741a9b");
+    internal static readonly Guid GattCharacteristicsResultReady = new("d6a15475-1e72-5c56-98e8-88f4bc3e0313");
+    internal static readonly Guid GattReadResultReady = new("d8992aa0-eac2-55b7-92c5-894886beb0ca");
+    internal static readonly Guid GattWriteResultReady = new("6fa8c9c3-ff7e-5fa1-a2f3-2714cf04b899");
+    internal static readonly Guid ConnectionHandler = new("a90661e2-372e-5d1e-bbbb-b8a2ce0e7c4d");
+}

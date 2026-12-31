@@ -151,6 +151,23 @@ public sealed partial class MainWindow
         updateOf: g => OnlineUpdateOf(g)?.Text,
         remembered: RememberedImage);
 
+    public const string AdapterMenuItem = "Setup WiFi Adapter…";
+    /// <summary>Tests answer the adapter window instead of showing it.</summary>
+    public Func<MainWindow, AdapterWindow, Task>? AdapterPrompt;
+
+    /// <summary>Opens the WiFi adapter window; it needs no card.</summary>
+    public async Task ShowAdapter()
+    {
+        using var http = new HttpClient();
+        Core.Adapter.IBlueRetroRadio radio = OperatingSystem.IsWindows() ? new Core.Adapter.WinBluetooth() : new Core.Adapter.NoBlueRetroRadio();
+        using var closing = radio as IDisposable;
+        var session = new Core.Adapter.AdapterSession(radio, new Core.Adapter.AdapterNet(http), Core.Adapter.DoorFile.Shipped(),
+                                                      installOpen: false);
+        var w = new AdapterWindow(session);
+        await (AdapterPrompt ?? (async (o, x) => await x.ShowDialog(o)))(this, w);
+        await w.Finished;
+    }
+
     public const string LiteMenuItem = "Aether Online Lite: make a disc for another drive or burning…";
     /// <summary>Tests and screenshots answer the Lite window instead of showing it.</summary>
     public Func<MainWindow, LiteWindow, Task>? LitePrompt;

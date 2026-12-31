@@ -29,6 +29,7 @@ public sealed partial class MainWindow
             Entry("Make Aether Online discs from my images…", async () => await MakeOnlineDiscs()),
             Entry(LiteMenuItem, async () => await ShowLite()),
             Entry("Set up Aether Online…", async () => await ShowOnlineSetup()),
+            Entry(AdapterMenuItem, async () => await ShowAdapter()),
             Entry("Make a theme from a picture…", async () => await MakeTheme()),
             Entry("Export covers…", async () => await ExportCovers()),
             Entry("Import covers…", async () => await ImportCovers()),
