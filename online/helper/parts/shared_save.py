@@ -2,7 +2,7 @@ class SharedSave:
     """The save every console of a game starts from: the host's, sent in pieces to the seats before their game
     starts."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 

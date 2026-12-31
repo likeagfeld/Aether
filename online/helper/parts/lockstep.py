@@ -3,10 +3,10 @@ class Lockstep:
     sends each frame's to all (or, Per player, every helper sends its own to every other). A room starts it, or a test's
     session file. This class holds the session itself and gives each part its turn (tick)."""
 
-    def __init__(self, links, path=None):
+    def __init__(self, links: Links, path=None):
         self.L = links
-        self.cfg = None                 # a session file's, as SessionFile read it
-        self.rcfg = None                # a room's start: it replaces the session file while it stands
+        self.cfg: dict = None           # a session file's, as SessionFile read it
+        self.rcfg: dict = None          # a room's start: it replaces the session file while it stands
         self.last_tick = None           # when tick last ran (LS_HELD_UP_S)
         self.deliver = lambda data: False
         self.leaving = Leaving(self)

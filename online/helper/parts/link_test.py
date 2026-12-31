@@ -130,7 +130,7 @@ class LinkTest:
 
     def _reset(self):
         now = self.clock()
-        self.cfg = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])
+        self.cfg: Dict[str, Any] = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])
         self.parser = LtParser()
         self.connect = self.dial = ""
         self.sat_ver = 0

@@ -2,7 +2,7 @@ class OurStart:
     """Our own console's part in its room's game: it goes in with a start, follows its changes, and comes out at its
     end, by the host's word, or for another game."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.done = {}                  # rid -> the start stamp we acted on
         self.mate = None                # the other seat of a relay game this room started

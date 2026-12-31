@@ -2,7 +2,7 @@ class DiscCheck:
     """A room start's seats' disc ids (D_DISC, our Saturn's HELLO): one line per seat once its ids are known, and a
     WARNING when two seats' game files differ. It only logs; HostStart._check_discs acts on a listed game's."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.cur = None
 
@@ -102,7 +102,7 @@ class RoomVersions:
 
     allow_unknown = False               # --allow-unknown-disc
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.reports = {}               # match id -> (PK_ status, pair): what our Saturn's menu last said of its card
         self.waits = {}                 # (room, game, helper id) -> [since when, on its menu since, over]: PK_WAIT's end

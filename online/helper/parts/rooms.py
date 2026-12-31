@@ -2,7 +2,7 @@ class Rooms:
     """The rooms this helper knows, the one its player is in, and what the player does with them: the Saturn's ROOM_DO and
     the page call the same methods, which return (error, arg). Everything else of a room is in one of the parts."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.seating = RoomSeating(self)
         self.who_plays = WhoPlays(self)
@@ -13,12 +13,12 @@ class Rooms:
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
         self.upkeep = RoomUpkeep(self)
-        self.by_id = {}                 # rid -> Room
+        self.by_id: Dict[int, Room] = {}
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
-        self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
+        self.asked: list = None         # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
 
     # -- reading --

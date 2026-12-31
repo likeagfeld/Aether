@@ -161,7 +161,7 @@ class EdgeSeats:
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
         self.rate = self.last_rate = None   # v2: the step rate of the last conversion, and of the last evaluation
         self.top_s = None                   # ... and a run's length at the fastest one since that conversion
-        self.held = [None] * seats          # v2: each seat's (delay, the time it stands for)
+        self.held: list = [None] * seats          # v2: each seat's (delay, the time it stands for)
         self.lent = {}                      # v2: seat -> its delay before a raise for one faster second
         self.lend_t, self.lend_rest = 0.0, EDGE_LEND_REST_S[0]      # ... no such raise before this; the next rest
 

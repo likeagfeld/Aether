@@ -16,6 +16,8 @@ SBHELPER_WEB_PORT / SBHELPER_WEB_HOST (the browser companion page; 0: none).
 Python 3.5+, stdlib only (netlink.py brings its own imports).
 """
 
+from __future__ import annotations
+
 import argparse
 import collections
 import errno
@@ -41,4 +43,8 @@ import time
 import types
 import unicodedata
 import zlib
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # for the checker alone (check_names.py)
+    from typing import Any, Dict
 

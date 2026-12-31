@@ -26,6 +26,9 @@ spec = importlib.util.spec_from_file_location("sbhelper", SRC)
 sb = importlib.util.module_from_spec(spec)
 sys.modules["sbhelper"] = sb
 spec.loader.exec_module(sb)
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # helper/check_names.py
+    import sbhelper
 
 DIR = os.environ.get("SBDIAG_DIR", "/tmp/sbdiag")
 HOLD = os.environ.get("SBDIAG_HOLD_ON_DESYNC") == "1" or os.path.exists(os.path.join(DIR, "hold-on-desync"))
@@ -39,14 +42,15 @@ hashes = open(os.path.join(DIR, "hashes.csv"), "a")
 _put_hash = sb.LsRelay.put_hash
 
 
-def put_hash(self, seat, frame, h):
+def put_hash(self: "sbhelper.LsRelay", seat, frame, h):
     hashes.write("%d,%s,%d,%.3f\n" % (frame, seat, h, time.monotonic()))
     hashes.flush()
     first = self.first_desync
     _put_hash(self, seat, frame, h)
-    if HOLD and first is None and self.first_desync is not None and getattr(self, "hold_path", None):
+    path = getattr(self, "hold_path", None)     # _begin_hook's
+    if HOLD and first is None and self.first_desync is not None and path:
         self.hold = self.next + 2
-        with open(self.hold_path, "w") as f:
+        with open(path, "w") as f:
             f.write("%d\n" % self.hold)
         log.info("sbdiag: first desync at frame %d; hold at %d", frame, self.next + 2)
 
@@ -56,7 +60,7 @@ sb.LsRelay.put_hash = put_hash
 _from_saturn = sb.Lockstep.from_saturn
 
 
-def from_saturn(self, data):
+def from_saturn(self: "sbhelper.Lockstep", data):
     d = self.__dict__.setdefault("_dg", {"tail": b"", "f": None, "left": 0, "name": None})
     while data:
         if d["f"] is not None:
@@ -107,7 +111,7 @@ sb.Lockstep.from_saturn = from_saturn
 _begin = sb.Lockstep._begin
 
 
-def _begin_hook(self, *a, **kw):
+def _begin_hook(self: "sbhelper.Lockstep", *a, **kw):
     _begin(self, *a, **kw)
     if self.relay is not None and self.session_file.path:
         self.relay.hold_path = self.session_file.path + ".hold"

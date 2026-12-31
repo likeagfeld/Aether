@@ -3,7 +3,7 @@ class SaturnCall:
     where its mode says: to the Helper ("control": the menu's requests), or to the game or test it is in ("relay": a classic
     game, "lockstep", "linktest"). It keeps the call over a disc's loading, holds bytes back for a slow line and hangs up."""
 
-    def __init__(self, helper, host, port, sel, clock):
+    def __init__(self, helper: Helper, host, port, sel, clock):
         self.helper, self.links, self.line, self.sel, self.clock = helper, helper.links, helper.line, sel, clock
         self.lsock = socket.socket()
         self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -12,7 +12,7 @@ class SaturnCall:
         self.lsock.setblocking(False)
         self.sel.register(self.lsock, selectors.EVENT_READ)
         self.addr = self.lsock.getsockname()
-        self.conn = None
+        self.conn: dict = None
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.keep_line_bytes = False    # --debug-keep-line-bytes: log our Saturn's bytes during a keep-line wait

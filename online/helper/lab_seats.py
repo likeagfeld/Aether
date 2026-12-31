@@ -85,6 +85,10 @@ import time
 import zlib
 
 import labwire as lw
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # helper/check_names.py
+    import lab_mode
 import lab_session as ls
 
 SEATS = 10                  # lsnet's seats on the disc (LS_SEATS): the 10-seat config, and the hash's row always
@@ -611,7 +615,7 @@ class FifoRunner:
     before and in the pause, and the sender's slowing: its slowest send, the first one over SLOW_S (field of the
     step), and the bytes it shed when a stall left more owed than OWED_FIELDS fields' worth."""
 
-    def __init__(self, lab):
+    def __init__(self, lab: "lab_mode.Lab"):
         self.lab = lab
         self.w = None
 
@@ -679,7 +683,7 @@ class FifoRunner:
 class SeatRunner:
     """S5's helper side (and DECODE's expected CRC)."""
 
-    def __init__(self, lab):
+    def __init__(self, lab: "lab_mode.Lab"):
         self.lab = lab
         self.st = None
         self.peer_runs = {}             # run -> (pad, arrival t) from the lab peer's LAB_SEAT, this attempt's

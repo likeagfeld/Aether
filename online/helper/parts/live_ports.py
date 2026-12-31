@@ -2,7 +2,7 @@ class LivePorts:
     """A room's seats changed while its game plays: a player gets another's port, every console's game taking it at one
     frame."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     def now(self, r):

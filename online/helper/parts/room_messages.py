@@ -2,7 +2,7 @@ class RoomMessages:
     """A room between helpers: its host sends it to everybody (D_ROOM), its members ask the host (D_ROOM_REQ), who may
     refuse (D_ROOM_NO). Whose word counts when a host leaves is decided here."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.next_send = 0.0
         self.joining = None             # (rid, until): the room we asked to join or just joined; no other may take us

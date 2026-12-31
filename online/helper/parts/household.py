@@ -2,7 +2,7 @@ class Household:
     """The other helpers behind our public address, and "Saturns in this house link over": which new links may be made,
     and by which way first. A link that is up stays."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.choice = "auto"            # HOUSE_MODES
         self.saved_ip = None            # the public IP the state file had: "home" needs it before STUN answers

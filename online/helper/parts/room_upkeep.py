@@ -2,7 +2,7 @@ class RoomUpkeep:
     """What rooms need every pass: a hosted room's start goes on and lost members leave it, a guest notices that the
     host is gone and who takes over, and the state file knows whether we are in one."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.no_games_told = None       # (room, its game, why) when our player was last told why it sits out
         self.in_file = (False, 0.0)     # (the state file says we are in a room, when it last said so)

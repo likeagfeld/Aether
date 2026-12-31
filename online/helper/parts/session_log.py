@@ -2,7 +2,7 @@ class SessionLog:
     """What a lockstep game says of itself: the log's 10 s line, the host's health report to the seats, a console that
     is silent or stuck."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 

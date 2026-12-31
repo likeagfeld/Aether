@@ -2,7 +2,7 @@ class KnownPeers:
     """What the state file keeps across restarts: who we are, the helpers we were linked to lately, and whether we were
     in a room."""
 
-    def __init__(self, links, file):
+    def __init__(self, links: Links, file):
         self.L = links
         self.file = file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}

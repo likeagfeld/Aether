@@ -2,7 +2,7 @@ class SaturnHello:
     """HELLO: a program on our Saturn calls, a menu, a room program or a game's disc. What it can do is noted, what
     stood for the one before it ends, and WELCOME says what this helper can do."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
 
     def answer(self, call, seq, body):

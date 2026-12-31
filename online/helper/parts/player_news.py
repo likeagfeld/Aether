@@ -2,7 +2,7 @@ class PlayerNews:
     """What our own player is told, on the menu's or the room's screen and on the page: one line at a time, for NEWS_S.
     Any part says it with L.news.tell(text, short); a room's host tells the whole room with rooms.say."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.last = (0, "", 0.0, "")    # (seq, text, until, short)
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared

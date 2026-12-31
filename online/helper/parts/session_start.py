@@ -2,7 +2,7 @@ class SessionStart:
     """How a room's game starts: its host waits for every console on the disc, picks who decides the pads and tells the
     others."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
 
     def configure(self, cfg):

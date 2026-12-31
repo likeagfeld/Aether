@@ -3,7 +3,7 @@ class WhoPlays:
     another, their helper too small or too old, or too far away. The rule for a disc and a ping (gate), and its words,
     are in RoomVersions."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
 

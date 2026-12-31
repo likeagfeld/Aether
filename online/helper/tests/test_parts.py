@@ -1,4 +1,5 @@
 """sbhelper.py is what join.py makes of parts/, and join.py --back takes edits of it back into them."""
+import ast
 import os
 import shutil
 import sys
@@ -13,6 +14,35 @@ class Parts(unittest.TestCase):
     def test_sbhelper_is_up_to_date(self):
         self.assertEqual(join.problems(), [])
         self.assertTrue(join.read(join.JOINED) == join.joined(), "run online/helper/join.py and commit sbhelper.py with parts/")
+
+
+class Options(unittest.TestCase):
+    """an option read from the command line (a.state_file) is one the parser has; check_names.py can't tell"""
+
+    @staticmethod
+    def dests(fn):
+        for call in ast.walk(fn):
+            if isinstance(call, ast.Call) and getattr(call.func, "attr", "") == "add_argument":
+                named = [k.value.value for k in call.keywords if k.arg == "dest"]
+                flags = [x.value for x in call.args]
+                flag = next((f for f in flags if f.startswith("--")), flags[0])
+                yield named[0] if named else flag.lstrip("-").replace("-", "_")
+
+    def unknown(self, text):
+        fns = {f.name: f for f in ast.parse(text).body if isinstance(f, ast.FunctionDef)}
+        out = []
+        for reader, parser in (("main", "build_parser"), ("ctl_main", "ctl_main")):
+            has = set(self.dests(fns[parser]))
+            self.assertIn("state_file", has)
+            out += [x.attr for x in ast.walk(fns[reader]) if isinstance(x, ast.Attribute) and
+                    isinstance(x.value, ast.Name) and x.value.id == "a" and x.attr not in has]
+        return out
+
+    def test_every_option_read_is_one_the_parser_has(self):
+        text = join.read(join.JOINED)
+        self.assertEqual(self.unknown(text), [])
+        broken = text.replace("state = a.state_file or os.path.join(", "state = a.known.file or os.path.join(", 1)
+        self.assertEqual(self.unknown(broken), ["known"])       # as it was once broken
 
 
 class Back(unittest.TestCase):

@@ -1,7 +1,7 @@
 class RemotePad:
     """--debug-remote: buttons our test rigs hold on our Saturn's own pad, so every console plays them."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 

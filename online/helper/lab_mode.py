@@ -35,6 +35,10 @@ import lab_stamps
 import lab_summary
 import labwire as lw
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # helper/check_names.py
+    import sbhelper
+
 LTD_LAB_SYNC = 0x10         # D_LT kinds between lab helpers (an older helper ignores them)
 LTD_LAB_PROBE, LTD_LAB_PROBE_ECHO, LTD_LAB_STAMP, LTD_LAB_SEAT, LTD_LAB_SEAT_ASK = 0x11, 0x12, 0x13, 0x14, 0x15
 LOST_STOP_S = 600.0         # a session whose console was lost (no call back) stops and is summed up this long after
@@ -260,7 +264,7 @@ class Port:
 class Lab:
     """Lab mode on one helper: one console (ours), and at most one lab peer helper."""
 
-    def __init__(self, sb, helper, opts=None, clock=None, mono_ns=None, real_ns=None):
+    def __init__(self, sb, helper: "sbhelper.Helper", opts=None, clock=None, mono_ns=None, real_ns=None):
         self.sb = sb
         lw.sb = sb
         self.helper = helper

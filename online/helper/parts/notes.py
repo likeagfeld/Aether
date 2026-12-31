@@ -12,7 +12,7 @@ def note_text(s):
 
 
 class Notes:
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.seq = struct.unpack(">I", os.urandom(4))[0]    # a restarted helper's notes are not taken for copies
         self.ring = collections.deque(maxlen=NOTE_KEEP)
@@ -123,7 +123,7 @@ class AgentNotes:
     to note.out goes to the lab peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked;
     one received is appended to note.in as "time, the sender's helper id, the name it gave, text" and acked."""
 
-    def __init__(self, links, state_dir, lab=lambda: None):
+    def __init__(self, links: Links, state_dir, lab=lambda: None):
         self.L, self.lab, self.clock = links, lab, links.clock
         self.in_path = os.path.join(state_dir, AGENT_NOTE_IN)
         self.out_path = os.path.join(state_dir, AGENT_NOTE_OUT)

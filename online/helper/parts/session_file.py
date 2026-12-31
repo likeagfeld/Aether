@@ -2,7 +2,7 @@ class SessionFile:
     """A test game without a room, from a file (sbhelper_session.json) that names its players: the first one's helper
     starts it once each is on the disc. It can play a recording, record, and hold every console at one frame."""
 
-    def __init__(self, ls, path):
+    def __init__(self, ls: Lockstep, path):
         self.ls, self.L = ls, ls.L
         self.look_at(path)
 

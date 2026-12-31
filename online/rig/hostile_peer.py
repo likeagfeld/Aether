@@ -22,6 +22,10 @@ import tempfile
 import time
 import urllib.request
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # helper/check_names.py
+    import sbhelper
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOMBERMAN = 0x3C247F6C
 
@@ -52,6 +56,7 @@ class NoMatchmaker:
 class Hostile:
     def __init__(self, a):
         spec = importlib.util.spec_from_file_location("sbhelper", a.helper)
+        self.L: "sbhelper.Links"
         self.sb = sb = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(sb)
         ip, port = a.victim.rsplit(":", 1)
@@ -183,9 +188,9 @@ class Hostile:
         self.pump(3)
         joined = self.do(dict(op="join", room="%08x" % rid))
         end = time.monotonic() + 15
-        while time.monotonic() < end and self.p.hid not in R.rooms[rid].members:
+        while time.monotonic() < end and self.p.hid not in R.by_id[rid].members:
             self.pump(0.5)
-        r = R.rooms[rid]
+        r = R.by_id[rid]
         if self.p.hid not in r.members:
             return dict(skipped="the victim did not join our room", join=joined)
         polls = []

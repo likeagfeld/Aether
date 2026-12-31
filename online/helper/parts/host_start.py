@@ -2,7 +2,7 @@ class HostStart:
     """The start of a room's game, by its host: who plays, the countdown, everybody's disc loading, the question when
     one doesn't, the game running and its end."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     def press(self):

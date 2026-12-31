@@ -89,7 +89,7 @@ class Find:
     def __init__(self, room, role, gen):
         self.room, self.role, self.gen = room, role, gen
         self.stop = threading.Event()
-        self.thread = None
+        self.thread: threading.Thread = None
 
 
 class Candidate:

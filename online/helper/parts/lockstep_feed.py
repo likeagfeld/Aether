@@ -88,15 +88,15 @@ class LsFeed:
         self.place_sent, self.place_t = None, 0.0
 
     @property
+    def cap(self):
+        """The most the hook says its game can step at, or None: not said, switched off, or proved wrong."""
+        return self.said if self.use_said and self.over < LS_SAID_OVER else None
+
+    @property
     def rate(self):
         """The step rate: as measured, and no more than the hook says (a game may run under its nominal rate). Its word
         waits for a measured rate or an ask: before either the delay is a count of runs, no time to convert."""
         return min(self.measured, self.cap or 60.0) if self.rated or self.trips.ask is not None else self.measured
-
-    @property
-    def cap(self):
-        """The most the hook says its game can step at, or None: not said, switched off, or proved wrong."""
-        return self.said if self.use_said and self.over < LS_SAID_OVER else None
 
     @rate.setter
     def rate(self, v):

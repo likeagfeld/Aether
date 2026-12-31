@@ -1,7 +1,7 @@
 class HostBundles:
     """The host's side of the pads: every seat's come in, each frame's bundle goes out to every console."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 

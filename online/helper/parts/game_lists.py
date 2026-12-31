@@ -1,7 +1,7 @@
 class GameLists:
     """Which games each player's Saturn can load: the lists the helpers send each other, and who has none and why."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.listless = {}              # helper id -> since when its Saturn is on a menu that has sent no game list
 

@@ -13,7 +13,7 @@ class Room:
         self.names, self.mflags, self.pads = {}, {}, {}
         self.invites = []
         self.requests = {}              # helper id -> the seat it asked the host for
-        self.start = None               # the last start: stamp, sid, game, kind, delay, pad, lshost, plays, watchers, go
+        self.start: dict = None               # the last start: stamp, sid, game, kind, delay, pad, lshost, plays, watchers, go
         self.stamp = 0
         self.start_t = None
         self.phase = PH_IDLE

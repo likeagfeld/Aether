@@ -74,6 +74,13 @@ Its file goes into `join.py`'s `ORDER` and into the table above, its object into
 
 These read the parts from outside and follow a rename: `lab_*.py`, `online/rig` (`sbdiag`, `lsharness`, `twocon`, `hostile_peer`), the tests under `online/patches`.
 
+## Types
+
+Only where the parts meet: what a part belongs to (`def __init__(self, links: Links)`), and an object that begins as `None` or `{}` and is another part's
+business (`self.ls: Lockstep = None`, `self.peers: Dict[bytes, Peer] = {}`). From these the checker works out the rest, so a new part needs the one in
+its `__init__`; nothing inside a part needs any. `python3 online/helper/check_names.py` (it wants `pip install mypy`; GitHub runs it) then finds a name that
+is gone, in the helper and in the tools that reach into it. Python 3.7 runs them as they are: annotations aren't evaluated (`intro`).
+
 ## Tests
 
 `cd online/helper/tests && python3 -m unittest test_lobby` runs one file. The names follow the features, not the files here: `test_lobby`, `test_rooms`,

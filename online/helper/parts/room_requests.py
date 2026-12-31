@@ -1,7 +1,7 @@
 class RoomRequests:
     """What our Saturn asks of the rooms (ROOM_DO) and of the old two-player search (FIND)."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
 
     def _shows_rooms(self):

@@ -16,6 +16,8 @@ SBHELPER_WEB_PORT / SBHELPER_WEB_HOST (the browser companion page; 0: none).
 Python 3.5+, stdlib only (netlink.py brings its own imports).
 """
 
+from __future__ import annotations
+
 import argparse
 import collections
 import errno
@@ -41,6 +43,10 @@ import time
 import types
 import unicodedata
 import zlib
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # for the checker alone (check_names.py)
+    from typing import Any, Dict
 
 VERSION = 8                 # 8: Per player's port and watcher entries, the ROOM's Per player mode
 PER_PLAYER_VERSION = 8      # an older helper stalls or splits a Per player game: the room's start refuses it
@@ -1370,7 +1376,7 @@ class Find:
     def __init__(self, room, role, gen):
         self.room, self.role, self.gen = room, role, gen
         self.stop = threading.Event()
-        self.thread = None
+        self.thread: threading.Thread = None
 
 
 class Candidate:
@@ -1413,7 +1419,7 @@ class Strangers:
     """Addresses we hold no link to: what is refused, what is logged of it, and whose packets are ignored for a while (too
     many bad ones, too many first contacts)."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.refused = {}               # (why, IP) -> held until (log_once), least recently logged first
         self.lines = [0.0, 0, 0]        # this window's end, refused-HELLO lines in it, and those not logged
@@ -1533,7 +1539,7 @@ class Household:
     """The other helpers behind our public address, and "Saturns in this house link over": which new links may be made,
     and by which way first. A link that is up stays."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.choice = "auto"            # HOUSE_MODES
         self.saved_ip = None            # the public IP the state file had: "home" needs it before STUN answers
@@ -1680,7 +1686,7 @@ class Household:
 class GameLists:
     """Which games each player's Saturn can load: the lists the helpers send each other, and who has none and why."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.listless = {}              # helper id -> since when its Saturn is on a menu that has sent no game list
 
@@ -1781,7 +1787,7 @@ class GameLists:
 class PlayerView:
     """The players as our Saturn's menu and the page show them: names, where they are, pings, and STATE's rows."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.suffixes = {}              # hid -> the id bytes (hex) shown after its name, kept for the session
         self.old_told = set()           # the helpers out_of_date() has named to our player
@@ -1999,7 +2005,7 @@ class Partner:
     """Asking another player to play: one partner at a time, then either picks a game and both load and start it. Here are
     the ask, the pick (want) and who is ready."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.asked = None               # the helper id our player asked to play, or whose ask it accepted
         self.want, self.want_t, self.want_done_t, self.want_until = 0, 0, 0, None
@@ -2191,9 +2197,9 @@ class ClassicRelay:
     """A classic NetLink game between two consoles: the match (both sides' GO), then its bytes as they come, and a call
     that drops and comes back."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
-        self.patch = None               # Patch, pending or active
+        self.patch: Patch = None               # Patch, pending or active
         self.done = collections.OrderedDict()   # relay id -> an ended one, whose late bytes are counted
 
     def _go_body(self, game, mine, theirs, nonce):
@@ -2422,7 +2428,7 @@ class KnownPeers:
     """What the state file keeps across restarts: who we are, the helpers we were linked to lately, and whether we were
     in a room."""
 
-    def __init__(self, links, file):
+    def __init__(self, links: Links, file):
         self.L = links
         self.file = file
         self.recent = {}                # helper id -> {"addr", "name", "seen" (wall clock), "token", "played"}
@@ -2533,7 +2539,7 @@ class Presence:
     """Our own Saturn as the others see it: here or away, idle, loading a disc, on its way back from a game; and how long
     its place is kept meanwhile."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.online = True              # the player's ONLINE choice
         self.here = False               # it is on the helper call: in the switchboard or a relayed game
@@ -2621,9 +2627,9 @@ class Finder:
     """Reaching another player's helper when our Saturn asks for it (FIND), and the threads that ask the matchmaker and
     the STUN server: blocking calls live there, never in the loop; they answer through events."""
 
-    def __init__(self, links, matchmaker, stun):
+    def __init__(self, links: Links, matchmaker, stun):
         self.L = links
-        self.find = None                # a Find, while one runs
+        self.find: Find = None          # while one runs
         self.gen = 0                    # counts them
         self.events = queue.Queue()     # what the threads say
         self.stun_wait = {}             # request id -> (where its answer goes, the event that wakes its thread)
@@ -2801,7 +2807,7 @@ class FirstContact:
     """HELLO: how two helpers prove who they are and agree on a key. First contact (Diffie-Hellman, only to a candidate of
     ours), or proof of a token we hold: a recent peer's or an introduction's."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.dh_x = int.from_bytes(os.urandom(32), "big")
         self.dh_pub = pow(2, self.dh_x, DH_P).to_bytes(DH_LEN, "big")
@@ -3166,7 +3172,7 @@ class Introductions:
     """Two of our peers that are not linked yet hear of each other from us, with a token for both; and what we do when a
     peer introduces one to us."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.vouched = []               # those introduced to us: Vouches
         self.sent = {}                  # (hid, hid) -> when we last introduced that pair
@@ -3341,7 +3347,7 @@ class Lobby:
     """The one lobby everybody meets in: look once, then wait in the matchmaker's room so that newcomers find us; never
     while our Saturn is away. One member, the door, keeps the waiting entry."""
 
-    def __init__(self, links, on, mm_sync):
+    def __init__(self, links: Links, on, mm_sync):
         self.L = links
         self.on = on                    # --lobby
         self.joined = False
@@ -3363,7 +3369,7 @@ class Lobby:
         self.mm_plan = []
         self.mm_sync = mm_sync
         self.mm_error = False
-        self.mm_thread = None
+        self.mm_thread: threading.Thread = None
         self.mm_issued = -1e9
         self.mm_retry_at = None
         self.stun_next = None
@@ -3729,6 +3735,7 @@ class Links:
     silence_log = True                  # --silence-log: a Saturn silent mid-game is logged (SessionLog.silence_watch)
     active_player = True                # --active-player: this helper's as the lockstep host (OwnTurn.want)
     debug_remote = False                # --debug-remote: ctl may hold our Saturn's pad in a lockstep game
+    edge_own: tuple                     # Per player: (when, our path's time), what our next game starts at
 
     def __init__(self, port=DEFAULT_UDP_PORT, host="0.0.0.0", room=DEFAULT_ROOM, matchmaker=None,
                  stun=DEFAULT_STUN, clock=time.monotonic, broadcast_ports=(DEFAULT_UDP_PORT,), state_file=None,
@@ -3758,8 +3765,8 @@ class Links:
         self.dgram_error_log = 0.0      # when the next datagram error may be logged with its traceback
         self.room = room
         self.broadcast_ports = broadcast_ports
-        self.peers = {}
-        self.local = {"name": "", "game": 0, "title": "", "where": W_AWAY, "partner": NO_HID, "pick": 0}
+        self.peers: Dict[bytes, Peer] = {}
+        self.local: Dict[str, Any] = {"name": "", "game": 0, "title": "", "where": W_AWAY, "partner": NO_HID, "pick": 0}
         self.line = SaturnLine()        # to our own Saturn
         self.info_seq = 0
         self.flags = 0
@@ -3788,7 +3795,7 @@ class Links:
         self.reset_needed = False                       # a switch left our Saturn in the old game: its player resets
         self.played = set()             # (room, start stamp, hid): that member played in that start
         self.games_source = lambda: (0, [], True)   # (gen, [(id, title)], plain)
-        self.ls = None                  # Lockstep, when a session file is given (or a room starts one)
+        self.ls: Lockstep = None        # when a session file is given (or a room starts one)
         self.lag_probe = None           # --lag-probe's scenario (LagProbe.parse), for every session
         self.lt = None                  # the Helper's LinkTest
         self.my_save = None             # our Saturn's save for its disc (b"": it has none), from SAVE_PUT
@@ -5401,15 +5408,15 @@ class LsFeed:
         self.place_sent, self.place_t = None, 0.0
 
     @property
+    def cap(self):
+        """The most the hook says its game can step at, or None: not said, switched off, or proved wrong."""
+        return self.said if self.use_said and self.over < LS_SAID_OVER else None
+
+    @property
     def rate(self):
         """The step rate: as measured, and no more than the hook says (a game may run under its nominal rate). Its word
         waits for a measured rate or an ask: before either the delay is a count of runs, no time to convert."""
         return min(self.measured, self.cap or 60.0) if self.rated or self.trips.ask is not None else self.measured
-
-    @property
-    def cap(self):
-        """The most the hook says its game can step at, or None: not said, switched off, or proved wrong."""
-        return self.said if self.use_said and self.over < LS_SAID_OVER else None
 
     @rate.setter
     def rate(self, v):
@@ -5972,7 +5979,7 @@ class EdgeSeats:
         self.below = [None] * seats         # v2: since when each seat's ask has sat 2 or more under its delay
         self.rate = self.last_rate = None   # v2: the step rate of the last conversion, and of the last evaluation
         self.top_s = None                   # ... and a run's length at the fastest one since that conversion
-        self.held = [None] * seats          # v2: each seat's (delay, the time it stands for)
+        self.held: list = [None] * seats          # v2: each seat's (delay, the time it stands for)
         self.lent = {}                      # v2: seat -> its delay before a raise for one faster second
         self.lend_t, self.lend_rest = 0.0, EDGE_LEND_REST_S[0]      # ... no such raise before this; the next rest
 
@@ -6602,7 +6609,7 @@ class LagProbe:
         game, _, rest = spec.partition(",")
         if game not in LP_PRESETS:
             raise ValueError("--lag-probe: one of %s" % ", ".join(sorted(LP_PRESETS)))
-        o = dict(LP_PRESETS[game])
+        o: Dict[str, Any] = dict(LP_PRESETS[game])
         for kv in filter(None, rest.split(",")):
             k, _, v = kv.partition("=")
             if k not in o:
@@ -6890,7 +6897,7 @@ class Leaving:
     """How a lockstep game ends: a player leaves with A+B+C+Start, a seat is lost or never plays, the room stops
     everybody at one frame; and our own Saturn sent back to its room or its next disc."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.leaver = None              # our Saturn, gone by its own reset as its session ended (leaver_tick)
         self.reset()
@@ -7189,7 +7196,7 @@ class HostDelay:
     """The input delay of a lockstep game, as its host sets it: Adaptive, Fixed, At breaks, or a game's own. What the
     consoles ask for, how long they wait, and when it may come down."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -7582,7 +7589,7 @@ class PerPlayer:
     """The delay choice Per player: every helper sends its pads to every other, and each player's own path decides the
     delay of their own pad."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -7911,7 +7918,7 @@ class OwnTurn:
     """The one player whose game says that only they compete plays their own pad at once (ROOM_ACTIVE games: Winter
     Heat, Decathlete); the others see it as it arrives."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8043,7 +8050,7 @@ class OwnTurn:
 class StateChecks:
     """Are the consoles in step: each hook's checks of its game's state, sent to the host, which compares them."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8131,7 +8138,7 @@ class LiveSeats:
     """Which console's pad each port plays, changed while the game runs: the host decides, every helper follows at one
     frame."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8244,7 +8251,7 @@ class SessionLog:
     """What a lockstep game says of itself: the log's 10 s line, the host's health report to the seats, a console that
     is silent or stuck."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8415,7 +8422,7 @@ class SharedSave:
     """The save every console of a game starts from: the host's, sent in pieces to the seats before their game
     starts."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8477,7 +8484,7 @@ class SessionFile:
     """A test game without a room, from a file (sbhelper_session.json) that names its players: the first one's helper
     starts it once each is on the disc. It can play a recording, record, and hold every console at one frame."""
 
-    def __init__(self, ls, path):
+    def __init__(self, ls: Lockstep, path):
         self.ls, self.L = ls, ls.L
         self.look_at(path)
 
@@ -8613,7 +8620,7 @@ class SessionStart:
     """How a room's game starts: its host waits for every console on the disc, picks who decides the pads and tells the
     others."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
 
     def configure(self, cfg):
@@ -8772,7 +8779,7 @@ class SaturnBoot:
     """Our own Saturn from the START it is given to its game's first run: its GO, its signs of life, and its disc loaded
     once more when nothing comes."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8851,7 +8858,7 @@ class SaturnBoot:
 class RemotePad:
     """--debug-remote: buttons our test rigs hold on our Saturn's own pad, so every console plays them."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -8914,7 +8921,7 @@ class RemotePad:
 class HostBundles:
     """The host's side of the pads: every seat's come in, each frame's bundle goes out to every console."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -9049,7 +9056,7 @@ class SeatPads:
     """A seat's side of the pads: ours go to the host, its bundles come back; without the host our Saturn plays on
     alone."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
@@ -9156,10 +9163,10 @@ class Lockstep:
     sends each frame's to all (or, Per player, every helper sends its own to every other). A room starts it, or a test's
     session file. This class holds the session itself and gives each part its turn (tick)."""
 
-    def __init__(self, links, path=None):
+    def __init__(self, links: Links, path=None):
         self.L = links
-        self.cfg = None                 # a session file's, as SessionFile read it
-        self.rcfg = None                # a room's start: it replaces the session file while it stands
+        self.cfg: dict = None           # a session file's, as SessionFile read it
+        self.rcfg: dict = None          # a room's start: it replaces the session file while it stands
         self.last_tick = None           # when tick last ran (LS_HELD_UP_S)
         self.deliver = lambda data: False
         self.leaving = Leaving(self)
@@ -9738,7 +9745,7 @@ class DiscCheck:
     """A room start's seats' disc ids (D_DISC, our Saturn's HELLO): one line per seat once its ids are known, and a
     WARNING when two seats' game files differ. It only logs; HostStart._check_discs acts on a listed game's."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.cur = None
 
@@ -9838,7 +9845,7 @@ class RoomVersions:
 
     allow_unknown = False               # --allow-unknown-disc
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.reports = {}               # match id -> (PK_ status, pair): what our Saturn's menu last said of its card
         self.waits = {}                 # (room, game, helper id) -> [since when, on its menu since, over]: PK_WAIT's end
@@ -10208,7 +10215,7 @@ class Room:
         self.names, self.mflags, self.pads = {}, {}, {}
         self.invites = []
         self.requests = {}              # helper id -> the seat it asked the host for
-        self.start = None               # the last start: stamp, sid, game, kind, delay, pad, lshost, plays, watchers, go
+        self.start: dict = None               # the last start: stamp, sid, game, kind, delay, pad, lshost, plays, watchers, go
         self.stamp = 0
         self.start_t = None
         self.phase = PH_IDLE
@@ -10380,7 +10387,7 @@ class PlayerNews:
     """What our own player is told, on the menu's or the room's screen and on the page: one line at a time, for NEWS_S.
     Any part says it with L.news.tell(text, short); a room's host tells the whole room with rooms.say."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.last = (0, "", 0.0, "")    # (seq, text, until, short)
         self.need = None                # (text, seq): the "needs 2 players" line as it last appeared
@@ -10418,7 +10425,7 @@ class WhoPlays:
     another, their helper too small or too old, or too far away. The rule for a disc and a ping (gate), and its words,
     are in RoomVersions."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.gate_told = None           # (room, game, why) our player was last told keeps it from a seat
 
@@ -10612,7 +10619,7 @@ class RoomSeating:
     """Who sits where in a room we host: the seats its game uses, the wait line, and who moves up when a game is
     over."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     def room_seats(self, r):
@@ -10773,7 +10780,7 @@ class StartLoading:
     """Where each console of a room's start is: on the disc, still loading it, hung up, or on a disc that doesn't say
     which it is."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     @staticmethod
@@ -10826,7 +10833,7 @@ class HostStart:
     """The start of a room's game, by its host: who plays, the countdown, everybody's disc loading, the question when
     one doesn't, the game running and its end."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     def press(self):
@@ -11168,7 +11175,7 @@ class OurStart:
     """Our own console's part in its room's game: it goes in with a start, follows its changes, and comes out at its
     end, by the host's word, or for another game."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.done = {}                  # rid -> the start stamp we acted on
         self.mate = None                # the other seat of a relay game this room started
@@ -11374,7 +11381,7 @@ class LivePorts:
     """A room's seats changed while its game plays: a player gets another's port, every console's game taking it at one
     frame."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
 
     def now(self, r):
@@ -11450,7 +11457,7 @@ class RoomMessages:
     """A room between helpers: its host sends it to everybody (D_ROOM), its members ask the host (D_ROOM_REQ), who may
     refuse (D_ROOM_NO). Whose word counts when a host leaves is decided here."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.next_send = 0.0
         self.joining = None             # (rid, until): the room we asked to join or just joined; no other may take us
@@ -11717,7 +11724,7 @@ class RoomScreen:
     """The rooms and ours as our player sees them: the pages of ROOMS and ROOM for the Saturn, plain data for the
     page."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.handles, self.next_handle = {}, 1
         self.gen = Generations()
@@ -11908,7 +11915,7 @@ class RoomUpkeep:
     """What rooms need every pass: a hosted room's start goes on and lost members leave it, a guest notices that the
     host is gone and who takes over, and the state file knows whether we are in one."""
 
-    def __init__(self, rooms):
+    def __init__(self, rooms: Rooms):
         self.rooms, self.L = rooms, rooms.L
         self.no_games_told = None       # (room, its game, why) when our player was last told why it sits out
         self.in_file = (False, 0.0)     # (the state file says we are in a room, when it last said so)
@@ -12088,7 +12095,7 @@ class Rooms:
     """The rooms this helper knows, the one its player is in, and what the player does with them: the Saturn's ROOM_DO and
     the page call the same methods, which return (error, arg). Everything else of a room is in one of the parts."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.seating = RoomSeating(self)
         self.who_plays = WhoPlays(self)
@@ -12099,12 +12106,12 @@ class Rooms:
         self.messages = RoomMessages(self)
         self.screen = RoomScreen(self)
         self.upkeep = RoomUpkeep(self)
-        self.by_id = {}                 # rid -> Room
+        self.by_id: Dict[int, Room] = {}
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
-        self.asked = None               # [rid, seat, when, seen in the host's copy]: our seat request
+        self.asked: list = None         # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
 
     # -- reading --
@@ -13137,7 +13144,7 @@ class LinkTest:
 
     def _reset(self):
         now = self.clock()
-        self.cfg = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])
+        self.cfg: Dict[str, Any] = dict(run=0, size=16, rate=0, dir=2, mode=0, ec=0, comp=0, mod=0, rep=0, peers=[])
         self.parser = LtParser()
         self.connect = self.dial = ""
         self.sat_ver = 0
@@ -13663,7 +13670,7 @@ def note_text(s):
 
 
 class Notes:
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.seq = struct.unpack(">I", os.urandom(4))[0]    # a restarted helper's notes are not taken for copies
         self.ring = collections.deque(maxlen=NOTE_KEEP)
@@ -13774,7 +13781,7 @@ class AgentNotes:
     to note.out goes to the lab peer (else every linked peer) as an LTD_LAB_SYNC {"op": "note"}, resent until acked;
     one received is appended to note.in as "time, the sender's helper id, the name it gave, text" and acked."""
 
-    def __init__(self, links, state_dir, lab=lambda: None):
+    def __init__(self, links: Links, state_dir, lab=lambda: None):
         self.L, self.lab, self.clock = links, lab, links.clock
         self.in_path = os.path.join(state_dir, AGENT_NOTE_IN)
         self.out_path = os.path.join(state_dir, AGENT_NOTE_OUT)
@@ -13986,9 +13993,9 @@ class OurGames:
     """The games our own Saturn can load: the list its menu sent (MY_GAMES), else what is in this computer's online
     folders; and that list as the menu and the page show it, in a room and with a partner."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
-        self.from_saturn = None                # {id: title} from MY_GAMES: used instead of the online folders
+        self.from_saturn: Dict[int, str] = None     # from MY_GAMES: used instead of the online folders
         self.part = {}
         self.file_pairs = {}            # match id -> GameShelf.disc_now when that game was last picked
         self.list_key, self.list_gen = None, random.randrange(256)
@@ -14113,7 +14120,7 @@ class DiscLaunch:
     """Discs this helper loads itself, on a MiSTer: the game a start or our player picked, the same one again when it
     didn't boot, and Aether's own disc when a game is over."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
         self.lobby = 0                  # the game whose end the pending load_core (the lobby disc's) follows
         self.lobby_loading = False      # that load_core went out: the lobby disc is coming (until its HELLO)
@@ -14372,7 +14379,7 @@ class SaturnLoads:
     """Discs our Saturn loads itself, from a menu on a Satiator: LOAD tells it to, LOADING says it does; after a game,
     or a RESET in one, it goes back to that menu."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
         self.next_load = None                 # (game, LOAD_ why): a LOAD answers the next POLL
         self.until = self.secs = None
@@ -14486,7 +14493,7 @@ class SaveRequests:
     """Our Saturn's saves over the call: its own for a game it may host (SAVE_PUT, SAVE_ZPUT), and the shared one of the
     game about to start (SAVE?, SAVE_ZQ)."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
         self.kept = collections.OrderedDict()  # game -> (our Saturn's save for it, its packed form), the newest last
 
@@ -14623,7 +14630,7 @@ class SaveRequests:
 class RoomRequests:
     """What our Saturn asks of the rooms (ROOM_DO) and of the old two-player search (FIND)."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
 
     def _shows_rooms(self):
@@ -14745,7 +14752,7 @@ class SaturnHello:
     """HELLO: a program on our Saturn calls, a menu, a room program or a game's disc. What it can do is noted, what
     stood for the one before it ends, and WELCOME says what this helper can do."""
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.helper, self.links = helper, helper.links
 
     def answer(self, call, seq, body):
@@ -15359,7 +15366,7 @@ class Companion:
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.H, self.L = helper, helper.links
         self.cost_s, self.builds = 0.0, 0
 
@@ -17051,7 +17058,7 @@ class SaturnCall:
     where its mode says: to the Helper ("control": the menu's requests), or to the game or test it is in ("relay": a classic
     game, "lockstep", "linktest"). It keeps the call over a disc's loading, holds bytes back for a slow line and hangs up."""
 
-    def __init__(self, helper, host, port, sel, clock):
+    def __init__(self, helper: Helper, host, port, sel, clock):
         self.helper, self.links, self.line, self.sel, self.clock = helper, helper.links, helper.line, sel, clock
         self.lsock = socket.socket()
         self.lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -17060,7 +17067,7 @@ class SaturnCall:
         self.lsock.setblocking(False)
         self.sel.register(self.lsock, selectors.EVENT_READ)
         self.addr = self.lsock.getsockname()
-        self.conn = None
+        self.conn: dict = None
         self.lingering = {}             # socket -> when it closes anyway
         self.ncall = 0
         self.keep_line_bytes = False    # --debug-keep-line-bytes: log our Saturn's bytes during a keep-line wait
@@ -17554,7 +17561,7 @@ class Server:
     """The helper's one loop: waits for the call of our Saturn, the other helpers, the page and the test rig, and gives
     each its turn."""
 
-    def __init__(self, helper, host, port, clock=None, web=None):
+    def __init__(self, helper: Helper, host, port, clock=None, web=None):
         self.helper, self.links = helper, helper.links
         self.clock = clock or (self.links.clock if self.links else time.monotonic)
         self.sel = selectors.DefaultSelector()
@@ -17567,9 +17574,9 @@ class Server:
         self.stopping = False           # stop_soon: serve_forever returns after this step
         self.keep_running = False       # main: a tick that raises is logged, not the end of the process
         self.tick_errors = {}           # part -> (logged again from, failures since the last log)
-        self.debug = None               # --debug-remote: a DebugRemote
-        self.live = None                # main: a LiveStatus when LIVE_STATUS is on and this player is not a rig's
-        self.web = None
+        self.debug: DebugRemote = None               # --debug-remote: a DebugRemote
+        self.live: LiveStatus = None                # main: a LiveStatus when LIVE_STATUS is on and this player is not a rig's
+        self.web: Web = None
         if web is not None and self.links:      # (host, port, udp host)
             self.web = Web(Companion(helper), self.sel, web[0], web[1], self.clock, web[2])
 

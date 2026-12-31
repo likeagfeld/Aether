@@ -2,7 +2,7 @@ class Introductions:
     """Two of our peers that are not linked yet hear of each other from us, with a token for both; and what we do when a
     peer introduces one to us."""
 
-    def __init__(self, links):
+    def __init__(self, links: Links):
         self.L = links
         self.vouched = []               # those introduced to us: Vouches
         self.sent = {}                  # (hid, hid) -> when we last introduced that pair

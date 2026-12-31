@@ -38,6 +38,10 @@ import os
 
 import labwire as lw
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:                   # helper/check_names.py
+    import lab_mode
+
 FRONT, GAME, LINK = "front", "game", "link"    # the phases: load the game, the game, load the link test disc
 INFO_EVERY_S = 1.0
 GAME_FPS = 30.0             # the lockstep rate a game step is planned for (below SBBOMB's ~33 on two Saturns)
@@ -77,7 +81,7 @@ def rec_head(sb, path):
 class Games:
     """The game steps on one helper. lab: the Lab."""
 
-    def __init__(self, lab):
+    def __init__(self, lab: "lab_mode.Lab"):
         self.lab = lab
         self.plan = None            # the current game step's plan (the host's message, or ours on the host)
         self.phase = None

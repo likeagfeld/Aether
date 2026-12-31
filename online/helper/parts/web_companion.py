@@ -6,7 +6,7 @@ class Companion:
     HOST_OPS = ("game", "private", "grant", "start", "decide", "end", "kick", "switch", "restart", "delay")
     DECIDE = {"go": DEC_GO, "wait": DEC_WAIT, "cancel": DEC_CANCEL}
 
-    def __init__(self, helper):
+    def __init__(self, helper: Helper):
         self.H, self.L = helper, helper.links
         self.cost_s, self.builds = 0.0, 0
 

@@ -2,9 +2,9 @@ class Finder:
     """Reaching another player's helper when our Saturn asks for it (FIND), and the threads that ask the matchmaker and
     the STUN server: blocking calls live there, never in the loop; they answer through events."""
 
-    def __init__(self, links, matchmaker, stun):
+    def __init__(self, links: Links, matchmaker, stun):
         self.L = links
-        self.find = None                # a Find, while one runs
+        self.find: Find = None          # while one runs
         self.gen = 0                    # counts them
         self.events = queue.Queue()     # what the threads say
         self.stun_wait = {}             # request id -> (where its answer goes, the event that wakes its thread)

@@ -2,7 +2,7 @@ class Lobby:
     """The one lobby everybody meets in: look once, then wait in the matchmaker's room so that newcomers find us; never
     while our Saturn is away. One member, the door, keeps the waiting entry."""
 
-    def __init__(self, links, on, mm_sync):
+    def __init__(self, links: Links, on, mm_sync):
         self.L = links
         self.on = on                    # --lobby
         self.joined = False
@@ -24,7 +24,7 @@ class Lobby:
         self.mm_plan = []
         self.mm_sync = mm_sync
         self.mm_error = False
-        self.mm_thread = None
+        self.mm_thread: threading.Thread = None
         self.mm_issued = -1e9
         self.mm_retry_at = None
         self.stun_next = None

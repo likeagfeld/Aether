@@ -2,7 +2,7 @@ class LiveSeats:
     """Which console's pad each port plays, changed while the game runs: the host decides, every helper follows at one
     frame."""
 
-    def __init__(self, ls):
+    def __init__(self, ls: Lockstep):
         self.ls, self.L = ls, ls.L
         self.reset()
 
