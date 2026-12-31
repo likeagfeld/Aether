@@ -201,11 +201,22 @@ P2_FN int p2_over(int until)
 #define p2_over(until) ((void)(until), 0)
 #endif
 
+#ifdef P2_FIELD
+/* p2_crc's step for one bit, D not 0 or 0: the checksum is made in the waits. Only C's low 16 bits count. */
+P2_FN unsigned p2_crc1(unsigned c, int d)
+{
+    c <<= 1;
+    if (!(c & 0x10000) != !d)
+        c ^= 0x11021;
+    return c;
+}
+#endif
 
 /* One byte each way, MSB first; -1: the adapter did not follow the clock, or visit ME was cut off. */
 #ifdef P2_FIELD
-/* The clock is high when a byte begins: after bit B's edge it is B's last bit, and so is the adapter's answer. */
-P2_FN int p2_bits(int s, unsigned long me, int until)
+/* The clock is high when a byte begins: after bit B's edge it is B's last bit, and so is the adapter's answer. SUM: the checksums up and
+ * down, with this byte. */
+P2_FN int p2_bits(int s, unsigned long me, int until, unsigned *sum)
 {
     int r = 0, b, data = P2_DATA;
 
@@ -221,12 +232,16 @@ P2_FN int p2_bits(int s, unsigned long me, int until)
         P2_PDR_W(w);
         p2_pause(data);
         P2_PDR_W(w ^ P2_CLK);
+        sum[0] = p2_crc1(sum[0], d);        /* while the adapter takes the bit: 5 us and more */
+        if (b < 8)
+            sum[1] = p2_crc1(sum[1], r & 1);        /* the one before */
         while ((P2_PDR_R() ^ b) & P2_ACK)
             if (!--t || (!(t & 31) && p2_over(until)))
                 return -1;
         p2_pause(P2.hold);
         r = r << 1 | (P2_PDR_R() >> 1 & 1);
     }
+    sum[1] = p2_crc1(sum[1], r & 1);
     return r;
 }
 #else
@@ -268,7 +283,7 @@ P2_FN int p2_visit(int until)
     int at, live;                           /* where this frame's bytes are in tb; how many of them the adapter takes, unconfirmed yet */
 #endif
 #ifdef P2_FIELD
-    unsigned cs = 0xffff, ce = 0xffff;
+    unsigned sum[2] = { 0xffff, 0xffff }, was[2];
 #else
     unsigned cs = 0xffff, ce = 0xffff;
 #endif
@@ -319,15 +334,17 @@ P2_FN int p2_visit(int until)
         if (i < n + 4) {
 #ifdef P2_FIELD
             s = i < 4 ? sal[i] : P2.tb[(at + i - 4) & (P2_RING - 1)];
-            cs = (unsigned)p2_crc((int)cs, s);
 #else
             s = i < 4 ? sal[i] : P2.out[i - 4];
             cs = (unsigned)p2_crc((int)cs, s);
 #endif
         } else if (i >= L + 4)                  /* its high byte, then its low one */
 #ifdef P2_FIELD
-            s = (int)(cs >> 8), cs <<= 8;
-        r = p2_bits(s, me, until);
+            s = (int)(i == L + 4 ? sum[0] >> 8 : sum[0]);
+        was[0] = sum[0], was[1] = sum[1];
+        r = p2_bits(s, me, until, sum);
+        if (i >= n + 4)
+            sum[0] = was[0];
 #else
             s = (int)(cs >> 8), cs <<= 8;
         r = p2_bits(s, me, until);
@@ -361,10 +378,10 @@ P2_FN int p2_visit(int until)
 #endif
         }
 #ifdef P2_FIELD
-        if (i < 4 || i < in[2] + 4 || i >= L + 4)
-            ce = (unsigned)p2_crc((int)ce, r);
+        if (i >= 4 && i >= in[2] + 4 && i < L + 4)
+            sum[1] = was[1];
     }
-    if (ce & 0xffff)
+    if (sum[1] & 0xffff)
 #else
         if (i < 4 || i < in[2] + 4 || i >= L + 4)       /* over its own two bytes too: then nothing is left */
             ce = (unsigned)p2_crc((int)ce, r);
