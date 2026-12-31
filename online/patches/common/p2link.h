@@ -129,7 +129,7 @@ static struct {
 /* The two waits of a bit, in turns of p2_pause (4 cycles): our data to the clock's edge, and the adapter's answer to our look at
  * its data. In a game (P2_FIELD) they are short from the start, 8 and P2_LEAST. Neither has to
  * wait for the adapter: it reads the clock first and then our data, and its own data has stood for 4 us when it answers (the firmware's
- * apply_modem.py, aw_wire.h AW_WIRE_SETTLE_US). A bad frame brings back what every cable has held, 25 and P2_CALM, for good; the next one 100. */
+ * apply_modem.py, aw_wire.h AW_WIRE_SETTLE_US). A bad frame brings back what every cable has held, 25 and P2_CALM, the next one 100; within 64 visits it tries the short ones again. */
 #ifndef P2_START
 #define P2_START 100                /* between the start's falls */
 #endif
@@ -434,6 +434,10 @@ end:
     P2_PDR_W(P2_CLK | P2_DAT);
     if (good) {
         P2.bad = 0;
+#ifdef P2_FIELD
+        if (!(P2.visits & 63))
+            P2.hold = P2_LEAST;             /* one bad frame in 300 is usual on a good cable, and says nothing about it */
+#endif
     } else {
         P2.fails++;
 #ifndef P2_FIELD

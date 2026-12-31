@@ -417,8 +417,8 @@ class AdapterFile(unittest.TestCase):
                     LS_P2_NONE=3)
         self.assertEqual({k: said.get(k) for k in want}, {k: {v} for k, v in want.items()})
         self.assertEqual((said["P2_DEAD"], said["LS_P2_POLL"], said["LS_P2_LATE"]), ({400, 300}, {0, 100}, {0, 1}))    # a hook's; the module's own
-        for part in ("n = P2_VISITS, most = LS_P2_UNTIL < 50 ? 1 : 3;", "P2.hold < P2_CALM ? P2_CALM : 100;",
-                     "P2.hold = P2_LEAST;", "        return 3;\n    return p2_left() > P2_CHUNK;"):
+        for part in ("n = P2_VISITS, most = LS_P2_UNTIL < 50 ? 1 : 3;", "P2.hold < P2_CALM ? P2_CALM : 100;", "if (!(P2.visits & 63))",
+                     "P2.on = 1;\n    P2.hold = P2_LEAST;", "        return 3;\n    return p2_left() > P2_CHUNK;"):
             self.assertEqual(text.count(part), 1, part)
         games = self.keep[1]
         self.assertEqual([tuple(games[g])[2:9] for g in ("bomberman", "cotton-boomerang")],

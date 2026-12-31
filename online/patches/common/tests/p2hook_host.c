@@ -1057,15 +1057,14 @@ static void both_ways(int noise)
     CHECK(most == P2_VISITS, "%ld frames in one field", most);
     CHECK(A.justs == 0 && A.hangups == 0 && A.down0 == 0, "just started %ld, hang-ups %ld", A.justs, A.hangups);
     CHECK(p2_rd(6) & 0x80, "no carrier");
-    CHECK(noise ? P2.hold > P2_LEAST : P2.hold == P2_LEAST, "the wait after each bit is %d", P2.hold);
+    CHECK(noise || P2.hold == P2_LEAST, "the wait after each bit is %d", P2.hold);
     printf("both_ways_%d_fields %ld\n", noise, fields);
 }
 
-/* A cable that needs the longer waits: the short ones are given up at the first bad frame, for good, and nothing is lost. */
+/* A cable that needs the longer waits: the short ones are given up at the first bad frame and tried again every 64 visits; nothing is lost. */
 static void a_worse_cable(void)
 {
-    int i, n = 0;
-    unsigned long was = 0;
+    int i, n = 0, calm = 0;
 
     fresh(1, 5);
     tight = 1;
@@ -1076,13 +1075,16 @@ static void a_worse_cable(void)
         vblank(0), tvstat = 0;
         for (; status() & 1; n++)
             CHECK(p2_rd(0) == (unsigned char)n, "byte %d to the Saturn differs", n);
-        if (i == 500)
-            was = P2.fails;
+        calm += P2.hold == P2_CALM && P2_DATA == P2_SETUP;
     }
-    CHECK(P2.hold == P2_CALM && P2_DATA == P2_SETUP, "the waits are %d and %d", P2_DATA, P2.hold);
-    CHECK(P2.fails == was && was == 1, "%lu bad frames, %lu of them later", P2.fails, P2.fails - was);
+    CHECK(calm > 950, "the old waits in %d of 1000 fields", calm);
+    CHECK(P2.fails + 1 >= P2.visits / 64 && P2.fails <= P2.visits / 64 + 1, "%lu bad frames in %lu visits", P2.fails, P2.visits);
     CHECK(n > 990 && A.fromn > 990, "%d down and %ld up of 1000", n, A.fromn);
     A.noise = tight = 0;
+    P2.hold = P2_CALM;                  /* a single one on a good cable */
+    for (i = 0; i < 70 && P2.hold != P2_LEAST; i++)
+        vblank(0), tvstat = 0, (void)status();
+    CHECK(i > 1 && i < 66, "fast again after %d fields", i);
 }
 
 /* LS_P2_BRIEF. V-BLANK-IN comes while a status read masks it for a moment: it comes in right after, with the game's work first and then the visit. A wait
