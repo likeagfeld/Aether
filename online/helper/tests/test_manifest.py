@@ -32,6 +32,19 @@ def committed():
         return json.load(f)
 
 
+# the discs with the WiFi adapter's path, in no release yet: the helper knows them before anybody has one
+ADAPTER_IDS = {0xD3886429: "BLAST CHAMBER", 0xEF512B0B: "BURNING RANGERS", 0xC3C07C4B: "CHO ANIKI",
+               0x1D3B04CE: "COTTON BOOMERANG", 0x1EC6F407: "DEATH TANK ZWEI", 0x72081C65: "DIE HARD ARCADE",
+               0xA22C6474: "DODONPACHI", 0x35D0E4A3: "FIGHTERS MEGAMIX", 0xB2F55A26: "FIGHTING VIPERS",
+               0x0DD9E9EB: "GUARDIAN FORCE", 0xA154E673: "GUARDIAN HEROES", 0xAA3A761B: "KERIOTOSSE",
+               0xA3215DBE: "SATURN BOMBERMAN", 0xF82EA952: "STREET FIGHTER ALPHA", 0xF38A5D3D: "THE LEGEND OF OASIS",
+               0x69E5D321: "THREE DIRTY DWARVES", 0xBD880F64: "WARCRAFT II", 0x7D2AEB53: "WINTER HEAT",
+               0xD00E85D1: "SEGA RALLY CHAMP. PLUS", 0x14478C47: "FIRE PRO WRESTLING S",
+               0xBA602E22: "RADIANT SILVERGUN", 0xC2596FFE: "VIRTUA FIGHTER 2", 0xEFFEF4D1: "ASTAL",
+               0x1B967B86: "DAYTONA USA CE", 0x6A53A0C3: "BATSUGUN", 0x14071EF0: "DECATHLETE",
+               0x300C1E27: "BATTLE GAREGGA"}
+
+
 class Schema(unittest.TestCase):
     def test_shape(self):
         m = committed()
@@ -117,10 +130,18 @@ class Schema(unittest.TestCase):
         for k, i in mkonline.RETIRED_IDS.items():       # its own networking has no lockstep to seat it in
             self.assertEqual(int(i, 16) in sb.ROOM_GAME_IDS, "relay" not in k, k)
 
+    def test_the_adapter_discs_play_as_the_released_ones(self):
+        """The discs with the WiFi adapter's path meet each other over a modem too: seats, kind and pad width as today's."""
+        for i, title in ADAPTER_IDS.items():
+            same = [g for g, x in sb.ROOM_GAME_IDS.items() if x == title and g not in ADAPTER_IDS]
+            self.assertIn(sb.game_seats(title, i), [sb.game_seats(title, g) for g in same], title)
+            self.assertEqual(sb.game_seats("ANOTHER TITLE", i), sb.game_seats(title, i), title)
+        self.assertEqual(sb.game_seats("BURNING RANGERS", 0xEF512B0B)[2], 4)
+
     def test_the_helpers_lockstep_ids_are_the_manifests(self):
         ids = {int(d["match_id"], 16): d["disc_title"] for d in committed()["discs"] if d["method"] == "lockstep"}
         pinned = ({int(MATCH_IDS[d], 16) for d in mkonline.UNBUILT} | {int(i, 16) for k, i in mkonline.RETIRED_IDS.items() if "relay" not in k}
-                  | {int(i, 16) for i in mkonline.NEXT_IDS.values()})
+                  | {int(i, 16) for i in mkonline.NEXT_IDS.values()} | set(ADAPTER_IDS))
         self.assertEqual(sorted(sb.ROOM_GAME_IDS), sorted(set(ids) | pinned))
         for game, title in ids.items():
             self.assertEqual(sb.ROOM_GAME_IDS[game], title)     # the helper keys the game by the disc's own title

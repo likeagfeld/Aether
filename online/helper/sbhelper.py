@@ -662,11 +662,23 @@ ROOM_GAME_IDS = {0x20EB4DDD: "SATURN BOMBERMAN", 0xE7558C56: "GUARDIAN HEROES", 
                  0xF9CEEDE8: "SEGA RALLY CHAMP. PLUS",
                  0x116389BA: "DAYTONA USA CE",
                  # a new game, not in the feed yet
-                 0x3B09E3F1: "ASTAL"}
+                 0x3B09E3F1: "ASTAL",
+                 # the discs with the WiFi adapter's path (the ids above stay)
+                 0xD3886429: "BLAST CHAMBER", 0xEF512B0B: "BURNING RANGERS", 0xC3C07C4B: "CHO ANIKI",
+                 0x1D3B04CE: "COTTON BOOMERANG", 0x1EC6F407: "DEATH TANK ZWEI", 0x72081C65: "DIE HARD ARCADE",
+                 0xA22C6474: "DODONPACHI", 0x35D0E4A3: "FIGHTERS MEGAMIX", 0xB2F55A26: "FIGHTING VIPERS",
+                 0x0DD9E9EB: "GUARDIAN FORCE", 0xA154E673: "GUARDIAN HEROES", 0xAA3A761B: "KERIOTOSSE",
+                 0xA3215DBE: "SATURN BOMBERMAN", 0xF82EA952: "STREET FIGHTER ALPHA", 0xF38A5D3D: "THE LEGEND OF OASIS",
+                 0x69E5D321: "THREE DIRTY DWARVES", 0xBD880F64: "WARCRAFT II", 0x7D2AEB53: "WINTER HEAT",
+                 0xD00E85D1: "SEGA RALLY CHAMP. PLUS", 0x14478C47: "FIRE PRO WRESTLING S",
+                 0xBA602E22: "RADIANT SILVERGUN", 0xC2596FFE: "VIRTUA FIGHTER 2", 0xEFFEF4D1: "ASTAL",
+                 0x1B967B86: "DAYTONA USA CE", 0x6A53A0C3: "BATSUGUN", 0x14071EF0: "DECATHLETE",
+                 0x300C1E27: "BATTLE GAREGGA"}
 # a disc whose pads are wider than its title's row (the same title, a later wire): by match id. Burning Rangers' analog
 # discs (the button word, then the 3D pad's stick): 9CD26307 (v0.3), D3F6BC28 (v0.4), 91E8401E (v0.5), 2269DA27 (our own
 # boot chain), FAEFA57E (v0.6) and 12799C81 (its next); F1B4D0BA, the disc before them, keeps its row's 2 bytes
 ROOM_ID_PAD = {0x9CD26307: 4, 0xD3F6BC28: 4, 0x91E8401E: 4, 0x2269DA27: 4, 0xFAEFA57E: 4, 0x12799C81: 4}
+ROOM_ID_PAD[0xEF512B0B] = 4     # Burning Rangers with the WiFi adapter's path
 # titles a relay disc also carries (the classic builds'): these games are known by their match id alone
 ROOM_ID_ONLY = ("DIE HARD ARCADE", "WINTER HEAT", "KERIOTOSSE", "WARCRAFT II", "THREE DIRTY DWARVES", "DECATHLETE",
                 "SEGA RALLY CHAMP. PLUS", "DAYTONA USA CE")
