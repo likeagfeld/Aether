@@ -224,7 +224,7 @@ public class UnixOwnSetupTests : IDisposable
         var plan = await setup.PreviewAsync();
         string script = Path.Combine(Root, "earlier", "uninstall.sh");
         Assert.Equal("An earlier Aether helper runs on this computer as a system service. Removing it needs your password, which the Card Manager never asks for. " +
-                     "Run this once in a terminal, then click Preview again:\n\n" +
+                     "Run this once in a terminal, then click Install again:\n\n" +
                      $"sudo env AETHER_HOME=\"{Home}\" bash \"{script}\"", plan.Refused);
         Assert.Equal("kit:kit/service/uninstall.sh", File.ReadAllText(script));
         var steps = new Steps();

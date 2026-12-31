@@ -64,7 +64,7 @@ public sealed class UnixOwnSetup : ISetupTarget
 
     string EarlierRefusal =>
         "An earlier Aether helper runs on this computer as a system service. Removing it needs your password, which the Card Manager never asks for. " +
-        "Run this once in a terminal, then click Preview again:\n\n" + EarlierCommand;
+        "Run this once in a terminal, then click Install again:\n\n" + EarlierCommand;
 
     List<(string Id, string Title)> Plan()
     {

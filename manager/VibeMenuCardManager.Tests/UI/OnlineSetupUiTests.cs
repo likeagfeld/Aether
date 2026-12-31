@@ -79,7 +79,7 @@ public class OnlineSetupUiTests
                 var w = r.Make(os, pick: null);
                 await Task.Yield();
                 Assert.Equal(want, w.Selected);
-                Assert.Equal("Preview", w.ConnectButton.Content);
+                Assert.Equal("Install…", w.ConnectButton.Content);
                 Assert.Equal(4, w.PlatformCards.Count);
                 Assert.Equal(r.Python.Path, w.PythonPath.Text);                  // looked for at once
             }

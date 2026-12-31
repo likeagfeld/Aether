@@ -195,7 +195,7 @@ public sealed partial class OnlineSetupWindow
             _ => ("Install on another Linux PC, over SSH", "The installer runs there with sudo, with the password you type here."),
         };
         if (p == Platform.DreamPi && string.IsNullOrWhiteSpace(User.Text)) User.Text = "pi";
-        ConnectButton.Content = here ? "Preview" : "Connect and preview";
+        ConnectButton.Content = here ? "Install…" : "Connect and preview";
         ManageButton.Content = here ? "Manage" : "Manage an existing install";
         WhereError.IsVisible = false;
         foreach (var e in _fieldErrors.Values) e.IsVisible = false;
