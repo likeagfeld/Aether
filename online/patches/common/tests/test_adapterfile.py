@@ -413,12 +413,12 @@ class AdapterFile(unittest.TestCase):
         said = {}
         for name, value in re.findall(r"^\s*#define\s+(\w+)\s+(\d+)\b", text, re.M):
             said.setdefault(name, set()).add(int(value))
-        want = dict(P2_START=100, P2_SETUP=25, P2_LEAST=40, P2_CHUNK=16, P2_RING=64, P2_VISITS=1, LS_P2_LAST=110, LS_P2_UNTIL=100, LS_P2_PADS=160,
+        want = dict(P2_START=100, P2_SETUP=25, P2_CALM=40, P2_LEAST=10, P2_CHUNK=16, P2_RING=64, P2_VISITS=1, LS_P2_LAST=110, LS_P2_UNTIL=100, LS_P2_PADS=160,
                     LS_P2_NONE=3)
         self.assertEqual({k: said.get(k) for k in want}, {k: {v} for k, v in want.items()})
         self.assertEqual((said["P2_DEAD"], said["LS_P2_POLL"], said["LS_P2_LATE"]), ({400, 300}, {0, 100}, {0, 1}))    # a hook's; the module's own
-        for part in ("n = P2_VISITS, most = LS_P2_UNTIL < 50 ? 1 : 3;", "++P2.goods > 3)", "P2.hold -= 5,", "P2.hold > 75 ? 100 : P2.hold + 25",
-                     "P2.hold = 100;", "        return 3;\n    return p2_left() > P2_CHUNK;"):
+        for part in ("n = P2_VISITS, most = LS_P2_UNTIL < 50 ? 1 : 3;", "P2.hold < P2_CALM ? P2_CALM : 100;",
+                     "P2.hold = P2_LEAST;", "        return 3;\n    return p2_left() > P2_CHUNK;"):
             self.assertEqual(text.count(part), 1, part)
         games = self.keep[1]
         self.assertEqual([tuple(games[g])[2:9] for g in ("bomberman", "cotton-boomerang")],

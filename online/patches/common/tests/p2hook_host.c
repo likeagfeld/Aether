@@ -105,10 +105,13 @@ static void hblank(void)
     if (hb_due && !locked)
         hb_due = 0, hb_taken++, us += 6;
 }
+static int tight;                               /* the cable is bad at the short waits */
 static int clocked(int wr, int edge)
 {
+    if (tight)
+        A.noise = P2.hold < P2_CALM ? 20 : 0;
     if (wr) {
-        us += edge ? 8 + (25 + P2.hold) * 0.14 : 1;
+        us += edge ? 8 + (P2_DATA + P2.hold) * 0.14 : 1;
         if (edge)
             ack_at = us + ack_us;
         hblank();
@@ -384,7 +387,7 @@ static int ring_of_steps(int out, int pass, int lost, int queued, int pad, int w
     ls_p2_begin();
     for (i = 0; i < 4; i++)
         vblank(0), tvstat = 0, beam_line = 0, (void)status(), ls_p2_after();
-    timed = 1, ack_us = 5.5, P2.hold = 40, P2.slow = 1;
+    timed = 1, ack_us = 5.5, P2.hold = P2_LEAST;
     held_steps = 0, held_last = -1, low_in = -1, hb_taken = hb_lost = 0;
     for (i = 0; i < queued; i++)
         p2_wr((unsigned char)i), A.to[A.tot++] = (unsigned char)i;
@@ -760,13 +763,13 @@ static void no_frame_left_open(void)
 
     if (!LS_P2_LATE)
         return;
-    for (h = 40; h <= 100; h += 60) {
+    for (h = P2_LEAST; h <= 100; h += h < P2_CALM ? P2_CALM - P2_LEAST : 60) {
         fresh(1, 29);
         until = 24, chunk = 8;
         ls_p2_begin();
         for (i = 0; i < 4; i++)
             vblank(0), tvstat = 0, (void)status();
-        P2.hold = (unsigned char)h, P2.slow = 1, ack_us = 0;
+        P2.hold = (unsigned char)h, ack_us = 0;
         for (i = 0; i < 40; i++)
             p2_wr((unsigned char)i), A.to[A.tot++] = (unsigned char)i;
         for (i = 0; i < 12; i++) {
@@ -778,7 +781,7 @@ static void no_frame_left_open(void)
                 (void)p2_rd(0);
         }
     }
-    CHECK(begun == 24 && !open, "over at line 24: %d fields with a visit, %d left a frame open", begun, open);
+    CHECK(begun == 36 && !open, "over at line 24: %d fields with a visit, %d left a frame open", begun, open);
     until = 100, chunk = 16;
 }
 static double worst;
@@ -794,7 +797,7 @@ static void one_case(int late, int hold, double ack, int up, int down, int gone)
     ls_p2_begin();
     for (i = 0; i < 4; i++)
         vblank(0), tvstat = 0, (void)status();
-    P2.hold = (unsigned char)hold, P2.slow = 1;
+    P2.hold = (unsigned char)hold;
     for (i = 0; i < up; i++)
         p2_wr((unsigned char)(i + 1));
     for (i = 0; i < down; i++)
@@ -835,7 +838,7 @@ static void over_at_its_line(void)
         return;
     for (k = 0; k < 2; k++) {
         worst = 0, longest = 0;
-        for (h = 40; h <= 100; h += 60)
+        for (h = P2_LEAST; h <= 100; h += h < P2_CALM ? P2_CALM - P2_LEAST : 60)
             for (u = 0; u < 4; u++)
                 for (d = 0; d < 4; d++) {
                     for (a = 0; a < 6; a++)
@@ -853,14 +856,14 @@ static void over_at_its_line(void)
         CHECK(worst < t[k].by, "a visit that is over at line %d ends %.0f us after V-BLANK-IN", t[k].line, worst);
     }
     /* An adapter that is too slow for good: no visit ends by itself. The speed stays as it was, and the call is lost in the end. */
-    one_case(100, 40, 0, 0, 0, 0);
-    P2.slow = 0, ack_us = 900;
+    one_case(100, P2_CALM, 0, 0, 0, 0);
+    ack_us = 900;
     g = (int)A.starts;
     (void)a_timed_field(0x06006010);
     CHECK(A.starts - g == 1, "%ld frames in a field whose visit was cut off", A.starts - g);
     for (d = 1; d < 5; d++)
         (void)a_timed_field(0x06006010);
-    CHECK(P2.hold == 40 && !P2.slow, "a visit that was cut off makes the next ones slower: %d", P2.hold);
+    CHECK(P2.hold == P2_CALM, "a visit that was cut off makes the next ones slower: %d", P2.hold);
     for (; d < 1000 && (p2_rd(6) & 0x80); d++)
         (void)a_timed_field(0x06006010);
     CHECK(d > 100 && d < 1000, "too slow for good: the call is lost after %d fields", d);
@@ -1054,8 +1057,32 @@ static void both_ways(int noise)
     CHECK(most == P2_VISITS, "%ld frames in one field", most);
     CHECK(A.justs == 0 && A.hangups == 0 && A.down0 == 0, "just started %ld, hang-ups %ld", A.justs, A.hangups);
     CHECK(p2_rd(6) & 0x80, "no carrier");
-    CHECK(noise ? P2.hold > P2_LEAST && P2.slow : P2.hold == P2_LEAST, "the wait after each bit is %d", P2.hold);
+    CHECK(noise ? P2.hold > P2_LEAST : P2.hold == P2_LEAST, "the wait after each bit is %d", P2.hold);
     printf("both_ways_%d_fields %ld\n", noise, fields);
+}
+
+/* A cable that needs the longer waits: the short ones are given up at the first bad frame, for good, and nothing is lost. */
+static void a_worse_cable(void)
+{
+    int i, n = 0;
+    unsigned long was = 0;
+
+    fresh(1, 5);
+    tight = 1;
+    ls_p2_begin();
+    CHECK(P2_DATA < P2_SETUP && P2.hold == P2_LEAST, "a game does not begin with the short waits");
+    for (i = 0; i < 1000; i++) {
+        p2_wr((unsigned char)i), A.to[A.tot++] = (unsigned char)i;
+        vblank(0), tvstat = 0;
+        for (; status() & 1; n++)
+            CHECK(p2_rd(0) == (unsigned char)n, "byte %d to the Saturn differs", n);
+        if (i == 500)
+            was = P2.fails;
+    }
+    CHECK(P2.hold == P2_CALM && P2_DATA == P2_SETUP, "the waits are %d and %d", P2_DATA, P2.hold);
+    CHECK(P2.fails == was && was == 1, "%lu bad frames, %lu of them later", P2.fails, P2.fails - was);
+    CHECK(n > 990 && A.fromn > 990, "%d down and %ld up of 1000", n, A.fromn);
+    A.noise = tight = 0;
 }
 
 /* LS_P2_BRIEF. V-BLANK-IN comes while a status read masks it for a moment: it comes in right after, with the game's work first and then the visit. A wait
@@ -1614,7 +1641,7 @@ static void a_wait_inside_a_visit(void)
     for (i = 0; i < A.fromn && A.from[i] == (unsigned char)i; i++)
         ;
     CHECK(A.fromn == sent && i == sent, "%ld of %ld arrived, byte %ld differs", A.fromn, sent, i);
-    CHECK(P2.fails == 0 && !P2.slow, "%ld visits that were cut off counted as failed", (long)P2.fails);
+    CHECK(P2.fails == 0 && P2.hold == P2_LEAST, "%ld visits that were cut off counted as failed", (long)P2.fails);
     vblank(0), tvstat = 0;
     nest_in = 40;                               /* the leave in the middle of a visit: the port stays the SMPC's */
     ending = 1;
@@ -1797,6 +1824,7 @@ int main(void)
     if (!LS_P2_LATE) {
         both_ways(0);
         both_ways(400);
+        a_worse_cable();
         masked_wait();
         crowded();
         short_vblank();

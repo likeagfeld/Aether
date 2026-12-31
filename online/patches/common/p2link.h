@@ -106,7 +106,7 @@ typedef signed char p2_byte;       /* the SH-2 takes one from memory in one inst
 static struct {
 #ifdef P2_FIELD
     p2_byte rh, rt, th, tt;                 /* the small ones first: the SH-2 reaches 16 bytes from a pointer */
-    p2_byte hold, slow, goods;              /* the wait after each bit; it stays where it is; good frames at it */
+    p2_byte hold;                           /* the wait after each bit */
     p2_byte busy;                           /* the adapter may be in the middle of a frame */
     p2_byte full;                           /* the last frame down held all it may */
     p2_byte sent;                           /* tb's first nout bytes left whole: the next frame brings their receipt and takes the next along */
@@ -127,19 +127,24 @@ static struct {
 } P2 P2_STATE;
 
 /* The two waits of a bit, in turns of p2_pause (4 cycles): our data to the clock's edge, and the adapter's answer to our look at
- * its data. They are about half of a visit's time. The second goes down from 100 to P2_LEAST with good frames, and up again with a bad one. */
+ * its data. In a game (P2_FIELD) they are short from the start, 8 and P2_LEAST. Neither has to
+ * wait for the adapter: it reads the clock first and then our data, and its own data has stood for 4 us when it answers (the firmware's
+ * apply_modem.py, aw_wire.h AW_WIRE_SETTLE_US). A bad frame brings back what every cable has held, 25 and P2_CALM, for good; the next one 100. */
 #ifndef P2_START
 #define P2_START 100                /* between the start's falls */
 #endif
 #ifndef P2_SETUP
 #define P2_SETUP 25
-#define P2_LEAST 40
+#define P2_CALM 40
+#define P2_LEAST 10
 #endif
 
 #ifdef P2_FIELD
 #define P2_HOLD P2.hold
+#define P2_DATA (P2.hold < P2_CALM ? 8 : P2_SETUP)
 #else
 #define P2_HOLD 100
+#define P2_DATA P2_SETUP
 #endif
 
 #ifdef P2_HOST
@@ -215,7 +220,7 @@ P2_FN int p2_bits(int s, unsigned long me, int until)
         if (P2.visits != me)
             return -1;
         P2_PDR_W(P2.clk | d);
-        p2_pause(P2_SETUP);
+        p2_pause(P2_DATA);
         P2.clk ^= P2_CLK;
         P2_PDR_W(P2.clk | d);
         while (((P2_PDR_R() & P2_ACK) != 0) != (P2.clk != 0))
@@ -368,10 +373,6 @@ end:
     P2_PDR_W(P2_CLK | P2_DAT);
     if (good) {
         P2.bad = 0;
-#ifdef P2_FIELD
-        if (!P2.slow && P2.hold > P2_LEAST && ++P2.goods > 3)
-            P2.hold -= 5, P2.goods = 0;     /* as fast as this cable lets (SATURNET's SAROO menu, puerto2.c) */
-#endif
     } else {
         P2.fails++;
 #ifndef P2_FIELD
@@ -379,7 +380,7 @@ end:
 #endif
 #ifdef P2_FIELD
         if (P2.hold < 100 && !p2_over(until))   /* a visit cut off by the line says nothing about the cable */
-            P2.hold = P2.hold > 75 ? 100 : P2.hold + 25, P2.slow = 1;
+            P2.hold = P2.hold < P2_CALM ? P2_CALM : 100;
 #endif
         if (P2_COUNTS(until) && P2.bad < P2_DEAD && ++P2.bad == P2_DEAD) {
             P2.cd = 0;
@@ -511,7 +512,7 @@ P2_FN void p2_begin(void)
     while (n--)
         *p++ = 0;
     P2.on = 1;
-    P2.hold = 100;
+    P2.hold = P2_LEAST;
 }
 
 /* The bytes no frame has carried yet; a whole chunk more if the adapter's last one was full: it may hold more. */
