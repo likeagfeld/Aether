@@ -86,9 +86,10 @@ int om_browse_open_bucket(om_browse *b, uint32_t k);
 int om_browse_in_aether(const om_browse *b, uint16_t entry);
 /* 1 = started only by a room */
 #define OM_LINKTEST_PRODUCT "SB-LINK"
+#define OM_ADAPTER_PRODUCT "SB-ADAPT"     /* the Aether WiFi Adapter Tool */
 static inline int om_browse_room_only(const om_browse *b, uint16_t entry, const char *product)
 {   /* inline: its one caller (launchpanel.c panel_open_selected), HWRAM's 64 KB floor */
-    return om_browse_in_aether(b, entry) && !(product && !strcmp(product, OM_LINKTEST_PRODUCT));
+    return om_browse_in_aether(b, entry) && !(product && (!strcmp(product, OM_LINKTEST_PRODUCT) || !strcmp(product, OM_ADAPTER_PRODUCT)));
 }
 int om_browse_open_fill(om_browse *b, om_browse_fill_fn fill);
 int om_browse_close_fill(om_browse *b);   /* the root again; 0 when the list was not open */

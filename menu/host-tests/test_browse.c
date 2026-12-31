@@ -344,6 +344,8 @@ int main(void)
         CHECK_INT(om_browse_room_only(&b2, aog, "MK-81022"), 1);
         CHECK_INT(om_browse_room_only(&b2, aog, NULL), 1);                         /* an unreadable header: a room's */
         CHECK_INT(om_browse_room_only(&b2, aog, OM_LINKTEST_PRODUCT), 0);
+        CHECK_INT(om_browse_room_only(&b2, aog, "SB-ADAPT"), 0);                    /* the WiFi adapter's tool, too */
+        CHECK_INT(om_browse_room_only(&b2, aog, "SB-ADAPTX"), 1);
         CHECK_INT(om_browse_room_only(&b2, aog, "SB-LINKX"), 1);                    /* the product exactly */
         CHECK_INT(om_browse_room_only(&b2, aog, "SB-LOBBY"), 1);
         CHECK_INT(om_browse_room_only(&b2, retail, "MK-81022"), 0);
