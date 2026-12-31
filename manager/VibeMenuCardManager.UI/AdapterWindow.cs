@@ -62,7 +62,7 @@ public sealed class AdapterWindow : Window
     {
         _session = session;
         _view = session.View;
-        Title = "Setup WiFi Adapter";
+        Title = Core.Adapter.DoorFile.ShippedFor() is { Length: > 0 } whose ? $"Setup WiFi Adapter: {whose}" : "Setup WiFi Adapter";
         Width = 560; Height = 460; MinWidth = 460; MinHeight = 420;
         AppTheme.ApplyToWindow(this);
         Next.Bind(TextBlock.ForegroundProperty, "Muted");

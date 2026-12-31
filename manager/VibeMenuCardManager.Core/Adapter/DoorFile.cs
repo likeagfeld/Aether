@@ -43,6 +43,13 @@ public sealed class DoorFile
         return Open(m.ToArray(), new StreamReader(h).ReadToEnd().Trim());
     }
 
+    /// <summary>Whose adapter a test build is for; empty in a release.</summary>
+    public static string ShippedFor()
+    {
+        using var s = typeof(DoorFile).Assembly.GetManifestResourceStream("adapter/for.txt");
+        return s == null ? "" : new StreamReader(s).ReadToEnd().Trim();
+    }
+
     /// <summary>Null when the program is not whole, not ours or not the one the hash names.</summary>
     public static DoorFile? Open(byte[] image, string sha256)
     {
