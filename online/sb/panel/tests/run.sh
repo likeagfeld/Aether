@@ -28,7 +28,7 @@ sed -n -e '/^static uint32_t g_dial_fields;$/p' -e '/^static bool g_dial_vb;$/p'
 cc -std=c99 -Wall -Wextra -Werror -I"$OUT" -I"$TOP" -o "$OUT/test_main_knock" "$HERE/test_main_knock.c"
 "$OUT/test_main_knock"
 mkdir -p "$OUT/lobby"
-sed -n -e '/^#include "p2dial.h"$/p' -e '/^static uint32_t dial_clock(/,/^}$/p' -e '/^static void connect(void)$/,/^}$/p' \
+sed -n -e '/^#include "p2dial.h"$/p' -e '/^static uint32_t dial_clock(/,/^}$/p' -e '/^#define held_open() /p' -e '/^static void connect(void)$/,/^}$/p' \
     "${LOBBY_SRC:-$TOP/lobby/main.c}" > "$OUT/lobby/main_knock.inc"
 cc -std=c99 -Wall -Wextra -Werror -DLOBBY -I"$OUT/lobby" -I"$TOP" -o "$OUT/test_lobby_knock" "$HERE/test_main_knock.c"
 "$OUT/test_lobby_knock"

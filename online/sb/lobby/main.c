@@ -214,10 +214,12 @@ static bool link_open(saturn_io_mode_t mode, const char* number, uint8_t div)
 #define link_open(mode, number, div) (link_init(mode, number, div) && saturn_io_open() == SATURN_IO_OK)
 #endif
 
+/* what is there already, a call left up with its speed */
+#define held_open() link_open(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte))
 static bool dial_open(uint8_t div) { return link_open(SATURN_IO_MODE_DIAL, SB_HELPER_CODE, div); }
 
 #ifdef SB_P2LINK
-static bool upd_open(void) { return p2bus_choose() && link_open(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte)); }
+static bool upd_open(void) { return p2bus_choose() && held_open(); }
 #include "p2upd.h"
 #include "aether/updbox.h"
 
@@ -239,7 +241,7 @@ static void offer_update(void) { upd_box(&screen_ops, upd_pressed); }
 static void connect(void)
 {
     say("Looking for the modem" ELL);
-    if (!link_open(SATURN_IO_MODE_ANSWER, 0, dte_held(&g_dte))) {
+    if (!held_open()) {
         down("No modem found", true);
         return;
     }
