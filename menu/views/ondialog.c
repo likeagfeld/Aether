@@ -282,7 +282,7 @@ static void message_box(const message *m, int selected)
 void on_dialog(const om_onui *ui, const om_odlobby *lobby)
 {
     message m;
-    g_layer = DIALOG_LAYER;
+    g_layer = ui->sc == OM_SC_CONNECT ? CONNECT_LAYER : DIALOG_LAYER;
     if (ui->dl == OM_DL_COUNT) { countdown_box(ui, lobby); return; }
     if (ui->dl == OM_DL_ROOM_ACT) { actions_box(ui); return; }
     if (ui->dl == OM_DL_JOINQ && ui->sel >= 1 && ui->sel <= lobby->nr && lobby->r[ui->sel - 1].handle == ui->hl.id) {

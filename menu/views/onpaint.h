@@ -11,10 +11,11 @@
 #define ELLIPSIS "\xE2\x80\xA6"
 
 /* Z: in front of the menu (uiview.h Z_RC 143 is its frontmost); a dialog's layer 6 nearer (popups are never open with
- * an Online screen, so their band 141..128 is free) */
+ * an Online screen, so their band 141..128 is free), and in front of the connect screen's scene (istlscene.c: down to 126) there */
 enum { Z_ON_BODY = 141, Z_ON_PANEL = 140, Z_ON_BAR = 139, Z_ON_DECO = 138, Z_ON_TEXT = 137 };
 extern int g_layer;
 #define DIALOG_LAYER 6
+#define CONNECT_LAYER 20
 #define LAYER(z) ((z) - g_layer)
 
 /* colours, worked out once a frame */
