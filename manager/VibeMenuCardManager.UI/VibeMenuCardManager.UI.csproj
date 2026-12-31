@@ -8,6 +8,10 @@
          packed to 16-256px, generated once (see the commit): sets the .exe's icon (Explorer, taskbar, Alt-Tab). -->
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
   </PropertyGroup>
+  <!-- a test build with File > Setup WiFi Adapter open: -p:AdapterInstall=open -->
+  <PropertyGroup Condition="'$(AdapterInstall)' == 'open'">
+    <DefineConstants>$(DefineConstants);ADAPTER_INSTALL_OPEN</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.6" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />

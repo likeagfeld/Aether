@@ -23,10 +23,10 @@ public class AdapterSessionTests
         public readonly List<AdapterView> Seen = [];
         readonly CancellationTokenSource _stop = new();
         readonly Task _run;
-        public Rig(Action<FakeAdapter>? set = null, bool open = true)
+        public Rig(Action<FakeAdapter>? set = null, bool open = true, FullFirmware? full = null)
         {
             set?.Invoke(A);
-            S = new(A, A, FakeAdapter.Door(), open, Fast);
+            S = new(A, A, FakeAdapter.Door(), open, Fast, full: full);
             S.Changed += v => { lock (Seen) Seen.Add(v); };
             _run = Task.Run(() => S.Run(_stop.Token));
         }
@@ -78,6 +78,32 @@ public class AdapterSessionTests
         Assert.Equal((1, FakeAdapter.Runs.BlueRetro), (r.A.Backs, r.A.Now));
         r.S.Again();
         await r.Until(AdapterStep.Ready);
+    }
+
+    [Fact]
+    public async Task The_firmware_this_app_brings_is_handed_over_and_tried_again_and_nothing_is_fetched()
+    {
+        var full = AdapterNetTests.Full(70_000);
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.RefuseGives = 1; }, full: full);
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        await r.Until(AdapterStep.Installed);
+        Assert.Equal((2, 0), (r.A.Gives, r.A.Fetches));
+        Assert.Equal(full.Image, r.A.Given);
+        lock (r.Seen) Assert.Contains(r.Seen, v => v.Step == AdapterStep.Loading && v.Progress == 0.5);
+    }
+
+    [Fact]
+    public async Task An_adapter_that_hands_itself_back_names_the_button_and_nothing_is_sent_by_itself()
+    {
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.HandsBack = true; });
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        var v = await r.Until(AdapterStep.Failed);
+        Assert.Equal("BlueRetro is back.", v.Line);
+        Assert.Contains("30 seconds", v.Next);
+        await Task.Delay(100);
+        Assert.Equal((1, FakeAdapter.Runs.BlueRetro), (r.A.Starts, r.A.Now));
     }
 
     [Fact]

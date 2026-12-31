@@ -155,6 +155,13 @@ public sealed partial class MainWindow
     /// <summary>Tests answer the adapter window instead of showing it.</summary>
     public Func<MainWindow, AdapterWindow, Task>? AdapterPrompt;
 
+    /// <summary>Closed until it has worked on real adapters; a test build opens it with -p:AdapterInstall=open.</summary>
+#if ADAPTER_INSTALL_OPEN
+    const bool AdapterInstallOpen = true;
+#else
+    const bool AdapterInstallOpen = false;
+#endif
+
     /// <summary>Opens the WiFi adapter window; it needs no card.</summary>
     public async Task ShowAdapter()
     {
@@ -162,7 +169,7 @@ public sealed partial class MainWindow
         Core.Adapter.IBlueRetroRadio radio = OperatingSystem.IsWindows() ? new Core.Adapter.WinBluetooth() : new Core.Adapter.NoBlueRetroRadio();
         using var closing = radio as IDisposable;
         var session = new Core.Adapter.AdapterSession(radio, new Core.Adapter.AdapterNet(http), Core.Adapter.DoorFile.Shipped(),
-                                                      installOpen: false);
+                                                      installOpen: AdapterInstallOpen, full: Core.Adapter.FullFirmware.Shipped());
         var w = new AdapterWindow(session);
         await (AdapterPrompt ?? (async (o, x) => await x.ShowDialog(o)))(this, w);
         await w.Finished;

@@ -19,6 +19,8 @@ public interface IAdapterNet
     Task<AdapterState?> Ask(string host, CancellationToken ct);
     /// <summary>"fetch", "keep" or "back" of the small first program. Null when it was accepted, else its answer.</summary>
     Task<string?> Tell(string host, string what, CancellationToken ct);
+    /// <summary>Hands the full firmware to the small first program; at: how many bytes are there. Null when it has all of it.</summary>
+    Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct);
 }
 
 public sealed class AdapterNet(HttpClient http) : IAdapterNet
@@ -91,18 +93,47 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
 
     static AdapterState Full(string host, JsonElement f) => new(host, false, S(f, "version"), CanGoBack: B(f, "door"), Update: S(f, "update"));
 
-    public async Task<string?> Tell(string host, string what, CancellationToken ct)
+    const string NoAnswer = "The adapter didn't answer.";
+    static string? No(JsonElement e) => B(e, "ok") ? null : S(e, "msg") is { Length: > 0 } m ? m : "The adapter said no.";
+
+    /// <summary>Null when it did not answer.</summary>
+    async Task<JsonElement?> Post(string host, string what, ReadOnlyMemory<byte> body, int seconds, CancellationToken ct)
     {
         try
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(10));
-            using var q = new HttpRequestMessage(HttpMethod.Post, $"http://{host}/api/{what}") { Content = new ByteArrayContent([]) };
+            limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+            using var q = new HttpRequestMessage(HttpMethod.Post, $"http://{host}/api/{what}") { Content = new ReadOnlyMemoryContent(body) };
             q.Headers.Add("X-Aether", "1");
             using var r = await http.SendAsync(q, limit.Token);
             using var j = JsonDocument.Parse(await r.Content.ReadAsStringAsync(limit.Token));
-            return B(j.RootElement, "ok") ? null : S(j.RootElement, "msg") is { Length: > 0 } m ? m : "The adapter said no.";
+            return j.RootElement.ValueKind == JsonValueKind.Object ? j.RootElement.Clone() : null;
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested) { return "The adapter didn't answer."; }
+        catch (Exception e) when (e is HttpRequestException or JsonException or IOException || e is OperationCanceledException && !ct.IsCancellationRequested) { return null; }
+    }
+
+    public async Task<string?> Tell(string host, string what, CancellationToken ct) =>
+        await Post(host, what, ReadOnlyMemory<byte>.Empty, 10, ct) is { } a ? No(a) : NoAnswer;
+
+    const int Piece = 32768;
+
+    public async Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct)
+    {
+        if (await Post(host, "signed", full.Signed, 10, ct) is not { } s) return NoAnswer;
+        if (No(s) is { } no) return no;
+        long have = 0;
+        for (int stuck = 0; stuck < 10;)
+        {
+            var part = full.Image.AsMemory((int)have, (int)Math.Min(Piece, full.Image.Length - have));
+            if (await Post(host, "image?off=" + have, part, 60, ct) is not { } a) { stuck++; await Task.Delay(500, ct); continue; }
+            if (No(a) is { } bad) return bad;
+            if (S(a, "msg") == "done") { at(full.Image.Length); return null; }
+            long now = N(a, "have");                    // the adapter says where to go on, also after a piece that arrived in part
+            if (now < 0 || now >= full.Image.Length) return "The adapter said no.";
+            stuck = now > have ? 0 : stuck + 1;
+            have = now;
+            at(have);
+        }
+        return NoAnswer;
     }
 }

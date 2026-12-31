@@ -22,7 +22,10 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     public int EveryWrites = int.MaxValue;
     public TimeSpan Slow = TimeSpan.Zero, Boot = TimeSpan.FromMilliseconds(20), FetchStep = TimeSpan.FromMilliseconds(5);
 
-    public int Connects, Starts, Fetches, Backs;
+    public int Connects, Starts, Fetches, Backs, Gives, RefuseGives;
+    /// <summary>Hands itself back to BlueRetro instead of starting our program: an adapter that was updated before.</summary>
+    public bool HandsBack;
+    public byte[]? Given;
     public byte[]? Taken;
     public string? WifiName;
     public const ulong Id = 0x112233445566;
@@ -59,6 +62,7 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     async Task Restart(byte[] file)
     {
         await Task.Delay(Boot);
+        if (HandsBack) { Now = Runs.BlueRetro; return; }
         int at = file.Length - DoorFile.Sector;
         Assert.Equal("AETHWIFI", Encoding.ASCII.GetString(file, at, 8));
         WifiName = Encoding.UTF8.GetString(file, at + 10, file[at + 8]);
@@ -144,6 +148,17 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
             default: throw new InvalidOperationException(what);
         }
         return Task.FromResult<string?>(null);
+    }
+
+    public async Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct)
+    {
+        Gives++;
+        at(full.Image.Length / 2);
+        await Task.Delay(FetchStep, ct);
+        if (RefuseGives > 0) { RefuseGives--; return "broke off"; }
+        Given = full.Image;
+        _full = "0.1.2";
+        return null;
     }
 
     /// <summary>A file with everything DoorFile looks at and nothing in it that runs.</summary>
