@@ -213,6 +213,9 @@ CFLAGS_test_onsteady := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-
 # Aether Online opened a second time: its screens' tables in the menu's work RAM hold what was left there
 EXTRA_test_onagain := $(filter-out ../views/onpaint.c,$(ONVIEWS)) ../ui/uitext.c fake_screen.c
 CFLAGS_test_onagain := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
+# a box over the connect screen: out of the eye's memory, in front of the eye
+EXTRA_test_onconbox := $(filter-out ../views/onpaint.c,$(ONVIEWS)) ../ui/uitext.c fake_screen.c
+CFLAGS_test_onconbox := -I../views -I../ui -Istub -Wno-enum-compare -Wno-int-to-pointer-cast
 # 2026-12-10: every Online screen's layout, each art shape (test_ongeom.c)
 EXTRA_test_ongeom := $(ONVIEWS) fake_screen.c
 CFLAGS_test_ongeom := -I../views -I../ui -Istub -Wno-enum-compare -fstack-protector-all

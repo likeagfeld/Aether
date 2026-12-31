@@ -64,7 +64,7 @@ static void status_chip(const om_onui *ui, const om_odlobby *lobby)
     on_rect(x0 + 6, 16, x0 + 10, 20, ink, Z_ON_DECO);
     on_pen(om_ui_mix(ink, 0xFFFF, 150), fill);
     g_text_max_w = CHIP_TEXT_W;
-    w = on_text(ui->sc == OM_SC_CONNECT ? SLOT_WIDE : SLOT_MEDIUM, text, x0 + 14, 22);   /* WIDE_PAST_SCENE */
+    w = on_text(ui->sc == OM_SC_CONNECT ? SLOT_WIDE : SLOT_MEDIUM, text, x0 + 14, 22);   /* onpaint.c k_past_scene */
     if (!game) return;
     g_text_max_w = (int16_t)(CHIP_TEXT_W - w);
     g_text_scroll = 1;

@@ -12,7 +12,7 @@ mkdir -p "$OUT"
 build()
 {   # the sanitizer only marks every store: vdptime.c has the hooks, so its runtime is not linked
     N=$1; shift
-    F="-std=c99 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -DSB_FRONT_AETHER $* -I$SB -I$SB/panel
+    F="-std=c99 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -DSB_FRONT_AETHER -DSB_P2LINK $* -I$SB -I$SB/panel
        -I$SB/panel/tests -I$SB/aether -I$LIBS/saturn-vdp1/include -I$LIBS/saturn-base/include"
     cc $F -fsanitize=thread -c -o "$OUT/$N.o" "$SB/aether/tests/test_lists.c"
     cc $F -fsanitize=thread -c -o "$OUT/$N-hw.o" "$LIBS/saturn-vdp1/core/saturn_vdp1_hw.c"

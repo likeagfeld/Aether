@@ -45,8 +45,9 @@ static uint8_t s_first_slot[SLOT_CLASSES], s_next_slot[SLOT_CLASSES], s_tables_u
 enum { SLOTS_NOT_MADE, SLOTS_MADE, SLOTS_TOO_MANY };
 static uint8_t s_slots;
 
-/* the connect screen: its scene's logo and lines (istlscene.c) lie over the first wide slots */
-#define WIDE_PAST_SCENE   3
+/* the connect screen: its scene's logo and lines (istlscene.c) lie over the first slots of each class. Past them there is room for
+ * the chip, the bar and a box with a title and two buttons, or with a title and a line (test_onconbox) */
+static const uint8_t k_past_scene[SLOT_CLASSES] = { [SLOT_TITLE] = 1, [SLOT_WIDE] = 4, [SLOT_MEDIUM] = 14, [SLOT_SMALL] = N_SMALL };
 #define CONNECT_SCENE_END (OM_VRAM_SAVER + 0x85E0u)
 
 uint16_t g_colour[C_COUNT];
@@ -63,20 +64,22 @@ uint8_t g_text_align, g_text_scroll;
 void om_ondraw_fps(uint32_t fps) { g_on_fps = fps; }
 
 static int slots_make(void)
-{   /* 1: they fit. The wide ones last, so the first of them reach past the connect screen's scene */
-    static const uint8_t k_order[SLOT_CLASSES] = { SLOT_TITLE, SLOT_MEDIUM, SLOT_SMALL, SLOT_WIDE };
-    int k, i, full = 0, small_h = om_uf_height(&om_face_small);
+{   /* 1: they fit. First what the connect screen's scene lies over, then what it leaves */
+    static const uint8_t k_order[SLOT_CLASSES] = { SLOT_TITLE, SLOT_SMALL, SLOT_MEDIUM, SLOT_WIDE };
+    int past, k, i, full = 0, small_h = om_uf_height(&om_face_small);
     uint32_t pool = POOL_START, end = POOL_END;
     memset(om_ut_lent, 0, sizeof om_ut_lent);           /* the last visit's */
     om_ut_pool_swap(&pool, &end);                       /* om_ut_alloc hands out the saver range until swapped back */
-    for (k = 0; k < SLOT_CLASSES; k++) {
-        int class = k_order[k], h = class == SLOT_TITLE ? om_uf_height(&om_face_title) : small_h;
-        for (i = 0; i < k_slot_count[class]; i++)
-            full |= om_ut_alloc(&k_slots[class][i], k_slot_w8[class] * 8, h);
-    }
-    if (s_wide_slot[WIDE_PAST_SCENE].lut < CONNECT_SCENE_END) full = 1;
-    for (i = 0; i < N_BADGES; i++) full |= om_ut_alloc(&s_badge[i], 24, 11);
     for (i = 0; i < N_DIGITS; i++) full |= om_ut_alloc(&s_digit[i], 8, small_h);
+    for (past = 0; past < 2; past++)
+        for (k = 0; k < SLOT_CLASSES; k++) {
+            int class = k_order[k], h = class == SLOT_TITLE ? om_uf_height(&om_face_title) : small_h;
+            int end = past ? k_slot_count[class] : k_past_scene[class];
+            for (i = past ? k_past_scene[class] : 0; i < end; i++)
+                full |= om_ut_alloc(&k_slots[class][i], k_slot_w8[class] * 8, h);
+        }
+    if (s_title_slot[k_past_scene[SLOT_TITLE]].lut < CONNECT_SCENE_END) full = 1;
+    for (i = 0; i < N_BADGES; i++) full |= om_ut_alloc(&s_badge[i], 24, 11);
     om_ut_pool_swap(&pool, &end);
     for (i = 0; i < N_TABLES; i++) s_table[i].lut = pool + 32u * (uint32_t)i;
     return !full;
@@ -123,7 +126,7 @@ int on_paint_begin(const om_style *style, uint16_t fade, uint32_t frame, uint32_
     s_last_frame = g_on_frame = frame;
     if (selection != s_selected_key) { s_selected_key = selection; s_selected_at = frame; }
     memset(s_first_slot, 0, sizeof s_first_slot);
-    if (connecting) s_first_slot[SLOT_WIDE] = WIDE_PAST_SCENE;
+    if (connecting) memcpy(s_first_slot, k_past_scene, sizeof s_first_slot);
     memcpy(s_next_slot, s_first_slot, sizeof s_next_slot);
     s_tables_used = 0;
     g_layer = 0;

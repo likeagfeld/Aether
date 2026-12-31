@@ -260,6 +260,40 @@ static void too_much(void)
     whole("after it");
 }
 
+/* The adapter's update (updbox.h): its boxes are drawn over nothing but the list VDP1 does not read and that list's tables, so the
+ * letters, the eye and a Lite disc's cover are what they were. */
+static void update_boxes(void)
+{
+    static const struct { int kind, bar; const char *text, *hint; } box[] = {
+        { PANEL_CARD_MESSAGE, -1, "Adapter update 0.1.1 is ready.", "A: Update now   B: Later" },
+        { PANEL_CARD_MESSAGE, 0, "Updating the adapter. Don't switch off.", 0 },
+        { PANEL_CARD_MESSAGE, 40, "Updating the adapter. Don't switch off.", 0 },
+        { PANEL_CARD_MESSAGE, 100, "Updating the adapter. Don't switch off.", 0 },
+        { PANEL_CARD_BUSY, -1, "Restarting the adapter", 0 },
+        { PANEL_CARD_MESSAGE, -1, "The update didn't work. Going online with the current version.", 0 } };
+    static uint8_t was[LUT_BASE - 0x10000u];
+    const uint8_t* kept = (const uint8_t*)g_v1.vram + 0x10000u;       /* past both lists, up to their tables */
+    uint64_t last = 0;
+    lit(view("card 0"));
+    memcpy(was, kept, sizeof(was));
+    for (unsigned i = 0; i < sizeof(box) / sizeof(box[0]); i++) {
+        panel_card_t c = { box[i].kind, 0, box[i].text, 0, box[i].hint };
+        g_scene = box[i].text;
+        vt_page_begin();
+        screen_ops.begin(screen_ops.user);
+        screen_bar(box[i].bar);
+        screen_ops.card(screen_ops.user, &c);
+        screen_ops.end(screen_ops.user);
+        vt_page_end();
+        CHECK(!vt.torn && !vt.strays && !vt.left && vt.now != last, "box %u: torn %d, strays %d", i, vt.torn, vt.strays);
+        CHECK(!memcmp(was, kept, sizeof(was)), "box %u: the letters or the eye written over", i);
+        last = vt.now;
+        shows();
+        clock_for(20 * VT_FIELD);
+    }
+    whole("the update's boxes");
+}
+
 int main(int argc, char** argv)
 {
     FILE* f = argc > 1 ? fopen(argv[1], "w") : 0;
@@ -277,6 +311,7 @@ int main(int argc, char** argv)
         all_pairs(g_views);
         fades();
         too_much();
+        update_boxes();
     }
     off(f);
     if (f) fclose(f);
