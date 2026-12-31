@@ -217,19 +217,29 @@ public sealed partial class OnlineSetupWindow
         }
     }
 
-    /// <summary>Keeps the chosen port for Start and lets Test go on.</summary>
-    public void ConfirmPort()
+    /// <summary>Keeps the chosen port, starts the helper on it and lets Test go on. On a Mac or Linux PC the log-in item
+    /// runs it, and the window takes that over.</summary>
+    public async Task ConfirmPort()
     {
         if (PortStepCombo.SelectedItem is not string com) { PortStepNote.Text = "Choose the modem's port first."; return; }
         if (_d.Settings is { } s) { s.OnlineTunnelCom = com; SaveSettings(s); }
         _d.Tunnel?.PortChosen?.Invoke(com);
-        _ = _ctl?.AdoptAsync();
         var ports = _d.Tunnel?.Ports() ?? [];
         TunnelPorts.ItemsSource = ports;
         TunnelPorts.SelectedItem = com;
         PortStepNote.Text = $"The tunnel will use {com}.";
+        if (_ctl is { } ctl && !await StartOn(ctl, com)) { PortStepNote.Text = ctl.Reason ?? "The helper did not start."; return; }
         GoTestButton.IsEnabled = true;
         GoTestButton.Focus();
+    }
+
+    async Task<bool> StartOn(OnlineHelperController ctl, string com)
+    {
+        if (_d.Tunnel?.RunningPort != null) { await ctl.AdoptAsync(); return true; }
+        ConfirmPortButton.IsEnabled = GoTestButton.IsEnabled = false;
+        SetBusy("Starting the helper…");
+        try { return ctl.Running && ctl.Com != com ? await ctl.RestartOnAsync(com) : await ctl.StartAsync(com); }
+        finally { SetBusy(null); ConfirmPortButton.IsEnabled = true; }
     }
 
     static string Plain(string result) => result switch
@@ -252,7 +262,10 @@ public sealed partial class OnlineSetupWindow
             return await RunSteps(p => remote.UpdateAsync(p), "Updating the helper on " + remote.Name + "…", "Updating the helper on " + remote.Name);
         }
         _plan ??= new SetupPlan();
-        return await RunSteps(p => _target.InstallAsync(p), "Updating the helper on " + _target.Name + "…", "Updating the helper on " + _target.Name);
+        var com = RunningHere;
+        bool ok = await RunSteps(p => _target.InstallAsync(p), "Updating the helper on " + _target.Name + "…", "Updating the helper on " + _target.Name);
+        await StartAgain(com);
+        return ok;
     }
 
     public async Task<bool> Uninstall()

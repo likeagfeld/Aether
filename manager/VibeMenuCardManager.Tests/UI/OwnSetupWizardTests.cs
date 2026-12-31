@@ -142,7 +142,7 @@ public class OwnSetupWizardTests
             Assert.Contains("Found a modem on COM4", w.PortStepNote.Text);
             Assert.Contains("firewall", w.FirewallNote.Text, StringComparison.OrdinalIgnoreCase);
             Assert.False(w.GoTestButton.IsEnabled);                                         // the port first
-            w.ConfirmPort();
+            await w.ConfirmPort();
             Assert.Equal("COM4", r.Settings.OnlineTunnelCom);
             Assert.True(w.GoTestButton.IsEnabled);
             Assert.Equal("COM4", w.TunnelPorts.SelectedItem);
@@ -161,7 +161,7 @@ public class OwnSetupWizardTests
             Assert.True(await w.Install());
             Assert.Contains("No modem answered", w.PortStepNote.Text);
             w.PortStepCombo.SelectedItem = "COM1";
-            w.ConfirmPort();
+            await w.ConfirmPort();
             Assert.Equal("COM1", r.Settings.OnlineTunnelCom);
             return 0;
         });
@@ -212,7 +212,7 @@ public class OwnSetupWizardTests
             await w.Start(manage: false);
             Assert.True(await w.Install());
             Assert.Empty(r.Started);                                                        // no port yet
-            w.ConfirmPort();
+            await w.ConfirmPort();
             await Task.Yield();
             Assert.Equal(["COM4"], r.Started);
             await w.GoTest();
@@ -235,7 +235,7 @@ public class OwnSetupWizardTests
             await w.Start(manage: false);
             Assert.True(await w.Install());
             Assert.True(r.Up);
-            w.ConfirmPort();
+            await w.ConfirmPort();
             await Task.Yield();
             Assert.Equal(["COM4", "COM4"], r.Started);                                      // back on its port, and not twice
             await w.GoTest();
@@ -255,7 +255,7 @@ public class OwnSetupWizardTests
             Assert.True(await w.Install());
             Assert.True(await w.TunnelController!.StartAsync("COM4"));
             w.PortStepCombo.SelectedItem = "COM1";
-            w.ConfirmPort();
+            await w.ConfirmPort();
             await Task.Yield();
             Assert.Equal(["COM4", "COM1"], r.Started);
             Assert.True(r.Up);
@@ -307,7 +307,7 @@ public class OwnSetupWizardTests
             var w = r.Make();
             await w.Start(manage: false);
             Assert.True(await w.Install());
-            w.ConfirmPort();
+            await w.ConfirmPort();
             await Task.Yield();
             Assert.Empty(r.Started);
             Assert.Equal(w.TunnelController!.Reason, w.PortStepNote.Text);

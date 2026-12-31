@@ -75,7 +75,7 @@ public sealed partial class OnlineSetupWindow
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { GoTestButton } },
         } }, accent: true);
         DetectPortButton.Click += (_, _) => DetectPort();
-        ConfirmPortButton.Click += (_, _) => ConfirmPort();
+        ConfirmPortButton.Click += async (_, _) => await ConfirmPort();
         FirewallNote.Bind(TextBlock.ForegroundProperty, "Muted");
         PortStep.Child = Card(new StackPanel { Spacing = 10, Children =
         {
@@ -310,14 +310,25 @@ public sealed partial class OnlineSetupWindow
         return ok;
     }
 
+    /// <summary>The port the helper that this window installs is running on, or null.</summary>
+    string? RunningHere => _ownTarget && _d.Tunnel?.RunningPort == null && _ctl is { Running: true } c ? c.Com : null;
+
+    /// <summary>An install stops the helper to replace its files: one that was running is started again.</summary>
+    async Task StartAgain(string? com)
+    {
+        if (com != null && _ctl is { } ctl) await StartOn(ctl, com);
+    }
+
     public async Task<bool> Install()
     {
         if (_target == null || _plan is not { Refused: null }) return false;
+        var com = RunningHere;
         bool ok = await RunSteps(p => _target.InstallAsync(p), "Installing on " + _target.Name + "…", "Installing on " + _target.Name);
         if (_ownTarget)
         {
             _ctl?.Refresh();
-            if (ok) ShowPortStep();
+            if (ok) ShowPortStep();                                 // looks for the modem while nothing holds its port
+            await StartAgain(com);
             return ok;
         }
         // the installer that uses the player's Python leaves the tunnel out: install it now
