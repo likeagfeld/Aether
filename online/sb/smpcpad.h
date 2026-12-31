@@ -1,4 +1,4 @@
-/* smpcpad.h - the digital pads on either port through SMPC INTBACK, no SGL and no interrupts. */
+/* smpcpad.h - the pads on either port, a multitap's too, through SMPC INTBACK, no SGL and no interrupts. */
 
 #ifndef SMPCPAD_H
 #define SMPCPAD_H
@@ -33,7 +33,7 @@ extern bool g_pad_busy;          /* an INTBACK is in flight: pad_collect() owes 
 
 bool     smpc_idle(void);        /* waits a bounded time for the SMPC */
 void     pad_begin(void);        /* starts an INTBACK */
-uint16_t pad_collect(void);      /* held buttons, from either port's digital or 3D pad, and sbc_remote_pad's */
+uint16_t pad_collect(void);      /* held buttons of every digital or 3D pad, a multitap's too, and sbc_remote_pad's */
 /* Feed every pad read: true once per hold, when A+B+C+Start stayed held across reads PAD_COMBO_FRAMES apart. */
 bool     pad_combo(uint16_t held, uint32_t frame);
 
