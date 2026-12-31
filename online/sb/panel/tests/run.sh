@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC: the panel.c, sbc.c and main.c to test
+# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC, SMPCPAD_SRC: the panel.c, sbc.c, main.c and smpcpad.c to test
 # (prove_fail.py passes mutants).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -39,6 +39,8 @@ sed -n -e '/^static uint16_t g_pad_prev /p' -e '/^static bool     g_pad_combo;/p
 cc -std=c99 -Wall -Wextra -Werror -DSB_FRONT_AETHER -I"$OUT" -I"$TOP" -I"$TOP/panel" -I"$HERE" -o "$OUT/test_main_pads" \
     "$HERE/test_main_pads.c" "$HERE/fake_sbc.c" "${PANEL_SRC:-$TOP/panel/panel.c}"
 "$OUT/test_main_pads"
+cc -std=c99 -Wall -Wextra -Werror -I"$TOP" -DPAD_SRC="\"${SMPCPAD_SRC:-$TOP/smpcpad.c}\"" -o "$OUT/test_taps" "$HERE/test_taps.c"
+"$OUT/test_taps"
 # the pad line's games by the titles mkonline.py gives their discs
 sed -n 's/^        { "\(.*\)", PAD_RULE_.*/\1/p' "$TOP/padline.h" > "$OUT/padline.txt"
 while read -r t; do grep -q "\"$t\"" "$TOP/../tools/mkonline.py" || { echo "padline.h: 1 checks, 1 failed: no disc '$t'"; exit 1; }; done < "$OUT/padline.txt"

@@ -1730,6 +1730,19 @@ static int room_screen(int screen)
     return screen == PANEL_S_ROOM || screen == PANEL_S_RGAMES || screen == PANEL_S_MEMBER || screen == PANEL_S_INVITE;
 }
 
+/* The player whose actions are up, or for whom a seat is being picked, has left; in another room there is nothing to say. */
+static void lite_gone(panel_t* p)
+{
+    char msg[32];
+    int here = p->room.handle == p->lact_room;
+    if ((p->ldl != PANEL_LDL_ACTS && !p->lmove) || (here && member(p, p->lact_idx))) return;
+    p->ldl = PANEL_LDL_NONE;
+    p->lmove = 0;
+    if (!here || p->screen != PANEL_S_ROOM) return;
+    set_text(msg, sizeof(msg), p->lact_name, " left the room.");
+    panel_message(p, "Online", msg);
+}
+
 static void poll_rooms(panel_t* p)
 {
     p->rooms_on = (sbc_helper_caps & SB_CAP_ROOMS) != 0;
@@ -1805,6 +1818,7 @@ int panel_poll(panel_t* p)
         loading(p, p->st.want);
     }
     raise_asks(p);
+    lite_gone(p);
     if (p->screen == PANEL_S_LOBBY || p->screen == PANEL_S_PLAYER || p->screen == PANEL_S_ASK ||
         p->screen == PANEL_S_RJOIN || p->screen == PANEL_S_PLAYERS || p->screen == PANEL_S_GAMES ||
         p->screen == PANEL_S_MORE || room_screen(p->screen)) {
@@ -2216,6 +2230,8 @@ static int lite_acts(panel_t* p)
     p->lact_idx = x ? x->idx : 0;
     p->lact_seat = r->kind == R_SEAT ? (uint8_t)r->arg : SB_SEAT_NONE;
     if (n == 1) return lite_act(p, p->lact[0]);
+    set_text(p->lact_name, sizeof(p->lact_name), mname(p, x), 0);
+    p->lact_room = p->room.handle;
     p->ldl = PANEL_LDL_ACTS;
     p->ldl_sel = 0;
     p->dirty = 1;
@@ -2878,8 +2894,7 @@ static void lite_view(panel_t* p, panel_lroom_t* v)
     } else if (p->ldl == PANEL_LDL_ACTS) {
         const sb_member_t* x = member(p, p->lact_idx);
         v->dl = PANEL_LDL_ACTS;
-        set_text(v->dl_title, sizeof(v->dl_title), p->lact_seat != SB_SEAT_NONE && !seated(p, p->lact_seat) ? "Open seat" :
-                                                   x ? mname(p, x) : "", 0);
+        set_text(v->dl_title, sizeof(v->dl_title), x ? mname(p, x) : p->lact_name, 0);
         v->n_opt = p->n_lact;
         for (int i = 0; i < p->n_lact; i++) v->opt[i] = k_lact[p->lact[i]];
         v->dl_sel = p->ldl_sel;

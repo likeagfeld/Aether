@@ -116,9 +116,8 @@ class Port2(unittest.TestCase):
     def test_nothing_on_port_2(self):
         self.assertEqual(self.q(["q 1 %x n 0 0" % (A | UP)]), [(A | UP, 0x08)])
 
-    def test_a_multitap_on_port_2_is_as_before(self):
-        # as before this change: a multitap's pads are not read (pad_collect takes directly connected pads only)
-        self.assertEqual(self.q(["q 1 %x m %x 0" % (A, START)]), [(A, 0x08)])
+    def test_a_multitap_on_port_2(self):
+        self.assertEqual(self.q(["q 1 %x m %x 0" % (A, START)]), [(A | START, 0x08)])
 
     def test_the_link_given_back_reads_port_2_again(self):
         self.assertEqual(self.q(["q 1 0 p %x 1" % START, "q 2 0 p %x 0" % START]), [(0, 0xC8), (START, 0x08)])

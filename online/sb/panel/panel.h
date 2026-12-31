@@ -240,6 +240,8 @@ typedef struct {
     uint8_t     edit_pos, key;        /* key: the Aether keyboard's (SB_FRONT_AETHER) */
     uint8_t     ldl, ldl_sel, lact[4], n_lact, lact_seat, lact_idx, lmove;   /* a Lite room's popup (PANEL_LDL_*);
                                                                              * lmove: member idx + 1 the host seats */
+    char        lact_name[13];        /* whose actions the popup has, and in which room */
+    uint8_t     lact_room;
     uint8_t     offline_pick;
     uint8_t     start_only;           /* panel_start_only: 1 waiting, 2 the start is over (PANEL_EV_RETURN next) */
 

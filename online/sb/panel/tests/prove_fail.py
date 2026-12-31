@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """prove_fail.py: each mutation of panel.c must make test_panel fail (run.sh with PANEL_SRC = the mutant); a "card:"
 mutation, the SB_FRONT_AETHER build's aether/tests/run.sh; an "sbc:" or "main:" one is of
-sbc.c or main.c; a "verline:" one of verline.h (also aether/tests/run.sh)."""
+sbc.c or main.c, a "smpcpad:" one of smpcpad.c; a "verline:" one of verline.h (also aether/tests/run.sh)."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 SRC = (HERE.parent / "panel.c").read_text()
 SBC = (HERE.parent.parent / "sbc.c").read_text()
 MAIN = (HERE.parent.parent / "main.c").read_text()
+SMPCPAD = (HERE.parent.parent / "smpcpad.c").read_text()
 VERLINE = (HERE.parent.parent / "verline.h").read_text()
 
 MUTANTS = [
@@ -26,6 +27,12 @@ MUTANTS = [
     ('lite: Stay leaves', '        else if ((pk & PANEL_A) && !p->ldl_sel) return lite_leave(p);', '        else if (pk & PANEL_A) return lite_leave(p);'),
     ('lite: the grid is one column', 'cols = st > 5 ? 2 : 1, x = (int)r->arg', 'cols = 1, x = (int)r->arg'),
     ('lite: one thing opens a popup', '    if (n == 1) return lite_act(p, p->lact[0]);\n', ''),
+    ('lite: the box of one who left stays', '    lite_gone(p);\n', '    if (0) lite_gone(p);\n'),
+    ('lite: one who left the room we left is named', 'int here = p->room.handle == p->lact_room;', 'int here = 1;'),
+    ('lite: the box waits under a question', '    raise_asks(p);\n    lite_gone(p);\n', '    lite_gone(p);\n    raise_asks(p);\n'),
+    ('lite: a question covers the message', 'if (!here || p->screen != PANEL_S_ROOM) return;', 'if (!here) return;'),
+    ('lite: a seat is picked for one who left', '(p->ldl != PANEL_LDL_ACTS && !p->lmove) || (here', 'p->ldl != PANEL_LDL_ACTS || (here'),
+    ('lite: anybody leaving closes the box', '(here && member(p, p->lact_idx))', '0'),
     ('lite: a guest removes players', 'if (host && x->seat != SB_SEAT_INVITED) p->lact[n++] = LA_KICK;',
      'if (x->seat != SB_SEAT_INVITED) p->lact[n++] = LA_KICK;'),
     ('lite: the button joins the wrong way', "*w == 'J' ? SB_RO_WAIT : SB_RO_UNWAIT", "*w == 'J' ? SB_RO_UNWAIT : SB_RO_WAIT"),
@@ -359,6 +366,16 @@ MUTANTS = [
     ("main: each failed offer has a box", "    if (r != START_AGAIN && !PN.start_only) panel_message", "    if (!PN.start_only) panel_message"),
     ("main: the version literal gone", 'ls(&l, "v" LOBBY_VERSION);', 'ls(&l, LOBBY_VERSION);'),
     ("room games: a refused pick says nothing", "                               sbc_error == SB_E_NOT_IN_GAME ? \"Not everyone here has that game.\" :\n", ""),
+    ("smpcpad: a tap is passed by", "if (st == TAP_STATUS) { held |= tap_held(&o); continue; }", "if (0) held |= tap_held(&o);"),
+    ("smpcpad: a tap's first pad only", "k < TAP_SOCKETS && *o < 32", "k < 1 && *o < 32"),
+    ("smpcpad: five sockets", "#define TAP_SOCKETS 6", "#define TAP_SOCKETS 5"),
+    ("smpcpad: an empty socket has data", "*o += id >= 0xF0 ? 1 : 1 + (id & 0x0F);", "*o += 1 + (id & 0x0F);"),
+    ("smpcpad: an unknown device on a tap has data", "*o += id >= 0xF0 ? 1 :", "*o += id == 0xFF ? 1 :"),
+    ("smpcpad: a 3D pad on a tap is none", "if ((id == 0x02 || id == 0x16) && *o + 2 < 32)", "if (id == 0x02 && *o + 2 < 32)"),
+    ("smpcpad: a pad cut off on a tap is read", "if ((id == 0x02 || id == 0x16) && *o + 2 < 32)", "if (id == 0x02 || id == 0x16)"),
+    ("smpcpad: a pad cut off behind a tap is read", "(s_asked_one ? 1 : 2) && o < 29", "(s_asked_one ? 1 : 2) && o < 30"),
+    ("smpcpad: port 2 is asked with the adapter there", "s_asked_one ? 0xC8 : 0x08", "0x08"),
+    ("smpcpad: a pad right in the port is read twice", "uint8_t id = REG8(SMPC_OREG(o));\n        uint16_t raw", "uint8_t id = REG8(SMPC_OREG(o));\n        id = REG8(SMPC_OREG(o));\n        uint16_t raw"),
 ]
 
 
@@ -381,8 +398,8 @@ def main():
     for name, old, new in MUTANTS:
         if only and not any(o in name for o in only.split(",")):
             continue
-        of = next((k for k in ("sbc", "main", "verline") if name.startswith(k + ":")), "panel")
-        src = {"sbc": SBC, "main": MAIN, "verline": VERLINE, "panel": SRC}[of]
+        of = next((k for k in ("sbc", "main", "smpcpad", "verline") if name.startswith(k + ":")), "panel")
+        src = {"sbc": SBC, "main": MAIN, "smpcpad": SMPCPAD, "verline": VERLINE, "panel": SRC}[of]
         if src.count(old) != 1:
             sys.exit("mutation '%s': %d matches" % (name, src.count(old)))
         r = run(src.replace(old, new), name.startswith("card:") or of == "verline", of)
