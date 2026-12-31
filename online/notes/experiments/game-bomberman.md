@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-31: Do the pads of a multitap work the room screens, and does nothing change without one?
+
+- **Ran on:** Emulator, two consoles in a room; `claude/room-multitap` at 4bb45b2c, before it the same room at 90e5d897
+- **Result:** Before: six pads on a tap did nothing. After: each of the six moves the cursor, also a tap on port 2 beside a pad; of two full taps pads 5 and 6 of the second don't. Without a tap the reading is the same in every made-up answer. A play of 6,500 steps with a plain pad: 0 desyncs, back in the room after 13.7 and 8.6 s
+- **Verdict:** works (emulator). Not tried: a real multitap
+- **Raw data:** `~/sblab/multitap`
+
 ### 2026-12-30: Does it run between a real Saturn with the WiFi adapter and another house?
 
 - **Ran on:** Farkus's real Saturn with the real adapter (player 1), an emulated console on our Mac with the helper of 02736e34 (host, script as player 2), over the internet through the normal lobby; the adapter's disc A3215DBE, Adaptive

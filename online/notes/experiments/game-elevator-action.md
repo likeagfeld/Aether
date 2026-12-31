@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-31: One play over the adapter, beside the NetLink
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at 7b2f1fde
+- **Result:** Missions 1 and 2: 503 fields for 500 steps, as over the NetLink; at most 14 bytes queued, 1 late scroll on one console; opening and title without a late one, delay 12 there (NetLink 10), 7 to 8 in play (10). Main stack at its lowest 2,176 bytes above the module's end. 0 desyncs, everybody back in the room, pictures whole
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*-11, n-*-11, `report4/`
+
 ### 2026-12-30: Does the fix for the full send ring cure the picture over the adapter?
 
 - **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at a31fa5ba

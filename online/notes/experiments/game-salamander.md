@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-31: One play over the adapter, beside the NetLink
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at 7b2f1fde
+- **Result:** All three games at 500 to 501 fields for 500 steps, as over the NetLink; at most 7 bytes queued, no late scroll, delay 3 to 5 (NetLink 9). Main stack about 1 MB above the module. 0 desyncs, everybody back in the room, pictures whole
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*-11, n-*-11, `report4/`
+
 ### 2026-12-30: Does the main processor's stack reach the adapter's module?
 
 - **Ran on:** Emulator, room of two over the emulated NetLink, a log of all writes to 06000CC0-06001D00; `claude/wifi-adapter` at b02c059f

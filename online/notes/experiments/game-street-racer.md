@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-31: One play over the adapter, beside the NetLink
+
+- **Ran on:** Emulator, rooms of two, the emulated adapter and the emulated NetLink with the same script; `claude/wifi-adapter` at 7b2f1fde
+- **Result:** The race at 1,000 fields for 500 steps, as over the NetLink; V-BLANK-OUT late in 5 and 11 fields of the play; in the opening movie the ring was over 46 for 1 and 2 fields and one exchange was cut. Main stack about 1 MB above the module. 0 desyncs, everybody back in the room, pictures whole
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/fix`: a-*-11, n-*-11, `report4/`
+
 ### 2026-12-29: How full is the hook's send ring over the adapter?
 
 - **Ran on:** Emulator with Farkus's log of every visit, a room of two; `claude/wifi-adapter` at 79948b34
