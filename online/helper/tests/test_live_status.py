@@ -1060,7 +1060,7 @@ class Identical(unittest.TestCase):
             src = f.read()
         for old, new in (("LIVE_STATUS = False ", "LIVE_STATUS = True  "),
                          ('LIVE_URL = "%s"' % sb.LIVE_URL, 'LIVE_URL = "%s"' % url),
-                         ("        self.live = None                # main: a LiveStatus",
+                         ("        self.live = None  # type: LiveStatus  # main:",
                           "        self.live = LiveStatus(clock=self.clock) if isinstance(self.links, Links) else None  #")):
             self.assertEqual(src.count(old), 1, old)
             src = src.replace(old, new)
