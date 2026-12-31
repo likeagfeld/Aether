@@ -55,7 +55,7 @@ MUTATIONS = [
     (PY, "serial line: every console at 14400", "                                             bps=self.L.line.bps)", "                                             bps=DTE_BPS)"),
     (PY, "serial line: the link test over 14400 on a guess", "        self.line_Bps = DTE_BPS / 10.0\n", "        self.line_Bps = (self.L.line.bps if self.L else DTE_BPS) / 10.0\n"),
     (PY, "serial line: a plus in garbage is not counted", "                self.plus_run = self.plus_run + 1 if b == PLUS else 0\n", "                self.plus_run = self.plus_run + 1\n"),
-    (PY, "live status: the switch is on", "LIVE_STATUS = False ", "LIVE_STATUS = True "),
+    (PY, "live status: the switch is off", "LIVE_STATUS = True ", "LIVE_STATUS = False "),
     (PY, "live status: the address is plain http", "LIVE_URL = \"https://", "LIVE_URL = \"http://"),
     (PY, "live status: a keep-alive every ten minutes", "LIVE_KEEP_S = 60.0 ", "LIVE_KEEP_S = 600.0 "),
     (PY, "live status: a report for every change", "LIVE_MIN_S = 5.0 ", "LIVE_MIN_S = 0.0 "),

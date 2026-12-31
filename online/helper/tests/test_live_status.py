@@ -491,8 +491,8 @@ class Reporter(unittest.TestCase):
             len(head) + 4 + len(body), len(head) + 4, len(body)), file=sys.stderr)
         self.assertLessEqual(len(head) + 4 + len(body), 400)
 
-    def test_the_address_is_https_and_the_switch_is_off(self):
-        self.assertIs(sb.LIVE_STATUS, False)
+    def test_the_address_is_https_and_the_switch_is_on(self):
+        self.assertIs(sb.LIVE_STATUS, True)
         self.assertRegex(sb.LIVE_URL, r"^https://[a-z0-9.-]+/aether/report$")
         self.assertEqual((sb.LIVE_KEEP_S, sb.LIVE_MIN_S), (60.0, 5.0))
         self.assertLessEqual(sb.LIVE_TIMEOUT_S, 5.0)
@@ -852,8 +852,8 @@ class Wiring(unittest.TestCase):
         return got["live"]
 
     def test_with_the_switch_off_main_makes_none(self):
-        self.assertIs(sb.LIVE_STATUS, False)
-        self.assertIsNone(self.run_main())
+        with mock.patch.object(sb, "LIVE_STATUS", False):
+            self.assertIsNone(self.run_main())
 
     def test_with_the_switch_on_every_player_has_one_and_only_a_rig_has_none(self):
         with mock.patch.object(sb, "LIVE_STATUS", True), mock.patch.object(sb, "LIVE_URL", "http://127.0.0.1:9/x"):
@@ -958,7 +958,7 @@ print("LIVE-WIRE " + json.dumps({"datagrams": n[0], "sha256": h.hexdigest(), "fi
 
 
 class Off(unittest.TestCase):
-    """LIVE_STATUS False, as it ships: no reporter is ever made, so no thread and no call; and next to the helper it
+    """LIVE_STATUS False: no reporter is ever made, so no thread and no call; and next to the helper it
     was built on (LIVE_BASE_HELPER) every datagram of a lobby evening is the same, byte for byte and time for time."""
 
     def wire(self, sut):
@@ -985,8 +985,8 @@ class Off(unittest.TestCase):
             ours["datagrams"], ours["sha256"][:16], theirs["datagrams"], theirs["sha256"][:16]), file=sys.stderr)
         self.assertEqual(ours, theirs)
 
+    @mock.patch.object(sb, "LIVE_STATUS", False)
     def test_no_reporter_is_ever_made(self):
-        self.assertIs(sb.LIVE_STATUS, False)
         with open(test_lobby.SUT) as f:
             src = f.read()
         self.assertEqual(src.count("LiveStatus("), 1)                   # one place makes one ...
@@ -1054,12 +1054,12 @@ class Identical(unittest.TestCase):
     reporting to a page that never answers, refuses or is slow: test by test, the same results as the plain run."""
 
     def variant(self, url):
-        """This tree's helper with the switch on, the address a loopback page's, and a reporter on every Server that
+        """This tree's helper, the address a loopback page's, and a reporter on every Server that
         has real Links (as main makes it; a test's stand-in for them has no lobby to report)."""
         with open(test_lobby.SUT) as f:
             src = f.read()
-        for old, new in (("LIVE_STATUS = False ", "LIVE_STATUS = True  "),
-                         ('LIVE_URL = "%s"' % sb.LIVE_URL, 'LIVE_URL = "%s"' % url),
+        self.assertEqual(src.count("LIVE_STATUS = True "), 1)
+        for old, new in (('LIVE_URL = "%s"' % sb.LIVE_URL, 'LIVE_URL = "%s"' % url),
                          ("        self.live = None  # type: LiveStatus  # main:",
                           "        self.live = LiveStatus(clock=self.clock) if isinstance(self.links, Links) else None  #")):
             self.assertEqual(src.count(old), 1, old)

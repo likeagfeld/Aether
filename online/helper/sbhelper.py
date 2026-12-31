@@ -16861,7 +16861,7 @@ def ctl_main(argv):
 
 # ---- live status: our own player on the Aether page's "who is playing" board. Optional, and off every play path:
 # the loop compares and hands over; one daemon thread names, connects and waits. Nothing in the helper reads an answer
-LIVE_STATUS = False         # the one switch. False: no thread, no socket, no import, nothing sent
+LIVE_STATUS = True          # the one switch. False: no thread, no socket, no import, nothing sent
 LIVE_URL = "https://aetheronline.duckdns.org/aether/report"     # the one address
 LIVE_LOOK_S = 1.0           # the loop looks for a change this often (one compare per pass in between)
 LIVE_MIN_S = 5.0            # reports are at least this far apart, whatever changes
