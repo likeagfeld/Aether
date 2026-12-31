@@ -11,9 +11,23 @@ namespace VibeMenuCardManager.Tests.UI;
 
 public class OwnSetupWizardTests
 {
+    sealed class FakeRun(string port, Rig rig) : IHelperRun
+    {
+        public event Action<string>? Line;
+        public bool Running { get; private set; }
+        public string? Failure => null;
+        public IReadOnlyList<string> Lines() => [];
+        public IReadOnlyList<string> Names => ["helper", "tunnel"];
+        public Task<bool> StartAsync(CancellationToken ct = default) { rig.Started.Add(port); Running = true; Line?.Invoke("up"); return Task.FromResult(true); }
+        public Task StopAsync() { Running = false; return Task.CompletedTask; }
+    }
+
     sealed class FakeOwn(string root) : ISetupTarget
     {
         public int Installs, Uninstalls;
+        /// <summary>What the real set-up does first: it stops the helper and the tunnel before it replaces their files.</summary>
+        public Func<Task> Stop = () => Task.CompletedTask;
+        public Func<bool> Up = () => false;
         public bool Fail;
         public string Name => "this Windows PC";
         public string? PageUrl => null;
@@ -25,20 +39,21 @@ public class OwnSetupWizardTests
             p.Steps.Add("Nothing else on this PC changes.");
             return Task.FromResult(p);
         }
-        public Task<bool> InstallAsync(IProgress<SetupStep> progress, CancellationToken ct = default)
+        public async Task<bool> InstallAsync(IProgress<SetupStep> progress, CancellationToken ct = default)
         {
             Installs++;
+            await Stop();
             foreach (var id in new[] { "python", "tunnel", "config", "packages", "helper" })
             {
                 progress.Report(new SetupStep(id, "step " + id, StepState.Running));
-                if (Fail && id == "packages") { progress.Report(new SetupStep(id, "step " + id, StepState.Failed, "pip could not reach PyPI")); return Task.FromResult(false); }
+                if (Fail && id == "packages") { progress.Report(new SetupStep(id, "step " + id, StepState.Failed, "pip could not reach PyPI")); return false; }
                 progress.Report(new SetupStep(id, "step " + id, StepState.Done));
             }
             Directory.CreateDirectory(Path.Combine(root, "tunnel"));
             File.WriteAllText(Path.Combine(root, "tunnel", "tunnel.py"), "");
-            return Task.FromResult(true);
+            return true;
         }
-        public Task<List<SetupCheck>> TestAsync(CancellationToken ct = default) => Task.FromResult(new List<SetupCheck> { new("The helper is running", true, "ok") });
+        public Task<List<SetupCheck>> TestAsync(CancellationToken ct = default) => Task.FromResult(new List<SetupCheck> { new("The helper is running", Up(), "") });
         public Task<SetupStatus> StatusAsync(CancellationToken ct = default) =>
             Task.FromResult(new SetupStatus { Installed = File.Exists(Path.Combine(root, "tunnel", "tunnel.py")), Running = false });
         public Task<(bool Ok, string Text)> UninstallAsync(CancellationToken ct = default) { Uninstalls++; return Task.FromResult((true, "Removed.")); }
@@ -51,6 +66,10 @@ public class OwnSetupWizardTests
         public FakeOwn Own = null!;
         public string? Detected = "COM4";
         public int PythonLookups;
+        public PortState Port = PortState.Free;
+        /// <summary>The ports the helper and the tunnel were started on, in order.</summary>
+        public readonly List<string> Started = [];
+        public bool Up => W.TunnelController!.Running;
         public readonly UiSettings Settings = new();
         public OnlineSetupWindow W = null!;
         string Root => Path.Combine(Dir, "aether-netlink");
@@ -72,12 +91,14 @@ public class OwnSetupWizardTests
                     Root = Root,
                     Install = (_, _) => throw new InvalidOperationException("the old per-Python install is not used"),
                     Ports = () => ["COM1", "COM4"],
-                    CheckPort = _ => PortState.Free,
-                    NewSupervisor = _ => throw new InvalidOperationException(),
+                    CheckPort = _ => Port,
+                    NewSupervisor = com => new FakeRun(com, this),
                     NewSetup = () => Task.FromResult<ISetupTarget>(Own),
                     DetectModem = () => Detected,
                 },
             });
+            Own.Stop = () => W.TunnelController!.StopAsync();
+            Own.Up = () => Up;
             W.Choose(Platform.Windows);
             W.Show();
             return W;
@@ -177,6 +198,120 @@ public class OwnSetupWizardTests
             Assert.Equal(1, r.Own.Installs);
             Assert.True(await w.Uninstall());
             Assert.Equal(1, r.Own.Uninstalls);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Use_this_port_starts_the_helper_so_the_test_that_follows_passes()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make();
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            Assert.Empty(r.Started);                                                        // no port yet
+            w.ConfirmPort();
+            await Task.Yield();
+            Assert.Equal(["COM4"], r.Started);
+            await w.GoTest();
+            Assert.All(w.LastChecks, c => Assert.True(c.Ok, c.Title));
+            Assert.True(r.Up);                                                              // the test stops nothing
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Going_through_the_set_up_again_leaves_a_running_helper_running()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make();
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            Assert.True(await w.TunnelController!.StartAsync("COM4"));
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            Assert.True(r.Up);
+            w.ConfirmPort();
+            await Task.Yield();
+            Assert.Equal(["COM4", "COM4"], r.Started);                                      // back on its port, and not twice
+            await w.GoTest();
+            Assert.All(w.LastChecks, c => Assert.True(c.Ok, c.Title));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Another_port_moves_a_running_helper_to_it()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make();
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            Assert.True(await w.TunnelController!.StartAsync("COM4"));
+            w.PortStepCombo.SelectedItem = "COM1";
+            w.ConfirmPort();
+            await Task.Yield();
+            Assert.Equal(["COM4", "COM1"], r.Started);
+            Assert.True(r.Up);
+            return 0;
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Update_starts_a_helper_that_was_running_again_also_when_the_update_failed(bool fails)
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make();
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            Assert.True(await w.TunnelController!.StartAsync("COM4"));
+            await w.Start(manage: true);
+            r.Own.Fail = fails;
+            Assert.Equal(!fails, await w.Update());
+            Assert.True(r.Up);
+            Assert.Equal(["COM4", "COM4"], r.Started);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Update_leaves_a_stopped_helper_stopped()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig();
+            var w = r.Make();
+            await w.Start(manage: true);
+            Assert.True(await w.Update());
+            Assert.Empty(r.Started);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_port_in_use_says_why_nothing_was_started()
+    {
+        await HeadlessApp.Run(async () =>
+        {
+            using var r = new Rig { Port = PortState.Busy };
+            var w = r.Make();
+            await w.Start(manage: false);
+            Assert.True(await w.Install());
+            w.ConfirmPort();
+            await Task.Yield();
+            Assert.Empty(r.Started);
+            Assert.Equal(w.TunnelController!.Reason, w.PortStepNote.Text);
+            Assert.True(w.ConfirmPortButton.IsEnabled);                                     // choose again
             return 0;
         });
     }
