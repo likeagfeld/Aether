@@ -10,6 +10,13 @@
 
 ## Runs, newest first
 
+### 2026-12-31: Do the discs, the new menu and the scripts for January 2 work together, also in two rooms at once?
+
+- **Ran on:** One set of discs from feef066c (Saturn Bomberman, Winter Heat, Sega Rally Championship Plus) and the menu of the same commit. The MiSTer, one or two emulated consoles with a disc, and an emulated console started from a prepared card, pressed over its helper's remote pad
+- **Result:** Bomberman for three into a battle at 60 steps a second (with the discs of 7b2f1fde); Winter Heat for three; Sega Rally for two into a race; Winter Heat (Mac, MiSTer) and Bomberman (card, second Mac player) at the same time in two rooms. 0 desyncs reported by the hosts, the host's end brings everybody back to the room each time. The remote pad reaches a running game and works a menu
+- **Verdict:** works (emulator and MiSTer). Not tried: a real Saturn, the DreamPi, more than four consoles, the normal lobby
+- **Raw data:** `~/sblab/jan2/evening/out`
+
 ### 2026-12-31: Do the pads of a multitap work the room screens, and does nothing change without one?
 
 - **Ran on:** Emulator, two consoles in a room; `claude/room-multitap` at 4bb45b2c, before it the same room at 90e5d897
