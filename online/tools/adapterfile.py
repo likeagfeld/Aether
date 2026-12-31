@@ -196,8 +196,8 @@ GAMES = {
     # ask: the hook's wait on leaving asks for the pads with 0AH
     "legend-of-oasis": Game(0x06001010, 0x06001C00, 2, lets=1, dense=1, ask=1, waits=1),
     # pieces: with a visit the main stack comes down to 0x06001BD6 or lower. 0x0603C574-0x0603C83B is the tail of the game's table of 256
-    # interrupt routines, of which it sets 64, 65, 71 and 77 alone
-    "sonic-r": Game(0x06001020, 0x060016B4, 2, 24, 8, lets=1, dense=1, root=1, waits=1, pieces=((0x06001020, 0x060016B4, ()), (0x0603C574, 0x0603C83C,
+    # interrupt routines, of which it sets 64, 65, 71 and 77 alone. The first piece ends where the second processor's stack was lowest
+    "sonic-r": Game(0x06001020, 0x060016B0, 2, 24, 8, lets=1, dense=1, root=1, waits=1, pieces=((0x06001020, 0x060016B0, ()), (0x0603C574, 0x0603C83C,
          ("p2m_sysres_c", "p2m_rd_c", "p2m_wr_c")), (0x06000D58, 0x06000FC0, ("ls_p2_begin", "ls_p2_isr_c", "ls_p2_vblank", "ls_p2_room",
          "ls_p2_line", "ls_p2_at")), (0x06001800, 0x06001A80, ("p2_begin", "p2_left", "p2_rd", "p2_wr", "p2_pump*", "ls_p2_end", "p2_off",
          "ls_p2_vec1")))),
