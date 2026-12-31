@@ -577,7 +577,7 @@ class Limits(unittest.TestCase):
     MEASURED = {"street-racer": (240, 1060)}
     # tried with 24 as they are, few exchanges cut: Cho Aniki 5 of 5,527, Manx TT 8 of 10,811, Guardian Heroes 83 of 5,570, all in loads
     TRIED = {"cho-aniki", "manx-tt", "nights", "street-fighter-alpha", "sonic-r", "three-dirty-dwarves", "burning-rangers", "guardian-heroes",
-             "virtua-racing", "fire-pro-s"}
+             "virtua-racing", "fire-pro-s", "dodonpachi"}
     # 24 and 8 put in, and nobody has said yet how many lines they show: a name leaves this list for MEASURED or TRIED, never without a play
     OPEN = {"puzzle-fighter", "daytona", "puyo-puyo-sun", "puzzle-bobble-3",
             "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
