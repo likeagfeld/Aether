@@ -140,11 +140,7 @@ static struct {
 #endif
 
 #ifdef P2_FIELD
-#define P2_HOLD P2.hold
 #define P2_DATA (P2.hold < P2_CALM ? 8 : P2_SETUP)
-#else
-#define P2_HOLD 100
-#define P2_DATA P2_SETUP
 #endif
 
 #ifdef P2_HOST
@@ -205,7 +201,35 @@ P2_FN int p2_over(int until)
 #define p2_over(until) ((void)(until), 0)
 #endif
 
+
 /* One byte each way, MSB first; -1: the adapter did not follow the clock, or visit ME was cut off. */
+#ifdef P2_FIELD
+/* The clock is high when a byte begins: after bit B's edge it is B's last bit, and so is the adapter's answer. */
+P2_FN int p2_bits(int s, unsigned long me, int until)
+{
+    int r = 0, b, data = P2_DATA;
+
+    if (p2_over(until))
+        return -1;
+
+    for (b = 8; b; b--) {
+        int d = s & 0x80 ? P2_DAT : 0, w = b & 1 ? d : d | P2_CLK, t = 1500;
+
+        s <<= 1;
+        if (P2.visits != me)
+            return -1;
+        P2_PDR_W(w);
+        p2_pause(data);
+        P2_PDR_W(w ^ P2_CLK);
+        while ((P2_PDR_R() ^ b) & P2_ACK)
+            if (!--t || (!(t & 31) && p2_over(until)))
+                return -1;
+        p2_pause(P2.hold);
+        r = r << 1 | (P2_PDR_R() >> 1 & 1);
+    }
+    return r;
+}
+#else
 P2_FN int p2_bits(int s, unsigned long me, int until)
 {
     int r = 0, b;
@@ -220,17 +244,18 @@ P2_FN int p2_bits(int s, unsigned long me, int until)
         if (P2.visits != me)
             return -1;
         P2_PDR_W(P2.clk | d);
-        p2_pause(P2_DATA);
+        p2_pause(P2_SETUP);
         P2.clk ^= P2_CLK;
         P2_PDR_W(P2.clk | d);
         while (((P2_PDR_R() & P2_ACK) != 0) != (P2.clk != 0))
             if (!--t || (!(t & 31) && p2_over(until)))
                 return -1;
-        p2_pause(P2_HOLD);
+        p2_pause(100);
         r = r << 1 | (P2_PDR_R() >> 1 & 1);
     }
     return r;
 }
+#endif
 
 /* One frame each way. 1: a whole good frame. The caller has the interrupts masked, or lets one in that makes a visit of its own
  * (p2hook.h): the visit it cut off then leaves the port alone and has never happened. What it carried goes again: its bytes
@@ -242,7 +267,11 @@ P2_FN int p2_visit(int until)
 #ifdef P2_FIELD
     int at, live;                           /* where this frame's bytes are in tb; how many of them the adapter takes, unconfirmed yet */
 #endif
+#ifdef P2_FIELD
     unsigned cs = 0xffff, ce = 0xffff;
+#else
+    unsigned cs = 0xffff, ce = 0xffff;
+#endif
 
     unsigned long sr = p2_mask(), me = ++P2.visits;
 
@@ -268,7 +297,9 @@ P2_FN int p2_visit(int until)
     if (n && P2.ready)
         P2.wire = 1;                        /* from here the adapter may hold it, whatever comes back */
 #endif
+#ifndef P2_FIELD
     P2.clk = P2_CLK;
+#endif
     P2_IOSEL_W(2);
     P2_PDR_W(P2_CLK | P2_DAT);
     P2_DDR_W(P2_CLK | P2_DAT);
@@ -288,13 +319,19 @@ P2_FN int p2_visit(int until)
         if (i < n + 4) {
 #ifdef P2_FIELD
             s = i < 4 ? sal[i] : P2.tb[(at + i - 4) & (P2_RING - 1)];
+            cs = (unsigned)p2_crc((int)cs, s);
 #else
             s = i < 4 ? sal[i] : P2.out[i - 4];
-#endif
             cs = (unsigned)p2_crc((int)cs, s);
+#endif
         } else if (i >= L + 4)                  /* its high byte, then its low one */
+#ifdef P2_FIELD
             s = (int)(cs >> 8), cs <<= 8;
         r = p2_bits(s, me, until);
+#else
+            s = (int)(cs >> 8), cs <<= 8;
+        r = p2_bits(s, me, until);
+#endif
         if (r < 0)
             goto failed;
         in[i] = (unsigned char)r;
@@ -323,10 +360,17 @@ P2_FN int p2_visit(int until)
             P2_UNMASK(sr);
 #endif
         }
+#ifdef P2_FIELD
+        if (i < 4 || i < in[2] + 4 || i >= L + 4)
+            ce = (unsigned)p2_crc((int)ce, r);
+    }
+    if (ce & 0xffff)
+#else
         if (i < 4 || i < in[2] + 4 || i >= L + 4)       /* over its own two bytes too: then nothing is left */
             ce = (unsigned)p2_crc((int)ce, r);
     }
     if (ce & 0xffff)
+#endif
         goto failed;
     P2_POINT();
     good = 1;
