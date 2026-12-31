@@ -44,6 +44,7 @@
     <!-- M-art-pack: the Card Manager's bundled GAMES.DB (build/db/GAMES.DB, ~168 KB, built by tools/omsat), for
          "Match to game..." to search. A build artifact, never committed (see .gitignore's build/); conditional so a
          dev checkout without a build/db copy still builds (BuiltInDb.Load() then returns null). -->
+    <EmbeddedResource Include="..\..\build\adapter\*" LogicalName="adapter/%(Filename)%(Extension)" Link="adapter\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\build\db\GAMES.DB" LogicalName="GAMES.DB" Link="GAMES.DB"
                        Condition="Exists('..\..\build\db\GAMES.DB')" />
     <!-- the Aether Online Diagnostics Tool (online/sb/build.sh's SBLINK), put on every card (Online/DiagnosticsDisc.cs);

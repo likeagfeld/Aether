@@ -36,7 +36,8 @@ public sealed record AdapterTimes
     public TimeSpan Hint { get; init; } = TimeSpan.FromSeconds(20);
 }
 
-public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorFile? door, bool installOpen, AdapterTimes? times = null, Action<string>? log = null)
+public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorFile? door, bool installOpen, AdapterTimes? times = null, Action<string>? log = null,
+                                   FullFirmware? full = null)
 {
     const int Piece = 244;      // what BlueRetro's own web page sends in one write
     readonly AdapterTimes _t = times ?? new();
@@ -308,7 +309,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
             if (await net.Find(ct) is { } s) { _onNet = s; await OnNetwork(s, ct, loading: true); return; }
             if (InReach().Any(x => x.Id == h.Id))
             {
-                Show(new(AdapterStep.Failed, "BlueRetro is back.", "The adapter didn't start our firmware, so BlueRetro took over again. Nothing is lost.", "Try again"));
+                Show(new(AdapterStep.Failed, "BlueRetro is back.", "Most likely this adapter was updated before. Hold its button for 30 seconds, let go, then install again. That clears the paired controllers. If the same happens again, this adapter can't be used yet.", "Try again"));
                 await UntilAgain(ct);
                 return;
             }
@@ -380,12 +381,19 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                     // the first time by itself, and again by itself: a download that broke off changes nothing
                     _again = false; asked = true; loading = true;
                     Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", now.Text == "" ? "Leave the Saturn on." : now.Text + " Trying again.", CanGoBack: true, Details: details));
-                    if (await net.Tell(host, "fetch", ct) is { } no) Log("adapter: fetch: " + no);
+                    if (await Load(host, details, ct) is { } no) Log("adapter: loading: " + no);
                 }
                 await Pause(_t.Poll, ct);
             }
         }
         finally { _lookNet = true; }
+    }
+
+    /// <summary>The full firmware: from this PC when this Card Manager brings it, else the adapter loads it itself.</summary>
+    Task<string?> Load(string host, string details, CancellationToken ct)
+    {
+        if (full == null) return net.Tell(host, "fetch", ct);
+        return net.Give(host, full, n => Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: (double)n / full.Image.Length, Details: details)), ct);
     }
 
     /// <summary>Back to BlueRetro, which never left the adapter.</summary>
