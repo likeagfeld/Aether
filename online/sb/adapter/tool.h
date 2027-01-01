@@ -365,6 +365,7 @@ static bool tool_step(unsigned keys)
     }
     if (keys) tool_keys(keys);
     if (T.asks != TA_IDLE || T.leave) return T.leave;
+    bool other = tool_other();                              /* tool_open() forgets it */
     switch (T.page) {
     case TP_FIND:
     case TP_NONE:
@@ -372,7 +373,7 @@ static bool tool_step(unsigned keys)
         if (before(T.next)) break;
         T.next = g_frames + g_fps / 2u;
         if (p2bus_on() || tool_open()) tool_send(TA_INFO, "AT%I?");
-        else if (!before(T.end)) T.page = tool_other() ? TP_OTHER : TP_NONE;
+        else if (!before(T.end)) T.page = other ? TP_OTHER : TP_NONE;
         if (T.asks == TA_INFO) T.page = TP_FIND;
         break;
     case TP_MAIN:

@@ -102,8 +102,9 @@ static bool talks(void) { return A.power && !A.bluetooth && !A.none && !A.mute; 
 
 static bool p2bus_on(void) { return link_up; }
 static void link_close(void) { link_up = false; }
-static bool tool_open(void) { opens++; link_up = talks(); return link_up; }
-static bool tool_other(void) { return !link_up && A.power && A.bluetooth; }
+static bool seen2;                              /* as main.c's g_port2: the last read of the pads; tool_open() forgets it */
+static bool tool_open(void) { opens++; seen2 = false; link_up = talks(); return link_up; }
+static bool tool_other(void) { return seen2; }
 static int saturn_io_write_raw(const uint8_t* b, int n)
 {
     CHECK(link_up, "written with no link");
@@ -133,6 +134,7 @@ static int last_bar, bars;
 static void field(unsigned k)
 {
     g_frames++;
+    seen2 = !link_up && A.power && A.bluetooth;
     adapter();
     (void)tool_step(k);
     tool_page(&P);

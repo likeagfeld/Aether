@@ -284,10 +284,10 @@ if ($diagHave -ne $diagWant) { throw "online/sb/build/SBLINK/SBLINK.bin is md5 $
 New-Item -ItemType Directory -Force -Path (Join-Path $ExportDir "online/sb/build/SBLINK") | Out-Null
 Copy-Item $Diag (Join-Path $ExportDir "online/sb/build/SBLINK/SBLINK.bin") -Force
 
-# The Aether WiFi Adapter Tool (online/sb/build.sh's SBADAPT, built with P2LINK=1): on every card too, and checked the same way. Its
+# The Aether WiFi Adapter Tool (online/sb/build.sh's SBADAPT): on every card too, and checked the same way. Its
 # md5 is online/sb/adapter/SBADAPT.md5, not games.json's: it is no online game.
 $Tool = Join-Path $Root "online/sb/build/SBADAPT/SBADAPT.bin"
-if (-not (Test-Path $Tool)) { throw "online/sb/build/SBADAPT/SBADAPT.bin is missing: build it (P2LINK=1 online/sb/build.sh) before packaging" }
+if (-not (Test-Path $Tool)) { throw "online/sb/build/SBADAPT/SBADAPT.bin is missing: build it (online/sb/release.sh YYMMDD) before packaging" }
 $toolWant = (Get-Content (Join-Path $Root "online/sb/adapter/SBADAPT.md5") -Raw).Trim()
 $toolHave = (Get-FileHash $Tool -Algorithm MD5).Hash.ToLowerInvariant()
 if ($toolHave -ne $toolWant) { throw "online/sb/build/SBADAPT/SBADAPT.bin is md5 $toolHave, not online/sb/adapter/SBADAPT.md5's ${toolWant}: rebuild it" }
