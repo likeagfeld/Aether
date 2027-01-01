@@ -66,13 +66,13 @@ public class AdapterToolDiscTests
     public void It_is_no_game_in_the_online_lists()
     {
         using var t = new TempCard();
-        OnlineDiscFixture.Make(Path.Combine(t.Dir, "AetherOnlineGames", "Saturn Bomberman (Aether)"), "SBBOMB", 0x20EB4DDD, "SATURN BOMBERMAN");
+        Card.OnlineDiscFixture.Make(Path.Combine(t.Dir, "AetherOnlineGames", "Saturn Bomberman (Aether)"), "SBBOMB", 0x20EB4DDD, "SATURN BOMBERMAN");
         string before = Lists(t.Dir);
         AdapterToolDisc.Ensure(new CardFs(t.Dir), Disc());
         Assert.Null(OnlineIndex.ReadDisc(Path.Combine(Dir(t.Dir), Name + ".cue")));
         Assert.Equal(before, Lists(t.Dir));
         Assert.Contains("SATURN BOMBERMAN", before);
-        Assert.Empty(OnlineIndex.Unlisted(t.Dir).Where(f => f.Contains("Adapter")));
+        Assert.DoesNotContain(OnlineIndex.Unlisted(t.Dir), f => f.Contains("Adapter"));
     }
 
     static string Lists(string card)
