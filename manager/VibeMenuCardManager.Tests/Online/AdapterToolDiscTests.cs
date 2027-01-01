@@ -103,4 +103,21 @@ public class AdapterToolDiscTests
         }
         finally { AdapterToolDisc.Source = was; }
     }
+
+    [Fact]
+    public void A_card_gets_the_bundled_tool_when_it_is_prepared_or_updated()
+    {
+        var (t, card, release) = Card.CardPipelineTests.Setup();
+        using (t)
+        {
+            var was = AdapterToolDisc.Source;
+            try
+            {
+                AdapterToolDisc.Source = () => Disc();
+                CardPipeline.Run(card, Card.CardPipelineTests.Opts(release), 20261231, VolumeResolver.Resolve(card).Identity, "20261231-120000");
+            }
+            finally { AdapterToolDisc.Source = was; }
+            Assert.Equal(Disc(), File.ReadAllBytes(Bin(card)));
+        }
+    }
 }

@@ -45,7 +45,7 @@ public static class ReleaseFixture
 
 public class CardPipelineTests
 {
-    static (TempCard T, string Card, string Release) Setup()
+    internal static (TempCard T, string Card, string Release) Setup()
     {
         var t = new TempCard();
         t.Realize(JsonDocument.Parse(File.ReadAllText(BuildCheck.Case("card.json"))).RootElement);
@@ -55,7 +55,7 @@ public class CardPipelineTests
         return (t, card, ReleaseFixture.Make(Path.Combine(t.Dir, "release")));
     }
 
-    static PipelineOptions Opts(string release) => new(release, BuildCheck.Case("covers.zip"), BuildCheck.Case("art_cache"),
+    internal static PipelineOptions Opts(string release) => new(release, BuildCheck.Case("covers.zip"), BuildCheck.Case("art_cache"),
         FolderArt: new Dictionary<string, string> { ["Misc"] = BuildCheck.Case("folder_misc.png") },
         ArtPrefer: new Dictionary<string, string> { ["GS-9001"] = "boxtga" });
 
