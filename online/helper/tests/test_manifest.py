@@ -89,7 +89,7 @@ class Schema(unittest.TestCase):
         self.assertEqual(MATCH_IDS, ids)
 
     def test_the_published_id_is_what_mkonline_builds_and_the_retired_one_keeps_its_wire(self):
-        self.assertEqual(mkonline.pinned_id("SBBR"), "C0392131")             # Burning Rangers' next, everything open
+        self.assertEqual(mkonline.pinned_id("SBBR"), "F174B014")             # Burning Rangers' next, player 2 comes up beside player 1
         for d, i in mkonline.NEXT_IDS.items():                               # the helper plays each as the one before
             if d in MATCH_IDS:                                               # not a game in no release yet
                 k = int(int(MATCH_IDS[d], 16) in sb.ROOM_ID_SEATS)           # but for one that takes more players now

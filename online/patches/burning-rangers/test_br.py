@@ -390,11 +390,22 @@ class Source(unittest.TestCase):
     def test_p2_joins_when_p1_has_landed(self):
         s = self.src()
         t = re.search(r"static void team\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
-        self.assertIn("if (STATE(P2_OBJ) == ST_WAIT && STATE(P1_OBJ) == ST_DROP)", t)
-        self.assertIn("drop_in(1);", t)
+        self.assertIn("if (G.walk || STATE(P2_OBJ) == ST_WAIT)\n        join_p2();", t)
+        j = re.search(r"join_p2\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertIn("if (STATE(P2_OBJ) == ST_WAIT && STATE(P1_OBJ) == ST_DROP)", j)
+        self.assertIn("drop_in(1);", j)
         self.assertIn("    *(volatile unsigned char *)(W32(me + 4) + 1) = ST_DROP;", s)
-        self.assertIn("else if (STATE(P2_OBJ) == ST_WAIT && br_p1_landed(STATE(P1_OBJ)))", t)
-        self.assertIn("teleport(1);", t)
+        self.assertIn("else if (br_p1_landed(STATE(P1_OBJ)))", j)
+        self.assertIn("teleport(1);", j)
+
+    def test_p2_comes_beside_p1_after_the_drop_in(self):
+        # Mission 1's intro shuts the entrance door by its own count; P2 stopped in it. The source only: the plays are the proof
+        s = self.src()
+        j = re.search(r"join_p2\(void\)\n\{(.*?)\n\}", s, re.S).group(1)
+        self.assertRegex(j, r"drop_in\(1\);\n\s+G\.walk = ROUND == 0;")                                # Mission 1 alone
+        self.assertRegex(s, r"#define ROUND +G8\(0x14\)")
+        self.assertRegex(j, r"teleport\(1\);\n\s+if \(G\.walk && me - 0x06000000 < 0x100000 && to - 0x06000000 < 0x100000\).*\n\s+W32\(me \+ 0x30\) = W32\(to \+ 0x30\) - BESIDE;\n\s+G\.walk = 0;")  # once
+        self.assertIn("G.over = G.walk = 0;", s)                        # the scene left before the landing
 
     def test_a_warp_takes_p2_along_and_moves_both_cameras(self):
         s = self.src()

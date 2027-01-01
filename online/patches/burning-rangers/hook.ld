@@ -26,7 +26,7 @@ SECTIONS
         _slow = .; *(.rodata.touch16) . = ALIGN(4); _keep = .; *(.rodata.sess16) *(.rodata.sess32) . = ALIGN(4); _slow_end = .; }
     .cold _slow_end : AT(LOADADDR(.slow) + SIZEOF(.slow)) {
         _cold = .;
-        *(.text.apply16) *(.text.apply32) *(.text.rtc) *(.text.teleport) *(.text.drop_in) *(.text.warp_before) *(.text.warp_after) *(.text.cam_shift) *(.text.pit) *(.text.hook_fall)
+        *(.text.apply16) *(.text.apply32) *(.text.rtc) *(.text.teleport) *(.text.drop_in) *(.text.join_p2) *(.text.warp_before) *(.text.warp_after) *(.text.cam_shift) *(.text.pit) *(.text.hook_fall)
         *(.text.hook_box) *(.text.hook_rescue) *(.text.hook_death) *(.text.ls_sysres) *(.text.ls_bup) *(.text.hook_bup_init)
         *(.text.vs_hurt)
         . = ALIGN(4); _cold_end = .; }

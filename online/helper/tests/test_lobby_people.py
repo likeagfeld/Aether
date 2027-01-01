@@ -364,6 +364,34 @@ class Lists(People):
             self.assertEqual(a.news.now()[1], "C doesn't have SATURN BOMBERMAN")
             self.not_stopped(a, b)
 
+    def test_burning_rangers_discs_from_before_and_after_a_new_id_never_start_together(self):
+        t = "BURNING RANGERS"
+        for old, new in ((0xEF512B0B, 0xA20FF819), (0xC0392131, 0xF174B014)):
+            for host, guest in ((old, new), (new, old), (new, new)):
+                with self.subTest(host="%08X" % host, guest="%08X" % guest):
+                    self.setUp()
+                    a, b = self.group("A", "B")
+                    for l, g in ((a, host), (b, guest)):
+                        test_rooms.lists(l, {g: t})
+                        l.games_source = lambda g=g: (9, [(g, t)], False)
+                        l.rooms.title_of = {g: t}.get        # the helper's own list names it
+                        l._info_all()
+                    for l in (a, b):
+                        for p in l.peers.values():
+                            p.games_asked = 0
+                    self.advance(sb.GAMES_ASK_S + 2)
+                    a.rooms.create()
+                    self.until(lambda: self.room_of(b, a), 5, "B sees the room")
+                    b.rooms.join(self.room_of(b, a).rid)
+                    self.until(lambda: len(a.rooms.room().members) == 2, 5, "joined")
+                    if host == guest:
+                        self.assertEqual(a.rooms.set_game(host), (0, 0))
+                        self.assertEqual(a.rooms.host_start.press(), (0, 2))
+                        continue
+                    self.assertEqual(a.rooms.set_game(host), (sb.E_NOT_IN_GAME, 1))
+                    self.assertEqual(a.news.now()[1], "B doesn't have " + t)
+                    self.assertIsNone(a.rooms.room().start)
+
     def test_a_saturn_reads_the_refusal_with_no_name_cut(self):
         names = ("HOST", "TWELVELETTER", "ANOTHERNAME2", "THIRDPLAYER3")
         a, b, c, d = self.group(*names)

@@ -1008,8 +1008,10 @@ round program's intro (PRG11 0x0607AC40 places P1, 0x0607AC66 sets 0x0B, the dro
 0x00) moves P1 only; nothing ends P2's wait (FFC1F = 02 poked before the round changes nothing: the next write is the
 hook's teleport). In one player the partner is never in the field. Fix: when P1 is in the drop-in and P2 still waits,
 P2 drops in at P1's drop point (drop_in: its state 0x0B, the game's own landing follows); a round whose intro has no
-drop-in joins P2 at P1 once P1 has landed (br_p1_landed). Tests: test_p2_joins_when_p1_has_landed,
-test_p1_has_landed_once_out_of_the_waits_and_the_drop_in (+4 mutations). Proof (yA/yC, Windows core): both in 0x0B at
+drop-in joins P2 at P1 once P1 has landed (br_p1_landed). In round 00 P2 also comes beside P1 when P1 has landed: the
+intro shuts the entrance door on P2 by its own count (0x0607AF10), and a jump inside it went to the roof. Not played: round
+00 again after a game over. Match ids with it: F174B014, for both modems A20FF819. Tests: test_p2_joins_when_p1_has_landed,
+test_p1_has_landed_once_out_of_the_waits_and_the_drop_in (+4 mutations), test_p2_comes_beside_p1_after_the_drop_in (+6). Proof (yA/yC, Windows core): both in 0x0B at
 run 975 at the drop point, both 0x0D at 1100, both in play at 1150; P2 moves on its own after.
 
 **A warp left P2 behind.** Symptom: after the landing P1 was at x 0x16000000 and P2 stayed at the drop point. Cause

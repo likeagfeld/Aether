@@ -331,13 +331,13 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
                "SBDEC v0.9": "8008874B", "SBRALJ second test build": "9EE6F8F9", "SBVON test build": "AE90C495",
                "SBASTAL test build": "3B09E3F1", "SBDUKE test build": "3155C7D5", "SBSONR test build": "97D81060",
                "SBNIGHT test build": "1A85B79A", "SBMANX test build": "2396A42F", "SBSTREET test build": "ACC84B4C",
-               "SBRALJ for four": "6001E306"}
+               "SBRALJ for four": "6001E306", "SBBR both modems, test build": "EF512B0B"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
 NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866", "SBRALJ": "77759515",
-            "SBGAREG": "DF74226B"}
+            "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
 # --adapter: the disc for both modems, not in a release yet.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
@@ -347,7 +347,7 @@ ADAPTER_IDS = {"SBBOMB": "A3215DBE", "SBCOTTON": "1D3B04CE", "SBDDP": "A22C6474"
                "SBVRACE": "CCEC903A", "SBPUZZ": "3A56EEB9", "SBPARO": "7A155013", "SBSALA": "4DBC011E", "SBBATS": "6A53A0C3",
                "SBELEV": "5DC721CE", "SBBLAST": "D3886429", "SBMEGA": "35D0E4A3", "SBRALJ": "D00E85D1", "SBVF2": "C2596FFE",
                "SBVON": "FA6315FF", "SBWH4": "7D2AEB53", "SBTANK": "1EC6F407", "SBDUKE": "44E8334D", "SBASTAL": "EFFEF4D1",
-               "SBBR": "EF512B0B", "SBGH": "A154E673", "SBKER4": "AA3A761B", "SBOASIS": "F38A5D3D", "SBSONR": "5C4D407D",
+               "SBBR": "A20FF819", "SBGH": "A154E673", "SBKER4": "AA3A761B", "SBOASIS": "F38A5D3D", "SBSONR": "5C4D407D",
                "SBTDD3": "69E5D321", "SBWC2": "BD880F64", "SBDAY": "1B967B86", "SBPUYO": "0921374F", "SBPB3": "9E8F6AD0",
                "SBTUSK": "0D846B42", "SBVFR": "33922FB6", "SBWWS": "2F70EA07"}
 

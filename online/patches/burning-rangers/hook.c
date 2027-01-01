@@ -487,6 +487,7 @@ static struct {
     br_team team;
     unsigned char down[2];          /* a seat downed by a hit with no crystals, until it respawns at its partner */
     unsigned char over;             /* both were down: the game's own game over is under way */
+    unsigned char walk;             /* P2 dropped in with P1 and comes beside it when P1 has landed (Mission 1) */
     unsigned char cam_ran;          /* the camera object ran since the last step (else the view is the game's own) */
     unsigned char mfield, mrun;     /* fields counted by the pad step; the field of the movie's last run */
     unsigned long vs_menu_task;     /* the MODE SELECT task whose VS MODE row is in */
@@ -1191,6 +1192,31 @@ static void drop_in(int seat)
     *(volatile unsigned char *)(W32(me + 4) + 1) = ST_DROP;
 }
 
+/* P2 joins: the round's intro (each round program's, e.g. PRG11 0x0607AC40/0x0607AC66) takes P1 alone from the
+   wait 0x1D to the drop-in 0x0B at its drop point; in one player the partner is never in the field (no game path
+   ends P2's wait: the write watch, FFC1F=02 included). P2 drops in with P1 at its drop point; a round whose intro
+   has no drop-in joins P2 at P1 once P1 has landed.
+   In Mission 1 P2 comes beside P1 after its drop-in too: it stops where the intro (PRG11 0x0607AF10) shuts the door by
+   its own count, and a jump inside the door went to the roof. Beside, for behind P1 the door is between P2 and its
+   camera. P1 faces along z there, the room is 256 units wide, a ranger 32. The other round with a drop-in (PRG43)
+   stays as it was: nothing is known of a door there. */
+#define ROUND      G8(0x14)                         /* 00: Mission 1's first */
+#define BESIDE     (40UL << 16)
+static void __attribute__((noinline)) join_p2(void)
+{
+    if (STATE(P2_OBJ) == ST_WAIT && STATE(P1_OBJ) == ST_DROP) {
+        drop_in(1);
+        G.walk = ROUND == 0;
+    } else if (br_p1_landed(STATE(P1_OBJ))) {
+        unsigned long me = P2_OBJ, to = P1_OBJ;
+
+        teleport(1);
+        if (G.walk && me - 0x06000000 < 0x100000 && to - 0x06000000 < 0x100000)     /* teleport's own check */
+            W32(me + 0x30) = W32(to + 0x30) - BESIDE;
+        G.walk = 0;
+    }
+}
+
 /* The area warps (22 + 2 calls from the area triggers' scripts, r8 = the action's three words): the game moves P1 and,
    in one player, the camera (by P1's move); its two-player mode (FFC1F == 2, never set here) puts P2 at P1 instead of
    moving the camera. In a session both: P2 (not down) comes along to P1's new place, and each camera's copy moves by
@@ -1376,7 +1402,7 @@ __attribute__((noinline)) static void team(void)
 
     if (G8(0) != SCENE_PLAY || G.over) {
         if (G8(0) != SCENE_PLAY)
-            G.over = 0;
+            G.over = G.walk = 0;
         G.down[0] = G.down[1] = 0;
         G.team.down_steps[0] = G.team.down_steps[1] = 0;
         G.team.pool = CRYSTALS(STATS_P1);
@@ -1398,14 +1424,8 @@ __attribute__((noinline)) static void team(void)
                 teleport(s);
             }
     CRYSTALS(STATS_P1) = CRYSTALS(STATS_P2) = CRYSTALS(STATS_P2V) = G.team.pool;
-    /* P2 joins: the round's intro (each round program's, e.g. PRG11 0x0607AC40/0x0607AC66) takes P1 alone from the
-       wait 0x1D to the drop-in 0x0B at its drop point; in one player the partner is never in the field (no game path
-       ends P2's wait: the write watch, FFC1F=02 included). P2 drops in with P1 at its drop point; a round whose intro
-       has no drop-in joins P2 at P1 once P1 has landed. */
-    if (STATE(P2_OBJ) == ST_WAIT && STATE(P1_OBJ) == ST_DROP)
-        drop_in(1);
-    else if (STATE(P2_OBJ) == ST_WAIT && br_p1_landed(STATE(P1_OBJ)))
-        teleport(1);
+    if (G.walk || STATE(P2_OBJ) == ST_WAIT)
+        join_p2();
 }
 
 #ifdef HARNESS
