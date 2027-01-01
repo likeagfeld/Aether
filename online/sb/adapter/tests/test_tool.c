@@ -25,6 +25,8 @@ static struct {
     bool call, still, dies, stays_old, never;   /* in a call; no progress; no power at 40; an update that does not take; not back */
     uint32_t tick, down_at, up_at;
     int restart;                                /* 1: Aether anew, 2: BlueRetro */
+    bool going, refused, drops;                 /* from AT%B=R's OK on it answers no AT%I and no AT%B line; that was refused; AT%B=<i> gets OK and is forgotten */
+    uint32_t go, refuse_at;                     /* fields from that OK to the restart; to a refusal instead */
     char line[80], out[1024], sent[4000];
     int back_upd, joins, falls;                 /* after an update that doesn't take: AT%U?'s state, -1 no line; s until the new one is on the WiFi; s until it gives up */
     bool no_u;                                  /* AT%U? gets OK alone */
@@ -39,11 +41,13 @@ static void on(void)
     A.power = true;
     A.board = "hw1"; A.lay = "B"; A.ver = "0.1.1"; A.wifi = 2;
     A.prep = -1;
+    A.go = 2u * FPS;
 }
 static void ad_line(void)
 {
     char w[64];
     if ((A.old && strncmp(A.line, "AT%U", 4)) || (A.no_u && !strcmp(A.line, "AT%U?"))) { put("\r\nOK\r\n"); return; }
+    if (A.going && (!strncmp(A.line, "AT%I", 4) || !strncmp(A.line, "AT%B", 4))) return;
     if (!strcmp(A.line, "AT%I?")) {
         snprintf(w, sizeof(w), "\r\n%%I:%s,%s,%s,%d\r\n", A.board, A.lay, A.ver, A.wifi);
         put(w);
@@ -64,17 +68,20 @@ static void ad_line(void)
         else put("\r\n%B:3,0\r\n%B:1,v25.04,K\r\n%B:12,v1.8.3,D\r\n%B:7,v25.10-beta,D\r\n");
     } else if (!strncmp(A.line, "AT%B=", 5) && A.line[5] != 'R') {
         if (A.call) { put("\r\nERROR\r\n"); return; }
-        if (!strcmp(A.line + 5, "1")) A.prep = 100;
+        A.refused = false;
+        if (A.drops) A.prep = -1;
+        else if (!strcmp(A.line + 5, "1")) A.prep = 100;
         else if (!strcmp(A.line + 5, "12") || !strcmp(A.line + 5, "7")) { A.prep = 0; A.writes++; }
         else { put("\r\nERROR\r\n"); return; }
     } else if (!strcmp(A.line, "AT%BP?")) {
-        if (A.fails_at && A.prep >= A.fails_at) put("\r\n%BP:fail,3\r\n");
+        if (A.refused || (A.fails_at && A.prep >= A.fails_at)) put("\r\n%BP:fail,3\r\n");
         else if (A.prep >= 100) put("\r\n%BP:ready\r\n");
-        else if (A.prep >= 0) { snprintf(w, sizeof(w), "\r\n%%BP:%d\r\n", A.prep); put(w); }
-        else { put("\r\nERROR\r\n"); return; }
+        else { snprintf(w, sizeof(w), "\r\n%%BP:%d\r\n", A.prep < 0 ? 0 : A.prep); put(w); }     /* 0 too when nothing was chosen */
     } else if (!strcmp(A.line, "AT%B=R")) {
         if (A.call || A.prep < 100) { put("\r\nERROR\r\n"); return; }
-        A.restart = 2; A.down_at = g_frames + 30u;
+        A.going = true;
+        if (A.refuse_at) A.refuse_at += g_frames;
+        else { A.restart = 2; A.down_at = g_frames + A.go; }
     }
     put("\r\nOK\r\n");
 }
@@ -83,8 +90,9 @@ static void adapter(void)
     if (A.joins_at && g_frames == A.joins_at) A.wifi = 2;
     if (A.falls_at && g_frames == A.falls_at) { A.power = false; A.in = A.at = 0; A.ver = "0.1.1"; A.up_at = g_frames + 8u * FPS; }
     if (A.up_at && g_frames == A.up_at) { A.power = true; A.up_at = 0; }
+    if (A.going && g_frames == A.refuse_at) { A.going = false; A.refused = true; A.prep = -1; A.refuse_at = 0; }
     if (A.restart && g_frames == A.down_at) {
-        A.power = false;
+        A.power = A.going = false;
         A.in = A.at = 0;
         if (A.restart == 1) {
             A.upd = A.stays_old && A.back_upd > 0 ? A.back_upd : U_NONE;
@@ -275,6 +283,37 @@ int main(void)
     CHECK(!sent("AT%U=1"), "an update was begun");
     start("the original"); up(); pick(2); pick(0); pick(1);
     CHECK(until(TP_TEXT, 25) && reads("BlueRetro is back") && sent("AT%B=1\r") && !A.writes, "page %d", T.page);
+
+    static const uint32_t gaps[] = { 1, 2, 7 };  /* s; 7: as long as it can take */
+    for (unsigned i = 0; i < 3; i++) {
+        start("silent until it restarts"); A.go = gaps[i] * FPS; up(); pick(2); pick(0); pick(1);
+        CHECK(until(TP_AWAY, 5) && A.going, "page %d", T.page);
+        uint32_t at = g_frames;
+        int asked = opens;
+        while (A.going && T.page == TP_AWAY) field(0);
+        CHECK(!A.going && reads("Don't switch off") && !tool_may_leave(), "page %d after %u fields: %s", T.page, g_frames - at, P.text ? P.text : "");
+        CHECK(!i || opens > asked, "never asked in the silence");
+        CHECK(until(TP_TEXT, 20) && reads("BlueRetro is back"), "page %d: %s", T.page, P.text ? P.text : "");
+    }
+    start("refused after its OK"); A.refuse_at = 3u * FPS / 2u; up(); pick(2); pick(0); pick(1);
+    CHECK(until(TP_AWAY, 5) && A.going, "page %d", T.page);
+    while (A.going && T.page == TP_AWAY) field(0);
+    CHECK(A.refused && T.page == TP_AWAY, "page %d before the refusal", T.page);
+    CHECK(until(TP_TEXT, 4) && reads("Going back to BlueRetro didn't work. Aether stays"), "page %d: %s", T.page, P.text ? P.text : "");
+    CHECK(A.power && !A.bluetooth && !A.restart && !A.writes, "something was begun");
+    A.in = A.at = 0; memset(A.out, 0, sizeof(A.out)); strcpy(A.line, "AT%BP?"); ad_line();
+    CHECK(strstr(A.out, "%BP:fail,"), "the next answer: %s", A.out);
+    A.in = A.at = 0;
+    field(TK_NO);
+    bool main_page = until(TP_MAIN, 5);
+    CHECK(main_page, "page %d", T.page);
+    if (main_page) {
+        run(120); pick(2); pick(0); pick(1);
+        CHECK(until(TP_TEXT, 25) && reads("BlueRetro is back"), "a second try: page %d: %s", T.page, P.text ? P.text : "");
+    }
+    start("its OK, and nothing was chosen"); A.drops = true; up(); pick(2); pick(0); pick(1); run(50u * FPS);
+    CHECK(T.page == TP_GOES, "page %d: %s", T.page, P.text ? P.text : "");
+    CHECK(until(TP_TEXT, 15) && reads("Going back to BlueRetro didn't work") && !sent("AT%B=R") && !A.writes, "page %d: %s", T.page, P.text ? P.text : "");
 
     static const struct { const char* n; int fails_at; bool still, dies, stays, never, call; uint32_t least, most; const char* text; } worse[] = {
         { "the download fails",       30, 0, 0, 0, 0, 0,  0, 20, "Going back to BlueRetro didn't work" },
