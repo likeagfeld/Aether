@@ -1,5 +1,7 @@
 // Aether Card Manager, GPL-3.0-or-later.
-// What the adapter's two programs answer, written down from their source (NOT recorded from a run yet). "full" is the
+// What the adapter's two programs answer, written down from their source. Compared with the answers of a run of both
+// programs in the emulator, every field and its kind: full status, full unknown, full door and its "no header",
+// door state, door yes. Only from the source: a password, online, no BlueRetro, and the first program's refusals. "full" is the
 // full firmware beside BlueRetro, "door" the small first program. The stand-in can change a value, never add a field.
 using System.Net;
 using System.Text;
