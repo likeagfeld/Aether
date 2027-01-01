@@ -26,6 +26,7 @@ static struct {
     int mark;                                   /* these bits of the Saturn's next marks are wrong */
     long newf, oldf;                            /* good frames of each kind */
     int small;                                  /* the Saturn's last good header asked for 8 bytes at most (ctl 08) */
+    int ahead;                                  /* 1: new bytes in every frame, before the last ones' receipt (our firmware); 0: a full frame goes twice */
     long gone;                                  /* > 0: after so many bits from now the adapter stands still, its lines as they are */
 } A;
 
@@ -129,6 +130,8 @@ static void close_frame(int n)
         A.hangups++;
     }
     if (A.pendn && ((A.up[1] << 1) & 0x80) == A.seq)
+        A.pendn = 0;
+    if (A.ahead && A.down[2])                   /* no bad frames with it */
         A.pendn = 0;
     if (k && (A.up[1] & 0x80) != A.seen) {
         A.seen ^= 0x80;

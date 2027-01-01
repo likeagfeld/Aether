@@ -124,6 +124,10 @@ static int __attribute__((noinline, unused)) ls_p2_vblank(void)
 #define LS_P2_FULL 1                        /* 0: a full frame of the adapter's asks for no second one at once. For a game whose bundle is just that long
                                              * (WarCraft II, 16 bytes a step): the adapter, without its receipt yet, sends the same bytes again, 3.4 ms */
 #endif
+#ifndef LS_P2_CLEAR
+#define LS_P2_CLEAR 0                       /* N: in V-blank a packet adds an exchange only before line N. A later one keeps out V-BLANK-OUT, where the
+                                             * game asks for its frame change; its bytes go with the next field's visit */
+#endif
 #ifndef LS_P2_BRIEF
 #define LS_P2_BRIEF 0                       /* 1: a status read visits in V-blank only for a caller that is masked itself */
 #endif
@@ -240,6 +244,8 @@ LS_FN int ls_p2_whole(unsigned char v)
     if (P2H.due)
         return 0;
 #else
+    if (LS_P2_CLEAR && !v && LS_P2_LINE() >= LS_P2_CLEAR)
+        return 0;
     if ((!LS_P2_SPAN && !LS_P2_WAITS) || v)
         return 3;
 #endif

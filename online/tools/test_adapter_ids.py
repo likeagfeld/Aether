@@ -102,6 +102,16 @@ class Limits(unittest.TestCase):
         self.assertEqual((g.chunk, g.step), (16, 7))
         self.assertEqual([c[0] for c in g.code], ["hook_wait"] * 2)
 
+    def test_a_packets_exchange_is_over_before_v_blank_out(self):
+        """Three Dirty Dwarves asks for its frame change in V-BLANK-OUT, line 262. Behind a full frame its packet, at line 258, had a second
+        exchange at once: it kept the interrupt out to line 18, and the picture came a field late. 23 lines: 8 bytes each way, emulated."""
+        g = adapterfile.GAMES["three-dirty-dwarves"]
+        self.assertEqual(g.chunk, 8)
+        self.assertTrue(g.clear)
+        self.assertLessEqual(g.clear + 23 * 5 // 4, 262)
+        self.assertIn("-DLS_P2_CLEAR=%d" % g.clear, adapterfile.flags("three-dirty-dwarves"))
+        self.assertEqual([n for n in adapterfile.GAMES if "LS_P2_CLEAR" in adapterfile.flags(n)], ["three-dirty-dwarves"])
+
     def test_no_read_before_a_frame_change_asked_for_in_v_blank_out(self):
         """Keriotosse asks for the frame change in its V-BLANK-OUT routine, behind the hook's read of the modem. Over the adapter the read took it
         past the VDP1's look: 1,788 of 1,872 frames came a field late. The call of ls_rx goes there, the rest of ls_vbl_core stays. Three Dirty

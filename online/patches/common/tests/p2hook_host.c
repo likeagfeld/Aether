@@ -40,6 +40,8 @@ static unsigned long idle_at, idle_span, pc;     /* the game's own idle code; wh
 #define LS_P2_IDLE idle_at
 #define LS_P2_SPAN idle_span
 #define LS_P2_WAITS held_back
+static int clear_at;                            /* no exchange a packet adds begins in V-blank from this line on */
+#define LS_P2_CLEAR clear_at
 static int brief;                               /* LS_P2_BRIEF; locked says whether the caller is masked itself */
 #define LS_P2_BRIEF brief
 #define P2_SHUT(sr) ((sr) != 0)
@@ -981,6 +983,83 @@ static void a_full_frame_is_all(void)
     full_asks = 1, held_back = 0;
 }
 
+static void packet_of_seven(void)               /* A4 with two bytes of pad; its info byte is 0 */
+{
+    static const unsigned char b[7] = { 0xA4, 0x80, 0x80, 0x80, 0, 0x80, 0x80 };
+    int i;
+
+    for (i = 0; i < 7; i++)
+        hook_wr(b[i]);
+}
+
+/* LS_P2_CLEAR: a game that asks for its frame change in V-BLANK-OUT. Behind a full frame its packet adds an exchange: not at line 258, where
+ * it would keep that interrupt out, but at 228, in the picture, and when the packet ends a wait. */
+static void a_packet_close_to_the_picture(void)
+{
+    static const struct { int line, ends, frames; } at[] = { { 228, 0, 1 }, { 232, 0, 1 }, { 233, 0, 0 }, { 258, 0, 0 }, { 261, 0, 0 }, { 30, 0, 1 }, { 258, 1, 1 } };
+    int i, k, n, got, most_up, across, back;
+
+    if (!LS_P2_LATE)
+        return;
+    for (i = 0; i < (int)(sizeof at / sizeof *at); i++) {
+        fresh(1, 83);
+        poll_every = 100, held_back = 1, padw = 2, until = 24, chunk = 8, clear_at = 233;
+        ls_p2_begin();
+        for (k = 0; k < 4; k++)
+            vblank(0);
+        timed = 1, ack_us = 5.5, P2.hold = P2_LEAST, ack_at = 0;
+        us = at[i].line >= 224 ? (at[i].line - 224) * 63.5 + 10 : 2415 + at[i].line * 63.5 + 10;
+        tvstat = us < 2415 ? 8 : 0;
+        P2.full = 1, P2H.wait = at[i].ends ? 0x80 : 0;
+        n = (int)A.starts;
+        packet_of_seven();
+        CHECK(at[i].frames ? A.starts > n : A.starts == n, "line %d, the end of a wait %d: %ld exchanges behind the packet", at[i].line, at[i].ends, A.starts - n);
+        timed = 0;
+    }
+    /* 400 steps of a field, the packet at line 257, a bundle of 4 bytes down each. Every 40th field the line stood still: what it owed comes at once,
+     * 2, 3, 4 or 24 bundles. How long a byte waits at the adapter, with the switch and without */
+    for (k = 0; k < 8; k++) {
+        static const int late[] = { 2, 3, 4, 24 };
+        static int came[4000];
+
+        fresh(1, 83);
+        poll_every = 100, held_back = 1, padw = 2, until = 24, chunk = 8, clear_at = k & 1 ? 233 : 0;
+        ls_p2_begin();
+        for (i = 0; i < 4; i++)
+            vblank(0);
+        timed = 1, ack_us = 5.5, P2.hold = P2_LEAST;
+        A.ahead = 1;
+        for (got = most_up = across = back = i = 0; i < 400; i++) {
+            int owed = i % 40 > 40 - late[k / 2] ? 0 : i >= 40 && i % 40 == 0 ? 4 * late[k / 2] : 4;
+
+            us = 120, ack_at = 0, tvstat = 8, ist |= 1;
+            for (n = 0; n < owed; n++)
+                came[A.tot] = i, A.to[A.tot++] = (unsigned char)n;
+            if (P2_USED(P2.th, P2.tt) > most_up)
+                most_up = P2_USED(P2.th, P2.tt);
+            interrupt();
+            if (us < 33 * 63.5 + 10)
+                us = 33 * 63.5 + 10;
+            tvstat = 8;
+            n = (int)A.starts;
+            packet_of_seven();
+            across += A.starts != n;
+            for (; p2_rd(5) & 1; got++) {
+                (void)p2_rd(0);
+                if (i - came[got] > back)
+                    back = i - came[got];
+            }
+        }
+        timed = 0;
+        printf("clear_%d_late_%d across %d, most up %d, a byte waits %d fields at most\n", clear_at, late[k / 2], across, most_up, back);
+        CHECK(k & 1 ? !across : across > 0, "%d exchanges across V-BLANK-OUT", across);
+        CHECK(most_up <= 14, "%d bytes wait for the adapter", most_up);
+        CHECK(back <= (late[k / 2] + 1) / 2, "%d bundles at once: a byte waits %d fields", late[k / 2], back);
+        CHECK(A.tot - got <= 4, "%ld bytes stay at the adapter", A.tot - got);
+    }
+    clear_at = held_back = 0, until = 100, chunk = 16, tvstat = 0;
+}
+
 /* A movie: a visit at V-BLANK-IN in every field, though the game is at work, but none while it waits for its frame change. */
 static void a_movie(void)
 {
@@ -1817,7 +1896,7 @@ int main(void)
     no_frame_left_open();
     over_at_its_line();
     if (LS_P2_LATE)
-        a_slow_spell(), a_movie(), held_back = 1, a_movie(), held_back = 0, more_at_once(), a_full_frame_is_all();
+        a_slow_spell(), a_movie(), held_back = 1, a_movie(), held_back = 0, more_at_once(), a_full_frame_is_all(), a_packet_close_to_the_picture();
     a_wait_in_the_games_interrupt();
     an_end_before_it_began();
     held_up();

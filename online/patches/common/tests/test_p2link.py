@@ -131,6 +131,9 @@ HOOK_MUTATIONS = (
     ("late: a visit hides the word set for one V-blank", "p2hook.h", "    if (*(volatile unsigned short *)LS_P2_SEEN & LS_P2_SEEN_BITS) {", "    if (0) {"),
     ("late: any bit of that word keeps the visit away", "p2hook.h", "LS_P2_SEEN & LS_P2_SEEN_BITS) {", "LS_P2_SEEN) {"),
     ("late: a packet that should wait does not", "p2hook.h", "if ((!LS_P2_SPAN && !LS_P2_WAITS) || v)", "if (!LS_P2_SPAN || v)"),
+    ("late: a packet's exchange keeps V-BLANK-OUT out", "p2hook.h", "    if (LS_P2_CLEAR && !v && ", "    if (0 && !v && "),
+    ("late: ... nor early in V-blank", "p2hook.h", " && LS_P2_LINE() >= LS_P2_CLEAR)", ")"),
+    ("late: ... nor at the end of a wait", "p2hook.h", "LS_P2_CLEAR && !v && ", "LS_P2_CLEAR && "),
     ("late: a movie is taken for a load", "p2hook.h", "LS_P2_SPAN && !film &&", "LS_P2_SPAN &&"),
     ("late: the adapter is not asked for short frames", "p2link.h", "P2_LINEUP (17 - P2_CHUNK)", "P2_LINEUP 1"),
     ("late: what is left waits for the 4th field", "p2hook.h", "p2_left() ? LS_P2_NONE : 0;     /* the rest", "0;     /* the rest"),
@@ -208,7 +211,8 @@ class P2Link(unittest.TestCase):
                 kw = {"header_text": base.replace(a, b)} if name == "p2link.h" else {"hook_text": base.replace(a, b)}
                 code, out = run(defines=("-DLS_P2_LATE=1" if what.startswith("late:") else "-DP2_VISITS=2", "-Wno-unused", "-Wno-type-limits"), prog="p2hook_host", **kw)
                 self.assertNotEqual(code, 0, what + " passed:\n" + out)
-                self.assertIn("FAIL", out)
+                # a wrong length writes past the driver's buffer: the program may be killed there, without a word (1: it failed by a check)
+                self.assertTrue("FAIL" in out or code != 1, out)
 
 
 if __name__ == "__main__":
