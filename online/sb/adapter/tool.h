@@ -454,8 +454,9 @@ static void tool_page(tool_page_t* p)
         strcpy(p->row[1], "How to set up WiFi");
         if (tool_can()) strcpy(p->row[2], "Put BlueRetro back");
         else {
-            strcpy(p->note[0], "To go back to BlueRetro, use");
-            strcpy(p->note[1], T.known && T.layout == 'C' ? "the USB cable and your PC." : "the Card Manager on your PC.");
+            bool usb = T.known && T.hw1 && T.layout == 'C', pc = T.known && T.hw1 && T.layout == 'B';
+            strcpy(p->note[0], usb || pc ? "To go back to BlueRetro, use" : "See the setup guide on how to");
+            strcpy(p->note[1], usb ? "the USB cable and your PC." : pc ? "the Card Manager on your PC." : "go back to BlueRetro.");
         }
         p->hint = "A: Select   B: Leave";
         break;

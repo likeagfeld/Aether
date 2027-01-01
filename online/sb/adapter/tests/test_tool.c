@@ -174,7 +174,7 @@ int main(void)
 
     start("old firmware"); A.old = true; up();
     CHECK(!strcmp(P.head[0], "Aether firmware (older)"), "%s", P.head[0]);
-    CHECK(P.rows == 2 && strstr(P.note[1], "Card Manager"), "%d rows, %s", P.rows, P.note[1]);
+    CHECK(P.rows == 2 && strstr(P.note[1], "go back to BlueRetro."), "%d rows, %s", P.rows, P.note[1]);
     A.upd = U_READY; run(200); pick(0);
     CHECK(T.page == TP_OFFER, "an old one is not offered its update: %d", T.page);
 
@@ -264,10 +264,10 @@ int main(void)
         { "by cable",             "hw1", "C", 0, 2, 2, "USB cable", 0 },
         { "by cable, a list",     "hw1", "C", 0, 0, 2, "USB cable", 0 },
         { "beside, locked",       "hw1", "B", 0, 2, 2, "Card Manager", 0 },
-        { "layout unknown",       "hw1", "?", 0, 0, 2, "Card Manager", 0 },
-        { "layout unknown, locked", "hw1", "?", 0, 2, 2, "Card Manager", 0 },
-        { "a layout to come",     "hw1", "D", 0, 0, 2, "Card Manager", 0 },
-        { "board unknown",        "hw2", "B", 0, 0, 2, "Card Manager", 0 },
+        { "layout unknown",       "hw1", "?", 0, 0, 2, "go back to BlueRetro.", 0 },
+        { "layout unknown, locked", "hw1", "?", 0, 2, 2, "go back to BlueRetro.", 0 },
+        { "a layout to come",     "hw1", "D", 0, 0, 2, "go back to BlueRetro.", 0 },
+        { "board unknown",        "hw2", "B", 0, 0, 2, "go back to BlueRetro.", 0 },
         { "an empty list",        "hw1", "B", "\r\n%B:0,0\r\n", 0, 2, "Card Manager", 0 },
         { "no list to be had, no original", "hw1", "B", "\r\n%B:0,3\r\n", 0, 2, "Card Manager", 0 },
         { "a list of nonsense",   "hw1", "B", "\r\n%B:2,0\r\n%B:1,v 1,K\r\n%B:2,v1.8.3,X\r\n%B:3,0123456789012345,D\r\n%B:,v1,D\r\n", 0, 2, "Card Manager", 0 },
