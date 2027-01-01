@@ -820,7 +820,7 @@ public class OnlineUpdateTests
             "SBTANK F3088D4F", "SBTDD3 9CC23CB8", "SBTDD3 A9F6DEF5", "SBVF2 6D6A0788", "SBWC2 0B92CDD7", "SBWC2 8548D934",
             "SBWH4 5AD43FB7", "SBWH4 06AAC79E"];
         Assert.Empty(always.Except(Flat(OnlineRetired.Table)));
-        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E, 0x12799C81], OnlineRetired.Table["SBBR"]);       // oldest first
+        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E, 0x12799C81, 0xEF512B0B], OnlineRetired.Table["SBBR"]);       // oldest first
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }
