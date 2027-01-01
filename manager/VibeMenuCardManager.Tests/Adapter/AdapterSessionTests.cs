@@ -96,7 +96,7 @@ public class AdapterSessionTests
     }
 
     [Theory]
-    [InlineData(true, "You can play. Version 0.1.3 is out, but this adapter doesn't install it by itself.")]
+    [InlineData(true, "You can play. Version 0.1.3 is out. To get it, put BlueRetro back, then install again with the newest Card Manager.")]
     [InlineData(false, "Version 0.1.3 is out. The adapter installs it by itself when nobody plays.")]
     public async Task A_newer_version_is_said_only_when_the_adapter_names_one(bool beside, string says)
     {
@@ -168,6 +168,77 @@ public class AdapterSessionTests
         r.S.Changed += v => { if (v.Step == AdapterStep.Failed) { r.A.Online = false; r.S.Again(); } };
         r.S.GoBack();
         await r.Until(AdapterStep.Back);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_press_is_seen_at_once_also_when_the_adapter_is_slow_to_answer(bool failedStarts)
+    {
+        await using var r = new Rig(a => { a.Now = failedStarts ? FakeAdapter.Runs.BlueRetro : FakeAdapter.Runs.Full; a.AfterKeep = FakeAdapter.Runs.Door; a.NobodyAfter = TimeSpan.FromSeconds(2); });
+        if (failedStarts) { await r.Until(AdapterStep.Ready); r.S.Install(Wifi); await r.Until(AdapterStep.Failed); }
+        else await r.Until(AdapterStep.Installed);
+        r.A.Silent = true;
+        await Task.Delay(50);
+        r.S.GoBack();
+        Assert.Equal((AdapterStep.GoingBack, false, null), (r.S.View.Step, r.S.View.CanGoBack, r.S.View.Button));
+        lock (r.Seen) r.Seen.Clear();
+        await Task.Delay(1000);
+        Assert.Equal(AdapterStep.GoingBack, r.S.View.Step);
+        lock (r.Seen) Assert.Empty(r.Seen);         // and the button doesn't come back in between
+        var v = await r.Until(AdapterStep.Failed);
+        Assert.Contains("didn't answer", v.Next);
+        r.A.Silent = false;
+        r.S.Again();
+        Assert.Equal((AdapterStep.Searching, null), (r.S.View.Step, r.S.View.Button));
+        await r.Until(AdapterStep.Back);
+        Assert.Equal(1, r.A.Backs);
+    }
+
+    [Fact]
+    public async Task A_second_press_is_not_kept_for_later()
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.Full);
+        await r.Until(AdapterStep.Installed);
+        r.S.GoBack();
+        await r.Until(AdapterStep.GoingBack);
+        await Task.Delay(50);
+        r.S.GoBack();
+        await r.Until(AdapterStep.Back);
+        r.A.Now = FakeAdapter.Runs.Full;
+        await Task.Delay(500);                      // its BlueRetro is out of reach
+        r.S.Again();
+        r.S.Again();
+        await r.Until(AdapterStep.Installed);
+        await Task.Delay(200);
+        Assert.Equal((AdapterStep.Installed, 1, FakeAdapter.Runs.Full), (r.S.View.Step, r.A.Backs, r.A.Now));
+    }
+
+    [Fact]
+    public async Task While_the_full_firmware_is_being_started_there_is_no_way_back_to_press_and_the_start_is_waited_for()
+    {
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.NobodyAfter = TimeSpan.FromMilliseconds(300); a.Boot = TimeSpan.FromSeconds(2); });
+        bool? offered = null;
+        r.A.AtKeep = () => { offered = r.S.View.CanGoBack; r.S.GoBack(); };
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        await r.Until(AdapterStep.Installed);           // 2 s of silence: more than two questions without an answer
+        await Task.Delay(200);
+        Assert.Equal((false, AdapterStep.Installed, 0), (offered, r.S.View.Step, r.A.Backs));
+        lock (r.Seen) Assert.DoesNotContain(r.Seen, v => v.Step is AdapterStep.Failed or AdapterStep.GoingBack);
+    }
+
+    [Fact]
+    public async Task Put_BlueRetro_back_pressed_as_the_sending_begins_ends_the_sending()
+    {
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.FetchStep = TimeSpan.FromMilliseconds(400); });
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        await r.Until(AdapterStep.Loading, v => v.CanGoBack);
+        r.S.GoBack();
+        await r.Until(AdapterStep.Back);
+        Assert.Equal((1, null), (r.A.Backs, r.A.Given));
+        Assert.DoesNotContain("keep", r.A.Asked);
     }
 
     [Fact]

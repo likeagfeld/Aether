@@ -146,6 +146,8 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     public string? Instead;
     /// <summary>A question nobody answers ends only after this time, as on a real network.</summary>
     public TimeSpan NobodyAfter = TimeSpan.Zero;
+    /// <summary>Called when the order to start the full firmware has arrived, before the answer.</summary>
+    public Action? AtKeep;
     int _start;
     /// <summary>Every change that was asked for, in order.</summary>
     public readonly List<string> Asked = [];
@@ -222,6 +224,7 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
                     a._full = a.FullVersion;
                     return RealAnswers.Say("door yes", ("have", 0), ("msg", "done"));
                 case "keep":
+                    a.AtKeep?.Invoke();
                     if (a._full == "" || a._kept) return RealAnswers.Say("door no", ("msg", "That did not work. BlueRetro comes back when you switch the power off and on."));
                     a._kept = true;
                     if (a.AfterKeep == Runs.Door) a._start = 5;

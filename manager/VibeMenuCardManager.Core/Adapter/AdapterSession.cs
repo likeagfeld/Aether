@@ -54,6 +54,8 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
     ulong? _chosen;
     HomeWifi? _install;
     bool _back, _again;
+    bool _going;        // "Put BlueRetro back" was pressed and is not taken up yet: nothing else is shown until then
+    readonly object _show = new();
     TaskCompletionSource _poke = New();
     volatile AdapterState? _onNet;
 
@@ -62,17 +64,45 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
     public event Action<AdapterView>? Changed;
 
     static TaskCompletionSource New() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    void Show(AdapterView v) { if (v == View) return; View = v; Changed?.Invoke(v); }
+    void Show(AdapterView v)
+    {
+        lock (_show)
+        {
+            if (_going || v == View) return;
+            View = v;
+            Changed?.Invoke(v);
+        }
+    }
     void Log(string s) => log?.Invoke(s);
     void Poke() { lock (_lock) _poke.TrySetResult(); }
 
-    /// <summary>The player's answers. Each is kept until the session can act on it.</summary>
+    /// <summary>The player's answers. Each is kept until the session can act on it. A button that isn't shown can't be pressed, and a press takes its
+    /// button away at once: the adapter may need seconds to answer, and a second press would be carried out later.</summary>
     public void Choose(ulong id) { _chosen = id; Poke(); }
     public void Install(HomeWifi wifi) { lock (_lock) _install = wifi; Poke(); }
-    public void GoBack() { _back = true; Poke(); }
-    public void Again() { _again = true; Poke(); }
+    public void GoBack()
+    {
+        lock (_show)
+        {
+            if (!View.CanGoBack) return;
+            Show(GoingBack);
+            _going = _back = true;
+        }
+        Poke();
+    }
+    public void Again()
+    {
+        lock (_show)
+        {
+            if (View.Button == null || View.AskWifi) return;
+            Show(new(AdapterStep.Searching, "Looking for your adapter…"));
+            _again = true;
+        }
+        Poke();
+    }
+    static readonly AdapterView GoingBack = new(AdapterStep.GoingBack, "Putting BlueRetro back…", "Leave the Saturn on.");
     /// <summary>Back at the first question: what was asked for and not begun is dropped.</summary>
-    public void Forget() { lock (_lock) _install = null; _back = false; }
+    public void Forget() { lock (_lock) _install = null; _going = _back = false; }
 
     /// <summary>Waits, but at most until something was heard, lost or pressed.</summary>
     async Task Pause(TimeSpan t, CancellationToken ct)
@@ -331,7 +361,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
     /// <summary>Shows it and waits for the button. A press counts from the moment the sentence is there.</summary>
     async Task UntilAgain(AdapterView v, CancellationToken ct)
     {
-        _again = false; radio.Listen();
+        _again = _going = false; radio.Listen();
         Show(v);
         while (!_again) await Pause(_t.Poll, ct);
         _again = false;
@@ -341,11 +371,11 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
     bool BlueRetroHere(bool silent) => InReach().Any(h => _mine is { } m ? h.Id == m : silent);
 
     /// <summary>What the adapter answers, or null as soon as its BlueRetro is heard: a question nobody answers takes seconds, a file minutes.</summary>
-    async Task<T?> AskOrHear<T>(Func<CancellationToken, Task<T?>> ask, CancellationToken ct) where T : class
+    async Task<T?> AskOrHear<T>(Func<CancellationToken, Task<T?>> ask, CancellationToken ct, bool untilBack = false) where T : class
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var t = ask(stop.Token);
-        while (!t.IsCompleted && !BlueRetroHere(false)) await Task.WhenAny(t, Task.Delay(_t.Look, ct));
+        while (!t.IsCompleted && !BlueRetroHere(false) && !(untilBack && _back)) await Task.WhenAny(t, Task.Delay(_t.Look, ct));
         if (!t.IsCompleted) await stop.CancelAsync();
         try { return await t; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
@@ -371,11 +401,12 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                     if (loading && BlueRetroHere(silent > 5))
                     {
                         await UntilAgain(new(AdapterStep.Failed, "BlueRetro is back.", started != null ? "The new firmware didn't start. Press Try again to install it once more." : "The install was interrupted. Press Try again.", "Try again"), ct);
-                        _onNet = null;
+                        _back = false; _onNet = null;
                         return;
                     }
                     gone ??= Stopwatch.StartNew();
                     silent++;
+                    if (_back && silent > 1) { await NotBack(NoAnswer, s.Door, ct); return; }
                     if (loading ? started == null && gone.Elapsed > _t.FullStart : silent > 5) { _onNet = null; return; }
                     if (started?.Elapsed > _t.FullStart) Show(NotThere);
                     if (loading && silent % 3 == 0 && await AskOrHear(net.Find, ct) is { } moved) host = moved.Host;     // a new address after the restart
@@ -383,8 +414,9 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                     continue;
                 }
                 silent = 0; gone = null;
-                if (_back && (now.Door || now.CanGoBack)) { _back = false; await Return(now, ct); return; }
-                _back = false;
+                s = now;
+                if (_back && (now.Door || now.CanGoBack)) { _going = _back = false; await Return(now, ct); return; }
+                _going = _back = false;
                 string details = $"Address {host}\nVersion {now.Version}";
                 if (!now.Door)
                 {
@@ -397,7 +429,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                     }
                     Show(new(AdapterStep.Installed, $"Your adapter is ready (version {now.Version}).", now.Update == "" ? "You can play. Its settings are on its own page."
                                  : now.OwnUpdates ? $"Version {now.Update} is out. The adapter installs it by itself when nobody plays."
-                                 : $"You can play. Version {now.Update} is out, but this adapter doesn't install it by itself.",
+                                 : $"You can play. Version {now.Update} is out. To get it, put BlueRetro back, then install again with the newest Card Manager.",
                              "Look again", CanGoBack: now.CanGoBack, Page: PageOf(now), Details: details, WayHome: _installed ? Way : ""));
                     loading = false;
                     // somebody may be playing over it: it is not asked again until the player wants something
@@ -416,8 +448,12 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                 {
                     loading = _installed = true;
                     wanted = now.Full;
-                    if (started?.Elapsed > _t.FullStart) Show(NotThere);
-                    else Show(new(AdapterStep.Loading, "Step 2 of 2: starting…", "Leave the Saturn on.", Progress: 1, WayHome: Way));
+                    lock (_show)                // either the way back was pressed before this, and nothing is started, or its button is gone
+                    {
+                        if (_back) continue;
+                        if (started?.Elapsed > _t.FullStart) Show(NotThere);
+                        else Show(new(AdapterStep.Loading, "Step 2 of 2: starting…", "Leave the Saturn on.", Progress: 1, WayHome: Way));
+                    }
                     if (!now.Kept && await AskOrHear(c => net.Tell(host, "keep", c), ct) is { } no) Log("adapter: keep: " + no);
                     started ??= Stopwatch.StartNew();
                 }
@@ -431,12 +467,12 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
                     // the first time by itself, and again by itself: a download that broke off changes nothing
                     _again = false; asked = true; loading = true;
                     Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", now.Text == "" ? "Leave the Saturn on." : now.Text + " Trying again.", CanGoBack: true, Details: details, WayHome: Way));
-                    if (await AskOrHear(c => Load(host, details, c), ct) is { } no) Log("adapter: loading: " + no);
+                    if (await AskOrHear(c => Load(host, details, c), ct, untilBack: true) is { } no) Log("adapter: loading: " + no);
                 }
                 await Pause(_t.Poll, ct);
             }
         }
-        finally { _lookNet = true; }
+        finally { _going = false; _lookNet = true; }
     }
 
     AdapterView NotThere => new(AdapterStep.Failed, "The new firmware hasn't shown up on your WiFi.", "Switch the Saturn off for 5 seconds, then on again, and leave it on. This window goes on by itself.", WayHome: Way);
@@ -448,15 +484,26 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         return net.Give(host, full, n => Show(new(AdapterStep.Loading, "Step 2 of 2: loading the firmware…", "Leave the Saturn on.", Progress: (double)n / full.Image.Length, Details: details, WayHome: Way)), ct);
     }
 
+    const string NoAnswer = "The adapter didn't answer.";
+
+    /// <summary>The way back didn't work. Try again tries just that.</summary>
+    async Task NotBack(string no, bool door, CancellationToken ct)
+    {
+        await UntilAgain(new(AdapterStep.Failed, "That didn't work yet.", no + (door ? " Or hold the adapter's button for 15 seconds: that puts BlueRetro back too."
+                 : " Or hold the adapter's button for 15 seconds, let go, wait a minute and do it once more: that puts BlueRetro back too."), "Try again", WayHome: Way), ct);
+        _back = true;       // that is what is tried again,
+        _onNet = null;      // with whichever program is there by then
+    }
+
     /// <summary>Back to BlueRetro, which never left the adapter.</summary>
     async Task Return(AdapterState s, CancellationToken ct)
     {
-        Show(new(AdapterStep.GoingBack, "Putting BlueRetro back…", "Leave the Saturn on."));
+        Show(GoingBack);
         bool door = s.Door;
         string? no = null;
         if (!door && (no = await net.Tell(s.Host, "door", ct)) == null)       // only the small first program can do it: the full firmware starts it
         {
-            no = "The adapter didn't answer.";
+            no = NoAnswer;
             for (var sw = Stopwatch.StartNew(); !door && sw.Elapsed < _t.Home;)
             {
                 await Pause(_t.Poll, ct);
@@ -464,14 +511,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
             }
         }
         if (door) no = await net.Tell(s.Host, "back", ct);
-        if (no != null)
-        {
-            await UntilAgain(new(AdapterStep.Failed, "That didn't work yet.", no + (door ? " Or hold the adapter's button for 15 seconds: that puts BlueRetro back too."
-                     : " Or hold the adapter's button for 15 seconds, let go, wait a minute and do it once more: that puts BlueRetro back too."), "Try again", WayHome: Way), ct);
-            _back = true;       // that is what is tried again,
-            _onNet = null;      // with whichever program is there by then
-            return;
-        }
+        if (no != null) { await NotBack(no, door, ct); return; }
         _onNet = null;
         radio.Listen();
         for (var sw = Stopwatch.StartNew(); sw.Elapsed < _t.Home && InReach().Count == 0;) await Pause(_t.Poll, ct);
