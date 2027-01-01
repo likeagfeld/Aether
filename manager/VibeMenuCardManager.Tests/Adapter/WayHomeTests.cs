@@ -93,10 +93,13 @@ public class WayHomeTests
 
     /// <summary>The number in the sentence is the adapter's own. AETHER_ADAPTER_SOURCE: the firmware's source folder.</summary>
     [SkippableTheory]
-    [InlineData(Plain, "components/aedoor/dg_core.c", @"if \(c\.unsure >= (\d+)\) \{\s*info->why = DG_GAVE_UP;")]
-    [InlineData(One, "rehearse/chooser/ch_core.c", @"if \(h\.unsure >= (\d+)\) \{\s*i->why = CH_ASKED;")]
-    public void The_number_is_the_one_the_firmware_counts_to(string project, string file, string counts)
+    [InlineData(Plain)]
+    [InlineData(One)]
+    public void The_number_is_the_one_the_firmware_counts_to(string project)
     {
+        var (file, counts) = project == Plain
+            ? ("components/aedoor/dg_core.c", @"if \(c\.unsure >= (\d+)\) \{\s*info->why = DG_GAVE_UP;")
+            : ("rehearse/chooser/ch_core.c", @"if \(h\.unsure >= (\d+)\) \{\s*i->why = CH_ASKED;");
         var way = WayHome.For(project)!;
         Assert.Contains($", {Words[way.Starts]} times.", way.Text);
         Assert.Single(Words.Skip(2), w => way.Text.Contains(w + " times"));
