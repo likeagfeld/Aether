@@ -23,7 +23,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [How long a round trip takes](modem-round-trip.md) | How long does one modem leg take, and where does the time go? | About 100-125 ms a leg, nearly all of it in the modems | 2026-12-24 |
 | [What happens when the Saturn reads too slowly](modem-full-buffer.md) | Does the modem drop or hold bytes when the Saturn's 16-byte buffer is full, and does reading twice a field help? | A real NetLink holds them; reading twice helps where there is room | 2026-12-09 |
 | [Reading the NetLink's firmware](modem-firmware.md) | Where does the NetLink spend its time, and could a setting shorten it? | Unclear: reading only, nothing sent to a modem | 2026-12-24 |
-| [The tunnel's queue](dreampi-tunnel-queue.md) | How much does the DreamPi's own tunnel program add to a round trip? | 11-33 ms on Python 2.7 on a PC; never measured on a DreamPi | 2026-12-24 |
+| [The tunnel's queue](dreampi-tunnel-queue.md) | How much does the DreamPi's own tunnel program add to a round trip? | 11-33 ms on Python 2.7 on a PC; one short game each way on a real DreamPi: 3 steps less delay with the fix, not proven | 2027-01-01 |
 | [Dialling again](dial-and-redial.md) | How long do a dial, a redial and a dropped call take to come back? | About 26-60 s when nothing goes wrong; slow cases explained in part | 2026-12-22 |
 
 ## Input delay and staying smooth

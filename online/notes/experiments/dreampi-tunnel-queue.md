@@ -2,13 +2,30 @@
 
 **Question:** How much does the DreamPi's own tunnel program add to a round trip?
 
-**Verdict:** 11-33 ms on Python 2.7 on a PC; never measured on a DreamPi.
+**Verdict:** 11-33 ms on Python 2.7 on a PC. One short game each way on a real DreamPi: 3 steps less delay with the fix, not proven.
 
 **Setup:** The tunnel's queue code under Python 2.7 (what a DreamPi runs) and Python 3, with a made-up serial port.
 
 **Read this first:** The fix exists (`claude/dreampi-queue`). **The one-DreamPi test has steps written and was not run.**
 
 ## Runs, newest first
+
+### 2027-01-01: Is a game over a real DreamPi better with our fix?
+
+- **Ran on:** A real Saturn with a modem and a DreamPi (Farkus's) against one emulated console (R11's Mac, which hosted), public internet, Saturn Bomberman 3BA70E21, Adaptive, helper 56080a2b on our side. Game 1 (12:47:28 to 12:51:28 ET) with the DreamPi as it was, game 2 (12:54:33 to 13:05:03) with the fix put in between
+- **Result:** Only the battles compare, as game 2 stood in the opening film and the title until 13:03. Both at 60 steps a second, 0 differences between the consoles
+
+| | Battle, game 1 (120 s) | Battle, game 2 (75 s) |
+|---|---|---|
+| Delay in steps, middle / most | 13 / 13 | 10 / 10 |
+| Raised because Farkus's side asked for 13 | twice | never |
+| Waits of 12 ms or more on the emulated console | 4, 0.22 s | 2, 0.11 s |
+| Gaps of 50 ms or more between Farkus's pad datagrams | 1 | 0 |
+| Longest gap | 50 ms | 44 ms |
+
+  In game 2 the delay went to 13 once as well, for 42 s in the title's menu. Helper to helper 21 to 29 ms in both games. Farkus's own line and the whole round trip are not in our log: the published disc doesn't report the lines
+- **Verdict:** a lower delay by 3 steps (about 50 ms) with the fix, but one short game each: fits the fix, doesn't prove it
+- **Raw data:** `~/sblab/farkus/game4-helper.log`, `game4-in.log`, `game4-ping.log`, tables by `pair.py` there, on R11's Mac
 
 ### 2026-12-24: What does the delay budget look like from Rudger's recorded leg and simulation?
 
