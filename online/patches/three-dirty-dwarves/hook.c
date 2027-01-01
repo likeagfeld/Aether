@@ -56,6 +56,8 @@ void tdd_boot_sites_apply(void), tdd_duk_sites_apply(void);    /* tdd_sites.h, b
 #define TDD_LOAD         0x060347FCUL  /* load-by-name(r4 = name, r5 = dest) */
 #define TDD_VBL_HANDLER  0x0602E910UL  /* the game's VBLANK-IN handler (SYS_SETUINT 0x40) */
 #define TDD_DUK_VBL      0x060604E0UL  /* DUKSEGA.BIN's own VBLANK-IN handler */
+#define TDD_VBO_HANDLER  0x0602E960UL  /* the game's VBLANK-OUT handler (SYS_SETUINT 0x41): it asks for the frame change */
+#define TDD_DUK_VBO      0x06060544UL  /* DUKSEGA.BIN's own */
 #define TDD_POST_VIDEO   0x060315D4UL  /* first call after the video returns */
 #define TDD_PARSER       0x0602EC14UL  /* SMPC INTBACK result parser (in the SMPC ISR) */
 #define TDD_VBLCNT       0x0605870CUL  /* free-running VBL counter */
@@ -105,6 +107,8 @@ static fn4 volatile const g_fsinit = (fn4)TDD_FSINIT;
 static fn4 volatile const g_load = (fn4)TDD_LOAD;
 static fn0 volatile const g_vbl = (fn0)TDD_VBL_HANDLER;
 static fn0 volatile const g_dukvbl = (fn0)TDD_DUK_VBL;
+static fn0 volatile const g_vbo = (fn0)TDD_VBO_HANDLER;
+static fn0 volatile const g_dukvbo = (fn0)TDD_DUK_VBO;
 static fn4 volatile const g_postvideo = (fn4)TDD_POST_VIDEO;
 static u32 (*volatile const g_parser)(void) = (u32 (*)(void))TDD_PARSER;
 static fn0 volatile const g_padreset = (fn0)TDD_PAD_RESET;
@@ -264,11 +268,28 @@ static void vbl_core(void)
     ls_keepalive();                 /* alive while it loads or plays a video: an old run's STALL */
 }
 
-/* V-Blank-OUT, before the game's: the field's second read. */
+/* V-Blank-OUT, before the game's: nothing. The game asks for the frame change there, and the VDP1 looks for it 60 us after V-Blank. */
 void ls_vbl_core(void)
+{
+}
+
+/* V-Blank-OUT, after the game's: the field's second read. */
+static void vbo_core(void)
 {
     if (t_active && !t_in_wait)
         ls_vbl_read2();
+}
+
+void tdd_vbo_c(void)
+{
+    g_vbo();
+    vbo_core();
+}
+
+void tdd_duk_vbo_c(void)
+{
+    g_dukvbo();
+    vbo_core();
 }
 
 void tdd_vbl_c(void)
@@ -796,6 +817,8 @@ TDD_THUNK(tdd_frame, tdd_frame_c);
 TDD_THUNK(tdd_fsinit, tdd_fsinit_c);
 TDD_THUNK(tdd_vbl, tdd_vbl_c);
 TDD_THUNK(tdd_duk_vbl, tdd_duk_vbl_c);
+TDD_THUNK(tdd_vbo, tdd_vbo_c);
+TDD_THUNK(tdd_duk_vbo, tdd_duk_vbo_c);
 TDD_THUNK(tdd_parse, tdd_parse_c);
 TDD_THUNK(tdd_load, tdd_load_c);
 TDD_THUNK(tdd_padreset, tdd_padreset_c);

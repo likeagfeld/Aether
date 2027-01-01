@@ -103,15 +103,16 @@ class Limits(unittest.TestCase):
         self.assertEqual([c[0] for c in g.code], ["hook_wait"] * 2)
 
     def test_no_read_before_a_frame_change_asked_for_in_v_blank_out(self):
-        """Keriotosse and Three Dirty Dwarves ask for the frame change in their V-BLANK-OUT routine, behind the hook's read of the modem. Over the
-        adapter the read took it past the VDP1's look: 1,788 of 1,872 frames came a field late, and every one, by 2 us. The call of ls_rx goes
-        there, the rest of ls_vbl_core stays. Found by the source: a hook.c that chains V-BLANK-OUT by name and calls ls_vbl_read2 in ls_vbl_core.
+        """Keriotosse asks for the frame change in its V-BLANK-OUT routine, behind the hook's read of the modem. Over the adapter the read took it
+        past the VDP1's look: 1,788 of 1,872 frames came a field late. The call of ls_rx goes there, the rest of ls_vbl_core stays. Three Dirty
+        Dwarves was like it, over the modem too: its hook reads behind the game's routine now.
+        Found by the source: a hook.c that chains V-BLANK-OUT by name and calls ls_vbl_read2 in ls_vbl_core.
         Not found: Batsugun, whose hook_vblank calls ls_rx itself before the game's routine (not measured), and WarCraft II, which takes its vector
         as it runs (its frame change is asked for in V-blank, 19 lines before)"""
         reads = re.compile(r"void ls_vbl_core\(void\)\s*\{[^}]*ls_vbl_read2\(\)")
         names = [n for n in adapterfile.GAMES for s in [(adapterfile.PATCHES / n / "hook.c")] if s.is_file() for t in [s.read_text(encoding="utf-8")]
                  if "ls_vbl_chain(LS_VEC_VBLANK_OUT)" in t and reads.search(t)]
-        self.assertEqual(sorted(names), ["keriotosse", "three-dirty-dwarves"])
+        self.assertEqual(names, ["keriotosse"])
         for name in names:
             with self.subTest(name):
                 self.assertIn(("ls_vbl_core", 0x30, "D108410B", "00090009"), adapterfile.GAMES[name].code)

@@ -59,6 +59,7 @@ TITLE = "THREE DIRTY DWARVES"
 SITES = [
     ("0BOOT.DAT", 0x0602E8F4, 0x06040AAC, "_tdd_frame"),
     ("0BOOT.DAT", 0x0602904C, 0x0602E910, "_tdd_vbl"),
+    ("0BOOT.DAT", 0x06029050, 0x0602E960, "_tdd_vbo"),
     ("0BOOT.DAT", 0x0602EC0C, 0x0602EC14, "_tdd_parse"),
     ("0BOOT.DAT", 0x06028E54, 0x06034624, "_tdd_fsinit"),
     ("0BOOT.DAT", 0x060289E4, 0x060347FC, "_tdd_load"),
@@ -97,6 +98,7 @@ SITES = [
     ("STAGE13/STAGE13.OVL", 0x06060328, 0x060347FC, "_tdd_load"),
     ("STAGE14/STAGE14.OVL", 0x0606321C, 0x06037AFC, "_tdd_nwexec_c"),
     ("DUKSEGA.BIN", 0x060605EC, 0x060604E0, "_tdd_duk_vbl"),
+    ("DUKSEGA.BIN", 0x060605F0, 0x06060544, "_tdd_duk_vbo"),
     ("DUKSEGA.BIN", 0x060605F4, 0x0602E9B0, "_tdd_padreset"),
     ("DUKSEGA.BIN", 0x06060A04, 0x0606D770, None),          # val12 video keepalives: the VBL keeps the line
     ("DUKSEGA.BIN", 0x06060F04, 0x0606D770, None),

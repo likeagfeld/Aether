@@ -10,6 +10,7 @@ The discs for both modems (mkonline.py ADAPTER_IDS) have theirs in pins_adapter.
   pins.py record --adapter DISC BUILT.cue ...
 DISC - instead of a cue: a disc nobody has built yet. Its row has no data; the first build's is recorded.
 A hook changed: give the game a new id in mkonline.py (NEXT_IDS; the old one to RETIRED_IDS) and helper/sbhelper.py, rebuild, record.
+Nothing in the shared step changed: KEPT_IDS, with the reason, and the old and the new disc played against each other.
 Sources changed but the disc did not: record alone."""
 import hashlib
 import json
@@ -24,6 +25,14 @@ import mkonline  # noqa: E402
 PATCHES, FILE = HERE.parent / "patches", HERE / "pins.json"
 ADAPTER_FILE, MODULE = HERE / "pins_adapter.json", ("common/p2mod/p2mod.c", "common/p2mod/p2mod.ld")
 C_TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|/\*.*?\*/|//[^\n]*', re.S)
+
+
+# Game data that may change under its id, with the reason: nothing in the shared step moves, so a copy from before plays in step with one from after.
+KEPT_IDS = {
+    # Three Dirty Dwarves: its hook reads the modem behind the game's V-BLANK-OUT routine, no longer before it. Only the time of that read moved.
+    "9E1A2E02": "DC541FA7",
+    "69E5D321": "ED7B82B4",
+}
 
 
 def plain_c(text):
@@ -99,7 +108,7 @@ def source_problems(disc, adapter=False):
 
 def disc_problems(row, match_id, data):
     """A built disc's game data under an id that was given for other data. A new id has no row until it is recorded (test_pins.py)."""
-    if row and row["id"] == match_id and row["data"] not in (None, data):
+    if row and row["id"] == match_id and row["data"] not in (None, data, KEPT_IDS.get(match_id)):
         return ["the game data changed (%s, was %s) under the unchanged id %s: it needs a new match id" % (data, row["data"], match_id)]
     return []
 

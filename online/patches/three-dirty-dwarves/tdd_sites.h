@@ -10,12 +10,13 @@
 void tdd_frame(void), tdd_vbl(void), tdd_parse(void), tdd_fsinit(void), tdd_load(void), tdd_logo_load(void);
 void tdd_duk_load(void), tdd_post_video(void), tdd_pause_tick(void), tdd_continue(void), tdd_exitreq(void);
 void tdd_fchg(void), tdd_fstep(void), tdd_ldexec(void), tdd_duk_vbl(void), tdd_padreset(void);
-void tdd_duk_malloc(void), tdd_duk_calloc(void), tdd_cdstat(void);
+void tdd_duk_malloc(void), tdd_duk_calloc(void), tdd_cdstat(void), tdd_vbo(void), tdd_duk_vbo(void);
 
 /* @table tdd_boot_sites 0BOOT.DAT */
 static const struct t3_site tdd_boot_sites[] = {
     TS(0x0602E8F4, 0x06040AAC, tdd_frame),
     TS(0x0602904C, 0x0602E910, tdd_vbl),
+    TS(0x06029050, 0x0602E960, tdd_vbo),
     TS(0x0602EC0C, 0x0602EC14, tdd_parse),
     TS(0x06028E54, 0x06034624, tdd_fsinit),
     TS(0x060289E4, 0x060347FC, tdd_load),
@@ -40,6 +41,7 @@ static const struct t3_site tdd_boot_sites[] = {
 /* @table tdd_duk_sites DUKSEGA.BIN */
 static const struct t3_site tdd_duk_sites[] = {
     TS(0x060605EC, 0x060604E0, tdd_duk_vbl),
+    TS(0x060605F0, 0x06060544, tdd_duk_vbo),
     TS(0x060605F4, 0x0602E9B0, tdd_padreset),
     TS(0x060600C8, 0x06100000, 0x060FC000),             /* heap carve */
     TS(0x06061858, 0x06041F84, tdd_duk_malloc),         /* the allocation guard (the user's fix round 2) */

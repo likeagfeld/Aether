@@ -204,10 +204,7 @@ GAMES = {
          "ls_p2_line", "ls_p2_at")), (0x06001800, 0x06001A80, ("p2_begin", "p2_left", "p2_rd", "p2_wr", "p2_pump*", "ls_p2_end", "p2_off",
          "ls_p2_vec1")))),
     # asks: the game's one pad request, in 0BOOT.DAT. until 24: with 100 the module would be 28 bytes too long for its place
-    # code: as Keriotosse's. The frame change was asked for 61.9 us after V-BLANK-OUT, the VDP1 looks at 59.7: every second frame was not shown.
-    # Now it is 27.1 (emulated)
-    "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210),
-         code=(("ls_vbl_core", 0x30, "D108410B", "00090009"),)),
+    "three-dirty-dwarves": Game(0x06001010, 0x06001C00, 2, 24, 8, chain=1, dense=1, waits=1, asks=(0x0602EB48, 0xE10A2210, 0xE1082210)),
     # padw 12: a packet carries twelve bytes. idle, span: its two waits, 0x06004628 and 0x06004670; two visits take 6.7 ms, and a step that has
     # much to do got a third picture. own: its V-BLANK-IN routine. asks: its request, in 1.BIN
     "warcraft-ii": Game(0x06001010, 0x06001C00, 12, full=0, idle=0x06004628, span=0x68, chain=1, dense=1, hang="xb_hangup_modem", waits=1, inside=1,

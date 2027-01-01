@@ -280,6 +280,10 @@ SOURCE_RULES = {
                            body(s, "static void __attribute__((noinline)) ls_step(void)"),
     "vbl_skips_wait": lambda s: 0 <= body(s, "static void vbl_core(void)").find(
         "if (!t_active || t_in_wait)\n        return;") < body(s, "static void vbl_core(void)").find("ls_rx();"),
+    # the game asks for the frame change in V-BLANK-OUT: with the read before it every fourth picture or so came a field late
+    "frame_change_first": lambda s: body(s, "void ls_vbl_core(void)").strip("{} \n") == "" and "ls_vbl_read2();" in body(s, "static void vbo_core(void)")
+                                    and "    g_vbo();\n    vbo_core();" in body(s, "void tdd_vbo_c(void)")
+                                    and "    g_dukvbo();\n    vbo_core();" in body(s, "void tdd_duk_vbo_c(void)"),
     "load_stall": lambda s: "u32 sr = ls_mask_irq();\n        S.run -= 2;\n        ls_send(0, LS_STALL);\n"
                             "        S.run += 2;\n        ls_unmask_irq(sr);" in body(s, "static void load_note(void)"),
     "lsnet_knobs": lambda s: all("#define %s\n" % k in s for k in ("LS_KEEPALIVE", "LS_DROP_RESETS", "LS_TX_MASKED"))
@@ -511,7 +515,7 @@ class Retail(unittest.TestCase):
         0BOOT.DAT and DUKSEGA.BIN, with the same retail words and the same hook symbols or values."""
         mk = mk3dd()
         want = [(f, a, o, v) for f, a, o, v in mk.SITES if f in mk.RAM_FILES and v is not None]
-        self.assertEqual(len(want), 25)
+        self.assertEqual(len(want), 27)
         self.assertEqual(mk.ram_sites(), want)
 
     def test_tddip_is_the_retail_ip_with_hook_boot(self):
@@ -682,10 +686,12 @@ class Customisations(unittest.TestCase):
                   "_tdd_duk_load", "_tdd_post_video", "_tdd_pause_tick", "_tdd_continue", "_tdd_exitreq",
                   "_tdd_nwexec_c", "_tdd_strstop_c", "_tdd_fchg", "_tdd_fstep", "_tdd_ldexec", "_tdd_padreset",
                   "_tdd_softreset_vec", "_tdd_bup_vec", "_tdd_duk_vbl", "_tdd_duk_malloc", "_tdd_duk_calloc",
-                  "_tdd_cdstat"):
+                  "_tdd_cdstat", "_tdd_vbo", "_tdd_duk_vbo"):
             self.assertIn(n, names)
-        self.assertEqual(len(mk.SITES), 48)
+        self.assertEqual(len(mk.SITES), 50)
         t = {(e[0], e[1]): e[2:] for e in mk.SITES}
+        self.assertEqual(t[("0BOOT.DAT", 0x06029050)], (0x0602E960, "_tdd_vbo"))         # V-BLANK-OUT: the game's first
+        self.assertEqual(t[("DUKSEGA.BIN", 0x060605F0)], (0x06060544, "_tdd_duk_vbo"))
         self.assertEqual(t[("DUKSEGA.BIN", 0x06061858)], (0x06041F84, "_tdd_duk_malloc"))
         self.assertEqual(t[("DUKSEGA.BIN", 0x060618A0)], (0x06041F84, "_tdd_duk_calloc"))
         self.assertEqual(t[("0BOOT.DAT", 0x06029F24)], (0x060FFFFC, 0x060FBFFC))        # the heap carve, 16 KB
