@@ -155,7 +155,7 @@ int main(void)
     start("the main page"); up();
     CHECK(!strcmp(P.head[0], "Aether firmware 0.1.1"), "%s", P.head[0]);
     CHECK(!strcmp(P.head[1], "WiFi: joined"), "%s", P.head[1]);
-    CHECK(P.rows == 3, "%d rows", P.rows);
+    CHECK(P.rows == 3 && !strcmp(P.row[2], "Put BlueRetro back") && !P.note[0][0], "%d rows, %s", P.rows, P.note[0]);
     CHECK(sent("AT%I?\r") && sent("AT%U?\r") && sent("AT%B?\r"), "not asked: %s", A.sent);
     CHECK(!A.writes, "it began something");
     A.wifi = 0; run(200); CHECK(!strcmp(P.head[1], "WiFi: not set up"), "%s", P.head[1]);
@@ -174,14 +174,14 @@ int main(void)
 
     start("old firmware"); A.old = true; up();
     CHECK(!strcmp(P.head[0], "Aether firmware (older)"), "%s", P.head[0]);
-    pick(1); CHECK(reads("Update the adapter first"), "%s", P.text ? P.text : "");
-    field(TK_NO); A.upd = U_READY; run(200); pick(0);
+    CHECK(P.rows == 2 && strstr(P.note[1], "Card Manager"), "%d rows, %s", P.rows, P.note[1]);
+    A.upd = U_READY; run(200); pick(0);
     CHECK(T.page == TP_OFFER, "an old one is not offered its update: %d", T.page);
 
     start("no update"); up(); pick(0); CHECK(reads("No new version found"), "%s", P.text ? P.text : "");
     start("no WiFi"); A.wifi = 0; up(); pick(0); CHECK(reads("Aether-Setup"), "%s", P.text ? P.text : "");
     field(TK_NO); CHECK(T.page == TP_MAIN, "B: page %d", T.page);
-    pick(2); CHECK(reads("Aether-Setup"), "the help row");
+    pick(1); CHECK(reads("Aether-Setup"), "the help row");
 
     start("the update"); A.upd = U_READY; up();
     CHECK(strstr(P.row[0], "(new)") != 0, "%s", P.row[0]);
@@ -222,7 +222,7 @@ int main(void)
     start("the link is lost for good"); A.upd = U_READY; up(); pick(0); field(TK_YES); run(300); A.mute = true;
     CHECK(until(TP_TEXT, 70) && reads("The update didn't work"), "page %d", T.page);
 
-    start("BlueRetro's list"); up(); pick(1);
+    start("BlueRetro's list"); up(); pick(2);
     CHECK(T.page == TP_BACK && P.rows == 3, "page %d, %d rows", T.page, P.rows);
     CHECK(!strcmp(P.row[0], "v25.04 (your original)") && !strcmp(P.row[1], "v1.8.3 (download)") && !strcmp(P.row[2], "v25.10-beta (download)"),
           "%s / %s / %s", P.row[0], P.row[1], P.row[2]);
@@ -237,7 +237,7 @@ int main(void)
     CHECK(until(TP_AWAY, 40) && sent("AT%B=R\r") && bars > 20, "page %d", T.page);
     CHECK(until(TP_TEXT, 20) && reads("BlueRetro is back"), "page %d: %s", T.page, P.text ? P.text : "");
     CHECK(!sent("AT%U=1"), "an update was begun");
-    start("the original"); up(); pick(1); pick(0); pick(1);
+    start("the original"); up(); pick(2); pick(0); pick(1);
     CHECK(until(TP_TEXT, 25) && reads("BlueRetro is back") && sent("AT%B=1\r") && !A.writes, "page %d", T.page);
 
     static const struct { const char* n; int fails_at; bool still, dies, stays, never, call; uint32_t least, most; const char* text; } worse[] = {
@@ -245,39 +245,59 @@ int main(void)
         { "no download",               0, 1, 0, 0, 0, 0, 58, 65, "Going back to BlueRetro didn't work" },
         { "power lost at 40, back",    0, 0, 1, 0, 0, 0,  0, 25, "Going back to BlueRetro didn't work" },
         { "Aether is still there",     0, 0, 0, 1, 0, 0,  0, 45, "Going back to BlueRetro didn't work" },
-        { "nothing comes back",        0, 0, 0, 0, 1, 0, 70, 90, "BlueRetro should be back" },
+        { "nothing comes back",        0, 0, 0, 0, 1, 0, 70, 90, "doesn't answer. Switch the Saturn off and on" },
         { "refused, back",             0, 0, 0, 0, 0, 1,  0,  2, "can't do that now" },
     };
     for (unsigned i = 0; i < sizeof(worse) / sizeof(worse[0]); i++) {
         start(worse[i].n); up();
         A.fails_at = worse[i].fails_at; A.still = worse[i].still; A.dies = worse[i].dies; A.stays_old = worse[i].stays;
         A.never = worse[i].never; A.call = worse[i].call;
-        pick(1); pick(1); pick(1);
+        pick(2); pick(1); pick(1);
         uint32_t from = g_frames;
         CHECK(until(TP_TEXT, 200) && reads(worse[i].text), "page %d: %s", T.page, P.text ? P.text : "");
         from = (g_frames - from) / FPS;
         CHECK(from >= worse[i].least && from <= worse[i].most, "after %u s", from);
     }
 
-    static const struct { const char *n, *board, *lay, *head; int state, wifi; const char* text; } no[] = {
-        { "by cable",             "hw1", "C", 0, 2, 2, "installed by cable" },
-        { "by cable, a list",     "hw1", "C", 0, 0, 2, "installed by cable" },
-        { "layout unknown",       "hw1", "?", 0, 0, 2, "doesn't know this adapter's type" },
-        { "layout unknown, locked", "hw1", "?", 0, 2, 2, "doesn't know this adapter's type" },
-        { "board unknown",        "hw2", "B", 0, 0, 2, "doesn't know this adapter's type" },
-        { "not looked up yet",    "hw1", "B", 0, 1, 2, "still looking up" },
-        { "not looked up, no WiFi", "hw1", "B", 0, 1, 0, "Aether-Setup" },
-        { "an empty list",        "hw1", "B", "\r\n%B:0,0\r\n", 0, 2, "no BlueRetro version" },
-        { "a list of nonsense",   "hw1", "B", "\r\n%B:2,0\r\n%B:1,v 1,K\r\n%B:2,v1.8.3,X\r\n%B:3,0123456789012345,D\r\n%B:,v1,D\r\n", 0, 2, "no BlueRetro version" },
-        { "a wrong head",         "hw1", "B", "\r\n%B:1,9\r\n%B:1,v1.8.3,D\r\n", 0, 2, "Update the adapter first" },
+    /* the row only when the adapter says that it can; else where it is done instead. note 0: the row is there, and text is what a press says */
+    static const struct { const char *n, *board, *lay, *head; int state, wifi; const char *note, *text; } no[] = {
+        { "by cable",             "hw1", "C", 0, 2, 2, "USB cable", 0 },
+        { "by cable, a list",     "hw1", "C", 0, 0, 2, "USB cable", 0 },
+        { "beside, locked",       "hw1", "B", 0, 2, 2, "Card Manager", 0 },
+        { "layout unknown",       "hw1", "?", 0, 0, 2, "Card Manager", 0 },
+        { "layout unknown, locked", "hw1", "?", 0, 2, 2, "Card Manager", 0 },
+        { "a layout to come",     "hw1", "D", 0, 0, 2, "Card Manager", 0 },
+        { "board unknown",        "hw2", "B", 0, 0, 2, "Card Manager", 0 },
+        { "an empty list",        "hw1", "B", "\r\n%B:0,0\r\n", 0, 2, "Card Manager", 0 },
+        { "no list to be had, no original", "hw1", "B", "\r\n%B:0,3\r\n", 0, 2, "Card Manager", 0 },
+        { "a list of nonsense",   "hw1", "B", "\r\n%B:2,0\r\n%B:1,v 1,K\r\n%B:2,v1.8.3,X\r\n%B:3,0123456789012345,D\r\n%B:,v1,D\r\n", 0, 2, "Card Manager", 0 },
+        { "a wrong head",         "hw1", "B", "\r\n%B:1,9\r\n%B:1,v1.8.3,D\r\n", 0, 2, "Card Manager", 0 },
+        { "not looked up yet",    "hw1", "B", 0, 1, 2, 0, "still looking up" },
+        { "not looked up, no WiFi", "hw1", "B", 0, 1, 0, 0, "Aether-Setup" },
     };
     for (unsigned i = 0; i < sizeof(no) / sizeof(no[0]); i++) {
         start(no[i].n); A.board = no[i].board; A.lay = no[i].lay; A.head = no[i].head; A.state = no[i].state; A.wifi = no[i].wifi;
-        up(); pick(1);
-        CHECK(T.page == TP_TEXT && reads(no[i].text), "page %d: %s", T.page, P.text ? P.text : "");
+        up();
+        if (no[i].note) {
+            CHECK(P.rows == 2 && strstr(P.note[1], no[i].note), "%d rows, %s", P.rows, P.note[1]);
+            for (int k = 0; k < 2; k++) CHECK(!strstr(P.row[k], "BlueRetro"), "row %s", P.row[k]);
+            field(TK_DOWN); field(TK_DOWN); CHECK(T.cur == 0, "the cursor stands on row %d", T.cur);
+            field(TK_UP); field(TK_YES); run(1); CHECK(T.page == TP_TEXT && reads("Aether-Setup"), "page %d", T.page);
+        } else {
+            CHECK(P.rows == 3 && !P.note[0][0], "%d rows, %s", P.rows, P.note[0]);
+            pick(2); CHECK(T.page == TP_TEXT && reads(no[i].text), "page %d: %s", T.page, P.text ? P.text : "");
+        }
         CHECK(!sent("AT%B=") && !A.writes, "something was begun");
     }
-    start("the original first, the others later"); A.head = "\r\n%B:1,1\r\n%B:1,v25.04,K\r\n"; A.wifi = 0; up(); pick(1);
+    start("no press is lost beside an answer"); up();
+    for (int i = 0, at; i < 260; i++) { at = T.cur; field(TK_DOWN); CHECK(T.cur == (at + 1) % 3, "field %d: row %d after %d", i, T.cur, at); field(0); }
+    start("it learns the way, and loses it"); A.lay = "?"; A.state = 2; up(); CHECK(P.rows == 2, "%d rows", P.rows);
+    A.lay = "B"; A.state = 0; run(300); CHECK(P.rows == 3, "%d rows", P.rows);
+    field(TK_UP); CHECK(T.cur == 2, "row %d", T.cur);
+    A.state = 2; run(300); CHECK(P.rows == 2 && T.cur < 2, "%d rows, row %d", P.rows, T.cur);
+    A.state = 0; run(300); pick(2); CHECK(T.page == TP_BACK, "page %d", T.page);
+    A.state = 2; run(300); CHECK(T.page == TP_MAIN, "the list of a way that is gone: page %d", T.page);
+    start("the original first, the others later"); A.head = "\r\n%B:1,1\r\n%B:1,v25.04,K\r\n"; A.wifi = 0; up(); pick(2);
     CHECK(P.rows == 1 && reads("") == 0 && !strcmp(P.head[0], "Looking up more versions..."), "%d rows, %s", P.rows, P.head[0]);
     A.head = 0; A.wifi = 2; run(200); CHECK(T.page == TP_BACK && P.rows == 3 && !strcmp(P.head[0], "Which version?"), "%d rows, %s", P.rows, P.head[0]);
     A.head = "\r\n%B:1,3\r\n%B:1,v25.04,K\r\n"; run(200);
@@ -286,7 +306,7 @@ int main(void)
     start("more than the page holds");
     static char many[600] = "\r\n%B:21,0\r\n";
     for (int i = 1; i <= 21; i++) sprintf(many + strlen(many), "%%B:%d,v1.%d,%c\r\n", i, i, i > 1 ? 'D' : 'K');
-    A.head = many; up(); pick(1); CHECK(P.rows == TL_LIST && !strcmp(P.row[11], "v1.12 (download)"), "%d rows", P.rows);
+    A.head = many; up(); pick(2); CHECK(P.rows == TL_LIST && !strcmp(P.row[11], "v1.12 (download)"), "%d rows", P.rows);
 
     printf("test_tool: %d checks, %d failed\n", checks, fails);
     return fails != 0;

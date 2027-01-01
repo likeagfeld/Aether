@@ -154,6 +154,13 @@ static int tool_answer(void)
 static void tool_turn(int page) { T.page = (uint8_t)page; T.cur = 0; T.since = g_frames; }
 static void tool_say(const char* text) { T.text = text; T.asks = TA_IDLE; tool_turn(TP_TEXT); }
 
+/* Can this adapter put BlueRetro back from here? It says so itself: beside BlueRetro (B), and its list is not "locked" (2). Only then is the
+ * row there, so the same disc serves a firmware that hasn't learned it and one that has. */
+static bool tool_can(void)
+{
+    return T.known && T.hw1 && T.layout == 'B' && (T.list == 1 || ((T.list == 0 || T.list == 3) && T.nv));
+}
+
 static void tool_find(void)
 {
     link_close();
@@ -250,7 +257,8 @@ static void tool_answered(int asks, int r)
             memcpy(T.v, T.w, sizeof(T.v));
             T.next = g_frames + 2u * g_fps;
             if (T.page == TP_FIND) tool_turn(TP_MAIN);
-            if (T.page == TP_BACK && T.cur >= T.nv) tool_turn(TP_MAIN);
+            if (T.page == TP_BACK && (!tool_can() || T.cur >= T.nv)) tool_turn(TP_MAIN);
+            if (T.page == TP_MAIN && T.cur >= 2 + tool_can()) T.cur = 0;
         }
         return;
     case TA_ORDER:
@@ -286,19 +294,14 @@ static void tool_update(void)
     else tool_say("No new version found. The adapter looks for one by itself while it's on WiFi.");
 }
 
-/* "Put BlueRetro back" */
 static void tool_back(void)
 {
-    if (!T.known || T.list < 0) tool_say("Update the adapter first. " TX_NOTHING);
-    else if (T.layout != 'C' && (!T.hw1 || T.layout != 'B')) tool_say("This tool doesn't know this adapter's type. " TX_NOTHING);
-    else if (T.list == 2 || T.layout == 'C') tool_say("This adapter was installed by cable. The way back to BlueRetro is that cable.");
-    else if (T.nv) tool_turn(TP_BACK);
-    else if (T.list == 1 && T.wifi != TW_JOINED) tool_turn(TP_TEXT), T.text = 0;
-    else tool_say(T.list == 1 ? "The adapter is still looking up the versions. Try again in a minute."
-                              : "There is no BlueRetro version for this adapter.");
+    if (T.nv) tool_turn(TP_BACK);
+    else if (T.wifi != TW_JOINED) tool_turn(TP_TEXT), T.text = 0;
+    else tool_say("The adapter is still looking up the versions. Try again in a minute.");
 }
 
-static int tool_rows(void) { return T.page == TP_MAIN ? 3 : T.page == TP_BACK ? T.nv : T.page == TP_WARN ? 2 : 0; }
+static int tool_rows(void) { return T.page == TP_MAIN ? 2 + tool_can() : T.page == TP_BACK ? T.nv : T.page == TP_WARN ? 2 : 0; }
 
 static void tool_keys(unsigned k)
 {
@@ -315,7 +318,7 @@ static void tool_keys(unsigned k)
     case TP_MAIN:
         if (!yes) T.leave = true;
         else if (T.cur == 0) tool_update();
-        else if (T.cur == 1) tool_back();
+        else if (T.cur == 2) tool_back();
         else tool_turn(TP_TEXT), T.text = 0;
         return;
     case TP_TEXT:
@@ -356,9 +359,9 @@ static bool tool_step(unsigned keys)
 {
     int r;
     if (T.asks != TA_IDLE) {
-        int asks = T.asks;
+        int asks = T.asks, page = T.page;
         if ((r = tool_answer()) != TR_WAIT) tool_answered(asks, r);
-        else if (tool_rows() && keys & (TK_UP | TK_DOWN)) tool_keys(keys & (TK_UP | TK_DOWN));
+        if (T.page == page && tool_rows() && keys & (TK_UP | TK_DOWN)) tool_keys(keys & (TK_UP | TK_DOWN));
         if (!tool_rows() || !(keys & (TK_YES | TK_NO)) || T.asks > TA_LIST) return T.leave;
         T.asks = TA_IDLE;                                   /* a question gives way to a press */
         keys &= TK_YES | TK_NO;
@@ -389,7 +392,7 @@ static bool tool_step(unsigned keys)
     case TP_AWAY:
         if (T.back && tool_other() && !before(T.since + 2u * g_fps)) { tool_say("BlueRetro is back on the adapter. Pair your controller with it."); break; }
         if (!before(T.end)) {
-            if (T.back) tool_say("BlueRetro should be back. If your controller doesn't pair, switch the Saturn off and on.");     /* without a controller port 2 may look empty */
+            if (T.back) tool_say("The adapter doesn't answer. Switch the Saturn off and on, then look again.");
             else tool_failed();
         } else if (!before(T.next) && tool_open()) tool_send(TA_CHECK, T.back ? "AT%I?" : "AT%U?");
         else if (!before(T.next)) T.next = g_frames + g_fps / 2u;
@@ -408,6 +411,7 @@ typedef struct {
     const char* title;                          /* rows: the window's */
     char        head[2][TL_ROW];                /* rows: the lines above */
     char        row[TL_LIST][TL_ROW];
+    char        note[2][TL_ROW];                /* rows: the lines below */
     int         rows, cur, bar;                 /* no rows: a card with text; bar: its percent, -1 none */
     bool        busy;
     const char* text;
@@ -447,8 +451,12 @@ static void tool_page(tool_page_t* p)
         tool_join(p->head[0], "Aether firmware ", T.known ? T.version : "(older)", "");
         tool_join(p->head[1], "WiFi: ", wifi[T.wifi], "");
         tool_join(p->row[0], "Update Aether firmware", T.upd == 1 ? " (new)" : "", "");
-        strcpy(p->row[1], "Put BlueRetro back");
-        strcpy(p->row[2], "How to set up WiFi");
+        strcpy(p->row[1], "How to set up WiFi");
+        if (tool_can()) strcpy(p->row[2], "Put BlueRetro back");
+        else {
+            strcpy(p->note[0], "To go back to BlueRetro, use");
+            strcpy(p->note[1], T.known && T.layout == 'C' ? "the USB cable and your PC." : "the Card Manager on your PC.");
+        }
         p->hint = "A: Select   B: Leave";
         break;
     case TP_TEXT:

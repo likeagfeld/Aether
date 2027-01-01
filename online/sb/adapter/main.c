@@ -115,6 +115,7 @@ static void draw(void)
         d->text(d->user, PANEL_WIN_X + 6, PANEL_WIN_Y + 4, PANEL_CAPTION, p.title);
         for (int i = 0; i < 2; i++) if (p.head[i][0]) d->text(d->user, PANEL_LIST_X, PANEL_LIST_Y + 14 * i, PANEL_INK, p.head[i]);
         d->list(d->user, PANEL_LIST_X, PANEL_LIST_Y + 40, rows, p.rows, p.cur);
+        for (int i = 0; i < 2; i++) if (p.note[i][0]) d->text(d->user, PANEL_LIST_X, PANEL_LIST_Y + 82 + 14 * i, PANEL_GREY, p.note[i]);
         d->text(d->user, PANEL_WIN_X + 6, PANEL_WIN_Y + PANEL_WIN_H - 12, PANEL_GREY, p.hint);
     }
     d->end(d->user);
