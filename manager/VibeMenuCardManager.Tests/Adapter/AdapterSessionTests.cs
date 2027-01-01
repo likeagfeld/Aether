@@ -491,7 +491,7 @@ public class AdapterSessionTests
         await Task.Delay(300);
         Assert.Equal((0, AdapterStep.Ready), (r.A.Wrote.Count, r.S.View.Step));
         Assert.Equal((true, "Install", chosen), (v.AskWifi, v.Button, v.Adapter));
-        Assert.EndsWith("then press Install. BlueRetro stays on the adapter, so you can go back.", v.Next);
+        Assert.EndsWith("then press Install. BlueRetro stays on the adapter, so you can go back.\n" + AdapterSession.Button, v.Next);
         r.S.Install(Wifi);
         for (var sw = Stopwatch.StartNew(); r.A.Taken == null && sw.Elapsed < TimeSpan.FromSeconds(20);) await Task.Delay(5);
         Assert.NotNull(r.A.Taken);

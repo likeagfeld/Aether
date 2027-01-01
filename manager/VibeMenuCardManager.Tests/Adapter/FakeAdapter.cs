@@ -99,7 +99,7 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
             return Task.FromResult(place switch
             {
                 BlueRetroService.Version => Encoding.ASCII.GetBytes(a.Version + "\0"),
-                BlueRetroService.Address => [0x68, 0x55, 0x44, 0x33, 0x22, 0x11],
+                BlueRetroService.Address => [0x66, 0x55, 0x44, 0x33, 0x22, 0x11],
                 BlueRetroService.Command when _asked == BlueRetroService.GetName => Encoding.ASCII.GetBytes(a.Name),
                 _ => throw new InvalidOperationException("place " + place),
             });
@@ -173,6 +173,9 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     AdapterNet Net => _net ??= new(new HttpClient(new Web(this)), _ => Task.FromResult(OnNet ? Host : null));
     public async Task<AdapterState?> Find(CancellationToken ct, IReadOnlySet<string>? except = null) =>
         Neighbour is { } n && await n.Net.Find(ct, except) is { } s ? s : await Net.Find(ct, except);
+    /// <summary>The chip's own number, 2 below its Bluetooth address; null: its answer never arrives. Only the first program says it.</summary>
+    public ulong? Number = Id - 2;
+    public Task<ulong?> Who(string host, CancellationToken ct) => Task.FromResult(new[] { this, Neighbour }.FirstOrDefault(a => a?.Host == host && a.OnNet && a.Now == Runs.Door)?.Number);
     public Task<AdapterState?> Ask(string host, CancellationToken ct) => Net.Ask(host, ct);
     public Task<string?> Tell(string host, string what, CancellationToken ct) => Net.Tell(host, what, ct);
     public Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct) => Net.Give(host, full, at, ct);

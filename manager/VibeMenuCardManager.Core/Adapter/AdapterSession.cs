@@ -40,14 +40,20 @@ public sealed record AdapterTimes
     public TimeSpan Hint { get; init; } = TimeSpan.FromSeconds(20);
 }
 
-public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorFile? door, bool installOpen, AdapterTimes? times = null, Action<string>? log = null,
-                                   FullFirmware? full = null)
+public sealed class AdapterSession(IBlueRetroRadio air, IAdapterNet lan, DoorFile? door, bool installOpen, AdapterTimes? times = null, Action<string>? log = null,
+                                   FullFirmware? full = null, OneAdapter? one = null)
 {
+    // a set for one adapter that came here without its address fits none
+    readonly OneAdapter? _one = one ?? OneAdapter.For(full, null);
+    readonly IBlueRetroRadio radio = (one ?? OneAdapter.For(full, null)) is { } only ? new OnlyOne(air, only) : air;
+    readonly IAdapterNet net = (one ?? OneAdapter.For(full, null)) is { } own ? new OnlyOneNet(lan, own) : lan;
     const int Piece = 244;      // what BlueRetro's own web page sends in one write
     readonly AdapterTimes _t = times ?? new();
     readonly WayHome? _way = full == null ? null : WayHome.For(full.Project);
     /// <summary>Shown from before the install until it is done, and whenever the adapter doesn't answer.</summary>
     string Way => installOpen && door != null ? _way?.Text ?? "" : "";
+    /// <summary>BlueRetro clears its settings with it (30 s); the first program and the full one take 15 s or more, the full one only hands over to the first.</summary>
+    public const string Button = "The adapter's button helps only while a program is running on it: hold it for 30 seconds, then let go. If Aether was running, wait a minute and do it once more. If BlueRetro was running, its settings and paired controllers are cleared.";
     bool _installed;
     ulong? _mine;       // the one that was installed on, as Bluetooth knows it
     readonly ConcurrentDictionary<ulong, (Heard H, long At)> _heard = new();
@@ -254,6 +260,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
 
     async Task With(Heard h, CancellationToken ct)
     {
+        if (_one != null && !_one.Is(h.Id)) { await NotThisOne(h.Name, "", ct); return; }
         lock (_show)        // the page is gone: what was pressed on it and not begun is asked for again
         {
             _going = _back = false;
@@ -264,6 +271,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
         await using var closing = link;
         Log($"adapter: connected to BlueRetro {self.Version}");
         string details = $"BlueRetro {self.Version}\nBluetooth address {self.Address}";
+        if (_one != null && !_one.Is(self)) { await NotThisOne($"BlueRetro {self.Short}", details, ct); return; }
         var no = BlueRetroRules.Refuse(self) ?? (door == null || !installOpen ? "Installing over Bluetooth isn't open yet. It comes with an update of this app." : null)
                  ?? (_way == null ? "This Card Manager doesn't know the firmware it came with, so it can't be installed." : null);
         while (link.Up)
@@ -277,11 +285,22 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
             else
             {
                 if (pressed is { } p) { await InstallOn(link, h, self, p.Wifi, p.Adapter, ct); return; }
-                Show(new(AdapterStep.Ready, $"Found your adapter: BlueRetro {self.Short}.", "Enter your WiFi, then press Install. BlueRetro stays on the adapter, so you can go back.",
+                Show(new(AdapterStep.Ready, $"Found your adapter: BlueRetro {self.Short}.", "Enter your WiFi, then press Install. BlueRetro stays on the adapter, so you can go back." + (_one == null ? "\n" + Button : ""),
                          "Install", AskWifi: true, CanGoBack: false, Details: details, WayHome: Way, Adapter: h.Id));
             }
             await Pause(_t.Look, ct);
         }
+    }
+
+    async Task NotThisOne(string name, string details, CancellationToken ct)
+    {
+        lock (_show)
+        {
+            _going = _back = false;
+            lock (_lock) _install = null;
+            Show(new(AdapterStep.Refused, $"Found an adapter: {name}.", _one!.Refusal, Details: details));
+        }
+        await Pause(_t.Poll, ct);
     }
 
     /// <summary>Sends the first program, as often as it takes. BlueRetro starts it only when all of it arrived whole; until then

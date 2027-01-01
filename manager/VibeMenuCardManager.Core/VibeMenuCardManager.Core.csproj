@@ -62,4 +62,17 @@
   <!-- the menu music's pin (Music/music-manifest.json, embedded) and its check in a packaged build -->
   <Import Project="Music\Music.targets" />
 
+
+  <!-- A set made for one adapter never gets into a build for others: BlueRetro wouldn't come back on theirs. Such a set has the adapter's address, a firmware with
+       "-one" in its name, or a for.txt that isn't the tester's. Only -p:AdapterOne=yes lets it in. -->
+  <Target Name="AdapterSetCheck" BeforeTargets="PrepareForBuild;PrepareResources;CoreCompile" Condition="'$(AdapterFiles)' != '' and '$(AdapterOne)' != 'yes'">
+    <PropertyGroup>
+      <AdapterWho Condition="Exists('$(AdapterFiles)/for.txt')">$([System.IO.File]::ReadAllText('$(AdapterFiles)/for.txt').Trim())</AdapterWho>
+      <AdapterFull Condition="Exists('$(AdapterFiles)/full.bin')">$([System.IO.File]::ReadAllText('$(AdapterFiles)/full.bin').Contains('aether-wifi-adapter-one'))</AdapterFull>
+      <AdapterText Condition="Exists('$(AdapterFiles)/full.txt')">$([System.IO.File]::ReadAllText('$(AdapterFiles)/full.txt').Contains('aether-wifi-adapter-one'))</AdapterText>
+    </PropertyGroup>
+    <Error Condition="Exists('$(AdapterFiles)/address.txt')" Text="AdapterFiles is a set for one adapter: it has an address.txt" />
+    <Error Condition="'$(AdapterWho)' != '' and '$(AdapterWho)' != 'for the first tester'" Text="AdapterFiles is a set for one adapter: its for.txt says '$(AdapterWho)'" />
+    <Error Condition="'$(AdapterFull)' == 'True' or '$(AdapterText)' == 'True'" Text="AdapterFiles is a set for one adapter: its firmware is aether-wifi-adapter-one" />
+  </Target>
 </Project>

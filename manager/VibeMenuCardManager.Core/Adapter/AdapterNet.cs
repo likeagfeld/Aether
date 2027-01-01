@@ -29,6 +29,8 @@ public interface IAdapterNet
     Task<string?> Tell(string host, string what, CancellationToken ct);
     /// <summary>Hands the full firmware to the small first program; at: how many bytes are there. Null when it has all of it.</summary>
     Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct);
+    /// <summary>The chip's own number, as the small first program says it; null when nobody says it (the full firmware doesn't).</summary>
+    Task<ulong?> Who(string host, CancellationToken ct);
 }
 
 /// <param name="where">The tests say where the adapter is; else it is looked for.</param>
@@ -78,6 +80,24 @@ public sealed class AdapterNet(HttpClient http, Func<CancellationToken, Task<str
             }
         }
         catch (Exception e) when (e is SocketException or TimeoutException) { return null; }
+    }
+
+    public Task<ulong?> Who(string host, CancellationToken ct) => Who(host, Port, ct);
+    internal static async Task<ulong?> Who(string host, int port, CancellationToken ct)
+    {
+        if (!IPAddress.TryParse(host.Split(':')[0], out var at)) return null;
+        for (int i = 0; i < 4; i++)         // a question can get lost
+            try
+            {
+                using var u = new UdpClient(AddressFamily.InterNetwork);
+                u.Connect(at, port);        // only its answers come through
+                await u.SendAsync(Question, ct);
+                string s = Encoding.ASCII.GetString((await u.ReceiveAsync(ct).AsTask().WaitAsync(TimeSpan.FromMilliseconds(700), ct)).Buffer);
+                if (s.Length == 21 && s.StartsWith("AETHER!1 ", StringComparison.Ordinal) && s[9..].All(char.IsAsciiHexDigit)) return Convert.ToUInt64(s[9..], 16);
+            }
+            catch (TimeoutException) { }
+            catch (SocketException) { await Task.Delay(200, ct); }
+        return null;
     }
 
     public async Task<AdapterState?> Ask(string host, CancellationToken ct)

@@ -168,8 +168,9 @@ public sealed partial class MainWindow
         using var http = new HttpClient();
         Core.Adapter.IBlueRetroRadio radio = OperatingSystem.IsWindows() ? new Core.Adapter.WinBluetooth() : new Core.Adapter.NoBlueRetroRadio();
         using var closing = radio as IDisposable;
+        var full = Core.Adapter.FullFirmware.Shipped();
         var session = new Core.Adapter.AdapterSession(radio, new Core.Adapter.AdapterNet(http), Core.Adapter.DoorFile.Shipped(),
-                                                      installOpen: AdapterInstallOpen, full: Core.Adapter.FullFirmware.Shipped());
+                                                      installOpen: AdapterInstallOpen, full: full, one: Core.Adapter.OneAdapter.Shipped(full));
         var w = new AdapterWindow(session);
         await (AdapterPrompt ?? (async (o, x) => await x.ShowDialog(o)))(this, w);
         await w.Finished;

@@ -23,7 +23,7 @@ public class WayHomeTests
     {
         var seen = new List<AdapterView>();
         using var stop = new CancellationTokenSource();
-        var s = new AdapterSession(a, a, FakeAdapter.Door(), true, Fast, full: full);
+        var s = new AdapterSession(a, a, FakeAdapter.Door(), true, Fast, full: full, one: OneAdapter.For(full, full?.Project == One ? "11:22:33:44:55:66" : null));
         s.Changed += v => { lock (seen) seen.Add(v); };
         var run = Task.Run(() => s.Run(stop.Token));
         bool asked = false;
@@ -61,6 +61,14 @@ public class WayHomeTests
         await Run(new() { Now = FakeAdapter.Runs.Off }, full, v => v.Step == AdapterStep.Searching && v.WayHome == says, install: false);
         // sent and restarted, but never on the WiFi
         await Run(new() { Now = FakeAdapter.Runs.BlueRetro, Boot = TimeSpan.FromSeconds(30) }, full, v => v.Line.Contains("isn't on your WiFi yet") && v.WayHome == says);
+    }
+
+    [Fact]
+    public async Task What_the_button_can_do_is_said_before_the_install()
+    {
+        var seen = await Run(new() { Now = FakeAdapter.Runs.BlueRetro }, AdapterNetTests.Full(70_000), v => v.Step == AdapterStep.Ready, install: false);
+        Assert.EndsWith("\n" + AdapterSession.Button, seen[^1].Next);
+        Assert.Contains("only while a program is running", AdapterSession.Button);
     }
 
     [Fact]
