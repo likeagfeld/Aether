@@ -61,7 +61,7 @@ public sealed class AdapterSession(IBlueRetroRadio radio, IAdapterNet net, DoorF
 
     public AdapterView View { get; private set; } = new(AdapterStep.Searching, "Looking for your adapter…");
     /// <summary>May come from any thread.</summary>
-    public event Action<AdapterView>? Changed;
+    public event Action<AdapterView>? Changed;     // raised under _show: a handler must not wait for the window
 
     static TaskCompletionSource New() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     void Show(AdapterView v)
