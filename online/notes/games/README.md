@@ -2,7 +2,7 @@
 
 What each patch has to deal with, read from the hooks and the notes per game on `claude/release-0.3b7` (369c47ca8, 2026-12-24), brought up to date on 2026-12-26. **Batch 1** is the set of fixes merged in `claude/next-helper`: in no release yet, comes with the next update, tried on the emulator only. The new games each have a branch of their own; `claude/sonic-r` holds the latest state with all of them but the ones named otherwise. **"Not checked" means that neither the code nor the notes settle it.** Nobody should read it as "no". When you find an answer, change the cell here and the game's own notes.
 
-New game? Go through [the checklist](new-game.md). Problems and their fixes, one file each:
+New game? Go through [the checklist](new-game.md). A play on two emulated consoles again? [Image, disc and script, game by game](plays-per-game.md). Problems and their fixes, one file each:
 
 | File | What it is about |
 | --- | --- |

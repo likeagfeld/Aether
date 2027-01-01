@@ -36,7 +36,7 @@ In this order. The first five are reading only, and any of them can end the idea
 
 **First runs**
 20. Add the game to `rig/lsharness.py`: its line in the list of games (folder, hook and mailbox addresses, `mk` script, room for the rig's mailbox) and `<NAME>_LOGIC` / `_NOISE`, the memory to compare and what to leave out.
-21. `HARNESS=1 ./build.sh`, then `mk<xx>.py SRC.cue OUT --plain --hook build-harness/hook.bin --name LSH`, then `rig/twocon.py`. The first goal is only: title and menus in step on two consoles, driven by a script of presses `bits(run, seat)`. Always with a time limit: a broken picture list locks the emulator up.
+21. `HARNESS=1 ./build.sh`, then `mk<xx>.py SRC.cue OUT --plain --hook build-harness/hook.bin --name LSH`, then `rig/twocon.py`. The first goal is only: title and menus in step on two consoles, driven by a script of presses `bits(run, seat)`. Always with a time limit: a broken picture list locks the emulator up. Image, disc, script and its first step of play for every game so far: [plays-per-game](plays-per-game.md).
 22. Commit after every step that works.
 
 **Testing** (the user, 2026-12-25: real Saturns tell more than checks). It goes out the same hour these four are done:
