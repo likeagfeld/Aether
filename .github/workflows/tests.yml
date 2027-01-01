@@ -120,6 +120,7 @@ jobs:
           mkdir -p build/skips
           sh online/sb/panel/tests/run.sh 2>&1 | tee build/skips/panel.out
           sh online/sb/aether/tests/run.sh 2>&1 | tee build/skips/aether.out
+          sh online/sb/adapter/tests/run.sh
           python .github/skips/guard.py text online/sb/panel/tests/run.sh build/skips/panel.out
           python .github/skips/guard.py text online/sb/aether/tests/run.sh build/skips/aether.out
       - name: the skipped tests are the pinned ones (.github/skips/online.txt)

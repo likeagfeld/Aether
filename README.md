@@ -135,7 +135,7 @@ The [website](https://aetheronline.duckdns.org) asks three questions and gives y
 - Your own disc image of each game you want to play online.
 - Most routers need nothing. If other players can't link to you, forward UDP port 20011 to your DreamPi or PC. Forward nothing else, and give the DreamPi SSH keys or a new password.
 
-The **Aether WiFi Adapter Tool** in your AetherOnlineGames folder updates the Aether WiFi adapter in controller port 2, or puts BlueRetro back on it. The Card Manager puts it on every card.
+The **Aether WiFi Adapter Tool** in your AetherOnlineGames folder updates the Aether WiFi adapter in controller port 2. On an adapter that was set up over Bluetooth, it can also put BlueRetro back. The Card Manager puts it on every card.
 
 ### Set up the helper
 

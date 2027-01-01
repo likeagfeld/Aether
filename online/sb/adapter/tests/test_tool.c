@@ -26,6 +26,9 @@ static struct {
     uint32_t tick, down_at, up_at;
     int restart;                                /* 1: Aether anew, 2: BlueRetro */
     char line[80], out[1024], sent[4000];
+    int back_upd, joins, falls;                 /* after an update that doesn't take: AT%U?'s state, -1 no line; s until the new one is on the WiFi; s until it gives up */
+    bool no_u;                                  /* AT%U? gets OK alone */
+    uint32_t joins_at, falls_at;
     int n, in, at, writes;                      /* writes: things begun that write */
 } A;
 
@@ -40,7 +43,7 @@ static void on(void)
 static void ad_line(void)
 {
     char w[64];
-    if (A.old && strncmp(A.line, "AT%U", 4)) { put("\r\nOK\r\n"); return; }
+    if ((A.old && strncmp(A.line, "AT%U", 4)) || (A.no_u && !strcmp(A.line, "AT%U?"))) { put("\r\nOK\r\n"); return; }
     if (!strcmp(A.line, "AT%I?")) {
         snprintf(w, sizeof(w), "\r\n%%I:%s,%s,%s,%d\r\n", A.board, A.lay, A.ver, A.wifi);
         put(w);
@@ -77,11 +80,19 @@ static void ad_line(void)
 }
 static void adapter(void)
 {
+    if (A.joins_at && g_frames == A.joins_at) A.wifi = 2;
+    if (A.falls_at && g_frames == A.falls_at) { A.power = false; A.in = A.at = 0; A.ver = "0.1.1"; A.up_at = g_frames + 8u * FPS; }
     if (A.up_at && g_frames == A.up_at) { A.power = true; A.up_at = 0; }
     if (A.restart && g_frames == A.down_at) {
         A.power = false;
         A.in = A.at = 0;
-        if (A.restart == 1) { A.upd = A.stays_old ? U_READY : U_NONE; if (!A.stays_old) A.ver = "0.1.2"; }
+        if (A.restart == 1) {
+            A.upd = A.stays_old && A.back_upd > 0 ? A.back_upd : U_NONE;
+            A.no_u = A.stays_old && A.back_upd < 0;
+            if (!A.stays_old) A.ver = "0.1.2";
+            A.wifi = 1; A.joins_at = g_frames + (8u + (uint32_t)A.joins) * FPS;
+            if (A.falls) A.falls_at = g_frames + (8u + (uint32_t)A.falls) * FPS;
+        }
         else if (!A.stays_old) A.bluetooth = true;
         A.prep = -1;
         if (!A.never) A.up_at = g_frames + 8u * FPS;
@@ -194,11 +205,12 @@ int main(void)
     field(TK_NO); run(5); CHECK(T.page == TP_GOES, "B stops it");
     CHECK(until(TP_AWAY, 40), "never done: %d", T.page);
     CHECK(bars > 20 && sent("AT%U=R\r"), "%d steps of the bar", bars);
-    CHECK(until(TP_TEXT, 20) && reads("up to date"), "%s", P.text ? P.text : "");
+    CHECK(until(TP_TEXT, 60) && reads("up to date"), "%s", P.text ? P.text : "");
+    CHECK(g_frames - A.joins_at >= 24 * FPS, "it may still fall back: %u s after it joined", (unsigned)((g_frames - A.joins_at) / FPS));
     CHECK(A.writes == 1, "%d installs", A.writes);
     start("installed already"); A.upd = U_DONE; up(); pick(0);
     CHECK(T.page == TP_RESTART && !sent("AT%U=R"), "page %d", T.page);
-    field(TK_YES); CHECK(until(TP_TEXT, 20) && reads("up to date") && !A.writes, "page %d", T.page);
+    field(TK_YES); CHECK(until(TP_TEXT, 60) && reads("up to date") && !A.writes, "page %d", T.page);
 
     static const struct { const char* n; int fails_at; bool still, dies, stays, never, call; uint32_t least, most; const char* text; } bad[] = {
         { "the update fails",        30, 0, 0, 0, 0, 0,  0, 20, "The update didn't work" },
@@ -211,7 +223,7 @@ int main(void)
     for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         start(bad[i].n); A.upd = U_READY; up();
         A.fails_at = bad[i].fails_at; A.still = bad[i].still; A.dies = bad[i].dies; A.stays_old = bad[i].stays; A.never = bad[i].never;
-        A.call = bad[i].call;
+        A.call = bad[i].call; A.back_upd = U_READY;
         pick(0); field(TK_YES);
         uint32_t from = g_frames;
         CHECK(until(TP_TEXT, 200) && reads(bad[i].text), "page %d: %s", T.page, P.text ? P.text : "");
@@ -219,6 +231,30 @@ int main(void)
         CHECK(from >= bad[i].least && from <= bad[i].most, "after %u s", from);
         A.never = false; A.power = true; field(TK_NO); CHECK(until(TP_MAIN, 6), "no way on: page %d", T.page);
     }
+    /* what the adapter that restarted says: only the new version, and only once it can't fall back any more, is a success */
+    static const struct { const char* n; bool stays; int upd, joins, falls; uint32_t least, most; const char* text; } after[] = {
+        { "the old one, looked already",     1, U_READY,  2,  0,  8, 20, "The update didn't work" },
+        { "the old one, not looked yet",     1, U_NONE,   2,  0,  8, 20, "The update didn't work" },
+        { "the old one, no %U line",         1, -1,       2,  0,  8, 20, "The update didn't work" },
+        { "the old one, its look failed",    1, U_FAILED, 2,  0,  8, 20, "The update didn't work" },
+        { "the new one gives up after 10 s", 0, 0,        2, 10, 24, 40, "The update didn't work" },
+        { "the new one gives up after 22 s", 0, 0,        2, 22, 36, 50, "The update didn't work" },
+        { "on the WiFi after 70 s",          0, 0,       70,  0, 95, 125, "up to date" },
+        { "never on the WiFi",               0, 0,      999,  0, 90, 110, "switch off now, the old version comes back" },
+    };
+    for (unsigned i = 0; i < sizeof(after) / sizeof(after[0]); i++) {
+        start(after[i].n); A.upd = U_DONE; up();
+        A.stays_old = after[i].stays; A.back_upd = after[i].upd; A.joins = after[i].joins; A.falls = after[i].falls;
+        pick(0); field(TK_YES);
+        uint32_t from = g_frames;
+        CHECK(until(TP_TEXT, 200) && reads(after[i].text), "page %d: %s", T.page, P.text ? P.text : "");
+        from = (g_frames - from) / FPS;
+        CHECK(from >= after[i].least && from <= after[i].most, "after %u s", from);
+        field(TK_NO); CHECK(until(TP_MAIN, 6), "no way on: page %d", T.page);
+    }
+    start("answers get lost while the new one is looked at"); A.upd = U_DONE; up(); A.joins = 2; pick(0); field(TK_YES);
+    for (uint32_t f = 0; f < 60u * FPS && T.page != TP_TEXT; f++) { A.mute = f > 14u * FPS && f % 400u < 40u; field(0); }
+    A.mute = false; CHECK(T.page == TP_TEXT && reads("up to date"), "page %d: %s", T.page, P.text ? P.text : "");
     start("the link is lost for good"); A.upd = U_READY; up(); pick(0); field(TK_YES); run(300); A.mute = true;
     CHECK(until(TP_TEXT, 70) && reads("The update didn't work"), "page %d", T.page);
 

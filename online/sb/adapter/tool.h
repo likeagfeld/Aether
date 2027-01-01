@@ -8,6 +8,8 @@
 
 #define TL_ANSWER(fps)  ((fps) * 3u / 10u)      /* fields for an answer, and for more of it: 0.3 s */
 #define TL_STILL_S      60u                     /* no progress, or not back: it failed */
+#define TL_JOIN_S       90u                     /* the new version's time to get on the WiFi */
+#define TL_GOOD_S       25u                     /* on the WiFi for so long: it has noted itself as good (after 20 s); before, switching off brings the old one back */
 #define TL_LIST         12                      /* BlueRetro versions the page holds */
 #define TL_LOST         3                       /* answers missed in a row: the adapter is gone */
 #define TL_FIND_S       3u                      /* it may still be starting: "no adapter" is not said before */
@@ -16,7 +18,7 @@ enum { TK_UP = 1, TK_DOWN = 2, TK_YES = 4, TK_NO = 8 };
 /* the pages */
 enum { TP_FIND, TP_NONE, TP_OTHER, TP_MAIN, TP_TEXT, TP_OFFER, TP_RESTART, TP_BACK, TP_WARN, TP_GOES, TP_AWAY };
 /* what an answer is waited for */
-enum { TA_IDLE, TA_INFO, TA_UPDATE, TA_LIST, TA_ORDER, TA_PICK, TA_POLL, TA_RESET, TA_SWITCH, TA_CHECK };
+enum { TA_IDLE, TA_INFO, TA_UPDATE, TA_LIST, TA_ORDER, TA_PICK, TA_POLL, TA_RESET, TA_SWITCH, TA_CHECK, TA_VERSION };
 enum { TR_WAIT, TR_OK, TR_ERROR, TR_SILENT };
 enum { TW_NONE, TW_JOINS, TW_JOINED, TW_FAILED, TW_UNKNOWN };
 
@@ -24,6 +26,8 @@ static struct {
     uint8_t  page, asks, cur, lost, n, best;
     bool     back;                              /* what goes on is the way back to BlueRetro, not an update */
     bool     ran, ready, gone, leave;
+    bool     fresh, joined;                     /* the new version answers; and is on the WiFi, since `good` */
+    uint32_t good;
     uint32_t late, next, end, since;
     const char* text;
     char     line[48];
@@ -189,6 +193,7 @@ static void tool_away(void)
     link_close();
     T.asks = TA_IDLE;
     T.gone = true;
+    T.fresh = T.joined = false;
     if (T.page != TP_AWAY) tool_turn(TP_AWAY);
     T.next = g_frames + g_fps;
 }
@@ -274,11 +279,21 @@ static void tool_answered(int asks, int r)
         else tool_away();
         return;
     case TA_CHECK:                                          /* it answers again after the restart */
-        if (r == TR_SILENT) { tool_away(); return; }
+        if (r == TR_SILENT) { if (!T.fresh || ++T.lost >= TL_LOST) tool_away(); return; }
         if (T.back) { tool_failed(); return; }
         if (T.upd == 3) { tool_away(); return; }            /* not down yet */
-        if (T.upd == 1 || T.upd == 4) { tool_failed(); return; }        /* the old version is back */
-        tool_say("The adapter is up to date.");
+        T.version[0] = '\0';
+        tool_send(TA_VERSION, "AT%I?");
+        return;
+    case TA_VERSION:                                        /* only the version says which one came back */
+        if (r == TR_SILENT && T.fresh && ++T.lost < TL_LOST) return;
+        if (!T.version[0]) { tool_away(); return; }
+        if (strcmp(T.version, T.upd_version)) { tool_failed(); return; }
+        if (!T.fresh) T.end = g_frames + TL_JOIN_S * g_fps;
+        T.fresh = true;
+        if (T.wifi != TW_JOINED) T.joined = false;
+        else if (!T.joined) { T.joined = true; T.good = g_frames + TL_GOOD_S * g_fps; T.end = T.good + 10u * g_fps; }
+        else if (!before(T.good)) tool_say("The adapter is up to date.");
         return;
     }
 }
@@ -290,7 +305,7 @@ static void tool_update(void)
     else if (T.upd == 3) tool_turn(TP_RESTART);
     else if (T.upd == 2) { T.back = false; T.best = 0; T.ran = T.gone = false; tool_turn(TP_GOES); tool_still(); }
     else if (T.known && T.wifi != TW_JOINED) tool_turn(TP_TEXT), T.text = 0;
-    else if (T.upd < 0) tool_say("This adapter's firmware is too old. Update it with the Bluetooth tool on your PC.");
+    else if (T.upd < 0) tool_say("This adapter's firmware is too old for this disc. See the setup guide on how to update it.");
     else tool_say("No new version found. The adapter looks for one by itself while it's on WiFi.");
 }
 
@@ -393,8 +408,9 @@ static bool tool_step(unsigned keys)
         if (T.back && tool_other() && !before(T.since + 2u * g_fps)) { tool_say("BlueRetro is back on the adapter. Pair your controller with it."); break; }
         if (!before(T.end)) {
             if (T.back) tool_say("The adapter doesn't answer. Switch the Saturn off and on, then look again.");
+            else if (T.fresh) tool_say("The new version isn't on your WiFi. If you switch off now, the old version comes back.");
             else tool_failed();
-        } else if (!before(T.next) && tool_open()) tool_send(TA_CHECK, T.back ? "AT%I?" : "AT%U?");
+        } else if (!before(T.next) && (p2bus_on() || tool_open())) tool_send(TA_CHECK, T.back ? "AT%I?" : "AT%U?");
         else if (!before(T.next)) T.next = g_frames + g_fps / 2u;
         break;
     }
@@ -494,7 +510,7 @@ static void tool_page(tool_page_t* p)
         break;
     case TP_AWAY:
         p->busy = true;
-        p->text = "Restarting. Don't switch off.";
+        p->text = T.fresh ? "Checking the new version. Don't switch off." : "Restarting. Don't switch off.";
         break;
     }
 }
