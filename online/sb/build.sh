@@ -23,3 +23,7 @@ ls -l "$HERE/build/switchboard.bin" "$HERE/build/lobby.bin" "$HERE/build/linktes
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/lobby.bin" "$HERE/build/SBLOBBY"
 python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/linktest.bin" "$HERE/build/SBLINK" --name SBLINK \
     --title "AETHER ONLINE DIAGNOSTICS TOOL" --product SB-LINK --match 4C4E4B54
+if [ -n "${P2LINK:-}" ]; then
+    python3 -I "$HERE/lobby/mkdisc.py" "$HERE/build/adapter.bin" "$HERE/build/SBADAPT" --name SBADAPT \
+        --title "AETHER WIFI ADAPTER TOOL" --product SB-ADAPT
+fi

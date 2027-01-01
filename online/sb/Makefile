@@ -76,8 +76,15 @@ LINKTEST_OBJS = $(BUILDDIR)/crt0.o $(addprefix $(BUILDDIR)/linktest/,main.o lt.o
        $(BUILDDIR)/satcmd.o $(BUILDDIR)/smpcpad.o $(addprefix $(BUILDDIR)/linktest/,nlc.o sbc.o) $(BUILDDIR)/sbframe.o $(LT_LINK_OBJS) \
        $(BUILDDIR)/font_8x8.o
 
+# The WiFi adapter's tool (adapter/): Aether's screens and the adapter's link, no call. Only in a build that knows the adapter.
+ADAPTER_OBJS = $(BUILDDIR)/crt0.o $(BUILDDIR)/adapter/main.o $(FRONT_SCREEN) $(BUILDDIR)/satret.o $(FRONT_SATCMD) $(BUILDDIR)/smpcpad.o \
+       $(BUILDDIR)/nlc.o $(BUILDDIR)/sbc.o $(BUILDDIR)/sbframe.o $(BUILDDIR)/net.o $(VDP1_OBJS) $(P2_OBJS)
+ifneq ($(strip $(P2LINK)),)
+ADAPTER_BIN = $(BUILDDIR)/adapter.bin
+endif
+
 .PHONY: all clean
-all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin
+all: $(BUILDDIR)/$(NAME).bin $(BUILDDIR)/$(NAME).lst $(BUILDDIR)/lobby.bin $(BUILDDIR)/linktest.bin $(BUILDDIR)/loader.bin $(ADAPTER_BIN)
 
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
@@ -113,6 +120,9 @@ LOBBY_HDRS = $(AETHER_HDRS) sbdte.h ../linkspeed.h lobby/page.h lobby/rows.h lob
 $(BUILDDIR)/lobby/main.o: lobby/main.c p2bus.h p2dial.h p2upd.h aether/updbox.h lobby/pads.h dirhold.h nlc.h smpcpad.h satret.h satcmd.h $(LOBBY_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
+$(BUILDDIR)/adapter/main.o: adapter/main.c adapter/tool.h p2bus.h lobby/pads.h dirhold.h nlc.h smpcpad.h satret.h $(AETHER_HDRS) | $(BUILDDIR)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(FRONT_CFLAGS) -Wno-unused-function -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 $(BUILDDIR)/lobby/panel.o: panel/panel.c $(LOBBY_HDRS) | $(BUILDDIR)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LOBBY_CFLAGS) -c $< -o $@
@@ -165,12 +175,20 @@ $(BUILDDIR)/lobby.elf: $(LOBBY_OBJS) lobby/lobby.ld
 $(BUILDDIR)/linktest.elf: $(LINKTEST_OBJS) lobby/lobby.ld
 	$(CC) -m2 -nostartfiles -T lobby/lobby.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/linktest.map $(LINKTEST_OBJS) -lc -lgcc -o $@
 
+$(BUILDDIR)/adapter.elf: $(ADAPTER_OBJS) lobby/lobby.ld
+	$(CC) -m2 -nostartfiles -T lobby/lobby.ld -Wl,--gc-sections -Wl,-Map,$(BUILDDIR)/adapter.map $(ADAPTER_OBJS) -lc -lgcc -o $@
+
 # The lab interface's budget (notes/lab-interface.md section 7): RAM ends below 0x06070000, far under the stack.
 $(BUILDDIR)/linktest.bin: $(BUILDDIR)/linktest.elf
 	$(OBJCOPY) -O binary $< $@
 	$(NM) -n $< | grep -E ' (start|__bss_start|__bss_end)$$'
 	@end=$$($(NM) $< | awk '$$3 == "__bss_end" { print $$1 }'); \
 	  if [ $$((0x$$end)) -gt $$((0x06070000)) ]; then echo "linktest: RAM ends at 0x$$end, past 0x06070000" >&2; exit 1; fi
+
+$(BUILDDIR)/adapter.bin: $(BUILDDIR)/adapter.elf
+	$(OBJCOPY) -O binary $< $@
+	@end=$$($(NM) $< | awk '$$3 == "__bss_end" { print $$1 }'); \
+	  if [ $$((0x$$end)) -gt $$((0x06070000)) ]; then echo "adapter: RAM ends at 0x$$end, past 0x06070000" >&2; exit 1; fi
 
 # The same budget for the lobby disc.
 $(BUILDDIR)/lobby.bin: $(BUILDDIR)/lobby.elf
