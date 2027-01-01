@@ -1,4 +1,5 @@
 # The tests the manager job skips on a runner, each with its reason (.github/skips/guard.py checks it).
+VibeMenuCardManager.Tests.Adapter.WayHomeTests.Failed_starts_have_the_number_the_firmware_gives_them	AETHER_ADAPTER_SOURCE is not set
 VibeMenuCardManager.Tests.Adapter.WayHomeTests.The_number_is_the_one_the_firmware_counts_to(project: "aether-wifi-adapter")	AETHER_ADAPTER_SOURCE is not set
 VibeMenuCardManager.Tests.Adapter.WayHomeTests.The_number_is_the_one_the_firmware_counts_to(project: "aether-wifi-adapter-one")	AETHER_ADAPTER_SOURCE is not set
 VibeMenuCardManager.Tests.Art.CoverPackTests.The_real_pack_has_its_region_fallbacks	build/coverpack/COVERS.PAK is not built

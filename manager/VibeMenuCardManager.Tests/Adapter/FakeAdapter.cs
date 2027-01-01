@@ -4,6 +4,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Nodes;
 using VibeMenuCardManager.Core.Adapter;
 
 namespace VibeMenuCardManager.Tests.Adapter;
@@ -66,7 +67,7 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         int at = file.Length - DoorFile.Sector;
         Assert.Equal("AETHWIFI", Encoding.ASCII.GetString(file, at, 8));
         WifiName = Encoding.UTF8.GetString(file, at + 10, file[at + 8]);
-        _full = ""; _have = 0; _busy = false;
+        _full = ""; _have = 0; _busy = _kept = false;
         Now = Runs.Door;
     }
 
@@ -126,39 +127,115 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         public ValueTask DisposeAsync() { Up = false; return ValueTask.CompletedTask; }
     }
 
-    AdapterState? Said() => Now switch
+    /// <summary>The full firmware stands beside BlueRetro; false: it was put on with a cable and there is no BlueRetro any more.</summary>
+    public bool Beside = true;
+    /// <summary>Put on with a cable, and new enough to know the address "door": it says 403 there too.</summary>
+    public bool KnowsDoor;
+    public string Update = "";
+    public bool Password, Online;
+    /// <summary>Why the first program refuses this adapter; empty: it doesn't.</summary>
+    public string Why = "";
+    public string FullVersion = "0.1.2";
+    /// <summary>Nothing of it is on the network.</summary>
+    public volatile bool Silent;
+    /// <summary>After the full firmware started the first program, that one isn't on the network until Silent is taken back.</summary>
+    public bool DoorIsLate;
+    /// <summary>What runs after the full firmware was started; the first program in its place: it failed three times.</summary>
+    public Runs AfterKeep = Runs.Full;
+    /// <summary>Another version than the one handed over answers after the start: the one from before.</summary>
+    public string? Instead;
+    /// <summary>A question nobody answers ends only after this time, as on a real network.</summary>
+    public TimeSpan NobodyAfter = TimeSpan.Zero;
+    int _start;
+    /// <summary>Every change that was asked for, in order.</summary>
+    public readonly List<string> Asked = [];
+    bool _kept;
+    MemoryStream _image = new();
+    AdapterNet? _net;
+    bool OnNet => !Silent && Now is Runs.Door or Runs.Full;
+    AdapterNet Net => _net ??= new(new HttpClient(new Web(this)), _ => Task.FromResult(OnNet ? "192.0.2.7" : null));
+    public Task<AdapterState?> Find(CancellationToken ct) => Net.Find(ct);
+    public Task<AdapterState?> Ask(string host, CancellationToken ct) => Net.Ask(host, ct);
+    public Task<string?> Tell(string host, string what, CancellationToken ct) => Net.Tell(host, what, ct);
+    public Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct) => Net.Give(host, full, at, ct);
+
+    void Become(Runs next)
     {
-        Runs.Door => new("192.0.2.7", true, "0.1.0", Full: _full, Busy: _busy, Have: _have, Total: _busy ? Total : 0, CanGoBack: true),
-        Runs.Full => new("192.0.2.7", false, "0.1.1", CanGoBack: true),
-        _ => null,
-    };
-    public Task<AdapterState?> Find(CancellationToken ct) => Task.FromResult(Said());
-    public Task<AdapterState?> Ask(string host, CancellationToken ct) => Task.FromResult(Said());
-    public Task<string?> Tell(string host, string what, CancellationToken ct)
-    {
-        switch (what)
-        {
-            case "fetch":
-                Fetches++;
-                _busy = true;
-                _ = Task.Run(async () => { for (_have = 0; _have < Total; _have = Math.Min(Total, _have + 40_000)) await Task.Delay(FetchStep); _busy = false; _full = "0.1.1"; });
-                break;
-            case "keep": Now = Runs.Off; _ = Task.Run(async () => { await Task.Delay(Boot); Now = Runs.Full; }); break;
-            case "back": Backs++; Now = Runs.Off; _ = Task.Run(async () => { await Task.Delay(Boot); Now = Runs.BlueRetro; }); break;
-            default: throw new InvalidOperationException(what);
-        }
-        return Task.FromResult<string?>(null);
+        Now = Runs.Off;
+        _ = Task.Run(async () => { await Task.Delay(Boot); Now = next; });
     }
 
-    public async Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct)
+    /// <summary>The web pages of the adapter's two programs. Every answer is one of theirs (RealAnswers) with other values in it, so
+    /// nothing can be answered here that the real programs don't say.</summary>
+    sealed class Web(FakeAdapter a) : HttpMessageHandler
     {
-        Gives++;
-        at(full.Image.Length / 2);
-        await Task.Delay(FetchStep, ct);
-        if (RefuseGives > 0) { RefuseGives--; return "broke off"; }
-        Given = full.Image;
-        _full = "0.1.2";
-        return null;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
+        {
+            await Task.Yield();
+            if (!a.OnNet) await Task.Delay(a.NobodyAfter, ct);
+            if (!a.OnNet) throw new HttpRequestException("nobody there");
+            string what = q.RequestUri!.AbsolutePath.Replace("/api/", "");
+            bool ours = q.Headers.Contains("X-Aether");
+            byte[] body = q.Content == null ? [] : await q.Content.ReadAsByteArrayAsync(ct);
+            if (q.Method == HttpMethod.Post && ours) a.Asked.Add(what);
+            return a.Now == Runs.Door ? await Door(q, what, ours, body, ct) : Full(q, what, ours);
+        }
+
+        HttpResponseMessage Full(HttpRequestMessage q, string what, bool ours)
+        {
+            if (q.Method == HttpMethod.Get) return what == "status" ? RealAnswers.Say("full status", [("version", a.FullVersion), ("fw", JsonNode.Parse($"{{\"slot\":\"ota_0\",\"slot_size\":{(a.Beside ? 0 : 1966080)},\"image_size\":0}}")), .. a.Update == "" ? Array.Empty<(string, JsonNode?)>() : [("update", a.Update)]]) : RealAnswers.Say("full page");
+            if (what != "door" || !a.Beside && !a.KnowsDoor) return RealAnswers.Say("full unknown");
+            if (!ours) return RealAnswers.Say("full door, no header");
+            if (a.Password) return RealAnswers.Say("full door, password");
+            if (!a.Beside) return RealAnswers.Say("full door, no BlueRetro");
+            if (a.Online) return RealAnswers.Say("full door, online");
+            a.Silent = a.DoorIsLate;
+            a.Become(Runs.Door);
+            return RealAnswers.Say("full door");
+        }
+
+        async Task<HttpResponseMessage> Door(HttpRequestMessage q, string what, bool ours, byte[] body, CancellationToken ct)
+        {
+            if (q.Method == HttpMethod.Get)
+                return what == "state" ? RealAnswers.Say("door state", ("ok", a.Why == ""), ("why", a.Why), ("full", a._full), ("kept", a._kept), ("start", a._start), ("busy", a._busy), ("have", a._have), ("total", a._busy ? Total : 0))
+                                       : RealAnswers.Say("full page");
+            if (!ours) return RealAnswers.Say("door, no header");
+            if (a.Password) return RealAnswers.Say("door, password");
+            switch (what)
+            {
+                case "fetch":
+                    a.Fetches++;
+                    a._busy = true;
+                    _ = Task.Run(async () => { for (a._have = 0; a._have < Total; a._have = Math.Min(Total, a._have + 40_000)) await Task.Delay(a.FetchStep); a._busy = false; a._full = a.FullVersion; });
+                    return RealAnswers.Say("door yes");
+                case "signed":
+                    a.Gives++;
+                    a._image = new();
+                    return a.Why == "" ? RealAnswers.Say("door yes") : RealAnswers.Say("door no", ("msg", "Not now."));
+                case "image":
+                    if (a.RefuseGives > 0) { a.RefuseGives--; return RealAnswers.Say("door no", ("msg", "Choose the file again.")); }
+                    Assert.Equal("?off=" + a._image.Length, q.RequestUri!.Query);
+                    await Task.Delay(a.FetchStep, ct);
+                    a._image.Write(body);
+                    if (body.Length == AdapterNet.Piece) return RealAnswers.Say("door yes", ("have", a._image.Length));
+                    a.Given = a._image.ToArray();
+                    a._full = a.FullVersion;
+                    return RealAnswers.Say("door yes", ("have", 0), ("msg", "done"));
+                case "keep":
+                    if (a._full == "" || a._kept) return RealAnswers.Say("door no", ("msg", "That did not work. BlueRetro comes back when you switch the power off and on."));
+                    a._kept = true;
+                    if (a.AfterKeep == Runs.Door) a._start = 5;
+                    if (a.Instead != null) a.FullVersion = a.Instead;
+                    a.Become(a.AfterKeep);
+                    return RealAnswers.Say("door yes");
+                case "back":
+                    a.Backs++;
+                    a._kept = false; a._start = 0;
+                    a.Become(Runs.BlueRetro);
+                    return RealAnswers.Say("door yes");
+                default: return RealAnswers.Say("full unknown");
+            }
+        }
     }
 
     /// <summary>A file with everything DoorFile looks at and nothing in it that runs.</summary>

@@ -107,4 +107,14 @@ public class WayHomeTests
         Skip.If(string.IsNullOrEmpty(src), "AETHER_ADAPTER_SOURCE is not set");
         Assert.Equal(way.Starts, int.Parse(Assert.Single(Regex.Matches(File.ReadAllText(Path.Combine(src!, file)), counts)).Groups[1].Value));
     }
+
+    /// <summary>The number by which the first program says "three starts failed" is counted out of its own list.</summary>
+    [SkippableFact]
+    public void Failed_starts_have_the_number_the_firmware_gives_them()
+    {
+        string? src = Environment.GetEnvironmentVariable("AETHER_ADAPTER_SOURCE");
+        Skip.If(string.IsNullOrEmpty(src), "AETHER_ADAPTER_SOURCE is not set");
+        var list = Assert.Single(Regex.Matches(File.ReadAllText(Path.Combine(src!, "components/aedoor/dg_core.h")), @"typedef enum \{([\w\s,]+)\} dg_why;")).Groups[1].Value;
+        Assert.Equal("DG_FAILED_STARTS", list.Split(',')[AdapterNet.StartsFailed].Trim());
+    }
 }

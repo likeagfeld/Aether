@@ -9,7 +9,15 @@ namespace VibeMenuCardManager.Core.Adapter;
 
 /// <summary>What an adapter on the network says. Door: the small first program is running, not the full firmware.</summary>
 public sealed record AdapterState(string Host, bool Door, string Version, bool Ok = true, string Why = "", string Full = "", bool Busy = false,
-                                  long Have = 0, long Total = 0, string Text = "", bool CanGoBack = false, string Update = "");
+                                  long Have = 0, long Total = 0, string Text = "", bool CanGoBack = false, string Update = "")
+{
+    /// <summary>The full firmware installs a new version by itself. Beside BlueRetro it has no second place for one.</summary>
+    public bool OwnUpdates { get; init; }
+    /// <summary>The first program: the full firmware is what starts.</summary>
+    public bool Kept { get; init; }
+    /// <summary>The first program runs because the full firmware failed to start three times.</summary>
+    public bool FailedStarts { get; init; }
+}
 
 public interface IAdapterNet
 {
@@ -17,13 +25,14 @@ public interface IAdapterNet
     Task<AdapterState?> Find(CancellationToken ct);
     /// <summary>Null when it does not answer.</summary>
     Task<AdapterState?> Ask(string host, CancellationToken ct);
-    /// <summary>"fetch", "keep" or "back" of the small first program. Null when it was accepted, else its answer.</summary>
+    /// <summary>"fetch", "keep" or "back" of the small first program, "door" of the full firmware: starts the first program. Null when it was accepted, else its answer.</summary>
     Task<string?> Tell(string host, string what, CancellationToken ct);
     /// <summary>Hands the full firmware to the small first program; at: how many bytes are there. Null when it has all of it.</summary>
     Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct);
 }
 
-public sealed class AdapterNet(HttpClient http) : IAdapterNet
+/// <param name="where">The tests say where the adapter is; else it is looked for.</param>
+public sealed class AdapterNet(HttpClient http, Func<CancellationToken, Task<string?>>? where = null) : IAdapterNet
 {
     static readonly string[] Names = ["aether.local", "aether-adapter.local"];
     public const int Port = 8793;
@@ -31,6 +40,7 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
 
     public async Task<AdapterState?> Find(CancellationToken ct)
     {
+        if (where != null) return await where(ct) is { } known ? await Ask(known, ct) : null;
         var tasks = Names.Select(n => ByName(n, ct)).Append(ByQuestion(ct)).ToList();
         while (tasks.Count > 0)
         {
@@ -67,7 +77,30 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
     public async Task<AdapterState?> Ask(string host, CancellationToken ct)
     {
         if (await Get(host, "/api/state", ct) is { } d && d.TryGetProperty("door", out _)) return Door(host, d);
-        return await Get(host, "/api/status", ct) is { } f && f.TryGetProperty("version", out _) ? Full(host, f) : null;
+        return await Get(host, "/api/status", ct) is { } f && f.TryGetProperty("version", out _) ? await Full(host, f, ct) : null;
+    }
+
+    async Task<AdapterState> Full(string host, JsonElement f, CancellationToken ct)
+    {
+        bool two = f.TryGetProperty("fw", out var fw) && fw.ValueKind == JsonValueKind.Object && N(fw, "slot_size") > 0;      // two places of its own: put on with a cable
+        return new(host, false, S(f, "version"), CanGoBack: !two && await HasDoor(host, ct), Update: S(f, "update") is var u && u != S(f, "version") ? u : "") { OwnUpdates = two };
+    }
+
+    /// <summary>Whether BlueRetro can come back from this full firmware. Asked only when its status names no second
+    /// place for a firmware. From 0.1.2 on the address "door" answers 403 with its own JSON when our header is missing, before it looks at a password
+    /// or at BlueRetro, and does nothing (aedoor/dg_one.c, h_door); any older firmware says 405.</summary>
+    async Task<bool> HasDoor(string host, CancellationToken ct)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(5));
+            using var r = await http.PostAsync($"http://{host}/api/door", new ByteArrayContent([]), limit.Token);
+            if (r.StatusCode != HttpStatusCode.Forbidden) return false;
+            using var d = JsonDocument.Parse(await r.Content.ReadAsStringAsync(limit.Token));
+            return d.RootElement.ValueKind == JsonValueKind.Object && d.RootElement.TryGetProperty("ok", out _);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or JsonException || e is OperationCanceledException && !ct.IsCancellationRequested) { return false; }
     }
 
     async Task<JsonElement?> Get(string host, string path, CancellationToken ct)
@@ -88,11 +121,14 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
     static bool B(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
     static long N(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var x) ? x : 0;
 
+    /// <summary>"start" in the first program's answer: three starts of the full firmware failed (aedoor/dg_core.h, DG_FAILED_STARTS).</summary>
+    public const int StartsFailed = 5;
+
     static AdapterState Door(string host, JsonElement d) =>
-        new(host, true, S(d, "door"), B(d, "ok"), S(d, "why"), S(d, "full"), B(d, "busy"), N(d, "have"), N(d, "total"), S(d, "text"), true);
+        new(host, true, S(d, "door"), B(d, "ok"), S(d, "why"), S(d, "full"), B(d, "busy"), N(d, "have"), N(d, "total"), S(d, "text"), true) { Kept = B(d, "kept"), FailedStarts = B(d, "kept") && N(d, "start") == StartsFailed };
 
-    static AdapterState Full(string host, JsonElement f) => new(host, false, S(f, "version"), CanGoBack: B(f, "door"), Update: S(f, "update"));
-
+    public const string HasPassword = "The adapter has a password, so this window can't do it.";
+    static readonly JsonElement Locked = JsonSerializer.SerializeToElement(new { ok = false, msg = HasPassword });
     const string NoAnswer = "The adapter didn't answer.";
     static string? No(JsonElement e) => B(e, "ok") ? null : S(e, "msg") is { Length: > 0 } m ? m : "The adapter said no.";
 
@@ -106,6 +142,7 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
             using var q = new HttpRequestMessage(HttpMethod.Post, $"http://{host}/api/{what}") { Content = new ReadOnlyMemoryContent(body) };
             q.Headers.Add("X-Aether", "1");
             using var r = await http.SendAsync(q, limit.Token);
+            if (r.StatusCode == HttpStatusCode.Unauthorized) return Locked;
             using var j = JsonDocument.Parse(await r.Content.ReadAsStringAsync(limit.Token));
             return j.RootElement.ValueKind == JsonValueKind.Object ? j.RootElement.Clone() : null;
         }
@@ -116,7 +153,7 @@ public sealed class AdapterNet(HttpClient http) : IAdapterNet
     public async Task<string?> Tell(string host, string what, CancellationToken ct) =>
         await Post(host, what, ReadOnlyMemory<byte>.Empty, what == "keep" ? 30 : 10, ct) is { } a ? No(a) : NoAnswer;
 
-    const int Piece = 32768;
+    public const int Piece = 32768;
 
     public async Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct)
     {
