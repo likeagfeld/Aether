@@ -21,8 +21,8 @@ public sealed record AdapterState(string Host, bool Door, string Version, bool O
 
 public interface IAdapterNet
 {
-    /// <summary>Any adapter of ours on this network, or null. Takes a few seconds at most.</summary>
-    Task<AdapterState?> Find(CancellationToken ct);
+    /// <summary>Any adapter of ours on this network that isn't in except, or null. Takes a few seconds at most.</summary>
+    Task<AdapterState?> Find(CancellationToken ct, IReadOnlySet<string>? except = null);
     /// <summary>Null when it does not answer.</summary>
     Task<AdapterState?> Ask(string host, CancellationToken ct);
     /// <summary>"fetch", "keep" or "back" of the small first program, "door" of the full firmware: starts the first program. Null when it was accepted, else its answer.</summary>
@@ -38,15 +38,15 @@ public sealed class AdapterNet(HttpClient http, Func<CancellationToken, Task<str
     public const int Port = 8793;
     static readonly byte[] Question = Encoding.ASCII.GetBytes("AETHER?1");
 
-    public async Task<AdapterState?> Find(CancellationToken ct)
+    public async Task<AdapterState?> Find(CancellationToken ct, IReadOnlySet<string>? except = null)
     {
-        if (where != null) return await where(ct) is { } known ? await Ask(known, ct) : null;
-        var tasks = Names.Select(n => ByName(n, ct)).Append(ByQuestion(ct)).ToList();
+        if (where != null) return await where(ct) is { } known && except?.Contains(known) != true ? await Ask(known, ct) : null;
+        var tasks = Names.Select(n => ByName(n, ct)).Append(ByQuestion(except, ct)).ToList();
         while (tasks.Count > 0)
         {
             var t = await Task.WhenAny(tasks);
             tasks.Remove(t);
-            if (await t is { } host && await Ask(host, ct) is { } s) return s;
+            if (await t is { } host && except?.Contains(host) != true && await Ask(host, ct) is { } s) return s;
         }
         return null;
     }
@@ -62,14 +62,20 @@ public sealed class AdapterNet(HttpClient http, Func<CancellationToken, Task<str
     }
 
     /// <summary>One small question to everybody on the home network; an adapter answers the asker alone.</summary>
-    static async Task<string?> ByQuestion(CancellationToken ct)
+    static async Task<string?> ByQuestion(IReadOnlySet<string>? except, CancellationToken ct)
     {
         try
         {
             using var u = new UdpClient(new IPEndPoint(IPAddress.Any, 0)) { EnableBroadcast = true };
             await u.SendAsync(Question, new IPEndPoint(IPAddress.Broadcast, Port), ct);
-            var r = await u.ReceiveAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(2), ct);
-            return Encoding.ASCII.GetString(r.Buffer).StartsWith("AETHER!1", StringComparison.Ordinal) ? r.RemoteEndPoint.Address.ToString() : null;
+            for (var sw = System.Diagnostics.Stopwatch.StartNew(); ;)
+            {
+                var left = TimeSpan.FromSeconds(2) - sw.Elapsed;
+                if (left <= TimeSpan.Zero) return null;
+                var r = await u.ReceiveAsync(ct).AsTask().WaitAsync(left, ct);
+                string host = r.RemoteEndPoint.Address.ToString();
+                if (Encoding.ASCII.GetString(r.Buffer).StartsWith("AETHER!1", StringComparison.Ordinal) && except?.Contains(host) != true) return host;
+            }
         }
         catch (Exception e) when (e is SocketException or TimeoutException) { return null; }
     }

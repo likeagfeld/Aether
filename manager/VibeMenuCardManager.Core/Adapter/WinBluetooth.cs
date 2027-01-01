@@ -78,15 +78,16 @@ public sealed class WinBluetooth : IBlueRetroRadio, IDisposable
             using var op = f.Obj(IBluetoothLEDeviceStatics_FromBluetoothAddressAsync, id);
             var d = await op.Later(BluetoothLEDeviceReady, ct);
             if (!d.Is) throw new LinkLostException("Windows no longer knows the adapter");
-            var link = new Link(d);
+            var link = new Link(d, id);
             try { await link.Open(ct); return link; }
             catch { await link.DisposeAsync(); throw; }
         }
         catch (COMException e) { throw new LinkLostException(e.Message); }
     }
 
-    sealed class Link(WinObject device) : IBlueRetroLink
+    sealed class Link(WinObject device, ulong id) : IBlueRetroLink
     {
+        public ulong Id => id;
         readonly Dictionary<int, WinObject> _places = [];
         WinObject? _service, _session;
         readonly WinObject _bytes = WinRt.Factory("Windows.Security.Cryptography.CryptographicBuffer", ICryptographicBufferStatics);
@@ -116,9 +117,9 @@ public sealed class WinBluetooth : IBlueRetroRadio, IDisposable
             for (int i = 0, n = all.Int(7); i < n; i++)
             {
                 var c = all.Obj(6, i);
-                var id = c.Guid(IGattCharacteristic_get_Uuid);
-                int k = id.ToByteArray()[15];
-                if (id == BlueRetroService.Place(k) && _places.TryAdd(k, c)) continue;
+                var uuid = c.Guid(IGattCharacteristic_get_Uuid);
+                int k = uuid.ToByteArray()[15];
+                if (uuid == BlueRetroService.Place(k) && _places.TryAdd(k, c)) continue;
                 c.Dispose();
             }
             MaxWrite = Math.Max(20, (_session.Short(IGattSession_get_MaxPduSize) & 0xFFFF) - 3);

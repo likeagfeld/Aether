@@ -20,6 +20,7 @@ public sealed class AdapterWindow : Window
     readonly StackPanel _start;
     Goal _goal;
     bool _asked;
+    string? _wishFor;   // the adapter the first question's "Put BlueRetro back" is for; null: the first one that is found, "": it was answered
 
     static Button Choice(string title, string text, string? look) => new Button
     {
@@ -132,18 +133,19 @@ public sealed class AdapterWindow : Window
         Say(HomeWifi.Problem(name, password));
         if (Wrong.IsVisible) return;
         Main.IsEnabled = false;     // until the session says what comes next
-        _session.Install(new(name, password));
+        _session.Install(new(name, password), _view);
     }
 
     void PressBack()
     {
         Back.IsEnabled = false;
-        _session.GoBack();
+        _session.GoBack(_view);
     }
 
     void Want(Goal g)
     {
         _goal = g;
+        _wishFor = _view.CanGoBack ? _view.Host : null;
         _asked = false;
         Say(null);
         Draw(_view);
@@ -160,11 +162,12 @@ public sealed class AdapterWindow : Window
                 _ => "Switch the Saturn on with the adapter in it.",
             }, WayHome: v.Step == AdapterStep.Searching ? v.WayHome : "");
         if (_goal != Goal.BlueRetro) return v;
+        if (v.Step is AdapterStep.Ready or AdapterStep.Refused || v.Step == AdapterStep.Installed && !v.CanGoBack) _wishFor ??= "";
         if (v.Step is AdapterStep.Ready or AdapterStep.Refused)
             return new(v.Step, "This adapter already has BlueRetro.", "There is nothing to put back.", Details: v.Details);
         if (v.Step == AdapterStep.Installed && !v.CanGoBack)
             return new(AdapterStep.Failed, "BlueRetro isn't on this adapter any more.", "Aether was put on it with a cable. BlueRetro goes back the same way: see the install guide.", Page: v.Page, Details: v.Details);
-        if (v.CanGoBack && !_asked) { _asked = true; _session.GoBack(); }
+        if (v.CanGoBack && !_asked && (_wishFor ??= v.Host) == v.Host) { _asked = true; _session.GoBack(v); }
         return v;
     }
 

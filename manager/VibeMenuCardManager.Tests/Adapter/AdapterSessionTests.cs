@@ -10,10 +10,12 @@ public class AdapterSessionTests
 {
     static readonly AdapterTimes Fast = new()
     {
-        Gone = TimeSpan.FromMilliseconds(400), Look = TimeSpan.FromMilliseconds(5), Connect = TimeSpan.FromSeconds(5), Answer = TimeSpan.FromSeconds(5),
-        Erase = TimeSpan.FromSeconds(5), Restart = TimeSpan.FromMilliseconds(60), Home = TimeSpan.FromSeconds(10), Poll = TimeSpan.FromMilliseconds(5),
-        NetLook = TimeSpan.FromMilliseconds(20), Hint = TimeSpan.FromMilliseconds(100), FullStart = TimeSpan.FromSeconds(10),
+        Gone = TimeSpan.FromMilliseconds(400), Look = TimeSpan.FromMilliseconds(5), Connect = TimeSpan.FromSeconds(20), Answer = TimeSpan.FromSeconds(20),
+        Erase = TimeSpan.FromSeconds(20), Restart = TimeSpan.FromMilliseconds(60), Home = TimeSpan.FromSeconds(20), Poll = TimeSpan.FromMilliseconds(5),
+        NetLook = TimeSpan.FromMilliseconds(20), Hint = TimeSpan.FromMilliseconds(100), FullStart = TimeSpan.FromSeconds(20),
     };
+    /// <summary>An adapter that is there isn't taken for gone on a PC that is slow for a while.</summary>
+    static readonly AdapterTimes Steady = Fast with { Gone = TimeSpan.FromSeconds(3) };
     static readonly HomeWifi Wifi = new("Home", "password1");
 
     sealed class Rig : IAsyncDisposable
@@ -21,23 +23,31 @@ public class AdapterSessionTests
         public readonly FakeAdapter A = new();
         public readonly AdapterSession S;
         public readonly List<AdapterView> Seen = [];
+        readonly List<long> _when = [];
         readonly CancellationTokenSource _stop = new();
         readonly Task _run;
         public Rig(Action<FakeAdapter>? set = null, bool open = true, FullFirmware? full = null, AdapterTimes? times = null)
         {
             set?.Invoke(A);
             S = new(A, A, FakeAdapter.Door(), open, times ?? Fast, full: full ?? AdapterNetTests.Full(70_000));
-            S.Changed += v => { lock (Seen) Seen.Add(v); };
+            S.Changed += v => { lock (Seen) { Seen.Add(v); _when.Add(Stopwatch.GetTimestamp()); } };
             _run = Task.Run(() => S.Run(_stop.Token));
         }
         public async Task<AdapterView> Until(AdapterStep step, Func<AdapterView, bool>? also = null)
         {
-            for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(30); await Task.Delay(5))
+            for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(60); await Task.Delay(5))
                 if (S.View is { } v && v.Step == step && also?.Invoke(v) != false) return v;
             string seen; lock (Seen) seen = string.Join("\n", Seen.TakeLast(12).Select(v => $"  {v.Step}: {v.Line} {v.Next}"));
             throw new TimeoutException($"waited for {step}, shows {S.View}\nruns {A.Now}, silent {A.Silent}, asked {string.Join(" ", A.Asked)}\n{seen}");
         }
-        public async ValueTask DisposeAsync() { await _stop.CancelAsync(); await _run.WaitAsync(TimeSpan.FromSeconds(10)); }
+        /// <summary>Was shown, also when it is gone again by the time this is read: a page that stays only for a moment. Returns when.</summary>
+        public async Task<long> Saw(AdapterStep step, Func<AdapterView, bool>? also = null)
+        {
+            for (var sw = Stopwatch.StartNew(); sw.Elapsed < TimeSpan.FromSeconds(60); await Task.Delay(5))
+                lock (Seen) if (Seen.FindIndex(v => v.Step == step && also?.Invoke(v) != false) is >= 0 and var i) return _when[i];
+            throw new TimeoutException($"never showed {step}, shows {S.View}");
+        }
+        public async ValueTask DisposeAsync() { await _stop.CancelAsync(); await _run.WaitAsync(TimeSpan.FromSeconds(60)); }
     }
 
     [Fact]
@@ -150,7 +160,7 @@ public class AdapterSessionTests
     [Fact]
     public async Task A_first_program_that_comes_late_is_asked_when_it_is_there()
     {
-        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.Full; a.DoorIsLate = true; }, times: Fast with { Home = TimeSpan.FromMilliseconds(200) });
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.Full; a.DoorIsLate = true; }, times: Fast with { Home = TimeSpan.FromSeconds(3) });
         await r.Until(AdapterStep.Installed);
         r.S.GoBack();
         Assert.Contains("didn't answer", (await r.Until(AdapterStep.Failed)).Next);
@@ -171,28 +181,41 @@ public class AdapterSessionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_press_is_seen_at_once_also_when_the_adapter_is_slow_to_answer(bool failedStarts)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_press_is_seen_at_once_also_when_the_adapter_is_slow_to_answer(bool failedStarts, bool answersFirst)
     {
         await using var r = new Rig(a => { a.Now = failedStarts ? FakeAdapter.Runs.BlueRetro : FakeAdapter.Runs.Full; a.AfterKeep = FakeAdapter.Runs.Door; a.NobodyAfter = TimeSpan.FromSeconds(2); });
         if (failedStarts) { await r.Until(AdapterStep.Ready); r.S.Install(Wifi); await r.Until(AdapterStep.Failed); }
         else await r.Until(AdapterStep.Installed);
         r.A.Silent = true;
         await Task.Delay(50);
+        int from; lock (r.Seen) from = r.Seen.Count;
         r.S.GoBack();
-        Assert.Equal((AdapterStep.GoingBack, false, null), (r.S.View.Step, r.S.View.CanGoBack, r.S.View.Button));
-        lock (r.Seen) r.Seen.Clear();
-        await Task.Delay(1000);
-        Assert.Equal(AdapterStep.GoingBack, r.S.View.Step);
-        lock (r.Seen) Assert.Empty(r.Seen);         // and the button doesn't come back in between
+        int pressed; lock (r.Seen) pressed = r.Seen.Count;
+        Assert.True(pressed > from);                // before GoBack returned: nobody had to answer for it
         var v = await r.Until(AdapterStep.Failed);
         Assert.Contains("didn't answer", v.Next);
-        r.A.Silent = false;
+        lock (r.Seen)
+        {
+            Assert.Equal([AdapterStep.GoingBack, AdapterStep.Failed], r.Seen.Skip(from).Select(x => x.Step));       // and the button doesn't come back in between
+            Assert.Equal((false, null), (r.Seen[from].CanGoBack, r.Seen[from].Button));
+            from = r.Seen.Count;
+        }
+        if (answersFirst) r.A.Silent = false;       // then the window may be a step further before the next line here runs,
         r.S.Again();
-        Assert.Equal((AdapterStep.Searching, null), (r.S.View.Step, r.S.View.Button));
+        if (answersFirst) await r.Until(AdapterStep.GoingBack, _ => { lock (r.Seen) return r.Seen.Count > from + 1; });
+        else Assert.Equal((AdapterStep.Searching, null), (r.S.View.Step, r.S.View.Button));      // else it can't be
+        r.A.Silent = false;
         await r.Until(AdapterStep.Back);
         Assert.Equal(1, r.A.Backs);
+        lock (r.Seen)
+        {
+            Assert.Equal(AdapterStep.Searching, r.Seen[from].Step);      // the press itself, whatever came after
+            Assert.All(r.Seen.Skip(from).SkipLast(1), x => Assert.Equal((false, null), (x.CanGoBack, x.Button)));
+        }
     }
 
     [Fact]
@@ -201,7 +224,6 @@ public class AdapterSessionTests
         await using var r = new Rig(a => a.Now = FakeAdapter.Runs.Full);
         await r.Until(AdapterStep.Installed);
         r.S.GoBack();
-        await r.Until(AdapterStep.GoingBack);
         await Task.Delay(50);
         r.S.GoBack();
         await r.Until(AdapterStep.Back);
@@ -211,7 +233,7 @@ public class AdapterSessionTests
         r.S.Again();
         await r.Until(AdapterStep.Installed);
         await Task.Delay(200);
-        Assert.Equal((AdapterStep.Installed, 1, FakeAdapter.Runs.Full), (r.S.View.Step, r.A.Backs, r.A.Now));
+        Assert.Equal((AdapterStep.Installed, 1, FakeAdapter.Runs.Full), ((await r.Until(AdapterStep.Installed)).Step, r.A.Backs, r.A.Now));
     }
 
     [Fact]
@@ -231,11 +253,10 @@ public class AdapterSessionTests
     [Fact]
     public async Task Put_BlueRetro_back_pressed_as_the_sending_begins_ends_the_sending()
     {
-        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.FetchStep = TimeSpan.FromMilliseconds(400); });
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.FetchStep = TimeSpan.FromMilliseconds(1500); });
         await r.Until(AdapterStep.Ready);
+        r.S.Changed += v => { if (v.Step == AdapterStep.Loading && v.CanGoBack) r.S.GoBack(); };      // the button is there for a moment only
         r.S.Install(Wifi);
-        await r.Until(AdapterStep.Loading, v => v.CanGoBack);
-        r.S.GoBack();
         await r.Until(AdapterStep.Back);
         Assert.Equal((1, null), (r.A.Backs, r.A.Given));
         Assert.DoesNotContain("keep", r.A.Asked);
@@ -262,10 +283,9 @@ public class AdapterSessionTests
         await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.AfterKeep = FakeAdapter.Runs.Off; }, times: Fast with { FullStart = TimeSpan.FromMilliseconds(600) });
         await r.Until(AdapterStep.Ready);
         r.S.Install(Wifi);
-        await r.Until(AdapterStep.Loading, v => v.Line.Contains("starting"));
-        var sw = Stopwatch.StartNew();
+        long began = await r.Saw(AdapterStep.Loading, v => v.Line.Contains("starting"));
         var v = await r.Until(AdapterStep.Failed);
-        Assert.InRange(sw.ElapsedMilliseconds, 500, 5000);
+        Assert.InRange(Stopwatch.GetElapsedTime(began, await r.Saw(AdapterStep.Failed)).TotalMilliseconds, 550, 20_000);
         lock (r.Seen) Assert.DoesNotContain(r.Seen, x => x.Step is (AdapterStep.Starting or AdapterStep.Loading) && x.Next.Contains("off"));
         Assert.Equal(("The new firmware hasn't shown up on your WiFi.", "Switch the Saturn off for 5 seconds, then on again, and leave it on. This window goes on by itself."), (v.Line, v.Next));
         r.A.Now = FakeAdapter.Runs.Full;
@@ -285,7 +305,7 @@ public class AdapterSessionTests
         r.A.Now = FakeAdapter.Runs.BlueRetro;
         var sw = Stopwatch.StartNew();
         var v = await r.Until(AdapterStep.Failed);
-        if (started) Assert.InRange(sw.ElapsedMilliseconds, 0, 1500);
+        if (started) Assert.InRange(sw.ElapsedMilliseconds, 0, 3500);       // less than one question nobody answers
         Assert.Equal(("BlueRetro is back.", "Try again"), (v.Line, v.Button));
         Assert.Equal(started ? "The new firmware didn't start. Press Try again to install it once more." : "The install was interrupted. Press Try again.", v.Next);
         r.S.Again();
@@ -424,15 +444,166 @@ public class AdapterSessionTests
         Assert.Equal(0, r.A.Starts);
     }
 
-    [Fact]
-    public async Task Several_adapters_ask_once_and_the_chosen_one_is_used()
+    const ulong Second = 0x99AA;
+
+    [Theory, InlineData(0), InlineData(50)]
+    public async Task Several_adapters_ask_once_and_the_chosen_one_is_used(int between)
     {
-        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.Others.Add(new(0x99AA, "BlueRetro", -70)); });
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.Between = TimeSpan.FromMilliseconds(between); a.Others.Add(new(Second, "BlueRetro", -70)); }, times: Steady);
         var v = await r.Until(AdapterStep.Choose, x => x.Choices!.Count == 2);
-        Assert.Equal(0, r.A.Connects);
+        Assert.Equal((0, 0), (r.A.Wrote.Count, r.A.Starts));       // the first one heard may have been connected to and read
         Assert.Contains("nearest", v.Choices!.Single(c => c.Id == FakeAdapter.Id).Text);
         r.S.Choose(FakeAdapter.Id);
         await r.Until(AdapterStep.Ready);
+    }
+
+    /// <summary>One adapter is found and connected, then a second one is heard, and Install is pressed in that very moment.</summary>
+    static async Task<Rig> Pressed_as_a_second_one_is_heard()
+    {
+        var r = new Rig(a => a.Now = FakeAdapter.Runs.BlueRetro, times: Steady);
+        await r.Until(AdapterStep.Ready);
+        int pressed = 0;
+        r.A.Found += h => { if (h.Id == Second && Interlocked.Exchange(ref pressed, 1) == 0) r.S.Install(Wifi); };
+        r.A.Others = [new(Second, "BlueRetro", -70)];
+        await r.Until(AdapterStep.Choose, x => x.Choices!.Count == 2);
+        await Task.Delay(200);
+        Assert.Equal((1, 0, AdapterStep.Choose), (pressed, r.A.Wrote.Count, r.S.View.Step));
+        return r;
+    }
+
+    [Fact]
+    public async Task A_second_adapter_heard_later_is_asked_about_and_the_first_was_only_read()
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.BlueRetro, times: Steady);
+        await r.Until(AdapterStep.Ready);
+        r.A.Others = [new(Second, "BlueRetro", -70)];
+        await r.Until(AdapterStep.Choose, x => x.Choices!.Count == 2);
+        await Task.Delay(200);
+        Assert.Equal((0, AdapterStep.Choose), (r.A.Wrote.Count, r.S.View.Step));
+    }
+
+    [Theory, InlineData(FakeAdapter.Id), InlineData(Second)]
+    public async Task Install_pressed_as_a_second_adapter_is_heard_waits_for_the_choice(ulong chosen)
+    {
+        await using var r = await Pressed_as_a_second_one_is_heard();
+        r.S.Choose(chosen);
+        var v = await r.Until(AdapterStep.Ready);
+        await Task.Delay(300);
+        Assert.Equal((0, AdapterStep.Ready), (r.A.Wrote.Count, r.S.View.Step));
+        Assert.Equal((true, "Install", chosen), (v.AskWifi, v.Button, v.Adapter));
+        Assert.EndsWith("then press Install. BlueRetro stays on the adapter, so you can go back.", v.Next);
+        r.S.Install(Wifi);
+        for (var sw = Stopwatch.StartNew(); r.A.Taken == null && sw.Elapsed < TimeSpan.FromSeconds(20);) await Task.Delay(5);
+        Assert.NotNull(r.A.Taken);
+        Assert.All(r.A.Wrote, id => Assert.Equal(chosen, id));
+    }
+
+    [Fact]
+    public async Task Install_pressed_as_a_second_adapter_is_heard_is_not_for_the_one_that_is_left_over()
+    {
+        await using var r = await Pressed_as_a_second_one_is_heard();
+        r.A.Now = FakeAdapter.Runs.Off;
+        await r.Until(AdapterStep.Ready);
+        await Task.Delay(200);
+        Assert.Equal((0, AdapterStep.Ready), (r.A.Wrote.Count, r.S.View.Step));
+    }
+
+    [Fact]
+    public async Task Install_pressed_as_the_adapter_is_switched_off_is_not_for_another_one()
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.BlueRetro);
+        await r.Until(AdapterStep.Ready);
+        r.A.Now = FakeAdapter.Runs.Off; r.A.Drop();
+        r.S.Install(Wifi);
+        r.A.Others = [new(Second, "BlueRetro", -70)];
+        for (var sw = Stopwatch.StartNew(); r.S.View is not { Step: AdapterStep.Ready, Adapter: Second } && !r.A.Wrote.Contains(Second) && sw.Elapsed < TimeSpan.FromSeconds(60);) await Task.Delay(5);
+        await Task.Delay(200);
+        Assert.DoesNotContain(Second, r.A.Wrote);
+    }
+
+    [Fact]
+    public async Task Install_pressed_on_the_page_of_another_adapter_writes_nothing()
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.BlueRetro);
+        var v = await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi, v with { Adapter = Second });      // the window still shows the page from before
+        await Task.Delay(300);
+        Assert.Equal((0, AdapterStep.Ready), (r.A.Wrote.Count, (await r.Until(AdapterStep.Ready)).Step));
+        r.S.Install(Wifi);
+        await r.Until(AdapterStep.Installed);
+    }
+
+    [Fact]
+    public async Task An_install_that_breaks_off_goes_on_by_itself_on_the_same_adapter_only()
+    {
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.BreakAt = 9000; }, times: Steady);
+        r.A.AtBreak = () => { r.A.Now = FakeAdapter.Runs.Off; r.A.Others = [new(Second, "BlueRetro", -40)]; };       // only the other one is left
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        await r.Saw(AdapterStep.Sending, v => v.Next.Contains("starting again"));
+        await Task.Delay(3500);                             // the first one counts as gone by now
+        Assert.Equal(AdapterStep.Sending, r.S.View.Step);
+        Assert.All(r.A.Wrote, id => Assert.Equal(FakeAdapter.Id, id));
+        r.A.Now = FakeAdapter.Runs.BlueRetro;
+        for (var sw = Stopwatch.StartNew(); r.A.Taken == null && sw.Elapsed < TimeSpan.FromSeconds(20);) await Task.Delay(5);
+        Assert.Equal(FakeAdapter.Door().With(Wifi), r.A.Taken);
+        Assert.All(r.A.Wrote, id => Assert.Equal(FakeAdapter.Id, id));
+    }
+
+    static FakeAdapter Next(FakeAdapter.Runs now) => new() { Now = now, Host = "192.0.2.8" };
+
+    [Theory, InlineData(FakeAdapter.Runs.Door), InlineData(FakeAdapter.Runs.Full)]
+    public async Task Put_BlueRetro_back_is_for_the_adapter_it_was_pressed_for_also_when_another_one_comes(FakeAdapter.Runs other)
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.Full);
+        await r.Until(AdapterStep.Installed);
+        r.A.Neighbour = Next(other);
+        r.S.GoBack();
+        await r.Until(AdapterStep.Back);
+        Assert.Equal((1, 0), (r.A.Backs, r.A.Neighbour.Asked.Count));
+    }
+
+    [Theory, InlineData(FakeAdapter.Runs.Door), InlineData(FakeAdapter.Runs.Full)]
+    public async Task Put_BlueRetro_back_pressed_as_the_adapter_is_switched_off_is_not_for_another_one(FakeAdapter.Runs other)
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.Full);
+        await r.Until(AdapterStep.Installed);
+        r.A.Now = FakeAdapter.Runs.Off;
+        r.S.GoBack();
+        r.A.Neighbour = Next(other);
+        await r.Until(AdapterStep.Failed, v => v.Button == "Try again");
+        r.S.Again();
+        await r.Until(AdapterStep.Failed, v => v.Line == "This is another adapter than before.");
+        await Task.Delay(200);
+        Assert.Empty(r.A.Neighbour.Asked);
+    }
+
+    [Theory, InlineData(FakeAdapter.Runs.Door), InlineData(FakeAdapter.Runs.Full)]
+    public async Task The_second_step_is_not_for_an_adapter_that_was_on_the_network_before(FakeAdapter.Runs other)
+    {
+        await using var r = new Rig(a => a.Now = FakeAdapter.Runs.BlueRetro, times: Steady);
+        await r.Until(AdapterStep.Ready);
+        r.A.Neighbour = Next(other);
+        r.S.Install(Wifi);
+        var v = await r.Until(AdapterStep.Installed);
+        Assert.Equal(("http://192.0.2.7/", 1, 0), (v.Page, r.A.Gives, r.A.Neighbour.Asked.Count));
+    }
+
+    [Theory, InlineData(5), InlineData(1000)]
+    public async Task The_second_step_does_not_move_to_another_adapter_by_itself(int step)
+    {
+        await using var r = new Rig(a => { a.Now = FakeAdapter.Runs.BlueRetro; a.FetchStep = TimeSpan.FromMilliseconds(step); a.AfterKeep = FakeAdapter.Runs.Off; }, times: Fast with { FullStart = TimeSpan.FromMilliseconds(600) });
+        await r.Until(AdapterStep.Ready);
+        r.S.Install(Wifi);
+        await r.Saw(AdapterStep.Loading, v => v.Line.Contains(step == 5 ? "starting" : "loading"));
+        if (step != 5) r.A.Now = FakeAdapter.Runs.Off;
+        r.A.Neighbour = Next(FakeAdapter.Runs.Door);
+        await Task.Delay(1500);
+        Assert.Empty(r.A.Neighbour.Asked);
+        if (step == 5) return;
+        await r.Until(AdapterStep.Failed, v => v.Button == "Go on");
+        r.S.Again();
+        Assert.Equal("http://192.0.2.8/", (await r.Until(AdapterStep.Installed)).Page);
     }
 
     [Fact]

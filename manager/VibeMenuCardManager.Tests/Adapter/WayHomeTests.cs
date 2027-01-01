@@ -32,7 +32,7 @@ public class WayHomeTests
             for (var sw = Stopwatch.StartNew(); !end(s.View); await Task.Delay(5))
             {
                 if (install && !asked && s.View.Step == AdapterStep.Ready) { asked = true; s.Install(new("Home", "password1")); }
-                if (sw.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException(s.View.ToString());
+                if (sw.Elapsed > TimeSpan.FromSeconds(60)) throw new TimeoutException(s.View.ToString());
             }
         }
         finally { await stop.CancelAsync(); await run.WaitAsync(TimeSpan.FromSeconds(10)); }

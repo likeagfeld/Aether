@@ -24,6 +24,8 @@ public interface IBlueRetroRadio
 
 public interface IBlueRetroLink : IAsyncDisposable
 {
+    /// <summary>Whom it was made to.</summary>
+    ulong Id { get; }
     bool Up { get; }
     /// <summary>The most bytes one write can take.</summary>
     int MaxWrite { get; }

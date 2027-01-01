@@ -17,9 +17,15 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     public RadioState Radio = RadioState.On;
     public string Version = "v1.8.3 hw1 saturn", Name = "";
     public List<Heard> Others = [];
+    /// <summary>So long after this adapter the others are heard.</summary>
+    public TimeSpan Between = TimeSpan.Zero;
+    /// <summary>Whom each Bluetooth write went to.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentQueue<ulong> Wrote = new();
     public int RefuseConnects, RefuseFiles;
     /// <summary>The link breaks at this byte of the next transfer; -1 = never.</summary>
     public int BreakAt = -1;
+    /// <summary>Called as it breaks, before the other side can know.</summary>
+    public Action? AtBreak;
     public int EveryWrites = int.MaxValue;
     public TimeSpan Slow = TimeSpan.Zero, Boot = TimeSpan.FromMilliseconds(20), FetchStep = TimeSpan.FromMilliseconds(5);
 
@@ -42,7 +48,9 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     {
         if (!Volatile.Read(ref _listening) || Radio != RadioState.On) return;
         if (Now == Runs.BlueRetro && _link is not { Up: true }) Found?.Invoke(new(Id, "BlueRetro", -50));
-        foreach (var o in Others.ToArray()) Found?.Invoke(o);
+        var others = Others.ToArray();
+        if (others.Length > 0) Thread.Sleep(Between);
+        foreach (var o in others) Found?.Invoke(o);
     }, null, 10, 10);
 
     public Task<RadioState> State(CancellationToken ct) => Task.FromResult(Radio);
@@ -55,9 +63,11 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         Interlocked.Increment(ref Connects);
         await Task.Delay(5, ct);
         if (RefuseConnects > 0) { RefuseConnects--; throw new LinkLostException("refused"); }
-        if (Now != Runs.BlueRetro) throw new LinkLostException("not there");
-        return _link = new Link(this);
+        if (!Here(id)) throw new LinkLostException("not there");
+        var link = new Link(this, id);
+        return id == Id ? _link = link : link;
     }
+    bool Here(ulong id) => id == Id ? Now == Runs.BlueRetro : Others.Any(o => o.Id == id);
     public void Drop() => _link?.Break();
 
     async Task Restart(byte[] file)
@@ -71,16 +81,17 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         Now = Runs.Door;
     }
 
-    sealed class Link(FakeAdapter a) : IBlueRetroLink
+    sealed class Link(FakeAdapter a, ulong id) : IBlueRetroLink
     {
         readonly MemoryStream _file = new();
         bool _open;
         byte _asked;
         int _writes;
+        public ulong Id => id;
         public bool Up { get; private set; } = true;
         public int MaxWrite => 509;
         public void Break() => Up = false;
-        void Need() { if (!Up || a.Now != Runs.BlueRetro) { Up = false; throw new LinkLostException("gone"); } }
+        void Need() { if (!Up || !a.Here(id)) { Up = false; throw new LinkLostException("gone"); } }
 
         public Task<byte[]> Read(int place, CancellationToken ct)
         {
@@ -97,11 +108,12 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         public async Task Write(int place, ReadOnlyMemory<byte> data, CancellationToken ct)
         {
             Need();
+            a.Wrote.Enqueue(id);
             if (place == BlueRetroService.Firmware)
             {
                 Assert.True(_open);
                 Assert.InRange(data.Length, 1, 244);
-                if (a.BreakAt >= 0 && _file.Length >= a.BreakAt) { a.BreakAt = -1; Up = false; throw new LinkLostException("broke off"); }
+                if (a.BreakAt >= 0 && _file.Length >= a.BreakAt) { a.BreakAt = -1; a.AtBreak?.Invoke(); Up = false; throw new LinkLostException("broke off"); }
                 _file.Write(data.Span);
                 if (++_writes % a.EveryWrites == 0) await Task.Delay(a.Slow, ct);
                 return;
@@ -155,8 +167,12 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
     MemoryStream _image = new();
     AdapterNet? _net;
     bool OnNet => !Silent && Now is Runs.Door or Runs.Full;
-    AdapterNet Net => _net ??= new(new HttpClient(new Web(this)), _ => Task.FromResult(OnNet ? "192.0.2.7" : null));
-    public Task<AdapterState?> Find(CancellationToken ct) => Net.Find(ct);
+    /// <summary>Where it is on the network, and another adapter of ours there, which answers a search first.</summary>
+    public string Host = "192.0.2.7";
+    public volatile FakeAdapter? Neighbour;
+    AdapterNet Net => _net ??= new(new HttpClient(new Web(this)), _ => Task.FromResult(OnNet ? Host : null));
+    public async Task<AdapterState?> Find(CancellationToken ct, IReadOnlySet<string>? except = null) =>
+        Neighbour is { } n && await n.Net.Find(ct, except) is { } s ? s : await Net.Find(ct, except);
     public Task<AdapterState?> Ask(string host, CancellationToken ct) => Net.Ask(host, ct);
     public Task<string?> Tell(string host, string what, CancellationToken ct) => Net.Tell(host, what, ct);
     public Task<string?> Give(string host, FullFirmware full, Action<long> at, CancellationToken ct) => Net.Give(host, full, at, ct);
@@ -174,6 +190,8 @@ public sealed class FakeAdapter : IBlueRetroRadio, IAdapterNet
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken ct)
         {
             await Task.Yield();
+            if (q.RequestUri!.Host != a.Host && a.Neighbour is { } n && q.RequestUri.Host == n.Host) return await new Web(n).SendAsync(q, ct);
+            if (q.RequestUri.Host != a.Host) throw new HttpRequestException("nobody there");
             if (!a.OnNet) await Task.Delay(a.NobodyAfter, ct);
             if (!a.OnNet) throw new HttpRequestException("nobody there");
             string what = q.RequestUri!.AbsolutePath.Replace("/api/", "");

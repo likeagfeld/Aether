@@ -80,6 +80,28 @@ public class AdapterWindowUiTests
     });
 
     [Fact]
+    public async Task Put_BlueRetro_back_that_was_answered_is_not_kept_for_the_next_adapter() => await HeadlessApp.Run(async () =>
+    {
+        var a = new FakeAdapter { Now = FakeAdapter.Runs.BlueRetro };
+        var w = new AdapterWindow(new AdapterSession(a, a, FakeAdapter.Door(), true, Fast with { Gone = TimeSpan.FromMilliseconds(400) }));
+        w.Show();
+        Click(w.WantBlueRetro);
+        await Until(() => w.Line.Text == "This adapter already has BlueRetro.", "answered");
+        a.Neighbour = new FakeAdapter { Now = FakeAdapter.Runs.Full, Host = "192.0.2.8" };
+        a.Now = FakeAdapter.Runs.Off; a.Drop();
+        await Until(() => w.Back.IsEffectivelyVisible, "the other one's page");
+        await Task.Delay(300);
+        Assert.Empty(a.Neighbour.Asked);
+        Click(w.Back);
+        await Until(() => a.Neighbour.Backs == 1, "pressed for this one");
+        Assert.False(w.MayClose);                           // it waits for that one's BlueRetro, which this stand-in doesn't play
+        w.Close();
+        w.Close();
+        await w.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+        return true;
+    });
+
+    [Fact]
     public async Task The_File_menu_opens_it() => await HeadlessApp.Run(async () =>
     {
         var m = new MainWindow(removableDriveListForTests: () => []) { SystemVolumes = [] };
