@@ -53,3 +53,15 @@ def test_an_older_copy_goes_a_game_stays_and_none_built_writes_nothing(tmp_path)
     steps = diagdisc.ensure(card, _disc(tmp_path))
     assert steps == [f"{NAME}: written", f"SBLINK: removed (the {NAME} replaces it)"]
     assert not (online / "SBLINK").exists() and (online / "Saturn Bomberman (Aether)").is_dir()
+
+
+def test_the_adapters_tool_is_put_beside_it_and_is_no_online_game(tmp_path):
+    from omsat.online_idx import _reader
+    card, name = tmp_path / "card", "Aether WiFi Adapter Tool"
+    b = bytes(2352 * 40)                    # mkdisc.py without --match: no game's data
+    assert diagdisc.ensure_tool(card, None) == [] and not card.exists()
+    assert diagdisc.ensure_tool(card, b) == [f"{name}: written"]
+    d = card / "AetherOnlineGames" / name
+    assert (d / f"{name} (Track 1).bin").read_bytes() == b
+    assert diagdisc.ensure_tool(card, b) == []
+    assert _reader()(str(d / f"{name}.cue")) is None

@@ -144,8 +144,8 @@ def cmd_prepare(argv) -> int:
         print("added the official Satiator menu (/menu.bin)")
     elif not inst.get("menu_bin_present"):
         print("note: this card has no /menu.bin, which the Satiator needs to start any menu (--official-menu adds it)")
-    from . import diagdisc                      # the Diagnostics Tool on every card, as the Card Manager does
-    for step in diagdisc.ensure(card, diagdisc.built()):
+    from . import diagdisc                      # our two tools on every card, as the Card Manager does
+    for step in diagdisc.ensure(card, diagdisc.built()) + diagdisc.ensure_tool(card, diagdisc.tool_built()):
         print(step)
     _online(card)
     return 0

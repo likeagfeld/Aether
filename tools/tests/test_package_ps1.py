@@ -89,6 +89,15 @@ def test_GAMES_DB_is_also_copied_into_the_clean_export_for_the_embedded_resource
 
 
 
+def test_the_adapter_tools_disc_is_required_checked_and_embedded():
+    t = _text()
+    assert re.search(r'if \(-not \(Test-Path \$Tool\)\) \{ throw', t) and "online/sb/build/SBADAPT/SBADAPT.bin" in t
+    assert "online/sb/adapter/SBADAPT.md5" in t and re.search(r"if \(\$toolHave -ne \$toolWant\) \{ throw", t)
+    assert re.search(r"Copy-Item \$Tool [^\n]*ExportDir[^\n]*online/sb/build/SBADAPT/SBADAPT\.bin", t)
+    pin = (PS1.parents[2] / "online/sb/adapter/SBADAPT.md5").read_text(encoding="ascii")
+    assert re.fullmatch(r"[0-9a-f]{32}\n", pin)
+
+
 def test_the_Diagnostics_Tool_disc_is_required_checked_and_embedded():
     t = _text()
     # the Card Manager puts it on every card (Core/Online/DiagnosticsDisc.cs, embedded when the build has it): a

@@ -26,6 +26,7 @@ Created by Farkus and Claude AI - https://github.com/likeagfeld/Aether/
 | Bo Bayles | Burning Rangers' co-op patch and smooth camera (https://bbayles.com) | used with permission |
 | eaudunord | The edge model behind Aether Online; the NetLink tunnel (https://github.com/eaudunord/Netlink) and matchmaking server | none stated |
 | shurBAYO (Los SaturninoS) | SATURNET: the WiFi adapter's link in controller port 2 | GPL-3.0 |
+| Jacques Gagnon | BlueRetro, the firmware the adapter tool can put back (https://github.com/darthcloud/BlueRetro) | Apache-2.0 |
 | Felinni Marinas | Saturn Rings cover project | none stated |
 | libretro-thumbnails contributors | Saturn box art (https://github.com/libretro-thumbnails/Sega_-_Saturn) | none stated |
 

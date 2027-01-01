@@ -25,6 +25,7 @@
     <EmbeddedResource Include="Online\Art\classic_folder.png" LogicalName="classic_folder.png" />
     <EmbeddedResource Include="Online\Art\aether_online_folder.png" LogicalName="aether_online_folder.png" />
     <EmbeddedResource Include="Online\Art\homebrew_folder.png" LogicalName="homebrew_folder.png" />
+    <EmbeddedResource Include="Online\Art\adapter_tool_box.png" LogicalName="adapter_tool_box.png" />
     <!-- the switchboard's games manifest (online/games.json; Online/SwitchboardManifest.cs): seats and coming-soon discs -->
     <EmbeddedResource Include="..\..\online\games.json" LogicalName="switchboard_games.json" Link="switchboard_games.json" />
     <!-- the disc builder itself, for its RETIRED_IDS list (Online/OnlineRetired.cs): a disc's older match ids -->
@@ -52,6 +53,10 @@
          a build artifact like GAMES.DB: package.ps1 requires it and checks its md5 against online/games.json -->
     <EmbeddedResource Include="..\..\online\sb\build\SBLINK\SBLINK.bin" LogicalName="diag/SBLINK.bin" Link="diag\SBLINK.bin"
                        Condition="Exists('..\..\online\sb\build\SBLINK\SBLINK.bin')" />
+    <!-- the Aether WiFi Adapter Tool (SBADAPT), on every card too (Online/AdapterToolDisc.cs); package.ps1 checks it against
+         online/sb/adapter/SBADAPT.md5 -->
+    <EmbeddedResource Include="..\..\online\sb\build\SBADAPT\SBADAPT.bin" LogicalName="diag/SBADAPT.bin" Link="diag\SBADAPT.bin"
+                       Condition="Exists('..\..\online\sb\build\SBADAPT\SBADAPT.bin')" />
   </ItemGroup>
 
   <!-- the menu music's pin (Music/music-manifest.json, embedded) and its check in a packaged build -->

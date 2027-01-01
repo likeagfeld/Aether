@@ -36,7 +36,7 @@ sealed partial class CardSave(CardFs fs, CardLoad load, uint date, Action<string
             WriteSettings();
             WriteGeneralList();
             WriteEditsAndRebuild();
-            WriteDiagnosticsDisc();
+            WriteToolDiscs();
             WriteOnlineIndex();
             WriteOnlineManifest();
             RemoveJournalAndOldDiscs();

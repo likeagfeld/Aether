@@ -20,6 +20,22 @@ def name() -> str:
     return next((d["name"] for d in discs if d["disc"] == CODE), "Aether Online Diagnostics Tool")
 
 
+def _put(online: Path, n: str, bin_bytes: bytes) -> bool:
+    """The disc under its name; False when it is there already."""
+    d = online / n
+    binp, cuep = d / f"{n} (Track 1).bin", d / f"{n}.cue"
+    cue = f'FILE "{n} (Track 1).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'.encode("ascii")
+    if binp.is_file() and cuep.is_file() and \
+            hashlib.md5(binp.read_bytes()).digest() == hashlib.md5(bin_bytes).digest() and cuep.read_bytes() == cue:
+        return False
+    d.mkdir(parents=True, exist_ok=True)
+    for p, data in ((binp, bin_bytes), (cuep, cue)):
+        tmp = p.with_name(p.name + ".NEW")
+        tmp.write_bytes(data)
+        tmp.replace(p)
+    return True
+
+
 def ensure(card: Path, bin_bytes: bytes | None) -> list[str]:
     """Puts bin_bytes on the card (see the module); returns what changed. None: nothing (no built disc here)."""
     steps: list[str] = []
@@ -27,17 +43,7 @@ def ensure(card: Path, bin_bytes: bytes | None) -> list[str]:
         return steps
     n = name()
     online = Path(card) / FOLDER
-    d = online / n
-    binp, cuep = d / f"{n} (Track 1).bin", d / f"{n}.cue"
-    cue = f'FILE "{n} (Track 1).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'.encode("ascii")
-    same = binp.is_file() and cuep.is_file() and \
-        hashlib.md5(binp.read_bytes()).digest() == hashlib.md5(bin_bytes).digest() and cuep.read_bytes() == cue
-    if not same:
-        d.mkdir(parents=True, exist_ok=True)
-        for p, data in ((binp, bin_bytes), (cuep, cue)):
-            tmp = p.with_name(p.name + ".NEW")
-            tmp.write_bytes(data)
-            tmp.replace(p)
+    if _put(online, n, bin_bytes):
         steps.append(f"{n}: written")
     read_disc = _reader()
     for other in sorted(p for p in online.iterdir() if p.is_dir() and p.name != n):
@@ -53,3 +59,16 @@ HELD = False   # as DiagnosticsDisc.Held: True while the built disc is over link
 def built() -> bytes | None:
     """This checkout's built disc, or None when online/sb/build.sh has not made it (or while HELD)."""
     return BUILT.read_bytes() if BUILT.is_file() and not HELD else None
+
+
+TOOL = "Aether WiFi Adapter Tool"       # Core/Online/AdapterToolDisc.cs; no online game: in no list of them
+TOOL_BUILT = ROOT / "online" / "sb" / "build" / "SBADAPT" / "SBADAPT.bin"
+
+
+def ensure_tool(card: Path, bin_bytes: bytes | None) -> list[str]:
+    """The WiFi adapter's tool, as ensure() (its cover is the Card Manager's)."""
+    return [f"{TOOL}: written"] if bin_bytes is not None and _put(Path(card) / FOLDER, TOOL, bin_bytes) else []
+
+
+def tool_built() -> bytes | None:
+    return TOOL_BUILT.read_bytes() if TOOL_BUILT.is_file() else None

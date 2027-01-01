@@ -35,10 +35,11 @@ sealed partial class CardSave
             }
     }
 
-    void WriteDiagnosticsDisc()
+    void WriteToolDiscs()
     {
         token.ThrowIfCancellationRequested();
         _report.Steps.AddRange(Online.DiagnosticsDisc.Ensure(fs, (diagnostics ?? Online.DiagnosticsDisc.Current)(), WriteTracked, MakeFolder));
+        _report.Steps.AddRange(Online.AdapterToolDisc.Ensure(fs, Online.AdapterToolDisc.Current(), WriteTracked, MakeFolder));
     }
 
     void WriteOnlineIndex()

@@ -27,6 +27,7 @@ sealed class CardPipelineRun(string card, PipelineOptions options, uint date, st
             var install = Install(sources, folder);
             // After the install and never undoing it: a failure here is only a warning, and the next build writes the file again.
             WriteDiagnosticsDisc(install);
+            WriteAdapterTool(install);
             var online = WriteOnlineList(install);
             WriteOnlineManifest();
             return new PipelineReport(build, install, CardMigrations.Run(card, versionBefore, ReleaseVersion(), migrations), folder, online);
@@ -143,6 +144,13 @@ sealed class CardPipelineRun(string card, PipelineOptions options, uint date, st
         try { Online.DiagnosticsDisc.Ensure(new Saves.CardFs(card, confirmedIdentity), (options.Diagnostics ?? Online.DiagnosticsDisc.Current)()); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
         { install.Warnings.Add($"{Online.DiagnosticsDisc.Name} was not written ({e.Message}): the next build puts it on the card"); }
+    }
+
+    void WriteAdapterTool(InstallReport install)
+    {
+        try { Online.AdapterToolDisc.Ensure(new Saves.CardFs(card, confirmedIdentity), Online.AdapterToolDisc.Current()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CardChangedException)
+        { install.Warnings.Add($"{Online.AdapterToolDisc.Name} was not written ({e.Message}): the next build puts it on the card"); }
     }
 
     List<string> WriteOnlineList(InstallReport install)
