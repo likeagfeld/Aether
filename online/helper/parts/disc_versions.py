@@ -406,7 +406,7 @@ class RoomVersions:
             G_OTHER: ("%s has another version of %s" % (host, t), "%s has another version" % host),
             G_BAD: ("Your %s disc has changed: make it again in the Card Manager" % t, "Your disc has changed: make it again"),
             G_NO_CARD: ("Your card did not answer",),
-            G_NO_GAME: ("You don't have " + t, "You don't have this game"),
+            G_NO_GAME: self.L.rooms.who_plays.our_lack(r),
             G_CANT: ("Update your card in the Card Manager",),
             G_NO_HOST: ("No answer from " + host,),
             G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
@@ -416,6 +416,7 @@ class RoomVersions:
     def line(self, r, gates, to_host):
         """About these members ({helper id: why}): to the host (what to do about it), or to everyone in the room."""
         t, said, host = r.title or "the game", [], self.L.rooms.name_of(r.host, r)
+        who = self.L.rooms.who_plays
         for hid, why in gates.items():
             n = self.L.rooms.name_of(hid, r)
             said.append(self._fit(*{
@@ -426,7 +427,7 @@ class RoomVersions:
                 G_OTHER: ("%s has another version of %s" % (n, t), "%s has another version" % n),
                 G_BAD: ("%s needs to make %s again" % (n, t), "%s needs to make the disc again" % n),
                 G_NO_CARD: ("%s's card did not answer" % n,),
-                G_NO_GAME: ("%s doesn't have %s" % (n, t), "%s doesn't have it" % n),
+                G_NO_GAME: who.lack_line(r, who.other_disc(hid, r.game, t), [n], t),
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
                 G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),

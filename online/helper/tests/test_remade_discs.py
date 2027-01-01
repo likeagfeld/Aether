@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A game whose disc was made again under a new match id: a console with the old disc and one with the new never start
-together, and the old one's player reads why.  Simulated internet (test_rooms).
+together, and the other one's player reads why.  Simulated internet (test_rooms).
 /usr/bin/python3 -m unittest -v test_remade_discs"""
 
 import random
@@ -87,8 +87,8 @@ class RemadeDiscs(test_rooms.Rooms):
             self.assertEqual((st["kind"], st["pad"]), sb.game_seats(title, REMADE[title][0])[1:3])
             self.advance(1.0)
             self.assertEqual((a.partner.want, b.partner.want, c.partner.want), (host, host, 0))
-            self.assertEqual(c.news.now()[1], "You don't have " + title)
-            self.assertEqual(a.news.now()[1], "C doesn't have " + title)
+            self.assertEqual(c.news.now()[1], "You need the same disc")
+            self.assertEqual(a.news.now()[1], "C needs the same disc")
         self.each(check)
 
     def test_the_game_cannot_be_picked_with_the_other_disc_in_the_room(self):
@@ -97,7 +97,7 @@ class RemadeDiscs(test_rooms.Rooms):
             a.rooms.create()
             self.join(a, b)
             self.assertEqual(a.rooms.set_game(host), (sb.E_NOT_IN_GAME, 1))
-            self.assertTrue(a.news.now()[1].startswith("B doesn't have "))
+            self.assertTrue(a.news.now()[1].startswith("B needs the same disc"))
         self.each(check)
 
     def test_both_discs_play_by_the_same_rules(self):

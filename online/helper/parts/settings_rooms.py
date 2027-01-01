@@ -17,6 +17,8 @@ MIN_PLAYERS = 2             # a lockstep or relay game never starts with fewer (
 OUT_NONE, OUT_CARD, OUT_UNREAD = 1, 2, 3    # why a player is not counted: no games, its card did not answer, no list yet
 NO_MEMORY = ("has no memory for", "have no memory for")
 OUT_SMALL = 4               # ... counted, but its helper has no memory for the game (X_NO_MEMORY)
+OUT_OLDER, OUT_ROOMS_OLDER, OUT_OTHER = 5, 6, 7     # ... counted, but on another disc of the game: older, the room's is older, not known
+DISC_NEEDED = {OUT_OLDER: "the new disc", OUT_ROOMS_OLDER: "the new disc", OUT_OTHER: "the same disc"}
 OUT_ME = {OUT_NONE: "No online games on your card", OUT_CARD: "The SD card isn't answering",
           OUT_UNREAD: "Your games are not read yet"}
 NO_GAMES_HERE = "No online games on this console"      # a disc's player: no card

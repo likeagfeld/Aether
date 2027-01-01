@@ -389,7 +389,7 @@ class Lists(People):
                         self.assertEqual(a.rooms.host_start.press(), (0, 2))
                         continue
                     self.assertEqual(a.rooms.set_game(host), (sb.E_NOT_IN_GAME, 1))
-                    self.assertEqual(a.news.now()[1], "B doesn't have " + t)
+                    self.assertRegex(a.news.now()[1], "^[AB] needs the (new|same) disc$")      # test_older_disc
                     self.assertIsNone(a.rooms.room().start)
 
     def test_a_saturn_reads_the_refusal_with_no_name_cut(self):

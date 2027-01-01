@@ -1264,7 +1264,7 @@ class TwoBurningRangers(test_rooms.Rooms):
         self.assertNotIn(c.hid, st["watchers"])
         self.advance(1.0)
         self.assertEqual(b.rooms.room().start["pad"], pad)        # the guest plays the host's width
-        self.assertEqual(c.news.now()[1], "You don't have BURNING RANGERS")
+        self.assertEqual(c.news.now()[1], "You need the new disc")
 
     def test_the_analog_disc_starts_with_4_byte_pads_and_never_seats_todays(self):
         self.check(BR4, 4)

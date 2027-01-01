@@ -28,7 +28,7 @@ class OurStart:
             if me in r.members and self.rooms.who_plays.why_me():
                 self.L.news.tell(self.rooms.who_plays.why_me())
             elif me in r.members and not self.rooms.who_plays.has_game(me, st["game"]):
-                self.L.news.tell("You don't have %s" % (r.title or "the game"))
+                self.L.news.tell(*self.L.versions._fit(*self.rooms.who_plays.our_lack(r)))
             return
         if self.current:
             self.end("a new start")

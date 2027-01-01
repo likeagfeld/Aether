@@ -1341,7 +1341,7 @@ MUTATIONS = [
     (PY, "no games: a menu's lost list is no games", "OUT_UNREAD if self.sends_list(hid) else OUT_NONE", "OUT_NONE"),
     (PY, "no games: an unread folder is no games", "or (p is not None and not p.lflags & L_PLAIN)\n", "\n"),
     (PY, "no games: a lobby disc's player has a card", "why == OUT_NONE and not self.L.menu_ver", "False"),
-    (PY, "no games: left out at Start as lacking the game", "said = [self._no_game(by[why], title) if not why else", "said = [self._no_game(by[why], title) if True else"),
+    (PY, "no games: left out at Start as lacking the game", "said = [self.lack_line(r, why, by[why], title)", "said = [self.lack_line(r, 0, by[why], title)"),
     (PY, "no games: two reasons run over the Saturn's line", "short if len(short) <= NEWS_MAX else \"%d players can't", "short if True else \"%d players can't"),
     (PY, "no games: a helper with no list answers an empty one", "        if plain:\n            return                      # no list now",
      "        if False:\n            return                      # no list now"),
@@ -1652,7 +1652,16 @@ MUTATIONS = [
     (PY, "room rules: no memory for one game is none for the next", "        return bool(game) and p is not None and p.small_for == game\n",
      "        return bool(game) and p is not None and p.small_for != 0\n"),
     (PY, "room rules: a word from before the pick counts for it", "r is not None and self.clock() - r.game_t >= INFO_S else 0", "r is not None else 0"),
-    (PY, "room rules: no memory reads as no disc", "(OUT_SMALL if self._small(h, game) else 0)", "0"),
+    (PY, "older disc: any other game is one", "(t or \"\").upper()) == title]", "(t or \"\").upper())]"),
+    (PY, "older disc: the room's older one is the player's fault", "return OUT_ROOMS_OLDER if game in old else 0", "return OUT_OLDER if game in old else 0"),
+    (PY, "older disc: two discs of today", "return OUT_ROOMS_OLDER if game in old else 0", "return OUT_ROOMS_OLDER"),
+    (PY, "older disc: new though none is listed", "if listed and g in ROOM_GAME_IDS and", "if g in ROOM_GAME_IDS and"),
+    (PY, "older disc: one newer than this helper is an older one", "if listed and g in ROOM_GAME_IDS and", "if listed and"),
+    (PY, "older disc: a room's disc newer than this helper", "ROOM_GAME_IDS.get(game, (title or \"\").upper())", "ROOM_GAME_IDS.get(game)"),
+    (PY, "older disc: the others read that they don't have it", "(OUT_SMALL if self._small(h, game) else self.other_disc(h, game, title))", "(OUT_SMALL if self._small(h, game) else 0)"),
+    (PY, "older disc: the menu's word that it is not there hides it", "who.lack_line(r, who.other_disc(hid, r.game, t), [n], t)", "who.lack_line(r, 0, [n], t)"),
+    (PY, "older disc: several by name on the Saturn", "(names[0] if len(names) == 1 else \"%d players\" % len(names)) + need", "\", \".join(names) + need"),
+    (PY, "room rules: no memory reads as no disc", "(OUT_SMALL if self._small(h, game) else self.other_disc(h, game, title))", "self.other_disc(h, game, title)"),
     (PY, "handover: a seat's step goes on after its session", "        if self.sid is None:    # per_player.tick's", "        if False:    # per_player.tick's"),
     (PY, "room versions: the host's silent card has no words", "                G_NO_HOST: self.own_line(r, G_SILENT) if to_host", "                99: self.own_line(r, G_SILENT) if to_host"),
     (PY, "room versions: the host's old helper has no words", "                G_OLD_HOST: _old_lines(host),\n                G_OLD: ", "                G_OLD: "),
@@ -1976,8 +1985,8 @@ MUTATIONS = [
     (PY, "room rules: Aether reads a seat past the game's", "return SEAT_NONE if self.L.pings_client and", "return seat if self.L.pings_client and"),
     (PY, "room rules: a start says nothing of who lacks the game", "        if lack or r.gated:\n",
      "        if r.gated:\n"),
-    (PY, "room rules: a member without the game not told at the start", "                self.L.news.tell(\"You don't have %s\"",
-     "                str(\"You don't have %s\""),
+    (PY, "room rules: a member without the game not told at the start", "                self.L.news.tell(*self.L.versions._fit(*self.rooms.who_plays.our_lack(r)))",
+     "                pass"),
     (PY, "rooms: a dropped call held as long as a load", "(self.held_away() and self.slow_back)", "self.held_away()"),
     (PY, "rooms: dropped: a reset in a game or a disc with no menu held two minutes",
      " or (self.held_away() and self.slow_back) else", " else"),
@@ -2703,6 +2712,8 @@ def main():
                 mods = ["test_edge_leave"]
             elif what.startswith("resend:"):
                 mods = ["test_resend"]
+            elif what.startswith("older disc:"):
+                mods = ["test_older_disc"]
             elif what.startswith("late return:"):
                 mods = ["test_late_return"]
             elif what.startswith("room lost:"):

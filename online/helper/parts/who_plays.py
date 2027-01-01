@@ -10,14 +10,36 @@ class WhoPlays:
     def has_game(self, hid, game):
         """That player's Saturn can load game: it is in its list or, with none, the disc it announced."""
         if hid == self.L.hid:
-            _, listing, plain = self.L.games_source()
-            return any(g == game for g, _ in listing) if not plain else bool(game) and game == self.L.local["game"]
+            return bool(game) and game in self._games(hid)
         p = self.L.peers.get(hid)
         if p is None or self._small(hid, game):
             return False
         if ROOM_ID_PAD.get(game) == 4 and not p.xflags & X_PADW4:
             return False                # an older helper cannot play its pads: as if it had not the disc
-        return game in self.L.lists.of_peer(p)
+        return game in self._games(hid)
+
+    def _games(self, hid):
+        """{game: title} that player's Saturn can load."""
+        if hid == self.L.hid:
+            _, listing, plain = self.L.games_source()
+            return dict(listing) if not plain else {self.L.local["game"]: self.L.local["title"]}
+        p = self.L.peers.get(hid)
+        return self.L.lists.of_peer(p) if p is not None else {}
+
+    def other_disc(self, hid, game, title):
+        """A key of DISC_NEEDED when that player has the same title under another id, else 0. ROOM_PROGRAMS has each
+        game's disc of today; an id this helper does not know may be a newer one."""
+        games, title = self._games(hid), ROOM_GAME_IDS.get(game, (title or "").upper())
+        same = [g for g, t in games.items() if ROOM_GAME_IDS.get(g, (t or "").upper()) == title]
+        if not title or not same or game in games:
+            return 0
+        listed = any(ROOM_GAME_IDS.get(g) == title for g in ROOM_PROGRAMS)
+        old = [g for g in same + [game] if listed and g in ROOM_GAME_IDS and g not in ROOM_PROGRAMS]
+        if set(same) <= set(old):
+            return OUT_OLDER
+        if any(g in ROOM_PROGRAMS for g in same) and (game in old or game in ROOM_PROGRAMS):
+            return OUT_ROOMS_OLDER if game in old else 0
+        return OUT_OTHER
 
     def _small(self, hid, game):
         """That player's helper says it has no memory for game, its room's."""
@@ -45,15 +67,32 @@ class WhoPlays:
         line = ", ".join(n + s for n in names) + said
         return line, line if len(line) <= NEWS_MAX else "%d players%s%s" % (len(names), s[:1], said)
 
+    def lack_line(self, r, why, names, title):
+        """(why these players cannot play title; the same in NEWS_MAX). A disc's room screen keeps what follows " needs "
+        and shortens the name."""
+        if why in DISC_NEEDED:
+            names = [self.rooms.name_of(r.host, r)] if why == OUT_ROOMS_OLDER else names
+            need = (" needs " if len(names) == 1 else " need ") + DISC_NEEDED[why]
+            return ", ".join(names) + need, (names[0] if len(names) == 1 else "%d players" % len(names)) + need
+        if why == OUT_SMALL:
+            return self._no_game(names, title, NO_MEMORY)
+        return self._out_line(names, why) if why else self._no_game(names, title)
+
+    def our_lack(self, r):
+        """What our own player reads without the room's disc, as lack_line."""
+        t = r.title or "the game"
+        why = self.other_disc(self.L.hid, r.game, t)
+        if why == OUT_ROOMS_OLDER:
+            return self.lack_line(r, why, [], t)
+        return ("You need " + DISC_NEEDED[why],) * 2 if why else ("You don't have " + t, "You don't have this game")
+
     def who_lacks(self, r, hids, title, game):
         """(why each of hids cannot play game, by name; the same in NEWS_MAX)"""
         by = {}
         for h in hids:
-            why = self.L.lists.out_why(h) or (OUT_SMALL if self._small(h, game) else 0)
+            why = self.L.lists.out_why(h) or (OUT_SMALL if self._small(h, game) else self.other_disc(h, game, title))
             by.setdefault(why, []).append(self.rooms.name_of(h, r))
-        said = [self._no_game(by[why], title) if not why else
-                self._no_game(by[why], title, NO_MEMORY) if why == OUT_SMALL else
-                self._out_line(by[why], why) for why in sorted(by)]
+        said = [self.lack_line(r, why, by[why], title) for why in sorted(by)]
         short = "; ".join(s for _, s in said)
         return "; ".join(l for l, _ in said), short if len(short) <= NEWS_MAX else "%d players can't play" % len(hids)
 
