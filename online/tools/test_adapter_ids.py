@@ -16,7 +16,7 @@ import sbhelper  # noqa: E402
 class AdapterIds(unittest.TestCase):
     def test_the_helper_knows_each_as_the_disc_before(self):
         for code, new in mkonline.ADAPTER_IDS.items():
-            old = mkonline.MATCH_IDS.get(code)
+            old = mkonline.MODEM_IDS.get(code) or mkonline.MATCH_IDS.get(code)
             if old:
                 with self.subTest(code):
                     self.assertEqual(sbhelper.game_seats("", int(new, 16))[1:], sbhelper.game_seats("", int(old, 16))[1:])

@@ -30,7 +30,7 @@ class Pins(unittest.TestCase):
 
     def test_an_id_outlives_one_change_that_moves_nothing_in_the_step(self):
         """Three Dirty Dwarves, both discs: from the data named in KEPT_IDS to other data, once; any change after that needs a new id."""
-        self.assertEqual(sorted(pins.KEPT_IDS), sorted([mkonline.MATCH_IDS["SBTDD3"], mkonline.ADAPTER_IDS["SBTDD3"]]))
+        self.assertEqual(sorted(pins.KEPT_IDS), sorted([mkonline.MODEM_IDS["SBTDD3"], mkonline.ADAPTER_IDS["SBTDD3"]]))
         for adapter in (False, True):
             row = pins.load(adapter)["SBTDD3"]
             self.assertNotEqual(row["data"], pins.KEPT_IDS[row["id"]])

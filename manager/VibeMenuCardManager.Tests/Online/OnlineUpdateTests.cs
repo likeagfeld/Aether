@@ -820,7 +820,7 @@ public class OnlineUpdateTests
             "SBTANK F3088D4F", "SBTDD3 9CC23CB8", "SBTDD3 A9F6DEF5", "SBVF2 6D6A0788", "SBWC2 0B92CDD7", "SBWC2 8548D934",
             "SBWH4 5AD43FB7", "SBWH4 06AAC79E"];
         Assert.Empty(always.Except(Flat(OnlineRetired.Table)));
-        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E, 0x12799C81, 0xEF512B0B], OnlineRetired.Table["SBBR"]);       // oldest first
+        Assert.Equal([0xF1B4D0BAu, 0x9CD26307, 0xD3F6BC28, 0x91E8401E, 0x2269DA27, 0xFAEFA57E, 0x12799C81, 0xEF512B0B, 0xC0392131], OnlineRetired.Table["SBBR"]);       // oldest first
         Assert.Contains(0xD3F6BC28u, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));      // the card of 2026-12-22
         Assert.DoesNotContain(0x91E8401Eu, OnlineRetired.For("SBBR", 0x91E8401E, new Dictionary<string, List<uint>>()));
     }
@@ -846,7 +846,13 @@ public class OnlineUpdateTests
         "SBMEGA FD74A9D3", "SBRALJ F9CEEDE8", "SBVF2 991AD689",
         // the feed with the new games (2026-12-26)
         "SBASTAL E793BA00", "SBBR C0392131", "SBDEC 057E7EEF", "SBDUKE AF9B9A41", "SBMANX 8F7C4442", "SBNIGHT F64DBC6E", "SBRALJ 4B57DD4E",
-        "SBSONR 824C4DCA", "SBSTREET C38E1058", "SBTDD3 9E1A2E02", "SBVON E6B04577"];
+        "SBSONR 824C4DCA", "SBSTREET C38E1058", "SBTDD3 9E1A2E02", "SBVON E6B04577",
+        // the feed of 0.3 BETA 8: the discs for both modems
+        "SBASTAL EFFEF4D1", "SBBLAST D3886429", "SBBOMB A3215DBE", "SBBR A20FF819", "SBCHO C3C07C4B", "SBCOTTON 1D3B04CE",
+        "SBDDP A22C6474", "SBDEC 14071EF0", "SBDHL 72081C65", "SBDUKE 44E8334D", "SBFPS 14478C47", "SBFV B2F55A26",
+        "SBGAREG 300C1E27", "SBGFORCE 0DD9E9EB", "SBGH A154E673", "SBKER4 AA3A761B", "SBMANX 07EB393A", "SBMEGA 35D0E4A3",
+        "SBNIGHT A4A436D2", "SBOASIS F38A5D3D", "SBRALJ D00E85D1", "SBRSG BA602E22", "SBSFA F82EA952", "SBSONR 5C4D407D",
+        "SBTANK 1EC6F407", "SBTDD3 69E5D321", "SBVF2 C2596FFE", "SBVON FA6315FF", "SBWC2 BD880F64", "SBWH4 7D2AEB53"];
 
     static string[] NotKnown(IEnumerable<string> published) =>
         [.. published.Where(p => p.Split(' ') is var x && Convert.ToUInt32(x[1], 16) is var id

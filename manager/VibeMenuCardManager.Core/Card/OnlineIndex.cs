@@ -54,6 +54,7 @@ public static partial class OnlineIndex
         ("FIRE PRO WRESTLING S", 6, 2, 1),
         ("SONIC R", 5, 2, 1),
         ("STREET RACER EXTRA", 8, 2, 1),
+        ("SEGA RALLY CHAMP. PLUS", 4, 2, 1),
         ("KERIOTOSSE", 4, 2, 1),
         ("THREE DIRTY DWARVES", 3, 2, 1),
         ("THREE DIRTY DWARVES 3P", 3, 2, 1),   // one player on each Saturn

@@ -4,10 +4,11 @@ tools/mkonline.py (the disc) and tools/mkmanifest.py (the disc's games.json entr
     python -m omsat.sbdiscs kit [--work DIR] [--saturn-libs DIR]
         sb/build/switchboard.bin and every patches/*/build/hook.bin, by the switchboard's own build.sh scripts in
         its toolchain image (docker; SB_BUILD_IMAGE, default switchboard-build), in a copy of the switchboard's part of
-        online/ under DIR (the checkout is never written). LOBBY_VERSION and LT_COMMIT are games.json's switchboard
+        online/ under DIR (the checkout is never written), with the room program for both modems (P2LINK=1) and the WiFi
+        adapter's module of each game whose disc is for both. LOBBY_VERSION and LT_COMMIT are games.json's switchboard
         version and commit, so the kit makes the bytes that games.json lists (SBLINK carries LT_COMMIT).
     python -m omsat.sbdiscs make DISC=SOURCE.cue [DISC=SOURCE.cue ...] --out OUT [--work DIR]
-        tools/mkonline.py DISC SOURCE OUT for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
+        tools/mkonline.py DISC SOURCE OUT [--adapter] for each (OUT/AetherOnlineGames/<NAME>/), then mkmanifest.py's entry
         for it, checked against games.json: the same match id and the same Track 01 md5, or it is refused.
         Then OUT's ONLINE.MAN (omsat.onlineman): /ONLINE.MAN for OUT as a card with no /aether.
     python -m omsat.sbdiscs list
@@ -19,8 +20,10 @@ feed's (online/aether/games.json, made by tools/mkaether.py from these discs).
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -62,6 +65,12 @@ def entry_by_match(match_id: str) -> dict | None:
     return None
 
 
+def both_modems(disc: str) -> bool:
+    """games.json's disc is the one for both modems, the NetLink and the WiFi adapter: mkonline.py --adapter makes it."""
+    m = re.search(r"(?ms)^ADAPTER_IDS = (\{.*?\})", (ONLINE / "tools" / "mkonline.py").read_text(encoding="utf-8"))
+    return bool(m) and ast.literal_eval(m.group(1)).get(disc, "") == entry_of(disc)["match_id"]
+
+
 def copy_tree(work: Path) -> Path:
     """The switchboard's part of online/ copied to work/online (a kit already built there is kept: its build/ folders;
     the checkout's own build outputs are not copied)."""
@@ -81,6 +90,7 @@ def _env(work: Path, saturn_libs: str | None) -> dict:
     env.setdefault("SB_BUILD_IMAGE", "switchboard-build")
     env["LOBBY_VERSION"] = manifest()["switchboard"]["version"]
     env["LT_COMMIT"] = manifest()["switchboard"]["commit"]   # build.sh's git default would be this checkout's commit
+    env["P2LINK"] = "1"
     if saturn_libs:
         env["SATURN_LIBS"] = str(Path(saturn_libs).resolve())
     if os.name == "nt":          # build.sh calls python3, which Windows has only as the Store's alias: this Python
@@ -105,11 +115,13 @@ def kit(work: Path = WORK, saturn_libs: str | None = None) -> dict:
     """Build the switchboard and every hook; their md5s."""
     sb = copy_tree(work)
     env = _env(work, saturn_libs)
-    scripts = ["sb/build.sh"] + sorted(str(p.relative_to(sb).as_posix()) for p in (sb / "patches").glob("*/build.sh"))
-    for s in scripts:
-        r = subprocess.run([_bash(), s], cwd=sb, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    hooks = sorted(str(p.relative_to(sb).as_posix()) for p in (sb / "patches").glob("*/build.sh"))
+    both = [d["disc"] for d in manifest()["discs"] if d.get("match_id") and both_modems(d["disc"])]
+    dirs = _py(sb / "tools", "import sys, mkonline; print(*[mkonline.GAMES[d].patch[0].split('/')[0] for d in sys.argv[1:]])", *both)
+    for s in [["sb/build.sh"]] + [[h] for h in hooks] + [["patches/common/p2mod/build.sh", d] for d in dirs.split()]:
+        r = subprocess.run([_bash(), *s], cwd=sb, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         if r.returncode:
-            raise DiscError("%s failed:\n%s" % (s, r.stdout[-4000:]))
+            raise DiscError("%s failed:\n%s" % (" ".join(s), r.stdout[-4000:]))
     out = {"switchboard": _md5(sb / "sb" / "build" / "switchboard.bin")}
     for h in sorted((sb / "patches").glob("*/build/hook.bin")):
         out[h.parent.parent.name] = _md5(h)
@@ -144,7 +156,7 @@ def make(jobs: list[tuple[str, Path]], out: Path, work: Path = WORK) -> list[dic
     made = []
     for disc, source in jobs:
         want = entry_of(disc)
-        cmd = [sys.executable, "-I", str(tools / "mkonline.py"), disc, str(source), str(out)]
+        cmd = [sys.executable, "-I", str(tools / "mkonline.py"), disc, str(source), str(out)] + ["--adapter"] * both_modems(disc)
         r = subprocess.run(cmd, cwd=tools, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(r.stdout.rstrip())
         if r.returncode and "DIFFERS" not in r.stdout and "no reference" not in r.stdout:

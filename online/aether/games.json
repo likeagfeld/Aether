@@ -5,13 +5,13 @@
    "disc": "SBASTAL",
    "title": "ASTAL",
    "display_name": "Astal (Aether)",
-   "match_id": "E793BA00",
+   "match_id": "EFFEF4D1",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Astal (USA)",
     "product": "MK-81019",
@@ -30,19 +30,19 @@
     ]
    },
    "target": {
-    "track01_md5": "09c88332cbaa281ca6d14c2433c142d4",
+    "track01_md5": "432bf3f0f99642c4a704a3284dcab615",
     "bps": "patches/SBASTAL.bps",
-    "bps_sha256": "b2d5861941f0bd4a3b4e0d6bc61456e845ff3db77d1a14842ca84dfb63e2f4f1"
+    "bps_sha256": "72a4ed8e716ab790b2467fd10c2599599cfc19db3617b15e1ab45041d8b47818"
    },
    "hardware": "untested",
    "version": "v0.1",
    "changes": "Initial Release",
    "rooms": [
     {
-     "id": "94E2B7C8",
+     "id": "574A356C",
      "game": "v0.1",
-     "data": "6210C1F5",
-     "build": "C0827710",
+     "data": "0459C775",
+     "build": "44F6BEDF",
      "body": "8c5ffd941c7220d91ebcd711c193bf35",
      "state": "newest"
     }
@@ -52,14 +52,14 @@
    "disc": "SBBLAST",
    "title": "BLAST CHAMBER",
    "display_name": "Blast Chamber (Aether)",
-   "match_id": "51C94A11",
+   "match_id": "D3886429",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-24",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Blast Chamber (USA)",
     "product": "T-13003H",
@@ -183,27 +183,19 @@
     ]
    },
    "target": {
-    "track01_md5": "ce599102dacab311a94ceb8167a745fb",
+    "track01_md5": "af072f48812e75b802800141dcded10d",
     "bps": "patches/SBBLAST.bps",
-    "bps_sha256": "6a58540c37b733350762d9b7eb1d33db8998ab19224e9b9e7d5409de422568f5"
+    "bps_sha256": "a66d1446361eef28460950a052a7f10f21ac749579749052b9d2f2b1da1c9c28"
    },
    "hardware": "untested",
-   "version": "v0.4",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.5",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.3",
-     "data": "285EBC9A",
-     "build": "39296A45",
-     "body": "787610291c7f2f311b84c1dbe49dd195",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.4",
-     "data": "285EBC9A",
-     "build": "B025FA26",
+     "id": "574A356C",
+     "game": "v0.5",
+     "data": "77EB26A8",
+     "build": "332DF1A4",
      "body": "787610291c7f2f311b84c1dbe49dd195",
      "state": "newest"
     }
@@ -213,14 +205,14 @@
    "disc": "SBBOMB",
    "title": "SATURN BOMBERMAN",
    "display_name": "Saturn Bomberman (Aether)",
-   "match_id": "36E71D08",
+   "match_id": "A3215DBE",
    "seats": 10,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Saturn Bomberman (USA) (1S)",
     "product": "MK-81070",
@@ -379,28 +371,20 @@
     ]
    },
    "target": {
-    "track01_md5": "8ce6faac6b0209a7d31686a43c5c4dd4",
+    "track01_md5": "ca09a87fa4788ac1c14b0a31d8940e2c",
     "bps": "patches/SBBOMB.bps",
-    "bps_sha256": "6c7828554de19a041e6e5eb038f38e6b29e2e18966bd4918c66f88bff707a2eb"
+    "bps_sha256": "00edfffecaec4eb5d279551f1fd88a56b9b97b6c195cc37aab8e6f5f7cfe6f00"
    },
    "hardware": "untested",
-   "version": "v0.23",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.24",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.22",
-     "data": "F6FCD440",
-     "build": "E78B029F",
-     "body": "8ae0996c0fb90ba7a3f3e6241b816456",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.23",
-     "data": "F6FCD440",
-     "build": "6E8792FC",
-     "body": "8ae0996c0fb90ba7a3f3e6241b816456",
+     "id": "574A356C",
+     "game": "v0.24",
+     "data": "2AD82594",
+     "build": "A1C1C07A",
+     "body": "2db24dfb3aa7c8d83da6dda64b050899",
      "state": "newest"
     }
    ]
@@ -409,14 +393,14 @@
    "disc": "SBBR",
    "title": "BURNING RANGERS",
    "display_name": "Burning Rangers (Aether)",
-   "match_id": "C0392131",
+   "match_id": "A20FF819",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-18",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Burning Rangers (USA)",
     "product": "MK-81803",
@@ -435,20 +419,20 @@
     ]
    },
    "target": {
-    "track01_md5": "cc1dc333c8adf02adfc579f3e54cebd2",
+    "track01_md5": "1bff0952faced573b461ae08238dd639",
     "bps": "patches/SBBR.bps",
-    "bps_sha256": "dcb02693001c28daf25361eb0c26925232c3f6a32e20538baba7be89252b63ed"
+    "bps_sha256": "c9b831120a9c3bf718dadf197923c80298b46c124afed92febaf89bf2dc94e7d"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Needed to play online now. A new save has every mission open.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. A new save has every mission open.",
    "rooms": [
     {
-     "id": "94E2B7C8",
-     "game": "v0.10",
-     "data": "E7D903D1",
-     "build": "7FA2456D",
-     "body": "e827b4350970aa36a7b665efee8b3954",
+     "id": "574A356C",
+     "game": "v0.11",
+     "data": "DE8EE7EE",
+     "build": "8B701004",
+     "body": "9807dfadea6bdf7391c47a2880815d42",
      "state": "newest"
     }
    ]
@@ -457,14 +441,14 @@
    "disc": "SBCHO",
    "title": "CHO ANIKI",
    "display_name": "Cho Aniki (Aether)",
-   "match_id": "495F9E49",
+   "match_id": "C3C07C4B",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-24",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Chou Aniki - Kyuukyoku... Otoko no Gyakushuu (Japan)",
     "product": "T-2503G",
@@ -583,27 +567,19 @@
     ]
    },
    "target": {
-    "track01_md5": "d752f0ecd6f36db3c10f7144caa53c80",
+    "track01_md5": "8d4aec20cfd12558fc8fac9c8c4ded02",
     "bps": "patches/SBCHO.bps",
-    "bps_sha256": "a8b4f93ca9615aaa6b5294ce1282a6d852e33346c1ff3ca825a2d28e5dc343c3"
+    "bps_sha256": "2caed7177d5df5844b9b32c879885c0d511855719fe6ae055be2758a19ab6504"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "9AC7F892",
-     "build": "326ED486",
-     "body": "d9d0359b0f6e149217ac42902ccc9647",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.10",
-     "data": "9AC7F892",
-     "build": "38554E77",
+     "id": "574A356C",
+     "game": "v0.11",
+     "data": "9B72B7AC",
+     "build": "A990492D",
      "body": "d9d0359b0f6e149217ac42902ccc9647",
      "state": "newest"
     }
@@ -613,13 +589,13 @@
    "disc": "SBCOTTON",
    "title": "COTTON BOOMERANG",
    "display_name": "Cotton Boomerang (Aether)",
-   "match_id": "89005BE5",
+   "match_id": "1D3B04CE",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Magical Night Dreams - Cotton Boomerang (Japan)",
     "product": "T-9906G",
@@ -638,27 +614,19 @@
     ]
    },
    "target": {
-    "track01_md5": "07bbcd21183e4a4de60245dcbc292eb2",
+    "track01_md5": "f2bd096054a65c48e163122a1682af3d",
     "bps": "patches/SBCOTTON.bps",
-    "bps_sha256": "39185933bceb48b284250400fd3ce50b4e6a9ce3e8a4e7d7353b74eaf8e83802"
+    "bps_sha256": "0c8cceb1ae30ac8cfe1e27dcd194897a696655ce7588e84dc54355c476e097b9"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "2C2E3D56",
-     "build": "3D59EB89",
-     "body": "7ca51a4a80b4f59bbaa8fed45af3f7b6",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.10",
-     "data": "2C2E3D56",
-     "build": "B4557BEA",
+     "id": "574A356C",
+     "game": "v0.11",
+     "data": "9810598F",
+     "build": "E0F38E7F",
      "body": "7ca51a4a80b4f59bbaa8fed45af3f7b6",
      "state": "newest"
     }
@@ -668,13 +636,13 @@
    "disc": "SBDDP",
    "title": "DODONPACHI",
    "display_name": "DoDonPachi (Aether)",
-   "match_id": "FB760DF2",
+   "match_id": "A22C6474",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "DoDonPachi (Japan)",
     "product": "T-14419G",
@@ -748,27 +716,19 @@
     ]
    },
    "target": {
-    "track01_md5": "03e307d8a014a02357ef8e289255d68d",
+    "track01_md5": "296072ccbd3021eb4f1d97fc7a147951",
     "bps": "patches/SBDDP.bps",
-    "bps_sha256": "b9d78e9698f2083c84f6c081a2021303e2c91855c61747cca1ca5f464a0a7819"
+    "bps_sha256": "e2536b925a83b193049f00f1429d7a0ebefdd40e6f1f7cc2db01424d11127509"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.13",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.11",
-     "data": "BC529135",
-     "build": "AD2547EA",
-     "body": "0c2ca860e666b8b18d0d32362076b2cd",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.12",
-     "data": "BC529135",
-     "build": "2429D789",
+     "id": "574A356C",
+     "game": "v0.13",
+     "data": "C13314D4",
+     "build": "BE2EABDB",
      "body": "0c2ca860e666b8b18d0d32362076b2cd",
      "state": "newest"
     }
@@ -778,13 +738,13 @@
    "disc": "SBDEC",
    "title": "DECATHLETE",
    "display_name": "Decathlete (Aether)",
-   "match_id": "057E7EEF",
+   "match_id": "14071EF0",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "DecAthlete (USA)",
     "product": "MK-81115",
@@ -848,19 +808,19 @@
     ]
    },
    "target": {
-    "track01_md5": "4d25e785c99f701509c0ec8172dab019",
+    "track01_md5": "7b2e116c0c3ed68eadb904afa80a4442",
     "bps": "patches/SBDEC.bps",
-    "bps_sha256": "2221e0cbe684823de511caa4a06aa3c86f377abcd33022b97888b62b3fb632f2"
+    "bps_sha256": "34221b42ba90fdac671389dfc7f74622b549288cb980413929c1a46ddbdc3533"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "Needed to play online now. After a lost call you are back in the room.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. After a lost call you are back in the room.",
    "rooms": [
     {
-     "id": "94E2B7C8",
-     "game": "v0.10",
-     "data": "7CC17840",
-     "build": "E4BA3EFC",
+     "id": "574A356C",
+     "game": "v0.11",
+     "data": "1FA261BA",
+     "build": "73293D97",
      "body": "016da55f3a2f2616c06e08d2213bd92a",
      "state": "newest"
     }
@@ -870,14 +830,14 @@
    "disc": "SBDHL",
    "title": "DIE HARD ARCADE",
    "display_name": "Die Hard Arcade (Aether)",
-   "match_id": "342BC13B",
+   "match_id": "72081C65",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-24",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Die Hard Arcade (USA)",
     "product": "MK-81057",
@@ -1101,27 +1061,19 @@
     ]
    },
    "target": {
-    "track01_md5": "364412a0867ab71f339971bfbb51fce4",
+    "track01_md5": "de71219c37c465db300f19244df50776",
     "bps": "patches/SBDHL.bps",
-    "bps_sha256": "144faeb64b1bf59229b2eba450852f5e1be8c16daaf7a31b4e0eacfc269eb3c7"
+    "bps_sha256": "ba4f15a3a3422c19c77c0ab4890f7be1eb74181d87d22faed1f9113fff4a6593"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.15",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.13",
-     "data": "636C0DF6",
-     "build": "CBC521E2",
-     "body": "1a78c03056e67146fb106359de1ad971",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.14",
-     "data": "636C0DF6",
-     "build": "C1FEBB13",
+     "id": "574A356C",
+     "game": "v0.15",
+     "data": "E81637E4",
+     "build": "C44AB8C6",
      "body": "1a78c03056e67146fb106359de1ad971",
      "state": "newest"
     }
@@ -1131,13 +1083,13 @@
    "disc": "SBDUKE",
    "title": "DUKE NUKEM 3D",
    "display_name": "Duke Nukem 3D (Aether)",
-   "match_id": "AF9B9A41",
+   "match_id": "44E8334D",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Duke Nukem 3D (USA)",
     "product": "MK-81071",
@@ -1261,19 +1213,19 @@
     ]
    },
    "target": {
-    "track01_md5": "3dffb96457f1743bb55fcfa31c419068",
+    "track01_md5": "dad8ab14de1d24a46b2b5b70493f1fef",
     "bps": "patches/SBDUKE.bps",
-    "bps_sha256": "5be591ececdd974e0c987b4423722509c70caf8e4c8a2268d40ee8fe4f9ecff4"
+    "bps_sha256": "89850cd8eac702a737ac44fc92802ed700de45a41a3c90ddf0c957028d6db774"
    },
    "hardware": "untested",
    "version": "v0.1",
    "changes": "Initial Release",
    "rooms": [
     {
-     "id": "94E2B7C8",
+     "id": "574A356C",
      "game": "v0.1",
-     "data": "687F75A0",
-     "build": "CAEDC345",
+     "data": "EFCEC04A",
+     "build": "50EA4903",
      "body": "16ee00ae61da2d56ccf852e1b67b8914",
      "state": "newest"
     }
@@ -1283,14 +1235,14 @@
    "disc": "SBFPS",
    "title": "FIRE PRO WRESTLING S",
    "display_name": "Fire Pro Wrestling S (Aether)",
-   "match_id": "E80DA35D",
+   "match_id": "14478C47",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
    "played": "2026-12-14",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Fire Prowrestling S - 6Men Scramble (Japan) (2M)",
     "product": "T-4308G",
@@ -1309,27 +1261,19 @@
     ]
    },
    "target": {
-    "track01_md5": "ec1d5fbb18d3436c57f8e975c739bc21",
+    "track01_md5": "92eebe8a5ef4a413f5606abaa01a5bb3",
     "bps": "patches/SBFPS.bps",
-    "bps_sha256": "f3ad7afc4f0fa39c4b84a39f3c5aea85c4605ec910a99bdfd9caddbd7278f779"
+    "bps_sha256": "f97c3b7c0e2bf2b734fcb63d8b7768c71f6c5c0b71182a35e4d77aa77d23463c"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.12",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.10",
-     "data": "9987BC53",
-     "build": "312E9047",
-     "body": "d65afdf01fb0467eabe1ee97cb423674",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.11",
-     "data": "9987BC53",
-     "build": "3B150AB6",
+     "id": "574A356C",
+     "game": "v0.12",
+     "data": "42866A15",
+     "build": "4837A322",
      "body": "d65afdf01fb0467eabe1ee97cb423674",
      "state": "newest"
     }
@@ -1339,13 +1283,13 @@
    "disc": "SBFV",
    "title": "FIGHTING VIPERS",
    "display_name": "Fighting Vipers (Aether)",
-   "match_id": "56E4E852",
+   "match_id": "B2F55A26",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Fighting Vipers (USA) (6S)",
     "product": "MK-81041",
@@ -1439,27 +1383,19 @@
     ]
    },
    "target": {
-    "track01_md5": "d27cf83b65fd58000cf1e7e22eac886f",
+    "track01_md5": "921f4a333f81bb228e377ec5befa142f",
     "bps": "patches/SBFV.bps",
-    "bps_sha256": "1b7ce152101d06f4e437f7a529246911f417dcb43e2fcf2831fdfccaead706ec"
+    "bps_sha256": "f04a20eab9df5abd2e753955b34e7c3a52307215f91312552ff2748f9714c1ec"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.14",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.12",
-     "data": "F1DC5689",
-     "build": "E0AB8056",
-     "body": "97c44f9ba5bf9e6c1b39f4134277a90d",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.13",
-     "data": "F1DC5689",
-     "build": "69A71035",
+     "id": "574A356C",
+     "game": "v0.14",
+     "data": "C70BD86D",
+     "build": "814015C2",
      "body": "97c44f9ba5bf9e6c1b39f4134277a90d",
      "state": "newest"
     }
@@ -1469,13 +1405,13 @@
    "disc": "SBGAREG",
    "title": "BATTLE GAREGGA",
    "display_name": "Battle Garegga (Aether)",
-   "match_id": "FB60C5EE",
+   "match_id": "300C1E27",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Battle Garegga (Japan)",
     "product": "T-10627G",
@@ -1649,28 +1585,20 @@
     ]
    },
    "target": {
-    "track01_md5": "1acc9069e1b84e2b6b7363d6cbd0e4ca",
+    "track01_md5": "c11c7283f7b6d18d7e52856b08665c46",
     "bps": "patches/SBGAREG.bps",
-    "bps_sha256": "6bd70548e2ec921488744e7d9c8bdc8d63e56e033ff0fcf9efd7dee708e47b1b"
+    "bps_sha256": "12b6aad85fff983bffccdeacb39515027e411266329bd68bfe6ab22f72f6a70b"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.14",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.12",
-     "data": "6CFC6239",
-     "build": "7D8BB4E6",
-     "body": "151c856f44052f3a1011f6c4c842349f",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.13",
-     "data": "6CFC6239",
-     "build": "F4872485",
-     "body": "151c856f44052f3a1011f6c4c842349f",
+     "id": "574A356C",
+     "game": "v0.14",
+     "data": "8239523F",
+     "build": "8B93E665",
+     "body": "db568bce0cc63bfe16a40e76cb194411",
      "state": "newest"
     }
    ]
@@ -1679,13 +1607,13 @@
    "disc": "SBGFORCE",
    "title": "GUARDIAN FORCE",
    "display_name": "Guardian Force (Aether)",
-   "match_id": "3B4B7757",
+   "match_id": "0DD9E9EB",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Guardian Force (Japan)",
     "product": "T-9905G",
@@ -1704,27 +1632,19 @@
     ]
    },
    "target": {
-    "track01_md5": "371898afc7fb353650709efeb77687bc",
+    "track01_md5": "c52c9017ec407fba682e95db8043b239",
     "bps": "patches/SBGFORCE.bps",
-    "bps_sha256": "6a0ae810dcc4d670552ed22830e1ace071a075d3398e6c69f15028a89155493a"
+    "bps_sha256": "e64bfb0f8471d398f8394325ae58f5f93c5e3bc3edd2a1b6eca996025b4fbeae"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.12",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.10",
-     "data": "E025B643",
-     "build": "F152609C",
-     "body": "7a8849c3f798237c7a860b95deca8e92",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.11",
-     "data": "E025B643",
-     "build": "785EF0FF",
+     "id": "574A356C",
+     "game": "v0.12",
+     "data": "10B1416E",
+     "build": "54779662",
      "body": "7a8849c3f798237c7a860b95deca8e92",
      "state": "newest"
     }
@@ -1734,14 +1654,14 @@
    "disc": "SBGH",
    "title": "GUARDIAN HEROES",
    "display_name": "Guardian Heroes (Aether)",
-   "match_id": "3FCA5FFB",
+   "match_id": "A154E673",
    "seats": 6,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Guardian Heroes (USA)",
     "product": "MK-81035",
@@ -1870,27 +1790,19 @@
     ]
    },
    "target": {
-    "track01_md5": "1da018c4ad421162366b2661cf5d2f7a",
+    "track01_md5": "337af6a35ee5ff9a17e684b1c1e19acd",
     "bps": "patches/SBGH.bps",
-    "bps_sha256": "8f2ef2f2ebf5756376009e57db3dc698d01a8fc456ae8f313eca204032ca532b"
+    "bps_sha256": "2436817dff5e29b3126cffb91ee71ddbf21adba80e09c30b3a43cc55fb5d8ebe"
    },
    "hardware": "untested",
-   "version": "v0.15",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.16",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.14",
-     "data": "9513C6F6",
-     "build": "84641029",
-     "body": "bf80cd223cc497b318b88cd6da51b93b",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.15",
-     "data": "9513C6F6",
-     "build": "0D68804A",
+     "id": "574A356C",
+     "game": "v0.16",
+     "data": "958B8041",
+     "build": "7C079CD6",
      "body": "bf80cd223cc497b318b88cd6da51b93b",
      "state": "newest"
     }
@@ -1900,14 +1812,14 @@
    "disc": "SBKER4",
    "title": "KERIOTOSSE",
    "display_name": "Keriotosse (Aether)",
-   "match_id": "D02A72D3",
+   "match_id": "AA3A761B",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-14",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Keriotosse! (Japan)",
     "product": "T-30306G",
@@ -2296,28 +2208,20 @@
     ]
    },
    "target": {
-    "track01_md5": "249eca6088a32cb92e0a5a1c1c63f41f",
+    "track01_md5": "00640b7d2c19d94dc2931a2c928c5b66",
     "bps": "patches/SBKER4.bps",
-    "bps_sha256": "109bdd6c70ee409f72372d2f1f7ab2b5076924bafa2a5ab35e6730edcec0a2ae"
+    "bps_sha256": "c562f14c618b0baae304cc2348779736acb5a4b9dfbbd0d69c187e5fbe97ac42"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.15",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.13",
-     "data": "6655E1BE",
-     "build": "77223761",
-     "body": "d1438603bdac039decb64f6f82302a95",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.14",
-     "data": "6655E1BE",
-     "build": "FE2EA702",
-     "body": "d1438603bdac039decb64f6f82302a95",
+     "id": "574A356C",
+     "game": "v0.15",
+     "data": "C9BC0B9F",
+     "build": "EC9167AC",
+     "body": "3bdd62c7d2f1ca5e578e6bac8c45d1e9",
      "state": "newest"
     }
    ]
@@ -2326,13 +2230,13 @@
    "disc": "SBMANX",
    "title": "MANX TT SUPERBIKE",
    "display_name": "Manx TT SuperBike (Aether)",
-   "match_id": "8F7C4442",
+   "match_id": "07EB393A",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Manx TT SuperBike (USA)",
     "product": "MK-81210",
@@ -2431,19 +2335,19 @@
     ]
    },
    "target": {
-    "track01_md5": "6239efe2f949827ab70f2678d538b38a",
+    "track01_md5": "42746d6265297b36aaba20e8e937a9bd",
     "bps": "patches/SBMANX.bps",
-    "bps_sha256": "11ae0f824fe0483d5b9b62972b3509d78592b376374ee4c16516a8eaab84efd0"
+    "bps_sha256": "c69b2ee6898cacfeda2b66e94a37bb0d95efe8ad44a9f74eb8b1a724948a848d"
    },
    "hardware": "untested",
    "version": "v0.1",
    "changes": "Initial Release",
    "rooms": [
     {
-     "id": "94E2B7C8",
+     "id": "574A356C",
      "game": "v0.1",
-     "data": "87C0750C",
-     "build": "1FBB33B0",
+     "data": "38B0104C",
+     "build": "536A1C06",
      "body": "1a0e70aeb4e3ecc0354ae693f1f507fb",
      "state": "newest"
     }
@@ -2453,14 +2357,14 @@
    "disc": "SBMEGA",
    "title": "FIGHTERS MEGAMIX",
    "display_name": "Fighters Megamix (Aether)",
-   "match_id": "FD74A9D3",
+   "match_id": "35D0E4A3",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Fighters Megamix (USA) (RE)",
     "product": "MK-81073",
@@ -2679,27 +2583,19 @@
     ]
    },
    "target": {
-    "track01_md5": "3daf07fafd08bfecc6c5ad10e94e5009",
+    "track01_md5": "8642f29eb58fc0b9a919ce4b80ab4a79",
     "bps": "patches/SBMEGA.bps",
-    "bps_sha256": "ef6b8bc29415989a4691694cbddee3b710685bf315de45bdbd4eb6e687d3ae07"
+    "bps_sha256": "9b9ed2367d39ae5dcf52c52f53a7965a1923d538d62150882b22e0ef68055d16"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.15",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.13",
-     "data": "0D1E4195",
-     "build": "1C69974A",
-     "body": "633ca2ae20ae4cc52bcac0a80f1423b0",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.14",
-     "data": "0D1E4195",
-     "build": "95650729",
+     "id": "574A356C",
+     "game": "v0.15",
+     "data": "9228CB3E",
+     "build": "D4630691",
      "body": "633ca2ae20ae4cc52bcac0a80f1423b0",
      "state": "newest"
     }
@@ -2709,13 +2605,13 @@
    "disc": "SBNIGHT",
    "title": "NIGHTS INTO DREAMS",
    "display_name": "NiGHTS into Dreams (Aether)",
-   "match_id": "F64DBC6E",
+   "match_id": "A4A436D2",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "NiGHTS into Dreams (USA) (with 3D Control Pad)",
     "product": "MK-81020",
@@ -2829,19 +2725,19 @@
     ]
    },
    "target": {
-    "track01_md5": "a747d2d9cc70d6c4fe53280b90257105",
+    "track01_md5": "e7d3fd10c9473b2048ec81348e880bdb",
     "bps": "patches/SBNIGHT.bps",
-    "bps_sha256": "125c3f19fb4ec7b94d4eadaf1ddc03c29de0461b8542d4b5af43b1d96f7b0ebb"
+    "bps_sha256": "73da398e511dfa0ac4279ce6b1da9f5ec90bb2b22ff983d824300ae2d4f19f94"
    },
    "hardware": "untested",
    "version": "v0.1",
    "changes": "Initial Release",
    "rooms": [
     {
-     "id": "94E2B7C8",
+     "id": "574A356C",
      "game": "v0.1",
-     "data": "98DA11DB",
-     "build": "00A15767",
+     "data": "097E14F0",
+     "build": "A7D4D176",
      "body": "39af61076b408c457bac602f60b4cf87",
      "state": "newest"
     }
@@ -2851,14 +2747,14 @@
    "disc": "SBOASIS",
    "title": "THE LEGEND OF OASIS",
    "display_name": "The Legend of Oasis (Aether)",
-   "match_id": "0CF41175",
+   "match_id": "F38A5D3D",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-24",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Legend of Oasis, The (USA)",
     "product": "MK-81302",
@@ -2877,27 +2773,19 @@
     ]
    },
    "target": {
-    "track01_md5": "5aaeafa3278f48ce38bd6f3f1d96bf8c",
+    "track01_md5": "8a681e9e7c8752e70354a32e9c9bc5b3",
     "bps": "patches/SBOASIS.bps",
-    "bps_sha256": "f3197378162e3d08057457aeab23f847f3c0a9bc4f1d22c8b2749447d0dc265e"
+    "bps_sha256": "e4bb7cc14cf6f8cf0de304728f94b528bbc623b2a51fbacbba4f491d01df7d4f"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.13",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.11",
-     "data": "B9B843E2",
-     "build": "A8CF953D",
-     "body": "894abd1e67872e00b8a4f26b0484ff97",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.12",
-     "data": "B9B843E2",
-     "build": "21C3055E",
+     "id": "574A356C",
+     "game": "v0.13",
+     "data": "BAA9851F",
+     "build": "141A0F0C",
      "body": "894abd1e67872e00b8a4f26b0484ff97",
      "state": "newest"
     }
@@ -2907,13 +2795,13 @@
    "disc": "SBRALJ",
    "title": "SEGA RALLY CHAMP. PLUS",
    "display_name": "Sega Rally Championship Plus (Aether)",
-   "match_id": "4B57DD4E",
-   "seats": 2,
+   "match_id": "D00E85D1",
+   "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Sega Rally Championship Plus, NetLink Edition (USA)",
     "product": "MK-81215",
@@ -3007,20 +2895,20 @@
     ]
    },
    "target": {
-    "track01_md5": "6bc84d01c2e4b5c127590722f24a1eea",
+    "track01_md5": "5e1c46553bd84564bc92982a8338f3be",
     "bps": "patches/SBRALJ.bps",
-    "bps_sha256": "7c5ddc3eaf4b7d0870c6f24dea96479c5e90c0de5c6e0cb9746f56b8dcf3311d"
+    "bps_sha256": "6863840e79cbcdbc4afe850044048e793338556a189a0331a67e6f8b14ea4352"
    },
    "hardware": "untested",
-   "version": "v0.11",
-   "changes": "Needed to play online now. ARCADE for two, and computer cars.",
+   "version": "v0.12",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. ARCADE for two, and computer cars.",
    "rooms": [
     {
-     "id": "94E2B7C8",
-     "game": "v0.11",
-     "data": "17B2EBC5",
-     "build": "8FC9AD79",
-     "body": "b2456daa276136dfef58a9c2cc624aaf",
+     "id": "574A356C",
+     "game": "v0.12",
+     "data": "437A6772",
+     "build": "2FF13B5F",
+     "body": "c35fb05fd047630e894484fcce7c0289",
      "state": "newest"
     }
    ]
@@ -3029,14 +2917,14 @@
    "disc": "SBRSG",
    "title": "RADIANT SILVERGUN",
    "display_name": "Radiant Silvergun (Aether)",
-   "match_id": "300E33BE",
+   "match_id": "BA602E22",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
    "played": "2026-12-14",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Radiant Silvergun (Japan)",
     "product": "T-32902G",
@@ -3140,27 +3028,19 @@
     ]
    },
    "target": {
-    "track01_md5": "2f25c59f3dd35e3b3883a9a9c15fb042",
+    "track01_md5": "fa5936ed85457b77966d87336c17a20a",
     "bps": "patches/SBRSG.bps",
-    "bps_sha256": "1cff2ab99b89b89c96189cf3b49d77fcf1daf413f8bee09898b9cef2d42c75e0"
+    "bps_sha256": "44f74316028fe4e1921ecf29bfe96f959b09fa823812100cd5f03760d6b14992"
    },
    "hardware": "untested",
-   "version": "v0.15",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.16",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.14",
-     "data": "3AFE7886",
-     "build": "2B89AE59",
-     "body": "d82d8f7229be5effd3cc85bdad99ced9",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.15",
-     "data": "3AFE7886",
-     "build": "A2853E3A",
+     "id": "574A356C",
+     "game": "v0.16",
+     "data": "7A166907",
+     "build": "2612BD7F",
      "body": "d82d8f7229be5effd3cc85bdad99ced9",
      "state": "newest"
     }
@@ -3170,13 +3050,13 @@
    "disc": "SBSFA",
    "title": "STREET FIGHTER ALPHA",
    "display_name": "Street Fighter Alpha (Aether)",
-   "match_id": "B6B75AE1",
+   "match_id": "F82EA952",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Street Fighter Alpha - Warriors' Dreams (USA)",
     "product": "T-1206H",
@@ -3435,27 +3315,19 @@
     ]
    },
    "target": {
-    "track01_md5": "611843dba8b58b918594fa070176d62c",
+    "track01_md5": "ea980a38f4dac6d8d78d31176f9f917e",
     "bps": "patches/SBSFA.bps",
-    "bps_sha256": "fe2b480a5b683d76a89820707d7e75ab98f87c48ecff4233409f3bdfa22821c8"
+    "bps_sha256": "9f6d1176af96bbdf09848e6b9f6074c2fd78cfea83e6024756e76e6cb2c788db"
    },
    "hardware": "untested",
-   "version": "v0.10",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.11",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.9",
-     "data": "6C8135E6",
-     "build": "7DF6E339",
-     "body": "bc9c3bd5780e175407fdb4c83825b7bd",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.10",
-     "data": "6C8135E6",
-     "build": "F4FA735A",
+     "id": "574A356C",
+     "game": "v0.11",
+     "data": "EE022487",
+     "build": "9EFDE6F0",
      "body": "bc9c3bd5780e175407fdb4c83825b7bd",
      "state": "newest"
     }
@@ -3465,13 +3337,13 @@
    "disc": "SBSONR",
    "title": "SONIC R",
    "display_name": "Sonic R (Aether)",
-   "match_id": "824C4DCA",
+   "match_id": "5C4D407D",
    "seats": 5,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Sonic R (USA, Brazil)",
     "product": "MK-81800",
@@ -3585,19 +3457,19 @@
     ]
    },
    "target": {
-    "track01_md5": "06d316b2457f277a0b1dda02ec0457a3",
+    "track01_md5": "c1fc702a36e5c06129686edd754c948f",
     "bps": "patches/SBSONR.bps",
-    "bps_sha256": "63b8a5e4937ad282d8648906fb554c60f0f08a2f8ced2897024b84694347aa2f"
+    "bps_sha256": "4b1786f76bdd75f76376f67ea4d3c1de9691508d920cd7a8c9aa2b6675a34e47"
    },
    "hardware": "untested",
    "version": "v0.1",
    "changes": "Initial Release",
    "rooms": [
     {
-     "id": "94E2B7C8",
+     "id": "574A356C",
      "game": "v0.1",
-     "data": "61262988",
-     "build": "F95D6F34",
+     "data": "3C3BF4B5",
+     "build": "40DADBBB",
      "body": "81b5201189bedf551870d29a640e67ba",
      "state": "newest"
     }
@@ -3709,14 +3581,14 @@
    "disc": "SBTANK",
    "title": "DEATH TANK ZWEI",
    "display_name": "Death Tank Zwei (Aether)",
-   "match_id": "038016A5",
+   "match_id": "1EC6F407",
    "seats": 7,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Duke Nukem 3D (USA) (Death Tank Zwei)",
     "product": "MK-81071",
@@ -3840,27 +3712,19 @@
     ]
    },
    "target": {
-    "track01_md5": "ae65f3f5c60366834711f8a12e931d5e",
+    "track01_md5": "9b30cb78a2eef797e5b84a8e3cd71579",
     "bps": "patches/SBTANK.bps",
-    "bps_sha256": "52a04c38c22752293f7ef1ec75a5e9738fbec13529de873f8ce44408b9270357"
+    "bps_sha256": "5a840caf18c9b52c2a665739c065dac0526dc030c727886702a7c75111dd1999"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.15",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.13",
-     "data": "0C8743C2",
-     "build": "1DF0951D",
-     "body": "5e6333d1734d85b7e2d9d41341c3340e",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.14",
-     "data": "0C8743C2",
-     "build": "94FC057E",
+     "id": "574A356C",
+     "game": "v0.15",
+     "data": "9E449D24",
+     "build": "DDC4D0CA",
      "body": "5e6333d1734d85b7e2d9d41341c3340e",
      "state": "newest"
     }
@@ -3870,14 +3734,14 @@
    "disc": "SBTDD3",
    "title": "THREE DIRTY DWARVES",
    "display_name": "Three Dirty Dwarves (Aether)",
-   "match_id": "9E1A2E02",
+   "match_id": "69E5D321",
    "seats": 3,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-24",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Three Dirty Dwarves (USA)",
     "product": "T-30401H",
@@ -3931,20 +3795,20 @@
     ]
    },
    "target": {
-    "track01_md5": "19d591471caf49b6dcbf39c9aca26a17",
+    "track01_md5": "a01e9e6bf1fa041d1b98954af762efb0",
     "bps": "patches/SBTDD3.bps",
-    "bps_sha256": "0d70b9cfe004ee16bc00c1c117b35e9b59cfe1f5b19d4fb08504e3037394eb12"
+    "bps_sha256": "ac17db6374cc66cff27940d0051972513aedba43dd659366c4a6c52c40149cd3"
    },
    "hardware": "untested",
-   "version": "v0.13",
-   "changes": "Needed to play online now. Every level can be chosen.",
+   "version": "v0.14",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. Every level can be chosen.",
    "rooms": [
     {
-     "id": "94E2B7C8",
-     "game": "v0.13",
-     "data": "DC541FA7",
-     "build": "442F591B",
-     "body": "c0782d8deadd15efe24d740d2472e109",
+     "id": "574A356C",
+     "game": "v0.14",
+     "data": "C364B60D",
+     "build": "B39B747A",
+     "body": "0f41659060d40a09b8e138e8ddaafbaf",
      "state": "newest"
     }
    ]
@@ -3953,13 +3817,13 @@
    "disc": "SBVF2",
    "title": "VIRTUA FIGHTER 2",
    "display_name": "Virtua Fighter 2 (Aether)",
-   "match_id": "991AD689",
+   "match_id": "C2596FFE",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Virtua Fighter 2 (USA) (RE)",
     "product": "MK-81014",
@@ -4138,27 +4002,19 @@
     ]
    },
    "target": {
-    "track01_md5": "19ac1ac3788fcda647409b7c4131d8c6",
+    "track01_md5": "863f2d694cf319f01108180ff537e86c",
     "bps": "patches/SBVF2.bps",
-    "bps_sha256": "2251af03156587bbb9208b48e02c5adc71101efa2ddac89e8e6a3ee4cd03c418"
+    "bps_sha256": "b977dd19725ba8cd74c5daaedfcd8d5a610bafe8ca307f3c6e06eaad6565dd78"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.13",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.11",
-     "data": "871CAF22",
-     "build": "966B79FD",
-     "body": "c5f0f0ef69673b9a48942d047f27e2c5",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.12",
-     "data": "871CAF22",
-     "build": "1F67E99E",
+     "id": "574A356C",
+     "game": "v0.13",
+     "data": "D4E718D8",
+     "build": "92ACD577",
      "body": "c5f0f0ef69673b9a48942d047f27e2c5",
      "state": "newest"
     }
@@ -4168,13 +4024,13 @@
    "disc": "SBVON",
    "title": "VIRTUAL-ON",
    "display_name": "Virtual-On (Aether)",
-   "match_id": "E6B04577",
+   "match_id": "FA6315FF",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": false,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Virtual-On NetLink Edition (USA)",
     "product": "MK-81072",
@@ -4318,19 +4174,19 @@
     ]
    },
    "target": {
-    "track01_md5": "df07ab66bc01dbabd73a44f87c8e444c",
+    "track01_md5": "29e5368a183be075c788e72f4d8be00b",
     "bps": "patches/SBVON.bps",
-    "bps_sha256": "afcf5ea67c77e5d5c972a8d94f77fc3dc9dd01355f3e563bf84aaa7966505436"
+    "bps_sha256": "9180068e4615bc4e51d891fed86a89a65b4fc4bc39debb0f93a020d0b1143969"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "Needed to play online now. Made new, from the NetLink Edition.",
+   "version": "v0.13",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. Made new, from the NetLink Edition.",
    "rooms": [
     {
-     "id": "94E2B7C8",
-     "game": "v0.12",
-     "data": "513CC212",
-     "build": "F3AE74F7",
+     "id": "574A356C",
+     "game": "v0.13",
+     "data": "7A1A0E77",
+     "build": "D02C9B65",
      "body": "0d8919ec9d708f185649d9145e18e1d9",
      "state": "newest"
     }
@@ -4340,13 +4196,13 @@
    "disc": "SBWC2",
    "title": "WARCRAFT II",
    "display_name": "WarCraft II (Aether)",
-   "match_id": "AA8B266E",
+   "match_id": "BD880F64",
    "seats": 2,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "WarCraft II - The Dark Saga (USA)",
     "product": "T-5023H",
@@ -4365,28 +4221,20 @@
     ]
    },
    "target": {
-    "track01_md5": "7679386f9bc13b7569c9a3cf0b55a01f",
+    "track01_md5": "fa145118af5d3802e536225198ead95a",
     "bps": "patches/SBWC2.bps",
-    "bps_sha256": "174e8c46845769fa2eb147f5c10814fbc2f0d9bb85ee44be887fc65ddf83d15e"
+    "bps_sha256": "d674a78cb4c22544f275a13f257213f5bad394bbc2cfb9895e26c0eb58ccf75b"
    },
    "hardware": "untested",
-   "version": "v0.12",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.13",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.11",
-     "data": "3C682D4A",
-     "build": "94C1015E",
-     "body": "2b7c52f86ffa7b6a8b33162706b284af",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.12",
-     "data": "3C682D4A",
-     "build": "9EFA9BAF",
-     "body": "2b7c52f86ffa7b6a8b33162706b284af",
+     "id": "574A356C",
+     "game": "v0.13",
+     "data": "57894E58",
+     "build": "948871CA",
+     "body": "6628e231a77472e62bbf973a4b3d5c6d",
      "state": "newest"
     }
    ]
@@ -4395,14 +4243,14 @@
    "disc": "SBWH4",
    "title": "WINTER HEAT",
    "display_name": "Winter Heat (Aether)",
-   "match_id": "C8377E6E",
+   "match_id": "7D2AEB53",
    "seats": 4,
    "min_players": 2,
    "players_per_saturn": 1,
    "aether_ready": true,
    "lite": true,
    "played": "2026-12-12",
-   "aether_compat": 2,
+   "aether_compat": 3,
    "source": {
     "release": "Winter Heat (USA)",
     "product": "MK-81129",
@@ -4566,27 +4414,19 @@
     ]
    },
    "target": {
-    "track01_md5": "29b55a39f554010b7edfa8c839a7f4e5",
+    "track01_md5": "d4b85a88b2d4657eb39223538571bbcd",
     "bps": "patches/SBWH4.bps",
-    "bps_sha256": "2e50082decb74317f7bb2be39c727eb248fc68b0622653e56aae6cff664ea5b9"
+    "bps_sha256": "557bd7a704c0431933232393b7027782fc86a851643df19b376f4d277112796b"
    },
    "hardware": "untested",
-   "version": "v0.14",
-   "changes": "New room screens. Save changes updates a disc you have.",
+   "version": "v0.15",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too.",
    "rooms": [
     {
-     "id": "4B52C71D",
-     "game": "v0.13",
-     "data": "8B326CAE",
-     "build": "9A45BA71",
-     "body": "6f4440018fcec94cb510dd9623aa9b7a",
-     "state": "retired"
-    },
-    {
-     "id": "94E2B7C8",
-     "game": "v0.14",
-     "data": "8B326CAE",
-     "build": "13492A12",
+     "id": "574A356C",
+     "game": "v0.15",
+     "data": "88B108A2",
+     "build": "E43A548F",
      "body": "6f4440018fcec94cb510dd9623aa9b7a",
      "state": "newest"
     }
@@ -4606,6 +4446,12 @@
    "version": "1.1",
    "file": "rooms/94E2B7C8.bin",
    "sha256": "87ec8abd2c577938175bda593ec005d353be7a45c923a8c9bbf1ff6873134356"
+  },
+  {
+   "id": "574A356C",
+   "version": "1.2",
+   "file": "rooms/574A356C.bin",
+   "sha256": "550765a8bd654688f645aab1f6f954712d0879136423af39af38ce85a8d9f538"
   }
  ]
 }

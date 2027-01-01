@@ -230,7 +230,7 @@ Press A on **Aether Online** at the top of the game list. **Connect** goes onlin
 | Street Fighter Alpha | 2 | ✓ | untested |
 | Virtua Fighter 2 | 2 |  | untested |
 | Decathlete | 2 |  | untested |
-| Sega Rally Champ. Plus | 2 |  | untested |
+| Sega Rally Champ. Plus | 2 to 4 |  | untested |
 | Virtual-On | 2 |  | untested |
 | Astal | 2 |  | untested |
 | Duke Nukem 3D | 2 |  | untested |

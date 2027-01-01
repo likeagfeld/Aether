@@ -29,9 +29,9 @@ public class SwitchboardManifestTests
 
     /// <summary>The three games the feed offers (switchboard main's aether/games.json), as OnlineGames.</summary>
     static OnlineGames Feed3() => ListFixture.Parse("""
-        {"games":[{"match_id":"36E71D08","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
-                  {"match_id":"342BC13B","title":"DIE HARD ARCADE 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"SBDHL"},
-                  {"match_id":"C8377E6E","title":"WINTER HEAT 4P","seats":4,"min_players":2,"per_saturn":1,"folder":"SBWH4"}]}
+        {"games":[{"match_id":"A3215DBE","title":"SATURN BOMBERMAN","seats":10,"min_players":2,"per_saturn":1,"folder":"SBBOMB"},
+                  {"match_id":"72081C65","title":"DIE HARD ARCADE 2P","seats":2,"min_players":2,"per_saturn":1,"folder":"SBDHL"},
+                  {"match_id":"7D2AEB53","title":"WINTER HEAT 4P","seats":4,"min_players":2,"per_saturn":1,"folder":"SBWH4"}]}
         """)!;
 
     [Fact]
@@ -43,7 +43,7 @@ public class SwitchboardManifestTests
         Assert.Equal((10, 2, 1), (bm.Seats, bm.MinPlayers, bm.PerSaturn));               // one a Saturn (the user, 2026-12-11)
         Assert.Equal(feed.Games.Count + 31 - 3, joined.Games.Count);                    // the 3 are in the manifest
         Assert.Equal(feed.Games.Select(g => g.Title), joined.Games.Take(feed.Games.Count).Select(g => g.Title));   // ours first, in order
-        var lb = joined.Games.Single(g => g.MatchId == 0xE6B04577);
+        var lb = joined.Games.Single(g => g.MatchId == 0xFA6315FF);
         Assert.True(lb.ComingSoon);
         Assert.Empty(lb.Patches);
         Assert.Empty(lb.TitleKeys);
@@ -53,11 +53,11 @@ public class SwitchboardManifestTests
 
         // a manifest whose seats differ wins; one with min players over seats is not a game
         string json = """
-            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"342BC13B","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
+            {"schema":1,"discs":[{"disc":"SBDHL","match_id":"72081C65","name":"Die Hard","disc_title":"D","method":"lockstep","seats":3,"min_players":3,"players_per_saturn":2},
                                  {"disc":"SBBAD","match_id":"00000009","name":"Bad","disc_title":"BAD","method":"relay","seats":1,"min_players":2,"players_per_saturn":1}]}
             """;
         var j2 = feed.WithSwitchboard(SwitchboardManifest.Parse(json));
-        var dh = j2.Games.Single(g => g.MatchId == 0x342BC13B);
+        var dh = j2.Games.Single(g => g.MatchId == 0x72081C65);
         Assert.Equal((3, 3, 2), (dh.Seats, dh.MinPlayers, dh.PerSaturn));
         Assert.DoesNotContain(j2.Games, g => g.MatchId == 9);
         Assert.Equal(feed.Games.Count, j2.Games.Count);

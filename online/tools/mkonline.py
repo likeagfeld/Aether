@@ -219,16 +219,25 @@ GAMES = {
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
 # game's files, hooks included, so a hook rebuild would move the id. Change one only when the lockstep wire changes.
-MATCH_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDHL": "342BC13B",
-             "SBTANK": "038016A5", "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E",
-             "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757", "SBDDP": "FB760DF2", "SBFV": "56E4E852",
-             "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D", "SBTDD3": "9E1A2E02",
-             "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
-             "SBBLAST": "51C94A11", "SBBR": "C0392131", "SBDEC": "057E7EEF",
-             "SBRALJ": "4B57DD4E", "SBDAY": "9E374B4A", "SBVON": "E6B04577", "SBPB3": "61B4B7F1",
+MATCH_IDS = {"SBBOMB": "A3215DBE", "SBGH": "A154E673", "SBMEGA": "35D0E4A3", "SBDHL": "72081C65",
+             "SBTANK": "1EC6F407", "SBWH4": "7D2AEB53", "SBKER4": "AA3A761B", "SBWC2": "BD880F64",
+             "SBGAREG": "300C1E27", "SBGFORCE": "0DD9E9EB", "SBDDP": "A22C6474", "SBFV": "B2F55A26",
+             "SBVF2": "C2596FFE", "SBRSG": "BA602E22", "SBFPS": "14478C47", "SBTDD3": "69E5D321",
+             "SBOASIS": "F38A5D3D", "SBCHO": "C3C07C4B", "SBCOTTON": "1D3B04CE", "SBSFA": "F82EA952",
+             "SBBLAST": "D3886429", "SBBR": "A20FF819", "SBDEC": "14071EF0",
+             "SBRALJ": "D00E85D1", "SBDAY": "9E374B4A", "SBVON": "FA6315FF", "SBPB3": "61B4B7F1",
              "SBVFR": "85EC2AEC", "SBPUYO": "14EC1AFB", "SBWWS": "C3199A15", "SBTUSK": "1FBA7B8E",
-             "SBASTAL": "E793BA00", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA",
-             "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442", "SBSTREET": "C38E1058"}
+             "SBASTAL": "EFFEF4D1", "SBDUKE": "44E8334D", "SBSONR": "5C4D407D",
+             "SBNIGHT": "A4A436D2", "SBMANX": "07EB393A", "SBSTREET": "C38E1058"}
+
+# The same games' discs for the NetLink modem only (without --adapter), in the feed until the discs for both modems replaced them: retired,
+# still what this kit builds and what pins.json holds.
+MODEM_IDS = {"SBBOMB": "36E71D08", "SBGH": "3FCA5FFB", "SBMEGA": "FD74A9D3", "SBDHL": "342BC13B", "SBTANK": "038016A5",
+             "SBWH4": "C8377E6E", "SBKER4": "D02A72D3", "SBWC2": "AA8B266E", "SBGAREG": "FB60C5EE", "SBGFORCE": "3B4B7757",
+             "SBDDP": "FB760DF2", "SBFV": "56E4E852", "SBVF2": "991AD689", "SBRSG": "300E33BE", "SBFPS": "E80DA35D",
+             "SBTDD3": "9E1A2E02", "SBOASIS": "0CF41175", "SBCHO": "495F9E49", "SBCOTTON": "89005BE5", "SBSFA": "B6B75AE1",
+             "SBBLAST": "51C94A11", "SBBR": "C0392131", "SBDEC": "057E7EEF", "SBRALJ": "4B57DD4E", "SBVON": "E6B04577",
+             "SBASTAL": "E793BA00", "SBDUKE": "AF9B9A41", "SBSONR": "824C4DCA", "SBNIGHT": "F64DBC6E", "SBMANX": "8F7C4442"}
 
 # The title players see on the Saturn and in the helper's lists, which the helper also matches the game on
 # (sbhelper.py ROOM_GAMES): the plain retail title, at most 24 characters (TITLE_MAX); mkdisc.py --title.
@@ -331,7 +340,17 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
                "SBDEC v0.9": "8008874B", "SBRALJ second test build": "9EE6F8F9", "SBVON test build": "AE90C495",
                "SBASTAL test build": "3B09E3F1", "SBDUKE test build": "3155C7D5", "SBSONR test build": "97D81060",
                "SBNIGHT test build": "1A85B79A", "SBMANX test build": "2396A42F", "SBSTREET test build": "ACC84B4C",
-               "SBRALJ for four": "6001E306", "SBBR both modems, test build": "EF512B0B"}
+               "SBRALJ for four": "6001E306", "SBBR both modems, test build": "EF512B0B",
+               "SBBOMB v0.23": "36E71D08", "SBGH v0.15": "3FCA5FFB", "SBMEGA v0.14": "FD74A9D3",
+               "SBDHL v0.14": "342BC13B", "SBTANK v0.14": "038016A5", "SBWH4 v0.14": "C8377E6E",
+               "SBKER4 v0.14": "D02A72D3", "SBWC2 v0.12": "AA8B266E", "SBGAREG v0.13": "FB60C5EE",
+               "SBGFORCE v0.11": "3B4B7757", "SBDDP v0.12": "FB760DF2", "SBFV v0.13": "56E4E852",
+               "SBVF2 v0.12": "991AD689", "SBRSG v0.15": "300E33BE", "SBFPS v0.11": "E80DA35D",
+               "SBTDD3 v0.13": "9E1A2E02", "SBOASIS v0.12": "0CF41175", "SBCHO v0.10": "495F9E49",
+               "SBCOTTON v0.10": "89005BE5", "SBSFA v0.10": "B6B75AE1", "SBBLAST v0.4": "51C94A11",
+               "SBBR v0.10": "C0392131", "SBDEC v0.10": "057E7EEF", "SBRALJ v0.11": "4B57DD4E",
+               "SBVON v0.12": "E6B04577", "SBASTAL modem only": "E793BA00", "SBDUKE modem only": "AF9B9A41",
+               "SBSONR modem only": "824C4DCA", "SBNIGHT modem only": "F64DBC6E", "SBMANX modem only": "8F7C4442"}
 
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
@@ -339,7 +358,7 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 NEXT_IDS = {"SBVRACE": "54511DA7", "SBPUZZ": "4E1F8A33", "SBPARO": "75161DBC", "SBSALA": "97EB05B8", "SBBATS": "05BBECC6", "SBELEV": "D1FF0866", "SBRALJ": "77759515",
             "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
-# --adapter: the disc for both modems, not in a release yet.
+# --adapter: the disc for both modems. In the feed: those that are in MATCH_IDS too.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
 ADAPTER_IDS = {"SBBOMB": "A3215DBE", "SBCOTTON": "1D3B04CE", "SBDDP": "A22C6474", "SBFPS": "14478C47", "SBGAREG": "300C1E27",
                "SBDEC": "14071EF0", "SBFV": "B2F55A26", "SBGFORCE": "0DD9E9EB", "SBRSG": "BA602E22", "SBCHO": "C3C07C4B",
@@ -356,7 +375,7 @@ def pinned_id(name):
     """The match id mkonline builds a lockstep disc with: its next wire's, else its published one."""
     if ADAPTER:
         return ADAPTER_IDS.get(name)
-    return NEXT_IDS.get(name) or MATCH_IDS.get(name)
+    return NEXT_IDS.get(name) or MODEM_IDS.get(name) or MATCH_IDS.get(name)
 
 
 def utility_discs(out):
