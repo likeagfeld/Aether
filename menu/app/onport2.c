@@ -5,21 +5,18 @@
  * Copyright (C) 2026 shurBAYO) */
 #include "sgl.h"
 #include "onparts.h"
-#include "nlpower.h"
 #include "vdp2theme.h"
 #include "../../online/sb/p2bus.h"
 #include "../../online/sb/smpcpad.h"
 
 #ifndef PORT2_SR                                        /* a host test has its own */
 #define PORT2_SR   (*(volatile uint8_t *)0x20100061u)
-#define PORT2_NL(r) (*(volatile uint8_t *)(0x25895001u + 4u * (r)))
 #endif
 #define SR_PADS   0x80u                                 /* the pads' answer; without it the status, which SGL asks first */
 #define SR_PORT2_OUT 0x8Cu                              /* a pads' answer whose request asked nothing of port 2 */
 #define SR_FROM   2u                                    /* looked for from this frame on */
 #define LATE_FRAMES 180u                                /* an adapter that answers late is asked for so long */
 #define SR_FRAMES 10u                                   /* else the NetLink, as without an adapter */
-#define UART_MSR  (0x25895001u + 4u * 6u)               /* p2bus.c answers it for the adapter */
 #define PORT_ASKED 0u
 #define PORT_OUT   3u
 
@@ -30,8 +27,6 @@ volatile uint8_t *saturn_smpc_test_sf(void) { static volatile uint8_t sf; return
 bool pad_port2_link, g_pad_busy;
 bool smpc_idle(void) { return true; }
 uint16_t pad_collect(void) { return 0; }
-
-uint8_t saturn_uart_bus_read(uint32_t addr);
 
 enum { P2_SGLS, P2_LEAVING, P2_OURS };
 static uint8_t s_port, s_seen, s_frames;
@@ -45,13 +40,6 @@ void port2_give(void)
     p2bus_end();                                        /* the adapter keeps its call */
     for (n = 0; n < 1000 && !sgl_port2(PORT_ASKED); n++) ;
     s_port = P2_SGLS;
-}
-
-static int netlink(void)
-{   /* 0: none answers; 1: there; 2: with a call left up */
-    uint8_t ier = PORT2_NL(1), iir = PORT2_NL(2), lcr = PORT2_NL(3), mcr = PORT2_NL(4), lsr = PORT2_NL(5);
-    if (!om_nl_answers(lsr, iir, lcr, mcr, ier)) return 0;
-    return om_nl_kept_call(lsr, iir, lcr, mcr, ier) && (PORT2_NL(6) & 0x80u) ? 2 : 1;
 }
 
 static int port2_out(void)
@@ -73,7 +61,6 @@ static int use_netlink(uint8_t via)
 
 int port2_step(int late)
 {   /* 0: again next frame; 1: the modem is chosen. Without an adapter the NetLink's registers are not touched here */
-    int nl;
     if (s_port == P2_SGLS) {
         if (om_call_via() == OM_VIA_PICKED) return 1;
         s_seen = s_frames = 0;
@@ -94,10 +81,8 @@ int port2_step(int late)
         }
         s_port = P2_OURS;
     }
-    if (p2bus_asks()) return 0;
-    nl = netlink();
-    if (!p2bus_on()) return use_netlink(OM_VIA_NETLINK);
-    if (nl == 2 && !(saturn_uart_bus_read(UART_MSR) & 0x80u)) return use_netlink(OM_VIA_HELD);
-    om_call_goes_over(nl ? OM_VIA_BOTH : OM_VIA_ADAPTER);
+    if (p2bus_waits()) return 0;
+    if (!p2bus_on()) return use_netlink(p2bus_held() ? OM_VIA_HELD : OM_VIA_NETLINK);
+    om_call_goes_over(p2bus_netlink() ? OM_VIA_BOTH : OM_VIA_ADAPTER);
     return 1;
 }

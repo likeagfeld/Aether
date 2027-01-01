@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC, SMPCPAD_SRC, P2UPD_SRC, UPDBOX_SRC: the panel.c, sbc.c, main.c, smpcpad.c ... to test
+# Builds and runs the panel's host tests. PANEL_SRC, SBC_SRC, MAIN_SRC, SMPCPAD_SRC, P2UPD_SRC, UPDBOX_SRC, P2BUS_SRC: the panel.c, sbc.c, main.c, smpcpad.c ... to test
 # (prove_fail.py passes mutants).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -60,10 +60,15 @@ sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^st
     -e '/^static bool dial_open_late(/p' "${MAIN_SRC:-$TOP/main.c}" > "$OUT/main_answer.inc"
 cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -I"$OUT" -I"$TOP" -o "$OUT/test_main_answer" "$HERE/test_main_answer.c"
 "$OUT/test_main_answer"
+# and which of the two carries a call on
+cc -std=gnu99 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -Wno-int-to-pointer-cast -I"$OUT" -I"$TOP" -I"$TOP/../helper/tests/stub" -DP2BUS_SRC="\"${P2BUS_SRC:-$TOP/p2bus.c}\"" -o "$OUT/test_p2bus" "$HERE/test_p2bus.c"
+"$OUT/test_p2bus"
 sed -n -e 's/SATURN_IO_PROFILE_[A-Z]*/0/' -e '/^#include "p2dial.h"$/p' -e '/^static bool link_init(/,/^}$/p' -e '/^static bool link_open(/,/^}$/p' \
     -e '/^static bool dial_open(uint8_t div)$/,/^}$/p' -e '/^static bool dial_open(uint8_t div) {/p' "${LOBBY_SRC:-$TOP/lobby/main.c}" > "$OUT/lobby/main_answer.inc"
 cc -std=c99 -Wall -Wextra -Werror -Wno-unused-function -DLOBBY -I"$OUT/lobby" -I"$TOP" -o "$OUT/test_lobby_answer" "$HERE/test_main_answer.c"
 "$OUT/test_lobby_answer"
+cc -std=gnu99 -O1 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -Wno-int-to-pointer-cast -DLOBBY -I"$OUT/lobby" -I"$TOP" -I"$TOP/../helper/tests/stub" -DP2BUS_SRC="\"${P2BUS_SRC:-$TOP/p2bus.c}\"" -o "$OUT/test_lobby_p2bus" "$HERE/test_p2bus.c"
+"$OUT/test_lobby_p2bus"
 # the update offer: the adapter with it, and one from before it
 mkdir -p "$OUT/upd/aether"
 cp "${P2UPD_SRC:-$TOP/p2upd.h}" "$OUT/upd/p2upd.h"

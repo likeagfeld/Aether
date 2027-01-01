@@ -111,7 +111,7 @@ static bool link_init(saturn_io_mode_t mode, const char* number, uint8_t div)
     cfg.advanced.fixed_baud_divisor = div;
     if (mode == SATURN_IO_MODE_DIAL) cfg.advanced.clock_ms = dial_clock;
     (void)p2bus_choose();
-    while (p2bus_asks()) tick_quiet();
+    while (mode == SATURN_IO_MODE_DIAL ? p2bus_asks() : p2bus_waits()) tick_quiet();    /* a call left up may be the NetLink's */
     if (saturn_io_init(&cfg) != SATURN_IO_OK) return false;
     g_open = true;
     return true;

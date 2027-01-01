@@ -1,7 +1,7 @@
 /* menu/host-tests/test_nlpower.c -- the boot does not power up the NetLink (main.c netlink_on) when its 16550 already
  * answers (nlpower.h), so a call a game left up survives. Register values: documented, not measured. BSD-3-Clause. */
 #include "th.h"
-#include "nlpower.h"
+#include "../../online/sb/nlpower.h"
 
 int main(void)
 {

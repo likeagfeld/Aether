@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "nlc.h"
+#include "nlpower.h"
 #include "p2bus.h"
 #include "smpcpad.h"
 
@@ -32,13 +33,16 @@ static int next_field(void)
 #include "../patches/common/p2link.h"
 
 #define P2_UART 0x25895001u         /* the window the library probes first: registers 4 bytes apart */
+#ifndef P2BUS_NL                    /* a host test has its own */
+#define P2BUS_NL(r) (*(volatile uint8_t *)(P2_UART + 4u * (r)))
+#endif
 
 uint8_t saturn_uart_bus_read(uint32_t addr);
 void saturn_uart_bus_write(uint32_t addr, uint8_t val);
 
 uint8_t p2bus_force;
 int (*p2bus_need)(void);
-static uint8_t chosen, unused;     /* .bss: crt0.S clears it each time the program is loaded */
+static uint8_t chosen, unused, held;     /* .bss: crt0.S clears it each time the program is loaded */
 
 /* Before the link is opened, and again each time it is while the adapter is not there (it may still be starting,
    or was unplugged): no SMPC command may be running, as the knock takes port 2 from the SMPC for its length. A pad
@@ -46,6 +50,7 @@ static uint8_t chosen, unused;     /* .bss: crt0.S clears it each time the progr
 int p2bus_choose(void)
 {
     if (!chosen || !P2.on || P2.bad == P2_DEAD) {
+        held = 0;
         (void)smpc_idle();
         if (g_pad_busy)
             (void)pad_collect();
@@ -101,6 +106,31 @@ int p2bus_asks(void)
     (void)p2_visit(P2_EVER);
     P2_UNMASK(sr);
     return !P2.seen;
+}
+
+int p2bus_netlink(void)
+{
+    uint8_t ier = P2BUS_NL(1), iir = P2BUS_NL(2), lcr = P2BUS_NL(3), mcr = P2BUS_NL(4), lsr = P2BUS_NL(5);
+
+    if (!om_nl_answers(lsr, iir, lcr, mcr, ier))
+        return 0;
+    return om_nl_kept_call(lsr, iir, lcr, mcr, ier) && (P2BUS_NL(6) & 0x80u) ? 2 : 1;
+}
+
+int p2bus_waits(void)
+{
+    if (p2bus_asks())
+        return 1;
+    if (p2bus_on() && !(p2_rd(6) & 0x80u) && p2bus_netlink() == 2) {
+        p2bus_end();
+        held = 1;
+    }
+    return 0;
+}
+
+int p2bus_held(void)
+{
+    return held;
 }
 
 int p2bus_unused(void)

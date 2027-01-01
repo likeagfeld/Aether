@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """prove_fail.py: each mutation of panel.c must make test_panel fail (run.sh with PANEL_SRC = the mutant); a "card:"
 mutation, the SB_FRONT_AETHER build's aether/tests/run.sh; an "sbc:" or "main:" one is of
-sbc.c or main.c, a "smpcpad:" one of smpcpad.c; a "p2upd:" or "updbox:" one of p2upd.h or aether/updbox.h; a "verline:" one of verline.h (also aether/tests/run.sh)."""
+sbc.c or main.c, a "smpcpad:" one of smpcpad.c; a "p2upd:" or "updbox:" one of p2upd.h or aether/updbox.h; a "p2bus:" one of p2bus.c; a "verline:" one of verline.h (also aether/tests/run.sh)."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -12,10 +12,17 @@ MAIN = (HERE.parent.parent / "main.c").read_text()
 SMPCPAD = (HERE.parent.parent / "smpcpad.c").read_text()
 VERLINE = (HERE.parent.parent / "verline.h").read_text()
 
+P2BUS = (HERE.parent.parent / "p2bus.c").read_text().replace('#include "', '#include "%s/' % HERE.parent.parent.as_posix())    # from elsewhere
 UPDATE = (HERE.parent.parent / "p2upd.h").read_text()
 UPDBOX = (HERE.parent.parent / "aether" / "updbox.h").read_text()
 
 MUTANTS = [
+    ("p2bus: the NetLink's own call is not seen", "p2bus_netlink() == 2", "p2bus_netlink() == 3"),
+    ("p2bus: a NetLink without a call is taken", "p2bus_netlink() == 2", "p2bus_netlink()"),
+    ("p2bus: the adapter's own call is left", "p2bus_on() && !(p2_rd(6) & 0x80u) && ", "p2bus_on() && "),
+    ("p2bus: the line of a NetLink's call is not looked at", " && (P2BUS_NL(6) & 0x80u) ? 2 : 1", " ? 2 : 1"),
+    ("p2bus: port 2 stays the adapter's", "        p2bus_end();\n        held = 1;", "        P2.on = 0;\n        held = 1;"),
+    ("main: a call left up is asked of the adapter alone", "while (p2bus_waits()) tick_quiet();", "while (p2bus_asks()) tick_quiet();"),
     ("p2upd: a modem is asked", "!g_upd.shown && p2bus_on()", "!g_upd.shown"),
     ("p2upd: the same program asks again", "!g_upd.shown && p2bus_on()", "p2bus_on()"),
     ("p2upd: a second for the answer", "((fps) * 3u / 10u)", "(fps)"),
@@ -423,8 +430,8 @@ def main():
     for name, old, new in MUTANTS:
         if only and not any(o in name for o in only.split(",")):
             continue
-        of = next((k for k in ("sbc", "main", "smpcpad", "verline", "p2upd", "updbox") if name.startswith(k + ":")), "panel")
-        src = {"sbc": SBC, "main": MAIN, "smpcpad": SMPCPAD, "verline": VERLINE, "p2upd": UPDATE, "updbox": UPDBOX, "panel": SRC}[of]
+        of = next((k for k in ("sbc", "main", "smpcpad", "verline", "p2upd", "updbox", "p2bus") if name.startswith(k + ":")), "panel")
+        src = {"sbc": SBC, "main": MAIN, "smpcpad": SMPCPAD, "verline": VERLINE, "p2upd": UPDATE, "updbox": UPDBOX, "p2bus": P2BUS, "panel": SRC}[of]
         if src.count(old) != 1:
             sys.exit("mutation '%s': %d matches" % (name, src.count(old)))
         r = run(src.replace(old, new), name.startswith("card:") or of == "verline", of)

@@ -149,7 +149,7 @@ static void sd_gap(void)
         if (om_frcgap_step(&g, om_ut_frc())) { om_sd_gap_late++; return; }
 }
 
-#include "nlpower.h"
+#include "../../online/sb/nlpower.h"
 #include "onboot.h"
 #define NL_SF     (*(volatile uint8_t *)0x20100063u)
 #define NL_COMREG (*(volatile uint8_t *)0x2010001Fu)

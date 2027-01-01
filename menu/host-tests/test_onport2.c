@@ -1,15 +1,13 @@
 /* menu/host-tests/test_onport2.c -- who has controller port 2 while the menu goes online: SGL until it says the port is out of its
  * reading, the adapter only if it answers, SGL again in every other case and at the end. BSD-3-Clause. */
-#include <string.h>
 #include "th.h"
 #include "sgl.h"
 #include "onparts.h"
 
-static uint8_t s_sr, s_nl[8];                           /* s_sr: the last answer's */
+static uint8_t s_sr, s_nl, s_held;                      /* s_sr: the last answer's; s_nl: a NetLink: none, there, with a call */
 static uint8_t sr_now(void);
 static unsigned s_nl_reads;
 #define PORT2_SR sr_now()
-#define PORT2_NL(r) (s_nl_reads++, s_nl[r])
 
 /* SGL: the mode it was told, what its next requests ask for, how often it refuses */
 static uint8_t s_mode, s_kept, s_refuse, s_lag;
@@ -24,7 +22,14 @@ int p2bus_older(void) { return s_older; }
 int p2bus_on(void) { return s_on; }
 int p2bus_asks(void) { if (!s_on) return 0; touch(); if (!s_late) return 0; s_late--; return 1; }
 void p2bus_end(void) { if (s_on) { touch(); s_ends++; } s_on = 0; }
-uint8_t saturn_uart_bus_read(uint32_t a) { return a != 0x25895019u ? 0xFF : s_on ? (s_call ? 0xB0 : 0x30) : s_nl[6]; }
+int p2bus_netlink(void) { s_nl_reads++; return s_nl; }
+int p2bus_waits(void)
+{   /* p2bus.c's rule: online/sb/panel/tests/test_p2bus.c */
+    if (p2bus_asks()) return 1;
+    if (s_on && !s_call && p2bus_netlink() == 2) { p2bus_end(); s_held = 1; }
+    return 0;
+}
+int p2bus_held(void) { return s_held; }
 
 #include "../app/onport2.c"
 
@@ -46,7 +51,7 @@ static void console(uint8_t there, uint8_t call)
     port2_give();
     s_look = 0; s_sr = 0xC0; s_mode = s_kept = s_refuse = s_lag = 0;
     s_there = there; s_call = call; om_call_goes_over(OM_VIA_NETLINK); s_older = s_from = s_late = s_knocks = s_wrong = s_ends = 0;
-    memset(s_nl, 0xFF, sizeof s_nl);
+    s_nl = s_held = 0;
 }
 static int s_late_ask;
 static int choose(int most)
@@ -55,10 +60,7 @@ static int choose(int most)
     while (!port2_step(s_late_ask)) { if (++n > most) return -1; s_look = 0; s_vb++; field(); }
     return n;
 }
-static void plug_netlink(uint8_t call)
-{   /* a 16550 that answers; call: left up, DTR held */
-    s_nl[1] = 0; s_nl[2] = 0xC1; s_nl[3] = 3; s_nl[4] = call ? 9 : 0; s_nl[5] = 0x60; s_nl[6] = call ? 0xB0 : 0x30;
-}
+static void plug_netlink(uint8_t call) { s_nl = call ? 2 : 1; }
 
 int main(void)
 {

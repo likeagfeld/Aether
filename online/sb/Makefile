@@ -95,7 +95,7 @@ $(BUILDDIR)/sbdte.o: sbdte.c sbdte.h ../linkspeed.h nlc.h sbc.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -Os -c $< -o $@
 $(BUILDDIR)/crt0.o: crt0.S | $(BUILDDIR)
 	$(CC) -m2 -c $< -o $@
-$(BUILDDIR)/p2bus.o: ../patches/common/p2link.h
+$(BUILDDIR)/p2bus.o: ../patches/common/p2link.h nlpower.h
 $(BUILDDIR)/%.o: %.c p2bus.h p2dial.h p2file.h launch.h cdread.h cdwait.h cdsay.h aether/coversay.h aether/cover.h igrkeep.h ../patches/common/igrdiag.h ../patches/common/cdfail.h bupraw.h saves.h savepack.h nlc.h sbc.h sbdte.h ../linkspeed.h ../linkrtt.h sbframe.h smpcpad.h satret.h satcmd.h satlaunch.h panel/panel.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) -DLOBBY_VERSION='"$(LOBBY_VERSION)"' -c $< -o $@
 # satboot.o runs from low RAM alone (switchboard.ld .low): no calls out, no library memset, no .bss (the boot overwrites it).

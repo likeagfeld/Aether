@@ -16,7 +16,7 @@ ONLINE = Path(__file__).resolve().parents[1]
 BASE = "d659ab54cc30"
 SOURCES = ("sb/main.c", "sb/lobby/main.c", "sb/launch.c", "sb/launcher.c", "sb/igrkeep.c", "sb/smpcpad.c", "sb/smpcpad.h")
 PROGRAMS = ("switchboard.bin", "lobby.bin", "linktest.bin", "loader.bin")
-FREE = {"p2bus_choose", "p2bus_on", "p2bus_asks", "p2bus_end", "p2bus_unused", "p2bus_older",     # p2bus.h, p2dial.h: nothing without P2LINK
+FREE = {"p2bus_choose", "p2bus_on", "p2bus_asks", "p2bus_waits", "p2bus_end", "p2bus_unused", "p2bus_older",     # p2bus.h, p2dial.h: nothing without P2LINK
         "p2dial_late", "p2dial_begin", "p2dial_field", "p2dial_ms", "p2dial_end", "p2dial_again"}
 SDK = Path(os.environ.get("SATURN_SDK_ROOT", "/opt/saturn-sdk"))
 LIBS = Path(os.environ.get("SATURN_LIBS", "/libs"))

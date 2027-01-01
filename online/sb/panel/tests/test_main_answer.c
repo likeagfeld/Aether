@@ -43,6 +43,7 @@ static int p2bus_on(void) { return on; }
 static int p2bus_choose(void) { return on = adapter && pictures >= late; }
 static int p2bus_knock(void) { return 0; }
 static int p2bus_asks(void) { if (!on || asked >= silent) return 0; asked++; return asked < silent; }
+#define p2bus_waits p2bus_asks           /* whose call it is: test_p2bus.c */
 static int saturn_io_modem_dcd(void) { return 0; }
 static void saturn_io_write_raw(const uint8_t* b, int n) { (void)b; (void)n; }
 enum { NLC_OK };

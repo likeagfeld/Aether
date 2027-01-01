@@ -1,4 +1,5 @@
-/* menu/src/nlpower.h -- the boot's NetLink power-up. BSD-3-Clause. */
+/* online/sb/nlpower.h -- the NetLink's 16550 read before anything is done to it: at the menu's boot (menu/app/main.c) and beside a
+ * WiFi adapter (p2bus.c). BSD-3-Clause. */
 #ifndef OM_NLPOWER_H
 #define OM_NLPOWER_H
 #include <stdint.h>

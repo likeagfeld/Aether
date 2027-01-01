@@ -646,7 +646,7 @@ static bool link_open(void)
 {
     if (g_open) return true;
     saturn_io_config_t cfg = SATURN_IO_DEFAULTS;
-    while (p2bus_asks()) tick_quiet();
+    while (p2bus_waits()) tick_quiet();
     cfg.profile = SATURN_IO_PROFILE_XBAND;
     cfg.on_frame = on_frame;
     cfg.mode = SATURN_IO_MODE_ANSWER;
