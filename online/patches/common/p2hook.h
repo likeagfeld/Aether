@@ -176,6 +176,9 @@ static struct {
     p2_byte idle;             /* status reads in the picture that found nothing, since the last visit */
     p2_byte wait;             /* bit 7, LS_STALL of the last whole packet: the hook waits */
     p2_byte info, at;         /* the packet's info byte; how many come after it (0: none is looked for) */
+#ifdef LS_P2_STEP
+    p2_byte due;              /* the step's packet waits for the frame wait */
+#endif
     p2_byte none;             /* fields without a visit; LS_P2_FREE: since the last packet, 4 for a visit that lasted past V-blank, 1 for another */
 #if defined P2_HOST || LS_P2_TURNS
     p2_byte turns;            /* fields left in which visits take turns with none */
@@ -228,8 +231,18 @@ LS_FN int ls_p2_whole(unsigned char v)
         P2H.wait = P2H.info & 0x80;
     } else
         v = 0;
+#ifdef LS_P2_STEP
+    /* In play (the game's scene LS_P2_STEP) a step has one exchange, in its frame wait (p2m_wait): put off by one step at most. */
+    v |= P2H.due;
+    P2H.due = *(volatile signed char *)0x060FFC00 == LS_P2_STEP;
+    if (v)
+        return 3;                           /* and the wait has its own all the same: V-BLANK-IN has none in the step's work */
+    if (P2H.due)
+        return 0;
+#else
     if ((!LS_P2_SPAN && !LS_P2_WAITS) || v)
         return 3;
+#endif
     return p2_left() > P2_CHUNK;    /* one: the next V-BLANK-IN's first frame cannot carry it all */
 }
 
@@ -262,6 +275,13 @@ LS_FN void ls_p2_field(void)
     if (*(volatile unsigned short *)LS_P2_SEEN & LS_P2_SEEN_BITS) {   /* a word the game's own routine set for this V-blank only: the main program has to see it */
         P2H.went = 0;
         return;
+    }
+#endif
+#ifdef LS_P2_STEP
+    if (P2H.due && !P2H.wait) {
+        if (++P2H.none < 8)
+            return;
+        P2H.due = 0;                        /* no frame wait for so long: the game loads */
     }
 #endif
     if (P2H.went && !p2_left()) {           /* the game steps: the visit after its packet is this field's too */
@@ -519,6 +539,9 @@ LS_FN void ls_p2_begin(void)
 #endif
     p2_begin();
     ls_p2_v[0].low = P2H.owed = P2H.left = P2H.idle = P2H.went = P2H.wait = P2H.none = 0;
+#ifdef LS_P2_STEP
+    P2H.due = 0;
+#endif
 #if defined P2_HOST || LS_P2_TURNS
     P2H.turns = P2H.last = 0;
 #endif

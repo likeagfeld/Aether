@@ -73,7 +73,7 @@ PATCHES = Path(__file__).resolve().parent.parent / "patches"
 # pieces: ((start, end, the module's functions there), ...), at most four, for a game with no one place for the module: the ranges measured free in its
 # play. The first is base and end, takes all the functions no other names, and the module's own words
 # root: 1, its files are in the disc's root as well, so a piece may lie over the menu's note of its directory (DIRECTORY)
-Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second ends past full", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1))
+Game = namedtuple("Game", "base end padw until chunk idle span chain movie dense ask hang waits free port pieces code seen own asks root lets after turns inside brief second ends past full step", defaults=(100, 16, 0, 0, None, None, 0, 0, None, 0, 0, (), (), (), 0, (), None, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0))
 GAMES = {
     # pad requests in a session: IREG1 08H in 26,486 of 26,486; the slave's stack is at 0x06009BEC (emulated)
     "bomberman": Game(0x06001010, 0x06001C00, 1, 100, 16, 0x06006000, 0x1400, movie=("G", 12, 0x060BB92C)),
@@ -169,9 +169,11 @@ GAMES = {
          "{p2m_zero}"),)),    # its hook clears all behind itself at the start
     # pieces: the two consoles' stacks leave less than one module's room in any one place. seen: the frame countdown is below 0, and the main
     # program has to leave its wait (0x060068D8) before V-BLANK-OUT, or the next frame lasts two fields longer
-    "burning-rangers": Game(0x06001010, 0x060016C4, 4, 24, 8, dense=1, root=1, waits=1, seen=(0x060FFC02, 0x80),
-         pieces=((0x06001010, 0x060016C4, ()), (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000FB0, ("ls_p2_end", "p2_off",
-         "ls_p2_vec1", "p2m_wr_c", )), (0x060D30F4, 0x060D3600, ("p2_visit", "p2_bits", )))),
+    # step: in the scene 7, play, the step's exchange comes in the frame wait, whose loop is the module's (code)
+    "burning-rangers": Game(0x06001010, 0x06001680, 4, 24, 16, dense=1, root=1, waits=1, step=7, port=((0x06007190, "D2332250", "D2330009"),), seen=(0x060FFC02, 0x80),
+         pieces=((0x06001010, 0x06001680, ()), (0x06000CC0, 0x06000D00, ("p2m_sysres_c", )), (0x06000D58, 0x06000F00, ("ls_p2_end", "p2m_wr_c",
+         "ls_p2_at")), (0x060D30F4, 0x060D3600, ("p2_visit", "p2_bits", "p2_left", "p2_crc1"))),
+         code=(("hook_wait", 0x24, "6120411189FCE000", "420B00090009E000"), ("hook_wait", 0x17C, "060FFC03", "{p2m_wait}"))),
     # pieces: in play something writes 0x06001BD0-0x06001BF7 and 0x06000F90-0x06000FDF, and the IP 0x06000D00-0x06000D57 at its start
     # code: the hook has no ls_rd and ls_wr of its own, so each place that touches the modem is named. Those in its second part, which the
     # game's program brings along, are put right by the new ls_lsr
@@ -265,6 +267,8 @@ def flags(name):
         out.append(("LS_P2_ENDS", 1))
     if not g.full:
         out.append(("LS_P2_FULL", 0))
+    if g.step:
+        out.append(("LS_P2_STEP", g.step))
     if g.past:
         if g.chain != 0:
             raise SystemExit("%s: past= is for a hook that chains itself into V-BLANK-IN" % name)
@@ -418,6 +422,8 @@ def own_patches(elf, sym, game, module):
                 new = new.replace("{%s}" % entry, "%08X" % module[entry + "0"])      # called without the jump: with its r0 of its own
         if "{p2m_zero}" in new:                         # the hook's zero() clears the module's place: the module's own in its stead
             new = new.replace("{p2m_zero}", "%08X" % module["p2m_zero"])
+        if "{p2m_wait}" in new:                         # the hook's loop in the frame wait: the module's
+            new = new.replace("{p2m_wait}", "%08X" % module["p2m_wait"])
         old, new, at = bytes.fromhex(old), bytes.fromhex(new), sym.get(name, 0) + off
         if name not in sym or at % 4 or not old or len(old) % 4 or len(old) != len(new) or code_at(elf, at, len(old)) != old:
             raise SystemExit("%s + %X is not as the adapter's patch expects" % (name, off))

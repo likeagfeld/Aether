@@ -60,6 +60,25 @@ void __attribute__((used)) p2m_wr_c(unsigned char v)
     }
 }
 
+#ifdef LS_P2_STEP
+/* A full exchange, 16 bytes each way, is 35 lines (emulated). The 9 lines in reserve, a quarter, are assumed: how much slower an adapter can be is
+ * not measured. So the last one begins before line 180 and is over by V-BLANK-IN, line 224. */
+#define LS_P2_STEP_LAST 180
+/* In place of the hook's loop in the game's frame wait: 060FFC03 counts down at V-BLANK-OUT, and below 0 the wait is over. In the step's first
+ * picture (2) the pads are read, and the wait goes on after it: no exchange there. In the last one (0) it is over before V-BLANK-IN:
+ * the game's routine there asks for the pads and takes the port's IOSEL for it. */
+void __attribute__((used)) p2m_wait(void)
+{
+    int c;
+
+    while ((c = *(volatile signed char *)0x060FFC03) >= 0)
+        if (c < 2 && ls_p2_on == LS_P2_UP && P2H.due && (c || LS_P2_LINE() < LS_P2_STEP_LAST)) {
+            P2H.went = (p2_byte)p2_visit(P2_EVER);     /* due stays so long: no visit of V-BLANK-IN's cuts it off */
+            P2H.due = 0;
+        }
+}
+#endif
+
 void __attribute__((used, noreturn)) p2m_sysres_c(void)
 {
     unsigned long *at = p2m_par.sysres;

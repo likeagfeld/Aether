@@ -92,6 +92,16 @@ class Limits(unittest.TestCase):
         self.assertLessEqual(g.idle, g.base)
         self.assertGreaterEqual(g.idle + g.span, g.end)
 
+    def test_a_steps_exchange_is_over_before_v_blank_in(self):
+        """Burning Rangers: its V-BLANK-IN routine asks for the pads at once and takes the port for it. 35 lines: 16 bytes each way, emulated."""
+        text = (TOOLS.parent / "patches/common/p2mod/p2mod.c").read_text("utf-8")
+        last = int(re.search(r"^#define LS_P2_STEP_LAST (\d+)$", text, re.M).group(1))
+        self.assertLess(last + 35 * 5 // 4, 224)
+        self.assertIn("(c || LS_P2_LINE() < LS_P2_STEP_LAST)", text)
+        g = adapterfile.GAMES["burning-rangers"]
+        self.assertEqual((g.chunk, g.step), (16, 7))
+        self.assertEqual([c[0] for c in g.code], ["hook_wait"] * 2)
+
     def test_no_read_before_a_frame_change_asked_for_in_v_blank_out(self):
         """Keriotosse and Three Dirty Dwarves ask for the frame change in their V-BLANK-OUT routine, behind the hook's read of the modem. Over the
         adapter the read took it past the VDP1's look: 1,788 of 1,872 frames came a field late, and every one, by 2 us. The call of ls_rx goes
