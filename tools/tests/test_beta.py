@@ -1,5 +1,8 @@
 """Numbered beta builds ("0.3 beta N"): manager/release/BETA is the one number; package.ps1 -Beta bumps it."""
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -49,6 +52,19 @@ def test_a_testers_build_says_so_and_a_release_cannot(monkeypatch):
     with pytest.raises(SystemExit, match="OM_BETA_TEST"):
         sbuild.build_id_flags()
     assert "OM_BETA_TEST" not in _ps1()                      # package.ps1 never hands it to the build
+
+
+@pytest.mark.skipif(shutil.which("sh") is None, reason="no sh")
+@pytest.mark.parametrize("name", ["OM_BUILD_ID", "OM_BETA", "OM_BETA_TEST"])
+def test_the_build_script_hands_the_name_to_the_container(tmp_path, name):
+    fake = tmp_path / "docker"
+    fake.write_bytes(b'#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    fake.chmod(0o755)
+    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"], "OM_BETA": "8", "OM_BETA_TEST": "1"}
+    r = subprocess.run(["sh", "tools/sbuild.sh", "--app"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+    args = r.stdout.splitlines()
+    assert args[:2] == ["run", "--rm"] and args[-1] == "--app", r.stdout + r.stderr
+    assert ("-e", name) in zip(args, args[1:])
 
 
 @pytest.mark.parametrize("bad", ["x", "-1", "100", "1.5"])

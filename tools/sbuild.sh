@@ -8,4 +8,4 @@ if [ -n "$(git status --porcelain -uno 2>/dev/null)" ]; then
     OM_BUILD_ID="$(echo "$OM_BUILD_ID" | sed 's/ /-dirty /')"
 fi
 export OM_BUILD_ID
-MSYS_NO_PATHCONV=1 exec docker run --rm -e OM_BUILD_ID -v "$(pwd -W 2>/dev/null || pwd):/work" -w /work omsat-build python3 tools/sbuild.py "$@"
+MSYS_NO_PATHCONV=1 exec docker run --rm -e OM_BUILD_ID -e OM_BETA -e OM_BETA_TEST -v "$(pwd -W 2>/dev/null || pwd):/work" -w /work omsat-build python3 tools/sbuild.py "$@"
