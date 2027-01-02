@@ -30,11 +30,11 @@ int om_cardgames_wanted(const om_cardgames *games, int cursor)
     return -1;
 }
 
-void om_cardgames_keep(om_cardgames *games, int cursor, int i, const char *title, int shared)
+void om_cardgames_keep(om_cardgames *games, int cursor, int i, const char *title, uint8_t who)
 {
     int slot = i % OM_CG_KEPT;
     if (i < cursor - OM_CG_BEHIND || i >= cursor - OM_CG_BEHIND + OM_CG_KEPT) return;
     games->row[slot].at = (uint8_t)(i + 1);
-    games->row[slot].shared = (uint8_t)shared;
+    games->row[slot].who = who;
     strcpy(games->row[slot].title, title);
 }

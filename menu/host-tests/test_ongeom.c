@@ -351,7 +351,7 @@ int main(void)
                 u.sel = (uint8_t)(k_at[k] < cg.total + count ? k_at[k] : 0);
                 at = om_cardgames_cursor(&cg, &u);
                 for (i = 0; i < cg.total; i++)
-                    om_cardgames_keep(&cg, at, i, lg ? "WWWWWWWWWWWWWWWWWWWWWWWW" : "WINTER HEAT", i % 2 == 0);
+                    om_cardgames_keep(&cg, at, i, lg ? "WWWWWWWWWWWWWWWWWWWWWWWW" : "WINTER HEAT", (uint8_t)(i % 3));
                 l.card_games = &cg;
                 CHECK_INT(om_ondraw_rows(&u, &l), count + cg.total);
                 snprintf(n, sizeof n, "card_%d_%d_%d", kind, k, lg); check(n);

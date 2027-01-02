@@ -63,17 +63,19 @@ static void games_caption(const om_onui *ui, const om_cardgames *games, int y)
 }
 
 static void games_list(const om_cardgames *games, int selected, int y0)
-{   /* a game you have too in the rows' white with its tag, theirs alone grey */
+{   /* a game you have too in the rows' white, the others grey */
     int shown = (CARD_Y1 - 1 - y0) / GAME_H, i, top, y = y0;
     if (shown > OM_CG_SHOWN) shown = OM_CG_SHOWN;
     top = on_list_top(selected, shown);
     for (i = top; i < top + shown && i < games->total; i++, y += GAME_H) {
-        int on = i == selected, slot = om_cardgames_slot(games, i), shared = slot >= 0 && games->row[slot].shared;
+        int on = i == selected, slot = om_cardgames_slot(games, i), who = slot < 0 ? OM_CG_THEIRS : games->row[slot].who;
         uint16_t paper = on ? on_cursor_bar(34, y, 286, y + GAME_H - 2) : g_colour[C_PANEL];
-        on_pen(g_colour[shared ? on ? C_TEXT : C_ROW : on ? C_LIGHT : C_DIM], paper);
-        g_text_max_w = 200;
-        on_text(SLOT_MEDIUM, slot < 0 ? ELLIPSIS : games->row[slot].title, 40, y + 10);
-        if (shared) on_tag("You too", ON_RGB(0xC8F5DB), paper, 282, y + 1);
+        on_pen(g_colour[who == OM_CG_SHARED ? on ? C_TEXT : C_ROW : on ? C_LIGHT : C_DIM], paper);
+        g_text_max_w = 176;
+        g_text_scroll = (uint8_t)on;
+        on_text(on ? SLOT_WIDE : SLOT_MEDIUM, slot < 0 ? ELLIPSIS : games->row[slot].title, 40, y + 10);   /* the cursor's title whole */
+        if (who == OM_CG_SHARED) on_tag("You too", ON_RGB(0xC8F5DB), paper, 282, y + 1);
+        else if (who == OM_CG_OTHER_DISC) on_tag("Another disc", g_colour[C_AMBER], paper, 282, y + 1);
     }
     on_scroll_mark(286, y0, y0 + shown * GAME_H - 2, top, games->total, shown);
 }

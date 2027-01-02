@@ -29,7 +29,7 @@ static int shown_right(int cursor)
     for (i = top; i < top + OM_CG_SHOWN && i < g.card_games.total; i++) {
         int slot = om_cardgames_slot(&g.card_games, i);
         pg_title(want, s_pg_gen, i);
-        if (slot < 0 || strcmp(g.card_games.row[slot].title, want) || g.card_games.row[slot].shared != (i < s_pg_shared)) return 0;
+        if (slot < 0 || strcmp(g.card_games.row[slot].title, want) || g.card_games.row[slot].who != (i < s_pg_shared ? OM_CG_SHARED : i == s_pg_shared ? OM_CG_OTHER_DISC : OM_CG_THEIRS)) return 0;
     }
     return 1;
 }
@@ -80,12 +80,12 @@ static void list_not_in_yet(void)
     frames(200);
     CHECK_INT(g.card_games.state, OM_CG_READING);
     CHECK(s_pg_asks >= 3 && s_pg_asks <= 5);
-    s_pg_flags = 0; s_pg_n = 30; s_pg_shared = 0;
+    s_pg_flags = 0; s_pg_n = 200; s_pg_shared = 0;
     frames(70);
     CHECK_INT(g.card_games.state, OM_CG_READ); CHECK(shown_right(0));
     s_pg_gen = 2;
-    u.sel = 1 + 9; frames(30);
-    CHECK(shown_right(9));
+    u.sel = 1 + 34; frames(60);                                    /* rows of the old list and the next page, the new one's */
+    CHECK(shown_right(34));
     asks = s_pg_asks;
     u.sc = OM_SC_LOBBY; frames(200);
     CHECK_INT(s_pg_asks, asks); CHECK_INT(g.card_games.state, OM_CG_UNTOLD);

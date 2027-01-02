@@ -270,11 +270,18 @@ uint16_t on_cursor_bar(int x0, int y0, int x1, int y1)
     return om_ui_mix(s_style->ovbar_l, s_style->ovbar_r, 60);
 }
 
+#define THUMB_MIN 6                                     /* px: a list of hundreds still shows where it is */
 void on_scroll_mark(int x1, int y0, int y1, int top, int n, int shown)
 {   /* a list's scroll thumb at its right edge when it scrolls, as the popups' (popaint.c) */
-    int height = y1 - y0 + 1;
-    if (n > shown)
-        on_rect(x1 - 1, y0 + height * top / n, x1, y0 + height * (top + shown) / n - 1, g_colour[C_DIM], Z_ON_BAR - 1);
+    int height = y1 - y0 + 1, from, to;
+    if (n <= shown) return;
+    from = height * top / n;
+    to = height * (top + shown) / n;
+    if (to - from < THUMB_MIN) {
+        from = (height - THUMB_MIN) * top / (n - shown);
+        to = from + THUMB_MIN;
+    }
+    on_rect(x1 - 1, y0 + from, x1, y0 + to - 1, g_colour[C_DIM], Z_ON_BAR - 1);
 }
 
 void on_tag(const char *s, uint16_t ink, uint16_t paper, int x1, int y)

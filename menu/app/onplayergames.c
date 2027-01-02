@@ -12,7 +12,8 @@ static void page_row(const sb_game_t *game, void *ctx)
         memset(p->games->row, 0, sizeof p->games->row);
         p->games->gen = p->head[0];
     }
-    om_cardgames_keep(p->games, p->cursor, p->at++, game->title, (game->flags & SB_GAME_HERE) != 0);
+    om_cardgames_keep(p->games, p->cursor, p->at++, game->title,
+                      game->flags & SB_GAME_HERE ? OM_CG_SHARED : game->flags & SB_GAME_OTHER_VERSION ? OM_CG_OTHER_DISC : OM_CG_THEIRS);
 }
 
 static void page_read(om_glue *g, page *p, int rows)

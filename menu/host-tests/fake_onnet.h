@@ -157,7 +157,7 @@ static uint8_t s_rgen = 1, s_rgen_after_p0;                        /* the gen mo
 static uint16_t s_rping[16];
 static char s_rname[16][13];
 static uint8_t s_rflags[16];                                   /* a row's SB_R_* toward us */
-/* a player's games (GAMES? with their number): s_pg_shared of s_pg_n first, 24 letters each */
+/* a player's games (GAMES? with their number): s_pg_shared of s_pg_n first, then one of which we have another disc; 23 letters each */
 static int s_pg_n, s_pg_shared, s_pg_asks;
 static uint8_t s_pg_gen = 1, s_pg_flags, s_pg_from[64], s_pg_who;
 static void pg_title(char out[25], int gen, int i) { snprintf(out, 25, "GAME %03u OF LIST %03u WWW", (unsigned)i % 1000u, (unsigned)gen % 1000u); }
@@ -328,7 +328,8 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
             for (; i < s_pg_n && k + 30 <= SB_MAX_BODY; i++, r[4]++) {
                 pg_title(title, s_pg_gen, i);
                 r[k++] = 0; r[k++] = 1; r[k++] = 0; r[k++] = (uint8_t)i;
-                r[k++] = i < s_pg_shared ? SB_GAME_THEIRS | SB_GAME_HERE | SB_GAME_PLAYABLE : SB_GAME_THEIRS;
+                r[k++] = i < s_pg_shared ? SB_GAME_THEIRS | SB_GAME_HERE | SB_GAME_PLAYABLE :
+                         i == s_pg_shared ? SB_GAME_THEIRS | SB_GAME_OTHER_VERSION : SB_GAME_THEIRS;
                 k += lenstr(r + k, title);
             }
             reply(SB_T_GAMES, seq, r, k);

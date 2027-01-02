@@ -76,8 +76,8 @@ static void player_row(const om_odpeer *player, int y, int selected)
     if (player->no_shared) on_pen(g_colour[selected ? C_LIGHT : C_DIM], paper);
     else on_pen(selected ? g_colour[C_TEXT] : g_colour[C_ROW], paper);
     g_text_max_w = (int16_t)(290 - tag_w - 3 - 212);
-    g_text_scroll = (uint8_t)selected;
-    on_text(SLOT_MEDIUM, text, 212, y + 12);
+    g_text_scroll = (uint8_t)selected;                  /* only a text its slot holds whole scrolls: a title's, free here */
+    on_text_face(player->no_shared && selected ? SLOT_TITLE : SLOT_MEDIUM, OM_FACE_SMALL, text, 212, y + 12, 0);
 }
 
 static void players_list(const om_odlobby *lobby, int free, int selected)
