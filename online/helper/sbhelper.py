@@ -274,6 +274,11 @@ LOAD_OWN, LOAD_PARTNER = 1, 2   # LOAD: why the client is told to mount a game
 LOAD_RETURN = 3                 # ... LOAD of LOBBY_PICK: it left a game; back to the menu that launched it (a Satiator)
 ROOM_FIRST_POLLS = 3            # a menu that calls in while its room's game loads: STATE to one POLL in this many
 RESET_REDIAL_S = 60.0           # a disc that redials this soon after its Saturn fell silent was RESET, not started anew
+HOME_LINE = "Back to Aether's menu"   # a disc Aether's menu started goes home after its start or room: what its player reads,
+HOME_WHY_S = 2.5                # ... this long after the reason,
+HOME_SAY_S = 2.5                # ... and this long before it goes
+HOME_TAKE_S = 15.0              # ... a LOAD of the menu it has not taken by then: it stays
+HOME_MISSED_S = 5.0             # its room plays this long without it: it goes home
 RESET_LOADS = 6                 # POLLs of a RESET disc answered with that LOAD before it keeps its own lobby
 MYG_CLEAR = 0x01                # MY_GAMES flags: forget the client's list
 MYG_UNREAD = 0x02               # ... its card did not answer: what is on it is not known
@@ -3790,6 +3795,7 @@ class Links:
         self.save_total = 0             # its size, from the first SAVE_PUT on (0: none, or not known yet)
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
+        self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer
@@ -10398,6 +10404,17 @@ class PlayerNews:
             self.last, self.need = (seq, "", 0.0, ""), (need, seq)
         return seq, need[1 if short else 0]
 
+    def up(self):
+        """The line our player reads now, for back_to; None: none."""
+        return self.last[1::2] if self.last[0] and self.L.clock() < self.last[2] else None
+
+    def back_to(self, was):
+        """was, which another line took the place of, is read again; None: nothing is."""
+        if was:
+            self.tell(*was)
+        else:
+            self.last = (self.last[0], "", 0.0, "")
+
     def hold(self):
         """Our Saturn goes back to its menu: what just happened waits for the menu's first ROOM?, then NEWS_S more."""
         seq, text, until, brief = self.last
@@ -11299,7 +11316,7 @@ class OurStart:
             L._info_all()
         self.mate = None
         self.on_unstart(game)
-        if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
+        if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
 
     def came_back(self):
@@ -12060,7 +12077,7 @@ class RoomUpkeep:
         cur = self.rooms.our_start.current
         if cur and cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and \
                 now >= r.expires + ROOM_LOST_S:
-            self.rooms.our_start.end("the start lapsed")
+            self.rooms.our_start.end("the start lapsed", back=True)
         if self.rooms.messages.host_here(r, now):
             if r.rid == self.rooms.mine:
                 self.rooms.messages.ask_for_room(r, now)
@@ -12167,6 +12184,7 @@ class Rooms:
         self.mine = None                # rid of our room
         self.declined = set()           # rids whose invite we declined (until the host invites again)
         self.note = (0, 0.0)            # (code, until): the last refusal a host sent us
+        self.walked_out = None      # the last room our player left
         self.refusal = ""    # why the last E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY or E_TOO_MANY was answered
         self.asked = None  # type: list  # [rid, seat, when, seen in the host's copy]: our seat request
         self.title_of = lambda game: ""
@@ -12383,7 +12401,7 @@ class Rooms:
         if r is None:
             return E_NO_ROOM, 0
         self.our_start.end("we left the room")
-        self.mine = None
+        self.mine, self.walked_out = None, r.rid
         self.our_start.mate = None
         if r.host == self.L.hid:
             self.remove(r, self.L.hid, "the host left")
@@ -14335,20 +14353,13 @@ class DiscLaunch:
     def start_cancelled(self, game, why):
         """A room's start ended before our Saturn's GO (its window, the host, START_EXPIRE_S): a Saturn already on that
         game's disc goes back to the room as after its game (#20), not left in its switchboard: a MiSTer loads the lobby
-        disc; a Satiator's switchboard gets LOAD of the menu on its next POLL, or after HELLO when its late GO is
-        refused."""
+        disc; one that Aether's menu started goes back to it (MenuTrip)."""
         L = self.links
         if not (game and game == self.helper.game and L.local["where"] == W_SWITCHBOARD):
             return
         if self.leave_to_room():
             L.presence.set_returning(True)
-        elif self.helper.saturn_caps & CAP_MENU_RETURN and (self.helper.loads.from_menu
-                                                            or self.helper.saturn_caps & CAP_LOADS_DISCS):
-            L.presence.set_returning(True)
-            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
-            log.info("start of %08X ended before our Saturn's GO (%s): its switchboard returns to the menu (LOAD)",
-                     game, why)
-        else:
+        elif not self.helper.trip.begin() and not self.helper.trip.can():
             log.info("start of %08X ended before our Saturn's GO (%s): nothing here can send it back to the room",
                      game, why)
 
@@ -14484,9 +14495,11 @@ class SaturnLoads:
         if self.next_load and self.next_load[0] == game:
             self.next_load = None
         L = self.links
+        self.helper.trip.on_loading(game)
         if game == LOBBY_PICK:
             self.menu_disc, call["was_reset"] = None, False     # sent back once: if it comes back, it stays
             if L:
+                self.helper.trip.taken()
                 L.news.hold()
             self.return_sent = call["returning"] = True
             log.info("LOADING the menu: our Saturn goes back to the menu that launched its disc (%s)",
@@ -14547,6 +14560,137 @@ class SaturnLoads:
                 self.links.news.tell("Reset pressed: back to the room")
 
 
+class MenuTrip:
+    """Our Saturn is on a game's disc that Aether's menu started, and its start, or its room, is over: its player reads why and
+    where it goes, then it is told to load the menu. Once: a menu that does not load leaves it on the disc."""
+
+    def __init__(self, helper):
+        self.helper, self.links = helper, helper.links  # type: Helper, Links
+        self.say_t = self.load_t = None     # when the line is said, and when the LOAD goes out after it
+        self.out = False                    # it goes because it is in no room any more
+        self.told = None                    # when the LOAD went out, until our Saturn took it
+        self.before = None                  # the news our line took the place of: it waits for the menu
+        self.failed = False                 # the menu did not load from this disc
+        self.loaded_for = 0                 # the game a room's start had our Saturn load, until it is there
+        self.room = None                    # the room we were in at the last look
+        self.missed_t = None                # since when the room plays without us
+
+    def can(self):
+        h, L = self.helper, self.links
+        return bool(L and h.game and not h.lab and not self.failed and L.presence.here and not L.presence.said_bye and
+                    L.local["where"] == W_SWITCHBOARD and h.saturn_caps & CAP_MENU_RETURN and
+                    (h.loads.from_menu or h.saturn_caps & CAP_LOADS_DISCS))
+
+    def begin(self, reason="", out=False):
+        """reason: why, when nobody has said it yet. False: there is no menu to go to, or it is on its way already."""
+        if not self.can() or self._going():
+            return False
+        L, now = self.links, self.helper.clock()
+        if reason:
+            L.news.tell(reason)
+        self.out = out
+        self.say_t = now if out and not reason else now + HOME_WHY_S
+        log.info("%08X: its start or room is over; our Saturn goes back to the menu that started it", self.helper.game)
+        return True
+
+    def _going(self):
+        return self.say_t is not None or self.load_t is not None or self.told is not None or \
+            self.links.presence.returning or self.helper.loads.next_load == (LOBBY_PICK, LOAD_RETURN)
+
+    def stop(self):
+        self.say_t = self.load_t = self.told = None
+
+    def _stays(self):
+        """Why it stays on this disc after all, or None."""
+        L, game = self.links, self.helper.game
+        cur = L.rooms.our_start.current
+        if not self.can():
+            return "it is not there any more"
+        if cur and cur[2] == game or L.partner.want == game:
+            return "a start for this disc"
+        if L.ls is not None and L.ls.sid is not None or L.relay.patch is not None:
+            return "its game"
+        return "it is in a room again" if self.out and L.rooms.mine is not None else None
+
+    def _waits(self, now):
+        """A start for this disc may come at once: its countdown runs; or the answer of a room it asked to join."""
+        r, ask = self.links.rooms.room(), self.links.rooms.messages.joining
+        return r is None and ask is not None and now < ask[1] or \
+            r is not None and r.game == self.helper.game and r.count_end is not None and now < r.count_end + HOME_WHY_S
+
+    def tick(self, now):
+        if not self.links:
+            return
+        self._look(now)
+        if self.told is not None and now >= self.told + HOME_TAKE_S:
+            self.helper.loads.next_load = None
+            self._did_not("our Saturn did not take the LOAD of its menu")
+        if self.say_t is None and self.load_t is None:
+            return
+        why = self._stays()
+        if why:
+            log.info("our Saturn stays on %08X: %s", self.helper.game, why)
+            self.stop()
+        elif self._waits(now):
+            self.say_t, self.load_t = max(now, self.say_t or 0.0), None
+        elif self.say_t is not None and now >= self.say_t:
+            up = self.links.news.up()
+            self.before = self.before if up and up[0] == HOME_LINE else up
+            self.links.news.tell(HOME_LINE)
+            self.say_t, self.load_t = None, now + HOME_SAY_S
+        elif self.load_t is not None and now >= self.load_t:
+            self.load_t, self.told = None, now
+            self.helper.loads.return_sent = False
+            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
+            self.links.presence.set_returning(True)
+
+    def _look(self, now):
+        """Whether we are out of our room, or it plays without us."""
+        L, R = self.links, self.links.rooms
+        was, self.room = self.room, R.mine
+        if was is not None and R.mine is None:
+            self.begin("" if R.walked_out == was else "You are out of the room" if was in R.by_id else "The room has closed",
+                       out=True)
+        cur, r = R.our_start.current, R.room()
+        missed = cur and r is not None and cur[0] == r.rid and cur[2] == self.helper.game and r.phase == PH_PLAYING and \
+            r.start and r.start["kind"] == K_LOCKSTEP and (L.ls is None or L.ls.sid is None) and self.can()
+        self.missed_t = (self.missed_t or now) if missed else None
+        if missed and now - self.missed_t >= HOME_MISSED_S:
+            R.our_start.end("it runs without our Saturn")
+            self.begin("The game began without you")
+
+    def taken(self):
+        """LOADING: it goes. The menu shows the news from before our line."""
+        if self.told is None:
+            return
+        self.told = None
+        self.links.news.back_to(self.before)
+        self.before = None
+
+    def on_loading(self, game):
+        cur = self.links.rooms.our_start.current if self.links else None
+        self.loaded_for = game if cur and cur[2] == game else 0
+
+    def on_hello(self, came_back):
+        """came_back: it had gone to load its menu."""
+        game, loaded_for, self.loaded_for = self.helper.game, self.loaded_for, 0
+        if not game:
+            self.failed = False
+            return self.stop()
+        if came_back and not self.failed:
+            self._did_not("the menu did not load")
+        elif loaded_for == game and not self._stays():
+            self.begin("That start is over")
+
+    def _did_not(self, why):
+        log.info("%s: it stays on %08X", why, self.helper.game)
+        self.stop()
+        self.failed = True
+        self.links.presence.set_returning(False)
+        self.links.news.tell("The menu didn't load")
+
+    def next_due(self):
+        return [t for t in (self.say_t, self.load_t, self.told and self.told + HOME_TAKE_S) if t is not None]
 class SaveRequests:
     """Our Saturn's saves over the call: its own for a game it may host (SAVE_PUT, SAVE_ZPUT), and the shared one of the
     game about to start (SAVE?, SAVE_ZQ)."""
@@ -14843,6 +14987,7 @@ class SaturnHello:
             self._tell_links(ver, caps)
         was = call.pop("relay_game", 0)
         name = self.helper.player.load()
+        came_back = self.helper.loads.return_sent and bool(self.links) and self.links.presence.returning
         returning = self.helper.launch.lobby if self.helper.launch.at is not None else 0
         self._start_afresh()
         if self.links:
@@ -14851,6 +14996,8 @@ class SaturnHello:
             self.helper.launch.game_over(returning, "its switchboard came back")
         self.helper.in_hello = False
         self._what_it_loads(caps)
+        if self.links:
+            self.helper.trip.on_hello(came_back)
         # lab mode hook (helper/lab_mode.py): a game step answers the front with T_LOAD (lab_game.py)
         if self.helper.lab:
             self.helper.lab.on_hello(caps, self.helper.game)
@@ -14972,6 +15119,7 @@ class Helper:
         self.our_games = OurGames(self)
         self.launch = DiscLaunch(self)
         self.loads = SaturnLoads(self)
+        self.trip = MenuTrip(self)
         self.saves = SaveRequests(self)
         self.room_requests = RoomRequests(self)
         self.hello = SaturnHello(self)
@@ -15000,6 +15148,7 @@ class Helper:
             links.hook_reset = self.launch.hook_resets
             links.leave_to_room = self.launch.leave_to_room
             links.start_cancelled = self.launch.start_cancelled
+            links.has_menu = self.trip.can
             links.retry_boot = self.launch.retry_boot
             links.games_source = self.our_games.source
             links.file_ids = self.our_games.file_ids
@@ -15025,7 +15174,7 @@ class Helper:
             self.links.set_local(pick=game)
 
     def next_due(self):
-        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None]
+        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None] + self.trip.next_due()
         lt = self.lt.next_due()
         if lt is not None:
             due.append(self.clock() + lt)
@@ -15039,6 +15188,7 @@ class Helper:
     def tick(self):
         now = self.clock()
         self.lt.tick()
+        self.trip.tick(now)
         if self.lab:  # lab mode hook (helper/lab_mode.py)
             self.lab.tick()
         if self.agent_notes:

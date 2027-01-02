@@ -78,7 +78,7 @@ class OurStart:
             L._info_all()
         self.mate = None
         self.on_unstart(game)
-        if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
+        if back and (L.has_menu() or L.versions.rows(game) and not L.rooms_client):     # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
 
     def came_back(self):

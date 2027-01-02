@@ -90,7 +90,7 @@ class RoomUpkeep:
         cur = self.rooms.our_start.current
         if cur and cur[0] == r.rid and r.phase in (PH_LOADING, PH_WAITING) and r.expires is not None and \
                 now >= r.expires + ROOM_LOST_S:
-            self.rooms.our_start.end("the start lapsed")
+            self.rooms.our_start.end("the start lapsed", back=True)
         if self.rooms.messages.host_here(r, now):
             if r.rid == self.rooms.mine:
                 self.rooms.messages.ask_for_room(r, now)

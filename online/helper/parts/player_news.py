@@ -27,6 +27,17 @@ class PlayerNews:
             self.last, self.need = (seq, "", 0.0, ""), (need, seq)
         return seq, need[1 if short else 0]
 
+    def up(self):
+        """The line our player reads now, for back_to; None: none."""
+        return self.last[1::2] if self.last[0] and self.L.clock() < self.last[2] else None
+
+    def back_to(self, was):
+        """was, which another line took the place of, is read again; None: nothing is."""
+        if was:
+            self.tell(*was)
+        else:
+            self.last = (self.last[0], "", 0.0, "")
+
     def hold(self):
         """Our Saturn goes back to its menu: what just happened waits for the menu's first ROOM?, then NEWS_S more."""
         seq, text, until, brief = self.last

@@ -643,7 +643,7 @@ MUTATIONS = [
      ""),
     (PY, "leave: returning held 120 s", "LOAD_HOLD_S if self.loading or self.returning or (",
      "LOAD_HOLD_S if self.loading or ("),
-    (PY, "leave: the reason is not held for the menu", "            if L:\n                L.news.hold()\n", ""),
+    (PY, "leave: the reason is not held for the menu", "                L.news.hold()\n", ""),
     (PY, "leave: news told while returning not held", "float(\"inf\") if self.held else self.L.clock() + NEWS_S",
      "self.L.clock() + NEWS_S"),
     (PY, "leave: the held reason never lapses", "            self.L.news.last = self.L.news.last[:2] + (self.L.clock() + NEWS_S,) + self.L.news.last[3:]",
@@ -1732,13 +1732,24 @@ MUTATIONS = [
     (PY, "rooms: save pieces: a disc on a card gets the big piece",
      "        size = min(body[2], SAVE_PIECE_MAX) if len(body) >= 3 and body[2] else SAVE_PIECE",
      "        size = min(body[2], SAVE_PIECE_MAX) if len(body) >= 3 and body[2] else SAVE_PIECE_MAX"),
-    (PY, "rooms: cancelled start: its consoles left in their switchboard",
+    (PY, "menu home: a start that ends before GO is not told",
      "            self.L.start_cancelled(self.game, why)", "            pass"),
     (PY, "rooms: cancelled start: no LOAD of the menu",
-     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)\n            log.info(\"start of", "            log.info(\"start of"),
+     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)\n            self.links.presence.set_returning(True)", "            self.links.presence.set_returning(True)"),
     (PY, "rooms: cancelled start: not returning",
-     "            L.presence.set_returning(True)\n            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)",
-     "            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)"),
+     "            self.links.presence.set_returning(True)\n\n    def _look", "\n    def _look"),
+    (PY, "menu home: a start's end leaves it on the disc", "(L.has_menu() or L.versions.rows(game) and not L.rooms_client)", "(L.versions.rows(game) and not L.rooms_client)"),
+    (PY, "menu home: a lost room leaves it on the disc", "        if was is not None and R.mine is None:", "        if False:"),
+    (PY, "menu home: a missed start leaves it on the disc", "        if missed and now - self.missed_t", "        if False and now - self.missed_t"),
+    (PY, "menu home: a disc that comes too late stays", "        elif loaded_for == game and not self._stays():", "        elif False:"),
+    (PY, "menu home: it goes though a start for this disc stands", "        if cur and cur[2] == game or L.partner.want == game:", "        if False:"),
+    (PY, "menu home: it goes in the next countdown", "        elif self._waits(now):", "        elif False:"),
+    (PY, "menu home: it goes from its next room", " if self.out and L.rooms.mine is not None else None", " if False else None"),
+    (PY, "menu home: no line before it goes", "            self.links.news.tell(HOME_LINE)\n", ""),
+    (PY, "menu home: the menu shows our line, not the reason", "        self.links.news.back_to(self.before)\n", ""),
+    (PY, "menu home: a disc no menu started is sent", "h.saturn_caps & CAP_MENU_RETURN and\n                    (h.loads.from_menu or h.saturn_caps & CAP_LOADS_DISCS))", "True)"),
+    (PY, "menu home: a menu that fails is tried again", "L and h.game and not h.lab and not self.failed and", "L and h.game and not h.lab and"),
+    (PY, "menu home: a LOAD nobody takes goes on", "        if self.told is not None and now >= self.told + HOME_TAKE_S:", "        if False:"),
     (PY, "manifest: Fire Pro Wrestling S's id unknown", '0x427EBFAF: "FIRE PRO WRESTLING S", ', ''),
     (PY, "manifest: Three Dirty Dwarves' id unknown", ' 0x9CC23CB8: "THREE DIRTY DWARVES",', ''),
     (PY, "manifest: The Legend of Oasis' id unknown", "                 0xE4225CD8: \"THE LEGEND OF OASIS\",\n", ""),
@@ -2720,6 +2731,8 @@ def main():
                 mods = ["test_edge_leave"]
             elif what.startswith("resend:"):
                 mods = ["test_resend"]
+            elif what.startswith("menu home:"):
+                mods = ["test_menu_home"]
             elif what.startswith("older disc:"):
                 mods = ["test_older_disc"]
             elif what.startswith("stuck start:"):

@@ -13,6 +13,7 @@ class Helper:
         self.our_games = OurGames(self)
         self.launch = DiscLaunch(self)
         self.loads = SaturnLoads(self)
+        self.trip = MenuTrip(self)
         self.saves = SaveRequests(self)
         self.room_requests = RoomRequests(self)
         self.hello = SaturnHello(self)
@@ -41,6 +42,7 @@ class Helper:
             links.hook_reset = self.launch.hook_resets
             links.leave_to_room = self.launch.leave_to_room
             links.start_cancelled = self.launch.start_cancelled
+            links.has_menu = self.trip.can
             links.retry_boot = self.launch.retry_boot
             links.games_source = self.our_games.source
             links.file_ids = self.our_games.file_ids
@@ -66,7 +68,7 @@ class Helper:
             self.links.set_local(pick=game)
 
     def next_due(self):
-        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None]
+        due = [t for t in (self.launch.at, self.pick_until, self.loads.until) if t is not None] + self.trip.next_due()
         lt = self.lt.next_due()
         if lt is not None:
             due.append(self.clock() + lt)
@@ -80,6 +82,7 @@ class Helper:
     def tick(self):
         now = self.clock()
         self.lt.tick()
+        self.trip.tick(now)
         if self.lab:  # lab mode hook (helper/lab_mode.py)
             self.lab.tick()
         if self.agent_notes:

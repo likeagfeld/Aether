@@ -159,20 +159,13 @@ class DiscLaunch:
     def start_cancelled(self, game, why):
         """A room's start ended before our Saturn's GO (its window, the host, START_EXPIRE_S): a Saturn already on that
         game's disc goes back to the room as after its game (#20), not left in its switchboard: a MiSTer loads the lobby
-        disc; a Satiator's switchboard gets LOAD of the menu on its next POLL, or after HELLO when its late GO is
-        refused."""
+        disc; one that Aether's menu started goes back to it (MenuTrip)."""
         L = self.links
         if not (game and game == self.helper.game and L.local["where"] == W_SWITCHBOARD):
             return
         if self.leave_to_room():
             L.presence.set_returning(True)
-        elif self.helper.saturn_caps & CAP_MENU_RETURN and (self.helper.loads.from_menu
-                                                            or self.helper.saturn_caps & CAP_LOADS_DISCS):
-            L.presence.set_returning(True)
-            self.helper.loads.next_load = (LOBBY_PICK, LOAD_RETURN)
-            log.info("start of %08X ended before our Saturn's GO (%s): its switchboard returns to the menu (LOAD)",
-                     game, why)
-        else:
+        elif not self.helper.trip.begin() and not self.helper.trip.can():
             log.info("start of %08X ended before our Saturn's GO (%s): nothing here can send it back to the room",
                      game, why)
 
