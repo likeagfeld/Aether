@@ -19,9 +19,9 @@ int main(void)
     static uint16_t out[OM_VRT_W * OM_VRT_H] __attribute__((aligned(4)));
     const uint16_t roles[OM_VRT_ROLES] = { BASE, ACC, HI, GOLD, WHITE };
     CHECK(flen + 4u <= OM_LW_VRTILES_MAX);                             /* fits its LWRAM region (sd.c read slack) */
-    CHECK_INT(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX, OM_LW_ONLINE);         /* GAMES.DB, then ONLINE.BIN (88 KB), */
+    CHECK_INT(OM_LW_GAMESDB + OM_LW_GAMESDB_MAX, OM_LW_ONLINE);         /* GAMES.DB, then ONLINE.BIN (92 KB), */
     CHECK_INT(OM_LW_ONLINE + OM_LW_ONLINE_MAX, OM_LW_VRTILES);          /* then the tiles */
-    CHECK_INT(OM_LW_GAMESDB_MAX, 0x26000u);                             /* GAMES.DB v2: 152 KB */
+    CHECK_INT(OM_LW_GAMESDB_MAX, 0x25000u);                             /* GAMES.DB v2: 148 KB */
     CHECK_INT(om_vrtile_open(file, flen, &tiles, &len), OM_OK);
     CHECK(tiles == file + 64 && len == flen - 64 && len % 4 == 0);
     {   /* the header is checked: magic, CRC, a table past the end, a tile count that disagrees with the table */

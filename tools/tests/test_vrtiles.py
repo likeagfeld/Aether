@@ -60,7 +60,7 @@ def test_vrtiles_fit_their_lwram_region():
     art = int(re.search(r"OM_LW_ARTTAB\s+(0x[0-9A-Fa-f]+)u", lay).group(1), 16)
     onl = int(re.search(r"OM_LW_ONLINE\s+(0x[0-9A-Fa-f]+)u", lay).group(1), 16)
     onl_cap = int(re.search(r"OM_LW_ONLINE_MAX\s+(0x[0-9A-Fa-f]+)u", lay).group(1), 16)
-    assert gdb + gdb_cap == onl == 0x00226000 and onl + onl_cap == base    # GAMES.DB, then ONLINE.BIN (88 KB)
+    assert gdb + gdb_cap == onl == 0x00225000 and onl + onl_cap == base    # GAMES.DB, then ONLINE.BIN (92 KB)
     assert base == 0x0023C000 and base + cap == art                     # between ONLINE.BIN and the ART.PAK table
     assert check.VRT_MAX_FILE == cap - 4                                # sd.c's 4 B read slack
     assert len(OUT.read_bytes()) <= check.VRT_MAX_FILE

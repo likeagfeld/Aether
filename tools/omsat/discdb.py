@@ -9,7 +9,7 @@ from . import aetherfeed, binfmt as bf
 from .gamesdb import read_gamesdb, write_gamesdb
 from .match import Matcher
 
-MAX = 0x26000   # menu/src/omlayout.h OM_LW_GAMESDB_MAX, read in whole sectors
+MAX = 0x25000   # menu/src/omlayout.h OM_LW_GAMESDB_MAX, read in whole sectors
 
 
 def for_disc(data: bytes, feed: Path = aetherfeed.LOCAL) -> bytes:

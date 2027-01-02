@@ -10,7 +10,7 @@ from . import artpak, binfmt as bf, bootanim, cheatpak, gamesdb, gen_biglogo, ge
 _FOLDER_ART_KEY = re.compile(r"^F[0-9A-F]{8}$")
 
 # Console load limits (contract/SPEC.md §5.9), derived from the menu's C source; tests/test_limits.py re-derives them.
-GDB_MAX_FILE = 0x00026000 - 4        # menu/app/sd.c:65 `size + 4 > cap`; cap OM_LW_GAMESDB_MAX (omlayout.h:8)
+GDB_MAX_FILE = 0x00025000 - 4        # menu/app/sd.c:65 `size + 4 > cap`; cap OM_LW_GAMESDB_MAX (omlayout.h:8)
 LIB_MAX_FILE = 208 * 1024 - 4        # sd.c:65; cap OM_LIBBUF (menu/app/main.c:23)
 ART_MAX_HEAD = 0x0001E000 - 4        # menu/app/card.c:37 `need + 4 > arttab_cap`; cap OM_LW_ARTTAB_MAX (0x20000 -> 0x1E000)
 ART_MAX_ENTRIES = (ART_MAX_HEAD - bf.HEADER_SIZE) // 48
