@@ -45,7 +45,7 @@ class Console:
 
     def __init__(self, sim, s, line, fast, pads, apart):
         self.sim, self.s, self.line, self.fast, self.pads, self.apart = sim, s, line, fast, pads, apart
-        self.hook, self.inbox = sb.LsDownParser(sim.seats, 2), []
+        self.hook, self.inbox = sb.LsDownParser(sim.seats, sim.width), []
         self.run, self.due, self.held = 0, sim.t0, 31
         self.waiting = None             # since when it waits for bundle `run`
         self.up_free = self.down_free = 0.0     # a line's bytes go out one after another ...
@@ -66,7 +66,7 @@ class Console:
 
     def send(self, info, pad=None):
         lead = (31 if self.held > 30 else self.held) | sb.LS_LEAD_EVERY
-        data = sb.ls_up(self.run, self.pads(self.run) if pad is None else pad, info, 2, lead=lead)
+        data = sb.ls_up(self.run, self.pads(self.run) if pad is None else pad, info, self.sim.width, lead=lead)
         self.held = 31
         t = self.up_free = max(self.up_free, self.sim.t) + len(data) * UP_S
         self.up_in = max(self.up_in, t + self.line(self.sim.t))
@@ -111,7 +111,8 @@ class Console:
 class Sim:
     def __init__(self, n=2, shape=None, line=0.055, loss=0.0, net=0.020, fast=(), pads=None, apart=(0.0, 0.3, 0.6, 0.9),
                  seed=1, delay=6, jitter=0.012, hook=None, adaptive=False,
-                 says=False, watch=0, far=None, cut=None, old=()):
+                 says=False, watch=0, far=None, cut=None, old=(), game=1, width=2):
+        self.game, self.width = game, width
         self.adaptive, self.says = adaptive, says       # says: the hook tells its game's step rate (LS_CAP_TURN)
         self.cut = cut or (lambda t, a, b: False)       # is the link between helpers a and b broken at t?
         self.old = old                  # helpers that take no passed-on pads
@@ -156,8 +157,8 @@ class Sim:
                 self.at(self.t + self.net + self.far.get(s, 0) + self.far.get(p.hid[0] - 1, 0) + rng.random() * 0.004, self.dgram, p.hid[0] - 1, s, dtype, bytes(body))
         L._send = send
         ls = sb.Lockstep(L)
-        ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids[:self.seats], watchers=hids[self.seats:], game=1, lshost=hids[0], pad=2, delay=delay, t=0)
-        ls._begin(77, 1, self.seats, delay, s, hids[0], 2, hids, edge=not self.adaptive,
+        ls.rcfg = dict(sid=77, dmode=sb.DM_ADAPTIVE if self.adaptive else sb.DM_EDGE, plays=hids[:self.seats], watchers=hids[self.seats:], game=self.game, lshost=hids[0], pad=self.width, delay=delay, t=0)
+        ls._begin(77, self.game, self.seats, delay, s, hids[0], self.width, hids, edge=not self.adaptive,
                   nsrc=None if self.adaptive else self.n)
         if s == 0:
             ls.recv = {h: i for i, h in enumerate(hids) if i}

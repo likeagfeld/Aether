@@ -106,7 +106,7 @@ class Lockstep:
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
             v2 = EDGE_V2 if self.edge_v2 else None
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
-                                    nsrc=nsrc)
+                                    nsrc=nsrc, stick=game_stick(game))
             self.per_player.path_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
                                              bps=self.L.line.bps)
             if self.edge_v2:

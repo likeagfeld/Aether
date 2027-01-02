@@ -510,6 +510,7 @@ EDGE_LEND_REST_S = (30.0, 240.0)    # ... a raise for a fast second that was tak
                             # as long each time, until the speed does change
 EDGE_ODD_S = 0.05           # ... a leg's one sample this far past 1.5 times the next longest is left out of its path
 EDGE_CATCH_RUNS = 60        # ... a lowering skips only pads equal to the one before, for at most this many frames
+EDGE_EASE = 3               # ... with a stick in the pad: one run played twice, or left out, in this many frames at most
 EDGE_LOWER_QUIET = 300      # ... a lowering, one field at a time, only this many runs after the last raise
 EDGE_BIN_S = 0.001          # ... the path's legs are summed as histograms this fine
 EDGE_SEAT_CAP = 2           # ... no seat's delay more than this over the median seat's (R11 15:32Z)
@@ -652,6 +653,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("ELEVATOR ACTION RETURNS", 2, K_LOCKSTEP, 2, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
+ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
@@ -6144,7 +6146,7 @@ class EdgeSession:
     source) changes whose pad the port plays from its frame: a seat decides its own pads whatever port plays them.
     Sources seats..nsrc-1 are the watching consoles: dropped from frame 0 until a port takes one."""
 
-    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None):
+    def __init__(self, seat, seats, delay, host=False, host_seat=0, width=1, now=0.0, nsrc=None, stick=False):
         self.seat, self.seats, self.is_host, self.host_seat, self.width = seat, seats, host, host_seat, width
         self.nsrc = min(EDGE_PORT - 1, max(seats, nsrc or 0))   # sources that may decide pads: D_LS_EDGE's `have` count
         self.base = delay
@@ -6165,6 +6167,8 @@ class EdgeSession:
         self.last_run = -1                          # the run it was sampled at
         self.floor = 0                              # our seat's delay at least, whatever the schedule says (EdgeOwn)
         self.behind = None                          # the frame a lowering not yet caught up with landed at
+        self.stick = stick                          # a pad's lower half is a 3D pad's stick: a change of delay is eased
+        self.eased = -EDGE_EASE                     # the last frame that played a run twice or left one out
         self.decided = -1                           # our seat's last decided frame
         self.horizon = EDGE_AHEAD if host else 0
         self.cap = None                             # the lockstep host's stop frame: the horizon goes no further
@@ -6366,6 +6370,8 @@ class EdgeSession:
                 self.decided, self.last_run = f, -1
                 continue
             r = min(r, f - self.floor)  # a run already played: its pad again
+            if self.stick and 0 <= self.last_run >= r:
+                r = self._hold_back(f)
             if r >= self.own_next:
                 break
             r = self._catch_up(f, r)
@@ -6378,6 +6384,13 @@ class EdgeSession:
             self.decided = f
         self._fill()
 
+    def _hold_back(self, f):
+        """After a raise, the run for frame f with a stick: one played twice every EDGE_EASE frames, so it never stands."""
+        if f - self.eased < EDGE_EASE:
+            return self.last_run + 1
+        self.eased = f
+        return self.last_run
+
     def _catch_up(self, f, r):
         """The run our pad for frame f is sampled at, r by the schedule. After a lowering it runs a little behind: only
         a pad equal to the one before is skipped, so no short press is lost. Every other helper plays what we send."""
@@ -6386,9 +6399,14 @@ class EdgeSession:
             self.behind = None
             return r
         self.behind = f if self.behind is None else self.behind
-        if f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:
+        late = f - self.behind >= EDGE_CATCH_RUNS and self.width != LS_TRANSPORT
+        if late and not self.stick:
             return r
-        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q     # one a frame: a hold stays a hold
+        pad = self.mine.get(q, self.last_own)
+        if self.stick and f - self.eased >= EDGE_EASE and (late or pad >> 16 == self.last_own >> 16):
+            self.eased = f              # the same buttons: the stick alone moves two runs on
+            return q + 1
+        return q + 1 if pad == self.last_own else q     # one a frame: a hold stays a hold
 
     def _put(self, s, f, pad):
         if self.have[s] < f < max(self.horizon, self.next_rel) + EDGE_FAR:
@@ -9258,7 +9276,7 @@ class Lockstep:
             self.edge_v2 = self.room and self.rcfg.get("dmode") == DM_EDGE
             v2 = EDGE_V2 if self.edge_v2 else None
             self.edge = EdgeSession(src, seats, delay, host=self.host, host_seat=host_seat, width=width, now=now,
-                                    nsrc=nsrc)
+                                    nsrc=nsrc, stick=game_stick(game))
             self.per_player.path_delay = EdgeDelay(width=width, window=v2["edge_window"] if v2 else EDGE_WINDOW_S,
                                              bps=self.L.line.bps)
             if self.edge_v2:
@@ -9702,6 +9720,12 @@ def game_seats(title, game=0):
         return 2, K_RELAY, 1, 0
     key, seats, kind, pad, delay = g
     return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
+
+
+def game_stick(game):
+    """Is the lower half of this game's pads a 3D pad's stick (or a wheel and pedals)?"""
+    g = _room_game(None, game)
+    return g is not None and game_seats(None, game)[2] == 4 and g[0] not in ROOM_NO_STICK
 
 
 def game_members(title, game=0):
