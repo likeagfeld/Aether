@@ -13932,10 +13932,19 @@ class Notes:
         self.buckets[hid] = (tokens - 1 if ok else tokens, now)
         return ok
 
+    def _room_of(self, hid, room):
+        """The rid of the room a note belongs to: its sender's room for a room note, else None (the lobby)."""
+        if not room:
+            return None
+        for r in self.L.rooms.by_id.values():
+            if hid in r.members:
+                return r.rid
+        return -1
+
     def _keep(self, hid, text, room):
         self.n += 1
         self.ring.append({"n": self.n, "t": int(self.L.wall()), "id": hid.hex(), "from": self.L.rooms.name_of(hid),
-                          "me": hid == self.L.hid, "room": room, "text": text})
+                          "me": hid == self.L.hid, "room": room, "rid": self._room_of(hid, room), "text": text})
 
     def recipients(self):
         """(peers, room): our room's other members when we are in one, else every linked peer the lobby shows."""
@@ -13990,7 +13999,9 @@ class Notes:
             log.info("note from %s: %s", self.L.rooms.name_of(p.hid), text)
 
     def view(self):
-        return {"notes": list(self.ring), "notes_dropped": self.dropped}
+        """Only the notes of our own room, or the lobby's when we are in none."""
+        mine = self.L.rooms.mine if self.L.rooms.room() is not None else None
+        return {"notes": [n for n in self.ring if n["rid"] == mine], "notes_dropped": self.dropped}
 
 
 LTD_LAB_SYNC = 0x10         # lab_mode.py's JSON kind of D_LT; a helper without --lab ignores D_LT kinds >= 0x10
@@ -16349,6 +16360,7 @@ button:disabled{opacity:.45;cursor:default}
 button.go:disabled{background:#262d42;border-color:#3a4360;color:var(--dim);opacity:1}
 .big{width:100%;margin-top:8px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.bar button{flex:1}
+.bar.delays{display:grid;grid-template-columns:1fr 1fr}.delays button.dflt::after{content:"default";display:block;font-size:12px;font-weight:400;opacity:.75}
 .bar button.fit{flex:0 0 auto;white-space:nowrap}.bar .sub{flex:1 1 160px;align-self:center}
 button.seat{padding:0;min-width:46px;min-height:46px;border:0;color:var(--fg)}
 .prompt{background:#463710;border-color:var(--warn);color:#f3cd6c}
@@ -16465,7 +16477,7 @@ function renderSwitch(r) {
   return h;
 }
 
-const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "Change only at breaks", edge: "Per player"};
+const DELAY_NAME = {adaptive: "Adaptive", fixed: "Fixed", breaks: "At breaks", edge: "Per player"};
 const DELAY_HELP = {
   adaptive: "The delay goes up when the line slows down and comes back down after.",
   fixed: "Measured in the first minute of the game, then kept: on a slow line the game slows down instead.",
@@ -16542,7 +16554,7 @@ function renderRoom(r) {
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
     h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
-    if (host) h += `<div class="bar">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m] + (m === r.delay_default ? " (default)" : ""), {op: "delay", mode: m}, m === r.delay_mode ? "pri" : "")).join("") + `</div>`;
+    if (host) h += `<div class="bar delays">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, (m === r.delay_mode ? "pri" : "") + (m === r.delay_default ? " dflt" : ""))).join("") + `</div>`;
   }
   if (host && !r.playing) {
     h += `<div class="bar">` + btn(r.private ? "Make it public" : "Make it private", {op: "private", private: !r.private}, "fit") + `<span class="sub">${r.private ? "Private: only players you invite can join." : "Public: anyone in the lobby can join."}</span></div>`;

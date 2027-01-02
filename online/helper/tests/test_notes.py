@@ -66,6 +66,25 @@ class Delivery(Notes):
         self.advance(0.5)
         self.assertEqual((self.notes(wb), self.notes(wc)), ([("A", False, True, "room only")], []))
 
+    def test_a_page_shows_only_its_own_rooms_notes_or_the_lobbys_when_in_none(self):
+        (a, b, c), (wa, wb, wc) = self.pages("A", "B", "C")
+        self.note(wc, "lobby one")
+        self.advance(0.5)
+        self.do(wa, op="create")
+        self.advance(2.5)
+        self.do(wb, op="join", room=self.get(wb)["rooms"][0]["id"])
+        self.until(lambda: len(a.rooms.room().members) == 2, 5, "B joins")
+        self.note(wa, "room one")
+        self.advance(1.5)
+        self.note(wc, "lobby two")
+        self.advance(0.5)
+        self.assertEqual([t for _, _, _, t in self.notes(wa)], ["room one"])
+        self.assertEqual([t for _, _, _, t in self.notes(wb)], ["room one"])
+        self.assertEqual([t for _, _, _, t in self.notes(wc)], ["lobby one", "lobby two"])
+        self.do(wb, op="leave")
+        self.advance(1.0)
+        self.assertEqual([t for _, _, _, t in self.notes(wb)], ["lobby one", "lobby two"])
+
     def test_the_ring_keeps_the_last_twenty(self):
         (a, b), (wa, wb) = self.pages("A", "B")
         for i in range(sb.NOTE_KEEP + 3):
