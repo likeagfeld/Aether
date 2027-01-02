@@ -23,6 +23,7 @@ void link_init(void)
 {
     g_on_link.debug = om_online_keep.debug;
     g_on_link.nodrive = !(om_drive_now->can & OM_DRV_STARTS);
+    g_on_link.ram4 = om_cart_id == OM_CART_RAM4;
     games_load();
     link_set_disc();
 }
@@ -245,6 +246,7 @@ void link_shutdown(void)
     om_glue_init(&g_on_link);
     g_on_link.debug = om_online_keep.debug;
     g_on_link.nodrive = nodrive;
+    g_on_link.ram4 = om_cart_id == OM_CART_RAM4;
     om_pad_remote = 0;
     om_glue_set_my_games(&g_on_link, g_n_my_games, my_game_at);
     link_set_disc();

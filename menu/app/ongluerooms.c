@@ -170,6 +170,7 @@ static void row_add(const sb_room_t *from, int i, const ready_names *ready, om_r
     m->st = status_of_row(row->where, m->st);
     m->ping = row->ping;
     m->conn = row->conn;
+    m->cant = row->cant_start;
     if (row->flags & SB_M_HOST) room->host = (uint8_t)at;
 }
 

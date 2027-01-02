@@ -17,9 +17,9 @@ enum { OM_RR_OK, OM_RR_FULL, OM_RR_TAKEN, OM_RR_BAD, OM_RR_NOT_HOST, OM_RR_BUSY,
        OM_RR_OTHER_VERSION, OM_RR_NO_LINK, OM_RR_WAIT, OM_RR_CLOSED };
 
 typedef struct { uint8_t seats, min_players, per_saturn; } om_game_rules;
-/* conn: how its Saturn is connected (sbc.h SB_CONN_*); 0 unknown. ping: the link's round trip to its Saturn's helper,
+/* cant: it cannot start in this room as it is, and the room's news says why. conn: how its Saturn is connected (sbc.h SB_CONN_*); 0 unknown. ping: the link's round trip to its Saturn's helper,
  * ms (0 or 0xFFFF: unknown; ours is never known). peer: the link's number of it (0: us, or not told yet) */
-typedef struct { char name[OM_NAME_MAX + 1]; uint8_t role, st; uint16_t seats, queue, ping; uint8_t conn, peer; } om_member;
+typedef struct { char name[OM_NAME_MAX + 1]; uint8_t role, st; uint16_t seats, queue, ping; uint8_t conn, peer, cant; } om_member;
 /* dmode: the input delay mode (OM_DM_*, the helper's DM_ADAPTIVE / DM_FIXED / DM_BREAKS / DM_EDGE) */
 enum { OM_DM_ADAPTIVE, OM_DM_FIXED, OM_DM_BREAKS, OM_DM_EDGE, OM_DM_COUNT };
 typedef struct {

@@ -265,10 +265,10 @@ static void room_rows_carry_state(void)
     CHECK_INT(i >= 0, 1);
     if (i >= 0) CHECK_INT(u.room.m[i].st, OM_ST_RECONNECTING);
     for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) {
-        for (int bit = 0; bit <= 0xC0; bit += 0x40) {    /* the reserved status bits change nothing */
+        for (int bit = 0; bit <= 0xC0; bit += 0x40) {    /* the bits beside the status leave it as it is */
             s_mayu_where = (uint8_t)(want[k].where | bit); s_room_gen++;
             frames(120);
-            if (i >= 0) CHECK_INT(u.room.m[i].st, want[k].st);
+            if (i >= 0) { CHECK_INT(u.room.m[i].st, want[k].st); CHECK_INT(u.room.m[i].cant != 0, (bit & SB_W_CANT_START) != 0); }
         }
     }
     reset("ANNA");                                                 /* an older helper: read as ever, no status */

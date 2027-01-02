@@ -553,7 +553,8 @@ int main(void)
         static const struct { uint8_t st; const char *word, *line; } k_case[] = {
             { OM_ST_RETURNING, "Coming back", "Waiting for BARTHOLOMEW2 to come back" },
             { OM_ST_RECONNECTING, "Reconnecting", "Waiting for BARTHOLOMEW2 to reconnect" },
-            { OM_ST_LOADING, "Loading", 0 }, { OM_ST_NOT_READY, 0, 0 }, { OM_ST_OFFLINE, 0, 0 } };
+            { OM_ST_LOADING, "Loading", 0 }, { OM_ST_NOT_READY, 0, 0 }, { OM_ST_OFFLINE, 0, 0 },
+            { OM_ST_NOT_READY, "Can't play this", 0 } };        /* the last: the helper's SB_W_CANT_START */
         unsigned k;
         int seats, j, f, words, lines, names;
         for (seats = 2; seats <= 10; seats += 8)                /* wide rows, then narrow cells */
@@ -562,6 +563,7 @@ int main(void)
                 for (j = 0; j < u.room.n; j++) u.room.m[j].st = OM_ST_NOT_READY;
                 strcpy(u.room.m[1].name, "BARTHOLOMEW2");
                 u.room.m[1].st = k_case[k].st;
+                u.room.m[1].cant = k == 5;
                 u.sel = 0;
                 words = lines = names = 0;
                 for (f = 0; f < 4; f++) {                       /* two turns of a narrow cell */

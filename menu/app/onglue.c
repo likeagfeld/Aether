@@ -214,6 +214,7 @@ static uint32_t hello_caps(const om_glue *g)
 {
     uint32_t caps = OM_GLUE_CAPS;
     if (g->nodrive) caps &= ~SB_CAP_LOADS_DISCS;
+    if (g->ram4) caps |= SB_CAP_RAM4;
     if (g->debug) caps |= SB_CAP_DEBUG | SB_CAP_UNATTENDED;        /* a test card: never idled out */
     return caps;
 }

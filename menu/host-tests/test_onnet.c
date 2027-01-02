@@ -240,6 +240,22 @@ static void coming_back(void)
     s_silent = 0; s_held = 0; s_in_room = 0;
 }
 
+/* the 4 MB RAM cartridge: a bit of HELLO's caps (its first long after the version), only when it is in */
+static uint32_t hello_said(void)
+{
+    return (uint32_t)s_hello[1] << 24 | (uint32_t)s_hello[2] << 16 | (uint32_t)s_hello[3] << 8 | s_hello[4];
+}
+
+static void ram_cartridge(void)
+{
+    uint32_t without;
+    reset("WARY"); go_online();
+    without = hello_said();
+    CHECK_INT(without & SB_CAP_RAM4, 0); CHECK(without & SB_CAP_ROOMS);
+    reset("WARY"); g.ram4 = 1; go_online();
+    CHECK_INT(hello_said(), without | SB_CAP_RAM4);
+}
+
 /* the game's default delay mode, one byte after the ping limit: kept beside the room's own; an older helper sends none */
 static void default_mode(void)
 {
@@ -434,6 +450,7 @@ int main(void)
     reattach();
     coming_back();
     default_mode();
+    ram_cartridge();
     reattach_divisor();
     debug_mode();
     no_drive_hello();

@@ -81,10 +81,10 @@ static int seat_conn(const om_member *who, int x1, int base, int narrow, int sel
     return w;
 }
 
-static const char *on_the_way(const om_member *who)
-{   /* a player who is not here, in words (NULL: here, or in the game) */
+static const char *state_words(const om_member *who)
+{   /* a player who is not here, or cannot play here, in words (NULL: nothing to say) */
     return who->st == OM_ST_RETURNING ? "Coming back" : who->st == OM_ST_RECONNECTING ? "Reconnecting" :
-           who->st == OM_ST_LOADING ? "Loading" : 0;
+           who->st == OM_ST_LOADING ? "Loading" : who->cant ? "Can't play this" : 0;
 }
 
 #define TURN 90u                                        /* a narrow cell has room for the name or the words: in turns */
@@ -104,7 +104,7 @@ static void seat_cell(const om_onui *ui, int seat, int x0, int y0, int x1, int y
     const om_room *room = &ui->room;
     int member = member_in_seat(room, seat), narrow = x1 - x0 < 120, middle = (y0 + y1) / 2, conn_w = 0, dot_x1;
     const om_member *who = member < 0 ? 0 : &room->m[member];
-    const char *words = who ? on_the_way(who) : 0;
+    const char *words = who ? state_words(who) : 0;
     uint16_t paper, ink = g_colour[C_TEXT], dot;
     char text[24];
     if (selected) paper = on_cursor_bar(x0, y0, x1, y1);
@@ -166,7 +166,8 @@ static void member_row(const om_member *who, int place, int y, int selected)
     enum { X0 = 204, X1 = 304 };
     int group = group_of(who), eye_w = group == WATCHING ? 11 : 0;
     uint16_t fill = g_colour[C_PANEL];
-    char text[20], *end = text;
+    const char *words;
+    char text[24], *end = text;
     if (selected) fill = on_cursor_bar(X0, y, X1, y + 9);
     else if (group == NEXT_UP) {
         fill = om_ui_mix(g_colour[C_PANEL], g_colour[C_ACCENT], place ? 46 : 96);
@@ -174,8 +175,10 @@ static void member_row(const om_member *who, int place, int y, int selected)
     }
     if (eye_w) eye(X0 + 3, y + 2, fill);
     if (group == NEXT_UP) end = on_cat(om_od_num(text, (uint32_t)place + 1u), "   ");
-    on_cat(end, who->name);
-    on_pen(selected || group == NEXT_UP ? g_colour[C_TEXT] : g_colour[C_LIGHT], fill);
+    words = group == INVITED ? 0 : state_words(who);
+    words = words && g_on_frame / TURN % 2u ? words : 0;
+    on_cat(end, words ? words : who->name);
+    on_pen(words && !selected ? g_colour[C_DIM] : selected || group == NEXT_UP ? g_colour[C_TEXT] : g_colour[C_LIGHT], fill);
     g_text_max_w = (int16_t)(X1 - X0 - 5 - eye_w - PING_COLUMN_W);
     g_text_scroll = (uint8_t)selected;
     on_text(selected ? SLOT_MEDIUM : on_small_slot(), text, X0 + 4 + eye_w, y + 9);

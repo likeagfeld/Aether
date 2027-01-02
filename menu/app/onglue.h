@@ -80,6 +80,7 @@ typedef struct {
     uint8_t load_outside;                   /* it came outside a room (why 1): launched with no room */
     uint8_t left;                           /* a room was left at left_at; OM_GLUE_LEFT_DUE: our LEAVE unanswered */
     uint32_t left_at;
+    uint8_t ram4;                           /* the 4 MB RAM cartridge is in; set after the init */
     uint8_t nodrive;                        /* the helper loads the discs, from its own folder; set after the init */
     om_glue_disc_fn disc_read;              /* om_glue_set_disc */
     om_glue_do_disc_fn disc_send;

@@ -606,6 +606,7 @@ bool sbc_room(sb_room_t* out)
                 m->flags = r[off + 2];
                 m->req = r[off + 3];
                 m->where = st ? (uint8_t)(r[off + 4] & ~(SB_W_UPDATE | SB_W_CANT_START)) : SB_W_IN_ROOM;
+                m->cant_start = st ? (uint8_t)(r[off + 4] & SB_W_CANT_START) : 0;
                 get_str(m->name, 12, r + nm, got - nm);
             }
             off = nm + 1 + r[nm];

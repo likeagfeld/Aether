@@ -25,6 +25,7 @@
 #define SB_CAP_UNATTENDED 0x00040000u /* client: nobody is at its pads (a test card driven remotely): never idle */
 #define SB_CAP_ROSTER  0x00080000u    /* POLL says the roster gen held; STATE then sends no rows while it stands */
 #define SB_CAP_LINKS   0x02000000u    /* STATE and ROOM pings carry SB_CONN_* in their top four bits; WELCOME: only when HELLO said it */
+#define SB_CAP_RAM4    0x04000000u    /* HELLO only: the 4 MB RAM cartridge is in */
 #define SB_CAP_ROOM_STATUS 0x00200000u /* WELCOME only: ROOM's member rows carry the status byte (SB_W_*) */
 /* 0x00800000 is taken: ROOMS says the game's own seats, asked for by the discs (sb/sbc.h) */
 /* 0x01000000 and the types 0x48-0x4B are taken: the discs' packed shared save (sb/sbc.h) */
@@ -60,7 +61,7 @@ enum { SB_W_CONNECTING = 0, SB_W_MENU = 1, SB_W_WITH_ME = 2, SB_W_WITH_OTHER = 3
        SB_W_GONE = 6, SB_W_SWITCHING = 7, SB_W_LOADING = 8, SB_W_IDLE = 9, SB_W_RETURNING = 10,
        SB_W_RECONNECTING = 11, SB_W_IN_ROOM = 12, SB_W_OFFLINE = 13 };
 #define SB_W_UPDATE 0x80u     /* ROOM status byte, reserved: this player is not on the newest version */
-#define SB_W_CANT_START 0x40u /* ROOM status byte, reserved: this player cannot start in this room as it is */
+#define SB_W_CANT_START 0x40u /* ROOM status byte: this player cannot start in this room as it is (sb_member_t cant_start) */
 
 /* Row flags: ours toward a peer (i_ready), and theirs toward us (they_ready). */
 enum { SB_R_ASKED = 0x01, SB_R_PARTNER = 0x02, SB_R_READY = 0x04 };
@@ -179,6 +180,7 @@ typedef struct {
     uint16_t ping;                    /* (Aether) ms, SB_PING_NONE: unknown (ours, the invited, an older helper) */
     uint8_t ready;                    /* (Aether) 1: Ready (ROOM_DO 19 / 20); sb_room_t.n_ready 0: a helper without it */
     uint8_t conn;                     /* SB_CONN_*: how it is connected, 0 from an older helper */
+    uint8_t cant_start;               /* (Aether) not 0: SB_W_CANT_START */
 } sb_member_t;
 
 typedef struct {
