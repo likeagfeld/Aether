@@ -63,8 +63,8 @@ def build_parser():
                     help="log what our Saturn last sent when it goes silent for %.0f s in a game (default on; it only "
                          "logs)" % LS_SILENT_LOG_S)
     ap.add_argument("--active-player", choices=("on", "off"), default=os.environ.get("SBHELPER_ACTIVE_PLAYER", "on"),
-                    help="as a room's lockstep host: the one player competing plays its own pad at once (%s; default "
-                         "on). off: every pad waits for the room's delay" % ", ".join(ROOM_ACTIVE))
+                    help="as a room's lockstep host: the one player competing plays its own pad at once, in "
+                         "a game whose disc says who that is (default on). off: every pad waits for the room's delay")
     ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
                     help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
                          "line appended to %s beside the state file; what a linked helper sends is appended to %s). "

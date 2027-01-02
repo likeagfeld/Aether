@@ -998,18 +998,6 @@ class Switch(Session):
         self.same(700)
         self.assertEqual(len(self.spans()), 1)
 
-    def test_it_is_logged_once_a_session_by_the_host(self):
-        for on in (True, False):
-            with mock.patch.object(sb.Links, "active_player", on), self.assertLogs("sbhelper", "INFO") as log:
-                self.start(2)
-                self.play(3)
-            said = [m for m in log.output if "active player" in m]
-            self.assertEqual(len(said), 1, said)
-            self.assertIn("active player %s:" % ("on" if on else "off"), said[0])
-            self.tearDown()
-            self.setUp()
-            self.cons = []
-
 
 class Unplugged(Session):
     """A port nobody had at the start: unplugged on every console, in a stretch too."""
@@ -1661,9 +1649,9 @@ class Want(unittest.TestCase):
     """OwnTurn.want alone: what the host does with a turn report."""
 
     def host(self, mask, run=500):
-        ls = sb.Lockstep(type("L", (), {"view": type("V", (), {"title_for": staticmethod(lambda game: "WINTER HEAT")}), "active_player": True})())
+        ls = sb.Lockstep(type("L", (), {"active_player": True})())
         ls.relay = sb.LsRelay(2, 6, test_rooms.test_lobby.Clock(), 2)
-        ls.own_turn.turns, ls.game = {0: (run, mask), 1: (run - 4, 0)}, WH4
+        ls.own_turn.turns, ls.game = {0: (run, mask), 1: (run - 4, 0)}, 0x12345678      # a game this helper has never heard of
         return ls
 
     def test_one_player_competing_is_wanted_and_two_or_a_mixed_report_never(self):

@@ -655,7 +655,6 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
-ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode
 ROOM_FIXED_DELAY = {}
@@ -4648,7 +4647,7 @@ class LsRelay:
     seat. A source is a console in the session (a seat or a watcher); ports[p] is the source whose pad port p plays
     (None: an idle pad), and may change between any two bundles.
 
-    A local stretch (loc; ROOM_ACTIVE): frames [x, y) are one source's own pad as its console played it at that run,
+    A local stretch (loc; OwnTurn): frames [x, y) are one source's own pad as its console played it at that run,
     every other pad idle. It ends at lim, the furthest that console may have played on its own by then."""
 
     def __init__(self, seats, delay, clock=time.monotonic, width=1, sources=None):
@@ -7927,8 +7926,8 @@ class PerPlayer:
 
 
 class OwnTurn:
-    """The one player whose game says that only they compete plays their own pad at once (ROOM_ACTIVE games: Winter
-    Heat, Decathlete); the others see it as it arrives."""
+    """The one player whose game says that only they compete plays their own pad at once; the others see it as it
+    arrives. Its disc decides that (LS_CAP_TURN)."""
 
     def __init__(self, ls):
         self.ls, self.L = ls, ls.L  # type: Lockstep, Links
@@ -7944,11 +7943,10 @@ class OwnTurn:
         self.sent = None                # a seat: the turn report last sent the host
 
     def want(self):
-        """Host: (source, port) of the one player the consoles' games say competes now, in a ROOM_ACTIVE game, or None.
+        """Host: (source, port) of the one player the consoles' games say competes now, or None.
         The report at the latest run counts: a console playing alone is ahead of the rest."""
         r = self.ls.relay
-        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None or \
-                (_room_game(self.L.view.title_for(self.ls.game), self.ls.game) or (None,))[0] not in ROOM_ACTIVE:
+        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None:
             return None
         trun, mask = max(self.turns.values())
         mask &= ~LS_TURN_HALF
@@ -9305,10 +9303,6 @@ class Lockstep:
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
                  "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
                  "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
-        if self.host and (_room_game(self.L.view.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
-            log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
-                     "the one player competing plays its own pad at once" if self.L.active_player else
-                     "every pad waits for the delay")
 
     def end(self, why, tell=True, over=True):
         self.bundles.flush()
@@ -18031,8 +18025,8 @@ def build_parser():
                     help="log what our Saturn last sent when it goes silent for %.0f s in a game (default on; it only "
                          "logs)" % LS_SILENT_LOG_S)
     ap.add_argument("--active-player", choices=("on", "off"), default=os.environ.get("SBHELPER_ACTIVE_PLAYER", "on"),
-                    help="as a room's lockstep host: the one player competing plays its own pad at once (%s; default "
-                         "on). off: every pad waits for the room's delay" % ", ".join(ROOM_ACTIVE))
+                    help="as a room's lockstep host: the one player competing plays its own pad at once, in "
+                         "a game whose disc says who that is (default on). off: every pad waits for the room's delay")
     ap.add_argument("--agent-notes", action="store_true", default=os.environ.get("SBHELPER_AGENT_NOTES") == "1",
                     help="developers: text between the agents driving two helpers (`sbhelper.py ctl note TEXT`, or a "
                          "line appended to %s beside the state file; what a linked helper sends is appended to %s). "

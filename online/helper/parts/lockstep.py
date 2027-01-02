@@ -133,10 +133,6 @@ class Lockstep:
         log.info("lockstep %08X: %s of %d, delay %d, game %08X, %d-byte pads; %s; START waits for our Saturn's "
                  "POLL%s", sid, "seat %d" % (src + 1) if src < seats else "watching", seats, delay, game, width,
                  "we are the host" if self.host else "host %s" % host_hid.hex()[:8], "; " + house if house else "")
-        if self.host and (_room_game(self.L.view.title_for(game), game) or (None,))[0] in ROOM_ACTIVE:
-            log.info("lockstep %08X: active player %s: %s", sid, "on" if self.L.active_player else "off",
-                     "the one player competing plays its own pad at once" if self.L.active_player else
-                     "every pad waits for the delay")
 
     def end(self, why, tell=True, over=True):
         self.bundles.flush()

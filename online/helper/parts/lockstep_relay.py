@@ -20,7 +20,7 @@ class LsRelay:
     seat. A source is a console in the session (a seat or a watcher); ports[p] is the source whose pad port p plays
     (None: an idle pad), and may change between any two bundles.
 
-    A local stretch (loc; ROOM_ACTIVE): frames [x, y) are one source's own pad as its console played it at that run,
+    A local stretch (loc; OwnTurn): frames [x, y) are one source's own pad as its console played it at that run,
     every other pad idle. It ends at lim, the furthest that console may have played on its own by then."""
 
     def __init__(self, seats, delay, clock=time.monotonic, width=1, sources=None):

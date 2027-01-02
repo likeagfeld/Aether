@@ -1,6 +1,6 @@
 class OwnTurn:
-    """The one player whose game says that only they compete plays their own pad at once (ROOM_ACTIVE games: Winter
-    Heat, Decathlete); the others see it as it arrives."""
+    """The one player whose game says that only they compete plays their own pad at once; the others see it as it
+    arrives. Its disc decides that (LS_CAP_TURN)."""
 
     def __init__(self, ls):
         self.ls, self.L = ls, ls.L  # type: Lockstep, Links
@@ -16,11 +16,10 @@ class OwnTurn:
         self.sent = None                # a seat: the turn report last sent the host
 
     def want(self):
-        """Host: (source, port) of the one player the consoles' games say competes now, in a ROOM_ACTIVE game, or None.
+        """Host: (source, port) of the one player the consoles' games say competes now, or None.
         The report at the latest run counts: a console playing alone is ahead of the rest."""
         r = self.ls.relay
-        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None or \
-                (_room_game(self.L.view.title_for(self.ls.game), self.ls.game) or (None,))[0] not in ROOM_ACTIVE:
+        if not self.L.active_player or not self.turns or self.ls.leaving.stop is not None:
             return None
         trun, mask = max(self.turns.values())
         mask &= ~LS_TURN_HALF
