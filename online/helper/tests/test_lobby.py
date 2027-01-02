@@ -998,7 +998,7 @@ class OneNat(Lobby):
         self.until(lambda: self.meshed([m, f]), 40, "MISTER and FARKUS linked")
         self.advance(10)
         d = self.make("DREAMPI", hid=0x20, pub=self.HOME, lan="10.0.0.70", stagger=0)
-        d._send = (lambda send: lambda t, body, q: send(t, body[:-4] if t == sb.D_INFO else body, q))(d._send)
+        d._send = (lambda send: lambda t, body, q: send(t, body[:-5] if t == sb.D_INFO else body, q))(d._send)
         d.household.first = lambda now: False          # and, as an older helper, it announces before STUN answers
         with self.assertLogs("sbhelper", "INFO") as got:
             self.advance(sb.VOUCH_S + sb.MESH_RETRY_S + 10)     # an older DreamPi helper: its port never comes
