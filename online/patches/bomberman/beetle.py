@@ -39,7 +39,7 @@ class Desc(C.Structure):
 
 
 class Saturn:
-    def __init__(self, cue, out, multitap=(False, False), cache="full", pads=12):
+    def __init__(self, cue, out, multitap=(False, False), cache="full", pads=12, cart="None"):
         self.out = Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.core = core = C.CDLL(str(KIT / "core-source/mednafen_saturn_libretro.dylib"))
@@ -47,7 +47,7 @@ class Saturn:
         self.opts = {}
         self.forced = {b"beetle_saturn_multitap_port1": b"enabled" if multitap[0] else b"disabled",
                        b"beetle_saturn_multitap_port2": b"enabled" if multitap[1] else b"disabled",
-                       b"beetle_saturn_cpucache_emumode": cache.encode(), b"beetle_saturn_cart": b"None"}
+                       b"beetle_saturn_cpucache_emumode": cache.encode(), b"beetle_saturn_cart": cart.encode()}
         self.frame = None
         self.fmt = 1
         self.pads = {}

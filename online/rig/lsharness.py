@@ -152,7 +152,7 @@ class Harness:
         self.game = game
         MB, SAVE_ADDR = self.g.get("mb", 0x06002800), self.g.get("save", 0x06003A58)
         self.seats = seats
-        self.s = Saturn(cue, out, pads=1, cache=cache)
+        self.s = Saturn(cue, out, pads=1, cache=cache, cart=self.g.get("cart", "None"))
         bdir = Path(bdir) if bdir else SWB / "patches" / self.g["dir"] / "build-harness"
         sym = dict((l.split()[2], int(l.split()[0], 16)) for l in (bdir / "hook.sym").read_text().splitlines()
                    if len(l.split()) == 3)
