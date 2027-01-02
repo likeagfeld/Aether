@@ -22,7 +22,10 @@ _Static_assert(OM_LW_VRTILES + OM_LW_VRTILES_MAX == OM_LW_ARTTAB, "VRTILES runs 
 #define OM_LW_LBG              0x00268800u            /* LOADBG.BIN's LW region, the */
 #define OM_LW_LBG_MAX          0x00016800u            /* stage's top 92,160 B (+0x8800..+0x1F000), checked by a hash */
 #define OM_LW_HANDOFF          0x0027F000u
+#define OM_LW_ONLINE2          0x0027F800u            /* past the hand-off block: what ONLINE.BIN has no room for (online.ld) */
+#define OM_LW_ONLINE2_MAX      0x00000800u
 #define OM_LW_SNAPSHOT         0x00280000u
+_Static_assert(OM_LW_ONLINE2 + OM_LW_ONLINE2_MAX == OM_LW_SNAPSHOT, "ONLINE.BIN's second part runs into the snapshot");
 /* LWRAM 0x002FF000..0x002FFFF7 is the launcher's .cwxtail and what it stages (cwxplan.h), 0x002FFFF8..0x002FFFFF the
  * warm return's mark: OM_WARM_MAGIC and its complement. The menu reads the mark before its VDP1 snapshot covers both. */
 #define OM_WARM_MARK           0x002FFFF8u

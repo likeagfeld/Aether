@@ -69,8 +69,16 @@ static uint32_t hooked(uint32_t f)
 }
 
 /* --- the calls --- */
+#ifdef __sh__
+extern uint8_t __on_bss2_start[], __on_bss2_end[];
+#define second_bss_clear() memset(__on_bss2_start, 0, (uint32_t)(__on_bss2_end - __on_bss2_start))
+#else
+#define second_bss_clear() ((void)0)
+#endif
+
 static int n_init(void)
 {
+    second_bss_clear();
     om_onui_init(&g_on_ui, "");                         /* the name: the helper's stored one, or the name step */
     card_ask_begin();                                   /* one ask: the settings and the games' count */
     prefs_load();

@@ -6,6 +6,13 @@
 #include "uitext.h"
 #include "uiview.h"
 
+/* ONLINE.BIN's .bss2 (menu/app/online.ld), for large arrays; onnet.c's init zeroes it */
+#ifdef __sh__
+#define ON_SECOND_BSS __attribute__((section(".bss2,\"aw\",@nobits!")))
+#else
+#define ON_SECOND_BSS
+#endif
+
 #define DOT      " \xC2\xB7 "
 #define ARROW    "\xE2\x80\xBA"
 #define ELLIPSIS "\xE2\x80\xA6"

@@ -31,7 +31,8 @@ typedef char pool_fits[N_TITLE * SLOT_BYTES(W_TITLE, 18u) + N_WIDE * SLOT_BYTES(
                        N_BADGES * SLOT_BYTES(24u, 11u) + N_DIGITS * SLOT_BYTES(8u, 14u) +
                        N_TABLES * 32u <= POOL_END - POOL_START ? 1 : -1];
 
-static om_ut s_title_slot[N_TITLE], s_wide_slot[N_WIDE], s_medium_slot[N_MEDIUM], s_small_slot[N_SMALL];
+static om_ut s_title_slot[N_TITLE], s_wide_slot[N_WIDE];
+static om_ut s_medium_slot[N_MEDIUM] ON_SECOND_BSS, s_small_slot[N_SMALL] ON_SECOND_BSS;
 static om_ut *const k_slots[SLOT_CLASSES] = { s_title_slot, s_wide_slot, s_medium_slot, s_small_slot };
 static const uint8_t k_slot_count[SLOT_CLASSES] = { N_TITLE, N_WIDE, N_MEDIUM, N_SMALL };
 static const uint8_t k_slot_w8[SLOT_CLASSES] = { W_TITLE / 8, W_WIDE / 8, W_MEDIUM / 8, W_SMALL / 8 };

@@ -578,8 +578,8 @@ def build_online(out: Path, menu_elf: Path, objs: list) -> tuple[Path, dict]:
     need(syms.get("___on_bss_end", 1 << 32) <= ON_END, "image + .bss past OM_LW_ONLINE's 88 KB")
     hdr = subprocess.run([PFX + "objdump", "-h", str(elf)], check=True, capture_output=True, text=True).stdout
     secs = re.findall(r"^\s+\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M)
-    stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss")]
-    need(not stray, f"sections outside the file's .text/.rodata/.data/.bss: {stray} (online.ld)")
+    stray = [n for n, size, vma in secs if int(vma, 16) and int(size, 16) and n not in (".text", ".rodata", ".data", ".bss", ".bss2")]
+    need(not stray, f"sections outside the file's .text/.rodata/.data/.bss/.bss2: {stray} (online.ld)")
     run([PFX + "objcopy", "-O", "binary", "-j", ".text", "-j", ".rodata", "-j", ".data", elf, img])
     data = img.read_bytes()
     need(len(data) == syms["___on_img_len"], f"ONLINE.BIN is {len(data)} B, its header says {syms['___on_img_len']}")
@@ -588,7 +588,8 @@ def build_online(out: Path, menu_elf: Path, objs: list) -> tuple[Path, dict]:
     crc = zlib.crc32(data) & 0xFFFFFFFF
     need(crc != ON_CRC_UNSET, "ONLINE.BIN's CRC equals the placeholder: change any byte of the overlay")
     print(f"ONLINE.BIN: {len(data)} B at {ON_BASE:#x}, .bss to {syms['___on_bss_end']:#x} "
-          f"({ON_END - syms['___on_bss_end']} B free of {ON_END - ON_BASE}), CRC {crc:08x}", flush=True)
+          f"({ON_END - syms['___on_bss_end']} B free of {ON_END - ON_BASE}), .bss2 {syms['___on_bss2_end'] - syms['___on_bss2_start']} B, "
+          f"CRC {crc:08x}", flush=True)
     off = nm_symbols(menu_elf)["_om_online_crc"] - SPK_START
     return img, {off: (struct.pack(">I", ON_CRC_UNSET), struct.pack(">I", crc))}
 
