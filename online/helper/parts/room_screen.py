@@ -48,7 +48,7 @@ class RoomScreen:
             missing = self.rooms.start_loading.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else []
             out["room"] = {
                 "id": "%08x" % r.rid, "host": who(r.host, r), "i_host": host, "game": "%08x" % r.game,
-                "title": r.title, "private": r.private, "playing": r.playing, "delay_mode": DELAY_MODES[r.dmode],
+                "title": r.title, "private": r.private, "playing": r.playing, "delay_mode": DELAY_MODES[r.dmode], "delay_fix": r.fix,
                 "seats": [dict(who(s[0], r), seat=i, pad=s[1], flags=r.mflags.get(s[0], 0)) if s else {"seat": i}
                           for i, s in enumerate(r.seats)],
                 "watching": [dict(who(h, r), flags=r.mflags.get(h, 0)) for h in r.members if r.seat_of(h) is None],
@@ -163,9 +163,9 @@ class RoomScreen:
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
         if not self.L.links_client:
             return tail
-        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        # then the ping limit, the game's default delay choice (DM_*, 0xFF: none) and Fixed's frames (0: measured)
         default = self.rooms.game_settings.default_mode(r)
-        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default, r.fix])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""

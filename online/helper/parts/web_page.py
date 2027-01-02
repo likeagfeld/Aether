@@ -231,7 +231,7 @@ function renderRoom(r) {
   }
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
-    h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
+    h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]} ${r.delay_fix || ""}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
     if (host) h += `<div class="bar delays">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, (m === r.delay_mode ? "pri" : "") + (m === r.delay_default ? " dflt" : ""))).join("") + `</div>`;
   }
   if (host && !r.playing) {

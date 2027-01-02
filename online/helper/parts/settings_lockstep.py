@@ -145,6 +145,7 @@ DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input dela
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
 DELAY_WORDS = ("Adaptive", "Fixed", "At breaks", "Per player")     # as the Saturn shows them
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
+FIX_FRAMES = range(6, 21)    # Fixed at a number the room's host chooses
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
 LS_UPK = 5                  # a v2 hook sends an unchanged pad every LS_UPK runs: the host learns it that much later

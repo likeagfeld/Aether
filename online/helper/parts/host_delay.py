@@ -27,19 +27,22 @@ class HostDelay:
         self.game_capped = False        # checked against every played console's hook queue
 
     def mode(self):
-        """The input delay mode now: the room's (its host may change it while the game runs), else the start's or the
-        session file's. Per player is Adaptive here: edge's own seats follow it, a host-bundled game plays it."""
+        return self.chosen()[0]
+
+    def chosen(self):
+        """(the input delay mode now, Fixed's frames or 0): the room's, else the start's or the session file's. Per player
+        is Adaptive here: its own seats follow that, and a game the host bundles plays it."""
         if self.live:
-            return self.live["mode"]
+            return self.live["mode"], self.live["n"]
         if self.ls.rcfg:
             r = self.L.rooms.room()
             if r is not None and r.start and r.start["sid"] == self.ls.rcfg["sid"]:
-                m = r.dmode
+                m, n = r.dmode, r.fix
             else:
-                m = self.ls.rcfg.get("dmode", DM_ADAPTIVE)
+                m, n = self.ls.rcfg.get("dmode", DM_ADAPTIVE), self.ls.rcfg.get("fix", 0)
         else:
-            m = self.ls.cfg.get("dmode", DM_ADAPTIVE) if self.ls.cfg else DM_ADAPTIVE
-        return DM_ADAPTIVE if m == DM_EDGE else m
+            m, n = self.ls.cfg.get("dmode", DM_ADAPTIVE) if self.ls.cfg else DM_ADAPTIVE, 0
+        return DM_ADAPTIVE if m == DM_EDGE else m, n
 
     def _stalls_of(self, s):
         """Its hook's stall count (16-bit, as reported), or None: ours from the feed, a seat's from its last D_LS_IN."""
@@ -167,7 +170,7 @@ class HostDelay:
         if self.game_fixed is not None:
             return self._hold_game_delay()
         now = self.L.clock()
-        mode = self.mode()
+        mode, n = self.chosen()
         if mode != self.dmode:
             log.info("lockstep %08X: input delay mode %s -> %s at frame %d", self.ls.sid, DELAY_MODES[self.dmode],
                      DELAY_MODES[mode], r.next)
@@ -175,9 +178,9 @@ class HostDelay:
             if mode != DM_FIXED:
                 self.fixed = None
         r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
-        if self.live and mode == DM_FIXED and self.live.get("n") is not None:
-            self.delay_time = None      # the frames the host typed, at any step rate
-            return self._hold_live(self.live["n"])
+        if mode == DM_FIXED and n:
+            self.delay_time = self.fixed = None     # the frames the host chose, at any step rate
+            return self._hold_chosen(n)
         if mode == DM_FIXED and self.fixed is None and self.ls.t_first is not None and \
                 now - self.ls.t_first >= LS_FIX_MAX_S and not rate_only:
             self._fix(now)
@@ -296,8 +299,8 @@ class HostDelay:
                      self.ls.sid, have, have - k, r.next, lower_runs,
                      ", ".join("%s %s" % (self.ls._src_name(s), links[s]["held"]) for s in judged))
 
-    def _hold_live(self, n):
-        """Host: fixed N set while playing: the delay goes to it at the next frame bundled (within the hooks' queue)."""
+    def _hold_chosen(self, n):
+        """Host: Fixed at the frames its player chose: the delay goes to it at the next frame bundled (within the hooks' queue)."""
         r = self.ls.relay
         consoles, links = self.console_links()
         if consoles is not None:
@@ -305,7 +308,7 @@ class HostDelay:
         have = r.delay_now()
         if have != n:
             r.add_delay(n - have)
-            log.info("lockstep %08X: input delay %d -> %d frames at frame %d (fixed %d, set while playing)",
+            log.info("lockstep %08X: input delay %d -> %d frames at frame %d (fixed %d, chosen)",
                      self.ls.sid,
                      have, n, r.next, n)
 
@@ -344,8 +347,7 @@ class HostDelay:
         e = self.ls.edge
         seats = [EDGE_DROP if s is None else e.delay_at(e.horizon, s) for s in e.ports_at()] if e is not None else \
             [self.ls.relay.delay_now()] * self.ls.seats if self.ls.relay is not None else []
-        lv = self.live or {}
-        return dict(mode="edge" if e is not None else DELAY_MODES[self.mode()], n=lv.get("n", self.fixed),
+        return dict(mode="edge" if e is not None else DELAY_MODES[self.mode()], n=self.chosen()[1] or self.fixed,
                     game_fixed=self.game_fixed, switches=self.switches[-10:],
                     seat_delays=[None if d == EDGE_DROP else d for d in seats])
 

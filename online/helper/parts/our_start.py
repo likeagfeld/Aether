@@ -47,7 +47,7 @@ class OurStart:
         else:
             if L.ls is None:
                 L.ls = Lockstep(L)
-            L.ls.session_start.configure(dict(st, t=now, dmode=r.dmode))
+            L.ls.session_start.configure(dict(st, t=now, dmode=r.dmode, fix=r.fix))
         seat = st["plays"].index(me) if me in st["plays"] else None
         log.info("room %08X starts %08X %s: %s", r.rid, st["game"], r.title,
                  "P%d of %d" % (seat + 1, len(st["plays"])) if seat is not None else "watching")

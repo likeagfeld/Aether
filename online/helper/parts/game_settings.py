@@ -20,22 +20,47 @@ class GameSettings:
         """Host: the room has another game. The line that says what changed with it, or ""."""
         if not r.game:
             return ""
-        was, default = (r.dmode, r.ping_max), self.default_mode(r)
+        was, default = (r.dmode, r.ping_max, r.fix), self.default_mode(r)
         early, r.early = r.early, {}
         for what, value in early.items():
             self._keep(r, what, value)
         mine = self.L.known.room_settings.get(self._key(r), {})
         r.instead = None
         r.dmode = mine.get("delay", DM_ADAPTIVE if default is None else default)
-        r.ping_max = mine.get("ping", 0)
-        delay = DELAY_WORDS[r.dmode] if r.dmode != was[0] and default is not None else ""
+        r.ping_max, r.fix = mine.get("ping", 0), mine.get("fix", 0)
+        delay = self._words(r) if (r.dmode, r.fix) != was[::2] and default is not None else ""
         ping = "" if r.ping_max == was[1] else "ping limit %d ms" % r.ping_max if r.ping_max else "no ping limit"
         if delay and ping:
             return "%s, %s" % (delay, ping)
         return "%s for this game: %s" % (("Delay", delay) if delay else ("Ping limit", ping[11:] or "off")) if delay or ping else ""
 
+    def set_delay(self, mode, fix):
+        """Host: how the lockstep input delay moves (DM_*), Fixed at `fix` frames (0: measured); the game's lockstep host
+        acts on it, from now on."""
+        r, err = self.rooms.hosted()
+        if err:
+            return err, 0
+        if not 0 <= mode < len(DELAY_MODES) or fix and (mode != DM_FIXED or fix not in FIX_FRAMES):
+            return E_BAD_BODY, 0
+        ls = self.L.ls
+        if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
+            # Per player starts with the next game
+            ls.host_delay.live = ls.host_delay.live or dict(zip(("mode", "n"), ls.host_delay.chosen()))
+        elif ls is not None and ls.host_delay.live:
+            ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
+        if (r.dmode, r.fix) != (mode, fix) or r.instead is not None:
+            r.dmode, r.fix, r.instead = mode, fix, None
+            self.rooms.changed(r, "input delay %s" % self._words(r))
+            self.chose(r, "delay", mode)
+            self.chose(r, "fix", fix)
+        return 0, mode
+
+    @staticmethod
+    def _words(r):
+        return DELAY_WORDS[r.dmode] + (" %d" % r.fix if r.fix else "")
+
     def chose(self, r, what, value):
-        """Host: our player chose the room's delay or ping limit."""
+        """Host: our player chose the room's delay, its frames or the ping limit."""
         if not r.game:
             r.early[what] = value
             return
@@ -73,11 +98,13 @@ class GameSettings:
 
     @staticmethod
     def load(saved):
-        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "ping": ms}}."""
+        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "fix": frames, "ping": ms}}."""
         out = {}
         for title, v in saved.items() if isinstance(saved, dict) else ():
             v = v if isinstance(v, dict) else {}
             mine = {"delay": DELAY_MODES.index(v["delay"])} if v.get("delay") in DELAY_MODES else {}
+            if mine.get("delay") == DM_FIXED and v.get("fix") in FIX_FRAMES:
+                mine["fix"] = v["fix"]
             if v.get("ping") in PING_LIMITS[1:]:
                 mine["ping"] = v["ping"]
             if mine:

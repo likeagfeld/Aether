@@ -484,6 +484,7 @@ DM_ADAPTIVE, DM_FIXED, DM_BREAKS, DM_EDGE = 0, 1, 2, 3   # the room's input dela
 DELAY_MODES = ("adaptive", "fixed", "breaks", "edge")
 DELAY_WORDS = ("Adaptive", "Fixed", "At breaks", "Per player")     # as the Saturn shows them
 LIVE_FIXED_MAX = LS_QUEUE2 - 2   # the page's live fixed N, at most (a v2 hook's queue less 2)
+FIX_FRAMES = range(6, 21)    # Fixed at a number the room's host chooses
 LS_FIX_MIN_S, LS_FIX_MAX_S = 10.0, 60.0     # fixed: measured at least / at most this long from bundle 0, then frozen
 LS_BREAK_RUNS = 60          # breaks: a change waits for this many bundles in a row equal to the last, or a sync point
 LS_UPK = 5                  # a v2 hook sends an unchanged pad every LS_UPK runs: the host learns it that much later
@@ -7251,19 +7252,22 @@ class HostDelay:
         self.game_capped = False        # checked against every played console's hook queue
 
     def mode(self):
-        """The input delay mode now: the room's (its host may change it while the game runs), else the start's or the
-        session file's. Per player is Adaptive here: edge's own seats follow it, a host-bundled game plays it."""
+        return self.chosen()[0]
+
+    def chosen(self):
+        """(the input delay mode now, Fixed's frames or 0): the room's, else the start's or the session file's. Per player
+        is Adaptive here: its own seats follow that, and a game the host bundles plays it."""
         if self.live:
-            return self.live["mode"]
+            return self.live["mode"], self.live["n"]
         if self.ls.rcfg:
             r = self.L.rooms.room()
             if r is not None and r.start and r.start["sid"] == self.ls.rcfg["sid"]:
-                m = r.dmode
+                m, n = r.dmode, r.fix
             else:
-                m = self.ls.rcfg.get("dmode", DM_ADAPTIVE)
+                m, n = self.ls.rcfg.get("dmode", DM_ADAPTIVE), self.ls.rcfg.get("fix", 0)
         else:
-            m = self.ls.cfg.get("dmode", DM_ADAPTIVE) if self.ls.cfg else DM_ADAPTIVE
-        return DM_ADAPTIVE if m == DM_EDGE else m
+            m, n = self.ls.cfg.get("dmode", DM_ADAPTIVE) if self.ls.cfg else DM_ADAPTIVE, 0
+        return DM_ADAPTIVE if m == DM_EDGE else m, n
 
     def _stalls_of(self, s):
         """Its hook's stall count (16-bit, as reported), or None: ours from the feed, a seat's from its last D_LS_IN."""
@@ -7391,7 +7395,7 @@ class HostDelay:
         if self.game_fixed is not None:
             return self._hold_game_delay()
         now = self.L.clock()
-        mode = self.mode()
+        mode, n = self.chosen()
         if mode != self.dmode:
             log.info("lockstep %08X: input delay mode %s -> %s at frame %d", self.ls.sid, DELAY_MODES[self.dmode],
                      DELAY_MODES[mode], r.next)
@@ -7399,9 +7403,9 @@ class HostDelay:
             if mode != DM_FIXED:
                 self.fixed = None
         r.breaks = LS_BREAK_RUNS if mode == DM_BREAKS else 0
-        if self.live and mode == DM_FIXED and self.live.get("n") is not None:
-            self.delay_time = None      # the frames the host typed, at any step rate
-            return self._hold_live(self.live["n"])
+        if mode == DM_FIXED and n:
+            self.delay_time = self.fixed = None     # the frames the host chose, at any step rate
+            return self._hold_chosen(n)
         if mode == DM_FIXED and self.fixed is None and self.ls.t_first is not None and \
                 now - self.ls.t_first >= LS_FIX_MAX_S and not rate_only:
             self._fix(now)
@@ -7520,8 +7524,8 @@ class HostDelay:
                      self.ls.sid, have, have - k, r.next, lower_runs,
                      ", ".join("%s %s" % (self.ls._src_name(s), links[s]["held"]) for s in judged))
 
-    def _hold_live(self, n):
-        """Host: fixed N set while playing: the delay goes to it at the next frame bundled (within the hooks' queue)."""
+    def _hold_chosen(self, n):
+        """Host: Fixed at the frames its player chose: the delay goes to it at the next frame bundled (within the hooks' queue)."""
         r = self.ls.relay
         consoles, links = self.console_links()
         if consoles is not None:
@@ -7529,7 +7533,7 @@ class HostDelay:
         have = r.delay_now()
         if have != n:
             r.add_delay(n - have)
-            log.info("lockstep %08X: input delay %d -> %d frames at frame %d (fixed %d, set while playing)",
+            log.info("lockstep %08X: input delay %d -> %d frames at frame %d (fixed %d, chosen)",
                      self.ls.sid,
                      have, n, r.next, n)
 
@@ -7568,8 +7572,7 @@ class HostDelay:
         e = self.ls.edge
         seats = [EDGE_DROP if s is None else e.delay_at(e.horizon, s) for s in e.ports_at()] if e is not None else \
             [self.ls.relay.delay_now()] * self.ls.seats if self.ls.relay is not None else []
-        lv = self.live or {}
-        return dict(mode="edge" if e is not None else DELAY_MODES[self.mode()], n=lv.get("n", self.fixed),
+        return dict(mode="edge" if e is not None else DELAY_MODES[self.mode()], n=self.chosen()[1] or self.fixed,
                     game_fixed=self.game_fixed, switches=self.switches[-10:],
                     seat_delays=[None if d == EDGE_DROP else d for d in seats])
 
@@ -10253,6 +10256,7 @@ class Room:
         self.game, self.title = 0, ""
         self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
+        self.fix = 0                    # Fixed: its frames (FIX_FRAMES), 0: measured
         self.early = {}                 # host: settings chosen while there was no game: the first one picked gets them
         self.instead = None             # host: the delay choice this game could not use (GameSettings)
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
@@ -10324,13 +10328,13 @@ def room_pack(r, now):
     b += bytes([len(r.invites)]) + b"".join(r.invites)
     b += bytes([len(r.requests)]) + b"".join(h + bytes([s]) for h, s in r.requests.items())
     st = r.start
-    cnt = count_ms(r, now)
+    cnt, limits = count_ms(r, now), bytes([r.ping_max // 10, r.fix] if r.fix else [r.ping_max // 10] if r.ping_max else [])
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
         _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
-        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or r.ping_max else b"") + \
-        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or r.ping_max else b"") + \
-        (struct.pack(">H", cnt) if cnt or r.ping_max else b"") + (bytes([r.ping_max // 10]) if r.ping_max else b"")
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or limits else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or limits else b"") + \
+        (struct.pack(">H", cnt) if cnt or limits else b"") + limits
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -10422,6 +10426,8 @@ def room_unpack(body, now):
                             ms = struct.unpack(">H", body[off:off + 2])[0]
                             r.count_end = now + ms / 1000.0 if ms else None
                             r.ping_max = body[off + 2] * 10 if off + 3 <= len(body) else 0
+                            if r.dmode == DM_FIXED and off + 4 <= len(body) and body[off + 3] in FIX_FRAMES:
+                                r.fix = body[off + 3]
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r
@@ -11367,7 +11373,7 @@ class OurStart:
         else:
             if L.ls is None:
                 L.ls = Lockstep(L)
-            L.ls.session_start.configure(dict(st, t=now, dmode=r.dmode))
+            L.ls.session_start.configure(dict(st, t=now, dmode=r.dmode, fix=r.fix))
         seat = st["plays"].index(me) if me in st["plays"] else None
         log.info("room %08X starts %08X %s: %s", r.rid, st["game"], r.title,
                  "P%d of %d" % (seat + 1, len(st["plays"])) if seat is not None else "watching")
@@ -11943,7 +11949,7 @@ class RoomScreen:
             missing = self.rooms.start_loading.missing(r) if r.phase in (PH_LOADING, PH_WAITING) else []
             out["room"] = {
                 "id": "%08x" % r.rid, "host": who(r.host, r), "i_host": host, "game": "%08x" % r.game,
-                "title": r.title, "private": r.private, "playing": r.playing, "delay_mode": DELAY_MODES[r.dmode],
+                "title": r.title, "private": r.private, "playing": r.playing, "delay_mode": DELAY_MODES[r.dmode], "delay_fix": r.fix,
                 "seats": [dict(who(s[0], r), seat=i, pad=s[1], flags=r.mflags.get(s[0], 0)) if s else {"seat": i}
                           for i, s in enumerate(r.seats)],
                 "watching": [dict(who(h, r), flags=r.mflags.get(h, 0)) for h in r.members if r.seat_of(h) is None],
@@ -12058,9 +12064,9 @@ class RoomScreen:
         tail += bytes([min(len(rows), 16)]) + struct.pack(">HH", mask, count_ms(r, self.L.clock()))
         if not self.L.links_client:
             return tail
-        # then the ping limit, and the game's default delay choice (DM_*, 0xFF: none)
+        # then the ping limit, the game's default delay choice (DM_*, 0xFF: none) and Fixed's frames (0: measured)
         default = self.rooms.game_settings.default_mode(r)
-        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default])
+        return tail + bytes([r.ping_max // 10, 0xFF if default is None else default, r.fix])
 
     def room_body(self, start):
         """One page of rows; the whole tail on the first page only (later ones end after phase and seats used)."""
@@ -12290,22 +12296,47 @@ class GameSettings:
         """Host: the room has another game. The line that says what changed with it, or ""."""
         if not r.game:
             return ""
-        was, default = (r.dmode, r.ping_max), self.default_mode(r)
+        was, default = (r.dmode, r.ping_max, r.fix), self.default_mode(r)
         early, r.early = r.early, {}
         for what, value in early.items():
             self._keep(r, what, value)
         mine = self.L.known.room_settings.get(self._key(r), {})
         r.instead = None
         r.dmode = mine.get("delay", DM_ADAPTIVE if default is None else default)
-        r.ping_max = mine.get("ping", 0)
-        delay = DELAY_WORDS[r.dmode] if r.dmode != was[0] and default is not None else ""
+        r.ping_max, r.fix = mine.get("ping", 0), mine.get("fix", 0)
+        delay = self._words(r) if (r.dmode, r.fix) != was[::2] and default is not None else ""
         ping = "" if r.ping_max == was[1] else "ping limit %d ms" % r.ping_max if r.ping_max else "no ping limit"
         if delay and ping:
             return "%s, %s" % (delay, ping)
         return "%s for this game: %s" % (("Delay", delay) if delay else ("Ping limit", ping[11:] or "off")) if delay or ping else ""
 
+    def set_delay(self, mode, fix):
+        """Host: how the lockstep input delay moves (DM_*), Fixed at `fix` frames (0: measured); the game's lockstep host
+        acts on it, from now on."""
+        r, err = self.rooms.hosted()
+        if err:
+            return err, 0
+        if not 0 <= mode < len(DELAY_MODES) or fix and (mode != DM_FIXED or fix not in FIX_FRAMES):
+            return E_BAD_BODY, 0
+        ls = self.L.ls
+        if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
+            # Per player starts with the next game
+            ls.host_delay.live = ls.host_delay.live or dict(zip(("mode", "n"), ls.host_delay.chosen()))
+        elif ls is not None and ls.host_delay.live:
+            ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
+        if (r.dmode, r.fix) != (mode, fix) or r.instead is not None:
+            r.dmode, r.fix, r.instead = mode, fix, None
+            self.rooms.changed(r, "input delay %s" % self._words(r))
+            self.chose(r, "delay", mode)
+            self.chose(r, "fix", fix)
+        return 0, mode
+
+    @staticmethod
+    def _words(r):
+        return DELAY_WORDS[r.dmode] + (" %d" % r.fix if r.fix else "")
+
     def chose(self, r, what, value):
-        """Host: our player chose the room's delay or ping limit."""
+        """Host: our player chose the room's delay, its frames or the ping limit."""
         if not r.game:
             r.early[what] = value
             return
@@ -12343,11 +12374,13 @@ class GameSettings:
 
     @staticmethod
     def load(saved):
-        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "ping": ms}}."""
+        """What the state file holds, as far as it makes sense: {title: {"delay": DM_*, "fix": frames, "ping": ms}}."""
         out = {}
         for title, v in saved.items() if isinstance(saved, dict) else ():
             v = v if isinstance(v, dict) else {}
             mine = {"delay": DELAY_MODES.index(v["delay"])} if v.get("delay") in DELAY_MODES else {}
+            if mine.get("delay") == DM_FIXED and v.get("fix") in FIX_FRAMES:
+                mine["fix"] = v["fix"]
             if v.get("ping") in PING_LIMITS[1:]:
                 mine["ping"] = v["ping"]
             if mine:
@@ -12691,24 +12724,8 @@ class Rooms:
             self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
-    def set_delay_mode(self, mode):
-        """Host: how the lockstep input delay moves (DM_*); the game's lockstep host acts on it, from now on."""
-        r, err = self.hosted()
-        if err:
-            return err, 0
-        if not 0 <= mode < len(DELAY_MODES):
-            return E_BAD_BODY, 0
-        ls = self.L.ls
-        if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
-            # Per player starts with the next game
-            ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
-        elif ls is not None and ls.host_delay.live:
-            ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode or r.instead is not None:
-            r.dmode, r.instead = mode, None
-            self.changed(r, "input delay %s" % DELAY_MODES[mode])
-            self.game_settings.chose(r, "delay", mode)
-        return 0, mode
+    def set_delay_mode(self, mode, fix=0):
+        return self.game_settings.set_delay(mode, fix)
 
     def set_private(self, private):
         r, err = self.hosted()
@@ -15140,7 +15157,7 @@ class RoomRequests:
         elif op == RO_SWITCH:
             err, arg = R.our_start.switch(b)
         elif op == RO_DELAY:
-            err, arg = R.set_delay_mode(a)
+            err, arg = R.set_delay_mode(a, b)
         elif op == RO_PINGS:
             err, arg = R.set_ping_limit(a)
         elif op in (RO_WAIT, RO_UNWAIT):
@@ -15889,7 +15906,7 @@ class Companion:
                 seats[-1]["port"] = "now" if i < live[1] and i not in live[2] else "off" if i < live[1] else "out"
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
-               "delay_mode": DELAY_MODES[r.dmode],
+               "delay_mode": DELAY_MODES[r.dmode], "delay_fix": r.fix,
                "delay_default": dict(enumerate(DELAY_MODES)).get(R.game_settings.default_mode(r)),
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
@@ -16023,7 +16040,7 @@ class Companion:
         m = DELAY_MODES.index(mode)
         err = ls.host_delay.method_refused(m, n)
         if not err:
-            R.set_delay_mode(m)         # the room shows it; it ends any method set before
+            R.set_delay_mode(m, n if n in FIX_FRAMES else 0)     # the room shows it; it ends any method set before
             err = ls.host_delay.method(m, n)
         log.info("companion: method %s%s -> %s", mode, "" if n is None else " %d" % n, err or "OK")
         L.presence.touch()
@@ -16581,7 +16598,7 @@ function renderRoom(r) {
   }
   if (r.invited.length) h += `<div class="sub" style="margin-top:8px">Invited: ${r.invited.map((x) => esc(x.name)).join(", ")}</div>`;
   if (r.delay_mode) {
-    h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
+    h += `<div class="row"><div class="main"><div class="sub">Input delay</div><div class="name">${DELAY_NAME[r.delay_mode]} ${r.delay_fix || ""}</div><div class="sub">${DELAY_HELP[r.delay_mode]}</div></div></div>`;
     if (host) h += `<div class="bar delays">` + ["adaptive", "fixed", "breaks", "edge"].map((m) => btn(DELAY_NAME[m], {op: "delay", mode: m}, (m === r.delay_mode ? "pri" : "") + (m === r.delay_default ? " dflt" : ""))).join("") + `</div>`;
   }
   if (host && !r.playing) {

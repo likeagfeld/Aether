@@ -7,6 +7,7 @@ class Room:
         self.game, self.title = 0, ""
         self.game_t = -1e9              # host: when it was picked
         self.dmode = DM_ADAPTIVE
+        self.fix = 0                    # Fixed: its frames (FIX_FRAMES), 0: measured
         self.early = {}                 # host: settings chosen while there was no game: the first one picked gets them
         self.instead = None             # host: the delay choice this game could not use (GameSettings)
         self.ping_max = 0               # ms: who is further from the host takes no seat; 0: no limit
@@ -78,13 +79,13 @@ def room_pack(r, now):
     b += bytes([len(r.invites)]) + b"".join(r.invites)
     b += bytes([len(r.requests)]) + b"".join(h + bytes([s]) for h, s in r.requests.items())
     st = r.start
-    cnt = count_ms(r, now)
+    cnt, limits = count_ms(r, now), bytes([r.ping_max // 10, r.fix] if r.fix else [r.ping_max // 10] if r.ping_max else [])
     trailer = bytes([r.phase]) + struct.pack(">HH", _secs(r.deadline, now), _secs(r.expires, now)) + \
         bytes([int(bool(st and st.get("go")))]) + struct.pack(">BI", r.news[0] & 0xFF, r.ended) + \
         _pack_str(r.news[1], NEWS_MAX) + bytes([r.dmode]) + \
-        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or r.ping_max else b"") + \
-        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or r.ping_max else b"") + \
-        (struct.pack(">H", cnt) if cnt or r.ping_max else b"") + (bytes([r.ping_max // 10]) if r.ping_max else b"")
+        (bytes([len(r.line)]) + b"".join(r.line) if r.line or r.ready or cnt or limits else b"") + \
+        (bytes([len(r.ready)]) + b"".join(r.ready) if r.ready or cnt or limits else b"") + \
+        (struct.pack(">H", cnt) if cnt or limits else b"") + limits
     if not st:
         return b + struct.pack(">I", 0) + trailer
     plays = [h or NO_HID for h in st["plays"]]
@@ -176,6 +177,8 @@ def room_unpack(body, now):
                             ms = struct.unpack(">H", body[off:off + 2])[0]
                             r.count_end = now + ms / 1000.0 if ms else None
                             r.ping_max = body[off + 2] * 10 if off + 3 <= len(body) else 0
+                            if r.dmode == DM_FIXED and off + 4 <= len(body) and body[off + 3] in FIX_FRAMES:
+                                r.fix = body[off + 3]
         else:
             r.phase = PH_PLAYING if r.playing else PH_IDLE
         return r

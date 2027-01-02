@@ -14,7 +14,7 @@ GAMES = {RALLY: "SEGA RALLY CHAMP. PLUS", BOMB: "SATURN BOMBERMAN", HEAT: "WINTE
 ADAPTIVE, FIXED, BREAKS, EDGE = range(4)
 
 
-class Settings(test_rooms.Rooms):
+class SettingsRoom(test_rooms.Rooms):
     def room(self, *names, game=0):
         self.ls = ls = self.group(*names, games=GAMES)
         for l in ls:
@@ -45,6 +45,8 @@ class Settings(test_rooms.Rooms):
     def reads(self, l):
         return l.news.now(short=True)[1]
 
+
+class Settings(SettingsRoom):
     def test_each_game_starts_with_its_default_and_everybody_reads_it(self):
         a, b = self.room("A", "B", game=HEAT)
         for game, mode, line in ((RALLY, EDGE, "Delay for this game: Per player"),
@@ -156,7 +158,7 @@ class Settings(test_rooms.Rooms):
             self.pick(game)
             a.rooms.set_ping_limit(15)
             tail = a.rooms.screen._room_tail()
-            self.assertEqual(tail[-2:], bytes([15, default]))
+            self.assertEqual(tail[-3:], bytes([15, default, 0]))
         self.assertLess(len(before), len(tail))
 
 

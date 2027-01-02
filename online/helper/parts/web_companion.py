@@ -97,7 +97,7 @@ class Companion:
                 seats[-1]["port"] = "now" if i < live[1] and i not in live[2] else "off" if i < live[1] else "out"
         out = {"id": "%08x" % r.rid, "host": self._who(r.host, r), "i_host": host, "game": "%08x" % r.game,
                "title": r.title, "private": r.private, "playing": r.playing, "seats": seats,
-               "delay_mode": DELAY_MODES[r.dmode],
+               "delay_mode": DELAY_MODES[r.dmode], "delay_fix": r.fix,
                "delay_default": dict(enumerate(DELAY_MODES)).get(R.game_settings.default_mode(r)),
                "watching": [self._member(r, h) for h in r.members if r.seat_of(h) is None],
                "invited": [self._who(h, r) for h in r.invites],
@@ -231,7 +231,7 @@ class Companion:
         m = DELAY_MODES.index(mode)
         err = ls.host_delay.method_refused(m, n)
         if not err:
-            R.set_delay_mode(m)         # the room shows it; it ends any method set before
+            R.set_delay_mode(m, n if n in FIX_FRAMES else 0)     # the room shows it; it ends any method set before
             err = ls.host_delay.method(m, n)
         log.info("companion: method %s%s -> %s", mode, "" if n is None else " %d" % n, err or "OK")
         L.presence.touch()

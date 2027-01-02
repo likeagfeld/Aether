@@ -332,24 +332,8 @@ class Rooms:
             self.game_settings.chose(r, "ping", r.ping_max)
         return 0, tens
 
-    def set_delay_mode(self, mode):
-        """Host: how the lockstep input delay moves (DM_*); the game's lockstep host acts on it, from now on."""
-        r, err = self.hosted()
-        if err:
-            return err, 0
-        if not 0 <= mode < len(DELAY_MODES):
-            return E_BAD_BODY, 0
-        ls = self.L.ls
-        if ls is not None and ls.host and ls.sid is not None and ls.edge is None and mode == DM_EDGE:
-            # Per player starts with the next game
-            ls.host_delay.live = ls.host_delay.live or dict(mode=ls.host_delay.mode(), n=None)
-        elif ls is not None and ls.host_delay.live:
-            ls.host_delay.live = None              # the room's mode from now on (a method set while playing ends)
-        if r.dmode != mode or r.instead is not None:
-            r.dmode, r.instead = mode, None
-            self.changed(r, "input delay %s" % DELAY_MODES[mode])
-            self.game_settings.chose(r, "delay", mode)
-        return 0, mode
+    def set_delay_mode(self, mode, fix=0):
+        return self.game_settings.set_delay(mode, fix)
 
     def set_private(self, private):
         r, err = self.hosted()

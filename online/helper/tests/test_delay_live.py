@@ -409,7 +409,7 @@ class DelayAsTime(unittest.TestCase):
     def test_a_frozen_fixed_delay_keeps_its_time_and_a_typed_fixed_n_its_runs(self):
         ls, r = self.host(60.0, 12)
         ls.src = None
-        ls.host_delay.mode = lambda: sb.DM_FIXED
+        ls.host_delay.chosen = lambda: (sb.DM_FIXED, 0)
         ls.host_delay.dmode, ls.host_delay.fixed = sb.DM_FIXED, 12
         ls.host_delay.links_of = {0: self.link(), 1: self.link()}
         ls.host_delay.adapt()
@@ -419,13 +419,13 @@ class DelayAsTime(unittest.TestCase):
         ls.feed.rate = 60.0
         ls.host_delay.adapt()
         self.assertEqual((r.delay_now(), ls.host_delay.fixed), (12, 12))
+        del ls.host_delay.chosen
         ls.host_delay.live = dict(mode=sb.DM_FIXED, n=7)           # the host typed 7 frames: 7 at any rate
         ls.host_delay.adapt()
         ls.feed.rate = 30.0
         ls.host_delay.adapt()
         self.assertEqual(r.delay_now(), 7)
         ls.host_delay.live = dict(mode=sb.DM_ADAPTIVE, n=None)     # Adaptive again: 7 runs at 30 a second are its time
-        ls.host_delay.mode = lambda: sb.DM_ADAPTIVE
         ls.host_delay.adapt()
         ls.feed.rate = 60.0
         ls.host_delay.adapt()

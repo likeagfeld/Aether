@@ -88,7 +88,7 @@ class RoomRequests:
         elif op == RO_SWITCH:
             err, arg = R.our_start.switch(b)
         elif op == RO_DELAY:
-            err, arg = R.set_delay_mode(a)
+            err, arg = R.set_delay_mode(a, b)
         elif op == RO_PINGS:
             err, arg = R.set_ping_limit(a)
         elif op in (RO_WAIT, RO_UNWAIT):
