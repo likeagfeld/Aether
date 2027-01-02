@@ -364,7 +364,7 @@ RETIRED_IDS = {"SBBATS first": "402C9A54", "SBBR v0.1": "F1B4D0BA", "SBBR v0.3":
 # A disc's next wire, pinned before games.json and the feed carry it: mkonline builds the disc with this id. At its
 # release (mkmanifest, mkaether) MATCH_IDS takes it and the id it replaces stays listed in the helper as a retired one,
 # so copies made before keep playing each other. A CRC over the code, the hook's files and the room program they go with.
-NEXT_IDS = {"SBXVSF": "84F0C3E1", "SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
+NEXT_IDS = {"SBXVSF": "B6ABF2EA", "SBRALJ": "77759515", "SBGAREG": "DF74226B", "SBBR": "F174B014"}
 
 # --adapter: the disc for both modems. In the feed: those that are in MATCH_IDS too.
 HOOK_FILES = ("bomberman", "keriotosse", "three-dirty-dwarves", "warcraft-ii")    # their patch step puts HOOK.BIN on the disc
@@ -376,7 +376,7 @@ ADAPTER_IDS = {"SBBOMB": "A3215DBE", "SBCOTTON": "1D3B04CE", "SBDDP": "A22C6474"
                "SBVON": "FA6315FF", "SBWH4": "7D2AEB53", "SBTANK": "1EC6F407", "SBDUKE": "44E8334D", "SBASTAL": "EFFEF4D1",
                "SBBR": "A20FF819", "SBGH": "A154E673", "SBKER4": "AA3A761B", "SBOASIS": "F38A5D3D", "SBSONR": "5C4D407D",
                "SBTDD3": "69E5D321", "SBWC2": "BD880F64", "SBDAY": "1B967B86", "SBPUYO": "0921374F", "SBPB3": "9E8F6AD0",
-               "SBTUSK": "0D846B42", "SBVFR": "33922FB6", "SBWWS": "2F70EA07"}
+               "SBTUSK": "0D846B42", "SBVFR": "33922FB6", "SBWWS": "2F70EA07", "SBXVSF": "B6ABF2EA"}
 
 
 def pinned_id(name):
