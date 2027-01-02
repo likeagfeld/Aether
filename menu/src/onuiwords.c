@@ -1,4 +1,5 @@
 /* menu/src/onuiwords.c -- names and terms Aether Online's screens show. BSD-3-Clause. */
+#include <string.h>
 #include "onuiparts.h"
 
 static const char *const k_delay_modes[OM_DM_COUNT][2] = {   /* the name, the term R explains */
@@ -6,6 +7,17 @@ static const char *const k_delay_modes[OM_DM_COUNT][2] = {   /* the name, the te
     { "Per player", "Per player delay" } };
 
 const char *om_onui_dmode_name(uint8_t dmode) { return k_delay_modes[dmode < OM_DM_COUNT ? dmode : 0][0]; }
+
+void om_onui_delay_value(char out[16], uint8_t dmode, uint8_t fix)
+{
+    strcpy(out, om_onui_dmode_name(dmode));
+    if (dmode != OM_DM_FIXED || !fix || fix > 99u) return;
+    out += strlen(out);
+    *out++ = ' ';
+    if (fix >= 10u) *out++ = (char)('0' + fix / 10u);
+    *out++ = (char)('0' + fix % 10u);
+    *out = 0;
+}
 
 const char *om_onui_dmode_term(uint8_t dmode) { return k_delay_modes[dmode < OM_DM_COUNT ? dmode : 0][1]; }
 

@@ -25,6 +25,7 @@ void on_settings_view(const om_onui *ui, const om_odlobby *lobby);
 void on_terms_view(const om_onui *ui);
 
 /* onroomview.c */
+void on_default_mark(int x, int y, uint16_t ink);      /* onroomview.c: a 5 x 5 diamond, the game's default */
 void on_room_view(const om_onui *ui, const om_odlobby *lobby);
 const char *on_room_game(const om_onui *ui, const om_odlobby *lobby);
 

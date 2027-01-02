@@ -590,7 +590,7 @@ bool sbc_room(sb_room_t* out)
             out->news_seq = 0;
             out->news[0] = '\0';
             out->next = 0xFF;
-            out->dmode = out->dmode_def = SB_DM_NONE;
+            out->dmode = out->dmode_def = out->dmode_fix = SB_DM_NONE;
             out->ping_max = 0;
             out->has_start_ms = 0;
             out->start_ms = 0;
@@ -634,6 +634,7 @@ bool sbc_room(sb_room_t* out)
                     for (int i = 0; i < n_ready; i++) ready[i] = (uint8_t)((mask >> i) & 1u);
                     if (s_links && at + 6 <= got) out->ping_max = (uint16_t)(r[at + 5] * 10u);
                     if (s_links && at + 7 <= got && r[at + 6] < SB_DM_COUNT) out->dmode_def = r[at + 6];
+                    if (s_links && at + 8 <= got) out->dmode_fix = r[at + 7];
                     if (at + 5 <= got)           /* (Aether, 75830ff) then the ms the host's Start countdown has
                                                   * left (0 none, 1 due) */
                         out->start_ms = (uint16_t)(r[at + 3] << 8 | r[at + 4]), out->has_start_ms = 1;

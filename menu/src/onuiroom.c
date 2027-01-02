@@ -154,29 +154,6 @@ void onui_do_action(om_onui *ui, uint8_t action)
     }
 }
 
-uint16_t om_onui_ping_step(unsigned i)
-{
-    static const uint16_t limits[OM_PING_STEPS] = { 0, 150, 200, 300 };
-    return limits[i % OM_PING_STEPS];
-}
-
-/* the host's settings rows: shown at once; the helper's ROOM then carries them */
-static void change_setting(om_onui *ui, uint16_t keys)
-{
-    if (ui->sel == OM_RROW_PRIV) {
-        ui->room.priv ^= 1u;
-        onui_ask_link(ui, OM_LA_PRIVATE, ui->room.priv, 0);
-    } else if (ui->sel == OM_RROW_PING) {
-        unsigned i = 0;
-        while (i + 1u < OM_PING_STEPS && om_onui_ping_step(i) != ui->room.ping_max) i++;
-        ui->room.ping_max = om_onui_ping_step((i + ((keys & OM_PK_LEFT) ? OM_PING_STEPS - 1u : 1u)) % OM_PING_STEPS);
-        onui_ask_link(ui, OM_LA_PINGS, (uint8_t)(ui->room.ping_max / 10u), 0);
-    } else {
-        ui->room.dmode = (uint8_t)((ui->room.dmode + ((keys & OM_PK_LEFT) ? OM_DM_COUNT - 1u : 1u)) % OM_DM_COUNT);
-        onui_ask_link(ui, OM_LA_DELAY, ui->room.dmode, 0);
-    }
-}
-
 static uint8_t nav_from_settings(uint8_t row, uint16_t keys)
 {
     if (row == OM_RROW_PRIV) return (keys & OM_PK_DOWN) ? OM_RROW_DELAY : row;
@@ -241,8 +218,8 @@ void onui_press_room(om_onui *ui, uint16_t keys)
 {
     int moving = ui->mv != 0;                           /* "Move to a seat": A takes the place, B gives up */
     if ((keys & OM_PK_B) && moving) ui->mv = 0;
-    else if (!moving && ui->is_host && ui->sel >= OM_RROW_PRIV && (keys & (OM_PK_A | OM_PK_LEFT | OM_PK_RIGHT)))
-        change_setting(ui, keys);
+    else if (!moving && ui->is_host && ui->sel >= OM_RROW_PRIV && (keys & OM_PK_A))
+        onui_open_choices(ui);
     else if (!moving && ui->sel == OM_RROW_WAIT && (keys & OM_PK_A)) press_wait_button(ui);
     else if (keys & OM_PK_B) onui_open_dialog(ui, OM_DL_LEAVE_ROOM, "Leave the room?", "");
     else if (keys & OM_PK_A) { if (moving) move_to_place(ui); else choose_place(ui); }

@@ -80,7 +80,8 @@ static void rooms(void)
     om_onui_press(&u, OM_PK_ST);                                   /* Start waits for a game */
     CHECK_INT(u.dl, OM_DL_CANT_JOIN); CHECK_STR(u.dl_title, "Pick a game first"); CHECK_INT(u.act.kind, OM_LA_NONE);
     om_onui_press(&u, OM_PK_A);
-    u.sel = OM_RROW_DELAY; om_onui_press(&u, OM_PK_RIGHT);        /* the Delay row: the next mode, no popup */
+    u.sel = OM_RROW_DELAY; om_onui_press(&u, OM_PK_A);            /* the Delay row: its choices, the next one */
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A);
     CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.room.dmode, OM_DM_FIXED);
     CHECK_INT(u.act.kind, OM_LA_DELAY); CHECK_INT(u.act.a, OM_DM_FIXED);
     memset(&u.act, 0, sizeof u.act);
@@ -291,6 +292,7 @@ static void type(om_onui *u, const char *s) { while (*s) { key_to(u, *s++); om_o
 static void editor(void)
 {
     om_onui u;
+    int i;
     om_onui_set_card(k_card, 2);
     om_onui_init(&u, "");
     om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_A);
@@ -367,19 +369,15 @@ static void editor(void)
     ev(&u, OM_LE_STEP_OK, OM_STEP_MODEM); ev(&u, OM_LE_STEP_OK, OM_STEP_PC); ev(&u, OM_LE_STEP_OK, OM_STEP_LOBBY);
     u.sel = 0; u.hl.kind = OM_HL_CREATE; om_onui_press(&u, OM_PK_A);   /* New room */
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.is_host, 1);
-    u.sel = OM_RROW_DELAY;                                         /* the Delay row: A cycles, Left goes back */
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_FIXED);   /* Adaptive, Fixed, At breaks, Per player, round */
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
-    CHECK_STR(om_onui_dmode_name(u.room.dmode), "At breaks");
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
-    CHECK_STR(om_onui_dmode_name(u.room.dmode), "Per player");
-    CHECK_STR(om_onui_term(&u), "Per player delay");               /* R on it: a line of its own */
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.dl, OM_DL_NONE);
-    act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
-    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_EDGE); act_is(&u, OM_LA_DELAY, OM_DM_EDGE, 0);
-    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.dmode, OM_DM_BREAKS);
-    act_is(&u, OM_LA_DELAY, OM_DM_BREAKS, 0);
-    CHECK_STR(om_onui_term(&u), "Delay at breaks");               /* R on it: its mode's term */
+    u.sel = OM_RROW_DELAY;                                         /* the Delay row: A opens the choices, in the list's order */
+    for (i = 1; i < OM_DM_COUNT; i++) {
+        static const char *const k_name[] = { "Adaptive", "Fixed", "At breaks", "Per player" };
+        static const char *const k_term[] = { "", "Fixed delay", "Delay at breaks", "Per player delay" };
+        om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A);
+        CHECK_INT(u.room.dmode, i); act_is(&u, OM_LA_DELAY, (uint8_t)i, 0);
+        CHECK_STR(om_onui_dmode_name(u.room.dmode), k_name[i]);
+        CHECK_STR(om_onui_term(&u), k_term[i]);                    /* R on the row: its mode's term */
+    }
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_LEAVE_ROOM);   /* B there leaves, as anywhere in the room */
     om_onui_press(&u, OM_PK_B); CHECK_INT(u.dl, OM_DL_NONE);
 }
@@ -710,33 +708,42 @@ static void room_settings(void)
 {
     static const om_game_rules g4 = { 4, 2, 1 }, g10 = { 10, 2, 1 };
     om_onui u;
+    char v[16];
+    int i;
     om_onui_init(&u, "WARY");
     u.sess.st = OM_SS_ONLINE; u.sess.in_room = 1; u.sc = OM_SC_ROOM; u.is_host = 1;
     om_room_init(&u.room, "WARY", &g4, 0);
     u.sel = 0;
     u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_PING);    /* up from the seats */
-    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.ping_max, 150); CHECK_INT(u.act.kind, OM_LA_PINGS); CHECK_INT(u.act.a, 15);
-    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.ping_max, 300);
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.ping_max, 0); CHECK_INT(u.act.a, 0); u.act.kind = OM_LA_NONE;
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_LEFT);  /* nothing by accident: only A opens the choices */
+    CHECK_INT(u.room.ping_max, 0); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl, OM_DL_CHOICES); CHECK_INT(u.dl_sel, 0);
+    om_onui_press(&u, OM_PK_DOWN); CHECK_INT(u.room.ping_max, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.ping_max, 150); act_is(&u, OM_LA_PINGS, 15, 0); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl_sel, 1);             /* on the one it is */
+    om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_NONE, 0, 0);       /* taken again: nothing is sent */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_B);   /* B: as it was */
+    CHECK_INT(u.dl, OM_DL_NONE); CHECK_INT(u.room.ping_max, 150); act_is(&u, OM_LA_NONE, 0, 0);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A); act_is(&u, OM_LA_PINGS, 0, 0);
     u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);
     u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_PRIV);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), OM_RROW_PRIV);
-    CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), OM_RROW_PRIV);    /* Left / Right change it, never move */
+    CHECK_INT(om_onui_room_nav(&u, OM_PK_LEFT), OM_RROW_PRIV);    /* Left / Right never move */
     u.sel = om_onui_room_nav(&u, OM_PK_DOWN); CHECK_INT(u.sel, OM_RROW_DELAY);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_RIGHT), OM_RROW_DELAY);
     CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), OM_RROW_PING);
     u.sel = OM_RROW_PING; CHECK_INT(om_onui_room_nav(&u, OM_PK_DOWN), 0);   /* down: P1 */
     u.sel = OM_RROW_PRIV;
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 1); CHECK_INT(u.dl, OM_DL_NONE);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 0); CHECK_INT(u.dl, OM_DL_CHOICES);
+    om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 1); CHECK_INT(u.dl, OM_DL_NONE);
     act_is(&u, OM_LA_PRIVATE, 1, 0);
     CHECK_STR(om_onui_term(&u), "Private");
-    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.priv, 0); act_is(&u, OM_LA_PRIVATE, 0, 0);
-    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.priv, 1); act_is(&u, OM_LA_PRIVATE, 1, 0);
+    om_onui_press(&u, OM_PK_RIGHT); om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.room.priv, 1); act_is(&u, OM_LA_NONE, 0, 0);
     om_onui_press(&u, OM_PK_DOWN); act_is(&u, OM_LA_NONE, 0, 0);  /* the D-pad's Up / Down are the glue's moves */
     om_room_join(&u.room, "ORIN", 0);                              /* someone joins: the cursor stays on the row */
     om_room_join(&u.room, "KAZ", 1);
     CHECK_INT(u.sel, OM_RROW_PRIV);
-    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 0);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.priv, 0);
     u.sel = OM_RROW_DELAY; om_onui_press(&u, OM_PK_Y);            /* Y from a setting: back on it */
     CHECK_INT(u.sc, OM_SC_CHANGE_GAME); om_onui_press(&u, OM_PK_B);
     CHECK_INT(u.sc, OM_SC_ROOM); CHECK_INT(u.sel, OM_RROW_DELAY);
@@ -747,7 +754,26 @@ static void room_settings(void)
     u.sel = 0; u.sel = om_onui_room_nav(&u, OM_PK_UP);            /* watching: the rows are still there */
     CHECK_INT(u.sel, OM_RROW_PING);
     u.sel = om_onui_room_nav(&u, OM_PK_UP); CHECK_INT(u.sel, OM_RROW_DELAY);
-    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.dmode, OM_DM_FIXED); act_is(&u, OM_LA_DELAY, OM_DM_FIXED, 0);
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); act_is(&u, OM_LA_NONE, 0, 0);
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_DOWN); om_onui_press(&u, OM_PK_RIGHT);
+    CHECK_INT(u.fix, 0); om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.room.dmode, OM_DM_FIXED); act_is(&u, OM_LA_DELAY, OM_DM_FIXED, 0);   /* a helper that takes no number */
+    u.room.dmode_fix = 0;                                          /* one that does: measured, 6 .. 20, both ends stop */
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.dl_sel, OM_DM_FIXED); CHECK_INT(u.fix, 0);
+    om_onui_press(&u, OM_PK_LEFT); CHECK_INT(u.fix, 0);
+    om_onui_press(&u, OM_PK_RIGHT); CHECK_INT(u.fix, OM_FIX_MIN);
+    for (i = 0; i < 20; i++) om_onui_press(&u, OM_PK_RIGHT);
+    CHECK_INT(u.fix, OM_FIX_MAX);
+    for (i = 0; i < 10; i++) om_onui_press(&u, OM_PK_LEFT);
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.room.dmode_fix, 10); act_is(&u, OM_LA_DELAY, OM_DM_FIXED, 10);
+    om_onui_delay_value(v, u.room.dmode, u.room.dmode_fix); CHECK_STR(v, "Fixed 10");
+    om_onui_press(&u, OM_PK_A); CHECK_INT(u.fix, 10);              /* open again: the number it has, */
+    om_onui_press(&u, OM_PK_LEFT); om_onui_press(&u, OM_PK_B); CHECK_INT(u.room.dmode_fix, 10);    /* kept with B */
+    om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_UP); om_onui_press(&u, OM_PK_A);
+    CHECK_INT(u.room.dmode_fix, 0); act_is(&u, OM_LA_DELAY, OM_DM_ADAPTIVE, 0);
+    om_onui_delay_value(v, OM_DM_FIXED, 0); CHECK_STR(v, "Fixed"); om_onui_delay_value(v, OM_DM_FIXED, 6); CHECK_STR(v, "Fixed 6");
+    om_onui_press(&u, OM_PK_A); u.is_host = 0; ev(&u, OM_LE_ROOM, 0); CHECK_INT(u.dl, OM_DL_NONE);   /* another is host now */
+    u.is_host = 1;
     u.is_host = 0;                                                 /* a guest: read only, never reached */
     u.sel = 0; CHECK_INT(om_onui_room_nav(&u, OM_PK_UP), 0);
     u.sel = OM_RROW_PRIV; om_onui_press(&u, OM_PK_A); om_onui_press(&u, OM_PK_RIGHT);

@@ -297,8 +297,16 @@ int main(void)
             room_state(2, 1, 1); u.sel = 0; snprintf(n, sizeof n, "room_small_%s_%d", k_art[a], lg); check(n);
             room_state(10, 3, 3); u.sel = 11; snprintf(n, sizeof n, "room_full_%s_%d", k_art[a], lg); check(n);
             /* every dialog over the room and over the Lobby (the countdown, the invites among them) */
+            for (sc = 0; sc < 2 + OM_DM_COUNT * 2 + (int)OM_PING_STEPS; sc++) {   /* a setting's choices, each under the cursor */
+                room_state(10, 3, 3); u.is_host = 1; u.dl = OM_DL_CHOICES;
+                u.sel = sc < 2 ? OM_RROW_PRIV : sc < 10 ? OM_RROW_DELAY : OM_RROW_PING;
+                u.dl_sel = (uint8_t)(sc < 2 ? sc : sc < 10 ? (sc - 2) % OM_DM_COUNT : sc - 10);
+                u.room.dmode_fix = sc < 6 ? OM_FIX_NONE : 0; u.fix = sc < 6 ? 0 : 20;
+                u.room.dmode_def = lg ? u.dl_sel : 0xFF;
+                snprintf(n, sizeof n, "room_choices%02d_%s_%d", sc, k_art[a], lg); check(n);
+            }
             for (dl = 1; dl <= OM_DL_LAST; dl++) {
-                room_state(10, 3, 3); u.sel = 11;
+                room_state(10, 3, 3); u.sel = dl == OM_DL_CHOICES ? OM_RROW_DELAY : 11;
                 strcpy(u.inv, s_long ? "WWWWWWWWWWWW" : "RUDGER"); strcpy(u.edit, u.me); u.count = 10; u.n_acts = 2; u.acts[1] = 3;
                 lobby_rows(3, 2);
                 strcpy(u.rm, s_long ? "WWWWWWWWWWWW" : "BEN"); l.pick = title();   /* OM_DL_REMOVE's */

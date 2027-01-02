@@ -49,6 +49,7 @@ void om_room_init(om_room *r, const char *host, const om_game_rules *g, uint8_t 
     r->g.per_saturn = clamp(g->per_saturn, 1, OM_PER_SATURN_MAX);
     r->priv = priv ? 1 : 0;
     r->phase = OM_PH_ROOM;
+    r->dmode_def = r->dmode_fix = OM_FIX_NONE;          /* until the helper tells */
     r->host = (uint8_t)add(r, host, OM_RM_PLAYER, SEAT_BIT(1));
 }
 

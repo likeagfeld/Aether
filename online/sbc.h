@@ -190,6 +190,7 @@ typedef struct {
     char        news[SB_NEWS_MAX + 1];
     uint8_t     next;                 /* the member who becomes host if the host leaves (peer idx; FF none) */
     uint16_t    ping_max;             /* the host's ping limit in ms, 0: none */
+    uint8_t     dmode_fix;            /* (Aether) SB_DM_FIXED's frames, 0: measured; 0xFF: a helper that takes none */
     uint8_t     dmode_def;            /* the game's default mode (SB_DM_*; SB_DM_NONE: none, or an older helper) */
     uint8_t     dmode;                /* the input delay mode (SB_DM_*; SB_DM_NONE: a helper without the setting) */
     uint32_t    game;

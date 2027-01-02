@@ -180,7 +180,7 @@ static int room_act(om_glue *g, om_onui *ui, const om_lact *act, uint32_t frame)
     case OM_LA_START:   sbc_room_do(SB_RO_START, 0, 0); break;
     case OM_LA_CANCEL:  sbc_room_do(SB_RO_DECIDE, SB_DEC_CANCEL, 0); count_stop(g, ui); break;
     case OM_LA_PRIVATE: sbc_room_do(SB_RO_PRIVATE, act->a, 0); break;
-    case OM_LA_DELAY:   sbc_room_do(SB_RO_DELAY, act->a, 0); break;
+    case OM_LA_DELAY:   sbc_room_do(SB_RO_DELAY, act->a, act->b); break;
     case OM_LA_PINGS:   sbc_room_do(SB_RO_PINGS, act->a, 0); break;
     case OM_LA_GAMES:   act_games(g, ui); break;
     case OM_LA_SETGAME:

@@ -269,6 +269,14 @@ static void default_mode(void)
     s_default = OM_DM_EDGE; s_room_gen++;
     frames(120);
     CHECK_INT(u.room.dmode, OM_DM_ADAPTIVE); CHECK_INT(u.room.dmode_def, OM_DM_EDGE);
+    CHECK_INT(u.room.dmode_fix, OM_FIX_NONE);
+    s_fix = 12; s_room_gen++;
+    frames(120);
+    CHECK_INT(u.room.dmode_fix, 12);
+    u.act.kind = OM_LA_DELAY; u.act.a = OM_DM_FIXED; u.act.b = 14;    /* the host's choice goes out with its number */
+    frames(1);
+    CHECK_INT(s_do[s_dos - 1][0], SB_RO_DELAY); CHECK_INT(s_do[s_dos - 1][1], OM_DM_FIXED); CHECK_INT(s_do[s_dos - 1][5], 14);
+    s_fix = -1;
     s_default = 0xFF; s_room_gen++;
     frames(120);
     CHECK_INT(u.room.dmode_def, 0xFF);

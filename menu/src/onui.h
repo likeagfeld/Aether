@@ -11,6 +11,7 @@ enum { OM_SC_LIBRARY, OM_SC_CONNECT, OM_SC_NAME, OM_SC_LOBBY, OM_SC_PLAYERS, OM_
 enum { OM_DL_NONE, OM_DL_GO_ONLINE, OM_DL_DISCONNECT, OM_DL_DISCONNECT_TO_PLAY, OM_DL_INVITE, OM_DL_JOIN,
        OM_DL_CANT_JOIN, OM_DL_LEAVE_ROOM, OM_DL_HELP, OM_DL_NAME_TAKEN, OM_DL_RECONNECT_FAILED,
        OM_DL_ROOM_ACT, OM_DL_CONNTEST, OM_DL_COUNT, OM_DL_JOINQ, OM_DL_REJOIN, OM_DL_HOST_LEAVE, OM_DL_REMOVE,
+       OM_DL_CHOICES,                               /* a room setting's values: the row is sel, the cursor dl_sel */
        OM_DL_NOT_BACK,                              /* the host's Start while someone is on the way back */
        OM_DL_UPDATE, OM_DL_UPDATING };   /* the adapter's own update: offered; under way, restarting or failed (no key) */
 enum { OM_JOIN_PLAY, OM_JOIN_WATCH, OM_JOIN_CANCEL };   /* JOINQ, A on a room: its dl_sel */
@@ -66,6 +67,7 @@ typedef struct om_onui {
     uint8_t act_seat;                      /* their seat (0-based; 0xFF: not a seat) */
     uint8_t mv;                            /* the host's "Move to a seat": member + 1, the next A on an open seat */
     uint8_t count;                         /* OM_DL_COUNT: the start's seconds left (onglue.c from the helper's start) */
+    uint8_t fix;                           /* OM_DL_CHOICES: Fixed's frames as chosen there, 0: measured */
     uint8_t lost;                          /* back from a room's game, its call gone: a new one is being made */
     uint8_t ret;                           /* back from a room's game, before the modem: B is "Stay offline" (onglue.c) */
     uint8_t classic;
@@ -87,6 +89,9 @@ enum { OM_RA_TAKE, OM_RA_WATCH, OM_RA_WAIT, OM_RA_UNWAIT, OM_RA_MOVE, OM_RA_BENC
 #define OM_RROW_PING  0xFFu
 #define OM_PING_STEPS 4u                   /* off, 150, 200, 300 ms (the helper's PING_LIMITS) */
 uint16_t om_onui_ping_step(unsigned i);
+uint8_t om_onui_choices(const om_onui *u);           /* OM_DL_CHOICES: how many */
+#define OM_FIX_MIN 6u                      /* the frames a host may fix, as on the phone's page */
+#define OM_FIX_MAX 20u
 const char *om_onui_wait_label(const om_onui *u);   /* the waiting area's button, for where we are (NULL: not in the room) */
 uint8_t om_onui_room_rows(const om_onui *u);         /* the places: the seats, then the members not in one */
 uint8_t om_onui_room_nav(const om_onui *u, uint16_t pk);   /* the cursor after an Up / Down / Left / Right */
@@ -107,6 +112,8 @@ void om_onui_invite_toast(const om_onui *u, char *out, unsigned cap);
 /* an input delay mode's name (Adaptive, Fixed, At breaks, Per player) and its term (onterms.c) */
 const char *om_onui_dmode_name(uint8_t dmode);
 const char *om_onui_dmode_term(uint8_t dmode);
+/* the delay's value as the room's row shows it: "Adaptive", "Fixed 10" */
+void om_onui_delay_value(char out[16], uint8_t dmode, uint8_t fix);
 /* the term R explains on the highlighted item (onterms.c), NULL: none there */
 const char *om_onui_term(const om_onui *u);
 

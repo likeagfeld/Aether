@@ -123,6 +123,51 @@ static void actions_box(const om_onui *ui)
     }
 }
 
+/* --- a room setting's choices --- */
+static const char *choice_words(const om_onui *ui, int at)
+{   /* what the one under the cursor does */
+    static const char *const k_delay[OM_DM_COUNT] = { "Follows the line while you play", "Measured at the start, then kept",
+                                                      "Changes only when play pauses", "Each player's own, by their line" };
+    if (ui->sel == OM_RROW_PRIV) return at ? "Only players you invite" : "Anyone in the lobby can join";
+    if (ui->sel == OM_RROW_PING) return at ? "Slower players can only watch" : "Everyone can take a seat";
+    if (at != OM_DM_FIXED || ui->room.dmode_fix == OM_FIX_NONE) return k_delay[at];
+    if (!ui->fix) return "Measured. Right: your own number";
+    return "Left and Right: 6 to 20 frames";
+}
+
+static void choice_name(const om_onui *ui, int at, char text[LINE_CAP])
+{
+    static const char *const k_room[2] = { "Public", "Private" };
+    if (ui->sel == OM_RROW_PRIV) on_cat(text, k_room[at]);
+    else if (ui->sel == OM_RROW_DELAY) om_onui_delay_value(text, (uint8_t)at, ui->fix);
+    else if (at) on_cat(om_od_num(text, om_onui_ping_step((unsigned)at)), " ms");
+    else on_cat(text, "Off");
+}
+
+static void choices_box(const om_onui *ui)
+{
+    static const char *const k_title[3] = { "Room", "Delay", "Ping limit" };
+    int n = om_onui_choices(ui), is_delay = ui->sel == OM_RROW_DELAY, i, y = 83;
+    char text[LINE_CAP];
+    on_box(64, 53, 256, y + 15 * n + (is_delay ? 30 : 18), g_colour[C_DIALOG], box_edge());
+    box_title(k_title[ui->sel - OM_RROW_PRIV], 74, 74, 176);
+    for (i = 0; i < n; i++, y += 15) {
+        int selected = i == ui->dl_sel;
+        uint16_t paper = selected ? on_cursor_bar(70, y, 250, y + 13) : g_colour[C_DIALOG];
+        choice_name(ui, i, text);
+        on_pen(selected ? g_colour[C_TEXT] : g_colour[C_ROW], paper);
+        on_text(SLOT_MEDIUM, text, 84, y + 11);
+        if (is_delay && i == ui->room.dmode_def) on_default_mark(75, y + 5, g_colour[C_ACCENT2]);
+    }
+    on_pen(g_colour[C_PALE], g_colour[C_DIALOG]);
+    g_text_max_w = 180;
+    on_text(SLOT_WIDE, choice_words(ui, ui->dl_sel), 74, y + 12);
+    if (!is_delay || ui->dl_sel != ui->room.dmode_def) return;
+    on_pen(g_colour[C_ACCENT2], g_colour[C_DIALOG]);
+    on_default_mark(75, y + 18, g_colour[C_ACCENT2]);
+    on_text(SLOT_WIDE, "Aether's default for this game", 84, y + 24);
+}
+
 /* --- a question or a notice: a title, a line, one or two buttons --- */
 typedef struct {
     const char *title, *line, *button[2];
@@ -298,6 +343,7 @@ void on_dialog(const om_onui *ui, const om_odlobby *lobby)
     g_layer = ui->sc == OM_SC_CONNECT ? CONNECT_LAYER : DIALOG_LAYER;
     if (ui->dl == OM_DL_COUNT) { countdown_box(ui, lobby); return; }
     if (ui->dl == OM_DL_ROOM_ACT) { actions_box(ui); return; }
+    if (ui->dl == OM_DL_CHOICES) { choices_box(ui); return; }
     if (ui->dl == OM_DL_JOINQ && ui->sel >= 1 && ui->sel <= lobby->nr && lobby->r[ui->sel - 1].handle == ui->hl.id) {
         join_box(ui, &lobby->r[ui->sel - 1]);
         return;

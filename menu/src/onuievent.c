@@ -101,6 +101,7 @@ void om_onui_event(om_onui *ui, const om_lev *event)
     case OM_LE_ROOM:
         onui_follow_member(ui);
         if (ui->dl == OM_DL_NOT_BACK && !om_room_coming(&ui->room, &away)) ui->dl = OM_DL_NONE;    /* they are here */
+        if (ui->dl == OM_DL_CHOICES && !ui->is_host) ui->dl = OM_DL_NONE;
         break;
     case OM_LE_LEFT: left_room(ui, event->step); break;
     case OM_LE_REFUSED: refused(ui, event->step); break;

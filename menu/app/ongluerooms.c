@@ -111,6 +111,7 @@ static void head_of(const sb_room_t *from, om_room *room)
     room->dmode = from->dmode < OM_DM_COUNT ? from->dmode : OM_DM_ADAPTIVE;    /* SB_DM_NONE: an older helper */
     room->ping_max = from->ping_max;
     room->dmode_def = from->dmode_def;
+    room->dmode_fix = from->dmode_fix;
 }
 
 static int member_of_row(const sb_member_t *row, om_room *room)

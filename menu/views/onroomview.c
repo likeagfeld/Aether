@@ -266,11 +266,11 @@ static void groups_captions(const group_window win[GROUPS])
 
 /* the room's settings, the host's to change (onui.h OM_RROW_*), everyone's to read: option rows in the head's right
  * column, the caption left and the value right as Aether's other option rows */
-static void default_mark(int x, int y)
-{   /* a 5 x 5 diamond: this value is the game's default */
-    on_rect(x + 2, y, x + 2, y + 4, g_colour[C_ACCENT2], Z_ON_TEXT);
-    on_rect(x + 1, y + 1, x + 3, y + 3, g_colour[C_ACCENT2], Z_ON_TEXT);
-    on_rect(x, y + 2, x + 4, y + 2, g_colour[C_ACCENT2], Z_ON_TEXT);
+void on_default_mark(int x, int y, uint16_t ink)
+{
+    on_rect(x + 2, y, x + 2, y + 4, ink, Z_ON_TEXT);
+    on_rect(x + 1, y + 1, x + 3, y + 3, ink, Z_ON_TEXT);
+    on_rect(x, y + 2, x + 4, y + 2, ink, Z_ON_TEXT);
 }
 
 static void room_setting(const om_onui *ui, uint8_t row, const char *name, const char *value, int y, int is_default)
@@ -287,7 +287,7 @@ static void room_setting(const om_onui *ui, uint8_t row, const char *name, const
     on_pen(g_colour[C_TEXT], fill);
     g_text_align = TEXT_RIGHT;
     on_text(SLOT_SMALL, value, 304, y + 8);
-    if (is_default) default_mark(304 - on_text_w(value) - 9, y + 3);
+    if (is_default) on_default_mark(304 - on_text_w(value) - 9, y + 3, g_colour[C_ACCENT2]);
 }
 
 static void wait_button(const om_onui *ui)
@@ -322,10 +322,11 @@ static void own_place_chip(const om_onui *ui)
 
 static void settings_column(const om_onui *ui)
 {
-    char limit[10];
+    char limit[10], delay[16];
+    om_onui_delay_value(delay, ui->room.dmode, ui->room.dmode_fix == OM_FIX_NONE ? 0 : ui->room.dmode_fix);
     if (ui->room.ping_max) on_cat(om_od_num(limit, ui->room.ping_max), " ms");
     room_setting(ui, OM_RROW_PRIV, "ROOM", ui->room.priv ? "Private" : "Public", 65, 0);
-    room_setting(ui, OM_RROW_DELAY, "DELAY", om_onui_dmode_name(ui->room.dmode), 76, ui->room.dmode == ui->room.dmode_def);
+    room_setting(ui, OM_RROW_DELAY, "DELAY", delay, 76, ui->room.dmode == ui->room.dmode_def);
     room_setting(ui, OM_RROW_PING, "PING LIMIT", ui->room.ping_max ? limit : "Off", 87, 0);
 }
 

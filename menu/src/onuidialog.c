@@ -43,7 +43,7 @@ static void press_countdown(om_onui *ui, uint16_t keys)
 }
 
 /* Up / Down in a dialog that is a list. 1: a row was taken, the dialog is closed */
-static int press_list(om_onui *ui, uint8_t n_rows, uint16_t keys)
+int onui_press_list(om_onui *ui, uint8_t n_rows, uint16_t keys)
 {
     if (keys & (OM_PK_UP | OM_PK_DOWN)) ui->dl_sel = om_onui_step(ui->dl_sel, n_rows, keys);
     else if (keys & (OM_PK_A | OM_PK_B)) {
@@ -118,8 +118,9 @@ void onui_press_dialog(om_onui *ui, uint16_t keys)
     switch (kind) {
     case OM_DL_COUNT: press_countdown(ui, keys); break;
     case OM_DL_HELP: if (keys & (OM_PK_R | OM_PK_B)) ui->dl = OM_DL_NONE; break;
-    case OM_DL_JOINQ: if (press_list(ui, 3, keys) && ui->dl_sel != OM_JOIN_CANCEL) onui_join_room(ui, ui->dl_sel); break;
-    case OM_DL_ROOM_ACT: if (press_list(ui, ui->n_acts, keys)) onui_do_action(ui, ui->acts[ui->dl_sel]); break;
+    case OM_DL_JOINQ: if (onui_press_list(ui, 3, keys) && ui->dl_sel != OM_JOIN_CANCEL) onui_join_room(ui, ui->dl_sel); break;
+    case OM_DL_ROOM_ACT: if (onui_press_list(ui, ui->n_acts, keys)) onui_do_action(ui, ui->acts[ui->dl_sel]); break;
+    case OM_DL_CHOICES: onui_press_choices(ui, keys); break;
     case OM_DL_UPDATING: break;
     default: press_buttons(ui, kind, keys); break;
     }

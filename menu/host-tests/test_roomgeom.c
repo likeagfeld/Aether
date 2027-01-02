@@ -549,6 +549,29 @@ int main(void)
         }
         CHECK(dot[3] != dot[1]);
     }
+    {   /* a setting's choices: every line of the box fits in it (180 px), the default has its words under the cursor only */
+        static const uint8_t k_row[] = { OM_RROW_PRIV, OM_RROW_DELAY, OM_RROW_PING };
+        unsigned row, fix;
+        int j, at, told;
+        for (row = 0; row < 3; row++)
+            for (fix = 0; fix < 3; fix++) {
+                room_case(4, 0, 0);
+                u.is_host = 1; u.sel = k_row[row]; u.dl = OM_DL_CHOICES;
+                u.room.dmode_def = OM_DM_EDGE; u.room.dmode_fix = fix ? 0 : OM_FIX_NONE; u.fix = fix == 2 ? 20 : 0;
+                for (at = 0; at < om_onui_choices(&u); at++) {
+                    u.dl_sel = (uint8_t)at;
+                    s_nstr = told = 0;
+                    om_ondraw(&u, &l, &sty, 256, s_f++);
+                    for (j = 0; j < s_nstr; j++) {
+                        if (strstr(s_str[j], "In room") || strstr(s_str[j], "room\xC2")) continue;     /* the header's chip */
+                        CHECK(om_uf_width(&om_face_small, s_str[j]) <= 180);
+                        told += !strcmp(s_str[j], "Aether's default for this game");
+                    }
+                    CHECK_INT(told, row == 1 && at == OM_DM_EDGE);
+                }
+            }
+        u.dl = OM_DL_NONE;
+    }
     {   /* who is not here: in words where the tag and the ping stand, and in a line of the room; gone with the state */
         static const struct { uint8_t st; const char *word, *line; } k_case[] = {
             { OM_ST_RETURNING, "Coming back", "Waiting for BARTHOLOMEW2 to come back" },

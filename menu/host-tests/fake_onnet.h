@@ -102,6 +102,7 @@ static int s_pad_due;
 static const char *s_me = "ANNA";                               /* our own ROOM row's name (reset's) */
 static uint8_t s_mayu_where = SB_W_IN_ROOM;                     /* MAYU's ROOM row state */
 static uint8_t s_note, s_refuse, s_ok_arg;                         /* s_ok_arg: ROOM_DO OK's arg */
+static int s_fix = -1;                                           /* ... and Fixed's frames; -1: a helper that takes none */
 static int s_default = -1;                                       /* ROOM's default delay mode; -1: an older helper */
 static const char *s_news = "";                                    /* ROOM's news line */
 static uint8_t s_news_seq = 1;                                   /* ROOM's note; ROOM_DO answered ERROR s_refuse */                                  /* the last POLL's touched byte */
@@ -307,7 +308,7 @@ static void helper(uint8_t type, uint8_t seq, const uint8_t *b, int n)
                 r[k++] = 0;
                 r[k++] = 3; r[k++] = 0; r[k++] = (uint8_t)(s_mayu_ready << 2);   /* count, BE mask: row 2 */
                 if (s_ms >= 0) { r[k++] = (uint8_t)(s_ms >> 8); r[k++] = (uint8_t)s_ms; }   /* start's ms */
-                if (s_ms >= 0 && s_default >= 0) { r[k++] = 0; r[k++] = (uint8_t)s_default; }   /* ping limit, default mode */
+                if (s_ms >= 0 && s_default >= 0) { r[k++] = 0; r[k++] = (uint8_t)s_default; if (s_fix >= 0) r[k++] = (uint8_t)s_fix; }   /* ping limit, default mode, Fixed's frames */
             }
         }
         reply(SB_T_ROOM, seq, r, k);

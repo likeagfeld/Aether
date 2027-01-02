@@ -9,6 +9,8 @@ static const om_ongame k_game = { "Bomberman", 1, { 10, 2, 1 }, { 0 } };
 static void flip(om_onui *u)
 {
     u->sel = OM_RROW_PRIV;
+    om_onui_press(u, OM_PK_A);                             /* its choices: the other one */
+    om_onui_press(u, OM_PK_DOWN);
     om_onui_press(u, OM_PK_A);
     CHECK_INT(u->dl, OM_DL_NONE);
 }
@@ -60,6 +62,6 @@ int main(void)
     memset(&u.act, 0, sizeof u.act);
     u.sel = OM_RROW_PRIV;
     om_onui_press(&u, OM_PK_A);
-    CHECK_INT(r->priv, 0); CHECK_INT(u.act.kind, OM_LA_NONE);
+    CHECK_INT(r->priv, 0); CHECK_INT(u.act.kind, OM_LA_NONE); CHECK_INT(u.dl, OM_DL_NONE);
     return th_done("test_onpriv");
 }

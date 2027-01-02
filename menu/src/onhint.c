@@ -23,7 +23,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
     if (u->dl == OM_DL_COUNT) return bar(out, 0, u->is_host ? "BCancel start\0" : "BLeave room\0");
     if (u->dl == OM_DL_UPDATING) return 0;
     if (u->dl != OM_DL_NONE)
-        return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_JOINQ ||
+        return bar(out, 0, u->dl == OM_DL_GO_ONLINE || u->dl == OM_DL_ROOM_ACT || u->dl == OM_DL_CHOICES || u->dl == OM_DL_JOINQ ||
                            u->dl == OM_DL_REJOIN || u->dl == OM_DL_UPDATE ? "AOK\0BCancel\0" : "AOK\0");
     switch (u->sc) {
     case OM_SC_LIBRARY:
@@ -44,7 +44,7 @@ uint8_t om_hints(const om_onui *u, om_hint out[7])
         const om_member *x = m >= 0 ? &u->room.m[m] : 0;
         if (u->mv) return bar(out, 0, "AMove here\0BCancel\0");
         if (u->is_host) n = bar(out, 0, u->nogame ? "-SStart\0" : "+SStart\0");   /* no game: Start waits */
-        if (u->is_host && u->sel >= OM_RROW_PRIV)          /* a room setting: A, Left or Right */
+        if (u->is_host && u->sel >= OM_RROW_PRIV)          /* a room setting: its choices */
             n = bar(out, n, "AChange\0");
         else if (u->sel == OM_RROW_WAIT) {                 /* the waiting area's button: its own words */
             const char *w = om_onui_wait_label(u);
