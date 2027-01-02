@@ -6,7 +6,9 @@
 #include "libidx.h"
 #define OM_FAVS_MAX   256u
 #define OM_RECENT_MAX 20u
-typedef struct { uint16_t idx[OM_FAVS_MAX]; uint16_t n, cap, dropped; } om_plist;
+#define OM_PLIST_FROM 48u
+/* from: the list its first game was started from (browse.h om_browse_place), a "#from" line in the file, "" none */
+typedef struct { uint16_t idx[OM_FAVS_MAX]; uint16_t n, cap, dropped; char from[OM_PLIST_FROM]; } om_plist;
 typedef struct { const om_libidx *lib; uint16_t *order; } om_pathidx;
 void om_pathidx_build(om_pathidx *px, const om_libidx *l, uint16_t *order, uint16_t *tmp);
 int om_pathidx_find(const om_pathidx *px, const char *path);

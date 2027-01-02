@@ -253,16 +253,27 @@ static int into(om_browse *b, uint16_t f)
     return sel && sel->kind == OM_IT_FOLDER && sel->idx == f && om_browse_enter(b) == 1;
 }
 
+static uint16_t row_of(const om_browse *b, uint16_t entry)
+{   /* another disc of a set: the set's row */
+    return entry < b->sort->n && om_sort_hidden(b->sort, entry) ? (uint16_t)om_discset_row(b->lib, entry) : entry;
+}
+
+static int select_game(om_browse *b, uint16_t row)
+{
+    om_item want = { OM_IT_GAME, row };
+    const om_item *sel;
+    reselect(b, want);
+    sel = om_browse_selected(b);
+    return sel && sel->kind == OM_IT_GAME && sel->idx == row;
+}
+
 int om_browse_reveal(om_browse *b, uint16_t entry)
 {
     const om_tree *t = b->tree;
     uint16_t chain[OM_MAX_DEPTH], f, home = 0xFFFF;
     uint32_t i;
     int n = 0, j;
-    om_item want;
-    const om_item *sel;
-    if (entry < b->sort->n && om_sort_hidden(b->sort, entry))   /* another disc of a set: the set's row */
-        entry = (uint16_t)om_discset_row(b->lib, entry);
+    entry = row_of(b, entry);
     if (entry >= b->lib->count || entry >= b->sort->n || !ok(b, entry)) { to_root(b); return 0; }
     if (multi(b)) home = 0;                                /* the Multi-disc list is flat */
     for (f = 0; f < t->nfolders && home == 0xFFFF; f++)
@@ -277,12 +288,38 @@ int om_browse_reveal(om_browse *b, uint16_t entry)
     to_root(b);
     for (j = n - 1; j >= 0; j--)
         if (!into(b, chain[j])) { to_root(b); return 0; }
-    want.kind = OM_IT_GAME;
-    want.idx = entry;
-    reselect(b, want);
-    sel = om_browse_selected(b);
-    if (!sel || sel->kind != OM_IT_GAME || sel->idx != entry) { to_root(b); return 0; }
+    if (!select_game(b, entry)) { to_root(b); return 0; }
     return 1;
+}
+
+void om_browse_place(const om_browse *b, char *out, uint32_t cap)
+{
+    out[0] = 0;
+    if (b->loc.kind == OM_LOC_VROOT || b->loc.kind == OM_LOC_VSUB) om_browse_path(b, out, cap);
+}
+
+/* into the row that place ("/Genre/Racing", "/Racing") names first; what is left of place, NULL: no such row */
+static const char *enter_named(om_browse *b, const char *place)
+{
+    char name[OM_PLIST_FROM];
+    size_t n;
+    uint16_t i;
+    for (i = 0; *place == '/' && i < b->n; i++) {
+        if (b->view[i].kind != OM_IT_VROOT && b->view[i].kind != OM_IT_VSUB) continue;
+        om_browse_label(b, &b->view[i], name, sizeof name);
+        n = strlen(name) - 1u;                              /* without the label's "/" */
+        if (strncmp(place + 1, name, n) || (place[1 + n] && place[1 + n] != '/')) continue;
+        b->cur = i;
+        return om_browse_enter(b) == 1 ? place + 1 + n : NULL;
+    }
+    return NULL;
+}
+
+int om_browse_return(om_browse *b, const char *place, uint16_t entry)
+{
+    to_root(b);
+    while (place && *place) place = enter_named(b, place);
+    return place && b->depth && select_game(b, row_of(b, entry)) ? 1 : om_browse_reveal(b, entry);
 }
 
 int om_browse_in_aether(const om_browse *b, uint16_t entry)

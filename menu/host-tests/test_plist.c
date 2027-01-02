@@ -69,6 +69,24 @@ int main(void)
         om_plist_push_front(&z, 1);                               /* must be a safe no-op, not an underflow */
         CHECK_INT(z.n, 0);
     }
+    {   /* "#from": the list the first game was started from; gone with that game, no part of the count */
+        static const char keep[] = "#from /Favorites\nunknown.iso\n", lost[] = "#from /Favorites\ngone.iso\nunknown.iso\n";
+        char longest[80];
+        om_plist_init(&p, OM_RECENT_MAX);
+        CHECK_INT(om_plist_parse(&p, &px, keep, sizeof keep - 1), OM_OK);
+        CHECK_INT(p.n, 1); CHECK_INT(p.dropped, 0); CHECK_STR(p.from, "/Favorites");
+        next = 0;
+        CHECK_INT(om_plist_emit(&p, &l, &next, out, 28), 0); CHECK_INT(next, 0);      /* the two lines only together */
+        CHECK_INT(om_plist_emit(&p, &l, &next, out, 29), 29);
+        CHECK(memcmp(out, keep, 29) == 0);
+        om_plist_init(&p, OM_RECENT_MAX);
+        CHECK_STR(p.from, "");
+        CHECK_INT(om_plist_parse(&p, &px, lost, sizeof lost - 1), OM_OK);
+        CHECK_INT(p.n, 1); CHECK_STR(p.from, "");
+        snprintf(longest, sizeof longest, "#from /%060d\n", 0);
+        om_plist_init(&p, OM_RECENT_MAX);
+        CHECK_INT(om_plist_parse(&p, &px, longest, (uint32_t)strlen(longest)), OM_OK); CHECK_STR(p.from, "");
+    }
     free(f);
     return th_done("test_plist");
 }

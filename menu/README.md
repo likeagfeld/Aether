@@ -103,7 +103,7 @@ Prefixes that don't name their file:
 | File | Written by | Read by |
 |---|---|---|
 | `SETTINGS.INI` (its settings: `contract/settings.json`) | the menu, the Card Manager | both |
-| `FAVS.TXT`, `RECENT.TXT` | the menu; the Card Manager when it renames or moves games | both |
+| `FAVS.TXT`, `RECENT.TXT` | the menu; the Card Manager when it renames or moves games | both; in `RECENT.TXT` a first line `#from /Favorites` names the list its first game was started from, a comment to all but the menu (`src/plist.c`) |
 | `PERGAME.INI` | the menu, the Card Manager | both |
 | `USEREDIT.INI` | the Card Manager | both; the menu (`LIBUPD.BIN`) only the sections `[MATCH]` and `[DISCSETS]` |
 | `CHEATS.PAK` | the Card Manager; the Cheats popup adds a game's new record at the end | the menu, the launcher |

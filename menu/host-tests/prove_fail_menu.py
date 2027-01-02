@@ -159,6 +159,8 @@ M = [
  ("invite: its answer has no room of its own", "menu/src/onuidialog.c", "onui_ask_link(ui, OM_LA_ANSWER, ui->inv_id, 1);", "onui_ask_link(ui, OM_LA_ANSWER, 0, 1);", "test_onuibox"),
  ("return's screen: the swap's steps as text over it", "menu/launcher/lswap.c", "    if (om_rt_on) om_rt_bar(p->step, p->steps);\n    else if (om_lg_on)", "    if (om_lg_on)", "test_lreturn"),
  ("return's screen: an undone swap not said", "menu/launcher/lswap.c", "        if (strstr(line, \"FAILED\")) om_rt_notice(line, \"\");\n", "", "test_lreturn"),
+ ("return: always to the game's own folder", "menu/src/browse.c", "    while (place && *place) place = enter_named(b, place);\n", "    place = NULL; (void)enter_named;\n", "test_reveal"),
+ ("return: a list kept for another game than the one it was for", "menu/src/plist.c", "        if (e < 0 && !p->n)\n            p->from[0] = 0;", "", "test_plist"),
  ("card: a room mate without a number", "menu/src/onuiroom.c", "member->peer ? member->peer : NO_PEER;", "0;", "test_onuibox"),
 ]
 only = sys.argv[1].split(",") if len(sys.argv) > 1 else None
