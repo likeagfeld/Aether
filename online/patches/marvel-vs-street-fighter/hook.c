@@ -100,12 +100,12 @@ static unsigned short drive_bits(void)
     return 1 + ((long)PLAIN(VOICE) >= 0) + 2 * G.idle;
 }
 
-static int all_say(unsigned short mask, unsigned short what)
+static int all_say(unsigned short mask, unsigned short what)    /* in this step's pads: S.run is the next one's already */
 {
     int i;
 
     for (i = 0; i < PLAYERS; i++) {
-        unsigned short b = ls_pad_of(i);
+        unsigned short b = S.q[(S.run - 1) % LS_QN][i];
 
         if (b != LS_PAD_ABSENT && b != LS_PAD_SYNC && (b & 7) && (((b & 7) - 1) & mask) != what)
             return 0;
@@ -213,7 +213,7 @@ void hook_movie_(void);
 __asm__(".text\n .align 2\n .global _hook_movie_\n_hook_movie_:\n mov.l 1f,r0\n jsr @r0\n nop\n lds.l @r15+,pr\n rts\n nop\n .align 2\n"
         "1: .long _hook_movie\n");
 
-static const unsigned long kinds[PLAYERS] = {2, 2};
+static const unsigned long kinds[PLAYERS] = {2, 2}, ports[PLAYERS] = {1, 1};    /* a port with no pad pauses the game */
 /* The save: a session's consoles see the host's alone (patches/common/lssave.h), staged at SAVE_STAGE. */
 #define LS_SAVE_AT   0x06009000
 #define LS_SAVE_MAX  0x01E0
@@ -232,7 +232,8 @@ void hook_main(void)
     for (p = bss_start; p < bss_end; p++)
         *p = 0;
     if (ls_take_seed(L(KEPT + 4))) {
-        L(0x06002D30) = (unsigned long)kinds;       /* the system call for KINDS */
+        L(0x06002D30) = (unsigned long)kinds;       /* the system calls for KINDS and PORTS */
+        L(0x06002D3C) = (unsigned long)ports;
         igr_move(igr_copy, (const unsigned long *)(KEPT + 8));
     }
     hook_bup_tbl = BIOS_BUP_TBL;
