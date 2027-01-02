@@ -424,7 +424,7 @@ static int ring_of_steps(int out, int pass, int lost, int queued, int pad, int w
             n = (int)A.starts, k = hb_taken - hb_line;
             (void)status();
             CHECK(out || held_last == i || (ends ? (int)A.starts > n && (int)A.starts <= n + 3 : (int)A.starts - n == 1), "field %d: %d visits at the end of the pass", i, (int)A.starts - n);
-            CHECK(!ends || line_now() < 160, "field %d: the last visit ends in line %d", i, (int)line_now());
+            CHECK(!ends || line_now() < 145, "field %d: the last visit ends in line %d", i, (int)line_now());
             CHECK(out || hb_line - hb_due + k == hb_taken, "field %d: %d lines have gone by, %d are counted", i, hb_line + k, hb_taken);
             counts_lines = 0;
         }

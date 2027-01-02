@@ -38,7 +38,7 @@ MUTATIONS = (
 # p2hook.h and p2link.h's P2_FIELD: (what is broken, the file, the text, its replacement)
 HOOK_MUTATIONS = (
     ("late: the header's check is SATURNET's", "p2link.h", "a ^ (a << 1 | a >> 7) ^ n ^ n << 2 ^ 0xAF", "~(a ^ n)"),
-    ("late: the header's check misses two wrong bits", "p2link.h", "in[3] || in[2] > P2_MAX)", "in[3] || in[2] > 255)"),
+    ("late: the header's check misses two wrong bits", "p2link.h", "in[3] || in[2] > P2_MAX)", "in[3] || (in[2] > P2_MAX && (in[2] = P2_MAX, 0)))"),
     ("late: a visit that was cut off counts", "p2link.h", "    if (P2.visits != me) {\n        P2_UNMASK(sr);", "    if (0) {\n        P2_UNMASK(sr);"),
     ("late: a visit that was cut off starts a frame", "p2link.h", "        if (P2.visits != me)\n            return 0;\n", ""),
     ("late: an interrupt between the check and the bytes' way into the ring", "p2link.h", "failed:\n    (void)p2_mask();\n", "failed:\n"),
@@ -142,6 +142,8 @@ HOOK_MUTATIONS = (
     ("late: one frame at the end of a pass that is all the game looks", "p2hook.h", "                if (LS_P2_ENDS)\n", "                if (0)\n"),
     ("late: ... none after one that ends in V-blank", "p2hook.h", "if (LS_P2_ENDS && P2H.owed == 2 && ", "if (0 && P2H.owed == 2 && "),
     ("late: ... with the pads' read not far", "p2hook.h", "(LS_P2_ENDS ? ls_p2_room() : ", "("),
+    ("a masked wait makes no visit while a byte waits to be read", "p2hook.h", "    sr = p2_mask();\n    if (!LS_P2_VBLANK()) {\n        ls_p2_v[0].low = 1;",
+     "    if (P2.rh != P2.rt)\n        return;\n    sr = p2_mask();\n    if (!LS_P2_VBLANK()) {\n        ls_p2_v[0].low = 1;"),
     ("a masked wait makes no visit", "p2hook.h", "    } else if (!LS_P2_AFTER && ls_p2_v[0].low && (!LS_P2_BRIEF || P2_SHUT(sr))) {", "    } else if (0) {"),
     ("a read that masks for a moment makes the visit", "p2hook.h", "(!LS_P2_BRIEF || P2_SHUT(sr))", "1"),
     ("... and a masked wait none", "p2hook.h", "(!LS_P2_BRIEF || P2_SHUT(sr))", "!LS_P2_BRIEF"),

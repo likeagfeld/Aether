@@ -3379,7 +3379,7 @@
    },
    "hardware": "untested",
    "version": "v0.12",
-   "changes": "Needed to play online now. Plays on the WiFi adapter too. ARCADE for two, and computer cars.",
+   "changes": "Needed to play online now. Plays on the WiFi adapter too. ARCADE for up to four, and computer cars.",
    "rooms": [
     {
      "id": "574A356C",

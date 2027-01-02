@@ -117,6 +117,10 @@ static void ls_wr(unsigned char v)
     }
     unmarked += !sending_now();
 #endif
+    if (ntx == sizeof tx) {             /* a loop without an end: it must not write over the test */
+        puts("FAIL: more bytes sent than the test holds");
+        exit(3);
+    }
     tx[ntx++] = v;
 }
 

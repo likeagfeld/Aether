@@ -36,24 +36,33 @@ class Places(unittest.TestCase):
 
 # Main stacks that begin near the module: how far down they came in play over the emulated adapter, with a visit in it and V-BLANK-OUT's work in that
 # (write logs)
-STACK = {"nights": 0x06001BA8, "guardian-heroes": 0x06001A84, "die-hard": 0x06001CB0, "sonic-r": 0x06001B30}
+STACK = {"nights": 0x06001BA8, "guardian-heroes": 0x06001A84, "die-hard": 0x06001CB0, "sonic-r": 0x06001B30, "duke-nukem-3d": 0x06006158}
 DEEPER = 100    # bytes: V-BLANK-IN in the middle of a status read and V-BLANK-OUT in the deepest part of a visit, at once: 68 by reading
 # Main stacks that begin elsewhere (the value at the first visit, emulated). FAR: a reserve, not a measured depth
 STARTS = {"battle-garegga": 0x06005C28, "cho-aniki": 0x06010000, "cotton-boomerang": 0x06043068, "decathlete": 0x06005910, "dodonpachi": 0x0602FFA8,
           "fighting-vipers": 0x060FFC00, "megamix": 0x060FFC00, "virtua-fighter-2": 0x060FFC00, "fire-pro-s": 0x060FFC00, "guardian-force": 0x06012BD4,
           "keriotosse": 0x0600BC20, "legend-of-oasis": 0x060F7D34, "manx-tt": 0x0601209C, "radiant-silvergun": 0x06015C7C,
           "three-dirty-dwarves": 0x06004000, "virtual-on": 0x06100000, "warcraft-ii": 0x060653C0, "winter-heat": 0x06012834, "bomberman": 0x060BCBC0,
-          "sega-rally": 0x0604FD5C}
+          "sega-rally": 0x0604FD5C,
+          # the lowest word written, over a whole play
+          "street-fighter-alpha": 0x06008724, "blast-chamber": 0x060FF84C, "death-tank": 0x0605A3F0, "astal": 0x06001AC8}
 FAR = 0x1000
 # Nobody has measured these yet: a name leaves the list for one of the two above, never without a play
-UNKNOWN = {"burning-rangers", "street-fighter-alpha", "street-racer", "virtua-racing", "puzzle-fighter", "sexy-parodius", "salamander", "batsugun",
-           "elevator-action", "daytona", "puyo-puyo-sun", "puzzle-bobble-3", "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98",
-           "blast-chamber", "death-tank", "duke-nukem-3d", "astal"}
+UNKNOWN = {"burning-rangers", "street-racer", "virtua-racing", "puzzle-fighter", "sexy-parodius", "salamander", "batsugun",
+           "elevator-action", "daytona", "puyo-puyo-sun", "puzzle-bobble-3", "shadows-of-the-tusk", "virtua-fighter-remix", "worldwide-soccer-98"}
+# The second processor's stacks: the lowest word written, over a whole play. Where a piece ends near one it takes no interrupt, or what one needs is in it
+SECOND = {"astal": (0x06000EC4,), "battle-garegga": (0x06001DC8,), "blast-chamber": (0x06001CEC,), "burning-rangers": (0x06000FB0,),
+          "cho-aniki": (0x06000FB0,), "cotton-boomerang": (0x06001D30,), "death-tank": (0x06000FF4,), "die-hard": (0x06000DC8,),
+          "dodonpachi": (0x06000FF0, 0x06001DFC), "duke-nukem-3d": (0x06000E10,), "fighting-vipers": (0x06000F68,), "fire-pro-s": (0x06000E30,),
+          "guardian-force": (0x06000FF8, 0x06001D30), "guardian-heroes": (0x06000F88,), "keriotosse": (0x06000FF8, 0x06001DDC),
+          "manx-tt": (0x06000FF8,), "megamix": (0x06000F5C,), "nights": (0x06000FF4,), "radiant-silvergun": (0x06001DDC,),
+          "sonic-r": (0x06000FF8, 0x060016B0), "street-fighter-alpha": (0x06000FA0,), "three-dirty-dwarves": (0x06000FB4,),
+          "virtua-fighter-2": (0x06000F70,), "virtual-on": (0x06000F9C,), "winter-heat": (0x06001DDC,)}
 
 
 def pieces(name):
     g = adapterfile.GAMES[name]
-    return [(lo, hi) for lo, hi, _ in g.pieces] or [(0x06001010, g.end)]
+    return [(lo, hi) for lo, hi, _ in g.pieces] or [(g.base, g.end)]
 
 
 class Stack(unittest.TestCase):
@@ -64,12 +73,24 @@ class Stack(unittest.TestCase):
         """Guardian Heroes: 36 bytes were left between the module's end and the lowest word written"""
         for name, low in STACK.items():
             with self.subTest(name):
-                self.assertLessEqual(max(hi for lo, hi in pieces(name) if lo < 0x06002000), low - DEEPER)
+                self.assertLessEqual(max(hi for lo, hi in pieces(name) if lo < low), low - DEEPER)
 
     def test_no_piece_lies_under_a_stack_that_begins_elsewhere(self):
         for name, start in STARTS.items():
             with self.subTest(name):
                 self.assertEqual([p for p in pieces(name) if p[0] < start and p[1] > start - FAR], [])
+
+    def over(self, name):
+        return [p for p in pieces(name) for low in SECOND[name] if p[0] < low < p[1]]
+
+    def test_no_piece_lies_in_the_second_processors_stack(self):
+        for name in SECOND:
+            with self.subTest(name):
+                self.assertEqual(self.over(name), [])
+        g = adapterfile.GAMES["burning-rangers"]
+        with self.subTest("a piece up to 06000FC0"), unittest.mock.patch.dict(adapterfile.GAMES, {"burning-rangers": g._replace(
+                pieces=((0x06000D58, 0x06000FC0, ()),))}):
+            self.assertEqual(len(self.over("burning-rangers")), 1)
 
 
 # The line at which 95 of 100 visits had begun, in play over the emulated adapter (visits logs): the games whose V-BLANK-IN visit is over early

@@ -6,6 +6,7 @@
 FV_CUE adds the disc tests (mkfv.py --plain, and the online-disc layout);
 the hook layout tests need ./build.sh. Neither writes to FV_CUE's folder."""
 
+import json
 import os
 import re
 import shutil
@@ -129,7 +130,7 @@ class Save(unittest.TestCase):
         self.assertLessEqual(at + end, 0x060A4000)                            # its first buffer (the staff roll)
 
     def test_mkonline_pins_the_match_id(self):
-        self.assertEqual(MATCH_IDS["SBFV"], "56E4E852")
+        self.assertEqual(MATCH_IDS["SBFV"], json.loads((REPO / "tools" / "pins_adapter.json").read_text())["SBFV"]["id"])    # the built disc's
         self.assertIsNone(GAMES["SBFV"].ref)
         self.assertTrue(GAMES["SBFV"].retail)
 
