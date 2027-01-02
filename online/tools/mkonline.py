@@ -217,7 +217,7 @@ GAMES = {
                    SB + ["--mailbox", "06003FFC", "--save", "ELEVATOR_ON:002FC000:FC"], None),
     "SBXVSF": Game(DISPLAY_NAMES["SBXVSF"], "X-Men vs. Street Fighter (Japan) (3M), Redump",
                    "0c9a8b0b0e062943b458c7f2bf381119", ("xmen-vs-street-fighter/mkxvsf.py", "xvsf", []),
-                   SB + ["--mailbox", "06003FFC"], None, False),
+                   SB + ["--mailbox", "06003FFC", "--save", "XMEN_VS_ON_:002FC000:3E0"], None, False),
 }
 
 # The lockstep discs' published match ids (games.json, sbhelper.py ROOM_GAME_IDS): mkdisc.py's default is a CRC over the
