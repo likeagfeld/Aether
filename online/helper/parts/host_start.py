@@ -21,7 +21,7 @@ class HostStart:
         if not r.game:
             return E_NO_GAME, 0
         if r.phase in (PH_LOADING, PH_WAITING):
-            return 0, sum(1 for h in r.start["plays"] if h)     # pressed again: the start already stands
+            return self._pressed_again(r)
         if r.playing:
             return E_PLAYING, 0
         if self.rooms.seating.sit_out(r):
@@ -95,6 +95,29 @@ class HostStart:
             "; left out: " + ", ".join(self.rooms.name_of(h, r) for h in left) if left else ""))
         self.rooms.our_start.follow(r)
         return 0, len(players)
+
+    def _pressed_again(self, r):
+        """Start while a start stands. Its game's disc asks the host about who is missing; Aether's menu has only Start."""
+        n, missing = sum(1 for h in r.start["plays"] if h), self.rooms.start_loading.missing(r)
+        if r.phase == PH_WAITING and self.L.local["title"] == AETHER_TITLE:
+            if self.L.hid in missing:
+                self.cancel(r, "the host starts again")
+                return self.press()
+            self.decide(DEC_GO)
+        elif missing:
+            line = "Waiting for %s to load" % ", ".join(self.rooms.name_of(h, r) for h in missing)
+            self.L.news.tell(line, line if len(line) <= NEWS_MAX else "Waiting for %d players to load" % len(missing))
+        return 0, n
+
+    def host_left(self, r):
+        """The countdown is over and our Saturn has said goodbye: nobody would answer for this start."""
+        saturn = self.L.presence
+        if not saturn.said_bye or saturn.here or saturn.returning:
+            return False
+        r.count_end = None
+        self.rooms.say(r, "The start stopped: %s is away" % self.rooms.name_of(self.L.hid, r))
+        self.rooms.changed(r, "the countdown ended: our Saturn has hung up")
+        return True
 
     def decide(self, what):
         """Host, while the start waits for consoles that did not load: start without them, wait, or cancel. Arg: how

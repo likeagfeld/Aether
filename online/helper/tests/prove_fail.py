@@ -1414,8 +1414,16 @@ MUTATIONS = [
     (PY, "web: health not taken from the host", "        self.health = dict(t=now, frame=frame,",
      "        self.health = None and dict(t=now, frame=frame,"),
     (PY, "web: statuses: idle shown as in menu", 'if where == W_SWITCHBOARD and L._lflags(False) & L_IDLE:', "if False:"),
-    (PY, "rooms: a second start press refused", "        if r.phase in (PH_LOADING, PH_WAITING):\n            return 0, sum(",
-     "        if False:\n            return 0, sum("),
+    (PY, "rooms: a second start press refused", "        if r.phase in (PH_LOADING, PH_WAITING):\n            return self._pressed_again(r)",
+     "        if False:\n            return self._pressed_again(r)"),
+    (PY, "stuck start: goes on though the host has gone", "not self.rooms.host_start.host_left(r)", "True"),
+    (PY, "stuck start: a host that is back stops it", "if not saturn.said_bye or saturn.here or", "if not saturn.said_bye or"),
+    (PY, "stuck start: a host on its way back from a game stops it", "saturn.here or saturn.returning:", "saturn.here:"),
+    (PY, "stuck start: stands though the host's disc did not load", "                    L.rooms.our_start.came_back()", "                    pass"),
+    (PY, "stuck start: Start with the host missing goes nowhere", "            if self.L.hid in missing:\n", "            if False:\n"),
+    (PY, "stuck start: Start on the menu answers nothing", "            self.decide(DEC_GO)\n", ""),
+    (PY, "stuck start: Start on the game's disc answers its question", "and self.L.local[\"title\"] == AETHER_TITLE:", "and True:"),
+    (PY, "stuck start: Start while it loads says nothing", "            self.L.news.tell(line, line if len(line) <= NEWS_MAX else \"Waiting", "            str(line if len(line) <= NEWS_MAX else \"Waiting"),
     (PY, "rooms: the start goes without the missing after a minute", '        if waiting and not c.get("go"):',
      '        if waiting and not c.get("go") and now - c["t"] < START_LOAD_S:'),
     (PY, "rooms: the host is never asked", "            if asks and missing and (", "            if False and missing and ("),
@@ -1794,7 +1802,7 @@ MUTATIONS = [
     (PY, "room rules: countdown: a takeover keeps it", "        r.count_end = None      # the old host's countdown", "        pass      # the old host's countdown"),
     (PY, "web: countdown: no cancel on the page", "    if (host) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")", "    if (false) h += `<div class=\"bar\">` + btn(\"Cancel the start\", {op: \"decide\", what: \"cancel\"}, \"no\")"),
     (PY, "web: countdown: not shown on the page", "  if (counting) {", "  if (false) {"),
-    (PY, "room rules: countdown: never ends", "        over = r.count_end is not None and now >= r.count_end\n", "        over = False\n"),
+    (PY, "room rules: countdown: never ends", "        over = r.count_end is not None and now >= r.count_end and", "        over = False and"),
     (PY, "room rules: countdown: the cancel ignored", "if r.count_end is not None and what == DEC_CANCEL:", "if False:"),
     (PY, "room rules: countdown: not on the Saturn", "struct.pack(\">HH\", mask, count_ms(r, self.L.clock()))", "struct.pack(\">HH\", mask, 0)"),
     (PY, "room rules: countdown: not between helpers", "(struct.pack(\">H\", cnt) if cnt or r.ping_max else b\"\")", "(bytes(2) if r.ping_max else b\"\")"),
@@ -2714,6 +2722,8 @@ def main():
                 mods = ["test_resend"]
             elif what.startswith("older disc:"):
                 mods = ["test_older_disc"]
+            elif what.startswith("stuck start:"):
+                mods = ["test_stuck_start"]
             elif what.startswith("late return:"):
                 mods = ["test_late_return"]
             elif what.startswith("room lost:"):

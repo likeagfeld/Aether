@@ -81,6 +81,15 @@ class OurStart:
         if back and L.versions.rows(game) and not L.rooms_client:   # a Lite disc's own screen is the room
             L.start_cancelled(game, why)
 
+    def came_back(self):
+        """Our Saturn went to load the start's game and is on Aether's menu again, which asks its player nothing: a start
+        of our room ends."""
+        r = self.rooms.room()
+        if r is not None and r.host == self.L.hid and r.phase in (PH_LOADING, PH_WAITING) and \
+                self.current and self.current[:2] == (r.rid, r.start["stamp"]):
+            self.rooms.say(r, "%s's disc did not load" % self.rooms.name_of(r.host, r))
+            self.rooms.host_start.cancel(r, "our Saturn came back without the game")
+
     def sync(self, st):
         """The lockstep session a start set up follows the start's changes (a member left, the host said go)."""
         ls = self.L.ls

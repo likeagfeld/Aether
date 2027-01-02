@@ -96,6 +96,8 @@ class SaturnHello:
             if self.helper.loads.loaded_t == L.partner.want_t:
                 log.info("pending start %08X: our Saturn said LOADING and came back on %08X; not loaded again",
                          L.partner.want, self.helper.game)
+                if not self.helper.game and not (L.ls and L.ls.boot.reloading()):
+                    L.rooms.our_start.came_back()
             else:
                 self.helper.loads.next_load = (L.partner.want, LOAD_PARTNER)
                 log.info("pending start %08X: our Saturn loads it (LOAD on its next POLL)", L.partner.want)
