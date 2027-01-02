@@ -109,6 +109,7 @@ Each type of test has one file: the setup, then every run, newest first. A new r
 | [Salamander Deluxe Pack Plus](game-salamander.md) | Can two people play its three games together online? | Works on the emulator: all three games, a room of three with a player swapped in play in each | 2027-01-02 |
 | [Batsugun](game-batsugun.md) | Can two people play it together online? | Works on the emulator: a whole game, a room of three with a player swapped in play. December's hang is gone | 2027-01-02 |
 | [Elevator Action Returns](game-elevator-action.md) | Can two people play it together online? | Works on the emulator: a game for two, the start of all six missions, a room of three with a player swapped in play | 2027-01-02 |
+| [X-Men vs. Street Fighter](game-xmen-vs-street-fighter.md) | Can two people play it together online, with the 4 MB RAM cartridge beside the modem? | Works on the emulator: versus and arcade, a room of three with a player swapped in a fight, a cut line; and between a MiSTer and an emulated console | 2027-01-02 |
 | [NBA Jam TE](game-nba-jam.md) | Do two to four consoles stay in step in the game's own MULTI PLAY mode? | Works on the emulator; the patch is old and was never merged | 2026-11-29 |
 | [Which games could be added](game-new-patches.md) | Which other games run online on the bench? | Most do; Batsugun never got past its first screen | 2026-12-13 |
 | [Skipping the opening movie together](boot-movies.md) | Does one player's Start skip the opening for everybody at the same step? | Works on the emulator | 2026-12-23 |

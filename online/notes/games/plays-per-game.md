@@ -26,6 +26,7 @@ For `rig/twocon.py`. Collected on December 31, 2026 from the folders on R11's Ma
 | Decathlete | dec | SBDEC | 2 | `decathlete/s3.py` | 900 | `--cache 1:data_only --stuck 6000`; environment `MODE`, `PAUSE` |
 | Duke Nukem 3D | duke | SBDUKE | 4 | `duke/s2.py` | 1400 | random walk, now and then START |
 | Elevator Action Returns | elev | SBELEV | 2 | `elevator/s-play.py` | 1700 | `s-long.py`: options first, play from 2400 to 6200 |
+| X-Men vs. Street Fighter | xvsf | SBXVSF | 2 | `xmvsf/sv.py` (rig), `xmvsf/r2.py` (room) | about 700, by the game's state | MODE=arcade JOIN=2500: the second player joins |
 | Manx TT | manx | SBMANX | 4 | `manx/race.py` | 1450 | steers by the game's own line; needs `manx/bot.py` |
 | NiGHTS | nits | SBNIGHT | 4 | `nights/v1.py` | 1300, 2P VS | random flight |
 | Puyo Puyo Sun | puyo | SBPUYO | 2 | `puyo/s5.py` | 1100 | |
