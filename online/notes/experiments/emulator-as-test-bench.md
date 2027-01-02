@@ -10,6 +10,15 @@
 
 ## Runs, newest first
 
+### 2027-01-02: Why does Sega Rally leave at its start when it was launched from Aether's menu in the emulator?
+
+- **Ran on:** Two emulators on one Mac, one started from Aether's menu, one from the disc; room in private; line 14,400 and 15 ms
+- **Result:** The emulated drive, not the game: after a disc change the menu's disc check cut the drive's start-up short, and the new disc's track list stayed empty. Sega Rally reads it at its start and gives up. With the drive corrected it stayed in the game for 75 s as guest and as host (1 of 1 each, title screen, 30 frames/s); with the old drive it left within about 20 s (1 of 1, and 4 of 4 by the games session).
+- **Still open:** Nobody raced in these runs. Copies of the older rig's core made before today still have the fault.
+- **Verdict:** fixed in both emulators
+- **Raw data:** private repo R11/saturn-online-emulator 2f1f6a3 (code, and a test that needs no emulator)
+- **Source:** R11's private notes
+
 ### 2026-12-24: Does the emulator lose the call when a game resets the console, as a real Saturn does?
 
 - **Ran on:** The Saturn online emulator with its real core and a small test program (2026-12-25); the older rig's modem code with a stand-in for the Saturn. No game yet
