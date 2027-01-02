@@ -129,7 +129,7 @@ W_PLAYING = W_WITH_ME
 
 # STATE row flags for a lobby Saturn (bytes 6 and 7): ours toward them, then theirs toward us
 R_ASKED, R_PARTNER, R_READY = 0x01, 0x02, 0x04
-R_THEY_ASKED, R_DECLINED, R_THEY_READY = 0x01, 0x02, 0x04
+R_THEY_ASKED, R_DECLINED, R_THEY_READY, R_NONE_SHARED = 0x01, 0x02, 0x04, 0x08
 
 # STATE trailer: what our lobby is doing
 LB_OFF, LB_LOOKING, LB_IN, LB_IDLE_LEFT, LB_OFFLINE, LB_FULL, LB_GONE_LEFT = 0, 1, 2, 3, 4, 5, 6
@@ -1702,6 +1702,15 @@ class GameLists:
             return p.games
         return {p.game: p.title or self.L.view.title_for(p.game)} if p.game else {}
 
+    def none_shared(self, p):
+        """We know both lists and no game is in both; another disc of a game counts as that game."""
+        _, ours, plain = self.L.games_source()
+        if plain or not ours or p.games is None or self._menu_says(p.hid, X_NO_CARD):
+            return False
+        theirs = list(p.games.items()) + ([(p.game, p.title)] if p.game else [])
+        ours, theirs = ({x for g, t in games for x in (g, ROOM_GAME_IDS.get(g, (t or "").upper()))} for games in (ours, theirs))
+        return not ours & theirs
+
     def missing(self, hid):
         """Its Saturn is on a menu and we have no game list from it."""
         if hid == self.L.hid:
@@ -1972,7 +1981,8 @@ class PlayerView:
             mine = ((R_ASKED if self.L.partner.asked == p.hid else 0) | (R_PARTNER if partner is p else 0) |
                     (R_READY if self.L.partner.ready_for == p.hid else 0))
             theirs = ((R_THEY_ASKED if p.ask == self.L.hid and not p.hide_ask else 0) |
-                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L.partner.they_ready(p) else 0))
+                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L.partner.they_ready(p) else 0) |
+                      (R_NONE_SHARED if self.L.lists.none_shared(p) else 0))
         else:
             mine = int(self.L.partner.ready_for == p.hid or self.L.partner.asked == p.hid)
             theirs = int(self.L.partner.they_ready(p) or (p.state == "linked" and p.ask == self.L.hid))
@@ -12652,6 +12662,9 @@ class Rooms:
         p = self.L.peers.get(hid)
         if p is None or p.state != "linked" or p.lflags & L_LEFT:
             return E_NO_PEER, 0
+        if self.L.lists.none_shared(p):
+            self.L.news.tell("You and %s share no game" % self.L.view.shown_name(p))
+            return E_NOT_IN_GAME, 0
         if not self.rooms_client(hid):
             return self.L.partner.ask(p.idx), 1
         if self.mine is None:
@@ -16104,7 +16117,7 @@ class Companion:
         log.info("companion: %s %s -> %s", op, " ".join("%s=%s" % (k, v.hex() if isinstance(v, bytes) else v)
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:
-            lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
+            lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart", "invite")   # the news names them
             why = L.news.now()[1] + "." if lacks else \
                 R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY, E_TOO_MANY) else WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}

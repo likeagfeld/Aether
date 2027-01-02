@@ -260,6 +260,9 @@ class Rooms:
         p = self.L.peers.get(hid)
         if p is None or p.state != "linked" or p.lflags & L_LEFT:
             return E_NO_PEER, 0
+        if self.L.lists.none_shared(p):
+            self.L.news.tell("You and %s share no game" % self.L.view.shown_name(p))
+            return E_NOT_IN_GAME, 0
         if not self.rooms_client(hid):
             return self.L.partner.ask(p.idx), 1
         if self.mine is None:

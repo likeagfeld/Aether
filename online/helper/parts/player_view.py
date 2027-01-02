@@ -182,7 +182,8 @@ class PlayerView:
             mine = ((R_ASKED if self.L.partner.asked == p.hid else 0) | (R_PARTNER if partner is p else 0) |
                     (R_READY if self.L.partner.ready_for == p.hid else 0))
             theirs = ((R_THEY_ASKED if p.ask == self.L.hid and not p.hide_ask else 0) |
-                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L.partner.they_ready(p) else 0))
+                      (R_DECLINED if now < p.declined_until else 0) | (R_THEY_READY if self.L.partner.they_ready(p) else 0) |
+                      (R_NONE_SHARED if self.L.lists.none_shared(p) else 0))
         else:
             mine = int(self.L.partner.ready_for == p.hid or self.L.partner.asked == p.hid)
             theirs = int(self.L.partner.they_ready(p) or (p.state == "linked" and p.ask == self.L.hid))

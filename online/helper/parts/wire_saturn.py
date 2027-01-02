@@ -85,7 +85,7 @@ W_PLAYING = W_WITH_ME
 
 # STATE row flags for a lobby Saturn (bytes 6 and 7): ours toward them, then theirs toward us
 R_ASKED, R_PARTNER, R_READY = 0x01, 0x02, 0x04
-R_THEY_ASKED, R_DECLINED, R_THEY_READY = 0x01, 0x02, 0x04
+R_THEY_ASKED, R_DECLINED, R_THEY_READY, R_NONE_SHARED = 0x01, 0x02, 0x04, 0x08
 
 # STATE trailer: what our lobby is doing
 LB_OFF, LB_LOOKING, LB_IN, LB_IDLE_LEFT, LB_OFFLINE, LB_FULL, LB_GONE_LEFT = 0, 1, 2, 3, 4, 5, 6

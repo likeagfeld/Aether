@@ -2345,6 +2345,15 @@ MUTATIONS = [
     (PY, "fixed number: typed on the page, the room forgets it", "n if n in FIX_FRAMES else 0", "0"),
     (PY, "fixed number: any number from the state file", " and v.get(\"fix\") in FIX_FRAMES:", " and v.get(\"fix\"):"),
     (PY, "fixed number: nobody reads it", "DELAY_WORDS[r.dmode] + (\" %d\" % r.fix if r.fix else \"\")", "DELAY_WORDS[r.dmode]"),
+    (PY, "no shared game: the row does not say it", "(R_NONE_SHARED if self.L.lists.none_shared(p) else 0)", "0"),
+    (PY, "no shared game: the invitation goes out", "        if self.L.lists.none_shared(p):\n", "        if False:\n"),
+    (PY, "no shared game: nobody reads why", "            self.L.news.tell(\"You and %s share no game\" % self.L.view.shown_name(p))\n", ""),
+    (PY, "no shared game: another disc of a game is another game", "for x in (g, ROOM_GAME_IDS.get(g, (t or \"\").upper()))}", "for x in (g,)}"),
+    (PY, "no shared game: the disc in the drive not counted", " + ([(p.game, p.title)] if p.game else [])", ""),
+    (PY, "no shared game: a list not known shares nothing", "or p.games is None or self._menu_says(p.hid, X_NO_CARD):\n            return False\n        theirs = list(p.games.items())", "or self._menu_says(p.hid, X_NO_CARD):\n            return False\n        theirs = list((p.games or {}).items())"),
+    (PY, "no shared game: an unread card shares nothing", " or self._menu_says(p.hid, X_NO_CARD):\n            return False\n        theirs", ":\n            return False\n        theirs"),
+    (PY, "no shared game: our own list not known", "        if plain or not ours or p.games is None", "        if p.games is None"),
+    (PY, "no shared game: the page does not say why", "\"switch\", \"restart\", \"invite\")", "\"switch\", \"restart\")"),
     (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
     (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
     (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
@@ -2792,6 +2801,8 @@ def main():
                 mods = ["test_cannot_load"]
             elif what.startswith("cartridge:"):
                 mods = ["test_cartridge"]
+            elif what.startswith("no shared game:"):
+                mods = ["test_shared_games"]
             elif what.startswith("fixed number:"):
                 mods = ["test_fixed_number"]
             elif what.startswith("game settings:"):

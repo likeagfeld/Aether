@@ -13,6 +13,15 @@ class GameLists:
             return p.games
         return {p.game: p.title or self.L.view.title_for(p.game)} if p.game else {}
 
+    def none_shared(self, p):
+        """We know both lists and no game is in both; another disc of a game counts as that game."""
+        _, ours, plain = self.L.games_source()
+        if plain or not ours or p.games is None or self._menu_says(p.hid, X_NO_CARD):
+            return False
+        theirs = list(p.games.items()) + ([(p.game, p.title)] if p.game else [])
+        ours, theirs = ({x for g, t in games for x in (g, ROOM_GAME_IDS.get(g, (t or "").upper()))} for games in (ours, theirs))
+        return not ours & theirs
+
     def missing(self, hid):
         """Its Saturn is on a menu and we have no game list from it."""
         if hid == self.L.hid:

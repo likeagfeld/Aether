@@ -295,7 +295,7 @@ class Companion:
         log.info("companion: %s %s -> %s", op, " ".join("%s=%s" % (k, v.hex() if isinstance(v, bytes) else v)
                                                       for k, v in sorted(kw.items())), "error %d" % err if err else "OK")
         if err:
-            lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart")   # the news names them
+            lacks = err == E_NOT_IN_GAME and op in ("game", "start", "switch", "restart", "invite")   # the news names them
             why = L.news.now()[1] + "." if lacks else \
                 R.refusal if err in (E_OLD_HELPER, E_NOT_LINKED, E_NOT_READY, E_TOO_MANY) else WEB_ERRORS.get(err, "Error %d." % err)
             return 403 if err == E_NOT_HOST else 409, {"ok": False, "error": why}
