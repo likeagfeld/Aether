@@ -75,6 +75,7 @@ class Links:
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
         self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
+        self.going_home = lambda: False     # ... and is on its way there
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer

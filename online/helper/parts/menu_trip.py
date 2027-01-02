@@ -31,8 +31,12 @@ class MenuTrip:
         log.info("%08X: its start or room is over; our Saturn goes back to the menu that started it", self.helper.game)
         return True
 
+    def on_way(self):
+        """The disc is to show our lines: it shows no news while its room starts or plays."""
+        return self.say_t is not None or self.load_t is not None or self.told is not None
+
     def _going(self):
-        return self.say_t is not None or self.load_t is not None or self.told is not None or \
+        return self.on_way() or \
             self.links.presence.returning or self.helper.loads.next_load == (LOBBY_PICK, LOAD_RETURN)
 
     def stop(self):
@@ -118,7 +122,7 @@ class MenuTrip:
         if came_back and not self.failed:
             self._did_not("the menu did not load")
         elif loaded_for == game and not self._stays():
-            self.begin("That start is over")
+            self.begin("The start was cancelled")
 
     def _did_not(self, why):
         log.info("%s: it stays on %08X", why, self.helper.game)

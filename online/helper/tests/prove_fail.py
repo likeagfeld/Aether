@@ -1745,6 +1745,7 @@ MUTATIONS = [
     (PY, "menu home: it goes though a start for this disc stands", "        if cur and cur[2] == game or L.partner.want == game:", "        if False:"),
     (PY, "menu home: it goes in the next countdown", "        elif self._waits(now):", "        elif False:"),
     (PY, "menu home: it goes from its next room", " if self.out and L.rooms.mine is not None else None", " if False else None"),
+    (PY, "menu home: a game that runs hides the line", "            links.has_menu, links.going_home = self.trip.can, self.trip.on_way\n", "            links.has_menu = self.trip.can\n"),
     (PY, "menu home: no line before it goes", "            self.links.news.tell(HOME_LINE)\n", ""),
     (PY, "menu home: the menu shows our line, not the reason", "        self.links.news.back_to(self.before)\n", ""),
     (PY, "menu home: a disc no menu started is sent", "h.saturn_caps & CAP_MENU_RETURN and\n                    (h.loads.from_menu or h.saturn_caps & CAP_LOADS_DISCS))", "True)"),

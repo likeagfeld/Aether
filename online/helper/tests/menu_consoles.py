@@ -77,7 +77,9 @@ class Console:
             self.next_poll = float("inf")
         elif t == sb.T_STATE:
             self.ask(sb.T_ROOM_Q, b"\0")
-            said = self.l.news.now(short=True)[1]
+            page = self.l.rooms.screen
+            runs = page._room_tail()[0] != sb.PH_IDLE or page._room_head()[1] & sb.RF_PLAYING
+            said = "" if runs else self.l.news.now(short=True)[1]       # as panel.c's lite_news: a start or a game comes first
             if said and said != (self.news or [""])[-1]:
                 self.news.append(said)
         self.last = t

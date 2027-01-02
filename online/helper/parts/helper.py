@@ -42,7 +42,7 @@ class Helper:
             links.hook_reset = self.launch.hook_resets
             links.leave_to_room = self.launch.leave_to_room
             links.start_cancelled = self.launch.start_cancelled
-            links.has_menu = self.trip.can
+            links.has_menu, links.going_home = self.trip.can, self.trip.on_way
             links.retry_boot = self.launch.retry_boot
             links.games_source = self.our_games.source
             links.file_ids = self.our_games.file_ids

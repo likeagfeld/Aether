@@ -3796,6 +3796,7 @@ class Links:
         self.save_t = 0.0               # when our Saturn's last save frame (SAVE_PUT, SAVE?) came: a START waits from it
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
         self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
+        self.going_home = lambda: False     # ... and is on its way there
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer
@@ -11920,7 +11921,7 @@ class RoomScreen:
             code = self.rooms.note[0] if self.L.clock() < self.rooms.note[1] else 0
             return struct.pack(">BBIBBBB", 0, 0, 0, 0, SEAT_NONE, 0, code)
         me = self.L.hid
-        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing else 0) | RF_MINE |
+        fl = ((RF_PRIVATE if r.private else 0) | (RF_PLAYING if r.playing and not self.L.going_home() else 0) | RF_MINE |
               (RF_HOST if r.host == me else 0))
         seat = self._seat_shown(r, r.seat_of(me))
         host = self.idx(r.host)
@@ -11938,7 +11939,7 @@ class RoomScreen:
             return bytes([PH_IDLE, 0]) + news + bytes([0xFF, DM_ADAPTIVE])
         nxt = self.rooms.next_host(r)
         nxt = self.idx(nxt) if nxt is not None else None
-        tail = (bytes([r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
+        tail = (bytes([PH_IDLE if self.L.going_home() else r.phase, self.rooms.seating.used(r) if r.game else ROOM_SEATS_MAX]) + news +
                 bytes([0xFF if nxt is None else nxt, r.dmode]))
         if not r.line and not r.ready and not self.L.pings_client:
             return tail
@@ -14593,8 +14594,12 @@ class MenuTrip:
         log.info("%08X: its start or room is over; our Saturn goes back to the menu that started it", self.helper.game)
         return True
 
+    def on_way(self):
+        """The disc is to show our lines: it shows no news while its room starts or plays."""
+        return self.say_t is not None or self.load_t is not None or self.told is not None
+
     def _going(self):
-        return self.say_t is not None or self.load_t is not None or self.told is not None or \
+        return self.on_way() or \
             self.links.presence.returning or self.helper.loads.next_load == (LOBBY_PICK, LOAD_RETURN)
 
     def stop(self):
@@ -14680,7 +14685,7 @@ class MenuTrip:
         if came_back and not self.failed:
             self._did_not("the menu did not load")
         elif loaded_for == game and not self._stays():
-            self.begin("That start is over")
+            self.begin("The start was cancelled")
 
     def _did_not(self, why):
         log.info("%s: it stays on %08X", why, self.helper.game)
@@ -15148,7 +15153,7 @@ class Helper:
             links.hook_reset = self.launch.hook_resets
             links.leave_to_room = self.launch.leave_to_room
             links.start_cancelled = self.launch.start_cancelled
-            links.has_menu = self.trip.can
+            links.has_menu, links.going_home = self.trip.can, self.trip.on_way
             links.retry_boot = self.launch.retry_boot
             links.games_source = self.our_games.source
             links.file_ids = self.our_games.file_ids
