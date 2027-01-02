@@ -11,6 +11,7 @@
 #define BOOT_UNRECOGNISED_BIOS  -1024
 
 #define OM_BOOT_FRAMES          1800   /* loadcd_boot "busy" (1) cap: 30 s at 60 Hz */
+#define OM_BOOT_FRAMES_RETURN    600   /* a return's: the quick entry is tried once more after it */
 
 typedef struct {
     int init_rc[4]; int auth_rc; uint16_t auth_status; int read_rc; int put_rc; int loops; int boot_rc;

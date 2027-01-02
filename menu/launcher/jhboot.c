@@ -185,7 +185,7 @@ static int boot_disc(const char *region_string, om_boot_trace *tr, int igr, om_c
        ret = (*bios_loadcd_boot)();
        tr->boot_rc = ret;                         // live: an NMI (Reset) in this loop shows the last answer (lmain.c)
        om_txt_wait_vblank();
-       if (++tr->loops > OM_BOOT_FRAMES) {
+       if (++tr->loops > (is_return ? OM_BOOT_FRAMES_RETURN : OM_BOOT_FRAMES)) {
            om_igr_uninstall();
            return OM_CD_E_BOOTWAIT;
        }

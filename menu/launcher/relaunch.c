@@ -1,5 +1,6 @@
 /* menu/launcher/relaunch.c -- see relaunch.h. BSD-3-Clause. */
 #include <string.h>
+#include "cdblk.h"
 #include "relaunch.h"
 #include "igr.h"
 #include "menuimg.h"
@@ -98,14 +99,19 @@ int om_return(const om_return_ops *o)
 
 int om_ret_boot(const om_ret_boot_ops *o)
 {
-    int t;
+    int t, rc;
     for (t = 0; t < OM_RET_WARM_TRIES; t++) {
         (void)o->warm();                      /* any failure: the BIOS boot shows its own */
         o->cd_stop();
         if (!o->disc_back())
             break;
     }
-    return o->bios();
+    rc = o->bios();
+    if (rc == OM_CD_E_BOOTWAIT) {
+        o->cd_stop();
+        (void)o->warm();
+    }
+    return rc;
 }
 
 int om_ret_clk_ok(uint32_t entry, uint32_t clock, uint32_t after)

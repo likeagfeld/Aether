@@ -24,6 +24,9 @@ typedef struct {
 void om_igrd_decide(om_igrd *d, const uint8_t *ip, uint32_t need);
 uint32_t om_igrd_format(char *out, uint32_t cap, const om_igrd *d);   /* the file's line, '\n' included: its length */
 uint32_t om_igrd_short(char *out, uint32_t cap, const om_igrd *d);    /* the screen's, at most 31 characters */
+/* a return that ends in a console reset: "F step=9 rc=-44 warm=-43 t=34 at=005117\n"; from, to: YYYYMMDD-HHMMSS, "" unknown
+ * (t=-1) */
+uint32_t om_igrd_failed(char *out, uint32_t cap, int step, int rc, int warm, const char *from, const char *to);
 /* buf: len bytes of the file, room for cap; appends line[0..n), dropping the oldest whole lines to stay within cap */
 uint32_t om_igrd_append(uint8_t *buf, uint32_t len, uint32_t cap, const char *line, uint32_t n);
 /* the desc (satiator.h seg_desc_t, little-endian) segment with a file that holds FAD 150: its name and the byte offset of
@@ -32,6 +35,7 @@ int om_igrd_desc_ip(const uint8_t *desc, uint32_t len, char *name, uint32_t cap,
 
 #ifndef OM_IGRD_HOST
 #include "handoff.h"
+void om_igrd_note(const char *line, uint32_t n, void (*gap)(void));   /* a whole line into the file, API mode */
 /* reads the desc and the IP, appends the line (never stops the launch); the short line into scr */
 void om_igrd_record(const om_handoff *h, const char *desc, int cheats, void (*gap)(void), char *scr, uint32_t scap);
 #endif

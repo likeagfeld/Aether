@@ -21,6 +21,7 @@
 #include "lseqparts.h"
 #include "lorb.h"
 #include "igr.h"
+#include "igrdiag.h"
 #include "chkai.h"
 
 void om_hop_to_official(void);
@@ -219,17 +220,28 @@ static int rl_chdir(void) { return s_chdir(s_root); }
 #endif
 static om_handoff s_menu;                                     /* the menu disc's block: exit A's way back */
 static uint32_t s_rl_flags;                                   /* OM_LSEQ_RETURN / _TRIP after an in-game reset */
+static char s_ret_from[16];                                   /* the console's clock as the return began */
+static void note_failure(int rc)
+{   /* before the console reset: what ran out (igrdiag.h). A card that did not answer is not asked again: 28 s */
+    static char line[64], now[16];
+    if (rc == SAT_ETIMEDOUT || s_diag.tmo) return;
+    om_smpc_rtc(now);
+    om_igrd_note(line, om_igrd_failed(line, sizeof line, s_rl_err->step, rc, om_warm_rc, s_ret_from, now), om_lgap);
+}
 static int rl_run(const char *image)
 {
     static char dir[16];
     om_launch_opts o;
+    int rc;
     memset(&o, 0, sizeof o);
     /* OM_RET_WARM: the return enters the menu disc past its licence screen (lseq.c, which falls back to the BIOS boot) */
     o.loader = (OM_RET_WARM && (s_rl_flags & OM_LSEQ_RETURN)) ? OM_LDR_CWX : OM_LDR_JHL;
     o.igr = 1;
     image = om_rl_split(image, dir, sizeof dir);
     om_handoff_fill2(&s_menu, dir, image, s_area, s_rl_flags, &o);
-    return om_run_launch(&s_menu, s_rl_err);                    /* returns only on failure */
+    rc = om_run_launch(&s_menu, s_rl_err);                      /* returns only on failure */
+    if (s_rl_flags & OM_LSEQ_RETURN) note_failure(rc);
+    return rc;
 }
 static void rl_say(const char *what, int rc)
 {
@@ -329,6 +341,7 @@ static void ret_screen(void)
         om_rt_start();                                        /* its line comes with the card (prepare, lseq.c) */
     }
     om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
+    om_smpc_rtc(s_ret_from);
 }
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {

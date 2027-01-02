@@ -252,6 +252,7 @@ static int insert_disc(const om_handoff *h, int cwx, om_lerr *e)
 /* the return to Aether: the warm entry, else the BIOS boot (relaunch.h om_ret_boot) */
 static struct { const char *region; om_boot_trace *trace; int igr, changed; } s_return;
 
+int om_warm_rc;
 static void say_reset_button(const char *what, int rc) { (void)rc; say_notice(what, 0, 15); }
 
 /* igr 0: the in-game reset is armed by the IP's security code, which this entry skips; SYS_EXECDMP's guard finds no
@@ -264,6 +265,7 @@ static int return_warm(void)
     om_cd_watch(1);
     rc = om_cwx_boot(s_return.trace, 0, 0);
     s_return.changed = om_cd_changed();
+    if (!om_warm_rc) om_warm_rc = rc;
     om_cd_watch(0);
     om_cwx_warm = 0;
     if (OM_IGR_STAGE_COLOURS) say_notice(om_cwx_boot_strerror(rc), "the BIOS boot instead", 15);
@@ -272,8 +274,12 @@ static int return_warm(void)
 static int disc_back(void) { return s_return.changed && wait_for_disc(1) == 0; }
 static int return_by_bios(void)
 {
+    int rc;
     om_txt_display(0);
-    return om_boot_disc(s_return.region, s_return.trace, s_return.igr, 0, 1);
+    rc = om_boot_disc(s_return.region, s_return.trace, s_return.igr, 0, 1);
+    set_sr_mask(15);
+    om_vec_install();
+    return rc;
 }
 
 /* *cwx: whose trace and words tell of a failure */

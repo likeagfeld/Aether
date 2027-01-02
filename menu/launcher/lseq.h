@@ -14,6 +14,7 @@ void om_reset_interrupts(void);
 /* the hand-off block (v2) drives the launch: dir, image, area, flags, the loader (step 9: om_boot_disc
  * for JHL, om_cwx_boot for CWX) and igr (arm the in-game reset). */
 int om_run_launch(const om_handoff *h, om_lerr *err);
+extern int om_warm_rc;                                        /* why a return's first quick entry failed, 0: none did */
 int om_lseq_step(void);                                       /* the last step announced (for the EXC screen) */
 void om_fail_screen(const om_lerr *e) __attribute__((noreturn));   /* lmain.c: error screen + exits */
 #endif
