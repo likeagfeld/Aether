@@ -114,7 +114,7 @@ GAMES = {
     "SBDHL": Game(DISPLAY_NAMES["SBDHL"], "Die Hard Arcade (USA), retail",
                   "cf92e7e4283e4b00a74855d5ec98a35f", ("die-hard/mkdh.py", "dh", []),
                   SB + ["--mailbox", "06003FFC"], "b59904a89be2a0316114afa704f4ec81"),
-    "SBTANK": Game(DISPLAY_NAMES["SBTANK"], "Duke Nukem 3D (USA) (Death Tank Zwei)",
+    "SBTANK": Game(DISPLAY_NAMES["SBTANK"], "Death Tank Zwei (Duke Nukem 3D, USA)",
                    "653f4d65c053e2f5b44ab1bd09ceb69a", ("death-tank/mkdt.py", "dt", []),
                    SB + ["--mailbox", "06003FFC", "--save", "DEATHTNK_ON:060FE000:C80"],
                    "c667e8aa83e754a06e874ce24fe14ec5"),

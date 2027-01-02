@@ -185,6 +185,12 @@ def test_the_display_column_is_the_list_name_without_its_region(tmp_path):
                                                                    "", "A (B) C"]
 
 
+def test_no_two_offered_games_show_the_same_name():
+    feed = json.loads((online_idx.ROOT / "online" / "aether" / "games.json").read_text(encoding="utf-8"))["games"]
+    shown = [online_idx._display(g["source"]["release"]).upper() for g in feed]
+    assert sorted(shown) == sorted(set(shown))
+
+
 def test_a_loader_column_only_for_a_game_that_is_not_jhl(tmp_path, monkeypatch):
     card = card_with(tmp_path)
     games = games_list(tmp_path, {"543DEA01": "Death Tank Zwei (Japan)"})
