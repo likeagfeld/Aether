@@ -15,6 +15,12 @@ def game_seats(title, game=0):
     return ROOM_ID_SEATS.get(game, seats), kind, ROOM_ID_PAD.get(game, pad), ROOM_FIXED_DELAY.get(key, delay)
 
 
+def game_stick(game):
+    """Is the lower half of this game's pads a 3D pad's stick (or a wheel and pedals)?"""
+    g = _room_game(None, game)
+    return g is not None and game_seats(None, game)[2] == 4 and g[0] not in ROOM_NO_STICK
+
+
 def game_members(title, game=0):
     """The most people, watchers too, in a room with this game (or with none)."""
     g = _room_game(title, game)

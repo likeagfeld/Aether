@@ -39,6 +39,7 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("ELEVATOR ACTION RETURNS", 2, K_LOCKSTEP, 2, 6),
               ("DUKE NUKEM 3D", 2, K_LOCKSTEP, 4, 6),     # the pad, then the rest of the game's own packet
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
+ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 ROOM_ACTIVE = ("WINTER HEAT", "DECATHLETE")     # the one player its game says competes plays its own pad at once (LsRelay.loc)
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
 GAME_FIXED_DELAY = {"WINTER HEAT": 7}       # --game-delay: these games keep this delay whatever the room's mode

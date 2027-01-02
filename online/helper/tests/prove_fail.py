@@ -2166,8 +2166,8 @@ MUTATIONS = [
     (PY, "per player: a run plays twice after a raise and a drop", "max(most[i - 1], t[i][0] - 1 - t[i - 1][1])", "t[i][0] - 1 - t[i - 1][1]"),
     (PY, "per player: a queue that drains is a slow line", "        if f <= self.lead_f:", "        if False:"),
     (PY, "per player: a lowering skips pads blindly", "            r = self._catch_up(f, r)\n", ""),
-    (PY, "per player: a masher is never at the delay", "        if f - self.behind >= EDGE_CATCH_RUNS and", "        if False and"),
-    (PY, "per player: pads that differ are skipped", "        return q + 1 if self.mine.get(q, self.last_own) == self.last_own else q ",
+    (PY, "per player: a masher is never at the delay", "        late = f - self.behind >= EDGE_CATCH_RUNS and", "        late = False and"),
+    (PY, "per player: pads that differ are skipped", "        return q + 1 if pad == self.last_own else q ",
      "        return q + 1 "),
     (PY, "per player: a rejoined seat catches up from before its drop", "                self.decided, self.last_run = f, -1\n",
      "                self.decided = f\n"),
@@ -2279,7 +2279,16 @@ MUTATIONS = [
     (PY, "edge own: a wait for a load counts", "if secs >= EDGE_PAUSE_S or self.pause_t is None or now - self.pause_t < 2.0:", "if self.pause_t is None:"),
     (PY, "edge own: another screen keeps the last one's", "            self.more = 0 if now - self.more_t < 2.0 else self.more\n", ""),
     (PY, "edge own: a raise's frames are the FIFO's wait", "            f.fifo_samples.clear() ", "            pass "),
-    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT:", "EDGE_CATCH_RUNS:"),
+    (PY, "edge own: a transport game's slots are skipped", "EDGE_CATCH_RUNS and self.width != LS_TRANSPORT\n", "EDGE_CATCH_RUNS\n"),
+    (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
+    (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
+    (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
+    (PY, "stick delay: a lowering waits, then jumps", "        if late and not self.stick:", "        if late:"),
+    (PY, "stick delay: only equal pads are left out", "(late or pad >> 16 == self.last_own >> 16)", "(late or pad == self.last_own)"),
+    (PY, "stick delay: a press is left out", "(late or pad >> 16 == self.last_own >> 16)", "True"),
+    (PY, "stick delay: a masher never comes down", "(late or pad >> 16", "(pad >> 16"),
+    (PY, "stick delay: no game has a stick", "nsrc=nsrc, stick=game_stick(game))", "nsrc=nsrc)"),
+    (PY, "stick delay: Duke Nukem 3D's packet is a stick", "[2] == 4 and g[0] not in ROOM_NO_STICK", "[2] == 4"),
     (PY, "edge own: its line is not kept for the next game", "                self.L.edge_own = now, e.budget ", "                pass "),
     (PY, "per player: a start delay counted at a slow second", "            if ask is None and rate > was: ", "            if False: "),
     (PY, "edge via: nothing is passed on", "            if e.words and now >= v.next_t:\n", "            if False:\n"),
@@ -2712,6 +2721,8 @@ def main():
                 mods = ["test_edge_leave"]
             elif what.startswith("resend:"):
                 mods = ["test_resend"]
+            elif what.startswith("stick delay:"):
+                mods = ["test_analog_delay"]
             elif what.startswith("older disc:"):
                 mods = ["test_older_disc"]
             elif what.startswith("late return:"):
