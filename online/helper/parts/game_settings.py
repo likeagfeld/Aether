@@ -31,7 +31,7 @@ class GameSettings:
         delay = DELAY_WORDS[r.dmode] if r.dmode != was[0] and default is not None else ""
         ping = "" if r.ping_max == was[1] else "ping limit %d ms" % r.ping_max if r.ping_max else "no ping limit"
         if delay and ping:
-            return "Delay %s, %s" % (delay, ping)
+            return "%s, %s" % (delay, ping)
         return "%s for this game: %s" % (("Delay", delay) if delay else ("Ping limit", ping[11:] or "off")) if delay or ping else ""
 
     def chose(self, r, what, value):

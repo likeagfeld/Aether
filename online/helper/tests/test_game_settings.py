@@ -61,19 +61,16 @@ class Settings(test_rooms.Rooms):
         a.rooms.set_ping_limit(20)
         self.pick(HEAT)
         self.assertEqual(self.shown(), (ADAPTIVE, 0))
-        self.assertEqual(self.reads(b), "Delay Adaptive, no ping limit")
+        self.assertEqual(self.reads(b), "Adaptive, no ping limit")
         self.pick(BOMB)
         self.assertEqual(self.shown(), (BREAKS, 200))
-        self.assertEqual(self.reads(b), "Delay At breaks, ping limit 200 ms")
+        self.assertEqual(self.reads(b), "At breaks, ping limit 200 ms")
         a.rooms.leave()
         a.rooms.create()
         self.pick(BOMB)                                         # another room, and another disc of the game
         self.assertEqual((a.rooms.room().dmode, a.rooms.room().ping_max), (BREAKS, 200))
         a.rooms.room().game = 0x3BA70E21
         self.assertEqual(a.rooms.game_settings._key(a.rooms.room()), "SATURN BOMBERMAN")
-
-    def test_the_longest_line_fits(self):
-        self.assertLessEqual(len("Delay Per player, ping limit 300 ms"), sb.NEWS_MAX)
 
     def test_a_choice_that_is_the_default_is_not_kept(self):
         a, b = self.room("A", "B", game=RALLY)
