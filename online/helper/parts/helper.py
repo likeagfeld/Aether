@@ -320,7 +320,10 @@ class Helper:
     def _games(self, call, seq, body):
         busy = self.our_games.busy()
         if call["ver"] >= LOBBY_SATURN_VERSION and self.links:
-            rows, gen = self.our_games.pick_list()
+            if len(body) > 1 and body[1]:
+                rows, gen, busy = self.our_games.of_player(body[1])
+            else:
+                rows, gen = self.our_games.pick_list()
             return encode(T_GAMES, seq, self.shelf.page(body[0] if body else 0, rows, gen, busy))
         if self.our_games.from_saturn is not None:
             rows = [(gid, GAME_HERE, t) for gid, t in self.our_games.mine()[0]]

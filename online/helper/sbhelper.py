@@ -76,8 +76,9 @@ CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's sea
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
 CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
 CAP_RAM4 = 0x4000000        # HELLO only: the 4 MB RAM cartridge is in (the byte at 0x24FFFFFF is 5C)
+CAP_PLAYER_GAMES = 0x8000000    # WELCOME only: GAMES? takes a player's number after the start: that player's games
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
-        CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
+        CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT | CAP_PLAYER_GAMES)
 
 SYNC = 0xA5
 ESC = 0x7D
@@ -1701,6 +1702,11 @@ class GameLists:
                 p.games_have == p.games_gen or not p.game):
             return p.games
         return {p.game: p.title or self.L.view.title_for(p.game)} if p.game else {}
+
+    def of_card(self, p):
+        """(the games a player's card shows: the last list its menu sent, a disc it announced; whether its list may still
+        come)"""
+        return (self.of_peer(p), self.due(p.hid)) if p.games is None else (p.games, False)
 
     def none_shared(self, p):
         """We know both lists and no game is in both; another disc of a game counts as that game."""
@@ -14351,13 +14357,17 @@ class OurGames:
     def busy(self):
         return self.from_saturn is None and self.helper.shelf.busy
 
+    def _ours(self):
+        """{id: title}: our list; with none, the disc in our Saturn."""
+        listing, plain = self.mine()
+        return dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
+
     def room_rows(self):
         """GAMES rows in our room: every game we or a member list, 01 we have it, 02 another member has it, 04 every
         member has it; ours first, then the rest."""
         R = self.links.rooms
         r = R.room()
-        listing, plain = self.mine()
-        titles = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
+        titles = self._ours()
         counted = R.who_plays.counted(r)
         for h in r.members:
             p = self.links.peers.get(h)
@@ -14380,13 +14390,18 @@ class OurGames:
             rows = self.room_rows()
             return rows, self.list_gens("pick", (0x100, rows))
         p = self.links.partner.peer() if self.links else None
-        listing, plain = self.mine()
         if p is None:
-            rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
+            rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in self.mine()[0]]
         else:
-            ours = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
-            rows = pick_rows(ours, self.links.lists.of_peer(p))
+            rows = pick_rows(self._ours(), self.links.lists.of_peer(p))
         return rows, self.list_gens("pick", (p.idx if p else 0, rows))
+
+    def of_player(self, idx):
+        """(rows, gen, busy) for GAMES with a player's number: that player's games, those we have too first."""
+        p = self.links._peer_by_idx(idx)
+        theirs, busy = self.links.lists.of_card(p) if p else ({}, False)
+        rows = [row for row in pick_rows(self._ours(), theirs) if row[1] & GAME_THEIRS]
+        return rows, self.list_gens("player", (idx, rows)), busy
 
     def on_my_games(self, call, seq, body):
         if call.get("was_reset") and len(body) >= 5:    # its one game: the card's list stays for the menu
@@ -15320,7 +15335,7 @@ class SaturnHello:
     def _welcome(self, seq, name, ver, caps, was):
         caps_out = CAPS if self.links else CAPS & ~(CAP_PEERS | CAP_PLAY)
         if ver < STATUS_SATURN_VERSION:
-            caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
+            caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT | CAP_PLAYER_GAMES)
         if self.links and self.links.seats_client:
             caps_out |= CAP_ROOM_SEATS
         caps_out |= caps & (CAP_SAVE_PACKED | CAP_LINKS) if self.links else 0
@@ -15678,7 +15693,10 @@ class Helper:
     def _games(self, call, seq, body):
         busy = self.our_games.busy()
         if call["ver"] >= LOBBY_SATURN_VERSION and self.links:
-            rows, gen = self.our_games.pick_list()
+            if len(body) > 1 and body[1]:
+                rows, gen, busy = self.our_games.of_player(body[1])
+            else:
+                rows, gen = self.our_games.pick_list()
             return encode(T_GAMES, seq, self.shelf.page(body[0] if body else 0, rows, gen, busy))
         if self.our_games.from_saturn is not None:
             rows = [(gid, GAME_HERE, t) for gid, t in self.our_games.mine()[0]]

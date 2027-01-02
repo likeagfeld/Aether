@@ -117,7 +117,7 @@ class SaturnHello:
     def _welcome(self, seq, name, ver, caps, was):
         caps_out = CAPS if self.links else CAPS & ~(CAP_PEERS | CAP_PLAY)
         if ver < STATUS_SATURN_VERSION:
-            caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT)
+            caps_out &= ~(CAP_ROOM_STATUS | CAP_DISC_REPORT | CAP_PLAYER_GAMES)
         if self.links and self.links.seats_client:
             caps_out |= CAP_ROOM_SEATS
         caps_out |= caps & (CAP_SAVE_PACKED | CAP_LINKS) if self.links else 0

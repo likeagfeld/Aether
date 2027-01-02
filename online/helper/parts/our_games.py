@@ -45,13 +45,17 @@ class OurGames:
     def busy(self):
         return self.from_saturn is None and self.helper.shelf.busy
 
+    def _ours(self):
+        """{id: title}: our list; with none, the disc in our Saturn."""
+        listing, plain = self.mine()
+        return dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
+
     def room_rows(self):
         """GAMES rows in our room: every game we or a member list, 01 we have it, 02 another member has it, 04 every
         member has it; ours first, then the rest."""
         R = self.links.rooms
         r = R.room()
-        listing, plain = self.mine()
-        titles = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
+        titles = self._ours()
         counted = R.who_plays.counted(r)
         for h in r.members:
             p = self.links.peers.get(h)
@@ -74,13 +78,18 @@ class OurGames:
             rows = self.room_rows()
             return rows, self.list_gens("pick", (0x100, rows))
         p = self.links.partner.peer() if self.links else None
-        listing, plain = self.mine()
         if p is None:
-            rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in listing]
+            rows = [(gid, GAME_HERE | GAME_PLAYABLE, t) for gid, t in self.mine()[0]]
         else:
-            ours = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}
-            rows = pick_rows(ours, self.links.lists.of_peer(p))
+            rows = pick_rows(self._ours(), self.links.lists.of_peer(p))
         return rows, self.list_gens("pick", (p.idx if p else 0, rows))
+
+    def of_player(self, idx):
+        """(rows, gen, busy) for GAMES with a player's number: that player's games, those we have too first."""
+        p = self.links._peer_by_idx(idx)
+        theirs, busy = self.links.lists.of_card(p) if p else ({}, False)
+        rows = [row for row in pick_rows(self._ours(), theirs) if row[1] & GAME_THEIRS]
+        return rows, self.list_gens("player", (idx, rows)), busy
 
     def on_my_games(self, call, seq, body):
         if call.get("was_reset") and len(body) >= 5:    # its one game: the card's list stays for the menu

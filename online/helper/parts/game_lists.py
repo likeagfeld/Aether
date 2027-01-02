@@ -13,6 +13,11 @@ class GameLists:
             return p.games
         return {p.game: p.title or self.L.view.title_for(p.game)} if p.game else {}
 
+    def of_card(self, p):
+        """(the games a player's card shows: the last list its menu sent, a disc it announced; whether its list may still
+        come)"""
+        return (self.of_peer(p), self.due(p.hid)) if p.games is None else (p.games, False)
+
     def none_shared(self, p):
         """We know both lists and no game is in both; another disc of a game counts as that game."""
         _, ours, plain = self.L.games_source()

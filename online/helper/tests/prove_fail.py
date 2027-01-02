@@ -1291,7 +1291,7 @@ MUTATIONS = [
     (PY, "where: an older menu gets the status byte", "            if self.L.status_client:", "            if True:"),
     (PY, "where: an older menu gets the new lobby codes", "        if lobby and ver >= STATUS_SATURN_VERSION:",
      "        if lobby:"),
-    (PY, "where: an older menu gets the new cap", "~(CAP_ROOM_STATUS | CAP_DISC_REPORT)", "~CAP_DISC_REPORT"),
+    (PY, "where: an older menu gets the new cap", "~(CAP_ROOM_STATUS | CAP_DISC_REPORT | CAP_PLAYER_GAMES)", "~CAP_DISC_REPORT"),
     (PY, "where: the page never says offline", "        return self._where(*(self.L.view.status_of(p.hid) if w[0] in (W_AWAY, W_RECONNECTING, W_LOST) else w))",
      "        return self._where(*w)"),
     (PY, "library: a start with a seat that lacks the game", "        if lack:\n            r.count_end = None\n",
@@ -1361,10 +1361,10 @@ MUTATIONS = [
     (PY, "card: the page says no games", "            out[\"no_games\"] = R.who_plays.why_me() or NO_GAMES_HERE\n", "            out[\"no_games\"] = NO_GAMES_HERE\n"),
     (PY, "library: Start asks a player who is reconnecting", "[s[0] for s in r.seats[:self.rooms.seating.used(r)] if s and self.rooms.can_play(s[0]) and\n",
      "[s[0] for s in r.seats[:self.rooms.seating.used(r)] if s and\n"),
-    (PY, "library: a pair's list has no disc of ours", "            ours = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}",
-     "            ours = dict(listing)"),
-    (PY, "library: a room's rows have no disc of ours", "        titles = dict(listing) if not plain else {self.helper.game: self.helper.title} if self.helper.game else {}",
-     "        titles = dict(listing)"),
+    (PY, "library: a pair's list has no disc of ours", "            rows = pick_rows(self._ours(), self.links.lists.of_peer(p))",
+     "            rows = pick_rows(dict(self.mine()[0]), self.links.lists.of_peer(p))"),
+    (PY, "library: a room's rows have no disc of ours", "        titles = self._ours()",
+     "        titles = dict(self.mine()[0])"),
     (PY, "library: a menu with no list yet is seated past the game",
      "(self.rooms.who_plays.has_game(h, r.game) or self.L.lists.due(h))", "self.rooms.who_plays.has_game(h, r.game)"),
     (PY, "library: a list not read is a missing game", "self.who_lacks(r, sure or lack, title, game)", "self._no_game([self.rooms.name_of(h, r) for h in lack], title)"),
@@ -2354,6 +2354,14 @@ MUTATIONS = [
     (PY, "no shared game: an unread card shares nothing", " or self._menu_says(p.hid, X_NO_CARD):\n            return False\n        theirs", ":\n            return False\n        theirs"),
     (PY, "no shared game: our own list not known", "        if plain or not ours or p.games is None", "        if p.games is None"),
     (PY, "no shared game: the page does not say why", "\"switch\", \"restart\", \"invite\")", "\"switch\", \"restart\")"),
+    (PY, "player's games: the number ignored", "            if len(body) > 1 and body[1]:\n", "            if False:\n"),
+    (PY, "player's games: our own games on it too", "[row for row in pick_rows(self._ours(), theirs) if row[1] & GAME_THEIRS]", "pick_rows(self._ours(), theirs)"),
+    (PY, "player's games: nothing counts as shared", "pick_rows(self._ours(), theirs) if", "pick_rows({}, theirs) if"),
+    (PY, "player's games: its gen is the pick list's", "self.list_gens(\"player\", (idx, rows))", "self.list_gens(\"pick\", (idx, rows))"),
+    (PY, "player's games: its gen stands when the list changes", "self.list_gens(\"player\", (idx, rows))", "self.list_gens(\"player\", idx)"),
+    (PY, "player's games: a list on its way reads as none", "(self.of_peer(p), self.due(p.hid)) if p.games is None", "(self.of_peer(p), False) if p.games is None"),
+    (PY, "player's games: a game's disc hides the menu's list", "(self.of_peer(p), self.due(p.hid)) if p.games is None else (p.games, False)", "(self.of_peer(p), self.due(p.hid))"),
+    (PY, "player's games: WELCOME does not say it", "CAP_DISC_REPORT | CAP_PLAYER_GAMES)\n\n", "CAP_DISC_REPORT)\n\n"),
     (PY, "stick delay: a raise stops the stick", "            if self.stick and 0 <= self.last_run >= r:", "            if False:"),
     (PY, "stick delay: a raise never gets there", "        self.eased = f\n        return self.last_run\n", "        return self.last_run + 1\n"),
     (PY, "stick delay: a raise eased too fast", "        if f - self.eased < EDGE_EASE:", "        if f - self.eased < 2:"),
@@ -2541,7 +2549,7 @@ MUTATIONS = [
     (PY, "room versions: a menu without reports is not told apart", "                L.versions.menu_reports = False\n", "                pass\n"),
     (PY, "room versions: op 22 is a touch", "        by_menu = ftype == T_ROOM_DO and body[:1] == bytes([RO_DISC])\n",
      "        by_menu = False\n"),
-    (PY, "room versions: a version 5 client is told of reports", "~(CAP_ROOM_STATUS | CAP_DISC_REPORT)", "~CAP_ROOM_STATUS"),
+    (PY, "room versions: a version 5 client is told of reports", "~(CAP_ROOM_STATUS | CAP_DISC_REPORT | CAP_PLAYER_GAMES)", "~CAP_ROOM_STATUS"),
     (PY, "room versions: nothing after a request's 6 bytes", "op, a) + self.L.versions.trailer(r.game)", "op, a)"),
     (PY, "room versions: a pick is sent for any game", "        return self._pack(game, self.my_pick(game)) if self.rows(game) else b\"\"", "        return self._pack(game, self.my_pick(game))"),
     (PY, "room versions: a peer's id of 0 is an id", "status > PK_BAD or (status == PK_OK and not (files and whole))", "status > PK_BAD"),
@@ -2803,6 +2811,8 @@ def main():
                 mods = ["test_cartridge"]
             elif what.startswith("no shared game:"):
                 mods = ["test_shared_games"]
+            elif what.startswith("player's games:"):
+                mods = ["test_player_games"]
             elif what.startswith("fixed number:"):
                 mods = ["test_fixed_number"]
             elif what.startswith("game settings:"):
