@@ -1,6 +1,0 @@
-usage: swaproom.py [-h] --online ONLINE --boot BOOT --game GAME --script
-                   SCRIPT [--swaps SWAPS] [--runs RUNS] [--line LINE]
-                   [--mode MODE] [--leave LEAVE] [--cut CUT] [--shots SHOTS]
-                   [--consoles {2,3,4,5}] [--playing {2,3,4}] [--secs SECS]
-                   out
-swaproom.py: error: argument --online: expected one argument
