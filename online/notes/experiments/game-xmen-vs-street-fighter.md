@@ -2,13 +2,20 @@
 
 **Question:** Can two people play it together online, with the 4 MB RAM cartridge beside the modem?
 
-**Verdict:** Works on the emulator: versus and arcade, a room of three with a player swapped in a fight, a cut line; and between a MiSTer with modem and cartridge in its test core and an emulated console.
+**Verdict:** Works on the emulator: versus and arcade, a room of three with a player swapped in a fight, a cut line; and between a MiSTer with modem and cartridge in its test core and an emulated console. Over the emulated WiFi adapter too.
 
 **Setup:** The patch on `claude/xmvsf`, made from X-Men vs. Street Fighter (Japan) (3M), the Redump image. Two or three consoles with a script that follows the game's state, compared step by step, or in a real room with their own helpers.
 
-**Read this first:** The first game that needs a cartridge. The room program says so in its HELLO, the helper keeps a console without it out of the seats. **Never done:** a real Saturn, the WiFi adapter with the cartridge, the arcade's last opponent and ending, a save read again in the next session.
+**Read this first:** The first game that needs a cartridge. The room program says so in its HELLO, the helper keeps a console without it out of the seats. **Never done:** a real Saturn, the arcade's last opponent and ending, a save read again in the next session.
 
 ## Runs, newest first
+
+### 2027-01-02: Does it play over the WiFi adapter with the cartridge in the slot?
+
+- **Ran on:** Emulator, rooms of two over the emulated adapter, the 4 MB cartridge in the slot, Adaptive; a disc for both ways online from `claude/xmvsf`
+- **Result:** 3,607 and 3,617 steps of versus, 0 desyncs, equal digests, 59.9 pictures a second, delay 8 falling to 3, both back in the room after 6 and 14 s. One picture all black, on both consoles at the same step, not again in about 300
+- **Verdict:** works (emulator)
+- **Raw data:** `~/sblab/xmvsf`: o-ad1, o-ad2, o-ad4, aroom.sh
 
 ### 2027-01-02: Does a console without the cartridge stay out?
 
