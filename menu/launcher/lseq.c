@@ -122,6 +122,7 @@ static void screens_on(const om_handoff *h, int cwx)
 static void screens_stop(int cwx)
 {
     pace_hooks(0);
+    om_rt_stop();
     if (!om_lg_on) return;
     if (cwx && om_lui_ok && om_orbp_stash(om_orbp_bg(OM_ORB_COMPACT)) == 0) om_orb_armed = 1;
     om_lg_stop();
@@ -176,7 +177,7 @@ static int prepare(const om_handoff *h, int cwx, om_lerr *e)
     int rc;
     say_step(1, "s_mode(s_api)");
     if (z_held()) {
-        if (!om_txt_ready) om_txt_init();
+        om_text_screen();
         om_bram_selftest(0);
     }
     if ((rc = s_mode(s_api)) != 0) return launch_fail(e, 1, rc, "Satiator API mode failed", "");

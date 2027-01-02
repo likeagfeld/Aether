@@ -158,6 +158,11 @@ CFLAGS_test_sshoff := -DSSHOFF_HOST_TEST
 EXTRA_test_lgread := fake_satiator.c
 # hardware 2026-11-27 (Aether 0.1: the eye stalled through the save swap): the launch's chances to pump it, over the real swap
 EXTRA_test_lgpace := $(SDW) $(SWAP) ../launcher/lgread.c fake_bram.c fake_satiator.c
+# a return's screen over the real swap. s_blg: the console's compiler puts a "_" before a C name; -pie: the test maps the
+# console's addresses, where a fixed program's heap may lie
+EXTRA_test_lreturn := $(EXTRA_test_pgsrun) $(addprefix ../launcher/,lswap.c lstep.c lreturn.c lorb.c lorbpage.c lpace.c vdp2txt.c)
+CFLAGS_test_lreturn := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wa,-I../.. -Ds_blg=_s_blg -Ds_blg_end=_s_blg_end \
+                         -fPIE -pie
 # the console setup file (setup.h): written only when the setup differs, through the real sd.c
 EXTRA_test_setup := $(SDW) ../app/sd.c ../app/setupw.c fake_satiator.c
 # CWX hardware debug (2026-11-23): cdblk.c's takes against a model of LIBCD's command gate and the CD block (fake_cdc.c)

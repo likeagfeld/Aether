@@ -31,7 +31,7 @@ The menu jumps to `LAUNCHER.BIN` and leaves it a block that says what to start (
 - Steps 4 to 8: interrupts and VDP1 go back to what the BIOS expects, and the image goes into the emulated drive. From there on the card can't be read.
 - Step 9: the boot, by the loader JHL (`jhboot.c`) or CWX (`cwxboot.c`). It comes back only when it failed.
 
-`lswap.c` calls the swap and shows it, `lstep.c` says the steps, `lpace.c` keeps the eye moving through every card command. The eye and the texts are `lgfx.c`, `lgfile.c` and `lgdraw.c` (`lgparts.h`); they lie in High Work RAM, which step 9 overwrites, so nothing calls them after that.
+`lswap.c` calls the swap and shows it, `lstep.c` says the steps, `lpace.c` keeps the eye moving through every card command. The eye and the texts are `lgfx.c`, `lgfile.c` and `lgdraw.c` (`lgparts.h`); they lie in High Work RAM, which step 9 overwrites, so nothing calls them after that. The way back from a game is a launch of the menu's disc, with its save swap; its screen is `lreturn.c`, the start-up's scene without the eye's film.
 
 ### The save swap
 

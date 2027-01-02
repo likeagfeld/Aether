@@ -147,9 +147,8 @@ void om_orb_clear(int x0, int y0, int x1, int y1)
         for (x = x0; x <= x1; x++) VRAM16[y * 512 + x] = 0;
 }
 
-void om_orb_scene(int compact, uint16_t bg)
+static void place(int compact, uint16_t bg)
 {
-    int x, y;
     g.cx = OM_ISTL_CX;
     g.cy = compact ? 38 : OM_ISTL_CY;
     g.rx = compact ? OM_ISTL_RX / 2 : OM_ISTL_RX;
@@ -165,12 +164,11 @@ void om_orb_scene(int compact, uint16_t bg)
     g.disc = compact ? OM_ISTL_DISC_R / 2 : OM_ISTL_DISC_R;
     g.bg = bg;
     g.orb = mix(bg, c555(0x78B4F0), 46);
-    REG(0x112) = 0;                                            /* CLOFSL: NBG1 on offset A, which darkens it */
-    REG(0x114) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
-    REG(0x116) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
-    REG(0x118) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
-    REG(0x110) = 0x0002;                                       /* CLOFEN: NBG1 only */
-    om_orb_clear(0, 0, W - 1, H - 1);
+}
+
+static void planet(void)
+{
+    int x, y;
     orbit(0, 248);                                             /* the back half stays behind the logo */
     for (y = 0; y < g.lh; y++)
         for (x = 0; x < g.lw; x++) {
@@ -178,6 +176,24 @@ void om_orb_scene(int compact, uint16_t bg)
             if (v) VRAM16[(g.ly + y) * 512 + g.lx + x] = v;
         }
     orbit(0, 248);                                             /* and the front half over it */
+}
+
+void om_orb_planet(uint16_t bg)
+{
+    place(OM_ORB_FULL, bg);
+    planet();
+}
+
+void om_orb_scene(int compact, uint16_t bg)
+{
+    place(compact, bg);
+    REG(0x112) = 0;                                            /* CLOFSL: NBG1 on offset A, which darkens it */
+    REG(0x114) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
+    REG(0x116) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
+    REG(0x118) = (uint16_t)(-OM_ORB_DIM & 0x1FF);
+    REG(0x110) = 0x0002;                                       /* CLOFEN: NBG1 only */
+    om_orb_clear(0, 0, W - 1, H - 1);
+    planet();
     g.t0 = om_lclock_us();
     g.head = 0;
     comet(0, 0);

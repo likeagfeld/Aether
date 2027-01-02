@@ -7,15 +7,17 @@
 #include <string.h>
 #include "handoff.h"
 #include "lgfx.h"
+#include "lreturn.h"
 #include "lscreen.h"
 #include "lseq.h"
 #include "pgsbak.h"
 #include "vdp2txt.h"
 
-/* lstep.c: on the loading screen's look while it is up, else on the text screen */
+/* lstep.c: on the loading screen's look or the return's (lreturn.h) while it is up, else on the text screen */
 extern uint8_t g_quiet;                                 /* the return to Aether: only failures are said */
 void say_step(int n, const char *what);                 /* what: the text screen's words */
 void say_notice(const char *line, const char *more, int row);   /* for 3 s; row, row + 1: the text screen's */
+void om_text_screen(void);                              /* the text screen, set up again after any other */
 int launch_fail(om_lerr *e, int step, int rc, const char *what, const char *detail);   /* rc, never 0 */
 const char *aligned_path(const char *path);             /* libsatiator reads a name in whole words */
 void put_blank_row(int row);

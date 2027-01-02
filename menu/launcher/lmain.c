@@ -18,6 +18,7 @@
 #include "vdp2txt.h"
 #include "lgfx.h"
 #include "lscreen.h"
+#include "lseqparts.h"
 #include "lorb.h"
 #include "igr.h"
 #include "chkai.h"
@@ -143,11 +144,7 @@ static void show_error_orb(const om_lerr *e)
 
 static void text_screen(void)
 {
-    if (!om_txt_ready || om_lg_used) {
-        if (om_lg_on && om_lui_ok) om_lg_stop();
-        om_txt_init();
-        om_lg_used = 0;
-    }
+    om_text_screen();
     s_orb = 0;
 }
 
@@ -162,6 +159,11 @@ static void say(const char *s, int pal)
         om_ls_status(s, pal == 2 ? om_lg_c.err : om_lg_c.txt);
         return;
     }
+    if (om_rt_on) {
+        om_rt_notice(s, "");
+        return;
+    }
+    text_screen();
     om_txt_puts(0, 26, "                                        ", 0);
     om_txt_puts(0, 26, s, pal);
 }
@@ -319,13 +321,15 @@ static int ret_clock(void)
 }
 static void ret_screen(void)
 {
-    om_lui_ok = 0;                                            /* VDP1/VDP2 are the game's: the text screen only */
-    om_txt_init();
-    om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
-    if (OM_IGR_STAGE_COLOURS)
+    om_lui_ok = 0;                                            /* no loading screen to go on with */
+    if (OM_IGR_STAGE_COLOURS) {
+        om_txt_init();
         om_txt_puts(0, 0, OM_RET_WARM ? "RETURN, DIAGNOSTIC KIT: WARM ENTRY" : "RETURN, DIAGNOSTIC KIT: BIOS BOOT", 1);
-    else
-        om_txt_puts(10, 11, "Returning to Aether", 0);
+    } else {
+        om_rt_start();
+        om_rt_line(OM_RT_RETURNING);
+    }
+    om_smpc_pad_init();                                       /* calibrated on the 320-mode clock */
 }
 static void __attribute__((noreturn)) ret_run(uint8_t area, om_lerr *e)
 {

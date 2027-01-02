@@ -20,6 +20,8 @@ enum { OM_ORB_LABEL, OM_ORB_ITEM, OM_ORB_SMALL, OM_ORB_NFACE };
 
 /* NBG1 dimmed, NBG0 cleared, then the orbit and the logo (its blended copy: the hidden columns, or the stash for compact) */
 void om_orb_scene(int compact, uint16_t bg);
+/* the full-size logo in its orbit, no comet and nothing dimmed (the logo: lorbpage.h om_orbp_planet); text blends into bg */
+void om_orb_planet(uint16_t bg);
 void om_orb_tick(void);                 /* the comet moved on by the time since the scene began (lgap.h's clock) */
 /* the text in the box x0..x1, left, centred or right in it, faded at the edge when too wide */
 void om_orb_text(const om_face *f, int x0, int x1, int base, const char *s, uint16_t fg, int flags);

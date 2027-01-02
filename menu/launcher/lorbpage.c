@@ -1,6 +1,7 @@
 /* menu/launcher/lorbpage.c -- see lorb.h. BSD-3-Clause. */
 #include <string.h>
 #include "biglogo.h"
+#include "istlgeom.h"
 #include "lgfx.h"
 #include "lorb.h"
 #include "lorbpage.h"
@@ -48,16 +49,30 @@ static void vput(uint32_t off, const void *src, uint32_t n)
     for (i = 0; i < n; i += 2) VRAM16[(off + i) / 2u] = (uint16_t)((p[i] << 8) | p[i + 1]);
 }
 
+static int blend(int x, int y, om_backdrop_fn bg)
+{
+    const uint8_t *tbl;
+    uint32_t tlen;
+    int rc = om_biglogo_open(s_blg, (uint32_t)(s_blg_end - s_blg), &tbl, &tlen);
+    return rc ? rc : om_biglogo_blend(tbl, tlen, SCRATCH, LW * LH, x, y, bg, 0, BLEND);
+}
+
+int om_orbp_planet(om_backdrop_fn bg)
+{
+    uint32_t x, y;
+    int rc = blend(OM_ISTL_CX - (int)LW / 2, OM_ISTL_CY - (int)LH / 2, bg);
+    for (y = 0; !rc && y < LH; y++)
+        for (x = 0; x < LW; x++) VRAM16[y * 512u + OM_ORB_LOGO_X + x] = BLEND[y * LW + x];
+    return rc;
+}
+
 /* the logo blended over bg, halved (2x2, transparent counted as bg) into the stash */
 static int logo(uint16_t bg)
 {
-    const uint8_t *tbl;
-    uint32_t tlen, x, y;
+    uint32_t x, y;
     int rc;
     s_bg = bg;
-    if ((rc = om_biglogo_open(s_blg, (uint32_t)(s_blg_end - s_blg), &tbl, &tlen)) != 0 ||
-        (rc = om_biglogo_blend(tbl, tlen, SCRATCH, LW * LH, 0, 0, backdrop, 0, BLEND)) != 0)
-        return rc;
+    if ((rc = blend(0, 0, backdrop)) != 0) return rc;
     for (y = 0; y < LH / 2u; y++)
         for (x = 0; x < LW / 2u; x++) {
             uint32_t r = 0, g = 0, b = 0, k, op = 0;
