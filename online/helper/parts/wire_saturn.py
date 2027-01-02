@@ -31,6 +31,7 @@ CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report
 CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
 CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
+CAP_RAM4 = 0x4000000        # HELLO only: the 4 MB RAM cartridge is in (the byte at 0x24FFFFFF is 5C)
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 

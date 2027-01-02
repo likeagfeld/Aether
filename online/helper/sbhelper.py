@@ -75,6 +75,7 @@ CAP_DISC_REPORT = 0x400000  # WELCOME only: ROOM_DO takes the card's disc report
 CAP_ROOM_SEATS = 0x800000   # HELLO, then WELCOME: ROOMS rows say the game's seats, a refused GAME who lacks it
 CAP_SAVE_PACKED = 0x1000000 # SAVE_HAVE, SAVE_ZPUT and SAVE_ZQ too; WELCOME says it only to a client that did
 CAP_LINKS = 0x2000000       # HELLO, then WELCOME: STATE and ROOM pings carry CONN_* in their top four bits
+CAP_RAM4 = 0x4000000        # HELLO only: the 4 MB RAM cartridge is in (the byte at 0x24FFFFFF is 5C)
 CAPS = (CAP_NAME | CAP_GAME | CAP_PEERS | CAP_PLAY | CAP_GAMES | CAP_LOBBY | CAP_MENU | CAP_ROOMS | CAP_SAVE |
         CAP_LINKTEST | CAP_ROSTER | CAP_ROOM_STATUS | CAP_DISC_REPORT)
 
@@ -167,6 +168,7 @@ X_NO_MEMORY = 0x80          # ... its helper (an adapter) has no memory for the 
 # INFO's byte after our outside port, and the top four bits of a ping (CAP_LINKS): how that player is connected. A kind is under 8
 CONN_UNKNOWN, CONN_MODEM, CONN_WIFI, CONN_MISTER, CONN_EMULATOR = 0, 1, 2, 3, 4
 CONN_NAMES = {"modem": CONN_MODEM, "wifi": CONN_WIFI, "mister": CONN_MISTER, "emulator": CONN_EMULATOR}
+HAS_RAM4 = 0x01             # INFO's byte after that line's ms: its Saturn has the 4 MB RAM cartridge (CAP_RAM4)
 CONN_FAST = 0x08            # with CONN_MODEM: its serial line runs at 28,800
 X_RECONNECTING = 0x02       # ... its Saturn's call dropped without a BYE while in a room: held away_hold_s()
 HELLO_REPLY, HELLO_FIRST, HELLO_LAN = 0x01, 0x02, 0x04    # LAN: a lobby member announcing itself on the LAN
@@ -657,6 +659,8 @@ ROOM_GAMES = (("SATURN BOMBERMAN", 10, K_LOCKSTEP, 1, 6), ("GUARDIAN HEROES", 6,
               ("ASTAL", 2, K_LOCKSTEP, 2, 6))  # the second player flies the bird
 ROOM_NO_STICK = ("DUKE NUKEM 3D",)         # four bytes a pad, but the lower two are no stick
 # input delay a game always plays at from its first frame, whatever the room's mode (games.json fixed_delay)
+# what a game needs beside its disc (games.json "needs"): "ram4", the 4 MB RAM cartridge
+ROOM_NEEDS = {"X-MEN VS STREET FIGHTER": "ram4"}
 # the delay choice a room starts a game with; every other game: Adaptive. Winter Heat and DecAthlete need that one for the
 # player whose turn it is (OwnTurn), WarCraft II's pads are its own protocol
 ROOM_DEFAULT_DELAY = {"SEGA RALLY CHAMP. PLUS": DM_EDGE}
@@ -827,9 +831,11 @@ PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
 # no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check;
-# over the room's ping limit
+# over the room's ping limit; its Saturn lacks what the game needs (ROOM_NEEDS)
 (G_BEHIND, G_HOST_BEHIND, G_OTHER, G_BAD, G_NO_STAMP, G_NO_CARD, G_NO_GAME, G_CANT, G_SILENT, G_OLD, G_NO_HOST,
- G_OLD_HOST, G_PING), G_WAIT = range(1, 14), -1
+ G_OLD_HOST, G_PING, G_RAM4), G_WAIT = range(1, 15), -1
+# to a player on a menu, which may not say whether the cartridge is in; the game's disc does
+CART_ON_MENU = ("This game needs the 4 MB cartridge. If yours is in, start the game's disc", "Have the 4 MB cartridge? Start its disc")
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6
@@ -1311,6 +1317,7 @@ class Peer:
         self.go = None                  # its last GO: (game, its epoch, our epoch as it saw it, nonce)
         self.lflags = 0                 # INFO lobby flags (L_*); 0 from a helper before version 6
         self.line_ms = 0                # its Saturn's own line there and back, ms; 0: not known
+        self.ram4 = False               # its Saturn has the 4 MB RAM cartridge; False from an older helper
         self.conn = 0                   # how its Saturn is connected (CONN_*); 0 from an older helper
         self.xflags = 0                 # INFO's last byte (X_*); 0 from an older helper
         self.small_for = 0              # the room's game its X_NO_MEMORY was said of; 0: none
@@ -3808,6 +3815,7 @@ class Links:
         self.start_cancelled = lambda game, why: None   # a room's start ended before our Saturn's GO
         self.has_menu = lambda: False   # our Saturn is on a disc that can go back to Aether's menu
         self.going_home = lambda: False     # ... and is on its way there
+        self.ram4 = False               # our Saturn's last HELLO said that the 4 MB RAM cartridge is in
         self.rooms_client = False       # our Saturn's program shows rooms
         self.menu_ver = 0               # the version of the menu our Saturn is on (it loads discs itself), else 0
         self.card_unread = False        # that menu says its card did not answer
@@ -3869,6 +3877,7 @@ class Links:
         body += struct.pack(">IIH", self._ms(now), p.echo, hold) + bytes([xf])
         body += struct.pack(">H", self.ext[1] if self.ext else 0)     # HELLO's may predate our STUN answer
         body += bytes([self.conn_of(self.hid), min(255, -(-self.line.ms // 4))])      # and its line, in 4 ms, up
+        body += bytes([HAS_RAM4 if self.ram4 else 0])
         self._send(D_INFO, body, p)
         self.stats["info_tx"] += 1
         p.next_info = self.clock() + INFO_S
@@ -4181,6 +4190,7 @@ class Links:
             p.ext_port = ext_port or p.ext_port
             p.conn = body[at + 13] if at + 14 <= len(body) else 0
             p.line_ms = body[at + 14] * 4 if at + 15 <= len(body) else 0
+            p.ram4 = bool(at + 16 <= len(body) and body[at + 15] & HAS_RAM4)
             p.lflags, p.absent = lflags, absent
             p.ext_ip = ext_ip if ext_ip != "0.0.0.0" else None
             if p.ext_ip != p.addr[0] and _global(p.addr[0]):
@@ -4191,6 +4201,7 @@ class Links:
             p.want, p.want_t, p.games_gen = want, want_t, ggen
         else:                           # an older helper: its ready_for is its READY in its own game
             p.members, p.lflags, p.absent, p.ext_ip, p.xflags, p.conn, p.line_ms = None, 0, ABSENT_NEVER, None, 0, 0, 0
+            p.ram4 = False
             p.ask = self.hid if self.hid in ready else (next(iter(ready)) if ready else None)
             p.want = game if self.hid in ready else 0
         r = self.rooms.room_of(p.hid) if p.xflags & X_NO_MEMORY else None
@@ -10061,8 +10072,18 @@ class RoomVersions:
             return G_CANT
         return G_WAIT if not self._late(r, hid) else G_OLD if status == PK_NONE else G_SILENT
 
+    def lacks(self, r, hid):
+        """The room's game needs the 4 MB cartridge and that player's Saturn has not said that it is in."""
+        g = _room_game(r.title, r.game) if r.game else None
+        if g is None or g[0] not in ROOM_NEEDS:
+            return False
+        p = self.L if hid == self.L.hid else self.L.peers.get(hid)
+        return p is None or not p.ram4
+
     def gate(self, r, hid):
         """Why hid may not take a seat of the room's game (G_*): 0 when it may; G_WAIT: not known yet."""
+        if self.lacks(r, hid):
+            return G_RAM4
         if self.too_far(r, hid):
             return G_PING
         if not self.rows(r.game):
@@ -10174,6 +10195,7 @@ class RoomVersions:
             G_NO_HOST: ("No answer from " + host,),
             G_PING: ("Your ping is %d ms, the limit is %d" % (self.too_far(r, self.L.hid), r.ping_max),),
             G_OLD: _old_lines(self.L.rooms.name_of(self.L.hid, r)),
+            G_RAM4: ("You need the 4 MB cartridge",) if self.L.local["game"] else CART_ON_MENU,
             G_OLD_HOST: _old_lines(host)}[G_BEHIND if why == G_NO_STAMP else why])
 
     def line(self, r, gates, to_host):
@@ -10194,6 +10216,7 @@ class RoomVersions:
                 G_CANT: ("%s needs to update the card in the Card Manager" % n, "%s needs to update the card" % n),
                 G_SILENT: ("No answer from %s" % n,),
                 G_PING: ("%s: %d ms, the limit is %d" % (n, self.too_far(r, hid), r.ping_max),),
+                G_RAM4: ("%s needs the 4 MB cartridge" % n,),
                 G_NO_HOST: self.own_line(r, G_SILENT) if to_host else ("No answer from " + host,),     # not that member's fault
                 G_OLD_HOST: _old_lines(host),
                 G_OLD: _old_lines(n)}[G_BEHIND if why == G_NO_STAMP else why]))
@@ -10204,7 +10227,7 @@ class RoomVersions:
         """W_CANT_START and W_UPDATE for a member's ROOM row."""
         rows = self.rows(r.game)
         if not rows:
-            return 0
+            return W_CANT_START if self.lacks(r, hid) else 0
         row = self.row(r.game, self.pick_of(hid, r.game)[1])
         return (W_CANT_START if self.gate(r, hid) > 0 else 0) | (W_UPDATE if row and row[3] != "newest" else 0)
 
@@ -10615,6 +10638,7 @@ class WhoPlays:
         gates = {h: why for h, why in ((h, V.gate(r, h)) for h in r.members) if why > 0}
         new = [h for h, why in gates.items() if r.gated.get(h) != why]
         r.gated = gates
+        r.ready = [h for h in r.ready if not V.lacks(r, h)]
         if not new:
             return False
         if me in gates:
@@ -11319,6 +11343,10 @@ class OurStart:
             if old is None:
                 return                  # nothing loads yet: its next D_ROOM is looked at again
         self.done[r.rid] = st["stamp"]
+        if me in self.rooms.start_loading.included(st) and self.L.versions.lacks(r, me):    # its host does not know the need
+            self.L.news.tell(*self.L.versions.own_line(r, G_RAM4))
+            self.rooms.messages.ask(r, RQ_CANNOT, st["stamp"] & 0xFF)
+            return
         if me not in st["plays"] and me not in st["watchers"]:
             self.L.lists.end_wait(me)
             if me in r.members and self.rooms.who_plays.why_me():
@@ -12804,6 +12832,8 @@ class Rooms:
             return self.host_start.busy(r)
         if yes == (hid in r.ready):
             return 0
+        if yes and self.L.versions.lacks(r, hid):
+            return self.who_plays.refuse_seat(r, (hid, G_RAM4))
         if yes:
             r.ready.append(hid)
         else:
@@ -15200,6 +15230,7 @@ class SaturnHello:
     def _tell_links(self, ver, caps):
         """What this program shows of the others."""
         self.links.rooms_client = bool(caps & CAP_ROOMS)
+        self.links.ram4 = bool(caps & CAP_RAM4)
         self.links.pings_client = bool(caps & CAP_PINGS) or self.helper.title == AETHER_TITLE
         self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
         self.links.presence.slow_back = bool(self.helper.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)

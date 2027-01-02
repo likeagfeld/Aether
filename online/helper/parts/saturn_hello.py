@@ -57,6 +57,7 @@ class SaturnHello:
     def _tell_links(self, ver, caps):
         """What this program shows of the others."""
         self.links.rooms_client = bool(caps & CAP_ROOMS)
+        self.links.ram4 = bool(caps & CAP_RAM4)
         self.links.pings_client = bool(caps & CAP_PINGS) or self.helper.title == AETHER_TITLE
         self.links.roster_client = bool(caps & CAP_ROSTER) and ver >= LOBBY_SATURN_VERSION
         self.links.presence.slow_back = bool(self.helper.game) and not caps & (CAP_MENU_RETURN | CAP_LOADS_DISCS)

@@ -473,6 +473,8 @@ class Rooms:
             return self.host_start.busy(r)
         if yes == (hid in r.ready):
             return 0
+        if yes and self.L.versions.lacks(r, hid):
+            return self.who_plays.refuse_seat(r, (hid, G_RAM4))
         if yes:
             r.ready.append(hid)
         else:

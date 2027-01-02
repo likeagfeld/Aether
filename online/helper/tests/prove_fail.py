@@ -2308,6 +2308,15 @@ MUTATIONS = [
     (PY, "cannot load: a console that loaded meanwhile does not read why", "            self.reason = self.links.news.up()\n", "            pass\n"),
     (PY, "notes: the page shows every note", "[n for n in self.ring if n[\"rid\"] == mine]", "list(self.ring)"),
     (PY, "notes: a note of a room we left is the lobby's", "hid in r.members else -1\n", "hid in r.members else None\n"),
+    (PY, "cartridge: nobody is asked for it", "        if self.lacks(r, hid):\n            return G_RAM4\n", ""),
+    (PY, "cartridge: what the console says is not read", "        self.links.ram4 = bool(caps & CAP_RAM4)\n", ""),
+    (PY, "cartridge: the other helpers do not hear it", "        body += bytes([HAS_RAM4 if self.ram4 else 0])\n", "        body += bytes([0])\n"),
+    (PY, "cartridge: an older helper's console has it", "p.ram4 = bool(at + 16 <= len(body) and body[at + 15] & HAS_RAM4)", "p.ram4 = at + 16 > len(body) or bool(body[at + 15] & HAS_RAM4)"),
+    (PY, "cartridge: Ready without it", "        if yes and self.L.versions.lacks(r, hid):", "        if False:"),
+    (PY, "cartridge: Ready stays when such a game is picked", "        r.ready = [h for h in r.ready if not V.lacks(r, h)]\n", ""),
+    (PY, "cartridge: a start of a host that does not know is loaded", "        if me in self.rooms.start_loading.included(st) and self.L.versions.lacks(r, me):", "        if False:"),
+    (PY, "cartridge: that host is not told", "            self.rooms.messages.ask(r, RQ_CANNOT, st[\"stamp\"] & 0xFF)\n            return\n", "            return\n"),
+    (PY, "cartridge: its row does not say it cannot start", "            return W_CANT_START if self.lacks(r, hid) else 0\n", "            return 0\n"),
     (PY, "game settings: a game keeps the last one's", "        line = self.game_settings.picked(r) if new else \"\"\n", "        line = \"\"\n"),
     (PY, "game settings: nobody reads the change", "        if line and not moves:\n", "        if False:\n"),
     (PY, "game settings: the delay chosen is forgotten", "            self.game_settings.chose(r, \"delay\", mode)\n", "            pass\n"),
@@ -2767,6 +2776,8 @@ def main():
                 mods = ["test_menu_home"]
             elif what.startswith("cannot load:"):
                 mods = ["test_cannot_load"]
+            elif what.startswith("cartridge:"):
+                mods = ["test_cartridge"]
             elif what.startswith("game settings:"):
                 mods = ["test_game_settings"]
             elif what.startswith("stick delay:"):

@@ -25,9 +25,11 @@ PICK_MAX_S = START_LOAD_S   # ... and one who is not there yet this long
 # why a member may not take a seat (RoomVersions.gate): not known yet; its disc is retired or older than the host's; the
 # host's is; they differ; it was not its stamp; no valid stamp; no answer from the card; not on it; its menu cannot say;
 # no answer; its helper is too old; the host's disc is not known; the host's helper is too old to check;
-# over the room's ping limit
+# over the room's ping limit; its Saturn lacks what the game needs (ROOM_NEEDS)
 (G_BEHIND, G_HOST_BEHIND, G_OTHER, G_BAD, G_NO_STAMP, G_NO_CARD, G_NO_GAME, G_CANT, G_SILENT, G_OLD, G_NO_HOST,
- G_OLD_HOST, G_PING), G_WAIT = range(1, 14), -1
+ G_OLD_HOST, G_PING, G_RAM4), G_WAIT = range(1, 15), -1
+# to a player on a menu, which may not say whether the cartridge is in; the game's disc does
+CART_ON_MENU = ("This game needs the 4 MB cartridge. If yours is in, start the game's disc", "Have the 4 MB cartridge? Start its disc")
 DEC_GO, DEC_WAIT, DEC_CANCEL = 1, 2, 3     # RO_DECIDE: consoles that did not load
 PH_IDLE, PH_LOADING, PH_WAITING, PH_PLAYING = 0, 1, 2, 3   # a room's start: none, loading, the host decides, playing
 RQ_JOIN, RQ_LEAVE, RQ_TAKE, RQ_DETACH, RQ_REQUEST, RQ_DECLINE = 1, 2, 3, 4, 5, 6

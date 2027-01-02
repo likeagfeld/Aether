@@ -23,6 +23,10 @@ class OurStart:
             if old is None:
                 return                  # nothing loads yet: its next D_ROOM is looked at again
         self.done[r.rid] = st["stamp"]
+        if me in self.rooms.start_loading.included(st) and self.L.versions.lacks(r, me):    # its host does not know the need
+            self.L.news.tell(*self.L.versions.own_line(r, G_RAM4))
+            self.rooms.messages.ask(r, RQ_CANNOT, st["stamp"] & 0xFF)
+            return
         if me not in st["plays"] and me not in st["watchers"]:
             self.L.lists.end_wait(me)
             if me in r.members and self.rooms.who_plays.why_me():
